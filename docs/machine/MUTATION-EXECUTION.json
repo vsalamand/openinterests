@@ -1,13 +1,14 @@
 {
- "generated": "2026-09-15T09:47:08Z",
+ "generated": "2026-09-15T16:02:49Z",
  "measured_on": {
   "execution.py": "15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2",
   "hl_transport.py": "4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e",
   "identity_check.py": "a5c1dac8bf301c07697a03a48f439b79cb76a77fb6f2b8639489a9f671fd0566",
-  "l4/consumable.py": "6b5054cec438f28f9693e6fa60d34d8a7637111a82773fe8b23b5e9a1bbace4b",
+  "l4/consumable.py": "013d9a7f605f3e551c113f5ef14e4892dda9635afcb2749bd7068c395ae55925",
   "l4/consumption.py": "2c394ce4cb1aa64fb0a230bd7d2c561aa659762dac5631efea47a38127c3e8e9",
   "l4/decision.py": "a41c8eb17b5317347a52b3e31fc1a0df0bb9e8dcaa79e1c73a66762c79989c5e",
   "l4/intention.py": "19211b364b2bd1699174a33053f9c79e597a8bf2daaf0474a9d204d119e02493",
+  "l4/proposal.py": "df6f735e9dc224c2af22bd536baf2ac40f6cefafb7248bde152c66185828be6f",
   "l4/publication.py": "e71a133936b1e15c36d1e6dc4bfb295868db56decc14216a714aee61987358bb",
   "l4/recording.py": "5657bb071bbff97c9f14cc0f134ed3c452449ff46589144e917970322be7785c",
   "l4/registry.py": "3e1decdd3d12605968825050f9016e806d41ad5f1aae2286010e745cccc69a30",
@@ -20,7 +21,7 @@
   "wiring.py": "8103c3bd8b954e4c7bb6780fff74e216213233f7a29ec8e0b663f65358458cbf",
   "withdrawal_policy.py": "eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe"
  },
- "base_commit": "11d7fb4435297ac1834f0280619eb5f97e810c3a",
+ "base_commit": "3e02886cb6d5cba1f7d573b2ca247928fc8bc64e",
  "suites": [
   "tests/test_execution_journal.py",
   "tests/test_execution_core.py",
@@ -42,9 +43,10 @@
   "tests/test_l4_recording.py",
   "tests/test_l4_publication.py",
   "tests/test_l4_consumable.py",
-  "tests/test_l4_consumption.py"
+  "tests/test_l4_consumption.py",
+  "tests/test_l4_proposal.py"
  ],
- "clean_run": "994 passed, 20 deselected, 3 warnings in 13.74s",
+ "clean_run": "1026 passed, 20 deselected, 3 warnings in 13.97s",
  "mode": "6 travailleurs",
  "travailleurs": 6,
  "echantillon": null,
@@ -65,10 +67,10 @@
   },
   "variables_presentes": []
  },
- "mutations": 360,
+ "mutations": 381,
  "survivors": 0,
- "secondes": 1379.8,
- "secondes_de_travail": 8243.0,
+ "secondes": 1433.6,
+ "secondes_de_travail": 8533.0,
  "results": [
   {
    "property": "P1",
@@ -80,8 +82,8 @@
     "tests/test_execution_journal.py::test_a_crash_during_the_recovery_never_destroys_the_only_valid_copy",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 19.70s",
-   "secondes": 19.9
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 20.84s",
+   "secondes": 21.1
   },
   {
    "property": "P1",
@@ -92,8 +94,8 @@
     "tests/test_execution_journal.py::test_the_torn_line_is_kept_aside_and_not_thrown_away",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 19.51s",
-   "secondes": 19.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 20.84s",
+   "secondes": 21.1
   },
   {
    "property": "P1",
@@ -105,8 +107,8 @@
     "tests/test_order_identity.py::test_the_association_is_durable_before_the_next_call_to_the_transport",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 19.69s",
-   "secondes": 19.9
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 20.84s",
+   "secondes": 21.1
   },
   {
    "property": "P1",
@@ -117,8 +119,8 @@
     "tests/test_execution_journal.py::test_the_same_durability_covers_appending_setting_aside_and_replacing",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 19.69s",
-   "secondes": 19.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 20.84s",
+   "secondes": 21.1
   },
   {
    "property": "P2",
@@ -131,8 +133,8 @@
     "tests/test_prelive.py::test_a_journal_the_gate_cannot_read_is_never_a_green_gate",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 19.30s",
-   "secondes": 19.5
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 20.84s",
+   "secondes": 21.1
   },
   {
    "property": "P2",
@@ -143,8 +145,8 @@
     "tests/test_execution_journal.py::test_an_event_the_rebuild_does_not_know_is_refused_when_written",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 19.30s",
-   "secondes": 19.5
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 20.84s",
+   "secondes": 21.1
   },
   {
    "property": "P2",
@@ -155,8 +157,8 @@
     "tests/test_execution_journal.py::test_an_order_that_appears_without_an_intention_is_refused",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.29s",
-   "secondes": 22.5
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.88s",
+   "secondes": 23.1
   },
   {
    "property": "P3",
@@ -168,8 +170,8 @@
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[garbage2]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.29s",
-   "secondes": 22.5
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 24.18s",
+   "secondes": 24.4
   },
   {
    "property": "P3",
@@ -214,8 +216,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_gate_leaves_its_call_and_its_answer_on_disk",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "36 failed, 958 passed, 20 deselected, 3 warnings in 21.82s",
-   "secondes": 22.0
+   "result": "36 failed, 990 passed, 20 deselected, 3 warnings in 23.31s",
+   "secondes": 23.6
   },
   {
    "property": "P4",
@@ -271,8 +273,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_safety.py::test_an_order_absent_from_the_rebuild_is_protected_by_default"
    ],
-   "result": "47 failed, 947 passed, 20 deselected, 3 warnings in 21.24s",
-   "secondes": 21.4
+   "result": "47 failed, 979 passed, 20 deselected, 3 warnings in 22.91s",
+   "secondes": 23.2
   },
   {
    "property": "P4",
@@ -284,8 +286,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_safety.py::test_an_order_absent_from_the_rebuild_is_protected_by_default"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 21.62s",
-   "secondes": 21.8
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.88s",
+   "secondes": 23.1
   },
   {
    "property": "L1",
@@ -296,8 +298,8 @@
     "tests/test_order_identity.py::test_a_fill_whose_identifier_is_unknown_makes_the_coin_undetermined",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.88s",
-   "secondes": 22.1
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 24.17s",
+   "secondes": 24.4
   },
   {
    "property": "L1",
@@ -308,8 +310,8 @@
     "tests/test_order_identity.py::test_an_answer_without_a_readable_identifier_is_not_an_acknowledgement",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.98s",
-   "secondes": 22.2
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.08s",
+   "secondes": 23.4
   },
   {
    "property": "L1",
@@ -325,8 +327,8 @@
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk8]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "7 failed, 987 passed, 20 deselected, 3 warnings in 22.07s",
-   "secondes": 22.3
+   "result": "7 failed, 1019 passed, 20 deselected, 3 warnings in 23.09s",
+   "secondes": 23.4
   },
   {
    "property": "L1",
@@ -341,8 +343,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_probe_pilot.py::test_a_non_terminal_status_never_counts_as_a_resolution[uneClasseQueLExchangeAInventee-unclassified]"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 22.07s",
-   "secondes": 22.3
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 23.09s",
+   "secondes": 23.4
   },
   {
    "property": "L1",
@@ -365,8 +367,8 @@
     "tests/test_safety.py::test_no_cancel_answer_frees_an_order[rejected]",
     "tests/test_safety.py::test_no_cancel_answer_frees_an_order[unknown]"
    ],
-   "result": "14 failed, 980 passed, 20 deselected, 3 warnings in 21.56s",
-   "secondes": 21.8
+   "result": "14 failed, 1012 passed, 20 deselected, 3 warnings in 22.73s",
+   "secondes": 23.0
   },
   {
    "property": "L1",
@@ -377,8 +379,8 @@
     "tests/test_order_identity.py::test_a_liquidation_cancel_leaves_the_coin_undetermined",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.79s",
-   "secondes": 22.0
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.68s",
+   "secondes": 21.9
   },
   {
    "property": "L1",
@@ -389,8 +391,8 @@
     "tests/test_order_identity.py::test_a_rejection_contradicted_by_a_fill_leaves_the_coin_undetermined",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.78s",
-   "secondes": 22.0
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.87s",
+   "secondes": 22.1
   },
   {
    "property": "L1",
@@ -401,8 +403,8 @@
     "tests/test_order_identity.py::test_a_second_acknowledgement_that_contradicts_the_first_is_refused",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.99s",
-   "secondes": 22.2
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.60s",
+   "secondes": 23.9
   },
   {
    "property": "L1",
@@ -451,8 +453,8 @@
     "tests/test_safety.py::test_an_order_the_exchange_still_calls_open_forbids_declaring_flat",
     "tests/test_safety.py::test_flat_is_declared_only_when_the_four_conditions_hold"
    ],
-   "result": "40 failed, 954 passed, 20 deselected, 3 warnings in 22.05s",
-   "secondes": 22.3
+   "result": "40 failed, 986 passed, 20 deselected, 3 warnings in 23.43s",
+   "secondes": 23.6
   },
   {
    "property": "L1",
@@ -467,8 +469,8 @@
     "tests/test_order_identity.py::test_an_open_row_without_a_readable_identifier_makes_the_reading_unusable[row2]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 21.80s",
-   "secondes": 22.0
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 23.19s",
+   "secondes": 23.4
   },
   {
    "property": "L1",
@@ -492,8 +494,8 @@
     "tests/test_safety.py::test_the_counter_example_of_the_spec_never_ends_in_a_believed_flat",
     "tests/test_safety.py::test_the_reading_that_concludes_comes_after_the_neutralisation"
    ],
-   "result": "15 failed, 979 passed, 20 deselected, 3 warnings in 21.74s",
-   "secondes": 21.9
+   "result": "15 failed, 1011 passed, 20 deselected, 3 warnings in 23.42s",
+   "secondes": 23.6
   },
   {
    "property": "L1",
@@ -543,8 +545,8 @@
     "tests/test_safety.py::test_no_cancel_answer_frees_an_order[unknown]",
     "tests/test_safety.py::test_the_reading_that_concludes_comes_after_the_neutralisation"
    ],
-   "result": "41 failed, 953 passed, 20 deselected, 3 warnings in 21.74s",
-   "secondes": 21.9
+   "result": "41 failed, 985 passed, 20 deselected, 3 warnings in 23.43s",
+   "secondes": 23.6
   },
   {
    "property": "L1",
@@ -555,8 +557,8 @@
     "tests/test_order_identity.py::test_a_triggered_order_is_never_read_as_a_protection_still_in_place",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.80s",
-   "secondes": 22.0
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.43s",
+   "secondes": 23.7
   },
   {
    "property": "L2",
@@ -573,8 +575,8 @@
     "tests/test_safety.py::test_one_predicate_decides_what_a_stop_is",
     "tests/test_safety.py::test_the_stop_the_exchange_still_carries_is_re_read_never_presumed"
    ],
-   "result": "8 failed, 986 passed, 20 deselected, 3 warnings in 22.19s",
-   "secondes": 22.4
+   "result": "8 failed, 1018 passed, 20 deselected, 3 warnings in 22.42s",
+   "secondes": 22.7
   },
   {
    "property": "L1",
@@ -593,8 +595,8 @@
     "tests/test_order_identity.py::test_a_row_without_a_readable_identifier_makes_the_whole_reading_unknown[row3-userFills]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "10 failed, 984 passed, 20 deselected, 3 warnings in 21.97s",
-   "secondes": 22.2
+   "result": "10 failed, 1016 passed, 20 deselected, 3 warnings in 22.19s",
+   "secondes": 22.4
   },
   {
    "property": "L1",
@@ -646,8 +648,8 @@
     "tests/test_probe_port.py::test_the_client_identity_survives_the_move_from_resting_to_filled",
     "tests/test_probe_port.py::test_the_exit_l2_mints_is_not_refused_by_the_plan_whitelist"
    ],
-   "result": "43 failed, 951 passed, 20 deselected, 3 warnings in 21.97s",
-   "secondes": 22.2
+   "result": "43 failed, 983 passed, 20 deselected, 3 warnings in 22.19s",
+   "secondes": 22.4
   },
   {
    "property": "L1",
@@ -669,8 +671,8 @@
     "tests/test_order_identity.py::test_an_unreadable_answer_never_closes_an_order_as_cancelled[statuses6]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "13 failed, 981 passed, 20 deselected, 3 warnings in 21.92s",
-   "secondes": 22.1
+   "result": "13 failed, 1013 passed, 20 deselected, 3 warnings in 22.19s",
+   "secondes": 22.4
   },
   {
    "property": "L1",
@@ -721,8 +723,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_gate_leaves_its_call_and_its_answer_on_disk",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "42 failed, 952 passed, 20 deselected, 3 warnings in 22.97s",
-   "secondes": 23.2
+   "result": "42 failed, 984 passed, 20 deselected, 3 warnings in 22.19s",
+   "secondes": 22.4
   },
   {
    "property": "L1",
@@ -737,8 +739,8 @@
     "tests/test_order_identity.py::test_an_order_answer_without_a_documented_shape_is_not_an_acknowledgement[statuses4]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 21.91s",
-   "secondes": 22.1
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 22.16s",
+   "secondes": 22.4
   },
   {
    "property": "L1",
@@ -749,8 +751,8 @@
     "tests/test_order_identity.py::test_an_order_answer_without_a_documented_shape_is_not_an_acknowledgement[statuses6]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.18s",
-   "secondes": 22.5
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.39s",
+   "secondes": 23.7
   },
   {
    "property": "L1",
@@ -764,8 +766,8 @@
     "tests/test_order_identity.py::test_a_reading_without_a_positions_list_is_never_a_flat_position[state4]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 22.19s",
-   "secondes": 22.5
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 23.30s",
+   "secondes": 23.6
   },
   {
    "property": "L1",
@@ -787,8 +789,8 @@
     "tests/test_order_identity.py::test_a_row_without_a_usable_coin_makes_the_whole_reading_unknown[row2-userFills]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "13 failed, 981 passed, 20 deselected, 3 warnings in 22.17s",
-   "secondes": 22.4
+   "result": "13 failed, 1013 passed, 20 deselected, 3 warnings in 23.39s",
+   "secondes": 23.6
   },
   {
    "property": "L1",
@@ -799,8 +801,8 @@
     "tests/test_order_identity.py::test_the_report_of_a_reconciliation_never_contradicts_the_journal",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.19s",
-   "secondes": 22.4
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.39s",
+   "secondes": 23.6
   },
   {
    "property": "L1",
@@ -812,8 +814,8 @@
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk8]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.19s",
-   "secondes": 22.4
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 23.39s",
+   "secondes": 23.6
   },
   {
    "property": "L1",
@@ -824,8 +826,8 @@
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk4]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.16s",
-   "secondes": 21.4
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.30s",
+   "secondes": 23.5
   },
   {
    "property": "P4",
@@ -879,8 +881,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory",
     "tests/test_probe_port.py::test_an_unmatched_crossing_order_answers_instead_of_resting"
    ],
-   "result": "45 failed, 949 passed, 20 deselected, 3 warnings in 22.48s",
-   "secondes": 22.7
+   "result": "45 failed, 981 passed, 20 deselected, 3 warnings in 22.64s",
+   "secondes": 22.9
   },
   {
    "property": "L1",
@@ -899,8 +901,8 @@
     "tests/test_order_identity.py::test_an_envelope_we_cannot_read_never_frees_the_coin",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "10 failed, 984 passed, 20 deselected, 3 warnings in 22.64s",
-   "secondes": 22.8
+   "result": "10 failed, 1016 passed, 20 deselected, 3 warnings in 22.64s",
+   "secondes": 22.9
   },
   {
    "property": "L1",
@@ -918,8 +920,8 @@
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status3]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "9 failed, 985 passed, 20 deselected, 3 warnings in 22.46s",
-   "secondes": 22.7
+   "result": "9 failed, 1017 passed, 20 deselected, 3 warnings in 22.57s",
+   "secondes": 22.8
   },
   {
    "property": "L1",
@@ -931,7 +933,7 @@
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status0]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.46s",
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.52s",
    "secondes": 22.7
   },
   {
@@ -961,7 +963,7 @@
     "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[value11]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "20 failed, 974 passed, 20 deselected, 3 warnings in 22.62s",
+   "result": "20 failed, 1006 passed, 20 deselected, 3 warnings in 22.56s",
    "secondes": 22.8
   },
   {
@@ -984,8 +986,8 @@
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[0.0-userFills]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "13 failed, 981 passed, 20 deselected, 3 warnings in 22.46s",
-   "secondes": 22.7
+   "result": "13 failed, 1013 passed, 20 deselected, 3 warnings in 22.53s",
+   "secondes": 22.8
   },
   {
    "property": "L1",
@@ -997,8 +999,8 @@
     "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[True]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.20s",
-   "secondes": 23.4
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 24.83s",
+   "secondes": 25.1
   },
   {
    "property": "L1",
@@ -1017,8 +1019,8 @@
     "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[value11]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "10 failed, 984 passed, 20 deselected, 3 warnings in 23.20s",
-   "secondes": 23.4
+   "result": "10 failed, 1016 passed, 20 deselected, 3 warnings in 23.54s",
+   "secondes": 23.8
   },
   {
    "property": "L1",
@@ -1030,8 +1032,8 @@
     "tests/test_order_identity.py::test_a_zero_quantity_never_travels_as_far_as_the_reconciliation[userFills]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.17s",
-   "secondes": 23.4
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 23.76s",
+   "secondes": 24.0
   },
   {
    "property": "L1",
@@ -1063,8 +1065,8 @@
     "tests/test_prelive.py::test_an_amount_that_is_not_one_is_refused_before_any_call[nan]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "23 failed, 971 passed, 20 deselected, 3 warnings in 23.18s",
-   "secondes": 23.4
+   "result": "23 failed, 1003 passed, 20 deselected, 3 warnings in 24.78s",
+   "secondes": 25.0
   },
   {
    "property": "L1",
@@ -1079,8 +1081,8 @@
     "tests/test_prelive.py::test_an_amount_that_is_not_one_is_refused_before_any_call[True]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 23.07s",
-   "secondes": 23.3
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 23.57s",
+   "secondes": 23.8
   },
   {
    "property": "L1",
@@ -1094,8 +1096,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_safety.py::test_the_flat_protocol_never_concludes_on_an_unvalidated_reading"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 23.06s",
-   "secondes": 23.3
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 23.57s",
+   "secondes": 23.8
   },
   {
    "property": "P4",
@@ -1114,8 +1116,8 @@
     "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[True]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "10 failed, 984 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "10 failed, 1016 passed, 20 deselected, 3 warnings in 23.21s",
+   "secondes": 23.5
   },
   {
    "property": "P4",
@@ -1129,8 +1131,8 @@
     "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[une ligne]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 23.40s",
+   "secondes": 23.6
   },
   {
    "property": "P4",
@@ -1141,8 +1143,8 @@
     "tests/test_hl_transport.py::test_a_fill_history_at_its_cap_proves_the_absence_of_nothing",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.51s",
-   "secondes": 23.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.15s",
+   "secondes": 23.4
   },
   {
    "property": "P5",
@@ -1153,8 +1155,8 @@
     "tests/test_execution_core.py::test_nothing_new_goes_out_on_an_undetermined_coin_with_nothing_in_flight",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.50s",
-   "secondes": 23.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.23s",
+   "secondes": 23.5
   },
   {
    "property": "P5",
@@ -1170,8 +1172,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_safety.py::test_the_exit_is_sized_by_the_reading_that_follows_the_neutralisation"
    ],
-   "result": "7 failed, 987 passed, 20 deselected, 3 warnings in 23.49s",
-   "secondes": 23.7
+   "result": "7 failed, 1019 passed, 20 deselected, 3 warnings in 22.23s",
+   "secondes": 22.5
   },
   {
    "property": "L2",
@@ -1182,8 +1184,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_the_flat_protocol_never_concludes_on_an_unvalidated_reading"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.50s",
-   "secondes": 23.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.97s",
+   "secondes": 22.2
   },
   {
    "property": "P6",
@@ -1233,8 +1235,8 @@
     "tests/test_probe_port.py::test_the_exit_l2_mints_is_not_refused_by_the_plan_whitelist",
     "tests/test_safety.py::test_flat_is_declared_only_when_the_four_conditions_hold"
    ],
-   "result": "41 failed, 953 passed, 20 deselected, 3 warnings in 23.84s",
-   "secondes": 24.1
+   "result": "41 failed, 985 passed, 20 deselected, 3 warnings in 23.17s",
+   "secondes": 23.5
   },
   {
    "property": "P6",
@@ -1246,8 +1248,8 @@
     "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[1-long]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.84s",
-   "secondes": 24.1
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 23.17s",
+   "secondes": 23.4
   },
   {
    "property": "P6",
@@ -1259,8 +1261,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]",
     "tests/test_probe_pilot.py::test_the_exit_l2_actually_sizes_still_goes_through"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.84s",
-   "secondes": 24.1
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 23.17s",
+   "secondes": 23.4
   },
   {
    "property": "P7",
@@ -1272,8 +1274,8 @@
     "tests/test_l4_consumption.py::test_the_coin_must_be_flat_and_quiet[position]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.91s",
-   "secondes": 24.1
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.98s",
+   "secondes": 23.2
   },
   {
    "property": "P8",
@@ -1284,8 +1286,8 @@
     "tests/test_execution_core.py::test_an_order_the_exchange_positively_rejected_is_never_sent_again",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.91s",
-   "secondes": 24.1
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.50s",
+   "secondes": 22.7
   },
   {
    "property": "L2",
@@ -1300,8 +1302,8 @@
     "tests/test_safety.py::test_no_opening_reaches_the_transport_before_an_explicit_disarm[absent]",
     "tests/test_safety.py::test_no_opening_reaches_the_transport_before_an_explicit_disarm[vide]"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 23.92s",
-   "secondes": 24.1
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 22.62s",
+   "secondes": 22.8
   },
   {
    "property": "L2",
@@ -1340,8 +1342,8 @@
     "tests/test_safety.py::test_flat_is_declared_only_when_the_four_conditions_hold",
     "tests/test_safety.py::test_the_exit_is_sized_by_the_reading_that_follows_the_neutralisation"
    ],
-   "result": "30 failed, 964 passed, 20 deselected, 3 warnings in 23.20s",
-   "secondes": 23.5
+   "result": "30 failed, 996 passed, 20 deselected, 3 warnings in 22.30s",
+   "secondes": 22.6
   },
   {
    "property": "L2",
@@ -1541,8 +1543,8 @@
     "tests/test_safety.py::test_the_reading_that_concludes_comes_after_the_neutralisation",
     "tests/test_safety.py::test_the_stop_the_exchange_still_carries_is_re_read_never_presumed"
    ],
-   "result": "191 failed, 803 passed, 20 deselected, 4 warnings in 23.20s",
-   "secondes": 23.5
+   "result": "191 failed, 835 passed, 20 deselected, 3 warnings in 22.23s",
+   "secondes": 22.4
   },
   {
    "property": "L2",
@@ -1554,8 +1556,8 @@
     "tests/test_safety.py::test_an_order_rejected_at_send_time_stays_in_the_inventory_until_read",
     "tests/test_safety.py::test_no_operator_verb_can_make_an_order_never_landed"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.20s",
-   "secondes": 23.5
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.85s",
+   "secondes": 22.1
   },
   {
    "property": "L2",
@@ -1570,8 +1572,8 @@
     "tests/test_safety.py::test_no_opening_reaches_the_transport_before_an_explicit_disarm[absent]",
     "tests/test_safety.py::test_no_opening_reaches_the_transport_before_an_explicit_disarm[vide]"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 23.11s",
-   "secondes": 23.4
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 21.92s",
+   "secondes": 22.1
   },
   {
    "property": "L2",
@@ -1582,8 +1584,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_live_reduce_only_order_forbids_declaring_flat"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.11s",
-   "secondes": 23.4
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.94s",
+   "secondes": 22.2
   },
   {
    "property": "L2",
@@ -1597,8 +1599,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_journal_that_cannot_be_read_leaves_the_breaker_armed"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 23.10s",
-   "secondes": 23.4
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 21.93s",
+   "secondes": 22.1
   },
   {
    "property": "L2",
@@ -1643,8 +1645,8 @@
     "tests/test_safety.py::test_arming_reaches_the_disk_before_anything_else_happens",
     "tests/test_safety.py::test_flat_is_declared_only_when_the_four_conditions_hold"
    ],
-   "result": "36 failed, 958 passed, 20 deselected, 3 warnings in 23.48s",
-   "secondes": 23.8
+   "result": "36 failed, 990 passed, 20 deselected, 3 warnings in 25.94s",
+   "secondes": 26.2
   },
   {
    "property": "L2",
@@ -1655,8 +1657,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_an_order_rejected_at_send_time_stays_in_the_inventory_until_read"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.47s",
-   "secondes": 23.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.23s",
+   "secondes": 23.5
   },
   {
    "property": "L2",
@@ -1667,8 +1669,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_reduce_only_intention_is_never_in_the_inventory"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.48s",
-   "secondes": 23.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.68s",
+   "secondes": 22.9
   },
   {
    "property": "L2",
@@ -1679,8 +1681,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_fill_arriving_during_the_neutralisation_is_read_not_ignored"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.48s",
-   "secondes": 23.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.14s",
+   "secondes": 23.4
   },
   {
    "property": "L2",
@@ -1692,8 +1694,8 @@
     "tests/test_safety.py::test_a_live_reduce_only_order_forbids_declaring_flat",
     "tests/test_safety.py::test_an_order_the_exchange_still_calls_open_forbids_declaring_flat"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.49s",
-   "secondes": 23.8
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 23.14s",
+   "secondes": 23.4
   },
   {
    "property": "L2",
@@ -1705,8 +1707,8 @@
     "tests/test_probe_pilot.py::test_an_exit_l2_did_not_size_never_reaches_the_exchange[aucune position-0.0--1-0.004-aucune position lue]",
     "tests/test_safety.py::test_a_coin_absent_from_the_read_positions_is_refused_never_flat"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.47s",
-   "secondes": 23.8
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 23.14s",
+   "secondes": 23.4
   },
   {
    "property": "L2",
@@ -1718,8 +1720,8 @@
     "tests/test_safety.py::test_a_reading_that_cannot_be_used_forbids_declaring_flat",
     "tests/test_safety.py::test_the_flat_protocol_never_concludes_on_an_unvalidated_reading"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.04s",
-   "secondes": 23.3
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.62s",
+   "secondes": 22.9
   },
   {
    "property": "L2",
@@ -1733,8 +1735,8 @@
     "tests/test_safety.py::test_a_stop_the_exchange_does_not_call_open_is_no_protection[triggered]",
     "tests/test_safety.py::test_a_stop_the_exchange_does_not_call_open_is_no_protection[unknownOid]"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 22.94s",
-   "secondes": 23.1
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 22.08s",
+   "secondes": 22.3
   },
   {
    "property": "L2",
@@ -1745,8 +1747,8 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_heartbeat_that_cannot_be_read_is_a_stopped_heartbeat"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.98s",
-   "secondes": 23.2
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.08s",
+   "secondes": 22.3
   },
   {
    "property": "L2",
@@ -1759,7 +1761,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_position_whose_protection_is_not_established_ends_flat_and_blocked"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 22.99s",
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 23.00s",
    "secondes": 23.2
   },
   {
@@ -1772,8 +1774,8 @@
     "tests/test_prelive.py::test_no_amount_declared_means_no_adapter_and_no_call",
     "tests/test_probe.py::test_the_offline_stopping_rule_of_this_tranche_holds_end_to_end"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.03s",
-   "secondes": 23.2
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.86s",
+   "secondes": 22.1
   },
   {
    "property": "L3",
@@ -1786,8 +1788,8 @@
     "tests/test_prelive.py::test_a_check_that_could_not_run_is_never_a_refusal[sdk]",
     "tests/test_prelive.py::test_a_missing_key_never_reaches_the_exchange_verb"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 23.02s",
-   "secondes": 23.2
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.96s",
+   "secondes": 22.2
   },
   {
    "property": "L3",
@@ -1798,8 +1800,8 @@
     "tests/test_prelive.py::test_a_signer_without_the_verb_is_unknown_and_never_a_refusal",
     "tests/test_prelive.py::test_an_exception_during_the_call_is_unknown_never_a_refusal"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.70s",
-   "secondes": 22.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.44s",
+   "secondes": 22.7
   },
   {
    "property": "L3",
@@ -1814,8 +1816,8 @@
     "tests/test_prelive.py::test_an_answer_that_is_not_a_structured_refusal_is_unknown[answer3]",
     "tests/test_prelive.py::test_an_answer_that_is_not_a_structured_refusal_is_unknown[answer6]"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 22.66s",
-   "secondes": 22.9
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 22.21s",
+   "secondes": 22.5
   },
   {
    "property": "L3",
@@ -1827,8 +1829,8 @@
     "tests/test_prelive.py::test_an_answer_that_is_not_a_structured_refusal_is_unknown[answer8]",
     "tests/test_prelive.py::test_an_envelope_the_exchange_did_not_call_ok_or_err_is_unknown[answer3]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.65s",
-   "secondes": 22.9
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.25s",
+   "secondes": 22.5
   },
   {
    "property": "L3",
@@ -1840,8 +1842,8 @@
     "tests/test_prelive.py::test_an_envelope_the_exchange_did_not_call_ok_or_err_is_unknown[answer1]",
     "tests/test_prelive.py::test_an_envelope_the_exchange_did_not_call_ok_or_err_is_unknown[answer2]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.54s",
-   "secondes": 22.7
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.25s",
+   "secondes": 22.5
   },
   {
    "property": "L3",
@@ -1851,8 +1853,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_nested_order_shaped_error_is_not_a_withdrawal_refusal"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.54s",
-   "secondes": 22.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.37s",
+   "secondes": 21.6
   },
   {
    "property": "L3",
@@ -1863,8 +1865,8 @@
     "tests/test_prelive.py::test_a_withdrawal_the_exchange_accepts_fails_the_precondition",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.59s",
-   "secondes": 22.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 19.68s",
+   "secondes": 19.9
   },
   {
    "property": "L3",
@@ -1874,8 +1876,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_no_secret_reaches_the_report_or_the_error"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.09s",
-   "secondes": 23.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.73s",
+   "secondes": 24.0
   },
   {
    "property": "L3",
@@ -1885,7 +1887,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_journal_the_gate_cannot_read_is_never_a_green_gate"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.09s",
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.09s",
    "secondes": 23.3
   },
   {
@@ -1896,8 +1898,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_gate_with_no_journal_can_prove_nothing_about_residual_unknowns"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.03s",
-   "secondes": 23.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.73s",
+   "secondes": 23.9
   },
   {
    "property": "L4",
@@ -1938,8 +1940,8 @@
     "tests/test_l4_recording.py::test_the_refusal_names_the_missing_field[not_after]",
     "tests/test_l4_recording.py::test_the_refusal_names_the_missing_field[not_before]"
    ],
-   "result": "32 failed, 962 passed, 20 deselected, 3 warnings in 23.00s",
-   "secondes": 23.2
+   "result": "32 failed, 994 passed, 20 deselected, 3 warnings in 23.70s",
+   "secondes": 23.9
   },
   {
    "property": "L4",
@@ -1949,8 +1951,8 @@
    "tests_that_fell": [
     "tests/test_l4_decision.py::test_several_absences_are_all_reported"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.00s",
-   "secondes": 23.2
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.69s",
+   "secondes": 23.9
   },
   {
    "property": "L4",
@@ -1961,8 +1963,8 @@
     "tests/test_l4_decision.py::test_something_that_is_not_an_object_lacks_every_field[42]",
     "tests/test_l4_decision.py::test_something_that_is_not_an_object_lacks_every_field[None]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.99s",
-   "secondes": 23.2
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.70s",
+   "secondes": 23.9
   },
   {
    "property": "L4",
@@ -1973,8 +1975,8 @@
     "tests/test_l4_decision.py::test_publishing_reports_any_of_those_fields_when_it_is_absent[sha]",
     "tests/test_l4_decision.py::test_publishing_requires_every_field_deciding_requires_and_sha"
    ],
-   "result": "2 failed, 991 passed, 20 deselected, 3 warnings in 22.67s",
-   "secondes": 22.9
+   "result": "2 failed, 1023 passed, 20 deselected, 3 warnings in 23.90s",
+   "secondes": 24.2
   },
   {
    "property": "L4",
@@ -1986,8 +1988,8 @@
     "tests/test_l4_decision.py::test_publishing_requires_every_field_deciding_requires_and_sha",
     "tests/test_l4_decision.py::test_several_absences_are_all_reported"
    ],
-   "result": "3 failed, 990 passed, 20 deselected, 3 warnings in 22.68s",
-   "secondes": 22.9
+   "result": "3 failed, 1022 passed, 20 deselected, 3 warnings in 23.35s",
+   "secondes": 23.6
   },
   {
    "property": "L4",
@@ -1998,8 +2000,8 @@
     "tests/test_l4_consumable.py::test_the_window_holds_at_both_bounds[2026-09-15T00:00:00Z-True]",
     "tests/test_l4_decision.py::test_the_window_holds_at_both_bounds[2026-09-13T08:00:00Z-True]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.67s",
-   "secondes": 22.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.33s",
+   "secondes": 23.6
   },
   {
    "property": "L4",
@@ -2010,8 +2012,8 @@
     "tests/test_l4_consumable.py::test_the_window_holds_at_both_bounds[2026-09-15T23:59:59Z-True]",
     "tests/test_l4_decision.py::test_the_window_holds_at_both_bounds[2026-09-13T08:10:00Z-True]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.65s",
-   "secondes": 22.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.31s",
+   "secondes": 23.5
   },
   {
    "property": "L4",
@@ -2022,8 +2024,8 @@
     "tests/test_l4_decision.py::test_a_window_missing_a_bound_is_never_open[not_after]",
     "tests/test_l4_decision.py::test_a_window_missing_a_bound_is_never_open[not_before]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.65s",
-   "secondes": 22.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 23.31s",
+   "secondes": 23.5
   },
   {
    "property": "L4",
@@ -2033,8 +2035,8 @@
    "tests_that_fell": [
     "tests/test_l4_decision.py::test_bounds_that_cannot_be_compared_are_never_open"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.64s",
-   "secondes": 22.9
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.21s",
+   "secondes": 23.4
   },
   {
    "property": "L4",
@@ -2045,6 +2047,7 @@
     "tests/test_l4_consumption.py::test_a_consumer_in_another_process_does_not_start",
     "tests/test_l4_consumption.py::test_a_failed_consumption_write_breaks_the_consumer_and_keeps_the_lock",
     "tests/test_l4_consumption.py::test_a_second_consumer_in_the_same_process_does_not_start",
+    "tests/test_l4_proposal.py::test_a_proposer_and_a_consumer_cannot_hold_the_register_together",
     "tests/test_l4_publication.py::test_closing_that_descriptor_does_not_release_the_lock",
     "tests/test_l4_publication.py::test_that_writer_is_broken_and_keeps_its_lock",
     "tests/test_l4_recording.py::test_a_broken_writer_keeps_its_lock_even_when_closed",
@@ -2053,8 +2056,8 @@
     "tests/test_l4_registry.py::test_a_second_writer_is_refused_through_an_alias_to_the_same_file",
     "tests/test_l4_registry.py::test_the_lock_is_released_only_when_the_writer_closes"
    ],
-   "result": "10 failed, 984 passed, 20 deselected, 3 warnings in 124.47s (0:02:04)",
-   "secondes": 124.7
+   "result": "11 failed, 1015 passed, 20 deselected, 3 warnings in 135.52s (0:02:15)",
+   "secondes": 135.8
   },
   {
    "property": "L4",
@@ -2108,6 +2111,38 @@
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[2]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[4]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[1.0]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[1]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[None]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[True]",
+    "tests/test_l4_proposal.py::test_a_cloid_is_never_proposed_twice",
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing",
+    "tests/test_l4_proposal.py::test_a_nonce_is_never_reused",
+    "tests/test_l4_proposal.py::test_a_proposer_and_a_consumer_cannot_hold_the_register_together",
+    "tests/test_l4_proposal.py::test_a_real_extra_key_is_still_refused_by_the_judgement",
+    "tests/test_l4_proposal.py::test_a_sealed_fiche_is_proposed_with_its_identity_and_stays_consumable",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[consommee-avec-issue]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[expiree]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[invalidee]",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too",
+    "tests/test_l4_proposal.py::test_an_empty_strategy_is_refused_before_taking_the_lock",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[deux-vivantes]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[fin-posee-sur-une-consommee]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[proposition-sans-strategie]",
+    "tests/test_l4_proposal.py::test_an_intention_id_is_never_reused",
+    "tests/test_l4_proposal.py::test_an_intention_in_flight_is_never_replaced",
+    "tests/test_l4_proposal.py::test_an_unreadable_register_is_refused_without_breaking",
+    "tests/test_l4_proposal.py::test_another_coin_is_another_key",
+    "tests/test_l4_proposal.py::test_another_strategy_is_another_key",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[cloid-non-derive]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-booleen]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-negatif]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-nul]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-texte]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[non-conforme]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[non-scellee]",
+    "tests/test_l4_proposal.py::test_the_living_intention_is_invalidated_before_the_new_one",
+    "tests/test_l4_proposal.py::test_the_message_id_is_recorded_only_when_given",
     "tests/test_l4_publication.py::test_a_complete_line_despite_the_raise_is_returned",
     "tests/test_l4_publication.py::test_a_conforming_publication_writes_exactly_one_line",
     "tests/test_l4_publication.py::test_a_decision_absent_from_the_journal_is_not_published",
@@ -2170,8 +2205,8 @@
     "tests/test_l4_registry.py::test_the_reader_can_only_speak_of_integrity",
     "tests/test_l4_registry.py::test_two_appends_keep_both_lines_and_chain_them"
    ],
-   "result": "107 failed, 887 passed, 20 deselected, 3 warnings in 21.45s",
-   "secondes": 21.7
+   "result": "139 failed, 887 passed, 20 deselected, 3 warnings in 21.67s",
+   "secondes": 21.9
   },
   {
    "property": "L4",
@@ -2181,8 +2216,8 @@
    "tests_that_fell": [
     "tests/test_l4_registry.py::test_a_symlink_pointing_inside_a_git_tree_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.49s",
-   "secondes": 21.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.67s",
+   "secondes": 21.9
   },
   {
    "property": "L4",
@@ -2192,8 +2227,8 @@
    "tests_that_fell": [
     "tests/test_l4_registry.py::test_a_worktree_marker_is_a_file_and_still_counts_as_a_tree"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.50s",
-   "secondes": 21.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.65s",
+   "secondes": 21.9
   },
   {
    "property": "L4",
@@ -2204,8 +2239,8 @@
     "tests/test_l4_registry.py::test_a_symlink_pointing_inside_a_git_tree_is_refused",
     "tests/test_l4_registry.py::test_a_worktree_marker_is_a_file_and_still_counts_as_a_tree"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.44s",
-   "secondes": 21.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.65s",
+   "secondes": 21.9
   },
   {
    "property": "L4",
@@ -2252,6 +2287,17 @@
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[2]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[4]",
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing",
+    "tests/test_l4_proposal.py::test_a_real_extra_key_is_still_refused_by_the_judgement",
+    "tests/test_l4_proposal.py::test_a_sealed_fiche_is_proposed_with_its_identity_and_stays_consumable",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[consommee-avec-issue]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[expiree]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[invalidee]",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[deux-vivantes]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[fin-posee-sur-une-consommee]",
+    "tests/test_l4_proposal.py::test_an_intention_in_flight_is_never_replaced",
+    "tests/test_l4_proposal.py::test_the_living_intention_is_invalidated_before_the_new_one",
     "tests/test_l4_publication.py::test_a_complete_line_despite_the_raise_is_returned",
     "tests/test_l4_publication.py::test_a_conforming_publication_writes_exactly_one_line",
     "tests/test_l4_publication.py::test_a_published_line_attesting_another_act_is_not_taken_for_ours",
@@ -2269,8 +2315,8 @@
     "tests/test_l4_registry.py::test_an_incomplete_json_tail_is_undetermined_by_its_own_reason",
     "tests/test_l4_registry.py::test_two_appends_keep_both_lines_and_chain_them"
    ],
-   "result": "55 failed, 939 passed, 20 deselected, 3 warnings in 21.44s",
-   "secondes": 21.7
+   "result": "66 failed, 960 passed, 20 deselected, 3 warnings in 21.65s",
+   "secondes": 21.9
   },
   {
    "property": "L4",
@@ -2317,6 +2363,17 @@
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[2]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[4]",
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing",
+    "tests/test_l4_proposal.py::test_a_real_extra_key_is_still_refused_by_the_judgement",
+    "tests/test_l4_proposal.py::test_a_sealed_fiche_is_proposed_with_its_identity_and_stays_consumable",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[consommee-avec-issue]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[expiree]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[invalidee]",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[deux-vivantes]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[fin-posee-sur-une-consommee]",
+    "tests/test_l4_proposal.py::test_an_intention_in_flight_is_never_replaced",
+    "tests/test_l4_proposal.py::test_the_living_intention_is_invalidated_before_the_new_one",
     "tests/test_l4_publication.py::test_a_complete_line_despite_the_raise_is_returned",
     "tests/test_l4_publication.py::test_a_conforming_publication_writes_exactly_one_line",
     "tests/test_l4_publication.py::test_a_published_line_attesting_another_act_is_not_taken_for_ours",
@@ -2332,8 +2389,8 @@
     "tests/test_l4_registry.py::test_an_incomplete_json_tail_is_undetermined_by_its_own_reason",
     "tests/test_l4_registry.py::test_two_appends_keep_both_lines_and_chain_them"
    ],
-   "result": "53 failed, 941 passed, 20 deselected, 3 warnings in 21.03s",
-   "secondes": 21.3
+   "result": "64 failed, 962 passed, 20 deselected, 3 warnings in 21.18s",
+   "secondes": 21.4
   },
   {
    "property": "L4",
@@ -2343,8 +2400,8 @@
    "tests_that_fell": [
     "tests/test_l4_registry.py::test_a_false_digest_is_undetermined_and_never_repaired"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.05s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.20s",
+   "secondes": 21.5
   },
   {
    "property": "L4",
@@ -2355,8 +2412,8 @@
     "tests/test_l4_registry.py::test_a_link_that_does_not_attach_is_caught_by_the_link_check[prev_sha256-ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff]",
     "tests/test_l4_registry.py::test_a_link_that_does_not_attach_is_caught_by_the_link_check[seq-7]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.04s",
-   "secondes": 21.3
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.18s",
+   "secondes": 21.4
   },
   {
    "property": "L4",
@@ -2366,8 +2423,8 @@
    "tests_that_fell": [
     "tests/test_l4_registry.py::test_a_tail_without_a_newline_is_torn_even_when_it_is_valid"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.04s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.20s",
+   "secondes": 21.5
   },
   {
    "property": "L4",
@@ -2378,8 +2435,8 @@
     "tests/test_l4_consumable.py::test_a_registry_that_is_not_intact_is_refused",
     "tests/test_l4_registry.py::test_an_absent_file_is_not_an_empty_one"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.03s",
-   "secondes": 21.3
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.18s",
+   "secondes": 21.4
   },
   {
    "property": "L4",
@@ -2389,8 +2446,8 @@
    "tests_that_fell": [
     "tests/test_l4_registry.py::test_a_closed_writer_refuses_to_append_and_writes_nothing"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.81s",
-   "secondes": 21.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.54s",
+   "secondes": 20.8
   },
   {
    "property": "L4",
@@ -2400,8 +2457,8 @@
    "tests_that_fell": [
     "tests/test_l4_registry.py::test_appending_to_a_journal_that_is_not_intact_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.72s",
-   "secondes": 20.9
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.54s",
+   "secondes": 20.8
   },
   {
    "property": "L4",
@@ -2455,6 +2512,23 @@
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[2]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[4]",
+    "tests/test_l4_proposal.py::test_a_cloid_is_never_proposed_twice",
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing",
+    "tests/test_l4_proposal.py::test_a_nonce_is_never_reused",
+    "tests/test_l4_proposal.py::test_a_real_extra_key_is_still_refused_by_the_judgement",
+    "tests/test_l4_proposal.py::test_a_sealed_fiche_is_proposed_with_its_identity_and_stays_consumable",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[consommee-avec-issue]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[expiree]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[invalidee]",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[deux-vivantes]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[fin-posee-sur-une-consommee]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[proposition-sans-strategie]",
+    "tests/test_l4_proposal.py::test_an_intention_id_is_never_reused",
+    "tests/test_l4_proposal.py::test_an_intention_in_flight_is_never_replaced",
+    "tests/test_l4_proposal.py::test_another_coin_is_another_key",
+    "tests/test_l4_proposal.py::test_another_strategy_is_another_key",
+    "tests/test_l4_proposal.py::test_the_living_intention_is_invalidated_before_the_new_one",
     "tests/test_l4_publication.py::test_a_complete_line_despite_the_raise_is_returned",
     "tests/test_l4_publication.py::test_a_conforming_publication_writes_exactly_one_line",
     "tests/test_l4_publication.py::test_a_decision_absent_from_the_journal_is_not_published",
@@ -2494,8 +2568,8 @@
     "tests/test_l4_registry.py::test_the_reader_can_only_speak_of_integrity",
     "tests/test_l4_registry.py::test_two_appends_keep_both_lines_and_chain_them"
    ],
-   "result": "84 failed, 910 passed, 20 deselected, 3 warnings in 20.81s",
-   "secondes": 21.0
+   "result": "101 failed, 925 passed, 20 deselected, 3 warnings in 20.54s",
+   "secondes": 20.8
   },
   {
    "property": "L4",
@@ -2507,10 +2581,12 @@
     "tests/test_l4_intention.py::test_a_field_outside_the_whitelist_is_refused_by_name",
     "tests/test_l4_intention.py::test_both_refusals_coexist_without_masking_each_other",
     "tests/test_l4_intention.py::test_sealing_a_non_conforming_sheet_raises",
-    "tests/test_l4_intention.py::test_the_maximum_loss_field_does_not_exist_in_the_schema"
+    "tests/test_l4_intention.py::test_the_maximum_loss_field_does_not_exist_in_the_schema",
+    "tests/test_l4_proposal.py::test_a_real_extra_key_is_still_refused_by_the_judgement",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[non-conforme]"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 20.80s",
-   "secondes": 21.0
+   "result": "7 failed, 1019 passed, 20 deselected, 3 warnings in 20.12s",
+   "secondes": 20.3
   },
   {
    "property": "L4",
@@ -2521,8 +2597,8 @@
     "tests/test_l4_intention.py::test_a_missing_field_is_a_distinct_refusal",
     "tests/test_l4_intention.py::test_both_refusals_coexist_without_masking_each_other"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 20.75s",
-   "secondes": 21.0
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 20.54s",
+   "secondes": 20.8
   },
   {
    "property": "L4",
@@ -2538,8 +2614,8 @@
     "tests/test_l4_intention.py::test_sealing_is_stable_and_recomputes_no_price",
     "tests/test_l4_intention.py::test_the_maximum_loss_field_does_not_exist_in_the_schema"
    ],
-   "result": "7 failed, 987 passed, 20 deselected, 3 warnings in 20.66s",
-   "secondes": 20.9
+   "result": "7 failed, 1019 passed, 20 deselected, 3 warnings in 21.06s",
+   "secondes": 21.3
   },
   {
    "property": "L4",
@@ -2552,8 +2628,8 @@
     "tests/test_l4_intention.py::test_a_sell_rounds_up_and_stays_inside_the_bound",
     "tests/test_l4_intention.py::test_the_two_precision_constraints_compose"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 20.64s",
-   "secondes": 20.9
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 20.62s",
+   "secondes": 20.8
   },
   {
    "property": "L4",
@@ -2563,8 +2639,8 @@
    "tests_that_fell": [
     "tests/test_l4_intention.py::test_a_buy_rounds_down_and_stays_inside_the_bound"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.61s",
-   "secondes": 21.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.81s",
+   "secondes": 21.0
   },
   {
    "property": "L4",
@@ -2577,8 +2653,8 @@
     "tests/test_l4_intention.py::test_a_sell_rounds_up_and_stays_inside_the_bound",
     "tests/test_l4_intention.py::test_the_two_precision_constraints_compose"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 20.57s",
-   "secondes": 20.8
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 20.81s",
+   "secondes": 21.0
   },
   {
    "property": "L4",
@@ -2589,8 +2665,8 @@
     "tests/test_l4_intention.py::test_a_buy_rounds_down_and_stays_inside_the_bound",
     "tests/test_l4_intention.py::test_a_sell_rounds_up_and_stays_inside_the_bound"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 20.58s",
-   "secondes": 20.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 20.81s",
+   "secondes": 21.0
   },
   {
    "property": "L4",
@@ -2603,8 +2679,8 @@
     "tests/test_l4_intention.py::test_an_integer_is_always_admitted",
     "tests/test_l4_intention.py::test_the_two_precision_constraints_compose"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 20.69s",
-   "secondes": 20.9
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.44s",
+   "secondes": 21.6
   },
   {
    "property": "L4",
@@ -2615,8 +2691,8 @@
     "tests/test_l4_intention.py::test_an_unusable_mark_price_yields_nothing[inf]",
     "tests/test_l4_intention.py::test_an_unusable_mark_price_yields_nothing[nan]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.31s",
-   "secondes": 22.5
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.44s",
+   "secondes": 21.6
   },
   {
    "property": "L4",
@@ -2627,8 +2703,8 @@
     "tests/test_l4_intention.py::test_unusable_size_decimals_yield_nothing[-1]",
     "tests/test_l4_intention.py::test_unusable_size_decimals_yield_nothing[7]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 20.69s",
-   "secondes": 20.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.25s",
+   "secondes": 21.5
   },
   {
    "property": "L4",
@@ -2675,10 +2751,39 @@
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[4]",
     "tests/test_l4_intention.py::test_sealing_is_stable_and_recomputes_no_price",
-    "tests/test_l4_intention.py::test_the_hash_ignores_the_hash_field"
+    "tests/test_l4_intention.py::test_the_hash_ignores_the_hash_field",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[1.0]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[1]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[None]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[True]",
+    "tests/test_l4_proposal.py::test_a_cloid_is_never_proposed_twice",
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing",
+    "tests/test_l4_proposal.py::test_a_nonce_is_never_reused",
+    "tests/test_l4_proposal.py::test_a_sealed_fiche_is_proposed_with_its_identity_and_stays_consumable",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[consommee-avec-issue]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[expiree]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[invalidee]",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[deux-vivantes]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[fin-posee-sur-une-consommee]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[proposition-sans-strategie]",
+    "tests/test_l4_proposal.py::test_an_intention_id_is_never_reused",
+    "tests/test_l4_proposal.py::test_an_intention_in_flight_is_never_replaced",
+    "tests/test_l4_proposal.py::test_an_unreadable_register_is_refused_without_breaking",
+    "tests/test_l4_proposal.py::test_another_coin_is_another_key",
+    "tests/test_l4_proposal.py::test_another_strategy_is_another_key",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[cloid-non-derive]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-booleen]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-negatif]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-nul]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-texte]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[non-conforme]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[non-scellee]",
+    "tests/test_l4_proposal.py::test_the_living_intention_is_invalidated_before_the_new_one",
+    "tests/test_l4_proposal.py::test_the_message_id_is_recorded_only_when_given"
    ],
-   "result": "40 failed, 954 passed, 20 deselected, 3 warnings in 20.98s",
-   "secondes": 21.2
+   "result": "69 failed, 957 passed, 20 deselected, 3 warnings in 21.24s",
+   "secondes": 21.5
   },
   {
    "property": "L4",
@@ -2688,8 +2793,8 @@
    "tests_that_fell": [
     "tests/test_l4_intention.py::test_sealing_does_not_mutate_its_argument"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.00s",
-   "secondes": 20.2
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.17s",
+   "secondes": 22.4
   },
   {
    "property": "L4",
@@ -2699,7 +2804,7 @@
    "tests_that_fell": [
     "tests/test_l4_intention.py::test_sealing_a_non_conforming_sheet_raises"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.05s",
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.04s",
    "secondes": 22.3
   },
   {
@@ -2711,7 +2816,7 @@
     "tests/test_wiring_frontier.py::test_a_limit_order_reaches_the_sdk_with_a_cloid_object",
     "tests/test_wiring_frontier.py::test_a_stop_order_reaches_the_sdk_with_a_cloid_object"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.05s",
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.00s",
    "secondes": 22.3
   },
   {
@@ -2722,8 +2827,8 @@
    "tests_that_fell": [
     "tests/test_wiring_frontier.py::test_a_market_open_that_opens_never_carries_reduce_only"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.76s",
-   "secondes": 22.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.97s",
+   "secondes": 22.2
   },
   {
    "property": "L3",
@@ -2737,8 +2842,8 @@
     "tests/test_wiring_frontier.py::test_the_default_slippage_is_the_one_the_sdk_declares",
     "tests/test_wiring_frontier.py::test_without_a_price_the_translation_uses_the_sdk_slippage_rule"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 21.75s",
-   "secondes": 22.0
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 21.99s",
+   "secondes": 22.3
   },
   {
    "property": "L3",
@@ -2748,8 +2853,8 @@
    "tests_that_fell": [
     "tests/test_wiring_frontier.py::test_a_cancel_reaches_the_sdk_with_a_cloid_object"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.45s",
-   "secondes": 20.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.10s",
+   "secondes": 21.3
   },
   {
    "property": "L3",
@@ -2759,8 +2864,8 @@
    "tests_that_fell": [
     "tests/test_wiring_frontier.py::test_a_market_open_that_flattens_keeps_side_size_and_reduce_only"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.45s",
-   "secondes": 24.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.74s",
+   "secondes": 22.0
   },
   {
    "property": "L3",
@@ -2770,8 +2875,8 @@
    "tests_that_fell": [
     "tests/test_wiring_frontier.py::test_a_market_open_that_flattens_keeps_side_size_and_reduce_only"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.06s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.75s",
+   "secondes": 22.0
   },
   {
    "property": "L3",
@@ -2781,8 +2886,8 @@
    "tests_that_fell": [
     "tests/test_wiring_frontier.py::test_an_explicit_price_is_respected_by_the_translation"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.06s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.74s",
+   "secondes": 22.0
   },
   {
    "property": "L3",
@@ -2792,8 +2897,8 @@
    "tests_that_fell": [
     "tests/test_wiring_frontier.py::test_the_default_slippage_is_the_one_the_sdk_declares"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.05s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.75s",
+   "secondes": 22.0
   },
   {
    "property": "L3",
@@ -2803,8 +2908,8 @@
    "tests_that_fell": [
     "tests/test_wiring_frontier.py::test_a_market_open_that_flattens_keeps_side_size_and_reduce_only"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.06s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 24.23s",
+   "secondes": 24.5
   },
   {
    "property": "L3",
@@ -2814,8 +2919,8 @@
    "tests_that_fell": [
     "tests/test_wiring_frontier.py::test_the_production_path_always_crosses_the_adapter"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.05s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.73s",
+   "secondes": 22.9
   },
   {
    "property": "L3",
@@ -2886,8 +2991,8 @@
     "tests/test_wiring_frontier.py::test_an_injected_signer_is_never_wrapped",
     "tests/test_wiring_frontier.py::test_the_adapter_is_installed_once_and_never_depends_on_call_order"
    ],
-   "result": "62 failed, 932 passed, 20 deselected, 3 warnings in 22.72s",
-   "secondes": 23.0
+   "result": "62 failed, 964 passed, 20 deselected, 3 warnings in 20.22s",
+   "secondes": 20.5
   },
   {
    "property": "L3",
@@ -2897,8 +3002,8 @@
    "tests_that_fell": [
     "tests/test_wiring_frontier.py::test_a_market_open_that_flattens_keeps_side_size_and_reduce_only"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.73s",
-   "secondes": 23.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.75s",
+   "secondes": 22.0
   },
   {
    "property": "L3",
@@ -2912,8 +3017,8 @@
     "tests/test_wiring_frontier.py::test_the_default_slippage_is_the_one_the_sdk_declares",
     "tests/test_wiring_frontier.py::test_without_a_price_the_translation_uses_the_sdk_slippage_rule"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 22.71s",
-   "secondes": 23.0
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 21.75s",
+   "secondes": 22.0
   },
   {
    "property": "L3",
@@ -2931,8 +3036,8 @@
     "tests/test_wiring_frontier.py::test_the_default_slippage_is_the_one_the_sdk_declares",
     "tests/test_wiring_frontier.py::test_without_a_price_the_translation_uses_the_sdk_slippage_rule"
    ],
-   "result": "9 failed, 985 passed, 20 deselected, 3 warnings in 22.71s",
-   "secondes": 23.0
+   "result": "9 failed, 1017 passed, 20 deselected, 3 warnings in 21.75s",
+   "secondes": 22.0
   },
   {
    "property": "L3",
@@ -2942,8 +3047,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_no_amount_declared_means_no_adapter_and_no_call"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.48s",
-   "secondes": 22.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.95s",
+   "secondes": 23.2
   },
   {
    "property": "L3",
@@ -2953,8 +3058,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_the_network_is_declared_and_never_defaults"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.71s",
-   "secondes": 22.9
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.45s",
+   "secondes": 20.7
   },
   {
    "property": "L3",
@@ -2964,8 +3069,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_the_public_account_is_the_same_for_the_transport_and_the_gate"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.71s",
-   "secondes": 22.9
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.65s",
+   "secondes": 20.9
   },
   {
    "property": "L3",
@@ -2982,8 +3087,8 @@
     "tests/test_prelive.py::test_an_amount_that_is_not_one_is_refused_before_any_call[inf]",
     "tests/test_prelive.py::test_an_amount_that_is_not_one_is_refused_before_any_call[nan]"
    ],
-   "result": "8 failed, 986 passed, 20 deselected, 3 warnings in 22.50s",
-   "secondes": 22.7
+   "result": "8 failed, 1018 passed, 20 deselected, 3 warnings in 20.92s",
+   "secondes": 21.1
   },
   {
    "property": "L3",
@@ -2993,8 +3098,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_the_amount_that_reaches_the_sdk_is_the_one_that_was_checked"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.51s",
-   "secondes": 22.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.93s",
+   "secondes": 22.1
   },
   {
    "property": "L3",
@@ -3017,8 +3122,8 @@
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[pas-une-empreinte]",
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]"
    ],
-   "result": "14 failed, 980 passed, 20 deselected, 3 warnings in 22.50s",
-   "secondes": 22.7
+   "result": "14 failed, 1012 passed, 20 deselected, 3 warnings in 20.92s",
+   "secondes": 21.1
   },
   {
    "property": "L3",
@@ -3030,8 +3135,8 @@
     "tests/test_prelive.py::test_the_amount_that_reaches_the_sdk_is_the_one_that_was_checked",
     "tests/test_prelive.py::test_the_production_path_reaches_the_sdk_exactly_once"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.50s",
-   "secondes": 22.7
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.15s",
+   "secondes": 21.4
   },
   {
    "property": "L3",
@@ -3047,8 +3152,8 @@
     "tests/test_probe.py::test_a_commit_that_is_not_a_sha_is_refused[pas-un-sha]",
     "tests/test_probe.py::test_a_report_without_a_real_commit_refuses_rather_than_inventing_one"
    ],
-   "result": "7 failed, 987 passed, 20 deselected, 3 warnings in 22.43s",
-   "secondes": 22.6
+   "result": "7 failed, 1019 passed, 20 deselected, 3 warnings in 20.48s",
+   "secondes": 20.7
   },
   {
    "property": "L3",
@@ -3061,8 +3166,8 @@
     "tests/test_probe.py::test_a_commit_that_is_not_a_sha_is_refused[gggggggggggggggggggggggggggggggggggggggg]",
     "tests/test_probe.py::test_a_commit_that_is_not_a_sha_is_refused[pas-un-sha]"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 22.94s",
-   "secondes": 23.2
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 20.49s",
+   "secondes": 20.8
   },
   {
    "property": "L3",
@@ -3072,8 +3177,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_one_path_answers_who_signs"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.01s",
-   "secondes": 23.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.97s",
+   "secondes": 21.2
   },
   {
    "property": "L3",
@@ -3084,8 +3189,8 @@
     "tests/test_probe.py::test_the_plan_digest_is_pinned_to_the_registered_value",
     "tests/test_probe.py::test_two_networks_never_share_an_identity"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.95s",
-   "secondes": 23.2
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 20.96s",
+   "secondes": 21.2
   },
   {
    "property": "L3",
@@ -3100,8 +3205,8 @@
     "tests/test_probe_pilot.py::test_a_position_that_survives_the_close_stops_the_campaign",
     "tests/test_probe_pilot.py::test_an_unmatched_crossing_order_is_a_result_never_a_stop"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 22.95s",
-   "secondes": 23.2
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 20.01s",
+   "secondes": 20.2
   },
   {
    "property": "L3",
@@ -3140,8 +3245,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_gate_leaves_its_call_and_its_answer_on_disk",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "30 failed, 964 passed, 20 deselected, 3 warnings in 22.86s",
-   "secondes": 23.1
+   "result": "30 failed, 996 passed, 20 deselected, 3 warnings in 21.66s",
+   "secondes": 21.9
   },
   {
    "property": "L3",
@@ -3162,8 +3267,8 @@
     "tests/test_probe_port.py::test_an_unknown_send_never_makes_the_identity_reusable",
     "tests/test_probe_port.py::test_the_reduce_only_close_answers_unknown_rather_than_raising"
    ],
-   "result": "12 failed, 982 passed, 20 deselected, 3 warnings in 22.86s",
-   "secondes": 23.1
+   "result": "12 failed, 1014 passed, 20 deselected, 4 warnings in 19.59s",
+   "secondes": 19.8
   },
   {
    "property": "L3",
@@ -3175,8 +3280,8 @@
     "tests/test_probe.py::test_the_constructor_accepts_exactly_what_is_written_and_nothing_else",
     "tests/test_probe.py::test_the_probe_takes_no_commit_it_reads_the_one_it_runs_on"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 24.77s",
-   "secondes": 25.1
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.71s",
+   "secondes": 22.0
   },
   {
    "property": "L3",
@@ -3187,8 +3292,8 @@
     "tests/test_probe.py::test_no_public_callable_of_the_module_is_a_back_door",
     "tests/test_probe.py::test_the_constructor_accepts_exactly_what_is_written_and_nothing_else"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.79s",
-   "secondes": 25.1
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.19s",
+   "secondes": 21.4
   },
   {
    "property": "L3",
@@ -3199,8 +3304,8 @@
     "tests/test_probe.py::test_no_public_method_of_the_probe_takes_anything_unwritten",
     "tests/test_probe.py::test_the_report_takes_a_directory_and_nothing_else"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.77s",
-   "secondes": 25.1
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.18s",
+   "secondes": 21.4
   },
   {
    "property": "L3",
@@ -3210,8 +3315,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_no_public_callable_of_the_module_is_a_back_door"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.76s",
-   "secondes": 25.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.12s",
+   "secondes": 21.3
   },
   {
    "property": "L3",
@@ -3222,8 +3327,8 @@
     "tests/test_probe.py::test_no_public_method_of_the_probe_takes_anything_unwritten",
     "tests/test_probe.py::test_the_report_takes_a_directory_and_nothing_else"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.75s",
-   "secondes": 25.0
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.87s",
+   "secondes": 23.1
   },
   {
    "property": "L3",
@@ -3234,8 +3339,8 @@
     "tests/test_probe.py::test_every_scenario_is_unmeasured_and_nothing_passes",
     "tests/test_probe.py::test_no_attempt_directory_can_ever_make_a_scenario_pass"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.71s",
-   "secondes": 24.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.87s",
+   "secondes": 23.1
   },
   {
    "property": "L3",
@@ -3249,8 +3354,8 @@
     "tests/test_probe.py::test_no_attempt_directory_can_ever_make_a_scenario_pass",
     "tests/test_probe.py::test_the_offline_stopping_rule_of_this_tranche_holds_end_to_end"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 24.50s",
-   "secondes": 24.8
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 21.35s",
+   "secondes": 21.6
   },
   {
    "property": "L3",
@@ -3261,8 +3366,8 @@
     "tests/test_prelive.py::test_a_constructor_accepts_exactly_what_is_written_and_nothing_else[PreLiveGate]",
     "tests/test_prelive.py::test_no_constructor_accepts_a_policy[PreLiveGate]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.48s",
-   "secondes": 24.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.22s",
+   "secondes": 21.4
   },
   {
    "property": "L3",
@@ -3272,8 +3377,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_constructor_accepts_exactly_what_is_written_and_nothing_else[PreLiveGate]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.48s",
-   "secondes": 24.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.11s",
+   "secondes": 20.3
   },
   {
    "property": "L3",
@@ -3283,8 +3388,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_constructor_accepts_exactly_what_is_written_and_nothing_else[Wiring]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.48s",
-   "secondes": 24.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.21s",
+   "secondes": 21.4
   },
   {
    "property": "L3",
@@ -3295,8 +3400,8 @@
     "tests/test_prelive.py::test_a_constructor_accepts_exactly_what_is_written_and_nothing_else[Wiring]",
     "tests/test_prelive.py::test_no_constructor_accepts_a_policy[Wiring]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.48s",
-   "secondes": 24.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.59s",
+   "secondes": 22.8
   },
   {
    "property": "L3",
@@ -3307,8 +3412,8 @@
     "tests/test_prelive.py::test_a_reason_that_merely_contains_the_signature_is_not_the_signature[Agent wallet is not permitted to withdraw. Try again.]",
     "tests/test_prelive.py::test_a_reason_that_merely_contains_the_signature_is_not_the_signature[Error: agent wallet is not permitted to withdraw.]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.46s",
-   "secondes": 24.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.59s",
+   "secondes": 22.8
   },
   {
    "property": "L3",
@@ -3352,8 +3457,8 @@
     "tests/test_prelive.py::test_the_production_path_reaches_the_sdk_exactly_once",
     "tests/test_prelive.py::test_the_qualification_normalises_case_and_spacing_and_nothing_else[Agent wallet is not permitted to withdraw]"
    ],
-   "result": "35 failed, 959 passed, 20 deselected, 3 warnings in 24.18s",
-   "secondes": 24.5
+   "result": "35 failed, 991 passed, 20 deselected, 3 warnings in 21.29s",
+   "secondes": 21.5
   },
   {
    "property": "L3",
@@ -3363,8 +3468,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_an_entry_without_a_valid_basis_never_qualifies_anything"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.19s",
-   "secondes": 24.5
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.89s",
+   "secondes": 21.1
   },
   {
    "property": "L3",
@@ -3387,8 +3492,8 @@
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[pas-une-empreinte]",
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]"
    ],
-   "result": "14 failed, 980 passed, 20 deselected, 3 warnings in 24.19s",
-   "secondes": 24.5
+   "result": "14 failed, 1012 passed, 20 deselected, 3 warnings in 22.44s",
+   "secondes": 22.7
   },
   {
    "property": "L3",
@@ -3406,8 +3511,8 @@
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[pas-une-empreinte]",
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]"
    ],
-   "result": "9 failed, 985 passed, 20 deselected, 3 warnings in 24.20s",
-   "secondes": 24.5
+   "result": "9 failed, 1017 passed, 20 deselected, 3 warnings in 22.44s",
+   "secondes": 22.7
   },
   {
    "property": "L3",
@@ -3417,8 +3522,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_differential_basis_without_its_run_qualifies_nothing[run]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.19s",
-   "secondes": 24.5
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.26s",
+   "secondes": 22.5
   },
   {
    "property": "L3",
@@ -3431,8 +3536,8 @@
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[pas-une-empreinte]",
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 24.19s",
-   "secondes": 24.5
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 22.26s",
+   "secondes": 22.5
   },
   {
    "property": "L3",
@@ -3456,8 +3561,8 @@
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]",
     "tests/test_prelive.py::test_an_entry_without_a_valid_basis_never_qualifies_anything"
    ],
-   "result": "15 failed, 979 passed, 20 deselected, 3 warnings in 24.39s",
-   "secondes": 24.6
+   "result": "15 failed, 1011 passed, 20 deselected, 3 warnings in 22.55s",
+   "secondes": 22.8
   },
   {
    "property": "L3",
@@ -3467,8 +3572,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_structured_code_is_compared_when_the_entry_carries_one"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.40s",
-   "secondes": 24.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 25.00s",
+   "secondes": 25.3
   },
   {
    "property": "L3",
@@ -3479,8 +3584,8 @@
     "tests/test_prelive.py::test_a_policy_file_that_changed_shuts_the_gate",
     "tests/test_prelive.py::test_the_active_policy_is_read_from_the_verified_bytes"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.39s",
-   "secondes": 24.6
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 19.91s",
+   "secondes": 20.1
   },
   {
    "property": "L3",
@@ -3491,8 +3596,8 @@
     "tests/test_prelive.py::test_a_verdict_with_no_snapshot_publishes_no_policy",
     "tests/test_prelive.py::test_the_verdict_publishes_the_snapshot_that_qualified"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.39s",
-   "secondes": 24.6
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 19.91s",
+   "secondes": 20.1
   },
   {
    "property": "L3",
@@ -3502,8 +3607,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_policy_that_changes_during_the_control_is_never_green"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.40s",
-   "secondes": 24.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.30s",
+   "secondes": 22.5
   },
   {
    "property": "L3",
@@ -3513,8 +3618,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_policy_that_changes_during_the_control_is_never_green"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.39s",
-   "secondes": 24.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.30s",
+   "secondes": 22.5
   },
   {
    "property": "L3",
@@ -3525,8 +3630,8 @@
     "tests/test_prelive.py::test_a_policy_file_that_cannot_be_read_is_not_run_and_calls_nothing",
     "tests/test_prelive.py::test_a_verdict_with_no_snapshot_publishes_no_policy"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.60s",
-   "secondes": 24.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.41s",
+   "secondes": 22.7
   },
   {
    "property": "L3",
@@ -3538,8 +3643,8 @@
     "tests/test_probe.py::test_a_tracked_file_that_disappeared_is_a_departure",
     "tests/test_probe.py::test_a_tree_that_no_longer_matches_its_head_publishes_no_commit"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 24.60s",
-   "secondes": 24.9
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.42s",
+   "secondes": 22.7
   },
   {
    "property": "L3",
@@ -3552,8 +3657,8 @@
     "tests/test_probe.py::test_a_tree_that_no_longer_matches_its_head_publishes_no_commit",
     "tests/test_probe.py::test_the_written_paths_are_declared_and_narrow"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 24.60s",
-   "secondes": 24.8
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 22.42s",
+   "secondes": 22.7
   },
   {
    "property": "L3",
@@ -3563,8 +3668,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_what_a_campaign_writes_is_not_a_departure"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.60s",
-   "secondes": 24.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.06s",
+   "secondes": 20.3
   },
   {
    "property": "L3",
@@ -3574,8 +3679,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_a_tree_state_that_cannot_be_read_is_a_refusal"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.59s",
-   "secondes": 24.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.35s",
+   "secondes": 23.6
   },
   {
    "property": "L3",
@@ -3585,8 +3690,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_policy_changed_only_in_memory_never_reaches_the_gate"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.60s",
-   "secondes": 24.8
+   "result": "1 failed, 1025 passed, 20 deselected, 4 warnings in 23.35s",
+   "secondes": 23.6
   },
   {
    "property": "L3",
@@ -3596,8 +3701,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_policy_module_that_holds_anything_else_yields_no_policy"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.91s",
+   "secondes": 23.2
   },
   {
    "property": "L3",
@@ -3666,8 +3771,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_gate_leaves_its_call_and_its_answer_on_disk",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "60 failed, 934 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "60 failed, 966 passed, 20 deselected, 3 warnings in 20.61s",
+   "secondes": 20.9
   },
   {
    "property": "P8",
@@ -3686,6 +3791,31 @@
     "tests/test_execution_core.py::test_the_indeterminacy_is_bounded_to_its_coin_and_lifts",
     "tests/test_execution_core.py::test_the_three_outcomes_of_a_verb_have_three_different_consequences[cancel]",
     "tests/test_flat_frontiers.py::test_f6_a_partial_fill_then_a_crash_never_ends_in_a_believed_flat",
+    "tests/test_l4_proposal.py::test_a_cloid_is_never_proposed_twice",
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing",
+    "tests/test_l4_proposal.py::test_a_nonce_is_never_reused",
+    "tests/test_l4_proposal.py::test_a_sealed_fiche_is_proposed_with_its_identity_and_stays_consumable",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[consommee-avec-issue]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[expiree]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[invalidee]",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[deux-vivantes]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[fin-posee-sur-une-consommee]",
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[proposition-sans-strategie]",
+    "tests/test_l4_proposal.py::test_an_intention_id_is_never_reused",
+    "tests/test_l4_proposal.py::test_an_intention_in_flight_is_never_replaced",
+    "tests/test_l4_proposal.py::test_an_unreadable_register_is_refused_without_breaking",
+    "tests/test_l4_proposal.py::test_another_coin_is_another_key",
+    "tests/test_l4_proposal.py::test_another_strategy_is_another_key",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[cloid-non-derive]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-booleen]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-negatif]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-nul]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-texte]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[non-conforme]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[non-scellee]",
+    "tests/test_l4_proposal.py::test_the_living_intention_is_invalidated_before_the_new_one",
+    "tests/test_l4_proposal.py::test_the_message_id_is_recorded_only_when_given",
     "tests/test_order_identity.py::test_a_consultation_that_could_not_be_asked_is_none_of_the_three",
     "tests/test_order_identity.py::test_a_lost_acknowledgement_is_resolved_by_asking_for_the_order",
     "tests/test_order_identity.py::test_a_refusal_at_send_time_is_the_other_positive_rejection",
@@ -3752,8 +3882,8 @@
     "tests/test_safety.py::test_no_operator_verb_can_make_an_order_never_landed",
     "tests/test_safety.py::test_the_counter_example_of_the_spec_never_ends_in_a_believed_flat"
    ],
-   "result": "76 failed, 918 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "101 failed, 925 passed, 20 deselected, 3 warnings in 20.61s",
+   "secondes": 20.9
   },
   {
    "property": "L3-2",
@@ -3763,8 +3893,8 @@
    "tests_that_fell": [
     "tests/test_transcript.py::test_a_line_with_a_field_nobody_declared_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.91s",
+   "secondes": 23.2
   },
   {
    "property": "L3-2",
@@ -3774,8 +3904,8 @@
    "tests_that_fell": [
     "tests/test_transcript.py::test_a_boolean_outside_reduce_only_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.52s",
+   "secondes": 21.8
   },
   {
    "property": "L3-2",
@@ -3798,8 +3928,8 @@
     "tests/test_transcript.py::test_a_predicate_buried_inside_the_arguments_is_refused_too[terminal_oids]",
     "tests/test_transcript.py::test_a_predicate_buried_inside_the_arguments_is_refused_too[total]"
    ],
-   "result": "14 failed, 980 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "14 failed, 1012 passed, 20 deselected, 3 warnings in 21.52s",
+   "secondes": 21.8
   },
   {
    "property": "L3-2",
@@ -3825,8 +3955,8 @@
     "tests/test_transcript.py::test_every_line_carries_the_digest_of_the_one_before_it",
     "tests/test_transcript.py::test_the_first_line_is_a_genesis_whose_previous_is_the_word_genesis"
    ],
-   "result": "17 failed, 977 passed, 20 deselected, 3 warnings in 23.26s",
-   "secondes": 23.5
+   "result": "17 failed, 1009 passed, 20 deselected, 3 warnings in 21.99s",
+   "secondes": 22.2
   },
   {
    "property": "L3-2",
@@ -3852,8 +3982,8 @@
     "tests/test_transcript.py::test_every_line_carries_the_digest_of_the_one_before_it",
     "tests/test_transcript.py::test_the_first_line_is_a_genesis_whose_previous_is_the_word_genesis"
    ],
-   "result": "17 failed, 977 passed, 20 deselected, 3 warnings in 23.29s",
-   "secondes": 23.6
+   "result": "17 failed, 1009 passed, 20 deselected, 3 warnings in 22.00s",
+   "secondes": 22.2
   },
   {
    "property": "L3-2",
@@ -3863,8 +3993,8 @@
    "tests_that_fell": [
     "tests/test_transcript.py::test_the_incarnation_is_drawn_and_never_accepted_from_a_caller"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.29s",
-   "secondes": 23.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.44s",
+   "secondes": 22.7
   },
   {
    "property": "L3-2",
@@ -3883,8 +4013,8 @@
     "tests/test_transcript.py::test_a_withdrawal_whose_call_line_cannot_be_written_is_not_run",
     "tests/test_transcript.py::test_every_issue_of_a_traced_withdrawal_carries_the_body_key"
    ],
-   "result": "10 failed, 984 passed, 20 deselected, 3 warnings in 23.28s",
-   "secondes": 23.6
+   "result": "10 failed, 1016 passed, 20 deselected, 3 warnings in 22.44s",
+   "secondes": 22.7
   },
   {
    "property": "L3-2",
@@ -3894,8 +4024,8 @@
    "tests_that_fell": [
     "tests/test_transcript.py::test_an_answer_line_without_its_call_refuses_the_transcript"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.29s",
-   "secondes": 23.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.01s",
+   "secondes": 22.2
   },
   {
    "property": "L3-2",
@@ -3911,8 +4041,8 @@
     "tests/test_transcript.py::test_an_answer_that_concludes_nothing_reconciles_nothing[erreur-sdk-nichee]",
     "tests/test_transcript.py::test_an_answer_that_concludes_nothing_reconciles_nothing[unknownOid]"
    ],
-   "result": "7 failed, 987 passed, 20 deselected, 3 warnings in 23.29s",
-   "secondes": 23.6
+   "result": "7 failed, 1019 passed, 20 deselected, 3 warnings in 22.01s",
+   "secondes": 22.2
   },
   {
    "property": "L3-2",
@@ -3922,8 +4052,8 @@
    "tests_that_fell": [
     "tests/test_transcript.py::test_an_answer_whose_body_is_not_the_declared_capture_reconciles_nothing"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.19s",
-   "secondes": 23.4
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.54s",
+   "secondes": 22.8
   },
   {
    "property": "L3-2",
@@ -3933,8 +4063,8 @@
    "tests_that_fell": [
     "tests/test_transcript.py::test_a_capture_outside_the_two_declared_ones_refuses_the_line"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.19s",
-   "secondes": 23.4
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.55s",
+   "secondes": 22.8
   },
   {
    "property": "L3-2",
@@ -3944,8 +4074,8 @@
    "tests_that_fell": [
     "tests/test_transcript.py::test_a_restart_does_not_wash_a_recorder_that_broke"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.18s",
-   "secondes": 23.4
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.31s",
+   "secondes": 22.5
   },
   {
    "property": "L3-2",
@@ -3967,8 +4097,8 @@
     "tests/test_transcript.py::test_an_answer_that_concludes_nothing_reconciles_nothing[unknownOid]",
     "tests/test_transcript.py::test_an_answer_whose_body_is_not_the_declared_capture_reconciles_nothing"
    ],
-   "result": "13 failed, 981 passed, 20 deselected, 3 warnings in 23.16s",
-   "secondes": 23.4
+   "result": "13 failed, 1013 passed, 20 deselected, 3 warnings in 22.31s",
+   "secondes": 22.5
   },
   {
    "property": "L3-2",
@@ -3982,8 +4112,8 @@
     "tests/test_transcript.py::test_a_withdrawal_whose_call_line_cannot_be_written_is_not_run",
     "tests/test_transcript.py::test_the_call_line_is_written_before_the_withdrawal_is_emitted"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 23.15s",
-   "secondes": 23.4
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 21.96s",
+   "secondes": 22.2
   },
   {
    "property": "L3-2",
@@ -3993,8 +4123,8 @@
    "tests_that_fell": [
     "tests/test_transcript.py::test_a_transcript_whose_chain_is_broken_authorises_nothing"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.21s",
-   "secondes": 24.4
+   "result": "1 failed, 1025 passed, 20 deselected, 4 warnings in 21.97s",
+   "secondes": 22.2
   },
   {
    "property": "L3-2",
@@ -4007,7 +4137,7 @@
     "tests/test_probe.py::test_what_is_not_a_path_is_not_an_attempt[fourni1]",
     "tests/test_probe.py::test_what_is_not_a_path_is_not_an_attempt[fourni3]"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 22.51s",
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 22.49s",
    "secondes": 22.8
   },
   {
@@ -4018,8 +4148,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_an_attempt_directory_that_is_not_there_is_a_refusal"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.34s",
-   "secondes": 22.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.49s",
+   "secondes": 22.8
   },
   {
    "property": "L3-2",
@@ -4029,8 +4159,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_a_transcript_present_but_empty_is_a_mute_witness"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.34s",
-   "secondes": 22.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.48s",
+   "secondes": 22.7
   },
   {
    "property": "L3-2",
@@ -4041,8 +4171,8 @@
     "tests/test_prelive.py::test_a_witness_and_a_balance_reader_go_together_or_not_at_all[balance]",
     "tests/test_prelive.py::test_a_witness_and_a_balance_reader_go_together_or_not_at_all[recorder]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.02s",
-   "secondes": 22.3
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.48s",
+   "secondes": 22.7
   },
   {
    "property": "L3-2",
@@ -4053,8 +4183,8 @@
     "tests/test_probe.py::test_a_witness_that_wrote_nothing_is_not_a_witness_nobody_asked_for",
     "tests/test_probe.py::test_an_empty_attempt_directory_leaves_the_ten_scenarios_unmeasured"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.49s",
-   "secondes": 22.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.32s",
+   "secondes": 21.5
   },
   {
    "property": "L3-2",
@@ -4065,8 +4195,8 @@
     "tests/test_probe.py::test_a_mute_file_beside_a_written_one_is_not_an_empty_attempt",
     "tests/test_probe.py::test_an_attempt_whose_chain_does_not_reread_is_published_as_broken"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.57s",
-   "secondes": 21.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.32s",
+   "secondes": 21.5
   },
   {
    "property": "L3-2",
@@ -4101,8 +4231,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_gate_leaves_its_call_and_its_answer_on_disk",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "26 failed, 968 passed, 20 deselected, 3 warnings in 23.13s",
-   "secondes": 23.4
+   "result": "26 failed, 1000 passed, 20 deselected, 3 warnings in 21.88s",
+   "secondes": 22.1
   },
   {
    "property": "L3-2",
@@ -4112,8 +4242,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_withdrawable_that_went_down_is_accepted_therefore_a_failure"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.82s",
-   "secondes": 23.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.88s",
+   "secondes": 22.1
   },
   {
    "property": "L3-2",
@@ -4124,8 +4254,8 @@
     "tests/test_prelive.py::test_a_withdrawable_that_did_not_move_leaves_the_unknown_unknown",
     "tests/test_prelive.py::test_a_withdrawal_whose_answer_cannot_be_written_is_unknown"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.22s",
-   "secondes": 23.4
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.14s",
+   "secondes": 22.4
   },
   {
    "property": "L3-2",
@@ -4135,8 +4265,8 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_withdrawable_that_went_down_is_accepted_therefore_a_failure"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 26.08s",
-   "secondes": 26.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.14s",
+   "secondes": 22.4
   },
   {
    "property": "L3-2",
@@ -4149,8 +4279,8 @@
     "tests/test_prelive.py::test_a_withdrawal_whose_answer_cannot_be_written_is_unknown",
     "tests/test_prelive.py::test_the_withdrawable_is_read_before_and_after_and_both_are_recorded"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 25.06s",
-   "secondes": 25.3
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.94s",
+   "secondes": 22.2
   },
   {
    "property": "L3-2",
@@ -4161,8 +4291,8 @@
     "tests/test_prelive.py::test_a_withdrawable_that_went_down_is_accepted_therefore_a_failure",
     "tests/test_prelive.py::test_the_withdrawable_is_read_before_and_after_and_both_are_recorded"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.06s",
-   "secondes": 23.3
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.94s",
+   "secondes": 22.2
   },
   {
    "property": "L3-IDENTITE",
@@ -4179,8 +4309,8 @@
     "tests/test_identity_check.py::test_a_key_that_is_not_syntactically_usable_blocks[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]",
     "tests/test_identity_check.py::test_a_local_refusal_survives_unresolved_dependencies"
    ],
-   "result": "8 failed, 986 passed, 20 deselected, 3 warnings in 22.79s",
-   "secondes": 23.1
+   "result": "8 failed, 1018 passed, 20 deselected, 3 warnings in 22.16s",
+   "secondes": 22.4
   },
   {
    "property": "L3-IDENTITE",
@@ -4190,8 +4320,8 @@
    "tests_that_fell": [
     "tests/test_identity_check.py::test_a_key_above_the_curve_order_blocks"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.68s",
-   "secondes": 22.9
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.47s",
+   "secondes": 23.7
   },
   {
    "property": "L3-IDENTITE",
@@ -4205,8 +4335,8 @@
     "tests/test_identity_check.py::test_an_account_without_a_usable_form_blocks[0xzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]",
     "tests/test_identity_check.py::test_an_account_without_a_usable_form_blocks[pas-une-adresse]"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 22.38s",
-   "secondes": 22.7
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 20.82s",
+   "secondes": 21.0
   },
   {
    "property": "L3-IDENTITE",
@@ -4217,8 +4347,8 @@
     "tests/test_identity_check.py::test_the_comparison_ignores_case_and_the_0x_prefix",
     "tests/test_probe_pilot.py::test_an_agent_attached_elsewhere_refuses_and_case_does_not_matter"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.38s",
-   "secondes": 22.6
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 20.82s",
+   "secondes": 21.0
   },
   {
    "property": "L3-IDENTITE",
@@ -4228,8 +4358,8 @@
    "tests_that_fell": [
     "tests/test_identity_check.py::test_the_secret_never_appears_in_an_exception"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.43s",
-   "secondes": 20.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.62s",
+   "secondes": 22.8
   },
   {
    "property": "L3-IDENTITE",
@@ -4239,8 +4369,8 @@
    "tests_that_fell": [
     "tests/test_identity_check.py::test_the_derivation_seam_is_required_and_loads_no_library"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 19.29s",
-   "secondes": 19.5
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.58s",
+   "secondes": 21.8
   },
   {
    "property": "L3-IDENTITE",
@@ -4253,8 +4383,8 @@
     "tests/test_identity_check.py::test_unresolved_dependencies_make_the_local_check_not_run",
     "tests/test_identity_check.py::test_what_is_reported_names_both_ignorances"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 23.61s",
-   "secondes": 23.9
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.28s",
+   "secondes": 21.5
   },
   {
    "property": "L3-IDENTITE",
@@ -4265,8 +4395,8 @@
     "tests/test_identity_check.py::test_no_combination_of_local_proofs_ever_says_authorised[scene0]",
     "tests/test_identity_check.py::test_the_testnet_authorization_is_never_run_by_this_module"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.58s",
-   "secondes": 23.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 19.97s",
+   "secondes": 20.2
   },
   {
    "property": "L3-IDENTITE",
@@ -4276,8 +4406,8 @@
    "tests_that_fell": [
     "tests/test_identity_check.py::test_a_line_without_a_pin_blocks_even_beside_a_pinned_one"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.50s",
-   "secondes": 23.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.36s",
+   "secondes": 22.6
   },
   {
    "property": "L3-IDENTITE",
@@ -4289,8 +4419,8 @@
     "tests/test_identity_check.py::test_an_installed_version_that_diverges_from_the_pin_is_a_block[None]",
     "tests/test_identity_check.py::test_the_repository_today_answers_not_run"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.33s",
-   "secondes": 23.5
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.36s",
+   "secondes": 22.6
   },
   {
    "property": "L3-PORT",
@@ -4317,8 +4447,8 @@
     "tests/test_probe_port.py::test_the_flatten_of_l2_neutralises_the_orders_the_port_placed",
     "tests/test_probe_port.py::test_the_price_factor_is_read_from_the_tif_and_never_guessed"
    ],
-   "result": "18 failed, 976 passed, 20 deselected, 3 warnings in 23.50s",
-   "secondes": 23.7
+   "result": "18 failed, 1008 passed, 20 deselected, 3 warnings in 21.94s",
+   "secondes": 22.2
   },
   {
    "property": "L3-PORT",
@@ -4332,8 +4462,8 @@
     "tests/test_probe_port.py::test_l1_driven_by_the_port_rests_an_order_under_the_plan_identity",
     "tests/test_probe_port.py::test_the_flatten_of_l2_neutralises_the_orders_the_port_placed"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 23.46s",
-   "secondes": 23.7
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 20.91s",
+   "secondes": 21.1
   },
   {
    "property": "L3-PORT",
@@ -4343,8 +4473,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_an_opening_outside_the_plan_is_still_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.54s",
-   "secondes": 23.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.80s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PORT",
@@ -4357,8 +4487,8 @@
     "tests/test_probe_pilot.py::test_an_exit_l2_did_not_size_never_reaches_the_exchange[plus grande que l'exposition-0.005--1-0.01-sortie non planifi\\xe9e de 0.01]",
     "tests/test_probe_pilot.py::test_an_exit_l2_did_not_size_never_reaches_the_exchange[quantit\\xe9 nulle-0.005--1-0.0-ne r\\xe9duit rien]"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 23.39s",
-   "secondes": 23.6
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.80s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PORT",
@@ -4368,8 +4498,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_an_exit_l2_did_not_size_never_reaches_the_exchange[m\\xeame sens que la position-0.005-1-0.004-en sens 1]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.38s",
-   "secondes": 23.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.95s",
+   "secondes": 22.2
   },
   {
    "property": "L3-PORT",
@@ -4406,8 +4536,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory",
     "tests/test_probe_port.py::test_the_exit_l2_mints_is_not_refused_by_the_plan_whitelist"
    ],
-   "result": "28 failed, 966 passed, 20 deselected, 3 warnings in 23.22s",
-   "secondes": 23.4
+   "result": "28 failed, 998 passed, 20 deselected, 3 warnings in 19.48s",
+   "secondes": 19.7
   },
   {
    "property": "L3-PORT",
@@ -4419,8 +4549,8 @@
     "tests/test_probe_port.py::test_an_unknown_send_never_makes_the_identity_reusable",
     "tests/test_probe_port.py::test_the_reduce_only_close_answers_unknown_rather_than_raising"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.35s",
-   "secondes": 23.6
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.16s",
+   "secondes": 22.4
   },
   {
    "property": "L3-PORT",
@@ -4430,8 +4560,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_without_a_mark_price_nothing_is_placed"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.22s",
-   "secondes": 23.4
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.16s",
+   "secondes": 22.4
   },
   {
    "property": "L3-PORT",
@@ -4442,8 +4572,8 @@
     "tests/test_probe_port.py::test_changing_the_mark_changes_the_order_and_the_mid_changes_nothing",
     "tests/test_probe_port.py::test_the_price_factor_is_read_from_the_tif_and_never_guessed"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.74s",
-   "secondes": 24.0
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.18s",
+   "secondes": 22.5
   },
   {
    "property": "L3-PORT",
@@ -4453,8 +4583,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_without_a_mark_price_nothing_is_placed"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.74s",
-   "secondes": 24.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.18s",
+   "secondes": 22.5
   },
   {
    "property": "L3-PORT",
@@ -4467,8 +4597,8 @@
     "tests/test_probe_port.py::test_the_place_line_carries_the_three_values_and_their_joint",
     "tests/test_probe_port.py::test_the_price_factor_is_read_from_the_tif_and_never_guessed"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 23.60s",
-   "secondes": 23.9
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 22.18s",
+   "secondes": 22.5
   },
   {
    "property": "L3-PORT",
@@ -4479,8 +4609,8 @@
     "tests/test_probe_port.py::test_changing_the_mark_changes_the_order_and_the_mid_changes_nothing",
     "tests/test_probe_port.py::test_the_reference_price_is_the_smaller_of_the_two[1.5]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.61s",
-   "secondes": 23.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 19.76s",
+   "secondes": 20.0
   },
   {
    "property": "L3-PORT",
@@ -4491,8 +4621,8 @@
     "tests/test_probe_port.py::test_a_reader_can_recompute_the_limit_price_from_the_lines_alone",
     "tests/test_probe_port.py::test_the_place_line_carries_the_three_values_and_their_joint"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.59s",
-   "secondes": 23.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.89s",
+   "secondes": 23.1
   },
   {
    "property": "L3-PORT",
@@ -4502,8 +4632,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_the_place_line_carries_the_three_values_and_their_joint"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.60s",
-   "secondes": 23.9
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.89s",
+   "secondes": 23.1
   },
   {
    "property": "L3-PORT",
@@ -4573,8 +4703,8 @@
     "tests/test_probe_port.py::test_the_place_line_carries_the_three_values_and_their_joint",
     "tests/test_probe_port.py::test_the_price_factor_is_read_from_the_tif_and_never_guessed"
    ],
-   "result": "61 failed, 933 passed, 20 deselected, 3 warnings in 23.91s",
-   "secondes": 24.2
+   "result": "61 failed, 965 passed, 20 deselected, 3 warnings in 20.83s",
+   "secondes": 21.1
   },
   {
    "property": "L3-PORT",
@@ -4585,8 +4715,8 @@
     "tests/test_probe_port.py::test_a_cancel_reaches_the_exchange_whatever_the_witness_does",
     "tests/test_probe_port.py::test_a_read_reaches_the_exchange_whatever_the_witness_does"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.75s",
-   "secondes": 24.0
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 20.84s",
+   "secondes": 21.1
   },
   {
    "property": "L3-PORT",
@@ -4596,8 +4726,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_a_witness_that_breaks_on_the_answer_never_reaches_l1"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.91s",
-   "secondes": 24.2
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.28s",
+   "secondes": 23.5
   },
   {
    "property": "L3-PORT",
@@ -4607,8 +4737,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_a_discarded_delivery_hides_the_ack_from_l1_not_from_the_witness"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.73s",
-   "secondes": 24.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.28s",
+   "secondes": 23.5
   },
   {
    "property": "L3-PORT",
@@ -4618,8 +4748,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_a_discarded_delivery_hides_the_ack_from_l1_not_from_the_witness"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.90s",
-   "secondes": 24.2
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.18s",
+   "secondes": 21.4
   },
   {
    "property": "L3-PORT",
@@ -4630,8 +4760,8 @@
     "tests/test_probe_port.py::test_the_mark_price_comes_from_metaandassetctxs_and_is_witnessed",
     "tests/test_probe_port.py::test_the_place_line_carries_the_three_values_and_their_joint"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.90s",
-   "secondes": 24.2
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.19s",
+   "secondes": 21.4
   },
   {
    "property": "L3-PORT",
@@ -4646,8 +4776,8 @@
     "tests/test_probe_port.py::test_a_reduction_still_runs_exactly_once_when_the_witness_is_broken",
     "tests/test_probe_port.py::test_every_verb_reaches_the_exchange_and_leaves_a_line"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 23.60s",
-   "secondes": 23.9
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 22.13s",
+   "secondes": 22.3
   },
   {
    "property": "L3-PORT",
@@ -4658,8 +4788,8 @@
     "tests/test_probe_port.py::test_every_verb_reaches_the_exchange_and_leaves_a_line",
     "tests/test_probe_port.py::test_the_port_exposes_exactly_its_verbs"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.59s",
-   "secondes": 23.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.13s",
+   "secondes": 22.3
   },
   {
    "property": "L3-PORT",
@@ -4670,8 +4800,8 @@
     "tests/test_probe_port.py::test_an_opening_never_leaves_without_a_durable_call_line",
     "tests/test_probe_port.py::test_the_port_asks_the_recorder_its_own_gate_before_an_opening"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 24.18s",
-   "secondes": 24.4
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.14s",
+   "secondes": 22.4
   },
   {
    "property": "L3-PORT",
@@ -4681,8 +4811,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_an_opening_stops_when_the_line_fails_after_the_gate_said_yes"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.44s",
-   "secondes": 23.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.12s",
+   "secondes": 22.4
   },
   {
    "property": "L3-PORT",
@@ -4692,8 +4822,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_an_opening_stops_when_the_line_fails_after_the_gate_said_yes"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.18s",
-   "secondes": 24.4
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.66s",
+   "secondes": 21.9
   },
   {
    "property": "L3-PORT",
@@ -4704,8 +4834,8 @@
     "tests/test_probe_port.py::test_a_failed_answer_leaves_the_issue_unproven_and_the_witness_broken",
     "tests/test_probe_port.py::test_a_price_read_without_a_call_line_serves_a_reduction_but_founds_nothing"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.45s",
-   "secondes": 23.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.66s",
+   "secondes": 21.9
   },
   {
    "property": "L3-PORT",
@@ -4715,8 +4845,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_a_reference_without_a_seq_forbids_the_opening"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.29s",
-   "secondes": 22.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.88s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PORT",
@@ -4726,8 +4856,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_a_failed_answer_leaves_the_issue_unproven_and_the_witness_broken"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.27s",
-   "secondes": 22.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.88s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PORT",
@@ -4739,8 +4869,8 @@
     "tests/test_probe_port.py::test_a_failed_answer_leaves_the_issue_unproven_and_the_witness_broken",
     "tests/test_probe_port.py::test_the_broken_state_is_the_recorders_own_never_a_second_one"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.28s",
-   "secondes": 22.6
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.83s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PORT",
@@ -4750,8 +4880,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_the_reduce_only_close_answers_unknown_rather_than_raising"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.26s",
-   "secondes": 22.5
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.84s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PORT",
@@ -4761,8 +4891,8 @@
    "tests_that_fell": [
     "tests/test_probe_port.py::test_a_failure_before_the_send_never_consumes_the_identity"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.61s",
-   "secondes": 21.9
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.40s",
+   "secondes": 21.6
   },
   {
    "property": "L3-PORT",
@@ -4845,8 +4975,8 @@
     "tests/test_probe_port.py::test_the_reduce_only_close_answers_unknown_rather_than_raising",
     "tests/test_probe_port.py::test_without_a_mark_price_nothing_is_placed"
    ],
-   "result": "74 failed, 920 passed, 20 deselected, 3 warnings in 21.60s",
-   "secondes": 21.9
+   "result": "74 failed, 952 passed, 20 deselected, 3 warnings in 19.89s",
+   "secondes": 20.1
   },
   {
    "property": "L3-PORT",
@@ -4858,8 +4988,8 @@
     "tests/test_probe.py::test_the_plan_digest_is_pinned_to_the_registered_value",
     "tests/test_probe_pilot.py::test_the_exit_l2_actually_sizes_still_goes_through"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.52s",
+   "secondes": 22.8
   },
   {
    "property": "L3-PORT",
@@ -4873,8 +5003,8 @@
     "tests/test_probe.py::test_the_report_survives_the_json_path_that_actually_publishes_it",
     "tests/test_probe.py::test_the_whole_report_carries_only_native_json_types"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 22.52s",
+   "secondes": 22.8
   },
   {
    "property": "L3-PORT",
@@ -4886,8 +5016,8 @@
     "tests/test_probe.py::test_the_plan_digest_is_pinned_to_the_registered_value",
     "tests/test_probe.py::test_the_published_plan_hashes_back_to_the_announced_fingerprint"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 23.53s",
-   "secondes": 23.8
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.57s",
+   "secondes": 22.8
   },
   {
    "property": "L3-PORT",
@@ -4897,8 +5027,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_the_projection_refuses_what_has_no_json_form"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.56s",
+   "secondes": 22.8
   },
   {
    "property": "L3-PORT",
@@ -4908,8 +5038,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_the_projection_refuses_what_has_no_json_form"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 26.52s",
-   "secondes": 26.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.13s",
+   "secondes": 22.4
   },
   {
    "property": "L3-PORT",
@@ -4919,8 +5049,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_the_projection_refuses_what_has_no_json_form"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.52s",
-   "secondes": 23.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.63s",
+   "secondes": 20.9
   },
   {
    "property": "L3-PORT",
@@ -5062,8 +5192,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory",
     "tests/test_probe_pilot.py::test_without_the_expected_unblock_last_the_campaign_is_not_run"
    ],
-   "result": "133 failed, 861 passed, 20 deselected, 3 warnings in 21.50s",
-   "secondes": 21.8
+   "result": "133 failed, 893 passed, 20 deselected, 3 warnings in 19.10s",
+   "secondes": 19.4
   },
   {
    "property": "L3-PORT",
@@ -5073,8 +5203,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_the_projection_refuses_a_field_name_that_is_not_a_name"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.50s",
-   "secondes": 21.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.36s",
+   "secondes": 21.6
   },
   {
    "property": "L3-PILOTE",
@@ -5084,8 +5214,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_mainnet_is_refused_before_any_derivation_signer_or_transport"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.50s",
-   "secondes": 21.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.42s",
+   "secondes": 21.6
   },
   {
    "property": "L3-PILOTE",
@@ -5095,8 +5225,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_an_authorization_naming_extra_or_missing_fields_is_not_run"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.50s",
-   "secondes": 21.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.42s",
+   "secondes": 21.6
   },
   {
    "property": "L3-PILOTE",
@@ -5110,8 +5240,8 @@
     "tests/test_probe_pilot.py::test_a_divergent_authorization_is_not_run_with_zero_transport[politique-surcharges3]",
     "tests/test_probe_pilot.py::test_a_divergent_authorization_is_not_run_with_zero_transport[run-surcharges0]"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 26.14s",
-   "secondes": 26.4
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 21.15s",
+   "secondes": 21.4
   },
   {
    "property": "L3-PILOTE",
@@ -5121,8 +5251,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_divergent_authorization_is_not_run_with_zero_transport[fen\\xeatre expir\\xe9e-surcharges5]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.20s",
-   "secondes": 23.4
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.15s",
+   "secondes": 21.4
   },
   {
    "property": "L3-PILOTE",
@@ -5132,8 +5262,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_an_attempt_that_already_exists_is_not_reopened"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.49s",
-   "secondes": 22.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.10s",
+   "secondes": 21.3
   },
   {
    "property": "L3-PILOTE",
@@ -5143,8 +5273,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_without_the_expected_unblock_last_the_campaign_is_not_run"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.48s",
-   "secondes": 22.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.52s",
+   "secondes": 20.7
   },
   {
    "property": "L3-PILOTE",
@@ -5154,8 +5284,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_an_unblock_naming_another_campaign_is_not_recycled"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.49s",
-   "secondes": 22.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.07s",
+   "secondes": 21.3
   },
   {
    "property": "L3-PILOTE",
@@ -5167,8 +5297,8 @@
     "tests/test_probe_pilot.py::test_the_dry_run_and_the_real_one_are_one_campaign_across_a_second",
     "tests/test_probe_pilot.py::test_the_dry_run_does_not_consume_the_disarm"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.49s",
-   "secondes": 22.8
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.08s",
+   "secondes": 21.3
   },
   {
    "property": "L3-PILOTE",
@@ -5179,8 +5309,8 @@
     "tests/test_probe_pilot.py::test_a_missing_procedure_is_not_run_with_zero_transport",
     "tests/test_probe_pilot.py::test_an_empty_plan_is_not_run"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.12s",
-   "secondes": 23.3
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.57s",
+   "secondes": 21.8
   },
   {
    "property": "L3-PILOTE",
@@ -5190,8 +5320,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_the_plan_is_built_exactly_once_on_every_path"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.12s",
-   "secondes": 23.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.57s",
+   "secondes": 21.8
   },
   {
    "property": "L3-PILOTE",
@@ -5202,8 +5332,8 @@
     "tests/test_probe_pilot.py::test_a_plan_line_alone_is_not_an_issue",
     "tests/test_probe_pilot.py::test_a_scenario_exercised_but_not_recorded_is_never_run"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.62s",
-   "secondes": 21.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.92s",
+   "secondes": 22.2
   },
   {
    "property": "L3-PILOTE",
@@ -5213,8 +5343,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_plan_line_alone_is_not_an_issue"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.90s",
-   "secondes": 22.2
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.30s",
+   "secondes": 20.5
   },
   {
    "property": "L3-PILOTE",
@@ -5225,8 +5355,8 @@
     "tests/test_probe_pilot.py::test_a_withdrawal_question_without_its_answer_concludes_nothing",
     "tests/test_probe_pilot.py::test_an_accepted_or_unknown_withdrawal_blocks[adaptateur qui l\\xe8ve-leve]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.90s",
-   "secondes": 22.2
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.67s",
+   "secondes": 21.9
   },
   {
    "property": "L3-PILOTE",
@@ -5255,7 +5385,7 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_gate_leaves_its_call_and_its_answer_on_disk",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "20 failed, 974 passed, 20 deselected, 3 warnings in 21.62s",
+   "result": "20 failed, 1006 passed, 20 deselected, 3 warnings in 21.67s",
    "secondes": 21.9
   },
   {
@@ -5266,7 +5396,7 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_missing_withdrawal_adapter_is_refused_before_the_campaign_opens"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.27s",
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.32s",
    "secondes": 21.5
   },
   {
@@ -5277,7 +5407,7 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_the_observation_of_the_armed_state_reads_and_never_asserts"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.27s",
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.32s",
    "secondes": 21.5
   },
   {
@@ -5288,8 +5418,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_an_armed_state_that_was_not_observed_is_never_published_as_true"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.25s",
-   "secondes": 20.5
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.64s",
+   "secondes": 21.9
   },
   {
    "property": "L3-PILOTE",
@@ -5299,8 +5429,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_chain_that_does_not_read_back_forbids_run"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.26s",
-   "secondes": 20.5
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.64s",
+   "secondes": 21.9
   },
   {
    "property": "L3-PILOTE",
@@ -5310,8 +5440,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_flatten_that_cannot_conclude_blocks"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 19.99s",
-   "secondes": 20.2
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.87s",
+   "secondes": 21.1
   },
   {
    "property": "L3-PILOTE",
@@ -5332,8 +5462,8 @@
     "tests/test_probe_pilot.py::test_the_dry_run_and_the_real_one_are_one_campaign_across_a_second",
     "tests/test_probe_pilot.py::test_the_dry_run_does_not_consume_the_disarm"
    ],
-   "result": "12 failed, 982 passed, 20 deselected, 3 warnings in 20.00s",
-   "secondes": 20.2
+   "result": "12 failed, 1014 passed, 20 deselected, 3 warnings in 20.87s",
+   "secondes": 21.1
   },
   {
    "property": "L3-PILOTE",
@@ -5343,8 +5473,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_final_flatten_that_is_not_flat_forbids_run"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.11s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.92s",
+   "secondes": 21.1
   },
   {
    "property": "L3-PILOTE",
@@ -5354,8 +5484,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_drift_after_reconciliation_blocks"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.11s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 4 warnings in 20.92s",
+   "secondes": 21.1
   },
   {
    "property": "L3-PILOTE",
@@ -5366,8 +5496,8 @@
     "tests/test_probe_pilot.py::test_an_accepted_or_unknown_withdrawal_blocks[retrait accept\\xe9-<lambda>]",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.64s",
-   "secondes": 21.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.94s",
+   "secondes": 22.2
   },
   {
    "property": "L3-PILOTE",
@@ -5377,8 +5507,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_the_withdrawal_gate_is_called_exactly_once"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.77s",
-   "secondes": 22.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.94s",
+   "secondes": 22.2
   },
   {
    "property": "L3-PILOTE",
@@ -5393,8 +5523,8 @@
     "tests/test_probe_pilot.py::test_an_authorized_campaign_runs_every_scenario_and_records_them",
     "tests/test_probe_pilot.py::test_the_bounded_wait_never_turns_exhaustion_into_a_pass"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 24.30s",
-   "secondes": 24.5
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 21.67s",
+   "secondes": 21.9
   },
   {
    "property": "L3-PILOTE",
@@ -5406,8 +5536,8 @@
     "tests/test_probe_pilot.py::test_a_non_terminal_status_never_counts_as_a_resolution[triggered-triggered]",
     "tests/test_probe_pilot.py::test_a_non_terminal_status_never_counts_as_a_resolution[uneClasseQueLExchangeAInventee-unclassified]"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 21.76s",
-   "secondes": 22.0
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.67s",
+   "secondes": 21.9
   },
   {
    "property": "L3-PILOTE",
@@ -5417,8 +5547,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_the_published_classification_is_rebuilt_from_the_chain"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.81s",
-   "secondes": 22.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.02s",
+   "secondes": 22.2
   },
   {
    "property": "L3-PILOTE",
@@ -5428,8 +5558,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_classification_anchored_on_another_identity_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.81s",
-   "secondes": 22.0
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.02s",
+   "secondes": 22.2
   },
   {
    "property": "L3-PILOTE",
@@ -5439,8 +5569,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_the_fallback_arms_even_when_the_journal_file_does_not_exist_yet"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.45s",
-   "secondes": 21.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.99s",
+   "secondes": 22.3
   },
   {
    "property": "L3-PILOTE",
@@ -5451,8 +5581,8 @@
     "tests/test_probe_pilot.py::test_the_fallback_arms_even_when_the_journal_file_does_not_exist_yet",
     "tests/test_probe_pilot.py::test_the_fallback_guard_is_exercised_when_the_attempt_cannot_open"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.28s",
-   "secondes": 21.6
+   "result": "2 failed, 1024 passed, 20 deselected, 4 warnings in 21.99s",
+   "secondes": 22.3
   },
   {
    "property": "L3-PILOTE",
@@ -5466,8 +5596,8 @@
     "tests/test_probe_pilot.py::test_a_status_that_never_resolves_stops_the_campaign",
     "tests/test_probe_pilot.py::test_the_bounded_wait_never_turns_exhaustion_into_a_pass"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 21.28s",
-   "secondes": 21.5
+   "result": "5 failed, 1021 passed, 20 deselected, 3 warnings in 21.43s",
+   "secondes": 21.7
   },
   {
    "property": "L3-PILOTE",
@@ -5477,8 +5607,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_an_opening_refusal_that_is_not_a_lost_ack_stops_the_campaign"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.41s",
-   "secondes": 22.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.43s",
+   "secondes": 21.7
   },
   {
    "property": "L3-MODE",
@@ -5546,8 +5676,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_gate_leaves_its_call_and_its_answer_on_disk",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "59 failed, 935 passed, 20 deselected, 3 warnings in 19.23s",
-   "secondes": 19.5
+   "result": "59 failed, 967 passed, 20 deselected, 3 warnings in 20.06s",
+   "secondes": 20.3
   },
   {
    "property": "L3-MODE",
@@ -5615,8 +5745,8 @@
     "tests/test_probe_pilot.py::test_the_withdrawal_gate_leaves_its_call_and_its_answer_on_disk",
     "tests/test_probe_pilot.py::test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory"
    ],
-   "result": "59 failed, 935 passed, 20 deselected, 3 warnings in 19.23s",
-   "secondes": 19.5
+   "result": "59 failed, 967 passed, 20 deselected, 3 warnings in 20.06s",
+   "secondes": 20.3
   },
   {
    "property": "L3-MODE",
@@ -5626,8 +5756,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_refused_preread_after_the_disarm_rearms"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.41s",
-   "secondes": 22.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.51s",
+   "secondes": 21.8
   },
   {
    "property": "L3-MODE",
@@ -5637,8 +5767,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_a_signer_that_raises_after_the_disarm_also_rearms"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.42s",
-   "secondes": 22.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.51s",
+   "secondes": 21.8
   },
   {
    "property": "L3-MODE",
@@ -5649,8 +5779,8 @@
     "tests/test_probe_pilot.py::test_a_mode_other_than_the_admitted_one_refuses_before_anything",
     "tests/test_probe_pilot.py::test_a_refused_preread_after_the_disarm_rearms"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.41s",
-   "secondes": 22.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.63s",
+   "secondes": 21.8
   },
   {
    "property": "L3-MODE",
@@ -5661,8 +5791,8 @@
     "tests/test_probe_pilot.py::test_a_malformed_role_refuses_without_dereferencing_it[rendu2]",
     "tests/test_probe_pilot.py::test_an_agent_attached_elsewhere_refuses_and_case_does_not_matter"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.60s",
-   "secondes": 22.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.63s",
+   "secondes": 21.8
   },
   {
    "property": "L3-MODE",
@@ -5673,8 +5803,8 @@
     "tests/test_probe_pilot.py::test_a_mode_that_moves_under_the_gate_blocks[suite1-\\xe0 la cl\\xf4ture]",
     "tests/test_probe_pilot.py::test_the_report_publishes_only_what_the_transcript_carries"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 23.73s",
-   "secondes": 23.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.04s",
+   "secondes": 22.3
   },
   {
    "property": "L3-MODE",
@@ -5685,8 +5815,8 @@
     "tests/test_probe_pilot.py::test_a_mode_that_moves_under_the_gate_blocks[suite1-\\xe0 la cl\\xf4ture]",
     "tests/test_probe_pilot.py::test_the_report_publishes_only_what_the_transcript_carries"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.66s",
-   "secondes": 22.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.04s",
+   "secondes": 22.3
   },
   {
    "property": "L3-MODE",
@@ -5696,8 +5826,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_the_report_publishes_only_what_the_transcript_carries"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 24.31s",
-   "secondes": 24.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.87s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PILOTE",
@@ -5707,8 +5837,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_an_unreadable_position_blocks_the_concurrency_scenario"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.39s",
-   "secondes": 22.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.87s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PILOTE",
@@ -5721,8 +5851,8 @@
     "tests/test_probe_pilot.py::test_the_cancel_answer_decides_nothing_in_either_ordering[scene0-rejected]",
     "tests/test_probe_pilot.py::test_the_cancel_answer_decides_nothing_in_either_ordering[scene1-accepted]"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 22.54s",
-   "secondes": 22.8
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.77s",
+   "secondes": 22.0
   },
   {
    "property": "L3-PILOTE",
@@ -5732,8 +5862,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_executed_without_a_retrievable_fill_is_never_established"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.43s",
-   "secondes": 22.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.77s",
+   "secondes": 22.0
   },
   {
    "property": "L3-PILOTE",
@@ -5743,8 +5873,8 @@
    "tests_that_fell": [
     "tests/test_probe_pilot.py::test_nothing_is_observed_between_the_place_and_the_cancel"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.05s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.85s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PILOTE",
@@ -5755,8 +5885,8 @@
     "tests/test_probe_pilot.py::test_an_authorized_campaign_runs_every_scenario_and_records_them",
     "tests/test_probe_pilot.py::test_the_cancel_answer_decides_nothing_in_either_ordering[scene0-rejected]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 19.51s",
-   "secondes": 19.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.85s",
+   "secondes": 22.1
   },
   {
    "property": "L3-PORT",
@@ -5766,8 +5896,8 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_the_plan_refuses_a_tif_the_port_cannot_price"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.12s",
-   "secondes": 22.4
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.61s",
+   "secondes": 21.9
   },
   {
    "property": "L4",
@@ -5776,11 +5906,12 @@
    "detected": true,
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_a_failed_consumption_write_breaks_the_consumer_and_keeps_the_lock",
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing",
     "tests/test_l4_publication.py::test_that_writer_is_broken_and_keeps_its_lock",
     "tests/test_l4_recording.py::test_a_broken_writer_refuses_every_write"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.39s",
-   "secondes": 22.6
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.61s",
+   "secondes": 21.9
   },
   {
    "property": "L4",
@@ -5792,8 +5923,8 @@
     "tests/test_l4_publication.py::test_that_writer_is_broken_and_keeps_its_lock",
     "tests/test_l4_recording.py::test_a_broken_writer_keeps_its_lock_even_when_closed"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 21.72s",
-   "secondes": 21.9
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.84s",
+   "secondes": 22.1
   },
   {
    "property": "L4",
@@ -5805,8 +5936,8 @@
     "tests/test_l4_recording.py::test_a_broken_writer_refuses_every_write",
     "tests/test_l4_recording.py::test_a_failed_write_breaks_the_writer_and_propagates"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 20.22s",
-   "secondes": 20.5
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.84s",
+   "secondes": 22.1
   },
   {
    "property": "L4",
@@ -5823,8 +5954,8 @@
     "tests/test_l4_recording.py::test_the_refusal_names_the_missing_field[not_after]",
     "tests/test_l4_recording.py::test_the_refusal_names_the_missing_field[not_before]"
    ],
-   "result": "8 failed, 986 passed, 20 deselected, 3 warnings in 20.13s",
-   "secondes": 20.4
+   "result": "8 failed, 1018 passed, 20 deselected, 3 warnings in 21.75s",
+   "secondes": 22.0
   },
   {
    "property": "L4",
@@ -5837,8 +5968,8 @@
     "tests/test_l4_recording.py::test_the_refusal_names_the_missing_field[not_after]",
     "tests/test_l4_recording.py::test_the_refusal_names_the_missing_field[not_before]"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 22.39s",
-   "secondes": 22.6
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.74s",
+   "secondes": 22.0
   },
   {
    "property": "L3",
@@ -5850,8 +5981,8 @@
     "tests/test_probe_pilot.py::test_the_dry_run_and_the_real_one_are_one_campaign_across_a_second",
     "tests/test_probe_pilot.py::test_the_dry_run_does_not_consume_the_disarm"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 22.00s",
-   "secondes": 22.3
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 21.42s",
+   "secondes": 21.7
   },
   {
    "property": "L4",
@@ -5862,8 +5993,8 @@
     "tests/test_l4_publication.py::test_anything_beyond_the_identity_is_ignored",
     "tests/test_l4_publication.py::test_the_published_nonce_is_the_recorded_one_not_the_callers"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.00s",
-   "secondes": 22.3
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.42s",
+   "secondes": 21.7
   },
   {
    "property": "L4",
@@ -5874,8 +6005,8 @@
     "tests/test_l4_publication.py::test_anything_beyond_the_identity_is_ignored",
     "tests/test_l4_publication.py::test_the_window_judged_is_the_recorded_one_not_the_callers"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.42s",
-   "secondes": 21.6
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.50s",
+   "secondes": 21.7
   },
   {
    "property": "L4",
@@ -5888,8 +6019,8 @@
     "tests/test_l4_publication.py::test_a_recorded_decision_missing_a_field_is_refused_before_any_sync[not_after]",
     "tests/test_l4_publication.py::test_a_recorded_decision_missing_a_field_is_refused_before_any_sync[not_before]"
    ],
-   "result": "4 failed, 990 passed, 20 deselected, 3 warnings in 21.64s",
-   "secondes": 21.9
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.51s",
+   "secondes": 21.7
   },
   {
    "property": "L4",
@@ -5899,8 +6030,8 @@
    "tests_that_fell": [
     "tests/test_l4_publication.py::test_both_preliminary_syncs_happen_before_the_line"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.55s",
-   "secondes": 20.8
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.66s",
+   "secondes": 20.9
   },
   {
    "property": "L4",
@@ -5949,6 +6080,10 @@
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[2]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[4]",
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing",
+    "tests/test_l4_proposal.py::test_a_real_extra_key_is_still_refused_by_the_judgement",
+    "tests/test_l4_proposal.py::test_a_sealed_fiche_is_proposed_with_its_identity_and_stays_consumable",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too",
     "tests/test_l4_publication.py::test_a_complete_line_despite_the_raise_is_returned",
     "tests/test_l4_publication.py::test_a_conforming_publication_writes_exactly_one_line",
     "tests/test_l4_publication.py::test_a_failing_preliminary_sync_publishes_nothing",
@@ -5968,8 +6103,8 @@
     "tests/test_l4_publication.py::test_the_state_is_read_from_the_journal_not_inferred",
     "tests/test_l4_publication.py::test_the_torn_bytes_are_left_untouched"
    ],
-   "result": "59 failed, 935 passed, 20 deselected, 3 warnings in 24.80s",
-   "secondes": 25.0
+   "result": "63 failed, 963 passed, 20 deselected, 3 warnings in 20.66s",
+   "secondes": 20.9
   },
   {
    "property": "L4",
@@ -5979,8 +6114,8 @@
    "tests_that_fell": [
     "tests/test_l4_publication.py::test_both_preliminary_syncs_happen_before_the_line"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.06s",
-   "secondes": 21.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.21s",
+   "secondes": 21.5
   },
   {
    "property": "L4",
@@ -5990,8 +6125,8 @@
    "tests_that_fell": [
     "tests/test_l4_publication.py::test_a_failing_preliminary_sync_publishes_nothing"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.37s",
-   "secondes": 22.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.21s",
+   "secondes": 21.5
   },
   {
    "property": "L4",
@@ -6002,8 +6137,8 @@
     "tests/test_l4_publication.py::test_an_incomplete_identity_is_refused[sha]",
     "tests/test_l4_publication.py::test_the_caller_supplies_exactly_the_identity"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.61s",
-   "secondes": 21.8
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.42s",
+   "secondes": 21.6
   },
   {
    "property": "L4",
@@ -6014,8 +6149,8 @@
     "tests/test_l4_publication.py::test_a_decision_absent_from_the_journal_is_not_published",
     "tests/test_l4_publication.py::test_an_identity_pairing_another_intention_with_this_hash_is_refused"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 22.36s",
-   "secondes": 22.6
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.42s",
+   "secondes": 21.6
   },
   {
    "property": "L4",
@@ -6025,8 +6160,8 @@
    "tests_that_fell": [
     "tests/test_l4_publication.py::test_a_journal_that_is_not_intact_is_not_published"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.36s",
-   "secondes": 22.6
+   "result": "1 failed, 1025 passed, 20 deselected, 4 warnings in 21.53s",
+   "secondes": 21.7
   },
   {
    "property": "L4",
@@ -6036,8 +6171,8 @@
    "tests_that_fell": [
     "tests/test_l4_publication.py::test_an_identity_pairing_another_intention_with_this_hash_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 23.10s",
-   "secondes": 23.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.53s",
+   "secondes": 21.7
   },
   {
    "property": "L4",
@@ -6048,8 +6183,8 @@
     "tests/test_l4_publication.py::test_a_torn_journal_is_undetermined_and_not_repaired",
     "tests/test_l4_publication.py::test_the_torn_bytes_are_left_untouched"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 20.71s",
-   "secondes": 20.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.09s",
+   "secondes": 21.4
   },
   {
    "property": "L4",
@@ -6064,8 +6199,8 @@
     "tests/test_l4_publication.py::test_the_state_is_read_from_the_journal_not_inferred",
     "tests/test_l4_publication.py::test_the_torn_bytes_are_left_untouched"
    ],
-   "result": "6 failed, 988 passed, 20 deselected, 3 warnings in 19.89s",
-   "secondes": 20.1
+   "result": "6 failed, 1020 passed, 20 deselected, 3 warnings in 21.09s",
+   "secondes": 21.4
   },
   {
    "property": "L4",
@@ -6083,8 +6218,8 @@
     "tests/test_l4_publication.py::test_the_state_is_read_from_the_journal_not_inferred",
     "tests/test_l4_publication.py::test_the_torn_bytes_are_left_untouched"
    ],
-   "result": "9 failed, 985 passed, 20 deselected, 3 warnings in 22.84s",
-   "secondes": 23.1
+   "result": "9 failed, 1017 passed, 20 deselected, 3 warnings in 21.01s",
+   "secondes": 21.2
   },
   {
    "property": "L4",
@@ -6095,8 +6230,8 @@
     "tests/test_l4_publication.py::test_a_torn_journal_is_undetermined_and_not_repaired",
     "tests/test_l4_publication.py::test_the_torn_bytes_are_left_untouched"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.83s",
-   "secondes": 22.1
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.02s",
+   "secondes": 22.2
   },
   {
    "property": "L4",
@@ -6106,9 +6241,10 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py",
     "tests/test_l4_consumption.py",
+    "tests/test_l4_proposal.py",
     "tests/test_l4_publication.py"
    ],
-   "result": "20 deselected, 3 warnings, 3 errors in 0.62s",
+   "result": "20 deselected, 3 warnings, 4 errors in 0.61s",
    "secondes": 0.8
   },
   {
@@ -6121,8 +6257,8 @@
     "tests/test_l4_publication.py::test_the_constat_never_republishes",
     "tests/test_l4_publication.py::test_the_state_is_read_from_the_journal_not_inferred"
    ],
-   "result": "3 failed, 991 passed, 20 deselected, 3 warnings in 21.00s",
-   "secondes": 21.2
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 20.47s",
+   "secondes": 20.7
   },
   {
    "property": "L4",
@@ -6132,8 +6268,8 @@
    "tests_that_fell": [
     "tests/test_l4_publication.py::test_a_published_line_attesting_another_act_is_not_taken_for_ours"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.50s",
-   "secondes": 21.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.08s",
+   "secondes": 21.3
   },
   {
    "property": "L4",
@@ -6143,8 +6279,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py::test_a_registry_that_is_not_intact_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.47s",
-   "secondes": 22.7
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.78s",
+   "secondes": 22.1
   },
   {
    "property": "L4",
@@ -6152,10 +6288,11 @@
    "file": "l4/consumable.py",
    "detected": true,
    "tests_that_fell": [
-    "tests/test_l4_consumable.py::test_an_intention_never_proposed_is_refused"
+    "tests/test_l4_consumable.py::test_an_intention_never_proposed_is_refused",
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.17s",
-   "secondes": 20.4
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.78s",
+   "secondes": 22.1
   },
   {
    "property": "L4",
@@ -6165,8 +6302,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py::test_an_intention_proposed_twice_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.37s",
-   "secondes": 20.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.54s",
+   "secondes": 21.8
   },
   {
    "property": "L4",
@@ -6174,10 +6311,11 @@
    "file": "l4/consumable.py",
    "detected": true,
    "tests_that_fell": [
-    "tests/test_l4_consumable.py::test_a_proposal_with_a_field_outside_the_whitelist_is_refused"
+    "tests/test_l4_consumable.py::test_a_proposal_with_a_field_outside_the_whitelist_is_refused",
+    "tests/test_l4_proposal.py::test_a_real_extra_key_is_still_refused_by_the_judgement"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 22.50s",
-   "secondes": 22.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 20.54s",
+   "secondes": 20.8
   },
   {
    "property": "L4",
@@ -6187,7 +6325,7 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py::test_a_proposal_whose_hash_does_not_recompute_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.52s",
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.59s",
    "secondes": 21.8
   },
   {
@@ -6203,10 +6341,12 @@
     "tests/test_l4_consumption.py::test_the_same_consumer_never_consumes_twice",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[0]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[1]",
-    "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]"
+    "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[2]",
+    "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[4]",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too"
    ],
-   "result": "8 failed, 986 passed, 20 deselected, 3 warnings in 21.88s",
-   "secondes": 22.1
+   "result": "10 failed, 1016 passed, 20 deselected, 3 warnings in 20.17s",
+   "secondes": 20.4
   },
   {
    "property": "L4",
@@ -6219,13 +6359,11 @@
     "tests/test_l4_consumption.py::test_a_consumption_is_never_replayed_after_a_restart",
     "tests/test_l4_consumption.py::test_the_same_consumer_never_consumes_twice",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[0]",
-    "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[1]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[2]",
-    "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]",
-    "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[4]"
+    "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]"
    ],
-   "result": "9 failed, 985 passed, 20 deselected, 3 warnings in 21.19s",
-   "secondes": 21.4
+   "result": "7 failed, 1019 passed, 20 deselected, 3 warnings in 24.60s",
+   "secondes": 24.9
   },
   {
    "property": "L4",
@@ -6235,8 +6373,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py::test_a_refused_decision_authorises_nothing"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.98s",
-   "secondes": 21.2
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.09s",
+   "secondes": 22.4
   },
   {
    "property": "L4",
@@ -6246,8 +6384,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py::test_two_decisions_for_one_intention_are_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.31s",
-   "secondes": 20.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 19.56s",
+   "secondes": 19.8
   },
   {
    "property": "L4",
@@ -6257,8 +6395,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py::test_an_incomplete_decision_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.13s",
-   "secondes": 21.4
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 19.56s",
+   "secondes": 19.8
   },
   {
    "property": "L4",
@@ -6268,8 +6406,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py::test_a_publication_of_another_decision_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.13s",
-   "secondes": 21.4
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.61s",
+   "secondes": 21.8
   },
   {
    "property": "L4",
@@ -6279,7 +6417,7 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py::test_a_publication_with_another_nonce_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.56s",
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.59s",
    "secondes": 21.8
   },
   {
@@ -6290,8 +6428,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumable.py::test_a_decision_window_that_is_not_the_fiches_is_refused"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.67s",
-   "secondes": 20.9
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.85s",
+   "secondes": 23.2
   },
   {
    "property": "L4",
@@ -6302,8 +6440,249 @@
     "tests/test_l4_consumable.py::test_the_window_holds_at_both_bounds[2026-09-14T23:59:59Z-False]",
     "tests/test_l4_consumable.py::test_the_window_holds_at_both_bounds[2026-09-16T00:00:00Z-False]"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 21.51s",
-   "secondes": 21.7
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.85s",
+   "secondes": 23.1
+  },
+  {
+   "property": "L4",
+   "mutation": "une stratégie vide devient une clé d'unicité",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_an_empty_strategy_is_refused_before_taking_the_lock"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.85s",
+   "secondes": 23.1
+  },
+  {
+   "property": "L4",
+   "mutation": "une fiche non conforme est proposée",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[non-conforme]"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.99s",
+   "secondes": 24.2
+  },
+  {
+   "property": "L4",
+   "mutation": "une fiche non scellée est proposée",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[non-scellee]"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.06s",
+   "secondes": 22.3
+  },
+  {
+   "property": "L4",
+   "mutation": "une frontière non entière passe pour dérivée",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[1.0]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[1]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[None]",
+    "tests/test_l4_proposal.py::test_a_boundary_that_is_not_an_integer_is_refused[True]"
+   ],
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 22.93s",
+   "secondes": 23.1
+  },
+  {
+   "property": "L4",
+   "mutation": "un cloid non dérivé par client_id est proposé",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[cloid-non-derive]"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 23.75s",
+   "secondes": 24.0
+  },
+  {
+   "property": "L4",
+   "mutation": "un message_id quelconque est enregistré",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-booleen]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-negatif]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-nul]",
+    "tests/test_l4_proposal.py::test_each_identity_refusal_writes_nothing[message-id-texte]"
+   ],
+   "result": "4 failed, 1022 passed, 20 deselected, 3 warnings in 21.34s",
+   "secondes": 21.6
+  },
+  {
+   "property": "L4",
+   "mutation": "le message_id fourni n'est pas enregistré",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_a_sealed_fiche_is_proposed_with_its_identity_and_stays_consumable"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.34s",
+   "secondes": 21.6
+  },
+  {
+   "property": "L4",
+   "mutation": "un registre non intact est complété",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_an_unreadable_register_is_refused_without_breaking"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.26s",
+   "secondes": 20.5
+  },
+  {
+   "property": "L4",
+   "mutation": "un identifiant d'intention est réutilisé",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_an_intention_id_is_never_reused"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.75s",
+   "secondes": 22.0
+  },
+  {
+   "property": "L4",
+   "mutation": "un cloid est proposé deux fois",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_a_cloid_is_never_proposed_twice"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.87s",
+   "secondes": 21.1
+  },
+  {
+   "property": "L4",
+   "mutation": "un nonce est réutilisé",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_a_nonce_is_never_reused"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.37s",
+   "secondes": 22.7
+  },
+  {
+   "property": "L4",
+   "mutation": "une intention d'un autre coin est invalidée",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_another_coin_is_another_key"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.37s",
+   "secondes": 22.7
+  },
+  {
+   "property": "L4",
+   "mutation": "une proposition sans stratégie est rangée sur une clé",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[proposition-sans-strategie]"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.81s",
+   "secondes": 22.0
+  },
+  {
+   "property": "L4",
+   "mutation": "une intention d'une autre stratégie est invalidée",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_another_strategy_is_another_key"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.80s",
+   "secondes": 22.0
+  },
+  {
+   "property": "L4",
+   "mutation": "une fin locale posée sur une consommée passe inaperçue",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[fin-posee-sur-une-consommee]"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.54s",
+   "secondes": 21.8
+  },
+  {
+   "property": "L4",
+   "mutation": "une intention en vol est remplacée",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_an_intention_in_flight_is_never_replaced"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.54s",
+   "secondes": 21.8
+  },
+  {
+   "property": "L4",
+   "mutation": "une intention terminale est invalidée",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[expiree]",
+    "tests/test_l4_proposal.py::test_a_terminal_intention_is_not_invalidated[invalidee]"
+   ],
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.36s",
+   "secondes": 22.7
+  },
+  {
+   "property": "L4",
+   "mutation": "deux intentions vivantes sur une clé passent",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_an_incoherent_key_is_refused_and_nothing_is_written[deux-vivantes]"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.36s",
+   "secondes": 22.7
+  },
+  {
+   "property": "L4",
+   "mutation": "l'intention vivante n'est pas invalidée avant la nouvelle",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too",
+    "tests/test_l4_proposal.py::test_the_living_intention_is_invalidated_before_the_new_one"
+   ],
+   "result": "3 failed, 1023 passed, 20 deselected, 3 warnings in 22.61s",
+   "secondes": 22.8
+  },
+  {
+   "property": "L4",
+   "mutation": "une écriture de proposition levée ne brise pas le proposant",
+   "file": "l4/proposal.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_a_failure_between_invalidation_and_proposal_proposes_nothing"
+   ],
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 22.61s",
+   "secondes": 22.8
+  },
+  {
+   "property": "L4",
+   "mutation": "les métadonnées de proposition sont prises pour des champs de fiche",
+   "file": "l4/consumable.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_l4_proposal.py::test_a_sealed_fiche_is_proposed_with_its_identity_and_stays_consumable",
+    "tests/test_l4_proposal.py::test_an_approved_but_unconsumed_intention_is_invalidated_too"
+   ],
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 22.57s",
+   "secondes": 22.8
   },
   {
    "property": "L4",
@@ -6320,8 +6699,8 @@
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[3]",
     "tests/test_l4_consumption.py::test_two_concurrent_consumers_consume_once[4]"
    ],
-   "result": "8 failed, 986 passed, 20 deselected, 3 warnings in 21.51s",
-   "secondes": 21.7
+   "result": "8 failed, 1018 passed, 20 deselected, 3 warnings in 22.57s",
+   "secondes": 22.8
   },
   {
    "property": "L4",
@@ -6331,7 +6710,7 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_an_execution_journal_that_cannot_be_read_is_not_anchored[absent]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.90s",
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.86s",
    "secondes": 22.1
   },
   {
@@ -6342,7 +6721,7 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_an_execution_journal_that_cannot_be_read_is_not_anchored[fin-tronquee]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 21.90s",
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.86s",
    "secondes": 22.1
   },
   {
@@ -6357,8 +6736,8 @@
     "tests/test_l4_consumption.py::test_the_coin_must_be_flat_and_quiet[ordre-ouvert]",
     "tests/test_l4_consumption.py::test_the_coin_must_be_flat_and_quiet[position]"
    ],
-   "result": "5 failed, 989 passed, 20 deselected, 3 warnings in 21.01s",
-   "secondes": 21.2
+   "result": "5 failed, 1021 passed, 20 deselected, 4 warnings in 19.99s",
+   "secondes": 20.2
   },
   {
    "property": "L4",
@@ -6368,8 +6747,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_a_target_already_carrying_the_cloid_is_an_incident"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.05s",
-   "secondes": 20.3
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 20.00s",
+   "secondes": 20.2
   },
   {
    "property": "L4",
@@ -6379,8 +6758,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_the_coin_must_be_flat_and_quiet[indetermine]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.97s",
-   "secondes": 21.2
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.93s",
+   "secondes": 22.2
   },
   {
    "property": "L4",
@@ -6390,8 +6769,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_the_coin_must_be_flat_and_quiet[position]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.97s",
-   "secondes": 21.2
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.93s",
+   "secondes": 22.2
   },
   {
    "property": "L4",
@@ -6401,8 +6780,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_the_coin_must_be_flat_and_quiet[ordre-ouvert]"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.42s",
-   "secondes": 20.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.84s",
+   "secondes": 22.1
   },
   {
    "property": "L4",
@@ -6412,8 +6791,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_another_coin_does_not_block_the_consumption"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 20.42s",
-   "secondes": 20.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.84s",
+   "secondes": 22.1
   },
   {
    "property": "L4",
@@ -6424,8 +6803,8 @@
     "tests/test_l4_consumption.py::test_a_later_journal_prolongs_the_anchor",
     "tests/test_l4_consumption.py::test_the_consumption_carries_the_execution_journal_anchor"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 20.43s",
-   "secondes": 20.6
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.83s",
+   "secondes": 22.1
   },
   {
    "property": "L4",
@@ -6436,8 +6815,8 @@
     "tests/test_l4_consumption.py::test_a_later_journal_prolongs_the_anchor",
     "tests/test_l4_consumption.py::test_the_consumption_carries_the_execution_journal_anchor"
    ],
-   "result": "2 failed, 992 passed, 20 deselected, 3 warnings in 18.69s",
-   "secondes": 18.9
+   "result": "2 failed, 1024 passed, 20 deselected, 3 warnings in 21.83s",
+   "secondes": 22.1
   },
   {
    "property": "L4",
@@ -6447,8 +6826,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_a_failed_consumption_write_breaks_the_consumer_and_keeps_the_lock"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 18.39s",
-   "secondes": 18.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.78s",
+   "secondes": 22.0
   },
   {
    "property": "L4",
@@ -6458,8 +6837,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_the_consumed_line_binds_the_fiche_the_decision_and_the_publication"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 18.38s",
-   "secondes": 18.6
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 21.77s",
+   "secondes": 22.0
   },
   {
    "property": "L4",
@@ -6469,8 +6848,8 @@
    "tests_that_fell": [
     "tests/test_l4_consumption.py::test_the_consumed_line_binds_the_fiche_the_decision_and_the_publication"
    ],
-   "result": "1 failed, 993 passed, 20 deselected, 3 warnings in 16.33s",
-   "secondes": 16.5
+   "result": "1 failed, 1025 passed, 20 deselected, 3 warnings in 15.00s",
+   "secondes": 15.2
   }
  ]
 }

@@ -133,11 +133,13 @@ CARRIED = [
     f"{MODULE}/l4/publication.py",
     f"{MODULE}/l4/consumable.py",
     f"{MODULE}/l4/consumption.py",
+    f"{MODULE}/l4/proposal.py",
     "tests/test_l4_decision.py",
     "tests/test_l4_recording.py",
     "tests/test_l4_publication.py",
     "tests/test_l4_consumable.py",
     "tests/test_l4_consumption.py",
+    "tests/test_l4_proposal.py",
     "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
@@ -156,6 +158,7 @@ S = f"{MODULE}/l4/recording.py"
 Q = f"{MODULE}/l4/publication.py"
 C = f"{MODULE}/l4/consumable.py"
 U = f"{MODULE}/l4/consumption.py"
+D = f"{MODULE}/l4/proposal.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -2460,6 +2463,115 @@ def _departures(tree) -> list:"""},
      "what": "la fenêtre n'est plus regardée",
      "old": '    if not dans_la_fenetre(decision, maintenant):',
      "new": '    if False:'},
+    # ------------------------------------------------------------------
+    # PROPOSER ET IDENTIFIER UNE INTENTION.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": D,
+     "what": "une stratégie vide devient une clé d'unicité",
+     "old": '        if not isinstance(strategy_id, str) or not strategy_id:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "une fiche non conforme est proposée",
+     "old": '        if refus:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "une fiche non scellée est proposée",
+     "old": '        if canonical_hash(fiche) != fiche["hash"]:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "une frontière non entière passe pour dérivée",
+     "old": '        if isinstance(boundary, bool) or not isinstance(boundary, int):',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "un cloid non dérivé par client_id est proposé",
+     "old": '        if fiche["cloid"] != attendu:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "un message_id quelconque est enregistré",
+     "old": '        if message_id is not None and (isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0):',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "le message_id fourni n'est pas enregistré",
+     "old": '            ligne["message_id"] = message_id',
+     "new": '            pass'},
+
+    {"property": "L4", "file": D,
+     "what": "un registre non intact est complété",
+     "old": '        if etat["verdict"] != registry.INTACT:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "un identifiant d'intention est réutilisé",
+     "old": '        if any(l.get("intention_id") == fiche["intention_id"] for l in lignes):',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "un cloid est proposé deux fois",
+     "old": '        if any(l.get("cloid") == fiche["cloid"] for l in propositions):',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "un nonce est réutilisé",
+     "old": '        if not isinstance(nonce, str) or not nonce or any(l.get("nonce") == nonce for l in propositions):',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "une intention d'un autre coin est invalidée",
+     "old": '            if ligne.get("event") != PROPOSEE or ligne.get("coin") != coin:',
+     "new": '            if ligne.get("event") != PROPOSEE:'},
+
+    {"property": "L4", "file": D,
+     "what": "une proposition sans stratégie est rangée sur une clé",
+     "old": '            if "strategy_id" not in ligne:',
+     "new": '            if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "une intention d'une autre stratégie est invalidée",
+     "old": '            if ligne["strategy_id"] != self._strategy_id:',
+     "new": '            if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "une fin locale posée sur une consommée passe inaperçue",
+     "old": '                if {EXPIREE, INVALIDEE} & fins:',
+     "new": '                if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "une intention en vol est remplacée",
+     "old": '                if ISSUE not in fins:',
+     "new": '                if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "une intention terminale est invalidée",
+     "old": '            if EXPIREE in fins or INVALIDEE in fins:',
+     "new": '            if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "deux intentions vivantes sur une clé passent",
+     "old": '        if len(vivantes) > 1:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": D,
+     "what": "l'intention vivante n'est pas invalidée avant la nouvelle",
+     "old": '            for ancienne in vivantes:',
+     "new": '            for ancienne in ():'},
+
+    {"property": "L4", "file": D,
+     "what": "une écriture de proposition levée ne brise pas le proposant",
+     "old": '            self._brise = f"écriture de la proposition levée ({exc})"',
+     "new": '            pass'},
+
+    {"property": "L4", "file": C,
+     "what": "les métadonnées de proposition sont prises pour des champs de fiche",
+     "old": '_AJOUTS_DU_REGISTRE = ("event",) + registry.CHAIN + METADONNEES',
+     "new": '_AJOUTS_DU_REGISTRE = ("event",) + registry.CHAIN'},
+
     # ------------------------------------------------------------------
     # CONSOMMER UNE FOIS, RATTACHÉ AU JOURNAL D'EXÉCUTION (L4c-2).
     # ------------------------------------------------------------------
