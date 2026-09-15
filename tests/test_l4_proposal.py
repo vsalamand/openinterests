@@ -281,8 +281,11 @@ def test_an_intention_in_flight_is_never_replaced(tmp_path):
 def test_a_terminal_intention_is_not_invalidated(tmp_path, fins):
     ci, _cd = _chemins(tmp_path)
     _proposer(tmp_path, "canary-1", frontiere=1)
-    _ecrire_intentions(ci, *({"event": f, "intention_id": "canary-1"}
-                             for f in fins))
+    #: Une `expirée` porte sa raison et sa preuve (`lifecycle.fin_locale`) :
+    #: sans elles, la fin serait incohérente, pas terminale.
+    preuve = {"expirée": {"raison": "restart", "block": {"ligne": 1, "t": 1}}}
+    _ecrire_intentions(ci, *({"event": f, "intention_id": "canary-1",
+                              **preuve.get(f, {})} for f in fins))
     _proposer(tmp_path, "canary-2", frontiere=2)
     assert _evenements(tmp_path)[-1] == ("proposée", "canary-2")
     assert _evenements(tmp_path).count(("invalidée", "canary-1")) == (

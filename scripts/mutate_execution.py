@@ -143,6 +143,7 @@ CARRIED = [
     "tests/test_l4_consumption.py",
     "tests/test_l4_proposal.py",
     "tests/test_l4_expiry.py",
+    "tests/test_l4_restart_expiry.py",
     "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
@@ -2468,6 +2469,40 @@ def _departures(tree) -> list:"""},
      "what": "la fenêtre n'est plus regardée",
      "old": '    if not dans_la_fenetre(decision, maintenant):',
      "new": '    if False:'},
+    # ------------------------------------------------------------------
+    # L'EXPIRATION AU REDÉMARRAGE.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": H,
+     "what": "une expiration de reprise sans ligne block passe",
+     "old": '        if isinstance(numero, bool) or not isinstance(numero, int) or numero < 1:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": H,
+     "what": "une raison d'expiration inconnue passe",
+     "old": '    if EXPIREE in lignes and lignes[EXPIREE][0].get("raison") not in (FENETRE, RESTART):',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": I,
+     "what": "une reprise sans journal d'exécution expire quand même",
+     "old": '        if self._journal is None or not self._journal.is_file():',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": I,
+     "what": "une ligne block d'une autre raison passe pour une reprise",
+     "old": '                    and ligne.get("why") == REPRISE]',
+     "new": '                    ]'},
+
+    {"property": "L4", "file": I,
+     "what": "une expiration de reprise est écrite sans reprise prouvée",
+     "old": '        if not reprises:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": I,
+     "what": "la première reprise est référencée au lieu de la dernière",
+     "old": '        numero, bloc = reprises[-1]',
+     "new": '        numero, bloc = reprises[0]'},
+
     # ------------------------------------------------------------------
     # LA FIN D'UNE INTENTION, DÉRIVÉE UNE FOIS — ET SON EXPIRATION DE FENÊTRE.
     # ------------------------------------------------------------------

@@ -26,7 +26,7 @@ from . import registry
 
 PROPOSEE, INVALIDEE, EXPIREE = "proposée", "invalidée", "expirée"
 CONSOMMEE, ISSUE = "consommée", "issue"
-FENETRE = "fenêtre"
+FENETRE, RESTART = "fenêtre", "restart"
 
 ILLISIBLE, INCONNUE, INCOHERENTE = "illisible", "inconnue", "incohérente"
 VIVANTE, EN_VOL, TERMINEE = "vivante", "en_vol", "terminée"
@@ -69,6 +69,13 @@ def fin_locale(intentions, intention_id) -> dict:
             prouvee = False
         if not prouvee:
             return _fin(INCOHERENTE, "expiration de fenêtre non dérivable du registre")
+    if EXPIREE in lignes and lignes[EXPIREE][0].get("raison") == RESTART:
+        bloc = lignes[EXPIREE][0].get("block")
+        numero = bloc.get("ligne") if isinstance(bloc, dict) else None
+        if isinstance(numero, bool) or not isinstance(numero, int) or numero < 1:
+            return _fin(INCOHERENTE, "expiration de reprise sans ligne block référencée")
+    if EXPIREE in lignes and lignes[EXPIREE][0].get("raison") not in (FENETRE, RESTART):
+        return _fin(INCOHERENTE, "raison d'expiration inconnue")
     if locales:
         return _fin(TERMINEE, locales[0], proposition)
     return _fin(VIVANTE, "", proposition)
