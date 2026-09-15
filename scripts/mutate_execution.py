@@ -131,9 +131,11 @@ CARRIED = [
     f"{MODULE}/l4/decision.py",
     f"{MODULE}/l4/recording.py",
     f"{MODULE}/l4/publication.py",
+    f"{MODULE}/l4/consumable.py",
     "tests/test_l4_decision.py",
     "tests/test_l4_recording.py",
     "tests/test_l4_publication.py",
+    "tests/test_l4_consumable.py",
     "tests/l4_fs_double.py",
     "tests/l4_second_writer.py",
 ]
@@ -148,6 +150,7 @@ J = f"{MODULE}/l4/registry.py"
 V = f"{MODULE}/l4/decision.py"
 S = f"{MODULE}/l4/recording.py"
 Q = f"{MODULE}/l4/publication.py"
+C = f"{MODULE}/l4/consumable.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -2378,6 +2381,80 @@ def _departures(tree) -> list:"""},
      "what": "le constat accepte une ligne publiée d'un autre acte",
      "old": """                    and ligne.get("nonce") == enregistree["nonce"]""",
      "new": """                    and True"""},
+    # ------------------------------------------------------------------
+    # JUGER UN ACCORD CONSOMMABLE (L4c-1). Une mutation par contrôle,
+    # dans l'ordre où le jugement les pose.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": C,
+     "what": 'un registre non intact est jugé quand même',
+     "old": '        if verdict != registry.INTACT:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": C,
+     "what": 'une intention jamais proposée passe',
+     "old": '    if not propositions:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": C,
+     "what": 'une proposition dupliquée passe',
+     "old": '    if len(propositions) > 1:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": C,
+     "what": "la liste blanche de la fiche n'est plus appliquée",
+     "old": '    if refus_de_forme:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": C,
+     "what": "le hash de la fiche n'est plus recalculé",
+     "old": '    if canonical_hash(fiche) != fiche["hash"]:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": C,
+     "what": 'une intention terminale est jugée consommable',
+     "old": '    if fins:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": C,
+     "what": "une intention déjà consommée cesse d'être terminale",
+     "old": 'TERMINALES = ("consommée", "expirée", "invalidée")',
+     "new": 'TERMINALES = ("expirée", "invalidée")'},
+
+    {"property": "L4", "file": C,
+     "what": 'une décision refusée autorise',
+     "old": '    if decision["event"] != APPROUVEE:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": C,
+     "what": 'deux décisions pour une intention passent',
+     "old": '    if len(candidates) > 1:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": C,
+     "what": 'une décision incomplète passe',
+     "old": '    if absents:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": C,
+     "what": "la publication n'est plus liée à l'empreinte de la décision",
+     "old": '         and l.get("decision_sha256") == decision.get("sha")), None)',
+     "new": '         and True), None)'},
+
+    {"property": "L4", "file": C,
+     "what": "la publication n'est plus liée au nonce de la décision",
+     "old": '         and l.get("nonce") == decision["nonce"]',
+     "new": '         and True'},
+
+    {"property": "L4", "file": C,
+     "what": "la fenêtre approuvée n'est plus comparée à celle de la fiche",
+     "old": '    if (fiche["not_before"], fiche["not_after"]) != (',
+     "new": '    if False and (fiche["not_before"], fiche["not_after"]) != ('},
+
+    {"property": "L4", "file": C,
+     "what": "la fenêtre n'est plus regardée",
+     "old": '    if not dans_la_fenetre(decision, maintenant):',
+     "new": '    if False:'},
 ]
 
 
