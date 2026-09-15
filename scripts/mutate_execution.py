@@ -132,10 +132,13 @@ CARRIED = [
     f"{MODULE}/l4/recording.py",
     f"{MODULE}/l4/publication.py",
     f"{MODULE}/l4/consumable.py",
+    f"{MODULE}/l4/consumption.py",
     "tests/test_l4_decision.py",
     "tests/test_l4_recording.py",
     "tests/test_l4_publication.py",
     "tests/test_l4_consumable.py",
+    "tests/test_l4_consumption.py",
+    "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
     "tests/l4_second_writer.py",
@@ -152,6 +155,7 @@ V = f"{MODULE}/l4/decision.py"
 S = f"{MODULE}/l4/recording.py"
 Q = f"{MODULE}/l4/publication.py"
 C = f"{MODULE}/l4/consumable.py"
+U = f"{MODULE}/l4/consumption.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -2456,6 +2460,79 @@ def _departures(tree) -> list:"""},
      "what": "la fenêtre n'est plus regardée",
      "old": '    if not dans_la_fenetre(decision, maintenant):',
      "new": '    if False:'},
+    # ------------------------------------------------------------------
+    # CONSOMMER UNE FOIS, RATTACHÉ AU JOURNAL D'EXÉCUTION (L4c-2).
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": U,
+     "what": 'un accord jugé non consommable est consommé quand même',
+     "old": '        if not verdict["consommable"]:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": U,
+     "what": "un journal d'exécution absent est ancré quand même",
+     "old": '        if not self._journal.is_file():',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": U,
+     "what": "un journal d'exécution à fin tronquée est ancré quand même",
+     "old": '        if brut and not brut.endswith(b"\\n"):',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": U,
+     "what": "un journal d'exécution illisible est lu comme vide",
+     "old": '            lignes = Journal(self._journal).read()',
+     "new": '            lignes = []'},
+
+    {"property": "L4", "file": U,
+     "what": 'un target portant déjà le cloid est ignoré',
+     "old": '        if any(o["cloid"] == cloid for o in ordres.values()):',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": U,
+     "what": 'une exposition indéterminée est consommée',
+     "old": '        if position is UNDETERMINED:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": U,
+     "what": 'une position non nulle est consommée',
+     "old": '        if abs(position) > _EPS:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": U,
+     "what": 'un ordre non clos sur le coin est ignoré',
+     "old": '        if any(o["coin"] == coin and o["closed"] is None',
+     "new": '        if False and any(o["coin"] == coin and o["closed"] is None'},
+
+    {"property": "L4", "file": U,
+     "what": 'les ordres de tout le compte bloquent la consommation',
+     "old": 'o["coin"] == coin and o["closed"] is None',
+     "new": 'o["closed"] is None'},
+
+    {"property": "L4", "file": U,
+     "what": "l'ancrage compte une ligne de moins",
+     "old": '"lignes": brut.count(b"\\n"),',
+     "new": '"lignes": brut.count(b"\\n") - 1,'},
+
+    {"property": "L4", "file": U,
+     "what": "l'ancrage n'empreinte plus le journal",
+     "old": '"empreinte": hashlib.sha256(brut).hexdigest()}',
+     "new": '"empreinte": hashlib.sha256(b"").hexdigest()}'},
+
+    {"property": "L4", "file": U,
+     "what": "une panne d'écriture de consommation ne brise plus le consommateur",
+     "old": '            self._brise = f"écriture de la consommation levée ({exc})"',
+     "new": '            pass'},
+
+    {"property": "L4", "file": U,
+     "what": 'la consommation ne porte plus le nonce de la décision',
+     "old": '                "nonce": verdict["decision"]["nonce"],',
+     "new": '                "nonce": None,'},
+
+    {"property": "L4", "file": U,
+     "what": "la consommation porte l'empreinte de la décision pour celle de la publication",
+     "old": '                "publication_sha256": verdict["publication"]["sha"],',
+     "new": '                "publication_sha256": verdict["decision"]["sha"],'},
 ]
 
 
