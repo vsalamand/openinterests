@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "always_full": [
   "pyproject.toml",
   "uv.lock",
@@ -21,8 +21,8 @@
   "tests/test_e2_adapter.py": "7910fee15f06edad0d80297bc404ffa61497b5a81990c433df62955e3e52b17a"
  },
  "anchors": {
-  "tests/conftest.py": "86060cc07e8dc053defed8a4fc2e18ca1b575e52dee68c416e2462bc48fc1b0e",
-  "scripts/ci/historical_manifest.py": "c2ae96ec9c30cf1791aecc6df17dd6ee0f2ab3bea82afd44ab1c37e0070680e7"
+  "tests/conftest.py": "1e06f47736e96ec385ae4d3f65c2d3c291b4fac789c7971579ab45f445a5ef30",
+  "scripts/ci/historical_manifest.py": "ce2423eeceebb9097273e414ab19411131e72eba601521e24bf5d6bb73ccc947"
  },
  "closure": {
   "src/openinterests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -72,11 +72,13 @@
   "scripts/e2_diagnostics.py": "93b747f333ea52b2d5c3b1376d5d58d61bcc942e43e5a034c5cbad388edd40cb"
  },
  "dirs": {
-  "docs/machine/e2": "219cb5fe73720e30bca472e98efa96a81c23ebdce8c9c0f354421ab2e0246fd1",
-  "src/openinterests": "606e2a12032ddfa86d82720bc8fb7a371d91ec1b52a069d97486d5d4bc6ed4c0",
-  "src/openinterests/research": "51bcc80db4af854945512ce1cabdc84cf3a4c9d5d0936f47ccdfa79d4b2a4077",
-  "src/openinterests/research/exp1": "918dc717f4b62eee48348a1e34772f31db83bfd8d77c533618bbb477b90846cc",
-  "src/openinterests/research/machine": "eac0e734aa123c7b4bf7c0f71a3d908d6e458fa1e654e8bf72a5daa32fb0bd91",
-  "tests": "8284bc458a228a8a353faa2a0233b30e63be688220e1b1891511df78a70722d9"
- }
+  "docs/machine/e2": "219cb5fe73720e30bca472e98efa96a81c23ebdce8c9c0f354421ab2e0246fd1"
+ },
+ "mechanical_dirs": [
+  "src/openinterests",
+  "src/openinterests/research",
+  "src/openinterests/research/exp1",
+  "src/openinterests/research/machine",
+  "tests"
+ ]
 }

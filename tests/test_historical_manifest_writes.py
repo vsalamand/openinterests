@@ -91,6 +91,8 @@ def plateau(tmp_path, monkeypatch):
                         dict(fige["files"]))
     monkeypatch.setattr(HOOK, "observed_dirs", lambda *a, **k:
                         dict(fige["dirs"]))
+    monkeypatch.setattr(HOOK, "observed_mechanical", lambda *a, **k:
+                        list(fige["mechanical_dirs"]))
     return copie
 
 
@@ -224,4 +226,18 @@ def test_matrix_write_bootstraps_only_after_validation(tmp_path, monkeypatch):
     assert absent.exists()
     assert set(json.loads(absent.read_text(encoding="utf-8"))) == {
         "version", "always_full", "discovery_roots", "historical", "anchors",
-        "closure", "dir_noise", "files", "dirs"}
+        "closure", "dir_noise", "files", "dirs", "mechanical_dirs"}
+
+
+def test_matrix_check_with_a_changed_mechanical_list_blocks_and_names_it(
+        plateau):
+    """check + liste mécanique divergente → BLOCK, et la section est NOMMÉE :
+    une liste de noms n'a pas d'empreinte, ce qui bouge est ce qui apparaît
+    ou disparaît."""
+    stored = json.loads(plateau.read_text(encoding="utf-8"))
+    stored["mechanical_dirs"] = stored["mechanical_dirs"][1:]
+    plateau.write_text(json.dumps(stored, indent=1, ensure_ascii=False),
+                       encoding="utf-8")
+    with pytest.raises(pytest.UsageError) as refus:
+        _finish()
+    assert "mechanical_dirs" in str(refus.value)

@@ -79,6 +79,15 @@ for relative, digest in manifest["dirs"].items():
 # répertoire ni un motif — mais PAS forcément présents : `uv.lock` n'existe
 # pas sur `main`, et c'est son ajout qui compte. Une déclaration vide ne
 # tiendrait rien : illisible.
+# LES RÉPERTOIRES ÉNUMÉRÉS PAR LA MÉCANIQUE : des NOMS, sans empreinte.
+# Absents, mal formés ou aussi empreints dans `dirs` : illisible.
+mecaniques = manifest["mechanical_dirs"]
+if not isinstance(mecaniques, list):
+    raise SystemExit(1)
+for entry in mecaniques:
+    if not isinstance(entry, str) or not entry or "\n" in entry \
+            or entry.endswith("/") or "*" in entry or entry in manifest["dirs"]:
+        raise SystemExit(1)
 for key in ("always_full", "discovery_roots"):
     entries = manifest[key]
     if not isinstance(entries, list) or not entries:
@@ -103,6 +112,8 @@ TOUJOURS=$(python3 -c 'import json,sys;print("\n".join(json.load(open(sys.argv[1
     || full "chemins toujours complets illisibles"
 RACINES=$(python3 -c 'import json,sys;print("\n".join(json.load(open(sys.argv[1],encoding="utf-8"))["discovery_roots"]))' "$MANIFEST") \
     || full "racines de découverte illisibles"
+MECANIQUES=$(python3 -c 'import json,sys;print("\n".join(json.load(open(sys.argv[1],encoding="utf-8"))["mechanical_dirs"]))' "$MANIFEST") \
+    || full "répertoires énumérés mécaniquement illisibles"
 
 while IFS=$'\t' read -r status path _rest; do
     [ -n "$status" ] || continue
@@ -143,6 +154,26 @@ while IFS=$'\t' read -r status path _rest; do
             git cat-file -e "$BASE:$entree" 2>/dev/null \
                 || full "$path change la composition de la racine de découverte « $racine »"
         done <<< "$RACINES"
+        # LES RÉPERTOIRES ÉNUMÉRÉS PAR L'IMPORT OU LA COLLECTE (arbitrage A,
+        # 2026-09-15) : la carte les NOMME sans empreindre leur composition,
+        # donc c'est ICI que leurs additions se jugent. Seul un module `.py`
+        # qui n'est pas un `conftest.py` s'y ajoute sans payer : une
+        # configuration de pytest, un conftest ou tout autre fichier changent
+        # ce que la session découvre sans qu'aucune empreinte ne bouge.
+        while IFS= read -r mecanique; do
+            [ -n "$mecanique" ] || continue
+            case "$path" in
+                "$mecanique"/*) reste=${path#"$mecanique"/}
+                                entree="$mecanique/${reste%%/*}" ;;
+                *) continue ;;
+            esac
+            git cat-file -e "$BASE:$entree" 2>/dev/null && continue
+            case "${path##*/}" in
+                conftest.py) full "$path ajoute un conftest.py là où la session énumère « $mecanique »" ;;
+                *.py) ;;
+                *) full "$path n'est pas un module .py et change la composition de « $mecanique », énumérée par la session" ;;
+            esac
+        done <<< "$MECANIQUES"
     fi
 done <<< "$DIFF"
 

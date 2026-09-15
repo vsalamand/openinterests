@@ -144,7 +144,8 @@ def test_the_noise_of_git_and_caches_never_enters_the_map():
     """La mécanique de git, les caches, et la carte elle-même ne sont pas
     des dépendances."""
     manifest = _manifest()
-    tout = [r for section in ("files", "dirs") for r in manifest[section]]
+    tout = [r for section in ("files", "dirs", "mechanical_dirs")
+            for r in manifest[section]]
     for relative in tout:
         assert not relative.startswith(".git"), relative
         assert "__pycache__" not in relative, relative
@@ -273,13 +274,15 @@ def test_an_always_full_path_need_not_exist():
 def test_the_discovery_roots_are_the_two_sys_path_entries_the_map_cannot_see():
     """La racine du dépôt (`python -m` y met le répertoire courant, et le
     hook la range dans le bruit) et `src` (`pythonpath`, lu avant
-    l'armement du hook). `tests` n'en fait pas partie : il est ÉNUMÉRÉ, donc
-    tenu par sa composition."""
+    l'armement du hook). `tests` n'en fait pas partie : il est énuméré par la
+    collecte, donc NOMMÉ dans la carte, et ses additions sont jugées par le
+    décideur."""
     manifest = _manifest()
     assert manifest["discovery_roots"] == [".", "src"]
     assert HOOK._declarations()["discovery_roots"] == [".", "src"]
     assert "src" not in manifest["dirs"] and "." not in manifest["dirs"]
-    assert "tests" in manifest["dirs"]
+    assert "tests" in manifest["mechanical_dirs"]
+    assert "tests" not in manifest["dirs"]
     source = (REPO / "pyproject.toml").read_text(encoding="utf-8")
     assert 'pythonpath = ["src"]' in source
 
@@ -470,3 +473,77 @@ def test_the_generator_and_the_hook_agree_on_what_is_historical():
     source = GENERATOR.read_text(encoding="utf-8")
     assert 'HISTORICAL = ("tests/test_e2_adapter.py",)' in source
     assert set(_manifest()["historical"]) == {"tests/test_e2_adapter.py"}
+
+
+# ============================================================================
+# LES ÉNUMÉRATIONS MÉCANIQUES — nommées, pas empreintes (arbitrage A, 2026-09-15)
+# ============================================================================
+
+def _enumere_depuis(appelant, chemin, monkeypatch):
+    """Rejoue un événement d'audit comme si `appelant` avait listé `chemin` :
+    le hook lit le nom du module de la trame qui l'appelle."""
+    touches, mecaniques = set(), set()
+    monkeypatch.setattr(HOOK, "_TOUCHED", touches)
+    monkeypatch.setattr(HOOK, "_ENUMERE_PAR_LA_MECANIQUE", mecaniques)
+    monkeypatch.setattr(HOOK, "_UNRESOLVED", set())
+    exec("_watch('os.listdir', (chemin,))",
+         {"__name__": appelant, "_watch": HOOK._watch, "chemin": str(chemin)})
+    return touches, mecaniques
+
+
+@pytest.mark.parametrize("appelant", ["importlib._bootstrap_external",
+                                      "_frozen_importlib_external",
+                                      "_pytest.pathlib", "_pytest"])
+def test_an_import_or_collection_enumeration_is_named_not_compared(
+        appelant, monkeypatch):
+    """Mesuré sous Python 3.12 pendant la collecte historique : ces appelants
+    sont les SEULS à lister `tests` et les quatre paquets de la clôture."""
+    touches, mecaniques = _enumere_depuis(appelant, REPO / "tests",
+                                          monkeypatch)
+    assert touches == set()
+    assert mecaniques == {HOOK.normalise(str(REPO / "tests"))}
+    assert HOOK.observed_mechanical(mecaniques, touches) == ["tests"]
+    assert HOOK.observed_dirs(touches) == {}
+
+
+@pytest.mark.parametrize("appelant", ["glob", "pathlib",
+                                      "tests.test_e2_adapter", "_pytestx",
+                                      "importlib.metadata", None])
+def test_any_other_enumeration_stays_compared_by_composition(
+        appelant, monkeypatch):
+    """`docs/machine/e2` est parcouru par un `glob` DU TEST : son résultat
+    participe au verdict. Tout appelant qui n'est ni l'import ni la
+    collecte — y compris un nom qu'on ne sait pas lire — reste empreint."""
+    cible = REPO / "docs" / "machine" / "e2"
+    touches, mecaniques = _enumere_depuis(appelant, cible, monkeypatch)
+    assert mecaniques == set()
+    assert list(HOOK.observed_dirs(touches)) == ["docs/machine/e2"]
+    assert HOOK.observed_mechanical(mecaniques, touches) == []
+
+
+def test_a_directory_enumerated_by_both_stays_compared():
+    """Dans le doute, on empreint : une énumération non mécanique suffit."""
+    tests = HOOK.normalise(str(REPO / "tests"))
+    assert list(HOOK.observed_dirs({tests})) == ["tests"]
+    assert HOOK.observed_mechanical({tests}, {tests}) == []
+
+
+def test_the_closure_imports_nothing_dynamically():
+    """LA CONDITION DE L'ARBITRAGE A. Un module ajouté dans un répertoire
+    énuméré par l'import n'est lu par la session historique que si la
+    clôture l'importe PAR SON NOM. Un import dynamique dans la clôture le
+    chargerait sans qu'aucune empreinte ne bouge."""
+    for module in _manifest()["closure"]:
+        source = (REPO / module).read_text(encoding="utf-8")
+        for motif in ("importlib", "__import__", "pkgutil"):
+            assert motif not in source, f"{module} : {motif}"
+
+
+def test_the_mechanical_directories_are_named_and_e2_stays_compared():
+    manifest = _manifest()
+    assert manifest["mechanical_dirs"] == sorted(manifest["mechanical_dirs"])
+    assert set(manifest["mechanical_dirs"]) == {
+        "src/openinterests", "src/openinterests/research",
+        "src/openinterests/research/exp1",
+        "src/openinterests/research/machine", "tests"}
+    assert list(manifest["dirs"]) == ["docs/machine/e2"]
