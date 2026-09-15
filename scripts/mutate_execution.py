@@ -136,6 +136,7 @@ CARRIED = [
     "tests/test_l4_recording.py",
     "tests/test_l4_publication.py",
     "tests/test_l4_consumable.py",
+    "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
     "tests/l4_second_writer.py",
 ]

@@ -18,6 +18,7 @@ from openinterests.research.machine.execution import ExecutionRefusal
 from openinterests.research.machine.l4 import decision as D
 from openinterests.research.machine.l4 import recording as REC
 from openinterests.research.machine.l4 import registry as R
+from tests.l4_verrou import lancer_borne
 
 SECOND = Path(__file__).resolve().parent / "l4_second_writer.py"
 
@@ -185,9 +186,7 @@ def test_a_broken_writer_keeps_its_lock_even_when_closed(tmp_path,
     try:
         _brise(ecrivain, monkeypatch)
         ecrivain.close()                  # … sans effet : il est brisé
-        second = subprocess.run(
-            [sys.executable, str(SECOND), str(ecrivain.path)],
-            capture_output=True, text=True, timeout=30)
+        second = lancer_borne([sys.executable, str(SECOND), str(ecrivain.path)])
         assert second.returncode == 3, second.stderr
     finally:
         ecrivain._writer.close()
@@ -200,9 +199,7 @@ def test_a_sound_writer_does_release_its_lock(tmp_path):
     ecrivain.decide(_decision())
     assert ecrivain.broken is None
     ecrivain.close()
-    second = subprocess.run(
-        [sys.executable, str(SECOND), str(ecrivain.path)],
-        capture_output=True, text=True, timeout=30)
+    second = lancer_borne([sys.executable, str(SECOND), str(ecrivain.path)])
     assert second.returncode == 0, second.stderr
 
 

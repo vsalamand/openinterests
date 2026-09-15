@@ -17,6 +17,7 @@ import pytest
 
 from openinterests.research.machine.execution import ExecutionRefusal
 from openinterests.research.machine.l4 import registry as R
+from tests.l4_verrou import lancer_borne
 
 SECOND = Path(__file__).resolve().parent / "l4_second_writer.py"
 
@@ -33,8 +34,9 @@ def _hors_arbre(tmp_path) -> Path:
 
 
 def _second_process(chemin) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(SECOND), str(chemin)],
-                          capture_output=True, text=True, timeout=30)
+    """Le second écrivain, dans un autre processus — attente BORNÉE par
+    `l4_verrou`, qui tue ce qui attend et fait échouer la scène."""
+    return lancer_borne([sys.executable, str(SECOND), str(chemin)])
 
 
 # ============================================================================
@@ -100,14 +102,13 @@ def test_a_concurrent_reader_in_another_process_is_never_blocked(tmp_path):
     ecrivain = R.Writer(chemin)
     try:
         ecrivain.append({"event": "proposée"})
-        lecture = subprocess.run(
+        lecture = lancer_borne(
             [sys.executable, "-c",
              "import sys;sys.path.insert(0, sys.argv[1]);"
              "from openinterests.research.machine.l4 import registry;"
              "e = registry.read(sys.argv[2]);"
              "print(e['verdict'], len(e['lines']))",
-             str(Path(__file__).resolve().parents[1] / "src"), str(chemin)],
-            capture_output=True, text=True, timeout=30)
+             str(Path(__file__).resolve().parents[1] / "src"), str(chemin)])
         assert lecture.returncode == 0, lecture.stderr
         assert lecture.stdout.split() == [R.INTACT, "1"]
         # … et l'écrivain tient toujours : la lecture n'a rien pris.
