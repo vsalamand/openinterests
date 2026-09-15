@@ -160,6 +160,11 @@ while IFS=$'\t' read -r status path _rest; do
         # qui n'est pas un `conftest.py` s'y ajoute sans payer : une
         # configuration de pytest, un conftest ou tout autre fichier changent
         # ce que la session découvre sans qu'aucune empreinte ne bouge.
+        # ET L'ENTRÉE NEUVE DOIT ÊTRE LE FICHIER LUI-MÊME (constat QA du
+        # 2026-09-15) : un sous-répertoire neuf peut porter un paquet qui
+        # MASQUE un module du même nom — le chargeur préfère le paquet —, et
+        # `exp1/data/__init__.py` remplacerait `exp1/data.py` de la clôture
+        # sans qu'aucune empreinte ne bouge.
         while IFS= read -r mecanique; do
             [ -n "$mecanique" ] || continue
             case "$path" in
@@ -168,6 +173,9 @@ while IFS=$'\t' read -r status path _rest; do
                 *) continue ;;
             esac
             git cat-file -e "$BASE:$entree" 2>/dev/null && continue
+            if [ "$entree" != "$path" ]; then
+                full "$path ouvre un sous-répertoire neuf « $entree » là où la session énumère « $mecanique » — un paquet neuf peut masquer un module"
+            fi
             case "${path##*/}" in
                 conftest.py) full "$path ajoute un conftest.py là où la session énumère « $mecanique »" ;;
                 *.py) ;;

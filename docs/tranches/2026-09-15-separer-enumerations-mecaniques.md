@@ -55,7 +55,8 @@ population de tests, verdict historique, sens fail-closed du routage.
    `dirs`.
 3. **Le décideur** (`scripts/ci/test_scope.sh`) : une addition qui change la
    composition d'un répertoire de `mechanical_dirs` n'est économisable que si
-   son nom finit par `.py` et n'est pas `conftest.py`.
+   l'entrée neuve est le fichier lui-même, un module `.py` qui n'est pas
+   `conftest.py` — jamais un sous-répertoire neuf.
 4. Ajouter `tests/test_neuf.py` ne change plus le manifeste ; le diff ne
    touche aucun chemin toujours complet ; `scope=normal`.
 
@@ -64,8 +65,8 @@ population de tests, verdict historique, sens fail-closed du routage.
 Trois branches, trois actions distinctes :
 
 1. **Addition refusée par le décideur** — `pytest.ini`, `tox.ini`,
-   `setup.cfg`, tout non-`.py`, tout `conftest.py` dans un répertoire énuméré
-   mécaniquement → `scope=full`, la raison nomme le chemin : aucune action,
+   `setup.cfg`, tout non-`.py`, tout `conftest.py` ou tout sous-répertoire
+   neuf dans un répertoire énuméré mécaniquement → `scope=full`, la raison nomme le chemin : aucune action,
    la suite complète est payée.
 2. **Section `mechanical_dirs` absente ou mal formée** → « manifeste
    illisible ou périmé », `full` : régénérer la carte par la procédure
@@ -90,7 +91,8 @@ stockée est comparée à nouveau. Aucune reprise d'état.
   (`IMPORT_MECANIQUE`, `appelant_mecanique`).
 - La **liste des répertoires** voyage dans le manifeste : le hook l'écrit, le
   décideur la relit — la même, comme `dir_noise`.
-- **Nommée, non fermée** : la règle « `.py` et pas `conftest.py` » est écrite
+- **Nommée, non fermée** : la règle « le fichier lui-même, `.py`, pas
+  `conftest.py` » est écrite
   dans le décideur et redite en prose dans `docs/CI-LIMITS.md` ; les scènes
   du décideur tiennent le comportement.
 
@@ -115,8 +117,10 @@ entrées de `dirs` vers `mechanical_dirs`, vérifier que `files`, `closure`,
 `historical`, `always_full`, `discovery_roots` et `dir_noise` sont
 identiques à `main`. **Jamais `--write` sur ce Mac, jamais le VPS.**
 
-**Dette nommée** : une addition `.py` qui masquerait un module homonyme reste
-tenue par les racines de découverte (`.`, `src`), pas par cette unité.
+**Dette nommée** : dans les répertoires mécaniques, un paquet neuf qui
+masquerait un module est refusé par le garde du sous-répertoire neuf ; un
+module homonyme d'une DÉPENDANCE reste tenu par les racines de découverte
+(`.`, `src`), pas par cette unité.
 Checkpoint : relevé des cinq livraisons naturelles suivant la fusion.
 
 ## Tests d'effet attendus
@@ -127,6 +131,10 @@ Checkpoint : relevé des cinq livraisons naturelles suivant la fusion.
 | (b) ajout d'un `.py` dans `research/machine` → `normal` | `test_adding_a_module_to_a_closure_package_runs_the_normal_suite` |
 | (c) ajout `tests/pytest.ini` → `full` | scène `ajout-pytest-ini-dans-tests` |
 | (d) ajout `tests/x/conftest.py` → `full` | scène `ajout-conftest-sous-tests` |
+| `conftest.py` posé dans un paquet de la clôture → `full` | scène `ajout-conftest-dans-un-paquet-de-la-cloture` |
+| **un sous-répertoire neuf → `full`**, même pour un `.py` | scènes `ajout-module-dans-un-sous-repertoire-neuf-de-tests` et `paquet-neuf-masquant-un-module-de-la-cloture` |
+| un paquet masque bien un module du même nom | `test_a_package_directory_really_shadows_a_module_of_the_same_name` |
+| le vrai hook, armé, attribue les vraies énumérations | `test_the_real_hook_attributes_real_enumerations_in_a_fresh_interpreter` |
 | non-`.py` dans un paquet de la clôture → `full` | scène `ajout-non-py-dans-un-paquet-de-la-cloture` |
 | (e) ajout dans `docs/machine/e2` → `full` | scène `ajout-dans-docs-machine-e2`, inchangée |
 | (f) ajout à la racine ou sous `src/` → `full` | scènes des racines de découverte, inchangées |
@@ -139,6 +147,22 @@ Checkpoint : relevé des cinq livraisons naturelles suivant la fusion.
 Sans le garde du décideur, (c) et (d) rendraient `normal` : les scènes
 jumelles empêchent qu'un décideur qui ne lit plus rien passe pour la preuve
 de (a) et (b).
+
+## Round correctif — constat du gate QA (run `34972571666`)
+
+Le job `tests` du premier push est vert en suite complète : la session
+historique du runner (70 passed, 939 s) a confronté la carte patchée à
+l'observation fraîche **sans écart**. Le gate a rendu BLOCK sur un
+constat fondé : le garde lisait le nom du **fichier final** au lieu de
+l'entrée qui change la composition. Or le chargeur préfère un paquet à un
+module du même nom : `exp1/data/__init__.py` aurait masqué `exp1/data.py`
+de la clôture, et le décideur aurait rendu `normal`. Corrigé : l'entrée
+neuve doit être le fichier lui-même ; tout sous-répertoire neuf paie
+`full`. Le masquage est mesuré par un test. Le constat non bloquant du
+morceau 2 est fermé dans la même boucle : l'attribution est prouvée par le
+vrai hook armé dans un interpréteur neuf. **Nommé, non fermé** : l'absence
+d'import dynamique dans la clôture reste épinglée par lecture du source,
+pas par exécution.
 
 ## Règle d'arrêt
 

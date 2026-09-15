@@ -277,9 +277,11 @@ dynamique. Tout autre appelant reste comparé par composition :
 
 Le décideur juge ces additions lui-même, fail-closed : une addition qui
 change la composition d'un répertoire de `mechanical_dirs` n'est économisée
-que si c'est un module `.py` qui n'est pas un `conftest.py`. `pytest.ini`,
-`tox.ini`, `setup.cfg`, tout fichier non-`.py` et tout `conftest.py` y
-paient `full`. Les caches (`__pycache__`, `.pytest_cache`, `.git`) restent
+que si l'entrée neuve est **le fichier lui-même**, un module `.py` qui n'est
+pas un `conftest.py`. `pytest.ini`, `tox.ini`, `setup.cfg`, tout fichier
+non-`.py`, tout `conftest.py` et **tout sous-répertoire neuf** y paient
+`full` — un paquet neuf masquerait un module du même nom, le chargeur
+préférant le paquet (constat du gate QA, 2026-09-15). Les caches (`__pycache__`, `.pytest_cache`, `.git`) restent
 exclus des compositions — sans quoi la carte serait périmée selon que la
 suite a tourné ou non, et le chemin rapide inatteignable. La liste de ces
 noms vit dans le générateur et VOYAGE dans le manifeste : le hook qui

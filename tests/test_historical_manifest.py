@@ -547,3 +547,60 @@ def test_the_mechanical_directories_are_named_and_e2_stays_compared():
         "src/openinterests/research/exp1",
         "src/openinterests/research/machine", "tests"}
     assert list(manifest["dirs"]) == ["docs/machine/e2"]
+
+
+def test_the_real_hook_attributes_real_enumerations_in_a_fresh_interpreter():
+    """CONSTAT QA DU 2026-09-15 (morceau 2, non bloquant) : l'attribution
+    n'était prouvée qu'en rejouant `_watch` depuis une trame FABRIQUÉE. Ici
+    le VRAI hook est armé comme en CI — `OI_HISTORICAL_AUDIT=1` à l'import
+    de `conftest.py` — dans un interpréteur neuf, et ce sont le VRAI
+    chargeur d'import et un VRAI `glob` qui énumèrent."""
+    import os
+    import subprocess
+    import sys
+    programme = (
+        "import glob, importlib, importlib.util, json, sys\n"
+        f"sys.path.insert(0, {str(REPO)!r})\n"
+        "spec = importlib.util.spec_from_file_location('oi_hook', "
+        f"{str(REPO / 'tests' / 'conftest.py')!r})\n"
+        "hook = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(hook)\n"
+        "assert hook.ARMED\n"
+        "importlib.invalidate_caches()\n"
+        "import tests.l4_verrou\n"
+        f"glob.glob({str(REPO / 'docs' / 'machine' / 'e2')!r} + '/*INVALID*.json')\n"
+        "bruit = ('__pycache__', '.pytest_cache', '.git')\n"
+        "print(json.dumps({'mecaniques': hook.observed_mechanical(bruit=bruit),\n"
+        "                  'comparees': list(hook.observed_dirs(bruit=bruit))}))\n")
+    fait = subprocess.run([sys.executable, "-c", programme], cwd=str(REPO),
+                          capture_output=True, text=True, timeout=120,
+                          env={**os.environ, "OI_HISTORICAL_AUDIT": "1",
+                               "OI_HISTORICAL_MANIFEST_WRITE": ""})
+    assert fait.returncode == 0, fait.stderr[-2000:]
+    vu = json.loads(fait.stdout.strip().splitlines()[-1])
+    assert "tests" in vu["mecaniques"], vu
+    assert "tests" not in vu["comparees"], vu
+    assert "docs/machine/e2" in vu["comparees"], vu
+    assert "docs/machine/e2" not in vu["mecaniques"], vu
+
+
+def test_a_package_directory_really_shadows_a_module_of_the_same_name(
+        tmp_path):
+    """LA RAISON DU GARDE « sous-répertoire neuf → full », mesurée : un
+    paquet `data/` posé à côté de `data.py` l'emporte à l'import. Une addition
+    en `.py` peut donc changer ce que la clôture charge sans qu'aucune de ses
+    empreintes ne bouge."""
+    import subprocess
+    import sys
+    paquet = tmp_path / "paquet_temoin"
+    (paquet / "data").mkdir(parents=True)
+    (paquet / "__init__.py").write_text("", encoding="utf-8")
+    (paquet / "data.py").write_text("SOURCE = 'module'\n", encoding="utf-8")
+    (paquet / "data" / "__init__.py").write_text("SOURCE = 'paquet'\n",
+                                                 encoding="utf-8")
+    fait = subprocess.run(
+        [sys.executable, "-c",
+         "import paquet_temoin.data as d; print(d.SOURCE)"],
+        cwd=str(tmp_path), capture_output=True, text=True, timeout=60)
+    assert fait.returncode == 0, fait.stderr
+    assert fait.stdout.strip() == "paquet"

@@ -282,6 +282,7 @@ def _empreinte(section):
 PERIME = "manifeste illisible ou périmé"
 RACINE = "racine de découverte"
 MECANIQUE = "n'est pas un module .py"
+SOUS_REPERTOIRE = "sous-répertoire neuf"
 
 POURQUOI_FULL = (
     ("renommage", _renommage, "statut D",
@@ -320,7 +321,20 @@ POURQUOI_FULL = (
     ("ajout-pytest-ini-dans-tests", _ajout("tests/pytest.ini"), MECANIQUE,
      "pytest.ini sous tests l'emporterait sur pyproject.toml"),
     ("ajout-conftest-sous-tests", _ajout("tests/x/conftest.py"),
-     "conftest.py", "un conftest dans un sous-répertoire neuf de tests"),
+     SOUS_REPERTOIRE, "un conftest dans un sous-répertoire neuf de tests"),
+    ("ajout-conftest-dans-un-paquet-de-la-cloture",
+     _ajout("src/openinterests/research/machine/conftest.py"),
+     "ajoute un conftest.py", "un conftest posé là où l'import énumère"),
+    # CONSTAT QA DU 2026-09-15 (run `34972571666`) : le garde lisait le nom
+    # du FICHIER FINAL, pas celui de l'entrée qui change la composition. Un
+    # sous-répertoire neuf rendait `normal`.
+    ("ajout-module-dans-un-sous-repertoire-neuf-de-tests",
+     _ajout("tests/nouveau/test_x.py"), SOUS_REPERTOIRE,
+     "un .py, mais dans un répertoire neuf là où la collecte énumère"),
+    ("paquet-neuf-masquant-un-module-de-la-cloture",
+     _ajout("src/openinterests/research/exp1/data/__init__.py"),
+     SOUS_REPERTOIRE,
+     "le chargeur préfère le paquet data/ au module data.py de la clôture"),
     ("ajout-non-py-dans-un-paquet-de-la-cloture",
      _ajout("src/openinterests/research/machine/donnee.json"), MECANIQUE,
      "un fichier qui n'est pas un module, là où l'import énumère"),
