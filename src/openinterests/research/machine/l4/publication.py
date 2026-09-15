@@ -63,13 +63,34 @@ IDENTITE = ("intention_id", "sha")
 PUBLIEE = "publiée"
 
 
-class PublicationIndeterminee(Exception):
-    """L'ÉCRITURE DE `publiée` A LEVÉ — et ce n'est pas un refus.
+#: LES TROIS ÉTATS D'UNE PUBLICATION, CONSTATÉS — jamais déduits.
+#:
+#: Une exception dit qu'un APPEL a échoué, pas ce que le fichier contient.
+#: La ligne peut être complète, absente, ou le journal indéterminé :
+#: choisir l'un des trois sans relire, c'est inventer.
+#:
+#: Ils ne sont pas rendus dans un champ `resultat` qu'un appelant pourrait
+#: ignorer : `PUBLIEE` est un RETOUR, les deux autres sont des levées. Un
+#: appelant distrait ne peut pas prendre une absence pour un succès.
+PUBLIEE_CONSTATEE, ABSENTE, INDETERMINEE = "publiée", "absente", "indéterminée"
+RESULTATS = (PUBLIEE_CONSTATEE, ABSENTE, INDETERMINEE)
 
-    Un refus dit « rien n'a été fait ». Ici, la ligne peut être complète et
-    VALABLE : *(a)* et *(b)* ont rendu la main avant. Ranger ce cas parmi
-    les refus ferait conclure à l'absence, et détruirait une décision que
-    le disque a reçue.
+
+class PublicationAbsente(Exception):
+    """AUCUNE LIGNE `publiée` AU JOURNAL — et on l'a RELU pour le dire.
+
+    Ce n'est pas un refus : un refus dit « rien n'a été TENTÉ ». Ici
+    l'écriture a été tentée, elle a échoué, et la relecture établit qu'elle
+    n'a rien laissé.
+    """
+
+
+class PublicationIndeterminee(Exception):
+    """L'ÉTAT N'A PAS PU ÊTRE ÉTABLI — et ce n'est pas un refus.
+
+    Le journal n'est pas intact : la ligne peut être complète et VALABLE,
+    ou absente. Ranger ce cas parmi les refus ferait conclure à l'absence,
+    et détruirait une décision que le disque a reçue.
     """
 
 
@@ -123,6 +144,42 @@ class Publisher(Recorder):
             f"décision {identite['intention_id']} absente du journal sous "
             f"l'empreinte {identite['sha'][:12]}… — rien à publier")
 
+    def _constate(self, enregistree: dict, exc) -> dict:
+        """L'ÉTAT EXACT DE LA PUBLICATION, RELU SUR LE JOURNAL.
+
+        On ne déduit RIEN de l'exception : elle dit qu'un appel a échoué,
+        pas ce que le fichier contient. Trois issues, et chacune est
+        constatée.
+
+        LE JOURNAL DÉCHIRÉ N'EST PAS RÉPARÉ. `registry.read` le CONSTATE ;
+        le réparer ici effacerait la trace de ce qui s'est passé, et la
+        publication resterait tout aussi indéterminée.
+
+        ET ON NE REPUBLIE JAMAIS. Le constat dit l'état ; republier
+        écrirait une seconde ligne pour un acte qui en a peut-être déjà
+        une.
+        """
+        etat = registry.read(self.path)
+        if etat["verdict"] == registry.INDETERMINE:
+            raise PublicationIndeterminee(
+                f"{etat['why']} — publication NON ÉTABLIE ({exc}). La ligne "
+                f"peut être complète et valable, ou absente : le journal ne "
+                f"permet pas de trancher. Ni republier ni réparer sans "
+                f"décision") from exc
+        for ligne in reversed(etat["lines"]):
+            if (ligne.get("event") == PUBLIEE
+                    and ligne.get("intention_id") == enregistree["intention_id"]
+                    and ligne.get("nonce") == enregistree["nonce"]
+                    and ligne.get("decision_sha256") == enregistree["sha"]):
+                #: LIGNE COMPLÈTE MALGRÉ LA PANNE : la publication est
+                #: VALABLE. C'est la garantie que B1 tenait sans pouvoir
+                #: l'établir — ici elle est RELUE.
+                return ligne
+        raise PublicationAbsente(
+            f"aucune ligne `publiée` au journal pour "
+            f"{enregistree['intention_id']} ({exc}) — le journal est intact, "
+            f"donc l'absence est ÉTABLIE, pas supposée") from exc
+
     def publish(self, identite: dict) -> dict:
         """Publie la décision que le journal porte sous cette identité."""
         self._refuse_si_brise()
@@ -175,10 +232,7 @@ class Publisher(Recorder):
                      "decision_sha256": enregistree["sha"]}
             return self._writer.append(ligne)
         except Exception as exc:                # noqa: BLE001
+            #: L'ÉCRIVAIN SE BRISE D'ABORD, quel que soit le constat : la
+            #: discipline de `Recorder` ne dépend pas de ce qu'on va lire.
             self._brise = f"publication levée ({exc})"
-            raise PublicationIndeterminee(
-                f"l'écriture de `publiée` a levé ({exc}). La ligne peut "
-                f"être complète et VALABLE : les synchronisations préalables "
-                f"ont rendu la main avant. Ni l'absence ni l'invalidité ne "
-                f"sont établies ici — l'écrivain est brisé et garde son "
-                f"verrou") from exc
+            return self._constate(enregistree, exc)
