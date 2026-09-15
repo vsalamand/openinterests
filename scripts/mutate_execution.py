@@ -2279,8 +2279,13 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": Q,
      "what": "une décision absente du journal est publiée quand même",
-     "old": "        for ligne in reversed(etat[\"lines\"]):",
-     "new": "        return dict(identite) or [ligne for ligne in"},
+     "old": ('        raise ExecutionRefusal(\n'
+             '            f"décision {identite[\'intention_id\']} absente du '
+             'journal sous "'),
+     "new": ('        return dict(identite)\n'
+             '        raise ExecutionRefusal(\n'
+             '            f"décision {identite[\'intention_id\']} absente du '
+             'journal sous "')},
 
     {"property": "L4", "file": Q,
      "what": "un journal non intact est publié quand même",
@@ -2330,6 +2335,49 @@ def _departures(tree) -> list:"""},
      "what": "une panne de publication est rangée parmi les refus",
      "old": """            raise PublicationIndeterminee(""",
      "new": """            raise ExecutionRefusal("""},
+
+    # ------------------------------------------------------------------
+    # CONSTATER L'ÉTAT APRÈS UNE PANNE (L4b-2). Quatre reprises de la
+    # branche `l4a1-t1b-ii-publication`, relues sur le constat réécrit,
+    # plus deux neuves sur ce qu'il ne doit jamais faire.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": Q,
+     "what": "la validité de la publication est déduite de l'exception",
+     "old": """            return self._constate(enregistree, exc)""",
+     "new": """            raise PublicationAbsente(str(exc)) from exc"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la relecture répare le journal déchiré au lieu de le constater",
+     "old": """        etat = registry.read(self.path)
+        if etat["verdict"] == registry.INDETERMINE:""",
+     "new": """        etat = registry.read(self.path, repair=True)
+        if False:"""},
+
+    {"property": "L4", "file": Q,
+     "what": "un journal indéterminé passe pour une publication établie",
+     "old": """        if etat["verdict"] == registry.INDETERMINE:
+            raise PublicationIndeterminee(""",
+     "new": """        if False:
+            raise PublicationIndeterminee("""},
+
+    {"property": "L4", "file": Q,
+     "what": "une levée pendant la construction échappe au contrat",
+     "old": """            ligne = {"event": PUBLIEE,""",
+     "new": """            pass
+        ligne = {"event": PUBLIEE,"""},
+
+    {"property": "L4", "file": Q,
+     "what": "le constat republie au lieu de relire",
+     "old": """                return ligne
+        raise PublicationAbsente(""",
+     "new": """                return self._writer.append(dict(ligne))
+        raise PublicationAbsente("""},
+
+    {"property": "L4", "file": Q,
+     "what": "le constat accepte une ligne publiée d'un autre acte",
+     "old": """                    and ligne.get("nonce") == enregistree["nonce"]""",
+     "new": """                    and True"""},
 ]
 
 

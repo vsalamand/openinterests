@@ -400,33 +400,255 @@ def test_both_preliminary_syncs_happen_before_the_line(tmp_path,
 # UNE PANNE DE (c) NE PROUVE RIEN — ET N'INVALIDE RIEN
 # ============================================================================
 
-def test_a_raise_in_the_final_write_claims_neither_absence_nor_invalidity(
-        tmp_path, monkeypatch):
-    """LA SÛRETÉ QUE CETTE UNITÉ TIENT, et qui n'est pas reportée.
+class _EcritureQuiLeveApres:
+    """Double STRICT : il ÉCRIT, puis il lève.
+
+    C'est l'un des deux cas que l'exception seule ne distingue pas — et
+    c'est tout l'objet du constat. Un double qui lèverait sans écrire ne
+    prouverait que l'autre moitié.
+    """
+
+    def __init__(self, vrai):
+        self.vrai = vrai
+
+    def __call__(self, *a, **k):
+        self.vrai(*a, **k)
+        raise OSError("fsync de la ligne publiée a levé")
+
+
+def test_a_complete_line_despite_the_raise_is_returned(tmp_path,
+                                                       monkeypatch):
+    """LA GARANTIE DE B1, DÉSORMAIS ÉTABLIE AU LIEU D'ÊTRE SUPPOSÉE.
 
     Voir `publiée` implique que *(a)* et *(b)* ont rendu la main. Que
-    `publiée` soit ELLE-MÊME durable est SANS EFFET sur la sûreté :
-    resserrer la garantie détruirait une décision que le disque a reçue.
+    `publiée` soit elle-même durable est SANS EFFET sur la sûreté : nier
+    cette publication détruirait une décision que le disque a reçue.
 
-    L'erreur ne doit donc ni dire l'absence, ni dire l'invalidité — et ce
-    n'est PAS un refus : un refus dirait « rien n'a été fait ».
+    B1 levait en disant « on ne sait pas ». Le constat RELIT, trouve la
+    ligne, et la rend.
     """
+    publieur = _publieur(tmp_path)
+    try:
+        identite = _enregistrer(publieur)
+        monkeypatch.setattr(R, "write_durably",
+                            _EcritureQuiLeveApres(R.write_durably))
+        ligne = publieur.publish(identite)
+        monkeypatch.undo()
+        assert ligne["event"] == "publiée"
+        assert ligne["nonce"] == REFERENCE["nonce"]
+        assert len(_publiees(publieur.path)) == 1
+        assert publieur.broken, "l'écrivain doit être brisé malgré le succès"
+    finally:
+        publieur._writer.close()
+
+
+def test_the_state_is_read_from_the_journal_not_inferred(tmp_path,
+                                                         monkeypatch):
+    """LA MÊME EXCEPTION, DEUX ÉTATS DIFFÉRENTS.
+
+    Si l'état était déduit de l'exception, ces deux scènes rendraient la
+    même chose — or l'une a écrit et l'autre non. C'est ce qui prouve que
+    le constat LIT au lieu de conclure.
+    """
+    ecrit = _publieur(tmp_path / "a")
+    try:
+        identite = _enregistrer(ecrit)
+        monkeypatch.setattr(R, "write_durably",
+                            _EcritureQuiLeveApres(R.write_durably))
+        ligne = ecrit.publish(identite)
+        monkeypatch.undo()
+        assert ligne["event"] == "publiée"
+    finally:
+        ecrit._writer.close()
+
+    rien = _publieur(tmp_path / "b")
+    try:
+        identite = _enregistrer(rien)
+        monkeypatch.setattr(R, "write_durably",
+                            lambda *a, **k: (_ for _ in ()).throw(
+                                OSError("fsync de la ligne publiée a levé")))
+        with pytest.raises(P.PublicationAbsente):
+            rien.publish(identite)
+        monkeypatch.undo()
+    finally:
+        rien._writer.close()
+
+
+def test_a_raise_with_nothing_written_is_absent(tmp_path, monkeypatch):
+    """L'ABSENCE EST ÉTABLIE, PAS SUPPOSÉE — le journal est intact et on
+    l'a relu. Ce n'est pas un refus : un refus dirait « rien n'a été
+    TENTÉ »."""
     publieur = _publieur(tmp_path)
     try:
         identite = _enregistrer(publieur)
         monkeypatch.setattr(R, "write_durably",
                             lambda *a, **k: (_ for _ in ()).throw(
                                 OSError("disque plein")))
+        with pytest.raises(P.PublicationAbsente) as leve:
+            publieur.publish(identite)
+        monkeypatch.undo()
+        assert "ÉTABLIE, pas supposée" in str(leve.value)
+        assert not isinstance(leve.value, ExecutionRefusal)
+        assert _publiees(publieur.path) == []
+    finally:
+        publieur._writer.close()
+
+
+def test_a_torn_journal_is_undetermined_and_not_repaired(tmp_path,
+                                                         monkeypatch):
+    """ON NE SAIT PAS, ET ON LE DIT. Le journal déchiré n'est pas réparé :
+    le réparer effacerait la trace, et la publication resterait tout aussi
+    indéterminée."""
+    publieur = _publieur(tmp_path)
+    try:
+        identite = _enregistrer(publieur)
+
+        def _dechire(*a, **k):
+            with publieur.path.open("a", encoding="utf-8") as flux:
+                flux.write('{"event": "publi')
+            raise OSError("panne pendant l'écriture")
+
+        monkeypatch.setattr(R, "write_durably", _dechire)
         with pytest.raises(P.PublicationIndeterminee) as leve:
             publieur.publish(identite)
         monkeypatch.undo()
-        dit = str(leve.value)
-        assert "VALABLE" in dit
-        assert "Ni l'absence ni l'invalidité ne sont établies" in dit
-        assert not isinstance(leve.value, ExecutionRefusal), \
-            "un refus dirait « rien n'a été fait » — ce n'est pas le cas"
+        assert "NON ÉTABLIE" in str(leve.value)
+        assert R.read(publieur.path)["verdict"] == R.INDETERMINE
     finally:
         publieur._writer.close()
+
+
+def test_the_torn_bytes_are_left_untouched(tmp_path, monkeypatch):
+    """EXACTEMENT TELS QUELS. Les octets sont mémorisés AVANT la levée —
+    les relire après le constat les comparerait à eux-mêmes."""
+    publieur = _publieur(tmp_path)
+    memoire = {}
+    try:
+        identite = _enregistrer(publieur)
+
+        def _dechire(*a, **k):
+            with publieur.path.open("a", encoding="utf-8") as flux:
+                flux.write('{"event": "publi')
+            memoire["apres_dechirure"] = publieur.path.read_bytes()
+            raise OSError("panne pendant l'écriture")
+
+        monkeypatch.setattr(R, "write_durably", _dechire)
+        with pytest.raises(P.PublicationIndeterminee):
+            publieur.publish(identite)
+        monkeypatch.undo()
+        assert publieur.path.read_bytes() == memoire["apres_dechirure"], \
+            "le constat a modifié le journal déchiré"
+    finally:
+        publieur._writer.close()
+
+
+class _DecisionPiegee(dict):
+    """Une décision relue dont la lecture du `nonce` LÈVE.
+
+    C'est la seule façon de faire lever la CONSTRUCTION de la ligne, sans
+    toucher au produit : hors de la capture, cette levée ne passerait pas
+    par le constat et l'écrivain se croirait sain.
+    """
+
+    def __getitem__(self, clef):
+        if clef == "nonce":
+            raise RuntimeError("nonce illisible")
+        return super().__getitem__(clef)
+
+
+def test_a_raise_while_building_the_line_goes_through_the_constat(
+        tmp_path, monkeypatch):
+    """LA CONSTRUCTION EST DANS LA CAPTURE."""
+    publieur = _publieur(tmp_path)
+    try:
+        identite = _enregistrer(publieur)
+        vraie = P.Publisher._enregistree
+        monkeypatch.setattr(
+            P.Publisher, "_enregistree",
+            lambda self, i: _DecisionPiegee(vraie(self, i)))
+        with pytest.raises(P.PublicationAbsente):
+            publieur.publish(identite)
+        monkeypatch.undo()
+        assert publieur.broken and "publication levée" in publieur.broken
+        assert _publiees(publieur.path) == []
+    finally:
+        publieur._writer.close()
+
+
+def test_a_published_line_attesting_another_act_is_not_taken_for_ours(
+        tmp_path, monkeypatch):
+    """UNE LIGNE `publiée` QUI ATTESTE UN AUTRE ACTE N'EST PAS LA NÔTRE.
+
+    Le journal est un artefact EXTERNE : il peut porter une ligne dont
+    l'intention et l'empreinte coïncident, mais dont le nonce désigne un
+    autre acte. Rendre celle-là ferait constater « publiée » pour une
+    publication qui n'a pas eu lieu — exactement ce que le constat existe
+    pour empêcher.
+
+    Trouvé par le contrôle ciblé : sans la comparaison du nonce, la
+    mutation survivait parce qu'aucune scène ne posait ce journal-là.
+    """
+    publieur = _publieur(tmp_path)
+    try:
+        identite = _enregistrer(publieur)
+        enregistree = publieur._enregistree(identite)
+        #: LA LIGNE D'UN AUTRE ACTE, écrite par la voie normale pour que le
+        #: chaînage reste intact : seul le nonce diffère.
+        publieur._writer.append({"event": "publiée",
+                                 "intention_id": enregistree["intention_id"],
+                                 "nonce": "NONCE-D-UN-AUTRE-ACTE",
+                                 "decision_sha256": enregistree["sha"]})
+        monkeypatch.setattr(R, "write_durably",
+                            lambda *a, **k: (_ for _ in ()).throw(
+                                OSError("disque plein")))
+        with pytest.raises(P.PublicationAbsente):
+            publieur.publish(identite)
+        monkeypatch.undo()
+        restantes = _publiees(publieur.path)
+        assert len(restantes) == 1
+        assert restantes[0]["nonce"] == "NONCE-D-UN-AUTRE-ACTE", \
+            "la ligne de l'autre acte a été prise pour la nôtre"
+    finally:
+        publieur._writer.close()
+
+
+def test_the_constat_never_republishes(tmp_path, monkeypatch):
+    """LE CONSTAT DIT L'ÉTAT, IL N'AGIT PAS. Republier écrirait une
+    seconde ligne pour un acte qui en a peut-être déjà une."""
+    publieur = _publieur(tmp_path)
+    try:
+        identite = _enregistrer(publieur)
+        monkeypatch.setattr(R, "write_durably",
+                            _EcritureQuiLeveApres(R.write_durably))
+        publieur.publish(identite)
+        monkeypatch.undo()
+        assert len(_publiees(publieur.path)) == 1, \
+            "le constat a écrit une seconde ligne"
+    finally:
+        publieur._writer.close()
+
+
+def test_the_nominal_path_never_reaches_the_constat(tmp_path, monkeypatch):
+    """LE CONTRÔLE. Sans lui, un constat déclenché à tort passerait toutes
+    les scènes ci-dessus.
+
+    Ce n'est PAS « le journal n'est lu qu'une fois » : l'ajout le relit
+    légitimement pour chaîner la ligne à la précédente. Ce qui ne doit pas
+    arriver, c'est que le CONSTAT s'exécute alors que rien n'a échoué.
+    """
+    publieur = _publieur(tmp_path)
+    try:
+        identite = _enregistrer(publieur)
+        vues = []
+        monkeypatch.setattr(P.Publisher, "_constate",
+                            lambda self, e, exc: vues.append(exc))
+        ligne = publieur.publish(identite)
+        monkeypatch.undo()
+        assert vues == [], "le constat s'est exécuté sans panne"
+        assert ligne["event"] == "publiée"
+        assert publieur.broken is None
+    finally:
+        publieur.close()
 
 
 def test_that_writer_is_broken_and_keeps_its_lock(tmp_path, monkeypatch):
@@ -438,7 +660,7 @@ def test_that_writer_is_broken_and_keeps_its_lock(tmp_path, monkeypatch):
         monkeypatch.setattr(R, "write_durably",
                             lambda *a, **k: (_ for _ in ()).throw(
                                 OSError("disque plein")))
-        with pytest.raises(P.PublicationIndeterminee):
+        with pytest.raises(P.PublicationAbsente):
             publieur.publish(identite)
         monkeypatch.undo()
         assert publieur.broken and "publication levée" in publieur.broken
