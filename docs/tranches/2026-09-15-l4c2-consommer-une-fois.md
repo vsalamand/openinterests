@@ -1,7 +1,7 @@
 ---
 resultat_executable: Un accord publié se consomme une seule fois, même à deux consommateurs concurrents, et la consommation porte l'ancrage du journal d'exécution.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 232
+lignes_production_estimees: 233
 branches_non_nominales: 6
 budget_semantique: 5
 ---
@@ -253,7 +253,7 @@ modification du contrat de décision ou de fiche, ou un octet de L1–L3.
 
 | grandeur | estimé | mesuré | marge |
 |---|---|---|---|
-| `lignes_production_estimees` | ~210 (au brief de C1) | **232** | 68 sur 300 |
+| `lignes_production_estimees` | ~210 (au brief de C1), puis 232 | **233** | 67 sur 300 |
 | `branches_non_nominales` | 6 | 6 | 2 sur 8 |
 | `budget_semantique` | 5 | **5** (découpeur du gate, avant commit) | 1 sur 6 |
 
@@ -261,6 +261,8 @@ modification du contrat de décision ou de fiche, ou un octet de L1–L3.
 `HaltingWriter` dans `recording.py` +19 −9 · quatorze mutations 77.
 L'écart de ~10 % sur l'estimation du paquet vient des mutations : quatorze
 et non dix, dont deux sur l'ancrage lui-même.
+
+**Recalibré 232 → 233, sans comportement ajouté.** La ligne de plus est `tests/l4_verrou.py` ajouté à `CARRIED` dans `scripts/mutate_execution.py` (78 lignes au lieu de 77) : la consolidation des attentes de verrou devait être portée par la campagne. Le gate de brief de la CI l'a refusée à 233 pour 232 déclarées (run `34954975802`) ; le contrôle local l'avait laissée passer parce qu'il avait tourné avant l'indexation des fichiers. Rien n'est retiré pour faire baisser le compteur. Recalibrage autorisé par Vincent le 2026-09-15.
 
 **`budget_semantique` estimé sur le diff réel** : ~30 500 caractères hors
 brief, ~42 000 avec lui, six fichiers dont aucun ne dépasse seul la limite
