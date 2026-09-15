@@ -52,11 +52,19 @@ publication, pas une permission.*
    branche non mergée » n'est pas une livraison indépendante : c'est la
    même livraison, plus grosse.
 
-5. **Un code ne voyage jamais seul.** `L4a-1`, `T1b-ii`, `R7` nomment des
-   objets pour celui qui les a écrits. Tout code porte, à sa première
-   occurrence dans un texte, le nom compréhensible de ce qu'il désigne —
-   « T2, contrôle de l'accord et de son utilisation unique ». Le code
-   abrège ; il ne désigne pas.
+5. **Un code ne voyage jamais seul — nulle part dans le projet.**
+   `L4a-1`, `T1b-ii`, `R7`, `C2`, et tout autant une étiquette inventée en
+   cours de travail — « A », « B », « la moitié 2 », le nom d'une branche —
+   ne désignent un objet que pour celui qui les a écrits. **Chaque texte
+   qu'un humain lit donne le nom compréhensible de ce qu'il désigne à la
+   première occurrence** : « Consommer un accord une seule fois (#478) »,
+   « T2, contrôle de l'accord et de son utilisation unique ». Cela vaut pour
+   les documents, les briefs, les messages de commit, les titres et corps de
+   PR, les commentaires de clôture, les rapports, les registres de suivi et
+   **les échanges des sessions de travail** (mandat Vincent 2026-09-15). Le
+   code abrège ; il ne désigne pas. Cette règle porte sur la présentation :
+   elle ne renomme rien dans le code, les registres gelés, les
+   pré-enregistrements ni les tests, dont les codes restent la trace d'audit.
 
 ## Les plafonds du découpage
 
