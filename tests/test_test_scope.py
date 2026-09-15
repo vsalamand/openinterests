@@ -96,10 +96,12 @@ def _stage(tmp_path, name="depot"):
         target = repo / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source.read_bytes())
-    # LES RÉPERTOIRES ÉNUMÉRÉS aussi : le décideur vérifie leur
-    # composition, et une scène qui ne les recopie pas ferait passer
-    # « répertoire absent » pour la propriété qu'on croit mesurer.
-    for relative in manifest["dirs"]:
+    # LES RÉPERTOIRES ÉNUMÉRÉS aussi : le décideur vérifie la composition
+    # de ceux de `dirs`, et juge les additions dans ceux de
+    # `mechanical_dirs` contre ce qui EXISTE dans la base. Une scène qui ne
+    # les recopie pas ferait passer « répertoire absent » ou « entrée
+    # neuve » pour la propriété qu'on croit mesurer.
+    for relative in list(manifest["dirs"]) + list(manifest["mechanical_dirs"]):
         (repo / relative).mkdir(parents=True, exist_ok=True)
         for nom in sorted((REPO / relative).iterdir()):
             cible = repo / relative / nom.name
@@ -163,6 +165,30 @@ def test_additions_and_edits_outside_the_map_run_the_normal_suite(tmp_path):
         _touch(repo, relative)
     _write(repo, "docs/tranches/2026-09-13-un-brief.md", "---\n")
     _commit(repo, "documents, un brief, un module hors clôture")
+    _says(repo, "normal")
+
+
+def test_adding_a_test_module_runs_the_normal_suite(tmp_path):
+    """(a) ARBITRAGE A, 2026-09-15. Dix livraisons sur quatorze payaient la
+    validation historique pour UNE raison : un module de test ajouté changeait
+    l'empreinte de composition de `tests`. `tests` est désormais NOMMÉ comme
+    énuméré par la collecte, et l'addition d'un module se juge ici."""
+    assert "tests" in _manifest()["mechanical_dirs"]
+    repo = _stage(tmp_path)
+    _write(repo, "tests/test_neuf.py", "def test_neuf():\n    assert True\n")
+    _commit(repo, "un module de test neuf")
+    _says(repo, "normal")
+
+
+def test_adding_a_module_to_a_closure_package_runs_the_normal_suite(tmp_path):
+    """(b) Un module neuf dans un paquet où l'import énumère : la session ne
+    le charge que si un module de la clôture l'importe par son nom — donc en
+    changeant, donc en payant `full`."""
+    chemin = "src/openinterests/research/machine/module_neuf.py"
+    assert "src/openinterests/research/machine" in _manifest()["mechanical_dirs"]
+    repo = _stage(tmp_path)
+    _write(repo, chemin, "VALEUR = 1\n")
+    _commit(repo, "un module neuf dans un paquet de la clôture")
     _says(repo, "normal")
 
 
@@ -255,6 +281,8 @@ def _empreinte(section):
 
 PERIME = "manifeste illisible ou périmé"
 RACINE = "racine de découverte"
+MECANIQUE = "n'est pas un module .py"
+SOUS_REPERTOIRE = "sous-répertoire neuf"
 
 POURQUOI_FULL = (
     ("renommage", _renommage, "statut D",
@@ -282,15 +310,34 @@ POURQUOI_FULL = (
      "un module réellement chargé"),
     ("empreinte-historical", _empreinte("historical"), PERIME,
      "le module lui-même"),
-    # LES RÉPERTOIRES EMPREINTS restent tenus par leur composition.
-    ("ajout-dans-un-paquet-de-la-cloture",
-     _ajout("src/openinterests/research/machine/inexistant.py"), PERIME,
-     "un module de plus où la session énumère"),
-    ("ajout-dans-tests", _ajout("tests/test_inexistant.py"), PERIME,
-     "un module de test de plus où la session énumère"),
+    # LES RÉPERTOIRES ÉNUMÉRÉS PAR UN TEST restent tenus par leur composition.
     ("ajout-dans-docs-machine-e2",
      _ajout("docs/machine/e2/STRESS-REPORT-H9-INVALID-1.json"), PERIME,
      "le glob des runs invalidés en verrait un de plus"),
+    # LES RÉPERTOIRES ÉNUMÉRÉS PAR L'IMPORT OU LA COLLECTE (arbitrage A,
+    # 2026-09-15) : seul un module `.py` qui n'est pas un `conftest.py` s'y
+    # ajoute sans payer. Scènes JUMELLES de (a) et (b) : sans elles, un
+    # décideur qui ne lit plus rien passerait pour leur preuve.
+    ("ajout-pytest-ini-dans-tests", _ajout("tests/pytest.ini"), MECANIQUE,
+     "pytest.ini sous tests l'emporterait sur pyproject.toml"),
+    ("ajout-conftest-sous-tests", _ajout("tests/x/conftest.py"),
+     SOUS_REPERTOIRE, "un conftest dans un sous-répertoire neuf de tests"),
+    ("ajout-conftest-dans-un-paquet-de-la-cloture",
+     _ajout("src/openinterests/research/machine/conftest.py"),
+     "ajoute un conftest.py", "un conftest posé là où l'import énumère"),
+    # CONSTAT QA DU 2026-09-15 (run `34972571666`) : le garde lisait le nom
+    # du FICHIER FINAL, pas celui de l'entrée qui change la composition. Un
+    # sous-répertoire neuf rendait `normal`.
+    ("ajout-module-dans-un-sous-repertoire-neuf-de-tests",
+     _ajout("tests/nouveau/test_x.py"), SOUS_REPERTOIRE,
+     "un .py, mais dans un répertoire neuf là où la collecte énumère"),
+    ("paquet-neuf-masquant-un-module-de-la-cloture",
+     _ajout("src/openinterests/research/exp1/data/__init__.py"),
+     SOUS_REPERTOIRE,
+     "le chargeur préfère le paquet data/ au module data.py de la clôture"),
+    ("ajout-non-py-dans-un-paquet-de-la-cloture",
+     _ajout("src/openinterests/research/machine/donnee.json"), MECANIQUE,
+     "un fichier qui n'est pas un module, là où l'import énumère"),
     # LES RACINES DE DÉCOUVERTE : ce que la carte ne peut pas voir. Une
     # entrée NEUVE directement à la racine du dépôt (`python -m` y met le
     # répertoire courant) ou sous `src` (`pythonpath`) change ce que la

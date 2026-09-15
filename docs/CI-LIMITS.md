@@ -262,14 +262,30 @@ carte, et le décideur ci-dessus la lit.
 sa propre configuration — est hors de portée du hook et n'entre pas dans la
 carte. Le couvrir demanderait d'armer le hook avant pytest.
 
-**Conséquence, désormais active.** Six répertoires sont énumérés, dont
-`tests` et quatre paquets de `src/` : y **ajouter** un fichier change
-l'empreinte de composition, périme la carte, et fait payer la suite
-complète. Les caches (`__pycache__`, `.pytest_cache`, `.git`) sont exclus
-de cette composition — sans quoi la carte serait périmée selon que la suite
-a tourné ou non, et le chemin rapide inatteignable. La liste de ces noms
-vit dans le générateur et VOYAGE dans le manifeste : le hook qui l'écrit et
-le décideur qui la relit lisent la même.
+**Conséquence, et ce qui l'a changée (arbitrage A, Vincent 2026-09-15).**
+Six répertoires étaient empreints par leur composition, dont `tests` et
+quatre paquets de `src/` : y **ajouter** un fichier périmait la carte et
+faisait payer la suite complète — 10 des 14 raisons `full` relevées sur 21
+runs. Le hook attribue désormais chaque énumération à son **appelant**.
+Celles de l'import Python (`importlib._bootstrap_external`) et de la
+collecte pytest (`_pytest`) rangent leur répertoire dans `mechanical_dirs`,
+**nommé sans empreinte** : un fichier ajouté n'y est lu par la session
+historique que si un module de la clôture l'importe par son nom — donc en
+changeant — et un test épingle que la clôture ne contient aucun import
+dynamique. Tout autre appelant reste comparé par composition :
+`docs/machine/e2`, parcouru par le `glob` du test, reste dans `dirs`.
+
+Le décideur juge ces additions lui-même, fail-closed : une addition qui
+change la composition d'un répertoire de `mechanical_dirs` n'est économisée
+que si l'entrée neuve est **le fichier lui-même**, un module `.py` qui n'est
+pas un `conftest.py`. `pytest.ini`, `tox.ini`, `setup.cfg`, tout fichier
+non-`.py`, tout `conftest.py` et **tout sous-répertoire neuf** y paient
+`full` — un paquet neuf masquerait un module du même nom, le chargeur
+préférant le paquet (constat du gate QA, 2026-09-15). Les caches (`__pycache__`, `.pytest_cache`, `.git`) restent
+exclus des compositions — sans quoi la carte serait périmée selon que la
+suite a tourné ou non, et le chemin rapide inatteignable. La liste de ces
+noms vit dans le générateur et VOYAGE dans le manifeste : le hook qui
+l'écrit et le décideur qui la relit lisent la même.
 
 **`pyproject.toml` est toujours `full`.** Le hook démarre à l'import de
 `conftest.py` ; pytest lit ce fichier avant. Une dépendance qu'on ne sait

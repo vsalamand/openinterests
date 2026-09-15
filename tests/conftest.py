@@ -80,6 +80,13 @@ def _ecarts(fresh: dict, stored: dict) -> dict:
         if ajoutes or retires or bouges:
             detail[section] = {"ajoutés": ajoutes, "retirés": retires,
                                "empreinte changée": bouges}
+    # UNE LISTE DE NOMS, pas d'empreintes : ce qui a bougé est ce qui est
+    # apparu ou disparu.
+    avant = set(stored.get("mechanical_dirs", []))
+    apres = set(fresh.get("mechanical_dirs", []))
+    if avant != apres:
+        detail["mechanical_dirs"] = {"ajoutés": sorted(apres - avant),
+                                     "retirés": sorted(avant - apres)}
     return detail
 
 #: LE HOOK D'AUDIT NE S'ARME QUE POUR L'INVOCATION HISTORIQUE DÉDIÉE.
@@ -103,6 +110,37 @@ _TOUCHED: set = set()
 _UNRESOLVED: set = set()
 
 _WATCHED = ("open", "os.listdir", "os.scandir")
+
+#: LES ÉNUMÉRATIONS MÉCANIQUES — celles de l'import Python et de la collecte
+#: pytest, attribuées à leur APPELANT (arbitrage A de Vincent, 2026-09-15,
+#: plan « Réduire globalement le temps des tests »).
+#:
+#: Le chargeur d'import liste un répertoire pour y trouver un module qu'on lui
+#: a NOMMÉ ; la collecte, pour y trouver les fichiers qu'on lui a DÉSIGNÉS. Un
+#: fichier ajouté là n'est lu par la session historique que si un module de la
+#: clôture l'importe par son nom — donc en changeant, donc en rendant `full` —
+#: et la clôture ne contient aucun import dynamique (un test l'épingle). Ces
+#: répertoires sont donc NOMMÉS dans la carte, pas empreints par leur
+#: composition : ajouter un module de test ne périme plus la carte. Le
+#: décideur juge ces additions lui-même, fail-closed (`test_scope.sh`).
+#:
+#: TOUT AUTRE APPELANT reste comparé par composition — `glob`, `pathlib`, un
+#: test : `docs/machine/e2` en est le cas vivant. Un appelant qu'on ne sait
+#: pas lire est un appelant quelconque.
+#:
+#: Le chargeur figé porte deux noms selon qu'on lit la pile ou la fonction :
+#: `importlib._bootstrap_external` et `_frozen_importlib_external` (mesuré
+#: sous Python 3.12).
+IMPORT_MECANIQUE = ("importlib._bootstrap_external",
+                    "_frozen_importlib_external")
+_ENUMERE_PAR_LA_MECANIQUE: set = set()
+
+
+def appelant_mecanique(nom) -> bool:
+    """L'import ou la collecte — et rien d'autre, pas même un préfixe voisin."""
+    return (isinstance(nom, str)
+            and (nom in IMPORT_MECANIQUE
+                 or nom == "_pytest" or nom.startswith("_pytest.")))
 
 
 def normalise(raw) -> "str | None":
@@ -178,8 +216,18 @@ def _watch(event, arguments):                # pragma: no cover - process-wide
         resolved = source_plutot_que_cache(resolved)
     if resolved is None:
         _UNRESOLVED.add(repr(cible)[:200])
-    else:
-        _TOUCHED.add(resolved)
+        return
+    if event != "open":
+        # L'APPELANT, lu dans la trame qui a appelé l'énumération : celle
+        # du hook est la trame 0.
+        try:
+            appelant = sys._getframe(1).f_globals.get("__name__")
+        except (ValueError, AttributeError):
+            appelant = None
+        if appelant_mecanique(appelant):
+            _ENUMERE_PAR_LA_MECANIQUE.add(resolved)
+            return
+    _TOUCHED.add(resolved)
 
 
 if ARMED:                                    # pragma: no cover - process-wide
@@ -299,6 +347,23 @@ def observed_dirs(touched=None, bruit=()) -> dict:
     return dict(sorted(found.items()))
 
 
+def observed_mechanical(enumeres=None, touched=None, bruit=()) -> list:
+    """LES RÉPERTOIRES ÉNUMÉRÉS SEULEMENT PAR LA MÉCANIQUE — nommés, sans
+    empreinte de composition. Un répertoire aussi énuméré par un autre
+    appelant reste dans `dirs`, comparé : dans le doute, on empreint."""
+    comparees = set(observed_dirs(touched, bruit))
+    found = set()
+    for resolved in (_ENUMERE_PAR_LA_MECANIQUE if enumeres is None
+                     else enumeres):
+        relative = _under(REPO, resolved)
+        if relative is None or _est_du_bruit(relative) \
+                or relative in comparees:
+            continue
+        if (REPO / relative).is_dir():
+            found.add(relative)
+    return sorted(found)
+
+
 def observed_manifest(static: dict) -> dict:
     """Le manifeste tel que CETTE session le décrit : les déclarations
     statiques, plus tout ce qu'on a vu."""
@@ -314,7 +379,9 @@ def observed_manifest(static: dict) -> dict:
             "closure": closure,
             "dir_noise": list(static["dir_noise"]),
             "files": observed_files(deja=deja),
-            "dirs": observed_dirs(bruit=static["dir_noise"])}
+            "dirs": observed_dirs(bruit=static["dir_noise"]),
+            "mechanical_dirs": observed_mechanical(
+                bruit=static["dir_noise"])}
 
 
 def pytest_sessionfinish(session, exitstatus):

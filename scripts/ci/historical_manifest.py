@@ -16,7 +16,11 @@ CINQ ENSEMBLES OBSERVÉS, ET CE QUI S'ÉCONOMISE EST LEUR COMPLÉMENT
   - `files`      : tous les fichiers du dépôt réellement ouverts, avec leur
                    empreinte. Un PRÉFIXE déclaré ne dit pas quels fichiers
                    ont été lus, et ne bouge pas quand leur contenu change ;
-  - `dirs`       : les répertoires ÉNUMÉRÉS, empreints par leur COMPOSITION.
+  - `dirs`       : les répertoires ÉNUMÉRÉS, empreints par leur COMPOSITION ;
+  - `mechanical_dirs` : les répertoires énumérés SEULEMENT par l'import
+                   Python ou la collecte pytest — NOMMÉS, sans empreinte
+                   de composition ; leurs additions sont jugées par le
+                   décideur (arbitrage A, 2026-09-15, format 4).
 
 Ce qui s'économise est défini comme ce que les cinq ne tiennent pas (mandat
 Vincent 2026-09-13) — sauf deux déclarations, écrites ici parce qu'aucune
@@ -52,7 +56,7 @@ MANIFEST = REPO / "tests" / "HISTORICAL-MANIFEST.json"
 #: et un test vérifie qu'elles s'accordent.
 #: La version du format. Elle vit ICI, avec les autres déclarations : le
 #: manifeste ne dicte pas la sienne.
-VERSION = 3
+VERSION = 4
 
 #: LES NOMS QU'UNE COMPOSITION DE RÉPERTOIRE IGNORE.
 #:
@@ -109,7 +113,8 @@ ALWAYS_FULL = (
 #: avant que le hook ne soit armé. Une entrée NEUVE sous l'une d'elles — un
 #: `conftest.py`, un `pytest.ini`, un module homonyme d'une dépendance —
 #: change ce que la session découvre sans qu'aucune empreinte ne bouge.
-#: `tests` n'en est pas : il est énuméré, donc tenu par sa composition.
+#: `tests` n'en est pas : il est énuméré par la collecte, donc NOMMÉ dans
+#: `mechanical_dirs`, et ses additions sont jugées par le décideur.
 DISCOVERY_ROOTS = (".", "src")
 
 
