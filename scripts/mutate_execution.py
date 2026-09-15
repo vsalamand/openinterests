@@ -134,12 +134,15 @@ CARRIED = [
     f"{MODULE}/l4/consumable.py",
     f"{MODULE}/l4/consumption.py",
     f"{MODULE}/l4/proposal.py",
+    f"{MODULE}/l4/lifecycle.py",
+    f"{MODULE}/l4/expiry.py",
     "tests/test_l4_decision.py",
     "tests/test_l4_recording.py",
     "tests/test_l4_publication.py",
     "tests/test_l4_consumable.py",
     "tests/test_l4_consumption.py",
     "tests/test_l4_proposal.py",
+    "tests/test_l4_expiry.py",
     "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
@@ -159,6 +162,8 @@ Q = f"{MODULE}/l4/publication.py"
 C = f"{MODULE}/l4/consumable.py"
 U = f"{MODULE}/l4/consumption.py"
 D = f"{MODULE}/l4/proposal.py"
+H = f"{MODULE}/l4/lifecycle.py"
+I = f"{MODULE}/l4/expiry.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -2464,6 +2469,95 @@ def _departures(tree) -> list:"""},
      "old": '    if not dans_la_fenetre(decision, maintenant):',
      "new": '    if False:'},
     # ------------------------------------------------------------------
+    # LA FIN D'UNE INTENTION, DÉRIVÉE UNE FOIS — ET SON EXPIRATION DE FENÊTRE.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": H,
+     "what": "un registre non intact rend une fin",
+     "old": '    if not isinstance(intentions, dict) or intentions.get("verdict") != registry.INTACT:',
+     "new": '    if not isinstance(intentions, dict):'},
+
+    {"property": "L4", "file": H,
+     "what": "une intention jamais proposée a une fin",
+     "old": '    if PROPOSEE not in lignes:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": H,
+     "what": "une transition écrite deux fois passe",
+     "old": '    if any(len(l) > 1 for l in lignes.values()):',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": H,
+     "what": "une fin locale posée sur une consommée passe",
+     "old": '            return _fin(INCOHERENTE, "fin locale posée sur une consommée")',
+     "new": '            pass'},
+
+    {"property": "L4", "file": H,
+     "what": "une consommée avec issue reste en vol",
+     "old": '            return _fin(TERMINEE, ISSUE, proposition)',
+     "new": '            pass'},
+
+    {"property": "L4", "file": H,
+     "what": "une issue sans consommation passe",
+     "old": '        return _fin(INCOHERENTE, "issue sans consommation")',
+     "new": '        pass'},
+
+    {"property": "L4", "file": H,
+     "what": "une intention expirée et invalidée à la fois passe",
+     "old": '    if len(locales) > 1:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": H,
+     "what": "une expiration ne vérifie plus le not_after de la proposition",
+     "old": '            prouvee = (expiree.get("not_after") == proposition.get("not_after")',
+     "new": '            prouvee = (True'},
+
+    {"property": "L4", "file": H,
+     "what": "une expiration constatée dans la fenêtre passe pour prouvée",
+     "old": '                       and expiree.get("constatee_a") > proposition.get("not_after"))',
+     "new": '                       and True)'},
+
+    {"property": "L4", "file": H,
+     "what": "une expiration de fenêtre non dérivable passe",
+     "old": '        if not prouvee:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": H,
+     "what": "une intention expirée ou invalidée reste vivante",
+     "old": '        return _fin(TERMINEE, locales[0], proposition)',
+     "new": '        pass'},
+
+    {"property": "L4", "file": I,
+     "what": "une intention non vivante expire",
+     "old": '        if fin["fin"] != VIVANTE:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": I,
+     "what": "la borne not_after n'est plus incluse dans la fenêtre",
+     "old": '            close = maintenant > not_after',
+     "new": '            close = maintenant >= not_after'},
+
+    {"property": "L4", "file": I,
+     "what": "un instant incomparable passe pour une fenêtre close",
+     "old": '            close = False',
+     "new": '            close = True'},
+
+    {"property": "L4", "file": I,
+     "what": "une intention dans sa fenêtre expire",
+     "old": '        if not close:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": I,
+     "what": "l'expiration écrit un not_after que le registre ne prouve pas",
+     "old": '                "not_after": not_after})',
+     "new": '                "not_after": maintenant})'},
+
+    {"property": "L4", "file": I,
+     "what": "une écriture d'expiration levée ne brise pas l'écrivain",
+     "old": '            self._brise = f"écriture de l\'expiration levée ({exc})"',
+     "new": '            pass'},
+
+    # ------------------------------------------------------------------
     # PROPOSER ET IDENTIFIER UNE INTENTION.
     # ------------------------------------------------------------------
 
@@ -2538,19 +2632,19 @@ def _departures(tree) -> list:"""},
      "new": '            if False:'},
 
     {"property": "L4", "file": D,
-     "what": "une fin locale posée sur une consommée passe inaperçue",
-     "old": '                if {EXPIREE, INVALIDEE} & fins:',
-     "new": '                if False:'},
+     "what": "une clé incohérente n'arrête plus la proposition",
+     "old": '            if fin["fin"] == INCOHERENTE:',
+     "new": '            if False:'},
 
     {"property": "L4", "file": D,
      "what": "une intention en vol est remplacée",
-     "old": '                if ISSUE not in fins:',
-     "new": '                if False:'},
+     "old": '            if fin["fin"] == EN_VOL:',
+     "new": '            if False:'},
 
     {"property": "L4", "file": D,
      "what": "une intention terminale est invalidée",
-     "old": '            if EXPIREE in fins or INVALIDEE in fins:',
-     "new": '            if False:'},
+     "old": '            if fin["fin"] == VIVANTE:',
+     "new": '            if fin["fin"] in (VIVANTE, "terminée"):'},
 
     {"property": "L4", "file": D,
      "what": "deux intentions vivantes sur une clé passent",

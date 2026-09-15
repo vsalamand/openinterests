@@ -33,10 +33,9 @@ import secrets
 from ..execution import ExecutionRefusal, client_id
 from . import registry
 from .intention import canonical_hash, validate
+from .lifecycle import (EN_VOL, INCOHERENTE, INVALIDEE, PROPOSEE, VIVANTE,
+                        fin_locale)
 from .recording import HaltingWriter
-
-PROPOSEE, INVALIDEE = "proposée", "invalidée"
-CONSOMMEE, EXPIREE, ISSUE = "consommée", "expirée", "issue"
 
 #: LES MÉTADONNÉES DE PROPOSITION, portées par la ligne `proposée` hors de
 #: la fiche. Définies ICI, une fois : `consumable` les retire nommément
@@ -60,15 +59,12 @@ class Proposer(HaltingWriter):
         self._strategy_id = strategy_id
         self._nonces = nonces
 
-    def _vivantes(self, lignes, coin) -> list:
+    def _vivantes(self, etat, coin) -> list:
         """Les intentions encore vivantes de la clé, après avoir refusé ce
-        qui ne se remplace pas : l'intention en vol, l'incohérence."""
-        evenements = {}
-        for ligne in lignes:
-            evenements.setdefault(ligne.get("intention_id"), set()).add(
-                ligne.get("event"))
+        qui ne se remplace pas. La fin de chacune vient de
+        `lifecycle.fin_locale` — la seule dérivation du dépôt."""
         vivantes = []
-        for ligne in lignes:
+        for ligne in etat["lines"]:
             if ligne.get("event") != PROPOSEE or ligne.get("coin") != coin:
                 continue
             ident = ligne.get("intention_id")
@@ -78,20 +74,17 @@ class Proposer(HaltingWriter):
                     f"clé est inconnue, rien ne la remplace")
             if ligne["strategy_id"] != self._strategy_id:
                 continue
-            fins = evenements[ident]
-            if CONSOMMEE in fins:
-                if {EXPIREE, INVALIDEE} & fins:
-                    raise ExecutionRefusal(
-                        f"{ident} consommée porte aussi une fin locale — "
-                        f"registre incohérent, escalade")
-                if ISSUE not in fins:
-                    raise ExecutionRefusal(
-                        f"{ident} consommée sans issue sur {coin} — en vol : "
-                        f"rien ne l'efface, rien ne la remplace")
-                continue
-            if EXPIREE in fins or INVALIDEE in fins:
-                continue
-            vivantes.append(ident)
+            fin = fin_locale(etat, ident)
+            if fin["fin"] == EN_VOL:
+                raise ExecutionRefusal(
+                    f"{ident} consommée sans issue sur {coin} — en vol : "
+                    f"rien ne l'efface, rien ne la remplace")
+            if fin["fin"] == INCOHERENTE:
+                raise ExecutionRefusal(
+                    f"{ident} : registre incohérent ({fin['raison']}) — "
+                    f"escalade")
+            if fin["fin"] == VIVANTE:
+                vivantes.append(ident)
         if len(vivantes) > 1:
             raise ExecutionRefusal(
                 f"{len(vivantes)} intentions vivantes sur ({self._strategy_id}, "
@@ -137,7 +130,7 @@ class Proposer(HaltingWriter):
             raise ExecutionRefusal(f"cloid {fiche['cloid']} déjà proposé")
         if not isinstance(nonce, str) or not nonce or any(l.get("nonce") == nonce for l in propositions):
             raise ExecutionRefusal("nonce vide ou déjà utilisé")
-        vivantes = self._vivantes(lignes, fiche["coin"])
+        vivantes = self._vivantes(etat, fiche["coin"])
         ligne = {**fiche, "event": PROPOSEE,
                  "strategy_id": self._strategy_id, "nonce": nonce}
         if message_id is not None:
