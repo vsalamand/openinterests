@@ -1,4 +1,4 @@
-# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R7)
+# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R8)
 
 2026-09-01. Mandat Vincent 2026-09-01. Chaîne de revue ChatGPT, entièrement
 pré-outcome : **R0 → GO WITH CONDITIONS** (3 conditions : correction
@@ -294,6 +294,53 @@ empreinte de code** — aucune n'existe, et une inscription n'anticipe jamais
 un objet que personne n'a lu. **Aucun dossier de
 revue n'est versé** : le mandat l'exclut ; la revue adverse de cette
 révision est rendue à Vincent avec la PR.
+
+**R8 — « Le récepteur Telegram réutilise les seules primitives d'écriture
+durable » (2026-09-15, gelée le même jour ; précision normative étroite
+décidée par Vincent, aucun code).** Un seul objet : **lever une contradiction
+de lecture** entre deux phrases gelées. D'un côté, la frontière d'import du
+récepteur Telegram — « Il n'importe ni L1, ni L2, ni le runner, ni le SDK, ni
+`wiring` » (§2quinquies.8, frontière de confiance : le récepteur Telegram,
+point 2) et « aucun import de L1, L2, du runner ni du SDK » (§2quater.6, ligne
+du lot récepteur Telegram, L4a-2). De l'autre, la règle de durabilité des
+registres — « Toute écriture passe par `write_durably` de L1 » (§2quinquies.5,
+registres, durabilité, publication, modèle de panne). Lue sur la clôture
+transitive des imports, la première interdisait ce que la seconde exige, et
+que les registres livrés font déjà : `registry` et `publication` importent
+`write_durably`, `sync_directory` et `ExecutionRefusal` du module d'exécution
+de la couche d'identité (L1). La contradiction a été relevée **avant toute
+ligne du récepteur**.
+
+**Décision de Vincent, 2026-09-15 — lecture « primitives durables seules »** :
+le récepteur peut réutiliser, directement ou par les registres déjà livrés,
+les primitives communes d'écriture durable exigées par la spécification ; il
+n'importe **aucun** module d'ordre, de transport Hyperliquid, de runner, de
+SDK, de sûreté d'exécution ou de câblage ; **aucune copie** de
+`write_durably`, de la synchronisation du répertoire ni d'aucune autre
+primitive de durabilité n'est autorisée.
+
+**Ce que cette révision écrit, et rien d'autre** : une phrase de précision au
+point 2 de §2quinquies.8, et un renvoi à cette phrase dans la ligne du lot
+récepteur Telegram de §2quater.6. La règle d'arrêt « tout import interdit →
+pas de L4a-3 » (pas de port et câblage de l'ordre approuvé) se lit sur cette
+définition, **inchangée** dans son texte. **Aucune règle, aucun seuil, aucun
+budget, aucun verdict, aucune machine d'état ne bouge** ; toutes les autres
+phrases sont reprises à l'identique. **La dette déclarée par la révision R7
+(« chaque condition de réussite de la sonde testnet atteignable par
+l'exécuteur seul ») est reprise telle quelle** : les documents de contrat de
+code de la sonde testnet et de la porte (L3) et le code de sonde portent
+encore le protocole antérieur, aucune mesure de la sonde testnet (classe C)
+ne se publie et aucune campagne ne se lance avant leur réalignement.
+
+**Aucun résultat n'est invalidé** : aucun récepteur n'existe, aucune mesure
+du registre d'intentions n'a été prise, aucun réseau d'essai ni aucun bot n'a
+été contacté ; le code livré du registre d'intentions et de la fiche
+(L4a-1) est déjà conforme à la précision, et l'artefact de mutations épingle
+des empreintes de code, pas celle de ce texte. Cette révision remplace la
+révision R7 (sha256 `5a12f5b4…`, commit `3317d9e8`). **Gelée** : sha256 dans
+`docs/v5/FREEZE.json`, ligne `machine-v2-r8-freeze` dans
+`PREREGISTRATIONS.jsonl`, **unique inscription** de cette précision. **Aucun
+dossier de revue n'est versé** : le mandat l'exclut.
 
 ---
 
@@ -1670,7 +1717,7 @@ est-il implémentable fail-closed, hors ligne, sans casser P1–P8 ? ».
 | **L2 · mise à plat et coupe-circuit** | protocole §2ter.2.6 *(a)–(g)* ; coupe-circuit armé par défaut ; surveillance minimale (heartbeat, position sans stop) ; les trois constats de #409 en tests rouges — point 2 | la machine peut-elle neutraliser avant de déclarer plat, et rester armée sur toute panne ? | 7 | les six frontières F1–F6 (§2quater.2.8) rejouées en campagne de pannes : chacune finit en réconcilié ou en BLOCK, jamais en « plat » présumé ; absent / illisible / tronqué = armé | P1–P8 + L1 | toute frontière sans issue BLOCK/réconcilié, tout « plat » sans *(f)* → pas de L3 |
 | **L3 · sonde testnet et porte** | classe C (C1, C2, C3, C4 — §2ter.5, R7), sonde de mise à plat (accusé perdu provoqué, redémarrage avec position), porte pré-live (retrait tenté, refus structuré, `UNKNOWN` reconstruit) — points 3–4 ; plan de déploiement VPS soumis à part — point 5 | l'API réelle se comporte-t-elle comme documenté là où l'exécuteur en dépend ? | 6 | mesures publiées (commit, run, réseau, compte public, date) ; C1, C2, C4 passent ; C3 opérable ; porte verte | L1 + L2 inchangés (bytes) | C1, C2 ou C4 échoue → retour en conception, nouvelle version hashée, pas de L4 ; C3 inopérable → conception |
 | **L4a-1 · registre d'intentions et fiche** *(R6)* | `intentions.jsonl` et `decisions.jsonl`, un écrivain chacun, chaînés, hors arbre ; fiche à champs fermés et hash canonique ; machine d'état §2quinquies.4 ; ancrage du journal L1 à la consommation | une intention peut-elle être proposée, décidée, publiée, consommée une fois et jamais envoyée autrement, hors ligne ? | 7 | campagne de pannes à chaque écriture : aucun `target` sans `consommée` durable, aucune `consommée` sans `approuvée` **et** `publiée` ; deux processus, une seule consommation ; aucune proposition n'efface une intention `consommée` sans `issue` ; chaque fin locale — expirée, invalidée, non envoyée — relue et dérivable des seuls fichiers ; `fsync` préalable à la publication bloqué ou levant chez le récepteur → aucune consommation ; `fsync` de la ligne `publiée` elle-même bloqué après ligne visible → consommation admise, la décision étant durable | L1–L3 inchangés (bytes) | toute mutation survivante, tout `target` sans consommation durable → pas de L4a-2 |
-| **L4a-2 · récepteur Telegram** *(R6)* | service systemd utilisateur en long polling, six conditions de §2quinquies.8, ligne `publiée` après `fsync` et synchronisation du répertoire, même procédure à la reprise ; aucun import de L1, L2, du runner ni du SDK | un clic authentifié peut-il devenir une décision durable, et rien d'autre ? | 7 | chaque condition altérée une à une → zéro ligne ; double clic, clic tardif, message ancien, identité inconnue ; reprise avec décision non publiée et `fsync` en échec → aucune publication | L1–L3 inchangés | toute écriture hors des trois événements `approuvée`, `refusée`, `publiée`, tout import interdit → pas de L4a-3 |
+| **L4a-2 · récepteur Telegram** *(R6)* | service systemd utilisateur en long polling, six conditions de §2quinquies.8, ligne `publiée` après `fsync` et synchronisation du répertoire, même procédure à la reprise ; aucun import de L1, L2, du runner ni du SDK, hors les primitives durables de §2quinquies.8.2 (précision « primitives durables seules ») | un clic authentifié peut-il devenir une décision durable, et rien d'autre ? | 7 | chaque condition altérée une à une → zéro ligne ; double clic, clic tardif, message ancien, identité inconnue ; reprise avec décision non publiée et `fsync` en échec → aucune publication | L1–L3 inchangés | toute écriture hors des trois événements `approuvée`, `refusée`, `publiée`, tout import interdit → pas de L4a-3 |
 | **L4a-3 · port L4 et câblage** *(R6)* | port propre au runner : ordre limite IOC au prix absolu de la fiche par le signataire partagé, `expires_after = not_after` posé avant l'appel signé et remis à `None` dans un `finally`, aucun refus de fenêtre dans le port ; reduce-only par le chemin gelé | le prix approuvé est-il le prix envoyé, et l'expiration jamais laissée posée ? | 6, 7 | prix envoyé = prix de la fiche sur la doublure ; `expires_after is None` sur tout chemin, annulations et sorties comprises ; aucun `threading` / `asyncio` / `concurrent` dans le runner, le port et le récepteur | L1–L3 inchangés (bytes) | tout écart de prix, toute expiration résiduelle → pas de L4b |
 | **L4b · runner canary** | `CANARY-PLAN.json` hashé, GO par hash (§2quater.2.4), journal d'acceptation hors arbre, `CANARY-REPORT.json` C1–C14 à quatre verdicts, métriques 6–7 — point 3 ci-dessous | le run est-il exécutable et rapportable de bout en bout **sans opérateur après l'autorisation** — l'attente d'approbation est un état, pas une intervention (R6) ? | 6, 7 | **répétition générale sur testnet** produisant un rapport C1–C14 complet (niveau T) avec un refus, une expiration, un clic tardif, un hash divergent et une approbation ; refus prouvé sur hash divergent ; **deux mesures de classe C ajoutées ici, pas à L3** (R6) : forme de la réponse à une action rejetée pour `expiresAfter` périmé, forme de la réponse à un IOC sans contrepartie | L1–L3 et L4a inchangés | rapport incomplet ou un `UNKNOWN` résiduel → pas de demande de GO |
 | **GO** | décision Vincent : plan pré-enregistré, montant ≤ plafond | — | — | dépôt, canary mainnet (M), rapport | — | FAIL / NON TERMINÉ → nouveau plan hashé, nouveau GO |
@@ -1994,6 +2041,13 @@ un **refus structurel**, testé comme l'injection synthétique sur mainnet.
    port ouvert ni webhook, indépendant de GitHub Actions. Il ne connaît
    que `decisions.jsonl`, la lecture d'`intentions.jsonl` et le jeton du
    bot. Il n'importe ni L1, ni L2, ni le runner, ni le SDK, ni `wiring`.
+   **Précision « primitives durables seules » (révision R8)** : « n'importer
+   ni L1 » s'entend des modules d'ordre, de transport Hyperliquid, du
+   runner, du SDK, de la sûreté d'exécution et du câblage. Le récepteur
+   réutilise, directement ou par les registres livrés, les primitives
+   communes d'écriture durable que §2quinquies.5.1 exige, et n'en tient
+   aucune copie — ni de `write_durably`, ni de la synchronisation du
+   répertoire, ni d'aucune autre primitive de durabilité.
 3. **Un clic est accepté si, et seulement si, dans cet ordre** : *(i)*
    `callback_query.from.id` est l'unique identifiant Telegram admis, fixé
    dans la configuration hashée du run et repris dans l'ensemble lié du
