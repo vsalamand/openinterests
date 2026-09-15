@@ -1,7 +1,7 @@
 ---
 resultat_executable: Un accord publié se consomme une seule fois, même à deux consommateurs concurrents, et la consommation porte l'ancrage du journal d'exécution.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 233
+lignes_production_estimees: 232
 branches_non_nominales: 6
 budget_semantique: 5
 ---
@@ -191,6 +191,8 @@ Isolée, la scène passait en 0,06 s ; dans la suite complète sous la
 mutation, la suite dépassait 900 s. **Le premier correctif avait borné deux
 scènes, pas la famille.**
 
+*Découpage : la consolidation décrite dans ce paragraphe et le suivant est livrée par `2026-09-15-l4-verrou-borne.md`, avant celle-ci ; l'arbre final des deux livraisons est celui de la campagne ci-dessous, empreinte par empreinte.*
+
 **La famille entière est désormais bornée, en un seul endroit.**
 `tests/l4_verrou.py` porte les trois seules manières d'attendre un verrou
 dans les scènes L4 : `attendre_borne` et `lancer_borne` (un processus, 10 s,
@@ -253,28 +255,24 @@ modification du contrat de décision ou de fiche, ou un octet de L1–L3.
 
 | grandeur | estimé | mesuré | marge |
 |---|---|---|---|
-| `lignes_production_estimees` | ~210 (au brief de C1), puis 232 | **233** | 67 sur 300 |
+| `lignes_production_estimees` | ~210 (au brief de C1), 232, 233, puis 232 | **232** | 68 sur 300 |
 | `branches_non_nominales` | 6 | 6 | 2 sur 8 |
-| `budget_semantique` | 5 | **5** (découpeur du gate, avant commit) | 1 sur 6 |
+| `budget_semantique` | 5 | **3** (découpeur du gate, contenu scellé) | 2 sur 5 |
+| fichiers | — | **9** | 3 sur 12 |
 
 **D'où viennent 232.** `l4/consumption.py` 136 · extraction de
 `HaltingWriter` dans `recording.py` +19 −9 · quatorze mutations 77.
 L'écart de ~10 % sur l'estimation du paquet vient des mutations : quatorze
 et non dix, dont deux sur l'ancrage lui-même.
 
-**Recalibré 232 → 233, sans comportement ajouté.** La ligne de plus est `tests/l4_verrou.py` ajouté à `CARRIED` dans `scripts/mutate_execution.py` (78 lignes au lieu de 77) : la consolidation des attentes de verrou devait être portée par la campagne. Le gate de brief de la CI l'a refusée à 233 pour 232 déclarées (run `34954975802`) ; le contrôle local l'avait laissée passer parce qu'il avait tourné avant l'indexation des fichiers. Rien n'est retiré pour faire baisser le compteur. Recalibrage autorisé par Vincent le 2026-09-15.
+**232 → 233 → 232, sans comportement ajouté ni retiré.** Le gate de brief de la CI a refusé 233 lignes pour 232 déclarées (run `34954975802`) : `tests/l4_verrou.py` ajouté à `CARRIED`. Recalibré à 233 avec autorisation de Vincent. Puis la PR #478 a été bloquée par le gate QA — **13 fichiers pour un plafond de 12** (run `34955468386`), dépassement connu dès le cadrage et non contrôlé avant le push. Découpée sans rien retirer : la consolidation des attentes de verrou, cette ligne `CARRIED` comprise, est livrée d'abord par `docs/tranches/2026-09-15-l4-verrou-borne.md` ; cette livraison mesure donc **232** lignes et **9** fichiers.
 
 **`budget_semantique` estimé sur le diff réel** : ~30 500 caractères hors
 brief, ~42 000 avec lui, six fichiers dont aucun ne dépasse seul la limite
 de découpage. Borne haute 6, qui **touche le plafond** : déclaré **5**, et
 non la borne basse — l'erreur de #471.
 
-**Mesuré ensuite, pas estimé** : la consolidation des attentes de verrou et
-le diagnostic ajouté à ce brief portent le diff soumis à ~57 000 caractères.
-Passé à `sans_contenus_retires` puis `split_diff` du gate — l'artefact de
-campagne régénéré (~173 000 caractères) est retiré par le gate lui-même —
-il rend **5 morceaux**. Le déclaré 5 est atteint, **sans marge sur le
-déclaré**, et reste à un morceau sous le plafond de 6.
+**Mesuré sur le contenu scellé de cette livraison, pas estimé** : passé à `sans_contenus_retires` puis `split_diff` du gate — l'artefact régénéré et le marqueur sont retirés par le gate lui-même — le diff rend **3 morceaux** pour 5 déclarés, et compte **9 fichiers** par la règle même du gate (lignes `diff --git ` sur `base...tête`).
 
 ## Clôture
 
