@@ -27,6 +27,13 @@ from . import registry
 PROPOSEE, INVALIDEE, EXPIREE = "proposée", "invalidée", "expirée"
 CONSOMMEE, ISSUE = "consommée", "issue"
 FENETRE, RESTART = "fenêtre", "restart"
+LOCALE, NON_ENVOYEE, INDETERMINEE = "locale", "non_envoyée", "indéterminée"
+
+#: LES QUATRE CONDITIONS de la preuve de non-envoi (§2quinquies.5.4), dans
+#: leur ordre. Définies ICI, une fois : l'écrivain de l'issue les calcule,
+#: la dérivation les relit.
+CONDITIONS = ("journal_lisible", "aucune_fin_tronquee", "ancrage_prolonge",
+              "aucun_target_du_cloid")
 
 ILLISIBLE, INCONNUE, INCOHERENTE = "illisible", "inconnue", "incohérente"
 VIVANTE, EN_VOL, TERMINEE = "vivante", "en_vol", "terminée"
@@ -34,6 +41,24 @@ VIVANTE, EN_VOL, TERMINEE = "vivante", "en_vol", "terminée"
 
 def _fin(fin, raison="", proposition=None) -> dict:
     return {"fin": fin, "raison": raison, "proposition": proposition}
+
+
+def _issue_derivable(issue) -> bool:
+    """Une issue LOCALE se redérive de ses conditions : `non_envoyée` les
+    tient toutes, `indéterminée` nomme une condition qui ne tient pas. Une
+    issue d'exchange recopie L1 et relève du câblage : elle n'est pas jugée
+    ici."""
+    if issue.get("nature") != LOCALE:
+        return True
+    conditions = issue.get("conditions")
+    if not isinstance(conditions, dict) or set(conditions) != set(CONDITIONS):
+        return False
+    if issue.get("issue") == NON_ENVOYEE:
+        return all(conditions[c] is True for c in CONDITIONS)
+    if issue.get("issue") == INDETERMINEE:
+        return (issue.get("condition") in CONDITIONS
+                and conditions[issue["condition"]] is not True)
+    return False
 
 
 def fin_locale(intentions, intention_id) -> dict:
@@ -54,6 +79,8 @@ def fin_locale(intentions, intention_id) -> dict:
         if locales:
             return _fin(INCOHERENTE, "fin locale posée sur une consommée")
         if ISSUE in lignes:
+            if not _issue_derivable(lignes[ISSUE][0]):
+                return _fin(INCOHERENTE, "issue locale non dérivable de ses conditions")
             return _fin(TERMINEE, ISSUE, proposition)
         return _fin(EN_VOL, "consommée sans issue", proposition)
     if ISSUE in lignes:

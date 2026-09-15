@@ -136,6 +136,7 @@ CARRIED = [
     f"{MODULE}/l4/proposal.py",
     f"{MODULE}/l4/lifecycle.py",
     f"{MODULE}/l4/expiry.py",
+    f"{MODULE}/l4/local_issue.py",
     "tests/test_l4_decision.py",
     "tests/test_l4_recording.py",
     "tests/test_l4_publication.py",
@@ -144,6 +145,7 @@ CARRIED = [
     "tests/test_l4_proposal.py",
     "tests/test_l4_expiry.py",
     "tests/test_l4_restart_expiry.py",
+    "tests/test_l4_local_issue.py",
     "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
@@ -165,6 +167,7 @@ U = f"{MODULE}/l4/consumption.py"
 D = f"{MODULE}/l4/proposal.py"
 H = f"{MODULE}/l4/lifecycle.py"
 I = f"{MODULE}/l4/expiry.py"
+Z = f"{MODULE}/l4/local_issue.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -2469,6 +2472,75 @@ def _departures(tree) -> list:"""},
      "what": "la fenêtre n'est plus regardée",
      "old": '    if not dans_la_fenetre(decision, maintenant):',
      "new": '    if False:'},
+    # ------------------------------------------------------------------
+    # L'ISSUE LOCALE D'UNE INTENTION CONSOMMÉE.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": H,
+     "what": "une issue locale non dérivable de ses conditions passe",
+     "old": '            if not _issue_derivable(lignes[ISSUE][0]):',
+     "new": '            if False:'},
+
+    {"property": "L4", "file": H,
+     "what": "une issue d'exchange est jugée comme une issue locale",
+     "old": '    if issue.get("nature") != LOCALE:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": H,
+     "what": "une issue locale aux conditions incomplètes passe",
+     "old": '    if not isinstance(conditions, dict) or set(conditions) != set(CONDITIONS):',
+     "new": '    if not isinstance(conditions, dict):'},
+
+    {"property": "L4", "file": H,
+     "what": "une non_envoyée avec une condition fausse passe",
+     "old": '        return all(conditions[c] is True for c in CONDITIONS)',
+     "new": '        return True'},
+
+    {"property": "L4", "file": H,
+     "what": "une indéterminée sur une condition tenue passe",
+     "old": '                and conditions[issue["condition"]] is not True)',
+     "new": '                and True)'},
+
+    {"property": "L4", "file": Z,
+     "what": "un journal d'exécution absent ou illisible passe pour lisible",
+     "old": '        tenues["journal_lisible"] = False\n        return tenues',
+     "new": '        tenues["journal_lisible"] = True\n        return tenues'},
+
+    {"property": "L4", "file": Z,
+     "what": "une fin tronquée n'arrête plus la preuve",
+     "old": '    tenues["aucune_fin_tronquee"] = not brut or brut.endswith(b"\\n")',
+     "new": '    tenues["aucune_fin_tronquee"] = True'},
+
+    {"property": "L4", "file": Z,
+     "what": "l'ancrage n'est plus comparé au préfixe du journal",
+     "old": '        == ancrage.get("empreinte"))',
+     "new": '        or True)'},
+
+    {"property": "L4", "file": Z,
+     "what": "un target du cloid ne fait plus tomber la preuve",
+     "old": '        ligne.get("event") == "target" and ligne.get("cloid") == cloid',
+     "new": '        False'},
+
+    {"property": "L4", "file": Z,
+     "what": "une raison de non-envoi vide passe",
+     "old": '        if not isinstance(raison, str) or not raison:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": Z,
+     "what": "une intention hors vol reçoit une issue locale",
+     "old": '        if fin["fin"] != EN_VOL:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": Z,
+     "what": "une condition non tenue suffit à prouver le non-envoi",
+     "old": '        prouve = all(tenues[c] is True for c in CONDITIONS)',
+     "new": '        prouve = any(tenues[c] is True for c in CONDITIONS)'},
+
+    {"property": "L4", "file": Z,
+     "what": "une écriture d'issue levée ne brise pas l'écrivain",
+     "old": '            self._brise = f"écriture de l\'issue levée ({exc})"',
+     "new": '            pass'},
+
     # ------------------------------------------------------------------
     # L'EXPIRATION AU REDÉMARRAGE.
     # ------------------------------------------------------------------
