@@ -25,6 +25,7 @@ from openinterests.research.machine.l4 import decision as D
 from openinterests.research.machine.l4 import publication as P
 from openinterests.research.machine.l4 import recording as REC
 from openinterests.research.machine.l4 import registry as R
+from tests.l4_verrou import lancer_borne
 from tests.l4_fs_double import LEVE, FsyncDouble
 
 SECOND = Path(__file__).resolve().parent / "l4_second_writer.py"
@@ -327,9 +328,7 @@ def test_closing_that_descriptor_does_not_release_the_lock(tmp_path):
     try:
         identite = _enregistrer(publieur)
         publieur.publish(identite)
-        second = subprocess.run(
-            [sys.executable, str(SECOND), str(publieur.path)],
-            capture_output=True, text=True, timeout=30)
+        second = lancer_borne([sys.executable, str(SECOND), str(publieur.path)])
         assert second.returncode == 3, second.stderr
     finally:
         publieur.close()
@@ -667,9 +666,7 @@ def test_that_writer_is_broken_and_keeps_its_lock(tmp_path, monkeypatch):
         with pytest.raises(ExecutionRefusal, match="écrivain brisé"):
             publieur.publish(identite)
         publieur.close()                     # … sans effet : il est brisé
-        second = subprocess.run(
-            [sys.executable, str(SECOND), str(publieur.path)],
-            capture_output=True, text=True, timeout=30)
+        second = lancer_borne([sys.executable, str(SECOND), str(publieur.path)])
         assert second.returncode == 3, second.stderr
     finally:
         publieur._writer.close()

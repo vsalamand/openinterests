@@ -34,11 +34,13 @@ from . import registry
 from .decision import DECISION, manquants
 
 
-class Recorder:
-    """Écrivain de `decisions.jsonl`, sans voie publique d'écriture directe.
+class HaltingWriter:
+    """L'ÉCRIVAIN QUI S'ARRÊTE AU PREMIER ÉCHEC, et garde son verrou.
 
-    L'écrivain sous-jacent reste privé : l'exposer rendrait la discipline
-    de rupture contournable sans que rien ne le montre.
+    La discipline commune à tout écrivain de registre L4 — `Recorder` pour
+    les décisions, `Consumer` pour les consommations. Elle vit ICI, une
+    seule fois : la recopier dans chaque écrivain en ferait plusieurs, qui
+    divergeraient le jour où l'une changerait.
     """
 
     def __init__(self, path):
@@ -62,6 +64,19 @@ class Recorder:
             raise ExecutionRefusal(
                 f"écrivain brisé ({self._brise}) — il n'écrit plus, et il "
                 f"garde son verrou jusqu'à l'arrêt du processus")
+
+    def close(self) -> None:
+        """Rend le verrou — SAUF si l'écrivain est brisé."""
+        if self._brise is None:
+            self._writer.close()
+
+
+class Recorder(HaltingWriter):
+    """Écrivain de `decisions.jsonl`, sans voie publique d'écriture directe.
+
+    L'écrivain sous-jacent reste privé : l'exposer rendrait la discipline
+    de rupture contournable sans que rien ne le montre.
+    """
 
     def decide(self, decision: dict) -> dict:
         """Écrit la décision. Elle n'est PAS encore durable pour un lecteur.
@@ -87,8 +102,3 @@ class Recorder:
             #: l'appelant voie ce qui a vraiment échoué.
             self._brise = f"écriture de la décision levée ({exc})"
             raise
-
-    def close(self) -> None:
-        """Rend le verrou — SAUF si l'écrivain est brisé."""
-        if self._brise is None:
-            self._writer.close()
