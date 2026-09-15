@@ -111,6 +111,36 @@ première étape du job `tests` avant toute installation, et dans
 `deploy/run-qa.sh` avant tout appel au modèle du gate. Un diff hors limites
 arrête le job en quelques secondes.
 
+## Où vit le travail — GitHub, un seul clone, des worktrees temporaires
+
+*Mandat Vincent 2026-09-15, après l'inventaire de `~/Claude` : une dizaine de
+dossiers voisins `openinterests-*` et `oi-unit-C`, worktrees du même dépôt,
+dont certains portaient des branches seulement locales.*
+
+- **GitHub porte tout travail durable.** Une branche, un commit ou une
+  livraison qui n'existe que sur un disque n'existe pas pour le projet : il
+  se pousse dès qu'il doit survivre à la session. Pousser une branche sans
+  marqueur `deploy/.*` ne déclenche aucun workflow ; ce push sécurise, il ne
+  vaut ni validation ni autorisation de merge.
+- **Un seul clone OpenInterests reste visible sur le Mac :**
+  `~/Claude/openinterests`. **Aucun dossier voisin `openinterests-*`** ne se
+  crée, ni sous `~/Claude`, ni ailleurs dans le dossier personnel.
+- **Un worktree est une mécanique locale, cachée et temporaire.** Il se crée
+  sous `~/.cache/openinterests/worktrees/<branche>`, ou dans le répertoire
+  temporaire d'une session de travail — jamais à côté du projet. Il se retire
+  après le merge de sa branche.
+- **Avant toute suppression** — worktree, branche locale ou dossier : l'arbre
+  est propre (aucun changement non commité, aucun fichier non suivi à
+  garder), et chacun de ses commits est accessible depuis GitHub ou déjà
+  contenu dans une branche mergée. Sinon on ne supprime pas : on pousse, ou
+  on demande.
+- **Une machine distante repart toujours de GitHub** — VM, session cloud,
+  serveur de calcul : jamais d'une copie de disque ni d'un envoi local non
+  poussé.
+- **Après merge** : retrait du worktree temporaire (`git worktree remove`),
+  suppression de la branche locale devenue inutile, puis nettoyage des
+  références périmées (`git worktree prune`, `git fetch --prune`).
+
 ## Ce qui reste vrai de la mécanique CI
 
 **Le marqueur `deploy/.qa` voyage DANS le commit de code, jamais seul.**

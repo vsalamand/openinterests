@@ -119,6 +119,9 @@ affirmation  →  observable  →  preuve  →  horodatage
   travail — y compris les étiquettes inventées en cours de route (« A »,
   « B ») : règle et portée dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md),
   principe 5.
+- **Où vit le travail** : GitHub pour tout ce qui dure, un seul clone visible
+  (`~/Claude/openinterests`), worktrees cachés et retirés après merge —
+  règle dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Où vit le travail ».
 
 ---
 
