@@ -79,6 +79,38 @@ Déclarés dans le brief, vérifiés avant toute installation coûteuse.
 Un dépassement n'est pas un défaut de code : c'est une livraison qui doit
 être **découpée avant d'être écrite**.
 
+## Sceller, contrôler, puis seulement payer
+
+*Mandat Vincent 2026-09-15, après « Consommer un accord une seule fois »
+(#478) : treize fichiers pour un plafond de douze, connus dès le cadrage,
+refusés seulement par le gate QA après une suite complète de dix-huit
+minutes ; et, plus tôt, un contrôle du brief lancé avant l'indexation, qui
+avait rendu vert.*
+
+Pour toute livraison du projet, dans cet ordre et sans exception :
+
+1. **Sceller** le contenu final : tout ce qui part est indexé, rien d'autre
+   n'est modifié ni non suivi.
+2. **Contrôler le cadrage sur ce contenu exact** :
+   `python3 scripts/ci/tranche_brief.py`. Il refuse de conclure (`2`) si un
+   fichier reste non indexé ou non suivi ; il refuse (`1`) un brief non
+   conforme, plus de lignes de production que déclaré, plus de fichiers que
+   le plafond du gate QA — `MAX_FILES` dans `analysis/qa.py`, lu là, jamais
+   recopié, marqueur et artefact compris — ou plus de morceaux QA que
+   `budget_semantique`, mesurés par le découpeur du gate sur ce même diff.
+3. **Seulement ensuite** : campagne de mutations, suite complète, revue par
+   modèle, push.
+
+**Aucun contrôle effectué avant l'indexation finale ne vaut preuve.** Un
+contenu modifié après le contrôle se rescelle et se recontrôle.
+
+**Un seul contrôle, un seul code, une seule définition du diff** — l'index
+contre la base de fusion avec `origin/main`, qui vaut `base...tête` une fois
+committé. Il tourne à trois endroits : en local (Skill `preflight`), en
+première étape du job `tests` avant toute installation, et dans
+`deploy/run-qa.sh` avant tout appel au modèle du gate. Un diff hors limites
+arrête le job en quelques secondes.
+
 ## Ce qui reste vrai de la mécanique CI
 
 **Le marqueur `deploy/.qa` voyage DANS le commit de code, jamais seul.**
@@ -249,4 +281,5 @@ session. Ce fichier-ci ne le redit pas.
 
 Un Skill peut être oublié : c'est pourquoi aucune garantie de ce contrat
 ne repose sur son invocation. `scripts/ci/tranche_brief.py` tourne dans la
-CI, avant toute installation, et fait ÉCHOUER le job.
+CI, avant toute installation, et sur le VPS, avant tout appel au modèle du
+gate — et fait ÉCHOUER le job.

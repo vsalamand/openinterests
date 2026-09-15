@@ -29,6 +29,7 @@ ignorance ferait passer une absence de réponse pour une réponse.
 """
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -44,6 +45,14 @@ PLAFONDS = {
     "branches_non_nominales": 8,
     "budget_semantique": 6,
 }
+
+#: LE GATE QA, LU À SA PLACE — JAMAIS RECOPIÉ. Le plafond de fichiers, le
+#: compte des fichiers et le découpage en morceaux sont ceux que le gate
+#: applique : ce contrôle les APPELLE. Localisé depuis CE fichier et non
+#: depuis le répertoire courant, parce que le contrôle juge aussi des dépôts
+#: qui ne portent pas `analysis/` — c'est le gate du dépôt qui porte le
+#: script qui fait foi.
+GATE = Path(__file__).resolve().parents[2] / "analysis" / "qa.py"
 
 #: CE QUI COMPTE COMME PRODUCTION : un préfixe ET un suffixe exécutable.
 #: Un marqueur, une carte JSON ou un document ne sont pas du code.
@@ -89,6 +98,79 @@ def _git(*argv) -> str:
     return done.stdout
 
 
+def scelle() -> None:
+    """LA LIVRAISON EST SCELLÉE, OU RIEN NE CONCLUT.
+
+    Le 2026-09-15, ce contrôle a rendu VERT sur « Consommer un accord une
+    seule fois » (#478) parce qu'il avait tourné avant l'indexation : il
+    juge l'index, et l'index ne portait pas encore ce que le push allait
+    emporter. La CI a refusé ensuite, après avoir été payée.
+
+    Un fichier modifié non indexé, ou un fichier non suivi, est un fichier
+    dont on ne sait pas s'il part : juger sans lui peut rendre un faux vert,
+    juger avec lui juger ce qui ne part pas. Les deux sont une IGNORANCE —
+    jamais « valide ». Indexer ou retirer, puis relancer.
+    """
+    sortie = _git("status", "--porcelain", "--untracked-files=all")
+    restes = [ligne[3:] for ligne in sortie.splitlines()
+              if len(ligne) > 3 and ligne[1] != " "]
+    if restes:
+        montres = ", ".join(restes[:5]) + (" …" if len(restes) > 5 else "")
+        raise Ignorance(
+            f"livraison non scellée — {len(restes)} fichier(s) modifié(s) "
+            f"non indexé(s) ou non suivi(s) : {montres}. Ce qui est jugé doit "
+            "être exactement ce que le commit emportera : indexer ou retirer, "
+            "puis relancer")
+
+
+def _gate():
+    """Le module du gate QA, chargé par son chemin. Illisible = ignorance :
+    un plafond qu'on n'a pas pu lire n'est pas un plafond respecté."""
+    try:
+        spec = importlib.util.spec_from_file_location("qa_du_cadrage", GATE)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.fichiers_du_diff, module.MAX_FILES     # noqa: B018
+        module.sans_contenus_retires, module.split_diff, module.DiffTooDense
+    except (OSError, ImportError, SyntaxError, AttributeError) as e:
+        raise Ignorance(f"gate QA illisible ({GATE}) : {e}") from e
+    return module
+
+
+def forme_du_diff(base: str, budget: int) -> None:
+    """LE LOT TIENT-IL DANS CE QUE LE GATE ACCEPTERA ? — mesuré avant tout
+    ce qui coûte, par le code du gate, sur le diff qu'il recevra.
+
+    Le diff : l'index contre la base de fusion. Scellé et committé, c'est
+    exactement `base...tête`, ce que le gate QA découpe sur le VPS. Treize
+    fichiers pour douze se voyaient dès le cadrage de #478 ; ils n'ont été
+    comptés qu'après dix-huit minutes de suite.
+    """
+    gate = _gate()
+    brut = _git("diff", "--cached", base)
+    fichiers = gate.fichiers_du_diff(brut)
+    if fichiers > gate.MAX_FILES:
+        raise Refus(
+            f"{fichiers} fichiers modifiés pour un plafond de "
+            f"{gate.MAX_FILES} (analysis/qa.py) — le marqueur et l'artefact "
+            "comptent. La livraison se DÉCOUPE avant tout test long, toute "
+            "campagne et tout push")
+    soumis, _retires = gate.sans_contenus_retires(brut)
+    try:
+        morceaux = len(gate.split_diff(soumis))
+    except gate.DiffTooDense as dense:
+        raise Refus(
+            f"{dense.path}, ligne {dense.line_no} : {dense.length} caractères "
+            f"— aucun morceau du gate ne la porte ({dense.budget}). Couper "
+            "cette ligne") from None
+    if morceaux > budget:
+        raise Refus(
+            f"{morceaux} morceaux QA pour {budget} déclarés "
+            "(`budget_semantique`) — mesurés par le découpeur du gate sur ce "
+            "diff exact. Refaire le cadrage : recalibrer dans le plafond, ou "
+            "découper")
+
+
 def briefs_de_la_livraison() -> tuple:
     """La base de comparaison, et les briefs AJOUTÉS OU MODIFIÉS.
 
@@ -108,6 +190,7 @@ def briefs_de_la_livraison() -> tuple:
     base = _git("merge-base", "refs/remotes/origin/main", "HEAD").strip()
     if not base:
         raise Ignorance("aucune base de comparaison avec origin/main")
+    scelle()
     # `--cached` : la base contre l'INDEX. Après un `git add` c'est ce qui
     # sera soumis, après un commit c'est la tête — le préflight (avant le
     # commit) et le job CI (après) lisent donc la même chose.
@@ -249,6 +332,8 @@ def valider(chemin: str, texte: str, base: str) -> None:
         if not blocs[section]:
             raise Refus(f"{chemin} : section vide — « {section} » : un titre "
                         "sans contenu est un cadrage vert par absence")
+
+    forme_du_diff(base, int(champs["budget_semantique"]))
 
 
 def main() -> int:

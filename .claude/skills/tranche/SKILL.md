@@ -93,6 +93,10 @@ que les deux chiffres rendent visible.
 
 ## Vérifier
 
+Après avoir indexé le brief — le contrôle juge l'index, et refuse de
+conclure tant qu'un fichier reste non indexé :
+
+    git add docs/tranches/<AAAA-MM-JJ>-<slug>.md
     python3 scripts/ci/tranche_brief.py
 
 `0` = cadré (le chemin du brief sur stdout) · `1` = refus, la borne ou la

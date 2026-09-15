@@ -433,10 +433,61 @@ def test_a_staged_but_uncommitted_delivery_is_judged(tmp_path):
     _valide(repo)
 
 
-def test_work_left_unstaged_is_not_judged_as_submitted(tmp_path):
-    """Ce qui n'est pas préparé ne part pas : le juger ferait refuser une
-    livraison sur un brouillon que le push n'emportera pas."""
+def test_work_left_unstaged_prevents_any_conclusion(tmp_path):
+    """RENVERSÉ LE 2026-09-15. Ce test disait : « ce qui n'est pas préparé
+    ne part pas, donc ne se juge pas ». C'est exactement ce qui a rendu un
+    faux vert sur « Consommer un accord une seule fois » (#478) : le
+    contrôle jugeait un index incomplet. Un fichier non indexé est un
+    fichier dont on ne sait pas s'il part — ni vert, ni refus de cadrage :
+    une IGNORANCE."""
     repo = _depot_avec_code(tmp_path, _brief(lignes_production_estimees="20"),
                             [("src/petit.py", 5)])
     _write(repo, "src/enorme.py", "".join(f"x = {n}\n" for n in range(500)))
-    _valide(repo)
+    _ignore(_decide(repo), "non scellée")
+
+
+def test_a_tracked_file_modified_but_not_staged_prevents_any_conclusion(
+        tmp_path):
+    repo = _depot_avec_code(tmp_path, _brief(lignes_production_estimees="20"),
+                            [("src/petit.py", 5)])
+    _write(repo, "src/petit.py", "x = 'modifié, pas indexé'\n")
+    _ignore(_decide(repo), "non scellée")
+
+
+# ============================================================================
+# LE LOT TIENT DANS CE QUE LE GATE ACCEPTERA — mesuré AVANT tout ce qui coûte
+# ============================================================================
+
+def _douze_fichiers(tmp_path):
+    """Brief + `src/quelque_chose.py` + dix notes : douze fichiers."""
+    extras = [(f"docs/note{n}.md", f"note {n}\n") for n in range(10)]
+    return _depot(tmp_path, _brief(), extras=extras)
+
+
+def test_twelve_files_pass_the_file_ceiling(tmp_path):
+    _valide(_douze_fichiers(tmp_path))
+
+
+def test_the_observed_defect_a_thirteenth_file_left_out_is_never_green(
+        tmp_path):
+    """LE DÉFAUT DU 2026-09-15, REPRODUIT. Douze fichiers indexés, un
+    treizième écrit mais laissé hors de l'index : l'ancien contrôle jugeait
+    l'index seul et rendait VERT, puis le gate QA refusait treize fichiers
+    pour douze APRÈS une suite complète de dix-huit minutes. Il ne peut plus
+    conclure ; une fois le treizième indexé, il refuse en nommant les deux
+    nombres — avant tout test long, toute campagne et tout push."""
+    repo = _douze_fichiers(tmp_path)
+    _write(repo, "docs/treizieme.md", "treize\n")
+    _ignore(_decide(repo), "non scellée")
+    _git(repo, "add", "-A")
+    _refuse(repo, "13 fichiers modifiés pour un plafond de 12")
+
+
+def test_more_qa_chunks_than_declared_are_refused_before_any_cost(tmp_path):
+    """`budget_semantique` n'était qu'une estimation relue à la clôture. Il
+    est désormais comparé aux morceaux que le découpeur du gate produit sur
+    ce diff exact."""
+    gros = "".join(f"ligne de documentation numéro {n}\n" for n in range(3000))
+    repo = _depot(tmp_path, _brief(budget_semantique="1"),
+                  extras=[("docs/gros.md", gros)])
+    _refuse(repo, "morceaux QA pour 1 déclarés")
