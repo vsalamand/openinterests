@@ -11,6 +11,8 @@ toute installation, que ce Skill ait été chargé ou non — un Skill oublié
 est rattrapé, pas excusé.
 
 Contrat complet : [`docs/LIVRAISON.md`](../../../docs/LIVRAISON.md).
+Où créer la copie de travail, quand pousser pour sécuriser et quoi retirer
+après merge : `docs/LIVRAISON.md`, « Où vit le travail ».
 
 ## Ce qui est établi aujourd'hui
 
