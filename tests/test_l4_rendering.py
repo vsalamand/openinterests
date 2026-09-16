@@ -301,13 +301,24 @@ def _de_longueur(cible: int) -> dict:
     return _proposee(reason="x" * max(1, cible - mesure + 1))
 
 
-def test_the_longest_state_is_the_one_that_is_bounded():
-    """La confirmation est comprise dans le calcul : une fiche qui tient au
-    premier écran mais pas au second est refusée, jamais découpée."""
+def test_the_bounded_state_is_the_initial_screen_and_it_is_the_longest():
+    """LA SCÈNE QUI MANQUAIT — et l'ancienne était verte par construction.
+
+    Elle comparait la borne à `max(initial, confirmation)` : comme l'écran
+    initial gagne toujours, les deux côtés valaient la même chose et rien
+    ne pouvait tomber. Une mutation qui retirait la confirmation du calcul
+    survivait donc, et la garantie annoncée n'en était pas une.
+
+    Ce qui est vrai et vérifiable : la borne porte sur l'écran initial, et
+    la confirmation — même en-tête, sous-ensemble des champs — est
+    strictement plus courte. Si une livraison future allongeait la
+    confirmation au-delà, cette scène tomberait, ce qui est exactement le
+    moment où la borne devrait être recalculée.
+    """
     proposee = _proposee()
-    assert REND.borne_respectee(proposee) == max(
-        len(REND.texte_initial(proposee)),
-        len(REND.texte_confirmation(proposee)))
+    assert REND.borne_respectee(proposee) == len(REND.texte_initial(proposee))
+    assert len(REND.texte_confirmation(proposee)) < len(
+        REND.texte_initial(proposee))
 
 
 def test_the_bound_is_the_one_the_sending_module_declares():

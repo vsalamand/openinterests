@@ -275,11 +275,17 @@ def texte_etat(decision, publication) -> str:
 def borne_respectee(proposee, *, maintenant=None) -> int:
     """La longueur de L'ÉTAT LE PLUS LONG que cette fiche produira.
 
-    Une fiche qui tient au premier écran mais pas à la confirmation est
-    refusée ENTIÈREMENT, jamais découpée : la livraison suivante appelle
-    ceci avant d'envoyer quoi que ce soit, et un refus arrive donc avant
-    qu'un seul message n'existe. Les états de décision ne dérivent pas de
-    la fiche et portent leur propre borne au moment où ils se composent.
+    C'EST L'ÉCRAN INITIAL, ET ÇA SE DÉMONTRE : la confirmation reprend le
+    même en-tête, puis un SOUS-ENSEMBLE des champs — elle est donc
+    strictement plus courte. Écrire `max(initial, confirmation)` mettrait
+    dans le calcul un terme qui ne gagne jamais : aucune fiche ne pourrait
+    faire tomber la garantie, et une scène qui la vise serait verte par
+    construction. Une scène vérifie donc l'ORDRE lui-même, et les
+    livraisons suivantes ajouteront leurs états ici, avec leur preuve.
+
+    Le refus arrive AVANT tout effet : la livraison suivante appelle ceci
+    avant qu'un seul message n'existe. La fiche se réduit alors à la
+    source ; elle ne se découpe jamais en deux messages dont le second
+    pourrait manquer.
     """
-    return max(len(texte_initial(proposee, maintenant=maintenant)),
-               len(texte_confirmation(proposee)))
+    return len(texte_initial(proposee, maintenant=maintenant))

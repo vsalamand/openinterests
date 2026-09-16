@@ -139,6 +139,14 @@ CARRIED = [
     f"{MODULE}/l4/local_issue.py",
     f"{MODULE}/l4/approval_click.py",
     f"{MODULE}/l4/deciding.py",
+    f"{MODULE}/l4/rendering.py",
+    # LE MODULE D'ENVOI, PORTÉ POUR ÊTRE LU, PAS POUR ÊTRE MUTÉ. Le
+    # rendu lit LÀ son unique constante de borne, dès son import :
+    # sans ces deux fichiers, l'arbre de campagne ne peut pas
+    # importer le rendu, sa suite y est rouge avant toute mutation,
+    # et la campagne refuse de mesurer sur un rouge — à raison.
+    "src/openinterests/notify/__init__.py",
+    "src/openinterests/notify/telegram.py",
     "tests/test_l4_decision.py",
     "tests/test_l4_recording.py",
     "tests/test_l4_publication.py",
@@ -150,6 +158,7 @@ CARRIED = [
     "tests/test_l4_local_issue.py",
     "tests/test_l4_approval_click.py",
     "tests/test_l4_deciding.py",
+    "tests/test_l4_rendering.py",
     "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
@@ -162,6 +171,7 @@ F = f"{MODULE}/safety.py"
 G = f"{MODULE}/prelive.py"
 W = f"{MODULE}/wiring.py"
 N = f"{MODULE}/l4/intention.py"
+M = f"{MODULE}/l4/rendering.py"
 J = f"{MODULE}/l4/registry.py"
 V = f"{MODULE}/l4/decision.py"
 S = f"{MODULE}/l4/recording.py"
@@ -2980,6 +2990,103 @@ def _departures(tree) -> list:"""},
      "what": "la consommation porte l'empreinte de la décision pour celle de la publication",
      "old": '                "publication_sha256": verdict["publication"]["sha"],',
      "new": '                "publication_sha256": verdict["decision"]["sha"],'},
+
+    # ------------------------------------------------------------------
+    # RENDRE EXACTEMENT UNE FICHE SCELLÉE. Ce que l'approbateur lit EST
+    # ce que les registres portent : un arrondi, une unité ajoutée, une
+    # adresse tronquée ou un écran trop long changent ce qu'un humain
+    # croit approuver sans changer une ligne de registre.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": M,
+     "what": "la limite de longueur est recopiée au lieu d'être lue",
+     "old": 'from ....notify.telegram import _MAX as LIMITE_MESSAGE',
+     "new": 'LIMITE_MESSAGE = 10 ** 9'},
+
+    {"property": "L4", "file": M,
+     "what": "l'affichage ne se prend plus dans la liste blanche fermée",
+     "old": '    fiche = {c: v for c, v in proposee.items() if c in FIELDS}',
+     "new": '    fiche = dict(proposee)'},
+
+    {"property": "L4", "file": M,
+     "what": 'un champ requis absent ou vide est affiché quand même',
+     "old": '    absents = [c for c in FIELDS if fiche.get(c) in (None, "")]',
+     "new": '    absents = []'},
+
+    {"property": "L4", "file": M,
+     "what": "une fiche dont l'empreinte ne se recalcule pas est affichée",
+     "old": '    if canonical_hash(fiche) != fiche["hash"]:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": M,
+     "what": 'une proposition sans stratégie est affichée',
+     "old": '    if proposee.get(STRATEGIE) in (None, ""):',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": M,
+     "what": 'une valeur non finie est affichée',
+     "old": '    if not nombre.is_finite():',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": M,
+     "what": 'les nombres retombent en notation scientifique',
+     "old": '    return format(nombre, "f")',
+     "new": '    return str(brute)'},
+
+    {"property": "L4", "file": M,
+     "what": "une valeur qui n'est pas un scalaire nu est affichée",
+     "old": '    if isinstance(brute, bool) or not isinstance(brute, (int, float,',
+     "new": '    if False and not isinstance(brute, (int, float,'},
+
+    {"property": "L4", "file": M,
+     "what": "un instant mal formé passe pour de l'UTC",
+     "old": '    if lu is None or lu.strftime(FORMAT_UTC) != brute:',
+     "new": '    if lu is None:'},
+
+    {"property": "L4", "file": M,
+     "what": "un rendu plus long qu'un message est affiché quand même",
+     "old": '    if len(texte) > LIMITE_MESSAGE:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": M,
+     "what": "l'expiration passe avant le réseau et l'adresse",
+     "old": '    return (f"{montre[\'network\']} {montre[\'account\']}\\n"\n            f"expires {montre[\'not_after\']}\\n"',
+     "new": '    return (f"expires {montre[\'not_after\']}\\n"\n            f"{montre[\'network\']} {montre[\'account\']}\\n"'},
+
+    {"property": "L4", "file": M,
+     "what": "la quantité demandée n'est plus distinguée d'une estimation",
+     "old": '        f"  requested size   {m[\'quantity\']}  (exact, not an estimate)\\n"\n        f"  opens            {m[\'not_before\']}\\n"',
+     "new": '        f"  requested size   {m[\'quantity\']}\\n"\n        f"  opens            {m[\'not_before\']}\\n"'},
+
+    {"property": "L4", "file": M,
+     "what": 'les estimations ne sont plus annoncées comme telles',
+     "old": '        "ESTIMATES (not exact)\\n"',
+     "new": '        "VALUES\\n"'},
+
+    {"property": "L4", "file": M,
+     "what": 'la confirmation ne vérifie plus la proposition',
+     "old": '    m = _verifiee(proposee)\n    return _borne(\n        _entete(m) +\n        "\\n"\n        "CONFIRM THIS EXACT INTENTION\\n"',
+     "new": '    m = {c: v for c, v in proposee.items() if c in FIELDS}\n    return _borne(\n        _entete(m) +\n        "\\n"\n        "CONFIRM THIS EXACT INTENTION\\n"'},
+
+    {"property": "L4", "file": M,
+     "what": "le second écran n'annonce plus qu'aucune décision n'existe",
+     "old": '        "NOTHING HAS BEEN DECIDED YET.\\n"',
+     "new": '        "\\n"'},
+
+    {"property": "L4", "file": M,
+     "what": 'une décision non publiée est affichée comme publiée',
+     "old": '    etat = PUBLIEE if publication is not None else NON_ETABLIE',
+     "new": '    etat = PUBLIEE'},
+
+    {"property": "L4", "file": M,
+     "what": "ce qui n'est pas une publication vaut publication",
+     "old": '    if publication is not None and not (isinstance(publication, dict)',
+     "new": '    if False and not (isinstance(publication, dict)'},
+
+    {"property": "L4", "file": M,
+     "what": "la borne ne mesure plus l'état le plus long",
+     "old": '    return len(texte_initial(proposee, maintenant=maintenant))',
+     "new": '    return 0'},
 ]
 
 
