@@ -76,7 +76,9 @@ Ce sont deux questions différentes — mais **le seul passage obligatoire
 avant merge reste le gate**. Aucune revue systématique ne s'ajoute ici :
 invoquer `/code-review` se décide au cas par cas.
 
-Aucun auto-merge. Livrer, rapporter, attendre l'arbitrage.
+Merger ou s'arrêter : conditions et commande dans `docs/LIVRAISON.md`,
+« Merger seul » ; le commentaire de clôture porte le bloc rendu par
+`scripts/cloture_livraison.py`.
 
 ## Ce que le préflight ne regarde pas
 

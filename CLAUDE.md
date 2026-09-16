@@ -154,5 +154,7 @@ de cadrage `scripts/ci/tranche_brief.py` juge le contenu **scellé** et fait
 appel au modèle. Ordre obligatoire : [`docs/LIVRAISON.md`](docs/LIVRAISON.md),
 « Sceller, contrôler, puis seulement payer ».
 
-**Aucun auto-merge** : livrer, rapporter, attendre l'arbitrage. **Aucun
+**Merge** : une livraison hors ligne sûre se merge seule, aux conditions
+fermées de [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Merger seul » ;
+hors de ces conditions, livrer, rapporter, attendre l'arbitrage. **Aucun
 testnet, aucune clé, aucun capital sans un GO explicite de Vincent.**

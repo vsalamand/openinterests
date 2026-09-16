@@ -162,3 +162,44 @@ def test_aucun_document_ne_prescrit_plus_await_run(chemin):
     """
     assert re.search(r"(bash|sh)\s+scripts/ci/await_run\.sh",
                      _lire(chemin)) is None
+
+
+# ============================================================================
+# LA RÈGLE DE MERGE : PUBLIÉE COMME APPLIQUÉE, ÉCRITE UNE SEULE FOIS
+# ============================================================================
+
+def _cloture():
+    script = REPO / "scripts" / "cloture_livraison.py"
+    spec = importlib.util.spec_from_file_location("cloture_livraison", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_les_exclusions_publiees_sont_celles_que_le_programme_applique():
+    """Une exclusion annoncée et non appliquée laisse merger ce que la
+    règle interdit ; appliquée et non annoncée, elle refuse sans que
+    personne sache pourquoi."""
+    contrat = _lire(CONTRAT)
+    section = contrat.split("### Ce qu'un merge autonome ne touche jamais",
+                            1)[1].split("\n### ", 1)[0]
+    publiees = set(re.findall(r"^- `([^`]+)`", section, re.MULTILINE))
+    module = _cloture()
+    assert publiees == set(module.PREFIXES_EXCLUS) | set(module.CHEMINS_EXCLUS)
+    assert f"`{module.MARQUEUR}`" in section
+    for etiquette in module.ETIQUETTES_BLOQUANTES + (module.ETIQUETTE_DEMANDE,):
+        assert f"`{etiquette}`" in contrat, etiquette
+
+
+@pytest.mark.parametrize(
+    "chemin", [MEMOIRE] + SKILLS,
+    ids=lambda c: c.parent.name if c.name == "SKILL.md" else c.name)
+def test_la_regle_de_merge_n_est_ecrite_que_dans_le_contrat(chemin):
+    """« Aucun auto-merge » est resté dans CLAUDE.md et dans le préflight
+    pendant que le contrat portait une exception : trois réponses à la même
+    question. Les autres surfaces renvoient au contrat, sans redire."""
+    texte = _lire(chemin)
+    assert "auto-merge" not in texte
+    assert "--match-head-commit" not in texte
+    if chemin == MEMOIRE or chemin.parent.name == "preflight":
+        assert "Merger seul" in texte
