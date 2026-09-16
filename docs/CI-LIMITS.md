@@ -33,8 +33,18 @@ réutilisable, après que le job `tests` a réussi, sur le **même commit**.
 ```
 push touchant deploy/.qa, hors main   ← seul déclencheur
   └─ tests            runner GitHub — la suite, et la décision recalculée
-       └─ qa / qa     runner AUTO-HÉBERGÉ (vps) — zéro minute GitHub
+       └─ qa / qa     runner AUTO-HÉBERGÉ (hôte de dev/CI) — zéro minute GitHub
 ```
+
+**Depuis le 2026-09-16 (mandat Vincent), ce runner auto-hébergé n'est plus
+sur le VPS de production.** Il tourne sur un hôte Linux persistant et dédié
+au développement/CI (labels `[self-hosted, dev]`) ; le VPS de production
+n'exécute plus aucun job GitHub Actions — `deploy/health_check.py`,
+`deploy/smoke.py` et les crons de trading y restent, inchangés, mais la CI
+en est sortie. `deploy/setup-runner.sh` installe ce runner ; les identifiants
+d'administration (jeton d'enregistrement à portée fine, clé SSH de l'hôte)
+sont distincts de ceux du VPS et ne circulent que par les secrets GitHub
+dédiés (`DEV_HOST_*`, `GH_RUNNER_REG_PAT`).
 
 **Aucun push de travail ne fait tourner un runner.** Le déclencheur est une
 liste d'INCLUSIONS (`paths: ["deploy/.qa"]`), pas d'exclusions : une liste
@@ -505,7 +515,7 @@ bougent.
 | le code fait ce que les tests décrivent | `tests.yml` (CI) | runner GitHub, chaque push |
 | les invariants tiennent sur les données live du jour | `deploy/smoke.py` | VPS, 05:30 UTC |
 | le câblage déclaré est le câblage réel | `deploy/health_check.py` | VPS, via `report.yml` quotidien |
-| le diff mérite de merger | gate QA (`analysis/qa.py`), appelé par `tests.yml` | VPS, chaque livraison, après `tests` vert |
+| le diff mérite de merger | gate QA (`analysis/qa.py`), appelé par `tests.yml` | hôte de dev/CI, chaque livraison, après `tests` vert |
 
 Un raisonnement qui invoque « la CI est verte » pour l'une des lignes
 2-4 est une erreur de catégorie — le vert cité ne mesure pas la chose

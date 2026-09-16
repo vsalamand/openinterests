@@ -1,7 +1,8 @@
 name: runner
-# Installe / met à jour le runner auto-hébergé du VPS (round CTO
-# self-hosted-runner-v1, 2026-08-23, GO 4/4). Déclenché par un push
-# touchant deploy/.runner.
+# Installe / met à jour le runner auto-hébergé de l'hôte de
+# développement/CI (round CTO self-hosted-runner-v1, 2026-08-23, GO 4/4 ;
+# sortie du VPS de production, mandat Vincent 2026-09-16). Déclenché par
+# un push touchant deploy/.runner.
 #
 # Action de PRODUCTION : son propre canal, jamais la sonde — deploy/.probe
 # reste en lecture seule (convention 2026-08-05). Même forme que web.yml.
@@ -20,8 +21,10 @@ name: runner
 # LE JETON N'EST PAS DANS CE FICHIER ET N'EST JAMAIS IMPRIMÉ. Un jeton
 # d'enregistrement ne peut être émis que par une permission
 # d'ADMINISTRATION du dépôt, que le GITHUB_TOKEN d'un workflow n'a pas
-# par conception : il vient du secret GH_ADMIN_PAT, transmis au script
-# par l'environnement, jamais interpolé dans une commande.
+# par conception : il vient du secret GH_RUNNER_REG_PAT — un PAT à
+# PORTÉE FINE, Administration seule, jamais un jeton d'administration
+# générale du dépôt (mandat Vincent 2026-09-16) — transmis au script par
+# l'environnement, jamais interpolé dans une commande.
 on:
   workflow_dispatch: {}
   push:
@@ -33,20 +36,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: SSH to the VPS and set the self-hosted runner up
+      - name: SSH to the dev host and set the self-hosted runner up
         env:
-          GH_ADMIN_PAT: ${{ secrets.GH_ADMIN_PAT }}
+          GH_RUNNER_REG_PAT: ${{ secrets.GH_RUNNER_REG_PAT }}
         run: |
-          if [ -z "$GH_ADMIN_PAT" ]; then
-            echo "::error::secret GH_ADMIN_PAT absent — un jeton d'enregistrement exige une permission d'administration du dépôt, que GITHUB_TOKEN n'a pas. Rien n'est installé."
+          if [ -z "$GH_RUNNER_REG_PAT" ]; then
+            echo "::error::secret GH_RUNNER_REG_PAT absent — un jeton d'enregistrement exige une permission d'administration du dépôt, que GITHUB_TOKEN n'a pas. Rien n'est installé."
             exit 1
           fi
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.DEV_HOST_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
-            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "${{ secrets.DEV_HOST_USER }}@${{ secrets.DEV_HOST_HOST }}" \
             "cd ~/openinterests || exit 1
              flock -w 900 /tmp/oi-tree.lock sh -c 'git fetch --quiet origin main && git checkout --quiet origin/main -- deploy/setup-runner.sh' || exit 1
-             GH_ADMIN_PAT='$GH_ADMIN_PAT' VPS_USER='${{ secrets.VPS_USER }}' bash deploy/setup-runner.sh 2>&1"
+             GH_RUNNER_REG_PAT='$GH_RUNNER_REG_PAT' HOST_USER='${{ secrets.DEV_HOST_USER }}' bash deploy/setup-runner.sh 2>&1"

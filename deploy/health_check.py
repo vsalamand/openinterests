@@ -1156,20 +1156,32 @@ def scan_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
 X_SETUPS_SINCE = "2026-08-24"
 
 
-#: Le runner auto-hébergé est-il CENSÉ tourner ? `None` tant qu'il n'est
-#: pas installé — sinon le contrôle ci-dessous crierait tous les jours
-#: pour une machine qui n'existe pas, et une alerte qui se déclenche à
-#: vide est une alerte que personne ne lit (la leçon du contrôle
-#: week-end du scan). On bascule cette constante DANS le même commit que
-#: la migration de `qa`/`probe` vers le runner, jamais avant.
+#: Le runner auto-hébergé est-il CENSÉ tourner SUR CETTE MACHINE (le
+#: VPS de production) ? `None` tant qu'il n'y tourne pas — sinon le
+#: contrôle ci-dessous crierait tous les jours pour un service qui
+#: n'existe pas ici, et une alerte qui se déclenche à vide est une
+#: alerte que personne ne lit (la leçon du contrôle week-end du scan).
 #:
-#: ARMÉE LE 2026-09-04, dans le commit même qui fait passer le job `qa`
-#: sur `[self-hosted, vps]`. À partir d'ici, si le service du runner
-#: s'arrête, les jobs n'ÉCHOUENT pas — ils font la QUEUE, indéfiniment, et
-#: un verdict qui n'arrive jamais ressemble à un verdict qui tarde. C'est
-#: le mode que cette constante existe pour rendre visible ; la laisser à
-#: `None` un jour de plus livrerait la migration sans son garde-fou.
-RUNNER_EXPECTED_SINCE = "2026-09-04"
+#: DÉSARMÉE LE 2026-09-16 (mandat Vincent, sortie du VPS de production
+#: de la CI) : `qa`/`probe` tournent désormais sur un hôte de dev/CI
+#: séparé, labels `[self-hosted, dev]` — jamais `vps`. Ce n'est plus un
+#: état transitoire « pas encore installé », c'est l'état permanent
+#: voulu : le VPS de production n'exécute plus aucun job GitHub Actions.
+#: `runner_armed_coherently()` ne s'intéresse donc plus qu'aux workflows
+#: qui ciblent nommément `vps`, jamais `self-hosted` en général — sinon
+#: le job qui tourne désormais sur `dev` ferait crier ce garde à tort
+#: contre lui-même.
+#:
+#: ARMÉE DU 2026-09-04 AU 2026-09-16, dans le commit qui avait fait
+#: passer le job `qa` sur `[self-hosted, vps]`. Tant qu'elle l'était, si
+#: le service du runner s'arrêtait, les jobs n'ÉCHOUAIENT pas — ils
+#: faisaient la QUEUE, indéfiniment, et un verdict qui n'arrive jamais
+#: ressemble à un verdict qui tarde — c'est le mode que cette constante
+#: existe pour rendre visible, quand elle est armée. Elle repasse à
+#: `None` dans le MÊME commit que la sortie du VPS, jamais avant : armer
+#: le déménagement sans désarmer ce garde ferait crier une alerte sur une
+#: machine qui n'a plus rien à surveiller.
+RUNNER_EXPECTED_SINCE = None
 
 def runner_unit(repo=None) -> str:
     """Le nom du service systemd, LU dans `setup-runner.sh` — jamais
@@ -1220,7 +1232,7 @@ def runner_service(runner=None) -> "tuple[bool, str]":
     fusionne en minutes ». Ce contrôle-ci est la défense en profondeur.
     """
     if RUNNER_EXPECTED_SINCE is None:
-        return True, "self-hosted runner not expected yet (not installed)"
+        return True, "self-hosted runner not expected on this host (vps)"
     unit = runner or runner_unit()
     if not unit:
         return False, ("cannot read the unit name out of setup-runner.sh — "
@@ -1251,8 +1263,16 @@ def runner_armed_coherently(repo=None) -> "tuple[bool, str]":
 
     Une promesse ne ferme pas cette classe ; un contrôle si. Les deux
     faits doivent bouger ENSEMBLE : un workflow qui tourne sur le runner
-    sans attente armée est un gate sans filet, et une attente armée sans
-    aucun workflow dessus est une alarme qui criera à vide.
+    du VPS sans attente armée est un gate sans filet, et une attente
+    armée sans aucun workflow dessus est une alarme qui criera à vide.
+
+    SPÉCIFIQUE AU LABEL `vps`, PAS À `self-hosted` EN GÉNÉRAL (mandat
+    Vincent 2026-09-16, sortie de la CI du VPS de production). Ce garde
+    interroge `systemctl` SUR LE VPS : il ne peut rien dire d'un runner
+    qui tourne sur une autre machine (labels `[self-hosted, dev]`). Le
+    faire réagir à tout `self-hosted` retournerait ce garde contre
+    lui-même dès que la CI tourne ailleurs — exactement le défaut qu'il
+    existe pour éviter, déplacé d'un cran.
     """
     root = repo or REPO
     on_runner = []
@@ -1265,22 +1285,22 @@ def runner_armed_coherently(repo=None) -> "tuple[bool, str]":
                 continue
             for ln in txt.splitlines():
                 st = ln.strip()
-                if st.startswith("runs-on:") and "self-hosted" in st:
+                if st.startswith("runs-on:") and "self-hosted" in st and "vps" in st:
                     on_runner.append(f.name)
                     break
     armed = RUNNER_EXPECTED_SINCE is not None
     if on_runner and not armed:
         return False, (f"{', '.join(on_runner)} run(s) on the self-hosted "
-                       "runner but RUNNER_EXPECTED_SINCE is None — the "
+                       "vps runner but RUNNER_EXPECTED_SINCE is None — the "
                        "guard is inert: an offline runner would queue "
                        "those jobs for ever and nothing would say so")
     if armed and not on_runner:
         return False, ("RUNNER_EXPECTED_SINCE is armed but no workflow "
-                       "runs on the self-hosted runner — an alarm that "
+                       "runs on the self-hosted vps runner — an alarm that "
                        "fires over an empty room stops being read")
     if armed:
-        return True, f"{len(on_runner)} workflow(s) on the runner, guard armed"
-    return True, "no workflow on the self-hosted runner yet, guard idle"
+        return True, f"{len(on_runner)} workflow(s) on the vps runner, guard armed"
+    return True, "no workflow on the self-hosted vps runner, guard idle"
 
 
 def prereg_applied(repo=None) -> "tuple[bool, str]":

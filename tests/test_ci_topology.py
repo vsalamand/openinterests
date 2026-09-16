@@ -38,7 +38,7 @@ WF = REPO / ".github" / "workflows"
 
 #: Les trois secrets du contrôle qualité, et EXACTEMENT ceux-là. Un secret
 #: de plus transmis est un secret de plus exposé à un workflow appelé.
-SECRETS = ("VPS_SSH_KEY", "VPS_USER", "VPS_HOST")
+SECRETS = ("DEV_HOST_SSH_KEY", "DEV_HOST_USER", "DEV_HOST_HOST")
 
 #: L'appel doit être LOCAL : `./…` désigne le fichier du MÊME commit. Une
 #: référence `@main` ferait juger le SHA poussé par le script d'un autre
@@ -504,7 +504,7 @@ def test_the_quality_job_runs_on_the_self_hosted_runner():
     """ZÉRO MINUTE GITHUB POUR LE CONTRÔLE. Il tournait sur un runner
     hébergé pour, essentiellement, ouvrir une session SSH vers la machine
     qui fait le travail. Il tourne désormais SUR cette machine."""
-    assert _load("qa.yml")["jobs"]["qa"]["runs-on"] == ["self-hosted", "vps"]
+    assert _load("qa.yml")["jobs"]["qa"]["runs-on"] == ["self-hosted", "dev"]
 
 
 def test_the_quality_job_checks_out_nothing():

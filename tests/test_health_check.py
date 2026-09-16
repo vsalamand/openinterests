@@ -475,7 +475,7 @@ def test_an_offline_self_hosted_runner_is_a_failure_not_a_silence(monkeypatch):
     # qui se déclenche à vide est une alerte que personne ne lit.
     monkeypatch.setattr(hc, "RUNNER_EXPECTED_SINCE", None)
     ok, why = hc.runner_service()
-    assert ok and "not expected yet" in why
+    assert ok and "not expected on this host" in why
 
     monkeypatch.setattr(hc, "RUNNER_EXPECTED_SINCE", "2026-08-24")
 
@@ -509,7 +509,7 @@ def test_the_unit_name_is_read_from_the_installer_not_copied():
     Renommer d'un seul côté et le garde-fou interroge un service qui
     n'existe plus, en rendant vert. Surface jumelle, dans le garde-fou."""
     name = hc.runner_unit()
-    assert name == "actions.runner.openinterests.vps"
+    assert name == "actions.runner.openinterests.dev"
     src = (REPO / "deploy" / "setup-runner.sh").read_text(encoding="utf-8")
     assert f"UNIT=/etc/systemd/system/{name}.service" in src
 
@@ -546,6 +546,22 @@ def test_the_guard_and_the_switch_over_must_move_together(tmp_path, monkeypatch)
                                encoding="utf-8")
     ok, why = hc.runner_armed_coherently(tmp_path)
     assert ok is False and "empty room" in why
+
+
+def test_a_dev_host_runner_never_arms_the_vps_guard(tmp_path, monkeypatch):
+    """Mandat Vincent 2026-09-16 : `qa`/`probe` tournent désormais sur un
+    hôte de dev/CI séparé, labels `[self-hosted, dev]`. Ce garde
+    interroge `systemctl` SUR LE VPS — il ne peut rien dire d'un runner
+    qui tourne ailleurs. Si la détection redevenait « toute sous-chaîne
+    `self-hosted` » au lieu de « spécifiquement `vps` », ce workflow
+    ferait crier le garde à tort contre lui-même."""
+    wf = tmp_path / ".github" / "workflows"
+    wf.mkdir(parents=True)
+    (wf / "qa.yml").write_text(
+        "jobs:\n  qa:\n    runs-on: [self-hosted, dev]\n", encoding="utf-8")
+    monkeypatch.setattr(hc, "RUNNER_EXPECTED_SINCE", None)
+    ok, why = hc.runner_armed_coherently(tmp_path)
+    assert ok and "idle" in why
 
 
 def test_the_runner_install_never_runs_code_from_the_triggering_branch():

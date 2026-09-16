@@ -559,6 +559,6 @@ jobs:
       checks: read
     uses: ./.github/workflows/qa.yml
     secrets:
-      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-      VPS_USER: ${{ secrets.VPS_USER }}
-      VPS_HOST: ${{ secrets.VPS_HOST }}
+      DEV_HOST_SSH_KEY: ${{ secrets.DEV_HOST_SSH_KEY }}
+      DEV_HOST_USER: ${{ secrets.DEV_HOST_USER }}
+      DEV_HOST_HOST: ${{ secrets.DEV_HOST_HOST }}

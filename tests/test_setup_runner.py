@@ -29,7 +29,7 @@ def test_the_service_name_appears_exactly_once():
     surface jumelle côté `health_check` tout en écrivant le même nom de
     service à TROIS endroits chez lui. Une seule source, dérivée
     ensuite — et `health_check.runner_unit()` lit cette ligne."""
-    hits = re.findall(r"actions\.runner\.openinterests\.vps", SRC)
+    hits = re.findall(r"actions\.runner\.openinterests\.dev", SRC)
     assert len(hits) == 1, f"{len(hits)} littéraux du nom de service"
     assert re.search(r"^UNIT=/etc/systemd/system/\S+\.service$", SRC,
                      re.MULTILINE)
@@ -112,6 +112,32 @@ def test_an_unverifiable_env_refuses_to_install():
     else_txt = "\n".join(else_body)
     assert "FATAL" in else_txt, else_txt
     assert any(ln.strip() == "exit 1" for ln in else_body), else_txt
+
+
+def test_the_production_env_check_is_opt_in():
+    """Mandat Vincent 2026-09-16 : ce script installe maintenant sur un
+    hôte de développement/CI, qui n'a structurellement jamais de `.env`
+    de production — le VPS de production en est exclu. Le contrôle
+    fail-closed d'origine (test ci-dessus) doit rester ENTIER, mais
+    n'être armé que par `PRODUCTION_ENV_CHECK=1` : l'armer par défaut sur
+    l'hôte de dev FATALerait tous les jours pour une machine qui n'a rien
+    à cacher, et une alerte qui se déclenche à vide est une alerte qu'on
+    arrête de lire (même doctrine que `RUNNER_EXPECTED_SINCE`)."""
+    lines = SRC.splitlines()
+    start = next(i for i, ln in enumerate(lines)
+                 if ln.strip().startswith('if [ "${PRODUCTION_ENV_CHECK:-0}" = "1" ]'))
+    then_body, else_body = _if_block(lines, start)
+
+    # Le `then` contient le contrôle fail-closed d'origine, intact.
+    then_txt = "\n".join(then_body)
+    assert 'if [ -f "$ENV_FILE" ]' in then_txt, then_txt
+
+    # Le `else` — hôte non-production, le défaut — ne FATAL PAS : il
+    # l'annonce et continue.
+    assert else_body, "la branche par défaut (hôte non-production) a disparu"
+    else_txt = "\n".join(else_body)
+    assert "FATAL" not in else_txt, else_txt
+    assert "exit 1" not in else_txt, else_txt
 
 
 def test_no_command_substitution_risk_in_the_unit_heredoc():
