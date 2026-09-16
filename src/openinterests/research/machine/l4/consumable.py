@@ -29,6 +29,7 @@ from . import registry
 from .decision import DECISION, dans_la_fenetre, manquants
 from .intention import FIELDS, canonical_hash, validate
 from .proposal import METADONNEES
+from .publication import publication_concordante
 
 PROPOSEE, APPROUVEE, REFUSEE, PUBLIEE = (
     "proposée", "approuvée", "refusée", "publiée")
@@ -117,12 +118,7 @@ def juger(intentions: dict, decisions: dict, intention_id: str,
 
     #: 5 · LA PUBLICATION CONCORDE AVEC CETTE DÉCISION-LÀ. Une `publiée`
     #: d'empreinte discordante n'autorise rien (§2quinquies.5.2).
-    publication = next(
-        (l for l in reversed(decisions["lines"])
-         if l.get("event") == PUBLIEE
-         and l.get("intention_id") == intention_id
-         and l.get("nonce") == decision["nonce"]
-         and l.get("decision_sha256") == decision.get("sha")), None)
+    publication = publication_concordante(decisions["lines"], decision)
     if publication is None:
         return _refus(f"aucune publication concordante pour {intention_id} "
                       f"— la décision n'est pas établie durable")

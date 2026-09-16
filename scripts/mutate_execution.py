@@ -138,6 +138,7 @@ CARRIED = [
     f"{MODULE}/l4/expiry.py",
     f"{MODULE}/l4/local_issue.py",
     f"{MODULE}/l4/approval_click.py",
+    f"{MODULE}/l4/deciding.py",
     "tests/test_l4_decision.py",
     "tests/test_l4_recording.py",
     "tests/test_l4_publication.py",
@@ -148,6 +149,7 @@ CARRIED = [
     "tests/test_l4_restart_expiry.py",
     "tests/test_l4_local_issue.py",
     "tests/test_l4_approval_click.py",
+    "tests/test_l4_deciding.py",
     "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
@@ -171,6 +173,7 @@ H = f"{MODULE}/l4/lifecycle.py"
 I = f"{MODULE}/l4/expiry.py"
 Z = f"{MODULE}/l4/local_issue.py"
 A = f"{MODULE}/l4/approval_click.py"
+L = f"{MODULE}/l4/deciding.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -2392,15 +2395,13 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": Q,
      "what": "le constat republie au lieu de relire",
-     "old": """                return ligne
-        raise PublicationAbsente(""",
-     "new": """                return self._writer.append(dict(ligne))
-        raise PublicationAbsente("""},
+     "old": "            return attestee",
+     "new": "            return self._writer.append(dict(attestee))"},
 
     {"property": "L4", "file": Q,
-     "what": "le constat accepte une ligne publiée d'un autre acte",
-     "old": """                    and ligne.get("nonce") == enregistree["nonce"]""",
-     "new": """                    and True"""},
+     "what": "la concordance accepte une publication d'une autre intention",
+     "old": "                 and l.get(\"intention_id\") == decision.get(\"intention_id\")",
+     "new": "                 and True"},
     # ------------------------------------------------------------------
     # JUGER UN ACCORD CONSOMMABLE (L4c-1). Une mutation par contrôle,
     # dans l'ordre où le jugement les pose.
@@ -2456,15 +2457,15 @@ def _departures(tree) -> list:"""},
      "old": '    if absents:',
      "new": '    if False:'},
 
-    {"property": "L4", "file": C,
+    {"property": "L4", "file": Q,
      "what": "la publication n'est plus liée à l'empreinte de la décision",
-     "old": '         and l.get("decision_sha256") == decision.get("sha")), None)',
-     "new": '         and True), None)'},
+     "old": "                 and l.get(\"decision_sha256\") == decision.get(\"sha\")), None)",
+     "new": "                 and True), None)"},
 
-    {"property": "L4", "file": C,
+    {"property": "L4", "file": Q,
      "what": "la publication n'est plus liée au nonce de la décision",
-     "old": '         and l.get("nonce") == decision["nonce"]',
-     "new": '         and True'},
+     "old": "                 and l.get(\"nonce\") == decision.get(\"nonce\")",
+     "new": "                 and True"},
 
     {"property": "L4", "file": C,
      "what": "la fenêtre approuvée n'est plus comparée à celle de la fiche",
@@ -2613,6 +2614,56 @@ def _departures(tree) -> list:"""},
      "what": "un refus est enregistré comme approbation",
      "old": "        return {**accorde, \"verdict\": DECISION_REFUSEE, \"reponse\": \"Refus enregistré.\"}",
      "new": "        return {**accorde, \"verdict\": DECISION_APPROUVEE, \"reponse\": \"Refus enregistré.\"}"},
+
+    {"property": "L4", "file": L,
+     "what": "un verdict qui n'est pas un appui accepté écrit quand même",
+     "old": "        if evenement is None:",
+     "new": "        if False:"},
+
+    {"property": "L4", "file": L,
+     "what": "un verdict sans proposition relue écrit quand même",
+     "old": "        if not isinstance(proposition, dict):",
+     "new": "        if False:"},
+
+    {"property": "L4", "file": L,
+     "what": "le nonce et la fenêtre sont pris sur le verdict, pas sur la proposition",
+     "old": "        ligne.update({c: proposition[c] for c in DECISION if c in proposition})",
+     "new": "        ligne.update({c: verdict[c] for c in DECISION if c in verdict})"},
+
+    {"property": "L4", "file": L,
+     "what": "une proposition incomplète est enregistrée",
+     "old": "        if absents:",
+     "new": "        if False:"},
+
+    {"property": "L4", "file": L,
+     "what": "un registre non intact reçoit quand même la décision",
+     "old": "        if etat[\"verdict\"] != registry.INTACT:",
+     "new": "        if False:"},
+
+    {"property": "L4", "file": L,
+     "what": "une seconde décision est écrite pour la même intention",
+     "old": "        if deja:",
+     "new": "        if False:"},
+
+    {"property": "L4", "file": L,
+     "what": "la reprise republie une décision déjà attestée",
+     "old": "            if publication_concordante(etat[\"lines\"], ligne) is not None:",
+     "new": "            if False:"},
+
+    {"property": "L4", "file": L,
+     "what": "la reprise publie hors de la fenêtre",
+     "old": "            if not dans_la_fenetre(ligne, self._now()):",
+     "new": "            if False:"},
+
+    {"property": "L4", "file": L,
+     "what": "la reprise prend une ligne publiée pour une décision",
+     "old": "            if ligne.get(\"event\") not in DECIDEES:",
+     "new": "            if False:"},
+
+    {"property": "L4", "file": L,
+     "what": "la décision n'est plus publiée après avoir été écrite",
+     "old": "        publiee = self._publieur.publish({\"intention_id\": ecrite[\"intention_id\"],",
+     "new": "        publiee = {\"intention_id\": ecrite[\"intention_id\"],"},
 
     # ------------------------------------------------------------------
     # L'EXPIRATION AU REDÉMARRAGE.
