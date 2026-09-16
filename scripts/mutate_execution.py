@@ -3246,6 +3246,24 @@ def _departures(tree) -> list:"""},
      "what": "l'alerte n'est plus bornée",
      "old": '    if len(texte) > LIMITE_ALERTE:',
      "new": '    if False:'},
+
+    # Constats du gate QA (#495) : une panne se NOMME, une erreur de
+    # programmation REMONTE.
+
+    {"property": "L4", "file": RC,
+     "what": 'une erreur de programmation passe pour un affichage en retard',
+     "old": '        except TelegramError as exc:',
+     "new": '        except Exception as exc:'},
+
+    {"property": "L4", "file": RC,
+     "what": "un écran final non rattrapé n'est plus nommé",
+     "old": '                echecs.append({"intention_id": ligne["intention_id"],\n                               "raison": f"écran final non rattrapé ({exc})"})',
+     "new": '                pass'},
+
+    {"property": "L4", "file": RC,
+     "what": "un écran initial non rendu n'est plus nommé",
+     "old": '                echecs.append({"intention_id": ident,\n                               "raison": f"écran initial non rendu ({exc})"})',
+     "new": '                pass'},
 ]
 
 

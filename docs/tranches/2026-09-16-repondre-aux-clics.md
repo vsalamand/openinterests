@@ -1,8 +1,8 @@
 ---
 resultat_executable: Chaque appui relit les registres, reçoit une réponse courte en anglais, et n'affiche un état final qu'après une publication durable concordante — sans jamais écrire hors des événements de décision ni suggérer qu'un ordre a bougé.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 321
-branches_non_nominales: 6
+lignes_production_estimees: 357
+branches_non_nominales: 7
 budget_semantique: 5
 ---
 
@@ -69,7 +69,8 @@ n'a lu.
 
 ## Chemin d'erreur
 
-Six branches, six actions correctives distinctes :
+Sept branches, sept actions correctives distinctes (six au cadrage ; la
+septième est née d'un constat du gate QA) :
 
 1. **Appui refusé par l'une des six conditions** → réponse explicative,
    **aucune ligne**, aucune édition.
@@ -80,9 +81,17 @@ Six branches, six actions correctives distinctes :
 4. **La décision s'écrit mais sa publication échoue** → aucun état final
    n'est affiché ; l'écrivain se brise ; la reprise publiera si la
    fenêtre est encore ouverte, et **nommera** l'expiration sinon.
-5. **La réponse à l'appui ou l'édition échoue APRÈS la publication** → la
-   décision reste durable et publiée ; seul l'affichage est en retard, et
-   la reprise le rattrape.
+5. **Le service Telegram tombe APRÈS la publication** → la décision reste
+   durable et publiée ; seul l'affichage est en retard, le répondeur le
+   **nomme**, et la reprise le rattrape. Seule une panne du service —
+   `TelegramError`, définition unique tenue par le module d'envoi — porte
+   ce nom : **une erreur de programmation remonte**, car aucune reprise ne
+   la corrigerait (constat du gate QA sur #495).
+7. **La reprise ne peut pas rattraper un écran** → l'échec est **nommé**
+   dans `échecs`, avec l'intention et la raison. Geste : rétablir le
+   service, relancer la reprise. Sans ce compte, une reprise sans service
+   rendait exactement ce que rend une reprise sans rien à faire — un
+   agrégateur muet (constat du gate QA sur #495).
 6. **Décision déjà enregistrée pour cette intention** → refus, aucune
    seconde ligne : une décision par intention, jamais réécrite.
 
@@ -96,8 +105,10 @@ l'affichage peut manquer — et il se rattrape sans rien réécrire.
 ## Reprise
 
 `reprendre` ne rejoue **aucun** appui. Il publie ce que le registre porte
-déjà, porte à l'état final les messages des décisions publiées, et repose
-les claviers des propositions vivantes. Les premiers appuis gardés en
+déjà, porte à l'état final les messages des décisions publiées, et rend aux
+propositions vivantes leur **écran initial et leur clavier** — sans quoi un
+message resté sur la confirmation n'offrirait plus aucun bouton utilisable.
+Chaque écran qu'il ne peut pas rattraper est **nommé**. Les premiers appuis gardés en
 mémoire sont perdus : il faut réappuyer, ce qui ne peut rien décider seul.
 
 ## Surfaces jumelles
@@ -179,10 +190,10 @@ lue au lieu de fournie, ou plus de 12 fichiers.
 
 | grandeur | déclaré | marge | incertitude |
 |---|---|---|---|
-| `lignes_production_estimees` | **321** (estimée 345) | 129 sous le refus dur de 450 | **mesurées : 321** — 192 le répondeur, 26 le texte d'alerte borné du rendu, 17 la traduction des réponses à la source, 86 le catalogue et les fichiers portés. **Au-dessus de la cible de 300, d'où la justification de cohésion ci-dessus** |
-| `branches_non_nominales` | 6 | 2 sur 8 | — |
+| `lignes_production_estimees` | **357** (estimées 345, puis 321 avant le gate) | 93 sous le refus dur de 450 | **mesurées : 357** après la correction des constats du gate ; avant elle, 321 — 192 le répondeur, 26 le texte d'alerte borné du rendu, 17 la traduction des réponses à la source, 86 le catalogue et les fichiers portés. **Au-dessus de la cible de 300, d'où la justification de cohésion ci-dessus** |
+| `branches_non_nominales` | **7** (6 au cadrage) | 1 sur 8 | la septième — une reprise qui ne rattrape rien doit se distinguer d'une reprise sans rien à faire — est un constat fondé du gate QA |
 | `budget_semantique` | 5 | 1 sur 6 | le pilotage, le répondeur et ses scènes pèsent ; les deux livraisons précédentes ont consommé un morceau de moins que déclaré |
-| fichiers | **10** (estimés 10) | 2 sur 12 | brief, marqueur, répondeur, validateur, rendu (texte d'alerte borné), scènes du répondeur, **scènes du validateur** — une de leurs assertions portait sur une réponse française, ce que la première recherche n'avait pas vu —, catalogue, artefact, `docs/PILOTAGE.md`. Le manifeste historique n'a pas eu à bouger : ses empreintes restent vraies |
+| fichiers | **11** (estimés 10) | 1 sur 12 | la **doublure** Telegram a rejoint la livraison pour déclarer ses pannes comme de vraies `TelegramError` ; brief, marqueur, répondeur, validateur, rendu (texte d'alerte borné), scènes du répondeur, **scènes du validateur** — une de leurs assertions portait sur une réponse française, ce que la première recherche n'avait pas vu —, catalogue, artefact, `docs/PILOTAGE.md`. Le manifeste historique n'a pas eu à bouger : ses empreintes restent vraies |
 
 **Troisième livraison menée sous le régime recalibré** : relevé 3 sur 5 de
 la clause de réévaluation des seuils. **`docs/PILOTAGE.md` est actualisé

@@ -35,6 +35,7 @@ Il n'ouvre aucune connexion, ne lit aucune horloge, n'écrit qu'à travers
 """
 from __future__ import annotations
 
+from ....notify.telegram import TelegramError
 from ..execution import ExecutionRefusal
 from . import registry
 from .approval_click import (CONFIRMATION_DEMANDEE, CONFIRMER,
@@ -45,6 +46,12 @@ from .lifecycle import PROPOSEE, VIVANTE, fin_locale
 from .publication import publication_concordante
 from .rendering import (texte_alerte, texte_confirmation, texte_etat,
                         texte_initial)
+
+#: CE QU'UNE REPRISE NOMME AU LIEU DE LEVER : une panne du service — dont
+#: `TelegramError` est la définition unique, tenue par le module d'envoi —
+#: ou une proposition qu'on ne sait plus montrer. Tout le reste est une
+#: erreur de programmation, et remonte (constat du gate QA, #495).
+RATTRAPABLES = (TelegramError, ExecutionRefusal)
 
 #: Les deux boutons du second écran. `Reject` y reste : sans lui, une
 #: demande de confirmation deviendrait un entonnoir.
@@ -141,8 +148,11 @@ class Repondeur:
                 self._jeton, appui_id, alerte or verdict["reponse"],
                 alert=alerte is not None)
             self._afficher(message_id, ecran)
-        except Exception as exc:                     # noqa: BLE001
+        except TelegramError as exc:
             #: LA DÉCISION EST DURABLE ET PUBLIÉE : seul l'affichage manque.
+            #: Seule une PANNE DU SERVICE porte ce nom — une erreur de
+            #: programmation remonte, car aucune reprise ne la corrigerait
+            #: (constat du gate QA, #495).
             retard = f"affichage en retard ({exc}) — la reprise le rattrape"
         return {**verdict, **resultat, "affichage": retard}
 
@@ -153,6 +163,11 @@ class Repondeur:
         Une proposition vivante retrouve son écran INITIAL et son clavier :
         les premiers appuis en mémoire sont perdus, et un message resté sur
         l'écran de confirmation n'offrirait plus aucun bouton utilisable.
+
+        CHAQUE ÉCHEC EST NOMMÉ dans `échecs`, avec l'intention et la raison.
+        Sans cela, une reprise qui ne rattrape rien parce que le service est
+        tombé rendait exactement ce que rend une reprise sans rien à faire —
+        un agrégateur muet, constaté par le gate QA (#495).
         """
         compte = self._decideur.reprendre()
         intentions, decisions = self._lire()
@@ -163,7 +178,7 @@ class Repondeur:
                     f"rattrapé sur une chaîne qu'on ne sait pas suivre")
         propositions = {l.get("intention_id"): l for l in intentions["lines"]
                         if l.get("event") == PROPOSEE}
-        affichees, rearmees, decidees = [], [], set()
+        affichees, rearmees, echecs, decidees = [], [], [], set()
         for ligne in decisions["lines"]:
             if ligne.get("event") not in DECIDEES:
                 continue
@@ -176,8 +191,9 @@ class Repondeur:
                 self._afficher(proposition["message_id"],
                                texte_etat(ligne, publication))
                 affichees.append(ligne["intention_id"])
-            except Exception:                        # noqa: BLE001
-                continue
+            except RATTRAPABLES as exc:
+                echecs.append({"intention_id": ligne["intention_id"],
+                               "raison": f"écran final non rattrapé ({exc})"})
         for ident, proposition in propositions.items():
             if ident in decidees or fin_locale(intentions, ident)["fin"] != VIVANTE:
                 continue
@@ -187,6 +203,8 @@ class Repondeur:
                     texte_initial(proposition))
                 self._emetteur.armer(proposition)
                 rearmees.append(ident)
-            except Exception:                        # noqa: BLE001
-                continue
-        return {**compte, "affichées": affichees, "réarmées": rearmees}
+            except RATTRAPABLES as exc:
+                echecs.append({"intention_id": ident,
+                               "raison": f"écran initial non rendu ({exc})"})
+        return {**compte, "affichées": affichees, "réarmées": rearmees,
+                "échecs": echecs}

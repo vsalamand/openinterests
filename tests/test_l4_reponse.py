@@ -20,7 +20,7 @@ from openinterests.research.machine.l4 import rendering as REND
 from openinterests.research.machine.l4.deciding import Decideur
 from openinterests.research.machine.l4.proposal import Proposer
 from openinterests.research.machine.l4.reponse import Repondeur
-from tests.l4_telegram_double import TelegramDouble
+from tests.l4_telegram_double import PanneTelegram, TelegramDouble
 from tests.test_l4_emission import (CHAT, FRONTIERE, JETON, NB, STRATEGIE,
                                     _fiche)
 
@@ -310,3 +310,67 @@ def test_the_responder_imports_nothing_forbidden(tmp_path):
     sortie = subprocess.run([sys.executable, "-B", "-c", code],
                             capture_output=True, text=True, check=True)
     assert sortie.stdout.strip() == "[]", sortie.stdout
+
+
+# ============================================================================
+# CONSTATS DU GATE QA (#495) — écrits ROUGES avant d'être corrigés
+# ============================================================================
+
+def test_a_resumption_that_cannot_reach_the_service_names_its_failures(tmp_path):
+    """« Rien à rattraper » et « rattrapage cassé » ne se confondent pas.
+
+    Constat du gate : la reprise avalait ses échecs et rendait des listes
+    vides, identiques au cas nominal — un agrégateur muet, sur le mécanisme
+    même qui doit rattraper les écrans en retard.
+    """
+    a = _Attelage(tmp_path, pannes={
+        "answer_callback_query": "service indisponible",
+        "edit_message_text": "service indisponible à la reprise"})
+    a.presser(AC.REFUSER)
+    compte = a.nouveau_repondeur().reprendre()
+    assert compte["affichées"] == []
+    assert [e["intention_id"] for e in compte["échecs"]] == [
+        a.proposee["intention_id"]]
+    assert "indisponible" in compte["échecs"][0]["raison"]
+
+
+def test_a_resumption_with_nothing_to_catch_up_reports_no_failure(tmp_path):
+    """Le cas nominal vide reste distinguable : aucun échec nommé."""
+    a = _Attelage(tmp_path)
+    a.presser(AC.REFUSER)
+    compte = a.nouveau_repondeur().reprendre()
+    assert compte["échecs"] == []
+
+
+def test_a_programming_error_after_publication_is_not_a_late_display(tmp_path):
+    """L'étiquette « affichage en retard » ne couvre QUE les pannes du
+    service. Une erreur de programmation remonte : aucune reprise ne la
+    corrigerait, et la ranger parmi les cas gérés la cacherait.
+
+    Constat du gate. La décision, elle, reste durable et publiée.
+    """
+    a = _Attelage(tmp_path)
+
+    def transport_casse(*args, **kwargs):
+        raise TypeError("signature du transport erronée")
+
+    a.double.answer_callback_query = transport_casse
+    with pytest.raises(TypeError, match="signature"):
+        a.presser(AC.REFUSER)
+    assert a.evenements(a.decideur.path) == ["refusée", "publiée"]
+
+
+def test_a_rearming_that_cannot_reach_the_service_names_its_failure(tmp_path):
+    """Même règle pour une proposition vivante : un réarmement impossible
+    est nommé, jamais confondu avec « rien à réarmer »."""
+    a = _Attelage(tmp_path)
+    a.presser(AC.APPROUVER)
+
+    def panne(*args, **kwargs):
+        raise PanneTelegram("service indisponible à la reprise")
+
+    a.double.edit_message_text = panne
+    compte = a.nouveau_repondeur().reprendre()
+    assert compte["réarmées"] == []
+    assert [e["intention_id"] for e in compte["échecs"]] == [
+        a.proposee["intention_id"]]

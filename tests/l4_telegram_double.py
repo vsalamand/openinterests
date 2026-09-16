@@ -21,13 +21,20 @@ saurait pas éprouver ce qui arrive quand l'envoi réussit mais que la suite
 """
 from __future__ import annotations
 
+from openinterests.notify.telegram import TelegramError
+
 
 class AppelNonDeclare(AssertionError):
     """Un appel que la doublure n'accepte pas — jamais une valeur rendue."""
 
 
-class PanneTelegram(Exception):
-    """Une panne de service, déclarée par la scène qui veut l'éprouver."""
+class PanneTelegram(TelegramError):
+    """Une panne de service, déclarée par la scène qui veut l'éprouver.
+
+    C'est une `TelegramError` — la définition unique d'une panne du service,
+    tenue par le module d'envoi — et non une exception quelconque : le
+    répondeur ne nomme « affichage en retard » que les pannes du service.
+    """
 
 
 class TelegramDouble:
