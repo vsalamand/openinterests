@@ -36,6 +36,13 @@ FIELDS = (
 )
 
 #: L'écart de proposition, §2quinquies.2 : le prix de marque daté ± 0,5 %.
+#: CE QUE LE REGISTRE AJOUTE À UNE LIGNE `proposée`, HORS DE LA FICHE.
+#: La définition vit ICI, dans le seul module de la couche qui n'importe que
+#: la bibliothèque standard : l'écrivain des propositions l'écrit, le
+#: jugement d'accord et le rendu l'enlèvent, et aucun d'eux n'a besoin
+#: d'importer un écrivain pour la connaître.
+METADONNEES = ("strategy_id", "nonce", "message_id")
+
 SPREAD = Decimal("0.005")
 ONE = Decimal(1)
 
