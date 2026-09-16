@@ -281,8 +281,10 @@ seulement quand, TOUT ce qui suit tient :
    branche de base exige, lus sur GitHub, dernière exécution de chacun ;
 3. **la PR est proprement intégrable** — `MERGEABLE` et `CLEAN`, ni
    brouillon, ni revue qui demande des changements ;
-4. **aucun STOP ni checkpoint humain n'est ouvert** — ni dans l'échange, ni
-   par une étiquette `stop` ou `checkpoint` sur la PR ;
+4. **aucun STOP ni checkpoint humain n'est ouvert** — une étiquette `stop`
+   ou `checkpoint` sur la PR ; **un STOP reçu dans l'échange se pose d'abord
+   en étiquette `stop`**, avant toute autre action, pour que le programme le
+   voie ;
 5. **aucune exclusion n'est touchée** — liste ci-dessous, y compris par un
    renommage qui en sort ;
 6. **aucune action externe n'est exécutée** par la livraison ni par son
@@ -296,14 +298,18 @@ seulement quand, TOUT ce qui suit tient :
   marqueur inerte `deploy/.qa`** ;
 - `scripts/ci/` — les contrôles que les workflows lancent ;
 - `analysis/qa.py` — le gate ;
-- `.claude/skills/checkpoint/` — la seule porte vers une action externe ;
+- `.claude/` — les Skills, dont `checkpoint`, la seule porte vers une
+  action externe ;
 - `docs/PREREGISTRATIONS.jsonl` — le registre append-only ;
 - `docs/v5/FREEZE.json` — le gel, et **toute spécification dont il porte
   l'empreinte**, lue dans ce fichier à la base de la PR ;
 - `docs/LIVRAISON.md` — cette règle : la réécrire n'étend pas l'autorité
   de celui qui la réécrit ;
+- `CLAUDE.md` — le renvoi vers elle, lu à chaque session ;
 - `scripts/cloture_livraison.py` — son application ;
 - `tests/test_cloture_livraison.py` — ses preuves ;
+- `tests/test_livraison_autorite.py` — la cohérence entre elle, `CLAUDE.md`
+  et les Skills ;
 - tout chemin qui nomme un secret (`.env`, `secret`, `credential`, `.pem`,
   `.key`).
 
@@ -318,14 +324,20 @@ Une exclusion touchée n'interdit pas la livraison ; elle en remet le merge
     gh pr merge <pr> --merge --match-head-commit <tête jugée>
 
 Le programme lit GitHub et n'écrit rien : `0` permis, `1` refusé — chaque
-motif nommé, tous à la fois —, `2` ignorance. **Seul `0` autorise le
-merge** ; `2` n'est ni un refus ni un feu vert, il se rejoue. Le
+motif nommé, tous à la fois —, `2` ignorance, `3` erreur du programme.
+**Seul `0` autorise le merge** ; `2` n'est ni un refus ni un feu vert, il
+se rejoue ; `3` se rapporte. Le
 `--match-head-commit` rend la condition 1 atomique : si la tête a bougé
 entre le jugement et le merge, GitHub refuse.
 
-Les conditions 4 (STOP dans l'échange) et 6 (action externe) ne se lisent
-pas toutes sur GitHub : elles restent la responsabilité de celui qui
-merge, et un doute vaut un STOP.
+**Le jugement se vérifie après coup** : lancé sur une PR mergée, le
+programme rejoue les conditions encore observables — tête, contrôles,
+brouillon, revue, étiquettes, exclusions — et le bloc de clôture les porte.
+Seule l'intégrabilité ne se relit plus : `--match-head-commit` et les
+contrôles requis de la branche l'ont tenue au moment du merge.
+
+La condition 6 (action externe) ne se lit pas sur GitHub : elle reste la
+responsabilité de celui qui merge, et un doute vaut un STOP.
 
 **Aucun nouveau gate** : ce programme ne tourne pas dans la CI, et le
 contrôle des chevauchements avec les PR actives reste une vérification

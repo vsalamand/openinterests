@@ -1,10 +1,5 @@
-"""LE BLOC DE CLÔTURE ET LE DROIT AU MERGE AUTONOME — sur un GitHub simulé.
-
-La doublure est STRICTE : un appel qu'elle ne connaît pas fait échouer le
-test au lieu de rendre une valeur plausible. Le programme ne lit rien
-d'autre que ce que cette doublure sert : si une valeur du bloc changeait
-sans que la doublure change, c'est qu'elle viendrait d'ailleurs.
-"""
+"""LE BLOC DE CLÔTURE ET LE DROIT AU MERGE AUTONOME, sur un GitHub simulé
+par une doublure STRICTE : un appel inconnu, ou une écriture, échoue."""
 from __future__ import annotations
 
 import copy
@@ -38,6 +33,12 @@ def _lignes(objets) -> bytes:
     return "".join(json.dumps(o) + "\n" for o in objets).encode()
 
 
+def _c(nom, debut, fin) -> dict:
+    return {"name": nom, "head_sha": TETE, "status": "completed",
+            "conclusion": "success", "started_at": f"2026-09-16T{debut}Z",
+            "completed_at": f"2026-09-16T{fin}Z"}
+
+
 def monde(**modifs) -> dict:
     """Une PR ouverte, propre, verte : le cas où le merge est permis."""
     m = {
@@ -56,24 +57,15 @@ def monde(**modifs) -> dict:
                       "previous_filename": None}],
         "gel": {"sha256": {"docs/ROADMAP-V5.2.md": "0"},
                 "machine_v2": {"sha256": {"docs/MACHINE-V2.md": "0"}}},
-        "checks": [
-            {"name": "tests", "head_sha": TETE, "status": "completed",
-             "conclusion": "success", "started_at": "2026-09-16T10:01:00Z",
-             "completed_at": "2026-09-16T10:07:00Z"},
-            {"name": "qa / qa", "head_sha": TETE, "status": "completed",
-             "conclusion": "success", "started_at": "2026-09-16T10:07:10Z",
-             "completed_at": "2026-09-16T10:09:00Z"}],
+        "checks": [_c("tests", "10:01:00", "10:07:00"),
+                   _c("qa / qa", "10:07:10", "10:09:00")],
         "scelle": "2026-09-16T10:00:00Z",
         "runs": [{"id": 11, "name": "tests"}],
         "jobs": [
-            {"id": 21, "name": "tests", "run_attempt": 1,
-             "conclusion": "success", "labels": ["ubuntu-24.04"],
-             "started_at": "2026-09-16T10:01:00Z",
-             "completed_at": "2026-09-16T10:07:00Z"},
-            {"id": 22, "name": "qa / qa", "run_attempt": 1,
-             "conclusion": "success", "labels": ["self-hosted", "vps"],
-             "started_at": "2026-09-16T10:07:10Z",
-             "completed_at": "2026-09-16T10:09:00Z"}],
+            {**_c("tests", "10:01:00", "10:07:00"), "id": 21,
+             "run_attempt": 1, "labels": ["ubuntu-24.04"]},
+            {**_c("qa / qa", "10:07:10", "10:09:00"), "id": 22,
+             "run_attempt": 1, "labels": ["self-hosted", "vps"]}],
         "journal": b"2026-09-16T10:08:59Z \n---\n"
                    b"2026-09-16T10:08:59Z QA: PASS  (3/3 morceaux PASS)\n",
         "issues": [],
@@ -93,6 +85,11 @@ class GitHub:
 
     def __call__(self, *argv):
         self.appels.append(argv)
+        #: LECTURE SEULE, PAR EFFET, dans chaque scène.
+        for drapeau in ("-X", "--method", "-f", "-F", "--field",
+                        "--raw-field", "--input"):
+            assert drapeau not in argv, f"écriture tentée : {argv}"
+        assert argv[0] == "api" or argv[:2] == ("pr", "view"), argv
         m = self.m
         if argv[:3] == ("pr", "view", str(PR)):
             assert argv[3:5] == ("-R", "vsalamand/openinterests"), argv
@@ -106,8 +103,7 @@ class GitHub:
             f"{D}/pulls/{PR}/files": _lignes(m["fichiers"]),
             f"{D}/contents/docs/v5/FREEZE.json?ref=main":
                 json.dumps(m["gel"]).encode(),
-            # GitHub sert TOUT commit existant, pas seulement la tête : une
-            # tête jugée périmée se lit, et c'est au programme de refuser.
+            # Tout commit existant se lit : c'est au programme de refuser.
             **{f"{D}/commits/{sha}": json.dumps(
                 {"commit": {"committer": {"date": m["scelle"]}}}).encode()
                for sha in (TETE, AUTRE)},
@@ -145,15 +141,13 @@ def lancer(monkeypatch, capsys, m, *args, pannes=()):
     return code, bloc, sortie.err
 
 
-# ============================================================================
-# LE MERGE AUTONOME : PERMIS SEULEMENT QUAND TOUT TIENT
-# ============================================================================
 
 def test_une_pr_propre_verte_et_jugee_a_sa_tete_est_mergeable(
         monkeypatch, capsys):
     code, bloc, err = lancer(monkeypatch, capsys, monde(), "--sha", TETE)
     assert code == 0, err
-    assert bloc["merge_autonome"] == {"permis": True, "motifs": []}
+    assert bloc["merge_autonome"] == {"permis": True, "motifs": [],
+                                      "rejoue_apres_merge": False}
     assert bloc["sha_juge"] == TETE
     assert bloc["controles_requis"]["qa / qa"]["conclusion"] == "success"
 
@@ -175,28 +169,21 @@ def test_une_tete_qui_a_bouge_depuis_le_jugement_refuse(monkeypatch, capsys):
     assert "la tête a changé" in motifs and AUTRE in motifs
 
 
-@pytest.mark.parametrize("conclusion", ["failure", "cancelled", None])
-def test_un_controle_requis_non_vert_refuse(monkeypatch, capsys, conclusion):
+@pytest.mark.parametrize("abimer", [
+    *[lambda c, v=v: c[1].update(conclusion=v)
+      for v in ("failure", "cancelled", None)],
+    lambda c: c[1].update(head_sha=AUTRE),     # lu sur un autre SHA
+    lambda c: c.pop(1),                        # absent
+])
+def test_un_controle_requis_non_vert_refuse(monkeypatch, capsys, abimer):
     m = monde()
-    m["checks"][1]["conclusion"] = conclusion
-    assert "qa / qa" in _refus(monkeypatch, capsys, m, "--sha", TETE)
-
-
-def test_un_controle_requis_absent_refuse(monkeypatch, capsys):
-    m = monde()
-    m["checks"] = m["checks"][:1]
+    abimer(m["checks"])
     motifs = _refus(monkeypatch, capsys, m, "--sha", TETE)
-    assert "contrôle requis non vert : qa / qa (None)" in motifs
-
-
-def test_un_controle_lu_sur_un_autre_sha_ne_compte_pas(monkeypatch, capsys):
-    m = monde()
-    m["checks"][1]["head_sha"] = AUTRE
-    assert "qa / qa" in _refus(monkeypatch, capsys, m, "--sha", TETE)
+    assert "contrôle requis non vert : qa / qa" in motifs
 
 
 def test_la_derniere_relance_d_un_controle_fait_foi(monkeypatch, capsys):
-    """Un gate relancé par `--failed` : l'échec d'abord, le vert ensuite."""
+    """`--failed` : l'échec d'abord, le vert ensuite — la date décide."""
     m = monde()
     echec = dict(m["checks"][1], conclusion="failure",
                  started_at="2026-09-16T10:07:09Z")
@@ -205,11 +192,10 @@ def test_la_derniere_relance_d_un_controle_fait_foi(monkeypatch, capsys):
     assert code == 0
     m["checks"].reverse()
     code, bloc, _ = lancer(monkeypatch, capsys, m, "--sha", TETE)
-    assert code == 0, "l'ordre de réponse ne décide pas : la date décide"
+    assert code == 0
 
 
 def test_aucun_controle_requis_lu_refuse(monkeypatch, capsys):
-    """Une base sans contrôle requis ne rend pas tout mergeable."""
     m = monde(regles=[{"type": "deletion"}])
     assert "aucun contrôle requis" in _refus(monkeypatch, capsys, m,
                                              "--sha", TETE)
@@ -232,25 +218,15 @@ def test_un_etat_de_pr_non_propre_refuse(monkeypatch, capsys, champ, valeur,
     assert attendu in _refus(monkeypatch, capsys, m, "--sha", TETE)
 
 
-@pytest.mark.parametrize("chemin", [
-    ".github/workflows/tests.yml",
-    "deploy/run-qa.sh",
-    "deploy/.trigger",
-    "scripts/ci/tranche_brief.py",
-    "analysis/qa.py",
-    ".claude/skills/checkpoint/SKILL.md",
-    "docs/PREREGISTRATIONS.jsonl",
-    "docs/v5/FREEZE.json",
-    "docs/LIVRAISON.md",
-    "scripts/cloture_livraison.py",
-    "tests/test_cloture_livraison.py",
-    "docs/ROADMAP-V5.2.md",
-    "docs/MACHINE-V2.md",
-    ".env",
-    "deploy/.env.example",
-    "config/api_secret.txt",
-    "keys/exec.pem",
-])
+@pytest.mark.parametrize("chemin", (
+    ".github/workflows/tests.yml deploy/run-qa.sh deploy/.trigger "
+    "scripts/ci/tranche_brief.py analysis/qa.py "
+    ".claude/skills/checkpoint/SKILL.md .claude/skills/tranche/SKILL.md "
+    ".claude/settings.json CLAUDE.md tests/test_livraison_autorite.py "
+    "docs/PREREGISTRATIONS.jsonl docs/v5/FREEZE.json docs/LIVRAISON.md "
+    "scripts/cloture_livraison.py tests/test_cloture_livraison.py "
+    "docs/ROADMAP-V5.2.md docs/MACHINE-V2.md .env deploy/.env.example "
+    "config/api_secret.txt keys/exec.pem").split())
 def test_chaque_exclusion_touchee_refuse(monkeypatch, capsys, chemin):
     m = monde()
     m["fichiers"].append({"filename": chemin, "previous_filename": None})
@@ -266,7 +242,6 @@ def test_sortir_un_fichier_de_deploy_touche_deploy(monkeypatch, capsys):
 
 
 def test_le_marqueur_seul_de_deploy_ne_refuse_pas(monkeypatch, capsys):
-    """Le cas nominal le porte déjà ; on le vérifie nommément."""
     code, bloc, _ = lancer(monkeypatch, capsys, monde(), "--sha", TETE)
     assert code == 0 and bloc["exclusions_touchees"] == []
 
@@ -282,9 +257,6 @@ def test_les_motifs_s_additionnent_au_lieu_de_s_arreter_au_premier(
     assert "la tête a changé" in motifs
 
 
-# ============================================================================
-# L'IGNORANCE N'EST NI UN REFUS NI UN FEU VERT
-# ============================================================================
 
 @pytest.mark.parametrize("panne", [
     "vue", f"{D}/rules/branches/main", f"{D}/pulls/{PR}/files",
@@ -307,9 +279,6 @@ def test_une_reponse_non_json_est_une_ignorance(monkeypatch, capsys):
     assert "illisible" in capsys.readouterr().err
 
 
-# ============================================================================
-# LE BLOC : CHAQUE VALEUR VIENT DE GITHUB OU D'UNE EMPREINTE
-# ============================================================================
 
 def test_les_empreintes_sont_celles_du_contenu_servi(monkeypatch, capsys):
     m = monde()
@@ -376,7 +345,9 @@ def test_apres_merge_le_bloc_porte_le_delai_depuis_le_scellement(
         monkeypatch, capsys):
     code, bloc, _ = lancer(monkeypatch, capsys, _merge(monde()))
     assert code == 0
-    assert bloc["merge_autonome"] is None
+    #: Rejoué après coup ; l'intégrabilité n'y est plus un motif.
+    assert bloc["merge_autonome"] == {"permis": True, "motifs": [],
+                                      "rejoue_apres_merge": True}
     assert bloc["merge"]["commit"] == MERGE
     assert bloc["delais_s"] == {"scellement_vers_merge": 600,
                                 "merge_vers_demande_checkpoint": None}
@@ -385,14 +356,9 @@ def test_apres_merge_le_bloc_porte_le_delai_depuis_le_scellement(
 def test_la_demande_de_checkpoint_qui_cite_le_merge_est_mesuree(
         monkeypatch, capsys):
     m = _merge(monde(issues=[
-        {"number": 3, "created_at": "2026-09-16T09:00:00Z",
-         "body": "autre merge " + AUTRE},
-        {"number": 5, "created_at": "2026-09-16T12:10:00Z",
-         "body": f"merge {MERGE}, relance"},
-        {"number": 4, "created_at": "2026-09-16T11:10:00Z",
-         "body": f"rendu possible par {MERGE}"},
-        {"number": 6, "created_at": "2026-09-16T10:30:00Z", "body": None},
-    ]))
+        {"number": n, "created_at": f"2026-09-16T{h}:00Z", "body": b}
+        for n, h, b in [(3, "09:00", AUTRE), (5, "12:10", f"x {MERGE}"),
+                        (4, "11:10", f"par {MERGE}"), (6, "10:30", None)]]))
     _, bloc, _ = lancer(monkeypatch, capsys, m)
     assert bloc["demande_checkpoint"] == {
         "issue": 4, "soumise_a": "2026-09-16T11:10:00Z"}
@@ -407,10 +373,49 @@ def test_une_pr_ouverte_n_a_ni_delai_ni_demande(monkeypatch, capsys):
     assert not [a for a in double.appels if "issues" in a[1]]
 
 
-def test_le_programme_n_ecrit_jamais_sur_github():
-    """Lecture seule : aucun verbe d'écriture, aucune commande `gh` autre
-    que `api` en GET et `pr view`."""
-    source = (REPO / "scripts" / "cloture_livraison.py").read_text()
-    for interdit in ("--method", "-X", "POST", "PATCH", "PUT", "DELETE",
-                     "\"merge\",", "\"comment\"", "\"edit\""):
-        assert interdit not in source, interdit
+
+def test_un_merge_qui_n_etait_pas_permis_se_voit_apres_coup(monkeypatch,
+                                                            capsys):
+    m = _merge(monde())
+    m["fichiers"].append({"filename": "scripts/ci/test_scope.sh",
+                          "previous_filename": None})
+    m["checks"][1]["conclusion"] = "failure"
+    code, bloc, err = lancer(monkeypatch, capsys, m)
+    assert code == 1
+    motifs = " | ".join(bloc["merge_autonome"]["motifs"])
+    assert "scripts/ci/test_scope.sh" in motifs and "qa / qa" in motifs
+    assert "non proprement intégrable" not in motifs
+    assert bloc["merge_autonome"]["rejoue_apres_merge"] is True
+
+
+def test_une_pr_fermee_sans_merge_n_a_pas_de_jugement(monkeypatch, capsys):
+    m = monde()
+    m["vue"]["state"] = "CLOSED"
+    code, bloc, _ = lancer(monkeypatch, capsys, m)
+    assert code == 0 and bloc["merge_autonome"] is None
+
+
+def test_aucun_job_n_est_pas_zero_minute_ni_zero_appel(monkeypatch, capsys):
+    _, bloc, _ = lancer(monkeypatch, capsys, monde(runs=[]), "--sha", TETE)
+    assert bloc["cout"]["jobs"] == []
+    assert bloc["cout"]["minutes_hebergees"] is None
+    assert bloc["cout"]["appels_modele"] is None
+
+
+def test_sans_job_du_gate_les_appels_sont_inconnus(monkeypatch, capsys):
+    m = monde()
+    m["jobs"] = m["jobs"][:1]
+    _, bloc, _ = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert bloc["cout"]["minutes_hebergees"] == 6.0
+    assert bloc["cout"]["appels_modele"] is None
+
+
+@pytest.mark.parametrize("champ,valeur,erreur", [
+    ("commits", [{}], "KeyError"), ("labels", None, "TypeError")])
+def test_une_forme_inattendue_est_une_erreur_nommee(monkeypatch, capsys,
+                                                    champ, valeur, erreur):
+    m = monde()
+    m["vue"][champ] = valeur
+    code, bloc, err = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert code == 3 and bloc is None
+    assert "ERREUR DU PROGRAMME" in err and erreur in err

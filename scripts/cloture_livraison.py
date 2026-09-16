@@ -5,9 +5,12 @@ Deux usages, un seul programme, et il n'écrit rien :
 
     python3 scripts/cloture_livraison.py <pr> --sha <tête jugée>
         AVANT le merge : le bloc, et le droit au merge autonome.
-        Sortie 0 = permis · 1 = refusé (motifs nommés) · 2 = ignorance.
+        Sortie 0 = permis · 1 = refusé (motifs nommés) · 2 = ignorance
+        (GitHub indisponible ou illisible) · 3 = erreur du programme.
     python3 scripts/cloture_livraison.py <pr>
-        APRÈS le merge : le bloc à déposer dans le commentaire de clôture.
+        APRÈS le merge : le bloc à déposer dans le commentaire de clôture,
+        avec le jugement REJOUÉ sur ce qui reste observable — n'importe qui
+        peut vérifier après coup que le merge était permis.
 
 POURQUOI UN PROGRAMME ET PAS UN TABLEAU ÉCRIT À LA MAIN
 --------------------------------------------------------
@@ -34,6 +37,7 @@ import json
 import re
 import subprocess
 import sys
+import traceback
 
 DEPOT = "vsalamand/openinterests"
 
@@ -49,7 +53,7 @@ PREFIXES_EXCLUS = (
     "deploy/",           # l'opérationnel du VPS, sauf le marqueur
     "scripts/ci/",       # les contrôles que les workflows lancent
     "analysis/qa.py",    # le gate lui-même
-    ".claude/skills/checkpoint/",  # la seule porte vers une action externe
+    ".claude/",          # les Skills, dont la porte vers l'action externe
 )
 
 #: CE QU'UN MERGE AUTONOME NE TOUCHE JAMAIS, par chemin exact : le registre
@@ -59,8 +63,10 @@ CHEMINS_EXCLUS = (
     "docs/PREREGISTRATIONS.jsonl",
     "docs/v5/FREEZE.json",
     "docs/LIVRAISON.md",
+    "CLAUDE.md",
     "scripts/cloture_livraison.py",
     "tests/test_cloture_livraison.py",
+    "tests/test_livraison_autorite.py",
 )
 
 #: UN SECRET SE RECONNAÎT À SON NOM, faute de mieux : le contenu n'est
@@ -202,11 +208,14 @@ def cout(commits: list) -> dict:
                 })
     durees = [j["duree_s"] for j in jobs if j["heberge"]]
     appels = [j["appels_modele"] for j in jobs if j["nom"] == "qa / qa"]
+    #: UNE LISTE VIDE N'EST PAS UN ZÉRO : aucun job hébergé, aucun gate
+    #: lu, c'est « GitHub n'a rien montré », pas « rien n'a coûté ».
     return {
         "jobs": jobs,
-        "minutes_hebergees": (None if None in durees
+        "minutes_hebergees": (None if not durees or None in durees
                               else round(sum(durees) / 60, 2)),
-        "appels_modele": None if None in appels else sum(appels),
+        "appels_modele": (None if not appels or None in appels
+                          else sum(appels)),
     }
 
 
@@ -240,6 +249,7 @@ def demande_checkpoint(merge_sha):
 
 
 def bloc(pr: int, sha_juge) -> dict:
+    """Après le merge, la tête jugée par défaut est la tête mergée."""
     vue = _json("pr", "view", str(pr), "-R", DEPOT, "--json",
                 "state,isDraft,headRefOid,baseRefName,mergeable,"
                 "mergeStateStatus,reviewDecision,labels,mergedAt,"
@@ -268,10 +278,11 @@ def bloc(pr: int, sha_juge) -> dict:
                           if c.startswith("docs/tranches/")})}
     commits = [c["oid"] for c in vue["commits"]]
     motifs = []
-    if vue["state"] == "OPEN":
-        if not sha_juge:
+    ouverte = vue["state"] == "OPEN"
+    if vue["state"] in ("OPEN", "MERGED"):
+        if ouverte and not sha_juge:
             motifs.append("tête jugée non fournie (--sha)")
-        elif sha_juge != tete:
+        elif sha_juge and sha_juge != tete:
             motifs.append(f"la tête a changé : jugée {sha_juge}, "
                           f"actuelle {tete}")
         if not requis:
@@ -282,8 +293,10 @@ def bloc(pr: int, sha_juge) -> dict:
                               f"({c and c['conclusion']})")
         if vue["isDraft"]:
             motifs.append("PR en brouillon")
-        if (vue["mergeable"] != "MERGEABLE"
-                or vue["mergeStateStatus"] != "CLEAN"):
+        #: APRÈS LE MERGE, GitHub ne sert plus l'intégrabilité : le
+        #: `--match-head-commit` et les contrôles requis l'ont tenue.
+        if ouverte and (vue["mergeable"] != "MERGEABLE"
+                        or vue["mergeStateStatus"] != "CLEAN"):
             motifs.append(f"PR non proprement intégrable : "
                           f"{vue['mergeable']}/{vue['mergeStateStatus']}")
         if vue["reviewDecision"] == "CHANGES_REQUESTED":
@@ -313,8 +326,9 @@ def bloc(pr: int, sha_juge) -> dict:
         "exclusions_touchees": exclus,
         "empreintes": empreintes,
         "cout": cout(commits),
-        "merge_autonome": (None if vue["state"] != "OPEN"
-                           else {"permis": not motifs, "motifs": motifs}),
+        "merge_autonome": (None if vue["state"] not in ("OPEN", "MERGED")
+                           else {"permis": not motifs, "motifs": motifs,
+                                 "rejoue_apres_merge": not ouverte}),
     }
 
 
@@ -325,14 +339,22 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     try:
         b = bloc(a.pr, a.sha)
-    except (Ignorance, KeyError, TypeError) as e:
+    except Ignorance as e:
         print(f"CLÔTURE : IGNORANCE — {e}", file=sys.stderr)
         return 2
+    except Exception:                          # noqa: BLE001
+        #: UNE ERREUR DU PROGRAMME — ou une réponse de forme inattendue —
+        #: N'EST PAS UN GITHUB MUET : elle se nomme et garde sa trace.
+        traceback.print_exc()
+        print("CLÔTURE : ERREUR DU PROGRAMME — aucun bloc, aucun merge",
+              file=sys.stderr)
+        return 3
     print("<!-- cloture/1 -->\n```json")
     print(json.dumps(b, ensure_ascii=False, indent=1, sort_keys=True))
     print("```")
     autonome = b["merge_autonome"]
     if autonome is not None and not autonome["permis"]:
+        #: APRÈS COUP AUSSI : un merge qui n'était pas permis se voit.
         for m in autonome["motifs"]:
             print(f"MERGE AUTONOME REFUSÉ : {m}", file=sys.stderr)
         return 1

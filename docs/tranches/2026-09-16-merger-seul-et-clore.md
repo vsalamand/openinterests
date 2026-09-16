@@ -1,8 +1,8 @@
 ---
 resultat_executable: Une livraison hors ligne sûre se merge sans attendre Vincent quand un programme en lecture seule, lisant GitHub, établit les conditions fermées du contrat, et le même programme rend le bloc de clôture dont les valeurs font foi.
 source_autoritative: docs/LIVRAISON.md
-lignes_production_estimees: 345
-branches_non_nominales: 5
+lignes_production_estimees: 385
+branches_non_nominales: 6
 budget_semantique: 5
 ---
 
@@ -53,7 +53,7 @@ merge et la demande de checkpoint qu'il rend possible, devient mesuré.
 
 ## Chemin d'erreur
 
-Cinq branches, cinq gestes distincts :
+Six branches, six gestes distincts :
 
 1. **GitHub illisible** (échec `gh`, réponse non JSON, champ absent) →
    sortie `2`, **aucun bloc**. Geste : rejouer ; ce n'est ni un refus ni un
@@ -72,6 +72,9 @@ Cinq branches, cinq gestes distincts :
 5. **Aucune demande de checkpoint ne cite le merge** → délai `null`. Geste :
    si ce merge rend un checkpoint externe possible, préparer et soumettre la
    demande sous 24 heures — sans jamais exécuter l'action.
+6. **Réponse de forme inattendue ou erreur du programme** → sortie `3`,
+   trace imprimée, aucun bloc. Geste : rapporter ; ce n'est pas un GitHub
+   muet qu'on rejoue.
 
 ## Interruption
 
@@ -103,10 +106,15 @@ nouvelle tentative.
 Une doublure **stricte** de `gh` : chaque appel doit être déclaré, par son
 chemin exact ; un appel inconnu fait échouer le test. Elle sert tout commit
 existant (pas seulement la tête), pour qu'une tête jugée périmée se lise et
-que ce soit le programme qui refuse. Le programme a aussi été lancé sur la
-PR réelle #495 (« Répondre aux clics ») : 4 jobs, 11,82 minutes hébergées,
-8 appels au modèle, 528 s du scellement au merge — cohérent avec sa clôture
-écrite à la main (deux runs à 4 morceaux).
+que ce soit le programme qui refuse. Elle **refuse toute forme d'écriture**
+(verbe, champ, corps, sous-commande autre que `pr view`) : chaque scène
+atteste ainsi, par effet, que le programme ne fait que lire.
+
+*Observation, pas preuve* : lancé sur la PR réelle #495 (« Répondre aux
+clics »), le programme a rendu 4 jobs, 11,82 minutes hébergées, 8 appels au
+modèle, 528 s du scellement au merge, et un merge permis rejoué après coup
+— cohérent avec sa clôture écrite à la main. Les preuves sont les scènes
+sur la doublure ; cette observation ne se rejoue pas en CI.
 
 ## Bloqueur MVP contre dette
 
@@ -137,7 +145,7 @@ permission ; sans bloc mécanique, les deux délais ne se mesurent pas.
 | la relance la plus récente fait foi, quel que soit l'ordre servi | scène à deux ordres |
 | aucune règle requise lue → refus | scène sans règle |
 | `BEHIND`, `BLOCKED`, conflit, inconnu, brouillon, changements demandés, `STOP`, `checkpoint` → refus | huit scènes |
-| chaque exclusion, gelés et secrets compris → refus | dix-sept scènes |
+| chaque exclusion, gelés et secrets compris → refus | vingt et une scènes |
 | sortir un fichier de `deploy/` touche `deploy/` | scène de renommage |
 | le marqueur seul ne refuse pas | scène nominale |
 | les motifs s'additionnent | scène à trois motifs |
@@ -149,7 +157,10 @@ permission ; sans bloc mécanique, les deux délais ne se mesurent pas.
 | le coût couvre tous les SHA de la PR | scène à deux commits |
 | délai scellement → merge ; demande la plus ancienne citant le merge | deux scènes |
 | aucune lecture d'issues avant merge | scène PR ouverte |
-| aucune écriture sur GitHub | relecture du programme |
+| aucune écriture sur GitHub | la doublure refuse toute écriture, dans chaque scène |
+| le jugement se rejoue après merge, intégrabilité exclue | deux scènes après merge |
+| aucun job, ou aucun gate, n'est pas zéro | deux scènes |
+| forme inattendue ou type faux : sortie `3`, trace | deux scènes |
 | exclusions publiées = appliquées ; règle écrite une seule fois | trois tests de cohérence |
 
 ## Règle d'arrêt
@@ -173,15 +184,45 @@ risque, et laisserait le premier délai sans mesure pendant une livraison.
 
 | grandeur | déclaré | marge | incertitude |
 |---|---|---|---|
-| `lignes_production_estimees` | **345** | 45 sous le refus dur de 450, **au-dessus de la cible de 300** | mesurée : 343, un seul fichier de production ; le docstring et les commentaires d'exclusion en portent une soixantaine |
-| `branches_non_nominales` | 5 | 3 sur 8 | — |
-| `budget_semantique` | 5 | 1 sur 6 | le contrat et deux fichiers de tests pèsent dans le découpage ; à mesurer par le contrôle |
+| `lignes_production_estimees` | **385** (estimée 345) | 65 sous le refus dur de 450, **au-dessus de la cible de 300** | mesurée : 343 au premier push, **365 après le round correctif** — la sixième branche (erreur du programme) et le jugement rejoué après merge, nés des constats du gate |
+| `branches_non_nominales` | **6** (estimée 5) | 2 sur 8 | la sixième vient du round correctif |
+| `budget_semantique` | 5 | 1 sur 6 | mesuré : 4 au premier push ; 7 au premier scellement du round correctif, ramené à 5 en compactant le fichier de tests sous la taille d’un morceau, sans retirer de scène |
 | fichiers | **9** | 3 sur 12 | brief, programme, deux tests, contrat, `CLAUDE.md`, préflight, marqueur, manifeste si périmé |
 
 **Chevauchement avec les PR actives** (vérification légère au cadrage) :
 #399, #402, #405 et #428 sont ouvertes et anciennes ; seule #399 touche
 un de ces fichiers, `CLAUDE.md`, sans rapport avec le paragraphe du merge. Aucun worktree actif hors du clone ; la session produit ne
 possède aucun de ces fichiers.
+
+## Round correctif — constats du gate au premier push
+
+Run `35147554190` (tête `dcbe2f2`) : `tests` vert, gate **BLOCK** sur le
+morceau du contrat, abstention sur celui du programme. Constats tenus pour
+fondés et corrigés dans ce round :
+
+- **la liste d'exclusions ne protégeait pas les renvois** vers la règle :
+  `CLAUDE.md`, les Skills et le test de cohérence pouvaient être réécrits
+  par un merge autonome. `CLAUDE.md`, tout `.claude/` et
+  `tests/test_livraison_autorite.py` sont désormais exclus ;
+- **le jugement n'était pas vérifiable après coup** : le programme le rejoue
+  sur une PR mergée, sur tout ce qui reste observable ;
+- **un STOP reçu dans l'échange était invisible** : il se pose d'abord en
+  étiquette `stop` ;
+- **aucun job ou aucun gate rendait `0`** au lieu de `null` ;
+- **une erreur du programme se confondait avec un GitHub muet** : elle sort
+  désormais en `3`, avec sa trace ;
+- **la preuve de lecture seule relisait le texte du programme** : c'est
+  désormais la doublure qui refuse toute écriture, par effet ;
+- **l'essai sur #495 se lisait comme une preuve** : il est requalifié en
+  observation.
+
+Non retenu : imposer techniquement le programme avant `gh pr merge` —
+un contrôle requis de plus serait un nouveau gate, que le mandat exclut ;
+le rejeu après coup en tient lieu.
+
+Passe de mutations manuelles après correction : **vingt-trois défauts
+injectés, vingt-trois tués** (une survivante au premier passage — l'erreur
+de type — a reçu sa scène).
 
 ## Clôture
 
