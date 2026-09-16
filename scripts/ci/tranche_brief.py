@@ -14,8 +14,13 @@ Aucune règle n'avait été enfreinte — il n'y en avait pas.
 
 Chaque plafond borne une dépense réelle : les lignes de production bornent
 la revue, les branches non nominales les chemins qu'on découvre en
-production, le budget sémantique les appels au modèle. Un dépassement est
-une livraison à DÉCOUPER avant d'être écrite, pas un défaut de code.
+production, le budget sémantique les appels au modèle.
+
+DEUX NIVEAUX, DEPUIS LE 2026-09-16 : une cible normale de planification, et
+un refus dur. Sous la cible, rien n'est demandé. Entre les deux, la
+livraison porte sa justification de cohésion — elle n'est pas interdite,
+elle s'explique. Au-delà du refus dur, elle se DÉCOUPE avant d'être écrite,
+et ce n'est pas un défaut de code.
 
 Aucun analyseur d'arguments, aucune lecture de la ligne de commande : un
 contrôle redirigeable est contournable sans que le diff le montre. Un test
@@ -38,13 +43,40 @@ from pathlib import Path
 #: copies qui divergent se voient.
 DOSSIER = "docs/tranches"
 
-#: Les plafonds du découpage (mandat 2026-09-08). Bornes INCLUSES : un
-#: garde qui se déclenche sur le cas limite apprend à écrire 299.
+#: LE REFUS DUR : au-delà, la livraison se DÉCOUPE, sans discussion.
+#: Bornes INCLUSES — un garde qui se déclenche sur le cas limite apprend
+#: seulement à écrire 449.
 PLAFONDS = {
+    "lignes_production_estimees": 450,
+    "branches_non_nominales": 8,
+    "budget_semantique": 6,
+}
+
+#: LA CIBLE NORMALE DE PLANIFICATION (recalibration Vincent 2026-09-16).
+#:
+#: Entre la cible et le refus dur, la livraison n'est pas interdite : elle
+#: doit DIRE pourquoi elle ne se coupe pas. Les seuils viennent des mesures
+#: du projet — plusieurs paquets cohérents entre 330 et 365 lignes, puis une
+#: marge d'environ 20 %.
+#:
+#: Les deux autres grandeurs ne sont PAS recalibrées : leur cible vaut leur
+#: plafond, donc aucune bande n'existe pour elles. Le plafond de douze
+#: fichiers ne bouge pas non plus — il vient de la spécification gelée
+#: (`MACHINE-V2.md` §2quater.6) et se lit dans `analysis/qa.py`.
+CIBLES = {
     "lignes_production_estimees": 300,
     "branches_non_nominales": 8,
     "budget_semantique": 6,
 }
+
+#: LA SECTION QU'UNE LIVRAISON AU-DESSUS D'UNE CIBLE DOIT PORTER. Trois
+#: points y sont exigés — un seul contrat cohérent, des preuves
+#: inséparables, et la raison pour laquelle une coupe augmenterait les
+#: validations ou retarderait le résultat sans réduire le risque — donc au
+#: moins trois lignes non vides. Un « parce que c'est gros » n'est pas une
+#: justification : c'est le constat qui l'appelle.
+SECTION_JUSTIFICATION = "Justification de cohésion"
+POINTS_DE_JUSTIFICATION = 3
 
 #: LE GATE QA, LU À SA PLACE — JAMAIS RECOPIÉ. Le plafond de fichiers, le
 #: compte des fichiers et le découpage en morceaux sont ceux que le gate
@@ -287,6 +319,7 @@ def valider(chemin: str, texte: str, base: str) -> None:
                     f"{champs['source_autoritative']!r} n'existe pas dans "
                     "l'arbre")
 
+    au_dessus = []
     for clef, plafond in PLAFONDS.items():
         brut = champs.get(clef)
         if brut is None or brut == "":
@@ -301,6 +334,8 @@ def valider(chemin: str, texte: str, base: str) -> None:
             raise Refus(f"{chemin} : `{clef}` = {valeur} sort de [0, "
                         f"{plafond}] — cette livraison se DÉCOUPE, elle ne "
                         "se corrige pas")
+        if valeur > CIBLES[clef]:
+            au_dessus.append((clef, valeur))
 
     # La mesure vient après les plafonds déclarés : un dépassement de forme
     # se répare en DÉCOUPANT, pas en rédigeant.
@@ -332,6 +367,27 @@ def valider(chemin: str, texte: str, base: str) -> None:
         if not blocs[section]:
             raise Refus(f"{chemin} : section vide — « {section} » : un titre "
                         "sans contenu est un cadrage vert par absence")
+
+    # AU-DESSUS DE LA CIBLE, LA LIVRAISON S'EXPLIQUE — elle n'est pas
+    # interdite. Le refus dur a déjà eu lieu plus haut ; ici, on exige que
+    # le brief porte le raisonnement qu'un relecteur devra pouvoir contester.
+    if au_dessus:
+        noms = ", ".join(f"`{c}` = {v} pour une cible de {CIBLES[c]}"
+                         for c, v in au_dessus)
+        justification = blocs.get(SECTION_JUSTIFICATION)
+        if justification is None:
+            raise Refus(
+                f"{chemin} : {noms} — au-dessus de la cible, le brief doit "
+                f"porter une section « {SECTION_JUSTIFICATION} ». Une "
+                "livraison plus grosse que la cible n'est pas refusée : elle "
+                "doit dire pourquoi elle ne se coupe pas")
+        if len(justification) < POINTS_DE_JUSTIFICATION:
+            raise Refus(
+                f"{chemin} : « {SECTION_JUSTIFICATION} » tient en "
+                f"{len(justification)} ligne(s) pour "
+                f"{POINTS_DE_JUSTIFICATION} points exigés — un seul contrat "
+                "cohérent, des preuves inséparables, et ce qu'une coupe "
+                "coûterait en validations ou en délai sans réduire le risque")
 
     forme_du_diff(base, int(champs["budget_semantique"]))
 
