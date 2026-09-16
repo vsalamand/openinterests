@@ -61,6 +61,12 @@ NON_ETABLIE = "DECISION NOT ESTABLISHED AS DURABLE"
 #: et SANS écriture : constater une expiration n'est pas la prononcer.
 EXPIREE = "Intention expired."
 
+#: LA BORNE D'UNE RÉPONSE D'APPUI, telle que l'API Bot de Telegram la
+#: documente : champ `text` de `answerCallbackQuery`, de 0 à 200 caractères.
+#: Un fait d'API, pas une valeur choisie — tenu ICI, là où le texte se
+#: compose, comme la borne d'un message.
+LIMITE_ALERTE = 200
+
 
 def _valeur(champ: str, brute) -> str:
     """La valeur du champ, NUE : ni unité, ni arrondi, ni troncature.
@@ -270,6 +276,26 @@ def texte_etat(decision, publication) -> str:
         f"{verdict} — {etat}\n"
         f"  intention        {_valeur('intention_id', decision.get('intention_id', ''))}\n"
         f"  decision hash    {_valeur('sha', decision.get('sha', ''))}\n")
+
+
+def texte_alerte(proposee) -> str:
+    """L'alerte à l'appui « Confirm », tirée de la proposition RELUE.
+
+    Limite de confiance A6-1 : un jeton détenu ailleurs peut éditer
+    l'écran, pas le registre. L'alerte est une seconde lecture d'origine
+    différente — pas une preuve, une atténuation. Elle ne dit donc que des
+    faits du registre, sans verdict : elle est composée AVANT l'écriture de
+    la décision, et une réponse trop longue découverte après laisserait une
+    décision durable sans réponse.
+    """
+    m = _verifiee(proposee)
+    texte = (f"{m['network']} · {m['side']} {m['quantity']} {m['coin']} "
+             f"@ {m['limit_px']} · {m['intention_id']}")
+    if len(texte) > LIMITE_ALERTE:
+        raise ExecutionRefusal(
+            f"alerte de {len(texte)} caractères pour une limite de "
+            f"{LIMITE_ALERTE} — rien n'est écrit, la fiche se réduit")
+    return texte
 
 
 def borne_respectee(proposee, *, maintenant=None) -> int:

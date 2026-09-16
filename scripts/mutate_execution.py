@@ -141,6 +141,7 @@ CARRIED = [
     f"{MODULE}/l4/deciding.py",
     f"{MODULE}/l4/rendering.py",
     f"{MODULE}/l4/emission.py",
+    f"{MODULE}/l4/reponse.py",
     # LE MODULE D'ENVOI, PORTÉ POUR ÊTRE LU, PAS POUR ÊTRE MUTÉ. Le
     # rendu lit LÀ son unique constante de borne, dès son import :
     # sans ces deux fichiers, l'arbre de campagne ne peut pas
@@ -160,6 +161,7 @@ CARRIED = [
     "tests/test_l4_approval_click.py",
     "tests/test_l4_deciding.py",
     "tests/test_l4_emission.py",
+    "tests/test_l4_reponse.py",
     "tests/l4_telegram_double.py",
     "tests/test_l4_rendering.py",
     "tests/l4_second_consumer.py",
@@ -176,6 +178,7 @@ W = f"{MODULE}/wiring.py"
 N = f"{MODULE}/l4/intention.py"
 M = f"{MODULE}/l4/rendering.py"
 O = f"{MODULE}/l4/emission.py"
+RC = f"{MODULE}/l4/reponse.py"
 J = f"{MODULE}/l4/registry.py"
 V = f"{MODULE}/l4/decision.py"
 S = f"{MODULE}/l4/recording.py"
@@ -2626,8 +2629,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": A,
      "what": "un refus est enregistré comme approbation",
-     "old": "        return {**accorde, \"verdict\": DECISION_REFUSEE, \"reponse\": \"Refus enregistré.\"}",
-     "new": "        return {**accorde, \"verdict\": DECISION_APPROUVEE, \"reponse\": \"Refus enregistré.\"}"},
+     "old": "        return {**accorde, \"verdict\": DECISION_REFUSEE, \"reponse\": \"Rejection recorded.\"}",
+     "new": "        return {**accorde, \"verdict\": DECISION_APPROUVEE, \"reponse\": \"Rejection recorded.\"}"},
 
     {"property": "L4", "file": L,
      "what": "un verdict qui n'est pas un appui accepté écrit quand même",
@@ -3162,6 +3165,105 @@ def _departures(tree) -> list:"""},
      "what": 'le clavier perd le bouton de refus',
      "old": 'BOUTONS = (("Approve trade", APPROUVER), ("Reject", REFUSER))',
      "new": 'BOUTONS = (("Approve trade", APPROUVER),)'},
+
+    # ------------------------------------------------------------------
+    # RÉPONDRE AUX APPUIS ET AFFICHER LA DÉCISION PUBLIÉE. Ce qui
+    # s'affiche après un appui est ce que le registre établit : aucun
+    # écran ne devance le disque, et la reprise rattrape ce qui manque.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": RC,
+     "what": 'un appui refusé poursuit vers la décision',
+     "old": '        if verdict["verdict"] == REFUSE:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": RC,
+     "what": "le premier appui n'est plus gardé en mémoire",
+     "old": '            self._premiers.add((nonce, auteur))',
+     "new": '            pass'},
+
+    {"property": "L4", "file": RC,
+     "what": "l'écran de confirmation vient du message affiché",
+     "old": '            ecran = texte_confirmation(proposition)',
+     "new": '            ecran = self._transport.envoyes[message_id]["text"]'},
+
+    {"property": "L4", "file": RC,
+     "what": 'le second écran perd Reject',
+     "old": 'BOUTONS_CONFIRMATION = (("Confirm", CONFIRMER), ("Reject", REFUSER))',
+     "new": 'BOUTONS_CONFIRMATION = (("Confirm", CONFIRMER),)'},
+
+    {"property": "L4", "file": RC,
+     "what": "l'alerte se compose après l'écriture",
+     "old": '        alerte = (texte_alerte(proposition)\n                  if verdict["verdict"] == DECISION_APPROUVEE else None)\n        resultat = self._decideur.enregistrer(verdict)',
+     "new": '        resultat = self._decideur.enregistrer(verdict)\n        alerte = (texte_alerte(proposition)\n                  if verdict["verdict"] == DECISION_APPROUVEE else None)'},
+
+    {"property": "L4", "file": RC,
+     "what": "l'alerte ne vient plus du registre",
+     "old": '                self._jeton, appui_id, alerte or verdict["reponse"],\n                alert=alerte is not None)',
+     "new": '                self._jeton, appui_id, verdict["reponse"],\n                alert=False)'},
+
+    {"property": "L4", "file": RC,
+     "what": "l'écran final garde ses boutons",
+     "old": '        self._transport.edit_message_reply_markup(\n            self._jeton, self._chat, message_id, reply_markup=None)',
+     "new": '        pass'},
+
+    {"property": "L4", "file": RC,
+     "what": "un affichage en retard fait lever au lieu d'être nommé",
+     "old": '            retard = f"affichage en retard ({exc}) — la reprise le rattrape"',
+     "new": '            raise'},
+
+    {"property": "L4", "file": RC,
+     "what": 'la reprise ne rattrape plus les écrans des décisions publiées',
+     "old": '                self._afficher(proposition["message_id"],\n                               texte_etat(ligne, publication))',
+     "new": '                pass'},
+
+    {"property": "L4", "file": RC,
+     "what": "la reprise ne restaure plus l'écran initial",
+     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, proposition["message_id"],\n                    texte_initial(proposition))',
+     "new": '                pass'},
+
+    {"property": "L4", "file": RC,
+     "what": 'la reprise ne repose plus le clavier',
+     "old": '                self._emetteur.armer(proposition)',
+     "new": '                pass'},
+
+    {"property": "L4", "file": RC,
+     "what": 'la reprise ramène une intention déjà décidée à son écran initial',
+     "old": '            if ident in decidees or fin_locale(intentions, ident)["fin"] != VIVANTE:',
+     "new": '            if fin_locale(intentions, ident)["fin"] != VIVANTE:'},
+
+    {"property": "L4", "file": RC,
+     "what": 'un appui sans identifiant est traité',
+     "old": '        if not isinstance(appui_id, str) or not appui_id:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": RC,
+     "what": 'un répondeur sans ses pièces est construit',
+     "old": '        if transport is None or decideur is None or emetteur is None:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": M,
+     "what": "l'alerte n'est plus bornée",
+     "old": '    if len(texte) > LIMITE_ALERTE:',
+     "new": '    if False:'},
+
+    # Constats du gate QA (#495) : une panne se NOMME, une erreur de
+    # programmation REMONTE.
+
+    {"property": "L4", "file": RC,
+     "what": 'une erreur de programmation passe pour un affichage en retard',
+     "old": '        except TelegramError as exc:',
+     "new": '        except Exception as exc:'},
+
+    {"property": "L4", "file": RC,
+     "what": "un écran final non rattrapé n'est plus nommé",
+     "old": '                echecs.append({"intention_id": ligne["intention_id"],\n                               "raison": f"écran final non rattrapé ({exc})"})',
+     "new": '                pass'},
+
+    {"property": "L4", "file": RC,
+     "what": "un écran initial non rendu n'est plus nommé",
+     "old": '                echecs.append({"intention_id": ident,\n                               "raison": f"écran initial non rendu ({exc})"})',
+     "new": '                pass'},
 ]
 
 

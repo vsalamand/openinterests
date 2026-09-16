@@ -33,6 +33,10 @@ from .lifecycle import VIVANTE, fin_locale
 APPROUVER, CONFIRMER, REFUSER = "a", "c", "r"
 GESTES = (APPROUVER, CONFIRMER, REFUSER)
 
+#: LES RÉPONSES COURTES SONT EN ANGLAIS, ET DÉFINIES ICI SEULEMENT
+#: (arbitrage Vincent, 2026-09-16 : interface entièrement en anglais). Les
+#: traduire ailleurs en ferait deux textes pour un même refus. Aucune ne dit
+#: qu'un ordre a été envoyé : le cycle de vie de l'ordre n'existe pas encore.
 #: LES VERDICTS.
 CONFIRMATION_DEMANDEE, DECISION_APPROUVEE, DECISION_REFUSEE, REFUSE = (
     "confirmation_demandee", "approuvée", "refusée", "refusé")
@@ -70,46 +74,46 @@ def juger_appui(appui, *, admis, intentions, decisions, maintenant,
     #: (i) · L'UNIQUE IDENTITÉ ADMISE.
     if not (_entier(admis.get("from_id")) and _entier(auteur.get("id"))
             and auteur["id"] == admis["from_id"]):
-        return _refus("identite", "Non autorisé.")
+        return _refus("identite", "Not authorized.")
     #: (ii) · LE CHAT PRIVÉ ATTENDU.
     if not (_entier(admis.get("chat_id")) and _entier(chat.get("id"))
             and chat["id"] == admis["chat_id"]):
-        return _refus("chat", "Non autorisé dans cette conversation.")
+        return _refus("chat", "Not authorized in this chat.")
 
     #: (iii) · UNE INTENTION VIVANTE, PROPOSÉE, NON DÉCIDÉE, SOUS CE NONCE.
-    for nom, etat in (("intentions", intentions), ("décisions", decisions)):
+    for nom, etat in (("intentions", intentions), ("decisions", decisions)):
         if not isinstance(etat, dict) or etat.get("verdict") != registry.INTACT:
-            return _refus("intention", f"Rien n'est décidé : registre des {nom} illisible.")
+            return _refus("intention", f"Nothing decided: {nom} registry unreadable.")
     geste, _, nonce = str(appui.get("data", "")).partition(":")
     if geste not in GESTES or not nonce:
-        return _refus("intention", "Cette intention n'est plus à décider.")
+        return _refus("intention", "This intention is no longer open.")
     propositions = [l for l in intentions["lines"]
                     if l.get("event") == "proposée" and l.get("nonce") == nonce]
     if len(propositions) != 1:
-        return _refus("intention", "Cette intention n'est plus à décider.")
+        return _refus("intention", "This intention is no longer open.")
     proposition = propositions[0]
     ident = proposition.get("intention_id")
     if fin_locale(intentions, ident)["fin"] != VIVANTE or any(
             l.get("intention_id") == ident and l.get("event") in ("approuvée", "refusée")
             for l in decisions["lines"]):
-        return _refus("intention", "Cette intention n'est plus à décider.")
+        return _refus("intention", "This intention is no longer open.")
 
     #: (iv) · LE MESSAGE ENREGISTRÉ À LA PROPOSITION.
     if not (_entier(proposition.get("message_id"))
             and message.get("message_id") == proposition["message_id"]):
-        return _refus("message", "Ce message n'est plus celui de l'intention.")
+        return _refus("message", "This message no longer matches the intention.")
     #: (v) · LA FENÊTRE DE LA PROPOSITION, bornes incluses.
     if not dans_la_fenetre(proposition, maintenant):
-        return _refus("fenetre", "Intention expirée.")
+        return _refus("fenetre", "Intention expired.")
 
     accorde = {"condition": None, "intention_id": ident, "nonce": nonce,
                "proposition": proposition}
     if geste == REFUSER:
-        return {**accorde, "verdict": DECISION_REFUSEE, "reponse": "Refus enregistré."}
+        return {**accorde, "verdict": DECISION_REFUSEE, "reponse": "Rejection recorded."}
     if geste == APPROUVER:
         return {**accorde, "verdict": CONFIRMATION_DEMANDEE,
-                "reponse": "Confirmez pour approuver."}
+                "reponse": "Confirm to approve."}
     #: (vi) · LA CONFIRMATION SUR LE MÊME NONCE, PAR LE MÊME APPUYEUR.
     if (nonce, auteur["id"]) not in premiers_appuis:
-        return _refus("confirmation", "Appuyez d'abord sur Approuver.")
-    return {**accorde, "verdict": DECISION_APPROUVEE, "reponse": "Approbation enregistrée."}
+        return _refus("confirmation", "Press Approve first.")
+    return {**accorde, "verdict": DECISION_APPROUVEE, "reponse": "Approval recorded."}

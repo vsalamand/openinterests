@@ -127,4 +127,5 @@ def test_an_unreadable_registry_decides_nothing(tmp_path):
                              decisions=registry.read(chemin_d), maintenant=DEDANS,
                              premiers_appuis=frozenset())
     assert (verdict["verdict"], verdict["condition"]) == (AC.REFUSE, "intention")
-    assert "illisible" in verdict["reponse"]
+    #: Réponse ANGLAISE depuis le 2026-09-16 (interface entièrement en anglais).
+    assert "unreadable" in verdict["reponse"]
