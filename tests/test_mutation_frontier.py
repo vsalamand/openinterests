@@ -43,6 +43,28 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import mutate_execution as M                                  # noqa: E402
 
+
+#: LA CONSTANTE RÉELLE, lue avant que la fixture ne l'isole.
+REPRISE_REELLE = M.REPRISE
+
+
+@pytest.fixture(autouse=True)
+def _journal_de_reprise_isole(monkeypatch, tmp_path):
+    """`main()` tient un journal de reprise sous le cache de l'utilisateur :
+    aucune scène n'y écrit."""
+    monkeypatch.setattr(M, "REPRISE", tmp_path / "reprise")
+
+
+def test_the_real_journal_lives_outside_the_repo_and_the_temp_dir():
+    """Le garde mémoire supprime `TMPDIR` en sortie : un journal rangé là
+    disparaîtrait à chaque interruption. Dans le dépôt, un `git add -A` le
+    committerait."""
+    import tempfile
+    reel = REPRISE_REELLE.resolve()
+    for interdit in (Path(tempfile.gettempdir()).resolve(), M.REPO.resolve()):
+        assert interdit not in (reel, *reel.parents), interdit
+
+
 #: Un shell qui lance un PETIT-FILS détaché du tube, puis attend sans fin.
 #: Le petit-fils écrit son pid pour qu'on puisse le chercher après coup.
 QUI_ENGENDRE = (
