@@ -1,0 +1,111 @@
+"""LA DOUBLURE TELEGRAM — STRICTE, et rien de plausible.
+
+Quatre verbes déclarés, et quatre seulement : envoyer un message, éditer
+son clavier, éditer son texte, répondre à un appui. Tout le reste ÉCHOUE —
+un verbe inventé, un jeton non déclaré, un chat non déclaré, un message
+qu'elle n'a jamais envoyé.
+
+POURQUOI STRICTE
+-----------------
+Une doublure permissive a déjà coûté deux campagnes testnet à ce dépôt :
+elle rendait un succès muet là où le vrai service aurait refusé, et le
+défaut n'apparaissait qu'en conditions réelles. Ici, aucune connexion : le
+scellement réseau des scènes reste actif, et cette doublure ne l'ouvre pas.
+
+PROVOQUER UNE PANNE SE DÉCLARE AUSSI
+-------------------------------------
+`pannes` associe un verbe à l'exception qu'il lèvera au prochain appel.
+C'est un comportement DÉCLARÉ, pas une permissivité : sans lui, on ne
+saurait pas éprouver ce qui arrive quand l'envoi réussit mais que la suite
+échoue — exactement le cas qui laisse un message orphelin.
+"""
+from __future__ import annotations
+
+
+class AppelNonDeclare(AssertionError):
+    """Un appel que la doublure n'accepte pas — jamais une valeur rendue."""
+
+
+class PanneTelegram(Exception):
+    """Une panne de service, déclarée par la scène qui veut l'éprouver."""
+
+
+class TelegramDouble:
+    """Un service Telegram de test, qui n'accepte QUE ce qu'on lui déclare.
+
+    `jeton` et `chat` sont déclarés à la construction : un appel qui en
+    porte d'autres échoue, au lieu de laisser passer une identité que le
+    vrai service refuserait.
+    """
+
+    VERBES = ("send_message", "edit_message_reply_markup",
+              "edit_message_text", "answer_callback_query")
+
+    def __init__(self, *, jeton: str, chat: int, pannes: dict | None = None):
+        if not isinstance(jeton, str) or not jeton:
+            raise AppelNonDeclare("doublure construite sans jeton déclaré")
+        if not isinstance(chat, int) or isinstance(chat, bool):
+            raise AppelNonDeclare("doublure construite sans chat déclaré")
+        for verbe in (pannes or {}):
+            if verbe not in self.VERBES:
+                raise AppelNonDeclare(f"panne déclarée sur un verbe inconnu : "
+                                      f"{verbe!r}")
+        self._jeton = jeton
+        self._chat = chat
+        self._pannes = dict(pannes or {})
+        self._suivant = 1000
+        self.envoyes: dict = {}
+        self.appels: list = []
+
+    def _verifie(self, verbe, jeton, chat=None) -> None:
+        self.appels.append(verbe)
+        if jeton != self._jeton:
+            raise AppelNonDeclare(f"{verbe} : jeton non déclaré")
+        if chat is not None and chat != self._chat:
+            raise AppelNonDeclare(f"{verbe} : chat {chat!r} non déclaré")
+        if verbe in self._pannes:
+            raise PanneTelegram(f"{verbe} : {self._pannes.pop(verbe)}")
+
+    def _connu(self, verbe, message_id) -> None:
+        if message_id not in self.envoyes:
+            #: ÉDITER UN MESSAGE QU'ELLE N'A PAS ENVOYÉ est exactement le
+            #: cas qu'une doublure permissive laisserait passer.
+            raise AppelNonDeclare(f"{verbe} : message {message_id!r} jamais "
+                                  f"envoyé")
+
+    def send_message(self, jeton, chat, texte, *, reply_markup=None) -> dict:
+        self._verifie("send_message", jeton, chat)
+        if not isinstance(texte, str) or not texte:
+            raise AppelNonDeclare("send_message : envoi sans texte")
+        self._suivant += 1
+        self.envoyes[self._suivant] = {"text": texte,
+                                       "reply_markup": reply_markup}
+        return {"message_id": self._suivant}
+
+    def edit_message_reply_markup(self, jeton, chat, message_id, *,
+                                  reply_markup=None) -> dict:
+        self._verifie("edit_message_reply_markup", jeton, chat)
+        self._connu("edit_message_reply_markup", message_id)
+        self.envoyes[message_id]["reply_markup"] = reply_markup
+        return {"message_id": message_id}
+
+    def edit_message_text(self, jeton, chat, message_id, texte) -> dict:
+        self._verifie("edit_message_text", jeton, chat)
+        self._connu("edit_message_text", message_id)
+        if not isinstance(texte, str) or not texte:
+            raise AppelNonDeclare("edit_message_text : édition sans texte")
+        self.envoyes[message_id]["text"] = texte
+        return {"message_id": message_id}
+
+    def answer_callback_query(self, jeton, appui_id, texte, *,
+                              alert=False) -> dict:
+        self._verifie("answer_callback_query", jeton)
+        if not isinstance(appui_id, str) or not appui_id:
+            raise AppelNonDeclare("answer_callback_query : sans identifiant "
+                                  "d'appui")
+        return {"ok": True}
+
+    def __getattr__(self, nom):
+        #: TOUT LE RESTE ÉCHOUE — `deleteMessage`, `sendPhoto`, un verbe
+        #: inventé : la doublure ne rend jamais un succès muet.
+        raise AppelNonDeclare(f"appel non déclaré : {nom!r}")
