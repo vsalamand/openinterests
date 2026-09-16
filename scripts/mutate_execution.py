@@ -25,6 +25,10 @@ peuvent plus revenir en silence, et rien de plus.
 
     python scripts/mutate_execution.py            # rejoue et réécrit le JSON
     python scripts/mutate_execution.py --check    # vérifie seulement les ancres
+
+Interrompue, la même commande reprend au premier mutant non terminé — si,
+et seulement si, aucune entrée exécutée n'a changé. Sinon elle repart de
+zéro, et elle le dit.
 """
 from __future__ import annotations
 
@@ -34,6 +38,7 @@ import hashlib
 import itertools
 import json
 import os
+import platform
 import queue
 import re
 import shutil
@@ -3621,6 +3626,16 @@ def _moissonner(process, grace: float = GRACE) -> None:
         process.wait()          # tubes déjà fermés par un premier drainage
 
 
+def _commande() -> list:
+    """L'ARGV DE LA SUITE, sans l'interpréteur. UNE définition : `_suite()`
+    la lance, `identite()` la reconnaît — une copie pour chacun laisserait
+    reprendre une campagne dont la commande a changé."""
+    return ["-B", "-m", "pytest", "tests", "-q", "--tb=no",
+            "-rfE", "--color=no", "-p", "no:cacheprovider",
+            "-m", "not sdk_contract",
+            *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]]
+
+
 def _suite(root: Path, timeout: float = DELAI_SUITE) -> dict:
     # `-B` ET LA VARIABLE D'ENVIRONNEMENT : AUCUN BYTECODE ÉCRIT.
     #
@@ -3654,18 +3669,16 @@ def _suite(root: Path, timeout: float = DELAI_SUITE) -> dict:
     # `-rfE` PLUTÔT QUE `-rf` : une ERREUR de collecte est une chute, et le
     # résumé la comptait déjà sans que rien ne la NOMME. Le même trou, un
     # cran plus loin.
+    #
+    # `-m "not sdk_contract"` : L'EXCLUSION VIENT DU HARNAIS, NOMMÉMENT —
+    # jamais de l'absence opportuniste d'une dépendance. L'arbre de campagne
+    # tourne DÉLIBÉRÉMENT sans le SDK épinglé, parce qu'`identity_check` doit
+    # y rendre `LOCAL_IDENTITY_NOT_RUN` ; les deux tests de contrat de
+    # forme, eux, l'exigent. Les désélectionner ICI les laisse
+    # OBLIGATOIRES partout ailleurs : un `importorskip` les aurait
+    # rendus facultatifs, y compris là où ils doivent mordre.
     sortie, secondes = _borne(
-        [sys.executable, "-B", "-m", "pytest", "tests", "-q", "--tb=no",
-         "-rfE", "--color=no", "-p", "no:cacheprovider",
-         # L'EXCLUSION VIENT DU HARNAIS, NOMMÉMENT — jamais de l'absence
-         # opportuniste d'une dépendance. L'arbre de campagne tourne
-         # DÉLIBÉRÉMENT sans le SDK épinglé, parce qu'`identity_check` doit
-         # y rendre `LOCAL_IDENTITY_NOT_RUN` ; les deux tests de contrat de
-         # forme, eux, l'exigent. Les désélectionner ICI les laisse
-         # OBLIGATOIRES partout ailleurs : un `importorskip` les aurait
-         # rendus facultatifs, y compris là où ils doivent mordre.
-         "-m", "not sdk_contract",
-         *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]],
+        [sys.executable, *_commande()],
         cwd=root, timeout=timeout,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     fallen = sorted({_node_id(line) for line in sortie.splitlines()
@@ -3772,8 +3785,8 @@ def normaliser(rapport: dict) -> dict:
             garde["result"] = DUREE_DANS_RESUME.sub("", garde["result"])
         resultats.append(garde)
     fixe = {k: v for k, v in rapport.items()
-            if k not in ("results", "secondes",
-                         "secondes_de_travail", "generated")}
+            if k not in ("results", "secondes", "secondes_de_travail",
+                         "generated", "reprise")}
     if isinstance(fixe.get("clean_run"), str):
         fixe["clean_run"] = DUREE_DANS_RESUME.sub("", fixe["clean_run"])
     fixe["results"] = resultats
@@ -3868,7 +3881,8 @@ def _suivi(faites: int, total: int, depart: float, actifs: int = 0) -> str:
 TRAVAILLEURS_MAX = 6
 
 
-def _mesurer(mutation: dict, root: Path, timeout: float) -> dict:
+def _mesurer(mutation: dict, root: Path, timeout: float,
+             attendu: "str | None" = None) -> dict:
     """UNE mutation, dans SON arbre : appliquer, mesurer, restaurer.
 
     Extrait de la boucle pour être appelé par un travailleur comme par le
@@ -3881,6 +3895,12 @@ def _mesurer(mutation: dict, root: Path, timeout: float) -> dict:
     path.write_text(original.replace(mutation["old"], mutation["new"], 1),
                     encoding="utf-8")
     try:
+        #: LE FICHIER EXÉCUTÉ EST CELUI QUE LA CLÉ NOMME — constaté sur le
+        #: disque, pas déduit du catalogue.
+        if attendu is not None and _sha(path.read_bytes()) != attendu:
+            raise CampagneIndeterminee(
+                "le fichier muté sur le disque n'est pas celui que la clé "
+                "de reprise identifie")
         out = _suite(root, timeout=timeout)
     except CampagneIndeterminee as exc:
         #: ON S'ARRÊTE, ET ON NE RANGE RIEN. Cette mutation n'entre dans
@@ -3920,7 +3940,8 @@ def _mesurer(mutation: dict, root: Path, timeout: float) -> dict:
 
 
 def _repartir(au_programme: list, racines: list, timeout: float,
-              depart: float) -> list:
+              depart: float, deja: "dict | None" = None,
+              inscrire=None, attendus: "list | None" = None) -> list:
     """Les mutations tirées d'une FILE PARTAGÉE par les travailleurs.
 
     UNE FILE, PAS UN DÉCOUPAGE A PRIORI. Les durées vont de 9,7 s à
@@ -3935,10 +3956,15 @@ def _repartir(au_programme: list, racines: list, timeout: float,
     UN TRAVAILLEUR QUI MEURT ARRÊTE TOUS LES AUTRES. Un rapport amputé des
     mutations d'un travailleur mort serait un faux « 0 survivante ».
     """
+    #: LES MUTANTS DÉJÀ VALIDÉS NE SONT PAS REJOUÉS : leur résultat vient
+    #: du journal, dont la clé a établi l'identité de ce qu'ils ont exécuté.
+    deja = deja or {}
     a_faire = queue.Queue()
     for rang, mutation in enumerate(au_programme):
-        a_faire.put((rang, mutation))
-    resultats = [None] * len(au_programme)
+        if rang not in deja:
+            a_faire.put((rang, mutation))
+    total = len(au_programme) - len(deja)
+    resultats = [deja.get(rang) for rang in range(len(au_programme))]
     premiere_panne = []
     arret = threading.Event()
     faits = itertools.count(1)
@@ -3951,7 +3977,13 @@ def _repartir(au_programme: list, racines: list, timeout: float,
             except queue.Empty:
                 return
             try:
-                resultat = _mesurer(mutation, root, timeout)
+                resultat = _mesurer(mutation, root, timeout,
+                                    attendus and attendus[rang])
+                #: INSCRIT AVANT D'ÊTRE COMPTÉ : un résultat qui n'a pas
+                #: atteint le disque n'existe pas pour une reprise.
+                if inscrire is not None:
+                    with verrou:
+                        inscrire(rang, resultat)
             except BaseException as exc:          # noqa: BLE001
                 #: TOUT ARRÊTER, ET GARDER LA PREMIÈRE CAUSE. Les suivantes
                 #: seraient des conséquences de l'arrêt, pas des
@@ -3965,7 +3997,7 @@ def _repartir(au_programme: list, racines: list, timeout: float,
                 n = next(faits)
                 print(f"  {mutation['property']}  "
                       f"{'vue' if resultat['detected'] else 'SURVÉCUE':9} "
-                      f"{_suivi(n, len(au_programme), depart, len(racines))}  "
+                      f"{_suivi(n, total, depart, len(racines))}  "
                       f"{mutation['what']}")
 
     fils = [threading.Thread(target=travailleur, args=(r,), daemon=True)
@@ -3990,8 +4022,173 @@ def _repartir(au_programme: list, racines: list, timeout: float,
     return resultats
 
 
+# ============================================================================
+# LA REPRISE EXACTE D'UNE CAMPAGNE INTERROMPUE
+#
+# Une campagne complète coûte près d'une heure. Interrompue au 400e mutant
+# sur 492, elle repartait de zéro. Elle reprend désormais au prochain mutant
+# non terminé — et SEULEMENT quand la clé établit que tout ce qui a été
+# exécuté est identique : l'arbre complet après application de chaque
+# mutant, le catalogue, la commande et la suite, le harnais, la
+# configuration et l'environnement. Une seule différence, et la reprise est
+# refusée en bloc : aucune réutilisation partielle.
+#
+# Le journal vit HORS DU DÉPÔT, pour la même raison que le diagnostic — et
+# HORS DU RÉPERTOIRE TEMPORAIRE : le garde mémoire qui lance les campagnes
+# fixe `TMPDIR` sur un dossier qu'il supprime en sortie, donc un journal
+# rangé là disparaîtrait à chaque interruption. Il n'est jamais un
+# artefact : l'officiel n'est publié qu'à la fin d'une campagne complète,
+# puis le journal est retiré.
+# ============================================================================
+
+REPRISE = Path.home() / ".cache" / "openinterests" / "campagne-reprise"
+
+#: LE HARNAIS EXÉCUTÉ, lu octet pour octet.
+HARNAIS = Path(__file__).resolve()
+
+
+def _sha(octets: bytes) -> str:
+    return hashlib.sha256(octets).hexdigest()
+
+
+def _empreinte(valeur) -> str:
+    return _sha(json.dumps(valeur, sort_keys=True,
+                           ensure_ascii=False).encode("utf-8"))
+
+
+def _contenu(root: Path) -> dict:
+    """Chaque fichier de l'arbre de campagne et son empreinte.
+
+    `.git` n'en est pas : son seul commit porte l'heure de sa création, et
+    il ne contient rien d'autre que les fichiers déjà empreints ici.
+    """
+    return {f.relative_to(root).as_posix(): _sha(f.read_bytes())
+            for f in sorted(root.rglob("*"))
+            if f.is_file() and f.relative_to(root).parts[0] != ".git"}
+
+
+def identite(racines: list, au_programme: list, timeout: float,
+             echantillon: int, travailleurs: int) -> dict:
+    """La clé de reprise, par familles, et celle de chaque mutant."""
+    contenu = _contenu(racines[0])
+    for numero, root in enumerate(racines[1:], 1):
+        if _contenu(root) != contenu:
+            raise SystemExit(f"l'arbre {numero} diffère de l'arbre 0 : une "
+                             f"campagne sur deux arbres ne mesure rien")
+    familles = {
+        "arbre": _empreinte(contenu),
+        "catalogue": _empreinte(au_programme),
+        "commande": _empreinte([sys.executable, *_commande()]),
+        "harnais": _sha(HARNAIS.read_bytes()),
+        "configuration": _empreinte({"timeout": timeout,
+                                     "echantillon": echantillon,
+                                     "travailleurs": travailleurs}),
+        "environnement": _empreinte({**environnement(),
+                                     "executable": sys.executable,
+                                     "version": sys.version,
+                                     "plateforme": platform.platform()}),
+    }
+    mutants, fichiers = [], []
+    for mutation in au_programme:
+        texte = (racines[0] / mutation["file"]).read_text(encoding="utf-8")
+        mute = _sha(texte.replace(mutation["old"], mutation["new"], 1)
+                    .encode("utf-8"))
+        fichiers.append(mute)
+        mutants.append(_empreinte({"arbre": {**contenu,
+                                             mutation["file"]: mute},
+                                   "familles": familles}))
+    return {"cle": _empreinte(familles), "familles": familles,
+            "mutants": mutants, "fichiers_mutes": fichiers}
+
+
+def journal_de(destination: Path) -> Path:
+    """Un journal par destination : un essai ne reprend pas l'officiel."""
+    nom = _sha(str(destination.resolve()).encode("utf-8"))[:16]
+    return REPRISE / f"{nom}.jsonl"
+
+
+def reprendre(chemin: Path, ident: dict, au_programme: list):
+    """`(déjà validés par rang, motifs de refus)`.
+
+    Un refus rend TOUJOURS un dictionnaire vide : la campagne repart de
+    zéro. Une dernière ligne sans fin de ligne est une écriture coupée — ce
+    mutant n'est pas terminé, il sera rejoué.
+    """
+    if not chemin.exists():
+        return {}, []
+    try:
+        lignes = chemin.read_bytes().decode("utf-8").split("\n")[:-1]
+        tete = json.loads(lignes[0])
+    except (UnicodeDecodeError, ValueError, IndexError):
+        return {}, ["en-tête du journal illisible"]
+    if not isinstance(tete, dict):
+        return {}, ["en-tête du journal illisible"]
+    if tete.get("cle") != ident["cle"]:
+        vues = tete.get("familles")
+        ecarts = [f for f in sorted(ident["familles"])
+                  if not isinstance(vues, dict)
+                  or vues.get(f) != ident["familles"][f]]
+        return {}, [f"entrées différentes : {', '.join(ecarts) or 'clé'}"]
+    deja = {}
+    for numero, ligne in enumerate(lignes[1:], 2):
+        try:
+            e = json.loads(ligne)
+            rang, r = e["rang"], e["resultat"]
+            valide = (type(rang) is int and 0 <= rang < len(au_programme)
+                      and rang not in deja
+                      and e["cle_mutant"] == ident["mutants"][rang]
+                      and r["mutation"] == au_programme[rang]["what"]
+                      and r["file"] == canonical(au_programme[rang]["file"]))
+        except (ValueError, KeyError, TypeError):
+            valide = False
+        if not valide:
+            return {}, [f"ligne {numero} du journal invalide"]
+        deja[rang] = r
+    return deja, []
+
+
+def _durable(chemin: Path, texte: str) -> None:
+    """Écrit, `fsync`, remplace, puis rend l'entrée de répertoire durable."""
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    provisoire = chemin.with_suffix(".provisoire")
+    with open(provisoire, "w", encoding="utf-8") as sortie:
+        sortie.write(texte)
+        sortie.flush()
+        os.fsync(sortie.fileno())
+    os.replace(provisoire, chemin)
+    repertoire = os.open(str(chemin.parent), os.O_RDONLY)
+    try:
+        os.fsync(repertoire)
+    finally:
+        os.close(repertoire)
+
+
+class Journal:
+    """Le journal RÉÉCRIT au démarrage — en-tête et mutants repris —, puis
+    complété d'une ligne `fsync`ée par mutant terminé."""
+
+    def __init__(self, chemin: Path, ident: dict, deja: dict):
+        self.ident = ident
+        lignes = [{"cle": ident["cle"], "familles": ident["familles"]}]
+        lignes += [{"rang": rang, "cle_mutant": ident["mutants"][rang],
+                    "resultat": r} for rang, r in sorted(deja.items())]
+        _durable(chemin, "".join(json.dumps(l, ensure_ascii=False) + "\n"
+                                 for l in lignes))
+        self._sortie = open(chemin, "a", encoding="utf-8")
+
+    def inscrire(self, rang: int, resultat: dict) -> None:
+        self._sortie.write(json.dumps(
+            {"rang": rang, "cle_mutant": self.ident["mutants"][rang],
+             "resultat": resultat}, ensure_ascii=False) + "\n")
+        self._sortie.flush()
+        os.fsync(self._sortie.fileno())
+
+    def fermer(self) -> None:
+        self._sortie.close()
+
+
 def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
-        travailleurs: int = 1) -> dict:
+        travailleurs: int = 1, journal: "Path | None" = None) -> dict:
     problems = stale_anchors()
     if problems:
         raise SystemExit("ANCRES PÉRIMÉES :\n  " + "\n  ".join(problems))
@@ -4002,6 +4199,11 @@ def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
 
     with tempfile.TemporaryDirectory() as tmp:
         racines = [_tree(Path(tmp) / f"t{n}") for n in range(travailleurs)]
+        au_programme = MUTATIONS[:echantillon] if echantillon else MUTATIONS
+        #: LA CLÉ AVANT LE SOCLE : la suite de référence peut écrire dans
+        #: l'arbre, et c'est l'arbre tel que copié qui est exécuté.
+        ident = identite(racines, au_programme, timeout, echantillon,
+                         travailleurs)
         #: LE SOCLE EST VÉRIFIÉ PAR ARBRE. Un arbre qui ne serait pas vert
         #: invaliderait tout ce que son travailleur mesure, et rien ne le
         #: dirait : ses mutations tomberaient toutes, et elles passeraient
@@ -4028,9 +4230,24 @@ def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
         #: L'ÉCHANTILLON GARDE L'ORDRE DU CATALOGUE, et prend les
         #: PREMIÈRES : un tirage au hasard rendrait deux essais
         #: incomparables, et c'est la comparaison qui est l'objet.
-        au_programme = MUTATIONS[:echantillon] if echantillon else MUTATIONS
+        deja, ecrivain = {}, None
+        if journal is not None:
+            deja, refus = reprendre(journal, ident, au_programme)
+            if refus:
+                print(f"REPRISE REFUSÉE — {'; '.join(refus)} : campagne "
+                      f"complète", file=sys.stderr)
+            elif deja:
+                print(f"REPRISE : {len(deja)} mutant(s) déjà terminé(s) sur "
+                      f"{len(au_programme)}, entrées identiques")
+            ecrivain = Journal(journal, ident, deja)
         depart = time.monotonic()
-        results = _repartir(au_programme, racines, timeout, depart)
+        try:
+            results = _repartir(au_programme, racines, timeout, depart,
+                                deja, ecrivain and ecrivain.inscrire,
+                                ident["fichiers_mutes"])
+        finally:
+            if ecrivain is not None:
+                ecrivain.fermer()
 
     # ET LE VERDICT PRODUIT EST VÉRIFIÉ AVANT D'ÊTRE RENDU.
     #
@@ -4102,6 +4319,9 @@ def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
             "secondes": round(time.monotonic() - depart, 1),
             "secondes_de_travail": round(
                 sum(r["secondes"] for r in results), 1),
+            #: UNE CAMPAGNE REPRISE LE DIT, et `secondes` ne couvre alors
+            #: que sa dernière séance.
+            **({"reprise": {"mutants_repris": len(deja)}} if deja else {}),
             "results": results}
 
 
@@ -4170,10 +4390,11 @@ def main() -> int:
         return 2
     destination = args.out or ARTEFACT
 
+    journal = journal_de(destination)
     try:
         report = run(timeout=args.timeout_seconds,
                      echantillon=args.sample,
-                     travailleurs=args.workers)
+                     travailleurs=args.workers, journal=journal)
     except CampagneIndeterminee as exc:
         #: L'ARTEFACT OFFICIEL N'EST PAS TOUCHÉ, ET SON FORMAT NON PLUS.
         #:
@@ -4192,9 +4413,15 @@ def main() -> int:
         print(f"\nCAMPAGNE INDÉTERMINÉE — {exc}", file=sys.stderr)
         print(f"diagnostic : {DIAGNOSTIC}", file=sys.stderr)
         print(f"artefact officiel INTACT : {ARTEFACT}", file=sys.stderr)
+        print(f"reprise : relancer la même commande repart du premier "
+              f"mutant non terminé si aucune entrée n'a changé ({journal})",
+              file=sys.stderr)
         return 2
 
     publier(report, destination)
+    #: PUBLIÉ, DONC TERMINÉ : un journal survivant ferait « reprendre » une
+    #: campagne qui n'a plus rien à faire.
+    journal.unlink(missing_ok=True)
     quoi = (f"mutations (ÉCHANTILLON de {len(MUTATIONS)})" if args.sample
             else "mutations")
     travail = report.get("secondes_de_travail", report["secondes"])
