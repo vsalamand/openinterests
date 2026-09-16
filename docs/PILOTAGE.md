@@ -15,7 +15,7 @@ protégée, recherche séparée, validation sur données admissibles, promotion
 pré-enregistrée. Jamais de réoptimisation automatique du champion sur ses
 propres données ; jamais de recherche « jusqu'au premier résultat positif ».
 
-## 2 · Position actuelle (2026-09-10)
+## 2 · Position actuelle (2026-09-16)
 
 **Phase : Experiment #3 (M1, pression de positionnement) — étage C ACTIF**
 depuis `T_shadow = 2026-09-01 06:56 UTC` (candidat M1-C1 gelé à
@@ -94,8 +94,8 @@ restent valides. **Gel** : sha256 dans `docs/v5/FREEZE.json`, ligne
 `machine-v2-r6-freeze` dans `PREREGISTRATIONS.jsonl`, ancres du manifeste
 régénérées. Le mandat de code correspondant — L4a-1 registre et fiche,
 L4a-2 récepteur Telegram, L4a-3 port et câblage, puis L4b runner canary —
-**n'est pas ouvert** : aucune transmission à Opus sans décision de
-Vincent.
+**est ouvert** : ses premières livraisons datent du 2026-09-12, et son état
+est tenu au bloc « Approbation humaine » ci-dessous.
 
 **Mandat de code MVP 0 (`MACHINE-V2.md` §2quater.6), séquence L1 → L4.**
 **L1 · identité : MERGÉ sur `main` le 2026-09-03** (PR #412, merge
@@ -278,6 +278,24 @@ il **préexistait à E2** (`E2-C2-readout.json` le faisait). Ne plus écrire
 brûlées dont la sous-période récente était plate — le forward tranche, et lui
 seul.
 
+**Approbation humaine — état du mandat L4a (2026-09-16).** **Registre
+d'intentions et fiche (L4a-1) : CLOS** (#487). **Récepteur Telegram
+(L4a-2) : LIVRÉ HORS LIGNE**, en cinq livraisons — juger un appui selon les
+six conditions (#488), enregistrer et publier durablement la décision
+(#490), rendre exactement une fiche scellée (#492), proposer le message
+dans un ordre sûr (#494), répondre aux clics et afficher la décision
+publiée (`docs/tranches/2026-09-16-repondre-aux-clics.md`). Un appui ne
+peut devenir qu'une décision durable, et aucun écran ne devance le disque.
+L'interface est entièrement en anglais.
+**Ce qui n'est PAS établi** : tout est prouvé contre une doublure Telegram
+stricte. **Aucun jeton lu, aucun bot réel, aucun contact Telegram, aucun
+service systemd** — et rien de cela ne peut l'être sans STOP explicite de
+Vincent. Le statut réel de l'ordre et la clôture avec P&L net n'ont pas de
+source durable aujourd'hui (§2quinquies.8 point 4).
+**Livraisons** : le plafond de lignes a deux niveaux depuis le 2026-09-16 —
+cible 300, refus dur 450, justification de cohésion entre les deux (#491,
+`docs/LIVRAISON.md`) ; le plafond de douze fichiers, gelé, ne bouge pas.
+
 ## 3 · Pourquoi cette étape
 
 Le shadow forward est **l'unique génération de preuve admissible** restante
@@ -291,10 +309,10 @@ regards, il devient le premier champion (micro-live borné).
 
 **Deux décisions de Vincent, indépendantes l'une de l'autre** : l'**autorisation
 du plan d'exécution externe** L3, qui débloque les mesures exigeant
-l'exchange ; et l'**ouverture du mandat de code L4a** sous R6 gelée
-(§2quater.6, lots L4a-1 à L4b), premier chantier de l'approbation humaine,
-dont les preuves de code sont dues après le gel et non avant. Ni l'une ni
-l'autre n'est prise par ce document.
+l'exchange ; et le **STOP avant tout contact Telegram réel** — jeton, bot
+dédié, service systemd en long polling — qui ferait passer le récepteur
+L4a-2 de la doublure au réel, préalable au lot suivant, **L4a-3 port et
+câblage**. Ni l'une ni l'autre n'est prise par ce document.
 
 **Le chantier de capacité, mergé les 2026-09-04 et 05.** Le contrôle
 qualité tourne sur le runner auto-hébergé — **zéro minute GitHub** — et
