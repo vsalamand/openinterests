@@ -70,14 +70,60 @@ publication, pas une permission.*
 
 Déclarés dans le brief, vérifiés avant toute installation coûteuse.
 
-| grandeur | plafond | ce qu'elle borne |
-|---|---|---|
-| `lignes_production_estimees` | 300 | le coût de la revue |
-| `branches_non_nominales` | 8 | les chemins découverts en production |
-| `budget_semantique` | 6 | les appels au modèle du gate |
+| grandeur | cible | refus dur | ce qu'elle borne |
+|---|---|---|---|
+| `lignes_production_estimees` | 300 | 450 | le coût de la revue |
+| `branches_non_nominales` | 8 | 8 | les chemins découverts en production |
+| `budget_semantique` | 6 | 6 | les appels au modèle du gate |
 
-Un dépassement n'est pas un défaut de code : c'est une livraison qui doit
-être **découpée avant d'être écrite**.
+*Recalibration Vincent 2026-09-16, fondée sur les mesures du projet :
+plusieurs paquets cohérents entre 330 et 365 lignes, puis une marge
+d'environ 20 %. **Seules les lignes de production sont recalibrées.***
+
+**Sous la cible**, rien n'est demandé de plus.
+
+**Entre la cible et le refus dur**, la livraison n'est pas interdite : elle
+s'explique. Son brief porte une section « Justification de cohésion » qui
+dit, en trois lignes au moins, qu'il s'agit d'un seul contrat cohérent, que
+ses preuves en sont inséparables, et pourquoi une coupe augmenterait les
+validations ou retarderait le résultat **sans réduire le risque**.
+
+**Au-delà du refus dur**, le découpage est obligatoire : c'est une livraison
+qui doit être **découpée avant d'être écrite**, pas un défaut de code.
+
+Le **plafond de douze fichiers ne bouge pas**. Il vient de la spécification
+gelée (`docs/MACHINE-V2.md` §2quater.6), se lit dans `analysis/qa.py` et
+n'est jamais recopié. Les branches non nominales et les morceaux de revue
+gardent une cible égale à leur plafond : aucune bande n'existe pour elles.
+
+### Clause de réévaluation des deux seuils
+
+*Décidée avec la recalibration, le 2026-09-16. Elle ne crée ni chantier ni
+contrôle supplémentaire : les relevés se prennent dans les **clôtures
+naturelles** des livraisons, et aucune exécution, campagne ou soumission
+n'est provoquée pour elle.*
+
+**Échéance** : après **cinq livraisons** menées sous ce régime — ou plus
+tôt si **deux livraisons rencontrent le même blocage de taille**.
+
+**Ce que le bilan rassemble**, livraison par livraison, depuis les
+commentaires de clôture déjà écrits :
+
+- lignes estimées et lignes mesurées ;
+- nombre de fichiers ;
+- morceaux de revue réellement consommés ;
+- rounds correctifs et pushes validants ;
+- temps cumulé des campagnes de mutations et de la CI ;
+- dépassements évités, et découpages encore imposés ;
+- défauts qu'une taille supérieure aurait éventuellement laissés passer.
+
+**Ce qu'il conclut** : conserver, relever ou réduire la cible de 300 et le
+refus dur de 450. C'est une **recommandation**, jamais un ajustement —
+aucun seuil ne bouge automatiquement, et toute modification reste une
+décision explicite, précédée de ses preuves.
+
+Le **plafond de douze fichiers reste hors de cette réévaluation**, sauf
+révision explicite de la spécification de la machine.
 
 ## Sceller, contrôler, puis seulement payer
 

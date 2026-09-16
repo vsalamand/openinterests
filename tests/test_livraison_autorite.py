@@ -30,20 +30,43 @@ def _lire(chemin: Path) -> str:
     return chemin.read_text(encoding="utf-8")
 
 
-def _plafonds_appliques() -> dict:
-    """Ceux que la CI applique vraiment, lus dans le script qui refuse."""
+def _controle():
+    """Le module du contrôle de cadrage, chargé par son chemin."""
     script = REPO / "scripts" / "ci" / "tranche_brief.py"
     spec = importlib.util.spec_from_file_location("tranche_brief", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return dict(module.PLAFONDS)
+    return module
+
+
+def _plafonds_appliques() -> dict:
+    """Le refus dur que la CI applique vraiment."""
+    return dict(_controle().PLAFONDS)
+
+
+def _cibles_appliquees() -> dict:
+    """La cible de planification que la CI applique vraiment."""
+    return dict(_controle().CIBLES)
+
+
+def _publies() -> tuple:
+    """Cibles et refus durs annoncés, lus dans le tableau du contrat.
+
+    Deux colonnes de chiffres depuis la recalibration du 2026-09-16 : la
+    cible, puis le refus dur.
+    """
+    lignes = re.findall(r"^\|\s*`(\w+)`\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|",
+                        _lire(CONTRAT), re.MULTILINE)
+    return ({c: int(cible) for c, cible, _ in lignes},
+            {c: int(dur) for c, _, dur in lignes})
 
 
 def _plafonds_publies() -> dict:
-    """Ceux que le contrat annonce, lus dans son tableau."""
-    lignes = re.findall(r"^\|\s*`(\w+)`\s*\|\s*(\d+)\s*\|",
-                        _lire(CONTRAT), re.MULTILINE)
-    return {clef: int(valeur) for clef, valeur in lignes}
+    return _publies()[1]
+
+
+def _cibles_publiees() -> dict:
+    return _publies()[0]
 
 
 # ============================================================================
@@ -92,12 +115,22 @@ def test_les_plafonds_publies_sont_ceux_que_la_ci_applique():
     assert _plafonds_publies() == _plafonds_appliques()
 
 
+def test_les_cibles_publiees_sont_celles_que_la_ci_applique():
+    """LA CIBLE N'EST PAS UN CONSEIL : c'est elle qui déclenche l'exigence
+    de justification. Publiée autrement qu'appliquée, elle ferait écrire
+    des justifications pour rien — ou n'en ferait écrire aucune là où le
+    contrat en promet une."""
+    assert _cibles_publiees() == _cibles_appliquees()
+
+
 @pytest.mark.parametrize("skill", SKILLS, ids=lambda c: c.parent.name)
 def test_aucun_skill_ne_recopie_un_plafond_chiffre(skill):
     """Un troisième exemplaire des chiffres — après le contrat et le
     script — serait celui que personne ne penserait à mettre à jour."""
     texte = _lire(skill)
-    for clef, valeur in _plafonds_appliques().items():
+    paires = (list(_plafonds_appliques().items())
+              + list(_cibles_appliquees().items()))
+    for clef, valeur in paires:
         assert re.search(rf"{clef}\s*:?\s*<?\s*entier\s*≤\s*\d", texte) is None
         assert f"≤ {valeur}" not in texte, f"{skill.parent.name} : {clef}"
 

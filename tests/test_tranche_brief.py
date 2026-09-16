@@ -40,8 +40,14 @@ SCRIPT = REPO / "scripts" / "ci" / "tranche_brief.py"
 DOSSIER = "docs/tranches"
 
 #: Les plafonds du mandat, recopiés pour qu'un déplacement silencieux
-#: tombe ici.
-MAX_LIGNES, MAX_BRANCHES, MAX_MORCEAUX = 300, 8, 6
+#: tombe ici. Depuis la recalibration du 2026-09-16, les lignes en ont
+#: DEUX : une cible de planification, et un refus dur au-delà duquel le
+#: découpage n'est plus négociable.
+CIBLE_LIGNES, MAX_LIGNES = 300, 450
+MAX_BRANCHES, MAX_MORCEAUX = 8, 6
+
+#: La section qu'un brief au-dessus d'une cible doit porter.
+SECTION_JUSTIFICATION = "Justification de cohésion"
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@l",
        "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
@@ -75,7 +81,11 @@ def _write(repo, relative, body):
 
 
 def _brief(**surcharges) -> str:
-    """Un brief valide, que chaque test dégrade sur UN point."""
+    """Un brief valide, que chaque test dégrade sur UN point.
+
+    `justification=n` ajoute la section de cohésion avec `n` lignes non
+    vides — ce qu'une livraison au-dessus de la cible doit porter.
+    """
     entetes = {
         "resultat_executable": "une livraison sans brief ne peut plus être soumise",
         "source_autoritative": "docs/SOURCE.md",
@@ -83,10 +93,17 @@ def _brief(**surcharges) -> str:
         "branches_non_nominales": "4",
         "budget_semantique": "3",
     }
-    entetes.update({k: v for k, v in surcharges.items() if k != "sections"})
+    hors_entete = ("sections", "justification")
+    entetes.update({k: v for k, v in surcharges.items()
+                    if k not in hors_entete})
     sections = surcharges.get("sections", SECTIONS)
     tete = "\n".join(f"{k}: {v}" for k, v in entetes.items() if v is not None)
     corps = "\n\n".join(f"## {s}\n\ndu contenu réel pour {s}." for s in sections)
+    combien = surcharges.get("justification")
+    if combien:
+        points = "\n".join(f"point {n} : ce que la cohésion impose."
+                            for n in range(combien))
+        corps += f"\n\n## {SECTION_JUSTIFICATION}\n\n{points}\n"
     return f"---\n{tete}\n---\n\n# Tranche\n\n{corps}\n"
 
 
@@ -228,15 +245,67 @@ def test_a_brief_without_front_matter_is_refused(tmp_path):
 # LES PLAFONDS DU DÉCOUPAGE — dépassés, ils NOMMENT la borne
 # ============================================================================
 
-def test_more_than_three_hundred_production_lines_forces_a_split(tmp_path):
-    repo = _depot(tmp_path, _brief(lignes_production_estimees=MAX_LIGNES + 1))
+# ----------------------------------------------------------------------------
+# LES DEUX NIVEAUX DES LIGNES DE PRODUCTION (recalibration du 2026-09-16)
+#
+# Une cible de planification, puis un refus dur. La bande entre les deux
+# n'est pas une tolérance : c'est l'endroit où la livraison doit DIRE
+# pourquoi elle ne se coupe pas. Les quatre cas ci-dessous sont les quatre
+# preuves exigées — standard, étendue justifiée, étendue muette, hors
+# limite. Les plafonds de fichiers, de branches et de morceaux de revue ne
+# changent pas : leurs tests, plus bas, sont inchangés.
+# ----------------------------------------------------------------------------
+
+def test_a_standard_delivery_at_the_target_needs_no_justification(tmp_path):
+    """PREUVE 1 — sous la cible, rien de plus n'est demandé. La cible est
+    une borne INCLUSE : un garde qui se déclenche dessus apprend seulement
+    à écrire 299."""
+    _valide(_depot(tmp_path, _brief(lignes_production_estimees=CIBLE_LIGNES)))
+
+
+def test_an_extended_delivery_that_justifies_its_cohesion_passes(tmp_path):
+    """PREUVE 2 — au-dessus de la cible, une livraison qui s'explique
+    passe. Elle n'a jamais été interdite."""
+    _valide(_depot(tmp_path, _brief(
+        lignes_production_estimees=CIBLE_LIGNES + 80, justification=3)))
+
+
+def test_an_extended_delivery_without_justification_is_refused(tmp_path):
+    """PREUVE 3 — au-dessus de la cible et muette : refus qui NOMME la
+    section attendue, sinon on relance en aveugle."""
+    repo = _depot(tmp_path, _brief(
+        lignes_production_estimees=CIBLE_LIGNES + 80))
+    _refuse(repo, SECTION_JUSTIFICATION)
+
+
+def test_beyond_the_hard_ceiling_the_split_is_no_longer_negotiable(tmp_path):
+    """PREUVE 4 — au-delà du refus dur, aucune justification ne rachète :
+    la livraison se DÉCOUPE. Sans ce cas, la bande deviendrait sans fond."""
+    repo = _depot(tmp_path, _brief(
+        lignes_production_estimees=MAX_LIGNES + 1, justification=3))
     _refuse(repo, "lignes_production_estimees")
 
 
-def test_exactly_three_hundred_production_lines_still_passes(tmp_path):
-    """Le plafond est une borne INCLUSE : un garde qui se déclenche sur le
-    cas limite apprend seulement à écrire 299."""
-    _valide(_depot(tmp_path, _brief(lignes_production_estimees=MAX_LIGNES)))
+def test_exactly_the_hard_ceiling_passes_with_its_justification(tmp_path):
+    """Le refus dur est lui aussi une borne INCLUSE."""
+    _valide(_depot(tmp_path, _brief(lignes_production_estimees=MAX_LIGNES,
+                                    justification=3)))
+
+
+def test_a_justification_too_short_to_carry_three_points_is_refused(tmp_path):
+    """Trois points sont exigés — un seul contrat, des preuves
+    inséparables, ce qu'une coupe coûterait. « Parce que c'est gros » n'est
+    pas une justification : c'est le constat qui l'appelle."""
+    repo = _depot(tmp_path, _brief(
+        lignes_production_estimees=CIBLE_LIGNES + 80, justification=1))
+    _refuse(repo, SECTION_JUSTIFICATION)
+
+
+def test_the_justification_is_never_required_below_the_target(tmp_path):
+    """Une exigence qui se déclencherait partout serait une section de
+    plus à remplir sans la lire."""
+    _valide(_depot(tmp_path, _brief(
+        lignes_production_estimees=CIBLE_LIGNES - 1)))
 
 
 def test_more_than_eight_non_nominal_branches_forces_a_split(tmp_path):
