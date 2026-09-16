@@ -140,6 +140,7 @@ CARRIED = [
     f"{MODULE}/l4/approval_click.py",
     f"{MODULE}/l4/deciding.py",
     f"{MODULE}/l4/rendering.py",
+    f"{MODULE}/l4/emission.py",
     # LE MODULE D'ENVOI, PORTÉ POUR ÊTRE LU, PAS POUR ÊTRE MUTÉ. Le
     # rendu lit LÀ son unique constante de borne, dès son import :
     # sans ces deux fichiers, l'arbre de campagne ne peut pas
@@ -158,6 +159,8 @@ CARRIED = [
     "tests/test_l4_local_issue.py",
     "tests/test_l4_approval_click.py",
     "tests/test_l4_deciding.py",
+    "tests/test_l4_emission.py",
+    "tests/l4_telegram_double.py",
     "tests/test_l4_rendering.py",
     "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
@@ -172,6 +175,7 @@ G = f"{MODULE}/prelive.py"
 W = f"{MODULE}/wiring.py"
 N = f"{MODULE}/l4/intention.py"
 M = f"{MODULE}/l4/rendering.py"
+O = f"{MODULE}/l4/emission.py"
 J = f"{MODULE}/l4/registry.py"
 V = f"{MODULE}/l4/decision.py"
 S = f"{MODULE}/l4/recording.py"
@@ -3087,6 +3091,77 @@ def _departures(tree) -> list:"""},
      "what": "la borne ne mesure plus l'état le plus long",
      "old": '    return len(texte_initial(proposee, maintenant=maintenant))',
      "new": '    return 0'},
+
+    # ------------------------------------------------------------------
+    # PROPOSER LE MESSAGE DANS UN ORDRE SÛR. Un message actionnable que
+    # le registre ne connaît pas recevrait un clic sans rien à quoi le
+    # comparer : l'ordre des trois gestes EST la garantie.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": O,
+     "what": 'le premier envoi part avec son clavier',
+     "old": '        rendu = self._transport.send_message(self._jeton, self._chat, texte,\n                                             reply_markup=None)',
+     "new": '        rendu = self._transport.send_message(self._jeton, self._chat, texte,\n                                             reply_markup=_clavier("x"))'},
+
+    {"property": "L4", "file": O,
+     "what": "la proposition n'enregistre plus le message rendu",
+     "old": '            proposee = self._proposeur.propose(fiche, boundary=boundary,\n                                               message_id=message_id)',
+     "new": '            proposee = self._proposeur.propose(fiche, boundary=boundary)'},
+
+    {"property": "L4", "file": O,
+     "what": 'un identifiant de message inutilisable est accepté',
+     "old": '    if isinstance(message_id, bool) or not isinstance(message_id, int) \\\n            or message_id <= 0:',
+     "new": '    if False:'},
+
+    {"property": "L4", "file": O,
+     "what": "le clavier n'est plus posé après la proposition",
+     "old": '        self.armer(proposee)\n        return proposee',
+     "new": '        return proposee'},
+
+    {"property": "L4", "file": O,
+     "what": "un message orphelin n'est plus marqué void",
+     "old": '            self._void(message_id)\n            raise\n\n        if proposee.get("strategy_id") != strategy_id:',
+     "new": '            raise\n\n        if proposee.get("strategy_id") != strategy_id:'},
+
+    {"property": "L4", "file": O,
+     "what": "l'échec du marquage void masque la cause réelle",
+     "old": '        except Exception:                            # noqa: BLE001\n            pass',
+     "new": '        except Exception as exc:                     # noqa: BLE001\n            raise ExecutionRefusal(str(exc)) from None'},
+
+    {"property": "L4", "file": O,
+     "what": 'une stratégie discordante passe pour concordante',
+     "old": '        if proposee.get("strategy_id") != strategy_id:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": O,
+     "what": 'une stratégie absente est affichée quand même',
+     "old": '        if not isinstance(strategy_id, str) or not strategy_id:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": O,
+     "what": 'le clavier se pose sans nonce exploitable',
+     "old": '        if not isinstance(nonce, str) or not nonce:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": O,
+     "what": "le clavier se pose sur un message qu'on ne sait pas désigner",
+     "old": '        if isinstance(message_id, bool) or not isinstance(message_id, int) \\\n                or message_id <= 0:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": O,
+     "what": "la donnée de rappel est recopiée au lieu d'être dérivée",
+     "old": '                                  "callback_data": callback_data(geste, nonce)}',
+     "new": '                                  "callback_data": f"{geste}-{nonce}"}'},
+
+    {"property": "L4", "file": O,
+     "what": "l'émetteur accepte un transport ou un écrivain absent",
+     "old": '        if transport is None or proposeur is None:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": O,
+     "what": 'le clavier perd le bouton de refus',
+     "old": 'BOUTONS = (("Approve trade", APPROUVER), ("Reject", REFUSER))',
+     "new": 'BOUTONS = (("Approve trade", APPROUVER),)'},
 ]
 
 
