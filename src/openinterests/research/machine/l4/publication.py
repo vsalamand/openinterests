@@ -94,6 +94,24 @@ class PublicationIndeterminee(Exception):
     """
 
 
+def publication_concordante(lignes, decision):
+    """LA ligne `publiée` qui atteste CETTE décision-là, ou `None`.
+
+    Les trois faits ENSEMBLE : même intention, même nonce, même empreinte
+    de la ligne de décision. Une `publiée` d'empreinte discordante
+    n'atteste rien (§2quinquies.5.2).
+
+    Écrite ICI, une seule fois : le constat de panne, le jugement d'accord
+    consommable et la reprise du récepteur posent la même question, et
+    trois copies divergeraient le jour où l'une changerait.
+    """
+    return next((l for l in reversed(lignes)
+                 if l.get("event") == PUBLIEE
+                 and l.get("intention_id") == decision.get("intention_id")
+                 and l.get("nonce") == decision.get("nonce")
+                 and l.get("decision_sha256") == decision.get("sha")), None)
+
+
 class Publisher(Recorder):
     """Écrivain de `decisions.jsonl` qui sait aussi PUBLIER.
 
@@ -166,15 +184,12 @@ class Publisher(Recorder):
                 f"peut être complète et valable, ou absente : le journal ne "
                 f"permet pas de trancher. Ni republier ni réparer sans "
                 f"décision") from exc
-        for ligne in reversed(etat["lines"]):
-            if (ligne.get("event") == PUBLIEE
-                    and ligne.get("intention_id") == enregistree["intention_id"]
-                    and ligne.get("nonce") == enregistree["nonce"]
-                    and ligne.get("decision_sha256") == enregistree["sha"]):
-                #: LIGNE COMPLÈTE MALGRÉ LA PANNE : la publication est
-                #: VALABLE. C'est la garantie que B1 tenait sans pouvoir
-                #: l'établir — ici elle est RELUE.
-                return ligne
+        #: LIGNE COMPLÈTE MALGRÉ LA PANNE : la publication est VALABLE.
+        #: C'est la garantie que B1 tenait sans pouvoir l'établir — ici
+        #: elle est RELUE, par la question posée une seule fois.
+        attestee = publication_concordante(etat["lines"], enregistree)
+        if attestee is not None:
+            return attestee
         raise PublicationAbsente(
             f"aucune ligne `publiée` au journal pour "
             f"{enregistree['intention_id']} ({exc}) — le journal est intact, "
