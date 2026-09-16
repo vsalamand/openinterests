@@ -246,11 +246,12 @@ démontré ; il se vérifie à sa prochaine occurrence naturelle, dans le run
 qui doit montrer `tests` non relancé.
 
 **Les coûts RÉELS se déposent dans le COMMENTAIRE DE CLÔTURE DE LA PR**,
-après le merge : `minutes_hebergees` — la somme des durées des jobs sur
-runner GitHub, relances comprises ; le gate tourne sur le VPS et n'en
-consomme pas — et `appels_modele` — le nombre de morceaux réellement
-soumis au modèle du gate, lu dans son journal (`QA:` … `morceaux`), avec
-le chiffre déclaré au brief à côté. Un chiffre estimé n'est pas une
+après le merge, par le bloc de clôture décrit plus bas :
+`minutes_hebergees` — la somme des durées des jobs sur runner GitHub,
+relances comprises ; le gate tourne sur le VPS et n'en consomme pas — et
+`appels_modele` — le nombre de morceaux réellement soumis au modèle du
+gate, lu dans son journal (`QA:` … `morceaux`). Le chiffre déclaré au
+brief se met à côté, dans la prose. Un chiffre estimé n'est pas une
 clôture.
 
 **Et surtout pas dans le brief déjà mergé** (constaté le 2026-09-14 en
@@ -265,8 +266,99 @@ Les mises à jour du manifeste historique paient `full` : leurs minutes ne
 s'inscrivent jamais comme une économie, et deux gains rétrospectifs ne
 s'additionnent pas sans vérifier qu'ils ne comptent pas les mêmes runs.
 
-**Aucun auto-merge** (exception en cours depuis le 2026-09-04). Livrer,
-rapporter, attendre l'arbitrage.
+## Merger seul — la règle permanente
+
+*Mandat Vincent 2026-09-16. Elle REMPLACE les permissions de merge
+accordées au cas par cas dans les briefs et les mandats : un brief rédigé
+par le builder ne s'accorde jamais une autorité supérieure à celle-ci.*
+
+Une livraison **hors ligne sûre** se merge sans attendre Vincent quand, et
+seulement quand, TOUT ce qui suit tient :
+
+1. **la tête exacte jugée est inchangée** — le SHA dont le run a rendu le
+   gate est celui de la PR au moment du merge ;
+2. **les contrôles requis sont verts** sur ce SHA — ceux que la règle de la
+   branche de base exige, lus sur GitHub, dernière exécution de chacun ;
+3. **la PR est proprement intégrable** — `MERGEABLE` et `CLEAN`, ni
+   brouillon, ni revue qui demande des changements ;
+4. **aucun STOP ni checkpoint humain n'est ouvert** — ni dans l'échange, ni
+   par une étiquette `stop` ou `checkpoint` sur la PR ;
+5. **aucune exclusion n'est touchée** — liste ci-dessous, y compris par un
+   renommage qui en sort ;
+6. **aucune action externe n'est exécutée** par la livraison ni par son
+   merge : ni Telegram réel, ni testnet, ni exchange, ni clé, ni VPS
+   opérationnel, ni capital.
+
+### Ce qu'un merge autonome ne touche jamais
+
+- `.github/` — les workflows ;
+- `deploy/` — l'opérationnel du VPS, **à la seule exception exacte du
+  marqueur inerte `deploy/.qa`** ;
+- `scripts/ci/` — les contrôles que les workflows lancent ;
+- `analysis/qa.py` — le gate ;
+- `.claude/skills/checkpoint/` — la seule porte vers une action externe ;
+- `docs/PREREGISTRATIONS.jsonl` — le registre append-only ;
+- `docs/v5/FREEZE.json` — le gel, et **toute spécification dont il porte
+  l'empreinte**, lue dans ce fichier à la base de la PR ;
+- `docs/LIVRAISON.md` — cette règle : la réécrire n'étend pas l'autorité
+  de celui qui la réécrit ;
+- `scripts/cloture_livraison.py` — son application ;
+- `tests/test_cloture_livraison.py` — ses preuves ;
+- tout chemin qui nomme un secret (`.env`, `secret`, `credential`, `.pem`,
+  `.key`).
+
+**Les contrôles qui jugent une PR tournent depuis la branche de cette PR** :
+laisser un candidat modifier seul son juge, c'est le laisser se juger.
+Une exclusion touchée n'interdit pas la livraison ; elle en remet le merge
+à une autorité explicite de Vincent.
+
+### Juger, puis merger à la tête jugée
+
+    python3 scripts/cloture_livraison.py <pr> --sha <tête jugée>
+    gh pr merge <pr> --merge --match-head-commit <tête jugée>
+
+Le programme lit GitHub et n'écrit rien : `0` permis, `1` refusé — chaque
+motif nommé, tous à la fois —, `2` ignorance. **Seul `0` autorise le
+merge** ; `2` n'est ni un refus ni un feu vert, il se rejoue. Le
+`--match-head-commit` rend la condition 1 atomique : si la tête a bougé
+entre le jugement et le merge, GitHub refuse.
+
+Les conditions 4 (STOP dans l'échange) et 6 (action externe) ne se lisent
+pas toutes sur GitHub : elles restent la responsabilité de celui qui
+merge, et un doute vaut un STOP.
+
+**Aucun nouveau gate** : ce programme ne tourne pas dans la CI, et le
+contrôle des chevauchements avec les PR actives reste une vérification
+légère au cadrage — pas un système de réservation.
+
+## Le bloc de clôture — ce qui fait foi
+
+Après le merge, le commentaire de clôture de la PR porte le bloc rendu par
+
+    python3 scripts/cloture_livraison.py <pr>
+
+déposé tel quel, entre son marqueur `<!-- cloture/1 -->` et sa clôture de
+code. **Ses valeurs sont les seules autoritatives** : SHA jugé, contrôles
+requis, état du merge, durées des jobs, minutes hébergées, appels au
+modèle du gate, empreintes du brief, de l'artefact de mutation et du
+manifeste — toutes lues sur GitHub ou calculées sur le contenu que GitHub
+sert au SHA jugé. **La prose autour reste informative** et n'alimente
+aucun état officiel. Une grandeur que GitHub ne sert pas vaut `null`,
+jamais zéro.
+
+**Deux délais, mesurés séparément :**
+
+- **du scellement au merge** — depuis la date de commit de la tête jugée,
+  le plus proche instant du scellement que GitHub conserve ;
+- **du merge à la demande de checkpoint**, quand ce merge rend un
+  checkpoint externe possible — jusqu'à la création de la première issue
+  étiquetée `demande-checkpoint` qui cite le SHA du merge.
+
+Le premier chantier qui rend un checkpoint externe possible **prépare et
+soumet sa demande sous 24 heures**. **Soumettre une demande n'autorise
+rien** : ni Telegram réel, ni testnet, ni exchange, ni clé, ni VPS
+opérationnel, ni capital. L'action attend le GO correspondant de Vincent
+et le Skill `checkpoint`.
 
 **Ne jamais imprimer un secret** (`VPS_*`, jetons, valeurs de `.env`).
 
