@@ -115,6 +115,23 @@ def test_what_is_not_an_accepted_press_writes_nothing(tmp_path, verdict, motif):
     assert _octets(decideur.path) == avant
 
 
+@pytest.mark.parametrize("champ", ["intention_id", "nonce", "not_before",
+                                   "not_after"])
+def test_a_field_explicitly_null_is_not_a_field(tmp_path, champ):
+    """UNE CLÉ PRÉSENTE ET NULLE PASSAIT le contrôle des champs obligatoires,
+    qui juge l'ABSENCE : une décision au nonce nul était écrite puis publiée,
+    et plus aucun bouton ne la désignait. Constaté par la relecture, reproduit,
+    fermé."""
+    decideur = _decideur(tmp_path)
+    avant = _octets(decideur.path)
+    try:
+        with pytest.raises(ExecutionRefusal, match="vaut None"):
+            decideur.enregistrer(_verdict(proposition=_proposition(**{champ: None})))
+    finally:
+        decideur.close()
+    assert _octets(decideur.path) == avant
+
+
 def test_one_decision_per_intention_never_rewritten(tmp_path):
     decideur = _decideur(tmp_path)
     try:
@@ -163,9 +180,10 @@ def test_the_resumption_publishes_a_decision_still_in_its_window(tmp_path):
         reprises = decideur.reprendre()
     finally:
         decideur.close()
-    assert len(reprises) == 1
+    assert reprises["expirées"] == []
+    assert len(reprises["publiées"]) == 1
     assert P.publication_concordante(R.read(decideur.path)["lines"], ecrite) \
-        == reprises[0]
+        == reprises["publiées"][0]
 
 
 def test_outside_its_window_the_resumption_publishes_nothing(tmp_path):
@@ -173,9 +191,13 @@ def test_outside_its_window_the_resumption_publishes_nothing(tmp_path):
     decideur = _decideur(tmp_path, quand=TARD)
     avant = _octets(decideur.path)
     try:
-        assert decideur.reprendre() == []
+        rendu = decideur.reprendre()
     finally:
         decideur.close()
+    assert rendu["publiées"] == []
+    #: NOMMÉE, PAS ÉCRITE : une approbation expirée avant publication ne se
+    #: découvre pas par le silence, et n'ajoute aucune ligne au registre.
+    assert [l["intention_id"] for l in rendu["expirées"]] == [REFERENCE["intention_id"]]
     assert _octets(decideur.path) == avant
 
 
@@ -184,7 +206,7 @@ def test_an_already_published_decision_is_never_published_twice(tmp_path):
     try:
         decideur.enregistrer(_verdict())
         avant = _octets(decideur.path)
-        assert decideur.reprendre() == []
+        assert decideur.reprendre() == {"publiées": [], "expirées": []}
     finally:
         decideur.close()
     assert _octets(decideur.path) == avant
@@ -220,7 +242,8 @@ def test_a_publication_of_another_intention_attests_nothing(tmp_path):
         reprises = decideur.reprendre()
     finally:
         decideur.close()
-    assert [l["intention_id"] for l in reprises] == [ecrite["intention_id"]]
+    assert reprises["expirées"] == []
+    assert [l["intention_id"] for l in reprises["publiées"]] == [ecrite["intention_id"]]
 
 
 def test_the_resumption_never_takes_a_published_line_for_a_decision(tmp_path):
@@ -237,7 +260,7 @@ def test_the_resumption_never_takes_a_published_line_for_a_decision(tmp_path):
     avant = _octets(chemin)
     decideur = _decideur(tmp_path)
     try:
-        assert decideur.reprendre() == []
+        assert decideur.reprendre() == {"publiées": [], "expirées": []}
     finally:
         decideur.close()
     assert _octets(chemin) == avant

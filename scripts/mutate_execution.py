@@ -2665,6 +2665,16 @@ def _departures(tree) -> list:"""},
      "old": "        publiee = self._publieur.publish({\"intention_id\": ecrite[\"intention_id\"],",
      "new": "        publiee = {\"intention_id\": ecrite[\"intention_id\"],"},
 
+    {"property": "L4", "file": L,
+     "what": "une clé présente et nulle passe pour un champ",
+     "old": "        nuls = [c for c in DECISION if ligne[c] is None]",
+     "new": "        nuls = []"},
+
+    {"property": "L4", "file": L,
+     "what": "la reprise n'annonce plus les décisions expirées",
+     "old": "                expirees.append(ligne)",
+     "new": "                pass"},
+
     # ------------------------------------------------------------------
     # L'EXPIRATION AU REDÉMARRAGE.
     # ------------------------------------------------------------------

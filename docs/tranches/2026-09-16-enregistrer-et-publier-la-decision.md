@@ -1,7 +1,7 @@
 ---
 resultat_executable: Un appui accepté devient une décision durable — la ligne approuvée ou refusée est écrite depuis la proposition relue, puis publiée par la procédure de durabilité, la même au chemin nominal et à la reprise, sans jamais réécrire ni republier.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 242
+lignes_production_estimees: 266
 branches_non_nominales: 5
 budget_semantique: 3
 ---
@@ -43,7 +43,9 @@ validateur d'appui, les registres sont déjà lus, l'instant est FOURNI :
    refus n'écrit rien ;
 2. la ligne de décision se construit depuis la **proposition relue** que porte
    le verdict : `intention_id`, `nonce`, `not_before`, `not_after` — jamais
-   une valeur que l'appelant aurait pu substituer ;
+   une valeur que l'appelant aurait pu substituer ; un champ absent **ou
+   présent et nul** est un refus, car le contrôle des champs obligatoires juge
+   l'absence de la clé, pas sa valeur ;
 3. aucune décision n'existe déjà pour cette intention ; sinon, rien n'est
    écrit ;
 4. `Recorder.decide` écrit la ligne — lisible, pas encore durable ;
@@ -53,7 +55,11 @@ validateur d'appui, les registres sont déjà lus, l'instant est FOURNI :
 
 **Reprise** : `reprendre()` relit `decisions.jsonl`, et pour chaque décision
 sans `publiée` **encore dans sa fenêtre** applique la MÊME procédure ; hors
-fenêtre, elle expire sans ligne. Aucune décision n'est jamais réécrite.
+fenêtre, elle expire sans ligne. Elle rend un **compte rendu**
+`{"publiées", "expirées"}` : une approbation expirée avant sa publication est
+NOMMÉE, pour que son appelant l'affiche ou l'alerte — jamais écrite, la règle
+d'arrêt du lot n'autorisant que `approuvée`, `refusée` et `publiée`. Aucune
+décision n'est jamais réécrite.
 
 ## Chemin d'erreur
 
@@ -126,6 +132,8 @@ test de clôture d'import et l'unité systemd.
 | une synchronisation préalable en échec ne laisse aucune `publiée` | scène de doublure de système de fichiers |
 | une publication levée est constatée, jamais republiée | scènes publiée valable, absente établie, indéterminée |
 | registre non intact → aucune écriture | scène |
+| un champ présent mais nul n'est pas un champ | quatre scènes, une par champ obligatoire |
+| une décision expirée avant publication est nommée, jamais écrite | scène de reprise tardive : compte rendu non vide, registre identique à l'octet |
 
 ## Règle d'arrêt
 
@@ -137,7 +145,7 @@ copie de la procédure de publication, ou plus de 12 fichiers.
 
 | grandeur | déclaré | marge | incertitude |
 |---|---|---|---|
-| `lignes_production_estimees` | **200 estimées, 242 mesurées et déclarées** | 58 sur 300 | recalibré dans le plafond, avant tout push, sans retirer un test ni une mutation. Estimation : ~120 le module, ~60 mutations, ~20 l'extension. Mesure : 152 le module de décision, 64 le catalogue de mutations (4 ancres réécrites + 10 mutations neuves), 24 le module de publication, 2 le jugement d'accord. **Écart** : la fermeture de la surface jumelle — nommer une seule fois la concordance entre une décision et sa ligne `publiée` — pesait deux fichiers de plus que prévu, et le catalogue porte dix gardes au lieu des six estimées. Résultat exécutable, périmètre et comportements inchangés |
+| `lignes_production_estimees` | **200 estimées, 242 puis 266 mesurées et déclarées** | 34 sur 300 | recalibré dans le plafond, avant tout push, sans retirer un test ni une mutation. Estimation : ~120 le module, ~60 mutations, ~20 l'extension. Mesure : 152 le module de décision, 64 le catalogue de mutations (4 ancres réécrites + 10 mutations neuves), 24 le module de publication, 2 le jugement d'accord. **Écart** : la fermeture de la surface jumelle — nommer une seule fois la concordance entre une décision et sa ligne `publiée` — pesait deux fichiers de plus que prévu, et le catalogue porte dix gardes au lieu des six estimées. Résultat exécutable, périmètre et comportements inchangés. **Second recalibrage, 266 lignes** : le round correctif du gate ajoute la garde des champs présents mais nuls, le compte rendu de reprise qui nomme les décisions expirées, leurs scènes et deux mutations. Aucun test, aucune mutation, aucune explication retirée pour faire baisser le compteur |
 | `branches_non_nominales` | 5 | 3 sur 8 | — |
 | `budget_semantique` | 3 | 3 sur 6 | ~25 000 caractères hors artefact |
 | fichiers | 6 | 6 sur 12 | brief, marqueur, module, scènes, catalogue de mutations, artefact |

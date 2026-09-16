@@ -109,9 +109,6 @@ class Decideur:
                 "ne s'inventent pas")
         #: LE NONCE ET LA FENÊTRE VIENNENT DE LA PROPOSITION, jamais du
         #: verdict à plat : un appelant ne peut pas les substituer.
-        #: SEULS LES CHAMPS RÉELLEMENT PRÉSENTS sont portés : une clé posée
-        #: à `None` passerait le contrôle des champs obligatoires, qui juge
-        #: l'absence, et écrirait une décision qu'on ne sait pas situer.
         ligne = {"event": evenement}
         ligne.update({c: proposition[c] for c in DECISION if c in proposition})
         absents = manquants(ligne, DECISION)
@@ -119,6 +116,15 @@ class Decideur:
             raise ExecutionRefusal(
                 f"proposition sans {absents} — une décision qu'on ne sait "
                 f"pas situer dans le temps ne s'enregistre pas")
+        #: UNE CLÉ PRÉSENTE ET NULLE N'EST PAS UN CHAMP. `manquants` juge
+        #: l'ABSENCE de la clé : sans ce refus, une proposition portant
+        #: `nonce: None` écrivait une décision au nonce nul, qu'aucun bouton
+        #: ne peut plus désigner — constaté, reproduit, puis fermé ici.
+        nuls = [c for c in DECISION if ligne[c] is None]
+        if nuls:
+            raise ExecutionRefusal(
+                f"proposition dont {nuls} vaut None — une clé nulle n'est pas "
+                f"un champ, et une décision nulle ne désigne rien")
         etat = self._etat()
         deja = self._decisions(etat, ligne["intention_id"])
         if deja:
@@ -130,23 +136,31 @@ class Decideur:
                                           "sha": ecrite["sha"]})
         return {"decision": ecrite, "publication": publiee}
 
-    def reprendre(self) -> list:
+    def reprendre(self) -> dict:
         """Publie les décisions visibles qu'aucune ligne `publiée` n'atteste
-        et qui sont ENCORE dans leur fenêtre ; rend les lignes écrites.
+        et qui sont ENCORE dans leur fenêtre.
 
-        Même procédure qu'au chemin nominal. Hors de sa fenêtre, une
-        décision n'est pas publiée : l'intention expire. Rien n'est jamais
-        republié ni réécrit.
+        Rend un COMPTE RENDU, `{"publiées", "expirées"}` — pas seulement ce
+        qui a été écrit. Une approbation de Vincent qui a expiré avant sa
+        publication est un fait que personne ne doit découvrir par le
+        silence : la reprise la NOMME, pour que son appelant l'affiche ou
+        l'alerte. Elle ne l'ÉCRIT pas : la règle d'arrêt du lot n'autorise
+        que `approuvée`, `refusée` et `publiée` — une ligne de plus ferait
+        perdre le lot.
+
+        Même procédure qu'au chemin nominal. Rien n'est jamais republié ni
+        réécrit.
         """
         etat = self._etat()
-        reprises = []
+        publiees, expirees = [], []
         for ligne in etat["lines"]:
             if ligne.get("event") not in DECIDEES:
                 continue
             if publication_concordante(etat["lines"], ligne) is not None:
                 continue
             if not dans_la_fenetre(ligne, self._now()):
+                expirees.append(ligne)
                 continue
-            reprises.append(self._publieur.publish(
+            publiees.append(self._publieur.publish(
                 {"intention_id": ligne["intention_id"], "sha": ligne["sha"]}))
-        return reprises
+        return {"publiées": publiees, "expirées": expirees}
