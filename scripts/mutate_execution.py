@@ -3895,8 +3895,7 @@ def _mesurer(mutation: dict, root: Path, timeout: float,
     path.write_text(original.replace(mutation["old"], mutation["new"], 1),
                     encoding="utf-8")
     try:
-        #: LE FICHIER EXÉCUTÉ EST CELUI QUE LA CLÉ NOMME — constaté sur le
-        #: disque, pas déduit du catalogue.
+        #: LE FICHIER EXÉCUTÉ EST CELUI QUE LA CLÉ NOMME, constaté sur disque.
         if attendu is not None and _sha(path.read_bytes()) != attendu:
             raise CampagneIndeterminee(
                 "le fichier muté sur le disque n'est pas celui que la clé "
@@ -4199,6 +4198,7 @@ def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
 
     with tempfile.TemporaryDirectory() as tmp:
         racines = [_tree(Path(tmp) / f"t{n}") for n in range(travailleurs)]
+        #: L'ÉCHANTILLON : les PREMIÈRES, dans l'ordre — essais comparables.
         au_programme = MUTATIONS[:echantillon] if echantillon else MUTATIONS
         #: LA CLÉ AVANT LE SOCLE : la suite de référence peut écrire dans
         #: l'arbre, et c'est l'arbre tel que copié qui est exécuté.
@@ -4227,9 +4227,6 @@ def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
                     f"campagne sur un rouge ne mesure rien : "
                     f"{clean['fallen']}")
 
-        #: L'ÉCHANTILLON GARDE L'ORDRE DU CATALOGUE, et prend les
-        #: PREMIÈRES : un tirage au hasard rendrait deux essais
-        #: incomparables, et c'est la comparaison qui est l'objet.
         deja, ecrivain = {}, None
         if journal is not None:
             deja, refus = reprendre(journal, ident, au_programme)

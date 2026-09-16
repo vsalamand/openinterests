@@ -152,6 +152,24 @@ Deux survivaient au premier passage — le nombre de travailleurs et un arbre
 réduit aux tests ; deux scènes ont été ajoutées, puis **vingt-deux sur
 vingt-deux tuées**, la base étant verte sous le même interpréteur.
 
+## Round correctif — gate du premier push
+
+Run `35154311501`, tête `95565e1` : `tests` vert ; gate **INCOMPLET** (deux
+pannes d'API), rejoué une fois par `--failed` sans repayer la suite, puis
+**BLOCK** sur le seul morceau du fichier de reprise : « aucun test ne
+vérifie que la vraie valeur du journal est hors du dépôt et hors de
+`TMPDIR` ». **Vérifié faux mécaniquement** — la scène existe dans
+`tests/test_mutation_frontier.py`, jugée dans un autre morceau, et tue la
+mutation « journal dans le répertoire temporaire ». Correctif : le renvoi
+est écrit à côté de la fixture qui isole le journal. Au passage, le
+commentaire sur l'ordre de l'échantillon, resté au-dessus d'une ligne
+déplacée, rejoint son affectation.
+
+**Dette nommée** (constat non bloquant) : le chemin du journal est calculé
+à l'import par `Path.home()`, qui lèverait sous un compte sans répertoire
+personnel résolvable ; les campagnes se lancent à la main sur le Mac.
+Checkpoint : avant toute campagne lancée par un service.
+
 ## Démonstration réelle, avant le push
 
 *Observation sur le vrai harnais, pas une preuve de CI.* Sous le garde

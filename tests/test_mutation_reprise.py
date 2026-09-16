@@ -52,6 +52,9 @@ class Suite:
                 "summary": "1 failed, 9 passed", "secondes": 0.1}
 
 
+#: ISOLÉE ICI ; la VRAIE valeur — hors du dépôt et hors de `TMPDIR` — est
+#: vérifiée par `test_mutation_frontier.py::
+#: test_the_real_journal_lives_outside_the_repo_and_the_temp_dir`.
 @pytest.fixture(autouse=True)
 def reprise_isolee(monkeypatch, tmp_path):
     monkeypatch.setattr(M, "REPRISE", tmp_path / "reprise")
@@ -118,9 +121,8 @@ def test_an_exact_resume_does_not_replay_finished_mutants(tmp_path,
 
 
 def test_a_resumed_campaign_equals_a_complete_one(tmp_path, monkeypatch):
-    """LE CRITÈRE : aux durées et à la note de reprise près, rien ne
-    distingue les deux rapports — la normalisation est celle que la
-    comparaison des campagnes utilise déjà."""
+    """Aux durées et à la note de reprise près : la normalisation de la
+    comparaison des campagnes."""
     complete = _lancer(monkeypatch, None)
     journal = tmp_path / "j.jsonl"
     _interrompre(monkeypatch, journal, apres=4)
@@ -256,9 +258,8 @@ def test_a_changed_worker_count_refuses_the_resume(tmp_path, monkeypatch,
 
 def test_a_refused_resume_starts_a_new_journal(tmp_path, monkeypatch,
                                                mesures):
-    """L'ANCIEN JOURNAL NE SURVIT PAS au refus : sinon une troisième
-    exécution, revenue aux entrées d'origine, reprendrait des résultats
-    antérieurs à une campagne qui les a remplacés."""
+    """Sinon, revenu aux entrées d'origine, on reprendrait des résultats
+    antérieurs à la campagne qui les a remplacés."""
     journal = tmp_path / "j.jsonl"
     _interrompre(monkeypatch, journal, apres=5)
     with monkeypatch.context() as m:
@@ -273,8 +274,6 @@ def test_a_refused_resume_starts_a_new_journal(tmp_path, monkeypatch,
 
 
 def test_each_family_is_named_alone(tmp_path):
-    """Les familles sont indépendantes : changer l'une ne fait pas
-    accuser les autres, sinon le motif du refus ne dirait rien."""
     racine = M._tree(tmp_path / "t")
     base = M.identite([racine], M.MUTATIONS[:N], 300, N, 1)
     journal = tmp_path / "j.jsonl"
