@@ -1,0 +1,285 @@
+"""RENDRE EXACTEMENT UNE FICHE SCELLÉE — du texte, et rien d'autre.
+
+`MACHINE-V2.md` §2quinquies.8 points 3 et 4 ; brief
+`docs/tranches/2026-09-16-rendre-une-fiche-scellee.md`.
+
+DES FONCTIONS PURES
+--------------------
+Des valeurs DÉJÀ LUES vers du texte. Aucune n'ouvre de fichier, ne lit
+d'horloge, ne parle au réseau, n'écrit une ligne — et aucune ne produit de
+clavier ni n'envoie quoi que ce soit : proposer le message dans un ordre
+sûr et répondre aux clics sont les deux livraisons suivantes.
+
+L'AFFICHAGE SE PREND DANS LA LISTE BLANCHE, POSITIVEMENT
+---------------------------------------------------------
+Les champs montrés sont ceux de `FIELDS` — la liste close de
+§2quinquies.2 — plus le `strategy_id` que le registre ajoute à la ligne
+`proposée`. Prendre DANS la liste plutôt que retirer ce qui n'en est pas
+a deux effets : aucun champ inconnu ne peut apparaître à l'écran, et ce
+module n'a besoin d'importer ni le registre ni un de ses écrivains.
+
+Rien d'autre n'est montré : pas d'unité monétaire ajoutée, pas de paire,
+pas de dénomination de contrat, pas d'horodatage de décision, pas
+d'approbateur avant le clic. Aucune de ces données n'a de source durable
+aujourd'hui. Et aucune valeur de secours : `fiche.get(champ, "")`
+afficherait un vide qui a l'air d'une donnée.
+
+EXACTEMENT, OU PAS DU TOUT
+---------------------------
+Les nombres sont rendus en décimal FIXE. Un arrondi, une notation
+scientifique ou une adresse tronquée changent ce qu'un humain croit
+approuver sans changer une ligne de registre — c'est la classe de défaut
+que ce module existe pour rendre impossible. Une valeur non finie, une
+expiration qui n'est pas un instant UTC, une empreinte qui ne se recalcule
+pas, un état plus long qu'un message : refus AVANT le moindre effet.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+
+from ....notify.telegram import _MAX as LIMITE_MESSAGE
+from ..execution import ExecutionRefusal
+from .intention import FIELDS, canonical_hash
+
+#: La seule forme d'instant admise : UTC, au format de la fiche.
+FORMAT_UTC = "%Y-%m-%dT%H:%M:%SZ"
+
+#: Le champ que le registre ajoute et que l'écran montre — le seul.
+STRATEGIE = "strategy_id"
+
+#: Les deux événements de décision, tels que le registre les écrit.
+APPROUVEE, REFUSEE = "approuvée", "refusée"
+
+#: Ce que l'état final dit, et ce qu'il ne dit pas. « Publiée » n'est pas
+#: « exécutée » : le cycle de vie de l'ordre n'existe pas encore, et un mot
+#: d'envoi affirmerait ce que personne n'a lu.
+PUBLIEE = "DECISION PUBLISHED"
+NON_ETABLIE = "DECISION NOT ESTABLISHED AS DURABLE"
+
+#: L'état non actionnable d'une intention hors fenêtre. Court, en anglais,
+#: et SANS écriture : constater une expiration n'est pas la prononcer.
+EXPIREE = "Intention expired."
+
+
+def _valeur(champ: str, brute) -> str:
+    """La valeur du champ, NUE : ni unité, ni arrondi, ni troncature.
+
+    Une chaîne est déjà du texte exact et se montre telle quelle. Un
+    booléen, une liste, un objet : refus — les rendre demanderait un
+    vocabulaire que la fiche ne porte pas.
+
+    UN NOMBRE S'ÉCRIT EN ENTIER, jamais en notation scientifique :
+    `format(..., "f")` sur un `Decimal` ne produit pas d'exposant, si bien
+    qu'une taille de 1e-07 s'écrit `0.0000001`. L'approbateur lit la valeur
+    qu'il approuve, pas sa forme abrégée.
+    """
+    if isinstance(brute, bool) or not isinstance(brute, (int, float,
+                                                         Decimal, str)):
+        raise ExecutionRefusal(
+            f"{champ} n'est pas une valeur affichable "
+            f"({type(brute).__name__}) — rien n'est affiché")
+    if isinstance(brute, str):
+        return brute
+    nombre = Decimal(str(brute))
+    if not nombre.is_finite():
+        raise ExecutionRefusal(
+            f"{champ} n'est pas fini ({brute!r}) — une valeur qu'on ne sait "
+            f"pas écrire exactement ne s'affiche pas")
+    return format(nombre, "f")
+
+
+def _instant(champ: str, brute) -> str:
+    """Un instant UTC vérifié, rendu tel que la fiche le porte.
+
+    Le format est vérifié dans les DEUX SENS : `strptime` seul accepterait
+    `2026-9-12T8:10:00Z`, dont la lecture humaine dépend de conventions
+    locales. Une échéance qu'on ne sait pas lire n'est pas une échéance.
+    """
+    lu = None
+    if isinstance(brute, str):
+        try:
+            lu = datetime.strptime(brute, FORMAT_UTC)
+        except ValueError:
+            lu = None
+    if lu is None or lu.strftime(FORMAT_UTC) != brute:
+        raise ExecutionRefusal(
+            f"{champ} n'est pas un instant UTC {FORMAT_UTC} ({brute!r}) — un "
+            f"consentement sans échéance vérifiable n'en est pas un")
+    return brute
+
+
+def _borne(texte: str) -> str:
+    """Le texte rendu, ou un refus AVANT tout effet.
+
+    La limite vit dans le module d'envoi ; elle est lue, jamais recopiée.
+    Une fiche trop longue se réduit à la source : elle ne se découpe pas en
+    deux messages, dont le second pourrait manquer.
+    """
+    if len(texte) > LIMITE_MESSAGE:
+        raise ExecutionRefusal(
+            f"rendu de {len(texte)} caractères pour une limite de "
+            f"{LIMITE_MESSAGE} — rien n'est affiché, la fiche se réduit")
+    return texte
+
+
+def _verifiee(proposee) -> dict:
+    """La fiche d'une proposition, vérifiée puis rendue champ par champ.
+
+    Tout se vérifie AVANT qu'une seule ligne ne soit composée : un texte
+    partiellement formé n'est pas un brouillon, c'est une fiche qu'on ne
+    sait pas montrer entièrement.
+    """
+    if not isinstance(proposee, dict):
+        raise ExecutionRefusal(
+            f"proposition illisible ({type(proposee).__name__}) — rien n'est "
+            f"affiché")
+    fiche = {c: v for c, v in proposee.items() if c in FIELDS}
+    absents = [c for c in FIELDS if fiche.get(c) in (None, "")]
+    if absents:
+        raise ExecutionRefusal(
+            f"proposition sans {absents} — une intention qu'on ne sait pas "
+            f"montrer entièrement ne s'affiche pas")
+    if canonical_hash(fiche) != fiche["hash"]:
+        raise ExecutionRefusal(
+            f"l'empreinte de {fiche['intention_id']} ne se recalcule pas — la "
+            f"fiche a changé depuis qu'elle a été scellée")
+    if proposee.get(STRATEGIE) in (None, ""):
+        raise ExecutionRefusal(
+            "proposition sans strategy_id — on ne sait pas de quelle "
+            "stratégie cette intention vient")
+    montre = {c: _valeur(c, fiche[c]) for c in FIELDS}
+    montre[STRATEGIE] = _valeur(STRATEGIE, proposee[STRATEGIE])
+    for champ in ("not_before", "not_after"):
+        montre[champ] = _instant(champ, fiche[champ])
+    return montre
+
+
+def _entete(montre: dict, maintenant=None) -> str:
+    """Les deux lignes qui ne bougent jamais de place.
+
+    RÉSEAU ET ADRESSE PUBLIQUE COMPLÈTE EN PREMIÈRE LIGNE, EXPIRATION
+    ABSOLUE EN DEUXIÈME : ce sont les deux faits qu'un approbateur doit
+    voir avant de lire quoi que ce soit d'autre, et les seuls dont la
+    position est garantie par une scène.
+    """
+    horloge = ""
+    if maintenant is not None:
+        horloge = f"now     {_instant('maintenant', maintenant)}\n"
+    return (f"{montre['network']} {montre['account']}\n"
+            f"expires {montre['not_after']}\n"
+            f"{horloge}")
+
+
+def texte_initial(proposee, *, maintenant=None) -> str:
+    """L'écran de demande d'approbation, en entier.
+
+    LA QUANTITÉ DEMANDÉE EST NOMMÉE COMME TELLE, et les grandeurs estimées
+    vivent dans leur propre bloc : un notionnel, un risque et des frais
+    sont des ESTIMATIONS, pas la taille exacte que l'ordre demandera. Les
+    aligner sans le dire ferait lire une exactitude qui n'existe pas.
+    """
+    m = _verifiee(proposee)
+    return _borne(
+        _entete(m, maintenant) +
+        "\n"
+        "APPROVAL REQUIRED\n"
+        "\n"
+        "WHY NOW\n"
+        f"  strategy         {m[STRATEGIE]}\n"
+        f"  reason           {m['reason']}\n"
+        "\n"
+        "TRADE\n"
+        f"  symbol           {m['coin']}\n"
+        f"  side             {m['side']}\n"
+        f"  order            {m['order_type']}\n"
+        f"  limit price      {m['limit_px']}\n"
+        f"  requested size   {m['quantity']}  (exact, not an estimate)\n"
+        f"  opens            {m['not_before']}\n"
+        "\n"
+        "ESTIMATES (not exact)\n"
+        f"  notional         {m['notional_estimate']}\n"
+        f"  risk to stop     {m['risk_to_stop']}\n"
+        f"  fees             {m['fees']}\n"
+        f"  funding          {m['funding']}\n"
+        f"  exposure after   {m['exposure_after']}\n"
+        f"  expected return  {m['expected_return']}\n"
+        "\n"
+        "PROTECTION AND EXIT\n"
+        f"  stop rule        {m['stop_rule']}\n"
+        f"  objective        {m['objective']}\n"
+        "\n"
+        "DETAILS\n"
+        f"  funded capital   {m['funded_capital']}\n"
+        f"  unbounded resid. {m['unbounded_residual']}\n"
+        f"  intention        {m['intention_id']}\n"
+        f"  intention hash   {m['hash']}\n"
+        f"  cloid            {m['cloid']}\n")
+
+
+def texte_confirmation(proposee) -> str:
+    """Le second écran, RECONSTRUIT depuis la proposition durable.
+
+    Jamais depuis le message affiché : un jeton de bot détenu ailleurs
+    permet d'éditer un message (limite de confiance A6-1), pas de réécrire
+    le registre. Et il vérifie AUTANT que le premier écran — c'est lui qui
+    porte le geste qui décide.
+    """
+    m = _verifiee(proposee)
+    return _borne(
+        _entete(m) +
+        "\n"
+        "CONFIRM THIS EXACT INTENTION\n"
+        f"  symbol           {m['coin']}\n"
+        f"  side             {m['side']}\n"
+        f"  order            {m['order_type']}\n"
+        f"  limit price      {m['limit_px']}\n"
+        f"  requested size   {m['quantity']}  (exact, not an estimate)\n"
+        f"  intention        {m['intention_id']}\n"
+        f"  intention hash   {m['hash']}\n"
+        "\n"
+        "NOTHING HAS BEEN DECIDED YET.\n"
+        "The first press decided nothing and wrote nothing.\n")
+
+
+def texte_etat(decision, publication) -> str:
+    """Ce que le registre ÉTABLIT après la décision, et rien de plus.
+
+    `publication` est la ligne rendue par la définition unique de « quelle
+    `publiée` atteste CETTE décision », ou `None`. Ce module ne rejuge pas
+    la concordance — il la reposerait en deuxième exemplaire, et deux
+    définitions finiraient par diverger. Il refuse seulement ce qui n'est
+    manifestement pas une publication.
+
+    Sans publication, on n'affirme pas : une décision lisible n'est pas une
+    décision durable. Et aucun mot ne suggère qu'un ordre a été envoyé.
+    """
+    if not isinstance(decision, dict) or decision.get("event") not in (
+            APPROUVEE, REFUSEE):
+        raise ExecutionRefusal(
+            "ligne fournie qui n'est pas une décision — rien n'est affiché")
+    if publication is not None and not (isinstance(publication, dict)
+                                        and publication.get("event")
+                                        == "publiée"):
+        raise ExecutionRefusal(
+            "ligne fournie comme publication qui n'en est pas une — l'état "
+            "final ne s'affiche que sur une publication")
+    verdict = "APPROVED" if decision["event"] == APPROUVEE else "REJECTED"
+    etat = PUBLIEE if publication is not None else NON_ETABLIE
+    return _borne(
+        f"{verdict} — {etat}\n"
+        f"  intention        {_valeur('intention_id', decision.get('intention_id', ''))}\n"
+        f"  decision hash    {_valeur('sha', decision.get('sha', ''))}\n")
+
+
+def borne_respectee(proposee, *, maintenant=None) -> int:
+    """La longueur de L'ÉTAT LE PLUS LONG que cette fiche produira.
+
+    Une fiche qui tient au premier écran mais pas à la confirmation est
+    refusée ENTIÈREMENT, jamais découpée : la livraison suivante appelle
+    ceci avant d'envoyer quoi que ce soit, et un refus arrive donc avant
+    qu'un seul message n'existe. Les états de décision ne dérivent pas de
+    la fiche et portent leur propre borne au moment où ils se composent.
+    """
+    return max(len(texte_initial(proposee, maintenant=maintenant)),
+               len(texte_confirmation(proposee)))

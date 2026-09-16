@@ -32,7 +32,7 @@ import secrets
 
 from ..execution import ExecutionRefusal, client_id
 from . import registry
-from .intention import canonical_hash, validate
+from .intention import METADONNEES, canonical_hash, validate
 from .lifecycle import (EN_VOL, INCOHERENTE, INVALIDEE, PROPOSEE, VIVANTE,
                         fin_locale)
 from .recording import HaltingWriter
@@ -40,7 +40,6 @@ from .recording import HaltingWriter
 #: LES MÉTADONNÉES DE PROPOSITION, portées par la ligne `proposée` hors de
 #: la fiche. Définies ICI, une fois : `consumable` les retire nommément
 #: avant de valider la fiche, et rien d'autre.
-METADONNEES = ("strategy_id", "nonce", "message_id")
 
 
 def _nonce() -> str:

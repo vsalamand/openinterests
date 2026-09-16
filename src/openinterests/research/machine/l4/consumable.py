@@ -27,8 +27,7 @@ from __future__ import annotations
 
 from . import registry
 from .decision import DECISION, dans_la_fenetre, manquants
-from .intention import FIELDS, canonical_hash, validate
-from .proposal import METADONNEES
+from .intention import FIELDS, METADONNEES, canonical_hash, validate
 from .publication import publication_concordante
 
 PROPOSEE, APPROUVEE, REFUSEE, PUBLIEE = (
@@ -39,7 +38,7 @@ PROPOSEE, APPROUVEE, REFUSEE, PUBLIEE = (
 TERMINALES = ("consommée", "expirée", "invalidée")
 
 #: Ce que le registre ajoute à chaque ligne, et les métadonnées que la
-#: proposition y porte hors de la fiche (`proposal.METADONNEES`, importées).
+#: proposition y porte hors de la fiche (`intention.METADONNEES`, importées).
 #: La liste blanche de la fiche s'applique à tout le reste — et à rien de
 #: moins.
 _AJOUTS_DU_REGISTRE = ("event",) + registry.CHAIN + METADONNEES
