@@ -36,6 +36,14 @@ LA FRONTIÈRE EST LE DERNIER FILET
 Elle ne nomme que ce qu'aucune transition n'a nommé : une exception
 IMPRÉVUE est notée avec son type, puis propagée inchangée.
 
+QUI APPELLE `entrer`, ET QUAND
+-------------------------------
+PERSONNE ENCORE : aucun chemin de production n'appelle ce module. Le
+déroulé d'un run — `derouler`, livraison « Dérouler un run du canary et en
+rendre compte » — sera le premier appelant, et la commande opérateur son
+point d'entrée. Tant que ces livraisons ne sont pas fusionnées, ce module
+n'est exercé que par ses scènes.
+
 CE QUE CE MODULE NE FAIT PAS
 -----------------------------
 Il ne sort pas, ne met pas à plat et ne rend compte de rien : ce sont les
@@ -275,7 +283,14 @@ def _proposer(run, ecrivain, *, annoncer, pause, cadence_s, debut) -> dict:
 def prix_execute(transport, oid) -> tuple:
     """`(prix, cause)` — le prix moyen pondéré des fills de cet `oid`, lus
     bruts. TOTAL comme les autres lecteurs : une panne n'est pas « aucun
-    fill », et chaque absence porte sa cause."""
+    fill », et chaque absence porte sa cause.
+
+    SANS `oid`, AUCUN PRIX : le filtre `f.get("oid") == oid` retiendrait
+    tout fill sans cette clé, et le stop se poserait sur un prix qui n'a
+    jamais été prouvé être celui de CET ordre.
+    """
+    if oid is None:
+        return None, "aucun oid accusé : aucun fill ne peut lui être attribué"
     try:
         fills = transport._info({"type": "userFills",
                                  "user": transport.account_address})

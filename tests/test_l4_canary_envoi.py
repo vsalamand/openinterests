@@ -231,6 +231,34 @@ def test_the_executed_price_is_the_weighted_mean_of_this_oid(fills, attendu,
     assert E.prix_execute(T(), 7) == (attendu, cause)
 
 
+def test_without_an_acknowledged_oid_no_price_is_attributed(tmp_path,
+                                                            qualifie):
+    """Un `oid` absent ne doit JAMAIS retenir les fills sans cette clé :
+    le stop se poserait sur un prix étranger à cet ordre."""
+    class T:
+        account_address = COMPTE
+
+        def _info(self, body):
+            return [{"px": "1234.0", "sz": "1"}]
+    assert E.prix_execute(T(), None) == (
+        None, "aucun oid accusé : aucun fill ne peut lui être attribué")
+
+    carnet = Carnet0()
+    run, horloge = _ouvert(tmp_path, carnet)
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(E, "_oid_accuse", lambda *a, **k: None)
+    try:
+        rendu, _ = _entrer(run, horloge, ["approuvée"])
+    finally:
+        monkeypatch.undo()
+    assert (rendu["entree"], rendu["protege"], rendu["fin"]) == (
+        True, False, "protection")
+    assert rendu["cause"] == ("aucun oid accusé : aucun fill ne peut lui "
+                              "être attribué")
+    assert len(carnet.orders) == 1
+    assert _memes_causes(run, "fin_de_proposition", rendu)
+
+
 def test_an_unrepresentable_stop_is_never_submitted(tmp_path, qualifie,
                                                     monkeypatch):
     """Un prix exécuté dont le stop n'est pas représentable — ici un fill

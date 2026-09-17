@@ -1,7 +1,7 @@
 ---
 resultat_executable: Une fiche approuvée est consommée et envoyée en IOC au prix de la fiche, son prix exécuté est lu par oid — relu une fois s'il manque —, et le stop est posé au taux du plan sous ce prix, reposé une fois sur rejet ; une seconde ouverture ne suit qu'un rejet positif sans oid ou un non-envoi prouvé, et chaque fin porte sa cause au journal.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 298
+lignes_production_estimees: 321
 branches_non_nominales: 7
 budget_semantique: 5
 base_integree: 3dc7394715da833e03f2bf23e15ad1ab90d9d199
@@ -61,8 +61,10 @@ Dans `l4/canary_entry.py`, au-dessus des fins livrées :
 3. **Rejet positif sans `oid` ou non-envoi prouvé** → fiche suivante, dans
    la limite du budget.
 4. **Budget d'ouvertures épuisé** (deux) → arrêt nommé sans exécution.
-5. **Prix exécuté illisible** → relu une fois, chaque échec noté, puis
-   entrée exécutée mais non protégée, nommée.
+5. **Prix exécuté illisible, ou `oid` accusé introuvable** → relu une fois,
+   chaque échec noté, puis entrée exécutée mais non protégée, nommée.
+   Sans `oid`, aucun prix n'est attribué : le filtre retiendrait les fills
+   sans cette clé et le stop se poserait sur un prix étranger.
 6. **Stop non représentable** → aucun ordre de protection, fin nommée.
 7. **Stop rejeté deux fois** → entrée exécutée mais non protégée, nommée.
 
@@ -107,6 +109,12 @@ manquante nommée.
 comptabilité, rapport — livraisons suivantes ; répétition complète hors
 ligne ensuite.
 
+**Aucun appelant en production, et c'est voulu** : `entrer` n'est appelé
+par rien aujourd'hui. Son premier appelant sera `derouler`, dans
+« Dérouler un run du canary et en rendre compte » ; la commande opérateur
+de la répétition hors ligne en sera le point d'entrée. Jusque-là, ce code
+n'est exercé que par ses scènes — comme `proposer` avant lui.
+
 ## Justification de cohésion
 
 Envoyer sans poser le stop laisserait une position nue que la spec
@@ -114,6 +122,16 @@ interdit, et poser un stop sans avoir envoyé n'a pas d'objet : les deux
 sont une seule transition, et le budget d'ouvertures se compte sur elle.
 Mesure : environ 150 lignes de module et 150 de catalogue (35 mutations).
 Sous la cible de 300.
+
+**Round correctif 1** (BLOCK du gate, run 35280093603, fondé) : sans `oid`
+accusé, `prix_execute` comparait `f.get("oid") == None` et retenait tout
+fill dépourvu de cette clé — un prix « exécuté » étranger à l'ordre, sans
+cause et sans exception, sur lequel le stop se posait. Reproduit, refusé à
+la source ; une scène et deux mutations de plus (37), et la question du
+second constat — qui appelle `entrer` — est répondue ci-dessus. Mesure
+après correctif : 321 lignes de production pour 298 au cadrage, l'écart
+étant ce correctif. Sous la cible de 300 au cadrage, sous le refus dur de
+450 après.
 
 ## Tests d'effet attendus
 
@@ -144,7 +162,7 @@ passé sans accord → pas de merge.
 - autorité: autonome
 
 ### Le stop suit le prix exécuté, reposé une fois, et toute absence est nommée
-- preuve: `tests/test_l4_canary_envoi.py::test_a_rejected_stop_is_placed_again_once`, `tests/test_l4_canary_envoi.py::test_a_stop_rejected_twice_ends_the_entry_unprotected`, `tests/test_l4_canary_envoi.py::test_an_unreadable_executed_price_leaves_the_position_unprotected`, `tests/test_l4_canary_envoi.py::test_an_executed_price_read_once_unreadable_is_read_again`, `tests/test_l4_canary_envoi.py::test_an_unrepresentable_stop_is_never_submitted`, `tests/test_l4_canary_envoi.py::test_the_executed_price_is_the_weighted_mean_of_this_oid`
+- preuve: `tests/test_l4_canary_envoi.py::test_a_rejected_stop_is_placed_again_once`, `tests/test_l4_canary_envoi.py::test_a_stop_rejected_twice_ends_the_entry_unprotected`, `tests/test_l4_canary_envoi.py::test_an_unreadable_executed_price_leaves_the_position_unprotected`, `tests/test_l4_canary_envoi.py::test_an_executed_price_read_once_unreadable_is_read_again`, `tests/test_l4_canary_envoi.py::test_an_unrepresentable_stop_is_never_submitted`, `tests/test_l4_canary_envoi.py::test_without_an_acknowledged_oid_no_price_is_attributed`, `tests/test_l4_canary_envoi.py::test_the_executed_price_is_the_weighted_mean_of_this_oid`
 - exécution: suite CI
 - fichiers: `src/openinterests/research/machine/l4/canary_entry.py`, `tests/test_l4_canary_envoi.py`
 - autorité: autonome
@@ -158,7 +176,7 @@ passé sans accord → pas de merge.
 ### Chaque garantie a sa mutation tuée
 - artefact: `docs/machine/MUTATION-EXECUTION.json`
 - commande: `PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py --workers 6 --out /root/MUTATION-EXECUTION.json`
-- attendu: 0 survivante, les 35 mutations de l'envoi et de la protection comprises
+- attendu: 0 survivante, les 37 mutations de l'envoi et de la protection comprises
 - exécution: machine de développement
 - fichiers: `scripts/mutate_execution.py`, `docs/machine/MUTATION-EXECUTION.json`
 - autorité: autonome
