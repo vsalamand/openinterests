@@ -34,7 +34,9 @@ ignorance ferait passer une absence de réponse pour une réponse.
 """
 from __future__ import annotations
 
+import ast
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -109,6 +111,44 @@ SECTIONS = (
     "Tests d'effet attendus",
     "Règle d'arrêt",
 )
+
+#: UNE FAMILLE DU WORKFLOW NE CHANGE PAS SANS LE DOCUMENT QUI LA DÉCRIT
+#: (mandat Vincent 2026-09-17). Lue dans l'ordre : la première règle qui
+#: s'applique décide, donc la plus précise vient d'abord. Publiée à
+#: l'identique dans `docs/LIVRAISON.md`, « Surfaces jumelles du workflow ».
+#: Le contrôle exige que le document change et soit nommé ; il ne juge
+#: jamais si sa prose est vraie — c'est le gate QA.
+DOCUMENTS_DU_WORKFLOW = (
+    ("scripts/ci/tranche_brief.py", "docs/LIVRAISON.md"),
+    ("scripts/ci/", "docs/CI-LIMITS.md"),
+    (".github/workflows/", "docs/CI-LIMITS.md"),
+    ("analysis/qa.py", "docs/LIVRAISON.md"),
+    ("deploy/run-qa.sh", "docs/LIVRAISON.md"),
+    ("scripts/cloture_livraison.py", "docs/LIVRAISON.md"),
+    ("scripts/devbox/", "docs/DEVBOX.md"),
+    ("scripts/mutate_execution.py", "docs/DEVBOX.md"),
+)
+
+#: Les documents actifs : modifiés, ils sont nommés dans « Surfaces
+#: jumelles ». Un préfixe finit par `/`.
+DOCUMENTS_ACTIFS = (
+    "CLAUDE.md",
+    "docs/LIVRAISON.md",
+    "docs/CI-LIMITS.md",
+    "docs/DEVBOX.md",
+    "docs/PILOTAGE.md",
+    "docs/README.md",
+    ".claude/skills/",
+)
+
+#: LE CATALOGUE DU HARNAIS N'EST PAS LE HARNAIS. Presque chaque livraison du
+#: produit ajoute des mutations et des fichiers copiés ; exiger `DEVBOX.md`
+#: pour elles fabriquerait des diffs documentaires vides (arbitrage Vincent
+#: 2026-09-17). La région exemptée va de la première ligne de l'affectation
+#: `CATALOGUE_DEBUT` à la dernière de `CATALOGUE_FIN`, lues par analyse
+#: syntaxique du fichier indexé : aucun numéro de ligne n'est figé.
+HARNAIS = "scripts/mutate_execution.py"
+CATALOGUE_DEBUT, CATALOGUE_FIN = "CARRIED", "MUTATIONS"
 
 
 class Ignorance(Exception):
@@ -242,6 +282,81 @@ def briefs_de_la_livraison() -> tuple:
         if statut[:1] in ("A", "M"):
             trouves.append(chemin)
     return base, sorted(trouves)
+
+
+def _region_du_catalogue() -> tuple:
+    """Les lignes (première, dernière) du catalogue dans le harnais INDEXÉ."""
+    try:
+        arbre = ast.parse(_git("show", f":{HARNAIS}"))
+    except SyntaxError as e:
+        raise Ignorance(f"{HARNAIS} indexé illisible, catalogue inconnu — "
+                        f"{e}") from e
+    bornes = {n.targets[0].id: n for n in arbre.body
+              if isinstance(n, ast.Assign) and len(n.targets) == 1
+              and isinstance(n.targets[0], ast.Name)}
+    if CATALOGUE_DEBUT not in bornes or CATALOGUE_FIN not in bornes:
+        raise Ignorance(f"{HARNAIS} : catalogue introuvable — `"
+                        f"{CATALOGUE_DEBUT}` ou `{CATALOGUE_FIN}` manque, "
+                        "donc personne ne sait si le harnais a changé")
+    return (bornes[CATALOGUE_DEBUT].lineno,
+            bornes[CATALOGUE_FIN].end_lineno)
+
+
+def _catalogue_seul(base: str) -> bool:
+    """Chaque ligne modifiée du harnais tombe-t-elle dans le catalogue ?"""
+    debut, fin = _region_du_catalogue()
+    for ligne in _git("diff", "--cached", "-U0", "--no-renames", base, "--",
+                      HARNAIS).splitlines():
+        if not ligne.startswith("@@"):
+            continue
+        trouve = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", ligne)
+        if trouve is None:
+            raise Ignorance(f"{HARNAIS} : en-tête de diff illisible {ligne!r}")
+        premiere, compte = int(trouve.group(1)), int(trouve.group(2) or 1)
+        # Une suppression pure (compte 0) se place ENTRE deux lignes.
+        derniere = premiere + max(compte, 1) - 1 + (compte == 0)
+        if premiere < debut or derniere > fin:
+            return False
+    return True
+
+
+def documents_du_workflow(base: str, surfaces: str) -> None:
+    """Chaque famille touchée a son document modifié et nommé ; chaque
+    document actif modifié est nommé dans « Surfaces jumelles »."""
+    statuts = {}
+    for ligne in _git("diff", "--cached", "--no-renames", "--name-status",
+                      base).splitlines():
+        parts = ligne.split("\t")
+        if len(parts) >= 2:
+            statuts[parts[1]] = parts[0][:1]
+    manquants = []
+    for chemin, statut in sorted(statuts.items()):
+        regle = next(((famille, document)
+                      for famille, document in DOCUMENTS_DU_WORKFLOW
+                      if chemin == famille or (famille.endswith("/")
+                                               and chemin.startswith(famille))),
+                     None)
+        if regle is None:
+            continue
+        if chemin == HARNAIS and statut == "M" and _catalogue_seul(base):
+            continue
+        document = regle[1]
+        if document not in statuts or document not in surfaces:
+            manquants.append(f"{chemin} → {document}")
+    if manquants:
+        raise Refus(
+            "famille du workflow modifiée sans son document : "
+            f"{'; '.join(manquants)}. Mettre le document à jour dans la même "
+            "livraison et écrire son chemin dans « Surfaces jumelles »")
+    muets = [chemin for chemin in sorted(statuts)
+             if any(chemin == actif or (actif.endswith("/")
+                                        and chemin.startswith(actif))
+                    for actif in DOCUMENTS_ACTIFS)
+             and chemin not in surfaces]
+    if muets:
+        raise Refus(
+            f"document actif modifié sans être nommé : {', '.join(muets)}. "
+            "Écrire son chemin dans « Surfaces jumelles »")
 
 
 def est_production(chemin: str) -> bool:
@@ -389,6 +504,7 @@ def valider(chemin: str, texte: str, base: str) -> None:
                 "cohérent, des preuves inséparables, et ce qu'une coupe "
                 "coûterait en validations ou en délai sans réduire le risque")
 
+    documents_du_workflow(base, "\n".join(blocs["Surfaces jumelles"]))
     forme_du_diff(base, int(champs["budget_semantique"]))
 
 
