@@ -15,7 +15,7 @@ protégée, recherche séparée, validation sur données admissibles, promotion
 pré-enregistrée. Jamais de réoptimisation automatique du champion sur ses
 propres données ; jamais de recherche « jusqu'au premier résultat positif ».
 
-## 2 · Position actuelle (2026-09-16)
+## 2 · Position actuelle (2026-09-17)
 
 **Phase : Experiment #3 (M1, pression de positionnement) — étage C ACTIF**
 depuis `T_shadow = 2026-09-01 06:56 UTC` (candidat M1-C1 gelé à
@@ -292,6 +292,17 @@ stricte. **Aucun jeton lu, aucun bot réel, aucun contact Telegram, aucun
 service systemd** — et rien de cela ne peut l'être sans STOP explicite de
 Vincent. Le statut réel de l'ordre et la clôture avec P&L net n'ont pas de
 source durable aujourd'hui (§2quinquies.8 point 4).
+**Port du runner et câblage de l'ordre approuvé (L4a-3) : LIVRÉ HORS
+LIGNE** (2026-09-17, `docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`).
+Un accord publié et consommable est consommé une fois, puis l'exécuteur
+reçoit exactement l'ordre limite IOC de la fiche — prix, quantité, sens,
+marché, identité — avec `expiresAfter = not_after` posé avant l'appel
+signé et retiré dans un `finally`, sorties et annulations comprises ;
+l'issue d'exchange ou locale est écrite, sans double envoi. Prouvé contre
+un signataire strict et sur le vrai objet du SDK, **sans aucun appel
+Hyperliquid ni Telegram**. Reste avant le premier ordre réel : le runner
+canary (L4b — plan hashé, GO par hash, rapport C1–C14, répétition sur
+testnet), puis le GO de financement.
 **Livraisons** : le plafond de lignes a deux niveaux depuis le 2026-09-16 —
 cible 300, refus dur 450, justification de cohésion entre les deux (#491,
 `docs/LIVRAISON.md`) ; le plafond de douze fichiers, gelé, ne bouge pas.
@@ -311,8 +322,10 @@ regards, il devient le premier champion (micro-live borné).
 du plan d'exécution externe** L3, qui débloque les mesures exigeant
 l'exchange ; et le **STOP avant tout contact Telegram réel** — jeton, bot
 dédié, service systemd en long polling — qui ferait passer le récepteur
-L4a-2 de la doublure au réel, préalable au lot suivant, **L4a-3 port et
-câblage**. Ni l'une ni l'autre n'est prise par ce document.
+L4a-2 de la doublure au réel. Le port et le câblage (L4a-3) sont livrés
+hors ligne le 2026-09-17 sur mandat explicite ; le runner canary (L4b)
+exige, lui, une répétition générale sur testnet. Ni l'une ni l'autre
+décision n'est prise par ce document.
 
 **Le chantier de capacité, mergé les 2026-09-04 et 05.** Le contrôle
 qualité tourne sur le runner auto-hébergé — **zéro minute GitHub** — et

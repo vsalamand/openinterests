@@ -1,0 +1,209 @@
+---
+resultat_executable: À partir d'un accord enregistré, publié et consommable, le runner consomme l'accord une fois et remet à un port strict exactement l'ordre limite IOC de la fiche — identité, marché, sens, quantité, prix et expiration lus des registres durables — puis écrit l'issue prévue, sans jamais envoyer d'ordre réel.
+source_autoritative: docs/MACHINE-V2.md
+lignes_production_estimees: 431
+branches_non_nominales: 8
+budget_semantique: 5
+---
+
+# Tranche — Câbler l'ordre approuvé (port du runner et câblage, L4a-3)
+
+*Lot « port L4 et câblage » (L4a-3) de `MACHINE-V2.md` §2quater.6, après
+le récepteur Telegram hors ligne (L4a-2, livré en #488 à #495) et le
+registre d'intentions et la fiche (L4a-1, clos en #487). Mandat Vincent du
+2026-09-17 : livrer ce lot hors ligne. **Aucun jeton Telegram, aucun appel
+Hyperliquid, aucune clé réelle, aucun ordre réel** : le signataire est une
+doublure stricte, ou le vrai objet du SDK dont l'envoi est neutralisé.
+Base réelle : `a06bbd7`.*
+
+**Condition de démarrage vérifiée.** La règle d'arrêt du récepteur
+Telegram (§2quater.6, ligne L4a-2) se juge hors ligne — aucune écriture
+hors des trois événements, aucun import interdit — et le critère du présent
+lot se juge « sur la doublure ». La spécification n'impose donc aucun
+contact Telegram avant ce travail.
+
+## Incertitude décisionnelle réduite
+
+**Le prix approuvé est-il le prix envoyé, et l'expiration jamais laissée
+posée ?** (§2quater.6, L4a-3). Et, en amont : un accord consommé peut-il
+produire un autre ordre que celui de sa fiche, ou deux ordres ? Aujourd'hui
+chaque étape existe seule — proposer (#483), décider et publier (#490),
+juger consommable (#477), consommer (#478), constater un non-envoi (#487) —
+mais rien ne relie la consommation à l'exécuteur, et le seul transport
+disponible envoie un ordre au marché, sans prix limite ni expiration.
+
+## Métrique primaire
+
+Métrique 7 (§1.0bis, §2quinquies) : aucun ordre non reduce-only ne part
+sans une fiche proposée, approuvée, publiée et consommée. Métrique 6
+surveillée : l'identité de l'ordre reste celle de la fiche (`cloid`
+dérivé), donc retrouvable par `orderStatus(cloid)`.
+
+## Chemin nominal
+
+Un seul module neuf, `l4/approved_order.py`, deux objets.
+
+**Le port propre au runner** (`ApprovedOrderPort`), construit sur la fiche
+consommée et sur le transport partagé du câblage L3 :
+
+- une ouverture n'est acceptée que si l'ordre que l'exécuteur lui remet est
+  EXACTEMENT celui de la fiche — `cloid`, `coin`, sens, quantité — et une
+  seule fois ; le prix vient de la fiche, jamais de l'ordre reçu ;
+- il pose `set_expires_after(not_after en millisecondes)` sur le signataire
+  partagé, envoie l'ordre limite `Ioc` au prix absolu de la fiche, et remet
+  l'expiration à `None` dans un `finally` ; il rend `read_order_answer` ;
+- il ne refuse jamais pour une raison de fenêtre (§2quinquies.4, « Envoi ») ;
+- une sortie, un stop et une annulation passent par le chemin gelé du
+  transport, après une remise à `None` de l'expiration — le signataire est
+  partagé, et une expiration résiduelle ferait rejeter une mise à plat.
+
+L'expiration se pose par la MÉTHODE du SDK, pas par l'attribut : le câblage
+enveloppe l'objet réel (`_CloidSigner`) et ne délègue que la lecture ; une
+affectation d'attribut resterait sur l'enveloppe, et le vrai `Exchange`
+signerait sans expiration. Prouvé sur l'objet réel, hors réseau.
+
+**Le câblage** (`ApprovedOrderRunner`), écrivain unique
+d'`intentions.jsonl` (il hérite du consommateur, donc de son verrou) :
+
+1. relit les deux registres et juge l'accord (`consumable.juger`) ;
+2. vérifie le rattachement AVANT tout effet : le `cloid` de la fiche est
+   `client_id(strategy_id, coin, frontière, "open")`, réseau et compte de la
+   fiche sont ceux du transport, sens, quantité, prix et `not_after`
+   lisibles ; le signataire se résout ;
+3. consomme (ligne `consommée` durable avec l'ancrage du journal L1) ;
+4. refait le dernier contrôle local de fenêtre ; hors fenêtre → issue
+   locale `non_envoyée`, raison « fenêtre close », aucun appel L1 ;
+5. appelle `Executor.open_position` avec le sens, la quantité et la
+   frontière de la fiche, sous le `strategy_id` de la proposition ;
+6. écrit l'issue : d'exchange (recopie de L1 — `ack`, `closed rejected`,
+   `undetermined`) s'il existe un `target` du `cloid`, locale sinon (les
+   quatre conditions de §2quinquies.5.4, par la procédure existante de
+   `local_issue`, empruntée et non recopiée).
+
+La seule valeur fournie par l'appelant est la frontière, et elle ne choisit
+rien : elle doit redonner le `cloid` durable, sinon refus.
+
+## Chemin d'erreur
+
+Huit branches, huit gestes distincts :
+
+1. **Accord non consommable ou mal rattaché** (absent, refusé, non publié,
+   expiré, déjà consommé, `cloid` non dérivé de la frontière, réseau ou
+   compte d'un autre transport, fiche illisible) → refus nommé, **aucune
+   ligne, aucun appel**. Geste : corriger l'accord ou reproposer.
+2. **Signataire indisponible** (clé ou SDK absents) → refus **avant la
+   consommation**. Geste : fournir le signataire, l'accord reste utilisable
+   dans sa fenêtre.
+3. **Fenêtre close au dernier contrôle** → issue locale `non_envoyée`
+   prouvée, la consommation compte dans le budget (N5). Geste : aucun, une
+   nouvelle proposition.
+4. **Refus de l'exécuteur avant `target`** (coin indéterminé, coupe-circuit
+   armé, ordre en vol) → issue locale `non_envoyée` prouvée, raison = le
+   refus. Geste : réconcilier ou désarmer selon le refus.
+5. **Refus ou panne du port après `target`** → L1 écrit `closed` ou
+   `undetermined` ; l'issue d'exchange les recopie ; aucune seconde
+   tentative. Geste : réconciliation, `orderStatus(cloid)`.
+6. **`target` sans issue lisible** (exception du port hors des trois
+   issues) → aucune issue écrite, l'intention reste **en vol** et
+   l'exception remonte. Geste : réconciliation de la frontière F1.
+7. **Journal L1 illisible au constat** → issue locale `indéterminée`
+   nommant la condition. Geste : BLOCK maintenu, escalade.
+8. **Écriture du registre levée** → l'écrivain se brise et garde son
+   verrou. Geste : redémarrer le processus.
+
+## Interruption
+
+Avant la consommation : rien n'est écrit, l'accord reste consommable.
+Entre la consommation et `target` : l'intention est en vol sans `target`,
+et la reprise établit le non-envoi. Entre `target` et l'accusé : frontière
+F1, l'intention reste en vol jusqu'à ce que L1 porte une issue.
+
+## Reprise
+
+`reprendre(intention_id)` n'envoie **jamais** rien. Pour une intention en
+vol : `target` du `cloid` présent et issue lisible dans L1 → issue
+d'exchange ; aucun `target` → issue locale par les quatre conditions ;
+`target` sans issue → rien, l'intention reste en vol. Un second `envoyer`
+sur le même accord est refusé par le jugement (« déjà terminale »), et une
+seconde instance ne démarre pas (verrou). Deux processus réels le
+prouvent.
+
+## Surfaces jumelles
+
+- **Fermée** : la preuve de non-envoi reste `IssueWriter.constater_non_envoi`,
+  empruntée par le câblage, jamais recopiée.
+- **Fermée** : le jugement d'accord reste `consumable.juger`, appelé deux
+  fois (pré-contrôle, puis sous verrou dans `consume`), jamais réécrit.
+- **Fermée** : l'identité reste `client_id`, importée ; la lecture de la
+  réponse reste `read_order_answer`, importée.
+- **Tenue deux fois, déclarée** : la liste des issues d'exchange
+  (`ack`, `closed rejected`, `undetermined`) est écrite ici, `lifecycle`
+  laissant expressément ce jugement au câblage.
+
+## Doubles nécessaires
+
+- **Signataire strict** (`tests/l4_signer_double.py`) : quatre méthodes
+  seulement — `set_expires_after`, `order`, `cancel_by_cloid` et le prix
+  agressif du chemin gelé —, tout autre attribut lève ; `order` exige un
+  `Cloid` et note l'expiration posée À L'INSTANT de l'appel. Il sert aussi
+  de second processus réel.
+- **Transport** : le vrai `_SignedTransport` du câblage L3 avec ce
+  signataire injecté et un `http` qui lève — aucune lecture n'est attendue.
+- **Objet réel** : le vrai `Exchange` du SDK épinglé, `post` capturé, dans
+  `tests/test_wiring_sdk_contract.py` (marqueur `sdk_contract`, exécuté
+  ici ; la liste de la CI est dans `.github/`, hors d'un merge autonome).
+- Registres et journal L1 écrits par les vrais écrivains.
+
+## Bloqueur MVP contre dette
+
+**Bloqueur** : prix envoyé = prix de la fiche ; `expires_after is None` sur
+tout chemin ; un accord ne produit qu'un ordre au plus.
+
+**Dette nommée** : le runner canary (L4b — plan hashé, GO par hash,
+rapport C1–C14) ; la forme réelle d'un rejet pour `expiresAfter` périmé et
+d'un IOC sans contrepartie (classe C, L4b) ; l'ajout de la preuve réelle
+à la liste explicite des contrats SDK de la CI, qui touche `.github/`.
+
+## Justification de cohésion
+
+Un seul contrat : « l'accord consommé détermine seul l'ordre préparé ». Le
+port sans câblage ne sait pas de quelle fiche il tient le prix ; le câblage
+sans port enverrait un ordre au marché sans expiration. Les preuves
+(prix envoyé, expiration remise, issue écrite, pas de double envoi) ne
+s'observent qu'en traversant les deux. Les couper doublerait la campagne
+de mutations et la CI sans réduire le risque. L'estimation : environ 290
+lignes de module et 100 de catalogue de mutations, soit 390 pour une cible
+de 300 et un refus dur de 450 — marge de 60 lignes, incertitude surtout
+sur le nombre de mutations.
+
+**Deux chiffres, conservés.** Estimation au cadrage : **390**. Mesure
+avant le premier push : **431** (264 lignes de module, 167 de catalogue).
+L'écart vient du catalogue, sous-estimé : une mutation par garantie donne
+39 mutations, pas une vingtaine. Aucun comportement ajouté, résultat
+identique, douze fichiers au plus ; recalibré sous le refus dur de 450,
+marge restante 19 lignes. Aucune mutation ni aucun test retiré pour
+tenir le chiffre : les lignes blanches entre mutations l'ont été.
+
+## Tests d'effet attendus
+
+- prix, quantité, sens, `cloid` et expiration relevés PAR LA DOUBLURE égaux
+  à la fiche ; un ordre altéré (quantité, sens, `cloid`, coin) est refusé
+  par le port sans appel signé ;
+- l'expiration est `None` après une acceptation, un rejet, une exception
+  du signataire, une sortie, une annulation — tombe si le `finally` saute ;
+- chaque cause de refus d'accord → aucune ligne, zéro appel ;
+- fenêtre close au dernier contrôle → issue locale prouvée, zéro appel ;
+- port en panne → `undetermined` dans L1 et dans l'issue ; port rejeté →
+  `closed rejected` ; second `envoyer` → refus, zéro second appel ;
+- deux processus réels → une consommation, un appel signé ;
+- reprise sans `target` → issue locale ; avec `target` seul → aucune ligne.
+
+## Règle d'arrêt
+
+Tout écart de prix, toute expiration résiduelle, un second appel signé pour
+un accord, ou une mutation survivante sur ces garanties → pas de merge, et
+pas de L4b.
+
+## Clôture
+
+Voir le commentaire de clôture de la PR.
