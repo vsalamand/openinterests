@@ -319,9 +319,9 @@ def test_le_cout_somme_les_seuls_jobs_heberges_et_lit_les_appels(
 
 
 @pytest.mark.parametrize("journal,appels", [
-    (b"x QA: BLOCK  (3/4 morceaux PASS \xc2\xb7 1 BLOCK)\n", 4),
-    (b"x QA: 13 fichiers modifi\xc3\xa9s \xe2\x80\x94 au-del\xc3\xa0\n", 0),
-    (b"x QA: INCOMPLET  (0/5 morceaux PASS \xc2\xb7 d\xc3\xa9faut du "
+    (b"2026-09-16T10:08:59.0000000Z QA: BLOCK  (3/4 morceaux PASS \xc2\xb7 1 BLOCK)\n", 4),
+    (b"2026-09-16T10:08:59.0000000Z QA: 13 fichiers modifi\xc3\xa9s \xe2\x80\x94 au-del\xc3\xa0\n", 0),
+    (b"2026-09-16T10:08:59.0000000Z QA: INCOMPLET  (0/5 morceaux PASS \xc2\xb7 d\xc3\xa9faut du "
      b"d\xc3\xa9coupeur)\n", 0),
     (b"x tranche_brief: refus\n", None),
 ])
@@ -452,7 +452,7 @@ def _job(i, nom, tentative, debut, fin, hote=True, runner=7):
 
 
 def _qa(n):
-    return f"x QA: PASS  ({n}/{n} morceaux PASS)\n".encode()
+    return f"2026-09-16T10:08:59.0000000Z QA: PASS  ({n}/{n} morceaux PASS)\n".encode()
 
 
 def test_sans_relance_chaque_job_compte_et_aucun_n_est_reutilise(
@@ -630,22 +630,22 @@ def _nouveau(journal, **modifs):
                               "plusieurs-abstentions"])
 def test_le_compteur_ecrit_par_le_gate_fait_foi(monkeypatch, capsys,
                                                 appels, attendu):
-    journal = (f"x QA-APPELS: {appels}\n"
-               "x QA: PASS  (3/3 morceaux PASS)\n").encode()
+    journal = (f"2026-09-16T10:08:59.0000000Z QA-APPELS: {appels}\n"
+               "2026-09-16T10:08:59.0000000Z QA: PASS  (3/3 morceaux PASS)\n").encode()
     _, bloc, err = lancer(monkeypatch, capsys, _nouveau(journal),
                           "--sha", TETE)
     assert bloc["cout"]["appels_modele"] == attendu, err
 
 
 @pytest.mark.parametrize("journal", [
-    b"x QA: PASS  (3/3 morceaux PASS)\n",
-    b"x QA-APPELS: 3\nx QA-APPELS: 3\nx QA: PASS  (3/3 morceaux PASS)\n",
-    b"x QA-APPELS: trois\nx QA: PASS  (3/3 morceaux PASS)\n",
-    b"x QA-APPELS: 2\nx QA: PASS  (3/3 morceaux PASS)\n",
-    b"x QA-APPELS: 7\nx QA: PASS  (3/3 morceaux PASS)\n",
-    b"x QA: 13 fichiers modifi\xc3\xa9s\n",
-    b"x QA: PASS  (3/3 morceaux PASS)\nx QA-APPELS: 3\n",
-    b"x QA-APPELS: 3\nx QA: PASS  (3/3 morceaux PASS)\nx QA: PASS\n",
+    b"2026-09-16T10:08:59.0000000Z QA: PASS  (3/3 morceaux PASS)\n",
+    b"2026-09-16T10:08:59.0000000Z QA-APPELS: 3\n2026-09-16T10:08:59.0000000Z QA-APPELS: 3\n2026-09-16T10:08:59.0000000Z QA: PASS  (3/3 morceaux PASS)\n",
+    b"2026-09-16T10:08:59.0000000Z QA-APPELS: trois\n2026-09-16T10:08:59.0000000Z QA: PASS  (3/3 morceaux PASS)\n",
+    b"2026-09-16T10:08:59.0000000Z QA-APPELS: 2\n2026-09-16T10:08:59.0000000Z QA: PASS  (3/3 morceaux PASS)\n",
+    b"2026-09-16T10:08:59.0000000Z QA-APPELS: 7\n2026-09-16T10:08:59.0000000Z QA: PASS  (3/3 morceaux PASS)\n",
+    b"2026-09-16T10:08:59.0000000Z QA: 13 fichiers modifi\xc3\xa9s\n",
+    b"2026-09-16T10:08:59.0000000Z QA: PASS  (3/3 morceaux PASS)\n2026-09-16T10:08:59.0000000Z QA-APPELS: 3\n",
+    b"2026-09-16T10:08:59.0000000Z QA-APPELS: 3\n2026-09-16T10:08:59.0000000Z QA: PASS  (3/3 morceaux PASS)\n2026-09-16T10:08:59.0000000Z QA: PASS\n",
 ], ids=["absente", "multiple", "invalide", "moins-que-les-morceaux",
         "plus-qu-une-redemande-par-morceau", "absente-sur-un-refus",
         "apres-la-ligne-qa", "deux-lignes-qa"])
@@ -659,7 +659,7 @@ def test_un_compteur_nouveau_douteux_est_une_ignorance(monkeypatch, capsys,
 
 def test_un_ancien_gate_qui_ecrit_un_compteur_est_une_ignorance(
         monkeypatch, capsys):
-    journal = b"x QA-APPELS: 3\nx QA: PASS  (3/3 morceaux PASS)\n"
+    journal = b"2026-09-16T10:08:59.0000000Z QA-APPELS: 3\n2026-09-16T10:08:59.0000000Z QA: PASS  (3/3 morceaux PASS)\n"
     code, bloc, err = lancer(monkeypatch, capsys, monde(journal=journal),
                              "--sha", TETE)
     assert (code, bloc) == (2, None), err
@@ -667,14 +667,14 @@ def test_un_ancien_gate_qui_ecrit_un_compteur_est_une_ignorance(
 
 def test_un_nouveau_gate_refuse_avant_le_modele_compte_zero(monkeypatch,
                                                             capsys):
-    journal = b"x QA-APPELS: 0\nx QA: 13 fichiers modifi\xc3\xa9s\n"
+    journal = b"2026-09-16T10:08:59.0000000Z QA-APPELS: 0\n2026-09-16T10:08:59.0000000Z QA: 13 fichiers modifi\xc3\xa9s\n"
     _, bloc, _ = lancer(monkeypatch, capsys, _nouveau(journal), "--sha", TETE)
     assert bloc["cout"]["appels_modele"] == 0
 
 
 def test_un_nouveau_gate_qui_leve_apres_des_appels_les_compte(monkeypatch,
                                                               capsys):
-    journal = b"x QA-APPELS: 2\nx QA: INCOMPLET \xe2\x80\x94 le gate a lev\xc3\xa9\n"
+    journal = b"2026-09-16T10:08:59.0000000Z QA-APPELS: 2\n2026-09-16T10:08:59.0000000Z QA: INCOMPLET \xe2\x80\x94 le gate a lev\xc3\xa9\n"
     _, bloc, _ = lancer(monkeypatch, capsys, _nouveau(journal), "--sha", TETE)
     assert bloc["cout"]["appels_modele"] == 2
 
@@ -688,7 +688,7 @@ def test_un_job_qa_reutilise_apres_relance_ciblee_n_est_pas_recompte(
         _job(22, "qa / qa", 1, "21:53:44", "21:58:14", hote=False),
         _job(23, "tests", 2, "22:00:00", "22:06:00"),
         _job(24, "qa / qa", 2, "21:53:44", "21:58:14", hote=False)]},
-        journaux={22: b"x QA-APPELS: 6\nx QA: PASS  (5/5 morceaux PASS)\n"})
+        journaux={22: b"2026-09-16T10:08:59.0000000Z QA-APPELS: 6\n2026-09-16T10:08:59.0000000Z QA: PASS  (5/5 morceaux PASS)\n"})
     _, bloc, err = lancer(monkeypatch, capsys, m, "--sha", TETE)
     assert [j["reutilise"] for j in bloc["cout"]["jobs"]] == \
         [False, False, False, True], err
@@ -710,11 +710,11 @@ def test_la_cloture_de_507_additionne_l_ancien_et_le_nouveau_gate(
                             hote=False)],
                   11: [_job(31, "qa / qa", 1, "15:00:00", "15:02:00",
                             hote=False)]},
-              journaux={30: b"x QA: PASS  (1/1 morceaux PASS)\n",
+              journaux={30: b"2026-09-16T10:08:59.0000000Z QA: PASS  (1/1 morceaux PASS)\n",
                         # `623cd4f` : le compteur, puis `---`, puis `QA:`.
-                        32: b"x QA-APPELS: 2\nx \nx ---\n"
-                            b"x QA: BLOCK  (1/2 morceaux PASS \xc2\xb7 1 BLOCK)\n",
-                        31: b"x QA-APPELS: 4\nx QA: PASS  (4/4 morceaux PASS)\n"},
+                        32: b"2026-09-16T10:08:59.0000000Z QA-APPELS: 2\nx \nx ---\n"
+                            b"2026-09-16T10:08:59.0000000Z QA: BLOCK  (1/2 morceaux PASS \xc2\xb7 1 BLOCK)\n",
+                        31: b"2026-09-16T10:08:59.0000000Z QA-APPELS: 4\n2026-09-16T10:08:59.0000000Z QA: PASS  (4/4 morceaux PASS)\n"},
               contenus_par_sha={AUTRE: {"analysis/qa.py": ANCIEN_GATE},
                                 MERGE: {"analysis/qa.py": NOUVEAU_GATE},
                                 TETE: {"analysis/qa.py": NOUVEAU_GATE}})
@@ -722,3 +722,104 @@ def test_la_cloture_de_507_additionne_l_ancien_et_le_nouveau_gate(
     m["contenus"].pop("analysis/qa.py")
     _, bloc, err = lancer(monkeypatch, capsys, m, "--sha", TETE)
     assert bloc["cout"]["appels_modele"] == 7, err
+
+
+# --- les marqueurs ne se lisent qu'en tête du message utile ------------------
+#
+# Défaut constaté sur la clôture de « Reprendre une abstention QA » (#507) :
+# une phrase du relecteur citait `QA-APPELS: n` et `QA:` après une espace, et
+# la clôture les prenait pour des marqueurs. Extraits RÉELS des journaux des
+# jobs `qa / qa` de #507, recopiés à l'octet (horodatages compris).
+
+#: `5d5f71c`, job 105212857348 — l'ancien gate, sans compteur.
+JOURNAL_ANCIEN = (
+    '2026-09-17T13:03:49.9811589Z \n'
+    '2026-09-17T13:03:49.9811983Z ---\n'
+    '2026-09-17T13:03:49.9814652Z QA: PASS  (1/1 morceaux PASS)\n'
+).encode()
+#: `623cd4f`, job 105240949685 — ligne 83 : la citation fautive.
+JOURNAL_INTERMEDIAIRE = (
+    '2026-09-17T14:22:58.9377815Z [Q5] tests/test_qa_gate.py — `test_le_gate_ecrit_le_nombre_d_appels_reels` vérifie `fin.index(f"QA-APPELS: {attendu}") < len(fin) - 1`, ce qui n\'assère que « pas la dernière ligne », pas « juste avant la ligne QA: » comme l\'annonce le message de commit (« writes QA-APPELS: n ... just before its QA: line »). Une régression qui intercalerait une ligne entre le compteur et le verdict passerait ce test sans être détectée.\n'
+    '2026-09-17T14:22:58.9393494Z VERDICT: PASS\n'
+    '2026-09-17T14:22:58.9394520Z → morceau 2/2 : PASS valide\n'
+    '2026-09-17T14:22:58.9395437Z QA-APPELS: 2\n'
+    '2026-09-17T14:22:58.9395973Z \n'
+    '2026-09-17T14:22:58.9396325Z === POURQUOI ÇA BLOQUE ===\n'
+    '2026-09-17T14:22:58.9396677Z \n'
+    '2026-09-17T14:22:58.9397280Z --- morceau 1/2 ---\n'
+    "2026-09-17T14:22:58.9403482Z [Q5] scripts/cloture_livraison.py — juste après le commentaire `# ... un doute n'est jamais zéro`, la ligne `if not morceaux and not valeurs: return 0` fait exactement l'inverse de ce qu'annonce le commentaire au-dessus d'elle : quand le nouveau gate n'a écrit ni décompte par morceau reconnu ni `QA-APPELS:` exploitable, la fonction rend `0` au lieu de lever `Ignorance`, produisant un `appels_modele: 0` qui a l'air d'une mesure valide dans le rapport de clôture alors qu'aucune donnée fiable n'a été lue — exactement le patron du 13 août (un compteur muet qui ressemble à un zéro normal plutôt qu'à une alarme).\n"
+    '2026-09-17T14:22:58.9409265Z → Retirer ce cas particulier ou le faire lever `Ignorance` comme les autres branches douteuses, pour que « jamais zéro » soit vrai dans le code, pas seulement dans le commentaire.\n'
+    '2026-09-17T14:22:58.9411976Z \n'
+    '2026-09-17T14:22:58.9412326Z VERDICT: BLOCK\n'
+    '2026-09-17T14:22:58.9413451Z → morceau 1/2 : BLOCK valide\n'
+    '2026-09-17T14:22:58.9413900Z \n'
+    '2026-09-17T14:22:58.9414150Z ---\n'
+    '2026-09-17T14:22:58.9414846Z QA: BLOCK  (1/2 morceaux PASS · 1 BLOCK)\n'
+).encode()
+#: `73a1c97`, job 105254011015 — la frontière unique.
+JOURNAL_FRONTIERE = (
+    "2026-09-17T14:56:49.0027175Z [Q6] docs/LIVRAISON.md vs analysis/qa.py — la doc affirme que la clôture lit `QA-APPELS: n` comme ligne « juste avant » `QA:`, faisant foi ; mais les deux chemins ci-dessus produisent un journal où du texte suit encore la ligne `QA:`, donc l'invariant décrit dans la doc n'est vérifié par le code que sur certains chemins (le nominal et `trop_gros`), pas sur tous les chemins de refus.\n"
+    '2026-09-17T14:56:49.0300324Z [Q5] tests/test_qa_gate.py:~1929 — `test_la_ligne_qa_n_est_ecrite_qu_a_la_frontiere` n\'assère que sur le texte source de `qa.py` (regex comptant les occurrences littérales de `"QA: "` et `"QA-APPELS: "`), pas sur un effet d\'exécution : un refactor qui construirait ces chaînes dynamiquement (concat, f-string différente, alias de variable) ferait passer ce test à zéro, ou une boucle qui réutilise la même ligne de code pour écrire deux fois à l\'exécution resterait invisible ici.\n'
+    '2026-09-17T14:56:49.0348015Z → morceau 3/3 : PASS valide\n'
+    '2026-09-17T14:56:49.0349919Z \n'
+    '2026-09-17T14:56:49.0351925Z ---\n'
+    '2026-09-17T14:56:49.0354291Z QA-APPELS: 3\n'
+    '2026-09-17T14:56:49.0357308Z QA: PASS  (3/3 morceaux PASS)\n'
+).encode()
+
+
+@pytest.mark.parametrize("journal,appels", [
+    (JOURNAL_INTERMEDIAIRE, 2), (JOURNAL_FRONTIERE, 3)],
+    ids=["intermediaire", "frontiere"])
+def test_les_marqueurs_reels_sont_reconnus_et_les_citations_ignorees(
+        monkeypatch, capsys, journal, appels):
+    _, bloc, err = lancer(monkeypatch, capsys, _nouveau(journal),
+                          "--sha", TETE)
+    assert bloc and bloc["cout"]["appels_modele"] == appels, err
+
+
+@pytest.mark.parametrize("citation", [
+    "le relecteur écrit QA-APPELS: 9 dans sa phrase",
+    "le relecteur écrit QA: BLOCK  (0/9 morceaux PASS) dans sa phrase",
+    "« writes QA-APPELS: n ... just before its QA: line »",
+], ids=["compteur-cite", "verdict-cite", "les-deux-cites"])
+def test_une_citation_n_est_jamais_un_marqueur(monkeypatch, capsys,
+                                               citation):
+    ligne = f"2026-09-17T14:22:58.9377815Z [Q5] x.py — {citation}\n"
+    journal = ligne.encode() + JOURNAL_FRONTIERE
+    _, bloc, err = lancer(monkeypatch, capsys, _nouveau(journal),
+                          "--sha", TETE)
+    assert bloc and bloc["cout"]["appels_modele"] == 3, err
+
+
+def test_un_ancien_journal_garde_son_decompte_meme_avec_une_citation(
+        monkeypatch, capsys):
+    citation = ("2026-09-17T13:03:49.9000000Z [Q2] a.py — « QA: PASS  "
+                "(7/7 morceaux PASS) » n'est pas un verdict\n").encode()
+    _, bloc, err = lancer(monkeypatch, capsys,
+                          monde(journal=citation + JOURNAL_ANCIEN),
+                          "--sha", TETE)
+    assert bloc and bloc["cout"]["appels_modele"] == 1, err
+
+
+def test_la_cloture_reelle_de_507_compte_six_appels(monkeypatch, capsys):
+    """Les trois journaux réels, chacun jugé par le gate de son SHA."""
+    m = monde(runs_par_sha={AUTRE: [{"id": 10, "name": "tests"}],
+                            MERGE: [{"id": 12, "name": "tests"}],
+                            TETE: [{"id": 11, "name": "tests"}]},
+              jobs_par_run={
+                  10: [_job(30, "qa / qa", 1, "13:02:00", "13:03:50",
+                            hote=False)],
+                  12: [_job(32, "qa / qa", 1, "14:19:30", "14:23:00",
+                            hote=False)],
+                  11: [_job(31, "qa / qa", 1, "14:53:30", "14:56:50",
+                            hote=False)]},
+              journaux={30: JOURNAL_ANCIEN, 32: JOURNAL_INTERMEDIAIRE,
+                        31: JOURNAL_FRONTIERE},
+              contenus_par_sha={AUTRE: {"analysis/qa.py": ANCIEN_GATE},
+                                MERGE: {"analysis/qa.py": NOUVEAU_GATE},
+                                TETE: {"analysis/qa.py": NOUVEAU_GATE}})
+    m["vue"]["commits"] = [{"oid": AUTRE}, {"oid": MERGE}, {"oid": TETE}]
+    m["contenus"].pop("analysis/qa.py")
+    _, bloc, err = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert bloc and bloc["cout"]["appels_modele"] == 6, err
