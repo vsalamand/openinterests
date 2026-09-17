@@ -6,6 +6,7 @@ never answers something plausible."""
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 from pathlib import Path
 
@@ -21,7 +22,7 @@ NOW = 1_800_000_000
 PROJECT = "11111111-2222-3333-4444-555555555555"
 ZONE = "fr-par-1"
 OLD = "2020-01-01T00:00:00.000000+00:00"
-FRESH = "2027-01-15T08:00:00Z"                      # NOW - 60 s, untagged
+FRESH = "2027-01-15T08:00:00Z"                      # == NOW, untagged
 
 
 class StrictScaleway:
@@ -130,3 +131,117 @@ def test_the_sweeper_refuses_to_run_without_its_project_or_key(monkeypatch, miss
 @pytest.mark.parametrize("script", ["oi-dev.sh", "provision.sh"])
 def test_the_devbox_shell_scripts_parse(script):
     assert subprocess.run(["bash", "-n", str(DEVBOX / script)]).returncode == 0
+
+
+# ============================================================================
+# THE MAC-SIDE COMMAND, AGAINST A STRICT FAKE `scw`
+# ============================================================================
+
+FAKE_SCW = r"""#!/bin/sh
+# Strict double of the Scaleway CLI: an undeclared call fails loudly.
+echo "$*" >> "$OI_FAKE_LOG"
+case "$*" in
+  "-p oi-dev instance server terminate srv-1 zone=fr-par-1 with-ip=true with-block=true") exit 0 ;;
+  "-p oi-dev instance server get srv-1 zone=fr-par-1") [ -n "$FAKE_STUCK" ] || exit 1 ;;
+  "-p oi-dev jobs definition list -o json") echo "${FAKE_JOBS:-[]}" ;;
+  "-p oi-dev jobs run list job-definition-id=job-1 order-by=created_at_desc -o json")
+    echo "[{\"state\": \"$FAKE_RUN\"}]" ;;
+  "-p oi-dev config get default-project-id") echo proj-dev ;;
+  "-p oi-dev config get secret-key") echo not-a-key ;;
+  "-p oi-dev jobs definition create name=oi-dev-sweeper project-id=proj-dev "*) echo '{"id": "job-1"}' ;;
+  "-p oi-dev jobs definition start job-1") echo '{}' ;;
+  "-p oi-dev instance server-type list zone=fr-par-1 -o json")
+    echo '[{"name":"PRO2-S","hourly_price":{"currency_code":"EUR","units":0,"nanos":223380000}}]' ;;
+  "-p oi-dev instance server list zone=fr-par-1 -o json"|\
+  "-p oi-dev instance ip list zone=fr-par-1 -o json"|\
+  "-p oi-dev block volume list zone=fr-par-1 -o json"|\
+  "-p oi-dev block snapshot list zone=fr-par-1 -o json"|\
+  "-p oi-dev instance snapshot list zone=fr-par-1 -o json") echo '[]' ;;
+  *) echo "UNDECLARED scw call: $*" >&2; exit 99 ;;
+esac
+"""
+
+
+@pytest.fixture
+def mac(tmp_path, monkeypatch):
+    bin_dir, state = tmp_path / "bin", tmp_path / "state"
+    bin_dir.mkdir()
+    state.mkdir()
+    fake = bin_dir / "scw"
+    fake.write_text(FAKE_SCW)
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    monkeypatch.setenv("OI_DEV_STATE", str(state))
+    monkeypatch.setenv("OI_DEV_SETTLE", "0")
+    monkeypatch.setenv("OI_FAKE_LOG", str(tmp_path / "scw.log"))
+    monkeypatch.setenv("OI_DEV_POLL", "0")
+    monkeypatch.setenv("OI_DEV_TRIES", "3")
+    monkeypatch.setenv("FAKE_JOBS", '[{"name": "oi-dev-sweeper", "id": "job-1"}]')
+    monkeypatch.setenv("FAKE_RUN", "succeeded")
+    for var in ("FAKE_STUCK",):
+        monkeypatch.delenv(var, raising=False)
+    return state
+
+
+def oi_dev(*args):
+    return subprocess.run(["bash", str(DEVBOX / "oi-dev.sh"), *args],
+                          capture_output=True, text=True, timeout=60)
+
+
+def test_the_session_cost_reads_the_api_price_object(mac):
+    """The API serves the hourly price as money (units + nanos), not a
+    float: 62 minutes are two started hours at 0.22338 + 0.005 EUR."""
+    # the API's own shape: five fractional digits, which Python 3.9 refuses
+    (mac / "created").write_text("2026-09-17T07:27:44.41975Z\n")
+    (mac / "deleted").write_text("2026-09-17T08:29:44Z\n")
+    done = subprocess.run(["bash", str(DEVBOX / "oi-dev.sh"), "cost"],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert "lifetime 62 min, billed 2 h, cost 0.462 EUR" in done.stdout
+
+
+def test_the_guard_s_own_down_is_not_killed_by_itself(mac, tmp_path):
+    """On macOS `caffeinate` keeps the ORIGINAL pid for the command it runs,
+    so the recorded guard pid is the very process that becomes `down` at the
+    lease. Killing it would end `down` before its inventory."""
+    (mac / "id").write_text("srv-1\n")
+    done = subprocess.run(
+        ["sh", "-c", 'echo $$ > "$OI_DEV_STATE/guard"; exec bash "$0" down',
+         str(DEVBOX / "oi-dev.sh")], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert "project empty" in done.stdout
+    assert (mac / "deleted").read_text().strip()
+
+
+@pytest.mark.parametrize("jobs, run, why", [
+    ("[]", "succeeded", "no sweeper"),
+    ('[{"name": "oi-dev-sweeper", "id": "job-1"}]', "failed", "last pass is 'failed'"),
+])
+def test_no_machine_is_created_while_the_sweeper_is_not_healthy(
+        mac, tmp_path, monkeypatch, jobs, run, why):
+    """The independent stop is what remains when the Mac sleeps: a missing
+    or failing sweeper must be seen BEFORE a machine exists, not after."""
+    monkeypatch.setenv("FAKE_JOBS", jobs)
+    monkeypatch.setenv("FAKE_RUN", run)
+    done = oi_dev("up", "30")
+    assert done.returncode != 0 and why in done.stderr, done.stderr
+    assert "server create" not in (tmp_path / "scw.log").read_text()
+
+
+def test_down_gives_up_explicitly_on_a_server_that_never_disappears(mac, monkeypatch):
+    (mac / "id").write_text("srv-1\n")
+    monkeypatch.setenv("FAKE_STUCK", "1")
+    done = oi_dev("down")
+    assert done.returncode != 0
+    assert "srv-1 still exists after 0 s" in done.stderr
+    assert not (mac / "deleted").exists()
+
+
+@pytest.mark.parametrize("run, ok", [("succeeded", True), ("failed", False)])
+def test_the_sweeper_is_deployed_only_once_its_first_run_succeeds(mac, monkeypatch, run, ok):
+    monkeypatch.setenv("FAKE_JOBS", "[]")
+    monkeypatch.setenv("FAKE_RUN", run)
+    done = oi_dev("sweeper-deploy")
+    assert (done.returncode == 0) is ok, done.stderr
+    assert ("ran once" in done.stdout) is ok
+    assert ok or "first run failed" in done.stderr

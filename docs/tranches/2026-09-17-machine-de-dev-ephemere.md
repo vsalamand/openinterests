@@ -1,8 +1,8 @@
 ---
 resultat_executable: Depuis le terminal du Mac, `scripts/devbox/oi-dev.sh` crée une machine Scaleway éphémère isolée de la production, y installe le dépôt au SHA de GitHub avec Python 3.12, Chromium et Claude Code, et la supprime avec son IP et son volume — garantie par une garde locale et un balayeur Scaleway indépendant.
 source_autoritative: docs/LIVRAISON.md
-lignes_production_estimees: 332
-branches_non_nominales: 6
+lignes_production_estimees: 381
+branches_non_nominales: 7
 budget_semantique: 4
 ---
 
@@ -50,7 +50,7 @@ Scaleway, supprime ce qui a dépassé son bail.
 
 ## Chemin d'erreur
 
-Six branches, six gestes distincts :
+Sept branches, sept gestes distincts :
 
 1. **projet non vide au `up`** → `up` refuse ; geste : `down` ou
    `inventory`, puis décider ;
@@ -62,8 +62,13 @@ Six branches, six gestes distincts :
 5. **suppression refusée par le balayeur** (API en erreur) → les autres
    suppressions continuent, la tâche sort en échec ; geste : lire l'échec,
    le passage suivant réessaie ;
-6. **balayeur sans projet ni clé** → sortie 2 sans rien lister ; geste :
-   réinstaller la tâche (`sweeper-deploy`).
+6. **balayeur inopérant** — sans projet ni clé (sortie 2), absent, premier
+   passage en échec au déploiement, ou dernier passage en échec : `up`
+   refuse de créer une machine ; geste : réparer ou réinstaller la tâche
+   avant toute session ;
+7. **instance qui ne disparaît pas** après `TRIES × POLL` secondes (cinq
+   minutes par défaut) → `down` s'arrête en le disant, sans inventaire ;
+   geste : la supprimer dans la console.
 
 Une instance éteinte, que « terminate » refuse, est supprimée directement :
 ce n'est pas une branche pour l'opérateur, le passage suivant reprend son
@@ -130,7 +135,20 @@ prouvée, garde locale, balayeur indépendant, coût de session.
   de la panne isolée tombe ;
 - balayer sans projet ou sans clé → le test du refus tombe ;
 - une faute de syntaxe dans `oi-dev.sh` ou `provision.sh` → le test
-  d'analyse tombe.
+  d'analyse tombe ;
+- `cost` qui lit le prix de l'API comme un nombre, ou refuse une date à
+  cinq décimales → le test du coût tombe ;
+- `down` lancé par la garde qui tue son propre pid → le test de la garde
+  tombe (le processus meurt par SIGTERM) ;
+- `up` qui crée sans balayeur sain → le test du balayeur absent ou en échec
+  tombe (le faux `scw` refuse la création) ;
+- une attente sans borne dans `down` → le test de l'instance bloquée tombe
+  (il pend jusqu'au délai du test) ;
+- `sweeper-deploy` qui annonce un succès sans exécution réussie → le test
+  du premier passage tombe.
+
+Le côté Mac est éprouvé contre un faux `scw` **strict** : un appel non
+déclaré sort en 99 et fait échouer la scène.
 
 Les commandes `up`, `provision`, `down` et `cost` sont prouvées par la
 session réelle du 2026-09-17 (identifiant d'instance, SHA, inventaire vide
@@ -161,8 +179,8 @@ commande qui crée sans garantie de suppression.
 
 | grandeur | déclaré | marge | incertitude |
 |---|---|---|---|
-| `lignes_production_estimees` | **332** (mesurées sur le contenu final) | 118 sous le refus dur de 450 | 167 la commande, 51 l'installation, 114 le balayeur. **Au-dessus de la cible de 300, d'où la justification de cohésion** |
-| `branches_non_nominales` | 6 | 2 sur 8 | les six gestes ci-dessus |
+| `lignes_production_estimees` | **381** (332 au premier envoi) | 69 sous le refus dur de 450 | 216 la commande, 51 l'installation, 114 le balayeur. **L'écart de 49 lignes** : les trois constats fondés du gate QA (exécution vérifiée du balayeur, balayeur sain exigé par `up`, attente bornée de `down`) et trois défauts trouvés par la session réelle (prix lu comme objet monétaire, date à cinq décimales, garde qui se tuait elle-même). **Au-dessus de la cible de 300, d'où la justification de cohésion** |
+| `branches_non_nominales` | **7** (6 au premier envoi) | 1 sur 8 | la septième, l'instance qui ne disparaît pas, est un constat du gate QA |
 | `budget_semantique` | 4 | 2 sur 6 | trois fichiers de code et un test ; la documentation pèse peu |
 | fichiers | 8 | 4 sur 12 | brief, marqueur, trois scripts, test, `docs/DEVBOX.md`, `docs/README.md` ; plus le manifeste historique si l'ajout d'un test le périme |
 

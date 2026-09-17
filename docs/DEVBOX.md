@@ -62,8 +62,16 @@ facturée. Chaque arrêt **supprime** :
    toutes les 10 minutes dans le projet, indépendante du Mac : il supprime
    toute instance dont l'étiquette `expires=` est passée — ou sans étiquette
    après 90 minutes — et toute IP, tout volume détachés, tout snapshot.
-   Installé une fois : `$S sweeper-deploy`.
+   Installé une fois : `$S sweeper-deploy`, qui le lance aussitôt et échoue
+   si ce premier passage ne réussit pas. **C'est un prérequis vérifié** :
+   `up` refuse de créer une machine si le balayeur manque ou si son dernier
+   passage n'a pas réussi — sa panne se voit avant la session, pas pendant.
 3. **`down`**, en fin de session, suivi d'un inventaire qui doit être vide.
+   Si l'instance ne disparaît pas en cinq minutes, `down` s'arrête en le
+   disant : il ne reste jamais suspendu.
+
+Aucune alerte Scaleway n'est configurée sur l'échec du balayeur : c'est le
+refus de `up` qui rend sa panne visible.
 
 ## Accès — une fois pour toutes
 

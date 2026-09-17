@@ -23,6 +23,8 @@ TYPE=${OI_DEV_TYPE:-PRO2-S}
 DISK_GB=40
 IP_EUR_H=0.005            # flexible IPv4, public price 2026-09
 SBS_EUR_GB_MONTH=0.087    # block storage 5K, public price 2026-09
+POLL=${OI_DEV_POLL:-5}    # seconds between two API polls
+TRIES=${OI_DEV_TRIES:-60} # polls before an explicit failure — no endless wait
 SCW() { scw -p oi-dev "$@"; }
 mkdir -p "$STATE"
 
@@ -56,9 +58,30 @@ inventory() {
   return $found
 }
 
+sweeper_id() {
+  SCW jobs definition list -o json \
+    | jq -r '.[] | select(.name == "oi-dev-sweeper") | .id' | head -1
+}
+last_run() {
+  SCW jobs run list job-definition-id="$1" order-by=created_at_desc -o json \
+    | jq -r '.[0].state // "none"'
+}
+
+# The independent stop must work BEFORE a machine exists. A missing sweeper,
+# or one whose last pass did not succeed, would fail silently exactly when
+# the Mac sleeps — so no machine is created until it is healthy.
+sweeper_ok() {
+  local id state
+  id=$(sweeper_id)
+  [ -n "$id" ] || die "no sweeper — run 'sweeper-deploy' before any session"
+  state=$(last_run "$id")
+  [ "$state" = succeeded ] || die "the sweeper's last pass is '$state' — repair it before any session"
+}
+
 up() {
   local minutes=${1:-120}
   [ "$minutes" -le 240 ] || die "a lease above 240 min is refused"
+  sweeper_ok
   inventory >/dev/null || die "the project is not empty — run 'down' or 'inventory' first"
   local expires=$(( $(date +%s) + minutes * 60 ))
   local json
@@ -109,12 +132,24 @@ down() {
   if [ -n "$id" ]; then
     SCW instance server terminate "$id" zone="$ZONE" with-ip=true with-block=true \
       || SCW instance server delete "$id" zone="$ZONE" with-ip=true with-volumes=all
-    while SCW instance server get "$id" zone="$ZONE" >/dev/null 2>&1; do sleep 5; done
+    local tries=0
+    while SCW instance server get "$id" zone="$ZONE" >/dev/null 2>&1; do
+      tries=$((tries + 1))
+      [ "$tries" -lt "$TRIES" ] \
+        || die "server $id still exists after $((TRIES * POLL)) s — delete it in the console"
+      sleep "$POLL"
+    done
     [ -s "$STATE/deleted" ] || date -u +%Y-%m-%dT%H:%M:%SZ > "$STATE/deleted"
   fi
+  # macOS `caffeinate` keeps the ORIGINAL pid for the command it runs: the
+  # recorded guard pid is the process that becomes this very `down` at the
+  # lease. Stop the guard only when it is another process, with its children.
   local guard; guard=$(state guard)
-  [ -z "$guard" ] || [ "$guard" = "$PPID" ] || kill "$guard" 2>/dev/null || true
-  sleep 10   # the volume detaches after the server is gone
+  if [ -n "$guard" ] && [ "$guard" != "$$" ]; then
+    pkill -P "$guard" 2>/dev/null || true
+    kill "$guard" 2>/dev/null || true
+  fi
+  sleep "${OI_DEV_SETTLE:-10}"   # the volume detaches after the server is gone
   inventory && echo "project empty: nothing is billed any more"
 }
 
@@ -124,10 +159,12 @@ cost() {
   end=$(state deleted); end=${end:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
   local server_eur_h
   server_eur_h=$(SCW instance server-type list zone="$ZONE" -o json \
-    | jq -r --arg t "$TYPE" '.[] | select(.name == $t) | .hourly_price')
+    | jq -r --arg t "$TYPE" '.[] | select(.name == $t) | .hourly_price
+                             | if type == "object" then .units + .nanos / 1e9 else . end')
   python3 - "$created" "$end" "$server_eur_h" "$IP_EUR_H" "$SBS_EUR_GB_MONTH" "$DISK_GB" <<'PY'
-import sys, math, datetime as d
-parse = lambda s: d.datetime.fromisoformat(s.replace("Z", "+00:00"))
+import sys, math, re, datetime as d
+# whole seconds: the API writes 5 fractional digits, which Python 3.9 refuses
+parse = lambda s: d.datetime.fromisoformat(re.sub(r"\.\d+", "", s).replace("Z", "+00:00"))
 a, b = parse(sys.argv[1]), parse(sys.argv[2])
 server, ip, sbs, gb = map(float, sys.argv[3:7])
 minutes = (b - a).total_seconds() / 60
@@ -139,10 +176,11 @@ PY
 }
 
 sweeper_deploy() {
-  local project secret
-  project=$(scw -p oi-dev config get default-project-id)
-  secret=$(scw -p oi-dev config get secret-key)
-  SCW jobs definition create name=oi-dev-sweeper project-id="$project" \
+  local project secret id state i
+  [ -z "$(sweeper_id)" ] || die "a sweeper is already deployed ($(sweeper_id))"
+  project=$(SCW config get default-project-id)
+  secret=$(SCW config get secret-key)
+  id=$(SCW jobs definition create name=oi-dev-sweeper project-id="$project" \
     cpu-limit=100 memory-limit=128 local-storage-capacity=1024 job-timeout=300s \
     image-uri=docker.io/library/python:3.12-alpine \
     startup-command.0=python startup-command.1=-c \
@@ -151,7 +189,18 @@ sweeper_deploy() {
     environment-variables.SWEEPER="$(base64 < "$HERE/sweeper.py" | tr -d '\n')" \
     environment-variables.SCW_SECRET_KEY="$secret" \
     cron-schedule.schedule='*/10 * * * *' cron-schedule.timezone=UTC -o json \
-    | jq -r '"sweeper job \(.id) scheduled every 10 min"'
+    | jq -r .id)
+  # Created is not working: run it once now, and fail unless that run succeeds.
+  SCW jobs definition start "$id" >/dev/null
+  for i in $(seq "$TRIES"); do
+    state=$(last_run "$id")
+    case "$state" in
+      succeeded) echo "sweeper job $id ran once and is scheduled every 10 min"; return 0 ;;
+      failed|interrupted) die "the sweeper's first run $state — read its logs in the console" ;;
+    esac
+    sleep "$POLL"
+  done
+  die "the sweeper's first run is still '$state' after $((TRIES * POLL)) s"
 }
 
 case "${1:-}" in
