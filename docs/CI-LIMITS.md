@@ -498,6 +498,26 @@ est inerte sans la sélection `-m` : aucun test n'est perdu dans les deux
 cas, et ni le check `tests`, ni `qa / qa`, ni le routage historique ne
 bougent.
 
+## Le contrat de forme du SDK — des identités citées, jamais découvertes
+
+Le job `tests` exécute, hors de la suite normale et avec le SDK épinglé
+(`deploy/probe-requirements.txt`), les tests marqués `sdk_contract` : ils
+construisent le vrai `Exchange` du SDK, hors réseau, et traversent sa
+sérialisation réelle. Leurs identités sont **nommées une à une** dans
+l'étape — une collecte par marqueur interromprait la collecte sur la
+première dépendance absente —, et `tests/test_ci_topology.py` exige que la
+liste de l'étape soit **égale** aux tests du fichier : un test ajouté sans
+être nommé ne tournerait nulle part.
+
+Ce qu'ils tiennent : la conversion du `cloid`, la traduction de
+`market_open` et de la mise à plat, le retrait délégué tel quel, et, depuis
+le 2026-09-17 (« Câbler l'ordre approuvé », #504), l'expiration de l'ordre
+approuvé — `expiresAfter` présent dans le message signé, retiré de l'objet
+après l'appel, absent d'une sortie qui suit.
+
+Ce qu'ils n'attestent pas : ce que l'exchange répond. La forme d'un rejet
+pour `expiresAfter` périmé reste une mesure de classe C du runner canary.
+
 ## Qui répond de quoi
 
 | preuve | instrument | où |

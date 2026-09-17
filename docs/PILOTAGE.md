@@ -299,9 +299,9 @@ reçoit exactement l'ordre limite IOC de la fiche — prix, quantité, sens,
 marché, identité — avec `expiresAfter = not_after` posé avant l'appel
 signé et retiré dans un `finally`, sorties et annulations comprises ;
 l'issue d'exchange ou locale est écrite, sans double envoi. Prouvé contre
-un signataire strict placé derrière la vraie enveloppe du câblage, **sans
-aucun appel Hyperliquid ni Telegram** ; la même preuve sur le vrai objet du
-SDK reste une dette (elle exige de nommer le test dans `.github/`). Reste
+un signataire strict derrière la vraie enveloppe du câblage, et sur le vrai
+objet du SDK dans l'étape de contrat de la CI, **sans aucun appel
+Hyperliquid ni Telegram**. Reste
 avant le premier ordre réel : le runner canary (L4b — plan hashé, GO par
 hash, rapport C1–C14, répétition sur testnet), puis le GO de financement.
 **Livraisons** : le plafond de lignes a deux niveaux depuis le 2026-09-16 —

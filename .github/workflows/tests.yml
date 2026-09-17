@@ -445,6 +445,8 @@ jobs:
               tests/test_wiring_sdk_contract.py::test_a_real_withdrawal_is_delegated_without_transformation \
               tests/test_wiring_sdk_contract.py::test_a_raw_string_cloid_still_dies_on_the_real_sdk \
               tests/test_wiring_sdk_contract.py::test_the_cloid_class_is_the_one_the_sdk_ships \
+              tests/test_wiring_sdk_contract.py::test_a_real_approved_order_signs_its_expiry_then_clears_it \
+              tests/test_wiring_sdk_contract.py::test_a_real_exit_after_an_approved_order_carries_no_expiry \
               -q -rs 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
           cat /tmp/pytest-sdk >> /tmp/pytest-out
           # EXÉCUTÉS ET PASSÉS — et le code de sortie de pytest le dit,

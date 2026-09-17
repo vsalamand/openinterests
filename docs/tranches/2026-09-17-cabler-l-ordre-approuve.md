@@ -9,29 +9,26 @@ budget_semantique: 5
 # Tranche — Câbler l'ordre approuvé (port du runner et câblage, L4a-3)
 
 *Lot « port L4 et câblage » (L4a-3) de `MACHINE-V2.md` §2quater.6, après
-le récepteur Telegram hors ligne (L4a-2, livré en #488 à #495) et le
-registre d'intentions et la fiche (L4a-1, clos en #487). Mandat Vincent du
+le récepteur Telegram hors ligne (L4a-2, #488 à #495) et le registre
+d'intentions (L4a-1, #487). Mandat Vincent du
 2026-09-17 : livrer ce lot hors ligne. **Aucun jeton Telegram, aucun appel
 Hyperliquid, aucune clé réelle, aucun ordre réel** : le signataire est une
-doublure stricte, derrière la vraie enveloppe du câblage.
+doublure stricte derrière la vraie enveloppe du câblage, ou le vrai objet
+du SDK dont l'envoi est capturé.
 Base réelle au cadrage : `a06bbd7` ; base réévaluée après intégration de
 `main` : `d252ccf` (#505).*
 
 **Condition de démarrage vérifiée.** La règle d'arrêt du récepteur
-Telegram (§2quater.6, ligne L4a-2) se juge hors ligne — aucune écriture
-hors des trois événements, aucun import interdit — et le critère du présent
-lot se juge « sur la doublure ». La spécification n'impose donc aucun
-contact Telegram avant ce travail.
+Telegram (§2quater.6) se juge hors ligne, et le critère de ce lot « sur la
+doublure » : aucun contact Telegram n'est imposé avant ce travail.
 
 ## Incertitude décisionnelle réduite
 
 **Le prix approuvé est-il le prix envoyé, et l'expiration jamais laissée
-posée ?** (§2quater.6, L4a-3). Et, en amont : un accord consommé peut-il
-produire un autre ordre que celui de sa fiche, ou deux ordres ? Aujourd'hui
-chaque étape existe seule — proposer (#483), décider et publier (#490),
-juger consommable (#477), consommer (#478), constater un non-envoi (#487) —
-mais rien ne relie la consommation à l'exécuteur, et le seul transport
-disponible envoie un ordre au marché, sans prix limite ni expiration.
+posée ?** (§2quater.6, L4a-3). Et un accord consommé peut-il produire un
+autre ordre que celui de sa fiche, ou deux ? Chaque étape existe seule
+(#477 à #490), rien ne relie la consommation à l'exécuteur, et le seul
+transport envoie un ordre au marché, sans prix limite ni expiration.
 
 ## Métrique primaire
 
@@ -58,11 +55,11 @@ consommée et sur le transport partagé du câblage L3 :
   transport, après une remise à `None` de l'expiration — le signataire est
   partagé, et une expiration résiduelle ferait rejeter une mise à plat.
 
-L'expiration se pose par la MÉTHODE du SDK, pas par l'attribut : le câblage
-enveloppe l'objet réel (`_CloidSigner`) et ne délègue que la lecture ; une
-affectation d'attribut resterait sur l'enveloppe, et le vrai `Exchange`
-signerait sans expiration. Les scènes traversent la vraie enveloppe, et
-une mutation « affectation d'attribut » y est tuée.
+L'expiration se pose par la MÉTHODE du SDK : l'enveloppe du câblage
+(`_CloidSigner`) ne délègue que la lecture, une affectation resterait sur
+elle. Les scènes traversent la vraie enveloppe, une
+mutation « affectation d'attribut » y est tuée, et deux tests de contrat
+le prouvent sur le vrai `Exchange`, hors réseau.
 
 **Le câblage** (`ApprovedOrderRunner`), écrivain unique
 d'`intentions.jsonl` (il hérite du consommateur, donc de son verrou) :
@@ -82,8 +79,7 @@ d'`intentions.jsonl` (il hérite du consommateur, donc de son verrou) :
    quatre conditions de §2quinquies.5.4, par la procédure existante de
    `local_issue`, empruntée et non recopiée).
 
-La seule valeur fournie par l'appelant est la frontière, et elle ne choisit
-rien : elle doit redonner le `cloid` durable, sinon refus.
+La frontière, seule valeur fournie, doit redonner le `cloid` durable.
 
 ## Chemin d'erreur
 
@@ -115,10 +111,9 @@ Huit branches, huit gestes distincts :
 
 ## Interruption
 
-Avant la consommation : rien n'est écrit, l'accord reste consommable.
-Entre la consommation et `target` : l'intention est en vol sans `target`,
-et la reprise établit le non-envoi. Entre `target` et l'accusé : frontière
-F1, l'intention reste en vol jusqu'à ce que L1 porte une issue.
+Avant la consommation : rien d'écrit. Entre consommation et `target` : en
+vol, la reprise établit le non-envoi. Entre `target` et l'accusé
+(frontière F1) : en vol jusqu'à ce que L1 porte une issue.
 
 ## Reprise
 
@@ -143,6 +138,12 @@ prouvent.
   hors ligne, preuve sur l'objet réel du SDK en dette, runner canary
   restant). Ils doivent dire la même chose que ce brief et que la PR —
   aucune preuve revendiquée qui n'y soit pas.
+- **`.github/workflows/tests.yml`** : l'étape SDK nomme les tests de
+  contrat un par un ; `tests/test_wiring_sdk_contract.py` et cette liste
+  doivent rester égales, ce que tient le garde de topologie de la CI.
+- **`docs/CI-LIMITS.md`**, document de la famille du workflow : sa section
+  « Le contrat de forme du SDK » dit ce que l'étape nommée tient, ordre
+  approuvé compris, et ce qu'elle n'atteste pas.
 - **Tenue deux fois, déclarée** : la liste des issues d'exchange
   (`ack`, `closed rejected`, `undetermined`) est écrite ici, `lifecycle`
   laissant expressément ce jugement au câblage.
@@ -156,13 +157,14 @@ prouvent.
   de second processus réel.
 - **Transport** : le vrai `_SignedTransport` du câblage L3 avec ce
   signataire injecté et un `http` qui lève — aucune lecture n'est attendue.
-- **Objet réel du SDK : hors de cette livraison.** La même propriété sur
-  le vrai `Exchange` (message sérialisé portant `expiresAfter`, objet
-  remis à `None`) a été écrite et jouée localement, verte. Mais le garde
-  `test_every_frontier_contract_test_is_named_in_the_ci_step` exige que
-  tout test de contrat SDK soit nommé dans l'étape de la CI, sous
-  `.github/` — ce qui retirerait le merge autonome. Elle est donc
-  reportée (voir la dette).
+- **Objet réel du SDK** : le vrai `Exchange` épinglé, `post` capturé, dans
+  `tests/test_wiring_sdk_contract.py` (marqueur `sdk_contract`). Ses deux
+  tests sont nommés dans l'étape SDK de `.github/workflows/tests.yml` :
+  le garde `test_every_frontier_contract_test_is_named_in_the_ci_step`
+  l'exige, et un test non nommé ne tournerait nulle part. Retirés au
+  premier round pour préserver le merge autonome, ils sont réintégrés au
+  troisième sur constat VALID du gate et GO de Vincent : le merge revient
+  à Vincent.
 - Registres et journal L1 écrits par les vrais écrivains.
 
 ## Bloqueur MVP contre dette
@@ -172,10 +174,7 @@ tout chemin ; un accord ne produit qu'un ordre au plus.
 
 **Dette nommée** : le runner canary (L4b — plan hashé, GO par hash,
 rapport C1–C14) ; la forme réelle d'un rejet pour `expiresAfter` périmé et
-d'un IOC sans contrepartie (classe C, L4b) ; **la preuve de forme sur le
-vrai `Exchange`**, à livrer avec son nom dans l'étape SDK de la CI
-(`.github/`, merge par Vincent) — checkpoint de fermeture : avant la
-répétition générale testnet du runner canary.
+d'un IOC sans contrepartie (classe C, L4b).
 
 ## Justification de cohésion
 
@@ -207,11 +206,22 @@ ensemble : un `target` sans issue lisible n'est jamais un succès (+5
 lignes, +4 de mutation). Même résultat, aucun comportement ajouté, marge
 restante 10 lignes.
 
+**Troisième et dernière soumission (GO Vincent, 2026-09-17).** Le gate a
+bloqué sur l'absence de preuve contre le vrai SDK (VALID) et s'est abstenu
+sur un morceau. Réintégrés : les deux tests de contrat réels et leurs
+identités dans le workflow — **11 fichiers sur 12** : 8, plus le fichier
+de contrat et le workflow (10, chiffre du GO), plus `docs/CI-LIMITS.md`,
+que le contrôle de cadrage de #505 exige dès que le workflow bouge. Aucune
+ligne de production en plus. Le morceau
+abstenu portait sur le constat en cas de journal illisible : vérifié par
+le chemin réel `envoyer` (issue locale `indéterminée`, condition
+`journal_lisible`, zéro appel signé), aucun défaut produit ; la scène de
+reprise existante est étendue à ce chemin. Merge par Vincent.
+
 ## Tests d'effet attendus
 
-- prix, quantité, sens, `cloid` et expiration relevés PAR LA DOUBLURE égaux
-  à la fiche ; un ordre altéré (quantité, sens, `cloid`, coin) est refusé
-  par le port sans appel signé ;
+- prix, quantité, sens, `cloid`, expiration relevés par la doublure égaux
+  à la fiche ; un ordre altéré est refusé sans appel signé ;
 - l'expiration est `None` après une acceptation, un rejet, une exception
   du signataire, une sortie, une annulation — tombe si le `finally` saute ;
 - chaque cause de refus d'accord → aucune ligne, zéro appel ;
@@ -223,9 +233,8 @@ restante 10 lignes.
 
 ## Règle d'arrêt
 
-Tout écart de prix, toute expiration résiduelle, un second appel signé pour
-un accord, ou une mutation survivante sur ces garanties → pas de merge, et
-pas de L4b.
+Écart de prix, expiration résiduelle, second appel signé pour un accord,
+mutation survivante → pas de merge, pas de L4b.
 
 ## Clôture
 

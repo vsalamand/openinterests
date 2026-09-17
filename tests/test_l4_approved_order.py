@@ -34,7 +34,7 @@ APRES = "2026-09-16T00:00:00Z"
 NA_MS = int(datetime(2026, 9, 15, 23, 59, 59,
                      tzinfo=timezone.utc).timestamp()) * 1000
 
-ILLISIBLE = "illisible pour un ordre"
+NUL = (QUAND, "illisible pour un ordre")
 OUVERTURE = {"cloid": CLOID, "coin": COIN, "side": 1, "qty": QUANTITE,
              "reduce_only": False}
 
@@ -91,8 +91,6 @@ def _envoyer(tmp_path, signataire, **kw):
         runner.close()
 
 
-# --- le chemin nominal : l'ordre de la fiche, et rien d'autre
-
 @pytest.mark.parametrize("sens,achat,cote", [("buy", True, 1),
                                               ("sell", False, -1)])
 def test_the_approved_order_is_exactly_the_fiche(tmp_path, sens, achat, cote):
@@ -119,7 +117,7 @@ def test_the_approved_order_is_exactly_the_fiche(tmp_path, sens, achat, cote):
     {"qty": QUANTITE * 2}, {"side": -1}, {"coin": "ETH"},
     {"cloid": "0x" + "d" * 32}, {"limit_px": 1.0}, {"kind": "market"},
 ])
-def test_the_port_refuses_any_other_opening_without_signing(altere):
+def test_the_port_refuses_any_other_opening(altere):
     signataire = StrictSigner()
     port = AO.ApprovedOrderPort(transport(signataire), _fiche_ordre())
     with pytest.raises(ExecutionRefusal, match="hors de l'accord"):
@@ -135,8 +133,6 @@ def test_the_port_signs_one_opening_at_most():
         port.place(dict(OUVERTURE))
     assert len(signataire.appels) == 1
 
-
-# --- l'expiration n'est jamais laissée posée
 
 @pytest.mark.parametrize("signataire,attendu", [
     (StrictSigner(reponse=rejete()), "rejected"),
@@ -169,11 +165,9 @@ def test_exits_stops_and_cancels_never_carry_an_expiry():
 
 def test_the_expiry_is_the_fiche_instant_in_milliseconds():
     assert AO.millisecondes(NA) == NA_MS
-    for illisible in ("2026-09-15T23:59:59", "2026-9-15T23:59:59Z", None, 5):
-        assert AO.millisecondes(illisible) is None
+    assert {AO.millisecondes(x) for x in (
+        "2026-09-15T23:59:59", "2026-9-15T23:59:59Z", None, 5)} == {None}
 
-
-# --- refusé avant tout effet
 
 @pytest.mark.parametrize("accord,maintenant,motif", [
     ({"decider": False}, QUAND, "registre des décisions absent"),
@@ -183,23 +177,22 @@ def test_the_expiry_is_the_fiche_instant_in_milliseconds():
     ({"strategie": "autre"}, QUAND, "ne redonnent pas le cloid"),
     ({"network": "mainnet"}, QUAND, "lié à mainnet"),
     ({"account": "0x" + "ab" * 20}, QUAND, "transport sur"),
-    ({"side": "long"}, QUAND, ILLISIBLE),
-    ({"quantity": -1}, QUAND, ILLISIBLE),
-    ({"limit_px": float("inf")}, QUAND, ILLISIBLE),
-    ({"limit_px": 0}, QUAND, ILLISIBLE),
-    ({"limit_px": "2010"}, QUAND, ILLISIBLE),
-    ({"limit_px": True}, QUAND, ILLISIBLE),
-    ({"not_after": "2026-09-15T23:59:59.000Z"}, QUAND, ILLISIBLE),
+    ({"side": "long"}, *NUL),
+    ({"quantity": -1}, *NUL),
+    ({"limit_px": float("inf")}, *NUL),
+    ({"limit_px": 0}, *NUL),
+    ({"limit_px": "2010"}, *NUL),
+    ({"limit_px": True}, *NUL),
+    ({"not_after": "2026-09-15T23:59:59.000Z"}, *NUL),
 ])
 def test_an_unusable_agreement_changes_nothing(tmp_path, accord, maintenant,
                                                motif):
     _accord(tmp_path, **accord)
-    ci, cd, cj = _chemins(tmp_path)
-    avant = [c.read_bytes() for c in (ci, cd, cj) if c.exists()]
-    signataire = StrictSigner()
+    lire = lambda: [c.read_bytes() for c in _chemins(tmp_path) if c.exists()]
+    avant, signataire = lire(), StrictSigner()
     with pytest.raises(ExecutionRefusal, match=motif):
         _envoyer(tmp_path, signataire, now=lambda: maintenant)
-    assert [c.read_bytes() for c in (ci, cd, cj) if c.exists()] == avant
+    assert lire() == avant
     assert signataire.appels == []
 
 
@@ -226,8 +219,6 @@ def test_no_signer_refuses_before_consuming(tmp_path, monkeypatch):
         _envoyer(tmp_path, None, transport_=sans)
     assert _lignes(_chemins(tmp_path)[0], "consommée") == []
 
-
-# --- après la consommation : l'issue prévue
 
 def test_a_window_closed_at_the_last_check_is_proven_not_sent(tmp_path):
     _accord(tmp_path)
@@ -282,8 +273,8 @@ def test_an_agreement_never_prepares_a_second_order(tmp_path):
 
 class _SignataireQuiDisparait:
     def __init__(self, reel):
-        self._reel, self._appels = reel, 0
-        self.network, self.account_address = reel.network, reel.account_address
+        self._reel, self._appels, self.network = reel, 0, reel.network
+        self.account_address = reel.account_address
 
     def _signing(self):
         self._appels += 1
@@ -317,9 +308,7 @@ def test_a_target_without_answer_stays_in_flight_then_resumes(tmp_path):
     assert LC.fin_locale(R.read(ci), ID)["fin"] == LC.TERMINEE
 
 
-# --- reprise, pannes d'écriture, concurrence
-
-def test_a_resumed_consumption_without_target_is_proven_not_sent(tmp_path):
+def test_a_resumed_consumption_without_target_is_not_sent(tmp_path):
     _accord(tmp_path)
     signataire = StrictSigner()
     runner = _runner(tmp_path, signataire)
@@ -335,18 +324,31 @@ def test_a_resumed_consumption_without_target_is_proven_not_sent(tmp_path):
     assert signataire.appels == []
 
 
-def test_an_unreadable_journal_at_resume_is_undetermined(tmp_path):
+@pytest.mark.parametrize("par_envoi", [True, False])
+def test_an_unreadable_journal_is_undetermined(tmp_path, par_envoi):
     _accord(tmp_path)
-    runner = _runner(tmp_path)
-    try:
-        runner.consume(ID)
-        with _chemins(tmp_path)[2].open("a", encoding="utf-8") as flux:
+    cj, instants = _chemins(tmp_path)[2], iter((QUAND, QUAND))
+
+    def dechirer():
+        with cj.open("a", encoding="utf-8") as flux:
             flux.write('{"event": "tar')
-        issue = runner.reprendre(ID)
+        return QUAND
+
+    signataire = StrictSigner()
+    runner = _runner(tmp_path, signataire,
+                     now=lambda: next(instants, 0) or dechirer())
+    try:
+        if par_envoi:
+            issue = runner.envoyer(ID, boundary=FRONTIERE)
+        else:
+            runner.consume(ID)
+            dechirer()
+            issue = runner.reprendre(ID)
     finally:
         runner.close()
-    assert (issue["issue"], issue["condition"]) == ("indéterminée",
-                                                    "journal_lisible")
+    assert (issue["nature"], issue["issue"], issue["condition"]) == (
+        "locale", "indéterminée", "journal_lisible")
+    assert signataire.appels == []
 
 
 def test_a_failed_issue_write_breaks_the_runner(tmp_path):
@@ -366,7 +368,7 @@ def test_a_failed_issue_write_breaks_the_runner(tmp_path):
     assert "issue" in runner.broken
     with pytest.raises(ExecutionRefusal, match="brisé"):
         runner.reprendre(ID)
-    # Le processus meurt (verrou rendu) : l'instance neuve ne renvoie rien.
+    # Processus mort, verrou rendu : l'instance neuve ne renvoie rien.
     runner._writer.close()
     neuf = _runner(tmp_path, StrictSigner())
     try:
@@ -409,7 +411,7 @@ def test_two_real_runners_prepare_one_order(tmp_path):
 
 
 def test_no_thread_or_event_loop_in_the_l4_layer():
-    """§2quater.6 : ni `threading`, ni `asyncio`, ni `concurrent`."""
+    """Contrôle d'architecture (§2quater.6), pas une preuve d'effet."""
     fichiers = sorted(Path(AO.__file__).resolve().parent.glob("*.py"))
     assert Path(AO.__file__).resolve() in fichiers
     interdits = [
