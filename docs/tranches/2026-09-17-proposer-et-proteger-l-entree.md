@@ -4,6 +4,8 @@ source_autoritative: docs/MACHINE-V2.md
 lignes_production_estimees: 420
 branches_non_nominales: 8
 budget_semantique: 5
+base_integree: 0000000000000000000000000000000000000000
+fichiers_declares: 7
 ---
 
 # Tranche — Proposer et protéger l'entrée du canary
@@ -106,7 +108,7 @@ livraison 5.
 Proposer sans attendre, attendre sans envoyer, envoyer sans protéger
 laisseraient chacun une fenêtre que la spec interdit ; les budgets se
 comptent sur les trois étapes à la fois. Mesure : environ 245 lignes de
-module, 5 de l'arrondi partagé, 170 de catalogue (37 mutations).
+module, 5 de l'arrondi partagé, 170 de catalogue (36 mutations).
 
 ## Tests d'effet attendus
 
@@ -121,6 +123,40 @@ stop reposé une fois, rejeté deux fois ; prix exécuté illisible et pondéré
 
 Une mutation survivante, ou une boucle qu'une mutation rend infinie → pas
 de merge.
+
+## Garanties et preuves
+
+### Seule une fiche approuvée part, au prix de la fiche, puis se protège
+- preuve: `tests/test_l4_canary_entry.py::test_an_approved_fiche_is_sent_then_protected`, `tests/test_l4_canary_entry.py::test_the_fiche_is_the_plan_and_a_dated_mark`, `tests/test_l4_canary_entry.py::test_a_mark_without_representable_price_gives_no_fiche`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_entry.py`, `src/openinterests/research/machine/l4/intention.py`, `tests/test_l4_canary_entry.py`
+- autorité: autonome
+
+### L'attente est bornée, et les budgets tiennent
+- preuve: `tests/test_l4_canary_entry.py::test_a_refused_fiche_leads_to_a_new_proposal`, `tests/test_l4_canary_entry.py::test_silence_expires_each_fiche_and_nothing_is_sent`, `tests/test_l4_canary_entry.py::test_a_clock_that_does_not_move_ends_the_wait`, `tests/test_l4_canary_entry.py::test_two_consumed_openings_end_the_entry`, `tests/test_l4_canary_entry.py::test_an_unmatched_ioc_allows_a_second_opening`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_entry.py`, `tests/test_l4_canary_entry.py`
+- autorité: autonome
+
+### Jamais de seconde ouverture après un inconnu, et un seul écrivain
+- preuve: `tests/test_l4_canary_entry.py::test_an_undetermined_issue_never_allows_a_second_opening`, `tests/test_l4_canary_entry.py::test_the_run_has_a_single_intentions_writer`, `tests/test_l4_canary_entry.py::test_a_human_approver_needs_an_announcement`, `tests/test_l4_canary_entry.py::test_without_a_readable_mark_nothing_is_proposed`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_entry.py`, `tests/test_l4_canary_entry.py`
+- autorité: autonome
+
+### Le stop suit le prix exécuté, reposé une fois
+- preuve: `tests/test_l4_canary_entry.py::test_a_rejected_stop_is_placed_again_once`, `tests/test_l4_canary_entry.py::test_a_stop_rejected_twice_stops_the_entry`, `tests/test_l4_canary_entry.py::test_an_unreadable_executed_price_leaves_the_position_unprotected`, `tests/test_l4_canary_entry.py::test_the_executed_price_is_the_weighted_mean_of_this_oid`, `tests/test_l4_canary_entry.py::test_the_acknowledged_oid_is_the_one_of_this_cloid`, `tests/test_l4_canary_entry.py::test_the_mark_is_read_for_this_coin_only`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_entry.py`, `tests/test_l4_canary_entry.py`
+- autorité: autonome
+
+### Chaque garantie a sa mutation tuée
+- artefact: `docs/machine/MUTATION-EXECUTION.json`
+- commande: `PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py --workers 6 --out /root/MUTATION-EXECUTION.json`
+- attendu: 0 survivante, les 36 mutations de l'entrée comprises
+- exécution: machine de développement
+- fichiers: `scripts/mutate_execution.py`, `docs/machine/MUTATION-EXECUTION.json`
+- autorité: autonome
 
 ## Clôture
 
