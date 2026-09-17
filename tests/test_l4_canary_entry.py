@@ -19,6 +19,7 @@ from openinterests.research.machine.l4 import registry as R
 from openinterests.research.machine.l4.publication import Publisher
 from openinterests.research.machine.wiring import _SignedTransport
 from tests.exchange_double import ExchangeDouble
+from tests.l4_verrou import construction_bornee
 from tests.test_l4_canary_run import COMPTE, LU, OPERATEUR, REFUS, qualifie  # noqa: F401
 
 DEBUT = 1789639200.0 + 60                      # 2026-09-17T10:01:00Z
@@ -282,11 +283,14 @@ def test_a_human_approver_needs_an_announcement(tmp_path, qualifie):
 
 
 def test_the_run_has_a_single_intentions_writer(tmp_path, qualifie):
+    """Bornée : sous un verrou qui attendrait, la scène échoue sans bloquer."""
     run, _ = _ouvert(tmp_path, Carnet())
     ecrivain = E.EcrivainCanary(run)
     try:
-        with pytest.raises(ExecutionRefusal, match="seconde instance"):
-            E.EcrivainCanary(run)
+        refus = construction_bornee(lambda: E.EcrivainCanary(run),
+                                    ecrivain.close)
+        assert isinstance(refus, ExecutionRefusal), refus
+        assert "seconde instance" in str(refus)
     finally:
         ecrivain.close()
         run.fermer()
