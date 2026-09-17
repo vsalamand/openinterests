@@ -1,7 +1,7 @@
 ---
 resultat_executable: Depuis le terminal du Mac, `scripts/devbox/oi-dev.sh` crée une machine Scaleway éphémère isolée de la production, y installe le dépôt au SHA de GitHub avec Python 3.12, Chromium et Claude Code, et la supprime avec son IP et son volume — garantie par une garde locale et un balayeur Scaleway indépendant.
 source_autoritative: docs/LIVRAISON.md
-lignes_production_estimees: 381
+lignes_production_estimees: 393
 branches_non_nominales: 7
 budget_semantique: 4
 ---
@@ -145,7 +145,13 @@ prouvée, garde locale, balayeur indépendant, coût de session.
 - une attente sans borne dans `down` → le test de l'instance bloquée tombe
   (il pend jusqu'au délai du test) ;
 - `sweeper-deploy` qui annonce un succès sans exécution réussie → le test
-  du premier passage tombe.
+  du premier passage tombe ;
+- un balayeur qui ignore les snapshots d'instance classiques, ou qui prend
+  une liste illisible pour un projet vide → le test du snapshot classique
+  tombe ;
+- `sweeper-deploy` qui refuse une tâche existante, ou qui en crée une
+  seconde → le test de la mise à jour en place tombe (le faux `scw` n'a
+  pas de création à offrir quand la tâche existe).
 
 Le côté Mac est éprouvé contre un faux `scw` **strict** : un appel non
 déclaré sort en 99 et fait échouer la scène.
@@ -179,7 +185,7 @@ commande qui crée sans garantie de suppression.
 
 | grandeur | déclaré | marge | incertitude |
 |---|---|---|---|
-| `lignes_production_estimees` | **381** (332 au premier envoi) | 69 sous le refus dur de 450 | 216 la commande, 51 l'installation, 114 le balayeur. **L'écart de 49 lignes** : les trois constats fondés du gate QA (exécution vérifiée du balayeur, balayeur sain exigé par `up`, attente bornée de `down`) et trois défauts trouvés par la session réelle (prix lu comme objet monétaire, date à cinq décimales, garde qui se tuait elle-même). **Au-dessus de la cible de 300, d'où la justification de cohésion** |
+| `lignes_production_estimees` | **393** (332 au premier envoi, 381 au round correctif) | 57 sous le refus dur de 450 | **Troisième soumission, par adjudication explicite de Vincent (2026-09-17)** après l'arrêt réglementaire : le compteur des rounds reste à deux, la correction se limite aux deux constats fondés du second passage du gate (le balayeur supprime aussi les snapshots d'instance classiques ; `sweeper-deploy` met à jour une tâche existante au lieu de refuser), environ 25 lignes annoncées, **+12 mesurées en net** (29 ajoutées, 17 retirées : la spécification de la tâche est mise en commun entre création et mise à jour). Avant elle : 216 la commande, 51 l'installation, 114 le balayeur. **L'écart de 49 lignes** : les trois constats fondés du gate QA (exécution vérifiée du balayeur, balayeur sain exigé par `up`, attente bornée de `down`) et trois défauts trouvés par la session réelle (prix lu comme objet monétaire, date à cinq décimales, garde qui se tuait elle-même). **Au-dessus de la cible de 300, d'où la justification de cohésion** |
 | `branches_non_nominales` | **7** (6 au premier envoi) | 1 sur 8 | la septième, l'instance qui ne disparaît pas, est un constat du gate QA |
 | `budget_semantique` | 4 | 2 sur 6 | trois fichiers de code et un test ; la documentation pèse peu |
 | fichiers | 8 | 4 sur 12 | brief, marqueur, trois scripts, test, `docs/DEVBOX.md`, `docs/README.md` ; plus le manifeste historique si l'ajout d'un test le périme |

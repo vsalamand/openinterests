@@ -26,19 +26,23 @@ FRESH = "2027-01-15T08:00:00Z"                      # == NOW, untagged
 
 
 class StrictScaleway:
-    def __init__(self, servers=(), ips=(), volumes=(), snapshots=(), broken=()):
+    def __init__(self, servers=(), ips=(), volumes=(), snapshots=(), broken=(),
+                 instance_snapshots=()):
         inst, blk = f"/instance/v1/zones/{ZONE}", f"/block/v1alpha1/zones/{ZONE}"
         self.reads = {
             f"{inst}/servers?project={PROJECT}&per_page=100": {"servers": list(servers)},
             f"{inst}/ips?project={PROJECT}&per_page=100": {"ips": list(ips)},
             f"{blk}/volumes?project_id={PROJECT}&page_size=100": {"volumes": list(volumes)},
             f"{blk}/snapshots?project_id={PROJECT}&page_size=100": {"snapshots": list(snapshots)},
+            f"{inst}/snapshots?project={PROJECT}&per_page=100": {"snapshots": list(instance_snapshots)},
         }
         self.broken = set(broken)
         self.writes = []
 
     def __call__(self, method, path, body=None):
         if method == "GET":
+            if path in self.broken:
+                raise OSError("HTTP 500")
             if path not in self.reads:
                 raise AssertionError(f"undeclared read {path}")
             return self.reads[path]
@@ -150,6 +154,7 @@ case "$*" in
   "-p oi-dev config get secret-key") echo not-a-key ;;
   "-p oi-dev jobs definition create name=oi-dev-sweeper project-id=proj-dev "*) echo '{"id": "job-1"}' ;;
   "-p oi-dev jobs definition start job-1") echo '{}' ;;
+  "-p oi-dev jobs definition update job-1 cpu-limit=100 "*) [ -z "$FAKE_UPDATE_FAILS" ] || exit 1 ;;
   "-p oi-dev instance server-type list zone=fr-par-1 -o json")
     echo '[{"name":"PRO2-S","hourly_price":{"currency_code":"EUR","units":0,"nanos":223380000}}]' ;;
   "-p oi-dev instance server list zone=fr-par-1 -o json"|\
@@ -178,7 +183,7 @@ def mac(tmp_path, monkeypatch):
     monkeypatch.setenv("OI_DEV_TRIES", "3")
     monkeypatch.setenv("FAKE_JOBS", '[{"name": "oi-dev-sweeper", "id": "job-1"}]')
     monkeypatch.setenv("FAKE_RUN", "succeeded")
-    for var in ("FAKE_STUCK",):
+    for var in ("FAKE_STUCK", "FAKE_UPDATE_FAILS"):
         monkeypatch.delenv(var, raising=False)
     return state
 
@@ -245,3 +250,48 @@ def test_the_sweeper_is_deployed_only_once_its_first_run_succeeds(mac, monkeypat
     assert (done.returncode == 0) is ok, done.stderr
     assert ("ran once" in done.stdout) is ok
     assert ok or "first run failed" in done.stderr
+
+
+INST = f"/instance/v1/zones/{ZONE}"
+
+
+@pytest.mark.parametrize("broken, raises, failed", [
+    ((), False, []),
+    ({f"{INST}/snapshots/isnap"}, False, [("instance-snapshot", "isnap")]),
+    ({f"{INST}/snapshots?project={PROJECT}&per_page=100"}, True, None),
+])
+def test_a_classic_instance_snapshot_is_swept_and_a_failure_stays_visible(broken, raises, failed):
+    """`inventory` counts classic instance snapshots, so the sweeper must
+    delete them too. A failed deletion is reported; a listing that cannot be
+    read fails the pass instead of passing for an empty project."""
+    api = StrictScaleway(instance_snapshots=[{"id": "isnap"}], broken=broken)
+    if raises:
+        with pytest.raises(OSError):
+            run(api)
+        assert api.writes == []
+        return
+    actions, errors = run(api)
+    assert actions == [("instance-snapshot", "isnap")] and errors == failed
+    assert api.writes == [("DELETE", f"{INST}/snapshots/isnap", None)]
+
+
+@pytest.mark.parametrize("fails, run, ok, why", [
+    ("", "succeeded", True, ""),
+    ("1", "succeeded", False, ""),
+    ("", "failed", False, "first run failed"),
+])
+def test_a_deployed_sweeper_is_updated_in_place_never_duplicated(
+        mac, tmp_path, monkeypatch, fails, run, ok, why):
+    """A fix to sweeper.py must reach the job already running: the existing
+    definition is updated, no second job is created, and a failed update or
+    a failed run after it is still a refusal."""
+    monkeypatch.setenv("FAKE_UPDATE_FAILS", fails)
+    monkeypatch.setenv("FAKE_RUN", run)
+    done = oi_dev("sweeper-deploy")
+    calls = (tmp_path / "scw.log").read_text()
+    assert (done.returncode == 0) is ok, done.stderr
+    assert why in done.stderr
+    assert "jobs definition update job-1" in calls
+    assert "jobs definition create" not in calls
+    assert ("definition start" in calls) is (not fails)
+    assert ("job-1 updated" in done.stdout) is ok

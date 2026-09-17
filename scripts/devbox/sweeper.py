@@ -12,7 +12,8 @@ project, and deletes what has outlived its lease:
   the project is dedicated, so an untagged server is a leak, not an
   exception;
 - a flexible IP attached to nothing, a block volume attached to nothing,
-  and every snapshot: the dev machine never creates one.
+  and every snapshot, block or classic instance one: the dev machine never
+  creates one, and `oi-dev.sh inventory` counts both kinds.
 
 Standard library only, so the job runs on a stock Python image with no
 build and no registry. Environment: ``SCW_SECRET_KEY`` (an application
@@ -43,7 +44,7 @@ def expired(server: dict, now: float) -> bool:
     return now - created.timestamp() > UNTAGGED_LEASE
 
 
-def plan(servers, ips, volumes, snapshots, now):
+def plan(servers, ips, volumes, snapshots, now, instance_snapshots=()):
     """What to delete, as (kind, id) pairs. Pure: the tests drive it."""
     actions = [("server" if s.get("state") != "stopped" else "stopped-server",
                 s["id"]) for s in servers if expired(s, now)]
@@ -51,6 +52,7 @@ def plan(servers, ips, volumes, snapshots, now):
     actions += [("volume", v["id"]) for v in volumes
                 if v.get("status") == "available" and not v.get("references")]
     actions += [("snapshot", s["id"]) for s in snapshots]
+    actions += [("instance-snapshot", s["id"]) for s in instance_snapshots]
     return actions
 
 
@@ -73,7 +75,8 @@ def sweep_zone(zone, project, call=_call, now=None):
         call("GET", f"{inst}/ips?project={project}&per_page=100")["ips"],
         call("GET", f"{blk}/volumes?project_id={project}&page_size=100")["volumes"],
         call("GET", f"{blk}/snapshots?project_id={project}&page_size=100")["snapshots"],
-        time.time() if now is None else now)
+        time.time() if now is None else now,
+        call("GET", f"{inst}/snapshots?project={project}&per_page=100")["snapshots"])
     failed = []
     for kind, ident in actions:
         print(f"{zone}: delete {kind} {ident}", flush=True)
@@ -88,6 +91,8 @@ def sweep_zone(zone, project, call=_call, now=None):
                 call("DELETE", f"{inst}/servers/{ident}")
             elif kind == "ip":
                 call("DELETE", f"{inst}/ips/{ident}")
+            elif kind == "instance-snapshot":
+                call("DELETE", f"{inst}/snapshots/{ident}")
             else:
                 call("DELETE", f"{blk}/{kind}s/{ident}")
         except Exception as exc:        # one failure never spares the rest

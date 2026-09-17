@@ -62,8 +62,9 @@ facturée. Chaque arrêt **supprime** :
    toutes les 10 minutes dans le projet, indépendante du Mac : il supprime
    toute instance dont l'étiquette `expires=` est passée — ou sans étiquette
    après 90 minutes — et toute IP, tout volume détachés, tout snapshot.
-   Installé une fois : `$S sweeper-deploy`, qui le lance aussitôt et échoue
-   si ce premier passage ne réussit pas. **C'est un prérequis vérifié** :
+   Installé par `$S sweeper-deploy`, qui le lance aussitôt et échoue si ce
+   passage ne réussit pas ; relancé après un changement de `sweeper.py`, il
+   met à jour la tâche existante, sans jamais en créer une seconde. **C'est un prérequis vérifié** :
    `up` refuse de créer une machine si le balayeur manque ou si son dernier
    passage n'a pas réussi — sa panne se voit avant la session, pas pendant.
 3. **`down`**, en fin de session, suivi d'un inventaire qui doit être vide.

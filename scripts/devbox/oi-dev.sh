@@ -8,7 +8,7 @@
 #   oi-dev.sh down            delete server, IP and volumes, then prove the project is empty
 #   oi-dev.sh inventory       list every billable object of the project (exit 1 if any)
 #   oi-dev.sh cost            the session's billed hours and cost, from the recorded lifetime
-#   oi-dev.sh sweeper-deploy  install the independent sweeper (Serverless Job, every 10 min)
+#   oi-dev.sh sweeper-deploy  install or update the independent sweeper (Serverless Job, every 10 min)
 #
 # Scaleway profile `oi-dev`: an APPLICATION key limited to the openinterests-dev
 # project — never a personal key, never the production project.
@@ -176,26 +176,33 @@ PY
 }
 
 sweeper_deploy() {
-  local project secret id state i
-  [ -z "$(sweeper_id)" ] || die "a sweeper is already deployed ($(sweeper_id))"
+  local project secret id state i verb
   project=$(SCW config get default-project-id)
   secret=$(SCW config get secret-key)
-  id=$(SCW jobs definition create name=oi-dev-sweeper project-id="$project" \
-    cpu-limit=100 memory-limit=128 local-storage-capacity=1024 job-timeout=300s \
-    image-uri=docker.io/library/python:3.12-alpine \
-    startup-command.0=python startup-command.1=-c \
-    startup-command.2="import base64,os;exec(base64.b64decode(os.environ['SWEEPER']))" \
-    environment-variables.SCW_PROJECT_ID="$project" environment-variables.ZONES="$ZONE" \
-    environment-variables.SWEEPER="$(base64 < "$HERE/sweeper.py" | tr -d '\n')" \
-    environment-variables.SCW_SECRET_KEY="$secret" \
-    cron-schedule.schedule='*/10 * * * *' cron-schedule.timezone=UTC -o json \
-    | jq -r .id)
+  local spec=(cpu-limit=100 memory-limit=128 local-storage-capacity=1024 job-timeout=300s
+    image-uri=docker.io/library/python:3.12-alpine
+    startup-command.0=python startup-command.1=-c
+    startup-command.2="import base64,os;exec(base64.b64decode(os.environ['SWEEPER']))"
+    environment-variables.SCW_PROJECT_ID="$project" environment-variables.ZONES="$ZONE"
+    environment-variables.SWEEPER="$(base64 < "$HERE/sweeper.py" | tr -d '\n')"
+    environment-variables.SCW_SECRET_KEY="$secret"
+    cron-schedule.schedule='*/10 * * * *' cron-schedule.timezone=UTC)
+  id=$(sweeper_id)
+  if [ -n "$id" ]; then
+    # One sweeper only: a fix to sweeper.py reaches the job already running.
+    SCW jobs definition update "$id" "${spec[@]}" >/dev/null
+    verb=updated
+  else
+    id=$(SCW jobs definition create name=oi-dev-sweeper project-id="$project" \
+          "${spec[@]}" -o json | jq -r .id)
+    verb=created
+  fi
   # Created is not working: run it once now, and fail unless that run succeeds.
   SCW jobs definition start "$id" >/dev/null
   for i in $(seq "$TRIES"); do
     state=$(last_run "$id")
     case "$state" in
-      succeeded) echo "sweeper job $id ran once and is scheduled every 10 min"; return 0 ;;
+      succeeded) echo "sweeper job $id $verb, ran once, scheduled every 10 min"; return 0 ;;
       failed|interrupted) die "the sweeper's first run $state — read its logs in the console" ;;
     esac
     sleep "$POLL"
