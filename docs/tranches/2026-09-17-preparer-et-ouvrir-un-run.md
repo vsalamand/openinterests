@@ -4,6 +4,8 @@ source_autoritative: docs/MACHINE-V2.md
 lignes_production_estimees: 330
 branches_non_nominales: 5
 budget_semantique: 4
+base_integree: 0000000000000000000000000000000000000000
+fichiers_declares: 7
 ---
 
 # Tranche — Préparer et ouvrir un run du canary
@@ -126,6 +128,34 @@ illisible ou divergent ; l'arrondi d'un cent ; le run de suite.
 
 Une mutation survivante, ou un chemin qui atteint la déclaration sans les
 trois preuves précédentes → pas de merge.
+
+## Garanties et preuves
+
+### Le run est armé en tête et seul un opérateur le désarme
+- preuve: `tests/test_l4_canary_run.py::test_preparing_arms_first_and_publishes_the_plan`, `tests/test_l4_canary_run.py::test_without_the_operator_disarm_nothing_opens`, `tests/test_l4_canary_run.py::test_an_unprepared_run_does_not_open`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_run.py`, `tests/test_l4_canary_run.py`, `scripts/machine/probe_unblock.py`
+- autorité: autonome
+
+### Quatre preuves avant tout ordre, sinon réarmement et arrêt
+- preuve: `tests/test_l4_canary_run.py::test_a_disarmed_run_with_its_four_proofs_opens`, `tests/test_l4_canary_run.py::test_a_divergent_go_rearms_and_refuses`, `tests/test_l4_canary_run.py::test_a_gate_that_is_not_a_qualified_refusal_stops_before_any_order`, `tests/test_l4_canary_run.py::test_the_empty_frozen_policy_never_opens_a_run`, `tests/test_l4_canary_run.py::test_a_deposit_that_is_not_the_expected_balance_stops`, `tests/test_l4_canary_run.py::test_a_rounding_cent_is_an_explained_gap`, `tests/test_l4_canary_run.py::test_a_follow_up_run_compares_to_its_declared_balance`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_run.py`, `tests/test_l4_canary_run.py`
+- autorité: autonome
+
+### Le journal d'acceptation vit hors de l'arbre git
+- preuve: `tests/test_l4_canary_run.py::test_a_run_directory_inside_git_is_refused`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_run.py`, `tests/test_l4_canary_run.py`
+- autorité: autonome
+
+### Chaque garantie a sa mutation tuée
+- artefact: `docs/machine/MUTATION-EXECUTION.json`
+- commande: `PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py --workers 6 --out /root/MUTATION-EXECUTION.json`
+- attendu: 0 survivante, les 26 mutations de l'ouverture comprises
+- exécution: machine de développement
+- fichiers: `scripts/mutate_execution.py`, `docs/machine/MUTATION-EXECUTION.json`
+- autorité: autonome
 
 ## Clôture
 
