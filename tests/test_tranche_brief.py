@@ -26,6 +26,7 @@ borne a sauté oblige à relancer en aveugle.
 """
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -83,6 +84,10 @@ def _write(repo, relative, body):
 #: Remplacés par `_sceller` une fois le contenu connu : la base intégrée et
 #: le nombre réel de fichiers ne se connaissent qu'après l'indexation.
 BASE, FICHIERS = "@@BASE@@", "@@FICHIERS@@"
+#: Le manifeste de gel, lu à la base : sans lui, les exclusions sont
+#: inconnues.
+GELS, GELS_VIDE = "docs/v5/FREEZE.json", '{"sha256": {}}\n'
+
 SECTION_GARANTIES = "Garanties et preuves"
 
 #: Une garantie valide qui n'exige aucun fichier de plus : un artefact de la
@@ -170,6 +175,7 @@ def _depot(tmp_path, contenu=None, chemin=None, extras=()):
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
+    _write(repo, GELS, GELS_VIDE)
     _write(repo, "lisez.md", "base\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
@@ -258,6 +264,7 @@ def test_a_brief_that_only_exists_on_main_does_not_frame_this_delivery(
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
+    _write(repo, GELS, GELS_VIDE)
     _write(repo, f"{DOSSIER}/2026-09-01-ancienne.md", _brief())
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
@@ -476,6 +483,7 @@ def _depot_avec_code(tmp_path, brief_texte, fichiers):
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
+    _write(repo, GELS, GELS_VIDE)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -543,6 +551,7 @@ def test_a_staged_but_uncommitted_delivery_is_judged(tmp_path):
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
+    _write(repo, GELS, GELS_VIDE)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -687,6 +696,7 @@ def _depot_harnais(tmp_path, nouveau, surfaces=None, extras=()):
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
+    _write(repo, GELS, GELS_VIDE)
     _write(repo, HARNAIS, _source_harnais())
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
@@ -741,7 +751,9 @@ def test_une_ligne_supprimee_juste_apres_le_catalogue_exige_devbox(tmp_path):
 # Les deux se voyaient au cadrage.
 
 TEST_REEL = ("import pytest\n\n\ndef test_normal():\n    pass\n\n\n"
-             "@pytest.mark.sdk_contract\ndef test_sdk():\n    pass\n")
+             "@pytest.mark.sdk_contract\ndef test_sdk():\n    pass\n\n\n"
+             "@pytest.mark.skipif(True, reason='ailleurs')\n"
+             "def test_conditionnel():\n    pass\n")
 WORKFLOW = ".github/workflows/tests.yml"
 
 
@@ -750,6 +762,7 @@ def _depot_preuves(tmp_path, garanties, extras=(), base_extras=()):
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
+    _write(repo, GELS, GELS_VIDE)
     _write(repo, "tests/test_reel.py", TEST_REEL)
     for chemin, contenu in base_extras:
         _write(repo, chemin, contenu)
@@ -918,3 +931,43 @@ def test_une_preuve_sdk_nommee_par_la_livraison_declare_le_workflow(tmp_path):
     taire ferait passer pour autonome ce qui ne l'est pas."""
     _refuse(_sdk_nomme(tmp_path, "autonome", fichiers="`docs/CI-LIMITS.md`"),
             WORKFLOW)
+
+
+def test_une_preuve_sautee_sous_condition_n_est_pas_une_preuve_de_suite(
+        tmp_path):
+    """Constat du gate sur #506 : `skipif` peut sauter la preuve en silence."""
+    _refuse(_depot_preuves(tmp_path, _garantie(
+        "`tests/test_reel.py::test_conditionnel`")), "suite CI")
+
+
+def test_une_specification_gelee_exige_vincent(tmp_path):
+    gels = '{"sha256": {"docs/SPEC.md": "x"}}\n'
+    garantie = _garantie("`tests/test_reel.py::test_normal`",
+                         fichiers="`docs/SPEC.md`")
+    _refuse(_depot_preuves(tmp_path, garantie, base_extras=[
+        (GELS, gels), ("docs/SPEC.md", "gelée\n")]), "Vincent")
+
+
+@pytest.mark.parametrize("gels", [None, "{}\n"], ids=["absent", "sans-sha"])
+def test_un_manifeste_de_gel_illisible_est_une_ignorance(tmp_path, gels):
+    """Constat du gate sur #506 : un manifeste absent rendait une liste de
+    gels vide — donc aucune exclusion — sans rien dire."""
+    repo = _depot_preuves(tmp_path, _garantie(
+        "`tests/test_reel.py::test_normal`"), base_extras=[(GELS, gels or "")])
+    if gels is None:
+        _git(repo, "checkout", "-q", "main")
+        _git(repo, "rm", "-q", GELS)
+        _git(repo, "commit", "-q", "-m", "sans gel")
+        _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        _git(repo, "checkout", "-q", "livraison")
+        _git(repo, "merge", "-q", "--no-edit", "main")
+        _sceller(repo)
+        brief = Path(repo) / DOSSIER / "2026-09-08-essai.md"
+        base = _git(repo, "rev-parse", "main")
+        texte = re.sub(r"base_integree: \w+", f"base_integree: {base}",
+                       brief.read_text(encoding="utf-8"))
+        brief.write_text(texte, encoding="utf-8")
+        _write(repo, "deploy/.qa", "resoumis\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "resoumis")
+    _ignore(_decide(repo), "gel")

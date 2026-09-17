@@ -163,8 +163,10 @@ MODE_MACHINE = "machine de développement"
 AUTORITES = ("autonome", "Vincent")
 NODEID = re.compile(r"tests/[\w./-]+\.py(?:::\w+)+(?:\[[^\]`]*\])?")
 #: Ce qu'une preuve de la suite normale ne peut pas porter : la sélection
-#: de la CI la désélectionne, ou pytest ne l'exécute pas.
-HORS_SUITE = re.compile(r"mark\.(sdk_contract|historical|skip|xfail)\b")
+#: de la CI la désélectionne, ou pytest peut ne pas l'exécuter — `skipif`
+#: compris : une condition peut la sauter en silence (constat du gate).
+HORS_SUITE = re.compile(
+    r"mark\.(sdk_contract|historical|skip|skipif|xfail)\b")
 MARQUEUR = "deploy/.qa"
 WORKFLOW = ".github/workflows/tests.yml"
 MANIFESTE = "tests/HISTORICAL-MANIFEST.json"
@@ -516,8 +518,13 @@ def garanties_et_preuves(base: str, corps: str) -> None:
         raise Ignorance(f"{CLOTURE} introuvable : exclusions inconnues")
     cloture = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cloture)
-    geles = list(json.loads(_lire(f"{base}:{GELS}") or "{}").get(
-        "sha256", {}))
+    # UN MANIFESTE DE GEL ILLISIBLE N'EST PAS « AUCUN GEL » : il rendrait
+    # toute spécification gelée autonome sans rien dire (constat du gate).
+    try:
+        geles = list(json.loads(_lire(f"{base}:{GELS}") or "")["sha256"])
+    except (ValueError, KeyError, TypeError):
+        raise Ignorance(f"{GELS} illisible à la base {base[:12]} : les "
+                        "gels, donc les exclusions, sont inconnus") from None
     for g in _garanties(corps):
         nom, autorite = g["titre"], g.get("autorité", "")
         fichiers = re.findall(r"`([^`]+)`", g.get("fichiers", ""))

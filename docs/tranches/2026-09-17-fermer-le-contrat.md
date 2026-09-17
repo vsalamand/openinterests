@@ -137,6 +137,9 @@ sur un contrat ouvert.
 | marqueur | `test_un_commit_de_soumission_sans_marqueur_est_refuse`, `test_une_soumission_preparee_sans_marqueur_est_refusee` |
 | base | `test_une_base_declaree_qui_n_est_pas_la_base_integree_est_refusee`, `test_avant_le_commit_un_main_rafraichi_non_integre_est_refuse`, `test_apres_le_commit_une_avancee_de_main_ne_rougit_rien` |
 | gabarit | `test_le_gabarit_du_brief_porte_ce_que_le_controle_exige` |
+| saut conditionnel | `test_une_preuve_sautee_sous_condition_n_est_pas_une_preuve_de_suite` |
+| gel illisible | `test_un_manifeste_de_gel_illisible_est_une_ignorance` |
+| gel lu | `test_une_specification_gelee_exige_vincent` |
 
 ## Estimation et marge
 
@@ -154,6 +157,14 @@ après l'ajout de sa scène. Population : 25 tests ajoutés, aucun retiré ;
 le montage `_sceller` remplace la pose manuelle du commit dans les six
 constructeurs, et la scène des douze fichiers compte désormais le marqueur
 (neuf notes au lieu de dix).
+
+**Round correctif (gate QA, run `35223356399`, tête `4af49a2`)** : deux
+constats fondés, vérifiés avant correction — `skipif` échappait au motif
+des preuves de suite ; un manifeste de gel absent ou sans `sha256` à la base
+rendait une liste de gels vide, donc aucune exclusion, sans rien dire.
+Corrigés tests d'abord (`skipif` refusé ; manifeste illisible = ignorance),
+plus une scène positive sur une spécification gelée. Lignes de production :
+206 mesurées pour 220 déclarées.
 
 ## Règle d'arrêt
 
@@ -174,13 +185,13 @@ Commentaire de clôture de la PR (bloc `cloture/1`).
 - autorité: Vincent
 
 ### Une preuve est exécutable dans son mode, jamais de la prose
-- preuve: `tests/test_tranche_brief.py::test_une_preuve_en_prose_est_refusee`, `tests/test_tranche_brief.py::test_une_preuve_sdk_declaree_en_suite_n_y_est_pas_executee`, `tests/test_tranche_brief.py::test_une_preuve_historique_hors_du_manifeste_est_refusee`, `tests/test_tranche_brief.py::test_une_preuve_de_machine_incomplete_est_refusee`, `tests/test_tranche_brief.py::test_une_commande_de_machine_qui_ne_nomme_rien_est_refusee`
+- preuve: `tests/test_tranche_brief.py::test_une_preuve_en_prose_est_refusee`, `tests/test_tranche_brief.py::test_une_preuve_sdk_declaree_en_suite_n_y_est_pas_executee`, `tests/test_tranche_brief.py::test_une_preuve_sautee_sous_condition_n_est_pas_une_preuve_de_suite`, `tests/test_tranche_brief.py::test_une_preuve_historique_hors_du_manifeste_est_refusee`, `tests/test_tranche_brief.py::test_une_preuve_de_machine_incomplete_est_refusee`, `tests/test_tranche_brief.py::test_une_commande_de_machine_qui_ne_nomme_rien_est_refusee`
 - exécution: suite CI
 - fichiers: `scripts/ci/tranche_brief.py`, `tests/test_tranche_brief.py`
 - autorité: Vincent
 
 ### L'autorité découle de la liste d'exclusions existante
-- preuve: `tests/test_tranche_brief.py::test_un_fichier_exclu_exige_l_autorite_de_vincent`, `tests/test_tranche_brief.py::test_une_autorite_absente_ou_inconnue_est_refusee`
+- preuve: `tests/test_tranche_brief.py::test_un_fichier_exclu_exige_l_autorite_de_vincent`, `tests/test_tranche_brief.py::test_une_autorite_absente_ou_inconnue_est_refusee`, `tests/test_tranche_brief.py::test_une_specification_gelee_exige_vincent`, `tests/test_tranche_brief.py::test_un_manifeste_de_gel_illisible_est_une_ignorance`
 - exécution: suite CI
 - fichiers: `scripts/ci/tranche_brief.py`, `scripts/cloture_livraison.py`
 - autorité: Vincent
