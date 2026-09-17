@@ -4,6 +4,8 @@ source_autoritative: docs/MACHINE-V2.md
 lignes_production_estimees: 400
 branches_non_nominales: 3
 budget_semantique: 4
+base_integree: 036a5d7ef593e9d21e3da52b59af73c6a53368de
+fichiers_declares: 6
 ---
 
 # Tranche — Juger un run du canary
@@ -102,6 +104,49 @@ les lectures finales insuffisantes ; rapport publié relu, altéré refusé.
 
 Une mutation survivante, ou un PASS possible avec un constat non établi →
 pas de merge.
+
+## Garanties et preuves
+
+### Le verdict suit la priorité gelée, constats à côté
+- preuve: `tests/test_l4_canary_report.py::test_an_unknown_wins_over_a_contradiction`, `tests/test_l4_canary_report.py::test_a_contradiction_fails_even_without_execution`, `tests/test_l4_canary_report.py::test_a_missing_required_proof_is_not_finished_never_a_failure`, `tests/test_l4_canary_report.py::test_an_executed_run_with_every_criterion_established_passes`, `tests/test_l4_canary_report.py::test_a_run_without_execution_and_its_requirements_is_not_opened`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_report.py`, `tests/test_l4_canary_report.py`
+- autorité: autonome
+
+### C13 se dérive et un facultatif exercé devient requis
+- preuve: `tests/test_l4_canary_report.py::test_a_malformed_judgment_is_refused`, `tests/test_l4_canary_report.py::test_an_exercised_optional_criterion_becomes_required`, `tests/test_l4_canary_report.py::test_an_absent_optional_fact_counts_as_exercised_and_missing`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_report.py`, `tests/test_l4_canary_report.py`
+- autorité: autonome
+
+### Aucune exécution ne se prouve par vacuité
+- preuve: `tests/test_l4_canary_report.py::test_no_execution_is_proven_only_by_the_three_endings`, `tests/test_l4_canary_report.py::test_an_unproven_ending_is_unknown`, `tests/test_l4_canary_report.py::test_final_readings_that_do_not_prove_flat_are_unknown`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_report.py`, `tests/test_l4_canary_report.py`
+- autorité: autonome
+
+### Le rapport publié est celui qui a été jugé
+- preuve: `tests/test_l4_canary_report.py::test_the_report_carries_everything_and_its_hash`, `tests/test_l4_canary_report.py::test_a_tampered_report_is_not_published`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_report.py`, `tests/test_l4_canary_report.py`
+- autorité: autonome
+
+### Chaque garantie a sa mutation tuée
+- artefact: `docs/machine/MUTATION-EXECUTION.json`
+- commande: `PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py --workers 6 --out /root/MUTATION-EXECUTION.json`
+- attendu: 0 survivante, les 39 mutations du juge comprises
+- exécution: machine de développement
+- fichiers: `scripts/mutate_execution.py`, `docs/machine/MUTATION-EXECUTION.json`
+- autorité: autonome
+
+## Round correctif du gate (#509)
+
+Constat fondé : `fills == 0` acceptait `False`, le piège déjà gardé pour
+`oid`. Corrigé (`type(fills) in (int, float)`), avec les scènes `False`,
+`"0"` et `-1`. Constat infondé : « un fill nul déclenche l'exécution » —
+`read_quantity(0)` rend `None`, et la scène « accusé, fills 0 → aucune
+exécution » le prouve. Base réintégrée : `036a5d7` (#506), qui ajoute
+les champs `base_integree`, `fichiers_declares` et cette section.
 
 ## Clôture
 

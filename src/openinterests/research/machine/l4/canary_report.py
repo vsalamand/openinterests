@@ -155,7 +155,8 @@ def execution_etablie(issues, lectures) -> "bool | None":
         prouvee = (fin == NON_ENVOYEE and oid is None
                    or fin == REJETEE and oid is None
                    or fin == ACCUSEE and isinstance(oid, int)
-                   and not isinstance(oid, bool) and fills == 0)
+                   and not isinstance(oid, bool)
+                   and type(fills) in (int, float) and fills == 0)
         if not prouvee:
             return None
     if len(lectures) != 2 or not all(

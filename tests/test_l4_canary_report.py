@@ -162,6 +162,9 @@ def test_a_reconciled_fill_is_an_execution():
     {"issue": "ack", "oid": None, "fills": 0},
     {"issue": "ack", "oid": True, "fills": 0},
     {"issue": "ack", "oid": "7", "fills": 0},
+    {"issue": "ack", "oid": 7, "fills": False},
+    {"issue": "ack", "oid": 7, "fills": "0"},
+    {"issue": "ack", "oid": 7, "fills": -1},
 ])
 def test_an_unproven_ending_is_unknown(issue):
     assert CR.execution_etablie([issue], PLATES) is None
