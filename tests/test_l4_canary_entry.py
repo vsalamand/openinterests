@@ -63,6 +63,19 @@ def test_a_broken_transport_is_a_named_cause_not_an_exception():
     assert cause == "metaAndAssetCtxs : RuntimeError: coupure"
 
 
+def test_the_funding_is_read_at_the_rank_of_its_own_instrument():
+    """Une entrée non-dict AVANT l'instrument décalait le rang : le funding
+    rendu était celui du voisin, sans cause et sans exception."""
+    class T:
+        def _info(self, body):
+            return [{"universe": ["bruit", {"name": "ETH", "szDecimals": 4}]},
+                    [{"markPx": "9", "funding": "celui du voisin"},
+                     {"markPx": "2000.0", "funding": "celui d'ETH"}]]
+    lu, cause = E.lire_marque(T(), "ETH")
+    assert (lu, cause) == ({"mark_px": 2000.0, "sz_decimals": 4,
+                            "funding": "celui d'ETH"}, "")
+
+
 def test_a_structural_surprise_never_escapes_the_mark_reader():
     """Une entrée non-dict à côté de l'entrée valide faisait lever une
     `AttributeError` : elle rend désormais une cause nommée."""
@@ -80,8 +93,8 @@ def test_a_structural_surprise_never_escapes_the_mark_reader():
 
     class U:
         def _info(self, body):
-            return [{"universe": [{"name": "ETH", "szDecimals": 4}, Piege()]},
-                    [{"markPx": "2000.0"}, {}]]
+            return [{"universe": [Piege(), {"name": "ETH", "szDecimals": 4}]},
+                    [{}, {"markPx": "2000.0"}]]
     lu, cause = E.lire_marque(U(), "ETH")
     assert lu is None
     assert cause.startswith("réponse metaAndAssetCtxs mal formée — KeyError")

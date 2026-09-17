@@ -62,9 +62,14 @@ def lire_marque(transport, coin) -> tuple:
         lu = _read_mark(reponse, coin)
         if lu is None:
             return None, f"aucune marque lisible pour {coin}"
-        noms = [l.get("name") for l in reponse[0]["universe"]
-                if isinstance(l, dict)]
-        return {**lu, "funding": reponse[1][noms.index(coin)].get("funding")}, ""
+        #: LE FUNDING SE LIT AU MÊME RANG QUE LA MARQUE, par la position
+        #: qui appartient à l'instrument dans la réponse — jamais par un
+        #: rang calculé sur une liste filtrée et appliqué à une liste qui
+        #: ne l'est pas : ce serait le funding du voisin, rendu sans cause.
+        paires = zip(reponse[0]["universe"], reponse[1])
+        contexte = next(ctx for ligne, ctx in paires
+                        if isinstance(ligne, dict) and ligne.get("name") == coin)
+        return {**lu, "funding": contexte.get("funding")}, ""
     except Exception as exc:                            # noqa: BLE001
         return None, (f"réponse metaAndAssetCtxs mal formée — "
                       f"{type(exc).__name__}: {exc}")
