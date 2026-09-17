@@ -93,9 +93,24 @@ class Ignorance(Exception):
     """GitHub n'a pas répondu, ou pas lisiblement : aucun bloc."""
 
 
+#: LE DÉLAI D'UN APPEL À GITHUB, en secondes. Un appel paginé ou le
+#: journal d'un gate tient largement dedans ; au-delà, GitHub ne répond
+#: pas, et un programme qui pend ressemble à un programme qui travaille.
+DELAI_GH = 120
+
+
 def gh(*argv: str) -> bytes:
-    """Un appel `gh`, en octets. Remplacé par une doublure stricte en test."""
-    r = subprocess.run(["gh", *argv], capture_output=True)
+    """Un appel `gh`, en octets. Remplacé par une doublure stricte en test.
+
+    Expiré, le processus est tué par `subprocess.run` avant de rendre la
+    main, et l'appel devient une IGNORANCE — jamais un refus ni un vert.
+    """
+    try:
+        r = subprocess.run(["gh", *argv], capture_output=True,
+                           timeout=DELAI_GH)
+    except subprocess.TimeoutExpired:
+        raise Ignorance(f"gh {' '.join(argv)} : aucune réponse en "
+                        f"{DELAI_GH} s") from None
     if r.returncode != 0:
         raise Ignorance(f"gh {' '.join(argv)} : "
                         f"{r.stderr.decode(errors='replace').strip()}")
