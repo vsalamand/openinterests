@@ -4,7 +4,7 @@ source_autoritative: docs/LIVRAISON.md
 lignes_production_estimees: 10
 branches_non_nominales: 1
 budget_semantique: 3
-base_integree: d96b44f4c54618ec2677fca184799c89c5715372
+base_integree: a7e0f76d3c972463b804359c5b20a93a761d1634
 fichiers_declares: 5
 ---
 
@@ -88,6 +88,13 @@ rend le bloc, `appels_modele = 6` (1 + 2 + 3) ; les clôtures de #503,
 
 10 lignes de production déclarées ; 5 fichiers ; 3 morceaux QA. Marge large
 sous la cible de 300.
+
+**Intégration de `main` après STOP de Vincent (2026-09-17)** : la tête
+`018e572`, verte, était devenue `CONFLICTING / DIRTY` après le merge de
+« Juger un run du canary » (#509, `a7e0f76`). Intégration par fusion, sans
+réécriture : seul `deploy/.qa` était en conflit, résolu sur la valeur de
+`main` puis renouvelé dans le commit de soumission postérieur ; le
+correctif du parseur, ses tests et `docs/LIVRAISON.md` sont inchangés.
 
 ## Règle d'arrêt
 
