@@ -16,6 +16,8 @@ après merge : `docs/LIVRAISON.md`, « Où vit le travail ».
 
 ## Ce qui est établi aujourd'hui
 
+    git fetch origin main && git merge origin/main   # AVANT de sceller
+    # base_integree: $(git rev-parse origin/main), dans le brief
     git add <tout ce qui part, deploy/.qa compris>
     python3 scripts/ci/tranche_brief.py
     uv run --with pytest --with playwright==1.62.0 --with pyyaml \
@@ -51,7 +53,13 @@ refus n'a pas un défaut de code : il a un défaut de périmètre.
     git commit && git push
 
 Le contenu est déjà indexé et contrôlé : un fichier ajouté ou modifié
-après le contrôle se rescelle et se recontrôle avant le commit.
+après le contrôle se rescelle et se recontrôle avant le commit. Après le commit, et avant le push :
+
+    python3 scripts/ci/tranche_brief.py   # tête committée : marqueur compris
+    bash scripts/ci/qa_marker.sh          # doit rendre qa_requested=true
+
+Une intégration de `main` se fait AVANT le commit de soumission, jamais
+après : une fusion en tête masque le marqueur.
 
 **Un commit, un push** — pourquoi le marqueur ne voyage jamais seul, et
 pourquoi toute réécriture d'histoire coûte un gate : `docs/LIVRAISON.md`.
