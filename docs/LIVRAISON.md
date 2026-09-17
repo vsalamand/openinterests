@@ -428,6 +428,48 @@ change.
 la même chose que la boîte de décision » tient ; « la légende contient X »
 casse à chaque changement légitime sans rien attester.
 
+### Surfaces jumelles du workflow
+
+*Mandat Vincent 2026-09-17 : aucun document actif ne dépend plus d'un
+rappel.* Une livraison qui touche une famille ci-dessous modifie **dans le
+même diff** le document en face, et écrit son chemin dans la section
+« Surfaces jumelles » de son brief ; `scripts/ci/tranche_brief.py` la refuse
+sinon. La première ligne qui s'applique décide.
+
+| famille de fichiers | document |
+|---|---|
+| `scripts/ci/tranche_brief.py` | `docs/LIVRAISON.md` |
+| `scripts/ci/` | `docs/CI-LIMITS.md` |
+| `.github/workflows/` | `docs/CI-LIMITS.md` |
+| `analysis/qa.py` | `docs/LIVRAISON.md` |
+| `deploy/run-qa.sh` | `docs/LIVRAISON.md` |
+| `scripts/cloture_livraison.py` | `docs/LIVRAISON.md` |
+| `scripts/devbox/` | `docs/DEVBOX.md` |
+| `scripts/mutate_execution.py` | `docs/DEVBOX.md` |
+
+**Le catalogue des mutations n'est pas le harnais** : une modification de
+`scripts/mutate_execution.py` dont toutes les lignes tombent dans sa région
+structurelle — de l'affectation `CARRIED` à la fin de l'affectation
+`MUTATIONS`, lues par analyse syntaxique — n'exige pas `docs/DEVBOX.md`. Une
+seule ligne hors de cette région l'exige.
+
+Tout document actif modifié est, lui aussi, nommé dans « Surfaces
+jumelles » :
+
+- `CLAUDE.md`
+- `docs/LIVRAISON.md`
+- `docs/CI-LIMITS.md`
+- `docs/DEVBOX.md`
+- `docs/PILOTAGE.md`
+- `docs/README.md`
+- `.claude/skills/`
+
+Le contrôle vérifie qu'un document **change et est nommé**, jamais que sa
+prose est vraie : juger le sens du brief et du diff reste le rôle du gate
+QA. Les égalités de contenu mécanique — commande de suite, familles de la
+reprise, chemins gelés, cette table — sont tenues par
+`tests/test_livraison_autorite.py`.
+
 ## Ce qui accompagne la livraison
 
 - **Toute affirmation en forme de calendrier se vérifie avec `date -u`**

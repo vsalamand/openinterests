@@ -303,3 +303,27 @@ def test_la_carte_des_docs_est_complete():
     assert annonces
     assert {int(a) if a.isdigit() else nombres[a.lower()]
             for a in annonces} == {len(gel)}
+
+
+def test_la_correspondance_publiee_est_celle_que_le_controle_applique():
+    """Une famille ajoutée au contrôle et absente du contrat refuse sans que
+    personne sache pourquoi ; publiée et non appliquée, elle ne garde rien."""
+    section = _lire(CONTRAT).split("### Surfaces jumelles du workflow",
+                                   1)[1].split("\n## ", 1)[0]
+    publiee = re.findall(r"^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|",
+                         section, re.MULTILINE)
+    actifs = re.findall(r"^- `([^`]+)`", section, re.MULTILINE)
+    module = _controle()
+    assert tuple(publiee) == module.DOCUMENTS_DU_WORKFLOW
+    assert tuple(actifs) == module.DOCUMENTS_ACTIFS
+
+
+def test_les_bornes_du_catalogue_existent_dans_le_harnais():
+    """L'exemption du catalogue lit deux affectations par leur nom : un
+    renommage ferait refuser, par ignorance, toute livraison du produit."""
+    module = _controle()
+    arbre = ast.parse(_lire(REPO / "scripts" / "mutate_execution.py"))
+    noms = [n.targets[0].id for n in arbre.body if isinstance(n, ast.Assign)
+            and isinstance(n.targets[0], ast.Name)]
+    for borne in (module.CATALOGUE_DEBUT, module.CATALOGUE_FIN):
+        assert noms.count(borne) == 1, borne
