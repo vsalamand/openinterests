@@ -900,6 +900,20 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
                       + morceau_text(chunk))
 
     reponses = appels_paralleles(call, briefs, out=out)
+    # UNE ABSTENTION SE REDEMANDE UNE FOIS, ET ELLE SEULE (mandat Vincent
+    # 2026-09-17). Un morceau sans ligne de verdict faisait rejouer le gate
+    # entier (#504). Il repart avec LE MÊME brief et LE MÊME prompt ; un
+    # verdict écrit — BLOCK ou mal formé — et une panne ne se redemandent
+    # jamais, et une seconde abstention reste un jugement incomplet.
+    for i, reponse in enumerate(reponses):
+        if classer(reponse) != ABSTENTION:
+            continue
+        out(f"… morceau {i + 1}/{len(chunks)} sans ligne de verdict : "
+            "redemandé une fois, mêmes octets, même prompt")
+        try:
+            reponses[i] = call(QA_PROMPT, briefs[i])
+        except Exception as e:                        # noqa: BLE001
+            reponses[i] = e
     classes, texts = [], []
     for i, (tag, reponse) in enumerate(zip(tags, reponses), 1):
         out(tag)

@@ -1755,3 +1755,93 @@ def test_the_file_count_is_one_function_shared_with_the_framing_control():
     assert "gate.fichiers_du_diff(" in controle
     assert "gate.MAX_FILES" in controle
     assert "MAX_FILES =" not in controle
+
+
+# --- une abstention se redemande UNE fois, et elle seule ----------------------
+#
+# Mandat Vincent 2026-09-17, après « Câbler l'ordre approuvé » (#504) : un
+# morceau sans ligne de verdict a fait rejouer le gate entier. Il se
+# redemande une fois, avec les mêmes octets et le même prompt. Un BLOCK
+# explicite ne se redemande jamais ; une seconde abstention reste INCOMPLET.
+
+class _Suite:
+    """Une doublure STRICTE : pour chaque morceau, la suite exacte des
+    réponses attendues. Un appel de plus fait échouer le test."""
+
+    def __init__(self, suites):
+        self.suites = {rang: list(r) for rang, r in suites.items()}
+        self.appels = []
+        self._verrou = threading.Lock()
+
+    def __call__(self, prompt, brief):
+        rang = _rang_du_brief(brief)
+        with self._verrou:
+            self.appels.append((rang, prompt, brief))
+            restantes = self.suites.get(rang, [])
+            assert restantes, f"appel inattendu pour le morceau {rang}"
+            reponse = restantes.pop(0)
+        if isinstance(reponse, BaseException):
+            raise reponse
+        return reponse
+
+    def compte(self, rang):
+        return sum(1 for r, _p, _b in self.appels if r == rang)
+
+
+PASSE = ISSUES["PASS_VALIDE"]["texte"]
+ABSTIENT = ISSUES["ABSTENTION"]["texte"]
+
+
+def _juger(suites, morceaux=1):
+    modele = _Suite(suites)
+    lines = []
+    rc = qa.run_qa(diff=_diff_de(morceaux), call=modele, out=lines.append)
+    return rc, modele, "\n".join(str(x) for x in lines)
+
+
+def test_une_abstention_puis_un_pass_fait_exactement_deux_appels():
+    rc, modele, texte = _juger({1: [ABSTIENT, PASSE]})
+    assert (rc, modele.compte(1)) == (0, 2), texte[-400:]
+    assert "→ morceau 1/1 : PASS valide" in texte
+
+
+def test_deux_abstentions_font_deux_appels_et_restent_incompletes():
+    rc, modele, texte = _juger({1: [ABSTIENT, ABSTIENT]})
+    assert (rc, modele.compte(1)) == (2, 2), texte[-400:]
+    assert texte.splitlines()[-1].startswith("QA: INCOMPLET "), texte[-200:]
+
+
+@pytest.mark.parametrize("reponse", [
+    ISSUES["BLOCK_VALIDE"]["texte"], ISSUES["MAL_FORME"]["texte"],
+    RuntimeError("529 overloaded"), ""],
+    ids=["block", "mal-forme", "panne-exception", "panne-vide"])
+def test_un_verdict_ecrit_ou_une_panne_ne_se_redemandent_jamais(reponse):
+    _rc, modele, texte = _juger({1: [reponse]})
+    assert modele.compte(1) == 1, texte[-400:]
+
+
+def test_seul_le_morceau_qui_s_abstient_est_redemande():
+    rc, modele, texte = _juger({1: [PASSE],
+                                2: [ABSTIENT, PASSE],
+                                3: [ISSUES["BLOCK_VALIDE"]["texte"]]},
+                               morceaux=3)
+    assert [modele.compte(r) for r in (1, 2, 3)] == [1, 2, 1]
+    assert rc == 1, texte[-400:]
+    resume = texte.splitlines()[-1]
+    assert resume == "QA: BLOCK  (2/3 morceaux PASS · 1 BLOCK)", resume
+
+
+def test_un_block_et_une_seconde_abstention_se_rapportent_tous_les_deux():
+    rc, _modele, texte = _juger({1: [ISSUES["BLOCK_VALIDE"]["texte"]],
+                                 2: [ABSTIENT, ABSTIENT]}, morceaux=2)
+    assert rc == 1
+    assert texte.splitlines()[-1].startswith("QA: BLOCK + INCOMPLET "), texte
+
+
+def test_la_redemande_porte_les_memes_octets_et_le_meme_prompt():
+    _rc, modele, texte = _juger({1: [PASSE], 2: [ABSTIENT, PASSE]},
+                                morceaux=2)
+    appels = [(p, b) for r, p, b in modele.appels if r == 2]
+    assert len(appels) == 2 and appels[0] == appels[1]
+    assert appels[0][0] == qa.QA_PROMPT
+    assert "morceau 2/2" in texte and "redemandé une fois" in texte

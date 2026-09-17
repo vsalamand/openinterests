@@ -394,6 +394,14 @@ vert. **Un gate qui passe quand il ne peut pas juger est décoratif.** Un
 INCOMPLET se rejoue UNE fois sur le même SHA ; s'il persiste, il se
 rapporte — il ne se contourne pas.
 
+**Une abstention se redemande dans le gate, pas en rejouant le gate**
+(mandat Vincent 2026-09-17, après #504). Un morceau qui ne rend aucune
+ligne de verdict est redemandé **une seule fois**, avec les mêmes octets et
+le même prompt, et le journal le dit. Un BLOCK explicite, un verdict mal
+formé ou une panne ne se redemandent jamais ; une seconde abstention reste
+INCOMPLET ; BLOCK et INCOMPLET se rapportent tous les deux. Aucun chemin
+sans verdict écrit ne mène à PASS.
+
 **Ce n'est pas `/code-review` une deuxième fois.** `/code-review` lit le
 code ; le gate pose une seule question — *la preuve que ça marche est-elle
 réelle, ou seulement affirmée ?* Le 2026-08-13, la relecture de code seule
