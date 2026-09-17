@@ -296,8 +296,14 @@ qui doit montrer `tests` non relancé.
 après le merge, par le bloc de clôture décrit plus bas :
 `minutes_hebergees` — la somme des durées des jobs sur runner GitHub,
 relances comprises ; le gate tourne sur le VPS et n'en consomme pas — et
-`appels_modele` — le nombre de morceaux réellement soumis au modèle du
-gate, lu dans son journal (`QA:` … `morceaux`). Le chiffre déclaré au
+`appels_modele` — le nombre d'appels réellement faits au modèle du gate,
+redemandes comprises, lu dans son journal : la ligne `QA-APPELS: n` —
+écrite par une frontière unique du gate, immédiatement avant sa seule ligne
+`QA:`, `0` sur tout refus avant appel — fait foi quand le gate du SHA jugé
+l'écrit, et le décompte des morceaux de la
+ligne `QA:` ne vaut que pour les anciens journaux ; une valeur nouvelle
+absente, multiple, invalide ou contradictoire est une ignorance, jamais
+zéro. Le chiffre déclaré au
 brief se met à côté, dans la prose. Un chiffre estimé n'est pas une
 clôture.
 
@@ -440,6 +446,14 @@ verdict mal formé, une réponse vide, une API morte : aucun n'est un feu
 vert. **Un gate qui passe quand il ne peut pas juger est décoratif.** Un
 INCOMPLET se rejoue UNE fois sur le même SHA ; s'il persiste, il se
 rapporte — il ne se contourne pas.
+
+**Une abstention se redemande dans le gate, pas en rejouant le gate**
+(mandat Vincent 2026-09-17, après #504). Un morceau qui ne rend aucune
+ligne de verdict est redemandé **une seule fois**, avec les mêmes octets et
+le même prompt, et le journal le dit. Un BLOCK explicite, un verdict mal
+formé ou une panne ne se redemandent jamais ; une seconde abstention reste
+INCOMPLET ; BLOCK et INCOMPLET se rapportent tous les deux. Aucun chemin
+sans verdict écrit ne mène à PASS.
 
 **Ce n'est pas `/code-review` une deuxième fois.** `/code-review` lit le
 code ; le gate pose une seule question — *la preuve que ça marche est-elle

@@ -41,6 +41,12 @@ def _c(nom, debut, fin) -> dict:
             "completed_at": f"2026-09-16T{fin}Z"}
 
 
+#: Le gate qui a jugé un job, lu au SHA de ce job : l'ancien n'écrit pas
+#: `QA-APPELS`, le nouveau l'écrit.
+ANCIEN_GATE = b"print('QA: PASS')\n"
+NOUVEAU_GATE = b"out(f'QA-APPELS: {appels}')\n"
+
+
 def monde(**modifs) -> dict:
     """Une PR ouverte, propre, verte : le cas où le merge est permis."""
     m = {
@@ -73,7 +79,8 @@ def monde(**modifs) -> dict:
         "issues": [],
         "contenus": {"docs/machine/MUTATION-EXECUTION.json": b"artefact",
                      "tests/HISTORICAL-MANIFEST.json": b"manifeste",
-                     "docs/tranches/2026-09-16-x.md": b"brief"},
+                     "docs/tranches/2026-09-16-x.md": b"brief",
+                     "analysis/qa.py": ANCIEN_GATE},
     }
     m.update(modifs)
     return m
@@ -98,8 +105,14 @@ class GitHub:
             return self._rendre("vue", json.dumps(m["vue"]).encode())
         assert argv[0] == "api", f"appel non déclaré : {argv}"
         chemin = argv[1]
-        contenus = {f"{D}/contents/{c}?ref={m['vue']['headRefOid']}": v
-                    for c, v in m["contenus"].items()}
+        #: Le contenu d'un fichier se lit à chaque SHA de la PR ; un SHA
+        #: peut servir le sien (`contenus_par_sha`).
+        contenus = {f"{D}/contents/{c}?ref={sha['oid']}": v
+                    for sha in m["vue"]["commits"]
+                    for c, v in {**m["contenus"], **m.get(
+                        "contenus_par_sha", {}).get(sha["oid"], {})}.items()}
+        contenus.update({f"{D}/contents/{c}?ref={m['vue']['headRefOid']}": v
+                         for c, v in m["contenus"].items()})
         table = {
             f"{D}/rules/branches/main": json.dumps(m["regles"]).encode(),
             f"{D}/pulls/{PR}/files": _lignes(m["fichiers"]),
@@ -597,3 +610,115 @@ def test_le_delai_est_passe_a_chaque_appel(monkeypatch):
     monkeypatch.setattr(cl.subprocess, "run", run)
     cl.gh("api", "repos/x")
     assert vus == [cl.DELAI_GH] and 0 < cl.DELAI_GH <= 300
+
+
+# --- les appels réels au modèle : `QA-APPELS` fait foi quand le gate l'écrit --
+#
+# Mandat Vincent 2026-09-17 : une abstention redemandée est un appel réel de
+# plus. Le décompte par morceaux ne vaut plus que pour les anciens journaux ;
+# une valeur nouvelle absente, multiple, invalide ou contradictoire est une
+# ignorance, jamais zéro.
+
+def _nouveau(journal, **modifs):
+    m = monde(journal=journal, **modifs)
+    m["contenus"]["analysis/qa.py"] = NOUVEAU_GATE
+    return m
+
+
+@pytest.mark.parametrize("appels,attendu", [(3, 3), (4, 4), (5, 5)],
+                         ids=["aucun-rejeu", "une-redemande",
+                              "plusieurs-abstentions"])
+def test_le_compteur_ecrit_par_le_gate_fait_foi(monkeypatch, capsys,
+                                                appels, attendu):
+    journal = (f"x QA-APPELS: {appels}\n"
+               "x QA: PASS  (3/3 morceaux PASS)\n").encode()
+    _, bloc, err = lancer(monkeypatch, capsys, _nouveau(journal),
+                          "--sha", TETE)
+    assert bloc["cout"]["appels_modele"] == attendu, err
+
+
+@pytest.mark.parametrize("journal", [
+    b"x QA: PASS  (3/3 morceaux PASS)\n",
+    b"x QA-APPELS: 3\nx QA-APPELS: 3\nx QA: PASS  (3/3 morceaux PASS)\n",
+    b"x QA-APPELS: trois\nx QA: PASS  (3/3 morceaux PASS)\n",
+    b"x QA-APPELS: 2\nx QA: PASS  (3/3 morceaux PASS)\n",
+    b"x QA-APPELS: 7\nx QA: PASS  (3/3 morceaux PASS)\n",
+    b"x QA: 13 fichiers modifi\xc3\xa9s\n",
+    b"x QA: PASS  (3/3 morceaux PASS)\nx QA-APPELS: 3\n",
+    b"x QA-APPELS: 3\nx QA: PASS  (3/3 morceaux PASS)\nx QA: PASS\n",
+], ids=["absente", "multiple", "invalide", "moins-que-les-morceaux",
+        "plus-qu-une-redemande-par-morceau", "absente-sur-un-refus",
+        "apres-la-ligne-qa", "deux-lignes-qa"])
+def test_un_compteur_nouveau_douteux_est_une_ignorance(monkeypatch, capsys,
+                                                        journal):
+    code, bloc, err = lancer(monkeypatch, capsys, _nouveau(journal),
+                             "--sha", TETE)
+    assert (code, bloc) == (2, None), err
+    assert "QA-APPELS" in err, err
+
+
+def test_un_ancien_gate_qui_ecrit_un_compteur_est_une_ignorance(
+        monkeypatch, capsys):
+    journal = b"x QA-APPELS: 3\nx QA: PASS  (3/3 morceaux PASS)\n"
+    code, bloc, err = lancer(monkeypatch, capsys, monde(journal=journal),
+                             "--sha", TETE)
+    assert (code, bloc) == (2, None), err
+
+
+def test_un_nouveau_gate_refuse_avant_le_modele_compte_zero(monkeypatch,
+                                                            capsys):
+    journal = b"x QA-APPELS: 0\nx QA: 13 fichiers modifi\xc3\xa9s\n"
+    _, bloc, _ = lancer(monkeypatch, capsys, _nouveau(journal), "--sha", TETE)
+    assert bloc["cout"]["appels_modele"] == 0
+
+
+def test_un_nouveau_gate_qui_leve_apres_des_appels_les_compte(monkeypatch,
+                                                              capsys):
+    journal = b"x QA-APPELS: 2\nx QA: INCOMPLET \xe2\x80\x94 le gate a lev\xc3\xa9\n"
+    _, bloc, _ = lancer(monkeypatch, capsys, _nouveau(journal), "--sha", TETE)
+    assert bloc["cout"]["appels_modele"] == 2
+
+
+def test_un_job_qa_reutilise_apres_relance_ciblee_n_est_pas_recompte(
+        monkeypatch, capsys):
+    """`tests` relancé seul : la tentative 2 reliste le gate déjà exécuté.
+    Son journal n'est pas relu — la doublure stricte n'en sert aucun."""
+    m = _nouveau(b"", jobs_par_run={11: [
+        _job(21, "tests", 1, "21:47:38", "21:53:41"),
+        _job(22, "qa / qa", 1, "21:53:44", "21:58:14", hote=False),
+        _job(23, "tests", 2, "22:00:00", "22:06:00"),
+        _job(24, "qa / qa", 2, "21:53:44", "21:58:14", hote=False)]},
+        journaux={22: b"x QA-APPELS: 6\nx QA: PASS  (5/5 morceaux PASS)\n"})
+    _, bloc, err = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert [j["reutilise"] for j in bloc["cout"]["jobs"]] == \
+        [False, False, False, True], err
+    assert bloc["cout"]["appels_modele"] == 6
+
+
+def test_la_cloture_de_507_additionne_l_ancien_et_le_nouveau_gate(
+        monkeypatch, capsys):
+    """« Reprendre une abstention QA » (#507) : première soumission jugée
+    par un gate sans compteur (1 morceau, aucune abstention), la suivante
+    par un gate qui l'écrit. Chaque job est lu avec le gate de SON SHA."""
+    m = monde(runs_par_sha={AUTRE: [{"id": 10, "name": "tests"}],
+                            MERGE: [{"id": 12, "name": "tests"}],
+                            TETE: [{"id": 11, "name": "tests"}]},
+              jobs_par_run={
+                  10: [_job(30, "qa / qa", 1, "13:02:00", "13:03:50",
+                            hote=False)],
+                  12: [_job(32, "qa / qa", 1, "14:19:30", "14:23:00",
+                            hote=False)],
+                  11: [_job(31, "qa / qa", 1, "15:00:00", "15:02:00",
+                            hote=False)]},
+              journaux={30: b"x QA: PASS  (1/1 morceaux PASS)\n",
+                        # `623cd4f` : le compteur, puis `---`, puis `QA:`.
+                        32: b"x QA-APPELS: 2\nx \nx ---\n"
+                            b"x QA: BLOCK  (1/2 morceaux PASS \xc2\xb7 1 BLOCK)\n",
+                        31: b"x QA-APPELS: 4\nx QA: PASS  (4/4 morceaux PASS)\n"},
+              contenus_par_sha={AUTRE: {"analysis/qa.py": ANCIEN_GATE},
+                                MERGE: {"analysis/qa.py": NOUVEAU_GATE},
+                                TETE: {"analysis/qa.py": NOUVEAU_GATE}})
+    m["vue"]["commits"] = [{"oid": AUTRE}, {"oid": MERGE}, {"oid": TETE}]
+    m["contenus"].pop("analysis/qa.py")
+    _, bloc, err = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert bloc["cout"]["appels_modele"] == 7, err
