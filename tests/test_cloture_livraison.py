@@ -6,6 +6,8 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -540,3 +542,58 @@ def test_la_forme_de_497_sur_deux_sha_rend_11_47(monkeypatch, capsys):
     _, bloc, _ = lancer(monkeypatch, capsys, m, "--sha", TETE)
     assert bloc["cout"]["minutes_hebergees"] == 11.47
     assert bloc["cout"]["appels_modele"] == 15
+
+
+def _faux_gh(tmp_path, monkeypatch, corps):
+    """Un exécutable `gh` en tête du PATH : il écrit son pid, puis `corps`."""
+    binaire = tmp_path / "bin"
+    binaire.mkdir()
+    (binaire / "gh").write_text(
+        f"#!/bin/sh\necho $$ > {tmp_path}/pid\n{corps}\n")
+    (binaire / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{binaire}:{os.environ['PATH']}")
+
+
+def test_un_gh_muet_est_arrete_au_delai(tmp_path, monkeypatch):
+    _faux_gh(tmp_path, monkeypatch, "exec sleep 30")
+    monkeypatch.setattr(cl, "DELAI_GH", 0.5)
+    debut = time.monotonic()
+    with pytest.raises(cl.Ignorance, match=r"aucune réponse en 0\.5 s"):
+        cl.gh("api", "repos/x")
+    assert time.monotonic() - debut < 10
+    pid = int((tmp_path / "pid").read_text())
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+
+
+def test_un_github_muet_rend_une_ignorance_sans_bloc(tmp_path, monkeypatch,
+                                                      capsys):
+    _faux_gh(tmp_path, monkeypatch, "exec sleep 30")
+    monkeypatch.setattr(cl, "DELAI_GH", 0.5)
+    assert cl.main([str(PR), "--sha", TETE]) == 2
+    sortie = capsys.readouterr()
+    assert "```json" not in sortie.out
+    assert "IGNORANCE" in sortie.err and "aucune réponse" in sortie.err
+
+
+def test_un_gh_qui_repond_a_temps_est_rendu_tel_quel(tmp_path, monkeypatch):
+    _faux_gh(tmp_path, monkeypatch, "printf 'r\\351ponse'")
+    assert cl.gh("api", "repos/x") == b"r\xe9ponse"
+
+
+def test_un_gh_en_echec_reste_une_ignorance(tmp_path, monkeypatch):
+    _faux_gh(tmp_path, monkeypatch, "echo 'HTTP 502' >&2; exit 1")
+    with pytest.raises(cl.Ignorance, match="HTTP 502"):
+        cl.gh("api", "repos/x")
+
+
+def test_le_delai_est_passe_a_chaque_appel(monkeypatch):
+    vus = []
+
+    def run(argv, **kw):
+        vus.append(kw.get("timeout"))
+        return cl.subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(cl.subprocess, "run", run)
+    cl.gh("api", "repos/x")
+    assert vus == [cl.DELAI_GH] and 0 < cl.DELAI_GH <= 300
