@@ -157,6 +157,15 @@ nommé et rend la campagne en échec. **Lignes : 275 → 285, recalibrées par
 Vincent** (après le premier push) ; `main` intégré à `323a86d` avant le
 rescellement.
 
+**Troisième soumission (GO exceptionnel de Vincent, 2026-09-17)** — une
+**reprise de processus évitable**, à consigner comme telle : ma scène du
+battement perdu dépendait du temps (la campagne simulée finissait avant le
+premier battement), verte sur ce Mac, rouge en CI. Elle est désormais
+ORDONNÉE par la doublure : la campagne signale son démarrage et attend, le
+battement tente sa pose, la doublure la fait échouer et signale l'échec
+observé, la campagne est alors libérée. **Aucune ligne de production ne
+change** ; trois exécutions locales consécutives sont vertes.
+
 L'expiration **n'est pas séparée** de la réutilisation qu'elle sécurise :
 admission, verrou, battement, bail et balayeur sont tous ici. Ce qui part
 est la facture détaillée, dont `cost` rend déjà la valeur de session.

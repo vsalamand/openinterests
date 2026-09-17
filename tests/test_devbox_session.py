@@ -142,10 +142,12 @@ case "$*" in
   *"instance server get srv-1 zone=fr-par-1") [ -n "$FAKE_STUCK" ] || exit 1 ;;
   *"instance server update srv-1"*)
     [ -z "$FAKE_UPDATE_FAILS" ] || exit 1
-    # FAKE_UPDATE_AFTER : la première pose réussit, les suivantes échouent
+    # FAKE_UPDATE_AFTER : la première pose réussit, la suivante échoue —
+    # et cet échec est SIGNALÉ, ce qui libère la fausse campagne. Aucune
+    # attente temporisée : la scène est ordonnée, pas chronométrée.
     if [ -n "$FAKE_UPDATE_AFTER" ]; then
-      [ -f "$OI_FAKE_LOG.pose" ] && exit 1
-      : > "$OI_FAKE_LOG.pose"
+      if [ -f "$OI_SYNC.pose" ]; then : > "$OI_SYNC.echec-observe"; exit 1; fi
+      : > "$OI_SYNC.pose"
     fi
     echo '{}' ;;
   *"instance server terminate srv-1"*) echo '{}' ;;
@@ -161,6 +163,16 @@ esac
 FAUX_SSH = r"""#!/bin/sh
 shift 2            # -F <config>
 echo "$*" >> "$OI_SSH_LOG"
+# LA CAMPAGNE SIGNALE SON DÉMARRAGE, PUIS ATTEND SON SIGNAL DE LIBÉRATION.
+# C'est ce qui rend la scène du battement perdu ordonnée : la tentative de
+# battement a lieu pendant que la campagne tourne, jamais après sa fin.
+if [ -n "${OI_SYNC:-}" ]; then
+  : > "$OI_SYNC.demarree"
+  n=0
+  while [ ! -f "$OI_SYNC.echec-observe" ] && [ "$n" -lt 600 ]; do
+    n=$((n + 1)); sleep 0.05
+  done
+fi
 exit 0
 """
 
@@ -178,6 +190,7 @@ def mac(tmp_path, monkeypatch):
     monkeypatch.setenv("OI_DEV_STATE", str(etat))
     monkeypatch.setenv("OI_FAKE_LOG", str(tmp_path / "scw.log"))
     monkeypatch.setenv("OI_SSH_LOG", str(tmp_path / "ssh.log"))
+    monkeypatch.delenv("OI_SYNC", raising=False)   # scène ordonnée : opt-in
     monkeypatch.setenv("OI_DEV_SETTLE", "0")
     monkeypatch.setenv("OI_DEV_POLL", "0")
     monkeypatch.setenv("OI_DEV_TRIES", "3")
@@ -284,11 +297,20 @@ def test_un_battement_perdu_est_dit_et_rend_la_campagne_en_echec(mac,
                                                                  monkeypatch):
     """Constat du gate : un battement qui se fige en silence laisse le
     balayeur supprimer la machine vingt minutes plus tard, sans que
-    personne ait vu passer la panne."""
+    personne ait vu passer la panne.
+
+    SCÈNE ORDONNÉE, JAMAIS CHRONOMÉTRÉE : la campagne signale son
+    démarrage et attend ; le battement tente sa pose ; la doublure la fait
+    échouer et signale l'échec ; la campagne est alors libérée. Une
+    première version dormait deux secondes — verte sur ce Mac, rouge en
+    CI, où la campagne finissait avant le premier battement.
+    """
     monkeypatch.setenv("OI_DEV_BATTEMENT", "0")
+    monkeypatch.setenv("OI_SYNC", str(mac / "sync"))
     assert oi("up", "55").returncode == 0
     monkeypatch.setenv("FAKE_UPDATE_AFTER", "1")   # la 2e pose échoue
-    fait = oi("campagne", "c1", "--", "sleep", "1")
+    fait = oi("campagne", "c1", "--", "faire-le-travail")
+    assert (mac / "sync.demarree").exists(), "la campagne n'a pas démarré"
     assert fait.returncode != 0 and "battement" in fait.stderr, fait.stderr
     etat = json.loads((mac / "state" / "session.json").read_text())
     assert etat["campagnes"][-1]["issue"] == "battement-perdu"
