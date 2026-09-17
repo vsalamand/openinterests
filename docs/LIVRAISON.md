@@ -68,7 +68,9 @@ publication, pas une permission.*
 
 ## Les plafonds du découpage
 
-Déclarés dans le brief, vérifiés avant toute installation coûteuse.
+Déclarés dans le brief, vérifiés avant toute installation coûteuse — et
+pour les lignes de production, c'est la **mesure du diff scellé** qui est
+vérifiée, pas le chiffre déclaré.
 
 | grandeur | cible | refus dur | ce qu'elle borne |
 |---|---|---|---|
@@ -80,16 +82,52 @@ Déclarés dans le brief, vérifiés avant toute installation coûteuse.
 plusieurs paquets cohérents entre 330 et 365 lignes, puis une marge
 d'environ 20 %. **Seules les lignes de production sont recalibrées.***
 
-**Sous la cible**, rien n'est demandé de plus.
+### Ce qui est borné est ce qui est LIVRÉ
 
-**Entre la cible et le refus dur**, la livraison n'est pas interdite : elle
-s'explique. Son brief porte une section « Justification de cohésion » qui
-dit, en trois lignes au moins, qu'il s'agit d'un seul contrat cohérent, que
-ses preuves en sont inséparables, et pourquoi une coupe augmenterait les
-validations ou retarderait le résultat **sans réduire le risque**.
+*Décision Vincent 2026-09-17, après l'audit des livraisons #485 → #511 et
+une revue adverse. **Les deux seuils ne bougent pas** : la clause de
+réévaluation ci-dessous reste due.*
 
-**Au-delà du refus dur**, le découpage est obligatoire : c'est une livraison
-qui doit être **découpée avant d'être écrite**, pas un défaut de code.
+Pour les lignes de production, la cible et le refus dur portent sur les
+lignes **réellement ajoutées**, mesurées sur le diff scellé :
+
+- **jusqu'à la cible** — accepté si les autres budgets passent, sans
+  recalibrage ni arbitrage, que le chiffre déclaré soit au-dessus ou en
+  dessous ;
+- **entre la cible et le refus dur** — la livraison n'est pas interdite :
+  elle s'explique. Son brief porte une section « Justification de
+  cohésion » qui dit, en trois lignes au moins, qu'il s'agit d'un seul
+  contrat cohérent, que ses preuves en sont inséparables, et pourquoi une
+  coupe augmenterait les validations ou retarderait le résultat **sans
+  réduire le risque**. **Aucun accord de Vincent** n'est nécessaire si le
+  périmètre est inchangé, les autres budgets passent et aucun contenu
+  optionnel ne reste ;
+- **au-delà du refus dur** — le découpage est obligatoire : c'est une
+  livraison qui doit être **découpée avant d'être écrite**, pas un défaut
+  de code.
+
+**L'estimation se publie, elle ne se défend plus.**
+`lignes_production_estimees` reste exigé, et reste borné par le refus dur :
+un brief qui **planifie** au-delà se découpe avant que le code existe, quand
+couper coûte une minute. Mais il n'est plus confronté à la mesure. Une
+estimation dépassée **ne se réécrit pas** — les deux chiffres restent
+lisibles, l'écart s'explique en prose, et le contrôle publie celui qui fait
+foi : `lignes_production_mesurees=<n>` sur sa sortie standard, au préflight
+comme dans le journal CI. C'est ce nombre que la clôture reprend.
+
+*Pourquoi.* La même valeur servait d'estimation ET de plafond exécutoire,
+donc elle se réécrivait pour survivre : sur vingt-cinq livraisons, **neuf
+briefs** ont vu leur en-tête remonté, et **huit premiers commits** portant un
+brief déclaraient déjà exactement les lignes écrites. Un chiffre qu'on
+réécrit pour passer n'est pas une estimation, et aucun programme ne peut
+l'ancrer : dans les vingt-cinq cas, le premier commit portant le brief porte
+déjà du code. Ce qui est borné est donc ce que git rend — une grandeur que
+celui qui écrit le brief ne choisit pas.
+
+**Une extension matérielle de périmètre**, ou le franchissement du refus
+dur, reste une décision de Vincent. Un round correctif fondé qui reste dans
+le périmètre initial, ferme un défaut constaté par les tests ou le gate et
+ne retire aucune preuve n'en demande pas.
 
 Le **plafond de douze fichiers ne bouge pas**. Il vient de la spécification
 gelée (`docs/MACHINE-V2.md` §2quater.6), se lit dans `analysis/qa.py` et

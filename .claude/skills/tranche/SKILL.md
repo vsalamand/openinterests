@@ -17,7 +17,7 @@ Contrat complet : [`docs/LIVRAISON.md`](../../../docs/LIVRAISON.md).
 ---
 resultat_executable: <UNE phrase, un seul résultat>
 source_autoritative: <chemin d'un fichier qui existe>
-lignes_production_estimees: <entier — plafond dans docs/LIVRAISON.md>
+lignes_production_estimees: <entier — prévision ; le contrôle borne la mesure>
 branches_non_nominales: <entier — idem>
 budget_semantique: <entier — les morceaux QA que la livraison paiera>
 base_integree: <SHA complet de l'origin/main rafraîchi et intégré>
@@ -109,9 +109,14 @@ elle ne s'interdit pas. Aucun seuil de marge n'existe — c'est la
 publication qui est obligatoire.
 
 Si la mesure réelle dépasse l'estimation, **garder les DEUX chiffres et la
-raison de l'écart** dans le brief. Ne jamais retirer un test, une mutation
+raison de l'écart** dans le brief. **Ne jamais remonter l'estimation pour
+la faire coïncider avec la mesure** : ce qui est borné est ce qui est
+livré, l'estimation n'a plus rien à défendre, et un chiffre réécrit ne dit
+plus rien de la qualité du cadrage. Ne jamais retirer un test, une mutation
 ou une explication pour faire baisser le compteur : c'est précisément ce
-que les deux chiffres rendent visible.
+que les deux chiffres rendent visible. Ce que le contrôle borne, ce qu'il
+publie, et ce qui reste une décision de Vincent :
+`docs/LIVRAISON.md`, « Ce qui est borné est ce qui est livré ».
 
 ## Vérifier
 

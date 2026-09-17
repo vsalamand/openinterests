@@ -200,11 +200,23 @@ def _decide(repo):
                           capture_output=True, text=True)
 
 
-def _valide(repo, attendu=None):
+def _valide(repo, attendu=None, lignes=None):
+    """Un cadrage : code 0, le chemin du brief, PUIS la mesure qui fait foi.
+
+    La mesure est exigée de tout succès, pas d'un seul test : c'est le
+    nombre que la clôture reprendra, et un verdict qui ne le publie pas
+    laisse recopier le chiffre déclaré — celui qui n'autorise plus rien.
+    """
     done = _decide(repo)
     assert done.returncode == 0, (done.stdout, done.stderr)
     chemin = attendu or f"{DOSSIER}/2026-09-08-essai.md"
-    assert done.stdout == f"tranche_brief={chemin}\n", repr(done.stdout)
+    sortie = done.stdout.splitlines()
+    assert sortie[:1] == [f"tranche_brief={chemin}"], repr(done.stdout)
+    mesuree = re.fullmatch(r"lignes_production_mesurees=(\d+)",
+                           sortie[1] if len(sortie) > 1 else "")
+    assert mesuree, repr(done.stdout)
+    if lignes is not None:
+        assert int(mesuree[1]) == lignes, repr(done.stdout)
 
 
 def _ignore(done, motif):
@@ -320,24 +332,30 @@ def test_a_brief_without_front_matter_is_refused(tmp_path):
 # ----------------------------------------------------------------------------
 
 def test_a_standard_delivery_at_the_target_needs_no_justification(tmp_path):
-    """PREUVE 1 — sous la cible, rien de plus n'est demandé. La cible est
-    une borne INCLUSE : un garde qui se déclenche dessus apprend seulement
-    à écrire 299."""
-    _valide(_depot(tmp_path, _brief(lignes_production_estimees=CIBLE_LIGNES)))
+    """PREUVE 1 — à la cible, rien de plus n'est demandé. La cible est une
+    borne INCLUSE : un garde qui se déclenche dessus apprend seulement à
+    livrer 299. Depuis le 2026-09-17 elle se lit sur les lignes MESURÉES,
+    et c'est pourquoi ces preuves écrivent du code au lieu d'un chiffre."""
+    _valide(_depot_avec_code(
+        tmp_path, _brief(lignes_production_estimees=CIBLE_LIGNES),
+        [("src/cible.py", CIBLE_LIGNES)]), lignes=CIBLE_LIGNES)
 
 
 def test_an_extended_delivery_that_justifies_its_cohesion_passes(tmp_path):
     """PREUVE 2 — au-dessus de la cible, une livraison qui s'explique
-    passe. Elle n'a jamais été interdite."""
-    _valide(_depot(tmp_path, _brief(
-        lignes_production_estimees=CIBLE_LIGNES + 80, justification=3)))
+    passe. Elle n'a jamais été interdite, et son autorité reste autonome."""
+    _valide(_depot_avec_code(
+        tmp_path, _brief(lignes_production_estimees="20", justification=3),
+        [("src/bande.py", CIBLE_LIGNES + 20)]), lignes=CIBLE_LIGNES + 20)
 
 
 def test_an_extended_delivery_without_justification_is_refused(tmp_path):
     """PREUVE 3 — au-dessus de la cible et muette : refus qui NOMME la
-    section attendue, sinon on relance en aveugle."""
-    repo = _depot(tmp_path, _brief(
-        lignes_production_estimees=CIBLE_LIGNES + 80))
+    section attendue, sinon on relance en aveugle. Déclarer vingt ne
+    dispense pas d'expliquer les trois cent vingt qui partent."""
+    repo = _depot_avec_code(
+        tmp_path, _brief(lignes_production_estimees="20"),
+        [("src/bande.py", CIBLE_LIGNES + 20)])
     _refuse(repo, SECTION_JUSTIFICATION)
 
 
@@ -359,16 +377,19 @@ def test_a_justification_too_short_to_carry_three_points_is_refused(tmp_path):
     """Trois points sont exigés — un seul contrat, des preuves
     inséparables, ce qu'une coupe coûterait. « Parce que c'est gros » n'est
     pas une justification : c'est le constat qui l'appelle."""
-    repo = _depot(tmp_path, _brief(
-        lignes_production_estimees=CIBLE_LIGNES + 80, justification=1))
+    repo = _depot_avec_code(
+        tmp_path, _brief(lignes_production_estimees="20", justification=1),
+        [("src/bande.py", CIBLE_LIGNES + 20)])
     _refuse(repo, SECTION_JUSTIFICATION)
 
 
 def test_the_justification_is_never_required_below_the_target(tmp_path):
     """Une exigence qui se déclencherait partout serait une section de
     plus à remplir sans la lire."""
-    _valide(_depot(tmp_path, _brief(
-        lignes_production_estimees=CIBLE_LIGNES - 1)))
+    _valide(_depot_avec_code(
+        tmp_path, _brief(lignes_production_estimees=CIBLE_LIGNES),
+        [("src/juste_dessous.py", CIBLE_LIGNES - 1)]),
+        lignes=CIBLE_LIGNES - 1)
 
 
 def test_more_than_eight_non_nominal_branches_forces_a_split(tmp_path):
@@ -475,11 +496,24 @@ def test_the_script_refuses_to_be_pointed_at_another_folder():
 # grandeurs différentes — le nombre de sujets d'une relecture, et le
 # volume de code exécutable neuf.
 #
-# LA DÉCLARATION EST CONFRONTÉE À LA MESURE. Un plafond auto-déclaré ne
-# borne rien : celui qui écrit le brief écrit aussi le chiffre. C'est
+# LA MESURE BORNE ; LA DÉCLARATION PUBLIE (décision Vincent 2026-09-17).
+# Un plafond auto-déclaré ne borne rien : celui qui écrit le brief écrit
+# aussi le chiffre. Jusqu'au 2026-09-17, la réponse était de refuser
 # l'ÉCART entre `lignes_production_estimees` et les lignes réellement
-# ajoutées qui est refusé — et il l'est AVANT la première installation,
-# pas quinze minutes plus tard sur un runner déjà payé.
+# ajoutées. Cette règle a produit l'inverse de ce qu'elle visait : sur
+# vingt-cinq livraisons, NEUF briefs ont vu leur en-tête réécrit pour
+# survivre au contrôle, et HUIT premiers commits portant un brief
+# déclaraient déjà exactement les lignes écrites. Un chiffre qu'on réécrit
+# pour passer n'est pas une estimation — c'est la mesure, recopiée à la
+# main.
+#
+# Ce qui borne désormais est ce que git rend : la cible et le refus dur
+# portent sur les lignes RÉELLEMENT ajoutées, une grandeur que celui qui
+# écrit le brief ne choisit pas. La déclaration reste exigée, et reste
+# bornée par le refus dur — un brief qui PLANIFIE au-delà se découpe avant
+# que le code existe, quand couper coûte une minute — mais elle n'est plus
+# confrontée à la mesure. Le verdict, lui, PUBLIE la mesure : sans cela,
+# celui qui clôt recopierait le chiffre déclaré, qui n'engage plus rien.
 
 def _depot_avec_code(tmp_path, brief_texte, fichiers):
     """Un dépôt dont la livraison ajoute les fichiers demandés."""
@@ -501,20 +535,25 @@ def _depot_avec_code(tmp_path, brief_texte, fichiers):
 
 
 def test_a_batch_too_large_to_review_is_refused_on_its_shape(tmp_path):
+    """Le refus dur porte sur ce qui est LIVRÉ : une déclaration modeste ne
+    rachète pas un lot énorme."""
     repo = _depot_avec_code(
         tmp_path, _brief(lignes_production_estimees="20"),
-        [("src/gros.py", 400)])
+        [("src/gros.py", MAX_LIGNES + 1)])
     _refuse(repo, "lignes de production")
 
 
 def test_the_refusal_names_both_numbers_not_just_the_verdict(tmp_path):
     """Un refus qui ne dit pas de combien on dépasse oblige à relancer en
-    aveugle — la classe « qui lit la sortie » retournée contre le garde."""
+    aveugle — la classe « qui lit la sortie » retournée contre le garde.
+    Les deux nombres sont la mesure et le refus dur ; le chiffre déclaré
+    n'en est plus un, puisqu'il n'autorise plus rien."""
     repo = _depot_avec_code(
         tmp_path, _brief(lignes_production_estimees="20"),
-        [("src/gros.py", 400)])
+        [("src/gros.py", MAX_LIGNES + 1)])
     done = _decide(repo)
-    assert "400" in done.stderr and "20" in done.stderr, done.stderr
+    assert str(MAX_LIGNES + 1) in done.stderr, done.stderr
+    assert str(MAX_LIGNES) in done.stderr, done.stderr
 
 
 def test_the_cap_counts_production_code_not_documents_or_tests(tmp_path):
@@ -536,6 +575,63 @@ def test_a_delivery_within_its_declared_ceiling_is_accepted(tmp_path):
         tmp_path, _brief(lignes_production_estimees="50"),
         [("src/a.py", 20), ("scripts/b.sh", 20)])
     _valide(repo)
+
+
+# ----------------------------------------------------------------------------
+# CE QUE LA MESURE DÉCIDE, ET CE QUE LA DÉCLARATION NE DÉCIDE PLUS
+#
+# Décision Vincent du 2026-09-17, après l'audit des livraisons #485 → #511
+# et une revue adverse. Ce que la bande de cohésion fait de la mesure est
+# prouvé plus haut, par la famille des deux niveaux ; ici, ce qui n'existait
+# pas avant — l'écart cesse d'être un refus, le refus dur suit la mesure, la
+# déclaration n'exige plus rien, et le verdict publie le nombre qui fait
+# foi (celui-là pour TOUS les succès, par `_valide`).
+# ----------------------------------------------------------------------------
+
+def test_a_measure_above_the_estimate_but_below_the_target_is_accepted(
+        tmp_path):
+    """LA PREUVE CENTRALE. Vingt annoncées, deux cent cinquante livrées,
+    périmètre inchangé : aucun refus, aucun recalibrage, aucun arbitrage.
+    C'est ce cas qui faisait réécrire l'en-tête neuf fois sur vingt-cinq."""
+    repo = _depot_avec_code(
+        tmp_path, _brief(lignes_production_estimees="20"),
+        [("src/mesure.py", CIBLE_LIGNES - 50)])
+    _valide(repo, lignes=CIBLE_LIGNES - 50)
+
+
+def test_a_measure_above_the_hard_ceiling_is_refused_whatever_was_declared(
+        tmp_path):
+    """LE GARDE QUI EMPÊCHE LA BRÈCHE. Retirer la comparaison à la
+    déclaration sans borner la mesure laisserait passer n'importe quel
+    volume. Ici la déclaration vaut le refus dur — donc elle est valide —
+    et la mesure le dépasse d'une ligne."""
+    repo = _depot_avec_code(
+        tmp_path, _brief(lignes_production_estimees=MAX_LIGNES,
+                         justification=3),
+        [("src/enorme.py", MAX_LIGNES + 1)])
+    _refuse(repo, "lignes de production")
+
+
+def test_a_declaration_above_the_measure_no_longer_forces_a_justification(
+        tmp_path):
+    """LE CAS DE « Préparer et ouvrir un run du canary » (#511) — trois cent
+    trente déclarées, deux cent quatre-vingt-quinze mesurées, et une
+    « Justification de cohésion » écrite pour rien. Ce qui ne part pas ne
+    s'explique pas."""
+    repo = _depot_avec_code(
+        tmp_path, _brief(lignes_production_estimees=CIBLE_LIGNES + 30),
+        [("src/petit.py", 100)])
+    _valide(repo, lignes=100)
+
+
+def test_the_success_line_publishes_the_measured_lines(tmp_path):
+    """La mesure fait foi au préflight comme à la clôture : elle doit être
+    LISIBLE là où le verdict est rendu. Sans elle, celui qui clôt recopie
+    le chiffre déclaré — celui qui n'engage plus rien."""
+    repo = _depot_avec_code(
+        tmp_path, _brief(lignes_production_estimees="20"),
+        [("src/a.py", 20), ("scripts/b.sh", 20)])
+    _valide(repo, lignes=40)
 
 
 # ============================================================================
