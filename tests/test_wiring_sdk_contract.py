@@ -245,3 +245,54 @@ def test_the_cloid_class_is_the_one_the_sdk_ships(reel):
     frontiere, envoye, _ = reel
     frontiere.cancel_by_cloid(COIN, Cloid.from_str(CLOID))
     assert envoye[-1]["action"]["cancels"][0]["cloid"] == CLOID
+
+
+# ============================================================================
+# L'ORDRE APPROUVÉ — l'expiration traverse l'enveloppe, puis disparaît
+# ============================================================================
+
+def _port_approuve(reel):
+    """Le port de l'ordre approuvé sur le VRAI `Exchange`, enveloppé comme
+    en production et injecté dans le vrai transport signé."""
+    from openinterests.research.machine.l4.approved_order import (
+        ApprovedOrderPort)
+    from openinterests.research.machine.wiring import _SignedTransport
+
+    frontiere, envoye, exchange = reel
+    transport = _SignedTransport("testnet", account_address=COMPTE,
+                                 signer=frontiere, http=None)
+    fiche = {"intention_id": "canary-1", "cloid": CLOID, "coin": COIN,
+             "side": "buy", "quantity": 0.0079, "limit_px": 2010.0,
+             "not_after": "2026-09-15T23:59:59Z"}
+    return ApprovedOrderPort(transport, fiche), envoye, exchange
+
+
+def test_a_real_approved_order_signs_its_expiry_then_clears_it(reel):
+    """Brief `docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`.
+
+    L'enveloppe ne délègue que la LECTURE d'attributs : une affectation
+    `expires_after = …` resterait sur elle, et le vrai `Exchange` signerait
+    sans expiration. Le message réellement sérialisé porte donc
+    `expiresAfter` = `not_after` en millisecondes, le prix de la fiche et
+    l'`Ioc` ; après l'appel, l'objet réel n'en porte plus."""
+    port, envoye, exchange = _port_approuve(reel)
+    rendu = port.place({"cloid": CLOID, "coin": COIN, "side": 1,
+                        "qty": 0.0079, "reduce_only": False})
+    assert rendu["outcome"] == "unknown"          # `{"status": "ok"}` nu
+    assert envoye[-1]["expiresAfter"] == 1789516799000
+    ordre = _ordre(envoye)
+    assert (ordre["p"], ordre["s"], ordre["b"], ordre["r"], ordre["c"]) == (
+        "2010", "0.0079", True, False, CLOID)
+    assert ordre["t"] == {"limit": {"tif": "Ioc"}}
+    assert exchange.expires_after is None
+
+
+def test_a_real_exit_after_an_approved_order_carries_no_expiry(reel):
+    """Le signataire est partagé : une expiration résiduelle ferait rejeter
+    la mise à plat. La sortie part par le chemin gelé, sans elle."""
+    port, envoye, exchange = _port_approuve(reel)
+    exchange.set_expires_after(1)
+    port.place({"cloid": CLOID, "coin": COIN, "side": -1, "qty": 0.0079,
+                "reduce_only": True})
+    assert envoye[-1]["expiresAfter"] is None
+    assert _ordre(envoye)["r"] is True
