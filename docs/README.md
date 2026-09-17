@@ -23,12 +23,17 @@ Trois états, et un seul compte pour décider :
 | Fichier | Rôle | Par où commencer |
 |---|---|---|
 | **`ROADMAP-V5.2.md`** 🔒 | **La spécification.** 68 ko, gelée le 2026-08-31. | Ne le lisez pas en entier — [`GUIDE.md`](GUIDE.md) vous dit quoi lire selon votre question |
-| **`PREREGISTRATIONS.jsonl`** | Le registre append-only des pré-enregistrements. Une hypothèse non enregistrée ici n'existe pas | 8 entrées, la dernière est `experiment-2-freeze` |
-| **`EXPERIMENT-2-PROPOSAL.md`** 🔒 | **Le protocole en cours.** Gelé, pré-enregistré | [`ETAT.md`](ETAT.md) pour savoir où on en est dedans |
-| **`EXPERIMENT-3-M1-PROTOCOL.md`** 🔒 | **Le protocole en cours — Experiment #3 (M1, pression de positionnement).** Gelé et pré-enregistré (`3f2b510`) : l'étage E (exploration tracée) peut commencer | Deux étages : exploration sur fenêtres brûlées, puis confirmation gelée en forward uniquement |
+| **`PREREGISTRATIONS.jsonl`** | Le registre append-only des pré-enregistrements. Une hypothèse non enregistrée ici n'existe pas | Une ligne par gel ; la dernière est la plus récente |
+| **`EXPERIMENT-2-PROPOSAL.md`** 🔒 | Le protocole d'Experiment #2. Gelé, pré-enregistré, **clos** (KILL E2-K1) | Son verdict est dans `v5/EXPERIMENT-2-VERDICT.md` |
+| **`EXPERIMENT-3-M1-PROTOCOL.md`** 🔒 | **Le protocole en cours — Experiment #3 (M1, pression de positionnement).** Gelé et pré-enregistré (`3f2b510`) ; l'étage C (confirmation en forward) est actif depuis le 2026-09-01 | Deux étages : exploration sur fenêtres brûlées, puis confirmation gelée en forward uniquement |
+| `EXPERIMENT-3-CANDIDATE.md` | Le candidat M1-C1, gelé à T0 : ses règles exactes | À lire avec le protocole d'Experiment #3 |
+| **`MACHINE-V2.md`** 🔒 | **L'architecture Machine V2** : l'usine à challengers, le micro-live, l'approbation humaine. Gelée, révisions datées en tête | [`PILOTAGE.md`](PILOTAGE.md) dit quelle révision est en vigueur et ce qui est livré |
+| **`machine/`** | Les dossiers de la Machine V2 : tour de contrôle, registres, propriétés d'exécution, contrats et plans du premier contact, artefact de la campagne de mutations | `CONTROL-TOWER.md`, puis le dossier que `PILOTAGE.md` désigne |
+| **`tranches/`** | Les briefs de cadrage, un par livraison, exigés par `scripts/ci/tranche_brief.py` | Le contrat : `LIVRAISON.md` |
+| `VPS-INVENTAIRE.md` | Constat daté du VPS (2026-09-01) : crons, services, collectes. **Pas un plan d'arrêt** | Avec `BRIQUES.md` sous les yeux |
 | **`v5/`** | Les sorties de la machine : verdicts, regards, recensements, gel | Voir ci-dessous |
 | **`LIVRAISON.md`** | **Le contrat de livraison** : les cinq principes de cadrage, les plafonds de découpage, la mécanique CI, ce qui bloque. Seule autorité depuis le retrait du Skill `ship` | À lire avant toute livraison non triviale ; `CLAUDE.md` §6 dit quand déclencher les Skills |
-| **`PILOTAGE.md`** | **Le point unique** « où / pourquoi / ensuite / qui », rafraîchi à chaque changement de phase | Ouvre chaque conversation et chaque décision importante |
+| **`PILOTAGE.md`** | **Le point unique** « où / pourquoi / ensuite / qui », rafraîchi à chaque changement de phase. **Seul document de l'état courant** | Ouvre chaque conversation et chaque décision importante |
 | `CI-LIMITS.md` | Ce que la CI ne prouve jamais. Explicitement **gardé** par V5.2 partie 13 | 3 ko, à lire une fois |
 | `CHATGPT-HANDOFF.md` | État compact du repo pour le reviewer adversarial externe. Outil de travail, **pas** une spec | Régénéré à chaque checkpoint |
 | **`DEVBOX.md`** | **La machine de développement éphémère** (Scaleway) : suite complète et campagnes hors du Mac, créée puis supprimée à chaque session | La procédure en huit commandes depuis le terminal |
@@ -38,7 +43,7 @@ Trois états, et un seul compte pour décider :
 
 | Fichier | Contenu |
 |---|---|
-| `FREEZE.json` | **Le manifeste de gel.** Les sha256 épinglés (6 chemins), les commits de freeze par expérience, l'invariant 10/19 |
+| `FREEZE.json` | **Le manifeste de gel.** Les sha256 épinglés (7 chemins), les commits de freeze par expérience, l'invariant 10/19 |
 | `EXPERIMENT-1-VERDICT.md` | Verdict d'Experiment #1 : **KILL K1**. Les chiffres, les 3 faits achetés, les anomalies déclarées |
 | `LOOKS.jsonl` | **Le budget de regards.** Chaque évaluation d'issue y est journalisée AVANT de toucher un `R` |
 | `C2-research-readout.json` | La lecture complète de C2 (Exp1). **Contaminé** — aucun seuil d'Exp2 ne peut en dériver |
@@ -66,7 +71,7 @@ destructives qui ont produit la V5.2.
 | `ROADMAP-V5.md` | Premier jet. **Remplacé par V5.2** |
 | `ROADMAP-V5.1.md` | Deuxième jet. **Remplacé par V5.2** |
 
-Les protocoles d'expérience sont eux aussi épinglés, mais ils restent **vivants** et sont listés plus haut : `ROADMAP-V5.2.md`, `EXPERIMENT-2-PROPOSAL.md`, `EXPERIMENT-3-M1-PROTOCOL.md`, `v5/hl-census-2026-08-31.json`. Six chemins au total sont épinglés dans `v5/FREEZE.json`.
+Les protocoles d'expérience sont eux aussi épinglés, mais ils restent **vivants** et sont listés plus haut : `ROADMAP-V5.2.md`, `EXPERIMENT-2-PROPOSAL.md`, `EXPERIMENT-3-M1-PROTOCOL.md`, `MACHINE-V2.md`, `v5/hl-census-2026-08-31.json`. Sept chemins au total sont épinglés dans `v5/FREEZE.json`.
 
 ---
 
@@ -98,7 +103,7 @@ Le produit éditorial (briefs, cartes, panel, comex, harvest X, confluence)
 1. **Les crons du VPS lisent encore ces fichiers** au runtime, et le VPS fait `git reset --hard origin/main` à chaque run.
 2. **Certains composants sont des briques protégées** — notamment les collecteurs `deploy/hlflow_*` (**collecte irremplaçable : son arrêt est une escalade Vincent**) et `deploy/hlpos_cron.py`.
 
-Le décommissionnement du *produit* est un chantier séparé — voir [`ETAT.md`](ETAT.md).
+Le décommissionnement du *produit* est un chantier séparé, en attente de Vincent — consigné dans la photographie historique [`ETAT.md`](ETAT.md).
 
 ### Encore lus par le code legacy au runtime — suppression = casse de prod
 
@@ -124,6 +129,7 @@ Le décommissionnement du *produit* est un chantier séparé — voir [`ETAT.md`
 | `CAPITAL-RULES.md` | règles de capital v4 (DRAFT) → **remplacées par V5.2 partie 12** |
 | `SURFACES.md`, `SHADOW-CARDS.md`, `SWING-V2-RULES-REVIEW.md` | cartes et surfaces v4 |
 | `BACKLOG.md`, `PLAN-FINIR.md`, `WEEKLY-REVIEW.md`, `ROUND-1-HYPOTHESES.md` | pilotage v4 |
+| `ETAT.md` | photographie historique de l'état au 2026-08-31, non tenue à jour — l'état courant est dans `PILOTAGE.md` |
 | `archive/` (19 fichiers) | PRD, accords Priori, revues de semaine — déjà balisé par son propre README |
 
 ---
@@ -133,7 +139,7 @@ Le décommissionnement du *produit* est un chantier séparé — voir [`ETAT.md`
 | Votre question | Le fichier |
 |---|---|
 | C'est quoi ce projet ? | [`../README.md`](../README.md) |
-| Où on en est, qu'est-ce qui attend une décision ? | [`ETAT.md`](ETAT.md) |
+| Où on en est, qu'est-ce qui attend une décision ? | [`PILOTAGE.md`](PILOTAGE.md) |
 | Comment lire la spec sans lire 68 ko ? | [`GUIDE.md`](GUIDE.md) |
 | Quelles sont les règles de travail ? | [`../CLAUDE.md`](../CLAUDE.md) |
 | Puis-je supprimer / dois-je reconstruire ce composant ? | [`BRIQUES.md`](BRIQUES.md) — **à lire avant, toujours** |

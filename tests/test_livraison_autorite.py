@@ -203,3 +203,103 @@ def test_la_regle_de_merge_n_est_ecrite_que_dans_le_contrat(chemin):
     assert "--match-head-commit" not in texte
     if chemin == MEMOIRE or chemin.parent.name == "preflight":
         assert "Merger seul" in texte
+
+
+# ============================================================================
+# LES DOCUMENTS DU WORKFLOW DISENT CE QUE LE DÉPÔT FAIT
+# ============================================================================
+
+import ast
+import json
+
+CI = REPO / ".github" / "workflows" / "tests.yml"
+DEVBOX = REPO / "docs" / "DEVBOX.md"
+PILOTAGE = REPO / "docs" / "PILOTAGE.md"
+CARTE = REPO / "docs" / "README.md"
+PREFLIGHT = REPO / ".claude" / "skills" / "preflight" / "SKILL.md"
+
+
+@pytest.mark.parametrize("chemin", [PREFLIGHT, DEVBOX],
+                         ids=["preflight", "DEVBOX"])
+def test_la_commande_de_suite_citee_est_celle_de_la_ci(chemin):
+    """La suite n'est définie qu'à un endroit exécutable : l'étape « Run the
+    suite » de `tests.yml`. Le préflight jouait `-m "not historical"` et un
+    Playwright non épinglé : sur le Mac, sans le SDK, il faisait échouer les
+    deux tests du contrat du SDK que la CI désélectionne."""
+    ci = _lire(CI)
+    selection = re.search(r'-m "([^"$]+)\$SANS_RENDU"', ci).group(1)
+    version = re.search(r'AVEC_RENDU="--with playwright==([\d.]+)"',
+                        ci).group(1)
+    texte = _lire(chemin)
+    assert ".github/workflows/tests.yml" in texte
+    assert set(re.findall(r'-m "([^"]+)"', texte)) == {selection}
+    assert set(re.findall(r"--with playwright\S*", texte)) == {
+        f"--with playwright=={version}"}
+
+
+def test_les_familles_de_reprise_publiees_sont_celles_du_harnais():
+    """Une famille ajoutée au harnais et absente de la procédure fait
+    refuser une reprise sans que l'opérateur sache ce qu'il a changé."""
+    arbre = ast.parse(_lire(REPO / "scripts" / "mutate_execution.py"))
+    identite = next(n for n in arbre.body if isinstance(n, ast.FunctionDef)
+                    and n.name == "identite")
+    familles = next(n.value for n in ast.walk(identite)
+                    if isinstance(n, ast.Assign)
+                    and getattr(n.targets[0], "id", "") == "familles")
+    appliquees = [k.value for k in familles.keys]
+    phrase = re.search(r"six familles[^:]*:(.*?)\.\s", _lire(DEVBOX),
+                       re.S | re.I).group(1)
+    assert re.findall(r"`(\w+)`", phrase) == appliquees
+
+
+def test_la_memoire_projet_ne_porte_aucun_etat_volatil():
+    """Un quota « attendu le 2026-09-01 » et « 95 échecs » lus le 17 : un
+    état daté dans le fichier lu à chaque session se périme sans bruit.
+    L'état vit dans `docs/PILOTAGE.md` ; la machine distante y est nommée."""
+    memoire = _lire(MEMOIRE)
+    assert re.search(r"\d+\s+échecs", memoire) is None
+    assert "attendu le" not in memoire
+    assert "docs/DEVBOX.md" in memoire
+
+
+@pytest.mark.parametrize("chemin", [
+    MEMOIRE, REPO / "README.md", CARTE, PILOTAGE,
+    REPO / "docs" / "CHATGPT-HANDOFF.md"],
+    ids=lambda c: c.relative_to(REPO).as_posix())
+def test_etat_n_est_cite_que_comme_photographie_historique(chemin):
+    """`PILOTAGE.md` est le seul état courant (Vincent, 2026-09-17).
+    `MACHINE-V2.md` (gelé) et `VPS-INVENTAIRE.md` (constat daté) citent
+    aussi `ETAT.md` sans le présenter comme courant : hors de ce test."""
+    texte = _lire(chemin)
+    for trouve in re.finditer(r"ETAT\.md", texte):
+        voisinage = texte[max(0, trouve.start() - 150):trouve.end() + 150]
+        assert "histori" in voisinage.lower(), voisinage
+    tete = "\n".join(_lire(REPO / "docs" / "ETAT.md").splitlines()[:12])
+    assert "historique" in tete and "PILOTAGE.md" in tete
+
+
+def test_le_pilotage_pointe_vers_chaque_capacite_du_workflow():
+    """Merge autonome et clôture, machine distante, reprise exacte : le
+    point unique les ignorait après leur merge."""
+    pilotage = _lire(PILOTAGE)
+    for source in ("docs/LIVRAISON.md", "scripts/cloture_livraison.py",
+                   "docs/DEVBOX.md", "scripts/mutate_execution.py"):
+        assert source in pilotage, source
+
+
+def test_la_carte_des_docs_est_complete():
+    """Chaque entrée de `docs/` est classée — un fichier absent de la carte
+    n'est ni vivant ni mort pour qui la lit — et le compte des chemins gelés
+    est celui du manifeste de gel."""
+    carte = _lire(CARTE)
+    motifs = re.findall(r"`([\w.-]+)\*`", carte)
+    for entree in (REPO / "docs").iterdir():
+        nom = entree.name + ("/" if entree.is_dir() else "")
+        if nom != "README.md":
+            assert nom in carte or any(nom.startswith(m) for m in motifs), nom
+    gel = json.loads(_lire(REPO / "docs" / "v5" / "FREEZE.json"))["sha256"]
+    nombres = {"six": 6, "sept": 7, "huit": 8}
+    annonces = re.findall(r"(\d+|six|sept|huit) chemins", carte, re.I)
+    assert annonces
+    assert {int(a) if a.isdigit() else nombres[a.lower()]
+            for a in annonces} == {len(gel)}
