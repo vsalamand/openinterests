@@ -398,6 +398,7 @@ def test_une_pr_fermee_sans_merge_n_est_jamais_un_succes(monkeypatch, capsys,
     for args in ((), ("--sha", TETE)):
         code, bloc, err = lancer(monkeypatch, capsys, m, *args)
         assert code == 1 and bloc["merge_autonome"]["permis"] is False
+        assert bloc["merge_autonome"]["rejoue_apres_merge"] is False
         assert f"PR non mergée et non ouverte : {etat}" in err
 
 

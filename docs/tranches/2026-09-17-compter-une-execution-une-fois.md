@@ -99,6 +99,14 @@ marquage sans garde d'heure, exécution non mémorisée, run, runner ou nom
 retirés de l'identité, gate réutilisé relu, sommes sur la liste brute,
 refus de la PR fermée coupé, sortie `0` sur refus) — **douze tués**.
 
+## Round correctif — constat du gate
+
+Run `35186937696`, tête `a00cdf5` : `tests` vert, gate PASS 2/2, avec un
+constat non bloquant et juste : une PR fermée sans merge portait
+`rejoue_apres_merge: true`, le fait « mergée » étant tenu à deux endroits
+et mis à jour à un seul. Le drapeau se lit désormais sur l'état `MERGED`,
+et la scène de la PR fermée l'affirme faux.
+
 ## Règle d'arrêt
 
 L'unité s'abandonne si elle exige de toucher un autre fichier que le

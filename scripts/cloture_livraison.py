@@ -347,7 +347,7 @@ def bloc(pr: int, sha_juge) -> dict:
         "empreintes": empreintes,
         "cout": cout(commits),
         "merge_autonome": {"permis": not motifs, "motifs": motifs,
-                           "rejoue_apres_merge": not ouverte},
+                           "rejoue_apres_merge": vue["state"] == "MERGED"},
     }
 
 
