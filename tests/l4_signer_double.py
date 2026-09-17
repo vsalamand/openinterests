@@ -1,14 +1,12 @@
 """LE SIGNATAIRE STRICT DU CÂBLAGE DE L'ORDRE APPROUVÉ — et un second runner.
 
 Brief `docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`. `__slots__` :
-tout attribut non déclaré lève. `order` exige un `Cloid` et note
-l'expiration posée À L'INSTANT de l'appel. Elle ne prouve pas la FORME du
-SDK : la preuve sur l'objet réel est une dette nommée au brief.
+tout attribut non déclaré lève ; `order` exige un `Cloid` et note
+l'expiration À L'INSTANT de l'appel. La FORME du SDK n'est pas prouvée ici.
 
-Lancé comme programme, c'est un second runner réel ; sa sortie est le fait :
-0 issue écrite · 3 verrou déjà tenu · 5 intention déjà terminale · 4 autre.
-Arguments : intentions, décisions, journal, identifiant, frontière, instant,
-fichier des appels signés (une ligne JSON par appel), fichier-signal.
+Programme : un second runner réel. Sortie 0 issue écrite · 3 verrou tenu ·
+5 déjà terminale · 4 autre. Arguments : intentions, décisions, journal,
+identifiant, frontière, instant, fichier des appels, fichier-signal.
 """
 from __future__ import annotations
 
@@ -24,13 +22,11 @@ RESEAU = "testnet"
 
 
 def accepte(oid=7):
-    """La forme documentée d'un ordre accepté en carnet."""
     return {"status": "ok", "response": {"type": "order", "data": {
         "statuses": [{"resting": {"oid": oid}}]}}}
 
 
 def rejete():
-    """La forme documentée d'un rejet positif, sans `oid`."""
     return {"status": "ok", "response": {"type": "order", "data": {
         "statuses": [{"error": "Order could not immediately match"}]}}}
 
@@ -39,7 +35,6 @@ class StrictSigner:
     """Le signataire à quatre méthodes, et rien d'autre."""
 
     __slots__ = ("appels", "expires_after", "reponse", "leve")
-    DEFAULT_SLIPPAGE = 0.05
 
     def __init__(self, reponse=None, leve=None):
         self.appels = []
@@ -75,7 +70,7 @@ class StrictSigner:
 
 
 def installer_types_sdk() -> None:
-    """Le seam de l'import tardif du `Cloid`, dans CE processus seulement."""
+    """Le seam de l'import tardif du `Cloid`, dans ce processus."""
     sys.path.insert(0, str(RACINE))
     from tests.test_wiring_frontier import _Cloid
     racine = types.ModuleType("hyperliquid")
@@ -88,8 +83,7 @@ def installer_types_sdk() -> None:
 
 
 def transport(signataire):
-    """Le vrai transport signé du câblage, le signataire enveloppé comme en
-    production, et aucune lecture permise."""
+    """Le vrai transport signé, signataire enveloppé, aucune lecture."""
     from openinterests.research.machine.wiring import (_CloidSigner,
                                                         _SignedTransport)
 
@@ -121,7 +115,10 @@ def main(argv) -> int:
         print(exc, file=sys.stderr)
         return 3 if "seconde instance" in str(exc) else 4
     try:
-        runner.envoyer(ident, boundary=int(frontiere))
+        issue = runner.envoyer(ident, boundary=int(frontiere))
+        if not (isinstance(issue, dict) and issue.get("event") == "issue"):
+            print(f"aucune issue écrite : {issue!r}", file=sys.stderr)
+            return 4
     except ExecutionRefusal as exc:
         print(exc, file=sys.stderr)
         return 5 if "déjà terminale" in str(exc) else 4

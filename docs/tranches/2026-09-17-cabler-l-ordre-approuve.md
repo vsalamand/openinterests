@@ -1,7 +1,7 @@
 ---
 resultat_executable: À partir d'un accord enregistré, publié et consommable, le runner consomme l'accord une fois et remet à un port strict exactement l'ordre limite IOC de la fiche — identité, marché, sens, quantité, prix et expiration lus des registres durables — puis écrit l'issue prévue, sans jamais envoyer d'ordre réel.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 431
+lignes_production_estimees: 440
 branches_non_nominales: 8
 budget_semantique: 5
 ---
@@ -105,8 +105,8 @@ Huit branches, huit gestes distincts :
    `undetermined` ; l'issue d'exchange les recopie ; aucune seconde
    tentative. Geste : réconciliation, `orderStatus(cloid)`.
 6. **`target` sans issue lisible** (exception du port hors des trois
-   issues) → aucune issue écrite, l'intention reste **en vol** et
-   l'exception remonte. Geste : réconciliation de la frontière F1.
+   issues, ou retour de l'exécuteur sans issue dans L1) → aucune issue
+   écrite, l'intention reste **en vol** et un refus remonte. Geste : réconciliation de la frontière F1.
 7. **Journal L1 illisible au constat** → issue locale `indéterminée`
    nommant la condition. Geste : BLOCK maintenu, escalade.
 8. **Écriture du registre levée** → l'écrivain se brise et garde son
@@ -190,6 +190,16 @@ L'écart vient du catalogue, sous-estimé : une mutation par garantie donne
 identique, douze fichiers au plus ; recalibré sous le refus dur de 450,
 marge restante 19 lignes. Aucune mutation ni aucun test retiré pour
 tenir le chiffre : les lignes blanches entre mutations l'ont été.
+
+**Round correctif du gate (#504), troisième chiffre : 440.** Le gate a
+bloqué, à raison : le chemin nominal d'`envoyer` rendait le résultat du
+constat sans refuser un `None`. La garde avait été retirée au cadrage
+comme inatteignable — l'exécuteur gelé écrit l'accusé ou le refus avant de
+rendre la main —, mais le câblage s'appuyait alors en silence sur cet
+invariant d'un autre module. Les deux chemins sont désormais traités
+ensemble : un `target` sans issue lisible n'est jamais un succès (+5
+lignes, +4 de mutation). Même résultat, aucun comportement ajouté, marge
+restante 10 lignes.
 
 ## Tests d'effet attendus
 

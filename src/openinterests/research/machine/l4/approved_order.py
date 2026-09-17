@@ -19,12 +19,11 @@ câblage L3, avec `expires_after = not_after` posé avant l'appel signé et
 remis à `None` dans un `finally`. Il ne refuse jamais pour une raison de
 fenêtre : après `target`, un refus orphelinerait l'intention.
 
-L'EXPIRATION SE POSE PAR LA MÉTHODE DU SDK. Le câblage enveloppe l'objet
-réel (`wiring._CloidSigner`) et ne lui délègue que la LECTURE d'attributs :
-une affectation resterait sur l'enveloppe, et le vrai `Exchange` signerait
-sans expiration. Et le signataire étant partagé, toute sortie, tout stop et
-toute annulation remettent l'expiration à `None` avant le chemin gelé : une
-expiration résiduelle ferait rejeter une mise à plat.
+L'EXPIRATION SE POSE PAR LA MÉTHODE DU SDK : l'enveloppe du câblage
+(`wiring._CloidSigner`) ne délègue que la LECTURE d'attributs. Et le
+signataire étant partagé, toute sortie, tout stop et toute annulation
+remettent l'expiration à `None` avant le chemin gelé : une expiration
+résiduelle ferait rejeter une mise à plat.
 
 CE QUE CE MODULE NE FAIT PAS
 -----------------------------
@@ -219,17 +218,22 @@ class ApprovedOrderRunner(Consumer):
             return self.constater_non_envoi(intention_id, FENETRE_CLOSE)
         executeur = Executor(Journal(self._journal), port,
                              candidate=strategie)
+        erreur, raison = None, REMIS
         try:
             executeur.open_position(coin=fiche["coin"],
                                     side=SENS[fiche["side"]],
                                     qty=fiche["quantity"], boundary=boundary)
         except Exception as exc:                # noqa: BLE001
-            issue = self._constater(intention_id, fiche["cloid"], str(exc))
-            if issue is None:
-                raise
+            erreur, raison = exc, str(exc)
+        issue = self._constater(intention_id, fiche["cloid"], raison)
+        if issue is not None:
             return issue
-        #: L1 a écrit l'accusé ou le refus avant de rendre la main.
-        return self._constater(intention_id, fiche["cloid"], REMIS)
+        #: UN `target` SANS ISSUE LISIBLE N'EST JAMAIS UN SUCCÈS, que
+        #: l'exécuteur ait levé ou rendu la main : l'intention reste en vol.
+        if erreur is not None:
+            raise erreur
+        raise ExecutionRefusal(
+            f"{intention_id} : target sans issue lisible — en vol, réconcilier")
 
     def reprendre(self, intention_id: str) -> "dict | None":
         """Écrit l'issue d'une intention en vol, sans jamais rien envoyer ;

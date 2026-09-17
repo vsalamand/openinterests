@@ -1,10 +1,5 @@
-"""CÂBLER L'ORDRE APPROUVÉ — brief
-`docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`.
-
-Vrais registres, vrai journal L1, vrai transport signé, vrai `_CloidSigner`
-; seul le signataire est une doublure, stricte. Les runners concurrents
-sont de vrais processus.
-"""
+"""CÂBLER L'ORDRE APPROUVÉ — `docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`.
+Tout est réel sauf le signataire, doublure stricte."""
 from __future__ import annotations
 
 import ast
@@ -98,13 +93,14 @@ def _envoyer(tmp_path, signataire, **kw):
 
 # --- le chemin nominal : l'ordre de la fiche, et rien d'autre
 
-def test_the_approved_order_is_exactly_the_fiche(tmp_path):
-    """Relevé PAR LE SIGNATAIRE, à l'instant de l'appel."""
-    _accord(tmp_path)
+@pytest.mark.parametrize("sens,achat,cote", [("buy", True, 1),
+                                              ("sell", False, -1)])
+def test_the_approved_order_is_exactly_the_fiche(tmp_path, sens, achat, cote):
+    _accord(tmp_path, side=sens)
     signataire = StrictSigner()
     issue = _envoyer(tmp_path, signataire)
     assert signataire.appels == [{
-        "verbe": "order", "coin": COIN, "achat": True, "sz": QUANTITE,
+        "verbe": "order", "coin": COIN, "achat": achat, "sz": QUANTITE,
         "px": PRIX, "type": {"limit": {"tif": "Ioc"}}, "r": False,
         "c": CLOID, "expires_after": NA_MS}]
     assert signataire.expires_after is None
@@ -114,18 +110,9 @@ def test_the_approved_order_is_exactly_the_fiche(tmp_path):
         "proposée", "consommée", "issue"]
     cibles = [l for l in _l1(tmp_path) if l.get("event") == "target"]
     assert [(c["cloid"], c["side"], c["qty"], c["candidate"])
-            for c in cibles] == [(CLOID, 1, QUANTITE, STRATEGIE)]
+            for c in cibles] == [(CLOID, cote, QUANTITE, STRATEGIE)]
     assert _l1(tmp_path)[issue["ligne_l1"] - 1]["event"] == "ack"
     assert LC.fin_locale(R.read(ci), ID)["fin"] == LC.TERMINEE
-
-
-def test_a_sell_fiche_sends_a_sell(tmp_path):
-    _accord(tmp_path, side="sell")
-    signataire = StrictSigner()
-    _envoyer(tmp_path, signataire)
-    assert [a["achat"] for a in signataire.appels] == [False]
-    assert [l["side"] for l in _l1(tmp_path)
-            if l.get("event") == "target"] == [-1]
 
 
 @pytest.mark.parametrize("altere", [
@@ -133,7 +120,6 @@ def test_a_sell_fiche_sends_a_sell(tmp_path):
     {"cloid": "0x" + "d" * 32}, {"limit_px": 1.0}, {"kind": "market"},
 ])
 def test_the_port_refuses_any_other_opening_without_signing(altere):
-    """Aucune valeur remise au port ne remplace la fiche."""
     signataire = StrictSigner()
     port = AO.ApprovedOrderPort(transport(signataire), _fiche_ordre())
     with pytest.raises(ExecutionRefusal, match="hors de l'accord"):
@@ -165,7 +151,6 @@ def test_the_expiry_is_reset_on_every_answer(signataire, attendu):
 
 
 def test_exits_stops_and_cancels_never_carry_an_expiry():
-    """Signataire partagé : une expiration résiduelle rejetterait la sortie."""
     signataire = StrictSigner()
     port = AO.ApprovedOrderPort(transport(signataire), _fiche_ordre())
     sortie = {"cloid": "0x" + "e" * 32, "coin": COIN, "side": -1,
@@ -256,7 +241,6 @@ def test_a_window_closed_at_the_last_check_is_proven_not_sent(tmp_path):
 
 
 def test_an_executor_refusal_before_target_is_proven_not_sent(tmp_path):
-    """Coupe-circuit armé : l'exécuteur refuse avant `target`."""
     _accord(tmp_path, l1=({"event": "block", "why": "test"},))
     signataire = StrictSigner()
     issue = _envoyer(tmp_path, signataire)
@@ -297,8 +281,6 @@ def test_an_agreement_never_prepares_a_second_order(tmp_path):
 
 
 class _SignataireQuiDisparait:
-    """Le signataire disparaît après le contrôle : lève après `target`."""
-
     def __init__(self, reel):
         self._reel, self._appels = reel, 0
         self.network, self.account_address = reel.network, reel.account_address
@@ -321,11 +303,9 @@ def test_a_target_without_answer_stays_in_flight_then_resumes(tmp_path):
         ci = _chemins(tmp_path)[0]
         assert LC.fin_locale(R.read(ci), ID)["fin"] == LC.EN_VOL
         journal = execution.Journal(_chemins(tmp_path)[2])
-        # Une clôture sans rejet n'est pas `closed rejected`…
         journal.append({"event": "closed", "cloid": CLOID, "coin": COIN,
                         "reason": "canceled", "candidate": STRATEGIE})
         assert runner.reprendre(ID) is None
-        # … et l'indétermination postérieure l'emporte sur l'accusé.
         for ligne in ({"event": "ack", "oid": 9},
                       {"event": "undetermined", "why": "réconciliation"}):
             journal.append({**ligne, "cloid": CLOID, "coin": COIN,
@@ -386,7 +366,29 @@ def test_a_failed_issue_write_breaks_the_runner(tmp_path):
     assert "issue" in runner.broken
     with pytest.raises(ExecutionRefusal, match="brisé"):
         runner.reprendre(ID)
+    # Le processus meurt (verrou rendu) : l'instance neuve ne renvoie rien.
+    runner._writer.close()
+    neuf = _runner(tmp_path, StrictSigner())
+    try:
+        with pytest.raises(ExecutionRefusal, match="déjà terminale"):
+            neuf.envoyer(ID, boundary=FRONTIERE)
+        second = neuf.reprendre(ID)
+    finally:
+        neuf.close()
+    assert (second["nature"], second["issue"]) == ("exchange", "ack")
     assert len(signataire.appels) == 1
+
+
+def test_a_return_without_readable_issue_fails(tmp_path, monkeypatch):
+    _accord(tmp_path)
+    monkeypatch.setattr(AO, "issue_d_echange", lambda *_a: (None, None))
+    runner = _runner(tmp_path)
+    try:
+        with pytest.raises(ExecutionRefusal, match="target sans issue"):
+            runner.envoyer(ID, boundary=FRONTIERE)
+    finally:
+        runner.close()
+    assert LC.fin_locale(R.read(_chemins(tmp_path)[0]), ID)["fin"] == LC.EN_VOL
 
 
 def test_two_real_runners_prepare_one_order(tmp_path):
@@ -421,15 +423,10 @@ def test_no_thread_or_event_loop_in_the_l4_layer():
 
 
 def test_readings_are_the_frozen_transport_ones():
-
     lues = []
-
-    def http(body):
-        lues.append(body["type"])
-        return {"error": "lecture refusée"}
-
     port = AO.ApprovedOrderPort(_SignedTransport(
-        RESEAU, account_address=COMPTE, signer=StrictSigner(), http=http),
+        RESEAU, account_address=COMPTE, signer=StrictSigner(),
+        http=lambda corps: lues.append(corps["type"]) or {"error": "non"}),
         _fiche_ordre())
     port.order_status(CLOID)
     assert port.snapshot()["outcome"] == "rejected"
