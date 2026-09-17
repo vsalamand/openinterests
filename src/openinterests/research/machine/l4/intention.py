@@ -55,11 +55,13 @@ SIGNIFICANT = 5
 DECIMAL_BUDGET = 6
 
 
-def representable_price(mark_px, *, side, sz_decimals):
+def representable_price(mark_px, *, side, sz_decimals, ecart=SPREAD):
     """Le prix de la fiche, rendu représentable UNE FOIS, à la proposition.
 
     Marque datée × `(1 + 0,5 %)` à l'achat, × `(1 − 0,5 %)` à la vente,
-    puis la règle de précision.
+    puis la règle de précision. L'écart est celui de la fiche ; le stop du
+    canary emprunte la même règle avec son propre écart (2 %, vente), pour
+    qu'il n'existe qu'un arrondi de prix dans la couche.
 
     L'ARRONDI A UN SENS, ET CE SENS EST LA SÛRETÉ : vers le BAS à l'achat,
     vers le HAUT à la vente, de sorte que le prix envoyé reste DANS la
@@ -81,7 +83,7 @@ def representable_price(mark_px, *, side, sz_decimals):
     if not 0 <= sz_decimals <= DECIMAL_BUDGET:
         return None
     achat = side == BUY
-    brut = Decimal(str(mark_px)) * (ONE + SPREAD if achat else ONE - SPREAD)
+    brut = Decimal(str(mark_px)) * (ONE + ecart if achat else ONE - ecart)
     # LES DEUX CONTRAINTES SE COMPOSENT, elles ne se remplacent pas : le
     # nombre de décimales admis est le plus SERRÉ des deux, et un entier
     # passe toujours — c'est ce que `max(..., 0)` dit.
