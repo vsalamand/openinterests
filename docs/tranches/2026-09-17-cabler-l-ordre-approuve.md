@@ -13,7 +13,7 @@ le récepteur Telegram hors ligne (L4a-2, livré en #488 à #495) et le
 registre d'intentions et la fiche (L4a-1, clos en #487). Mandat Vincent du
 2026-09-17 : livrer ce lot hors ligne. **Aucun jeton Telegram, aucun appel
 Hyperliquid, aucune clé réelle, aucun ordre réel** : le signataire est une
-doublure stricte, ou le vrai objet du SDK dont l'envoi est neutralisé.
+doublure stricte, derrière la vraie enveloppe du câblage.
 Base réelle : `a06bbd7`.*
 
 **Condition de démarrage vérifiée.** La règle d'arrêt du récepteur
@@ -60,7 +60,8 @@ consommée et sur le transport partagé du câblage L3 :
 L'expiration se pose par la MÉTHODE du SDK, pas par l'attribut : le câblage
 enveloppe l'objet réel (`_CloidSigner`) et ne délègue que la lecture ; une
 affectation d'attribut resterait sur l'enveloppe, et le vrai `Exchange`
-signerait sans expiration. Prouvé sur l'objet réel, hors réseau.
+signerait sans expiration. Les scènes traversent la vraie enveloppe, et
+une mutation « affectation d'attribut » y est tuée.
 
 **Le câblage** (`ApprovedOrderRunner`), écrivain unique
 d'`intentions.jsonl` (il hérite du consommateur, donc de son verrou) :
@@ -149,9 +150,13 @@ prouvent.
   de second processus réel.
 - **Transport** : le vrai `_SignedTransport` du câblage L3 avec ce
   signataire injecté et un `http` qui lève — aucune lecture n'est attendue.
-- **Objet réel** : le vrai `Exchange` du SDK épinglé, `post` capturé, dans
-  `tests/test_wiring_sdk_contract.py` (marqueur `sdk_contract`, exécuté
-  ici ; la liste de la CI est dans `.github/`, hors d'un merge autonome).
+- **Objet réel du SDK : hors de cette livraison.** La même propriété sur
+  le vrai `Exchange` (message sérialisé portant `expiresAfter`, objet
+  remis à `None`) a été écrite et jouée localement, verte. Mais le garde
+  `test_every_frontier_contract_test_is_named_in_the_ci_step` exige que
+  tout test de contrat SDK soit nommé dans l'étape de la CI, sous
+  `.github/` — ce qui retirerait le merge autonome. Elle est donc
+  reportée (voir la dette).
 - Registres et journal L1 écrits par les vrais écrivains.
 
 ## Bloqueur MVP contre dette
@@ -161,8 +166,10 @@ tout chemin ; un accord ne produit qu'un ordre au plus.
 
 **Dette nommée** : le runner canary (L4b — plan hashé, GO par hash,
 rapport C1–C14) ; la forme réelle d'un rejet pour `expiresAfter` périmé et
-d'un IOC sans contrepartie (classe C, L4b) ; l'ajout de la preuve réelle
-à la liste explicite des contrats SDK de la CI, qui touche `.github/`.
+d'un IOC sans contrepartie (classe C, L4b) ; **la preuve de forme sur le
+vrai `Exchange`**, à livrer avec son nom dans l'étape SDK de la CI
+(`.github/`, merge par Vincent) — checkpoint de fermeture : avant la
+répétition générale testnet du runner canary.
 
 ## Justification de cohésion
 

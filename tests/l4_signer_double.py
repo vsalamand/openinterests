@@ -2,8 +2,8 @@
 
 Brief `docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`. `__slots__` :
 tout attribut non déclaré lève. `order` exige un `Cloid` et note
-l'expiration posée À L'INSTANT de l'appel. La FORME du SDK se prouve dans
-`test_wiring_sdk_contract.py`, sur l'objet réel.
+l'expiration posée À L'INSTANT de l'appel. Elle ne prouve pas la FORME du
+SDK : la preuve sur l'objet réel est une dette nommée au brief.
 
 Lancé comme programme, c'est un second runner réel ; sa sortie est le fait :
 0 issue écrite · 3 verrou déjà tenu · 5 intention déjà terminale · 4 autre.
