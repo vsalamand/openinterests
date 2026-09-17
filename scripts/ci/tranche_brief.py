@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -149,6 +150,29 @@ DOCUMENTS_ACTIFS = (
 #: syntaxique du fichier indexé : aucun numéro de ligne n'est figé.
 HARNAIS = "scripts/mutate_execution.py"
 CATALOGUE_DEBUT, CATALOGUE_FIN = "CARRIED", "MUTATIONS"
+
+#: LE CONTRAT SE FERME AVANT LA VALIDATION LONGUE (mandat Vincent
+#: 2026-09-17, après « Câbler l'ordre approuvé », #504 : une preuve sur le
+#: vrai objet du SDK retirée parce qu'elle exigeait un fichier exclu du
+#: merge autonome, et un commit de soumission sans marqueur). Chaque
+#: garantie nomme, AVANT toute campagne, sa preuve, son lieu d'exécution,
+#: ses fichiers et l'autorité de merge qu'elle exige.
+SECTION_GARANTIES = "Garanties et preuves"
+MODES_PYTEST = ("suite CI", "étape SDK", "validation historique")
+MODE_MACHINE = "machine de développement"
+AUTORITES = ("autonome", "Vincent")
+NODEID = re.compile(r"tests/[\w./-]+\.py(?:::\w+)+(?:\[[^\]`]*\])?")
+#: Ce qu'une preuve de la suite normale ne peut pas porter : la sélection
+#: de la CI la désélectionne, ou pytest ne l'exécute pas.
+HORS_SUITE = re.compile(r"mark\.(sdk_contract|historical|skip|xfail)\b")
+MARQUEUR = "deploy/.qa"
+WORKFLOW = ".github/workflows/tests.yml"
+MANIFESTE = "tests/HISTORICAL-MANIFEST.json"
+GELS = "docs/v5/FREEZE.json"
+#: Les exclusions du merge autonome et la décision du marqueur : APPELÉES,
+#: jamais recopiées.
+CLOTURE = GATE.parents[1] / "scripts" / "cloture_livraison.py"
+QA_MARKER = GATE.parents[1] / "scripts" / "ci" / "qa_marker.sh"
 
 
 class Ignorance(Exception):
@@ -359,6 +383,166 @@ def documents_du_workflow(base: str, surfaces: str) -> None:
             "Écrire son chemin dans « Surfaces jumelles »")
 
 
+def _lire(objet: str):
+    """Le contenu d'un objet git (`:chemin` indexé, `base:chemin`), ou None."""
+    done = subprocess.run(["git", "show", objet], capture_output=True,
+                          text=True)
+    return done.stdout if done.returncode == 0 else None
+
+
+def base_et_marqueur(declaree: str, base: str) -> None:
+    """La base déclarée est celle qui est intégrée ; la soumission modifie
+    le marqueur. AVANT le commit seulement, `origin/main` rafraîchi doit
+    être cette base : après, une avancée de `main` ne rougit rien."""
+    if declaree != base:
+        raise Refus(f"`base_integree` = {declaree} ; la base réellement "
+                    f"intégrée est {base}. Redéclarer après intégration")
+    en_attente = _git("diff", "--cached", "--name-only", "HEAD").split()
+    if en_attente:
+        main = _git("rev-parse", "refs/remotes/origin/main").strip()
+        if main != base:
+            raise Refus(f"origin/main ({main[:12]}) n'est pas intégré : "
+                        "`git fetch origin main`, l'intégrer, redéclarer "
+                        "`base_integree`, puis sceller")
+        if MARQUEUR not in en_attente:
+            raise Refus(f"la soumission préparée ne modifie pas {MARQUEUR} "
+                        "— le commit de soumission doit le porter")
+        return
+    done = subprocess.run(["bash", str(QA_MARKER)], capture_output=True,
+                          text=True)
+    if done.returncode != 0:
+        raise Ignorance(f"qa_marker.sh : {done.stderr.strip()}")
+    if done.stdout.strip() != "qa_requested=true":
+        raise Refus(f"le commit de soumission ne modifie pas {MARQUEUR} "
+                    "(`qa_marker.sh` rend false) — le poser DANS ce commit")
+
+
+def _garanties(corps: str) -> list:
+    lignes = corps.splitlines()
+    try:
+        debut = lignes.index(f"## {SECTION_GARANTIES}")
+    except ValueError:
+        raise Refus(f"section absente — « {SECTION_GARANTIES} » : chaque "
+                    "garantie centrale nomme sa preuve avant la campagne") \
+            from None
+    garanties = []
+    for ligne in (l.strip() for l in lignes[debut + 1:]):
+        if ligne.startswith("## "):
+            break
+        if ligne.startswith("### "):
+            garanties.append({"titre": ligne[4:]})
+        elif garanties and ligne.startswith("- ") and ":" in ligne:
+            cle, valeur = ligne[2:].split(":", 1)
+            garanties[-1][cle.strip().lower()] = valeur.strip()
+    if not garanties:
+        raise Refus(f"« {SECTION_GARANTIES} » ne porte aucune garantie")
+    return garanties
+
+
+def _noeud(source: str, chemin: list):
+    """La fonction de test désignée, et les marques qui la gouvernent."""
+    corps = ast.parse(source).body
+    marques = [ast.unparse(n) for n in corps if isinstance(n, ast.Assign)
+               and "pytestmark" in ast.unparse(n.targets[0])]
+    for nom in chemin:
+        noeud = next((n for n in corps if isinstance(
+            n, (ast.FunctionDef, ast.ClassDef)) and n.name == nom), None)
+        if noeud is None:
+            return None, ""
+        marques += [ast.unparse(d) for d in noeud.decorator_list]
+        corps = noeud.body
+    return noeud, " ".join(marques)
+
+
+def _preuve_pytest(base: str, nom: str, mode: str, g: dict,
+                   fichiers: list) -> None:
+    preuve = g.get("preuve", "")
+    ids = NODEID.findall(preuve)
+    if not ids or re.sub(r"[`\s,;]|\bet\b", "", NODEID.sub("", preuve)):
+        raise Refus(f"« {nom} » : preuve {preuve!r} — des nodeids pytest "
+                    "entre accents graves, et rien d'autre")
+    historiques = json.loads(_lire(f":{MANIFESTE}") or "{}").get(
+        "historical", {})
+    for ident in ids:
+        fichier, *chemin = ident.split("[")[0].split("::")
+        try:
+            noeud, marques = _noeud(_lire(f":{fichier}") or "", chemin)
+        except SyntaxError:
+            noeud = None
+        if noeud is None:
+            raise Refus(f"« {nom} » : preuve {ident} introuvable dans le "
+                        "contenu scellé — une preuve nécessaire ne se retire "
+                        "ni ne se reporte")
+        cite = re.compile(re.escape(ident) + r"(?![\w\[])")
+        if mode == "étape SDK":
+            if not cite.search(_lire(f":{WORKFLOW}") or ""):
+                raise Refus(f"« {nom} » : {ident} n'est pas nommée dans "
+                            f"l'étape SDK de {WORKFLOW}")
+            if (not cite.search(_lire(f"{base}:{WORKFLOW}") or "")
+                    and WORKFLOW not in fichiers):
+                raise Refus(f"« {nom} » : la nommer exige {WORKFLOW}, à "
+                            "déclarer dans ses fichiers")
+        elif mode == "validation historique":
+            if fichier not in historiques:
+                raise Refus(f"« {nom} » : {fichier} n'est pas dans la "
+                            f"validation historique ({MANIFESTE})")
+        elif fichier in historiques or HORS_SUITE.search(marques):
+            raise Refus(f"« {nom} » : {ident} n'est pas exécutée par la "
+                        "suite CI (désélectionnée, sautée ou attendue en "
+                        "échec)")
+
+
+def _preuve_machine(nom: str, g: dict) -> None:
+    objet = g.get("artefact") or g.get("scénario")
+    commande = re.fullmatch(r"`([^`]+)`", g.get("commande", ""))
+    if not (objet and commande and g.get("attendu")):
+        raise Refus(f"« {nom} » : une preuve de {MODE_MACHINE} nomme un "
+                    "artefact ou un scénario, sa commande entre accents "
+                    "graves et son résultat attendu")
+    artefact = re.fullmatch(r"`([^`]+)`", g.get("artefact", ""))
+    if g.get("artefact") and not (artefact and _lire(f":{artefact[1]}")
+                                  is not None):
+        raise Refus(f"« {nom} » : artefact {g['artefact']} absent du "
+                    "contenu scellé")
+    if not any(_lire(f":{jeton}") is not None
+               for jeton in re.findall(r"[\w.-]*/[\w./-]+", commande[1])):
+        raise Refus(f"« {nom} » : la commande {commande[1]!r} ne nomme "
+                    "aucun fichier du dépôt")
+
+
+def garanties_et_preuves(base: str, corps: str) -> None:
+    spec = importlib.util.spec_from_file_location("cloture", CLOTURE)
+    if spec is None or not CLOTURE.is_file():
+        raise Ignorance(f"{CLOTURE} introuvable : exclusions inconnues")
+    cloture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cloture)
+    geles = list(json.loads(_lire(f"{base}:{GELS}") or "{}").get(
+        "sha256", {}))
+    for g in _garanties(corps):
+        nom, autorite = g["titre"], g.get("autorité", "")
+        fichiers = re.findall(r"`([^`]+)`", g.get("fichiers", ""))
+        if autorite not in AUTORITES:
+            raise Refus(f"« {nom} » : autorité {autorite!r} — `autonome` ou "
+                        "`Vincent`, nommée avant la campagne")
+        absents = [f for f in fichiers if _lire(f":{f}") is None]
+        if not fichiers or absents:
+            raise Refus(f"« {nom} » : fichiers nécessaires absents du "
+                        f"contenu scellé ou non déclarés {absents}")
+        mode = g.get("exécution", "")
+        if mode in MODES_PYTEST:
+            _preuve_pytest(base, nom, mode, g, fichiers)
+        elif mode == MODE_MACHINE:
+            _preuve_machine(nom, g)
+        else:
+            raise Refus(f"« {nom} » : exécution {mode!r} — l'une de "
+                        f"{MODES_PYTEST + (MODE_MACHINE,)}")
+        exclus = cloture.exclusions(fichiers, geles)
+        if exclus and autorite != "Vincent":
+            raise Refus(f"« {nom} » exige {', '.join(exclus)}, exclu du "
+                        "merge autonome : l'autorité est Vincent, nommée "
+                        "avant la campagne — la preuve ne se retire pas")
+
+
 def est_production(chemin: str) -> bool:
     return (chemin.startswith(PREFIXES_PRODUCTION)
             and chemin.endswith(SUFFIXES_PRODUCTION))
@@ -434,6 +618,13 @@ def valider(chemin: str, texte: str, base: str) -> None:
                     f"{champs['source_autoritative']!r} n'existe pas dans "
                     "l'arbre")
 
+    if not re.fullmatch(r"[0-9a-f]{40}", champs.get("base_integree", "")):
+        raise Refus(f"{chemin} : `base_integree` — le SHA complet de "
+                    "l'origin/main rafraîchi et intégré avant scellement")
+    if not champs.get("fichiers_declares", "").isdigit():
+        raise Refus(f"{chemin} : `fichiers_declares` — l'entier du nombre "
+                    "de fichiers de la livraison")
+
     au_dessus = []
     for clef, plafond in PLAFONDS.items():
         brut = champs.get(clef)
@@ -504,8 +695,16 @@ def valider(chemin: str, texte: str, base: str) -> None:
                 "cohérent, des preuves inséparables, et ce qu'une coupe "
                 "coûterait en validations ou en délai sans réduire le risque")
 
+    garanties_et_preuves(base, corps)
     documents_du_workflow(base, "\n".join(blocs["Surfaces jumelles"]))
     forme_du_diff(base, int(champs["budget_semantique"]))
+    inventaire = _git("diff", "--cached", "--no-renames", "--name-only",
+                      base).split()
+    if len(inventaire) != int(champs["fichiers_declares"]):
+        raise Refus(f"{chemin} : `fichiers_declares` = "
+                    f"{champs['fichiers_declares']}, {len(inventaire)} "
+                    f"fichiers dans le diff scellé : {', '.join(inventaire)}")
+    base_et_marqueur(champs["base_integree"], base)
 
 
 def main() -> int:

@@ -80,6 +80,51 @@ def _write(repo, relative, body):
     target.write_text(body, encoding="utf-8")
 
 
+#: Remplacés par `_sceller` une fois le contenu connu : la base intégrée et
+#: le nombre réel de fichiers ne se connaissent qu'après l'indexation.
+BASE, FICHIERS = "@@BASE@@", "@@FICHIERS@@"
+SECTION_GARANTIES = "Garanties et preuves"
+
+#: Une garantie valide qui n'exige aucun fichier de plus : un artefact de la
+#: machine de développement, sa commande et son résultat attendu.
+GARANTIE = """### Le contrôle cadre une livraison
+- artefact: `docs/SOURCE.md`
+- commande: `test -s docs/SOURCE.md`
+- attendu: code de sortie 0
+- exécution: machine de développement
+- fichiers: `docs/SOURCE.md`
+- autorité: autonome"""
+
+
+def _garantie(preuve, execution="suite CI", fichiers="`docs/SOURCE.md`",
+              autorite="autonome"):
+    return (f"### Une garantie\n- preuve: {preuve}\n- exécution: {execution}"
+            f"\n- fichiers: {fichiers}\n- autorité: {autorite}")
+
+
+def _sceller(repo, commit=True):
+    """Le chemin de soumission : marqueur modifié, tout indexé, base et
+    inventaire réels écrits dans le brief, puis — sauf demande — commit."""
+    marqueur = Path(repo) / "deploy" / ".qa"
+    _write(repo, "deploy/.qa",
+           (marqueur.read_text() if marqueur.exists() else "") + "soumis\n")
+    _git(repo, "add", "-A")
+    base = _git(repo, "merge-base", "refs/remotes/origin/main", "HEAD")
+    livres = _git(repo, "diff", "--cached", "--name-only", base).splitlines()
+    for chemin in livres:
+        if not chemin.startswith(f"{DOSSIER}/"):
+            continue
+        brief = Path(repo) / chemin
+        texte = brief.read_text(encoding="utf-8")
+        nombre = len(livres)
+        brief.write_text(texte.replace(BASE, base).replace(FICHIERS,
+                                                           str(nombre)),
+                         encoding="utf-8")
+    _git(repo, "add", "-A")
+    if commit:
+        _git(repo, "commit", "-q", "-m", "livraison")
+
+
 def _brief(**surcharges) -> str:
     """Un brief valide, que chaque test dégrade sur UN point.
 
@@ -92,8 +137,10 @@ def _brief(**surcharges) -> str:
         "lignes_production_estimees": "120",
         "branches_non_nominales": "4",
         "budget_semantique": "3",
+        "base_integree": BASE,
+        "fichiers_declares": FICHIERS,
     }
-    hors_entete = ("sections", "justification", "surfaces")
+    hors_entete = ("sections", "justification", "surfaces", "garanties")
     entetes.update({k: v for k, v in surcharges.items()
                     if k not in hors_entete})
     sections = surcharges.get("sections", SECTIONS)
@@ -103,6 +150,9 @@ def _brief(**surcharges) -> str:
         f"## {s}\n\n" + (surfaces if s == "Surfaces jumelles" and surfaces
                           else f"du contenu réel pour {s}.")
         for s in sections)
+    garanties = surcharges.get("garanties", GARANTIE)
+    if garanties is not None:
+        corps += f"\n\n## {SECTION_GARANTIES}\n\n{garanties}\n"
     combien = surcharges.get("justification")
     if combien:
         points = "\n".join(f"point {n} : ce que la cohésion impose."
@@ -132,8 +182,7 @@ def _depot(tmp_path, contenu=None, chemin=None, extras=()):
         _write(repo, chemin or f"{DOSSIER}/2026-09-08-essai.md", contenu)
     for extra_chemin, extra_contenu in extras:
         _write(repo, extra_chemin, extra_contenu)
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "livraison")
+    _sceller(repo)
     return repo
 
 
@@ -215,8 +264,7 @@ def test_a_brief_that_only_exists_on_main_does_not_frame_this_delivery(
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "livraison")
     _write(repo, "src/quelque_chose.py", "def f():\n    return 1\n")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "livraison")
+    _sceller(repo)
     _refuse(repo, "aucun brief")
 
 
@@ -435,8 +483,7 @@ def _depot_avec_code(tmp_path, brief_texte, fichiers):
     _write(repo, f"{DOSSIER}/2026-09-08-essai.md", brief_texte)
     for chemin, lignes in fichiers:
         _write(repo, chemin, "".join(f"x = {n}\n" for n in range(lignes)))
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "livraison")
+    _sceller(repo)
     return repo
 
 
@@ -502,7 +549,7 @@ def test_a_staged_but_uncommitted_delivery_is_judged(tmp_path):
     _git(repo, "checkout", "-q", "-b", "livraison")
     _write(repo, f"{DOSSIER}/2026-09-08-essai.md", _brief())
     _write(repo, "src/quelque_chose.py", "def f():\n    return 1\n")
-    _git(repo, "add", "-A")          # préparé, PAS committé
+    _sceller(repo, commit=False)     # préparé, PAS committé
     _valide(repo)
 
 
@@ -532,8 +579,8 @@ def test_a_tracked_file_modified_but_not_staged_prevents_any_conclusion(
 # ============================================================================
 
 def _douze_fichiers(tmp_path):
-    """Brief + `src/quelque_chose.py` + dix notes : douze fichiers."""
-    extras = [(f"docs/note{n}.md", f"note {n}\n") for n in range(10)]
+    """Brief + `src/quelque_chose.py` + marqueur + neuf notes : douze."""
+    extras = [(f"docs/note{n}.md", f"note {n}\n") for n in range(9)]
     return _depot(tmp_path, _brief(), extras=extras)
 
 
@@ -649,8 +696,7 @@ def _depot_harnais(tmp_path, nouveau, surfaces=None, extras=()):
     _write(repo, f"{DOSSIER}/2026-09-08-essai.md", _brief(surfaces=surfaces))
     for chemin, contenu in extras:
         _write(repo, chemin, contenu)
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "livraison")
+    _sceller(repo)
     return repo
 
 
@@ -683,3 +729,192 @@ def test_une_ligne_supprimee_juste_apres_le_catalogue_exige_devbox(tmp_path):
     fin du catalogue est hors de la région."""
     nouveau = _source_harnais().replace("# fin du catalogue\n", "")
     _refuse(_depot_harnais(tmp_path, nouveau), f"{HARNAIS} → docs/DEVBOX.md")
+
+
+# ============================================================================
+# LE CONTRAT SE FERME AVANT LA VALIDATION LONGUE (mandat Vincent 2026-09-17)
+# ============================================================================
+#
+# « Câbler l'ordre approuvé » (#504) : une preuve sur le vrai objet du SDK
+# écrite, jouée, puis RETIRÉE parce qu'elle exigeait un fichier exclu du
+# merge autonome ; un commit de soumission qui ne modifiait pas le marqueur.
+# Les deux se voyaient au cadrage.
+
+TEST_REEL = ("import pytest\n\n\ndef test_normal():\n    pass\n\n\n"
+             "@pytest.mark.sdk_contract\ndef test_sdk():\n    pass\n")
+WORKFLOW = ".github/workflows/tests.yml"
+
+
+def _depot_preuves(tmp_path, garanties, extras=(), base_extras=()):
+    repo = tmp_path / "depot"
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q")
+    _write(repo, "docs/SOURCE.md", "la spec\n")
+    _write(repo, "tests/test_reel.py", TEST_REEL)
+    for chemin, contenu in base_extras:
+        _write(repo, chemin, contenu)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "livraison")
+    _write(repo, f"{DOSSIER}/2026-09-08-essai.md", _brief(
+        garanties=garanties,
+        surfaces="`docs/CI-LIMITS.md` décrit la CI."))
+    for chemin, contenu in extras:
+        _write(repo, chemin, contenu)
+    _sceller(repo)
+    return repo
+
+
+def test_un_brief_sans_garanties_est_refuse(tmp_path):
+    _refuse(_depot(tmp_path, _brief(garanties=None)), SECTION_GARANTIES)
+
+
+@pytest.mark.parametrize("preuve", [
+    "les tests passent", "`tests/test_reel.py` et une relecture", ""])
+def test_une_preuve_en_prose_est_refusee(tmp_path, preuve):
+    _refuse(_depot_preuves(tmp_path, _garantie(preuve)), "preuve")
+
+
+def test_une_preuve_absente_ou_retiree_est_refusee(tmp_path):
+    repo = _depot_preuves(tmp_path,
+                          _garantie("`tests/test_reel.py::test_retire`"))
+    _refuse(repo, "tests/test_reel.py::test_retire")
+
+
+def test_une_preuve_de_suite_existante_et_executee_est_cadree(tmp_path):
+    _valide(_depot_preuves(tmp_path,
+                           _garantie("`tests/test_reel.py::test_normal`")))
+
+
+def test_une_preuve_sdk_declaree_en_suite_n_y_est_pas_executee(tmp_path):
+    """La suite désélectionne `sdk_contract` : la preuve n'y tournerait
+    jamais."""
+    _refuse(_depot_preuves(tmp_path,
+                           _garantie("`tests/test_reel.py::test_sdk`")),
+            "suite CI")
+
+
+def test_une_preuve_sdk_absente_de_la_ci_est_refusee(tmp_path):
+    repo = _depot_preuves(tmp_path, _garantie(
+        "`tests/test_reel.py::test_sdk`", execution="étape SDK"),
+        base_extras=[(WORKFLOW, "steps: []\n")])
+    _refuse(repo, "étape SDK")
+
+
+def _sdk_nomme(tmp_path, autorite, fichiers=f"`{WORKFLOW}`, `docs/CI-LIMITS.md`"):
+    return _depot_preuves(
+        tmp_path,
+        _garantie("`tests/test_reel.py::test_sdk`", execution="étape SDK",
+                  fichiers=fichiers, autorite=autorite),
+        base_extras=[(WORKFLOW, "steps: []\n")],
+        extras=[(WORKFLOW, "run: pytest tests/test_reel.py::test_sdk\n"),
+                ("docs/CI-LIMITS.md", "vrai\n")])
+
+
+def test_une_preuve_sdk_qui_exige_le_workflow_exige_vincent(tmp_path):
+    """LE CAS DE #504 : nommer la preuve dans le workflow est un fichier
+    exclu. L'autorité se nomme au cadrage — la preuve ne se retire pas."""
+    _refuse(_sdk_nomme(tmp_path / "autonome", "autonome"), WORKFLOW)
+    _valide(_sdk_nomme(tmp_path / "vincent", "Vincent"))
+
+
+def test_une_preuve_historique_hors_du_manifeste_est_refusee(tmp_path):
+    manifeste = '{"historical": {"tests/test_autre.py": "x"}}\n'
+    garantie = _garantie("`tests/test_reel.py::test_normal`",
+                         execution="validation historique")
+    _refuse(_depot_preuves(tmp_path / "hors", garantie, base_extras=[
+        ("tests/HISTORICAL-MANIFEST.json", manifeste)]), "historique")
+    _valide(_depot_preuves(tmp_path / "dans", garantie, base_extras=[
+        ("tests/HISTORICAL-MANIFEST.json",
+         manifeste.replace("test_autre", "test_reel"))]))
+
+
+@pytest.mark.parametrize("manque", ["commande", "attendu", "artefact"])
+def test_une_preuve_de_machine_incomplete_est_refusee(tmp_path, manque):
+    lignes = [ligne for ligne in GARANTIE.splitlines()
+              if not ligne.startswith(f"- {manque}:")]
+    _refuse(_depot_preuves(tmp_path, "\n".join(lignes)), "machine")
+
+
+def test_une_commande_de_machine_qui_ne_nomme_rien_est_refusee(tmp_path):
+    garantie = GARANTIE.replace("`test -s docs/SOURCE.md`", "`relancer`")
+    _refuse(_depot_preuves(tmp_path, garantie), "commande")
+
+
+@pytest.mark.parametrize("autorite", ["", "peut-être"])
+def test_une_autorite_absente_ou_inconnue_est_refusee(tmp_path, autorite):
+    _refuse(_depot_preuves(tmp_path, _garantie(
+        "`tests/test_reel.py::test_normal`", autorite=autorite)), "autorité")
+
+
+def test_un_fichier_exclu_exige_l_autorite_de_vincent(tmp_path):
+    garantie = _garantie("`tests/test_reel.py::test_normal`",
+                         fichiers="`scripts/cloture_livraison.py`")
+    extras = [("scripts/cloture_livraison.py", "x = 1\n")]
+    _refuse(_depot_preuves(tmp_path / "a", garantie, base_extras=extras),
+            "Vincent")
+    _valide(_depot_preuves(tmp_path / "v", garantie.replace(
+        "autonome", "Vincent"), base_extras=extras))
+
+
+# --- l'inventaire, le marqueur et la base intégrée -------------------------
+
+def test_un_inventaire_faux_est_refuse(tmp_path):
+    repo = _depot(tmp_path, _brief(fichiers_declares="2"))
+    _refuse(repo, "fichiers_declares")
+
+
+def test_un_commit_de_soumission_sans_marqueur_est_refuse(tmp_path):
+    """#504, première soumission : le marqueur avait changé plus tôt, le
+    commit de tête ne le touchait pas."""
+    repo = _depot(tmp_path, _brief())
+    _write(repo, "src/quelque_chose.py", "def f():\n    return 3\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "après le marqueur")
+    _refuse(repo, "deploy/.qa")
+
+
+def test_une_soumission_preparee_sans_marqueur_est_refusee(tmp_path):
+    repo = _depot(tmp_path, _brief())
+    _write(repo, "src/quelque_chose.py", "def f():\n    return 2\n")
+    _git(repo, "add", "-A")
+    _refuse(repo, "deploy/.qa")
+
+
+def test_une_base_declaree_qui_n_est_pas_la_base_integree_est_refusee(
+        tmp_path):
+    repo = _depot(tmp_path, _brief(base_integree="0" * 40))
+    _refuse(repo, "base_integree")
+
+
+def _main_avance(repo):
+    _git(repo, "checkout", "-q", "main")
+    _write(repo, "docs/ailleurs.md", "mergé ailleurs\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "une autre livraison")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "livraison")
+
+
+def test_avant_le_commit_un_main_rafraichi_non_integre_est_refuse(tmp_path):
+    repo = _depot(tmp_path, _brief())
+    _main_avance(repo)
+    _write(repo, "src/quelque_chose.py", "def f():\n    return 2\n")
+    _sceller(repo, commit=False)
+    _refuse(repo, "origin/main")
+
+
+def test_apres_le_commit_une_avancee_de_main_ne_rougit_rien(tmp_path):
+    """Le VPS relit `main` au moment du gate : un merge concurrent ne doit
+    pas faire rougir une livraison déjà scellée."""
+    repo = _depot(tmp_path, _brief())
+    _main_avance(repo)
+    _valide(repo)
+
+
+def test_une_preuve_sdk_nommee_par_la_livraison_declare_le_workflow(tmp_path):
+    """Nommer la preuve dans le workflow EST un fichier nécessaire : le
+    taire ferait passer pour autonome ce qui ne l'est pas."""
+    _refuse(_sdk_nomme(tmp_path, "autonome", fichiers="`docs/CI-LIMITS.md`"),
+            WORKFLOW)

@@ -157,6 +157,47 @@ première étape du job `tests` avant toute installation, et dans
 `deploy/run-qa.sh` avant tout appel au modèle du gate. Un diff hors limites
 arrête le job en quelques secondes.
 
+### Fermer le contrat avant la validation longue
+
+*Mandat Vincent 2026-09-17, après « Câbler l'ordre approuvé » (#504) : une
+preuve sur le vrai objet du SDK écrite, jouée, puis retirée parce qu'elle
+exigeait un fichier exclu du merge autonome ; et un commit de soumission
+qui ne modifiait pas le marqueur.*
+
+Le brief porte une section **« Garanties et preuves »** : une sous-section
+par garantie centrale, qui nomme **avant toute campagne** sa preuve, son
+exécution, ses fichiers nécessaires et l'autorité de merge qu'elle exige.
+Le même contrôle de cadrage la refuse si :
+
+- **la preuve n'est pas exécutable** : en `suite CI`, `étape SDK` ou
+  `validation historique`, des nodeids pytest et rien d'autre, présents
+  dans le contenu scellé et **réellement exécutés dans ce mode** — nommés
+  dans l'étape SDK de `.github/workflows/tests.yml`, inscrits dans la
+  validation historique du manifeste, ou ni désélectionnés, ni sautés, ni
+  attendus en échec par la suite ; en `machine de développement`, un
+  artefact ou un scénario nommé, sa commande entre accents graves — qui
+  nomme un fichier du dépôt — et son résultat attendu. La prose seule est
+  refusée ;
+- **l'autorité manque** : `autonome` ou `Vincent`, rien d'autre ; un
+  fichier nécessaire exclu du merge autonome — la liste de « Merger seul »,
+  lue dans `scripts/cloture_livraison.py` — impose `Vincent`. **Une preuve
+  nécessaire ne se retire ni ne se reporte pour garder le merge autonome** :
+  l'autorité se nomme au cadrage, et une preuve absente du contenu scellé
+  est un refus.
+
+L'en-tête porte aussi deux compteurs vérifiés :
+
+- `base_integree` — le SHA de l'`origin/main` **explicitement rafraîchi**
+  (`git fetch origin main`) et intégré avant le scellement. Avant le commit,
+  il doit être l'`origin/main` courant ; après, seulement la base réellement
+  intégrée : un merge concurrent ne fait rougir ni la CI ni le gate ;
+- `fichiers_declares` — le nombre exact de fichiers du diff scellé.
+  L'inventaire réel est nommé dans le refus.
+
+Enfin **la soumission modifie `deploy/.qa`** : dans l'index avant le commit,
+dans le commit de tête ensuite — la décision de `scripts/ci/qa_marker.sh`,
+appelée et non recopiée.
+
 ## Où vit le travail — GitHub, un seul clone, des worktrees temporaires
 
 *Mandat Vincent 2026-09-15, après l'inventaire de `~/Claude` : une dizaine de
