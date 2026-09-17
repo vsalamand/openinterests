@@ -306,6 +306,27 @@ testnet), puis le GO de financement.
 **Livraisons** : le plafond de lignes a deux niveaux depuis le 2026-09-16 —
 cible 300, refus dur 450, justification de cohésion entre les deux (#491,
 `docs/LIVRAISON.md`) ; le plafond de douze fichiers, gelé, ne bouge pas.
+**Workflow de livraison — ce qui est en service (2026-09-17).** Les règles
+vivent dans `docs/LIVRAISON.md` ; ce bloc dit seulement ce qui tourne.
+**Merge autonome** : une livraison hors ligne sûre se merge sans attendre
+Vincent, aux six conditions fermées de « Merger seul » (#496), jugées par
+`scripts/cloture_livraison.py` puis appliquées à la tête jugée ; les
+fichiers du workflow lui-même (`CLAUDE.md`, `.claude/`, `scripts/ci/`,
+`.github/`, le contrat) en restent exclus et attendent Vincent.
+**Clôture mécanique** : le commentaire de clôture de chaque PR porte le bloc
+`cloture/1` rendu par ce même programme, seul autoritatif — SHA jugé,
+contrôles, minutes hébergées, appels au modèle du gate, deux délais ;
+chaque exécution réelle y compte une fois (#498), chaque appel à GitHub est
+borné (#499). **Machine de développement éphémère** (Scaleway) : tests
+lourds et campagnes hors du Mac, machine créée puis supprimée à chaque
+session, trois arrêts par suppression (#500, `docs/DEVBOX.md`). **Reprise
+exacte d'une campagne de mutations** (#497) : `scripts/mutate_execution.py`
+reprend les mutants terminés quand les six familles de sa clé sont
+identiques, sinon repart de zéro en les nommant ; le journal vit sur la
+machine et disparaît avec elle — aucune reprise entre deux sessions de
+machine n'est promise. Les deux tests du contrat du SDK ne contactent plus
+Hyperliquid (#502). Relevé passif des cinq prochaines livraisons naturelles
+du produit : 1/5 (#500).
 
 ## 3 · Pourquoi cette étape
 
@@ -542,6 +563,6 @@ le repo.
 
 ---
 *Sources : spec `ROADMAP-V5.2` + `EXPERIMENT-3-M1-PROTOCOL` + `MACHINE-V2`
-(gelés, `docs/v5/FREEZE.json`) · état daté `docs/ETAT.md` (2026-08-31, non
-rafraîchi — dette déclarée) · patrimoine `docs/BRIQUES.md` · registre
+(gelés, `docs/v5/FREEZE.json`) · photographie historique `docs/ETAT.md`
+(2026-08-31, non tenue à jour — ce fichier-ci porte seul l'état courant) · patrimoine `docs/BRIQUES.md` · registre
 `docs/PREREGISTRATIONS.jsonl`.*

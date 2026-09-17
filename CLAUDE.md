@@ -11,8 +11,10 @@ chaque nouvelle conversation et chaque décision importante. Vincent ne
 transporte plus le contexte : les passages Claude ↔ ChatGPT passent par les
 artefacts et la boucle de revue, bornés à une décision par échange.
 
-**Pour se situer :** [`README.md`](README.md) · état daté →
-[`docs/ETAT.md`](docs/ETAT.md) · carte de `docs/` →
+**Pour se situer :** [`README.md`](README.md) · état courant →
+[`docs/PILOTAGE.md`](docs/PILOTAGE.md), seul à le porter
+([`docs/ETAT.md`](docs/ETAT.md) est la photographie historique du
+31 août 2026) · carte de `docs/` →
 [`docs/README.md`](docs/README.md) · lecture de la spec →
 [`docs/GUIDE.md`](docs/GUIDE.md)
 
@@ -73,7 +75,7 @@ se justifie, leur existence ne se rediscute pas.
 
 1. **Ne pas l'utiliser** pour V5.2+.
 2. **Ne pas le supprimer** tant que les crons VPS pointent dessus — le VPS fait `git reset --hard origin/main` à chaque run.
-3. **Son sort est une décision de Vincent, en attente** (voir `docs/ETAT.md`).
+3. **Son sort est une décision de Vincent, en attente** (consignée dans la photographie historique `docs/ETAT.md`).
 
 Les schedules Actions legacy (intraday / eventcheck / report) sont retirés
 depuis le 2026-08-31 ; les workflows restent déclenchables à la main.
@@ -95,8 +97,9 @@ depuis le 2026-08-31 ; les workflows restent déclenchables à la main.
 
 | | |
 |---|---|
-| **Python de ce Mac** | 3.9 → **95 échecs legacy pré-existants** (syntaxe `X \| None` au runtime ; la suite est écrite pour le Python du VPS). Les tests exp1 passent en 3.9. **Ne pas « corriger » ces échecs ici** |
-| **GitHub Actions** | Quota épuisé depuis le 25/08, retour attendu le 2026-09-01 |
+| **Python de ce Mac** | 3.9 → des échecs legacy pré-existants (syntaxe `X \| None` au runtime ; la suite est écrite pour le Python du VPS). Les tests exp1 passent en 3.9. **Ne pas « corriger » ces échecs ici** |
+| **Tests lourds et campagnes** | Jamais sur le Mac : machine de développement éphémère, créée puis supprimée à chaque session → [`docs/DEVBOX.md`](docs/DEVBOX.md) |
+| **GitHub Actions** | Un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
 | **Frais HL** (vérifiés 2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
 | **Bougies HL** | `v` = unités de base (vérifié : `v × close ≡ dayNtlVlm`) |
 

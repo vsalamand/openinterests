@@ -80,7 +80,7 @@ données que personne n'avait encore regardées.
 | **Capital engagé** | **0 $.** Aucun ordre réel n'a jamais été passé. |
 | **La question ouverte** | Deux expériences, deux kills. V5.2 §5.5 prévoit ce cas : « il n'y a pas d'edge directionnel simple accessible à cette échelle sur HL » **est un résultat**. Experiment #3 ou clôture — décision de Vincent. |
 
-→ Détail daté, dette technique et décisions en attente : **[`docs/ETAT.md`](docs/ETAT.md)**
+→ État courant, prochaines décisions et qui agit : **[`docs/PILOTAGE.md`](docs/PILOTAGE.md)** · détail daté, dette et décisions d'alors : [`docs/ETAT.md`](docs/ETAT.md), photographie historique du 31 août 2026
 
 ---
 
@@ -119,6 +119,6 @@ V5.2+. Les règles exactes sont dans [`CLAUDE.md`](CLAUDE.md).
 |---|---|
 | Comment lire la spec de 68 ko sans la lire ? | [`docs/GUIDE.md`](docs/GUIDE.md) |
 | Quel fichier de `docs/` est vivant ou mort ? | [`docs/README.md`](docs/README.md) |
-| Où on en est exactement ? | [`docs/ETAT.md`](docs/ETAT.md) |
+| Où on en est exactement ? | [`docs/PILOTAGE.md`](docs/PILOTAGE.md) |
 | La spécification elle-même | [`docs/ROADMAP-V5.2.md`](docs/ROADMAP-V5.2.md) 🔒 gelée |
 | Les règles de travail dans ce repo | [`CLAUDE.md`](CLAUDE.md) |
