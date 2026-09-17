@@ -716,7 +716,7 @@ _PREUVES_INCOMPLETES = ("!! ABSTENTION", "!! VERDICT MAL FORMÉ",
                         "!! GATE INDISPONIBLE")
 
 
-def _conclure(classes: list, texts: list, out) -> int:
+def _conclure(classes: list, texts: list, out, appels: int) -> int:
     """Les récapitulatifs, la ligne `QA:` et la sortie.
 
     UN BLOCK ET UN JUGEMENT INCOMPLET SE RAPPORTENT TOUS LES DEUX : le
@@ -772,16 +772,27 @@ def _conclure(classes: list, texts: list, out) -> int:
         etat, sortie = "INCOMPLET", SORTIE_INCOMPLET
     else:
         etat, sortie = PASS, SORTIE_PASS
-    out(f"\n---\nQA: {etat}  ({' · '.join(detail)})")
+    out("\n---")
+    _terminer(out, appels, f"{etat}  ({' · '.join(detail)})")
     return sortie
+
+
+def _terminer(out, appels: int, verdict: str) -> None:
+    """LA SEULE ÉMISSION TERMINALE. Les appels réels au modèle, redemandes
+    comprises, puis la ligne `QA:` — adjacents, une fois par passage : la
+    clôture lit ce compteur, et il fait foi sur le nombre de morceaux."""
+    out(f"QA-APPELS: {appels}")
+    out(f"QA: {verdict}")
 
 
 def run_qa(base: str = "origin/main", env: "dict | None" = None,
            call=None, out=print, diff: "str | None" = None,
-           head: str = "HEAD") -> int:
+           head: str = "HEAD", compteur: "list | None" = None) -> int:
     """0 quand chaque morceau a rendu un PASS valide, 1 quand un BLOCK
     valide existe (ou que le gate refuse la forme du lot), 2 quand le
     jugement est incomplet."""
+    def fin(verdict):                  # aucun appel n'a encore eu lieu
+        _terminer(out, 0, verdict)
     try:
         # `diff` (les tests, un diff déjà en main) est du diff BRUT : il
         # n'a pas d'intro à retrouver.
@@ -791,14 +802,14 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
         # Fail CLOSED, comme pour l'API : un outillage qui ne répond pas
         # ne peut pas autoriser un merge. Et ce n'est pas un BLOCK sur le
         # code : rien n'a été jugé.
-        out(f"QA: INCOMPLET — git n'a pas pu produire le diff ({e}) ; rien "
+        fin(f"INCOMPLET — git n'a pas pu produire le diff ({e}) ; rien "
             "n'est jugé, et rien ne passe.")
         return SORTIE_INCOMPLET
     # LE VIDE SE LIT SUR LA SORTIE BRUTE DE `git diff`, jamais sur la
     # prose assemblée : c'est le seul endroit qu'un message de commit ne
     # peut pas contrefaire.
     if not raw.strip():
-        out("QA: diff vide — rien à juger.")
+        fin("diff vide — rien à juger.")
         return 0
     if call is None:
         from panel import _anthropic_call
@@ -820,6 +831,12 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             return _anthropic_call(prompt, brief,
                                    models=(QA_MODEL,),
                                    max_tokens=QA_MAX_TOKENS)
+    # CHAQUE APPEL RÉEL SE COMPTE, même celui qui lève.
+    compteur = [0] if compteur is None else compteur
+    modele = call
+    def call(prompt, brief):
+        compteur[0] += 1
+        return modele(prompt, brief)
     out(f"# QA — gate de livraison (base {base})\n")
 
     # UNE LIGNE QU'AUCUN DÉCOUPAGE NE FAIT TENIR EST UN REFUS, ET IL TOMBE
@@ -836,7 +853,7 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     try:
         chunks = split_diff(soumis)
     except DiffTooDense as dense:
-        out(f"QA: une ligne seule dépasse ce qu'un morceau peut porter — "
+        fin(f"une ligne seule dépasse ce qu'un morceau peut porter — "
             f"{dense.path}, ligne {dense.line_no} : {dense.length} "
             f"caractères pour un budget de {dense.budget}.")
         out("Aucun découpage ne la fait tenir, et la tronquer ferait juger "
@@ -857,7 +874,7 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     # projet paie en boucle.
     n_files = fichiers_du_diff(raw)
     if n_files > MAX_FILES:
-        out(f"QA: {n_files} fichiers modifiés — au-delà du plafond de "
+        fin(f"{n_files} fichiers modifiés — au-delà du plafond de "
             f"{MAX_FILES}. Le lot mélange trop de sujets pour être relu.")
         out("Découper en plusieurs livraisons est PLUS RAPIDE que de "
             "corriger un diff dont la taille rend la revue infinie.")
@@ -872,13 +889,13 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     # n'a plus de raison de tomber — c'est exactement pour ça qu'il reste.
     trop_gros = [m for m in chunks if len(morceau_text(m)) > MAX_DIFF_CHARS]
     if trop_gros:
-        out(f"QA: le découpeur a rendu un morceau au-dessus de "
+        out(f"!! le découpeur a rendu un morceau au-dessus de "
             f"{MAX_DIFF_CHARS} caractères — c'est un défaut du gate, pas "
             "de la livraison.")
         for m in trop_gros:
             out(f"  {m['path'] or '(plusieurs fichiers)'} morceau "
                 f"{m['part']}/{m['of']} : {len(morceau_text(m))} caractères")
-        out(f"QA: INCOMPLET  (0/{len(chunks)} morceaux PASS · défaut du "
+        fin(f"INCOMPLET  (0/{len(chunks)} morceaux PASS · défaut du "
             "découpeur)")
         return SORTIE_INCOMPLET
     # LES EN-TÊTES D'ABORD, LES APPELS ENSUITE, LA LECTURE EN DERNIER.
@@ -905,11 +922,9 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     # entier (#504). Il repart avec LE MÊME brief et LE MÊME prompt ; un
     # verdict écrit — BLOCK ou mal formé — et une panne ne se redemandent
     # jamais, et une seconde abstention reste un jugement incomplet.
-    appels = len(briefs)
     for i, reponse in enumerate(reponses):
         if classer(reponse) != ABSTENTION:
             continue
-        appels += 1
         out(f"… morceau {i + 1}/{len(chunks)} sans ligne de verdict : "
             "redemandé une fois, mêmes octets, même prompt")
         try:
@@ -931,10 +946,7 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
         tee(f"→ morceau {i}/{len(chunks)} : {classe}")
         classes.append(classe)
         texts.append("\n".join(said))
-    # LES APPELS RÉELS, redemandes comprises : la clôture lit cette ligne, et
-    # elle fait foi sur le nombre de morceaux.
-    out(f"QA-APPELS: {appels}")
-    return _conclure(classes, texts, out)
+    return _conclure(classes, texts, out, compteur[0])
 
 
 def main(argv=None) -> int:
@@ -948,11 +960,14 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     # UNE TRACE PYTHON SORT 1, et 1 veut dire « un BLOCK sur le code ». Un
     # gate qui plante n'a rien jugé : 2, et la cause est dite.
+    compteur = [0]
     try:
-        return run_qa(args.base, dict(os.environ), head=args.head)
+        return run_qa(args.base, dict(os.environ), head=args.head,
+                      compteur=compteur)
     except Exception as e:                                # noqa: BLE001
-        print(f"QA: INCOMPLET — le gate a levé {type(e).__name__}: {e} ; "
-              "rien n'est jugé, et rien ne passe.")
+        _terminer(print, compteur[0], f"INCOMPLET — le gate a levé "
+                  f"{type(e).__name__}: {e} ; rien n'est jugé, et rien ne "
+                  "passe.")
         return SORTIE_INCOMPLET
 
 

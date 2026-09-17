@@ -643,9 +643,12 @@ def test_le_compteur_ecrit_par_le_gate_fait_foi(monkeypatch, capsys,
     b"x QA-APPELS: trois\nx QA: PASS  (3/3 morceaux PASS)\n",
     b"x QA-APPELS: 2\nx QA: PASS  (3/3 morceaux PASS)\n",
     b"x QA-APPELS: 7\nx QA: PASS  (3/3 morceaux PASS)\n",
-    b"x QA-APPELS: 1\nx QA: 13 fichiers modifi\xc3\xa9s\n",
+    b"x QA: 13 fichiers modifi\xc3\xa9s\n",
+    b"x QA: PASS  (3/3 morceaux PASS)\nx QA-APPELS: 3\n",
+    b"x QA-APPELS: 3\nx QA: PASS  (3/3 morceaux PASS)\nx QA: PASS\n",
 ], ids=["absente", "multiple", "invalide", "moins-que-les-morceaux",
-        "plus-qu-une-redemande-par-morceau", "sans-morceaux"])
+        "plus-qu-une-redemande-par-morceau", "absente-sur-un-refus",
+        "apres-la-ligne-qa", "deux-lignes-qa"])
 def test_un_compteur_nouveau_douteux_est_une_ignorance(monkeypatch, capsys,
                                                         journal):
     code, bloc, err = lancer(monkeypatch, capsys, _nouveau(journal),
@@ -664,9 +667,16 @@ def test_un_ancien_gate_qui_ecrit_un_compteur_est_une_ignorance(
 
 def test_un_nouveau_gate_refuse_avant_le_modele_compte_zero(monkeypatch,
                                                             capsys):
-    journal = b"x QA: 13 fichiers modifi\xc3\xa9s\n"
+    journal = b"x QA-APPELS: 0\nx QA: 13 fichiers modifi\xc3\xa9s\n"
     _, bloc, _ = lancer(monkeypatch, capsys, _nouveau(journal), "--sha", TETE)
     assert bloc["cout"]["appels_modele"] == 0
+
+
+def test_un_nouveau_gate_qui_leve_apres_des_appels_les_compte(monkeypatch,
+                                                              capsys):
+    journal = b"x QA-APPELS: 2\nx QA: INCOMPLET \xe2\x80\x94 le gate a lev\xc3\xa9\n"
+    _, bloc, _ = lancer(monkeypatch, capsys, _nouveau(journal), "--sha", TETE)
+    assert bloc["cout"]["appels_modele"] == 2
 
 
 def test_un_job_qa_reutilise_apres_relance_ciblee_n_est_pas_recompte(
@@ -691,17 +701,24 @@ def test_la_cloture_de_507_additionne_l_ancien_et_le_nouveau_gate(
     par un gate sans compteur (1 morceau, aucune abstention), la suivante
     par un gate qui l'écrit. Chaque job est lu avec le gate de SON SHA."""
     m = monde(runs_par_sha={AUTRE: [{"id": 10, "name": "tests"}],
+                            MERGE: [{"id": 12, "name": "tests"}],
                             TETE: [{"id": 11, "name": "tests"}]},
               jobs_par_run={
                   10: [_job(30, "qa / qa", 1, "13:02:00", "13:03:50",
                             hote=False)],
+                  12: [_job(32, "qa / qa", 1, "14:19:30", "14:23:00",
+                            hote=False)],
                   11: [_job(31, "qa / qa", 1, "15:00:00", "15:02:00",
                             hote=False)]},
               journaux={30: b"x QA: PASS  (1/1 morceaux PASS)\n",
+                        # `623cd4f` : le compteur, puis `---`, puis `QA:`.
+                        32: b"x QA-APPELS: 2\nx \nx ---\n"
+                            b"x QA: BLOCK  (1/2 morceaux PASS \xc2\xb7 1 BLOCK)\n",
                         31: b"x QA-APPELS: 4\nx QA: PASS  (4/4 morceaux PASS)\n"},
-              contenus_par_sha={TETE: {"analysis/qa.py": NOUVEAU_GATE}})
-    m["vue"]["commits"] = [{"oid": AUTRE}, {"oid": TETE}]
+              contenus_par_sha={AUTRE: {"analysis/qa.py": ANCIEN_GATE},
+                                MERGE: {"analysis/qa.py": NOUVEAU_GATE},
+                                TETE: {"analysis/qa.py": NOUVEAU_GATE}})
+    m["vue"]["commits"] = [{"oid": AUTRE}, {"oid": MERGE}, {"oid": TETE}]
     m["contenus"].pop("analysis/qa.py")
-    m["contenus_par_sha"][AUTRE] = {"analysis/qa.py": ANCIEN_GATE}
     _, bloc, err = lancer(monkeypatch, capsys, m, "--sha", TETE)
-    assert bloc["cout"]["appels_modele"] == 5, err
+    assert bloc["cout"]["appels_modele"] == 7, err

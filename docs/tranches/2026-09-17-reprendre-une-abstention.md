@@ -1,7 +1,7 @@
 ---
 resultat_executable: Le gate QA redemande une seule fois, avec les mêmes octets et le même prompt, un morceau qui n'a rendu aucune ligne de verdict, sans jamais redemander un verdict écrit ni une panne.
 source_autoritative: docs/LIVRAISON.md
-lignes_production_estimees: 44
+lignes_production_estimees: 74
 branches_non_nominales: 2
 budget_semantique: 3
 base_integree: 036a5d7ef593e9d21e3da52b59af73c6a53368de
@@ -125,6 +125,30 @@ de production **recalibrées par Vincent : 30 déclarées → 44**, pour 44
 mesurées (19 gate, 25 clôture) — l'écart vient entièrement du compteur et
 des règles d'ignorance demandés après le premier push. Fichiers : 5 → 7.
 
+**Troisième et dernière soumission (GO exceptionnel de Vincent,
+2026-09-17)**, après un BLOCK fondé sur `623cd4f` (run `35231915606`) : un
+journal du nouveau gate sans morceaux ni compteur rendait encore `0`. Toutes
+les émissions terminales passent désormais par une frontière unique,
+`_terminer`, qui écrit `QA-APPELS: n` puis `QA: …`, sans autre ligne entre
+les deux ; chaque refus avant appel écrit `QA-APPELS: 0` ; le premier
+message du défaut du découpeur n'est plus une ligne `QA:` ; les appels réels
+sont comptés par une enveloppe de l'appel au modèle (redemandes et appels
+qui lèvent compris), que `main` tient pour une exception survenue après des
+appels. La clôture exige, pour un gate qui écrit le compteur, un seul
+compteur et une seule ligne `QA:`, le compteur avant, dans
+[morceaux, 2 × morceaux] ou, sans morceau, un entier ; le journal réel de
+`623cd4f` (compteur, `---`, `QA:`) reste lisible. Scènes rouges d'abord.
+Passe de mutations manuelles : 9 mutants, 8 tués ; le survivant retire le
+séparateur `---` du journal — présentation, sans effet sur le contrat.
+
+**Lignes de production, les quatre valeurs** : estimation initiale **30** ;
+première mesure **44** (compteur et règles d'ignorance, recalibrage
+Vincent) ; plafond autorisé sans arbitrage **60** ; mesure finale **74**
+(gate 47, clôture 27), **recalibrée par Vincent**. L'écart vient de la
+frontière unique, de l'enveloppe de comptage et de la clôture stricte ; les
+lignes de continuation des messages existants ont été conservées pour ne
+pas gonfler le compte, et aucune explication n'a été retirée.
+
 ## Règle d'arrêt
 
 Arrêt et rapport si la relance exige de changer le modèle, le prompt ou le
@@ -148,6 +172,12 @@ Commentaire de clôture de la PR (bloc `cloture/1`).
 - preuve: `tests/test_cloture_livraison.py::test_le_compteur_ecrit_par_le_gate_fait_foi`, `tests/test_cloture_livraison.py::test_un_compteur_nouveau_douteux_est_une_ignorance`, `tests/test_cloture_livraison.py::test_un_ancien_gate_qui_ecrit_un_compteur_est_une_ignorance`, `tests/test_cloture_livraison.py::test_un_job_qa_reutilise_apres_relance_ciblee_n_est_pas_recompte`, `tests/test_cloture_livraison.py::test_la_cloture_de_507_additionne_l_ancien_et_le_nouveau_gate`, `tests/test_qa_gate.py::test_le_gate_ecrit_le_nombre_d_appels_reels`
 - exécution: suite CI
 - fichiers: `analysis/qa.py`, `scripts/cloture_livraison.py`, `tests/test_cloture_livraison.py`
+- autorité: Vincent
+
+### Chaque verdict suit son compteur, et un refus avant appel écrit zéro
+- preuve: `tests/test_qa_gate.py::test_un_refus_avant_tout_appel_ecrit_zero_appel`, `tests/test_qa_gate.py::test_chaque_verdict_suit_son_compteur_sans_ligne_entre_les_deux`, `tests/test_qa_gate.py::test_une_exception_apres_des_appels_les_compte_quand_meme`, `tests/test_qa_gate.py::test_la_ligne_qa_n_est_ecrite_qu_a_la_frontiere`, `tests/test_cloture_livraison.py::test_un_nouveau_gate_refuse_avant_le_modele_compte_zero`, `tests/test_cloture_livraison.py::test_un_nouveau_gate_qui_leve_apres_des_appels_les_compte`
+- exécution: suite CI
+- fichiers: `analysis/qa.py`, `scripts/cloture_livraison.py`
 - autorité: Vincent
 
 ### Aucun chemin sans verdict écrit ne mène à PASS

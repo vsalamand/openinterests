@@ -297,8 +297,10 @@ après le merge, par le bloc de clôture décrit plus bas :
 `minutes_hebergees` — la somme des durées des jobs sur runner GitHub,
 relances comprises ; le gate tourne sur le VPS et n'en consomme pas — et
 `appels_modele` — le nombre d'appels réellement faits au modèle du gate,
-redemandes comprises, lu dans son journal : la ligne `QA-APPELS: n` fait
-foi quand le gate du SHA jugé l'écrit, et le décompte des morceaux de la
+redemandes comprises, lu dans son journal : la ligne `QA-APPELS: n` —
+écrite par une frontière unique du gate, immédiatement avant sa seule ligne
+`QA:`, `0` sur tout refus avant appel — fait foi quand le gate du SHA jugé
+l'écrit, et le décompte des morceaux de la
 ligne `QA:` ne vaut que pour les anciens journaux ; une valeur nouvelle
 absente, multiple, invalide ou contradictoire est une ignorance, jamais
 zéro. Le chiffre déclaré au

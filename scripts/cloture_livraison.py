@@ -205,15 +205,17 @@ def appels_du_gate(job_id: int, sha: str):
             raise Ignorance(f"job {job_id} : QA-APPELS écrit par un gate "
                             "qui ne l'écrit pas — journal contradictoire")
         return sum(morceaux)
-    # LE GATE DE CE SHA ÉCRIT LE COMPTEUR : il fait foi, et un doute n'est
-    # jamais zéro. Au plus une redemande par morceau.
-    if not morceaux and not valeurs:
-        return 0
-    if (len(valeurs) != 1 or len(morceaux) != 1 or not valeurs[0].isdigit()
-            or not morceaux[0] <= int(valeurs[0]) <= 2 * morceaux[0]):
+    # LE GATE DE CE SHA ÉCRIT LE COMPTEUR, AVANT SA SEULE LIGNE `QA:` : il
+    # fait foi, et un doute n'est jamais zéro. Au plus une redemande par
+    # morceau ; sans morceau, le nombre écrit.
+    borne = (morceaux[0], 2 * morceaux[0]) if morceaux else (0, float("inf"))
+    if (len(valeurs) != 1 or len(lignes) != 1 or len(morceaux) > 1
+            or not valeurs[0].isdigit()
+            or APPELS.search(journal).start() > LIGNE_QA.search(journal).start()
+            or not borne[0] <= int(valeurs[0]) <= borne[1]):
         raise Ignorance(f"job {job_id} : QA-APPELS {valeurs} pour les "
-                        f"morceaux {morceaux} — absent, multiple, invalide "
-                        "ou contradictoire")
+                        f"lignes QA {lignes} — absent, multiple, invalide, "
+                        "mal placé ou contradictoire")
     return int(valeurs[0])
 
 

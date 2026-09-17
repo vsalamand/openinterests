@@ -1867,11 +1867,69 @@ def test_le_gate_ecrit_le_nombre_d_appels_reels(suites, morceaux, attendu):
     _rc, modele, texte = _juger(suites, morceaux=morceaux)
     assert _appels(texte) == attendu == len(modele.appels)
     fin = texte.splitlines()
-    assert fin.index(f"QA-APPELS: {attendu}") < len(fin) - 1
+    assert fin[-2:] == [f"QA-APPELS: {attendu}", fin[-1]]
     assert fin[-1].startswith("QA: ")
 
 
-def test_un_refus_avant_le_modele_n_ecrit_aucun_compteur():
+# --- troisième soumission : UNE frontière terminale (GO exceptionnel) -------
+
+def _frontiere(lignes):
+    """Chaque `QA:` suit immédiatement un `QA-APPELS: n`, et il n'y a
+    qu'un seul couple. Rend `n`."""
+    lignes = "\n".join(str(x) for x in lignes).splitlines()
+    qa_ = [i for i, l in enumerate(lignes) if l.startswith("QA: ")]
+    appels = [i for i, l in enumerate(lignes) if l.startswith("QA-APPELS:")]
+    assert len(qa_) == 1 and appels == [qa_[0] - 1], lignes
+    return int(lignes[appels[0]].split(":", 1)[1])
+
+
+def _trop_dense(monkeypatch):
+    return "diff --git a/x b/x\n+" + "a" * (qa.MAX_DIFF_CHARS + 10) + "\n"
+
+
+def _decoupeur_fautif(monkeypatch):
+    monkeypatch.setattr(qa, "split_diff", lambda _s: [{
+        "path": "x", "part": 1, "of": 1, "first_line": 1, "last_line": 1,
+        "context": "", "primary": "+" + "a" * (qa.MAX_DIFF_CHARS + 1)}])
+    return _diff_de(1)
+
+
+@pytest.mark.parametrize("scene", [
+    lambda mp: dict(diff="   "),
+    lambda mp: dict(diff=None, base="nope"),
+    lambda mp: dict(diff=_trop_dense(mp)),
+    lambda mp: dict(diff=_diff_de(qa.MAX_FILES + 1)),
+    lambda mp: dict(diff=_decoupeur_fautif(mp)),
+], ids=["diff-vide", "git-en-panne", "ligne-trop-dense", "trop-de-fichiers",
+        "defaut-du-decoupeur"])
+def test_un_refus_avant_tout_appel_ecrit_zero_appel(monkeypatch, scene):
+    modele = _Suite({})
     lines = []
-    qa.run_qa(diff="   ", call=None, out=lines.append)
-    assert not any(str(l).startswith("QA-APPELS") for l in lines)
+    qa.run_qa(call=modele, out=lines.append, **scene(monkeypatch))
+    assert _frontiere(lines) == 0 and modele.appels == []
+
+
+def test_chaque_verdict_suit_son_compteur_sans_ligne_entre_les_deux():
+    for suites, attendu in (({1: [ISSUES["BLOCK_VALIDE"]["texte"]],
+                              2: [ABSTIENT, ABSTIENT]}, 3),
+                            ({1: [PASSE], 2: [PASSE]}, 2)):
+        _rc, modele, texte = _juger(suites, morceaux=2)
+        assert _frontiere([texte]) == attendu == len(modele.appels)
+
+
+def test_une_exception_apres_des_appels_les_compte_quand_meme(monkeypatch,
+                                                            capsys):
+    """`main` tient le compteur : un gate qui lève après avoir appelé le
+    modèle écrit les appels réellement faits, jamais zéro."""
+    def leve(*_a, compteur, **_k):
+        compteur[0] += 2
+        raise RuntimeError("après deux appels")
+    monkeypatch.setattr(qa, "run_qa", leve)
+    assert qa.main([]) == qa.SORTIE_INCOMPLET
+    assert _frontiere([capsys.readouterr().out]) == 2
+
+
+def test_la_ligne_qa_n_est_ecrite_qu_a_la_frontiere():
+    source = (REPO / "analysis" / "qa.py").read_text(encoding="utf-8")
+    assert len(re.findall(r"""f?["']QA: """, source)) == 1
+    assert len(re.findall(r"""f?["']QA-APPELS: """, source)) == 1
