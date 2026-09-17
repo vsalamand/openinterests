@@ -93,12 +93,16 @@ def _brief(**surcharges) -> str:
         "branches_non_nominales": "4",
         "budget_semantique": "3",
     }
-    hors_entete = ("sections", "justification")
+    hors_entete = ("sections", "justification", "surfaces")
     entetes.update({k: v for k, v in surcharges.items()
                     if k not in hors_entete})
     sections = surcharges.get("sections", SECTIONS)
     tete = "\n".join(f"{k}: {v}" for k, v in entetes.items() if v is not None)
-    corps = "\n\n".join(f"## {s}\n\ndu contenu réel pour {s}." for s in sections)
+    surfaces = surcharges.get("surfaces")
+    corps = "\n\n".join(
+        f"## {s}\n\n" + (surfaces if s == "Surfaces jumelles" and surfaces
+                          else f"du contenu réel pour {s}.")
+        for s in sections)
     combien = surcharges.get("justification")
     if combien:
         points = "\n".join(f"point {n} : ce que la cohésion impose."
@@ -560,3 +564,122 @@ def test_more_qa_chunks_than_declared_are_refused_before_any_cost(tmp_path):
     repo = _depot(tmp_path, _brief(budget_semantique="1"),
                   extras=[("docs/gros.md", gros)])
     _refuse(repo, "morceaux QA pour 1 déclarés")
+
+
+# ============================================================================
+# UNE FAMILLE DU WORKFLOW NE CHANGE PAS SANS SON DOCUMENT
+# ============================================================================
+
+#: Une scène par famille : le fichier touché et le document qui le décrit.
+FAMILLES = [
+    ("scripts/ci/tranche_brief.py", "docs/LIVRAISON.md"),
+    ("scripts/ci/autre.sh", "docs/CI-LIMITS.md"),
+    (".github/workflows/tests.yml", "docs/CI-LIMITS.md"),
+    ("analysis/qa.py", "docs/LIVRAISON.md"),
+    ("deploy/run-qa.sh", "docs/LIVRAISON.md"),
+    ("scripts/cloture_livraison.py", "docs/LIVRAISON.md"),
+    ("scripts/devbox/oi-dev.sh", "docs/DEVBOX.md"),
+]
+
+
+@pytest.mark.parametrize("touche,document", FAMILLES,
+                         ids=[f for f, _ in FAMILLES])
+def test_une_famille_touchee_sans_son_document_est_refusee(tmp_path, touche,
+                                                           document):
+    repo = _depot(tmp_path, _brief(surfaces=f"`{document}` décrit `{touche}`."),
+                  extras=[(touche, "x = 1\n")])
+    _refuse(repo, f"{touche} → {document}")
+
+
+def test_un_document_de_famille_non_nomme_est_refuse(tmp_path):
+    repo = _depot(tmp_path, _brief(), extras=[
+        ("scripts/devbox/oi-dev.sh", "x=1\n"), ("docs/DEVBOX.md", "vrai\n")])
+    _refuse(repo, "scripts/devbox/oi-dev.sh → docs/DEVBOX.md")
+
+
+def test_une_famille_documentee_et_nommee_est_cadree(tmp_path):
+    _valide(_depot(tmp_path, _brief(surfaces="`docs/DEVBOX.md` suit."),
+                   extras=[("scripts/devbox/oi-dev.sh", "x=1\n"),
+                           ("docs/DEVBOX.md", "vrai\n")]))
+
+
+def test_le_controle_de_cadrage_releve_du_contrat_pas_des_limites(tmp_path):
+    """La règle la plus précise décide : le contrôle de cadrage est décrit
+    par le contrat, les autres scripts de CI par `CI-LIMITS.md`."""
+    _valide(_depot(tmp_path, _brief(surfaces="`docs/LIVRAISON.md` suit."),
+                   extras=[("scripts/ci/tranche_brief.py", "x = 1\n"),
+                           ("docs/LIVRAISON.md", "vrai\n")]))
+
+
+def test_un_document_actif_modifie_doit_etre_nomme(tmp_path):
+    for n, document in enumerate(("docs/PILOTAGE.md", "CLAUDE.md",
+                                  ".claude/skills/preflight/SKILL.md")):
+        repo = _depot(tmp_path / str(n), _brief(),
+                      extras=[(document, "à jour\n")])
+        _refuse(repo, document)
+        _valide(_depot(tmp_path / f"{n}-nomme",
+                       _brief(surfaces=f"`{document}` suit."),
+                       extras=[(document, "à jour\n")]))
+
+
+# --- le catalogue des mutations, exempté par sa seule région structurelle ---
+
+HARNAIS = "scripts/mutate_execution.py"
+
+
+def _source_harnais(fichiers=("a.py",), mutations=("m1",), code="return 1"):
+    liste = "".join(f'    "{f}",\n' for f in fichiers)
+    muts = "".join(f'    {{"what": "{m}"}},\n' for m in mutations)
+    return (f"import sys\n\nCARRIED = [\n{liste}]\n\nE = 'e.py'\n\n"
+            f"MUTATIONS = [\n{muts}]\n# fin du catalogue\n\n\ndef run():\n"
+            f"    {code}\n")
+
+
+def _depot_harnais(tmp_path, nouveau, surfaces=None, extras=()):
+    repo = tmp_path / "depot"
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q")
+    _write(repo, "docs/SOURCE.md", "la spec\n")
+    _write(repo, HARNAIS, _source_harnais())
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "livraison")
+    _write(repo, HARNAIS, nouveau)
+    _write(repo, f"{DOSSIER}/2026-09-08-essai.md", _brief(surfaces=surfaces))
+    for chemin, contenu in extras:
+        _write(repo, chemin, contenu)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "livraison")
+    return repo
+
+
+def test_une_mutation_ajoutee_au_catalogue_n_exige_pas_devbox(tmp_path):
+    """Presque chaque livraison du produit ajoute des mutations et des
+    fichiers copiés : exiger `DEVBOX.md` pour elles fabriquerait des diffs
+    documentaires vides de sens (arbitrage Vincent 2026-09-17)."""
+    _valide(_depot_harnais(tmp_path, _source_harnais(
+        fichiers=("a.py", "b.py"), mutations=("m1", "m2"))))
+
+
+def test_une_ligne_hors_du_catalogue_exige_devbox(tmp_path):
+    nouveau = _source_harnais(mutations=("m1", "m2"), code="return 2")
+    _refuse(_depot_harnais(tmp_path / "seul", nouveau),
+            f"{HARNAIS} → docs/DEVBOX.md")
+    _valide(_depot_harnais(tmp_path / "documente", nouveau,
+                           surfaces="`docs/DEVBOX.md` suit.",
+                           extras=[("docs/DEVBOX.md", "vrai\n")]))
+
+
+def test_un_catalogue_introuvable_est_une_ignorance(tmp_path):
+    """Sans ses bornes, on ne sait pas si le harnais a changé : ni
+    exemption, ni refus inventé."""
+    nouveau = _source_harnais().replace("CARRIED", "COPIES")
+    _ignore(_decide(_depot_harnais(tmp_path, nouveau)), "catalogue")
+
+
+def test_une_ligne_supprimee_juste_apres_le_catalogue_exige_devbox(tmp_path):
+    """Une suppression pure se place ENTRE deux lignes : celle qui suit la
+    fin du catalogue est hors de la région."""
+    nouveau = _source_harnais().replace("# fin du catalogue\n", "")
+    _refuse(_depot_harnais(tmp_path, nouveau), f"{HARNAIS} → docs/DEVBOX.md")
