@@ -87,6 +87,9 @@ ARTEFACTS = ("docs/machine/MUTATION-EXECUTION.json",
 
 LIGNE_QA = re.compile(r"(?:^|\s)QA: (.*)$", re.MULTILINE)
 MORCEAUX = re.compile(r"\((\d+)/(\d+) morceaux PASS")
+#: LES APPELS RÉELS AU MODÈLE, redemandes comprises, écrits par le gate qui
+#: sait les compter. Un gate qui ne l'écrit pas est un ancien gate.
+APPELS = re.compile(r"(?:^|\s)QA-APPELS:(.*)$", re.MULTILINE)
 
 
 class Ignorance(Exception):
@@ -180,7 +183,7 @@ def empreinte(chemin: str, sha: str):
     return hashlib.sha256(brut).hexdigest()
 
 
-def appels_du_gate(job_id: int):
+def appels_du_gate(job_id: int, sha: str):
     """Les morceaux réellement soumis au modèle, lus dans le journal.
 
     `None` quand le journal ne porte aucune ligne `QA:` : le gate n'a rien
@@ -192,12 +195,28 @@ def appels_du_gate(job_id: int):
     lignes = LIGNE_QA.findall(journal)
     if not lignes:
         return None
-    total = 0
-    for l in lignes:
-        m = MORCEAUX.search(l)
-        if m and "défaut du découpeur" not in l:
-            total += int(m.group(2))
-    return total
+    morceaux = [int(m.group(2)) for m in map(MORCEAUX.search, lignes)
+                if m and "défaut du découpeur" not in m.string]
+    valeurs = [v.strip() for v in APPELS.findall(journal)]
+    source = gh("api", f"repos/{DEPOT}/contents/analysis/qa.py?ref={sha}",
+                "-H", "Accept: application/vnd.github.raw")
+    if b"QA-APPELS:" not in source:
+        if valeurs:
+            raise Ignorance(f"job {job_id} : QA-APPELS écrit par un gate "
+                            "qui ne l'écrit pas — journal contradictoire")
+        return sum(morceaux)
+    # LE GATE DE CE SHA ÉCRIT LE COMPTEUR, AVANT SA SEULE LIGNE `QA:` : il
+    # fait foi, et un doute n'est jamais zéro. Au plus une redemande par
+    # morceau ; sans morceau, le nombre écrit.
+    borne = (morceaux[0], 2 * morceaux[0]) if morceaux else (0, float("inf"))
+    if (len(valeurs) != 1 or len(lignes) != 1 or len(morceaux) > 1
+            or not valeurs[0].isdigit()
+            or APPELS.search(journal).start() > LIGNE_QA.search(journal).start()
+            or not borne[0] <= int(valeurs[0]) <= borne[1]):
+        raise Ignorance(f"job {job_id} : QA-APPELS {valeurs} pour les "
+                        f"lignes QA {lignes} — absent, multiple, invalide, "
+                        "mal placé ou contradictoire")
+    return int(valeurs[0])
 
 
 def cout(commits: list) -> dict:
@@ -233,7 +252,7 @@ def cout(commits: list) -> dict:
                     "heberge": heberge,
                     "reutilise": reutilise,
                     "appels_modele": (
-                        appels_du_gate(j["id"])
+                        appels_du_gate(j["id"], sha)
                         if j["name"] == "qa / qa" and not reutilise
                         else None),
                 })
