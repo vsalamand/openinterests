@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -2172,13 +2173,66 @@ def test_a_malformed_role_refuses_without_dereferencing_it(tmp_path, rendu):
 # L'ADRESSE DE L'AGENT, ET LA FERMETURE DU DÉSARMEMENT
 # ============================================================================
 
+class _ReseauInterdit(AssertionError):
+    """Un transport réseau tenté dans un test qui se dit hors réseau."""
+
+
+def _interdire_les_sockets(monkeypatch) -> list:
+    """LA DOUBLURE RÉSEAU STRICTE, au niveau le plus bas : toute connexion
+    socket tentée est notée PUIS refusée, en nommant sa cible. Rien ne part,
+    et rien ne se dégrade en valeur plausible."""
+    tentatives = []
+
+    def _refuser(*args, **_kwargs):
+        tentatives.append(repr(args[-1] if args else None))
+        raise _ReseauInterdit(f"connexion réseau tentée : {args!r}")
+
+    monkeypatch.setattr(socket, "create_connection", _refuser)
+    monkeypatch.setattr(socket.socket, "connect", _refuser)
+    return tentatives
+
+
+@pytest.fixture
+def sans_reseau(monkeypatch):
+    """HORS RÉSEAU, PROUVÉ ET NON AFFIRMÉ (issue #501).
+
+    Le constructeur du SDK passe par `API.post` avant toute socket : ce
+    point d'entrée est refusé en premier, les sockets ensuite. Au démontage,
+    AUCUNE tentative ne doit avoir eu lieu — même une que le SDK aurait
+    avalée.
+    """
+    from hyperliquid.api import API
+    tentatives = _interdire_les_sockets(monkeypatch)
+
+    def _post_refuse(self, url_path, payload=None):
+        tentatives.append(f"{self.base_url}{url_path} {payload!r}")
+        raise _ReseauInterdit(f"POST tenté : {self.base_url}{url_path} {payload!r}")
+
+    monkeypatch.setattr(API, "post", _post_refuse)
+    yield tentatives
+    assert tentatives == [], f"transport réseau tenté : {tentatives}"
+
+
+def test_a_future_network_attempt_fails_the_offline_test_explicitly(monkeypatch):
+    """La doublure elle-même : une connexion vers Hyperliquid échoue en le
+    disant, au lieu de partir. Sans le SDK, pour tourner dans la suite
+    ordinaire."""
+    tentatives = _interdire_les_sockets(monkeypatch)
+    with pytest.raises(_ReseauInterdit, match="api.hyperliquid-testnet.xyz"):
+        socket.create_connection(("api.hyperliquid-testnet.xyz", 443))
+    assert tentatives
+
+
 def _exchange_reel(compte):
     """LE VRAI OBJET DU SDK, construit HORS RÉSEAU.
 
-    La clé est JETABLE et ne désigne aucun compte réel ; le constructeur
-    d'`Exchange` ne parle à personne. Une doublure ne prouve jamais la
-    forme de l'objet qu'elle double — c'est précisément ce qui a laissé
-    passer le défaut que cette tranche corrige.
+    La clé est JETABLE et ne désigne aucun compte réel. Le constructeur
+    d'`Exchange` ne parle à personne PARCE QU'il reçoit ses métadonnées :
+    sans `meta` ni `spot_meta`, il les demande à `/info` (issue #501). Vides,
+    elles suffisent — ces tests ne lisent aucune correspondance d'actif — et
+    `sans_reseau` fait tomber le test si un appel revenait. Une doublure ne
+    prouve jamais la forme de l'objet qu'elle double — c'est précisément ce
+    qui a laissé passer le défaut que cette tranche corrige.
 
     LES IMPORTS SONT OBLIGATOIRES. Un `importorskip` rendrait ces tests
     facultatifs : ils seraient SAUTÉS là où la dépendance manque, et le
@@ -2191,11 +2245,13 @@ def _exchange_reel(compte):
     from hyperliquid.exchange import Exchange
     return Exchange(Account.from_key("0x" + "11" * 32),
                     "https://api.hyperliquid-testnet.xyz",
+                    meta={"universe": []},
+                    spot_meta={"tokens": [], "universe": []},
                     account_address=compte)
 
 
 @pytest.mark.sdk_contract
-def test_the_agent_address_comes_from_the_real_sdk_wallet():
+def test_the_agent_address_comes_from_the_real_sdk_wallet(sans_reseau):
     """LA FORME RÉELLE, ET PAS CELLE QU'ON AURAIT SOUHAITÉE.
 
     `getattr(Exchange, "address")` vaut `None` : c'est ce qui a fait rendre
@@ -2214,7 +2270,7 @@ def test_the_agent_address_comes_from_the_real_sdk_wallet():
 
 
 @pytest.mark.sdk_contract
-def test_the_account_address_is_never_taken_for_the_agent():
+def test_the_account_address_is_never_taken_for_the_agent(sans_reseau):
     """`account_address` EST LE COMPTE MAÎTRE, pas l'agent.
 
     Les confondre ferait comparer le compte à lui-même, et le contrôle de
