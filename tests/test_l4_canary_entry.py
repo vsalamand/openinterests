@@ -29,7 +29,7 @@ class Carnet(ExchangeDouble):
     """La doublure, plus ce que le canary lit : `accountValue`, `px` des
     fills par `oid`, et l'expiration du signataire."""
 
-    def __init__(self, *, stop_rejete=0, fills_illisibles=False, **kw):
+    def __init__(self, *, stop_rejete=0, fills_illisibles=0, **kw):
         super().__init__(**kw)
         self.expires_after, self.stop_rejete = None, stop_rejete
         self._fills_illisibles = fills_illisibles
@@ -39,6 +39,7 @@ class Carnet(ExchangeDouble):
 
     def __call__(self, body):
         if body.get("type") == "userFills" and self._fills_illisibles:
+            self._fills_illisibles -= 1
             return [{"oid": "?"}]
         rendu = super().__call__(body)
         if body.get("type") == "clearinghouseState" and isinstance(rendu, dict):
@@ -201,6 +202,15 @@ def test_a_refused_fiche_leads_to_a_new_proposal(tmp_path, qualifie):
     assert len(carnet.orders) == 2
 
 
+def _lignes(run, evenement):
+    return [l for l in R.read(run.repertoire / RUN.ACCEPTATION)["lines"]
+            if l["event"] == evenement]
+
+
+def _notes(run, evenement):
+    return [l["raison"] for l in _lignes(run, evenement)]
+
+
 def test_silence_expires_each_fiche_and_nothing_is_sent(tmp_path, qualifie):
     carnet = Carnet()
     run, horloge = _ouvert(tmp_path, carnet)
@@ -208,6 +218,7 @@ def test_silence_expires_each_fiche_and_nothing_is_sent(tmp_path, qualifie):
     assert rendu == {"entree": False, "raison": "aucune ouverture exécutée"}
     assert len(approbateur.vues) == 3 and carnet.orders == []
     assert [e for e, _ in _intentions(run)].count("expirée") == 3
+    assert _notes(run, "entree_arretee") == ["aucune ouverture exécutée"]
     assert horloge.t - DEBUT > 3 * 600
 
 
@@ -237,6 +248,7 @@ def test_an_undetermined_issue_never_allows_a_second_opening(
     run, horloge = _ouvert(tmp_path, carnet)
     rendu, approbateur = _entrer(run, horloge, ["approuvée"] * 3)
     assert rendu["entree"] is False and "undetermined" in rendu["raison"]
+    assert _notes(run, "entree_arretee") == [rendu["raison"]]
     assert approbateur.vues == ["canary-r1-1"]
 
 
@@ -252,6 +264,7 @@ def test_a_clock_that_does_not_move_ends_the_wait(tmp_path, qualifie):
     assert rendu == {"entree": False, "raison": "attente au-delà de 12 "
                      "cadences sans décision ni expiration"}
     assert carnet.orders == []
+    assert _notes(run, "entree_arretee") == [rendu["raison"]]
 
 
 def test_without_a_readable_mark_nothing_is_proposed(tmp_path, qualifie):
@@ -266,8 +279,10 @@ def test_without_a_readable_mark_nothing_is_proposed(tmp_path, qualifie):
 
     run._transport._http = sans_marque
     rendu, approbateur = _entrer(run, horloge, ["approuvée"])
-    assert rendu == {"entree": False, "raison": "aucune marque lisible"}
+    raison = "aucune marque lisible — metaAndAssetCtxs : RuntimeError: coupure"
+    assert rendu == {"entree": False, "raison": raison}
     assert approbateur.vues == []
+    assert _notes(run, "entree_arretee") == [raison]
 
 
 def test_a_human_approver_needs_an_announcement(tmp_path, qualifie):
@@ -311,17 +326,33 @@ def test_a_stop_rejected_twice_stops_the_entry(tmp_path, qualifie):
     carnet = Carnet(stop_rejete=2)
     run, horloge = _ouvert(tmp_path, carnet)
     rendu, _ = _entrer(run, horloge, ["approuvée"])
-    assert rendu == {"entree": True, "protege": False,
-                     "raison": "stop rejeté deux fois (F5)"}
+    raison = "protection non établie : stop rejeté deux fois (F5)"
+    assert rendu == {"entree": True, "protege": False, "raison": raison}
+    assert _notes(run, "entree_arretee") == [raison]
 
 
 def test_an_unreadable_executed_price_leaves_the_position_unprotected(
         tmp_path, qualifie):
-    carnet = Carnet(fills_illisibles=True)
+    carnet = Carnet(fills_illisibles=2)
     run, horloge = _ouvert(tmp_path, carnet)
     rendu, _ = _entrer(run, horloge, ["approuvée"])
     assert rendu["entree"] is True and rendu["protege"] is False
     assert len(carnet.orders) == 1
+    cause = "aucun fill exploitable pour l'oid 101"
+    assert [(l["essai"], l["cause"]) for l in _lignes(
+        run, "prix_execute_illisible")] == [(1, cause), (2, cause)]
+    assert _notes(run, "entree_arretee") == ["protection non établie : " + cause]
+
+
+def test_an_executed_price_read_once_unreadable_is_read_again(
+        tmp_path, qualifie):
+    carnet = Carnet(fills_illisibles=1)
+    run, horloge = _ouvert(tmp_path, carnet)
+    rendu, _ = _entrer(run, horloge, ["approuvée"])
+    assert rendu["protege"] is True and rendu["prix_execute"] == 2000.0
+    rate, = _lignes(run, "prix_execute_illisible")
+    assert rate["essai"] == 1 and _lignes(run, "stop")[0]["t"] > rate["t"]
+    assert _notes(run, "entree_arretee") == []
 
 
 @pytest.mark.parametrize("fills,attendu", [
@@ -333,13 +364,15 @@ def test_an_unreadable_executed_price_leaves_the_position_unprotected(
     ("illisible", None),
 ])
 def test_the_executed_price_is_the_weighted_mean_of_this_oid(fills, attendu):
+    """Une absence porte toujours sa cause : une panne n'est pas un vide."""
     class T:
         account_address = COMPTE
 
         def _info(self, body):
             assert body == {"type": "userFills", "user": COMPTE}
             return fills
-    assert E.prix_execute(T(), 7) == attendu
+    prix, cause = E.prix_execute(T(), 7)
+    assert prix == attendu and bool(cause) is (attendu is None)
 
 
 def test_the_acknowledged_oid_is_the_one_of_this_cloid(tmp_path):
@@ -368,4 +401,5 @@ def test_the_mark_is_read_for_this_coin_only(reponse, attendu):
         def _info(self, body):
             assert body == {"type": "metaAndAssetCtxs"}
             return reponse
-    assert E.lire_marque(T(), "ETH") == attendu
+    lu, cause = E.lire_marque(T(), "ETH")
+    assert lu == attendu and bool(cause) is (attendu is None)

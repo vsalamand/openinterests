@@ -1,7 +1,7 @@
 ---
 resultat_executable: Un run ouvert propose au plus trois fiches datées, attend la décision à la cadence sous une borne, envoie l'ouverture consommée, n'en tente une seconde qu'après un rejet positif sans oid ou un non-envoi prouvé, et pose le stop au prix exécuté moins 2 %, reposé une fois sur rejet — par un seul écrivain d'intentions.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 420
+lignes_production_estimees: 436
 branches_non_nominales: 8
 budget_semantique: 5
 base_integree: 615b4bef2c53ab20e34fc0e016deaee7139d7958
@@ -57,14 +57,21 @@ un écart (0,5 % par défaut, inchangé) ; le stop l'appelle côté vente avec
 ## Chemin d'erreur
 
 1. **Approbateur humain sans annonce** → refus avant toute fiche.
-2. **Marque illisible ou sans l'instrument** → arrêt, aucune fiche.
+2. **Marque illisible ou sans l'instrument** → arrêt noté avec sa cause
+   (panne ou absence), aucune fiche.
 3. **Aucun prix représentable** → refus.
 4. **Fiche refusée, ou fenêtre dépassée** → fiche suivante.
 5. **Horloge immobile** → arrêt nommé après la borne d'attente.
 6. **Issue inconnue ou indéterminée** → arrêt, jamais de seconde ouverture.
 7. **Budget épuisé** (trois fiches, deux ouvertures) → arrêt sans exécution.
-8. **Prix exécuté illisible, ou stop rejeté deux fois** → entrée exécutée
-   mais non protégée, nommée ; la mise à plat est la livraison suivante.
+8. **Prix exécuté illisible, ou stop rejeté deux fois** → la lecture du
+   prix est refaite une fois après une cadence, chaque échec noté avec sa
+   cause ; puis entrée exécutée mais non protégée, notée ; la mise à plat
+   est la livraison suivante.
+
+**Toute sortie non nominale de l'entrée est notée durablement**, avec sa
+cause, au journal d'acceptation (`entree_arretee`) : un dictionnaire de
+retour se perd, une ligne se relit.
 
 ## Interruption
 
@@ -110,6 +117,13 @@ laisseraient chacun une fenêtre que la spec interdit ; les budgets se
 comptent sur les trois étapes à la fois. Mesure : environ 245 lignes de
 module, 5 de l'arrondi partagé, 170 de catalogue (36 mutations).
 
+**Round correctif 1** (BLOCK du gate, run 35245751171, fondé : des échecs
+silencieux). Corrigé sur toute la famille, pas champ par champ : les deux
+lecteurs rendent leur cause, chaque sortie non nominale est notée, la
+lecture du prix exécuté est refaite une fois. Mesure après correctif :
+436 lignes de production mesurées pour 420 au cadrage — écart de 16 lignes, tout entier dû au correctif demandé par le gate (causes, notes, relecture et leurs 8 mutations), sous le refus dur de 450 ;
+44 mutations (36 + 8).
+
 ## Tests d'effet attendus
 
 Envoi et protection nominaux, ordres réellement passés à la doublure ;
@@ -117,7 +131,8 @@ fiche et ses estimations ; prix non représentable ; refus puis accord ;
 silence et trois expirations ; IOC non apparié puis seconde ouverture ;
 deux ouvertures consommées ; issue inconnue ; horloge immobile ; marque
 absente ou illisible ; approbateur humain sans annonce ; écrivain unique ;
-stop reposé une fois, rejeté deux fois ; prix exécuté illisible et pondéré.
+stop reposé une fois, rejeté deux fois ; prix exécuté illisible, relu
+une fois, et pondéré ; chaque arrêt noté avec sa cause.
 
 ## Règle d'arrêt
 
@@ -145,7 +160,7 @@ de merge.
 - autorité: autonome
 
 ### Le stop suit le prix exécuté, reposé une fois
-- preuve: `tests/test_l4_canary_entry.py::test_a_rejected_stop_is_placed_again_once`, `tests/test_l4_canary_entry.py::test_a_stop_rejected_twice_stops_the_entry`, `tests/test_l4_canary_entry.py::test_an_unreadable_executed_price_leaves_the_position_unprotected`, `tests/test_l4_canary_entry.py::test_the_executed_price_is_the_weighted_mean_of_this_oid`, `tests/test_l4_canary_entry.py::test_the_acknowledged_oid_is_the_one_of_this_cloid`, `tests/test_l4_canary_entry.py::test_the_mark_is_read_for_this_coin_only`
+- preuve: `tests/test_l4_canary_entry.py::test_a_rejected_stop_is_placed_again_once`, `tests/test_l4_canary_entry.py::test_a_stop_rejected_twice_stops_the_entry`, `tests/test_l4_canary_entry.py::test_an_unreadable_executed_price_leaves_the_position_unprotected`, `tests/test_l4_canary_entry.py::test_an_executed_price_read_once_unreadable_is_read_again`, `tests/test_l4_canary_entry.py::test_the_executed_price_is_the_weighted_mean_of_this_oid`, `tests/test_l4_canary_entry.py::test_the_acknowledged_oid_is_the_one_of_this_cloid`, `tests/test_l4_canary_entry.py::test_the_mark_is_read_for_this_coin_only`
 - exécution: suite CI
 - fichiers: `src/openinterests/research/machine/l4/canary_entry.py`, `tests/test_l4_canary_entry.py`
 - autorité: autonome
@@ -153,7 +168,7 @@ de merge.
 ### Chaque garantie a sa mutation tuée
 - artefact: `docs/machine/MUTATION-EXECUTION.json`
 - commande: `PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py --workers 6 --out /root/MUTATION-EXECUTION.json`
-- attendu: 0 survivante, les 36 mutations de l'entrée comprises
+- attendu: 0 survivante, les 44 mutations de l'entrée comprises
 - exécution: machine de développement
 - fichiers: `scripts/mutate_execution.py`, `docs/machine/MUTATION-EXECUTION.json`
 - autorité: autonome

@@ -109,32 +109,42 @@ def fiche_du_canary(plan, lecture, *, sequence, instant) -> dict:
         "reason": f"étape du plan : ouverture {sequence}", "hash": ""})
 
 
-def lire_marque(transport, coin) -> "dict | None":
-    """`markPx`, `szDecimals` et `funding` d'une seule réponse, ou rien."""
+def lire_marque(transport, coin) -> tuple:
+    """`(lecture, cause)` : `markPx`, `szDecimals` et `funding` d'une seule
+    réponse, ou `None` et la cause NOMMÉE — une panne n'est pas un marché
+    sans marque."""
     try:
         reponse = transport._info({"type": "metaAndAssetCtxs"})
-    except Exception:                                   # noqa: BLE001
-        return None
+    except Exception as exc:                            # noqa: BLE001
+        return None, f"metaAndAssetCtxs : {type(exc).__name__}: {exc}"
     lu = _read_mark(reponse, coin)
     if lu is None:
-        return None
+        return None, f"aucune marque lisible pour {coin}"
     noms = [l.get("name") for l in reponse[0]["universe"]]
-    return {**lu, "funding": reponse[1][noms.index(coin)].get("funding")}
+    return {**lu, "funding": reponse[1][noms.index(coin)].get("funding")}, ""
 
 
-def prix_execute(transport, oid) -> "float | None":
-    """Le prix moyen pondéré des fills de cet `oid`, lus bruts, ou rien."""
+def prix_execute(transport, oid) -> tuple:
+    """`(prix, cause)` : le prix moyen pondéré des fills de cet `oid`, lus
+    bruts, ou `None` et la cause NOMMÉE — une panne n'est pas « aucun fill »."""
     try:
         fills = transport._info({"type": "userFills",
                                  "user": transport.account_address})
         lignes = [(float(f["px"]), float(f["sz"])) for f in fills
                   if f.get("oid") == oid]
-    except Exception:                                   # noqa: BLE001
-        return None
+    except Exception as exc:                            # noqa: BLE001
+        return None, f"userFills : {type(exc).__name__}: {exc}"
     total = sum(sz for _, sz in lignes)
     if not lignes or read_quantity(total) is None:
-        return None
-    return sum(px * sz for px, sz in lignes) / total
+        return None, f"aucun fill exploitable pour l'oid {oid}"
+    return sum(px * sz for px, sz in lignes) / total, ""
+
+
+def _arret(run, raison, **rendu) -> dict:
+    """TOUTE SORTIE NON NOMINALE DE L'ENTRÉE EST NOTÉE, avec sa cause : un
+    dictionnaire de retour se perd, une ligne durable se relit."""
+    run._noter("entree_arretee", raison=raison, **rendu)
+    return {**rendu, "raison": raison}
 
 
 def _oid_accuse(journal_path, cloid) -> "int | None":
@@ -155,9 +165,10 @@ def entrer(run, ecrivain, *, annoncer=None, pause=time.sleep,
     for sequence in range(1, plan["proposals_max"] + 1):
         if consommees >= plan["openings_max"]:
             break
-        lecture = lire_marque(run._transport, plan["instrument"])
+        lecture, cause = lire_marque(run._transport, plan["instrument"])
         if lecture is None:
-            return {"entree": False, "raison": "aucune marque lisible"}
+            return _arret(run, f"aucune marque lisible — {cause}",
+                          entree=False)
         fiche = fiche_du_canary(plan, lecture, sequence=sequence,
                                 instant=run._now())
         proposee = ecrivain.propose(fiche, boundary=sequence)
@@ -183,8 +194,8 @@ def entrer(run, ecrivain, *, annoncer=None, pause=time.sleep,
                 break
             pause(cadence_s)
         else:
-            return {"entree": False, "raison": f"attente au-delà de "
-                    f"{tours} cadences sans décision ni expiration"}
+            return _arret(run, f"attente au-delà de {tours} cadences sans "
+                               f"décision ni expiration", entree=False)
         if not verdict["consommable"]:
             run._noter("sans_accord", intention_id=fiche["intention_id"],
                        raison=verdict["raison"])
@@ -198,18 +209,26 @@ def entrer(run, ecrivain, *, annoncer=None, pause=time.sleep,
                             pause=pause)
         oid = _oid_accuse(run.journal_path, fiche["cloid"])
         if (issue["issue"], oid) not in ISSUES_POURSUIVABLES:
-            return {"entree": False, "raison": f"issue {issue['issue']} — "
-                    f"jamais de seconde ouverture après un inconnu"}
-    return {"entree": False, "raison": "aucune ouverture exécutée"}
+            return _arret(run, f"issue {issue['issue']} — jamais de seconde "
+                               f"ouverture après un inconnu", entree=False)
+    return _arret(run, "aucune ouverture exécutée", entree=False)
 
 
 def proteger(run, fiche, sequence, *, cadence_s, pause) -> dict:
     """Le stop au prix exécuté moins 2 %, reposé une fois sur rejet."""
     oid = _oid_accuse(run.journal_path, fiche["cloid"])
-    prix = prix_execute(run._transport, oid)
-    if prix is None:
-        return {"entree": True, "protege": False,
-                "raison": f"aucun prix exécuté lisible pour l'oid {oid}"}
+    #: UNE LECTURE RATÉE SE REFAIT UNE FOIS, à la cadence suivante, comme
+    #: la pose du stop : un raté réseau ne condamne pas la protection.
+    for lecture in (1, 2):
+        prix, cause = prix_execute(run._transport, oid)
+        if prix is not None:
+            break
+        run._noter("prix_execute_illisible", essai=lecture, oid=oid,
+                   cause=cause)
+        pause(cadence_s)
+    else:
+        return _arret(run, f"protection non établie : {cause}",
+                      entree=True, protege=False)
     stop = representable_price(prix, side=SELL,
                                sz_decimals=run.plan["sz_decimals"],
                                ecart=ECART_STOP)
@@ -223,5 +242,5 @@ def proteger(run, fiche, sequence, *, cadence_s, pause) -> dict:
             return {"entree": True, "protege": True, "stop": stop,
                     "prix_execute": prix}
         pause(cadence_s)
-    return {"entree": True, "protege": False,
-            "raison": "stop rejeté deux fois (F5)"}
+    return _arret(run, "protection non établie : stop rejeté deux fois (F5)",
+                  entree=True, protege=False)
