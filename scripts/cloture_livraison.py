@@ -186,8 +186,16 @@ def appels_du_gate(job_id: int):
 
 
 def cout(commits: list) -> dict:
-    """Les jobs de tous les runs de tous les SHA de la PR, relances comprises."""
-    jobs = []
+    """Les jobs de tous les runs de tous les SHA de la PR, relances comprises.
+
+    UNE EXÉCUTION SE COMPTE UNE FOIS. Après `gh run rerun --failed`, GitHub
+    liste de nouveau, dans la nouvelle tentative, le job réussi qu'il n'a
+    PAS relancé : autre identifiant, même exécution — même runner, même
+    début, même fin. Il est gardé dans la liste, marqué `reutilise`, et
+    n'entre dans aucune somme. Un job réellement réexécuté a un autre début :
+    chacune de ses exécutions compte.
+    """
+    jobs, vues = [], set()
     for sha in commits:
         for run in _lignes_json(
                 "api", f"repos/{DEPOT}/actions/runs?head_sha={sha}",
@@ -196,6 +204,11 @@ def cout(commits: list) -> dict:
                     "api", f"repos/{DEPOT}/actions/runs/{run['id']}"
                     "/jobs?filter=all", "--paginate", "--jq", ".jobs[]"):
                 heberge = "self-hosted" not in (j.get("labels") or [])
+                execution = (run["id"], j["name"], j.get("runner_id"),
+                             j.get("started_at"), j.get("completed_at"))
+                reutilise = (None not in execution[3:]
+                             and execution in vues)
+                vues.add(execution)
                 jobs.append({
                     "run": run["id"], "tentative": j.get("run_attempt"),
                     "sha": sha, "nom": j["name"],
@@ -203,11 +216,15 @@ def cout(commits: list) -> dict:
                     "duree_s": _secondes(j.get("started_at"),
                                          j.get("completed_at")),
                     "heberge": heberge,
-                    "appels_modele": (appels_du_gate(j["id"])
-                                      if j["name"] == "qa / qa" else None),
+                    "reutilise": reutilise,
+                    "appels_modele": (
+                        appels_du_gate(j["id"])
+                        if j["name"] == "qa / qa" and not reutilise
+                        else None),
                 })
-    durees = [j["duree_s"] for j in jobs if j["heberge"]]
-    appels = [j["appels_modele"] for j in jobs if j["nom"] == "qa / qa"]
+    comptes = [j for j in jobs if not j["reutilise"]]
+    durees = [j["duree_s"] for j in comptes if j["heberge"]]
+    appels = [j["appels_modele"] for j in comptes if j["nom"] == "qa / qa"]
     #: UNE LISTE VIDE N'EST PAS UN ZÉRO : aucun job hébergé, aucun gate
     #: lu, c'est « GitHub n'a rien montré », pas « rien n'a coûté ».
     return {
@@ -279,7 +296,10 @@ def bloc(pr: int, sha_juge) -> dict:
     commits = [c["oid"] for c in vue["commits"]]
     motifs = []
     ouverte = vue["state"] == "OPEN"
-    if vue["state"] in ("OPEN", "MERGED"):
+    if vue["state"] not in ("OPEN", "MERGED"):
+        #: FERMÉE SANS MERGE : rien de livré, rien de permis ni de clôturé.
+        motifs.append(f"PR non mergée et non ouverte : {vue['state']}")
+    else:
         if ouverte and not sha_juge:
             motifs.append("tête jugée non fournie (--sha)")
         elif sha_juge and sha_juge != tete:
@@ -326,9 +346,8 @@ def bloc(pr: int, sha_juge) -> dict:
         "exclusions_touchees": exclus,
         "empreintes": empreintes,
         "cout": cout(commits),
-        "merge_autonome": (None if vue["state"] not in ("OPEN", "MERGED")
-                           else {"permis": not motifs, "motifs": motifs,
-                                 "rejoue_apres_merge": not ouverte}),
+        "merge_autonome": {"permis": not motifs, "motifs": motifs,
+                           "rejoue_apres_merge": vue["state"] == "MERGED"},
     }
 
 
@@ -353,7 +372,7 @@ def main(argv=None) -> int:
     print(json.dumps(b, ensure_ascii=False, indent=1, sort_keys=True))
     print("```")
     autonome = b["merge_autonome"]
-    if autonome is not None and not autonome["permis"]:
+    if not autonome["permis"]:
         #: APRÈS COUP AUSSI : un merge qui n'était pas permis se voit.
         for m in autonome["motifs"]:
             print(f"MERGE AUTONOME REFUSÉ : {m}", file=sys.stderr)
