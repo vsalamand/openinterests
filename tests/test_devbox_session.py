@@ -140,7 +140,14 @@ case "$*" in
   *"instance server get srv-1 zone=fr-par-1 -o json"*)
     echo '{"public_ip":{"address":"1.2.3.4"},"volumes":{"0":{"id":"vol-1"}}}' ;;
   *"instance server get srv-1 zone=fr-par-1") [ -n "$FAKE_STUCK" ] || exit 1 ;;
-  *"instance server update srv-1"*) echo '{}' ;;
+  *"instance server update srv-1"*)
+    [ -z "$FAKE_UPDATE_FAILS" ] || exit 1
+    # FAKE_UPDATE_AFTER : la première pose réussit, les suivantes échouent
+    if [ -n "$FAKE_UPDATE_AFTER" ]; then
+      [ -f "$OI_FAKE_LOG.pose" ] && exit 1
+      : > "$OI_FAKE_LOG.pose"
+    fi
+    echo '{}' ;;
   *"instance server terminate srv-1"*) echo '{}' ;;
   *"server-type list"*) echo '[{"name":"PRO2-S","hourly_price":{"units":0,"nanos":223380000}}]' ;;
   *"instance ip list zone=fr-par-1 -o json") echo "${FAKE_IPS:-[]}" ;;
@@ -175,6 +182,8 @@ def mac(tmp_path, monkeypatch):
     monkeypatch.setenv("OI_DEV_POLL", "0")
     monkeypatch.setenv("OI_DEV_TRIES", "3")
     monkeypatch.setenv("OI_DEV_GUARD", "0")      # pas de garde en test
+    for var in ("FAKE_STUCK", "FAKE_UPDATE_FAILS", "FAKE_UPDATE_AFTER"):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("OI_DEV_NO_REUSE", raising=False)
     return tmp_path
 
@@ -208,8 +217,9 @@ def test_chaque_campagne_recoit_un_arbre_neuf_et_un_tmpdir_propre(mac):
     """PREUVE 3. Un arbre de travail neuf par campagne, un TMPDIR propre,
     et aucun cache d'une campagne précédente."""
     assert oi("up", "55").returncode == 0
-    oi("campagne", "c1", "--", "echo", "un")
-    oi("campagne", "c2", "--", "echo", "deux")
+    for nom in ("c1", "c2"):
+        fait = oi("campagne", nom, "--", "echo", nom)
+        assert fait.returncode == 0, fait.stderr
     ssh = _journal(mac, "ssh.log")
     for nom in ("c1", "c2"):
         assert f"rm -rf /root/campagnes/{nom}" in ssh
@@ -254,3 +264,31 @@ def test_une_campagne_pose_le_verrou_et_le_battement_sur_le_serveur(mac):
     # relâché à la fin : plus de campagne annoncée sur la machine
     assert scw.rstrip().splitlines()[-1].count("campagne=") == 0 or \
         "campagne=" not in scw.rstrip().splitlines()[-1]
+
+
+def test_un_verrou_qui_ne_se_pose_pas_arrete_la_campagne(mac, monkeypatch):
+    """Constat du gate : sans l'étiquette, le balayeur ne distingue plus
+    cette campagne d'une session abandonnée. Démarrer quand même, c'est
+    travailler sans le seul signal qui protège la machine."""
+    assert oi("up", "55").returncode == 0
+    monkeypatch.setenv("FAKE_UPDATE_FAILS", "1")
+    fait = oi("campagne", "c1", "--", "echo", "un")
+    assert fait.returncode != 0 and "verrou" in fait.stderr, fait.stderr
+    assert "git clone" not in _journal(mac, "ssh.log")
+    # le verrou du registre est relâché : la session reste utilisable
+    etat = json.loads((mac / "state" / "session.json").read_text())
+    assert etat["verrou"] is None and etat["campagnes"][-1]["issue"]
+
+
+def test_un_battement_perdu_est_dit_et_rend_la_campagne_en_echec(mac,
+                                                                 monkeypatch):
+    """Constat du gate : un battement qui se fige en silence laisse le
+    balayeur supprimer la machine vingt minutes plus tard, sans que
+    personne ait vu passer la panne."""
+    monkeypatch.setenv("OI_DEV_BATTEMENT", "0")
+    assert oi("up", "55").returncode == 0
+    monkeypatch.setenv("FAKE_UPDATE_AFTER", "1")   # la 2e pose échoue
+    fait = oi("campagne", "c1", "--", "sleep", "1")
+    assert fait.returncode != 0 and "battement" in fait.stderr, fait.stderr
+    etat = json.loads((mac / "state" / "session.json").read_text())
+    assert etat["campagnes"][-1]["issue"] == "battement-perdu"

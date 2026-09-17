@@ -1,10 +1,10 @@
 ---
 resultat_executable: Une session Scaleway bornée exécute plusieurs campagnes séquentielles et isolées sur une seule instance, refuse une campagne qui ne tiendrait pas avant l'expiration, et compte la session — non la campagne — comme unité facturable.
 source_autoritative: docs/DEVBOX.md
-lignes_production_estimees: 275
+lignes_production_estimees: 285
 branches_non_nominales: 7
 budget_semantique: 6
-base_integree: 615b4bef2c53ab20e34fc0e016deaee7139d7958
+base_integree: 323a86d6630401dc65949c1cb95e0ac39a448f60
 fichiers_declares: 8
 ---
 
@@ -133,6 +133,7 @@ faux `ssh` qui journalisent leurs arguments.
 | 9. résidus détectés | `test_volume_ip_snapshot_et_image_residuels_sont_detectes` |
 | 10 et 11 (comptabilité) | **livraison suivante**, découpage décidé par Vincent : registre de rapport, répartition analytique, seconde heure |
 | 12. mode de sécurité | `test_le_mode_de_securite_retrouve_une_instance_par_campagne` |
+| verrou non posé, battement perdu (constats du gate) | `test_un_verrou_qui_ne_se_pose_pas_arrete_la_campagne`, `test_un_battement_perdu_est_dit_et_rend_la_campagne_en_echec` |
 
 ## Estimation du paquet complet
 
@@ -145,6 +146,16 @@ part en seconde livraison**. Celle-ci mesure **275** (registre 173, shell
 65, balayeur 37), marge de 25 lignes sous la cible, 8 fichiers sur 12,
 morceaux QA mesurés au scellement ; la suivante portera le registre de
 rapport (≈ 50 lignes) et les preuves 10 et 11.
+
+**Round correctif (gate, run `35269503054`, tête `c9f9adb`)** : deux BLOCK
+fondés, vérifiés avant correction — la boucle de battement taisait ses
+échecs (`/dev/null 2>&1` sur toute la durée), et la première pose du verrou
+n'était pas contrôlée ; un test de l'arbre neuf ne vérifiait pas le code de
+retour des campagnes. Corrigés scènes rouges d'abord : le verrou non posé
+arrête la campagne et relâche le registre, un battement perdu est écrit,
+nommé et rend la campagne en échec. **Lignes : 275 → 285, recalibrées par
+Vincent** (après le premier push) ; `main` intégré à `323a86d` avant le
+rescellement.
 
 L'expiration **n'est pas séparée** de la réutilisation qu'elle sécurise :
 admission, verrou, battement, bail et balayeur sont tous ici. Ce qui part

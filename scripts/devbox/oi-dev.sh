@@ -184,11 +184,19 @@ campagne() {
   motif=$(LEDGER admettre "$SESSION" duree_min="$duree") \
     || die "campagne $nom refusée : $motif"
   LEDGER demarrer "$SESSION" campagne="$nom" duree_min="$duree" || exit 1
-  etiquettes "$nom" "$(date +%s)"
-  # Détaché ET muet : un battement qui garde la sortie ouverte ferait
-  # attendre l'appelant après la fin de la campagne.
+  # LE VERROU EST POSÉ, OU RIEN NE COMMENCE. Sans cette étiquette, le
+  # balayeur ne distingue plus cette campagne d'une session abandonnée.
+  rm -f "$STATE/battement"
+  etiquettes "$nom" "$(date +%s)" || {
+    LEDGER terminer "$SESSION" issue="verrou-non-pose"
+    die "campagne $nom: le verrou n'a pas pu être posé sur le serveur"; }
+  # Détaché, mais JAMAIS muet sur sa panne : un battement qui se fige en
+  # silence laisserait le balayeur supprimer la machine vingt minutes plus
+  # tard sans que personne ait vu passer l'échec (constat du gate).
   ( while sleep "${OI_DEV_BATTEMENT:-300}"; do
-      etiquettes "$nom" "$(date +%s)"; LEDGER battre "$SESSION"
+      etiquettes "$nom" "$(date +%s)" >/dev/null 2>&1 \
+        || { date -u +%Y-%m-%dT%H:%M:%SZ >> "$STATE/battement"; exit 1; }
+      LEDGER battre "$SESSION" >/dev/null
     done ) >/dev/null 2>&1 & battement=$!
   # UN ARBRE NEUF PAR CAMPAGNE : réutiliser la machine ne vaut jamais
   # réutiliser une preuve. Le clone, le TMPDIR et les caches repartent de
@@ -200,10 +208,12 @@ campagne() {
     mkdir -p /root/tmp/$nom
     cd /root/campagnes/$nom && TMPDIR=/root/tmp/$nom $*" || issue=echec
   kill "$battement" 2>/dev/null || true
-  etiquettes
+  [ ! -s "$STATE/battement" ] || issue=battement-perdu
+  etiquettes || true
   LEDGER terminer "$SESSION" issue="$issue"
   [ "${OI_DEV_NO_REUSE:-}" != 1 ] || close
-  [ "$issue" = succes ] || die "campagne $nom: $issue"
+  [ "$issue" = succes ] \
+    || die "campagne $nom: $issue ($(state battement | tail -1))"
   echo "campagne $nom: $issue ($motif)"
 }
 
