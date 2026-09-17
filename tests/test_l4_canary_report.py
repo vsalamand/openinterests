@@ -116,6 +116,8 @@ def test_a_non_exercised_criterion_disqualifies_an_executed_run():
      "classe"),
     ({}, "oui", "vrai ou faux"),
     ({}, None, "vrai ou faux"),
+    ({}, 1, "vrai ou faux"),
+    ({}, 0, "vrai ou faux"),
 ])
 def test_a_malformed_judgment_is_refused(faits, execution, motif):
     with pytest.raises(ExecutionRefusal, match=motif):
@@ -248,3 +250,31 @@ def test_a_report_without_execution_has_no_first_fill():
     assert document["metrique_6"]["premier_fill"] is None
     with pytest.raises(ExecutionRefusal, match="se contredisent"):
         _rapport(jugement=jugement)
+
+
+# --- la famille « un booléen n'est pas un zéro »
+
+@pytest.mark.parametrize("valeur,attendu", [
+    (0, True), (0.0, True), (-0.0, True), (False, False), (None, False),
+    ("0", False), (0.001, False), (True, False), (float("nan"), False),
+])
+def test_only_a_numeric_zero_is_a_zero(valeur, attendu):
+    assert CR.zero_reel(valeur) is attendu
+
+
+@pytest.mark.parametrize("champ", ["position", "fills_oid_inconnu"])
+@pytest.mark.parametrize("valeur,attendu", [
+    (0, False), (0.0, False), (False, None), ("0", None), (None, None)])
+def test_a_final_reading_counts_only_numeric_zeros(champ, valeur, attendu):
+    issues = [{"issue": "non_envoyée", "oid": None, "fills": None}]
+    for rang in (0, 1):
+        lectures = [dict(PLATES[0]), dict(PLATES[1])]
+        lectures[rang][champ] = valeur
+        assert CR.execution_etablie(issues, lectures) is attendu
+
+
+@pytest.mark.parametrize("valeur,attendu", [
+    (0, False), (0.0, False), (False, None), ("0", None), (-1, None)])
+def test_a_reconciled_fill_counts_only_numeric_zeros(valeur, attendu):
+    issues = [{"issue": "ack", "oid": 7, "fills": valeur}]
+    assert CR.execution_etablie(issues, PLATES) is attendu

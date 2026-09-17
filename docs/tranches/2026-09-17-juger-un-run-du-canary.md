@@ -1,7 +1,7 @@
 ---
 resultat_executable: Un run du canary se juge sur quatorze constats — chacun en exactement une classe, C13 dérivé —, rend l'un des quatre verdicts par priorité avec la liste de ses constats, prouve l'absence d'exécution sans vacuité, et se publie en CANARY-REPORT.json hashé portant les métriques 6 et 7.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 400
+lignes_production_estimees: 412
 branches_non_nominales: 3
 budget_semantique: 4
 base_integree: 036a5d7ef593e9d21e3da52b59af73c6a53368de
@@ -125,6 +125,12 @@ pas de merge.
 - fichiers: `src/openinterests/research/machine/l4/canary_report.py`, `tests/test_l4_canary_report.py`
 - autorité: autonome
 
+### Un booléen n'est jamais un zéro, un vrai zéro reste valide
+- preuve: `tests/test_l4_canary_report.py::test_only_a_numeric_zero_is_a_zero`, `tests/test_l4_canary_report.py::test_a_final_reading_counts_only_numeric_zeros`, `tests/test_l4_canary_report.py::test_a_reconciled_fill_counts_only_numeric_zeros`, `tests/test_l4_canary_report.py::test_a_malformed_judgment_is_refused`
+- exécution: suite CI
+- fichiers: `src/openinterests/research/machine/l4/canary_report.py`, `tests/test_l4_canary_report.py`
+- autorité: autonome
+
 ### Le rapport publié est celui qui a été jugé
 - preuve: `tests/test_l4_canary_report.py::test_the_report_carries_everything_and_its_hash`, `tests/test_l4_canary_report.py::test_a_tampered_report_is_not_published`
 - exécution: suite CI
@@ -134,7 +140,7 @@ pas de merge.
 ### Chaque garantie a sa mutation tuée
 - artefact: `docs/machine/MUTATION-EXECUTION.json`
 - commande: `PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py --workers 6 --out /root/MUTATION-EXECUTION.json`
-- attendu: 0 survivante, les 39 mutations du juge comprises
+- attendu: 0 survivante, les 44 mutations du juge comprises
 - exécution: machine de développement
 - fichiers: `scripts/mutate_execution.py`, `docs/machine/MUTATION-EXECUTION.json`
 - autorité: autonome
@@ -147,6 +153,24 @@ Constat fondé : `fills == 0` acceptait `False`, le piège déjà gardé pour
 `read_quantity(0)` rend `None`, et la scène « accusé, fills 0 → aucune
 exécution » le prouve. Base réintégrée : `036a5d7` (#506), qui ajoute
 les champs `base_integree`, `fichiers_declares` et cette section.
+
+## Troisième et dernier round (GO Vincent, 2026-09-17)
+
+Le second round a bloqué sur la même famille : `position == 0` et
+`fills_oid_inconnu == 0` acceptaient `False` (vérifié par exécution) — un
+champ corrigé au lieu du motif. Arrêt franc, puis GO de Vincent. La famille
+est fermée entière : un seul prédicat `zero_reel` pour les trois
+comparaisons à zéro de la preuve d'absence d'exécution, et, dans le même
+module, `juger` refuse `1` et `0` là où il attend un booléen
+(`execution not in (True, False)` les admettait). Scènes : chaque champ
+avec `False`, `"0"`, `None`, et les vrais zéros `0`, `0.0` ; cinq mutations
+de plus, une par garde. Les deux autres constats du second round sont
+infondés et réfutés sur la PR (`read_quantity(0)` rend `None` ; avec
+exécution, les quatorze critères sont requis).
+
+**Deux chiffres.** Estimé au cadrage : 400 ; mesuré après ce round : 412
+(227 de module, 185 de catalogue) — le prédicat de famille et ses cinq
+mutations. Même résultat, sous le refus dur de 450.
 
 ## Clôture
 

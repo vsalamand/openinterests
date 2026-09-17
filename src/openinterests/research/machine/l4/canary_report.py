@@ -93,7 +93,7 @@ def constat(classe, preuve, *, exerce=True) -> dict:
 
 def juger(constats: dict, *, execution: bool) -> dict:
     """Les quatorze classes, le verdict et la liste des constats."""
-    if execution not in (True, False):
+    if execution is not True and execution is not False:
         raise ExecutionRefusal(f"exécution {execution!r} : vrai ou faux")
     inconnus_cles = set(constats) - set(CRITERES)
     if inconnus_cles or DERIVE in constats:
@@ -140,6 +140,13 @@ def juger(constats: dict, *, execution: bool) -> dict:
                          if criteres[c]["classe"] != ETABLI]}
 
 
+def zero_reel(valeur) -> bool:
+    """Un zéro NUMÉRIQUE, entier ou flottant — jamais `False`, qui vaut
+    `0` pour Python et ne dit rien de ce qu'une lecture a rendu. C'est la
+    seule comparaison à zéro de la preuve d'absence d'exécution."""
+    return type(valeur) in (int, float) and valeur == 0
+
+
 def execution_etablie(issues, lectures) -> "bool | None":
     """Une exécution a-t-elle eu lieu ? `None` quand on ne peut pas le dire.
 
@@ -156,12 +163,12 @@ def execution_etablie(issues, lectures) -> "bool | None":
                    or fin == REJETEE and oid is None
                    or fin == ACCUSEE and isinstance(oid, int)
                    and not isinstance(oid, bool)
-                   and type(fills) in (int, float) and fills == 0)
+                   and zero_reel(fills))
         if not prouvee:
             return None
     if len(lectures) != 2 or not all(
-            l.get("exploitable") is True and l.get("position") == 0
-            and l.get("fills_oid_inconnu") == 0 for l in lectures):
+            l.get("exploitable") is True and zero_reel(l.get("position"))
+            and zero_reel(l.get("fills_oid_inconnu")) for l in lectures):
         return None
     return False
 
