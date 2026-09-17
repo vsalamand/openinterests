@@ -37,6 +37,11 @@ repart toujours de GitHub (`docs/LIVRAISON.md`, « Où vit le travail »).
 Sur la machine, dans `/root/openinterests`, sous `tmux` pour survivre à une
 coupure :
 
+La suite n'est définie qu'à un endroit exécutable : l'étape « Run the
+suite » de `.github/workflows/tests.yml`. La commande ci-dessous en reprend
+la sélection et la version de Playwright ; un test de cohérence les tient
+égales.
+
 ```
 # la suite, comme la CI
 uv run --python 3.12 --with pytest --with playwright==1.62.0 --with pyyaml \
@@ -50,6 +55,24 @@ PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py \
 
 `/tmp` y est en mémoire : sur le disque réseau, la campagne attendait ses
 écritures et tournait douze fois plus lentement.
+
+## Reprendre une campagne interrompue
+
+La même commande, relancée vers la même destination, reprend les mutants
+déjà terminés — ou refuse toute reprise et repart de zéro, en nommant ce qui
+a changé. La clé de reprise tient en six familles : `arbre`, `catalogue`,
+`commande`, `harnais`, `configuration`, `environnement`. Autrement dit : les
+fichiers de l'arbre copié, les mutations au programme, l'interpréteur et ses
+arguments, les octets du harnais, le délai, l'échantillon et le nombre de
+travailleurs, puis l'environnement, la version de Python et la plateforme.
+Un interpréteur dont le chemin change à chaque lancement (`uv run --with`)
+change la commande : d'où le venv au chemin fixe.
+
+**Limite observée** : le journal de reprise est lié à la destination
+(`--out`) et vit dans `~/.cache/openinterests/campagne-reprise/` **sur la
+machine**. Il disparaît avec elle à `down`. **Aucune reprise entre deux
+sessions de machine n'est promise** : une campagne interrompue se reprend
+dans la même session, ou se relance entière.
 
 ## Trois arrêts, tous par suppression
 

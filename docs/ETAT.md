@@ -1,5 +1,9 @@
 # État du projet — 2026-08-31
 
+> **Photographie historique du 31 août 2026, non tenue à jour** (décision
+> Vincent 2026-09-17). L'état courant du projet n'est porté que par
+> [`PILOTAGE.md`](PILOTAGE.md). Le contenu ci-dessous est conservé tel quel.
+
 *Dernière mise à jour : après le readout E2-C2 (commit `0088374`).*
 
 Une page, datée. Répond à quatre questions : **où en est-on**, **qu'est-ce qui

@@ -18,15 +18,21 @@ après merge : `docs/LIVRAISON.md`, « Où vit le travail ».
 
     git add <tout ce qui part, deploy/.qa compris>
     python3 scripts/ci/tranche_brief.py
-    uv run --with pytest --with playwright --with pyyaml \
-        python -m pytest tests -q -rs -m "not historical"
+    uv run --with pytest --with playwright==1.62.0 --with pyyaml \
+        python -m pytest tests -q -rs -m "not historical and not sdk_contract"
+
+La suite n'est définie qu'à un endroit exécutable : l'étape « Run the
+suite » de `.github/workflows/tests.yml`. Cette commande en reprend la
+sélection et la version de Playwright, et un test de cohérence les tient
+égales. Les tests lourds et les campagnes tournent sur la machine de
+développement éphémère (`docs/DEVBOX.md`), pas sur le Mac.
 
 1. **Le contenu est scellé, puis cadré** — `0` cadré, `1` refus (brief,
    lignes, fichiers ou morceaux, nommés), `2` ignorance, dont une
    livraison non scellée. Ordre et règle : `docs/LIVRAISON.md`, « Sceller,
    contrôler, puis seulement payer ». Ce même contrôle bloque le job CI et
    précède le modèle du gate.
-2. **La suite locale scopée est verte.** `--with playwright` est exigé :
+2. **La suite locale scopée est verte.** Playwright est exigé :
    sans lui les tests de rendu sautent, et un correctif dont le seul
    garde est un test de rendu partirait non vérifié. **Un skip
    « no headless chromium » est un échec, pas un vert.**
