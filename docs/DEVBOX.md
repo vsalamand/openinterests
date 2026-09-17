@@ -1,0 +1,91 @@
+# Machine de développement éphémère (Scaleway)
+
+*Décision Vincent 2026-09-16 : les tests lourds et les campagnes de mutations
+ne tournent plus sur le Mac. Scaleway est retenu. Aucune machine permanente :
+une machine se crée au début du travail et se supprime à la fin.*
+
+**Ce que c'est.** Une instance Scaleway PRO2-S (8 vCPU, 32 Go, disque 40 Go,
+Paris 1) dans le projet `openinterests-dev`, isolé de la production. Elle
+porte Python 3.12, un Chromium réel, Claude Code, et le dépôt au SHA exact que
+GitHub sert. Elle ne voit **aucun** secret de production, de trading ou de
+Telegram, ne touche jamais le VPS, et ne peut joindre aucun exchange : les
+noms d'hôte Hyperliquid y pointent vers une adresse morte.
+
+**Ce qu'elle coûte.** 0,234 €/h hors TVA (instance 0,223 + IPv4 0,005 +
+disque 0,005), facturé à l'heure entamée. Une session de 2 h ≈ 0,56 € TTC.
+Cible 0–5 €/mois, soit environ 7 à 8 sessions ; plafond 10 €/mois.
+
+## La session, depuis le terminal du Mac
+
+```
+S=scripts/devbox/oi-dev.sh
+$S up 120          # crée la machine ; suppression garantie au bout de 120 min
+$S provision       # met main de GitHub dessus (SHA vérifié) et installe tout
+$S ssh             # un shell ; puis `claude` (première fois : /login)
+$S ssh 'cd openinterests && …'      # ou une commande
+$S fetch ma-branche                 # rapatrie une branche committée là-bas
+git push origin ma-branche          # GitHub reste la source
+$S down            # supprime instance, IP, volume — et prouve le projet vide
+$S cost            # durée réelle et coût de la session
+```
+
+`provision autre-branche` installe une branche **déjà poussée** : une machine
+repart toujours de GitHub (`docs/LIVRAISON.md`, « Où vit le travail »).
+
+## Lancer les validations
+
+Sur la machine, dans `/root/openinterests`, sous `tmux` pour survivre à une
+coupure :
+
+```
+# la suite, comme la CI
+uv run --python 3.12 --with pytest --with playwright==1.62.0 --with pyyaml \
+  python -m pytest tests -q -rs -m "not historical and not sdk_contract"
+# la campagne de mutations — Python 3.12 sans le SDK, PYTHONPATH relatif ;
+# l'interpréteur a un chemin fixe, donc la même commande REPREND une
+# campagne interrompue
+PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py \
+  --workers 6 --out /root/MUTATION-EXECUTION.json
+```
+
+`/tmp` y est en mémoire : sur le disque réseau, la campagne attendait ses
+écritures et tournait douze fois plus lentement.
+
+## Trois arrêts, tous par suppression
+
+Scaleway n'a que des alertes, pas de plafond, et une instance éteinte reste
+facturée. Chaque arrêt **supprime** :
+
+1. **La garde locale**, posée par `up` : un `caffeinate` qui lance `down` à
+   l'échéance, même terminal fermé.
+2. **Le balayeur** (`scripts/devbox/sweeper.py`), une tâche Scaleway lancée
+   toutes les 10 minutes dans le projet, indépendante du Mac : il supprime
+   toute instance dont l'étiquette `expires=` est passée — ou sans étiquette
+   après 90 minutes — et toute IP, tout volume détachés, tout snapshot.
+   Installé par `$S sweeper-deploy`, qui le lance aussitôt et échoue si ce
+   passage ne réussit pas ; relancé après un changement de `sweeper.py`, il
+   met à jour la tâche existante, sans jamais en créer une seconde. **C'est un prérequis vérifié** :
+   `up` refuse de créer une machine si le balayeur manque ou si son dernier
+   passage n'a pas réussi — sa panne se voit avant la session, pas pendant.
+3. **`down`**, en fin de session, suivi d'un inventaire qui doit être vide.
+   Si l'instance ne disparaît pas en cinq minutes, `down` s'arrête en le
+   disant : il ne reste jamais suspendu.
+
+Aucune alerte Scaleway n'est configurée sur l'échec du balayeur : c'est le
+refus de `up` qui rend sa panne visible.
+
+## Accès — une fois pour toutes
+
+- **Scaleway** : application IAM `oi-dev-ephemere`, politique limitée au seul
+  projet `openinterests-dev` (instances, stockage bloc, tâches serverless,
+  lecture IPAM) ; sa clé dans le profil `oi-dev` de
+  `~/.config/scw/config.yaml`. Elle ne peut même pas lister les projets de
+  l'organisation. La même clé est posée dans la tâche du balayeur, visible
+  des seuls membres de l'organisation.
+- **SSH** : clé `~/.ssh/openinterests_dev`, enregistrée dans le projet ;
+  `ssh-add --apple-use-keychain ~/.ssh/openinterests_dev` une fois par
+  session du Mac. Seule cette clé est proposée à la machine, l'agent n'y est
+  jamais transféré.
+- **GitHub** : aucun jeton sur la machine. Le dépôt y arrive du Mac, au SHA
+  que GitHub sert ; les branches reviennent par `fetch`, puis le Mac pousse.
+- **Claude Code** : connexion interactive à la première ouverture.

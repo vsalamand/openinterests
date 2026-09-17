@@ -31,6 +31,7 @@ Trois états, et un seul compte pour décider :
 | **`PILOTAGE.md`** | **Le point unique** « où / pourquoi / ensuite / qui », rafraîchi à chaque changement de phase | Ouvre chaque conversation et chaque décision importante |
 | `CI-LIMITS.md` | Ce que la CI ne prouve jamais. Explicitement **gardé** par V5.2 partie 13 | 3 ko, à lire une fois |
 | `CHATGPT-HANDOFF.md` | État compact du repo pour le reviewer adversarial externe. Outil de travail, **pas** une spec | Régénéré à chaque checkpoint |
+| **`DEVBOX.md`** | **La machine de développement éphémère** (Scaleway) : suite complète et campagnes hors du Mac, créée puis supprimée à chaque session | La procédure en huit commandes depuis le terminal |
 | **`BRIQUES.md`** | **Le registre du patrimoine technique.** Fait foi sur ce qui se conserve : 11 briques réutilisables, leurs limites connues, leurs tests | À consulter **avant** toute reconstruction, tout achat, toute suppression |
 
 ### `v5/` — les sorties

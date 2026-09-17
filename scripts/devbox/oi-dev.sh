@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# oi-dev — the ephemeral Scaleway dev machine of OpenInterests, from the Mac.
+#
+#   oi-dev.sh up [minutes]    create the machine (lease: 120 min, max 240) and arm the local guard
+#   oi-dev.sh provision [br]  put GitHub's <br> (default main) on it, verified by SHA, and install
+#   oi-dev.sh ssh [cmd…]      open a shell, or run one command
+#   oi-dev.sh fetch <branch>  bring a branch committed on the machine back to the Mac, to push it
+#   oi-dev.sh down            delete server, IP and volumes, then prove the project is empty
+#   oi-dev.sh inventory       list every billable object of the project (exit 1 if any)
+#   oi-dev.sh cost            the session's billed hours and cost, from the recorded lifetime
+#   oi-dev.sh sweeper-deploy  install or update the independent sweeper (Serverless Job, every 10 min)
+#
+# Scaleway profile `oi-dev`: an APPLICATION key limited to the openinterests-dev
+# project — never a personal key, never the production project.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(git -C "$HERE" rev-parse --show-toplevel)
+STATE=${OI_DEV_STATE:-$HOME/.cache/openinterests/devbox}
+KEY=${OI_DEV_SSH_KEY:-$HOME/.ssh/openinterests_dev.pub}
+ZONE=${OI_DEV_ZONE:-fr-par-1}
+TYPE=${OI_DEV_TYPE:-PRO2-S}
+DISK_GB=40
+IP_EUR_H=0.005            # flexible IPv4, public price 2026-09
+SBS_EUR_GB_MONTH=0.087    # block storage 5K, public price 2026-09
+POLL=${OI_DEV_POLL:-5}    # seconds between two API polls
+TRIES=${OI_DEV_TRIES:-60} # polls before an explicit failure — no endless wait
+SCW() { scw -p oi-dev "$@"; }
+mkdir -p "$STATE"
+
+die() { echo "oi-dev: $*" >&2; exit 1; }
+state() { cat "$STATE/$1" 2>/dev/null || true; }
+
+ssh_config() {
+  cat > "$STATE/ssh_config" <<EOF
+Host oi-dev
+  HostName $(state ip)
+  User root
+  IdentityFile $KEY
+  IdentitiesOnly yes
+  ForwardAgent no
+  BatchMode yes
+  ServerAliveInterval 30
+  StrictHostKeyChecking accept-new
+  UserKnownHostsFile $STATE/known_hosts
+EOF
+}
+on_box() { ssh -F "$STATE/ssh_config" oi-dev "$@"; }
+
+inventory() {
+  local found=0 kind out
+  for kind in "instance server" "instance ip" "block volume" "block snapshot" "instance snapshot"; do
+    # shellcheck disable=SC2086
+    out=$(SCW $kind list zone="$ZONE" -o json | jq -r '.[] | .name // .address // .id')
+    echo "$kind: ${out:-(none)}"
+    [ -z "$out" ] || found=1
+  done
+  return $found
+}
+
+sweeper_id() {
+  SCW jobs definition list -o json \
+    | jq -r '.[] | select(.name == "oi-dev-sweeper") | .id' | head -1
+}
+last_run() {
+  SCW jobs run list job-definition-id="$1" order-by=created_at_desc -o json \
+    | jq -r '.[0].state // "none"'
+}
+
+# The independent stop must work BEFORE a machine exists. A missing sweeper,
+# or one whose last pass did not succeed, would fail silently exactly when
+# the Mac sleeps — so no machine is created until it is healthy.
+sweeper_ok() {
+  local id state
+  id=$(sweeper_id)
+  [ -n "$id" ] || die "no sweeper — run 'sweeper-deploy' before any session"
+  state=$(last_run "$id")
+  [ "$state" = succeeded ] || die "the sweeper's last pass is '$state' — repair it before any session"
+}
+
+up() {
+  local minutes=${1:-120}
+  [ "$minutes" -le 240 ] || die "a lease above 240 min is refused"
+  sweeper_ok
+  inventory >/dev/null || die "the project is not empty — run 'down' or 'inventory' first"
+  local expires=$(( $(date +%s) + minutes * 60 ))
+  local json
+  json=$(SCW instance server create zone="$ZONE" type="$TYPE" image=ubuntu_noble \
+          name="oi-dev-$(date -u +%Y%m%d-%H%M)" root-volume="sbs:${DISK_GB}GB" ip=ipv4 \
+          tags.0=oi-dev tags.1="expires=$expires" -o json)
+  echo "$json" | jq -r .id > "$STATE/id"
+  echo "$json" | jq -r '.creation_date' > "$STATE/created"
+  rm -f "$STATE/deleted" "$STATE/known_hosts"
+  SCW instance server wait "$(state id)" zone="$ZONE" >/dev/null
+  SCW instance server get "$(state id)" zone="$ZONE" -o json \
+    | jq -r '.public_ip.address // .public_ips[0].address' > "$STATE/ip"
+  ssh_config
+  # The local guard: deletes at the lease even if this terminal is closed.
+  nohup caffeinate -i sh -c "sleep $(( minutes * 60 )); exec '$HERE/oi-dev.sh' down" \
+    > "$STATE/guard.log" 2>&1 &
+  echo $! > "$STATE/guard"
+  echo "machine $(state id) at $(state ip), deleted at $(date -r "$expires" +%H:%M) at the latest"
+}
+
+provision() {
+  local ref=${1:-main} sha
+  sha=$(git -C "$REPO" ls-remote origin "refs/heads/$ref" | cut -f1)
+  [ -n "$sha" ] || die "branch $ref is not on GitHub — push it first"
+  git -C "$REPO" fetch -q origin "$ref"
+  git -C "$REPO" bundle create "$STATE/repo.bundle" "refs/remotes/origin/$ref" 2>/dev/null
+  scp -q -F "$STATE/ssh_config" "$STATE/repo.bundle" "$HERE/provision.sh" oi-dev:/root/
+  on_box "set -e
+    [ -d /root/openinterests ] || git init -q -b main /root/openinterests
+    cd /root/openinterests
+    git remote get-url origin >/dev/null 2>&1 || git remote add origin https://github.com/vsalamand/openinterests.git
+    git fetch -q /root/repo.bundle refs/remotes/origin/$ref:refs/remotes/origin/$ref
+    git checkout -q -B $ref $sha
+    test \"\$(git rev-parse HEAD)\" = $sha
+    bash /root/provision.sh"
+  echo "machine at GitHub $ref = $sha"
+}
+
+fetch() {
+  local branch=${1:?branch name}
+  GIT_SSH_COMMAND="ssh -F $STATE/ssh_config" \
+    git -C "$REPO" fetch "oi-dev:/root/openinterests" "$branch:$branch"
+  echo "branch $branch is now on the Mac: git push origin $branch"
+}
+
+down() {
+  local id; id=$(state id)
+  if [ -n "$id" ]; then
+    SCW instance server terminate "$id" zone="$ZONE" with-ip=true with-block=true \
+      || SCW instance server delete "$id" zone="$ZONE" with-ip=true with-volumes=all
+    local tries=0
+    while SCW instance server get "$id" zone="$ZONE" >/dev/null 2>&1; do
+      tries=$((tries + 1))
+      [ "$tries" -lt "$TRIES" ] \
+        || die "server $id still exists after $((TRIES * POLL)) s — delete it in the console"
+      sleep "$POLL"
+    done
+    [ -s "$STATE/deleted" ] || date -u +%Y-%m-%dT%H:%M:%SZ > "$STATE/deleted"
+  fi
+  # macOS `caffeinate` keeps the ORIGINAL pid for the command it runs: the
+  # recorded guard pid is the process that becomes this very `down` at the
+  # lease. Stop the guard only when it is another process, with its children.
+  local guard; guard=$(state guard)
+  if [ -n "$guard" ] && [ "$guard" != "$$" ]; then
+    pkill -P "$guard" 2>/dev/null || true
+    kill "$guard" 2>/dev/null || true
+  fi
+  sleep "${OI_DEV_SETTLE:-10}"   # the volume detaches after the server is gone
+  inventory && echo "project empty: nothing is billed any more"
+}
+
+cost() {
+  local created end
+  created=$(state created); [ -n "$created" ] || die "no recorded session"
+  end=$(state deleted); end=${end:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
+  local server_eur_h
+  server_eur_h=$(SCW instance server-type list zone="$ZONE" -o json \
+    | jq -r --arg t "$TYPE" '.[] | select(.name == $t) | .hourly_price
+                             | if type == "object" then .units + .nanos / 1e9 else . end')
+  python3 - "$created" "$end" "$server_eur_h" "$IP_EUR_H" "$SBS_EUR_GB_MONTH" "$DISK_GB" <<'PY'
+import sys, math, re, datetime as d
+# whole seconds: the API writes 5 fractional digits, which Python 3.9 refuses
+parse = lambda s: d.datetime.fromisoformat(re.sub(r"\.\d+", "", s).replace("Z", "+00:00"))
+a, b = parse(sys.argv[1]), parse(sys.argv[2])
+server, ip, sbs, gb = map(float, sys.argv[3:7])
+minutes = (b - a).total_seconds() / 60
+billed = max(1, math.ceil(minutes / 60))           # CPU instances: per started hour
+ht = billed * (server + ip) + gb * sbs / 730 * minutes / 60
+print(f"lifetime {minutes:.0f} min, billed {billed} h, "
+      f"cost {ht:.3f} EUR excl. VAT ({ht * 1.2:.3f} incl. VAT)")
+PY
+}
+
+sweeper_deploy() {
+  local project secret id state i verb
+  project=$(SCW config get default-project-id)
+  secret=$(SCW config get secret-key)
+  local spec=(cpu-limit=100 memory-limit=128 local-storage-capacity=1024 job-timeout=300s
+    image-uri=docker.io/library/python:3.12-alpine
+    startup-command.0=python startup-command.1=-c
+    startup-command.2="import base64,os;exec(base64.b64decode(os.environ['SWEEPER']))"
+    environment-variables.SCW_PROJECT_ID="$project" environment-variables.ZONES="$ZONE"
+    environment-variables.SWEEPER="$(base64 < "$HERE/sweeper.py" | tr -d '\n')"
+    environment-variables.SCW_SECRET_KEY="$secret"
+    cron-schedule.schedule='*/10 * * * *' cron-schedule.timezone=UTC)
+  id=$(sweeper_id)
+  if [ -n "$id" ]; then
+    # One sweeper only: a fix to sweeper.py reaches the job already running.
+    SCW jobs definition update "$id" "${spec[@]}" >/dev/null
+    verb=updated
+  else
+    id=$(SCW jobs definition create name=oi-dev-sweeper project-id="$project" \
+          "${spec[@]}" -o json | jq -r .id)
+    verb=created
+  fi
+  # Created is not working: run it once now, and fail unless that run succeeds.
+  SCW jobs definition start "$id" >/dev/null
+  for i in $(seq "$TRIES"); do
+    state=$(last_run "$id")
+    case "$state" in
+      succeeded) echo "sweeper job $id $verb, ran once, scheduled every 10 min"; return 0 ;;
+      failed|interrupted) die "the sweeper's first run $state — read its logs in the console" ;;
+    esac
+    sleep "$POLL"
+  done
+  die "the sweeper's first run is still '$state' after $((TRIES * POLL)) s"
+}
+
+case "${1:-}" in
+  up) shift; up "$@" ;;
+  provision) shift; provision "$@" ;;
+  ssh) shift; on_box "$@" ;;
+  fetch) shift; fetch "$@" ;;
+  down) down ;;
+  inventory) inventory ;;
+  cost) cost ;;
+  sweeper-deploy) sweeper_deploy ;;
+  *) sed -n '2,11p' "$0"; exit 2 ;;
+esac
