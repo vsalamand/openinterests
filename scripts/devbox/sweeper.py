@@ -30,6 +30,13 @@ import urllib.request
 
 API = "https://api.scaleway.com"
 UNTAGGED_LEASE = 90 * 60
+#: LA BORNE D'ORPHELIN. Depuis qu'une session porte PLUSIEURS campagnes, la
+#: machine survit entre deux : le verrou (`campagne=`) et le battement
+#: (`heartbeat=`) posés sur le serveur disent si quelqu'un travaille encore.
+#: Un battement figé — Mac endormi, session tuée — est un propriétaire
+#: disparu : la session ne survit pas jusqu'à son bail. La même valeur vit
+#: dans `session.py`, que ce job ne peut pas importer ; un test les compare.
+ORPHELIN = 20 * 60
 
 
 def expired(server: dict, now: float) -> bool:
@@ -44,15 +51,37 @@ def expired(server: dict, now: float) -> bool:
     return now - created.timestamp() > UNTAGGED_LEASE
 
 
-def plan(servers, ips, volumes, snapshots, now, instance_snapshots=()):
+def abandonnee(server: dict, now: float) -> bool:
+    """Un verrou dont le battement s'est figé : personne ne travaille plus.
+
+    Sans verrou, rien à conclure — une session entre deux campagnes attend
+    son bail. Un battement illisible compte comme figé : une session qu'on
+    ne sait pas lire n'est pas une session vivante.
+    """
+    tags = server.get("tags", [])
+    if not any(t.startswith("campagne=") for t in tags):
+        return False
+    for tag in tags:
+        if tag.startswith("heartbeat="):
+            try:
+                return now - int(tag.split("=", 1)[1]) > ORPHELIN
+            except ValueError:
+                return True
+    return True
+
+
+def plan(servers, ips, volumes, snapshots, now, instance_snapshots=(),
+         images=()):
     """What to delete, as (kind, id) pairs. Pure: the tests drive it."""
     actions = [("server" if s.get("state") != "stopped" else "stopped-server",
-                s["id"]) for s in servers if expired(s, now)]
+                s["id"]) for s in servers
+               if expired(s, now) or abandonnee(s, now)]
     actions += [("ip", i["id"]) for i in ips if not i.get("server")]
     actions += [("volume", v["id"]) for v in volumes
                 if v.get("status") == "available" and not v.get("references")]
     actions += [("snapshot", s["id"]) for s in snapshots]
     actions += [("instance-snapshot", s["id"]) for s in instance_snapshots]
+    actions += [("image", i["id"]) for i in images]
     return actions
 
 
@@ -76,7 +105,8 @@ def sweep_zone(zone, project, call=_call, now=None):
         call("GET", f"{blk}/volumes?project_id={project}&page_size=100")["volumes"],
         call("GET", f"{blk}/snapshots?project_id={project}&page_size=100")["snapshots"],
         time.time() if now is None else now,
-        call("GET", f"{inst}/snapshots?project={project}&per_page=100")["snapshots"])
+        call("GET", f"{inst}/snapshots?project={project}&per_page=100")["snapshots"],
+        call("GET", f"{inst}/images?project={project}&per_page=100")["images"])
     failed = []
     for kind, ident in actions:
         print(f"{zone}: delete {kind} {ident}", flush=True)
@@ -93,6 +123,10 @@ def sweep_zone(zone, project, call=_call, now=None):
                 call("DELETE", f"{inst}/ips/{ident}")
             elif kind == "instance-snapshot":
                 call("DELETE", f"{inst}/snapshots/{ident}")
+            elif kind == "image":
+                # une image reste facturée comme un instantané, et la
+                # machine réutilisée en produit si quelqu'un en fige une
+                call("DELETE", f"{inst}/images/{ident}")
             else:
                 call("DELETE", f"{blk}/{kind}s/{ident}")
         except Exception as exc:        # one failure never spares the rest

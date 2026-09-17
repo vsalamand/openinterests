@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # oi-dev — the ephemeral Scaleway dev machine of OpenInterests, from the Mac.
 #
-#   oi-dev.sh up [minutes]    create the machine (lease: 120 min, max 240) and arm the local guard
+#   oi-dev.sh up [minutes]    create the machine (lease: 55 min by default, max 240) and arm the guard
+#   oi-dev.sh campagne <nom> -- <cmd…>  run ONE campaign in the session: a fresh tree, a clean TMPDIR
+#   oi-dev.sh close           end the session: delete everything, then close its ledger
 #   oi-dev.sh provision [br]  put GitHub's <br> (default main) on it, verified by SHA, and install
 #   oi-dev.sh ssh [cmd…]      open a shell, or run one command
 #   oi-dev.sh fetch <branch>  bring a branch committed on the machine back to the Mac, to push it
@@ -26,6 +28,10 @@ SBS_EUR_GB_MONTH=0.087    # block storage 5K, public price 2026-09
 POLL=${OI_DEV_POLL:-5}    # seconds between two API polls
 TRIES=${OI_DEV_TRIES:-60} # polls before an explicit failure — no endless wait
 SCW() { scw -p oi-dev "$@"; }
+SESSION="$STATE/session.json"
+# Le registre décide, jamais ce script. `OI_DEV_LEDGER` est la couture par
+# laquelle les scènes injectent une panne du registre, sans horloge.
+LEDGER() { ${OI_DEV_LEDGER:-python3 "$HERE/session.py"} "$@"; }
 mkdir -p "$STATE"
 
 die() { echo "oi-dev: $*" >&2; exit 1; }
@@ -79,7 +85,7 @@ sweeper_ok() {
 }
 
 up() {
-  local minutes=${1:-120}
+  local minutes=${1:-$(LEDGER defaut -)}
   [ "$minutes" -le 240 ] || die "a lease above 240 min is refused"
   sweeper_ok
   inventory >/dev/null || die "the project is not empty — run 'down' or 'inventory' first"
@@ -94,11 +100,15 @@ up() {
   SCW instance server wait "$(state id)" zone="$ZONE" >/dev/null
   SCW instance server get "$(state id)" zone="$ZONE" -o json \
     | jq -r '.public_ip.address // .public_ips[0].address' > "$STATE/ip"
+  SCW instance server get "$(state id)" zone="$ZONE" -o json \
+    | jq -r '.volumes["0"].id // empty' > "$STATE/volume"
   ssh_config
+  LEDGER ouvrir "$SESSION" serveur="$(state id)" ip="$(state ip)" \
+    volume="$(state volume)" bail_min="$minutes"
   # The local guard: deletes at the lease even if this terminal is closed.
-  nohup caffeinate -i sh -c "sleep $(( minutes * 60 )); exec '$HERE/oi-dev.sh' down" \
+  [ "${OI_DEV_GUARD:-1}" = 0 ] || nohup caffeinate -i sh -c "sleep $(( minutes * 60 )); exec '$HERE/oi-dev.sh' down" \
     > "$STATE/guard.log" 2>&1 &
-  echo $! > "$STATE/guard"
+  [ "${OI_DEV_GUARD:-1}" = 0 ] || echo $! > "$STATE/guard"
   echo "machine $(state id) at $(state ip), deleted at $(date -r "$expires" +%H:%M) at the latest"
 }
 
@@ -151,6 +161,89 @@ down() {
   fi
   sleep "${OI_DEV_SETTLE:-10}"   # the volume detaches after the server is gone
   inventory && echo "project empty: nothing is billed any more"
+}
+
+# UNE SESSION, PLUSIEURS CAMPAGNES — et une seule à la fois.
+#
+# Le verrou et le battement vivent sur les ÉTIQUETTES du serveur : le
+# balayeur ne lit que Scaleway, jamais ce Mac. Sans elles, il ne saurait pas
+# distinguer une campagne vivante d'une session dont le propriétaire a
+# disparu.
+etiquettes() {
+  local args=(tags.0=oi-dev "tags.1=expires=$(LEDGER expire "$SESSION")")
+  [ -z "${1:-}" ] || args+=("tags.2=campagne=$1" "tags.3=heartbeat=$2")
+  SCW instance server update "$(state id)" zone="$ZONE" "${args[@]}" >/dev/null
+}
+
+campagne() {
+  local nom=${1:?nom de campagne} motif issue=succes battement
+  shift; [ "${1:-}" = "--" ] && shift
+  local duree=${OI_DEV_CAMPAGNE_MIN:-25}
+  # LE MODE DE SÉCURITÉ : une instance par campagne, comme avant ce
+  # chantier. Il ne réutilise rien, et se retire par une seule variable.
+  if [ "${OI_DEV_NO_REUSE:-}" = 1 ]; then up "$((duree + 10))" >/dev/null; fi
+  [ -s "$SESSION" ] || die "aucune session ouverte — lancer 'up' d'abord"
+  motif=$(LEDGER admettre "$SESSION" duree_min="$duree") \
+    || die "campagne $nom refusée : $motif"
+  LEDGER demarrer "$SESSION" campagne="$nom" duree_min="$duree" || exit 1
+  # LE VERROU EST POSÉ, OU RIEN NE COMMENCE. Sans cette étiquette, le
+  # balayeur ne distingue plus cette campagne d'une session abandonnée.
+  rm -f "$STATE/battement"
+  etiquettes "$nom" "$(date +%s)" || {
+    LEDGER terminer "$SESSION" issue="verrou-non-pose"
+    die "campagne $nom: le verrou n'a pas pu être posé sur le serveur"; }
+  # Détaché, mais JAMAIS muet sur sa panne : un battement qui se fige en
+  # silence laisserait le balayeur supprimer la machine vingt minutes plus
+  # tard sans que personne ait vu passer l'échec (constat du gate).
+  ( while sleep "${OI_DEV_BATTEMENT:-300}"; do
+      etiquettes "$nom" "$(date +%s)" >/dev/null 2>&1 \
+        || { echo "étiquette $(date -u +%H:%M:%SZ)" >> "$STATE/battement"
+             exit 1; }
+      LEDGER battre "$SESSION" >/dev/null 2>&1 \
+        || { echo "registre $(date -u +%H:%M:%SZ)" >> "$STATE/battement"
+             exit 1; }
+    done ) >/dev/null 2>&1 & battement=$!
+  # UN ARBRE NEUF PAR CAMPAGNE : réutiliser la machine ne vaut jamais
+  # réutiliser une preuve. Le clone, le TMPDIR et les caches repartent de
+  # zéro ; le journal de reprise, lui, est contractuel et reste.
+  on_box "set -e
+    rm -rf /root/campagnes/$nom /root/tmp/$nom
+    git clone -q --shared /root/openinterests /root/campagnes/$nom
+    find /root/campagnes/$nom -name __pycache__ -prune -exec rm -rf {} +
+    mkdir -p /root/tmp/$nom
+    cd /root/campagnes/$nom && TMPDIR=/root/tmp/$nom $*" || issue=echec
+  kill "$battement" 2>/dev/null || true
+  [ ! -s "$STATE/battement" ] || issue=battement-perdu
+  # LA LEVÉE DU VERROU N'EST PAS UNE FORMALITÉ : la taire laisserait la
+  # machine porter un verrou que personne ne sait périmé (constat du gate).
+  # LA PREMIÈRE PANNE NOMME L'ISSUE : un battement perdu ne se laisse pas
+  # recouvrir par l'échec de levée qu'il a lui-même causé.
+  if ! etiquettes; then [ "$issue" != succes ] || issue=verrou-non-leve; fi
+  LEDGER terminer "$SESSION" issue="$issue"
+  [ "${OI_DEV_NO_REUSE:-}" != 1 ] || close
+  [ "$issue" = succes ] \
+    || die "campagne $nom: $issue ($(state battement | tail -1))"
+  echo "campagne $nom: $issue ($motif)"
+}
+
+close() {
+  # CE QUE LE REGISTRE NOMME EST SUPPRIMÉ, y compris après une création
+  # partielle où `down` n'a pas d'identifiant à supprimer.
+  local kind id
+  while read -r kind id; do
+    [ -n "${id:-}" ] || continue
+    case "$kind" in
+      serveur) SCW instance server terminate "$id" zone="$ZONE" \
+                 with-ip=true with-block=true >/dev/null 2>&1 || true ;;
+      ip) SCW instance ip delete "$id" zone="$ZONE" >/dev/null 2>&1 || true ;;
+      volume) SCW block volume delete "$id" zone="$ZONE" >/dev/null 2>&1 \
+                || true ;;
+    esac
+  done <<NETTOYAGE
+$(LEDGER nettoyer "$SESSION" 2>/dev/null)
+NETTOYAGE
+  down
+  LEDGER fermer "$SESSION"
 }
 
 cost() {
@@ -216,6 +309,8 @@ case "${1:-}" in
   ssh) shift; on_box "$@" ;;
   fetch) shift; fetch "$@" ;;
   down) down ;;
+  campagne) shift; campagne "$@" ;;
+  close) close ;;
   inventory) inventory ;;
   cost) cost ;;
   sweeper-deploy) sweeper_deploy ;;
