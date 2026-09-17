@@ -111,14 +111,16 @@ class GitHub:
                for sha in (TETE, AUTRE)},
             f"{D}/issues?labels=demande-checkpoint&state=all":
                 _lignes(m["issues"]),
-            f"{D}/actions/jobs/22/logs": m["journal"],
-            f"{D}/actions/runs/11/jobs?filter=all": _lignes(m["jobs"]),
+            **{f"{D}/actions/jobs/{i}/logs": v for i, v in
+               m.get("journaux", {22: m["journal"]}).items()},
+            **{f"{D}/actions/runs/{r}/jobs?filter=all": _lignes(v) for r, v
+               in m.get("jobs_par_run", {11: m["jobs"]}).items()},
             **contenus,
         }
+        par_sha = m.get("runs_par_sha", {m["vue"]["headRefOid"]: m["runs"]})
         for c in m["vue"]["commits"]:
-            table[f"{D}/actions/runs?head_sha={c['oid']}"] = (
-                _lignes(m["runs"]) if c["oid"] == m["vue"]["headRefOid"]
-                else b"")
+            table[f"{D}/actions/runs?head_sha={c['oid']}"] = _lignes(
+                par_sha.get(c["oid"], []))
         if chemin.startswith(f"{D}/contents/") and chemin not in table:
             raise cl.Ignorance(f"gh api {chemin} : HTTP 404 Not Found")
         assert chemin in table, f"appel non déclaré : {argv}"
@@ -388,11 +390,15 @@ def test_un_merge_qui_n_etait_pas_permis_se_voit_apres_coup(monkeypatch,
     assert bloc["merge_autonome"]["rejoue_apres_merge"] is True
 
 
-def test_une_pr_fermee_sans_merge_n_a_pas_de_jugement(monkeypatch, capsys):
+@pytest.mark.parametrize("etat", ["CLOSED", "INCONNU"])
+def test_une_pr_fermee_sans_merge_n_est_jamais_un_succes(monkeypatch, capsys,
+                                                         etat):
     m = monde()
-    m["vue"]["state"] = "CLOSED"
-    code, bloc, _ = lancer(monkeypatch, capsys, m)
-    assert code == 0 and bloc["merge_autonome"] is None
+    m["vue"]["state"] = etat
+    for args in ((), ("--sha", TETE)):
+        code, bloc, err = lancer(monkeypatch, capsys, m, *args)
+        assert code == 1 and bloc["merge_autonome"]["permis"] is False
+        assert f"PR non mergée et non ouverte : {etat}" in err
 
 
 def test_aucun_job_n_est_pas_zero_minute_ni_zero_appel(monkeypatch, capsys):
@@ -419,3 +425,117 @@ def test_une_forme_inattendue_est_une_erreur_nommee(monkeypatch, capsys,
     code, bloc, err = lancer(monkeypatch, capsys, m, "--sha", TETE)
     assert code == 3 and bloc is None
     assert "ERREUR DU PROGRAMME" in err and erreur in err
+
+
+def _job(i, nom, tentative, debut, fin, hote=True, runner=7):
+    return {"id": i, "name": nom, "run_attempt": tentative,
+            "conclusion": "success", "runner_id": runner,
+            "labels": ["ubuntu-24.04"] if hote else ["self-hosted", "vps"],
+            "started_at": f"2026-09-16T{debut}Z",
+            "completed_at": f"2026-09-16T{fin}Z"}
+
+
+def _qa(n):
+    return f"x QA: PASS  ({n}/{n} morceaux PASS)\n".encode()
+
+
+def test_sans_relance_chaque_job_compte_et_aucun_n_est_reutilise(
+        monkeypatch, capsys):
+    _, bloc, _ = lancer(monkeypatch, capsys, monde(), "--sha", TETE)
+    assert [j["reutilise"] for j in bloc["cout"]["jobs"]] == [False, False]
+    assert bloc["cout"]["minutes_hebergees"] == 6.0
+
+
+def test_un_job_reussi_reliste_apres_relance_ciblee_ne_compte_qu_une_fois(
+        monkeypatch, capsys):
+    """La forme servie par GitHub pour #497 : `tests` réussi, gate relancé
+    seul ; la tentative 2 relisté `tests` sous un autre identifiant, même
+    exécution. Son journal n'est pas relu : la doublure stricte n'en sert
+    aucun."""
+    m = monde(jobs_par_run={11: [
+        _job(21, "tests", 1, "21:47:38", "21:53:41"),
+        _job(22, "qa / qa", 1, "21:53:44", "21:58:14", hote=False),
+        _job(23, "qa / qa", 2, "21:58:35", "22:02:36", hote=False),
+        _job(24, "tests", 2, "21:47:38", "21:53:41")]},
+        journaux={22: _qa(5), 23: _qa(5)})
+    m["runs"] = [{"id": 11, "name": "tests"}]
+    _, bloc, _ = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert [j["reutilise"] for j in bloc["cout"]["jobs"]] == \
+        [False, False, False, True]
+    assert bloc["cout"]["minutes_hebergees"] == round(363 / 60, 2)
+    assert bloc["cout"]["appels_modele"] == 10
+
+
+def test_un_gate_reussi_reutilise_n_est_ni_relu_ni_recompte(monkeypatch,
+                                                           capsys):
+    m = monde(jobs_par_run={11: [
+        _job(21, "tests", 1, "10:00:00", "10:05:00"),
+        _job(22, "qa / qa", 1, "10:05:10", "10:07:00", hote=False),
+        _job(23, "tests", 2, "10:10:00", "10:16:00"),
+        _job(24, "qa / qa", 2, "10:05:10", "10:07:00", hote=False)]},
+        journaux={22: _qa(4)})
+    _, bloc, _ = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert bloc["cout"]["minutes_hebergees"] == 11.0
+    assert bloc["cout"]["appels_modele"] == 4
+
+
+@pytest.mark.parametrize("modifier", [
+    lambda j: j.update(started_at="2026-09-16T10:10:00Z",
+                       completed_at="2026-09-16T10:16:00Z"),
+    lambda j: j.update(runner_id=8),
+    lambda j: j.update(name="autre"),
+], ids=["autres-heures", "autre-runner", "autre-job"])
+def test_une_execution_reelle_de_plus_compte_chaque_fois(monkeypatch, capsys,
+                                                         modifier):
+    """Relance complète, ou un autre job : autre exécution, donc comptée."""
+    second = _job(23, "tests", 2, "10:00:00", "10:05:00")
+    modifier(second)
+    m = monde(jobs_par_run={11: [_job(21, "tests", 1, "10:00:00",
+                                      "10:05:00"), second]}, journaux={})
+    _, bloc, _ = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert not any(j["reutilise"] for j in bloc["cout"]["jobs"])
+    assert bloc["cout"]["minutes_hebergees"] == round(
+        (300 + bloc["cout"]["jobs"][1]["duree_s"]) / 60, 2)
+    assert bloc["cout"]["appels_modele"] is None
+
+
+def test_une_meme_heure_dans_deux_runs_differents_compte_deux_fois(
+        monkeypatch, capsys):
+    m = monde(runs=[{"id": 11, "name": "tests"}, {"id": 12, "name": "tests"}],
+              jobs_par_run={11: [_job(21, "tests", 1, "10:00:00", "10:05:00")],
+                            12: [_job(31, "tests", 1, "10:00:00",
+                                      "10:05:00")]}, journaux={})
+    _, bloc, _ = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert bloc["cout"]["minutes_hebergees"] == 10.0
+
+
+def test_des_jobs_sans_heure_ne_sont_jamais_fusionnes(monkeypatch, capsys):
+    """Sans début ni fin, rien n'établit une même exécution : aucun n'est
+    écarté, et le total reste inconnu."""
+    a = _job(21, "tests", 1, "10:00:00", "10:05:00")
+    b = dict(a, id=23, run_attempt=2)
+    a["started_at"] = b["started_at"] = None
+    m = monde(jobs_par_run={11: [a, b]}, journaux={})
+    _, bloc, _ = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert not any(j["reutilise"] for j in bloc["cout"]["jobs"])
+    assert bloc["cout"]["minutes_hebergees"] is None
+
+
+def test_la_forme_de_497_sur_deux_sha_rend_11_47(monkeypatch, capsys):
+    """Les durées servies par GitHub pour #497 : 363 s au premier SHA —
+    relisté une fois après la relance du gate —, 325 s au second."""
+    m = monde(runs_par_sha={AUTRE: [{"id": 11, "name": "tests"}],
+                            TETE: [{"id": 12, "name": "tests"}]},
+              jobs_par_run={
+                  11: [_job(21, "tests", 1, "21:47:38", "21:53:41"),
+                       _job(22, "qa / qa", 1, "21:53:44", "21:58:14", False),
+                       _job(23, "qa / qa", 2, "21:58:35", "22:02:36", False),
+                       _job(24, "tests", 2, "21:47:38", "21:53:41")],
+                  12: [_job(31, "tests", 1, "22:10:38", "22:16:03"),
+                       _job(32, "qa / qa", 1, "22:16:06", "22:20:07",
+                            False)]},
+              journaux={22: _qa(5), 23: _qa(5), 32: _qa(5)})
+    m["vue"]["commits"] = [{"oid": AUTRE}, {"oid": TETE}]
+    _, bloc, _ = lancer(monkeypatch, capsys, m, "--sha", TETE)
+    assert bloc["cout"]["minutes_hebergees"] == 11.47
+    assert bloc["cout"]["appels_modele"] == 15
