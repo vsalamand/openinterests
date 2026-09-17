@@ -304,6 +304,13 @@ objet du SDK dans l'étape de contrat de la CI, **sans aucun appel
 Hyperliquid ni Telegram**. Reste
 avant le premier ordre réel : le runner canary (L4b — plan hashé, GO par
 hash, rapport C1–C14, répétition sur testnet), puis le GO de financement.
+**Runner canary (L4b) : OUVERT** le 2026-09-17 par Vincent, pour la
+construction et les preuves **hors ligne seulement** — aucun Telegram réel,
+aucun appel Hyperliquid, aucune clé, aucun ordre, aucun capital ; la
+répétition générale sur testnet attend un GO distinct. Cinq livraisons :
+geler le plan et lier le GO à son empreinte
+(`docs/tranches/2026-09-17-geler-le-plan-du-canary.md`), juger un run
+(C1–C14), ouvrir et protéger, sortir et rendre compte, répéter hors ligne.
 **Livraisons** : le plafond de lignes a deux niveaux depuis le 2026-09-16 —
 cible 300, refus dur 450, justification de cohésion entre les deux (#491,
 `docs/LIVRAISON.md`) ; le plafond de douze fichiers, gelé, ne bouge pas.
