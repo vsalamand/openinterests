@@ -1,10 +1,10 @@
 ---
 resultat_executable: `scripts/ci/tranche_brief.py` refuse, avant toute campagne, un brief dont une garantie centrale n'a pas de preuve exécutable dans le mode déclaré ou pas l'autorité de merge qu'exigent ses fichiers, une base non intégrée, un inventaire faux ou une soumission sans marqueur.
 source_autoritative: docs/LIVRAISON.md
-lignes_production_estimees: 220
+lignes_production_estimees: 230
 branches_non_nominales: 7
 budget_semantique: 6
-base_integree: c207cf456a41de2ced1663e92cc67c1fb477a07b
+base_integree: 1a4b69279e40b413070e942f0c27258d74413484
 fichiers_declares: 8
 ---
 
@@ -140,6 +140,9 @@ sur un contrat ouvert.
 | saut conditionnel | `test_une_preuve_sautee_sous_condition_n_est_pas_une_preuve_de_suite` |
 | gel illisible | `test_un_manifeste_de_gel_illisible_est_une_ignorance` |
 | gel lu | `test_une_specification_gelee_exige_vincent` |
+| sauts, tous niveaux | `test_une_preuve_qui_peut_etre_sautee_n_est_pas_une_preuve_de_suite` |
+| preuve de classe exécutée | `test_une_preuve_de_classe_executee_est_cadree` |
+| manifeste historique illisible | `test_un_manifeste_historique_illisible_est_une_ignorance` |
 
 ## Estimation et marge
 
@@ -166,6 +169,27 @@ Corrigés tests d'abord (`skipif` refusé ; manifeste illisible = ignorance),
 plus une scène positive sur une spécification gelée. Lignes de production :
 206 mesurées pour 220 déclarées.
 
+**Troisième soumission (GO exceptionnel de Vincent, 2026-09-17)**, après
+un second BLOCK de la même famille (run `35224818615`, tête `dbc661a`) :
+`pytestmark` posé dans une classe et appel `pytest.skip()` non vus ;
+manifeste historique absent retombant sur `{}`. La famille est fermée en
+entier, scènes rouges d'abord : `pytestmark` aux niveaux module, classe et
+fonction ; décorateurs `skip`, `skipif`, `xfail` ; appels `pytest.skip`,
+`pytest.xfail`, `pytest.importorskip` (importés ou non) dans la preuve ;
+`FREEZE.json` ou manifeste historique absent ou illisible → ignorance.
+Limite assumée et publiée : un saut indirect venu d'une fixture extérieure
+n'est pas couvert, la preuve finale reste le run réel du mode déclaré.
+Passe de mutations manuelles sur ce round : 7 tuées sur 7. `main` intégré
+à `1a4b692` (« Geler le plan du canary », #508) avant le scellement.
+**Si le gate relève encore un défaut de cette famille : arrêt définitif.**
+
+**Recalibrage des lignes, décidé par Vincent le 2026-09-17** (après le
+premier push, donc hors du recalibrage autonome) : **220 déclarées → 230**,
+pour 230 mesurées. L'écart vient entièrement du correctif autorisé
+(lecture des `pytestmark` à chaque niveau, appels de saut, manifeste
+historique en ignorance) ; le périmètre et le résultat exécutable sont
+inchangés, sous la cible de 300.
+
 ## Règle d'arrêt
 
 Arrêt et rapport si : un contrôle exigeait le réseau ou une modification
@@ -185,7 +209,7 @@ Commentaire de clôture de la PR (bloc `cloture/1`).
 - autorité: Vincent
 
 ### Une preuve est exécutable dans son mode, jamais de la prose
-- preuve: `tests/test_tranche_brief.py::test_une_preuve_en_prose_est_refusee`, `tests/test_tranche_brief.py::test_une_preuve_sdk_declaree_en_suite_n_y_est_pas_executee`, `tests/test_tranche_brief.py::test_une_preuve_sautee_sous_condition_n_est_pas_une_preuve_de_suite`, `tests/test_tranche_brief.py::test_une_preuve_historique_hors_du_manifeste_est_refusee`, `tests/test_tranche_brief.py::test_une_preuve_de_machine_incomplete_est_refusee`, `tests/test_tranche_brief.py::test_une_commande_de_machine_qui_ne_nomme_rien_est_refusee`
+- preuve: `tests/test_tranche_brief.py::test_une_preuve_en_prose_est_refusee`, `tests/test_tranche_brief.py::test_une_preuve_sdk_declaree_en_suite_n_y_est_pas_executee`, `tests/test_tranche_brief.py::test_une_preuve_sautee_sous_condition_n_est_pas_une_preuve_de_suite`, `tests/test_tranche_brief.py::test_une_preuve_qui_peut_etre_sautee_n_est_pas_une_preuve_de_suite`, `tests/test_tranche_brief.py::test_un_manifeste_historique_illisible_est_une_ignorance`, `tests/test_tranche_brief.py::test_une_preuve_historique_hors_du_manifeste_est_refusee`, `tests/test_tranche_brief.py::test_une_preuve_de_machine_incomplete_est_refusee`, `tests/test_tranche_brief.py::test_une_commande_de_machine_qui_ne_nomme_rien_est_refusee`
 - exécution: suite CI
 - fichiers: `scripts/ci/tranche_brief.py`, `tests/test_tranche_brief.py`
 - autorité: Vincent

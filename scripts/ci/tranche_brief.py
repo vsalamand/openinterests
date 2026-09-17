@@ -164,9 +164,14 @@ AUTORITES = ("autonome", "Vincent")
 NODEID = re.compile(r"tests/[\w./-]+\.py(?:::\w+)+(?:\[[^\]`]*\])?")
 #: Ce qu'une preuve de la suite normale ne peut pas porter : la sélection
 #: de la CI la désélectionne, ou pytest peut ne pas l'exécuter — `skipif`
-#: compris : une condition peut la sauter en silence (constat du gate).
+#: compris, et les appels `pytest.skip`, `xfail`, `importorskip` dans la
+#: preuve : une condition peut la sauter en silence (constats du gate). Un
+#: saut INDIRECT, venu d'une fixture extérieure, n'est pas couvert : la
+#: preuve finale reste le run réel du mode déclaré.
 HORS_SUITE = re.compile(
-    r"mark\.(sdk_contract|historical|skip|skipif|xfail)\b")
+    r"(?:mark|appel)\.(sdk_contract|historical|skip|skipif|xfail|"
+    r"importorskip)\b")
+APPELS_DE_SAUT = ("skip", "xfail", "importorskip")
 MARQUEUR = "deploy/.qa"
 WORKFLOW = ".github/workflows/tests.yml"
 MANIFESTE = "tests/HISTORICAL-MANIFEST.json"
@@ -441,11 +446,17 @@ def _garanties(corps: str) -> list:
     return garanties
 
 
+def _pytestmark(corps: list) -> list:
+    return [ast.unparse(n) for n in corps if isinstance(n, ast.Assign)
+            and any("pytestmark" in ast.unparse(c) for c in n.targets)]
+
+
 def _noeud(source: str, chemin: list):
-    """La fonction de test désignée, et les marques qui la gouvernent."""
-    corps = ast.parse(source).body
-    marques = [ast.unparse(n) for n in corps if isinstance(n, ast.Assign)
-               and "pytestmark" in ast.unparse(n.targets[0])]
+    """La fonction de test désignée, et ce qui peut la sauter : les
+    `pytestmark` de chaque niveau (module, classe, fonction), les
+    décorateurs, et les appels de saut dans son corps."""
+    corps, noeud = ast.parse(source).body, None
+    marques = _pytestmark(corps)
     for nom in chemin:
         noeud = next((n for n in corps if isinstance(
             n, (ast.FunctionDef, ast.ClassDef)) and n.name == nom), None)
@@ -453,6 +464,12 @@ def _noeud(source: str, chemin: list):
             return None, ""
         marques += [ast.unparse(d) for d in noeud.decorator_list]
         corps = noeud.body
+        marques += _pytestmark(corps)
+    for appel in ast.walk(noeud):
+        if isinstance(appel, ast.Call):
+            nom = ast.unparse(appel.func).rsplit(".", 1)[-1]
+            if nom in APPELS_DE_SAUT:
+                marques.append(f"appel.{nom}")
     return noeud, " ".join(marques)
 
 
@@ -463,8 +480,15 @@ def _preuve_pytest(base: str, nom: str, mode: str, g: dict,
     if not ids or re.sub(r"[`\s,;]|\bet\b", "", NODEID.sub("", preuve)):
         raise Refus(f"« {nom} » : preuve {preuve!r} — des nodeids pytest "
                     "entre accents graves, et rien d'autre")
-    historiques = json.loads(_lire(f":{MANIFESTE}") or "{}").get(
-        "historical", {})
+    # MÊME RÈGLE QUE POUR LES GELS : un manifeste illisible n'est pas
+    # « aucun test historique » (constat du gate, deuxième soumission).
+    try:
+        historiques = dict(json.loads(_lire(f":{MANIFESTE}") or "")[
+            "historical"])
+    except (ValueError, KeyError, TypeError):
+        raise Ignorance(f"{MANIFESTE} illisible dans le contenu scellé : le "
+                        "manifeste historique, donc le mode d'exécution, "
+                        "est inconnu") from None
     for ident in ids:
         fichier, *chemin = ident.split("[")[0].split("::")
         try:

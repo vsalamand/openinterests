@@ -174,7 +174,13 @@ Le même contrôle de cadrage la refuse si :
   dans le contenu scellé et **réellement exécutés dans ce mode** — nommés
   dans l'étape SDK de `.github/workflows/tests.yml`, inscrits dans la
   validation historique du manifeste, ou ni désélectionnés, ni sautés, ni
-  attendus en échec par la suite ; en `machine de développement`, un
+  attendus en échec par la suite — `pytestmark` de module, de classe ou de
+  fonction, décorateurs `skip`, `skipif`, `xfail`, appels `pytest.skip`,
+  `pytest.xfail`, `pytest.importorskip` dans la preuve. Un saut indirect
+  venu d'une fixture extérieure n'est pas couvert : **la preuve finale reste
+  le résultat réel du mode déclaré.** Un manifeste de gel ou historique
+  absent ou illisible est une ignorance, jamais une liste vide ; en
+  `machine de développement`, un
   artefact ou un scénario nommé, sa commande entre accents graves — qui
   nomme un fichier du dépôt — et son résultat attendu. La prose seule est
   refusée ;

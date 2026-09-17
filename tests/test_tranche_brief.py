@@ -87,6 +87,8 @@ BASE, FICHIERS = "@@BASE@@", "@@FICHIERS@@"
 #: Le manifeste de gel, lu à la base : sans lui, les exclusions sont
 #: inconnues.
 GELS, GELS_VIDE = "docs/v5/FREEZE.json", '{"sha256": {}}\n'
+MANIFESTE, MANIFESTE_VIDE = ("tests/HISTORICAL-MANIFEST.json",
+                             '{"historical": {}}\n')
 
 SECTION_GARANTIES = "Garanties et preuves"
 
@@ -176,6 +178,7 @@ def _depot(tmp_path, contenu=None, chemin=None, extras=()):
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
     _write(repo, GELS, GELS_VIDE)
+    _write(repo, MANIFESTE, MANIFESTE_VIDE)
     _write(repo, "lisez.md", "base\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
@@ -265,6 +268,7 @@ def test_a_brief_that_only_exists_on_main_does_not_frame_this_delivery(
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
     _write(repo, GELS, GELS_VIDE)
+    _write(repo, MANIFESTE, MANIFESTE_VIDE)
     _write(repo, f"{DOSSIER}/2026-09-01-ancienne.md", _brief())
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
@@ -484,6 +488,7 @@ def _depot_avec_code(tmp_path, brief_texte, fichiers):
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
     _write(repo, GELS, GELS_VIDE)
+    _write(repo, MANIFESTE, MANIFESTE_VIDE)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -552,6 +557,7 @@ def test_a_staged_but_uncommitted_delivery_is_judged(tmp_path):
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
     _write(repo, GELS, GELS_VIDE)
+    _write(repo, MANIFESTE, MANIFESTE_VIDE)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -697,6 +703,7 @@ def _depot_harnais(tmp_path, nouveau, surfaces=None, extras=()):
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
     _write(repo, GELS, GELS_VIDE)
+    _write(repo, MANIFESTE, MANIFESTE_VIDE)
     _write(repo, HARNAIS, _source_harnais())
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
@@ -763,6 +770,7 @@ def _depot_preuves(tmp_path, garanties, extras=(), base_extras=()):
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
     _write(repo, GELS, GELS_VIDE)
+    _write(repo, MANIFESTE, MANIFESTE_VIDE)
     _write(repo, "tests/test_reel.py", TEST_REEL)
     for chemin, contenu in base_extras:
         _write(repo, chemin, contenu)
@@ -971,3 +979,66 @@ def test_un_manifeste_de_gel_illisible_est_une_ignorance(tmp_path, gels):
         _git(repo, "add", "-A")
         _git(repo, "commit", "-q", "-m", "resoumis")
     _ignore(_decide(repo), "gel")
+
+
+# --- troisième soumission : la famille « sauté sans le dire » fermée --------
+#
+# GO exceptionnel de Vincent (2026-09-17) après deux BLOCK de la même
+# famille. Le contrôle statique ne couvre PAS un saut indirect venu d'une
+# fixture extérieure : la preuve finale reste le run réel du mode déclaré.
+
+SAUTS = {
+    "module-pytestmark": ("import pytest\npytestmark = pytest.mark.skip\n\n"
+                          "def test_p():\n    pass\n", "test_p"),
+    "classe-pytestmark": ("import pytest\n\nclass TestC:\n"
+                          "    pytestmark = [pytest.mark.skipif(True, reason='x')]\n"
+                          "    def test_p(self):\n        pass\n",
+                          "TestC::test_p"),
+    "classe-decoree": ("import pytest\n\n@pytest.mark.xfail\nclass TestC:\n"
+                       "    def test_p(self):\n        pass\n", "TestC::test_p"),
+    "fonction-skip": ("import pytest\n\n@pytest.mark.skip(reason='x')\n"
+                      "def test_p():\n    pass\n", "test_p"),
+    "fonction-xfail": ("import pytest\n\n@pytest.mark.xfail(strict=True)\n"
+                       "def test_p():\n    pass\n", "test_p"),
+    "fonction-pytestmark": ("import pytest\n\ndef test_p():\n"
+                            "    pytestmark = pytest.mark.skip\n", "test_p"),
+    "appel-skip": ("import pytest\n\ndef test_p():\n"
+                   "    if True:\n        pytest.skip('ailleurs')\n", "test_p"),
+    "appel-xfail": ("import pytest\n\ndef test_p():\n"
+                    "    pytest.xfail('pas encore')\n", "test_p"),
+    "appel-importorskip": ("import pytest\n\ndef test_p():\n"
+                           "    pytest.importorskip('hyperliquid')\n", "test_p"),
+    "appel-importe": ("from pytest import skip\n\ndef test_p():\n"
+                      "    skip('ailleurs')\n", "test_p"),
+}
+
+
+@pytest.mark.parametrize("scene", sorted(SAUTS))
+def test_une_preuve_qui_peut_etre_sautee_n_est_pas_une_preuve_de_suite(
+        tmp_path, scene):
+    source, chemin = SAUTS[scene]
+    repo = _depot_preuves(tmp_path, _garantie(
+        f"`tests/test_saut.py::{chemin}`"),
+        base_extras=[("tests/test_saut.py", source)])
+    _refuse(repo, "suite CI")
+
+
+def test_une_preuve_de_classe_executee_est_cadree(tmp_path):
+    source = ("import pytest\n\nclass TestC:\n    def test_p(self):\n"
+              "        assert pytest\n")
+    _valide(_depot_preuves(tmp_path, _garantie(
+        "`tests/test_saut.py::TestC::test_p`"),
+        base_extras=[("tests/test_saut.py", source)]))
+
+
+@pytest.mark.parametrize("contenu", [None, "", "{}\n", "pas du json\n"],
+                         ids=["absent", "vide", "sans-historical", "illisible"])
+def test_un_manifeste_historique_illisible_est_une_ignorance(tmp_path,
+                                                             contenu):
+    repo = _depot_preuves(tmp_path, _garantie(
+        "`tests/test_reel.py::test_normal`"),
+        extras=[(MANIFESTE, contenu if contenu is not None else "x")])
+    if contenu is None:
+        _git(repo, "rm", "-q", MANIFESTE)
+        _sceller(repo)
+    _ignore(_decide(repo), "manifeste")
