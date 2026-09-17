@@ -14,7 +14,8 @@ registre d'intentions et la fiche (L4a-1, clos en #487). Mandat Vincent du
 2026-09-17 : livrer ce lot hors ligne. **Aucun jeton Telegram, aucun appel
 Hyperliquid, aucune clé réelle, aucun ordre réel** : le signataire est une
 doublure stricte, derrière la vraie enveloppe du câblage.
-Base réelle : `a06bbd7`.*
+Base réelle au cadrage : `a06bbd7` ; base réévaluée après intégration de
+`main` : `d252ccf` (#505).*
 
 **Condition de démarrage vérifiée.** La règle d'arrêt du récepteur
 Telegram (§2quater.6, ligne L4a-2) se juge hors ligne — aucune écriture
@@ -137,6 +138,11 @@ prouvent.
   fois (pré-contrôle, puis sous verrou dans `consume`), jamais réécrit.
 - **Fermée** : l'identité reste `client_id`, importée ; la lecture de la
   réponse reste `read_order_answer`, importée.
+- **`docs/PILOTAGE.md`**, document actif modifié par cette livraison :
+  son bloc « Approbation humaine » et son §4 redisent l'état du lot (livré
+  hors ligne, preuve sur l'objet réel du SDK en dette, runner canary
+  restant). Ils doivent dire la même chose que ce brief et que la PR —
+  aucune preuve revendiquée qui n'y soit pas.
 - **Tenue deux fois, déclarée** : la liste des issues d'exchange
   (`ack`, `closed rejected`, `undetermined`) est écrite ici, `lifecycle`
   laissant expressément ce jugement au câblage.
