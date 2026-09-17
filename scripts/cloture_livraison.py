@@ -85,11 +85,15 @@ ETIQUETTE_DEMANDE = "demande-checkpoint"
 ARTEFACTS = ("docs/machine/MUTATION-EXECUTION.json",
              "tests/HISTORICAL-MANIFEST.json")
 
-LIGNE_QA = re.compile(r"(?:^|\s)QA: (.*)$", re.MULTILINE)
+#: UN MARQUEUR NE SE LIT QU'EN TÊTE DU MESSAGE UTILE, après le seul préfixe
+#: structurel d'une ligne de journal GitHub, son horodatage. Cité dans une
+#: phrase du relecteur, il n'en est pas un (clôture de #507).
+PREFIXE = r"^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z )?"
+LIGNE_QA = re.compile(PREFIXE + r"QA: (.*)$", re.MULTILINE)
 MORCEAUX = re.compile(r"\((\d+)/(\d+) morceaux PASS")
 #: LES APPELS RÉELS AU MODÈLE, redemandes comprises, écrits par le gate qui
 #: sait les compter. Un gate qui ne l'écrit pas est un ancien gate.
-APPELS = re.compile(r"(?:^|\s)QA-APPELS:(.*)$", re.MULTILINE)
+APPELS = re.compile(PREFIXE + r"QA-APPELS:(.*)$", re.MULTILINE)
 
 
 class Ignorance(Exception):
