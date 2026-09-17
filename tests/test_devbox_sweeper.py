@@ -27,7 +27,7 @@ FRESH = "2027-01-15T08:00:00Z"                      # == NOW, untagged
 
 class StrictScaleway:
     def __init__(self, servers=(), ips=(), volumes=(), snapshots=(), broken=(),
-                 instance_snapshots=()):
+                 instance_snapshots=(), images=()):
         inst, blk = f"/instance/v1/zones/{ZONE}", f"/block/v1alpha1/zones/{ZONE}"
         self.reads = {
             f"{inst}/servers?project={PROJECT}&per_page=100": {"servers": list(servers)},
@@ -35,6 +35,7 @@ class StrictScaleway:
             f"{blk}/volumes?project_id={PROJECT}&page_size=100": {"volumes": list(volumes)},
             f"{blk}/snapshots?project_id={PROJECT}&page_size=100": {"snapshots": list(snapshots)},
             f"{inst}/snapshots?project={PROJECT}&per_page=100": {"snapshots": list(instance_snapshots)},
+            f"{inst}/images?project={PROJECT}&per_page=100": {"images": list(images)},
         }
         self.broken = set(broken)
         self.writes = []
@@ -295,3 +296,78 @@ def test_a_deployed_sweeper_is_updated_in_place_never_duplicated(
     assert "jobs definition create" not in calls
     assert ("definition start" in calls) is (not fails)
     assert ("job-1 updated" in done.stdout) is ok
+
+
+# ============================================================================
+# UNE SESSION DE PLUSIEURS CAMPAGNES — ce que le balayeur doit distinguer
+# ============================================================================
+#
+# La machine n'est plus détruite après chaque campagne : le balayeur doit
+# donc distinguer une session VIVANTE (verrou et battement valides) d'une
+# session ORPHELINE (propriétaire disparu), sans jamais laisser l'expiration
+# absolue se prolonger.
+
+def _session(ident, expires, campagne=None, battement=None, created=OLD):
+    tags = ["oi-dev", f"expires={expires}"]
+    if campagne:
+        tags.append(f"campagne={campagne}")
+    if battement is not None:
+        tags.append(f"heartbeat={battement}")
+    return server(ident, tags=tags, created=created)
+
+
+def test_une_campagne_au_battement_valide_n_est_pas_supprimee():
+    """PREUVE 8. Verrou posé, battement frais, bail non échu : la machine
+    travaille — la supprimer perdrait une campagne en cours."""
+    vivante = _session("srv-1", NOW + 600, campagne="c2", battement=NOW - 60)
+    actions, _ = run(StrictScaleway(servers=[vivante]))
+    assert actions == []
+
+
+@pytest.mark.parametrize("battement,pourquoi", [
+    (NOW - sweeper.ORPHELIN - 1, "battement figé"),
+    ("illisible", "battement illisible"),
+])
+def test_une_session_orpheline_est_supprimee_par_le_balayeur(battement,
+                                                             pourquoi):
+    """PREUVE 7. Le propriétaire a disparu au milieu d'une campagne : la
+    session ne survit pas jusqu'à son bail, elle est supprimée."""
+    orpheline = _session("srv-1", NOW + 3600, campagne="c2",
+                         battement=battement)
+    api = StrictScaleway(servers=[orpheline])
+    actions, errors = run(api)
+    assert actions == [("server", "srv-1")] and errors == [], pourquoi
+    assert api.writes[0][1].endswith("/servers/srv-1/action")
+
+
+def test_un_bail_echu_l_emporte_sur_un_battement_frais():
+    """L'expiration absolue ne se prolonge jamais en silence : un battement
+    frais ne rachète pas un bail dépassé."""
+    finie = _session("srv-1", NOW - 1, campagne="c2", battement=NOW)
+    actions, _ = run(StrictScaleway(servers=[finie]))
+    assert actions == [("server", "srv-1")]
+
+
+def test_une_session_sans_campagne_vit_jusqu_a_son_bail():
+    """Entre deux campagnes, la machine n'a ni verrou ni battement : elle
+    reste jusqu'à son bail, et pas une minute de plus."""
+    entre_deux = _session("srv-2", NOW + 600)
+    assert run(StrictScaleway(servers=[entre_deux]))[0] == []
+
+
+def test_volume_ip_snapshot_et_image_residuels_sont_detectes():
+    """PREUVE 9. Une session réutilisée laisse plus de traces qu'une
+    machine détruite aussitôt : chaque objet facturable orphelin est
+    supprimé, l'image comprise."""
+    api = StrictScaleway(
+        ips=[{"id": "ip-1", "server": None}],
+        volumes=[{"id": "vol-1", "status": "available", "references": []}],
+        snapshots=[{"id": "snap-1"}], instance_snapshots=[{"id": "isnap-1"}],
+        images=[{"id": "img-1"}])
+    actions, errors = run(api)
+    assert errors == []
+    assert set(actions) == {("ip", "ip-1"), ("volume", "vol-1"),
+                            ("snapshot", "snap-1"),
+                            ("instance-snapshot", "isnap-1"),
+                            ("image", "img-1")}
+    assert (f"{INST}/images/img-1") in [chemin for _m, chemin, _b in api.writes]
