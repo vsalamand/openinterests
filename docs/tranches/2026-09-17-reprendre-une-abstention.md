@@ -1,11 +1,11 @@
 ---
 resultat_executable: Le gate QA redemande une seule fois, avec les mêmes octets et le même prompt, un morceau qui n'a rendu aucune ligne de verdict, sans jamais redemander un verdict écrit ni une panne.
 source_autoritative: docs/LIVRAISON.md
-lignes_production_estimees: 30
+lignes_production_estimees: 44
 branches_non_nominales: 2
 budget_semantique: 3
-base_integree: c207cf456a41de2ced1663e92cc67c1fb477a07b
-fichiers_declares: 5
+base_integree: 036a5d7ef593e9d21e3da52b59af73c6a53368de
+fichiers_declares: 7
 ---
 
 # Tranche — Reprendre une abstention QA sans rejouer le gate entier
@@ -66,8 +66,10 @@ Le rejeu existant du même SHA (`gh run rerun --failed`).
   relance dans `docs/LIVRAISON.md` (« Le gate échoue FERMÉ ») — le gate
   QA est une famille de la correspondance, `docs/LIVRAISON.md` est nommé
   ici ;
-- le décompte `appels_modele` de `scripts/cloture_livraison.py` compte les
-  morceaux, pas les relances — dette ci-dessous.
+- le nombre d'appels réels : écrit par `analysis/qa.py` (`QA-APPELS: n`),
+  lu par `scripts/cloture_livraison.py`, décrit dans `docs/LIVRAISON.md`
+  (« Le bloc de clôture » et la mécanique CI) — égalité tenue par les tests
+  des deux côtés.
 
 ## Doubles nécessaires
 
@@ -78,10 +80,13 @@ exacte des réponses attendues ; un appel de plus fait échouer le test.
 
 **Bloqueur** : le prochain passage QA d'une livraison produit.
 
-**Dette nommée** : `appels_modele` du bloc de clôture sous-compte d'une
-unité chaque relance (il lit le nombre de morceaux de la ligne `QA:`) ; le
-journal porte la relance. Checkpoint : la première clôture où une relance
-a eu lieu.
+**Dette fermée au round correctif** (décision Vincent 2026-09-17) : le
+bloc de clôture comptait les morceaux, pas les appels réels. Le gate écrit
+désormais `QA-APPELS: n` avant sa ligne `QA:` ; la clôture le lit quand le
+gate du SHA du job l'écrit (source lue à ce SHA), garde le décompte par
+morceaux pour les anciens journaux, et rend une ignorance — jamais zéro —
+sur une valeur nouvelle absente, multiple, invalide, hors de
+[morceaux, 2 × morceaux], ou écrite par un ancien gate.
 
 ## Tests d'effet attendus
 
@@ -108,11 +113,24 @@ différents, réponse ignorée, aucune relance — **6 tuées sur 6**. Deux
 `test_the_gate_judges_the_commit_that_fired_it`) ne dépendent pas de ce
 diff ; la CI les exécute.
 
+**Round correctif (mandat Vincent 2026-09-17)** : après le merge de
+« Fermer le contrat avant la validation longue » (#506, `036a5d7`), `main`
+intégré avant scellement, puis le compteur d'appels réels et ses tests,
+écrits d'abord (gate : aucune, une, plusieurs redemandes, redemande en
+panne ; clôture : aucun rejeu, une redemande, plusieurs abstentions, cinq
+valeurs douteuses, ancien gate contradictoire, refus avant le modèle, job
+QA réutilisé après relance ciblée, clôture de #507 mêlant l'ancien et le
+nouveau gate). Passe de mutations manuelles : **10 tuées sur 10**. Lignes
+de production **recalibrées par Vincent : 30 déclarées → 44**, pour 44
+mesurées (19 gate, 25 clôture) — l'écart vient entièrement du compteur et
+des règles d'ignorance demandés après le premier push. Fichiers : 5 → 7.
+
 ## Règle d'arrêt
 
-Arrêt et rapport si la relance exige de changer le modèle, le prompt, le
-format de la ligne `QA:` ou le programme de clôture ; ou au second blocage
-de la même famille.
+Arrêt et rapport si la relance exige de changer le modèle, le prompt ou le
+format de la ligne `QA:` ; ou au second blocage de la même famille. Le
+programme de clôture n'est modifié que pour le compteur d'appels réels,
+sur mandat explicite de Vincent (2026-09-17).
 
 ## Clôture
 
@@ -124,6 +142,12 @@ Commentaire de clôture de la PR (bloc `cloture/1`).
 - preuve: `tests/test_qa_gate.py::test_une_abstention_puis_un_pass_fait_exactement_deux_appels`, `tests/test_qa_gate.py::test_seul_le_morceau_qui_s_abstient_est_redemande`, `tests/test_qa_gate.py::test_la_redemande_porte_les_memes_octets_et_le_meme_prompt`
 - exécution: suite CI
 - fichiers: `analysis/qa.py`, `tests/test_qa_gate.py`
+- autorité: Vincent
+
+### La clôture compte les appels réels, jamais un doute comme zéro
+- preuve: `tests/test_cloture_livraison.py::test_le_compteur_ecrit_par_le_gate_fait_foi`, `tests/test_cloture_livraison.py::test_un_compteur_nouveau_douteux_est_une_ignorance`, `tests/test_cloture_livraison.py::test_un_ancien_gate_qui_ecrit_un_compteur_est_une_ignorance`, `tests/test_cloture_livraison.py::test_un_job_qa_reutilise_apres_relance_ciblee_n_est_pas_recompte`, `tests/test_cloture_livraison.py::test_la_cloture_de_507_additionne_l_ancien_et_le_nouveau_gate`, `tests/test_qa_gate.py::test_le_gate_ecrit_le_nombre_d_appels_reels`
+- exécution: suite CI
+- fichiers: `analysis/qa.py`, `scripts/cloture_livraison.py`, `tests/test_cloture_livraison.py`
 - autorité: Vincent
 
 ### Aucun chemin sans verdict écrit ne mène à PASS

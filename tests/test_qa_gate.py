@@ -1845,3 +1845,33 @@ def test_la_redemande_porte_les_memes_octets_et_le_meme_prompt():
     assert len(appels) == 2 and appels[0] == appels[1]
     assert appels[0][0] == qa.QA_PROMPT
     assert "morceau 2/2" in texte and "redemandé une fois" in texte
+
+
+
+# --- le compteur d'appels réels, écrit une fois avant le verdict -------------
+
+def _appels(texte):
+    lignes = [l for l in texte.splitlines() if l.startswith("QA-APPELS:")]
+    assert len(lignes) == 1, lignes
+    return int(lignes[0].split(":", 1)[1])
+
+
+@pytest.mark.parametrize("suites,morceaux,attendu", [
+    ({1: [PASSE], 2: [PASSE], 3: [PASSE]}, 3, 3),
+    ({1: [PASSE], 2: [ABSTIENT, PASSE], 3: [PASSE]}, 3, 4),
+    ({1: [ABSTIENT, PASSE], 2: [PASSE], 3: [ABSTIENT, ABSTIENT]}, 3, 5),
+    ({1: [ABSTIENT, RuntimeError("529")]}, 1, 2),
+], ids=["aucune-redemande", "une-redemande", "plusieurs-abstentions",
+        "redemande-en-panne"])
+def test_le_gate_ecrit_le_nombre_d_appels_reels(suites, morceaux, attendu):
+    _rc, modele, texte = _juger(suites, morceaux=morceaux)
+    assert _appels(texte) == attendu == len(modele.appels)
+    fin = texte.splitlines()
+    assert fin.index(f"QA-APPELS: {attendu}") < len(fin) - 1
+    assert fin[-1].startswith("QA: ")
+
+
+def test_un_refus_avant_le_modele_n_ecrit_aucun_compteur():
+    lines = []
+    qa.run_qa(diff="   ", call=None, out=lines.append)
+    assert not any(str(l).startswith("QA-APPELS") for l in lines)

@@ -905,9 +905,11 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     # entier (#504). Il repart avec LE MÊME brief et LE MÊME prompt ; un
     # verdict écrit — BLOCK ou mal formé — et une panne ne se redemandent
     # jamais, et une seconde abstention reste un jugement incomplet.
+    appels = len(briefs)
     for i, reponse in enumerate(reponses):
         if classer(reponse) != ABSTENTION:
             continue
+        appels += 1
         out(f"… morceau {i + 1}/{len(chunks)} sans ligne de verdict : "
             "redemandé une fois, mêmes octets, même prompt")
         try:
@@ -929,6 +931,9 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
         tee(f"→ morceau {i}/{len(chunks)} : {classe}")
         classes.append(classe)
         texts.append("\n".join(said))
+    # LES APPELS RÉELS, redemandes comprises : la clôture lit cette ligne, et
+    # elle fait foi sur le nombre de morceaux.
+    out(f"QA-APPELS: {appels}")
     return _conclure(classes, texts, out)
 
 
