@@ -60,7 +60,8 @@ def representable_price(mark_px, *, side, sz_decimals, ecart=SPREAD):
 
     Marque datée × `(1 + 0,5 %)` à l'achat, × `(1 − 0,5 %)` à la vente,
     puis la règle de précision. L'écart est celui de la fiche ; le stop du
-    canary emprunte la même règle avec son propre écart (2 %, vente), pour
+    canary emprunte la même règle avec son propre écart (le taux de son
+    plan, vente), pour
     qu'il n'existe qu'un arrondi de prix dans la couche.
 
     L'ARRONDI A UN SENS, ET CE SENS EST LA SÛRETÉ : vers le BAS à l'achat,

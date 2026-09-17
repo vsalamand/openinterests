@@ -1,8 +1,9 @@
-"""PROPOSER ET PROTÉGER L'ENTRÉE — `docs/tranches/2026-09-17-proposer-et-proteger-l-entree.md`.
+"""PROPOSER L'ENTRÉE ET OBTENIR SON ACCORD — `docs/tranches/2026-09-17-proposer-et-proteger-l-entree.md`.
 
 Le run est ouvert par les vrais verbes de la livraison précédente, sur la
-doublure d'exchange à carnet ; la décision est écrite par le vrai publieur,
-comme le ferait le récepteur.
+doublure d'exchange ; la décision est écrite par le vrai publieur, comme le
+ferait le récepteur. Aucune scène n'envoie quoi que ce soit : chacune le
+vérifie sur la doublure.
 """
 from __future__ import annotations
 
@@ -10,8 +11,7 @@ import json
 
 import pytest
 
-from openinterests.research.machine import prelive
-from openinterests.research.machine.execution import ExecutionRefusal, Journal
+from openinterests.research.machine.execution import ExecutionRefusal
 from openinterests.research.machine.l4 import canary_entry as E
 from openinterests.research.machine.l4 import canary_plan as CP
 from openinterests.research.machine.l4 import canary_run as RUN
@@ -26,34 +26,13 @@ DEBUT = 1789639200.0 + 60                      # 2026-09-17T10:01:00Z
 
 
 class Carnet(ExchangeDouble):
-    """La doublure, plus ce que le canary lit : `accountValue`, `px` des
-    fills par `oid`, et l'expiration du signataire."""
-
-    def __init__(self, *, stop_rejete=0, fills_illisibles=0, **kw):
-        super().__init__(**kw)
-        self.expires_after, self.stop_rejete = None, stop_rejete
-        self._fills_illisibles = fills_illisibles
-
-    def set_expires_after(self, valeur):
-        self.expires_after = valeur
+    """La doublure, plus l'`accountValue` que l'ouverture du run lit."""
 
     def __call__(self, body):
-        if body.get("type") == "userFills" and self._fills_illisibles:
-            self._fills_illisibles -= 1
-            return [{"oid": "?"}]
         rendu = super().__call__(body)
         if body.get("type") == "clearinghouseState" and isinstance(rendu, dict):
             rendu = {**rendu, "marginSummary": {"accountValue": "21.0"}}
         return rendu
-
-    def order(self, coin, buys, qty, px, kind, cloid=None, reduce_only=False):
-        if "trigger" in (kind or {}) and self.stop_rejete:
-            self.stop_rejete -= 1
-            self.orders.append({"coin": coin, "kind": kind, "cloid": cloid})
-            return {"status": "ok", "response": {"type": "order", "data": {
-                "statuses": [{"error": "Invalid trigger price."}]}}}
-        return super().order(coin, buys, qty, px, kind, cloid=cloid,
-                             reduce_only=reduce_only)
 
 
 class Horloge:
@@ -122,12 +101,12 @@ class Approbateur:
             publieur.close()
 
 
-def _entrer(run, horloge, decisions, **kw):
+def _proposer(run, horloge, decisions, **kw):
     ecrivain = E.EcrivainCanary(run)
     approbateur = Approbateur(run, horloge, decisions)
     try:
-        return E.entrer(run, ecrivain, annoncer=approbateur,
-                        pause=horloge.attendre, **kw), approbateur
+        return E.proposer(run, ecrivain, annoncer=approbateur,
+                          pause=horloge.attendre, **kw), approbateur
     finally:
         ecrivain.close()
         run.fermer()
@@ -142,26 +121,30 @@ def _intentions(run):
             R.read(run.repertoire / RUN.INTENTIONS)["lines"]]
 
 
-# --- le chemin nominal
+def _lignes(run, evenement):
+    return [l for l in R.read(run.repertoire / RUN.ACCEPTATION)["lines"]
+            if l["event"] == evenement]
 
-def test_an_approved_fiche_is_sent_then_protected(tmp_path, qualifie):
+
+def _notes(run, evenement):
+    return [l["raison"] for l in _lignes(run, evenement)]
+
+
+# --- le chemin nominal : un accord, aucun envoi
+
+def test_an_approved_fiche_gives_an_accord_and_sends_nothing(
+        tmp_path, qualifie):
     carnet = Carnet()
     run, horloge = _ouvert(tmp_path, carnet)
-    rendu, _ = _entrer(run, horloge, ["approuvée"])
-    assert rendu == {"entree": True, "protege": True, "stop": 1960.0,
-                     "prix_execute": 2000.0}
-    ouverture, stop = carnet.orders
-    assert (ouverture["px"], ouverture["qty"], ouverture["kind"]) == (
-        2010.0, 0.005, {"limit": {"tif": "Ioc"}})
-    assert stop["kind"]["trigger"]["triggerPx"] == 1960.0
-    assert stop["reduce_only"] is True and stop["qty"] == 0.005
-    assert carnet.expires_after is None
-    assert [l["event"] for l in Journal(run.journal_path).read()][2:] == [
-        "target", "ack", "fill", "target", "ack", "stop"]
-    assert _acceptation(run)[-3:] == ["proposition", "issue", "stop"]
-    assert _intentions(run) == [("proposée", "canary-r1-1"),
-                                ("consommée", "canary-r1-1"),
-                                ("issue", "canary-r1-1")]
+    rendu, approbateur = _proposer(run, horloge, ["approuvée"])
+    assert (rendu["accord"], rendu["sequence"]) == (True, 1)
+    assert rendu["fiche"]["intention_id"] == "canary-r1-1"
+    assert rendu["fiche"]["limit_px"] == 2010.0
+    assert approbateur.vues == ["canary-r1-1"]
+    assert carnet.orders == [] and carnet.cancels == []
+    assert _intentions(run) == [("proposée", "canary-r1-1")]
+    assert _acceptation(run)[-2:] == ["proposition", "accord"]
+    assert _notes(run, "entree_arretee") == []
 
 
 def test_the_fiche_is_the_plan_and_a_dated_mark():
@@ -189,67 +172,148 @@ def test_a_mark_without_representable_price_gives_no_fiche():
                           sequence=1, instant=DEBUT)
 
 
+def _au_taux(pct):
+    plan = _plan()
+    return {**plan, "stop": {**plan["stop"], "pct": pct}}
+
+
+@pytest.mark.parametrize("pct", ["0.02", "0.05"])
+def test_the_fiche_announces_the_plan_rate(pct):
+    """Une seule source : changer le taux du plan change la règle ET le
+    risque annoncés — la protection le soumettra par la même lecture."""
+    fiche = E.fiche_du_canary(_au_taux(pct), {"mark_px": 2000.0,
+                                              "sz_decimals": 4},
+                              sequence=1, instant=DEBUT)
+    assert fiche["stop_rule"] == f"{pct} du prix exécuté, position relue"
+    assert E.taux_stop(_au_taux(pct)) == E.Decimal(pct)
+    stop = E.representable_price(2010.0, side="sell", sz_decimals=4,
+                                 ecart=E.Decimal(pct))
+    assert stop == {"0.02": 1969.8, "0.05": 1909.5}[pct]
+    assert fiche["risk_to_stop"].startswith(
+        f"{(2010.0 - stop) * 0.005 + 2 * 0.00045 * 0.005 * 2010.0} (")
+
+
+@pytest.mark.parametrize("pct", ["x", None, "0", "1", "NaN", "-0.02"])
+def test_an_unusable_stop_rate_is_refused(pct):
+    with pytest.raises(ExecutionRefusal, match="taux de stop"):
+        E.taux_stop(_au_taux(pct))
+
+
+# --- la frontière : toute sortie levée est notée, puis propagée
+
+def _levee_notee(run, horloge, attendu, *, type_=ExecutionRefusal,
+                 decisions=("approuvée",)):
+    with pytest.raises(type_, match=attendu):
+        _proposer(run, horloge, list(decisions))
+    arrets = _notes(run, "entree_arretee")
+    assert len(arrets) == 1
+    assert arrets[0].startswith(f"{type_.__name__} levée — ")
+    assert attendu in arrets[0]
+
+
+def test_an_unrepresentable_price_is_noted_before_it_propagates(
+        tmp_path, qualifie):
+    carnet = Carnet()
+    run, horloge = _ouvert(tmp_path, carnet)
+    lecture = carnet.__call__
+
+    def marque_infime(body):
+        if body.get("type") == "metaAndAssetCtxs":
+            return [{"universe": [{"name": "ETH", "szDecimals": 4}]},
+                    [{"markPx": "0.000000001"}]]
+        return lecture(body)
+
+    run._transport._http = marque_infime
+    _levee_notee(run, horloge, "aucun prix représentable")
+    assert carnet.orders == [] and _intentions(run) == []
+
+
+def test_a_human_approver_needs_an_announcement(tmp_path, qualifie):
+    run, horloge = _ouvert(tmp_path, Carnet(), plan=_plan("telegram:12345"))
+    ecrivain = E.EcrivainCanary(run)
+    try:
+        with pytest.raises(ExecutionRefusal, match="sans annonce"):
+            E.proposer(run, ecrivain, pause=lambda _s: None)
+    finally:
+        ecrivain.close()
+        run.fermer()
+    assert _notes(run, "entree_arretee") == [
+        "ExecutionRefusal levée — approbateur humain sans annonce : personne "
+        "ne verrait la fiche"]
+    assert _intentions(run) == []
+
+
+def test_an_unusable_plan_rate_is_noted_before_it_propagates(
+        tmp_path, qualifie):
+    run, horloge = _ouvert(tmp_path, Carnet(), plan=_au_taux("x"))
+    _levee_notee(run, horloge, "taux de stop illisible")
+
+
+def test_a_refusal_of_the_writer_is_noted(tmp_path, qualifie):
+    run, horloge = _ouvert(tmp_path, Carnet())
+    ecrivain = E.EcrivainCanary(run)
+    ecrivain.propose = lambda *a, **k: (_ for _ in ()).throw(
+        ExecutionRefusal("registre brisé"))
+    try:
+        with pytest.raises(ExecutionRefusal, match="registre brisé"):
+            E.proposer(run, ecrivain, annoncer=lambda p: None,
+                       pause=horloge.attendre)
+    finally:
+        ecrivain.close()
+        run.fermer()
+    assert _notes(run, "entree_arretee") == [
+        "ExecutionRefusal levée — registre brisé"]
+
+
+def test_a_failing_announcement_is_noted_with_its_type(tmp_path, qualifie):
+    run, horloge = _ouvert(tmp_path, Carnet())
+    ecrivain = E.EcrivainCanary(run)
+
+    def injoignable(_proposee):
+        raise ConnectionError("annonce injoignable")
+
+    try:
+        with pytest.raises(ConnectionError):
+            E.proposer(run, ecrivain, annoncer=injoignable,
+                       pause=horloge.attendre)
+    finally:
+        ecrivain.close()
+        run.fermer()
+    assert _notes(run, "entree_arretee") == [
+        "ConnectionError levée — annonce injoignable"]
+
+
 # --- l'attente, les refus et les expirations
 
 def test_a_refused_fiche_leads_to_a_new_proposal(tmp_path, qualifie):
     carnet = Carnet()
     run, horloge = _ouvert(tmp_path, carnet)
-    rendu, approbateur = _entrer(run, horloge, ["refusée", "approuvée"])
-    assert rendu["protege"] is True
+    rendu, approbateur = _proposer(run, horloge, ["refusée", "approuvée"])
+    assert (rendu["accord"], rendu["sequence"]) == (True, 2)
     assert approbateur.vues == ["canary-r1-1", "canary-r1-2"]
     assert ("invalidée", "canary-r1-1") in _intentions(run)
-    assert "sans_accord" in _acceptation(run)
-    assert len(carnet.orders) == 2
+    assert [l["intention_id"] for l in _lignes(run, "sans_accord")] == [
+        "canary-r1-1"]
+    assert carnet.orders == []
 
 
-def _lignes(run, evenement):
-    return [l for l in R.read(run.repertoire / RUN.ACCEPTATION)["lines"]
-            if l["event"] == evenement]
-
-
-def _notes(run, evenement):
-    return [l["raison"] for l in _lignes(run, evenement)]
-
-
-def test_silence_expires_each_fiche_and_nothing_is_sent(tmp_path, qualifie):
+def test_silence_expires_each_fiche_without_accord(tmp_path, qualifie):
     carnet = Carnet()
     run, horloge = _ouvert(tmp_path, carnet)
-    rendu, approbateur = _entrer(run, horloge, [])
-    assert rendu == {"entree": False, "raison": "aucune ouverture exécutée"}
+    rendu, approbateur = _proposer(run, horloge, [])
+    assert rendu == {"accord": False,
+                     "raison": "aucun accord sur les fiches proposées"}
     assert len(approbateur.vues) == 3 and carnet.orders == []
     assert [e for e, _ in _intentions(run)].count("expirée") == 3
-    assert _notes(run, "entree_arretee") == ["aucune ouverture exécutée"]
     assert horloge.t - DEBUT > 3 * 600
-
-
-def test_an_unmatched_ioc_allows_a_second_opening(tmp_path, qualifie):
-    premier = E.client_id("canary-r1", "ETH", 1, "open")
-    carnet = Carnet(unmatched=(premier,))
-    run, horloge = _ouvert(tmp_path, carnet)
-    rendu, _ = _entrer(run, horloge, ["approuvée", "approuvée"])
-    assert rendu["protege"] is True
-    assert [o["cloid"] for o in carnet.orders][:2] == [
-        premier, E.client_id("canary-r1", "ETH", 2, "open")]
-
-
-def test_two_consumed_openings_end_the_entry(tmp_path, qualifie):
-    carnet = Carnet(unmatched=(E.client_id("canary-r1", "ETH", 1, "open"),
-                               E.client_id("canary-r1", "ETH", 2, "open")))
-    run, horloge = _ouvert(tmp_path, carnet)
-    rendu, approbateur = _entrer(run, horloge, ["approuvée"] * 3)
-    assert rendu == {"entree": False, "raison": "aucune ouverture exécutée"}
-    assert len(approbateur.vues) == 2 and len(carnet.orders) == 2
-
-
-def test_an_undetermined_issue_never_allows_a_second_opening(
-        tmp_path, qualifie):
-    carnet = Carnet()
-    carnet.order = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("coupure"))
-    run, horloge = _ouvert(tmp_path, carnet)
-    rendu, approbateur = _entrer(run, horloge, ["approuvée"] * 3)
-    assert rendu["entree"] is False and "undetermined" in rendu["raison"]
     assert _notes(run, "entree_arretee") == [rendu["raison"]]
-    assert approbateur.vues == ["canary-r1-1"]
+
+
+def test_the_proposals_start_where_asked(tmp_path, qualifie):
+    run, horloge = _ouvert(tmp_path, Carnet())
+    rendu, approbateur = _proposer(run, horloge, ["approuvée"], debut=3)
+    assert (rendu["accord"], rendu["sequence"]) == (True, 3)
+    assert approbateur.vues == ["canary-r1-3"]
 
 
 def test_a_clock_that_does_not_move_ends_the_wait(tmp_path, qualifie):
@@ -257,11 +321,12 @@ def test_a_clock_that_does_not_move_ends_the_wait(tmp_path, qualifie):
     run, horloge = _ouvert(tmp_path, carnet)
     ecrivain = E.EcrivainCanary(run)
     try:
-        rendu = E.entrer(run, ecrivain, pause=lambda _s: None)
+        rendu = E.proposer(run, ecrivain, annoncer=lambda p: None,
+                           pause=lambda _s: None)
     finally:
         ecrivain.close()
         run.fermer()
-    assert rendu == {"entree": False, "raison": "attente au-delà de 12 "
+    assert rendu == {"accord": False, "raison": "attente au-delà de 12 "
                      "cadences sans décision ni expiration"}
     assert carnet.orders == []
     assert _notes(run, "entree_arretee") == [rendu["raison"]]
@@ -278,23 +343,11 @@ def test_without_a_readable_mark_nothing_is_proposed(tmp_path, qualifie):
         return lecture(body)
 
     run._transport._http = sans_marque
-    rendu, approbateur = _entrer(run, horloge, ["approuvée"])
+    rendu, approbateur = _proposer(run, horloge, ["approuvée"])
     raison = "aucune marque lisible — metaAndAssetCtxs : RuntimeError: coupure"
-    assert rendu == {"entree": False, "raison": raison}
+    assert rendu == {"accord": False, "raison": raison}
     assert approbateur.vues == []
     assert _notes(run, "entree_arretee") == [raison]
-
-
-def test_a_human_approver_needs_an_announcement(tmp_path, qualifie):
-    carnet = Carnet()
-    run, _ = _ouvert(tmp_path, carnet, plan=_plan("telegram:12345"))
-    ecrivain = E.EcrivainCanary(run)
-    try:
-        with pytest.raises(ExecutionRefusal, match="sans annonce"):
-            E.entrer(run, ecrivain, pause=lambda _s: None)
-    finally:
-        ecrivain.close()
-        run.fermer()
 
 
 def test_the_run_has_a_single_intentions_writer(tmp_path, qualifie):
@@ -309,83 +362,6 @@ def test_the_run_has_a_single_intentions_writer(tmp_path, qualifie):
     finally:
         ecrivain.close()
         run.fermer()
-
-
-# --- la protection
-
-def test_a_rejected_stop_is_placed_again_once(tmp_path, qualifie):
-    carnet = Carnet(stop_rejete=1)
-    run, horloge = _ouvert(tmp_path, carnet)
-    rendu, _ = _entrer(run, horloge, ["approuvée"])
-    assert rendu["protege"] is True
-    assert [l["essai"] for l in R.read(run.repertoire / RUN.ACCEPTATION)[
-        "lines"] if l["event"] == "stop"] == [1, 2]
-
-
-def test_a_stop_rejected_twice_stops_the_entry(tmp_path, qualifie):
-    carnet = Carnet(stop_rejete=2)
-    run, horloge = _ouvert(tmp_path, carnet)
-    rendu, _ = _entrer(run, horloge, ["approuvée"])
-    raison = "protection non établie : stop rejeté deux fois (F5)"
-    assert rendu == {"entree": True, "protege": False, "raison": raison}
-    assert _notes(run, "entree_arretee") == [raison]
-
-
-def test_an_unreadable_executed_price_leaves_the_position_unprotected(
-        tmp_path, qualifie):
-    carnet = Carnet(fills_illisibles=2)
-    run, horloge = _ouvert(tmp_path, carnet)
-    rendu, _ = _entrer(run, horloge, ["approuvée"])
-    assert rendu["entree"] is True and rendu["protege"] is False
-    assert len(carnet.orders) == 1
-    cause = "aucun fill exploitable pour l'oid 101"
-    assert [(l["essai"], l["cause"]) for l in _lignes(
-        run, "prix_execute_illisible")] == [(1, cause), (2, cause)]
-    assert _notes(run, "entree_arretee") == ["protection non établie : " + cause]
-
-
-def test_an_executed_price_read_once_unreadable_is_read_again(
-        tmp_path, qualifie):
-    carnet = Carnet(fills_illisibles=1)
-    run, horloge = _ouvert(tmp_path, carnet)
-    rendu, _ = _entrer(run, horloge, ["approuvée"])
-    assert rendu["protege"] is True and rendu["prix_execute"] == 2000.0
-    rate, = _lignes(run, "prix_execute_illisible")
-    assert rate["essai"] == 1 and _lignes(run, "stop")[0]["t"] > rate["t"]
-    assert _notes(run, "entree_arretee") == []
-
-
-@pytest.mark.parametrize("fills,attendu", [
-    ([{"oid": 7, "px": "100", "sz": "1"}, {"oid": 7, "px": "110", "sz": "3"}],
-     107.5),
-    ([{"oid": 8, "px": "100", "sz": "1"}], None),
-    ([{"oid": 7, "px": "100", "sz": "0"}], None),
-    ([{"oid": 7, "px": "x", "sz": "1"}], None),
-    ("illisible", None),
-])
-def test_the_executed_price_is_the_weighted_mean_of_this_oid(fills, attendu):
-    """Une absence porte toujours sa cause : une panne n'est pas un vide."""
-    class T:
-        account_address = COMPTE
-
-        def _info(self, body):
-            assert body == {"type": "userFills", "user": COMPTE}
-            return fills
-    prix, cause = E.prix_execute(T(), 7)
-    assert prix == attendu and bool(cause) is (attendu is None)
-
-
-def test_the_acknowledged_oid_is_the_one_of_this_cloid(tmp_path):
-    journal = tmp_path / "journal.jsonl"
-    for cloid, oid in (("0xa", 1), ("0xb", 2)):
-        Journal(journal).append({"event": "target", "cloid": cloid,
-                                 "coin": "ETH", "side": 1, "qty": 1.0,
-                                 "boundary": 1, "intent": "open",
-                                 "reduce_only": False, "candidate": "c"})
-        Journal(journal).append({"event": "ack", "cloid": cloid, "coin": "ETH",
-                                 "oid": oid, "candidate": "c"})
-    assert E._oid_accuse(journal, "0xb") == 2
-    assert E._oid_accuse(journal, "0xc") is None
 
 
 @pytest.mark.parametrize("reponse,attendu", [

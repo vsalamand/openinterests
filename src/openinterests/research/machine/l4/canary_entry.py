@@ -1,34 +1,41 @@
-"""PROPOSER, ATTENDRE LA DÉCISION, ENVOYER, PROTÉGER — l'entrée du canary.
+"""PROPOSER L'ENTRÉE DU CANARY ET OBTENIR SON ACCORD — sans aucun envoi.
 
-`MACHINE-V2.md` §2quater.2 point 2, §2quinquies.2 et .4, critères C4 à
-C6 ; brief `docs/tranches/2026-09-17-proposer-et-proteger-l-entree.md`.
+`MACHINE-V2.md` §2quater.2 point 2, §2quinquies.2 et .4, critères C4 et
+C5 ; brief `docs/tranches/2026-09-17-proposer-et-proteger-l-entree.md`.
 
 UN SEUL ÉCRIVAIN D'INTENTIONS
 ------------------------------
-`EcrivainCanary` réunit les écrivains existants — proposer, consommer et
-envoyer, constater une issue, expirer — sous UN verrou : un run n'a qu'un
-écrivain d'`intentions.jsonl` (§2quinquies.5.1). Rien n'est recopié : les
-méthodes sont celles des classes livrées.
+`EcrivainCanary` réunit les écrivains existants — proposer, expirer — sous
+UN verrou : un run n'a qu'un écrivain d'`intentions.jsonl`
+(§2quinquies.5.1). Rien n'est recopié : les méthodes sont celles des
+classes livrées. La livraison suivante y ajoute l'envoi, sur la même
+instance.
 
 L'ATTENTE EST UN ÉTAT, PAS UNE INTERVENTION
 --------------------------------------------
 Chaque fiche est proposée à partir d'une marque lue et datée, puis le runner
-relit les registres à la cadence : consommable → envoi ; refusée → fiche
-suivante ; fenêtre close → expiration constatée, fiche suivante. Trois
-propositions au plus, deux ouvertures consommées au plus, et une seconde
-ouverture seulement après un rejet positif sans `oid` ou un non-envoi
-prouvé — jamais après un inconnu (§2quater.2.2).
+relit les registres à la cadence : consommable → accord rendu ; refusée →
+fiche suivante ; fenêtre close → expiration constatée, fiche suivante.
+Trois propositions au plus. L'attente est bornée.
 
-LA PROTECTION SUIT L'ACCUSÉ
-----------------------------
-Le stop se pose au prix exécuté lu par `oid`, moins 2 %, rendu représentable
-par l'arrondi unique de la couche, et dimensionné par le noyau sur la
-position journalisée. Un rejet se repose une fois ; un second arrête.
+UN SEUL TAUX DE STOP
+---------------------
+Le taux du stop n'a qu'une source, `plan["stop"]["pct"]`, lue par
+`taux_stop` : la fiche l'annonce et en estime le risque ; la protection de
+la livraison suivante le soumet par la même lecture.
+
+LA FRONTIÈRE
+-------------
+Toute exception levée par une étape — garde, taux, fiche, marque,
+écrivain, annonce — est notée avec son type et sa cause au journal
+d'acceptation AVANT de se propager, inchangée. Toute sortie rendue sans
+accord l'est aussi.
 
 CE QUE CE MODULE NE FAIT PAS
 -----------------------------
-Il ne sort pas, ne met pas à plat, ne rend pas compte : c'est la livraison
-suivante. Aucun message n'est envoyé ici — l'annonce est un crochet.
+Il ne consomme pas l'accord, n'envoie rien à l'exchange et ne pose aucun
+stop : c'est la livraison « Envoyer l'entrée approuvée et poser sa
+protection ». Aucun message n'est envoyé ici — l'annonce est un crochet.
 """
 from __future__ import annotations
 
@@ -37,10 +44,9 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from ..execution import ExecutionRefusal, Journal, client_id, read_quantity
+from ..execution import ExecutionRefusal, client_id
 from ..probe_port import _read_mark
 from . import registry
-from .approved_order import ApprovedOrderRunner
 from .canary_run import DECISIONS, INTENTIONS
 from .consumable import juger
 from .expiry import Expirer
@@ -49,37 +55,41 @@ from .proposal import Proposer, _nonce
 from .recording import HaltingWriter
 from .rendering import FORMAT_UTC
 
-ECART_STOP = Decimal("0.02")
-ISSUES_POURSUIVABLES = (("closed rejected", None), ("non_envoyée", None))
 
-
-class EcrivainCanary(ApprovedOrderRunner, Proposer, Expirer):
-    """L'unique écrivain d'`intentions.jsonl` d'un run.
-
-    Les registres jugent leurs fenêtres sur des instants UTC TEXTUELS : le
-    run compte en secondes, l'écrivain reçoit donc l'instant formaté.
-    """
+class EcrivainCanary(Proposer, Expirer):
+    """L'unique écrivain d'`intentions.jsonl` d'un run."""
 
     def __init__(self, run, *, nonces=_nonce):
         HaltingWriter.__init__(self, run.repertoire / INTENTIONS)
         self._strategy_id, self._nonces = run.plan["strategy_id"], nonces
-        self._decisions = run.repertoire / DECISIONS
         self._journal = Path(run.journal_path)
-        self._transport = run._transport
-        self._now = lambda: _utc(run._now())
 
 
 def _utc(instant) -> str:
     return datetime.fromtimestamp(instant, tz=timezone.utc).strftime(FORMAT_UTC)
 
 
+def taux_stop(plan) -> Decimal:
+    """LE TAUX DU STOP N'A QU'UNE SOURCE : `plan["stop"]["pct"]`. La fiche
+    l'annonce et la protection le soumet par cette seule lecture ; aucune
+    constante ne peut diverger du plan approuvé."""
+    try:
+        taux = Decimal(str(plan["stop"]["pct"]))
+    except (KeyError, TypeError, ArithmeticError) as exc:
+        raise ExecutionRefusal(f"taux de stop illisible : {exc!r}") from exc
+    if not taux.is_finite() or not Decimal(0) < taux < Decimal(1):
+        raise ExecutionRefusal(f"taux de stop {taux} hors de ]0, 1[")
+    return taux
+
+
 def fiche_du_canary(plan, lecture, *, sequence, instant) -> dict:
     """La fiche scellée d'une ouverture, dérivée du plan et d'une marque lue."""
     quantite = float(plan["quantity"])
+    taux = taux_stop(plan)
     prix = representable_price(lecture["mark_px"], side=BUY,
                                sz_decimals=plan["sz_decimals"])
     stop = representable_price(prix, side=SELL, sz_decimals=plan["sz_decimals"],
-                               ecart=ECART_STOP)
+                               ecart=taux)
     if prix is None or stop is None:
         raise ExecutionRefusal(f"marque {lecture!r} : aucun prix représentable")
     taker = plan["taker_fee"]["value"]
@@ -104,7 +114,7 @@ def fiche_du_canary(plan, lecture, *, sequence, instant) -> dict:
         "funded_capital": plan["b_canary"],
         "unbounded_residual": "LONG à L = 1 : borné par le notionnel, hors "
                               "résiduel exchange",
-        "stop_rule": f"{plan['stop']['pct']} du prix exécuté, position relue",
+        "stop_rule": f"{taux} du prix exécuté, position relue",
         "objective": "AUCUN OBJECTIF FIXE", "expected_return": "NON DÉFINI",
         "reason": f"étape du plan : ouverture {sequence}", "hash": ""})
 
@@ -124,51 +134,44 @@ def lire_marque(transport, coin) -> tuple:
     return {**lu, "funding": reponse[1][noms.index(coin)].get("funding")}, ""
 
 
-def prix_execute(transport, oid) -> tuple:
-    """`(prix, cause)` : le prix moyen pondéré des fills de cet `oid`, lus
-    bruts, ou `None` et la cause NOMMÉE — une panne n'est pas « aucun fill »."""
-    try:
-        fills = transport._info({"type": "userFills",
-                                 "user": transport.account_address})
-        lignes = [(float(f["px"]), float(f["sz"])) for f in fills
-                  if f.get("oid") == oid]
-    except Exception as exc:                            # noqa: BLE001
-        return None, f"userFills : {type(exc).__name__}: {exc}"
-    total = sum(sz for _, sz in lignes)
-    if not lignes or read_quantity(total) is None:
-        return None, f"aucun fill exploitable pour l'oid {oid}"
-    return sum(px * sz for px, sz in lignes) / total, ""
-
-
 def _arret(run, raison, **rendu) -> dict:
-    """TOUTE SORTIE NON NOMINALE DE L'ENTRÉE EST NOTÉE, avec sa cause : un
+    """TOUTE SORTIE RENDUE SANS ACCORD EST NOTÉE, avec sa cause : un
     dictionnaire de retour se perd, une ligne durable se relit."""
     run._noter("entree_arretee", raison=raison, **rendu)
     return {**rendu, "raison": raison}
 
 
-def _oid_accuse(journal_path, cloid) -> "int | None":
-    for ligne in Journal(journal_path).read():
-        if ligne.get("event") == "ack" and ligne.get("cloid") == cloid:
-            return ligne.get("oid")
-    return None
+def frontiere(run, etape):
+    """Exécuter `etape` ; toute exception qui en sort est NOTÉE avec son
+    type et sa cause, puis propagée inchangée. Une sortie levée n'est pas
+    moins une sortie qu'une sortie rendue."""
+    try:
+        return etape()
+    except Exception as exc:                            # noqa: BLE001
+        run._noter("entree_arretee",
+                   raison=f"{type(exc).__name__} levée — {exc}")
+        raise
 
 
-def entrer(run, ecrivain, *, annoncer=None, pause=time.sleep,
-           cadence_s=60.0) -> dict:
-    """De la première proposition au stop accepté, ou à l'arrêt nommé."""
+def proposer(run, ecrivain, *, annoncer=None, pause=time.sleep,
+             cadence_s=60.0, debut=1) -> dict:
+    """De la fiche `debut` au premier accord consommable, ou à l'arrêt
+    nommé — sous la frontière."""
+    return frontiere(run, lambda: _proposer(
+        run, ecrivain, annoncer=annoncer, pause=pause, cadence_s=cadence_s,
+        debut=debut))
+
+
+def _proposer(run, ecrivain, *, annoncer, pause, cadence_s, debut) -> dict:
     plan = run.plan
     if plan["approver"].startswith("telegram:") and annoncer is None:
         raise ExecutionRefusal("approbateur humain sans annonce : personne "
                                "ne verrait la fiche")
-    consommees = 0
-    for sequence in range(1, plan["proposals_max"] + 1):
-        if consommees >= plan["openings_max"]:
-            break
+    for sequence in range(debut, plan["proposals_max"] + 1):
         lecture, cause = lire_marque(run._transport, plan["instrument"])
         if lecture is None:
             return _arret(run, f"aucune marque lisible — {cause}",
-                          entree=False)
+                          accord=False)
         fiche = fiche_du_canary(plan, lecture, sequence=sequence,
                                 instant=run._now())
         proposee = ecrivain.propose(fiche, boundary=sequence)
@@ -195,52 +198,10 @@ def entrer(run, ecrivain, *, annoncer=None, pause=time.sleep,
             pause(cadence_s)
         else:
             return _arret(run, f"attente au-delà de {tours} cadences sans "
-                               f"décision ni expiration", entree=False)
-        if not verdict["consommable"]:
-            run._noter("sans_accord", intention_id=fiche["intention_id"],
-                       raison=verdict["raison"])
-            continue
-        issue = ecrivain.envoyer(fiche["intention_id"], boundary=sequence)
-        consommees += 1
-        run._noter("issue", intention_id=fiche["intention_id"],
-                   issue=issue["issue"], nature=issue["nature"])
-        if issue["issue"] == "ack":
-            return proteger(run, fiche, sequence, cadence_s=cadence_s,
-                            pause=pause)
-        oid = _oid_accuse(run.journal_path, fiche["cloid"])
-        if (issue["issue"], oid) not in ISSUES_POURSUIVABLES:
-            return _arret(run, f"issue {issue['issue']} — jamais de seconde "
-                               f"ouverture après un inconnu", entree=False)
-    return _arret(run, "aucune ouverture exécutée", entree=False)
-
-
-def proteger(run, fiche, sequence, *, cadence_s, pause) -> dict:
-    """Le stop au prix exécuté moins 2 %, reposé une fois sur rejet."""
-    oid = _oid_accuse(run.journal_path, fiche["cloid"])
-    #: UNE LECTURE RATÉE SE REFAIT UNE FOIS, à la cadence suivante, comme
-    #: la pose du stop : un raté réseau ne condamne pas la protection.
-    for lecture in (1, 2):
-        prix, cause = prix_execute(run._transport, oid)
-        if prix is not None:
-            break
-        run._noter("prix_execute_illisible", essai=lecture, oid=oid,
-                   cause=cause)
-        pause(cadence_s)
-    else:
-        return _arret(run, f"protection non établie : {cause}",
-                      entree=True, protege=False)
-    stop = representable_price(prix, side=SELL,
-                               sz_decimals=run.plan["sz_decimals"],
-                               ecart=ECART_STOP)
-    for essai in (1, 2):
-        rendu = run.safety.executor.protect(
-            coin=fiche["coin"], boundary=sequence * 10 + essai,
-            trigger_px=stop)
-        run._noter("stop", essai=essai, trigger_px=stop,
-                   outcome=rendu["outcome"], prix_execute=prix)
-        if rendu["outcome"] == "accepted":
-            return {"entree": True, "protege": True, "stop": stop,
-                    "prix_execute": prix}
-        pause(cadence_s)
-    return _arret(run, "protection non établie : stop rejeté deux fois (F5)",
-                  entree=True, protege=False)
+                               f"décision ni expiration", accord=False)
+        if verdict["consommable"]:
+            run._noter("accord", intention_id=fiche["intention_id"])
+            return {"accord": True, "fiche": fiche, "sequence": sequence}
+        run._noter("sans_accord", intention_id=fiche["intention_id"],
+                   raison=verdict["raison"])
+    return _arret(run, "aucun accord sur les fiches proposées", accord=False)
