@@ -1,12 +1,13 @@
-"""PROPOSER L'ENTRÉE DU CANARY ET OBTENIR SON ACCORD — sans aucun envoi.
+"""PROPOSER L'ENTRÉE DU CANARY, L'ENVOYER APPROUVÉE, ET LA PROTÉGER.
 
 `MACHINE-V2.md` §2quater.2 point 2, §2quinquies.2 et .4, critères C4 et
-C5 ; brief `docs/tranches/2026-09-17-proposer-l-entree-et-obtenir-l-accord.md`.
+C5 ; brief `docs/tranches/2026-09-17-envoyer-l-entree-approuvee-et-la-proteger.md`.
 
 UNE FIN, UNE CAUSE, UNE SEULE ORIGINE
 --------------------------------------
 Chaque fin — accord, refus, expiration, attente, marque, fiche, annonce,
-garde, budget — produit SA cause à l'instant de sa transition. `_fin`
+garde, budget, envoi, protection — produit SA cause à l'instant de sa
+transition. `_fin`
 l'écrit au journal d'acceptation et la rend au résultat SANS la
 recalculer : le point d'écriture ne recompose jamais une cause, sans quoi
 le journal peut mentir là où il est seul à être relu (§2quater.2.7).
@@ -18,11 +19,17 @@ sur TOUTE réponse admissible : l'orchestration n'a donc jamais à inventer
 une cause qu'elle ne connaît pas. Le taux du stop n'a qu'une source,
 `plan["stop"]["pct"]` ; le prix passe par l'arrondi unique de la couche.
 
+L'ENVOI ET SA GARANTIE NE SE SÉPARENT PAS
+-------------------------------------------
+Ce qui consomme l'accord envoie l'IOC au prix de la fiche, lit le prix
+exécuté par `oid` et pose le stop au taux du plan : un seul appel, une
+seule livraison. Une seconde ouverture ne suit qu'un rejet positif sans
+`oid` ou un non-envoi prouvé — jamais un inconnu (§2quater.2.2).
+
 UN SEUL ÉCRIVAIN
 -----------------
-`EcrivainCanary` réunit les écrivains livrés — proposer, expirer — sous un
-verrou (§2quinquies.5.1). La livraison suivante y ajoutera l'envoi, sur la
-même instance.
+`EcrivainCanary` réunit les écrivains livrés — proposer, expirer,
+consommer et envoyer — sous un verrou (§2quinquies.5.1).
 
 LA FRONTIÈRE EST LE DERNIER FILET
 -----------------------------------
@@ -31,9 +38,9 @@ IMPRÉVUE est notée avec son type, puis propagée inchangée.
 
 CE QUE CE MODULE NE FAIT PAS
 -----------------------------
-Il ne consomme pas l'accord, n'envoie rien à l'exchange et ne pose aucun
-stop : c'est la livraison « Envoyer l'entrée approuvée et poser sa
-protection ». Aucun message n'est envoyé ici — l'annonce est un crochet.
+Il ne sort pas, ne met pas à plat et ne rend compte de rien : ce sont les
+livraisons suivantes. Aucun message n'est envoyé ici — l'annonce est un
+crochet.
 """
 from __future__ import annotations
 
@@ -42,9 +49,10 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from ..execution import client_id
+from ..execution import Journal, client_id, read_quantity
 from ..probe_port import _read_mark
 from . import registry
+from .approved_order import ApprovedOrderRunner
 from .canary_run import DECISIONS, INTENTIONS
 from .consumable import juger
 from .expiry import Expirer
@@ -58,15 +66,32 @@ ACCORD, REFUS, EXPIRATION, ATTENTE = (
     "accord", "refus", "expiration", "attente")
 MARQUE, FICHE, ANNONCE, GARDE, BUDGET, IMPREVU = (
     "marque", "fiche", "annonce", "garde", "budget", "imprévue")
+ENVOI, PROTEGEE, PROTECTION, OUVERTURES = (
+    "envoi", "protégée", "protection", "ouvertures")
+
+#: §2quater.2.2 : une seconde ouverture ne suit qu'un rejet positif SANS
+#: `oid`, ou un non-envoi prouvé. Jamais un inconnu.
+ISSUES_POURSUIVABLES = (("closed rejected", None), ("non_envoyée", None))
+
+#: L'écart du stop se lit dans le plan (`taux_stop`) ; aucune constante.
 
 
-class EcrivainCanary(Proposer, Expirer):
-    """L'unique écrivain d'`intentions.jsonl` d'un run."""
+class EcrivainCanary(ApprovedOrderRunner, Proposer, Expirer):
+    """L'unique écrivain d'`intentions.jsonl` d'un run : proposer, expirer,
+    consommer l'accord et envoyer — UNE instance, UN verrou
+    (§2quinquies.5.1).
+
+    Les registres jugent leurs fenêtres sur des instants UTC TEXTUELS : le
+    run compte en secondes, l'écrivain reçoit donc l'instant formaté.
+    """
 
     def __init__(self, run, *, nonces=_nonce):
         HaltingWriter.__init__(self, run.repertoire / INTENTIONS)
         self._strategy_id, self._nonces = run.plan["strategy_id"], nonces
+        self._decisions = run.repertoire / DECISIONS
         self._journal = Path(run.journal_path)
+        self._transport = run._transport
+        self._now = lambda: _utc(run._now())
 
 
 def _utc(instant) -> str:
@@ -186,17 +211,24 @@ def attendre_la_decision(run, ecrivain, fiche, *, cadence_s, pause) -> tuple:
                      f"ni expiration")
 
 
-def proposer(run, ecrivain, *, annoncer=None, pause=time.sleep,
-             cadence_s=60.0, debut=1) -> dict:
-    """De la fiche `debut` au premier accord, ou à la fin nommée — sous la
-    frontière, qui ne nomme que l'imprévu."""
+def frontiere(run, etape):
+    """LE DERNIER FILET, ÉCRIT UNE SEULE FOIS : ce qu'aucune transition n'a
+    nommé est noté avec son type, puis propagé INCHANGÉ."""
     try:
-        return _proposer(run, ecrivain, annoncer=annoncer, pause=pause,
-                         cadence_s=cadence_s, debut=debut)
+        return etape()
     except Exception as exc:                            # noqa: BLE001
         _fin(run, "fin_de_proposition", IMPREVU,
              f"{type(exc).__name__}: {exc}", accord=False)
         raise
+
+
+def proposer(run, ecrivain, *, annoncer=None, pause=time.sleep,
+             cadence_s=60.0, debut=1) -> dict:
+    """De la fiche `debut` au premier accord, ou à la fin nommée — sous la
+    frontière, qui ne nomme que l'imprévu."""
+    return frontiere(run, lambda: _proposer(
+        run, ecrivain, annoncer=annoncer, pause=pause, cadence_s=cadence_s,
+        debut=debut))
 
 
 def _proposer(run, ecrivain, *, annoncer, pause, cadence_s, debut) -> dict:
@@ -238,3 +270,108 @@ def _proposer(run, ecrivain, *, annoncer, pause, cadence_s, debut) -> dict:
     return _fin(run, "fin_de_proposition", BUDGET,
                 f"{plan['proposals_max'] - debut + 1} fiches proposées, "
                 f"aucun accord", accord=False)
+
+
+def prix_execute(transport, oid) -> tuple:
+    """`(prix, cause)` — le prix moyen pondéré des fills de cet `oid`, lus
+    bruts. TOTAL comme les autres lecteurs : une panne n'est pas « aucun
+    fill », et chaque absence porte sa cause."""
+    try:
+        fills = transport._info({"type": "userFills",
+                                 "user": transport.account_address})
+        lignes = [(float(f["px"]), float(f["sz"])) for f in fills
+                  if f.get("oid") == oid]
+    except Exception as exc:                            # noqa: BLE001
+        return None, f"userFills : {type(exc).__name__}: {exc}"
+    total = sum(sz for _, sz in lignes)
+    if not lignes or read_quantity(total) is None:
+        return None, f"aucun fill exploitable pour l'oid {oid}"
+    return sum(px * sz for px, sz in lignes) / total, ""
+
+
+def _oid_accuse(journal_path, cloid) -> "int | None":
+    for ligne in Journal(journal_path).read():
+        if ligne.get("event") == "ack" and ligne.get("cloid") == cloid:
+            return ligne.get("oid")
+    return None
+
+
+def proteger(run, fiche, sequence, *, cadence_s, pause) -> dict:
+    """Le stop au prix exécuté moins le taux du plan, reposé une fois.
+
+    L'OUVERTURE ET SA GARANTIE NE SE SÉPARENT PAS : ce qui envoie pose le
+    stop, dans la même livraison et le même appel.
+    """
+    oid = _oid_accuse(run.journal_path, fiche["cloid"])
+    #: UNE LECTURE RATÉE SE REFAIT UNE FOIS, à la cadence suivante, comme
+    #: la pose du stop : un raté réseau ne condamne pas la protection.
+    for lecture in (1, 2):
+        prix, cause = prix_execute(run._transport, oid)
+        if prix is not None:
+            break
+        run._noter("prix_execute_illisible", essai=lecture, oid=oid,
+                   cause=cause)
+        pause(cadence_s)
+    else:
+        return _fin(run, "fin_de_proposition", PROTECTION, cause,
+                    entree=True, protege=False)
+    taux, cause = taux_stop(run.plan)
+    stop = None if taux is None else representable_price(
+        prix, side=SELL, sz_decimals=run.plan["sz_decimals"], ecart=taux)
+    if stop is None:
+        return _fin(run, "fin_de_proposition", PROTECTION,
+                    cause or f"prix exécuté {prix} : aucun stop "
+                             f"représentable", entree=True, protege=False)
+    for essai in (1, 2):
+        rendu = run.safety.executor.protect(
+            coin=fiche["coin"], boundary=sequence * 10 + essai,
+            trigger_px=stop)
+        run._noter("stop", essai=essai, trigger_px=stop,
+                   outcome=rendu["outcome"], prix_execute=prix)
+        if rendu["outcome"] == "accepted":
+            return _fin(run, "fin_de_fiche", PROTEGEE,
+                        f"stop accepté à {stop} sur le prix exécuté {prix}",
+                        intention_id=fiche["intention_id"], entree=True,
+                        protege=True, stop=stop, prix_execute=prix)
+        pause(cadence_s)
+    return _fin(run, "fin_de_proposition", PROTECTION,
+                f"stop rejeté deux fois à {stop} (F5)", entree=True,
+                protege=False)
+
+
+def entrer(run, ecrivain, *, annoncer=None, pause=time.sleep,
+           cadence_s=60.0) -> dict:
+    """De la première proposition au stop accepté, ou à la fin nommée —
+    sous la MÊME frontière, qui ne nomme que l'imprévu."""
+    return frontiere(run, lambda: _entrer(
+        run, ecrivain, annoncer=annoncer, pause=pause, cadence_s=cadence_s))
+
+
+def _entrer(run, ecrivain, *, annoncer, pause, cadence_s) -> dict:
+    consommees, sequence = 0, 1
+    while consommees < run.plan["openings_max"]:
+        accord = _proposer(run, ecrivain, annoncer=annoncer, pause=pause,
+                           cadence_s=cadence_s, debut=sequence)
+        if not accord.get("accord"):
+            return {**accord, "entree": False}
+        fiche, sequence = accord["fiche"], accord["sequence"]
+        issue = ecrivain.envoyer(fiche["intention_id"], boundary=sequence)
+        consommees += 1
+        oid = _oid_accuse(run.journal_path, fiche["cloid"])
+        _fin(run, "fin_de_fiche", ENVOI,
+             f"issue {issue['issue']} (nature {issue['nature']}, oid {oid})",
+             intention_id=fiche["intention_id"])
+        if issue["issue"] == "ack":
+            return proteger(run, fiche, sequence, cadence_s=cadence_s,
+                            pause=pause)
+        #: JAMAIS DE SECONDE OUVERTURE APRÈS UN INCONNU (§2quater.2.2) :
+        #: seuls un rejet positif sans `oid` et un non-envoi prouvé se
+        #: poursuivent.
+        if (issue["issue"], oid) not in ISSUES_POURSUIVABLES:
+            return _fin(run, "fin_de_proposition", ENVOI,
+                        f"issue {issue['issue']} — jamais de seconde "
+                        f"ouverture après un inconnu", entree=False)
+        sequence += 1
+    return _fin(run, "fin_de_proposition", OUVERTURES,
+                f"{consommees} ouvertures consommées, aucune exécutée",
+                entree=False)
