@@ -4,7 +4,7 @@ source_autoritative: docs/LIVRAISON.md
 lignes_production_estimees: 10
 branches_non_nominales: 1
 budget_semantique: 3
-base_integree: a7e0f76d3c972463b804359c5b20a93a761d1634
+base_integree: 5375d2adb1915db95882f17a6ed7d692f3c5182f
 fichiers_declares: 5
 ---
 
@@ -95,6 +95,12 @@ sous la cible de 300.
 réécriture : seul `deploy/.qa` était en conflit, résolu sur la valeur de
 `main` puis renouvelé dans le commit de soumission postérieur ; le
 correctif du parseur, ses tests et `docs/LIVRAISON.md` sont inchangés.
+
+**Seconde et dernière intégration (GO Vincent, 2026-09-17)** : `7da8028`,
+verte, redevenue `CONFLICTING` après « Préparer et ouvrir un run du
+canary » (#511, `5375d2a`). Merges produit suspendus le temps de la
+clôture ; même intégration, seul `deploy/.qa` en conflit, correctif
+inchangé.
 
 ## Règle d'arrêt
 
