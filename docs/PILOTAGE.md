@@ -307,10 +307,13 @@ hash, rapport C1–C14, répétition sur testnet), puis le GO de financement.
 **Runner canary (L4b) : OUVERT** le 2026-09-17 par Vincent, pour la
 construction et les preuves **hors ligne seulement** — aucun Telegram réel,
 aucun appel Hyperliquid, aucune clé, aucun ordre, aucun capital ; la
-répétition générale sur testnet attend un GO distinct. Cinq livraisons :
-geler le plan et lier le GO à son empreinte
-(`docs/tranches/2026-09-17-geler-le-plan-du-canary.md`), juger un run
-(C1–C14), ouvrir et protéger, sortir et rendre compte, répéter hors ligne.
+répétition générale sur testnet attend un GO distinct. Six livraisons :
+geler le plan et lier le GO à son empreinte (#508), juger un run
+(C1–C14), préparer et ouvrir un run
+(`docs/tranches/2026-09-17-preparer-et-ouvrir-un-run.md`), proposer et
+protéger l'entrée, sortir et rendre compte, répéter hors ligne. La porte de
+retrait ne sera verte sur un compte réel qu'après révision de la politique
+gelée, aujourd'hui vide.
 **Livraisons** : le plafond de lignes a deux niveaux depuis le 2026-09-16 —
 cible 300, refus dur 450, justification de cohésion entre les deux (#491,
 `docs/LIVRAISON.md`) ; le plafond de douze fichiers, gelé, ne bouge pas.
