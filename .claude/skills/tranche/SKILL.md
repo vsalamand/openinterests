@@ -20,6 +20,8 @@ source_autoritative: <chemin d'un fichier qui existe>
 lignes_production_estimees: <entier — plafond dans docs/LIVRAISON.md>
 branches_non_nominales: <entier — idem>
 budget_semantique: <entier — les morceaux QA que la livraison paiera>
+base_integree: <SHA complet de l'origin/main rafraîchi et intégré>
+fichiers_declares: <entier — les fichiers du diff scellé, marqueur compris>
 ---
 
 # Tranche — <titre>
@@ -35,6 +37,21 @@ budget_semantique: <entier — les morceaux QA que la livraison paiera>
 ## Bloqueur MVP contre dette
 ## Tests d'effet attendus
 ## Règle d'arrêt
+## Garanties et preuves
+
+### <une garantie centrale>
+- preuve: `tests/test_x.py::test_y`
+- exécution: suite CI | étape SDK | validation historique
+- fichiers: `chemin/a`, `chemin/b`
+- autorité: autonome | Vincent
+
+### <une garantie prouvée sur la machine de développement>
+- artefact: `chemin/artefact` (ou « scénario: <nom> »)
+- commande: `la commande qui la vérifie`
+- attendu: <le résultat attendu>
+- exécution: machine de développement
+- fichiers: `chemin/a`
+- autorité: autonome | Vincent
 ```
 
 Chaque section porte du contenu réel : un titre vide est refusé.
@@ -66,6 +83,11 @@ Chaque section porte du contenu réel : un titre vide est refusé.
   qui tomberait si le comportement disparaissait. Pas « le test existe » :
   « le test tombe si on retire le correctif ».
 - **Règle d'arrêt** — ce qui fait abandonner l'unité plutôt que la sauver.
+- **Garanties et preuves** — pour chaque garantie centrale, AVANT toute
+  campagne : sa preuve, où elle s'exécute, les fichiers qu'elle exige, et
+  l'autorité de merge qui en découle. Une preuve qui exige un fichier exclu
+  du merge autonome ne se retire pas : elle nomme Vincent. Règles :
+  `docs/LIVRAISON.md`, « Fermer le contrat avant la validation longue ».
 
 ## Découper, obligatoirement
 

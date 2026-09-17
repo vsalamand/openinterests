@@ -327,3 +327,21 @@ def test_les_bornes_du_catalogue_existent_dans_le_harnais():
             and isinstance(n.targets[0], ast.Name)]
     for borne in (module.CATALOGUE_DEBUT, module.CATALOGUE_FIN):
         assert noms.count(borne) == 1, borne
+
+
+def test_le_gabarit_du_brief_porte_ce_que_le_controle_exige():
+    """Un champ exigé par le contrôle et absent du gabarit fait refuser le
+    premier brief qui le suit à la lettre — le coût d'un round."""
+    gabarit = _lire(REPO / ".claude" / "skills" / "tranche" / "SKILL.md")
+    gabarit = gabarit.split("```markdown", 1)[1].split("\n```", 1)[0]
+    module = _controle()
+    entete = gabarit.split("---")[1]
+    cles = re.findall(r"^(\w+):", entete, re.MULTILINE)
+    assert set(cles) == (set(module.PLAFONDS) | set(module.CHAMPS_TEXTE)
+                         | {"base_integree", "fichiers_declares"})
+    titres = re.findall(r"^## (.+)$", gabarit, re.MULTILINE)
+    assert titres == list(module.SECTIONS) + [module.SECTION_GARANTIES]
+    for mode in module.MODES_PYTEST + (module.MODE_MACHINE,):
+        assert mode in gabarit, mode
+    for autorite in module.AUTORITES:
+        assert autorite in gabarit, autorite
