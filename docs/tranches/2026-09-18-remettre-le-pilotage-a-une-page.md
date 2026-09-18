@@ -4,7 +4,7 @@ source_autoritative: CLAUDE.md
 lignes_production_estimees: 0
 branches_non_nominales: 0
 budget_semantique: 5
-base_integree: 634599908ac9a4b245fc55ff285d5642fefc7b04
+base_integree: 8f5a17ba60d06c7877cc53742070d43b1fffa81a
 fichiers_declares: 3
 ---
 
