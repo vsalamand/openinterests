@@ -4,7 +4,7 @@ source_autoritative: docs/PILOTAGE.md
 lignes_production_estimees: 80
 branches_non_nominales: 6
 budget_semantique: 4
-base_integree: ba060146267d6e6937e64e67748bfaa1fc523898
+base_integree: 9fbc21fc676374fd6495391b416437c35fa38d89
 fichiers_declares: 11
 ---
 
