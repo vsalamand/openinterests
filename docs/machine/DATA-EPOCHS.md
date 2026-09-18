@@ -12,8 +12,8 @@ monde — l'historique explore et casse (S1/S2), seul le post-T0 promeut.*
 | Exploration M1 (Binance OI/klines + funding HL) | 2024-10-29 → 2026-05-31 | 🔥 BRÛLÉE | Exp3 étage E (3 essais tracés, `docs/v5/M1-TRIALS.jsonl`) |
 | **Holdout-2** | 2026-06-01 → 2026-08-31 | 🔒 **SCELLÉE — NON BRÛLÉE ; contact technique non influent déclaré** (voir ci-dessous) | ouverture UNIQUE possible : décision Vincent + prereg AVANT ouverture. Aucun stage n'y a droit par défaut. Valeur probante intégrale |
 | Zone morte M1 | fin d'exploration → T0 (2026-08-31 22:57 +02) | ⛔ AUCUN USAGE | données existantes au gel — ni E ni C (protocole M1 §2) |
-| Forward M1-C1 | strictement > T0 | 🟢 confirmation M1-C1 uniquement | scellé entre regards ; chaque regard publié brûle la fenêtre lue — réutilisable ensuite par les successeurs comme historique brûlé (S1/S2), jamais pour confirmer |
-| Archive forward (data/hl, OI/mark minute, funding) | croît quotidiennement | 🌱 VIERGE pour tout T0 futur | brûlée candidat par candidat, à mesure des regards |
+| Forward M1-C1 | 2026-09-01 → 2026-09-18, **clos** | ⚫ instance close (décision Vincent 2026-09-18), jamais lue | forward incomplet depuis le 14/09 (incident matériel, registre) ; aucun regard pris, donc aucune fenêtre brûlée par un regard ; aucune reprise sur cette horloge — un réexamen est un nouveau candidat, nouveau T0 |
+| Archive forward (data/hl, OI/mark minute, funding) | 2026-08-31 → 2026-09-18 12:15 UTC, **arrêtée** (décision Vincent 2026-09-18) | 🌱 VIERGE pour tout T0 futur | snapshots horaires sur le VPS seulement (absents de la copie froide) ; brûlée candidat par candidat, à mesure des regards |
 
 **Arbitrage Vincent (2026-09, mandat E2) — Holdout-2 n'est PAS brûlé.** Un
 contact technique avec sa barre d'ouverture (`1780272000`) a eu lieu : 7

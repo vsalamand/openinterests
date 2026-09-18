@@ -24,8 +24,26 @@ propres données ; jamais de recherche « jusqu'au premier résultat positif ».
 ## 2 · Position actuelle (2026-09-18)
 
 **Phase : premier aller-retour réel (MVP 0), et rien d'autre.** La
-Stratégie Positionnement (M1-C1) tourne en shadow depuis
-`T_shadow = 2026-09-01 06:56 UTC` et **n'est pas sur le chemin critique**.
+Stratégie Positionnement (M1-C1) **est close comme voie de promotion**
+(décision Vincent 2026-09-18) : son shadow est arrêté, son forward n'est
+pas lu, et tout réexamen serait un nouveau candidat avec un nouveau T0.
+
+**Incident matériel journalisé le 2026-09-18.** Le forward de la Stratégie
+Positionnement était **incomplet depuis le 14 septembre** : les runners du
+produit v4 faisaient `git reset --hard` avant leur drapeau de décommission
+et ramenaient chaque jour l'archive 1d suivie à sa version du 31 août ;
+l'univers hebdomadaire, qui exige une bougie de moins de huit jours,
+devenait vide sur quatre cycles sur six les jours ouvrés (entrées bloquées,
+sorties traitées). Les observations produites sont conservées (journal
+`shadow_m1c1.jsonl` sur le VPS, copie du 17/09 dans le tag
+`copie-froide-2026-09-17`) ; aucune entrée manquée n'est reconstruite,
+aucune performance n'est lue, aucune conclusion économique n'est tirée. Le
+registre de la machine porte la ligne (`docs/machine/REGISTRY.jsonl`,
+event `block`). Sur le VPS, collecte legacy, archivage HL et shadow sont
+retirés de la crontab par cette décision, leur code et leurs données
+conservés — l'état effectif de la machine avant et après est relevé dans
+la clôture de « Retirer la chaîne legacy du VPS » (#529) ; la mise à jour
+du code passe par `deploy/update.sh`.
 
 **Les trois autorisations manquantes sont données (Vincent, 2026-09-18).**
 
@@ -44,7 +62,7 @@ passer une étape.
 
 **Acquis.** Archive substrat (2,27 M bougies HL, funding 233/233, OI
 Binance 15 pleins) · moteur golden-pinné · candidat sorti de l'exploration
-en 3 essais/20 · shadow et archivage cronés sur le VPS · noyau d'exécution,
+en 3 essais/20 · noyau d'exécution,
 mise à plat, coupe-circuit, porte pré-live, reprise et rejeu mergés
 (L1, L2, L3-1, unité C) · registre d'intentions, fiche, récepteur Telegram,
 port et câblage livrés (L4a-1 à L4a-3) · sept livraisons du runner canary
@@ -62,28 +80,21 @@ qu'une doublure permissive masquait le contrat du vrai SDK.
 brûlée.
 
 **Contraintes actives.** Throttle §5 dépassé — 4/2, **aucun nouveau gel de
-candidat** avant la sortie de fenêtre (≈ 2026-09-30) ; n'empêche pas le
-shadow. Plafond normatif `B_acc ≤ 50 $`, jamais une garantie de perte
+candidat** avant la sortie de fenêtre (≈ 2026-09-30). Plafond normatif `B_acc ≤ 50 $`, jamais une garantie de perte
 totale. Douze fichiers par livraison (`MACHINE-V2.md` §2quater.6).
 
-**Incertitude principale du produit** : le candidat vient d'une exploration
-sur fenêtres brûlées dont la sous-période récente était plate. **Le forward
-tranche, et lui seul** — premier regard dès `N ≥ 40 trades ET T ≥ 8 sem`
-(≈ fin octobre 2026), aux gates gelés. D'ici là : aucune décision, aucune
-retouche, aucun regard. Seul événement qui avance la date : un incident
-matériel.
+**Aucune preuve de stratégie n'est en cours d'acquisition.** Le seul
+candidat sorti de l'exploration est clos sans lecture ; une future
+stratégie sera un nouveau chantier, sous les règles, données et
+pré-enregistrements alors applicables — jamais une reprise de cette preuve.
 
 ## 3 · Pourquoi cette étape
 
-Le shadow forward est **l'unique génération de preuve admissible restante**
-— tout l'historique propre a été consommé par Exp1 et Exp2. Il avance à la
-vitesse du calendrier, et aucune ingénierie ne l'accélère. La posture
-correcte pendant cette attente est donc l'ingénierie **minimale**, pas
-maximale : c'est l'objet du moratoire de `docs/LIVRAISON.md`.
-
-Le premier aller-retour réel, lui, ne dépend pas du calendrier. Il est le
-seul travail qui réduise une incertitude aujourd'hui : il dit ce que
-l'exchange répond réellement, ce qu'aucune doublure ne peut établir.
+Le premier aller-retour réel est le seul travail qui réduise une
+incertitude aujourd'hui : il dit ce que l'exchange répond réellement, ce
+qu'aucune doublure ne peut établir. Aucune génération de preuve de
+stratégie ne tourne plus en parallèle ; la posture pendant cette étape
+reste l'ingénierie **minimale**, objet du moratoire de `docs/LIVRAISON.md`.
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
@@ -145,9 +156,8 @@ jeton et l'identifiant de discussion du bot Telegram dédié ; le désarmement
 du coupe-circuit, qui est un acte d'opérateur et jamais du programme ; et
 l'invocation manuelle du Skill `checkpoint`, qui ne se charge jamais seul.
 
-**Décisions suivantes, dans l'ordre** : GO driver live (MVP 1) · GO
-micro-live de la Stratégie Positionnement
-(`B0 ≤ 250 $`, compte distinct) seulement si son gate le propose.
+**Décisions suivantes, dans l'ordre** : GO driver live (MVP 1) · ouverture
+d'un nouveau chantier stratégie, sous nouveau départ.
 
 ### La métrique qui manquait
 
@@ -169,7 +179,9 @@ minimal, sans stratégie ».
 
 **Claude** construit, exécute, surveille — sans solliciter Vincent, dans
 les bornes de `docs/LIVRAISON.md`. **ChatGPT** : prochain checkpoint =
-incident matériel OU premier regard, rien d'autre (sa propre directive).
+incident matériel du premier aller-retour, rien d'autre (sa propre
+directive) ; l'incident du forward du 2026-09-18 est adjugé par Vincent,
+sans lecture.
 **Vincent** : les autorisations, les GO de capital, les secrets, et le
 désarmement.
 
