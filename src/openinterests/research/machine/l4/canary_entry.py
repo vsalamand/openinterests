@@ -373,9 +373,11 @@ def _entrer(run, ecrivain, *, annoncer, pause, cadence_s) -> dict:
         issue = ecrivain.envoyer(fiche["intention_id"], boundary=sequence)
         consommees += 1
         oid = _oid_accuse(run.journal_path, fiche["cloid"])
+        #: L'ISSUE EST UN CHAMP, pas seulement un mot dans la cause : le
+        #: compte rendu la lit, il ne la déchiffre pas.
         _fin(run, "fin_de_fiche", ENVOI,
              f"issue {issue['issue']} (nature {issue['nature']}, oid {oid})",
-             intention_id=fiche["intention_id"])
+             intention_id=fiche["intention_id"], issue=issue["issue"])
         if issue["issue"] == "ack":
             return proteger(run, fiche, sequence, cadence_s=cadence_s,
                             pause=pause)
