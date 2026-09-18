@@ -4,8 +4,8 @@ source_autoritative: docs/MACHINE-V2.md
 lignes_production_estimees: 375
 branches_non_nominales: 7
 budget_semantique: 5
-base_integree: a19586ef4976fe6e73b36fc6e98a23be13d9ec9f
-fichiers_declares: 9
+base_integree: ba060146267d6e6937e64e67748bfaa1fc523898
+fichiers_declares: 10
 ---
 
 # Tranche — Répéter le canary hors ligne
@@ -115,6 +115,13 @@ l'unité précédente.
 - **Tenue deux fois, déclarée** : les commandes du protocole et celles de
   la commande opérateur ; la scène du protocole exige qu'il nomme les trois
   verbes et le désarmement, et qu'il se déclare non autorisé.
+
+**Le test de fraîcheur de l'artefact résout désormais DEUX racines.** Cette
+livraison est la première à muter un fichier hors du paquet `machine/` — la
+commande opérateur. Le harnais le prévoyait déjà (`canonical` garde le
+chemin de dépôt) ; les deux tests qui gardent l'artefact, eux, résolvaient
+tout sous `machine/`. Ils partagent maintenant une seule résolution, et une
+clé qui ne résout nulle part est une ERREUR, jamais un fichier sauté.
 
 ## Doubles nécessaires
 

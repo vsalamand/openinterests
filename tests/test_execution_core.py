@@ -927,6 +927,23 @@ def test_the_mutation_campaign_still_applies_to_this_code():
     assert mutate_execution.check_anchors() == []
 
 
+def _fichier_mesure(repo: Path, nom: str) -> Path:
+    """LE FICHIER QUE L'ARTEFACT NOMME, sous l'une des DEUX racines que la
+    campagne mute : les modules de `machine/`, nommés relativement à lui,
+    et les fichiers mutés HORS de ce paquet — la commande opérateur du
+    canary — qui gardent leur chemin de dépôt (`canonical`).
+
+    Une clé qui ne résout nulle part est une ERREUR, jamais un fichier
+    sauté : c'est ce silence-là que ces deux tests existent pour interdire.
+    """
+    sous_machine = repo / "src/openinterests/research/machine" / nom
+    chemin = sous_machine if sous_machine.exists() else repo / nom
+    assert chemin.exists(), (
+        f"{nom} : l'artefact nomme un fichier mesuré qui n'existe ni sous "
+        f"machine/ ni à la racine du dépôt")
+    return chemin
+
+
 def test_every_mutated_file_is_a_measured_file(tmp_path):
     """L'ENSEMBLE MESURÉ EST EXACTEMENT L'ENSEMBLE MUTÉ, sans exception.
 
@@ -963,7 +980,7 @@ def test_every_mutated_file_is_a_measured_file(tmp_path):
         copy = tmp_path / name
         copy.parent.mkdir(parents=True, exist_ok=True)   # `l4/intention.py`
         copy.write_bytes(
-            (repo / "src/openinterests/research/machine" / name).read_bytes()
+            _fichier_mesure(repo, name).read_bytes()
             + b"\n# une ligne de plus, et l'artefact ne le sait pas\n")
         got = hashlib.sha256(copy.read_bytes()).hexdigest()
         assert got != artefact["measured_on"][name], (
@@ -994,7 +1011,7 @@ def test_the_mutation_artefact_was_measured_on_this_exact_code():
     measured = artefact["measured_on"]
     assert measured, "l'artefact ne dit pas sur quoi il a été mesuré"
     for name, want in measured.items():
-        path = repo / "src/openinterests/research/machine" / name
+        path = _fichier_mesure(repo, name)
         got = hashlib.sha256(path.read_bytes()).hexdigest()
         assert got == want, (
             f"{name} a changé depuis la dernière campagne ({got} != {want}) — "
