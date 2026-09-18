@@ -95,6 +95,22 @@ def _call(method, path, body=None):
     return json.loads(raw) if raw else {}
 
 
+# UN PASSAGE « failed » N'EST PAS UN RAPPORT, C'EST UN VERROU : le garde de
+# `up` refuse toute machine tant que le dernier passage n'a pas réussi. Or la
+# course la plus banale du balayeur — une ressource supprimée entre
+# l'inventaire et la suppression — atteint précisément son but : plus rien
+# n'est facturé. Un 404 le dit ; tout autre refus se tranche par une
+# RELECTURE, jamais par optimisme.
+def _disparue(exc, call, ou) -> bool:
+    if getattr(exc, "code", None) == 404:
+        return True
+    try:
+        call("GET", ou)
+    except Exception as relu:
+        return getattr(relu, "code", None) == 404
+    return False
+
+
 def sweep_zone(zone, project, call=_call, now=None):
     inst = f"/instance/v1/zones/{zone}"
     blk = f"/block/v1alpha1/zones/{zone}"
@@ -109,26 +125,32 @@ def sweep_zone(zone, project, call=_call, now=None):
     failed = []
     for kind, ident in actions:
         print(f"{zone}: delete {kind} {ident}", flush=True)
+        # Le chemin de la ressource s'écrit UNE fois : il sert à la supprimer,
+        # puis à vérifier qu'elle a bien disparu.
+        if kind in ("server", "stopped-server"):
+            ou = f"{inst}/servers/{ident}"
+        elif kind == "ip":
+            ou = f"{inst}/ips/{ident}"
+        elif kind == "instance-snapshot":
+            ou = f"{inst}/snapshots/{ident}"
+        elif kind == "image":
+            # une image reste facturée comme un instantané, et la machine
+            # réutilisée en produit si quelqu'un en fige une
+            ou = f"{inst}/images/{ident}"
+        else:
+            ou = f"{blk}/{kind}s/{ident}"
         try:
             if kind == "server":
                 # terminate = the server, its block volumes and its flexible IP
-                call("POST", f"{inst}/servers/{ident}/action",
-                     {"action": "terminate"})
-            elif kind == "stopped-server":
+                call("POST", f"{ou}/action", {"action": "terminate"})
+            else:
                 # terminate refuses a stopped server; its volume and IP,
                 # detached by this deletion, go on the next pass
-                call("DELETE", f"{inst}/servers/{ident}")
-            elif kind == "ip":
-                call("DELETE", f"{inst}/ips/{ident}")
-            elif kind == "instance-snapshot":
-                call("DELETE", f"{inst}/snapshots/{ident}")
-            elif kind == "image":
-                # une image reste facturée comme un instantané, et la
-                # machine réutilisée en produit si quelqu'un en fige une
-                call("DELETE", f"{inst}/images/{ident}")
-            else:
-                call("DELETE", f"{blk}/{kind}s/{ident}")
+                call("DELETE", ou)
         except Exception as exc:        # one failure never spares the rest
+            if _disparue(exc, call, ou):
+                print(f"{zone}: {kind} {ident} already gone", flush=True)
+                continue
             print(f"{zone}: FAILED {kind} {ident}: {exc}", file=sys.stderr)
             failed.append((kind, ident))
     return actions, failed
