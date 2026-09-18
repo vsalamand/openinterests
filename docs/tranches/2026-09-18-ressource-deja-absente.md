@@ -91,8 +91,10 @@ Stricts. Le faux `scw` refuse désormais un `terminate`/`delete` sur un
 serveur absent (message réel de la CLI) et honore `FAKE_RUN_ETAT`,
 `FAKE_RUN_ID`, `FAKE_SSH_INJOIGNABLE`. La doublure de l'API Scaleway lève
 un `HTTP(code)` sur les chemins déclarés et un 404 à la relecture des
-chemins déclarés absents ; une lecture non déclarée reste une erreur de
-test, jamais une valeur plausible.
+chemins déclarés absents ; une lecture non déclarée lève
+`LectureNonDeclaree`, **hors de la hiérarchie `Exception`** parce que le
+code de production rattrape `Exception` sur sa relecture et avalait donc
+l'erreur de test (round 3).
 
 ## Bloqueur MVP contre dette
 
@@ -116,6 +118,7 @@ Chacun a été vérifié en retirant le correctif : le test tombe.
 | borne de `provision` | `test_provision_borne_son_attente_quand_la_machine_ne_repond_pas` (budget de tentatives, pas seulement le message) |
 | preuve d'absence | `test_une_suppression_refusee_sur_un_catalogue_illisible_ne_conclut_rien` |
 | `terminate` d'abord | `test_la_suppression_normale_emet_terminate_et_non_delete` |
+| garde de `provision` | `test_provision_sans_machine_refuse_tout_de_suite` |
 
 ## Règle d'arrêt
 
@@ -173,3 +176,22 @@ constat — tous fondés, tous corrigés.*
 5. **[Q6] Le verbe de suppression n'était fixé nulle part** : la doublure
    accepte `terminate` et `delete` sur la même branche. Le chemin normal
    émet `terminate`, et un test le fixe.
+
+## Constats de l'arbitre adverse, round 3
+
+*Revue adverse (Fable) sur `ec877d3`, avant le verdict du gate — aucun faux
+succès trouvé, trois constats démontrés, tous corrigés.*
+
+1. **La doublure stricte de l'API ne l'était plus sur la relecture** :
+   `_disparue` rattrape `Exception`, ce qui **avalait** l'`AssertionError`
+   d'une lecture non déclarée. Deux scènes passaient sans jamais relire, et
+   l'affirmation « une lecture non déclarée reste une erreur de test » était
+   fausse sur ce chemin. La doublure lève désormais `LectureNonDeclaree`,
+   qui dérive de `BaseException` — rien ne peut l'avaler —, et la scène du
+   refus modélise vraiment une **vérification en panne**.
+2. **Régression d'usage introduite par la borne** : `provision` sans
+   machine attendait `TRIES × POLL` (cinq minutes en production) avant
+   d'échouer avec un identifiant vide ; avant le diff, `scp` échouait tout
+   de suite. Un garde refuse maintenant d'emblée, avec sa scène.
+3. **`docs/DEVBOX.md` promettait une fermeture que le code ne fait pas** :
+   `provision` renvoie vers `close`, il ne ferme rien. La doc le dit.

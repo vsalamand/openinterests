@@ -173,6 +173,8 @@ provision() {
   # UNE MACHINE QUI NE RÉPOND PAS NE S'ATTEND PAS SANS FIN : 56 minutes
   # perdues dans le vide le 2026-09-18, pour une heure facturée et zéro
   # campagne.
+  [ -n "$(state id)" ] && [ -f "$STATE/ssh_config" ] \
+    || die "aucune machine — lancer 'up' d'abord"
   until ssh -F "$STATE/ssh_config" -o ConnectTimeout=5 oi-dev true 2>/dev/null; do
     essais=$((essais + 1))
     [ "$essais" -lt "$TRIES" ] \

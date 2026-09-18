@@ -21,7 +21,8 @@ Cible 0–5 €/mois, soit environ 7 à 8 sessions ; plafond 10 €/mois.
 S=scripts/devbox/oi-dev.sh
 $S up              # crée la machine ; bail par défaut 55 min (max 240)
 $S provision       # met main de GitHub dessus (SHA vérifié) et installe tout
-                  # (attente bornée : une machine jamais joignable se ferme)
+                  # (attente bornée ; une machine jamais joignable est à
+                  #  fermer par 'close' — elle reste facturée sinon)
 $S ssh             # un shell ; puis `claude` (première fois : /login)
 $S ssh 'cd openinterests && …'      # ou une commande
 $S fetch ma-branche                 # rapatrie une branche committée là-bas

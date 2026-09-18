@@ -25,6 +25,10 @@ OLD = "2020-01-01T00:00:00.000000+00:00"
 FRESH = "2027-01-15T08:00:00Z"                      # == NOW, untagged
 
 
+class LectureNonDeclaree(BaseException):
+    """Une lecture non déclarée fait ÉCHOUER le test, toujours."""
+
+
 class StrictScaleway:
     def __init__(self, servers=(), ips=(), volumes=(), snapshots=(), broken=(),
                  instance_snapshots=(), images=()):
@@ -49,7 +53,10 @@ class StrictScaleway:
             if path in self.absents:
                 raise HTTP(404)
             if path not in self.reads:
-                raise AssertionError(f"undeclared read {path}")
+                # PAS une `Exception` : le code de production rattrape
+                # `Exception` sur sa relecture, et avalait donc l'erreur de
+                # test — la scène passait sans jamais relire.
+                raise LectureNonDeclaree(f"undeclared read {path}")
             return self.reads[path]
         self.writes.append((method, path, body))
         if path in self.broken:
@@ -118,7 +125,9 @@ def test_orphans_are_deleted_and_attached_objects_are_kept():
 def test_one_failed_deletion_never_spares_the_others_and_is_reported(monkeypatch):
     inst = f"/instance/v1/zones/{ZONE}"
     api = StrictScaleway(servers=[server("s1", [f"expires={NOW - 1}"])],
-                         ips=[{"id": "ip-free"}], broken={f"{inst}/servers/s1/action"})
+                         ips=[{"id": "ip-free"}],
+                         broken={f"{inst}/servers/s1/action",
+                                 f"{inst}/servers/s1"})   # relecture en panne
     actions, failed = run(api)
     assert len(api.writes) == 2 and failed == [("server", "s1")]
 

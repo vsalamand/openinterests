@@ -457,3 +457,12 @@ def test_la_suppression_normale_emet_terminate_et_non_delete(mac):
               if "instance server terminate srv-1" in l
               or "instance server delete srv-1" in l]
     assert len(lignes) == 1 and "terminate" in lignes[0], lignes
+
+
+def test_provision_sans_machine_refuse_tout_de_suite(mac):
+    """Borner l'attente ne doit pas faire attendre là où l'on savait déjà :
+    sans session, il n'y a rien à joindre — cinq minutes en production."""
+    fait = oi("provision")
+    assert fait.returncode != 0
+    assert "aucune machine" in fait.stderr, fait.stderr
+    assert not (mac / "ssh.log").exists() or not _journal(mac, "ssh.log").strip()
