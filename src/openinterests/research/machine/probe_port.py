@@ -5,10 +5,12 @@ de preuve L3 §3.2, §4.4, §5.2, §6.2.
 
 POURQUOI IL EXISTE
 -------------------
-La pile gelée ne peut pas exprimer quatre scénarios de classe C :
+La pile gelée ne peut pas exprimer les chemins de repos de classe C :
 `HyperliquidTransport.place` n'envoie qu'un ordre au marché ou un stop
-déclencheur, et C1a, C1b, C1c, C4a exigent un ordre **`resting`**. Trois
-issues étaient possibles ; deux tombent.
+déclencheur, et *C1-repos*, *C1-repos-sans-accusé*, *C4-repos* et la sonde
+de mise à plat (§2ter.5, R7) exigent un ordre **`resting`** — et le chemin
+de remplissage un ordre limite **traversant**. Trois issues étaient
+possibles ; deux tombent.
 
 Signer hors de L1 rendrait l'ordre invisible au journal, donc à
 l'inventaire de la mise à plat, donc aux faits de §6.4 : « aucune position
@@ -32,9 +34,9 @@ L'ACCUSÉ PERDU SE PRODUIT ICI, SANS MENTIR AU TRANSCRIPT
 Pour une intention dont la règle d'accusé est `discarded`, le port
 enregistre la VRAIE réponse — `answer` avec son `oid` —, écrit
 `discard(call_seq)`, et rend à l'`Executor` une issue `UNKNOWN`. Le journal
-L1 écrit alors `undetermined` sans `ack`. C'est mot pour mot le C1d de
-§5.2 : l'accusé est perdu POUR L'EXÉCUTEUR, et le transcript sait ce que
-l'exchange a répondu.
+L1 écrit alors `undetermined` sans `ack`. C'est mot pour mot l'accusé
+perdu de *C1-repos-sans-accusé* (addendum 1.7 §4.2) : perdu POUR
+L'EXÉCUTEUR, et le transcript sait ce que l'exchange a répondu.
 """
 from __future__ import annotations
 
@@ -299,8 +301,8 @@ class ProbePort:
             adds_risk=not intention["reduce_only"])
 
         if intention["delivery"] == "discarded":
-            # §5.2 C1d — L'ACCUSÉ EST PERDU POUR L'EXÉCUTEUR, PAS POUR LE
-            # TRANSCRIPT. La vraie réponse vient d'être écrite ; ce qui est
+            # ADDENDUM 1.7 §4.2 — L'ACCUSÉ EST PERDU POUR L'EXÉCUTEUR, PAS
+            # POUR LE TRANSCRIPT. La vraie réponse vient d'être écrite ; ce qui est
             # jeté, c'est sa remise. L1 journalise alors `undetermined`
             # sans `ack`, ce que le scénario a besoin d'observer.
             if demande is not None:

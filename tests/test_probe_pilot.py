@@ -149,7 +149,7 @@ def _autorisation(sonde, tentative="tentative-1", **surcharges) -> dict:
     """L'autorisation telle qu'un opérateur l'écrirait, et rien de plus."""
     document = {
         "run": sonde.run, "network": sonde.network, "account": sonde.account,
-        "plan_sha256": sonde.plan_sha256,
+        "commit": sonde.commit, "plan_sha256": sonde.plan_sha256,
         "policy_sha256": prelive.policy_digest(),
         "modules_sha256": PL.modules_digest(),
         "window": {"not_before": "2020-01-01T00:00:00Z",
@@ -441,8 +441,9 @@ def test_an_absent_authorization_is_not_run(tmp_path, monkeypatch):
 
 
 def test_an_authorization_naming_extra_or_missing_fields_is_not_run(tmp_path):
-    """Exactement huit noms. Un de trop est une autorité que personne n'a
-    relue ; un de moins est une contrainte qu'on croyait posée."""
+    """Exactement neuf noms — le commit compris depuis l'addendum 1.7. Un
+    de trop est une autorité que personne n'a relue ; un de moins est une
+    contrainte qu'on croyait posée."""
     sonde = _probe()
     trop = _autorisation(sonde)
     trop["amount"] = 50
@@ -563,11 +564,11 @@ def test_a_negative_scenario_reconciled_and_flat_lets_the_campaign_go_on(
         tmp_path):
     """UN MAUVAIS RÉSULTAT EST UN RÉSULTAT.
 
-    C1b attend la classe Annulé ; on lui donne une exécution à la place.
-    Le prédicat est FAUX, on sait lequel et sur quoi — et la campagne
-    continue, parce que ce qui l'arrête est l'INCONNU, jamais une mesure
-    défavorable. Le protocole gelé ne se modifie pas pour faire passer un
-    critère.
+    *C1-repos* attend la classe Annulé ; on lui donne une exécution à la
+    place. Le prédicat est FAUX, on sait lequel et sur quoi — et la
+    campagne continue, parce que ce qui l'arrête est l'INCONNU, jamais
+    une mesure défavorable. Le protocole gelé ne se modifie pas pour faire
+    passer un critère.
     """
     trace = dict(TRACE)
     trace["repos-annule"] = ["fill"]
@@ -576,6 +577,7 @@ def test_a_negative_scenario_reconciled_and_flat_lets_the_campaign_go_on(
 
     par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
     assert par_nom["repos-annule"]["class"] == PL.NEGATIVE
+    assert par_nom["repos-annule"]["facts"] == {"C1-repos": PL.NEGATIVE}
     assert par_nom["repos-annule"]["observed"]["category"] == "executed"
     assert len(rapport["scenarios"]) == len(R.SCENARIOS), \
         "la campagne s'est arrêtée sur un résultat négatif"
@@ -1741,15 +1743,11 @@ def test_a_position_that_survives_the_close_stops_the_campaign(tmp_path):
 # TROIS REJETS D'ENTRÉE, TROIS ACTIONS D'OPÉRATEUR
 # ============================================================================
 
-def test_an_unmatched_crossing_order_is_a_result_never_a_stop(tmp_path):
-    """L'`Ioc` N'A TROUVÉ PERSONNE — ET C'EST UNE RÉPONSE, PAS UN DOUTE.
-
-    Rien n'est vivant, rien n'est ouvert, l'exchange a parlé : le scénario
-    est FAUX et la campagne continue. Le fondre dans « ouverture refusée »
-    enverrait l'opérateur relire le code alors qu'il n'a qu'un carnet vide
-    à constater — et arrêter la campagne perdrait les scénarios de repos,
-    qui n'ont rien à voir avec la liquidité.
-    """
+def test_an_unmatched_crossing_order_is_not_measured_never_a_stop(tmp_path):
+    """L'`Ioc` N'A TROUVÉ PERSONNE — une réponse, pas un doute, pas une
+    propriété contredite : rien n'a été mesuré (§2ter.5), les trois faits
+    du chemin sont NON MESURÉS et la campagne continue. Négatif
+    ordonnerait un retour en conception pour un carnet vide."""
     sonde = _probe()
     traversant = sonde.plan[
         R.SCENARIOS.index("remplissage-clos")]["intentions"][0]["cloid"]
@@ -1759,9 +1757,13 @@ def test_an_unmatched_crossing_order_is_a_result_never_a_stop(tmp_path):
 
     assert rapport["verdict"] == PL.RUN, rapport["why"]
     par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
-    assert par_nom["remplissage-clos"]["class"] == PL.NEGATIVE
-    assert "contrepartie" in par_nom["remplissage-clos"]["observed"][
-        "unmatched"]
+    vu = par_nom["remplissage-clos"]
+    assert vu["class"] == PL.NOT_MEASURED
+    assert vu["facts"] == {"C1-exécutable": PL.NOT_MEASURED,
+                           "C2": PL.NOT_MEASURED,
+                           "C4-après-fill": PL.NOT_MEASURED}
+    assert "contrepartie" in vu["observed"]["not_measured"]
+    assert rapport["facts"]["C2"] == PL.NOT_MEASURED
     # LES AUTRES CHEMINS ONT TOURNÉ. C'est ce qui distingue un résultat
     # d'un arrêt : sans cela, le test dirait « la campagne n'a pas planté »
     # d'une campagne qui n'aurait rien mesuré.
@@ -1769,29 +1771,80 @@ def test_an_unmatched_crossing_order_is_a_result_never_a_stop(tmp_path):
     assert par_nom["flat"]["class"] == PL.ESTABLISHED
 
 
-def test_an_insufficient_margin_rejection_tells_the_operator_to_fund(
-        tmp_path):
-    """LA MARGE INSUFFISANTE SE DIT, ET ELLE ARRÊTE.
+class _SansMarge(ExchangeDouble):
+    """Marge insuffisante — sur tous les `cloid`, ou les seuls nommés."""
 
-    Elle n'est ni un défaut du code ni un carnet vide : c'est un compte
-    qui n'est pas financé, et l'action est de le financer. Confondue avec
-    les deux autres, elle enverrait chercher une correction là où il n'y a
-    rien à corriger.
-    """
-    class SansMarge(ExchangeDouble):
-        def order(self, coin, buys, qty, px, kind, cloid=None,
-                  reduce_only=False):
+    def __init__(self, *a, refusees=None, **kw):
+        super().__init__(*a, **kw)
+        self._refusees = refusees
+
+    def order(self, coin, buys, qty, px, kind, cloid=None,
+              reduce_only=False):
+        if self._refusees is None or cloid in self._refusees:
             self.orders.append({"coin": coin, "cloid": cloid})
+            self.calls.append(("order", cloid))
             return {"status": "ok", "response": {"type": "order", "data": {
                 "statuses": [{"error": "Insufficient margin to place "
                                        "order."}]}}}
+        return super().order(coin, buys, qty, px, kind, cloid=cloid,
+                             reduce_only=reduce_only)
 
-    piece = _campagne(tmp_path, double=SansMarge(**_scene(script=_trace(_probe()))))
+
+def test_an_insufficient_margin_rejection_under_a_kept_ack_is_not_measured(
+        tmp_path):
+    """LA MARGE INSUFFISANTE SE DIT, ET LA CAMPAGNE CONTINUE : un compte
+    à financer, ni un défaut du code ni un carnet vide. Rien n'est parti,
+    le fait est NON MESURÉ avec son motif, les autres chemins tournent."""
+    sonde = _probe()
+    repos = sonde.plan[R.SCENARIOS.index("repos-annule")]["intentions"][0]
+    piece = _campagne(tmp_path, probe=sonde, double=_SansMarge(
+        refusees={repos["cloid"]}, **_scene(script=_trace(sonde))))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
+    vu = par_nom["repos-annule"]
+    assert vu["class"] == PL.NOT_MEASURED
+    assert vu["facts"] == {"C1-repos": PL.NOT_MEASURED}
+    assert "MARGE INSUFFISANTE" in vu["observed"]["not_measured"]
+    assert "financer" in vu["observed"]["not_measured"]
+    assert "stop" not in vu
+    assert len(rapport["scenarios"]) == len(R.SCENARIOS)
+    assert par_nom["repos-accuse-perdu"]["class"] == PL.ESTABLISHED
+
+
+def test_an_entry_rejection_under_a_discarded_ack_is_published_then_stops(
+        tmp_path):
+    """SOUS UN ACCUSÉ JETÉ, LE REJET À L'ENTRÉE IMMOBILISE LE COIN : le
+    pilote lit le motif dans l'`answer` du témoin, PUBLIE le fait non
+    mesuré, puis s'arrête (addendum 1.7 §4.2)."""
+    sonde = _probe()
+    perdu = sonde.plan[R.SCENARIOS.index("repos-accuse-perdu")][
+        "intentions"][0]
+    piece = _campagne(tmp_path, probe=sonde, double=_SansMarge(
+        refusees={perdu["cloid"]}, **_scene(script=_trace(sonde))))
     rapport = piece["pilot"].run()
 
     assert rapport["verdict"] == PL.BLOCK
-    assert "MARGE INSUFFISANTE" in rapport["why"], rapport["why"]
-    assert "financer" in rapport["why"]
+    assert "accusé jeté" in rapport["why"] and "financer" in rapport["why"]
+    par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
+    assert par_nom["repos-annule"]["class"] == PL.ESTABLISHED
+    vu = par_nom["repos-accuse-perdu"]
+    assert vu["class"] == PL.NOT_MEASURED and vu["stop"]
+    assert set(vu["facts"].values()) == {PL.NOT_MEASURED}
+    assert "remplissage-clos" not in par_nom, \
+        "un scénario a été exercé par-dessus un coin immobilisé"
+    assert rapport["safety"]["armed"] is True
+    # LES FAITS JAMAIS EXERCÉS SONT NON MESURÉS À PLAT, jamais établis.
+    assert rapport["facts"]["C1-repos"] == PL.ESTABLISHED
+    for jamais_exerce in ("C1-exécutable", "C2", "C4-après-fill",
+                          "C4-concurrence", "sonde de mise à plat §2ter.2.6"):
+        assert rapport["facts"][jamais_exerce] == PL.NOT_MEASURED, jamais_exerce
+    # SANS L'ATTENTE BORNÉE : les relectures qui restent sont celles de la
+    # mise à plat de L2, qui neutralise l'intention indéterminée.
+    relectures = [c for c in piece["double"].calls
+                  if c == ("orderStatus", perdu["cloid"])]
+    assert len(relectures) < PL.Pilot.READS_MAX, relectures
 
 
 # ============================================================================
@@ -2437,3 +2490,199 @@ def test_the_dry_run_and_the_real_one_are_one_campaign_across_a_second(
     assert reel["verdict"] in (PL.RUN, PL.BLOCK, PL.NOT_RUN)
     assert _events(piece["journal"])[-1] == "block", \
         "le chemin réel n'a pas refermé le désarmement"
+
+
+# ============================================================================
+# LES NEUF FAITS DE §2ter.5 (R7) — addendum 1.7 du contrat de preuve
+# ============================================================================
+
+def _identites(sonde, scenario) -> dict:
+    """Les `cloid` d'un scénario, par rôle."""
+    pas = sonde.plan[R.SCENARIOS.index(scenario)]
+    return {i["role"]: i["cloid"] for i in pas["intentions"]}
+
+
+def _par_nom(rapport) -> dict:
+    return {r["scenario"]: r for r in rapport["scenarios"]}
+
+
+def _pendant(monkeypatch, scenario, effet):
+    """`_pendant_la_concurrence`, pour tout scénario nommé."""
+    original = PL.PROCEDURES[scenario]
+
+    def _arme(pilot, step):
+        effet(True)
+        try:
+            return original(pilot, step)
+        finally:
+            effet(False)
+
+    monkeypatch.setattr(PL, "PROCEDURES", {**PL.PROCEDURES, scenario: _arme})
+
+
+
+
+
+
+
+
+
+
+def test_c4_after_fill_requires_the_documented_error(tmp_path):
+    """*C4-après-fill* EXIGE L'ERREUR DOCUMENTÉE : une annulation acceptée
+    sur un ordre exécuté est négative pendant que *C1-exécutable* et *C2*
+    restent établis — trois faits, trois classes."""
+    piece = _campagne(tmp_path, trace={**TRACE,
+                                       "remplissage-clos": ["nothing", "nothing"]})
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    vu = _par_nom(rapport)["remplissage-clos"]
+    assert vu["observed"]["cancel_after_fill"] == "accepted"
+    assert vu["facts"] == {"C1-exécutable": PL.ESTABLISHED,
+                           "C2": PL.ESTABLISHED,
+                           "C4-après-fill": PL.NEGATIVE}
+    assert vu["class"] == PL.NEGATIVE
+    assert rapport["facts"]["C4-après-fill"] == PL.NEGATIVE
+    assert rapport["facts"]["C1-exécutable"] == PL.ESTABLISHED
+
+
+
+
+
+
+
+
+
+
+
+
+def test_a_port_refusal_before_the_send_is_not_measured_and_continues(
+        tmp_path, monkeypatch):
+    """LE REFUS DU PORT AVANT L'ENVOI NE MESURE RIEN (R7) : sans prix de
+    marque rien ne part, le fait est NON MESURÉ et la campagne continue."""
+    class SansPrixPendant(ExchangeDouble):
+        muet = False
+
+        def __call__(self, body):
+            if self.muet and body.get("type") == "metaAndAssetCtxs":
+                self.bodies.append("metaAndAssetCtxs")
+                return [{"universe": []}, []]
+            return super().__call__(body)
+
+    double = SansPrixPendant(**_scene(script=_trace(_probe())))
+    _pendant(monkeypatch, "repos-annule",
+             lambda arme: setattr(double, "muet", arme))
+    piece = _campagne(tmp_path, double=double)
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    vu = _par_nom(rapport)["repos-annule"]
+    assert vu["class"] == PL.NOT_MEASURED
+    assert "refus du port" in vu["observed"]["not_measured"]
+    assert "prix de marque" in vu["observed"]["not_measured"]
+    assert _identites(piece["probe"], "repos-annule")["open"] not in [
+        o["cloid"] for o in piece["double"].orders]
+    assert _par_nom(rapport)["repos-accuse-perdu"]["class"] == PL.ESTABLISHED
+
+
+def test_the_authorization_names_the_commit_the_probe_reads(tmp_path):
+    """LE NEUVIÈME NOM : le commit. Un autre commit que celui que la sonde
+    LIT sur l'arbre vaut `NOT_RUN`, zéro transport (addendum 1.7 §7)."""
+    sonde = _probe()
+    autre = _autorisation(sonde, commit="0" * 40)
+    piece = _campagne(tmp_path, probe=sonde, authorization_document=autre)
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert "commit" in rapport["why"]
+    assert piece["double"].orders == [] and piece["double"].bodies == []
+    assert "commit" in PL.REQUIRED_AUTHORIZATION
+    assert len(PL.REQUIRED_AUTHORIZATION) == 9
+
+
+def test_the_report_publishes_the_nine_facts_flat(tmp_path):
+    """LES NEUF FAITS, À PLAT, DANS UNE CLASSE FERMÉE — tous établis sur
+    le chemin nominal."""
+    rapport = _campagne(tmp_path)["pilot"].run()
+    tous = {fait for faits in R.FACTS.values() for fait in faits}
+    assert set(rapport["facts"]) == tous and len(tous) == 9
+    assert set(rapport["facts"].values()) == {PL.ESTABLISHED}
+    for vu in rapport["scenarios"]:
+        assert set(vu["facts"]) == set(R.FACTS[vu["scenario"]])
+        assert set(vu["facts"].values()) <= set(PL.SCENARIO_CLASSES)
+
+
+def test_the_classification_refuses_a_fact_outside_the_closed_table(
+        tmp_path):
+    """UN RAPPORT NE CLASSE QUE L'ENSEMBLE QUE §2ter.5 NOMME : un fait en
+    trop, manquant ou hors classe est un refus."""
+    piece = _campagne(tmp_path)
+    pilote, pas = piece["pilot"], piece["probe"].plan[0]
+    for faux in ({"C99": PL.ESTABLISHED},
+                 {"C1-repos": PL.ESTABLISHED, "C2": PL.ESTABLISHED},
+                 {},
+                 {"C1-repos": "pass"}):
+        with pytest.raises(PL._Blocked) as leve:
+            pilote._classify(pas, faux, {})
+        assert "classement" in str(leve.value)
+    # LA CLASSE DU SCÉNARIO EST LA PLUS GRAVE DE SES FAITS.
+    pas_perdu = piece["probe"].plan[R.SCENARIOS.index("repos-accuse-perdu")]
+    melange = pilote._classify(pas_perdu, {
+        "C1-repos-sans-accusé": PL.ESTABLISHED, "C3": PL.NOT_MEASURED,
+        "C4-repos": PL.NEGATIVE}, {})
+    assert melange["class"] == PL.NEGATIVE
+    melange = pilote._classify(pas_perdu, {
+        "C1-repos-sans-accusé": PL.ESTABLISHED, "C3": PL.NOT_MEASURED,
+        "C4-repos": PL.ESTABLISHED}, {})
+    assert melange["class"] == PL.NOT_MEASURED
+
+
+# ============================================================================
+# ROUND CORRECTIF — trois constats du gate
+# ============================================================================
+
+def test_a_discarded_send_without_its_witness_answer_is_unknown_never_silent(
+        tmp_path):
+    """L'ACCUSÉ JETÉ SE LIT DANS LES LIGNES DU TÉMOIN, OU C'EST L'INCONNU ;
+    un témoin sans l'attribut casse bruyamment."""
+    pilote = _campagne(tmp_path, pause=lambda _s: None)["pilot"]
+
+    class _Temoin:
+        _lines = [{"kind": "call", "verb": "place", "seq": 3,
+                   "arguments": {"cloid": "0xsansreponse"}}]
+
+    pilote.recorder = _Temoin()
+    with pytest.raises(PL._Blocked) as leve:
+        pilote._refuse_a_discarded_rejection("0xjamaisenvoye")
+    assert "aucun `call place`" in str(leve.value)
+    with pytest.raises(PL._Blocked) as leve:
+        pilote._refuse_a_discarded_rejection("0xsansreponse")
+    assert "réponse absente" in str(leve.value)
+
+    class _TemoinSansLignes:
+        pass
+
+    pilote.recorder = _TemoinSansLignes()
+    with pytest.raises(AttributeError):
+        pilote._discarded_answer("0xsansreponse")
+
+
+def test_the_flat_facts_take_the_gravest_class_never_the_first_seen():
+    """LA MÊME HIÉRARCHIE AU RAPPORT QU'AU SCÉNARIO : la classe la plus
+    grave l'emporte quel que soit l'ordre ; un fait non porté est non
+    mesuré ; une classe hors table est un refus."""
+    fait = "C1-repos"
+    for ordre in (("established", "negative"), ("negative", "established"),
+                  ("established", "not_measured", "established")):
+        resultats = [{"facts": {fait: classe}} for classe in ordre]
+        attendu = PL.NEGATIVE if "negative" in ordre else PL.NOT_MEASURED
+        assert PL._facts_flat(resultats)[fait] == attendu, ordre
+    assert PL._facts_flat([{"facts": {fait: PL.ESTABLISHED}}])[fait] \
+        == PL.ESTABLISHED
+    assert PL._facts_flat([])["C2"] == PL.NOT_MEASURED
+    assert set(PL._facts_flat([])) == {
+        f for faits in R.FACTS.values() for f in faits}
+    with pytest.raises(PL._Blocked):
+        PL._facts_flat([{"facts": {fait: "pass"}}])
+    assert PL._gravest([]) == PL.ESTABLISHED

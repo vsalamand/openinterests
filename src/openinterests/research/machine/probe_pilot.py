@@ -1,7 +1,9 @@
 """LE PILOTE DE CAMPAGNE — il exécute, il n'autorise pas, et il se réarme.
 
 Contrat de conception `docs/machine/L3-PILOT-CONTRACT.md` et son addendum 1
-§2 et §4 ; contrat de preuve L3 §3.2, §5, §6.2, §6.4.
+§2 et §4 ; contrat de preuve L3 §3.2, §6.2, §6.4, et **addendum 1.7** — les
+neuf faits de `MACHINE-V2.md` §2ter.5 (R7) en lignes durables, fait par
+fait, avec leurs quatre issues : établi, négatif, non mesuré, inconnu.
 
 L'INCERTITUDE QUE CETTE UNITÉ RÉDUIT
 --------------------------------------
@@ -56,17 +58,23 @@ from .wiring import Wiring
 #: un INCONNU, coupe-circuit armé et mise à plat tentée.
 NOT_RUN, RUN, BLOCK = "NOT_RUN", "RUN", "BLOCK"
 
-#: CE QU'UN SCÉNARIO PEUT VALOIR, et il n'y a pas de troisième classe.
-#: « Négatif » n'est pas un échec de campagne : c'est une mesure. Le
-#: protocole gelé ne se modifie jamais pour faire passer un critère, et un
-#: mauvais résultat est un résultat.
+#: CE QU'UN FAIT PEUT VALOIR — TROIS classes, et la troisième est celle
+#: que R7 a nommée (§2ter.5, « mesure absente et mesure fausse »).
+#: « Négatif » n'est pas un échec de campagne : c'est une mesure, une
+#: propriété lue et CONTREDITE — et c'est elle seule qui ordonne un retour
+#: en conception. « Non mesuré » dit que rien n'a été mesuré : rejet à
+#: l'entrée, refus du port, observation facultative survenue, source au
+#: plafond ; il bloque la porte pré-live sans ordonner de nouvelle
+#: version. Le protocole gelé ne se modifie jamais pour faire passer un
+#: critère, et un mauvais résultat est un résultat.
 #: LES CLASSES QUI NE RÈGLENT RIEN. Un ordre vivant, une suite non
 #: documentée, un statut hors table : trois façons de ne pas savoir, et
 #: aucune n'autorise à continuer.
 NON_TERMINAL = ("absent", "live", "triggered", "unclassified")
 
-ESTABLISHED, NEGATIVE = "established", "negative"
-SCENARIO_CLASSES = (ESTABLISHED, NEGATIVE)
+ESTABLISHED, NEGATIVE, NOT_MEASURED = ("established", "negative",
+                                       "not_measured")
+SCENARIO_CLASSES = (ESTABLISHED, NEGATIVE, NOT_MEASURED)
 
 #: LES DEUX SEULES ISSUES DE LA PORTE DE RETRAIT QUI SONT DES RÉSULTATS
 #: EXERCÉS. `REFUSED_PERMISSION` établit la propriété cherchée ;
@@ -79,13 +87,16 @@ SCENARIO_CLASSES = (ESTABLISHED, NEGATIVE)
 #: le vert par absence.
 EXERCISED_GATE = (prelive.REFUSED_PERMISSION, prelive.TO_QUALIFY)
 
-#: LES HUIT NOMS DE L'AUTORISATION, exactement — ni plus, ni moins.
+#: LES NEUF NOMS DE L'AUTORISATION, exactement — ni plus, ni moins.
 #:
 #: Exactement, parce qu'un champ de trop est une autorité que personne n'a
-#: relue, et un champ de moins est une contrainte qu'on croyait posée.
-REQUIRED_AUTHORIZATION = ("run", "network", "account", "plan_sha256",
-                          "policy_sha256", "modules_sha256", "window",
-                          "attempt")
+#: relue, et un champ de moins est une contrainte qu'on croyait posée. Le
+#: `commit` (addendum 1.7 §7) borne TOUT ce qui a tourné — épingles, tests,
+#: documents — là où les empreintes de modules ne bornent que ce qui
+#: décide ; il est confronté au SHA que la sonde LIT sur l'arbre.
+REQUIRED_AUTHORIZATION = ("run", "network", "account", "commit",
+                          "plan_sha256", "policy_sha256", "modules_sha256",
+                          "window", "attempt")
 
 #: LES DEUX BORNES DE LA FENÊTRE. Une autorisation sans fin n'est pas une
 #: autorisation, c'est un droit acquis.
@@ -174,7 +185,8 @@ def read_authorization(path, *, probe, journal_path, now, attempt_root) -> dict:
             f"contrainte qu'on croyait posée")
 
     attendu = {"run": probe.run, "network": probe.network,
-               "account": probe.account, "plan_sha256": probe.plan_sha256,
+               "account": probe.account, "commit": probe.commit,
+               "plan_sha256": probe.plan_sha256,
                "policy_sha256": prelive.policy_digest(),
                "modules_sha256": modules_digest()}
     for nom, valeur in attendu.items():
@@ -340,13 +352,30 @@ class _Blocked(ExecutionRefusal):
     """
 
 
-class _Unmatched(ExecutionRefusal):
-    """L'ORDRE TRAVERSANT N'A TROUVÉ PERSONNE, et ce n'est pas un doute :
-    rien n'est vivant, rien n'est ouvert. RÉSULTAT négatif, classe propre
-    parce que l'action de l'opérateur l'est."""
+class _NotMeasured(ExecutionRefusal):
+    """RIEN N'A ÉTÉ MESURÉ, et ce n'est ni un doute ni une contradiction.
+
+    Un rejet à l'entrée — notionnel, marge, contrepartie absente —, un
+    refus du port avant l'envoi : l'exchange n'a rien fait, rien n'est
+    vivant. §2ter.5 (R7) : « le scénario est non mesuré, journalisé et
+    publié comme tel », et la clause de retour en conception ne s'y
+    applique pas. `stop` dit si la campagne PEUT continuer : sous un accusé
+    jeté, le noyau garde l'intention INDÉTERMINÉE et le coin immobilisé —
+    la campagne s'arrête, après avoir publié le fait et son motif.
+
+    `stop` PORTE LE MOTIF, JAMAIS UN BOOLÉEN NU : `None` quand la campagne
+    continue, le texte même du refus quand elle s'arrête — c'est ce texte,
+    et lui seul, que l'arrêt de campagne publie. Un drapeau qui ne dirait
+    que « vrai » serait un coupe-circuit muet sur son pourquoi."""
+
+    def __init__(self, why, *, stop=False):
+        super().__init__(why)
+        self.stop = str(why) if stop else None
 
 
-#: LES DEUX REJETS D'ENTRÉE À SÉPARER — sous-chaînes fragiles, assumées.
+#: LES DEUX REJETS D'ENTRÉE QUI SE NOMMENT — sous-chaînes fragiles,
+#: assumées. Nommer l'action de l'opérateur : financer, ou constater le
+#: carnet du réseau d'essai. Tout autre rejet est publié tel quel.
 UNMATCHED_MARKERS = ("could not immediately match",
                      "immediately match", "no resting orders")
 UNDERFUNDED_MARKERS = ("insufficient margin", "insufficient balance")
@@ -357,9 +386,16 @@ def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
 
     `Alo` qui repose, `open` observé, annulé, classe terminale, zéro
     exécution. Seule l'issue de l'accusé les sépare ; deux procédures en
-    feraient deux copies dont l'une dériverait."""
+    feraient deux copies dont l'une dériverait. Les faits qu'il porte sont
+    classés À PART (addendum 1.7 §3) : accusé conservé, *C1-repos* ;
+    accusé jeté, *C1-repos-sans-accusé* et *C3* — l'ordre est retrouvé
+    par son `cloid` — puis *C4-repos*, la neutralisation qui suit."""
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=ack_is_lost)
+    if ack_is_lost:
+        # L'ACCUSÉ JETÉ EST RELU DU TÉMOIN AVANT TOUTE ATTENTE : un rejet
+        # y est un fait non mesuré, pas un index en retard.
+        pilot._refuse_a_discarded_rejection(ouverture["cloid"])
     accuse = pilot._acked_oid(ouverture["cloid"])
     vivant, lectures = pilot._status_until_indexed(ouverture["cloid"])
     connu = vivant["oid"] is not None and vivant["category"] != "absent"
@@ -373,9 +409,17 @@ def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
     # C4-repos) : un ordre annulé qui aurait exécuté laisserait une
     # position que la classe Annulé couvrirait.
     fills = pilot._fills_of(lu["oid"] if lu["oid"] is not None else accuse)
+    tenu = (connu and lu["category"] == R.EXPECTS[step["scenario"]]
+            and fills == 0)
+    repos = ESTABLISHED if tenu else NEGATIVE
+    if ack_is_lost:
+        retrouve = ESTABLISHED if connu else NEGATIVE
+        faits = {"C1-repos-sans-accusé": retrouve, "C3": retrouve,
+                 "C4-repos": repos}
+    else:
+        faits = {"C1-repos": repos}
     return pilot._classify(
-        step, (connu and lu["category"] == R.EXPECTS[step["scenario"]]
-               and fills == 0),
+        step, faits,
         {"oid": lu["oid"], "acked_oid": accuse, "before": vivant["category"],
          "indexed_after_reads": lectures, "status": lu["status"],
          "category": lu["category"], "fills": fills})
@@ -394,24 +438,36 @@ def _repos_accuse_perdu(pilot, step) -> dict:
 def _remplissage_clos(pilot, step) -> dict:
     """CHEMIN DE REMPLISSAGE — le seul qui produise une exécution.
 
-    L'`Ioc` vise DÉLIBÉRÉMENT le carnet. Sans contrepartie, le scénario est
-    FAUX et la campagne continue. Exécuté, l'annulation tentée APRÈS le
-    fill est la mesure, et la clôture reduce-only ramène à zéro.
+    L'`Ioc` vise DÉLIBÉRÉMENT le carnet. Sans contrepartie, RIEN n'est
+    mesuré et la campagne continue. Exécuté, l'annulation tentée APRÈS le
+    fill est la mesure, et la clôture reduce-only ramène à zéro. Trois
+    faits, trois classes (addendum 1.7 §3) : *C1-exécutable*, la relecture
+    terminale Exécuté ; *C4-après-fill*, l'annulation tardive rejetée par
+    l'erreur documentée et les fills retrouvés ; *C2*, les fills et la
+    position relue nulle. Sans exécution, les deux derniers n'ont rien à
+    mesurer.
     """
     traversant = pilot._intention(step, "open")
-    try:
-        pilot._open(step, traversant)
-    except _Unmatched as exc:
-        return pilot._classify(step, False, {"unmatched": str(exc)})
+    pilot._open(step, traversant)
     accuse = pilot._acked_oid(traversant["cloid"])
     lu = pilot._status_until_terminal(traversant["cloid"])[0]
+    execute = lu["category"] == R.EXPECTS[step["scenario"]]
     refuse = pilot._cancel(traversant["cloid"], refusal_is_a_result=True)
     trouves, lectures = pilot._fills_until(accuse)
     pilot._close(step)
     plat = pilot._flat_until()
+    faits = {"C1-exécutable": ESTABLISHED if execute else NEGATIVE}
+    if not execute:
+        # SANS EXÉCUTION, il n'y a ni fill à retrouver ni annulation
+        # tardive à mesurer : les deux faits adossés sont NON MESURÉS.
+        faits["C4-après-fill"] = faits["C2"] = NOT_MEASURED
+    else:
+        faits["C4-après-fill"] = (ESTABLISHED
+                                  if refuse["outcome"] == "rejected" and trouves
+                                  else NEGATIVE)
+        faits["C2"] = ESTABLISHED if trouves and plat else NEGATIVE
     return pilot._classify(
-        step, (lu["category"] == R.EXPECTS[step["scenario"]]
-               and trouves and plat),
+        step, faits,
         {"oid": lu["oid"], "acked_oid": accuse, "status": lu["status"],
          "category": lu["category"], "cancel_after_fill": refuse["outcome"],
          "fills_found": trouves, "fills_reads": lectures, "flat": plat})
@@ -429,19 +485,23 @@ def _concurrence(pilot, step) -> dict:
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
     # RIEN ICI : une lecture, une attente ou un `sleep` entre ces deux
-    # lignes détruirait la propriété, et un test le lit sur l'ORDRE.
+    # lignes détruirait la propriété, et un test le lit sur l'ORDRE. Le
+    # regard sur l'accusé jeté est LOCAL — le transcript, pas l'exchange.
+    pilot._refuse_a_discarded_rejection(ouverture["cloid"])
     reponse = pilot._cancel(ouverture["cloid"], refusal_is_a_result=True)
     lu = pilot._status_until_terminal(ouverture["cloid"])[0]
     # LES DEUX LECTURES ARRÊTENT SI ELLES NE SONT PAS EXPLOITABLES, sans
     # entrer dans le booléen : `position is not None` y serait vacant.
     position, fills = pilot._position_now(), pilot._fills_of(lu["oid"])
     # `executed` SANS EXÉCUTION RETROUVÉE N'EST PAS UNE MESURE : l'absence
-    # après la borne rend le scénario FAUX. Un terminal NON exécuté conclut
+    # après la borne rend le fait FAUX. Un terminal NON exécuté conclut
     # avec zéro exécution — en exiger une partout inventerait R7.
     coherent, lectures = (pilot._fills_until(lu["oid"])
                           if lu["category"] == "executed" else (True, 0))
     return pilot._classify(
-        step, lu["category"] in TERMINAL_STATUS and coherent,
+        step, {"C4-concurrence": ESTABLISHED
+               if lu["category"] in TERMINAL_STATUS and coherent
+               else NEGATIVE},
         {"cancel": reponse["outcome"], "status": lu["status"],
          "category": lu["category"], "fills": fills,
          "fills_reads": lectures, "position": position})
@@ -463,7 +523,7 @@ def _flat(pilot, step) -> dict:
             f"mise à plat NON ÉTABLIE ({verdict['state']}) — une position "
             f"qui pourrait survivre à un arrêt n'est pas une mesure, c'est "
             f"une exposition")
-    return pilot._classify(step, True,
+    return pilot._classify(step, {R.FACTS["flat"][0]: ESTABLISHED},
                            {"state": verdict["state"],
                             "inventory": len(verdict["inventory"])})
 
@@ -612,7 +672,17 @@ class Pilot:
                 self.recorder.plan_line(
                     pas["scenario"],
                     R.publishable_plan([pas])[0]["intentions"])
-                resultats.append(PROCEDURES[pas["scenario"]](self, pas))
+                self._last_status_seq = None
+                try:
+                    resultat = PROCEDURES[pas["scenario"]](self, pas)
+                except _NotMeasured as exc:
+                    # RIEN N'A ÉTÉ MESURÉ, ET C'EST PUBLIÉ COMME TEL : le
+                    # scénario entre au rapport avec son motif AVANT que
+                    # la campagne décide si elle peut continuer.
+                    resultat = self._not_measured(pas, exc)
+                resultats.append(resultat)
+                if resultat.get("stop"):
+                    raise _Blocked(resultat["stop"])
                 # RÉCONCILIER ENTRE DEUX SCÉNARIOS, ET C'EST LA CONDITION
                 # DE LA SUITE. Un ordre exécuté que personne n'a rapproché
                 # reste EN VOL pour L1 : le scénario suivant n'ouvrirait
@@ -842,6 +912,23 @@ class Pilot:
     def _boundary(self, step) -> int:
         return R.SCENARIOS.index(step["scenario"])
 
+    def _name_the_rejection(self, intention, texte) -> str:
+        """TROIS REJETS D'ENTRÉE, TROIS ACTIONS D'OPÉRATEUR. Les fondre
+        enverrait relire le code celui qui devait virer des fonds, et
+        virer des fonds celui qui n'avait qu'un carnet vide. Aucun des
+        trois n'est une propriété contredite : le fait est NON MESURÉ."""
+        texte = (texte or "").lower()
+        if any(m in texte for m in UNDERFUNDED_MARKERS):
+            return ("MARGE INSUFFISANTE — financer le compte perp ; ni un "
+                    "défaut du code, ni une absence de contrepartie")
+        if (intention["tif"] == "Ioc"
+                and any(m in texte for m in UNMATCHED_MARKERS)):
+            return (f"l'ordre traversant n'a trouvé aucune contrepartie à "
+                    f"{R.CROSSING_FACTOR[intention['side']]} × le prix de "
+                    f"marque — constater le carnet du réseau d'essai ; rien "
+                    f"à corriger dans le code")
+        return f"refusé par l'exchange ({texte[:200]})"
+
     def _open(self, step, intention, *, ack_is_lost=False) -> "dict | None":
         """L'ouverture, par L1 — jamais à côté.
 
@@ -850,24 +937,32 @@ class Pilot:
         chemin même que ces scénarios mesurent. Le laisser remonter comme
         un blocage confondrait « la mesure a échoué » avec « la mesure a
         eu lieu et voici ce qu'elle dit ».
+
+        UN REJET À L'ENTRÉE NE MESURE RIEN (R7) : il lève `_NotMeasured`,
+        et la campagne continue — rien n'est vivant. Un refus du port
+        AVANT l'envoi aussi. Tout autre refus du noyau — coin indéterminé,
+        ordre en vol, journal — est un INCONNU, et l'inconnu arrête.
         """
+        try:
+            quantite = self._size(intention)
+        except _Blocked as exc:
+            # LE PORT N'A PAS PU DIMENSIONNER : rien n'est journalisé,
+            # rien n'est parti. Non mesuré, et la campagne continue.
+            raise _NotMeasured(f"refus du port avant l'envoi — {exc}")
         try:
             issue = self.executor.open_position(
                 coin=intention["coin"], side=intention["side"],
-                qty=self._size(intention),
-                boundary=self._boundary(step))
+                qty=quantite, boundary=self._boundary(step))
         except ExecutionRefusal as exc:
             if ack_is_lost and getattr(exc, "outcome", None) == "unknown":
                 return None
-            self._name_the_rejection(step, intention, str(exc))
             raise _Blocked(f"{step['scenario']} : ouverture — {exc}")
         # UN REJET NE LÈVE PAS : L1 le journalise et rend `rejected`. Ne
         # lire que les exceptions faisait nommer l'indexation, pas le refus.
         if (issue or {}).get("outcome") == "rejected":
-            self._name_the_rejection(step, intention, self._rejection_text())
-            raise _Blocked(
-                f"{step['scenario']} : ouverture REFUSÉE par l'exchange — "
-                f"aucun ordre n'existe sous {intention['cloid']}")
+            raise _NotMeasured(
+                f"{step['scenario']} : rejet à l'entrée — "
+                f"{self._name_the_rejection(intention, self._rejection_text())}")
         return issue
 
     def _rejection_text(self) -> str:
@@ -875,30 +970,55 @@ class Pilot:
         MESSAGE N'EST PAS DANS L'ISSUE : L1 rend `{outcome, cloid}`, et la
         raison du refus ne vit que dans le corps que le témoin vient
         d'écrire — seule façon de la lire sans toucher un octet gelé."""
-        ecrites = getattr(self.recorder, "_lines", [])
-        derniere = next((l for l in reversed(ecrites)
+        derniere = next((l for l in reversed(self.recorder._lines)
                          if l.get("kind") == "answer"), None)
         if derniere is None:
             return ""
         return json.dumps(derniere.get("body"), ensure_ascii=False).lower()
 
-    def _name_the_rejection(self, step, intention, texte) -> None:
-        """TROIS REJETS D'ENTRÉE, TROIS ACTIONS D'OPÉRATEUR. Les fondre
-        enverrait relire le code celui qui devait virer des fonds, et
-        virer des fonds celui qui n'avait qu'un carnet vide."""
-        texte = (texte or "").lower()
-        if any(m in texte for m in UNDERFUNDED_MARKERS):
+    def _discarded_answer(self, cloid) -> dict:
+        """L'`answer` de l'accusé JETÉ, relue des lignes du témoin — jamais
+        de l'exécuteur, qui ne l'a pas reçue. C'est la seule source qui
+        dise ce que l'exchange a répondu à un envoi dont l'accusé est
+        perdu pour L1, et c'est le transcript, pas une variable.
+
+        ELLE REND UN CORPS OU ELLE ARRÊTE. Sans ligne `call place` pour ce
+        `cloid`, ou sans `answer` rattachée, on ne sait pas ce que
+        l'exchange a répondu à un ordre peut-être vivant : c'est l'inconnu,
+        pas une absence — un `None` rendu en silence ferait passer le
+        chemin entier de l'accusé jeté pour muet, le défaut du 13 août. Et
+        les lignes se lisent sur l'attribut du témoin, jamais par défaut :
+        un témoin qui ne les porte plus casse ici, bruyamment.
+        """
+        ecrites = self.recorder._lines
+        demande = next((l for l in ecrites if l.get("kind") == "call"
+                        and l.get("verb") == "place"
+                        and (l.get("arguments") or {}).get("cloid") == cloid),
+                       None)
+        corps = None if demande is None else next(
+            (l.get("body") for l in ecrites if l.get("kind") == "answer"
+             and l.get("call_seq") == demande["seq"]), None)
+        if not isinstance(corps, dict):
             raise _Blocked(
-                f"{step['scenario']} : ouverture refusée pour MARGE "
-                f"INSUFFISANTE — financer le compte perp ; ni un défaut du "
-                f"code, ni une absence de contrepartie")
-        if (intention["tif"] == "Ioc"
-                and any(m in texte for m in UNMATCHED_MARKERS)):
-            raise _Unmatched(
-                f"l'ordre traversant n'a trouvé aucune contrepartie à "
-                f"{R.CROSSING_FACTOR[intention['side']]} × le "
-                f"prix de marque — constater le carnet du réseau d'essai ; "
-                f"rien à corriger dans le code")
+                f"aucune `answer` du témoin pour l'envoi de {cloid} "
+                f"({'aucun `call place`' if demande is None else 'réponse absente ou illisible'}) "
+                f"— ce que l'exchange a répondu à un ordre peut-être vivant "
+                f"ne se devine pas")
+        return corps
+
+    def _refuse_a_discarded_rejection(self, cloid) -> None:
+        """UN REJET À L'ENTRÉE SOUS ACCUSÉ JETÉ est un ARRÊT NON MESURÉ :
+        l'intention reste INDÉTERMINÉE pour le noyau, aucun `oid` ne se
+        retrouvera, et le coin est immobilisé — le fait est publié avec le
+        motif lu dans l'`answer` jetée, puis la campagne s'arrête
+        (addendum 1.7 §4.2)."""
+        corps = self._discarded_answer(cloid)
+        if corps.get("outcome") == "rejected":
+            raise _NotMeasured(
+                f"rejet à l'entrée sous accusé jeté ({corps.get('why')}) — "
+                f"aucun ordre n'existe sous {cloid}, le noyau garde "
+                f"l'intention INDÉTERMINÉE et le coin immobilisé : "
+                f"financer ou dimensionner, puis relancer", stop=True)
 
     def _size(self, intention) -> float:
         """LA QUANTITÉ DE L'INTENTION, par la RÈGLE et non par un nombre.
@@ -946,15 +1066,16 @@ class Pilot:
             lu = self.executor.order_status(cloid)
         except ExecutionRefusal as exc:
             raise _Blocked(f"`orderStatus({cloid})` — {exc}")
-        ecrites = getattr(self.recorder, "_lines", [])
-        derniere = next((l for l in reversed(ecrites)
+        derniere = next((l for l in reversed(self.recorder._lines)
                          if l.get("kind") == "answer"), None)
         self._last_status_seq = None if derniere is None else derniere["seq"]
         return lu
 
     def _cancel(self, cloid, *, refusal_is_a_result=False) -> dict:
         """L'annulation. Un REFUS documenté est un fait positif — l'ordre
-        n'est plus annulable —, pas une panne : c'est ce que C4b mesure."""
+        n'est plus annulable —, pas une panne : c'est ce que
+        *C4-après-fill* mesure, et ce que le chemin de repos exécuté
+        rencontre."""
         try:
             issue = self.executor.cancel_order(cloid)
         except ExecutionRefusal as exc:
@@ -1007,8 +1128,8 @@ class Pilot:
     def _status_until_indexed(self, cloid):
         """L'INDEX RÉPOND-IL ENCORE `unknownOid` ?
 
-        C'est la question de C1d et de C3, et d'elles seules : la latence
-        d'indexation après un accusé perdu. Ce qu'elle établit est que
+        C'est la question de *C1-repos-sans-accusé* et de *C3*, et d'elles
+        seules : la latence d'indexation après un accusé perdu. Ce qu'elle établit est que
         l'exchange CONNAÎT l'ordre — pas que son sort est réglé. Les deux
         questions ont deux fonctions parce qu'elles ont deux réponses, et
         les confondre ferait passer un ordre vivant pour un ordre soldé.
@@ -1137,14 +1258,27 @@ class Pilot:
                 f"({issue['drift']}) — la campagne ne continue pas par "
                 f"dessus une position dont on doute")
 
-    def _classify(self, step, held, observed) -> dict:
-        """LE CLASSEMENT, et il n'a que deux valeurs.
+    def _classify(self, step, facts, observed) -> dict:
+        """LE CLASSEMENT, FAIT PAR FAIT — et la classe du scénario en
+        découle, jamais l'inverse.
 
-        « Négatif » veut dire : le prédicat est FAUX, on sait lequel, et on
-        sait sur quoi. Ce n'est pas un échec de campagne — le protocole
-        gelé ne se modifie jamais pour faire passer un critère, et un
-        mauvais résultat est un résultat.
+        `facts` porte une classe par fait de §2ter.5 que le scénario
+        porte, et la table `FACTS` est FERMÉE : un fait absent ou en trop
+        est un refus, parce qu'un rapport qui classerait un fait que la
+        spec ne nomme pas — ou oublierait un fait qu'elle nomme —
+        publierait autre chose que l'ensemble exigé. La classe du scénario
+        est la plus grave : négatif — le prédicat est FAUX, on sait lequel
+        et sur quoi — l'emporte sur non mesuré, qui l'emporte sur établi.
+        Aucune n'est un échec de campagne : le protocole gelé ne se
+        modifie jamais pour faire passer un critère.
         """
+        attendus = R.FACTS[step["scenario"]]
+        if set(facts) != set(attendus) or not all(
+                classe in SCENARIO_CLASSES for classe in facts.values()):
+            raise _Blocked(
+                f"{step['scenario']} : classement {facts} au lieu des "
+                f"faits {attendus} — le rapport ne classe que l'ensemble "
+                f"que §2ter.5 nomme, chaque fait dans une classe fermée")
         return {"scenario": step["scenario"], "what": step["what"],
                 # L'IDENTITÉ SUR LAQUELLE LE SCÉNARIO S'EST JUGÉ. C'est par
                 # elle que le rapport ira RECHERCHER la preuve dans la
@@ -1153,8 +1287,24 @@ class Pilot:
                 "cloid": (step["intentions"][0]["cloid"]
                           if step["intentions"] else None),
                 "evidence_seq": self._last_status_seq,
-                "class": ESTABLISHED if held else NEGATIVE,
+                "class": _gravest(facts.values()),
+                "facts": dict(facts),
                 "observed": observed}
+
+    def _not_measured(self, step, why) -> dict:
+        """UN SCÉNARIO DONT RIEN N'A ÉTÉ MESURÉ, publié avec son motif :
+        chaque fait qu'il porte est non mesuré, et `stop` dit si la
+        campagne peut continuer (addendum 1.7 §4, §6)."""
+        resultat = self._classify(
+            step, {fait: NOT_MEASURED for fait in R.FACTS[step["scenario"]]},
+            {"not_measured": str(why)})
+        resultat["evidence_seq"] = None
+        motif = getattr(why, "stop", None)
+        if motif:
+            # LE MOTIF, TEL QUE L'EXCEPTION LE PORTE — c'est lui que
+            # `run` lève en `_Blocked`, et que le rapport publie en `why`.
+            resultat["stop"] = f"{step['scenario']} : {motif}"
+        return resultat
 
     # -- les verdicts -----------------------------------------------------
 
@@ -1206,7 +1356,13 @@ class Pilot:
             "account": self.probe.account,
             "plan_sha256": self.probe.plan_sha256,
             "attempt": autorisation["attempt"],
-            "scenarios": resultats, "safety": securite,
+            "scenarios": resultats,
+            # LES NEUF FAITS, À PLAT : ce qu'un fait de la table n'a pas
+            # reçu d'un scénario est NON MESURÉ — jamais absent, jamais
+            # établi par défaut — et la même hiérarchie de gravité qu'au
+            # scénario décide, jamais l'ordre d'itération.
+            "facts": _facts_flat(resultats),
+            "safety": securite,
             "withdrawal": retrait, "transport": True,
             "chain": relu["chain"], "recorded": sorted(relu["scenarios"]),
             "issues": relu["issues"],
@@ -1282,6 +1438,33 @@ class Pilot:
         return rapport
 
 
+def _gravest(classes) -> str:
+    """LA CLASSE LA PLUS GRAVE, et une seule hiérarchie pour le scénario et
+    pour le rapport : négatif — une propriété lue et CONTREDITE — l'emporte
+    sur non mesuré, qui l'emporte sur établi. Une classe hors table est un
+    refus : on ne range pas ce qu'on ne sait pas nommer."""
+    vues = set(classes)
+    hors = vues - set(SCENARIO_CLASSES)
+    if hors:
+        raise _Blocked(f"classe hors table : {sorted(hors)}")
+    if NEGATIVE in vues:
+        return NEGATIVE
+    if NOT_MEASURED in vues:
+        return NOT_MEASURED
+    return ESTABLISHED
+
+
+def _facts_flat(resultats) -> dict:
+    """LES NEUF FAITS DE LA TABLE, À PLAT. Un fait qu'aucun scénario n'a
+    classé est NON MESURÉ ; un fait que plusieurs scénarios classeraient
+    prend la classe LA PLUS GRAVE — la même règle qu'au scénario, pas
+    l'ordre d'itération."""
+    return {fait: _gravest([r["facts"][fait] for r in resultats
+                            if fait in r.get("facts", {})]
+                           or [NOT_MEASURED])
+            for faits in R.FACTS.values() for fait in faits}
+
+
 def _observed(garde) -> "bool | None":
     """L'état du coupe-circuit tel qu'il est LU, ou `None`.
 
@@ -1301,6 +1484,7 @@ def _lines_of(directory) -> list:
     if not chemin.is_file():
         return []
     return transcript.read(chemin)["lines"]
+
 
 
 def _category_from_chain(lignes, seq, cloid) -> "str | None":

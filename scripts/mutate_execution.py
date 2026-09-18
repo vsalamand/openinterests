@@ -1270,8 +1270,21 @@ MUTATIONS = [
 
     {"property": "L3", "file": R,
      "what": "un scénario d'entrée n'emporte plus sa clôture reduce-only",
-     "old": """                         ("close", -1, True, "kept", None)),""",
-     "new": """                         ),"""},
+     "old": """    "remplissage-clos": (("open", 1, False, "kept", "Ioc"),
+                         ("close", -1, True, "kept", None)),""",
+     "new": """    "remplissage-clos": (("open", 1, False, "kept", "Ioc"),
+                         ),"""},
+
+    # --- addendum 1.7 : la table fermée des faits, et la prose dérivée
+    {"property": "L3-R7", "file": R,
+     "what": "un fait de §2ter.5 disparaît de la table fermée",
+     "old": """    "repos-accuse-perdu": ("C1-repos-sans-accusé", "C3", "C4-repos"),""",
+     "new": """    "repos-accuse-perdu": ("C1-repos-sans-accusé", "C4-repos"),"""},
+
+    {"property": "L3-R7", "file": R,
+     "what": "la prose du plan cesse d'être dérivée de la table des faits",
+     "old": """WHAT = {nom: _named(facts) for nom, facts in FACTS.items()}""",
+     "new": """WHAT = {nom: facts[0] for nom, facts in FACTS.items()}"""},
 
     # --- objection 4 : le commit redevient une valeur qu'on annonce
     {"property": "L3", "file": R,
@@ -2248,9 +2261,95 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "la réponse du cancel remonte dans le prédicat de concurrence",
-     "old": """        step, lu["category"] in TERMINAL_STATUS and coherent,""",
-     "new": """        step, lu["category"] in TERMINAL_STATUS and coherent
-        and reponse["outcome"] == "accepted","""},
+     "old": """        step, {"C4-concurrence": ESTABLISHED
+               if lu["category"] in TERMINAL_STATUS and coherent
+               else NEGATIVE},""",
+     "new": """        step, {"C4-concurrence": ESTABLISHED
+               if lu["category"] in TERMINAL_STATUS and coherent
+               and reponse["outcome"] == "accepted"
+               else NEGATIVE},"""},
+
+    # ------------------------------------------------------------------
+    # LES FAITS DE §2ter.5 (R7), addendum 1.7 — un défaut par prédicat
+    # ------------------------------------------------------------------
+    {"property": "L3-R7", "file": B,
+     "what": "un rejet à l'entrée sous accusé conservé redevient un arrêt",
+     "old": """        if (issue or {}).get("outcome") == "rejected":
+            raise _NotMeasured(""",
+     "new": """        if (issue or {}).get("outcome") == "rejected":
+            raise _Blocked("""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un rejet à l'entrée sous accusé jeté n'est plus lu dans le transcript",
+     "old": """        if corps.get("outcome") == "rejected":
+            raise _NotMeasured(""",
+     "new": """        if False:
+            raise _NotMeasured("""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un refus du port avant l'envoi redevient un arrêt",
+     "old": """        except _Blocked as exc:
+            # LE PORT N'A PAS PU DIMENSIONNER : rien n'est journalisé,
+            # rien n'est parti. Non mesuré, et la campagne continue.
+            raise _NotMeasured(f"refus du port avant l'envoi — {exc}")""",
+     "new": """        except _Blocked as exc:
+            raise"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "C4-après-fill n'exige plus l'erreur documentée",
+     "old": """                                  if refuse["outcome"] == "rejected" and trouves""",
+     "new": """                                  if trouves"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "l'autorisation ne nomme plus le commit",
+     "old": """               "account": probe.account, "commit": probe.commit,""",
+     "new": """               "account": probe.account, "commit": document["commit"],"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un fait non mesuré passe pour établi dans la classe du scénario",
+     "old": """    if NOT_MEASURED in vues:
+        return NOT_MEASURED
+    return ESTABLISHED""",
+     "new": """    return ESTABLISHED"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "le classement accepte un fait hors de la table fermée",
+     "old": """        if set(facts) != set(attendus) or not all(""",
+     "new": """        if not all("""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un scénario arrêté sur un rejet jeté n'arrête plus la campagne",
+     "old": """                if resultat.get("stop"):
+                    raise _Blocked(resultat["stop"])""",
+     "new": """                if False:
+                    raise _Blocked(resultat["stop"])"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un fait que la table nomme et qu'aucun scénario n'a classé passe pour établi",
+     "old": """                           or [NOT_MEASURED])""",
+     "new": """                           or [ESTABLISHED])"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "au rapport, le premier scénario qui classe un fait l'emporte sur le plus grave",
+     "old": """    return {fait: _gravest([r["facts"][fait] for r in resultats
+                            if fait in r.get("facts", {})]
+                           or [NOT_MEASURED])""",
+     "new": """    return {fait: next((r["facts"][fait] for r in resultats
+                        if fait in r.get("facts", {})), NOT_MEASURED)"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un accusé jeté sans `answer` du témoin passe en silence",
+     "old": """        if not isinstance(corps, dict):
+            raise _Blocked(""",
+     "new": """        if False:
+            raise _Blocked("""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "les lignes du témoin se lisent par défaut, une liste vide si l'attribut manque",
+     "old": """        ecrites = self.recorder._lines
+        demande = next((l for l in ecrites if l.get("kind") == "call\"""",
+     "new": """        ecrites = getattr(self.recorder, "_lines", [])
+        demande = next((l for l in ecrites if l.get("kind") == "call\""""},
 
     {"property": "L3-PORT", "file": R,
      "what": "le plan accepte un `tif` que le port ne sait pas prixer",

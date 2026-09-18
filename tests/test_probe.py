@@ -252,6 +252,36 @@ def test_each_intention_matches_its_row_field_by_field():
     assert vus == 6, vus
 
 
+def test_the_facts_table_is_closed_and_names_each_r7_fact_exactly_once():
+    """LES NEUF FAITS DE §2ter.5 (R7), CHACUN PORTÉ PAR UN SCÉNARIO ET UN
+    SEUL — addendum 1.7 §2 et §3.
+
+    C'est la table que le rapport classe, fait par fait. Un fait porté
+    deux fois serait classé deux fois ; un fait absent serait « non
+    mesuré » sans qu'aucun scénario ne l'ait jamais visé ; un fait hors de
+    §2ter.5 serait une mesure que la spécification ne nomme pas. Et la
+    prose de `WHAT` — ce que la ligne `plan` du transcript porte — se
+    DÉRIVE de cette table : deux rédactions du même fait divergent.
+    """
+    tous = [fait for faits in R.FACTS.values() for fait in faits]
+    assert len(tous) == 9 and len(set(tous)) == 9, tous
+    assert set(R.FACTS) == set(R.SCENARIOS)
+    assert R.FACTS["repos-annule"] == ("C1-repos",)
+    assert R.FACTS["repos-accuse-perdu"] == ("C1-repos-sans-accusé", "C3",
+                                             "C4-repos")
+    assert R.FACTS["remplissage-clos"] == ("C1-exécutable", "C2",
+                                           "C4-après-fill")
+    assert R.FACTS["concurrence"] == ("C4-concurrence",)
+    assert R.FACTS["flat"] == ("sonde de mise à plat §2ter.2.6",)
+    for nom, faits in R.FACTS.items():
+        assert R.WHAT[nom] == R._named(faits), nom
+    assert R._named(("a", "b", "c")) == "a, b et c"
+    # ET LES ANCIENNES ÉTIQUETTES NE REVIENNENT PAS SOUS UN AUTRE NOM :
+    # R7 les a retirées, pas redéfinies.
+    for retiree in ("C1a", "C1b", "C1c", "C1d", "C4a", "C4b", "C4c"):
+        assert retiree not in tous
+
+
 def test_each_opening_carries_a_tif_the_port_knows_how_to_price():
     """UN `tif` QUE LE PORT NE SAIT PAS PRIXER NE PART PAS.
 
