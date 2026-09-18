@@ -18,9 +18,13 @@ code complet a été écrit d'un trait et mesuré à **622 lignes de
 production** contre un refus dur de 450 : il est découpé en deux avant
 tout push, et l'état complet reste lisible sur la branche de travail
 `r7-complet-wip` (poussée, jamais soumise). Estimation : 339 lignes ici
-(mesurées sur le diff scellé, entre la cible de 300 et le refus dur), et
-environ 300 dans la suivante ; neuf fichiers ici, douze au plus là —
-marge de trois fichiers publiée d'avance.*
+(mesurées sur le diff scellé à la première soumission, entre la cible de
+300 et le refus dur), et environ 300 dans la suivante ; neuf fichiers
+ici, douze au plus là — marge de trois fichiers publiée d'avance.
+**Mesure à la seconde soumission : 398 lignes** — l'écart de 59 est le
+round correctif (les deux lecteurs `_gravest` et `_facts_flat`, le refus
+de `_discarded_answer`, trois mutations de plus) ; l'estimation n'est pas
+réécrite, et la mesure reste sous le refus dur.*
 
 **Capital directement financé : aucun. Impact maximal plausible : non
 monétaire** — un rapport de campagne testnet qui classerait négatif ce
@@ -74,9 +78,19 @@ chose que l'ensemble exigé dépense son exposition pour rien.
    - `REQUIRED_AUTHORIZATION` compte neuf noms : `commit`, confronté au
      SHA que la sonde lit sur l'arbre.
 3. `probe_port.py` : commentaires réalignés (aucune ligne de code).
-4. `scripts/mutate_execution.py` : onze mutations `L3-R7` — une par
+4. `scripts/mutate_execution.py` : quatorze mutations `L3-R7` — une par
    garde —, l'ancre de la clôture du chemin de remplissage rendue unique
    par son contexte ; artefact régénéré sur la machine de développement.
+
+**Round correctif (gate QA sur la première soumission, trois constats,
+tous fondés)** : un accusé jeté sans `answer` du témoin rendait `None` en
+silence — il lève désormais l'inconnu en nommant ce qui manque ; les
+lignes du témoin se lisaient par `getattr(..., "_lines", [])` — les trois
+lecteurs du pilote accèdent à l'attribut, un témoin qui ne le porte plus
+casse bruyamment ; les faits à plat gardaient la classe du premier
+scénario qui les portait — `_gravest` applique la même hiérarchie
+(négatif > non mesuré > établi) au rapport qu'au scénario. Deux tests
+d'effet, trois mutations de plus, campagne régénérée.
 
 ## Chemin d'erreur
 
@@ -168,7 +182,12 @@ lance entre les deux.
   pour établi.
 - `test_the_authorization_names_the_commit_the_probe_reads` : tombe si le
   commit sort de l'autorisation.
-- Les onze mutations `L3-R7` du catalogue, chacune tuée au contrôle
+- `test_a_discarded_send_without_its_witness_answer_is_unknown_never_silent`,
+  `test_the_flat_facts_take_the_gravest_class_never_the_first_seen` :
+  tombent si l'accusé jeté sans réponse redevient silencieux, si les
+  lignes du témoin se lisent par défaut, ou si le rapport garde la
+  première classe vue au lieu de la plus grave.
+- Les quatorze mutations `L3-R7` du catalogue, chacune tuée au contrôle
   ciblé avant la campagne.
 
 ## Règle d'arrêt
@@ -202,14 +221,14 @@ livraison de plus pour un champ.
 - fichiers: `src/openinterests/research/machine/probe_pilot.py`, `tests/test_probe_pilot.py`
 - autorité: autonome
 
-### Un rejet à l'entrée sous accusé jeté est publié avec son motif, puis arrête
-- preuve: `tests/test_probe_pilot.py::test_an_entry_rejection_under_a_discarded_ack_is_published_then_stops`
+### Un rejet à l'entrée sous accusé jeté est publié avec son motif, puis arrête ; un accusé jeté sans réponse du témoin est l'inconnu
+- preuve: `tests/test_probe_pilot.py::test_an_entry_rejection_under_a_discarded_ack_is_published_then_stops`, `tests/test_probe_pilot.py::test_a_discarded_send_without_its_witness_answer_is_unknown_never_silent`
 - exécution: suite CI
 - fichiers: `src/openinterests/research/machine/probe_pilot.py`, `tests/test_probe_pilot.py`
 - autorité: autonome
 
 ### Chaque fait de §2ter.5 est classé dans une table fermée, et les neuf sont publiés à plat
-- preuve: `tests/test_probe.py::test_the_facts_table_is_closed_and_names_each_r7_fact_exactly_once`, `tests/test_probe_pilot.py::test_the_report_publishes_the_nine_facts_flat`, `tests/test_probe_pilot.py::test_the_classification_refuses_a_fact_outside_the_closed_table`, `tests/test_probe_pilot.py::test_c4_after_fill_requires_the_documented_error`
+- preuve: `tests/test_probe.py::test_the_facts_table_is_closed_and_names_each_r7_fact_exactly_once`, `tests/test_probe_pilot.py::test_the_report_publishes_the_nine_facts_flat`, `tests/test_probe_pilot.py::test_the_classification_refuses_a_fact_outside_the_closed_table`, `tests/test_probe_pilot.py::test_the_flat_facts_take_the_gravest_class_never_the_first_seen`, `tests/test_probe_pilot.py::test_c4_after_fill_requires_the_documented_error`
 - exécution: suite CI
 - fichiers: `src/openinterests/research/machine/probe.py`, `src/openinterests/research/machine/probe_pilot.py`, `tests/test_probe.py`, `tests/test_probe_pilot.py`
 - autorité: autonome
