@@ -33,10 +33,10 @@ qu'il protège est le coût — une heure facturée pour zéro campagne, le
 
 ## Chemin nominal
 
-1. `down` : `terminate`, sinon `delete`, sinon **`absent`** — une relecture
-   de la ressource. Le serveur n'existe plus : l'objectif « plus rien n'est
-   facturé » est atteint, la suite (`prouver_vide`, horodatage) est
-   inchangée.
+1. `down` : `terminate`, sinon `delete`, sinon **`absent`** — le catalogue
+   des serveurs lu ET analysé, l'identifiant introuvable dedans. Le serveur
+   n'existe plus : l'objectif « plus rien n'est facturé » est atteint, la
+   suite (`prouver_vide`, horodatage) est inchangée.
 2. `close` hérite du même `down` : il clôt le registre quand la machine a
    disparu, ce qui est précisément le geste attendu ce jour-là.
 3. `OI_DEV_NO_REUSE=1` passe le garde de session ; **après** que
@@ -52,10 +52,11 @@ qu'il protège est le coût — une heure facturée pour zéro campagne, le
 
 ## Chemin d'erreur
 
-Le refus persiste quand la ressource **existe toujours** : `down` s'arrête
-(« suppression refusée … et le serveur existe toujours »), le balayeur la
-compte `failed`. Une relecture elle-même en panne (ni 404, ni succès) n'est
-jamais lue comme une absence.
+Le refus persiste tant que l'absence n'est pas **prouvée** : `down` s'arrête
+(« suppression refusée … et son absence n'est pas prouvée »), le balayeur la
+compte `failed`. Le pire cas est nommé : une panne d'outil qui fait échouer
+la suppression ET la vérification ne conclut rien — elle échouerait
+exactement comme une ressource disparue.
 
 ## Interruption
 
@@ -71,6 +72,10 @@ la sortie de secours garantie.
 
 ## Surfaces jumelles
 
+- **Une seule règle pour un seul fait** : « la ressource a disparu » se
+  prouve par une lecture réussie, aux deux frontières — `absent` lit le
+  catalogue du CLI, `_disparue` lit un 404 de l'API. Aucune des deux ne
+  déduit l'absence d'un échec de commande.
 - Le chemin API d'une ressource était écrit deux fois dans `sweep_zone` (une
   fois pour supprimer) et l'aurait été trois fois (pour vérifier) : une
   seule variable `ou` le porte.
@@ -108,7 +113,9 @@ Chacun a été vérifié en retirant le correctif : le test tombe.
 | garde exempté | `test_le_mode_de_securite_ouvre_meme_sur_une_session_restee_active` |
 | identifiant du passage | `test_le_garde_nomme_le_passage_du_balayeur_et_son_etat` |
 | `_disparue` | `test_une_ressource_disparue_entre_l_inventaire_et_la_suppression_reussit` |
-| borne de `provision` | `test_provision_borne_son_attente_quand_la_machine_ne_repond_pas` |
+| borne de `provision` | `test_provision_borne_son_attente_quand_la_machine_ne_repond_pas` (budget de tentatives, pas seulement le message) |
+| preuve d'absence | `test_une_suppression_refusee_sur_un_catalogue_illisible_ne_conclut_rien` |
+| `terminate` d'abord | `test_la_suppression_normale_emet_terminate_et_non_delete` |
 
 ## Règle d'arrêt
 
@@ -124,8 +131,8 @@ point remonte à Vincent plutôt que d'élargir la tolérance aux erreurs.
 - fichiers: `scripts/devbox/oi-dev.sh`, `scripts/devbox/sweeper.py`
 - autorité: autonome
 
-### Un refus dont la ressource existe toujours reste un échec
-- preuve: `tests/test_devbox_sweeper.py::test_un_refus_dont_la_ressource_existe_toujours_reste_un_echec`, `tests/test_devbox_sweeper.py::test_one_failed_deletion_never_spares_the_others_and_is_reported`
+### Un refus dont l'absence n'est pas prouvée reste un échec
+- preuve: `tests/test_devbox_sweeper.py::test_un_refus_dont_la_ressource_existe_toujours_reste_un_echec`, `tests/test_devbox_sweeper.py::test_one_failed_deletion_never_spares_the_others_and_is_reported`, `tests/test_devbox_pannes.py::test_une_suppression_refusee_sur_un_catalogue_illisible_ne_conclut_rien`, `tests/test_devbox_pannes.py::test_la_suppression_normale_emet_terminate_et_non_delete`
 - exécution: suite CI
 - fichiers: `scripts/devbox/sweeper.py`
 - autorité: autonome
@@ -141,3 +148,28 @@ point remonte à Vincent plutôt que d'élargir la tolérance aux erreurs.
 - exécution: suite CI
 - fichiers: `scripts/devbox/oi-dev.sh`
 - autorité: autonome
+
+## Constats du gate, round 2
+
+*Gate QA sur `f6b686d` (BLOCK 2/2 morceaux, 5 constats), vérifié constat par
+constat — tous fondés, tous corrigés.*
+
+1. **[Q2] `absent` déduisait l'absence d'un échec** de `scw … get` : une
+   panne réseau, un jeton expiré ou un quota produisent exactement le même
+   échec qu'une machine disparue. Le garde d'aval (`prouver_vide`) aurait
+   attrapé le cas, mais la règle elle-même était fausse. `absent` prouve
+   désormais par une **lecture réussie** du catalogue, et la panne double —
+   suppression ET vérification en échec — a sa scène rouge.
+2. **[Q6] Deux règles pour un seul fait** (`absent` laxiste,
+   `_disparue` stricte) : la règle est maintenant unique, appliquée aux deux
+   frontières, et nommée dans « Surfaces jumelles » et dans `docs/DEVBOX.md`.
+3. **[Q5] La borne de `provision` n'était pas prouvée** — le message d'échec
+   finit aussi par arriver sans borne. Le test compte désormais les
+   tentatives réellement consommées (`OI_DEV_TRIES`).
+4. **[Q5] Le retour arrière ne prouvait pas la clôture** de la session
+   périmée : le test relit le registre et exige un enregistrement neuf,
+   actif, au compteur remis à zéro — qu'un simple contournement de la garde
+   ne peut pas produire, puisque `ouvrir` refuse une session non inactive.
+5. **[Q6] Le verbe de suppression n'était fixé nulle part** : la doublure
+   accepte `terminate` et `delete` sur la même branche. Le chemin normal
+   émet `terminate`, et un test le fixe.

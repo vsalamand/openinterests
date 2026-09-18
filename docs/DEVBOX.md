@@ -184,8 +184,11 @@ facturée. Chaque arrêt **supprime** :
 pour `close` et pour le balayeur : l'objectif est « plus rien n'est
 facturé », pas « l'appel a rendu 200 ». Comptée comme un échec, la course
 la plus banale — le balayeur supprime la machine avant le `down` — laissait
-le registre ouvert et interdisait la session suivante. L'absence se
-**vérifie** (relecture de la ressource), elle ne se suppose pas.
+le registre ouvert et interdisait la session suivante. L'absence se **prouve
+par une lecture réussie** — le catalogue lu, la ressource introuvable
+dedans —, jamais par l'échec d'une commande : une panne réseau échoue
+exactement comme une machine disparue. Catalogue illisible : aucune
+conclusion.
 
 Aucune alerte Scaleway n'est configurée sur l'échec du balayeur : c'est le
 refus de `up` qui rend sa panne visible.

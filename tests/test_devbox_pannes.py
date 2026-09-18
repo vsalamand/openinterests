@@ -402,6 +402,12 @@ def test_le_mode_de_securite_ouvre_meme_sur_une_session_restee_active(
     fait = oi("up", "30")
     assert fait.returncode == 0, fait.stderr
     assert "instance server create" in _journal(mac, "scw.log")
+    # `ouvrir` REFUSE une session qui n'est pas inactive : un registre neuf,
+    # actif, au compteur remis à zéro, prouve que l'ancienne a été close —
+    # un simple contournement de la garde ne pourrait pas le produire.
+    etat = json.loads((mac / "state" / "session.json").read_text())
+    assert etat["etat"] == "active" and etat["fin"] is None
+    assert etat["campagnes"] == [] and etat["compteur"] == 0
 
 
 def test_le_garde_nomme_le_passage_du_balayeur_et_son_etat(mac, monkeypatch):
@@ -423,3 +429,31 @@ def test_provision_borne_son_attente_quand_la_machine_ne_repond_pas(
     fait = oi("provision")
     assert fait.returncode != 0
     assert "srv-1" in fait.stderr and "joignable" in fait.stderr, fait.stderr
+    # LA BORNE SE PROUVE PAR LE BUDGET CONSOMMÉ : un message d'échec finit
+    # aussi par arriver sans borne, après les 56 minutes qu'on refuse.
+    assert len(_journal(mac, "ssh.log").splitlines()) == 3   # OI_DEV_TRIES
+
+
+def test_une_suppression_refusee_sur_un_catalogue_illisible_ne_conclut_rien(
+        mac, monkeypatch):
+    """Le pire des faux succès : une panne d'outil fait échouer la
+    suppression ET la vérification. Conclure « disparu » de ce double échec
+    refermerait le registre sur une machine peut-être vivante, et facturée."""
+    assert oi("up", "55").returncode == 0
+    monkeypatch.setenv("FAKE_TERMINATE_ABSENT", "1")
+    monkeypatch.setenv("FAKE_SCW_PANNE", "1")
+    fait = oi("down")
+    assert fait.returncode != 0
+    assert "absence n'est pas prouvée" in fait.stderr, fait.stderr
+    assert not (mac / "state" / "deleted").exists()
+
+
+def test_la_suppression_normale_emet_terminate_et_non_delete(mac):
+    """Le verbe réellement émis est fixé ici : la doublure accepte les deux,
+    un changement silencieux de verbe se verrait donc seulement dans ce test."""
+    assert oi("up", "55").returncode == 0
+    assert oi("down").returncode == 0
+    lignes = [l for l in _journal(mac, "scw.log").splitlines()
+              if "instance server terminate srv-1" in l
+              or "instance server delete srv-1" in l]
+    assert len(lignes) == 1 and "terminate" in lignes[0], lignes

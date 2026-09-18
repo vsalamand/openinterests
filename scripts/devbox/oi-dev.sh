@@ -206,8 +206,16 @@ fetch() {
 # « plus rien de facturé », pas « j'ai appuyé sur le bouton ». Compter ce
 # refus comme un échec a verrouillé l'outil entier le 2026-09-18 — `close`
 # refusait, donc le registre restait ouvert, donc `up` refusait.
+# UNE ABSENCE SE PROUVE, elle ne se déduit jamais d'un échec : une panne
+# réseau, un jeton expiré ou un quota font échouer la lecture exactement
+# comme le ferait une machine disparue. Le catalogue lu ET analysé, la
+# ressource introuvable dedans : c'est une preuve. Illisible : aucune
+# conclusion. Même règle que `_disparue` du balayeur, sur l'autre frontière.
 absent() {
-  ! SCW instance server get "$1" zone="$ZONE" >/dev/null 2>&1
+  local brut vus
+  brut=$(SCW instance server list zone="$ZONE" -o json) || return 1
+  vus=$(printf '%s' "$brut" | jq -r '.[].id') || return 1
+  ! printf '%s\n' "$vus" | grep -qx "$1"
 }
 
 down() {
@@ -216,7 +224,7 @@ down() {
     SCW instance server terminate "$id" zone="$ZONE" with-ip=true with-block=true \
       || SCW instance server delete "$id" zone="$ZONE" with-ip=true with-volumes=all \
       || absent "$id" \
-      || die "suppression refusée pour $id, et le serveur existe toujours"
+      || die "suppression refusée pour $id, et son absence n'est pas prouvée"
     local tries=0
     while SCW instance server get "$id" zone="$ZONE" >/dev/null 2>&1; do
       tries=$((tries + 1))
