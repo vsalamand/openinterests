@@ -86,6 +86,11 @@ def test_une_campagne_pose_le_verrou_et_le_battement_sur_le_serveur(mac):
     assert oi("campagne", "c1", "--", "echo", "un").returncode == 0
     scw = _journal(mac, "scw.log")
     assert "tags.2=campagne=c1" in scw and "tags.3=heartbeat=" in scw
+    # L'INVARIANT QUE LE BALAYEUR SUPPOSE : un verrou ne voyage jamais sans
+    # son battement. Un `campagne=` seul serait lu comme un propriétaire
+    # disparu, sans fenêtre de grâce — le shell ne le produit jamais.
+    for pose in (l for l in scw.splitlines() if "campagne=" in l):
+        assert "heartbeat=" in pose, pose
     # ET SURTOUT L'EFFET DURABLE : les étiquettes que la machine PORTE à la
     # fin, relues de la doublure, ne déclarent plus aucune campagne — un
     # verrou oublié ferait supprimer par le balayeur une session vivante.

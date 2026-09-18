@@ -53,9 +53,8 @@ Dans la session :
 - **une seule campagne à la fois** : le verrou est le registre, pas une
   intention ;
 - **un arbre de travail neuf** par campagne (`/root/campagnes/<nom>`), un
-  `TMPDIR` propre, les `__pycache__` retirés. Réutiliser la machine ne vaut
-  **jamais** réutiliser une preuve : la clé de reprise et ses familles
-  d'empreintes (plus bas) sont inchangées ;
+  `TMPDIR` propre, les `__pycache__` retirés : réutiliser la machine ne
+  vaut **jamais** réutiliser une preuve (familles d'empreintes plus bas) ;
 - **une campagne n'est admise que si elle tient** : la fenêtre restante
   couvre sa durée bornée ET la marge de nettoyage. On ne tue jamais une
   campagne pour tenir l'heure : on refuse de la démarrer trop tard ;
@@ -63,9 +62,9 @@ Dans la session :
   détruite : le mode de sécurité, et le retour arrière.
 
 **L'expiration ne se prolonge jamais en silence.** `session.py prolonger`
-est bornée, exige un motif et l'enregistre. Une heure payée n'autorise pas
-à garder une machine inutile : `close` reste le geste normal dès qu'aucune
-campagne n'est attendue ou qu'une panne a compromis l'isolation.
+est bornée, exige un motif et l'enregistre. `close` reste le geste normal
+dès qu'aucune campagne n'est attendue ou qu'une panne a compromis
+l'isolation : une heure payée n'autorise pas une machine inutile.
 
 **Le balayeur distingue une session vivante d'une orpheline.** `campagne`
 pose sur le serveur les étiquettes `campagne=` et `heartbeat=`, parce que
@@ -85,17 +84,16 @@ tuent le battement. `up` refuse d'écraser une session non `inactive` ;
 effacer l'histoire, et ne supprime rien sans avoir lu quoi nettoyer.
 
 **Ce que le mécanisme ne garantit pas** (dettes nommées le 2026-09-18) :
-`ssh` tourne sans pseudo-terminal, donc une interruption locale ne tue pas
-la commande distante (le prochain `campagne` du même nom repart d'un arbre
-neuf) ; une requête `scw` du battement déjà émise peut re-poser
-`campagne=` après la levée du verrou (le balayeur la lit comme orpheline
-au bout de la borne, jamais au-delà du bail) ; un `kill -9` pendant une
-écriture du registre laisse un `tmp*` inerte à côté de `session.json`.
+`ssh` sans pseudo-terminal : une interruption locale ne tue pas la commande
+distante (le prochain `campagne` du même nom repart d'un arbre neuf) ; une
+requête `scw` du battement déjà émise peut re-poser `campagne=` après la
+levée du verrou (lue orpheline au bout de la borne, jamais au-delà du
+bail) ; un `kill -9` pendant une écriture du registre laisse un `tmp*`
+inerte à côté de `session.json`.
 
 **Comptabilité.** `cost` rend le coût de la SESSION (heures entamées, IP,
-volume au prorata) : plus de coût par campagne quand elles partagent une
-session. Le rapport complet — campagnes détaillées, répartition, seconde
-heure nommée — est la livraison suivante (Vincent, 2026-09-17).
+volume au prorata), jamais un coût par campagne. Le rapport détaillé est
+la livraison suivante (Vincent, 2026-09-17).
 
 ## Lancer les validations
 

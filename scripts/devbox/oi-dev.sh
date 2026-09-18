@@ -251,6 +251,15 @@ campagne() {
     || die "campagne $nom refusée : $motif"
   LEDGER demarrer "$SESSION" campagne="$nom" duree_min="$duree" \
     || die "le registre n'a pas ouvert la campagne $nom"
+  # UN BATTEMENT QUI SURVIT À LA COMMANDE re-pose le verrou d'une campagne
+  # morte, invente une cause à la suivante, et fait croire au balayeur qu'une
+  # session tuée travaille encore. Il meurt AVEC ses enfants ; le registre
+  # est relâché avant de sortir, un relâchement qui échoue est DIT. Posé dès
+  # le registre ouvert : la pose du verrou est un appel réseau, interruptible.
+  trap 'arreter_battement
+        LEDGER terminer "$SESSION" issue=interrompue || echo "oi-dev: registre non relâché — close le soldera" >&2
+        etiquettes || echo "oi-dev: verrou laissé sur le serveur — le balayeur le lira comme orphelin" >&2
+        die "campagne $nom interrompue"' INT TERM HUP
   # LE VERROU EST POSÉ, OU RIEN NE COMMENCE. Sans cette étiquette, le
   # balayeur ne distingue plus cette campagne d'une session abandonnée.
   rm -f "$STATE/battement"
@@ -265,14 +274,6 @@ campagne() {
       etiquettes "$nom" "$(date +%s)" || battement_perdu étiquette
       LEDGER battre "$SESSION" || battement_perdu registre
     done ) >/dev/null 2>&1 & battement=$!
-  # UN BATTEMENT QUI SURVIT À LA COMMANDE re-pose le verrou d'une campagne
-  # morte, invente une cause à la suivante, et fait croire au balayeur qu'une
-  # session tuée travaille encore. Il meurt AVEC ses enfants, interruption
-  # comprise, et le registre est relâché avant de sortir.
-  trap 'arreter_battement
-        LEDGER terminer "$SESSION" issue=interrompue || true
-        etiquettes || true
-        die "campagne $nom interrompue"' INT TERM HUP
   # UN ARBRE NEUF PAR CAMPAGNE : réutiliser la machine ne vaut jamais
   # réutiliser une preuve. Le clone, le TMPDIR et les caches repartent de
   # zéro ; le journal de reprise, lui, est contractuel et reste.

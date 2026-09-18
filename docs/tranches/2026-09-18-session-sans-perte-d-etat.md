@@ -1,7 +1,7 @@
 ---
 resultat_executable: Une session Scaleway réutilisable enchaîne plusieurs campagnes isolées dans la même période facturée sans perte d'état, sans échec silencieux et sans ressource résiduelle.
 source_autoritative: docs/DEVBOX.md
-lignes_production_estimees: 447
+lignes_production_estimees: 449
 branches_non_nominales: 8
 budget_semantique: 6
 base_integree: 634599908ac9a4b245fc55ff285d5642fefc7b04
@@ -21,19 +21,18 @@ merge compris, le 2026-09-18.*
 ## Incertitude décisionnelle réduite
 
 **Une session réutilisée peut-elle perdre un état, taire une panne ou
-laisser une ressource facturée ?** Douze instances pour ~3 h 45 de calcul
-disaient que la réutilisation vaut la peine ; #514 et l'arbitrage disent à
-quelles conditions.
+laisser une ressource facturée ?** Douze instances pour ~3 h 45 de calcul :
+la réutilisation vaut la peine ; #514 et l'arbitrage disent à quelles
+conditions.
 
 ## Métrique primaire
 
-Aucune métrique de la machine (`ROADMAP-V5.2` §1.0bis) : vitesse
-d'amélioration et coût d'exploitation, sans toucher une preuve.
+Aucune métrique de la machine (`ROADMAP-V5.2` §1.0bis) : vitesse et coût
+d'exploitation, sans toucher une preuve.
 
 ## Pannes, concurrences et preuves
 
-*Chaque scène observe un EFFET DURABLE, ordonné par des signaux, jamais
-par une durée.*
+*Effets DURABLES, ordonnés par des signaux, jamais par une durée.*
 
 | panne ou concurrence | état durable attendu | preuve |
 |---|---|---|
@@ -51,6 +50,7 @@ par une durée.*
 | `nettoyer` refusé | rc ≠ 0, aucun `terminate` | `test_close_ne_supprime_rien_sans_savoir_quoi_nettoyer` |
 | verrou d'un détenteur mort | histoire conservée, `abandonnee` | `test_close_solde_un_verrou_dont_le_detenteur_est_mort` |
 | `up` sur session ouverte | registre intact, rien créé | `test_up_refuse_d_ecraser_une_session_encore_ouverte` |
+| `ouvrir` sur session vivante | refus, fichier intact | `test_ouvrir_refuse_d_ecraser_une_session_qui_n_est_pas_inactive` |
 | `up` sans durée | aucun `-.verrou` local | `test_up_sans_duree_ne_pose_aucun_verrou_dans_le_repertoire_courant` |
 | `INT`, `TERM`, `HUP` | verrou relâché, battement mort | `test_une_interruption_relache_le_verrou_et_tue_le_battement` |
 
@@ -60,8 +60,7 @@ par une durée.*
 la durée bornée ET la marge de nettoyage —, verrouille, isole (arbre neuf,
 `TMPDIR` propre), exécute, relâche ; `close` supprime tout et clôt le
 registre ; `OI_DEV_NO_REUSE=1` rétablit une instance par campagne. Le
-registre décide sans réseau ; le balayeur supprime les six espèces
-facturables.
+registre décide sans réseau ; le balayeur supprime six espèces facturables.
 
 ## Chemin d'erreur
 
@@ -75,9 +74,9 @@ suppression, jamais prolongée en silence.
 
 `INT`, `TERM` ou `HUP` relâche le registre (issue `interrompue`), tue le
 battement AVEC ses enfants et retire le verrou de la machine ; écriture
-atomique, verrou relâché par le noyau : rien ne reste coincé. Un détenteur
-mort sans piège (`kill -9`) laisse le registre verrouillé : `close` le solde
-en issue `abandonnee`, histoire conservée.
+atomique, verrou relâché par le noyau : rien ne reste coincé. Un `kill -9`
+laisse le registre verrouillé : `close` le solde en `abandonnee`, histoire
+conservée.
 
 ## Reprise
 
@@ -87,16 +86,16 @@ jamais réutiliser une preuve.**
 ## Surfaces jumelles
 
 - verbes et politique : `scripts/devbox/oi-dev.sh` ↔ `docs/DEVBOX.md` ;
-- bornes : écrites une fois dans `session.py`, borne d'orphelin égale à
-  celle de `sweeper.py` par `test_les_bornes_sont_ecrites_une_seule_fois` ;
+- bornes : une fois dans `session.py`, borne d'orphelin égale à celle de
+  `sweeper.py` par `test_les_bornes_sont_ecrites_une_seule_fois` ;
 - issues d'une campagne : produites par le shell, lues dans le registre,
   décrites dans `docs/DEVBOX.md`.
 
 ## Doubles nécessaires
 
-Un faux Scaleway **avec état** (« introuvable » et « appel en panne »
-distincts), un faux `ssh` dont le repli échoue, un faux registre injecté
-par `OI_DEV_LEDGER`. Sans état, une scène prouve une émission, pas un effet.
+Faux Scaleway **avec état** (« introuvable » ≠ « appel en panne »), faux
+`ssh` au repli qui échoue, faux registre via `OI_DEV_LEDGER` : sans état,
+une scène prouve une émission, pas un effet.
 
 ## Bloqueur MVP contre dette
 
@@ -106,20 +105,18 @@ par `OI_DEV_LEDGER`. Sans état, une scène prouve une émission, pas un effet.
 projet (`billing consumption` refusé) — checkpoint : un accès facturation ;
 comptabilité détaillée = livraison suivante (Vincent, 2026-09-17) ;
 `provision` échoue une fois sur deux juste après `up` — checkpoint : aucun.
-Trois dettes du second NO-GO, décrites dans `docs/DEVBOX.md`, « Ce que le
-mécanisme ne garantit pas » : `ssh` sans pseudo-terminal, requête `scw` en
-vol après la levée du verrou, fichier temporaire d'un `kill -9` pendant
-l'écriture du registre.
+Trois dettes du second NO-GO (`docs/DEVBOX.md`, « Ce que le mécanisme ne
+garantit pas ») : `ssh` sans pseudo-terminal, requête `scw` en vol après la
+levée du verrou, fichier temporaire d'un `kill -9` pendant l'écriture.
 
 ## Tests d'effet attendus
 
-Les tables nomment chaque test. 80 scènes devbox, quatre passages sans
-variation sur ce Mac ; la CI (Linux) rejoue les 80. Campagne Linux réelle
-du 2026-09-18 (Ubuntu 24.04, Python 3.12.3, `flock` et processus réels) :
-une instance, **deux campagnes**, une suppression, 51 scènes vertes par
-passage, `compteur = 2`, **inventaire vide prouvé**, **16 min de vie, 1 h
-facturée, 0,230 € HT** ; défaut réel trouvé — la CLI rend `Volumes`, pas
-`volumes`, la session naissait `nettoyage`
+Les tables nomment chaque test. 81 scènes devbox, passages sans variation
+sur ce Mac ; la CI (Linux) rejoue les 81. Campagne Linux réelle du
+2026-09-18 : une instance, **deux campagnes**, une suppression, 51 scènes
+vertes par passage, `compteur = 2`, **inventaire vide prouvé**, **16 min de
+vie, 1 h facturée, 0,230 € HT** ; défaut réel trouvé — la CLI rend
+`Volumes`, la session naissait `nettoyage`
 (`test_up_enregistre_le_volume_reellement_attache`).
 
 ## Ce que l'arbitrage adverse a fermé
@@ -127,20 +124,15 @@ facturée, 0,230 € HT** ; défaut réel trouvé — la CLI rend `Volumes`, pas
 *Deux NO-GO adverses (Fable, 2026-09-18) ; chaque MOTIF est fermé, jamais
 la seule occurrence. Preuves des items 1 à 6 : « Garanties et preuves ».*
 
-1. `inventory` mentait sur panne d'outil (`set -e` inhibé dans une liste) :
-   vide prouvé, occupé ou invérifiable, horodatage écrit après la preuve.
-2. `LEDGER expire` masqué par `local` : `expires=` vide, lu 90 min par le
-   balayeur — prolongation silencieuse ; la scène exige un ENTIER.
-3. L'image, facturée, était invisible de l'inventaire.
-4. Registre refusé à l'ouverture : la cause « registre » s'imprime AVANT
-   `down`, qui meurt de lui-même en nommant le serveur ; le `down || die`
-   inatteignable est retiré (scène rouge avant le correctif).
-5. Ctrl-C laissait le registre verrouillé et un battement immortel ; le
-   piège couvre `INT`, `TERM`, `HUP`.
-6. `jq` imprimait `null` : session active sur une machine injoignable.
-7. Étiquettes relues, pas seulement émises
-   (`test_une_campagne_pose_le_verrou_et_le_battement_sur_le_serveur`).
-8. Nom de campagne validé avant un `rm -rf` distant
+1-6. Fermés au premier NO-GO : `inventory` mentait sur panne d'outil
+   (vide prouvé, occupé ou invérifiable ; horodatage après la preuve) ;
+   `LEDGER expire` masqué par `local` (bail exigé ENTIER) ; image invisible
+   de l'inventaire ; registre refusé à l'ouverture (cause dite AVANT `down`,
+   `down || die` inatteignable retiré, scène rouge d'abord) ; Ctrl-C (piège
+   `INT`/`TERM`/`HUP`) ; `jq` imprimait `null`.
+7-8. Étiquettes relues, pas seulement émises
+   (`test_une_campagne_pose_le_verrou_et_le_battement_sur_le_serveur`) ;
+   nom de campagne validé avant un `rm -rf` distant
    (`test_un_nom_de_campagne_invalide_est_refuse`).
 9. Un `die` dans une fonction de compensation (`etiquettes`) ou une
    substitution (`$(LEDGER nettoyer …)`) tuait la compensation de
@@ -149,36 +141,45 @@ la seule occurrence. Preuves des items 1 à 6 : « Garanties et preuves ».*
    non `inactive`, `fermer` solde un verrou d'un détenteur mort — preuves :
    les sept dernières lignes de la table des pannes.
 
+*Gate QA sur `1c781ea` (BLOCK 1/6), vérifié constat par constat :*
+
+10. **Fondé** — `ouvrir` refuse lui-même une session non `inactive`
+    (`test_ouvrir_refuse_d_ecraser_une_session_qui_n_est_pas_inactive`).
+11. **Prémisse fausse** — « `campagne=` sans `heartbeat=` » : le shell pose
+    les deux dans le MÊME appel, prouvé sur chaque pose dans
+    `test_une_campagne_pose_le_verrou_et_le_battement_sur_le_serveur`, dit
+    à côté du `return True` du balayeur.
+12. Borne d'orphelin : son test nommé à côté des constantes. Non bloquants
+    repris : piège posé dès le registre ouvert, échecs dits ; effets
+    durables dans la scène paramétrée ; attente du démarrage bornée.
+
 ## Justification de cohésion
 
 Au-dessus de la cible de 300, sous le refus dur de 450, et ne se coupe pas :
 un seul contrat (session réutilisable sans perte d'état, sans échec
 silencieux ni ressource résiduelle) ; des preuves inséparables — la
 concurrence n'a de sens que si la panne de battement est terminale, l'état
-`nettoyage` que si `close` le consomme ; couper paierait deux CI en
-laissant vivre un défaut déjà nommé.
+`nettoyage` que si `close` le consomme ; couper paierait deux CI.
 
 ## Estimation et marge
 
 230 au cadrage (mandat 120-220) ; paquet complet de #514 : 332, coupé par
 Vincent → 275 ; round du gate 285 ; frontière réelle 360 ; gardes et causes
-composées 379 ; premier arbitrage 448 ; second 462, au-dessus du refus dur ;
-redescendu à **447** (shell 184, registre 226, balayeur 37) sur de la
-redondance réelle, jamais sur une preuve (un seul garde d'expiration,
-boucle de battement sans redirections redondantes, causes composées sans
-fonction interne, here-string, `etat`/`expire` en une branche).
+composées 379 ; premier arbitrage 448 ; second 462, au-dessus du refus dur,
+redescendu à 447 sur de la redondance réelle (jamais une preuve) ; **449**
+avec le refus d'`ouvrir` (shell 185, registre 228, balayeur 36).
 **11 fichiers**, marqueur compris ; 6 morceaux QA mesurés au scellement.
 
 ## Règle d'arrêt
 
-Arrêt et rapport si la fermeture d'un défaut en rouvre un autre, si le
-paquet dépasse 450 lignes ou 12 fichiers, ou si une scène concurrente ne
-peut être rendue déterministe sans temporisation.
+Arrêt et rapport si fermer un défaut en rouvre un autre, si le paquet
+dépasse 450 lignes ou 12 fichiers, ou si une scène concurrente exige une
+temporisation pour être déterministe.
 
 ## Clôture
 
-Bloc `cloture/1` en commentaire de la PR, puis déploiement unique du
-balayeur et rapport de la première session réelle à plusieurs campagnes.
+Bloc `cloture/1` en commentaire de la PR, déploiement unique du balayeur,
+rapport de la première session réelle à plusieurs campagnes.
 
 ## Garanties et preuves
 
@@ -201,7 +202,7 @@ balayeur et rapport de la première session réelle à plusieurs campagnes.
 - autorité: autonome
 
 ### Une interruption ne laisse ni verrou, ni battement, ni ressource sans état
-- preuve: `tests/test_devbox_pannes.py::test_une_interruption_relache_le_verrou_et_tue_le_battement`, `tests/test_devbox_pannes.py::test_un_registre_refuse_a_l_ouverture_nomme_ce_qui_reste`, `tests/test_devbox_pannes.py::test_une_ip_absente_donne_une_session_en_nettoyage`, `tests/test_devbox_pannes.py::test_close_consomme_l_etat_de_nettoyage_d_une_creation_partielle`, `tests/test_devbox_pannes.py::test_close_solde_un_verrou_dont_le_detenteur_est_mort`, `tests/test_devbox_pannes.py::test_up_refuse_d_ecraser_une_session_encore_ouverte`, `tests/test_devbox_pannes.py::test_up_sans_duree_ne_pose_aucun_verrou_dans_le_repertoire_courant`
+- preuve: `tests/test_devbox_pannes.py::test_une_interruption_relache_le_verrou_et_tue_le_battement`, `tests/test_devbox_pannes.py::test_un_registre_refuse_a_l_ouverture_nomme_ce_qui_reste`, `tests/test_devbox_pannes.py::test_une_ip_absente_donne_une_session_en_nettoyage`, `tests/test_devbox_pannes.py::test_close_consomme_l_etat_de_nettoyage_d_une_creation_partielle`, `tests/test_devbox_pannes.py::test_close_solde_un_verrou_dont_le_detenteur_est_mort`, `tests/test_devbox_pannes.py::test_up_refuse_d_ecraser_une_session_encore_ouverte`, `tests/test_devbox_pannes.py::test_up_sans_duree_ne_pose_aucun_verrou_dans_le_repertoire_courant`, `tests/test_devbox_session.py::test_ouvrir_refuse_d_ecraser_une_session_qui_n_est_pas_inactive`
 - exécution: suite CI
 - fichiers: `scripts/devbox/oi-dev.sh`, `scripts/devbox/session.py`
 - autorité: autonome

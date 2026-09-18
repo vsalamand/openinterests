@@ -1,13 +1,11 @@
 """LES PANNES D'UNE SESSION — et ce qu'elles doivent laisser derrière.
 
-Un échec qui passe pour un succès est la classe de défaut que ce mécanisme
-a payée deux fois : registre écrasé, battement muet, nettoyage jamais
-consommé, verrou avalé. Ici, chaque panne est PROVOQUÉE par une couture
-explicite (`OI_DEV_LEDGER`, doublures `scw` et `ssh`), et ce qui est jugé
-est l'état DURABLE qu'elle laisse : registre, issue, ressources.
-
-Aucune temporisation ne sert d'oracle : les scènes concurrentes sont
-ordonnées par des signaux de fichiers.
+Un échec qui passe pour un succès est la classe de défaut payée deux fois :
+registre écrasé, battement muet, nettoyage jamais consommé, verrou avalé.
+Chaque panne est PROVOQUÉE par une couture explicite (`OI_DEV_LEDGER`,
+doublures `scw` et `ssh`) ; ce qui est jugé est l'état DURABLE qu'elle
+laisse. Aucune temporisation ne sert d'oracle : les scènes concurrentes
+sont ordonnées par des signaux de fichiers.
 """
 from __future__ import annotations
 
@@ -16,6 +14,7 @@ import os
 import re
 import signal
 import subprocess
+import time
 
 import pytest
 
@@ -77,11 +76,8 @@ def test_close_consomme_l_etat_de_nettoyage_d_une_creation_partielle(mac):
 
 
 # --- aucun faux succès : toute écriture du registre est gardée --------------
-#
-# Constats du gate sur #520, corrigés en MOTIF et non en occurrence : un
-# appel au registre dont l'échec ne tue pas la commande fabrique un succès
-# de façade, et un message qui tait l'état réel de la session laisse
-# l'opérateur découvrir le refus à la campagne suivante.
+# (constats du gate sur #520, corrigés en MOTIF : un appel au registre dont
+# l'échec ne tue pas la commande fabrique un succès de façade)
 
 def _ledger_qui_refuse(mac, verbe):
     faux = mac / "bin" / "faux-ledger"
@@ -127,6 +123,17 @@ def test_aucune_ecriture_du_registre_ne_passe_inapercue(mac, monkeypatch,
             else oi("campagne", "c1", "--", "faire-le-travail"))
     assert fait.returncode != 0, fait.stdout
     assert "registre" in fait.stderr, fait.stderr
+    # L'EFFET DURABLE, pas le seul message : rien n'a démarré sans registre,
+    # rien n'a été supprimé sans lui, et un refus de clore laisse le verrou.
+    etat = json.loads((mac / "state" / "session.json").read_text())
+    if verbe in ("demarrer", "expire"):
+        assert "git clone" not in _journal(mac, "ssh.log")
+        assert etat["verrou"] is None
+    if verbe == "terminer":
+        assert etat["verrou"] and etat["campagnes"][-1]["fin"] is None
+    if verbe in ("nettoyer", "fermer"):
+        assert "terminate" not in _journal(mac, "scw.log") or verbe == "fermer"
+        assert etat["etat"] == "active"
 
 
 def test_les_deux_causes_sont_conservees(mac, monkeypatch):
@@ -147,11 +154,8 @@ def test_les_deux_causes_sont_conservees(mac, monkeypatch):
 
 
 # --- ce qu'un outil en panne ne doit JAMAIS faire dire -----------------------
-#
-# Objections de l'arbitre adverse (Fable, 2026-09-18), toutes fondées : une
-# fonction appelée dans une liste `&&`/`||` s'exécute avec `set -e` inhibé,
-# donc un `scw` qui échoue rendait une liste vide — et « projet vide » sur
-# des ressources bien facturées.
+# (arbitre adverse, 2026-09-18 : une fonction appelée dans une liste `&&`
+# tourne avec `set -e` inhibé, donc un `scw` en panne rendait « projet vide »)
 
 @pytest.mark.parametrize("verbe", ["down", "close", "inventory"])
 def test_un_inventaire_inverifiable_n_est_jamais_un_projet_vide(
@@ -233,13 +237,9 @@ def test_une_interruption_relache_le_verrou_et_tue_le_battement(mac,
                                                                 monkeypatch,
                                                                 sig):
     """Objection de l'arbitre : un Ctrl-C laissait le registre verrouillé et
-    un battement immortel — qui re-posait le verrou d'une campagne morte,
-    inventait une cause à la suivante, et faisait croire au balayeur qu'une
-    session tuée travaillait encore.
-
+    un battement immortel qui re-posait le verrou d'une campagne morte.
     SCÈNE ORDONNÉE PAR DES FAITS : on attend le signal de démarrage écrit
-    par la fausse campagne, puis on interrompt, puis on joint.
-    """
+    par la fausse campagne, puis on interrompt, puis on joint."""
     monkeypatch.setenv("OI_SYNC", str(mac / "sync"))
     monkeypatch.setenv("OI_DEV_BATTEMENT", "0")
     assert oi("up", "55").returncode == 0
@@ -248,8 +248,9 @@ def test_une_interruption_relache_le_verrou_et_tue_le_battement(mac,
          "faire-le-travail"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, start_new_session=True)
     demarree = mac / "sync.demarree"
+    limite = time.monotonic() + 60          # une borne d'ÉCHEC, pas un oracle
     while not demarree.exists() and fils.poll() is None:
-        pass                      # un FAIT, pas une durée
+        assert time.monotonic() < limite, "la campagne n'a jamais démarré"
     assert demarree.exists(), fils.communicate()
     os.killpg(fils.pid, sig)
     fils.communicate(timeout=60)
@@ -263,14 +264,12 @@ def test_une_interruption_relache_le_verrou_et_tue_le_battement(mac,
 
 
 # --- les objections restées ouvertes après le second NO-GO ------------------
-#
-# Chacune juge un état DURABLE : le registre relu, les appels réellement
-# émis, les fichiers laissés là où la commande a été lancée.
+# (chacune juge un état DURABLE : registre relu, appels émis, fichiers laissés)
 
 def test_un_expire_refuse_a_la_pose_laisse_la_session_admissible(mac,
                                                                 monkeypatch):
-    """La pose du verrou lit l'expiration dans le registre. Refusée, rien ne
-    démarre, le registre est relâché, et la campagne SUIVANTE est admise."""
+    """`expire` refusé à la pose : rien ne démarre, le registre est relâché,
+    la campagne SUIVANTE est admise."""
     assert oi("up", "55").returncode == 0
     monkeypatch.setenv("OI_DEV_LEDGER", _ledger_qui_refuse(mac, "expire"))
     fait = oi("campagne", "c1", "--", "faire-le-travail")
@@ -286,9 +285,8 @@ def test_un_expire_refuse_a_la_pose_laisse_la_session_admissible(mac,
 
 def test_un_expire_refuse_apres_le_demarrage_est_un_battement_perdu(
         mac, monkeypatch):
-    """Le registre refuse `expire` une fois la première pose faite : le
-    battement ne peut plus se poser, la panne est ÉCRITE, la campagne la
-    porte. Ordonnée par la doublure : `pose` n'existe qu'après la pose."""
+    """`expire` refusé après la première pose : le battement ne se pose
+    plus, la panne est ÉCRITE, la campagne la porte."""
     faux = mac / "bin" / "faux-ledger"
     faux.write_text("#!/bin/sh\n"
                     '[ "$1" != expire ] || [ ! -f "$OI_ETAT/pose" ] || exit 1\n'
@@ -307,8 +305,7 @@ def test_un_expire_refuse_apres_le_demarrage_est_un_battement_perdu(
 
 
 def test_close_ne_supprime_rien_sans_savoir_quoi_nettoyer(mac, monkeypatch):
-    """`nettoyer` refusé : `close` s'arrête AVANT toute suppression. Supprimer
-    à l'aveugle laisserait ce que seul le registre connaît."""
+    """`nettoyer` refusé : `close` s'arrête AVANT toute suppression."""
     assert oi("up", "55").returncode == 0
     monkeypatch.setenv("OI_DEV_LEDGER", _ledger_qui_refuse(mac, "nettoyer"))
     fait = oi("close")
@@ -319,9 +316,8 @@ def test_close_ne_supprime_rien_sans_savoir_quoi_nettoyer(mac, monkeypatch):
 
 
 def test_close_solde_un_verrou_dont_le_detenteur_est_mort(mac):
-    """Un `kill -9` pendant une campagne laisse le registre verrouillé.
-    `close` clôt quand même : l'histoire est conservée, la campagne reçoit
-    l'issue `abandonnee`, et rien ne reste facturé."""
+    """Un `kill -9` pendant une campagne laisse le registre verrouillé :
+    `close` clôt quand même, histoire conservée, issue `abandonnee`."""
     assert oi("up", "55").returncode == 0
     chemin = mac / "state" / "session.json"
     s = json.loads(chemin.read_text())
@@ -349,8 +345,8 @@ def test_up_refuse_d_ecraser_une_session_encore_ouverte(mac):
 
 
 def test_up_sans_duree_ne_pose_aucun_verrou_dans_le_repertoire_courant(mac):
-    """`LEDGER defaut -` ne lit rien : ni fichier, ni verrou. Un `-.verrou`
-    laissé là où la commande est lancée serait un résidu sans propriétaire."""
+    """`LEDGER defaut -` ne lit rien : ni fichier, ni verrou — aucun
+    `-.verrou` là où la commande est lancée."""
     fait = oi("up", cwd=str(mac))
     assert fait.returncode == 0, fait.stderr
     assert not list(mac.glob("*.verrou")), list(mac.iterdir())

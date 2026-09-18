@@ -30,12 +30,11 @@ import urllib.request
 
 API = "https://api.scaleway.com"
 UNTAGGED_LEASE = 90 * 60
-#: LA BORNE D'ORPHELIN. Depuis qu'une session porte PLUSIEURS campagnes, la
-#: machine survit entre deux : le verrou (`campagne=`) et le battement
-#: (`heartbeat=`) posés sur le serveur disent si quelqu'un travaille encore.
-#: Un battement figé — Mac endormi, session tuée — est un propriétaire
-#: disparu : la session ne survit pas jusqu'à son bail. La même valeur vit
-#: dans `session.py`, que ce job ne peut pas importer ; un test les compare.
+#: LA BORNE D'ORPHELIN. Une session survit entre deux campagnes : le verrou
+#: (`campagne=`) et le battement (`heartbeat=`) posés sur le serveur disent
+#: si quelqu'un travaille encore. Un battement figé — Mac endormi, session
+#: tuée — est un propriétaire disparu : la session ne survit pas jusqu'à son
+#: bail. Même valeur dans `session.py` ; `test_les_bornes_sont_ecrites_une_seule_fois`.
 ORPHELIN = 20 * 60
 
 
@@ -55,9 +54,9 @@ def abandonnee(server: dict, now: float) -> bool:
     """Un verrou dont le battement s'est figé : personne ne travaille plus.
 
     Sans verrou, rien à conclure — une session entre deux campagnes attend
-    son bail. Un battement illisible compte comme figé : une session qu'on
-    ne sait pas lire n'est pas une session vivante.
-    """
+    son bail. Un battement illisible ou ABSENT compte comme figé : le shell
+    pose les deux étiquettes dans le même appel — prouvé par
+    `test_une_campagne_pose_le_verrou_et_le_battement_sur_le_serveur`."""
     tags = server.get("tags", [])
     if not any(t.startswith("campagne=") for t in tags):
         return False

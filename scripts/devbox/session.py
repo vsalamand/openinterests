@@ -32,8 +32,8 @@ PROLONGATION_MAX_MIN = 60
 
 #: LA BORNE D'ORPHELIN : au-delà, un verrou dont le battement s'est figé
 #: désigne un propriétaire disparu. Le balayeur porte la même valeur ; il ne
-#: peut pas importer ce fichier (il tourne seul dans un job Scaleway), et un
-#: test tient les deux égales.
+#: peut pas importer ce fichier (il tourne seul dans un job Scaleway) ;
+#: `test_les_bornes_sont_ecrites_une_seule_fois` tient les deux égales.
 ORPHELIN_S = 20 * 60
 
 class Refus(Exception):
@@ -181,6 +181,8 @@ def _sous_verrou(verbe, chemin, champs, maintenant) -> int:
         s = None
     try:
         if verbe == "ouvrir":
+            if s and s["etat"] != "inactive":   # le shell refuse aussi : défense en profondeur
+                raise Refus(f"session {s['etat']} : `fermer` d'abord — seule une session inactive s'écrase")
             s = ouvrir(champs.get("serveur"), champs.get("ip"),
                        champs.get("volume"),
                        float(champs.get("bail_min", BAIL_DEFAUT_MIN)) * 60,

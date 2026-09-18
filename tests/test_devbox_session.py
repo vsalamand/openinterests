@@ -187,3 +187,17 @@ def test_une_ecriture_du_registre_est_atomique(tmp_path):
         session.os.replace = original
     assert vus and vus[0][1] == "session.json" and vus[0][0] != "session.json"
     assert json.loads(chemin.read_text())["id"]
+
+
+def test_ouvrir_refuse_d_ecraser_une_session_qui_n_est_pas_inactive(tmp_path):
+    """Constat du gate : le refus vivait dans le shell seul. Un appel direct
+    au verbe `ouvrir` sur une session active doit refuser lui-même."""
+    chemin = _registre(tmp_path)
+    avant = chemin.read_text()
+    fait = subprocess.run(
+        ["python3", str(DEVBOX / "session.py"), "ouvrir", str(chemin),
+         "serveur=srv-2", "ip=ip-2", "volume=vol-2", f"maintenant={T0 + 60}"],
+        capture_output=True, text=True)
+    assert fait.returncode != 0 and "inactive" in fait.stderr, fait.stderr
+    assert chemin.read_text() == avant, "la session vivante a été écrasée"
+    session.fermer(json.loads(avant), T0 + 60)
