@@ -30,6 +30,14 @@
 # (playwright, chromium), and a daemon whose library nobody remembered
 # to install is a daemon that exits 1 three times and leaves the unit
 # dead — loud, correct, and collecting nothing.
+# COLLECTEUR RETIRÉ (décision Vincent 2026-09-18). Ce fichier est sourcé
+# par run-daily.sh et restart-hlflow.sh : il rend la main ICI, avant toute
+# installation, sans rien poser — ni dépendance, ni unité, ni ligne de cron.
+# Tout ce qui suit est conservé tel quel (aucune suppression de code) et
+# reste épinglé par ses tests ; il ne s'exécute plus. `return` vaut pour un
+# fichier sourcé ; `exit` couvre une exécution directe.
+return 0 2>/dev/null || exit 0
+
 if [ -x ./.venv/bin/python ]; then
   ./.venv/bin/python -c "import websockets" 2>/dev/null \
     || { timeout 180 ./.venv/bin/pip install --quiet --timeout 30 websockets \

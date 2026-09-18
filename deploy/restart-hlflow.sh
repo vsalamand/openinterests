@@ -13,6 +13,14 @@
 # tape.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+# COLLECTEUR RETIRÉ (décision Vincent 2026-09-18). La chaîne legacy de flux
+# taker, positions et agrégation cinq minutes est arrêtée sur le VPS : service
+# désactivé, lignes de cron retirées. Ce canal sourçait hlflow-install.sh, qui
+# réactiverait le service et réinstallerait la ligne */5 : il refuse donc
+# AVANT tout fetch. Le code reste dans l'arbre (aucune suppression) ; le
+# relancer serait une décision de Vincent, pas un push de marqueur.
+echo "restart-hlflow: refus — collecteur de flux retiré le 2026-09-18 (décision Vincent) ; ce canal ne redémarre plus rien"
+exit 1
 
 # THE REF IS AN ARGUMENT, and that closes an order trap this project has
 # already paid for twice. The marker fires on the push that touches it,
