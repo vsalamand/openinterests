@@ -4,7 +4,7 @@ source_autoritative: docs/machine/PLAN-EXECUTION-EXTERNE.md
 lignes_production_estimees: 0
 branches_non_nominales: 0
 budget_semantique: 2
-base_integree: 129f1b5dd8d359ec5af5b93fa4e4938f829b6045
+base_integree: 66b3676f721d5531404673e60827899de2f7893b
 fichiers_declares: 3
 ---
 
@@ -77,7 +77,7 @@ du dépôt, aucun artefact, aucun verrou.
 
 ## Reprise
 
-Relire `git show 129f1b5:docs/machine/PLAN-EXECUTION-EXTERNE.md` et ce
+Relire `git show 66b3676:docs/machine/PLAN-EXECUTION-EXTERNE.md` et ce
 brief : les deux corrections y sont nommées avec leurs lignes. Rien d'autre
 à reconstituer.
 
@@ -158,7 +158,7 @@ deux fois un BLOCK fondé de la même famille.
 
 ### Aucune spécification gelée n'est touchée
 - scénario: le plan externe n'est épinglé par aucun chemin du manifeste de gel
-- commande: `git diff --cached --name-only 129f1b5 -- docs/MACHINE-V2.md docs/ROADMAP-V5.2.md docs/v5/FREEZE.json docs/EXPERIMENT-2-PROPOSAL.md`
+- commande: `git diff --cached --name-only 66b3676 -- docs/MACHINE-V2.md docs/ROADMAP-V5.2.md docs/v5/FREEZE.json docs/EXPERIMENT-2-PROPOSAL.md`
 - attendu: aucune ligne — la correction porte sur un document non gelé et n'invalide aucun résultat
 - exécution: machine de développement
 - fichiers: `docs/machine/PLAN-EXECUTION-EXTERNE.md`
