@@ -1,7 +1,7 @@
 ---
 resultat_executable: Un run se déroule sous garde du désarmement constaté au rapport publié — chaque étape terminale rend sa valeur et son incident nommé, tout incident rend son critère inconnu avec sa cause sans écraser la première, le rapport dégradé est publié, et la fermeture du run couvre toute la séquence, publication comprise.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 379
+lignes_production_estimees: 404
 branches_non_nominales: 7
 budget_semantique: 5
 base_integree: 252662cd6a9bbec20d18489a503aa48c0f4319f7
@@ -144,8 +144,8 @@ et la répétition complète hors ligne — dernière livraison du lot.
 La séquence terminale est un seul contrat : ce qui garde une étape doit
 juger sa panne et publier le rapport, sinon la garde ne prouve rien. La
 couper séparerait une panne de son verdict. Mesure : environ 211 lignes de
-module, 3 de raccordement d'entrée et 165 de catalogue (51 mutations du
-fichier, dont 39 propres au déroulé) — 379 au total ; au-dessus de la
+module, 3 de raccordement d'entrée et 175 de catalogue (54 mutations du
+fichier, dont 42 propres au déroulé) — 404 au total ; au-dessus de la
 cible de 300, sous le refus dur de 450.
 
 ## Tests d'effet attendus
@@ -193,7 +193,7 @@ ou un verdict qu'aucune ligne ne porte → pas de merge.
 ### Chaque garantie a sa mutation tuée
 - artefact: `docs/machine/MUTATION-EXECUTION.json`
 - commande: `PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py --workers 6 --out /root/MUTATION-EXECUTION.json`
-- attendu: 0 survivante, les 51 mutations du fichier comprises, dont 39 propres au déroulé
+- attendu: 0 survivante, les 54 mutations du fichier comprises, dont 42 propres au déroulé
 - exécution: machine de développement
 - fichiers: `scripts/mutate_execution.py`, `docs/machine/MUTATION-EXECUTION.json`
 - autorité: autonome
