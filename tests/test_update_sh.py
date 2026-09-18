@@ -122,3 +122,19 @@ def test_the_default_tree_lock_is_the_one_run_qa_holds():
     qa = (REPO / "deploy" / "run-qa.sh").read_text(encoding="utf-8")
     assert '${OI_TREE_LOCK:-/tmp/oi-tree.lock}' in upd
     assert "/tmp/oi-tree.lock" in qa
+
+
+def test_the_collector_installer_returns_before_installing_anything():
+    """Décision Vincent 2026-09-18 : la chaîne de flux est retirée. Les deux
+    appelants sourcent hlflow-install.sh ; sa garde de retour doit précéder
+    la première commande qui installe (pip, systemctl, crontab). Le reste du
+    fichier est conservé et reste épinglé par ses propres tests."""
+    inst = (REPO / "deploy" / "hlflow-install.sh").read_text(encoding="utf-8")
+    guard = inst.index("return 0 2>/dev/null || exit 0")
+    for cmd in ("pip install", "systemctl --user enable", "| crontab -"):
+        assert inst.index(cmd) > guard, f"{cmd!r} précède la garde de retour"
+    # Exécuté (pas sourcé), le fichier rend 0 sans rien lancer.
+    r = subprocess.run(["bash", str(REPO / "deploy" / "hlflow-install.sh")],
+                       capture_output=True, text=True, timeout=30,
+                       cwd=REPO, env={**os.environ, "HOME": "/nonexistent"})
+    assert r.returncode == 0 and r.stdout == "" and r.stderr == ""

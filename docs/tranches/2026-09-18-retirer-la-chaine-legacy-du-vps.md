@@ -4,8 +4,8 @@ source_autoritative: docs/PILOTAGE.md
 lignes_production_estimees: 80
 branches_non_nominales: 6
 budget_semantique: 4
-base_integree: a19586ef4976fe6e73b36fc6e98a23be13d9ec9f
-fichiers_declares: 10
+base_integree: 4fea9ab5f7a7043d83bdf5ee3afe27f382dc0579
+fichiers_declares: 11
 ---
 
 # Tranche — Retirer la chaîne legacy du VPS et lui donner un chemin de mise à jour
@@ -51,9 +51,10 @@ explicite et sûre, pas d'un effet de bord d'un produit mort.
 2. `deploy/vps-setup.sh` n'installe plus de cron et nomme `update.sh`.
 3. `deploy/restart-hlflow.sh` refuse en tête : le canal qui sourçait
    `hlflow-install.sh` (réactivation du service, réinstallation de la ligne
-   `*/5`) ne redémarre plus rien. `hlflow-install.sh` et `run-daily.sh` ne
-   changent pas : leurs tests les épinglent, et `run-daily.sh` ne l'atteint
-   qu'après son drapeau de décommission.
+   `*/5`) ne redémarre plus rien, et `hlflow-install.sh` rend la main avant
+   toute installation (garde de retour en tête ; le reste du fichier est
+   conservé et reste épinglé par ses tests). `run-daily.sh` ne change pas :
+   il ne l'atteint qu'après son drapeau de décommission.
 4. `.github/workflows/backup.yml` : lancement manuel seul, charge utile
    explicite et vide, refus à vide, aucune lecture ignorée, copie récursive.
 5. Registre des briques et limites CI mis à jour ; le tag immuable
@@ -146,6 +147,39 @@ et rapporte — elle ne contourne pas.
 - exécution: suite CI
 - fichiers: `tests/test_findings.py`, `.github/workflows/backup.yml`
 - autorité: Vincent
+
+## Constat VPS avant / après — relevés en lecture seule
+
+*Avant : 2026-09-18 13:25 UTC. Arrêt exécuté par Vincent à 14:20 UTC
+(script relu et borné : copie de la crontab, service désactivé, chaque
+ligne commentée — rien de supprimé). Après : 14:22 UTC. Les relevés
+complets sont cités dans le commentaire de clôture de la PR.*
+
+| observable | avant (13:25 UTC) | après (14:22 UTC) |
+|---|---|---|
+| crontab root | 9 lignes actives : smoke 05:30, run-scan `*/5`, agrégateur + positions `*/5`, run-intraday 13:03, run-daily 06:33, watchdog 07:40, shadow 6×/j, archive 06:10, snapshot horaire | les 9 mêmes lignes, **toutes commentées** `# retire 2026-09-18 (decision Vincent) : …` ; dernier tir cron 14:20:01, rechargement 14:21:01 |
+| copie de la crontab | — | `~/crontab-retiree-2026-09-18.txt`, 9 lignes, sha256 `7350ceb56aa8bc0a3140151cc51354771c99822da22ca4005a9b3e3a63bab0a9` |
+| `hlflow.service` (`systemctl --user`) | `active running`, `enabled`, démarré à la seconde de chaque session SSH (`Linger=no`) | `inactive dead`, `disabled` ; fichier d'unité conservé, lien `default.target.wants` retiré |
+| processus OpenInterests | `deploy/hlflow_ws.py` (démon) | aucun |
+| services système | runner Actions, Caddy, cron | inchangés |
+| Telegram / Machine V2 sur la machine | aucun service, aucun journal (seuls `telegram_offset*.json` du produit v4, 3 août) | idem — rien n'y dépendait des lignes retirées |
+| archives suivies `data/hl/*.gz` | identiques au blob HEAD (31/08) | identiques, mêmes empreintes |
+| OOM (dmesg) | 16 | 16 |
+
+**Aucune ligne de l'ancienne crontab n'est nécessaire au premier
+aller-retour réel.** `smoke.py` vérifie le pipeline éditorial v4 (14 échecs
+sur 51 chaque matin) ; `watchdog.py` surveille neuf mécanismes dont sept
+sont rouges depuis le 31 août et envoyait chaque matin une alerte Telegram
+sans objet ; ni l'un ni l'autre ne lit un composant de Machine V2 ou de
+Telegram, qui ne sont pas déployés sur la machine. La crontab reste donc
+commentée telle quelle ; aucune restauration sélective n'est préparée.
+
+**Tailles à 14:22 UTC, base de la vérification « ne croît plus »** (octets) :
+`hlwal_HYPE.jsonl` 118 103 933 · `shadow_oi_binance.jsonl` 86 660 445 ·
+`shadow_m1c1.jsonl` 27 047 · `hl/forward_2026-09-18.jsonl.gz` 234 025 ·
+`hlflow_5m_HYPE.jsonl` 33 577 · `hlpos_HYPE.jsonl` 267 461. Le relevé de
+contrôle, après au moins un intervalle de chaque cadence retirée, est dans
+la clôture.
 
 ## Clôture
 
