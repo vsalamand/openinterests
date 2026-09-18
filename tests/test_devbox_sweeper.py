@@ -25,6 +25,10 @@ OLD = "2020-01-01T00:00:00.000000+00:00"
 FRESH = "2027-01-15T08:00:00Z"                      # == NOW, untagged
 
 
+class LectureNonDeclaree(BaseException):
+    """Une lecture non déclarée fait ÉCHOUER le test, toujours."""
+
+
 class StrictScaleway:
     def __init__(self, servers=(), ips=(), volumes=(), snapshots=(), broken=(),
                  instance_snapshots=(), images=()):
@@ -38,18 +42,27 @@ class StrictScaleway:
             f"{inst}/images?project={PROJECT}&per_page=100": {"images": list(images)},
         }
         self.broken = set(broken)
+        self.codes = {}        # chemin -> code HTTP rendu par la suppression
+        self.absents = set()   # chemin dont une relecture dit « disparu »
         self.writes = []
 
     def __call__(self, method, path, body=None):
         if method == "GET":
             if path in self.broken:
                 raise OSError("HTTP 500")
+            if path in self.absents:
+                raise HTTP(404)
             if path not in self.reads:
-                raise AssertionError(f"undeclared read {path}")
+                # PAS une `Exception` : le code de production rattrape
+                # `Exception` sur sa relecture, et avalait donc l'erreur de
+                # test — la scène passait sans jamais relire.
+                raise LectureNonDeclaree(f"undeclared read {path}")
             return self.reads[path]
         self.writes.append((method, path, body))
         if path in self.broken:
             raise OSError("HTTP 500")
+        if path in self.codes:
+            raise HTTP(self.codes[path])
         return {}
 
 
@@ -112,7 +125,9 @@ def test_orphans_are_deleted_and_attached_objects_are_kept():
 def test_one_failed_deletion_never_spares_the_others_and_is_reported(monkeypatch):
     inst = f"/instance/v1/zones/{ZONE}"
     api = StrictScaleway(servers=[server("s1", [f"expires={NOW - 1}"])],
-                         ips=[{"id": "ip-free"}], broken={f"{inst}/servers/s1/action"})
+                         ips=[{"id": "ip-free"}],
+                         broken={f"{inst}/servers/s1/action",
+                                 f"{inst}/servers/s1"})   # relecture en panne
     actions, failed = run(api)
     assert len(api.writes) == 2 and failed == [("server", "s1")]
 
@@ -222,7 +237,7 @@ def test_the_guard_s_own_down_is_not_killed_by_itself(mac, tmp_path):
 
 @pytest.mark.parametrize("jobs, run, why", [
     ("[]", "succeeded", "no sweeper"),
-    ('[{"name": "oi-dev-sweeper", "id": "job-1"}]', "failed", "last pass is 'failed'"),
+    ('[{"name": "oi-dev-sweeper", "id": "job-1"}]', "failed", "passage du balayeur 'failed'"),
 ])
 def test_no_machine_is_created_while_the_sweeper_is_not_healthy(
         mac, tmp_path, monkeypatch, jobs, run, why):
@@ -372,3 +387,44 @@ def test_volume_ip_snapshot_et_image_residuels_sont_detectes():
                             ("instance-snapshot", "isnap-1"),
                             ("image", "img-1")}
     assert (f"{INST}/images/img-1") in [chemin for _m, chemin, _b in api.writes]
+
+
+# --- une ressource déjà disparue n'est pas un échec du passage (2026-09-18) ---
+#
+# Un passage marqué `failed` n'est pas un rapport : c'est un verrou. Le garde
+# de `up` refuse toute machine tant que le dernier passage n'a pas réussi —
+# donc une ressource supprimée entre l'inventaire et la suppression, la
+# course la PLUS banale du balayeur, interdisait la session suivante.
+
+class HTTP(OSError):
+    def __init__(self, code):
+        super().__init__(f"HTTP Error {code}")
+        self.code = code
+
+
+def test_une_ressource_disparue_entre_l_inventaire_et_la_suppression_reussit():
+    inst = f"/instance/v1/zones/{ZONE}"
+    api = StrictScaleway(servers=[server("s1", [f"expires={NOW - 1}"])],
+                         ips=[{"id": "ip-free"}])
+    api.codes = {f"{inst}/servers/s1/action": 404}
+    actions, failed = run(api)
+    assert failed == [] and len(api.writes) == 2
+
+
+def test_un_refus_dont_la_ressource_existe_toujours_reste_un_echec():
+    inst = f"/instance/v1/zones/{ZONE}"
+    api = StrictScaleway(servers=[server("s1", [f"expires={NOW - 1}"])])
+    api.codes = {f"{inst}/servers/s1/action": 400}
+    api.reads[f"{inst}/servers/s1"] = {"server": server("s1")}
+    assert run(api)[1] == [("server", "s1")]
+
+
+def test_un_refus_sur_une_ressource_devenue_absente_atteint_l_objectif():
+    """Le but est « plus rien de facturé », pas « l'appel a rendu 200 » : un
+    code inconnu se tranche par une VÉRIFICATION, jamais par optimisme."""
+    blk = f"/block/v1alpha1/zones/{ZONE}"
+    api = StrictScaleway(volumes=[{"id": "v1", "status": "available",
+                                   "references": []}])
+    api.codes = {f"{blk}/volumes/v1": 400}
+    api.absents = {f"{blk}/volumes/v1"}
+    assert run(api)[1] == []

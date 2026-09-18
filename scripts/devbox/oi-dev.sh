@@ -91,7 +91,7 @@ sweeper_id() {
 }
 last_run() {
   SCW jobs run list job-definition-id="$1" order-by=created_at_desc -o json \
-    | jq -r '.[0].state // "none"'
+    | jq -r '"\(.[0].state // "none") \(.[0].id // "sans-identifiant")"'
 }
 
 # The independent stop must work BEFORE a machine exists. A missing sweeper,
@@ -101,8 +101,11 @@ sweeper_ok() {
   local id state
   id=$(sweeper_id) || die "l'état du balayeur est invérifiable"
   [ -n "$id" ] || die "no sweeper — run 'sweeper-deploy' before any session"
+  local passage
   state=$(last_run "$id") || die "l'état du balayeur est invérifiable"
-  [ "$state" = succeeded ] || die "the sweeper's last pass is '$state' — repair it before any session"
+  passage=${state#* }; state=${state%% *}
+  [ "$state" = succeeded ] \
+    || die "dernier passage du balayeur '$state' (run $passage) — lire ses journaux, ou attendre le passage suivant"
 }
 
 up() {
@@ -113,9 +116,21 @@ up() {
   sweeper_ok
   # UNE SESSION ENCORE OUVERTE NE S'EFFACE PAS : `ouvrir` écrasait son
   # histoire, campagne interrompue comprise.
-  [ ! -s "$SESSION" ] || [ "$(LEDGER etat "$SESSION")" = inactive ] \
+  # `OI_DEV_NO_REUSE=1` est le RETOUR ARRIÈRE : il rend le comportement
+  # d'avant la réutilisation, ce garde compris — sinon il ne débloque rien
+  # le jour où la réutilisation coince.
+  [ "${OI_DEV_NO_REUSE:-}" = 1 ] || [ ! -s "$SESSION" ] \
+    || [ "$(LEDGER etat "$SESSION")" = inactive ] \
     || die "session encore ouverte — lancer 'close' avant un nouvel 'up'"
   prouver_vide >/dev/null   # ni machine créée à l'aveugle, ni sur un projet occupé
+  # Le projet vient d'être prouvé vide : clore une session restée ouverte
+  # est alors un CONSTAT, pas un effacement — et c'est la seule façon que le
+  # retour arrière ne bute pas à son tour sur le registre.
+  if [ "${OI_DEV_NO_REUSE:-}" = 1 ] && [ -s "$SESSION" ] \
+     && [ "$(LEDGER etat "$SESSION")" != inactive ]; then
+    LEDGER fermer "$SESSION" >/dev/null \
+      || die "le registre n'a pas clos la session abandonnée"
+  fi
   local expires=$(( $(date +%s) + minutes * 60 ))
   local json
   json=$(SCW instance server create zone="$ZONE" type="$TYPE" image=ubuntu_noble \
@@ -154,7 +169,18 @@ up() {
 }
 
 provision() {
-  local ref=${1:-main} sha
+  local ref=${1:-main} sha essais=0
+  # UNE MACHINE QUI NE RÉPOND PAS NE S'ATTEND PAS SANS FIN : 56 minutes
+  # perdues dans le vide le 2026-09-18, pour une heure facturée et zéro
+  # campagne.
+  [ -n "$(state id)" ] && [ -f "$STATE/ssh_config" ] \
+    || die "aucune machine — lancer 'up' d'abord"
+  until ssh -F "$STATE/ssh_config" -o ConnectTimeout=5 oi-dev true 2>/dev/null; do
+    essais=$((essais + 1))
+    [ "$essais" -lt "$TRIES" ] \
+      || die "serveur $(state id) jamais joignable après $((TRIES * POLL)) s — le fermer ('close') plutôt que d'attendre"
+    sleep "$POLL"
+  done
   sha=$(git -C "$REPO" ls-remote origin "refs/heads/$ref" | cut -f1)
   [ -n "$sha" ] || die "branch $ref is not on GitHub — push it first"
   git -C "$REPO" fetch -q origin "$ref"
@@ -178,11 +204,29 @@ fetch() {
   echo "branch $branch is now on the Mac: git push origin $branch"
 }
 
+# UNE RESSOURCE DÉJÀ ABSENTE EST UNE SUPPRESSION RÉUSSIE : l'objectif est
+# « plus rien de facturé », pas « j'ai appuyé sur le bouton ». Compter ce
+# refus comme un échec a verrouillé l'outil entier le 2026-09-18 — `close`
+# refusait, donc le registre restait ouvert, donc `up` refusait.
+# UNE ABSENCE SE PROUVE, elle ne se déduit jamais d'un échec : une panne
+# réseau, un jeton expiré ou un quota font échouer la lecture exactement
+# comme le ferait une machine disparue. Le catalogue lu ET analysé, la
+# ressource introuvable dedans : c'est une preuve. Illisible : aucune
+# conclusion. Même règle que `_disparue` du balayeur, sur l'autre frontière.
+absent() {
+  local brut vus
+  brut=$(SCW instance server list zone="$ZONE" -o json) || return 1
+  vus=$(printf '%s' "$brut" | jq -r '.[].id') || return 1
+  ! printf '%s\n' "$vus" | grep -qx "$1"
+}
+
 down() {
   local id; id=$(state id)
   if [ -n "$id" ]; then
     SCW instance server terminate "$id" zone="$ZONE" with-ip=true with-block=true \
-      || SCW instance server delete "$id" zone="$ZONE" with-ip=true with-volumes=all
+      || SCW instance server delete "$id" zone="$ZONE" with-ip=true with-volumes=all \
+      || absent "$id" \
+      || die "suppression refusée pour $id, et son absence n'est pas prouvée"
     local tries=0
     while SCW instance server get "$id" zone="$ZONE" >/dev/null 2>&1; do
       tries=$((tries + 1))
@@ -377,7 +421,7 @@ sweeper_deploy() {
   # Created is not working: run it once now, and fail unless that run succeeds.
   SCW jobs definition start "$id" >/dev/null
   for i in $(seq "$TRIES"); do
-    state=$(last_run "$id")
+    state=$(last_run "$id"); state=${state%% *}   # ici, l'état suffit
     case "$state" in
       succeeded) echo "sweeper job $id $verb, ran once, scheduled every 10 min"; return 0 ;;
       failed|interrupted) die "the sweeper's first run $state — read its logs in the console" ;;
