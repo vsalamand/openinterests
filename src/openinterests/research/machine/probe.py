@@ -1,7 +1,8 @@
 """LE RUNNER DE SONDE DE CLASSE C — il planifie et il publie. Rien de plus.
 
-`MACHINE-V2.md` §2ter.5 (classe C) et §2quater.6 point 4 ; contrat de preuve
-L3 v1.2 + addendum 1.3, tranche **L3-1** (§9.1).
+`MACHINE-V2.md` §2ter.5 (classe C, révision R7) et §2quater.6 point 4 ;
+contrat de preuve L3 v1.2 + addenda 1.3 à 1.7 — l'ensemble à mesurer est
+celui de l'addendum 1.7, transposé de §2ter.5 seul.
 
 CE QUI A ÉTÉ RETIRÉ, ET POURQUOI CE N'EST PAS REMPLACÉ
 --------------------------------------------------------
@@ -65,16 +66,34 @@ WRITTEN = ("data/probe/",)
 SCENARIOS = ("repos-annule", "repos-accuse-perdu", "remplissage-clos",
              "concurrence", "flat")
 
+#: LES NEUF FAITS DE §2ter.5 (R7), ET LE SCÉNARIO QUI PORTE CHACUN — une
+#: table FERMÉE, en données. C'est elle que le rapport classe, fait par
+#: fait (addendum 1.7 du contrat de preuve, §3 et §6) : *C1-exécutable*
+#: peut être établi pendant que *C4-après-fill*, exercé sur le même ordre,
+#: est négatif. Un fait hors de cette table n'est pas un fait de classe C ;
+#: un fait de cette table absent d'un rapport est un fait non mesuré.
+FACTS = {
+    "repos-annule": ("C1-repos",),
+    "repos-accuse-perdu": ("C1-repos-sans-accusé", "C3", "C4-repos"),
+    "remplissage-clos": ("C1-exécutable", "C2", "C4-après-fill"),
+    "concurrence": ("C4-concurrence",),
+    "flat": ("sonde de mise à plat §2ter.2.6",),
+}
+
+
+def _named(facts) -> str:
+    """« a », « a et b », « a, b et c » — la prose DÉRIVÉE de la table,
+    jamais écrite à côté d'elle : deux rédactions du même fait divergent."""
+    if len(facts) == 1:
+        return facts[0]
+    return ", ".join(facts[:-1]) + " et " + facts[-1]
+
+
 #: Ce que chaque scénario doit établir : de la PROSE sans prédicat, qui
 #: NOMME sa correspondance §2ter.5 au lieu de la recopier — le texte gelé
-#: la porte déjà, et deux rédactions du même fait divergent.
-WHAT = {
-    "repos-annule": "C1-repos",
-    "repos-accuse-perdu": "C1-repos-sans-accusé, C3 et C4-repos",
-    "remplissage-clos": "C1-exécutable, C2 et C4-après-fill",
-    "concurrence": "C4-concurrence",
-    "flat": "sonde de mise à plat §2ter.2.6",
-}
+#: la porte déjà. Elle se dérive de `FACTS`, et c'est elle que la ligne
+#: `plan` du transcript porte.
+WHAT = {nom: _named(facts) for nom, facts in FACTS.items()}
 
 #: LA CLASSE TERMINALE ATTENDUE, EN DONNÉE. La vérifier sur la prose de
 #: `WHAT` revenait à écrire une expression régulière : un libellé neuf
@@ -102,7 +121,9 @@ COIN = "ETH"
 #:
 #: `delivery` EST UNE CHAÎNE FERMÉE, jamais un booléen (§3.4) : `kept`
 #: l'accusé est rendu à L1, `discarded` il est jeté AU PORT — l'accusé
-#: perdu de C1d et C4a–c, produit sans mentir au transcript.
+#: perdu de *C1-repos-sans-accusé*, *C4-repos* et *C4-concurrence*, produit
+#: sans mentir au transcript.
+#:
 INTENTIONS = {
     "repos-annule": (("open", 1, False, "kept", "Alo"),),
     "repos-accuse-perdu": (("open", 1, False, "discarded", "Alo"),),
@@ -112,9 +133,10 @@ INTENTIONS = {
     "flat": (("open", 1, False, "discarded", "Alo"),),
 }
 
-#: Les règles, nommées une fois. Un ordre `resting` est ce que C1a, C1b,
-#: C1c et C4a exigent et que le transport gelé n'envoie pas : le port du
-#: pilote le construit, avec le signataire partagé.
+#: Les règles, nommées une fois. Un ordre `resting` est ce que les deux
+#: chemins de repos et la sonde de mise à plat exigent et que le transport
+#: gelé n'envoie pas : le port du pilote le construit, avec le signataire
+#: partagé.
 QUANTITY_RULE = "minimum_notional"
 PRICE_RULE_OPEN = "mark_px_times_factor"
 PRICE_RULE_CLOSE = "reduce_only_market"
@@ -307,8 +329,9 @@ class Probe:
         pas celui de L1 est invisible à l'inventaire, donc à la mise à plat,
         donc aux faits de §6.4.
 
-        Et C3 n'a pas d'identité propre : il EMPRUNTE celle de C1d, parce
-        qu'il mesure la latence de ce chemin-là et d'aucun autre (§5.4).
+        Et *C3* n'a pas d'identité propre : il se mesure sur le `cloid` du
+        chemin de repos sans accusé, parce qu'il mesure la latence de ce
+        chemin-là et d'aucun autre (addendum 1.7 §4.3).
         """
         return self._plan
 
