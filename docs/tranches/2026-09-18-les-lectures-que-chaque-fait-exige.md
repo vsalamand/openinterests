@@ -4,7 +4,7 @@ source_autoritative: docs/MACHINE-V2.md
 lignes_production_estimees: 312
 branches_non_nominales: 3
 budget_semantique: 6
-base_integree: BASE_A_REMPLIR
+base_integree: 8479019655354fadd35fd184b0735f4446afe710
 fichiers_declares: 8
 ---
 
