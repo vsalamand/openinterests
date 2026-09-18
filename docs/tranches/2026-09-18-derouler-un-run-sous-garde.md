@@ -4,7 +4,7 @@ source_autoritative: docs/MACHINE-V2.md
 lignes_production_estimees: 404
 branches_non_nominales: 7
 budget_semantique: 5
-base_integree: 252662cd6a9bbec20d18489a503aa48c0f4319f7
+base_integree: 4fea9ab5f7a7043d83bdf5ee3afe27f382dc0579
 fichiers_declares: 7
 ---
 
@@ -51,11 +51,15 @@ transfert `null` tant qu'ils ne sont pas constatés.
 | Deux étapes qui lèvent, deux critères | deux replis / deux causes | chacune sur SON critère | publié, dégradé | oui | `test_the_first_cause_is_never_overwritten_by_a_later_failure` |
 | Deux étapes qui lèvent, le MÊME critère (entrée et lectures finales → C9) | deux replis / deux causes, dans l'ordre | la PREMIÈRE cause tient | publié, dégradé | oui | `test_the_first_cause_holds_when_two_steps_target_the_same_criterion` |
 | Jugement, lecture des journaux ou publication qui lève | rien / nommé | — | AUCUN, et c'est dit | oui, puis l'exception remonte | `test_the_run_is_closed_even_when_the_report_itself_raises` |
+| Ouverture qui lève (panne, pas refus) | `{"ouvert": False}` / nommé | C1 inconnu, sa cause | publié, dégradé | oui | `test_a_transport_failure_at_opening_still_publishes` |
 | GO refusé | refus propagé | — | aucun | — | `test_a_divergent_go_publishes_nothing` |
 
-**`run.ouvrir()` reste volontairement hors du filet** : un GO refusé ne
-publie rien, la spec gelée le dit, et un rapport écrit là prétendrait qu'un
-run a eu lieu.
+**L'ouverture est gardée, sauf sur un refus** : un GO refusé ne publie
+rien, la spec gelée le dit, et son refus remonte tel quel — un rapport
+écrit là prétendrait qu'un run a eu lieu ; une PANNE à l'ouverture, elle,
+est un incident comme les autres : C1 inconnu avec sa cause, rapport
+dégradé publié, run fermé (round correctif du dernier BLOCK : une panne de
+transport à l'ouverture sortait du filet et fermait le run sans rapport).
 
 **La référence des comptes est hors du filet parce qu'elle est totale** :
 `valeur_du_compte` ne lève jamais, il rend `None` ; l'absence est nommée
@@ -77,7 +81,7 @@ Dans `l4/canary_account.py`, au-dessus des lecteurs livrés :
    valeur de repli laisse de quoi juger — jamais de quoi croire que tout
    s'est bien passé.
 2. `derouler` : solde de référence (lecture totale, hors garde), ouverture
-   (hors garde), entrée (écrivain compris), sortie si protégée, puis
+   (gardée, le refus d'un GO propagé), entrée (écrivain compris), sortie si protégée, puis
    **toujours** mise à plat, deux lectures, comptes, rapport — chaque
    étape terminale sous garde, le tout dans un `finally` qui ferme le run.
 3. `rendre_compte` : C1–C3 de l'ouverture, C6 et C7 des fins de l'entrée,
@@ -153,8 +157,8 @@ cible de 300, sous le refus dur de 450.
 PASS nominal ; NON OUVERT par refus et par rejets ; porte non verte ;
 entrée non protégée ; dépôt divergent ; issue indéterminée ; sortie refusée
 et sortie coupée ; écart comptable ; run de suite ; GO divergent sans
-rapport ; écrivain inconstructible ; entrée qui lève ; chacune des quatre
-étapes terminales qui lève ; deux pannes sur deux critères ; deux pannes
+rapport ; écrivain inconstructible ; ouverture qui lève ; entrée qui
+lève ; chacune des quatre étapes terminales qui lève ; deux pannes sur deux critères ; deux pannes
 sur le MÊME critère dont la première tient ; référence des comptes
 illisible nommée par les comptes ; un jugement ou une publication qui
 lève.
@@ -167,7 +171,7 @@ ou un verdict qu'aucune ligne ne porte → pas de merge.
 ## Garanties et preuves
 
 ### Chaque étape terminale est gardée, et sa panne devient un constat inconnu
-- preuve: `tests/test_l4_canary_account.py::test_a_failing_terminal_step_still_publishes_a_degraded_report`, `tests/test_l4_canary_account.py::test_the_first_cause_is_never_overwritten_by_a_later_failure`, `tests/test_l4_canary_account.py::test_the_first_cause_holds_when_two_steps_target_the_same_criterion`, `tests/test_l4_canary_account.py::test_a_writer_that_cannot_be_built_is_still_flattened_and_reported`, `tests/test_l4_canary_account.py::test_an_entry_that_raises_is_still_flattened_and_reported`
+- preuve: `tests/test_l4_canary_account.py::test_a_failing_terminal_step_still_publishes_a_degraded_report`, `tests/test_l4_canary_account.py::test_the_first_cause_is_never_overwritten_by_a_later_failure`, `tests/test_l4_canary_account.py::test_the_first_cause_holds_when_two_steps_target_the_same_criterion`, `tests/test_l4_canary_account.py::test_a_writer_that_cannot_be_built_is_still_flattened_and_reported`, `tests/test_l4_canary_account.py::test_an_entry_that_raises_is_still_flattened_and_reported`, `tests/test_l4_canary_account.py::test_a_transport_failure_at_opening_still_publishes`
 - exécution: suite CI
 - fichiers: `src/openinterests/research/machine/l4/canary_account.py`, `tests/test_l4_canary_account.py`
 - autorité: autonome
