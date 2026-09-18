@@ -350,6 +350,28 @@ def test_an_unreadable_reference_balance_is_named_by_the_accounts(
     assert _ferme(run)
 
 
+def test_a_transport_failure_at_opening_still_publishes(tmp_path, qualifie,
+                                                        monkeypatch):
+    """Une PANNE à l'ouverture est un incident, pas une fin muette : le
+    rapport est publié, C1 inconnu avec sa cause, et le run est fermé.
+    Un GO REFUSÉ, lui, ne publie rien — c'est la scène voisine."""
+    carnet = Comptes()
+    run, horloge = _prepare(tmp_path, carnet)
+    monkeypatch.setattr(RUN.CanaryRun, "ouvrir", _qui_leve("ouvrir"))
+    rapport = A.derouler(run, annoncer=Approbateur(run, horloge,
+                                                   ["approuvée"]),
+                         pause=horloge.attendre, ecart_s=5)
+    assert rapport["verdict"] == "NON TERMINÉ"
+    assert rapport["criteres"]["C1"] == {
+        **rapport["criteres"]["C1"], "classe": "inconnu",
+        "preuve": "ouvrir : RuntimeError: panne de ouvrir"}
+    assert [(l["etape"], l["cause"]) for l in
+            A._notes(run, "incident_du_deroule")] == [
+        ("ouvrir", "ouvrir : RuntimeError: panne de ouvrir")]
+    assert carnet.orders == [] and _ferme(run)
+    assert json.loads((run.repertoire / A.RAPPORT).read_text()) == rapport
+
+
 def test_the_run_is_closed_even_when_the_report_itself_raises(
         tmp_path, qualifie, monkeypatch):
     """Le rapport ne peut pas être publié : l'incident est noté, le run

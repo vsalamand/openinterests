@@ -21,6 +21,8 @@ Cible 0–5 €/mois, soit environ 7 à 8 sessions ; plafond 10 €/mois.
 S=scripts/devbox/oi-dev.sh
 $S up              # crée la machine ; bail par défaut 55 min (max 240)
 $S provision       # met main de GitHub dessus (SHA vérifié) et installe tout
+                  # (attente bornée ; une machine jamais joignable est à
+                  #  fermer par 'close' — elle reste facturée sinon)
 $S ssh             # un shell ; puis `claude` (première fois : /login)
 $S ssh 'cd openinterests && …'      # ou une commande
 $S fetch ma-branche                 # rapatrie une branche committée là-bas
@@ -66,7 +68,10 @@ Dans la session :
   couvre sa durée bornée ET la marge de nettoyage. On ne tue jamais une
   campagne pour tenir l'heure : on refuse de la démarrer trop tard ;
 - **`OI_DEV_NO_REUSE=1`** rétablit une instance par campagne, créée puis
-  détruite : le mode de sécurité, et le retour arrière.
+  détruite : le mode de sécurité, et le retour arrière. Il n'est jamais
+  bloqué par le registre : sur un projet prouvé vide, il clôt lui-même une
+  session restée ouverte — sinon il ne débloquerait rien le jour où la
+  réutilisation coince.
 
 **L'expiration ne se prolonge jamais en silence.** `session.py prolonger`
 est bornée, exige un motif et l'enregistre. `close` reste le geste normal
@@ -175,6 +180,16 @@ facturée. Chaque arrêt **supprime** :
 3. **`down`**, en fin de session, suivi d'un inventaire qui doit être vide.
    Si l'instance ne disparaît pas en cinq minutes, `down` s'arrête en le
    disant : il ne reste jamais suspendu.
+
+**Une ressource déjà absente est une suppression réussie**, pour `down`,
+pour `close` et pour le balayeur : l'objectif est « plus rien n'est
+facturé », pas « l'appel a rendu 200 ». Comptée comme un échec, la course
+la plus banale — le balayeur supprime la machine avant le `down` — laissait
+le registre ouvert et interdisait la session suivante. L'absence se **prouve
+par une lecture réussie** — le catalogue lu, la ressource introuvable
+dedans —, jamais par l'échec d'une commande : une panne réseau échoue
+exactement comme une machine disparue. Catalogue illisible : aucune
+conclusion.
 
 Aucune alerte Scaleway n'est configurée sur l'échec du balayeur : c'est le
 refus de `up` qui rend sa panne visible.

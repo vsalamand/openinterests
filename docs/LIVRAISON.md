@@ -163,6 +163,97 @@ décision explicite, précédée de ses preuves.
 Le **plafond de douze fichiers reste hors de cette réévaluation**, sauf
 révision explicite de la spécification de la machine.
 
+## L'effort de preuve est borné par ce qu'il protège
+
+*Mandat Vincent 2026-09-18, après l'analyse d'efficacité du projet. Cette
+règle **ne touche à aucune spécification gelée** : §2ter, §2quinquies, les
+quatre classes de preuve, l'approbation humaine et les quatre verdicts d'un
+run d'acceptation restent exactement ce qu'ils sont. L'invariant 10/19
+l'interdit, et seule une révision hashée décidée par Vincent pourrait les
+alléger. Portée : **les tranches à venir, et elles seules.***
+
+**Les mesures qui l'ont motivée**, prises sur le dépôt le 2026-09-18 : le
+moteur d'exécution pèse 14 730 lignes, les tests qui l'importent 30 248, la
+suite entière du dépôt 59 751 — et le capital exposé par l'étape en cours
+est de **50 dollars** au plus. Entre le 3 et le 18 septembre, cent
+livraisons ont été fusionnées pour une étape
+définie comme « un aller-retour réel minimal, sans stratégie », et aucun
+ordre réel n'est parti. **Deux populations distinctes, jamais un même
+dénominateur** : cent commits de fusion d'une part ; quatre-vingt-dix-sept
+branches uniques classées par sujet d'autre part, dont quarante-quatre
+portaient sur la machine de livraison. Le second compte est un classement
+fait à la main, pas une mesure automatique.
+
+**Ce que chaque brief publie désormais**, en une ligne mais en **deux
+grandeurs qui ne se confondent jamais** :
+
+1. le **capital directement financé** que l'unité met en jeu — un montant,
+   ou « aucun » ;
+2. l'**impact maximal plausible** contre lequel elle protège — un montant
+   s'il en existe un, sinon la mention explicite qu'il est **non borné,
+   indéterminé ou non monétaire**.
+
+Une unité hors ligne, prouvée contre des doublures, ne finance rien et ne
+protège contre rien de matériel : elle l'écrit. C'est une publication, pas
+une permission ; **aucun seuil neuf n'existe**, et aucun contrôle ne refuse
+un brief qui l'omet.
+
+**`B_acc ≤ 50 $` n'est PAS une mesure de l'exposition.** C'est le capital
+financé, et la spec le dit déjà : ce plafond « n'est jamais une garantie de
+perte totale ». Un short, une fuite de secret, une autorité mainnet, un
+faux vert et une garantie fail-closed rendue non fiable ont tous un impact
+qui **peut dépasser le capital financé**, parfois sans borne et parfois
+sans prix. **La proportionnalité ne réduit aucune preuve dans ces cas-là.**
+Quand l'impact n'est pas borné par le capital, c'est l'impact qui décide,
+et la seule bande applicable est la troisième.
+
+**Ce que l'ordre de grandeur gouverne** — un choix à argumenter, jamais une
+obligation :
+
+| impact maximal plausible | se justifie sans autre argument | demande d'être argumenté |
+|---|---|---|
+| aucun — rien hors ligne n'en sort | la suite et le gate | une campagne de mutations, un relecteur de plus, une classe de preuve neuve |
+| borné, et borné par un montant `≤ 50 $` | et une campagne de mutations sur les fichiers qui portent la garantie | une garantie dont le coût dépasse la perte maximale qu'elle évite |
+| **non borné, indéterminé, non monétaire, ou supérieur au capital financé** | ce que la spec gelée exige, ni plus ni moins — **aucune réduction** | tout ajout — qui devient une révision, donc une décision de Vincent |
+
+**La question à poser avant d'ajouter une preuve** : que coûte l'événement
+qu'elle empêche, et que coûte-t-elle ? Une garantie plus chère que le
+sinistre qu'elle évite n'est pas de la prudence. Sans cette question la
+preuve croît toujours, parce que chaque garantie est défendable seule et
+qu'aucune n'est jamais comparée à son enjeu.
+
+**Ce que la règle n'autorise pas** : retirer un test existant, affaiblir un
+double, baisser une couverture acquise, rouvrir une unité mergée. Elle
+borne ce qu'on AJOUTE, jamais ce qui est déjà tenu.
+
+## Moratoire sur la machine de livraison
+
+*Mandat Vincent 2026-09-18. Il tombe au premier aller-retour réel — le
+fait, pas la date.*
+
+**Aucune livraison dont le sujet est la machine de livraison elle-même** :
+CI, gate QA, seuils, manifeste, marqueurs, harnais de campagnes, machine de
+développement éphémère, règles de cadrage. Sur les 97 branches fusionnées
+entre le 3 et le 18 septembre, **44 avaient ce sujet** — 45 % de la
+capacité du projet dépensée à s'outiller pendant que l'étape produit
+n'avançait pas.
+
+**Deux exceptions, et elles se nomment dans le brief** :
+
+1. la livraison **débloque** le premier aller-retour réel ;
+2. un **défaut démontré** bloque les livraisons, **ou rend non fiable une
+   garantie de sûreté ou de validation déjà obligatoire**. Démontré : par
+   une observation, pas par une crainte. Cette exception ne couvre **aucune
+   optimisation, accélération, propreté ni préparation future**.
+
+« Ce serait plus propre », « cela fera gagner du temps ensuite » et « le
+gate l'a demandé » n'en sont pas. Les livraisons déjà ouvertes sur ce sujet
+se ferment ou se parquent ; leur sort est une décision de Vincent.
+
+**Ce moratoire n'est tenu par aucun programme, et c'est délibéré.** Écrire
+le contrôle qui le ferait respecter serait exactement la première chose
+qu'il interdit.
+
 ## Sceller, contrôler, puis seulement payer
 
 *Mandat Vincent 2026-09-15, après « Consommer un accord une seule fois »

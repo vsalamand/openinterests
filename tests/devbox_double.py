@@ -86,7 +86,12 @@ case "$*" in
     : > "$E/pose"
     printf '%s\n' "$*" > "$E/etiquettes"   # la DERNIÈRE pose, relisible
     echo '{}' ;;
-  *"instance server terminate srv-1"*)
+  *"instance server terminate srv-1"*|*"instance server delete srv-1"*)
+    # LA VRAIE CLI REFUSE une ressource absente, code non nul :
+    # « Cannot find resource 'instance_server' with ID … » (usage réel).
+    if [ -n "$FAKE_TERMINATE_ABSENT" ] || [ ! -s "$E/serveurs" ]; then
+      echo "Cannot find resource 'instance_server' with ID 'srv-1'" >&2; exit 1
+    fi
     : > "$E/serveurs"; : > "$E/ips"; : > "$E/volumes"; echo '{}' ;;
   *"instance server list zone=fr-par-1 -o json") liste serveurs ;;
   *"instance ip list zone=fr-par-1 -o json") liste ips ;;
@@ -98,7 +103,8 @@ case "$*" in
   *" list zone=fr-par-1 -o json") echo '[]' ;;
   *"server-type list"*) echo '[{"name":"PRO2-S","hourly_price":{"units":0,"nanos":223380000}}]' ;;
   *"jobs definition list -o json") echo '[{"name":"oi-dev-sweeper","id":"job-1"}]' ;;
-  *"jobs run list"*) echo '[{"state":"succeeded"}]' ;;
+  *"jobs run list"*)
+    printf '[{"state":"%s","id":"%s"}]\n' "${FAKE_RUN_ETAT:-succeeded}" "${FAKE_RUN_ID:-run-1}" ;;
   *) echo "APPEL scw NON DÉCLARÉ: $*" >&2; exit 99 ;;
 esac
 """
@@ -106,6 +112,8 @@ esac
 FAUX_SSH = r"""#!/bin/sh
 shift 2            # -F <config>
 echo "$*" >> "$OI_SSH_LOG"
+# Une machine qui n'a jamais répondu : la vraie panne du 2026-09-18.
+[ -z "$FAKE_SSH_INJOIGNABLE" ] || { echo "ssh: connect timeout" >&2; exit 255; }
 # LA CAMPAGNE SIGNALE SON DÉMARRAGE, PUIS ATTEND SON SIGNAL DE LIBÉRATION.
 # C'est ce qui rend la scène du battement perdu ordonnée : la tentative de
 # battement a lieu pendant que la campagne tourne, jamais après sa fin.
@@ -144,7 +152,8 @@ def mac(tmp_path, monkeypatch):
 
     for var in ("FAKE_STUCK", "FAKE_UPDATE_FAILS", "FAKE_UPDATE_AFTER",
                 "FAKE_SSH_ECHEC", "OI_DEV_LEDGER", "FAKE_SCW_PANNE",
-                "FAKE_SANS_IP", "FAKE_SANS_VOLUME"):
+                "FAKE_SANS_IP", "FAKE_SANS_VOLUME", "FAKE_TERMINATE_ABSENT",
+                "FAKE_RUN_ETAT", "FAKE_RUN_ID", "FAKE_SSH_INJOIGNABLE"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("OI_DEV_NO_REUSE", raising=False)
     return tmp_path

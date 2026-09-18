@@ -38,7 +38,7 @@ import hashlib
 import time
 from datetime import datetime, timezone
 
-from ..execution import Journal
+from ..execution import ExecutionRefusal, Journal
 from . import registry
 from .canary_entry import EcrivainCanary, entrer
 from .canary_exit import comptabilite, deux_lectures, mettre_a_plat, sortir
@@ -143,7 +143,8 @@ def _compter(run) -> dict:
 
 #: Ce qu'une étape terminale ratée rend INCONNU. Une panne n'efface pas un
 #: critère : elle le rend inconnu, avec sa cause.
-CRITERE_DE_L_ETAPE = {"entrée": "C9", "sortir": "C7", "mettre_a_plat": "C8",
+CRITERE_DE_L_ETAPE = {"ouvrir": "C1", "entrée": "C9", "sortir": "C7",
+                      "mettre_a_plat": "C8",
                       "deux_lectures": "C9", "comptabilite": "C10"}
 
 #: Ce qu'une étape ratée laisse à l'étape suivante : de quoi juger, jamais
@@ -166,12 +167,15 @@ def _cause(nom, exc) -> str:
     return f"{nom} : {type(exc).__name__}: {exc}"
 
 
-def etape(run, nom, faire, defaut=None) -> tuple:
+def etape(run, nom, faire, defaut=None, propager=()) -> tuple:
     """`(valeur, incident)` — UNE TRANSITION TERMINALE GARDÉE.
 
     Ce qui lève ici ne peut pas emporter la fin du run : l'incident est
     noté avec son étape et sa cause, la valeur de repli laisse de quoi
     juger, et la séquence continue jusqu'au rapport.
+
+    `propager` nomme les refus qui NE SONT PAS des incidents : un GO
+    refusé ne publie rien (§2quater.2.7), son refus remonte tel quel.
 
     LIMITE NOMMÉE : l'incident se note dans le journal d'acceptation. Une
     panne de CE journal ne peut donc pas y être notée — elle sort d'ici
@@ -179,6 +183,8 @@ def etape(run, nom, faire, defaut=None) -> tuple:
     """
     try:
         return faire(), None
+    except propager:
+        raise
     except Exception as exc:                            # noqa: BLE001
         incident = _cause(nom, exc)
         run._noter("incident_du_deroule", etape=nom, cause=incident)
@@ -199,7 +205,6 @@ def rendre_compte(run, *, lectures, comptes, sortie, plat,
               if n["fin"] in ("protection", "imprévue")
               or (n["fin"] == "envoi" and n.get("issue") != "ack")]
     entre = any(n.get("issue") == "ack" for n in fins)
-    stops = _notes(run, "stop")
     if not entre:
         faits.setdefault("C6", _non_exerce("aucune exécution à protéger"))
         faits.setdefault("C7", _non_exerce("aucune position à fermer"))
@@ -303,8 +308,8 @@ def derouler(run, *, annoncer=None, pause=time.sleep, cadence_s=60.0,
     """
     incidents = {}
 
-    def garde(nom, faire, defaut=None):
-        valeur, incident = etape(run, nom, faire, defaut)
+    def garde(nom, faire, defaut=None, propager=()):
+        valeur, incident = etape(run, nom, faire, defaut, propager=propager)
         if incident is not None:
             incidents[nom] = incident
         return valeur
@@ -317,8 +322,15 @@ def derouler(run, *, annoncer=None, pause=time.sleep, cadence_s=60.0,
         #: `None`, et ce sont les comptes qui nomment l'absence (« solde de
         #: référence illisible »), sur C10.
         solde_initial = valeur_du_compte(run._transport)
+        #: L'OUVERTURE EST GARDÉE, SAUF SUR UN REFUS : un GO refusé ne
+        #: publie rien, la spec gelée le dit, et son refus remonte ; une
+        #: PANNE à l'ouverture, elle, est un incident comme les autres —
+        #: le run publie son rapport dégradé plutôt que de fermer en
+        #: silence sans preuve.
+        ouvert = garde("ouvrir", run.ouvrir, {"ouvert": False},
+                       propager=ExecutionRefusal)
         sortie, entree = None, {}
-        if run.ouvrir()["ouvert"]:
+        if ouvert["ouvert"]:
             entree = _entrer_sous_garde(run, garde, annoncer=annoncer,
                                         pause=pause, cadence_s=cadence_s)
             if entree.get("protege"):
