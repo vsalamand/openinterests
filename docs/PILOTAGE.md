@@ -121,7 +121,7 @@ entrée reste subordonnée à quatre conditions de `MACHINE-V2.md`
 
 | condition | état au 2026-09-18 |
 |---|---|
-| mandat de code §2quater.6 terminé | non — la répétition générale, dernière unité du runner canary, n'est pas commencée |
+| mandat de code §2quater.6 terminé | hors ligne seulement — la répétition générale, dernière unité du runner canary, passe par la commande opérateur (`scripts/machine/canary.py`) sur les doublures ; la répétition **sur testnet** est proposée (`docs/machine/CANARY-TESTNET-PROTOCOLE.md`) et **non autorisée** : elle attend ses préalables (porte verte, latence de classe C, compte testnet dédié, plan pré-inscrit) puis un GO distinct |
 | sonde testnet passée | non — aucun appel externe n'a eu lieu |
 | porte pré-live verte | non, **et c'est voulu** : la politique de retrait est vide et gelée, donc aucune issue ne vaut PASS |
 | `CANARY-PLAN.json` hashé et pré-enregistré | non — le fichier n'existe pas |

@@ -4,8 +4,8 @@ source_autoritative: docs/MACHINE-V2.md
 lignes_production_estimees: 0
 branches_non_nominales: 0
 budget_semantique: 4
-base_integree: a19586ef4976fe6e73b36fc6e98a23be13d9ec9f
-fichiers_declares: 8
+base_integree: 8933504b639dc657e895a489b195ddfed5964c8b
+fichiers_declares: 9
 ---
 
 # Tranche — Clore l'instance de la Stratégie Positionnement
@@ -13,7 +13,7 @@ fichiers_declares: 8
 *Seconde des deux livraisons du chantier « Arrêt de la collecte legacy et
 clôture de l'instance de la Stratégie Positionnement » (mandat Vincent
 2026-09-18, révisé le même jour), après « Retirer la chaîne legacy du VPS
-et lui donner un chemin de mise à jour » (#529). Zéro ligne de production :
+et lui donner un chemin de mise à jour » (#529, mergée `8933504`). Zéro ligne de production :
 registres append-only, page régénérée, pilotage, et les dates épinglées de
 quatre tests de la page. Paquet complet : environ 70 lignes de production
 dans la première, 0 ici ; dix fichiers là, huit ici — marge large.*

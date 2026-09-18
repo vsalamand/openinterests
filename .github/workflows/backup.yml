@@ -1,50 +1,59 @@
 name: backup
-# Sauvegarde hors site des données du VPS (journal des cartes, archive
-# marché, métriques…) vers la branche dédiée `vps-data-backup`. Le VPS est
-# sinon l'UNIQUE copie de ces fichiers — DATA_KEEP les protège d'un hard
-# reset, pas d'une perte du disque. Les hashes des cartes prouvent
-# l'antériorité seulement si le fichier survit.
+# Sauvegarde hors site des journaux du VPS vers la branche `vps-data-backup`.
 #
-# Tourne chaque jour après le brief (07:15 UTC) + sur push touchant
-# deploy/.backup (canal Claude Code). Restauration : copier les fichiers de
-# la branche vps-data-backup vers ~/openinterests/data/ sur le nouveau VPS.
+# SIMPLIFIÉE LE 2026-09-18 (décision Vincent). La copie quotidienne générale
+# des données de recherche est arrêtée : la collecte legacy (bande brute
+# hlwal_*, seaux hlflow_5m_*, positions hlpos_*, séries cinq minutes), le
+# shadow de la Stratégie Positionnement et ses archives sont retirés du VPS
+# et ne grandissent plus. Leur dernière copie est le tag immuable
+# `copie-froide-2026-09-17` (commit 648fd99 de cette branche), dont le
+# message déclare les limites — les snapshots forward `data/hl/forward_*`
+# n'y sont PAS : ce workflow copiait l'archive avec `cp -f backup/*`, qui
+# ignore un sous-dossier. Le mécanisme est conservé pour la prochaine
+# sauvegarde réellement critique, celle des journaux de Machine V2 sur le
+# VPS quand ils existeront : intentions, décisions d'approbation, journal
+# d'exécution, ordres et fills rapprochés, soldes datés et rapports du
+# canary. Ils ne sont pas encore écrits sur le VPS ; PAYLOAD est donc vide
+# et un lancement à vide ÉCHOUE — un succès qui ne sauvegarde rien serait
+# la classe de défaut que la version précédente a portée dix-huit jours.
+#
+# Plus de planification : lancement à la main seulement.
 on:
   workflow_dispatch: {}
-  schedule:
-    - cron: "15 7 * * *"
-  push:
-    paths: ["deploy/.backup"]
-    branches-ignore: ["main"]
 permissions:
   contents: write
 jobs:
   backup:
-    # A rebase force-push re-touches marker paths already merged to
-    # main — skip those, only genuine marker pushes (and dispatch) fire.
-    if: ${{ !github.event.forced }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Chemins relatifs à ~/openinterests/data sur le VPS, séparés par des
+      # espaces. Vide tant que les journaux de Machine V2 n'existent pas.
+      PAYLOAD: ""
     steps:
+      - name: Refuse an empty payload
+        run: |
+          if [ -z "${PAYLOAD// }" ]; then
+            echo "::error::backup: PAYLOAD vide — rien à sauvegarder n'est encore écrit sur le VPS (décision Vincent 2026-09-18) ; la copie froide est le tag copie-froide-2026-09-17"
+            exit 1
+          fi
       - uses: actions/checkout@v4
-      - name: Fetch data files from the VPS
+      - name: Fetch the payload from the VPS (every file must exist)
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           mkdir -p backup
+          # Pas de --ignore-failed-read : un fichier déclaré absent est un échec.
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests/data && tar czf - --ignore-failed-read metrics.jsonl ratings.jsonl levels_outcomes.jsonl cards.jsonl market_history.jsonl shadow_cards.jsonl findings.jsonl last_weekly_report.txt hlflow_5m_*.jsonl hlwal_*.jsonl hlpos_* scan_5m_*.jsonl scan_5m_perp_*.jsonl archive_5m_*.jsonl hl/forward_*.jsonl.gz shadow_m1c1.jsonl shadow_oi_binance.jsonl 2>/dev/null' \
+            "cd ~/openinterests/data && tar czf - $PAYLOAD" \
             | tar xzf - -C backup
-          ls -la backup
+          ls -laR backup
       - name: Commit to the vps-data-backup branch
         run: |
           git config user.name "openinterests-backup"
           git config user.email "backup@users.noreply.github.com"
-          # Explicit if/else (audit 2026-08-03): the old && / || chain was
-          # left-associative, so `git rm -rf .` also ran on the NORMAL path,
-          # emptying the branch tip before cp repopulated it — a short tar
-          # (missing file on the VPS) would then commit deletions offsite.
           if git fetch origin vps-data-backup:vps-data-backup 2>/dev/null; then
             git checkout vps-data-backup
           else
@@ -52,7 +61,8 @@ jobs:
             git rm -rf --quiet . 2>/dev/null || true
           fi
           mkdir -p data
-          cp -f backup/* data/ 2>/dev/null || true
+          # -r : les sous-dossiers voyagent avec leur arborescence.
+          cp -rf backup/. data/
           git add -f data/
           git diff --cached --quiet && { echo "nothing new to back up"; exit 0; }
           git commit -m "backup: VPS data $(date -u +%Y-%m-%dT%H:%MZ)"

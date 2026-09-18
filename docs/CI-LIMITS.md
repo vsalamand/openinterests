@@ -562,3 +562,27 @@ qui mergerait SANS avoir lu de PASS. C'est une discipline de processus,
 du même ordre que « la protection de branche est le geste de Vincent »
 — documentée ici pour que la limite soit citable, jamais présentée
 comme un vert automatique.
+
+## Le workflow `backup` ne tourne plus qu'à la main (2026-09-18)
+
+*Décision Vincent 2026-09-18, à la clôture de la collecte legacy et du
+shadow de la Stratégie Positionnement.* La planification quotidienne est
+retirée : la copie du 18/09 échouait sur un fichier de plus de 100 Mo
+(`hlwal_HYPE.jsonl`), et rien de ce qu'elle copiait ne croît plus. La copie
+de référence est le tag immuable `copie-froide-2026-09-17`, sur le commit
+`648fd99` de `vps-data-backup` ; son message déclare ce qui y manque, les
+snapshots forward `data/hl/forward_*`, que l'ancienne copie non récursive
+n'a jamais portés.
+
+Ce que le workflow garde et ce qu'il refuse :
+
+- **charge utile explicite** (`PAYLOAD`), vide tant que les journaux de
+  Machine V2 n'existent pas sur le VPS ; **un lancement à vide échoue**,
+  un succès qui ne sauvegarde rien n'est pas un succès ;
+- **aucune lecture ignorée** : un fichier déclaré et absent fait échouer
+  l'archive, plus de `--ignore-failed-read` ;
+- **copie récursive** (`cp -r`) : un sous-dossier voyage avec son
+  arborescence.
+
+Ce vert n'atteste toujours pas qu'une restauration fonctionne : elle
+s'exerce à part, dans un emplacement propre.
