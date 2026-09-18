@@ -1,7 +1,8 @@
 """DÉROULER UN RUN DU CANARY ET EN RENDRE COMPTE.
 
-`MACHINE-V2.md` §2quater.2 points 2, 6 et 7 ; brief
-`docs/tranches/2026-09-17-rendre-compte-d-un-run.md`.
+`MACHINE-V2.md` §2quater.2 points 2, 6 et 7 ; briefs
+`docs/tranches/2026-09-18-lire-les-constats-du-journal.md` (les lecteurs)
+et `docs/tranches/2026-09-18-derouler-un-run-sous-garde.md` (le déroulé).
 
 UNE SÉQUENCE, TOUJOURS TERMINÉE
 --------------------------------
@@ -142,3 +143,211 @@ def _compter(run) -> dict:
 
 #: Ce qu'une étape terminale ratée rend INCONNU. Une panne n'efface pas un
 #: critère : elle le rend inconnu, avec sa cause.
+CRITERE_DE_L_ETAPE = {"entrée": "C9", "sortir": "C7", "mettre_a_plat": "C8",
+                      "deux_lectures": "C9", "comptabilite": "C10"}
+
+#: Ce qu'une étape ratée laisse à l'étape suivante : de quoi juger, jamais
+#: de quoi croire que tout s'est bien passé.
+VIDE = {
+    "mettre_a_plat": {"rapport": {"flat": False, "state": "inconnu",
+                                  "outstanding": []},
+                      "stops_annules": [], "echecs": []},
+    "deux_lectures": {"lectures": [], "constat": constat(
+        INCONNU, "lectures finales non exécutées")},
+    "comptabilite": {"constat": constat(INCONNU, "comptes non exécutés"),
+                     "fills": None, "frais": None, "funding": None,
+                     "pnl_net": None, "avant": None, "apres": None},
+}
+
+
+def _cause(nom, exc) -> str:
+    """LA cause d'un incident, sous une seule forme : l'étape, le type,
+    le message — que l'incident soit rattrapé ou re-levé."""
+    return f"{nom} : {type(exc).__name__}: {exc}"
+
+
+def etape(run, nom, faire, defaut=None) -> tuple:
+    """`(valeur, incident)` — UNE TRANSITION TERMINALE GARDÉE.
+
+    Ce qui lève ici ne peut pas emporter la fin du run : l'incident est
+    noté avec son étape et sa cause, la valeur de repli laisse de quoi
+    juger, et la séquence continue jusqu'au rapport.
+
+    LIMITE NOMMÉE : l'incident se note dans le journal d'acceptation. Une
+    panne de CE journal ne peut donc pas y être notée — elle sort d'ici
+    sans incident, et seul `run.fermer()` la couvre.
+    """
+    try:
+        return faire(), None
+    except Exception as exc:                            # noqa: BLE001
+        incident = _cause(nom, exc)
+        run._noter("incident_du_deroule", etape=nom, cause=incident)
+        return defaut, incident
+
+
+def rendre_compte(run, *, lectures, comptes, sortie, plat,
+                  incidents=None) -> dict:
+    """Juger le run sur ses constats et publier `CANARY-REPORT.json`."""
+    incidents = dict(incidents or {})
+    faits = {**constats_du_journal(run), **run.constats}
+    issues = _issues(run, comptes)
+    execution = execution_etablie(issues, lectures["lectures"])
+    fins = _notes(run, "fin_de_fiche") + _notes(run, "fin_de_proposition")
+    #: LES CAUSES DES FINS NON NOMINALES, telles qu'elles ont été écrites :
+    #: un accusé n'en est pas une, un envoi qui n'accuse pas en est une.
+    arrets = [n["cause"] for n in fins
+              if n["fin"] in ("protection", "imprévue")
+              or (n["fin"] == "envoi" and n.get("issue") != "ack")]
+    entre = any(n.get("issue") == "ack" for n in fins)
+    stops = _notes(run, "stop")
+    if not entre:
+        faits.setdefault("C6", _non_exerce("aucune exécution à protéger"))
+        faits.setdefault("C7", _non_exerce("aucune position à fermer"))
+    else:
+        faits["C6"] = (constat(ETABLI, "stop accepté après le fill")
+                       if any(n["fin"] == "protégée" for n in fins)
+                       else constat(CONTREDIT, f"protection non établie : "
+                                               f"{arrets}"))
+        faits["C7"] = (constat(ETABLI, "sortie reduce-only acceptée")
+                       if sortie and sortie["outcome"] == "accepted"
+                       else constat(NON_ETABLI, "sortie non établie : "
+                                    + (sortie["outcome"] + (
+                                        f" — {sortie['why']}"
+                                        if sortie.get("why") else "")
+                                       if sortie else "aucune sortie tentée")))
+    faits["C8"] = (constat(ETABLI, f"mise à plat terminale, stops annulés "
+                                   f"{plat['stops_annules']}")
+                   if plat["rapport"]["flat"] else
+                   constat(INCONNU, f"mise à plat non établie : "
+                                    f"{plat['rapport']['state']} ; "
+                                    f"{plat['echecs']}"))
+    faits["C9"] = lectures["constat"]
+    if execution is None:
+        faits["C9"] = constat(INCONNU, f"exécution indéterminée : {issues}")
+    faits["C10"] = comptes["constat"]
+    #: CHAQUE INCIDENT REND SON CRITÈRE INCONNU, avec SA cause — et la
+    #: PREMIÈRE cause d'un critère n'est pas écrasée par une panne plus
+    #: tardive : c'est elle qui explique la suite.
+    #: LA PREMIÈRE CAUSE TIENT : deux étapes peuvent viser le MÊME critère
+    #: — l'entrée et les lectures finales rendent toutes deux C9 inconnu —
+    #: et c'est la première qui explique la suite.
+    touches = set()
+    for nom, cause in incidents.items():
+        critere = CRITERE_DE_L_ETAPE[nom]
+        if critere not in touches:
+            faits[critere] = constat(INCONNU, cause)
+            touches.add(critere)
+    chemin = run.repertoire / RAPPORT
+    #: C14 SE POSE AVANT L'ACTE QU'IL DÉCRIT : la publication suit ce
+    #: jugement immédiatement, et si elle lève aucun fichier n'existe —
+    #: aucune ligne n'atteste la publication, le fichier seul l'atteste.
+    faits["C14"] = constat(ETABLI, f"rapport écrit en {chemin} par la "
+                                   f"publication qui suit ce jugement ; "
+                                   f"si elle lève, aucun fichier ; "
+                                   f"PILOTAGE.md et PR à la charge de "
+                                   f"l'opérateur")
+    jugement = juger(faits, execution=execution is not False)
+    temps = sorted(f["time"] for f in comptes["fills"] or ())
+    pnl = comptes["pnl_net"]
+    document = rapport(
+        run=run.plan["run"], network=run.plan["network"],
+        plan_sha256=registry.read(run.repertoire / ACCEPTATION)["lines"][0][
+            "plan_sha256"],
+        journal_sha256=hashlib.sha256(
+            (run.repertoire / ACCEPTATION).read_bytes()).hexdigest(),
+        jugement=jugement, intentions=_compter(run),
+        premier_fill=(datetime.fromtimestamp(temps[0] / 1000, tz=timezone.utc)
+                      .strftime(FORMAT_UTC) if temps
+                      else ("inconnu" if execution is not False else None)),
+        metrique_7={
+            "capital_depose": run.go["go"]["deposit_amount"] if run.go
+            else None,
+            "frais": comptes["frais"], "funding": comptes["funding"],
+            "pnl_net": pnl, "perte_max": None if pnl is None
+            else max(0.0, -pnl),
+            "duree_exposition_s": (temps[-1] - temps[0]) / 1000
+            if temps else None,
+            "couts_transfert": None})
+    publier(chemin, document)
+    run._noter("rapport", sha256=document["sha256"],
+               verdict=document["verdict"])
+    return document
+
+
+def _entrer_sous_garde(run, garde, *, annoncer, pause, cadence_s) -> dict:
+    """L'entrée, écrivain compris : ce qui lève est un incident, pas une
+    fin de run. L'écrivain est fermé s'il a été construit."""
+    ecrivain = None
+
+    def faire():
+        nonlocal ecrivain
+        ecrivain = EcrivainCanary(run)
+        return entrer(run, ecrivain, annoncer=annoncer, pause=pause,
+                      cadence_s=cadence_s)
+    try:
+        return garde("entrée", faire, {})
+    finally:
+        if ecrivain is not None:
+            ecrivain.close()
+
+
+def derouler(run, *, annoncer=None, pause=time.sleep, cadence_s=60.0,
+             ecart_s=5.0) -> dict:
+    """Le run entier, du constat du désarmement au rapport publié.
+
+    LA SÉQUENCE TERMINALE EST GARDÉE DE BOUT EN BOUT : entrée, sortie,
+    mise à plat, lectures, comptes — chacune une transition qui rend sa
+    valeur et son incident. Aucune panne n'emporte la fin du run : le
+    rapport est publié, dégradé s'il le faut, et `run.fermer()` couvre
+    toute la séquence, publication comprise.
+    """
+    incidents = {}
+
+    def garde(nom, faire, defaut=None):
+        valeur, incident = etape(run, nom, faire, defaut)
+        if incident is not None:
+            incidents[nom] = incident
+        return valeur
+
+    try:
+        debut_ms = int(run._now() * 1000)
+        #: LA RÉFÉRENCE DES COMPTES EST UNE LECTURE, pas le solde attendu
+        #: du GO : un écart de dépôt appartient à C3, pas à C10. Lecture
+        #: TOTALE, hors garde : `valeur_du_compte` ne lève jamais, il rend
+        #: `None`, et ce sont les comptes qui nomment l'absence (« solde de
+        #: référence illisible »), sur C10.
+        solde_initial = valeur_du_compte(run._transport)
+        sortie, entree = None, {}
+        if run.ouvrir()["ouvert"]:
+            entree = _entrer_sous_garde(run, garde, annoncer=annoncer,
+                                        pause=pause, cadence_s=cadence_s)
+            if entree.get("protege"):
+                sortie = garde("sortir", lambda: sortir(run, 1))
+        plat = garde("mettre_a_plat",
+                     lambda: mettre_a_plat(run, f"fin du canary "
+                                                f"{run.plan['run']}"),
+                     VIDE["mettre_a_plat"])
+        lectures = garde("deux_lectures",
+                         lambda: deux_lectures(run, ecart_s=ecart_s,
+                                               pause=pause),
+                         VIDE["deux_lectures"])
+        comptes = garde("comptabilite",
+                        lambda: comptabilite(run, solde_avant=solde_initial,
+                                             debut_ms=debut_ms),
+                        VIDE["comptabilite"])
+        try:
+            return rendre_compte(run, lectures=lectures, comptes=comptes,
+                                 sortie=sortie, plat=plat,
+                                 incidents=incidents)
+        except Exception as exc:                        # noqa: BLE001
+            #: LE RAPPORT EST LA DERNIÈRE PREUVE : si le jugement, la
+            #: lecture des journaux ou la publication lèvent, l'incident
+            #: est noté et l'exception remonte — rien ne prétend qu'un run
+            #: s'est terminé sans rapport. SECONDE FAÇON D'ATTRAPER, et la
+            #: seule : `etape` rattrape pour continuer, ici on note pour
+            #: re-lever ; la cause a la même forme, par `_cause`.
+            run._noter("incident_du_deroule", etape="rendre_compte",
+                       cause=_cause("rendre_compte", exc))
+            raise
+    finally:
+        run.fermer()
