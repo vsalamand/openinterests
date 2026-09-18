@@ -95,7 +95,15 @@ def constats_du_journal(run) -> dict:
         faits["C12"] = constat(CONTREDIT, f"hors plan : {hors_plan}, "
                                           f"{len(ouvertures)} ouvertures")
     else:
-        faits["C12"] = constat(ETABLI, f"{len(cibles)} ordres, tous du plan")
+        #: C12 EST REQUIS MÊME SANS EXÉCUTION (§2quater.2.7, table des
+        #: verdicts) : sa preuve est « compteur du transport = ordres du
+        #: plan ». Zéro ordre journalisé SATISFAIT ce compte — le dire
+        #: « non exercé » rendrait NON TERMINÉ tout run NON OUVERT, que la
+        #: spec gelée prévoit explicitement.
+        faits["C12"] = constat(ETABLI, f"{len(cibles)} ordres journalisés, "
+                                       f"aucun hors plan, "
+                                       f"{len(ouvertures)} ouvertures sur "
+                                       f"{run.plan['openings_max']}")
     return faits
 
 
@@ -213,19 +221,23 @@ def derouler(run, *, annoncer=None, pause=time.sleep, cadence_s=60.0,
     #: un écart de dépôt appartient à C3, il ne se recompte pas en C10.
     solde_initial = valeur_du_compte(run._transport)
     ouvert = run.ouvrir()
-    sortie = incident = None
+    sortie, incident, entree = None, None, {}
     if ouvert["ouvert"]:
-        ecrivain = EcrivainCanary(run)
+        ecrivain = None
+        #: RIEN N'EMPORTE LA FIN DU RUN : ni la CONSTRUCTION de l'écrivain,
+        #: ni l'entrée. Ce qui lève est noté, puis la mise à plat, les
+        #: lectures, les comptes et le rapport suivent — un run ouvert
+        #: publie toujours son rapport, même arrêté avant son premier ordre.
         try:
+            ecrivain = EcrivainCanary(run)
             entree = entrer(run, ecrivain, annoncer=annoncer, pause=pause,
                             cadence_s=cadence_s)
-        #: UNE ENTRÉE QUI LÈVE N'EMPORTE PAS LA FIN DU RUN : notée, puis
-        #: mise à plat, lectures, comptes et rapport, comme tout run ouvert.
         except Exception as exc:                        # noqa: BLE001
-            incident, entree = f"{type(exc).__name__}: {exc}", {}
+            incident = f"{type(exc).__name__}: {exc}"
             run._noter("incident_du_deroule", cause=incident)
         finally:
-            ecrivain.close()
+            if ecrivain is not None:
+                ecrivain.close()
         if entree.get("protege"):
             sortie = sortir(run, 1)
     plat = mettre_a_plat(run, f"fin du canary {run.plan['run']}")

@@ -1,7 +1,7 @@
 ---
 resultat_executable: Un run du canary se déroule du désarmement constaté au rapport publié — entrée, sortie, mise à plat terminale même à vide, deux lectures, comptes — et se juge sur des constats C4 à C14 lus dans ses journaux, y compris quand il s'arrête avant son premier ordre.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 410
+lignes_production_estimees: 434
 branches_non_nominales: 6
 budget_semantique: 4
 base_integree: 6bdf431274b6e18295bec75373914a08ab6074df
@@ -111,9 +111,27 @@ les reformule pas et ne les déchiffre pas ; l'issue d'un envoi est un
 champ du journal, pas un mot dans une phrase. Une entrée qui lève est
 notée comme incident du déroulé, puis la mise à plat, les lectures, les
 comptes et le rapport suivent quand même. 12 mutations de plus (40).
-Mesure : 410 lignes de production pour 400 au cadrage, dont le champ
+Mesure : 434 lignes de production pour 400 au cadrage — 410 avant le round
+correctif ci-dessous —, dont le champ
 `issue` ajouté à la fin d'envoi et ses deux mutations ; sous le refus dur
 de 450.
+
+**Round correctif 1** (BLOCK du gate, run 35292489566). Deux constats :
+
+- **Fondé, corrigé** : la CONSTRUCTION de l'écrivain était hors du filet du
+  déroulé. Si elle levait — verrou déjà pris —, le run s'arrêtait sans
+  mise à plat, sans lectures, sans comptes et sans rapport, c'est-à-dire
+  exactement dans le cas que cette livraison promet de publier. Le filet
+  englobe désormais la construction, et l'écrivain n'est fermé que s'il a
+  été construit. Trois mutations de plus (43).
+- **Invalide, réfuté** : « C12 devrait être non exercé quand aucun ordre
+  n'est journalisé ». La spécification gelée exige C12 **même sans
+  exécution** (§2quater.2.7, table des verdicts ; `REQUIS_SANS_EXECUTION`
+  du juge), et sa preuve est « compteur du transport = ordres du plan » —
+  zéro ordre la satisfait. Le marquer non exercé rendrait NON TERMINÉ tout
+  run NON OUVERT, verdict que la spec prévoit explicitement. La preuve du
+  constat dit maintenant ce qu'elle a compté, pour qu'elle ne se lise pas
+  comme une vérité vide, et une scène l'exige mot pour mot.
 
 **Correctif préventif avant le premier push** (famille « échec
 silencieux », BLOCK de la 3b) : causes portées par les constats, entrée
@@ -135,7 +153,7 @@ de merge.
 ## Garanties et preuves
 
 ### Chaque run ouvert se termine par un rapport au bon verdict
-- preuve: `tests/test_l4_canary_account.py::test_an_approved_round_trip_passes`, `tests/test_l4_canary_account.py::test_every_refusal_ends_not_opened`, `tests/test_l4_canary_account.py::test_a_gate_that_is_not_green_is_not_finished`, `tests/test_l4_canary_account.py::test_an_unprotected_entry_fails_and_is_flattened`, `tests/test_l4_canary_account.py::test_an_unexpected_deposit_fails_before_any_order`, `tests/test_l4_canary_account.py::test_an_undetermined_opening_is_not_finished`, `tests/test_l4_canary_account.py::test_an_entry_that_raises_is_still_flattened_and_reported`, `tests/test_l4_canary_account.py::test_a_refused_exit_is_not_established`, `tests/test_l4_canary_account.py::test_an_exit_cut_off_keeps_its_reason`
+- preuve: `tests/test_l4_canary_account.py::test_an_approved_round_trip_passes`, `tests/test_l4_canary_account.py::test_every_refusal_ends_not_opened`, `tests/test_l4_canary_account.py::test_a_gate_that_is_not_green_is_not_finished`, `tests/test_l4_canary_account.py::test_an_unprotected_entry_fails_and_is_flattened`, `tests/test_l4_canary_account.py::test_an_unexpected_deposit_fails_before_any_order`, `tests/test_l4_canary_account.py::test_an_undetermined_opening_is_not_finished`, `tests/test_l4_canary_account.py::test_an_entry_that_raises_is_still_flattened_and_reported`, `tests/test_l4_canary_account.py::test_a_writer_that_cannot_be_built_is_still_flattened_and_reported`, `tests/test_l4_canary_account.py::test_a_refused_exit_is_not_established`, `tests/test_l4_canary_account.py::test_an_exit_cut_off_keeps_its_reason`
 - exécution: suite CI
 - fichiers: `src/openinterests/research/machine/l4/canary_account.py`, `src/openinterests/research/machine/l4/canary_entry.py`, `tests/test_l4_canary_account.py`
 - autorité: autonome
@@ -155,7 +173,7 @@ de merge.
 ### Chaque garantie a sa mutation tuée
 - artefact: `docs/machine/MUTATION-EXECUTION.json`
 - commande: `PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py --workers 6 --out /root/MUTATION-EXECUTION.json`
-- attendu: 0 survivante, les 40 mutations du déroulé comprises
+- attendu: 0 survivante, les 43 mutations du déroulé comprises
 - exécution: machine de développement
 - fichiers: `scripts/mutate_execution.py`, `docs/machine/MUTATION-EXECUTION.json`
 - autorité: autonome

@@ -71,6 +71,8 @@ def test_an_approved_round_trip_passes(tmp_path, qualifie):
     assert couts["perte_max"] == pytest.approx(couts["frais"])
     assert carnet.position == 0 and carnet.resting == {}
     assert run.safety.armed() is True
+    #: LE VERROU DE L'ÉCRIVAIN EST RENDU : un second run pourrait écrire.
+    E.EcrivainCanary(run).close()
 
 
 def test_every_refusal_ends_not_opened(tmp_path, qualifie):
@@ -79,6 +81,11 @@ def test_every_refusal_ends_not_opened(tmp_path, qualifie):
     assert rapport["verdict"] == "NON OUVERT", rapport["constats"]
     classes = _classes(rapport)
     assert classes["C4"] == "non établi" and classes["C10"] == "établi"
+    #: C12 EST REQUIS SANS EXÉCUTION : zéro ordre le SATISFAIT, et sa
+    #: preuve le dit en clair — sans quoi NON OUVERT n'existerait pas.
+    assert classes["C12"] == "établi"
+    assert rapport["criteres"]["C12"]["preuve"] == (
+        "0 ordres journalisés, aucun hors plan, 0 ouvertures sur 2")
     assert rapport["metrique_6"]["premier_fill"] is None
     assert rapport["intentions"]["proposees"] == 3 and carnet.orders == []
     assert rapport["intentions"]["decidees"] == 3
@@ -133,6 +140,22 @@ def test_an_undetermined_opening_is_not_finished(tmp_path, qualifie):
     assert rapport["criteres"]["C9"]["preuve"] == (
         "exécution indéterminée : [{'issue': 'undetermined', 'oid': None, "
         "'fills': 0}]")
+
+
+def test_a_writer_that_cannot_be_built_is_still_flattened_and_reported(
+        tmp_path, qualifie, monkeypatch):
+    """La CONSTRUCTION de l'écrivain lève : le run publie quand même."""
+    carnet = Comptes()
+    monkeypatch.setattr(A, "EcrivainCanary", lambda *a, **k: (
+        _ for _ in ()).throw(ExecutionRefusal("verrou pris")))
+    rapport, run = _derouler(tmp_path, carnet, ["approuvée"])
+    assert rapport["verdict"] == "NON TERMINÉ"
+    assert rapport["criteres"]["C9"]["preuve"] == (
+        "entrée interrompue : ExecutionRefusal: verrou pris")
+    assert [l["cause"] for l in A._notes(run, "incident_du_deroule")] == [
+        "ExecutionRefusal: verrou pris"]
+    assert run.safety.armed() is True and carnet.orders == []
+    assert _classes(rapport)["C8"] == "établi"
 
 
 def test_an_entry_that_raises_is_still_flattened_and_reported(
