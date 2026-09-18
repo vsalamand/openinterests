@@ -136,6 +136,15 @@ affirmation  →  observable  →  preuve  →  horodatage
 > (2026-09-13), ses règles encore applicables absorbées là-bas — **une
 > seule autorité, pas deux.**
 
+**Deux bornes ajoutées le 2026-09-18, dans ce même contrat** :
+l'**effort de preuve d'une unité est borné par ce qu'elle protège** — le
+brief publie en une ligne l'exposition, montant ou « aucune exposition » ;
+aucun seuil neuf, et la spec gelée n'en est pas touchée — et un
+**moratoire sur la machine de livraison** (CI, gate, seuils, manifeste,
+harnais, cadrage) jusqu'au premier aller-retour réel, deux exceptions
+seulement : débloquer ce premier aller-retour, ou réparer ce qui bloque
+toutes les livraisons.
+
 **Avant toute livraison non triviale — tout ce qui n'est pas une correction
 d'une ligne — lire ce contrat et cadrer AVANT d'écrire du code.** Le chemin
 ne se raccourcit pas :

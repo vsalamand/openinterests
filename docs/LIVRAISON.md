@@ -163,6 +163,73 @@ décision explicite, précédée de ses preuves.
 Le **plafond de douze fichiers reste hors de cette réévaluation**, sauf
 révision explicite de la spécification de la machine.
 
+## L'effort de preuve est borné par ce qu'il protège
+
+*Mandat Vincent 2026-09-18, après l'analyse d'efficacité du projet. Cette
+règle **ne touche à aucune spécification gelée** : §2ter, §2quinquies, les
+quatre classes de preuve, l'approbation humaine et les quatre verdicts d'un
+run d'acceptation restent exactement ce qu'ils sont. L'invariant 10/19
+l'interdit, et seule une révision hashée décidée par Vincent pourrait les
+alléger. Portée : **les tranches à venir, et elles seules.***
+
+**Les mesures qui l'ont motivée**, prises sur le dépôt le 2026-09-18 : le
+moteur d'exécution pèse 14 730 lignes, les tests qui l'importent 30 248, la
+suite entière du dépôt 59 751 — et le capital exposé par l'étape en cours
+est de **50 dollars** au plus. Entre le 3 et le 18 septembre, cent
+livraisons ont été fusionnées pour une étape
+définie comme « un aller-retour réel minimal, sans stratégie », et aucun
+ordre réel n'est parti.
+
+**Ce que chaque brief publie désormais, en une ligne** : ce que l'unité
+protège, et son ordre de grandeur — un montant, ou « aucune exposition ».
+Une unité hors ligne, prouvée contre des doublures, n'expose rien : elle
+l'écrit. C'est une publication, pas une permission ; **aucun seuil neuf
+n'existe**, et aucun contrôle ne refuse un brief qui l'omet.
+
+**Ce que l'ordre de grandeur gouverne** — un choix à argumenter, jamais une
+obligation :
+
+| exposition | se justifie sans autre argument | demande d'être argumenté |
+|---|---|---|
+| aucune | la suite et le gate | une campagne de mutations, un relecteur de plus, une classe de preuve neuve |
+| `≤ 50 $` | et une campagne de mutations sur les fichiers qui portent la garantie | une garantie dont le coût dépasse la perte maximale qu'elle évite |
+| au-delà | ce que la spec gelée exige, ni plus ni moins | tout ajout — qui devient une révision, donc une décision de Vincent |
+
+**La question à poser avant d'ajouter une preuve** : que coûte l'événement
+qu'elle empêche, et que coûte-t-elle ? Une garantie plus chère que le
+sinistre qu'elle évite n'est pas de la prudence. Sans cette question la
+preuve croît toujours, parce que chaque garantie est défendable seule et
+qu'aucune n'est jamais comparée à son enjeu.
+
+**Ce que la règle n'autorise pas** : retirer un test existant, affaiblir un
+double, baisser une couverture acquise, rouvrir une unité mergée. Elle
+borne ce qu'on AJOUTE, jamais ce qui est déjà tenu.
+
+## Moratoire sur la machine de livraison
+
+*Mandat Vincent 2026-09-18. Il tombe au premier aller-retour réel — le
+fait, pas la date.*
+
+**Aucune livraison dont le sujet est la machine de livraison elle-même** :
+CI, gate QA, seuils, manifeste, marqueurs, harnais de campagnes, machine de
+développement éphémère, règles de cadrage. Sur les 97 branches fusionnées
+entre le 3 et le 18 septembre, **44 avaient ce sujet** — 45 % de la
+capacité du projet dépensée à s'outiller pendant que l'étape produit
+n'avançait pas.
+
+**Deux exceptions, et elles se nomment dans le brief** :
+
+1. la livraison **débloque** le premier aller-retour réel ;
+2. quelque chose est **cassé** et bloque toutes les livraisons.
+
+« Ce serait plus propre », « cela fera gagner du temps ensuite » et « le
+gate l'a demandé » n'en sont pas. Les livraisons déjà ouvertes sur ce sujet
+se ferment ou se parquent ; leur sort est une décision de Vincent.
+
+**Ce moratoire n'est tenu par aucun programme, et c'est délibéré.** Écrire
+le contrôle qui le ferait respecter serait exactement la première chose
+qu'il interdit.
+
 ## Sceller, contrôler, puis seulement payer
 
 *Mandat Vincent 2026-09-15, après « Consommer un accord une seule fois »
