@@ -45,15 +45,12 @@ ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
 TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
 TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
 EOF
-chmod +x deploy/run-daily.sh
-
-echo "→ installing cron (daily 06:33 UTC, off the */5 scan grid)"
-CRON="33 6 * * * $REPO/deploy/run-daily.sh >> $REPO/data/cron.log 2>&1"
-( crontab -l 2>/dev/null | grep -v 'run-daily.sh' ; echo "$CRON" ) | crontab -
+# Aucun cron n'est installé ici (décision Vincent 2026-09-18) : les runners
+# du produit v4 sont retirés, et la mise à jour du code est un acte explicite,
+# `bash deploy/update.sh` (avance rapide seulement, jamais de reset --hard).
+chmod +x deploy/update.sh
 
 echo ""
 echo "✅ Setup complete."
-echo "   Cron:  $CRON"
-echo "   Test it right now:"
-echo "     $REPO/deploy/run-daily.sh && tail -n 20 $REPO/data/cron.log"
+echo "   Update the code later with:  bash $REPO/deploy/update.sh"
 echo "   You should get a brief in Telegram, and the log should end with 'run: sent=True'."

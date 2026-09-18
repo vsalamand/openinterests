@@ -189,10 +189,11 @@ def test_the_fold_in_reads_the_path_the_backup_actually_writes():
     — politely, forever. An automation that reports success while doing
     nothing is precisely what the register exists to catch, and it was
     sitting inside the register's own feed."""
+    # Depuis le 2026-09-18 (décision Vincent) la sauvegarde quotidienne ne
+    # porte plus les journaux du produit v4 : le registre ne se nourrit
+    # plus que de la copie froide `copie-froide-2026-09-17`, dont le chemin
+    # est resté `data/findings.jsonl`. Seule la moitié lectrice se vérifie.
     src = (REPO / "analysis" / "findings.py").read_text(encoding="utf-8")
-    wf = (REPO / ".github" / "workflows" / "backup.yml").read_text(
-        encoding="utf-8")
-    assert "findings.jsonl" in wf and "cp -f backup/* data/" in wf
     assert "origin/vps-data-backup:data/findings.jsonl" in src
 
 
