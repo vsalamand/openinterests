@@ -112,3 +112,13 @@ def test_an_up_to_date_tree_says_so_and_exits_zero(box):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "déjà à jour" in r.stdout
     _runtime_intact(box["vps"])
+
+
+
+def test_the_default_tree_lock_is_the_one_run_qa_holds():
+    """Le verrou partagé est une constante tenue deux fois (ici et dans
+    run-qa.sh) : ce test tombe si l'une des deux bouge sans l'autre."""
+    upd = SCRIPT.read_text(encoding="utf-8")
+    qa = (REPO / "deploy" / "run-qa.sh").read_text(encoding="utf-8")
+    assert '${OI_TREE_LOCK:-/tmp/oi-tree.lock}' in upd
+    assert "/tmp/oi-tree.lock" in qa

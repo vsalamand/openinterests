@@ -195,6 +195,12 @@ def test_the_fold_in_reads_the_path_the_backup_actually_writes():
     # est resté `data/findings.jsonl`. Seule la moitié lectrice se vérifie.
     src = (REPO / "analysis" / "findings.py").read_text(encoding="utf-8")
     assert "origin/vps-data-backup:data/findings.jsonl" in src
+    wf = (REPO / ".github" / "workflows" / "backup.yml").read_text(
+        encoding="utf-8")
+    assert "findings.jsonl" not in wf, (
+        "backup.yml ne porte plus le journal des findings : s'il y revient, "
+        "cette moitié-ci doit être relue avec lui")
+    assert 'PAYLOAD: ""' in wf, "la charge utile est vide et explicite"
 
 
 def test_every_test_the_register_names_actually_exists():

@@ -33,6 +33,11 @@ if command -v flock >/dev/null 2>&1; then
   exec 8>"${OI_TREE_LOCK:-/tmp/oi-tree.lock}"
   flock -w "${TREE_LOCK_WAIT_S:-900}" 8 \
     || { echo "update: refus — l'arbre est occupé depuis plus de 15 min"; exit 1; }
+else
+  # Dit, jamais tu : la garantie « un seul écrivain dans .git » n'est pas
+  # tenue sur une machine sans flock(1) (ce Mac de développement ; le VPS
+  # l'a). Le préflight le lit, une dégradation silencieuse serait le défaut.
+  echo "update: AVERTISSEMENT — flock(1) absent, mise à jour SANS verrou d'arbre" >&2
 fi
 
 DIRTY=$(git status --porcelain --untracked-files=no)
