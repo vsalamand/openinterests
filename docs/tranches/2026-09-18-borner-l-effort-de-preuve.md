@@ -4,7 +4,7 @@ source_autoritative: docs/LIVRAISON.md
 lignes_production_estimees: 0
 branches_non_nominales: 0
 budget_semantique: 2
-base_integree: 66b3676f721d5531404673e60827899de2f7893b
+base_integree: 252662cd6a9bbec20d18489a503aa48c0f4319f7
 fichiers_declares: 4
 ---
 
