@@ -1,11 +1,11 @@
 ---
 resultat_executable: Une session Scaleway réutilisable enchaîne plusieurs campagnes isolées dans la même période facturée sans perte d'état, sans échec silencieux et sans ressource résiduelle.
 source_autoritative: docs/DEVBOX.md
-lignes_production_estimees: 355
+lignes_production_estimees: 360
 branches_non_nominales: 8
 budget_semantique: 6
-base_integree: 3dc7394715da833e03f2bf23e15ad1ab90d9d199
-fichiers_declares: 8
+base_integree: 634599908ac9a4b245fc55ff285d5642fefc7b04
+fichiers_declares: 9
 ---
 
 # Tranche — Une session réutilisable qui ne perd ni état ni panne
@@ -153,7 +153,10 @@ Cette unité pèse plus que la cible de 300 lignes, et ne se coupe pas :
 
 ## Estimation et marge
 
-**Trois chiffres.** Base reprise de #514 : **285** lignes de production
+**Quatre chiffres.** Mesure finale après la campagne : **360 lignes**
+(shell 104, registre 219, balayeur 37) — cinq de plus que les 355
+annoncées, entièrement dues à la lecture du volume par sa référence, le
+défaut trouvé sur la frontière réelle. Base reprise de #514 : **285** lignes de production
 (shell 75, registre 173, balayeur 37). Estimation des quatre fermetures :
 **+35**, soit 320 déclarées au cadrage. **Mesure réelle : 355** — shell 99,
 registre 219, balayeur 37. L'écart de 35 lignes vient de trois endroits
@@ -164,15 +167,50 @@ espèce de ressource (+14 au shell), et la précédence des issues une
 condition explicite. Rien n'a été retiré pour faire baisser le compteur.
 
 Sous le refus dur de **450**, au-dessus de la cible de **300** : d'où la
-justification ci-dessus. **Huit fichiers** aujourd'hui, **neuf au
-scellement** avec le marqueur de soumission — à redéclarer alors (marge de
-trois) : les scènes
+justification ci-dessus. **Neuf fichiers au scellement**, marqueur compris
+(marge de trois) : les scènes
 sont réparties en deux fichiers — le registre et la commande — parce que
 le découpeur du gate rendait **sept** morceaux pour un plafond de six, le
 fichier de tests neuf en pesant trois à lui seul. Aucune preuve n'a été
 retirée ; elles ont changé de fichier. Morceaux QA et
 lignes seront remesurés au scellement, après le rebase sur le `main` qui
 contiendra la prochaine livraison produit.
+
+## Campagne fonctionnelle sur Linux — ce que la frontière réelle a rendu
+
+*Fenêtre ouverte par Vincent au merge de « Borner la mesure, pas la
+déclaration » (#516). Une seule instance créée, deux campagnes, une seule
+suppression.*
+
+**Un défaut réel, trouvé et fermé.** À la création, le volume n'était pas
+enregistré : `scw instance server get -o json` rend `Volumes`, pas
+`volumes`. La session naissait donc en `nettoyage` et **refusait toute
+campagne** — la réutilisation était morte, et aucune doublure ne le disait.
+Le volume se lit désormais par sa référence au serveur dans la liste des
+volumes de bloc ; les doublures portent la forme réelle de la CLI (le
+volume n'apparaît qu'après la création et disparaît avec le `terminate`).
+Scène ajoutée : `test_up_enregistre_le_volume_reellement_attache`.
+
+**Ce que la campagne a prouvé sur la machine** (Ubuntu 24.04, Python
+3.12.3, `flock` et processus réels), 51 scènes vertes à chaque passage :
+
+| exigence | preuve exécutée sur Linux |
+|---|---|
+| lire-modifier-écrire sous verrou exclusif, remplacement atomique | `test_deux_ecritures_concurrentes_ne_se_perdent_pas`, `test_une_ecriture_du_registre_est_atomique` |
+| conservation des deux mutations concurrentes | `test_deux_ecritures_concurrentes_ne_se_perdent_pas` |
+| panne d'étiquette pendant le battement | `test_un_battement_perdu_est_dit_et_rend_la_campagne_en_echec` |
+| panne de registre pendant le battement | `test_un_echec_du_registre_arrete_la_boucle_de_battement` |
+| consommation effective de `a_nettoyer` | `test_close_consomme_l_etat_de_nettoyage_d_une_creation_partielle` |
+| issue `verrou-non-leve`, sans `|| true` | `test_un_verrou_non_leve_est_une_issue_et_non_un_silence` |
+| conservation de la première cause | `test_un_battement_perdu_est_dit_et_rend_la_campagne_en_echec` (la levée échoue aussi ; l'issue reste `battement-perdu`) |
+
+**Le mécanisme lui-même, éprouvé** : `up` une fois, `campagne c1` puis
+`campagne c2` sur la MÊME instance (registre : `compteur = 2`, deux
+`succes`), `close` une fois. Inventaire final vide sur les cinq espèces de
+ressources. **Coût : 16 minutes de vie, 1 heure facturée, 0,230 € HT.**
+Contrefactuel mesuré chez la session produit le même soir : douze
+instances, douze unités horaires pour ~3 h 45 de calcul, dont deux paires
+lancées dans la même heure.
 
 ## Règle d'arrêt
 
