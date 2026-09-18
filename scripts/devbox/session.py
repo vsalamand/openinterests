@@ -73,6 +73,10 @@ def enregistrer(s: dict, chemin: str) -> None:
 def ouvrir(serveur, ip, volume, bail_s, maintenant) -> dict:
     """La session, dès la création des ressources. Une création PARTIELLE
     n'est jamais active : elle naît en nettoyage, avec ce qui existe."""
+    # `null` n'est pas un identifiant : une sortie `jq` non filtrée l'a déjà
+    # fait passer pour une IP, et la session naissait active sur du vide.
+    serveur, ip, volume = ((None if v in (None, "", "null") else v)
+                           for v in (serveur, ip, volume))
     complete = all((serveur, ip, volume))
     return {"id": f"oi-dev-{int(maintenant)}",
             "ressources": {"serveur": serveur, "ip": ip, "volume": volume},
@@ -146,8 +150,11 @@ def prolonger(s: dict, minutes, motif, maintenant) -> dict:
 
 
 def fermer(s: dict, maintenant) -> dict:
+    """Clore, c'est aussi solder un verrou dont le détenteur est mort : le
+    refuser laissait une session verrouillée sans ressource, donc sans
+    autre issue qu'un `up` qui effaçait son histoire."""
     if s["verrou"]:
-        raise Refus(f"campagne {s['verrou']['campagne']} en cours")
+        terminer(s, "abandonnee", maintenant)
     s["etat"] = "inactive"
     s["fin"] = int(maintenant)
     return s
@@ -159,7 +166,7 @@ def _principal(argv) -> int:
     verbe, chemin, *reste = argv
     champs = dict(a.split("=", 1) for a in reste)
     maintenant = float(champs.get("maintenant", time.time()))
-    if verbe == "defaut":
+    if verbe == "defaut":       # ne lit rien : ni fichier, ni verrou
         print(BAIL_DEFAUT_MIN)
         return 0
     with exclusif(chemin):
@@ -202,8 +209,8 @@ def _sous_verrou(verbe, chemin, champs, maintenant) -> int:
                                else []):
                 print(nom, ident)
             return 0
-        elif verbe == "expire":
-            print(s["expire_a"])
+        elif verbe in ("etat", "expire"):
+            print(s["etat" if verbe == "etat" else "expire_a"])
             return 0
         else:
             print(f"session: verbe inconnu {verbe!r}", file=sys.stderr)

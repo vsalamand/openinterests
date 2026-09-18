@@ -36,55 +36,66 @@ repart toujours de GitHub (`docs/LIVRAISON.md`, « Où vit le travail »).
 
 ## Une session, plusieurs campagnes
 
-*Décision Vincent 2026-09-17 : Scaleway facture chaque ressource à l'heure
-entamée, et une instance par campagne coûtait une unité par campagne —
-quatre instances en une soirée pour environ deux heures de calcul. L'unité
-économique devient la **session**.*
+*Décision Vincent 2026-09-17 : Scaleway facture à l'heure entamée, et une
+instance par campagne coûtait une unité par campagne — quatre instances en
+une soirée pour deux heures de calcul. L'unité économique est la
+**session**.*
 
-Une session est ouverte par `up`, porte son registre dans
-`~/.cache/openinterests/devbox/session.json` — identifiant, ressources
-créées, début réel de facturation, expiration, état, campagnes, compteur,
-verrou — et se ferme par `close`. Le bail par défaut, la marge de
-nettoyage, la borne d'orphelin et le plafond de prolongation sont écrits
-**une seule fois**, dans `scripts/devbox/session.py` ; ce document ne les
-recopie pas.
+`up` l'ouvre et écrit son registre dans
+`~/.cache/openinterests/devbox/session.json` — identifiant, ressources,
+début réel de facturation, expiration, état, campagnes, compteur, verrou ;
+`close` la ferme. Bail par défaut, marge de nettoyage, borne d'orphelin et
+plafond de prolongation sont écrits **une seule fois**, dans
+`scripts/devbox/session.py` ; ce document ne les recopie pas.
 
 Dans la session :
 
 - **une seule campagne à la fois** : le verrou est le registre, pas une
   intention ;
 - **un arbre de travail neuf** par campagne (`/root/campagnes/<nom>`), un
-  `TMPDIR` propre, les caches `__pycache__` retirés. Réutiliser la machine
-  ne vaut **jamais** réutiliser une preuve : la clé de reprise et ses
-  familles d'empreintes (plus bas) sont inchangées, et l'environnement est
-  vérifié avant chaque campagne ;
+  `TMPDIR` propre, les `__pycache__` retirés. Réutiliser la machine ne vaut
+  **jamais** réutiliser une preuve : la clé de reprise et ses familles
+  d'empreintes (plus bas) sont inchangées ;
 - **une campagne n'est admise que si elle tient** : la fenêtre restante
-  doit couvrir sa durée bornée ET la marge de nettoyage. On ne tue jamais
-  une campagne active pour respecter l'heure : on refuse de la démarrer
-  trop tard ;
-- **`OI_DEV_NO_REUSE=1`** rétablit le comportement d'avant : une instance
-  par campagne, créée puis détruite. C'est le mode de sécurité, et le
-  retour arrière.
+  couvre sa durée bornée ET la marge de nettoyage. On ne tue jamais une
+  campagne pour tenir l'heure : on refuse de la démarrer trop tard ;
+- **`OI_DEV_NO_REUSE=1`** rétablit une instance par campagne, créée puis
+  détruite : le mode de sécurité, et le retour arrière.
 
 **L'expiration ne se prolonge jamais en silence.** `session.py prolonger`
-est bornée, exige un motif et l'enregistre. Une heure déjà payée
-n'autorise pas à garder une machine inutile : `close` reste le geste
-normal dès qu'aucune campagne n'est attendue, que l'environnement doit
-changer, ou qu'une panne a compromis l'isolation.
+est bornée, exige un motif et l'enregistre. Une heure payée n'autorise pas
+à garder une machine inutile : `close` reste le geste normal dès qu'aucune
+campagne n'est attendue ou qu'une panne a compromis l'isolation.
 
-**Le balayeur distingue une session vivante d'une session orpheline.** Le
-verbe `campagne` pose sur le serveur les étiquettes `campagne=` et
-`heartbeat=`, parce que le balayeur ne lit que Scaleway. Il ne supprime
-jamais une campagne au battement valide avant l'expiration ; il supprime
-une session dont le battement s'est figé — propriétaire disparu — sans
-attendre son bail ; et l'expiration absolue l'emporte toujours. Il
-supprime aussi les images, qu'une machine réutilisée peut produire.
+**Le balayeur distingue une session vivante d'une orpheline.** `campagne`
+pose sur le serveur les étiquettes `campagne=` et `heartbeat=`, parce que
+le balayeur ne lit que Scaleway. Il ne supprime jamais une campagne au
+battement valide avant l'expiration ; il supprime une session au battement
+figé — propriétaire disparu — sans attendre son bail ; l'expiration
+absolue l'emporte toujours. Il supprime aussi les images, qu'une machine
+réutilisée peut produire.
 
-**Comptabilité.** `cost` rend le coût de la SESSION (heures entamées,
-IP, volume au prorata) : ne déclarez plus un coût par campagne quand
-elles partagent la même session. Le registre de rapport complet —
-campagnes détaillées, répartition analytique, seconde heure nommée — est
-la livraison suivante (découpage décidé par Vincent le 2026-09-17).
+**Aucune panne n'est avalée.** Verrou non posé : rien ne démarre
+(`verrou-non-pose`) ; battement en échec, étiquette ou registre : boucle
+arrêtée, panne écrite dans `$STATE/battement`, campagne `battement-perdu` ;
+levée refusée : `verrou-non-leve` ; les causes s'ajoutent, la première en
+tête. `Ctrl-C`, `TERM` ou `HUP` relâchent le registre (`interrompue`) et
+tuent le battement. `up` refuse d'écraser une session non `inactive` ;
+`close` solde un verrou dont le détenteur est mort (`abandonnee`) sans
+effacer l'histoire, et ne supprime rien sans avoir lu quoi nettoyer.
+
+**Ce que le mécanisme ne garantit pas** (dettes nommées le 2026-09-18) :
+`ssh` tourne sans pseudo-terminal, donc une interruption locale ne tue pas
+la commande distante (le prochain `campagne` du même nom repart d'un arbre
+neuf) ; une requête `scw` du battement déjà émise peut re-poser
+`campagne=` après la levée du verrou (le balayeur la lit comme orpheline
+au bout de la borne, jamais au-delà du bail) ; un `kill -9` pendant une
+écriture du registre laisse un `tmp*` inerte à côté de `session.json`.
+
+**Comptabilité.** `cost` rend le coût de la SESSION (heures entamées, IP,
+volume au prorata) : plus de coût par campagne quand elles partagent une
+session. Le rapport complet — campagnes détaillées, répartition, seconde
+heure nommée — est la livraison suivante (Vincent, 2026-09-17).
 
 ## Lancer les validations
 

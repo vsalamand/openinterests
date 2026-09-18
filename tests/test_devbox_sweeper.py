@@ -162,7 +162,8 @@ case "$*" in
   "-p oi-dev instance ip list zone=fr-par-1 -o json"|\
   "-p oi-dev block volume list zone=fr-par-1 -o json"|\
   "-p oi-dev block snapshot list zone=fr-par-1 -o json"|\
-  "-p oi-dev instance snapshot list zone=fr-par-1 -o json") echo '[]' ;;
+  "-p oi-dev instance snapshot list zone=fr-par-1 -o json"|\
+  "-p oi-dev instance image list zone=fr-par-1 -o json") echo '[]' ;;
   *) echo "UNDECLARED scw call: $*" >&2; exit 99 ;;
 esac
 """
