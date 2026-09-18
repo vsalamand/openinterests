@@ -85,7 +85,7 @@ def test_a_candidate_that_only_EXPLORES_is_not_counted_as_frozen():
 
 
 def test_the_first_freeze_raises_the_denominator_exactly_once():
-    facts = FACTS + [_asof("2026-09-02T00:00:00Z")]
+    facts = FACTS + [_asof("2026-09-19T00:00:00Z")]
     reg = REG + [_line(candidate="M2-C1", status="EXPLORING"),
                  _line(candidate="M2-C1", status="FROZEN")]
     assert CT.counters(reg, facts)["frozen_since_origin"] == 5
@@ -154,7 +154,7 @@ def test_a_real_V2_candidate_creates_the_first_denominator():
     reg = REG + [_line(candidate="M2-C1", status="EXPLORING"),
                  _line(candidate="M2-C1", status="FROZEN"),
                  _line(candidate="M2-C1", status="STRESSED")]
-    facts = FACTS + [_asof("2026-09-02T00:00:00Z")]
+    facts = FACTS + [_asof("2026-09-19T00:00:00Z")]
     rate = CT.counters(reg, facts)["kill_rate"]
     assert rate["S_STRESSED"] == {"killed": 0, "entered": 1}
     assert "S_SHADOW" not in rate, "M1-C1 s'est réinvité dans la santé V2"
@@ -289,7 +289,7 @@ def test_an_unrelated_note_dated_later_MOVES_NOTHING():
     pas seulement distincts."""
     note = {"kind": "machine_note", "slot": "kpi", "text": "note anodine",
             "ts": "2026-10-05T00:00:00Z"}
-    assert CT.as_of(FACTS) == CT.as_of(FACTS + [note]) == "2026-09-01"
+    assert CT.as_of(FACTS) == CT.as_of(FACTS + [note]) == "2026-09-18"
     with pytest.raises(CT.TowerError) as e:
         CT.counters(REG, FACTS + [note])
     assert "POSTÉRIEURES" in str(e.value)
@@ -351,7 +351,9 @@ def test_an_as_of_BEFORE_the_most_recent_freeze_is_refused():
 
 def test_the_real_source_declares_its_clock():
     assert F.as_of_declared(FACTS) is not None
-    assert CT.as_of(FACTS) == "2026-09-01"
+    # Horloge avancée le 2026-09-18 : clôture de l'instance M1-C1 (registre
+    # ligne 2, event `block`), fait `as_of` déclaré dans MACHINE-FACTS.jsonl.
+    assert CT.as_of(FACTS) == "2026-09-18"
 
 
 def test_check_stays_deterministic_because_the_clock_is_committed():

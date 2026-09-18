@@ -2,7 +2,7 @@
 
 *Vue régénérée depuis `REGISTRY.jsonl` et `MACHINE-FACTS.jsonl` (la vérité
 est dans les JSONL, jamais cette page). Spec : `docs/MACHINE-V2.md` §4. État
-au 2026-09-01.*
+au 2026-09-18.*
 
 ## KPI de finalité (§1.0) — la première ligne qu'on lit
 
@@ -17,7 +17,7 @@ alimentera ces colonnes à partir de son GO micro-live éventuel.*
 
 | Programme | Candidat | Stage | Hash | Capital (perte max) | Outcomes | Prochain gate (au plus tôt) | Statut | Action owner |
 |---|---|---|---|---|---|---|---|---|
-| M1 | M1-C1 | S-SHADOW *(protocole propre, grandfathered)* | `3d029f3e` | 0 $ (0 $) | scellés | regard 1 (protocole propre, grandfathered): N>=40 ET T>=8 sem depuis T0 — refutation hi90(SR)<0 ; GO micro-live SR>=0.5 ET lb90>-0.5 ET temoins battus (SR, marge 0.10) ET validite/parite vertes (2026-10-26) | SHADOW | — |
+| M1 | M1-C1 | S-SHADOW *(protocole propre, grandfathered)* | `3d029f3e` | 0 $ (0 $) | scellés | aucun — instance close comme voie de promotion (decision Vincent 2026-09-18) ; aucun regard ne sera pris sur ce forward | SHADOW | vincent: arret decide le 2026-09-18 — tout reexamen = nouveau candidat, nouveau T0 |
 
 ## Compteurs machine
 
