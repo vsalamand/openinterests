@@ -4833,8 +4833,17 @@ def _make_a_repository(root: Path) -> None:
     Un dépôt local, sans distant, sans identité de l'utilisateur : il ne
     sert qu'à donner une tête à lire.
     """
+    # AUCUNE MAINTENANCE AUTOMATIQUE : depuis git 2.50, un `commit` peut
+    # lancer `git maintenance run --auto --detach`, qui écrit dans
+    # `.git/objects` APRÈS la commande. Le nettoyage du répertoire
+    # temporaire court alors contre ce processus — cinq rouges en CI le
+    # 2026-09-18 (`Directory not empty: …/.git/objects`), invisibles sur une
+    # machine en git 2.43. Un arbre de campagne est jetable : rien à
+    # maintenir.
     common = ["-c", "user.name=campagne", "-c", "user.email=campagne@local",
-              "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+              "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main",
+              "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+              "-c", "gc.autoDetach=false"]
     for argv in (["init", "-q"], ["add", "-A"],
                  ["commit", "-q", "-m", "arbre de campagne"]):
         done = subprocess.run(["git", *common, *argv], cwd=root,

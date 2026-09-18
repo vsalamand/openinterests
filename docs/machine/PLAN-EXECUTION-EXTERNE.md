@@ -293,6 +293,20 @@ répond à une question différente, et aucun ne vaut pour le suivant.
 | **répétition sans ordre** | tous les contrôles passent et **aucun transport n'est construit** | qu'un ordre partirait, ni ce que l'exchange répondrait |
 | **campagne exécutée** | ce que l'exchange a répondu, ligne à ligne, dans le transcript | rien tant qu'elle n'a pas tourné |
 
+**Correction du 2026-09-18 (autorisation Vincent, chemin d'exécution
+seulement — aucun changement de protocole).** La séquence précédente ne
+pouvait pas rendre `LOCAL_IDENTITY_PASS`, même avec des variables
+valides : `uv run` **resynchronise** l'environnement depuis les
+métadonnées du projet et défaisait les épingles qu'on venait de poser.
+Mesuré sur un clone propre au commit `6345999` : sans `--no-sync`, le
+contrôle refuse de conclure — *« dépendances non résolues : idna épinglé
+3.19, installé 3.20 — le verrou et l'installation divergent »* ; avec
+`--no-sync`, ce refus disparaît et seuls restent les refus portant sur
+les variables. Le contrôle était donc bien fail-closed ; c'est la
+commande qui était fausse. Deuxième moitié de la même correction : les
+épingles ne couvrent **que les dépendances**, jamais le projet, que
+`uv run` installait silencieusement — il s'installe désormais à part.
+
 #### Chemin NOMINAL
 
 ```
@@ -305,19 +319,23 @@ git clone <dépôt> /tmp/l3-run && cd /tmp/l3-run && git checkout <sha40>
 #    fermeture a été compilée.
 uv venv --python 3.12
 uv pip install --no-deps -r deploy/probe-requirements.txt
+#    LE PROJET LUI-MÊME N'EST PAS DANS LES ÉPINGLES — la fermeture ne
+#    couvre que ses dépendances. Il s'installe donc à part, toujours
+#    `--no-deps` : rien ne doit pouvoir en résoudre une de plus.
+uv pip install --no-deps .
 
 # 3. IDENTITÉ LOCALE — ne signe rien, n'appelle personne.
 #    Sort 0 sur le seul LOCAL_IDENTITY_PASS ; 1 sur NOT_RUN, sur BLOCK et
 #    sur toute exception. TESTNET_AUTHORIZATION_NOT_RUN est imprimé comme
 #    information : le contrôle testnet n'a pas tourné, et cela ne
 #    transforme pas un PASS local en échec.
-uv run python -m openinterests.research.machine.probe_run identity
+uv run --no-sync python -m openinterests.research.machine.probe_run identity
 
 # 4. RÉPÉTITION SANS ORDRE — épingles, identité et autorisation
 #    confrontées. AUCUN transport n'est construit. Sort 0 si et seulement
 #    si le verdict est NOT_RUN ET authorized=true ; une autorisation
 #    divergente rend le même verdict avec authorized=false, donc 1.
-uv run python -m openinterests.research.machine.probe_run dry-run \
+uv run --no-sync python -m openinterests.research.machine.probe_run dry-run \
     --network <réseau> --candidate <candidat> --account <compte> \
     --run <run> --authorization <chemin> --journal <chemin> \
     --attempt-root <chemin>
@@ -328,7 +346,7 @@ uv run python -m openinterests.research.machine.probe_run dry-run \
 # 6. CAMPAGNE. Réseau, run, compte, autorisation et MONTANT explicitement
 #    fournis : aucun de ces arguments n'a de défaut. Sort 0 si et seulement
 #    si le verdict est RUN.
-uv run python -m openinterests.research.machine.probe_run run \
+uv run --no-sync python -m openinterests.research.machine.probe_run run \
     --network <réseau> --candidate <candidat> --account <compte> \
     --run <run> --authorization <chemin> --journal <chemin> \
     --attempt-root <chemin> --withdraw-amount <montant du GO>
@@ -337,7 +355,7 @@ uv run python -m openinterests.research.machine.probe_run run \
 #### Chemin d'INCIDENT — `recover`, et seulement après une rupture
 
 ```
-uv run python -m openinterests.research.machine.probe_run recover \
+uv run --no-sync python -m openinterests.research.machine.probe_run recover \
     --network <réseau> --candidate <candidat> --account <compte> \
     --run <run> --directory <répertoire de la tentative rompue> \
     --journal <chemin>

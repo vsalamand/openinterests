@@ -725,3 +725,27 @@ def test_the_progress_line_separates_what_is_measured_from_what_is_guessed():
     ligne = M._suivi(10, 30, time.monotonic() - 100)
     assert "écoulé" in ligne and "~" in ligne and "estimé" in ligne
     assert M._suivi(30, 30, time.monotonic() - 100).endswith("terminé]")
+
+
+def test_un_arbre_de_campagne_desactive_la_maintenance_automatique():
+    """UNE COURSE CONTRE UN PROCESSUS DÉTACHÉ, observée en CI le
+    2026-09-18 : cinq rouges sur le même SHA, jamais sur le même test,
+    tous de la forme `OSError: [Errno 39] Directory not empty:
+    '/tmp/…/arbre/.git/objects'` — et une fois `.git/objects/info`.
+
+    Depuis git 2.50, un `commit` peut déclencher `git maintenance run
+    --auto --detach`, qui écrit dans `.git/objects` APRÈS la fin de la
+    commande. Le nettoyage du répertoire temporaire court alors contre ce
+    processus. Le runner porte git 2.55 et le déclenche ; la machine de
+    développement, en 2.43, ne le faisait pas — d'où un rouge qui ne se
+    reproduisait qu'en CI.
+
+    Un dépôt de campagne est jetable et ne vit que le temps d'une mesure :
+    il n'a rien à maintenir.
+    """
+    source = (REPO / "scripts" / "mutate_execution.py").read_text(
+        encoding="utf-8")
+    bloc = source.split("common = [", 1)[1].split("]", 1)[0]
+    assert "maintenance.auto=false" in bloc, bloc
+    assert "gc.auto=0" in bloc, bloc
+    assert "gc.autoDetach=false" in bloc, bloc
