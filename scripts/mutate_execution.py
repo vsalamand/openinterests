@@ -153,6 +153,7 @@ CARRIED = [
     f"{MODULE}/l4/canary_run.py",
     f"{MODULE}/l4/canary_entry.py",
     f"{MODULE}/l4/canary_exit.py",
+    f"{MODULE}/l4/canary_account.py",
     # LE MODULE D'ENVOI, PORTÉ POUR ÊTRE LU, PAS POUR ÊTRE MUTÉ. Le
     # rendu lit LÀ son unique constante de borne, dès son import :
     # sans ces deux fichiers, l'arbre de campagne ne peut pas
@@ -182,6 +183,7 @@ CARRIED = [
     "tests/test_l4_canary_fins.py",
     "tests/test_l4_canary_envoi.py",
     "tests/test_l4_canary_exit.py",
+    "tests/test_l4_canary_constats.py",
     "tests/l4_telegram_double.py",
     "tests/test_l4_rendering.py",
     "tests/l4_second_consumer.py",
@@ -204,6 +206,7 @@ CP = f"{MODULE}/l4/canary_plan.py"
 CR = f"{MODULE}/l4/canary_report.py"
 CN = f"{MODULE}/l4/canary_run.py"
 CE = f"{MODULE}/l4/canary_entry.py"
+CA = f"{MODULE}/l4/canary_account.py"
 CX = f"{MODULE}/l4/canary_exit.py"
 J = f"{MODULE}/l4/registry.py"
 V = f"{MODULE}/l4/decision.py"
@@ -4490,6 +4493,59 @@ def _departures(tree) -> list:"""},
      "what": "la comptabilité n'est plus notée",
      "old": '    run._noter("comptabilite", **{k: v for k, v in comptes.items()',
      "new": '    dict(comptabilite=None, **{k: v for k, v in comptes.items()'},
+
+    # ------------------------------------------------------------------
+    # LIRE LES CONSTATS DU JOURNAL D'EXÉCUTION. C4, C5, C11 et C12 se
+    # LISENT : un verdict qu'aucune ligne du journal ne porte n'existe pas.
+    # ------------------------------------------------------------------
+    {"property": "L4", "file": CA,
+     "what": 'un accusé avant son intention passe',
+     "old": '        elif ligne.get("event") == "ack" and ligne["cloid"] not in vus:',
+     "new": '        elif False:'},
+    {"property": "L4", "file": CA,
+     "what": 'un journal non armé en tête passe',
+     "old": '    forme = (lignes and lignes[0].get("event") == "block"',
+     "new": '    forme = (lignes'},
+    {"property": "L4", "file": CA,
+     "what": 'un journal désarmé en fin passe',
+     "old": '             and bascules[-1] == "block" and len(deblocages) == 1',
+     "new": '             and len(deblocages) == 1'},
+    {"property": "L4", "file": CA,
+     "what": 'deux désarmements passent',
+     "old": '             and bascules[-1] == "block" and len(deblocages) == 1',
+     "new": '             and bascules[-1] == "block" and len(deblocages) >= 1'},
+    {"property": "L4", "file": CA,
+     "what": "le désarmement d'un autre run passe",
+     "old": '             and deblocages[0].get("run") == run.plan["run"])',
+     "new": '             )'},
+    {"property": "L4", "file": CA,
+     "what": "un ordre d'un autre coin est du plan",
+     "old": '                 if c.get("coin") != run.plan["instrument"]\n',
+     "new": '                 if False\n'},
+    {"property": "L4", "file": CA,
+     "what": 'un ordre trop gros est du plan',
+     "old": '                 or c.get("qty", 0) > float(run.plan["quantity"]) + 1e-12]',
+     "new": '                 ]'},
+    {"property": "L4", "file": CA,
+     "what": 'une ouverture de trop est du plan',
+     "old": '    if hors_plan or len(ouvertures) > run.plan["openings_max"]:',
+     "new": '    if hors_plan:'},
+    {"property": "L4", "file": CA,
+     "what": 'les fills ne se comptent plus par oid',
+     "old": '        tailles[f["oid"]] = tailles.get(f["oid"], 0) + f["sz"]',
+     "new": '        pass'},
+    {"property": "L4", "file": CA,
+     "what": "l'issue d'une autre intention est prise",
+     "old": '                    l["intention_id"] == consommee["intention_id"]), {})',
+     "new": '                    True), {})'},
+    {"property": "L4", "file": CA,
+     "what": 'un fill illisible passe pour zéro',
+     "old": '                       "fills": tailles.get(oid, 0) if comptes["fills"]\n                       is not None else None})',
+     "new": '                       "fills": tailles.get(oid, 0)})'},
+    {"property": "L4", "file": CA,
+     "what": 'les rejets ne se comptent pas',
+     "old": '            "rejetees": sum(l.get("issue") == "closed rejected"',
+     "new": '            "rejetees": sum(l.get("issue") == "rejected"'},
 ]
 
 
@@ -4612,8 +4668,17 @@ def _make_a_repository(root: Path) -> None:
     Un dépôt local, sans distant, sans identité de l'utilisateur : il ne
     sert qu'à donner une tête à lire.
     """
+    # AUCUNE MAINTENANCE AUTOMATIQUE : depuis git 2.50, un `commit` peut
+    # lancer `git maintenance run --auto --detach`, qui écrit dans
+    # `.git/objects` APRÈS la commande. Le nettoyage du répertoire
+    # temporaire court alors contre ce processus — cinq rouges en CI le
+    # 2026-09-18 (`Directory not empty: …/.git/objects`), invisibles sur une
+    # machine en git 2.43. Un arbre de campagne est jetable : rien à
+    # maintenir.
     common = ["-c", "user.name=campagne", "-c", "user.email=campagne@local",
-              "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+              "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main",
+              "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+              "-c", "gc.autoDetach=false"]
     for argv in (["init", "-q"], ["add", "-A"],
                  ["commit", "-q", "-m", "arbre de campagne"]):
         done = subprocess.run(["git", *common, *argv], cwd=root,
