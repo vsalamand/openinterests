@@ -12,6 +12,7 @@ signaux de fichiers, jamais par une durée.**
 from __future__ import annotations
 
 import json
+import subprocess
 
 import pytest
 
@@ -49,7 +50,7 @@ def test_chaque_campagne_recoit_un_arbre_neuf_et_un_tmpdir_propre(mac):
     for nom in ("c1", "c2"):
         assert f"rm -rf /root/campagnes/{nom}" in ssh
         assert f"git clone" in ssh and f"/root/campagnes/{nom}" in ssh
-        assert f"TMPDIR=/root/tmp/{nom}" in ssh
+        assert f"TMPDIR=/tmp/oi-campagne-{nom}" in ssh
     assert "__pycache__" in ssh
 
 
@@ -147,3 +148,39 @@ def test_up_enregistre_le_volume_reellement_attache(mac, monkeypatch):
     etat = json.loads((mac / "state" / "session.json").read_text())
     assert etat["ressources"]["volume"] == "vol-1"
     assert etat["etat"] == "active", "une session sans volume refuse tout"
+
+
+# --- ce que la première utilisation réelle a trouvé (2026-09-18) -------------
+
+def test_une_campagne_place_son_tmpdir_en_memoire(mac):
+    """Le TMPDIR d'une campagne allait sur le disque RÉSEAU (`/root/tmp`),
+    là où `docs/DEVBOX.md` dit lui-même qu'une campagne « attendait ses
+    écritures et tournait douze fois plus lentement ». Mesure de la session
+    produit : cinq mutants par 90 s, ~356 min estimées, contre 1 575 s la
+    veille — la réutilisation rendait la machine inutilisable."""
+    assert oi("up", "55").returncode == 0
+    assert oi("campagne", "c1", "--", "faire-le-travail").returncode == 0
+    ssh = _journal(mac, "ssh.log")
+    assert "TMPDIR=/tmp/" in ssh, ssh
+    assert "/root/tmp" not in ssh, "TMPDIR laissé sur le disque réseau"
+    assert "/tmp/oi-campagne-c1" in ssh.split("rm -rf", 1)[1], \
+        "un TMPDIR qui survit contamine la campagne suivante"
+
+
+def test_un_tuyau_dans_la_commande_ne_masque_pas_son_echec(mac):
+    """Une campagne MORTE a été enregistrée `succes` : le script distant
+    tournait en `set -e` sans `pipefail`, donc un `| tee | tail` chez
+    l'appelant ne rendait que le statut de `tail`. Un registre qui croit un
+    statut qu'il n'a pas vérifié, c'est le défaut que cette livraison ferme.
+
+    La preuve porte sur l'EFFET de l'option, pas sur sa présence : le
+    script émis est rejoué tel quel, avec une commande qui meurt dans un
+    tuyau, et son code de sortie doit être non nul."""
+    assert oi("up", "55").returncode == 0
+    assert oi("campagne", "c1", "--", "faire-le-travail").returncode == 0
+    emis = [l for l in _journal(mac, "ssh.log").splitlines() if "set -e" in l]
+    assert emis, "aucun script distant émis"
+    entete = emis[-1].split("oi-dev ", 1)[1].split("rm -rf", 1)[0]
+    mort = subprocess.run(["bash", "-c", f"{entete}\nfalse | tail -1"],
+                          capture_output=True, text=True)
+    assert mort.returncode != 0, "un tuyau masque encore la mort de la commande"
