@@ -1759,16 +1759,10 @@ def test_a_position_that_survives_the_close_stops_the_campaign(tmp_path):
 # ============================================================================
 
 def test_an_unmatched_crossing_order_is_not_measured_never_a_stop(tmp_path):
-    """L'`Ioc` N'A TROUVÉ PERSONNE — ET C'EST UNE RÉPONSE, PAS UN DOUTE,
-    ET PAS UNE PROPRIÉTÉ CONTREDITE.
-
-    Rien n'est vivant, rien n'est ouvert, l'exchange a parlé sur le
-    carnet du réseau d'essai : RIEN n'a été mesuré (§2ter.5, « mesure
-    absente »), les trois faits du chemin sont NON MESURÉS, et la campagne
-    continue. Le classer négatif ordonnerait un retour en conception pour
-    un carnet vide ; l'arrêter perdrait les scénarios de repos, qui n'ont
-    rien à voir avec la liquidité.
-    """
+    """L'`Ioc` N'A TROUVÉ PERSONNE — une réponse, pas un doute, pas une
+    propriété contredite : rien n'a été mesuré (§2ter.5), les trois faits
+    du chemin sont NON MESURÉS et la campagne continue. Négatif
+    ordonnerait un retour en conception pour un carnet vide."""
     sonde = _probe()
     traversant = sonde.plan[
         R.SCENARIOS.index("remplissage-clos")]["intentions"][0]["cloid"]
@@ -1793,8 +1787,7 @@ def test_an_unmatched_crossing_order_is_not_measured_never_a_stop(tmp_path):
 
 
 class _SansMarge(ExchangeDouble):
-    """L'exchange refuse les ouvertures pour marge insuffisante — toutes,
-    ou seulement les `cloid` nommés."""
+    """Marge insuffisante — sur tous les `cloid`, ou les seuls nommés."""
 
     def __init__(self, *a, refusees=None, **kw):
         super().__init__(*a, **kw)
@@ -1814,14 +1807,9 @@ class _SansMarge(ExchangeDouble):
 
 def test_an_insufficient_margin_rejection_under_a_kept_ack_is_not_measured(
         tmp_path):
-    """LA MARGE INSUFFISANTE SE DIT, ET LA CAMPAGNE CONTINUE.
-
-    Elle n'est ni un défaut du code ni un carnet vide : c'est un compte
-    qui n'est pas financé, et l'action est de le financer. Rien n'est
-    parti, rien n'est vivant : le fait est NON MESURÉ, publié avec son
-    motif, et les autres chemins tournent (§2ter.5, R7). Le classer négatif
-    ordonnerait un retour en conception pour un compte vide.
-    """
+    """LA MARGE INSUFFISANTE SE DIT, ET LA CAMPAGNE CONTINUE : un compte
+    à financer, ni un défaut du code ni un carnet vide. Rien n'est parti,
+    le fait est NON MESURÉ avec son motif, les autres chemins tournent."""
     sonde = _probe()
     repos = sonde.plan[R.SCENARIOS.index("repos-annule")]["intentions"][0]
     piece = _campagne(tmp_path, probe=sonde, double=_SansMarge(
@@ -1842,17 +1830,9 @@ def test_an_insufficient_margin_rejection_under_a_kept_ack_is_not_measured(
 
 def test_an_entry_rejection_under_a_discarded_ack_is_published_then_stops(
         tmp_path):
-    """SOUS UN ACCUSÉ JETÉ, LE REJET À L'ENTRÉE IMMOBILISE LE COIN.
-
-    L'exécuteur n'a pas reçu le rejet : il garde l'intention INDÉTERMINÉE,
-    et aucun `orderStatus(cloid)` ne rendra jamais d'`oid`. C'est le
-    comportement gelé du noyau — un `unknownOid` persistant immobilise le
-    coin. Le pilote lit le motif dans l'`answer` que le témoin a écrite,
-    PUBLIE le fait comme non mesuré avec ce motif, puis s'arrête : sans
-    cette lecture, la campagne bloquerait six relectures plus tard sur
-    « reste `unknownOid` », et l'opérateur chercherait une panne d'index
-    là où il n'a qu'un compte à financer (addendum 1.7 §4.2).
-    """
+    """SOUS UN ACCUSÉ JETÉ, LE REJET À L'ENTRÉE IMMOBILISE LE COIN : le
+    pilote lit le motif dans l'`answer` du témoin, PUBLIE le fait non
+    mesuré, puis s'arrête (addendum 1.7 §4.2)."""
     sonde = _probe()
     perdu = sonde.plan[R.SCENARIOS.index("repos-accuse-perdu")][
         "intentions"][0]
@@ -1870,16 +1850,13 @@ def test_an_entry_rejection_under_a_discarded_ack_is_published_then_stops(
     assert "remplissage-clos" not in par_nom, \
         "un scénario a été exercé par-dessus un coin immobilisé"
     assert rapport["safety"]["armed"] is True
-    # ET LES FAITS QU'AUCUN SCÉNARIO N'A EXERCÉS SONT NON MESURÉS, à plat —
-    # jamais absents, jamais établis par défaut.
+    # LES FAITS JAMAIS EXERCÉS SONT NON MESURÉS À PLAT, jamais établis.
     assert rapport["facts"]["C1-repos"] == PL.ESTABLISHED
     for jamais_exerce in ("C1-exécutable", "C2", "C4-après-fill",
                           "C4-concurrence", "sonde de mise à plat §2ter.2.6"):
         assert rapport["facts"][jamais_exerce] == PL.NOT_MEASURED, jamais_exerce
-    # ET SANS L'ATTENTE BORNÉE : le pilote n'a pas relu six fois une
-    # identité dont le transcript dit déjà qu'elle n'existe pas. Les
-    # relectures qui restent sont celles de la mise à plat de L2, qui
-    # neutralise l'intention indéterminée — et c'est son travail.
+    # SANS L'ATTENTE BORNÉE : les relectures qui restent sont celles de la
+    # mise à plat de L2, qui neutralise l'intention indéterminée.
     relectures = [c for c in piece["double"].calls
                   if c == ("orderStatus", perdu["cloid"])]
     assert len(relectures) < PL.Pilot.READS_MAX, relectures
@@ -2533,11 +2510,6 @@ def test_the_dry_run_and_the_real_one_are_one_campaign_across_a_second(
 # ============================================================================
 # LES NEUF FAITS DE §2ter.5 (R7) — addendum 1.7 du contrat de preuve
 # ============================================================================
-#
-# Chaque fait a son chemin, sa donnée durable et ses quatre issues. Les
-# tests ci-dessous tombent si un fait est classé sans la lecture qu'il
-# exige, si une observation facultative redevient un arrêt, ou si une
-# source de fills, un `oid` ou une réponse d'annulation cesse d'être lu.
 
 def _identites(sonde, scenario) -> dict:
     """Les `cloid` d'un scénario, par rôle."""
@@ -2550,8 +2522,7 @@ def _par_nom(rapport) -> dict:
 
 
 def _pendant(monkeypatch, scenario, effet):
-    """Déclencher `effet` pendant UN scénario nommé, et le retirer après
-    — le montage de `_pendant_la_concurrence`, pour tout scénario."""
+    """`_pendant_la_concurrence`, pour tout scénario nommé."""
     original = PL.PROCEDURES[scenario]
 
     def _arme(pilot, step):
@@ -2686,11 +2657,9 @@ def test_the_lost_ack_oid_is_compared_to_the_discarded_answer(tmp_path):
 
 
 def test_c4_after_fill_requires_the_documented_error(tmp_path):
-    """*C4-après-fill* EXIGE L'ERREUR DOCUMENTÉE. Une annulation ACCEPTÉE
-    sur un ordre que la relecture dit exécuté contredit la classe B : le
-    fait est négatif pendant que *C1-exécutable* et *C2*, exercés sur le
-    même ordre, restent établis — trois faits, trois classes, et la classe
-    du scénario est la plus grave."""
+    """*C4-après-fill* EXIGE L'ERREUR DOCUMENTÉE : une annulation acceptée
+    sur un ordre exécuté est négative pendant que *C1-exécutable* et *C2*
+    restent établis — trois faits, trois classes."""
     piece = _campagne(tmp_path, trace={**TRACE,
                                        "remplissage-clos": ["nothing", "nothing"]})
     rapport = piece["pilot"].run()
@@ -2864,10 +2833,8 @@ def test_an_executed_concurrency_order_is_closed_by_its_declared_close(
 
 def test_a_port_refusal_before_the_send_is_not_measured_and_continues(
         tmp_path, monkeypatch):
-    """LE REFUS DU PORT AVANT L'ENVOI NE MESURE RIEN (R7). Sans prix de
-    marque, rien n'est dimensionné, rien n'est journalisé, rien ne part :
-    le fait est NON MESURÉ et la campagne continue — un arrêt enverrait
-    l'opérateur chercher une panne là où l'exchange n'a rien répondu."""
+    """LE REFUS DU PORT AVANT L'ENVOI NE MESURE RIEN (R7) : sans prix de
+    marque rien ne part, le fait est NON MESURÉ et la campagne continue."""
     class SansPrixPendant(ExchangeDouble):
         muet = False
 
@@ -2894,10 +2861,8 @@ def test_a_port_refusal_before_the_send_is_not_measured_and_continues(
 
 
 def test_the_authorization_names_the_commit_the_probe_reads(tmp_path):
-    """LE NEUVIÈME NOM : le commit. Une autorisation qui nomme un autre
-    commit que celui que la sonde LIT sur l'arbre vaut `NOT_RUN`, zéro
-    transport — les empreintes de modules bornent ce qui décide, le commit
-    borne tout ce qui a tourné (addendum 1.7 §7)."""
+    """LE NEUVIÈME NOM : le commit. Un autre commit que celui que la sonde
+    LIT sur l'arbre vaut `NOT_RUN`, zéro transport (addendum 1.7 §7)."""
     sonde = _probe()
     autre = _autorisation(sonde, commit="0" * 40)
     piece = _campagne(tmp_path, probe=sonde, authorization_document=autre)
@@ -2911,10 +2876,8 @@ def test_the_authorization_names_the_commit_the_probe_reads(tmp_path):
 
 
 def test_the_report_publishes_the_nine_facts_flat(tmp_path):
-    """LES NEUF FAITS, À PLAT, DANS UNE CLASSE FERMÉE — et sur le chemin
-    nominal, tous établis. Un fait que la table nomme et qu'aucun scénario
-    n'a classé serait NON MESURÉ, jamais absent, jamais établi par défaut.
-    """
+    """LES NEUF FAITS, À PLAT, DANS UNE CLASSE FERMÉE — tous établis sur
+    le chemin nominal."""
     rapport = _campagne(tmp_path)["pilot"].run()
     tous = {fait for faits in R.FACTS.values() for fait in faits}
     assert set(rapport["facts"]) == tous and len(tous) == 9
@@ -2926,9 +2889,8 @@ def test_the_report_publishes_the_nine_facts_flat(tmp_path):
 
 def test_the_classification_refuses_a_fact_outside_the_closed_table(
         tmp_path):
-    """UN RAPPORT NE CLASSE QUE L'ENSEMBLE QUE §2ter.5 NOMME. Un fait en
-    trop, un fait manquant ou une classe hors table est un refus — pas un
-    rapport qui atteste autre chose que l'ensemble exigé."""
+    """UN RAPPORT NE CLASSE QUE L'ENSEMBLE QUE §2ter.5 NOMME : un fait en
+    trop, manquant ou hors classe est un refus."""
     piece = _campagne(tmp_path)
     pilote, pas = piece["pilot"], piece["probe"].plan[0]
     for faux in ({"C99": PL.ESTABLISHED},
@@ -2938,7 +2900,7 @@ def test_the_classification_refuses_a_fact_outside_the_closed_table(
         with pytest.raises(PL._Blocked) as leve:
             pilote._classify(pas, faux, {})
         assert "classement" in str(leve.value)
-    # ET LA CLASSE DU SCÉNARIO EST LA PLUS GRAVE DE SES FAITS.
+    # LA CLASSE DU SCÉNARIO EST LA PLUS GRAVE DE SES FAITS.
     pas_perdu = piece["probe"].plan[R.SCENARIOS.index("repos-accuse-perdu")]
     melange = pilote._classify(pas_perdu, {
         "C1-repos-sans-accusé": PL.ESTABLISHED, "C3": PL.NOT_MEASURED,
@@ -2951,20 +2913,13 @@ def test_the_classification_refuses_a_fact_outside_the_closed_table(
 
 
 # ============================================================================
-# ROUND CORRECTIF — trois constats du gate sur « Classer chaque fait »
+# ROUND CORRECTIF — trois constats du gate
 # ============================================================================
 
 def test_a_discarded_send_without_its_witness_answer_is_unknown_never_silent(
         tmp_path):
-    """L'ACCUSÉ JETÉ SE LIT DANS LES LIGNES DU TÉMOIN, OU C'EST L'INCONNU.
-
-    Sans `call place` pour ce `cloid`, ou sans `answer` rattachée, personne
-    ne sait ce que l'exchange a répondu à un ordre peut-être vivant. Rendre
-    « rien » en silence ferait passer le chemin de l'accusé jeté pour muet
-    — le défaut du 13 août. Et les lignes se lisent sur l'attribut du
-    témoin : un témoin qui ne les porte plus casse bruyamment, il ne rend
-    pas une liste vide.
-    """
+    """L'ACCUSÉ JETÉ SE LIT DANS LES LIGNES DU TÉMOIN, OU C'EST L'INCONNU ;
+    un témoin sans l'attribut casse bruyamment."""
     pilote = _campagne(tmp_path, pause=lambda _s: None)["pilot"]
 
     class _Temoin:
@@ -2988,11 +2943,9 @@ def test_a_discarded_send_without_its_witness_answer_is_unknown_never_silent(
 
 
 def test_the_flat_facts_take_the_gravest_class_never_the_first_seen():
-    """LA MÊME HIÉRARCHIE AU RAPPORT QU'AU SCÉNARIO. Si deux résultats
-    classaient un même fait, la classe la plus grave l'emporte — négatif,
-    puis non mesuré, puis établi — quel que soit l'ordre des résultats ;
-    un fait qu'aucun résultat ne porte est non mesuré ; une classe hors
-    table est un refus."""
+    """LA MÊME HIÉRARCHIE AU RAPPORT QU'AU SCÉNARIO : la classe la plus
+    grave l'emporte quel que soit l'ordre ; un fait non porté est non
+    mesuré ; une classe hors table est un refus."""
     fait = "C1-repos"
     for ordre in (("established", "negative"), ("negative", "established"),
                   ("established", "not_measured", "established")):
