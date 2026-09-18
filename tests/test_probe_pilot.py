@@ -564,21 +564,28 @@ def test_a_negative_scenario_reconciled_and_flat_lets_the_campaign_go_on(
         tmp_path):
     """UN MAUVAIS RÉSULTAT EST UN RÉSULTAT.
 
-    *C1-repos* attend la classe Annulé ; on lui donne une exécution à la
-    place. Le prédicat est FAUX, on sait lequel et sur quoi — et la
-    campagne continue, parce que ce qui l'arrête est l'INCONNU, jamais
-    une mesure défavorable. Le protocole gelé ne se modifie pas pour faire
-    passer un critère.
+    *C1-repos* attend un ordre observé ouvert dans `openOrders` ; on lui
+    donne une liste qui ne le porte pas. Le prédicat est FAUX, on sait
+    lequel et sur quoi — et la campagne continue, parce que ce qui
+    l'arrête est l'INCONNU, jamais une mesure défavorable. Le protocole
+    gelé ne se modifie pas pour faire passer un critère.
     """
-    trace = dict(TRACE)
-    trace["repos-annule"] = ["fill"]
-    piece = _campagne(tmp_path, trace=trace)
+    class OrdresOuvertsMuets(ExchangeDouble):
+        def __call__(self, body):
+            if body.get("type") == "openOrders":
+                self.bodies.append("openOrders")
+                return []
+            return super().__call__(body)
+
+    piece = _campagne(tmp_path, double=OrdresOuvertsMuets(
+        **_scene(script=_trace(_probe()))))
     rapport = piece["pilot"].run()
 
     par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
     assert par_nom["repos-annule"]["class"] == PL.NEGATIVE
     assert par_nom["repos-annule"]["facts"] == {"C1-repos": PL.NEGATIVE}
-    assert par_nom["repos-annule"]["observed"]["category"] == "executed"
+    assert par_nom["repos-annule"]["observed"]["open_in_open_orders"] is False
+    assert par_nom["repos-annule"]["observed"]["category"] == "cancelled"
     assert len(rapport["scenarios"]) == len(R.SCENARIOS), \
         "la campagne s'est arrêtée sur un résultat négatif"
     assert rapport["verdict"] == PL.RUN
@@ -616,7 +623,10 @@ def test_a_flatten_that_cannot_conclude_blocks(tmp_path):
             reponse = super().market_open(coin, buys, qty, px, slippage,
                                           cloid=cloid,
                                           reduce_only=reduce_only)
-            if len(self.markets) >= 2:
+            # LA TROISIÈME SORTIE : le chemin de remplissage et la
+            # concurrence ferment chacun leur position par leur clôture
+            # déclarée ; celle que la mise à plat minte vient après.
+            if len(self.markets) >= 3:
                 self.position -= qty * (1 if buys else -1)
             return reponse
 
@@ -1629,7 +1639,12 @@ def test_the_fallback_arms_even_when_the_journal_file_does_not_exist_yet(
 #: compris. La marge n'est pas décorative : chaque attente bornée peut
 #: coûter jusqu'à six lectures là où le nominal en consomme une ou deux, et
 #: un exchange lent dépense cette marge sans rien changer au protocole.
-PLAFOND_APPELS = 120
+#: Mesuré à 102 sous la transposition R7 du 2026-09-10, puis à 121 avec
+#: les lectures que l'addendum 1.7 exige en plus — `openOrders` pour
+#: « observé ouvert », la relecture postérieure à l'annulation, les deux
+#: sources de fills, la clôture de la concurrence. La marge n'est pas
+#: décorative : chaque attente bornée peut coûter jusqu'à six lectures.
+PLAFOND_APPELS = 140
 
 
 def test_the_bounded_wait_pauses_between_reads_with_the_declared_delay(
@@ -2549,12 +2564,125 @@ def _pendant(monkeypatch, scenario, effet):
     monkeypatch.setattr(PL, "PROCEDURES", {**PL.PROCEDURES, scenario: _arme})
 
 
+def test_a_resting_order_executed_before_its_cancel_is_an_observation(
+        tmp_path):
+    """REPOS → EXÉCUTÉ : PUBLIÉ, NON MESURÉ, SOLDÉ — JAMAIS UN ARRÊT.
+
+    Un ordre qui repose PEUT s'exécuter avant son annulation si le marché
+    vient à lui (R7). Ce n'est pas un échec de scénario : l'annulation
+    rend l'erreur documentée, la relecture terminale rend Exécuté,
+    l'observation est enregistrée, le fait de repos est NON MESURÉ — la
+    propriété n'a pas été contredite, elle n'a pas pu être mesurée — et
+    la position est soldée par la clôture DÉCLARÉE du scénario, position
+    relue nulle. Avant cette livraison, la campagne BLOQUAIT ici.
+    """
+    sonde = _probe()
+    piece = _campagne(tmp_path, probe=sonde, trace={
+        **TRACE, "repos-annule": ["fill", "cancel_answered_error"]})
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    vu = _par_nom(rapport)["repos-annule"]
+    assert vu["class"] == PL.NOT_MEASURED
+    assert vu["facts"] == {"C1-repos": PL.NOT_MEASURED}
+    assert vu["observed"]["observation"] == PL.RESTING_THEN_EXECUTED
+    assert vu["observed"]["category"] == "executed"
+    assert vu["observed"]["cancel"] == "rejected"
+    assert vu["observed"]["flat_after_close"] is True
+    # LA CLÔTURE EST CELLE QUE LE PLAN DÉCLARE, et elle est partie.
+    assert _identites(sonde, "repos-annule")["close"] in [
+        m["cloid"] for m in piece["double"].markets]
+    assert piece["double"].position == 0.0
 
 
+def test_a_natural_partial_fill_on_a_resting_order_is_published_and_settled(
+        tmp_path):
+    """LE FILL PARTIEL NATUREL — l'autre observation facultative de R7.
+
+    Annulé avec des fills à cet `oid` : la propriété « zéro fill » n'a pas
+    pu être mesurée, l'observation est publiée, et la position partielle
+    est soldée par la clôture déclarée, position relue nulle. Le test
+    tombe si une exécution partielle redevient un négatif — un retour en
+    conception pour un fait de marché — ou si la position reste.
+    """
+    sonde = _probe()
+    piece = _campagne(tmp_path, probe=sonde, trace={
+        **TRACE, "repos-accuse-perdu": ["partial_fill", "nothing"]})
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    vu = _par_nom(rapport)["repos-accuse-perdu"]
+    assert vu["observed"]["observation"] == PL.NATURAL_PARTIAL_FILL
+    assert vu["observed"]["category"] == "cancelled"
+    assert vu["observed"]["fills"] == 1
+    assert vu["facts"]["C4-repos"] == PL.NOT_MEASURED
+    # RETROUVÉ PAR `cloid` QUAND MÊME : l'accusé jeté a été relu, et
+    # l'`oid` rendu est le sien — ces deux faits-là sont établis.
+    assert vu["facts"]["C1-repos-sans-accusé"] == PL.ESTABLISHED
+    assert vu["facts"]["C3"] == PL.ESTABLISHED
+    assert vu["class"] == PL.NOT_MEASURED
+    assert _identites(sonde, "repos-accuse-perdu")["close"] in [
+        m["cloid"] for m in piece["double"].markets]
+    assert piece["double"].position == 0.0
 
 
+def test_c4_repos_requires_an_accepted_cancel(tmp_path):
+    """L'ANNULATION DOIT ÊTRE ACCEPTÉE — `success` fait partie du prédicat
+    de *C4-repos* et de *C1-repos*. Un exchange qui répondrait l'erreur
+    documentée sur un ordre encore ouvert, puis le rendrait Annulé,
+    contredit la classe B : le fait est NÉGATIF, publié, et la campagne
+    continue. Le test tombe si la réponse de l'annulation sort du
+    prédicat."""
+    class AnnulationRefuseeMaisAnnulee(ExchangeDouble):
+        def cancel_by_cloid(self, coin, cloid):
+            super().cancel_by_cloid(coin, cloid)
+            return {"status": "ok", "response": {"type": "cancel", "data": {
+                "statuses": [{"error": "Order was never placed, already "
+                                       "canceled, or filled"}]}}}
+
+    piece = _campagne(tmp_path, double=AnnulationRefuseeMaisAnnulee(
+        **_scene(script=_trace(_probe()))))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    par_nom = _par_nom(rapport)
+    assert par_nom["repos-annule"]["observed"]["cancel"] == "rejected"
+    assert par_nom["repos-annule"]["observed"]["category"] == "cancelled"
+    assert par_nom["repos-annule"]["facts"] == {"C1-repos": PL.NEGATIVE}
+    assert par_nom["repos-accuse-perdu"]["facts"]["C4-repos"] == PL.NEGATIVE
+    assert par_nom["repos-accuse-perdu"]["facts"]["C1-repos-sans-accusé"] \
+        == PL.ESTABLISHED
 
 
+def test_the_lost_ack_oid_is_compared_to_the_discarded_answer(tmp_path):
+    """L'`oid` RENDU PAR `orderStatus(cloid)` EST CELUI DE L'ACCUSÉ JETÉ.
+
+    Le noyau n'a jamais vu cet accusé : il ne peut pas tenir la
+    comparaison, et sans elle « finit par rendre un `oid` » se contente de
+    N'IMPORTE QUEL `oid`. Le pilote la tient contre l'`answer` que le
+    témoin a écrite. Un exchange qui rendrait un autre `oid` contredit le
+    fait : NÉGATIF, publié, campagne poursuivie.
+    """
+    sonde = _probe()
+    perdu = _identites(sonde, "repos-accuse-perdu")["open"]
+
+    class AutreOid(ExchangeDouble):
+        def _status(self, body):
+            vu = super()._status(body)
+            if body.get("oid") == perdu and vu.get("status") == "order":
+                vu["order"]["order"]["oid"] += 1_000
+            return vu
+
+    piece = _campagne(tmp_path, probe=sonde, double=AutreOid(
+        **_scene(script=_trace(sonde))))
+    rapport = piece["pilot"].run()
+
+    vu = _par_nom(rapport)["repos-accuse-perdu"]
+    assert vu["facts"]["C1-repos-sans-accusé"] == PL.NEGATIVE
+    assert vu["facts"]["C3"] == PL.NEGATIVE
+    assert vu["observed"]["acked_oid"] is not None
+    assert vu["observed"]["oid"] == vu["observed"]["acked_oid"] + 1_000
+    assert _par_nom(rapport)["repos-annule"]["class"] == PL.ESTABLISHED
 
 
 def test_c4_after_fill_requires_the_documented_error(tmp_path):
@@ -2578,14 +2706,160 @@ def test_c4_after_fill_requires_the_documented_error(tmp_path):
     assert rapport["facts"]["C1-exécutable"] == PL.ESTABLISHED
 
 
+def test_c2_requires_the_close_oid_in_user_fills_by_time(tmp_path,
+                                                          monkeypatch):
+    """*C2* SE LIT SUR L'OUVERTURE **ET** SUR SA CLÔTURE REDUCE-ONLY. Un
+    index qui ne porte jamais l'`oid` de la clôture laisse *C2* NÉGATIF,
+    publié avec le nombre de relectures — pendant que *C4-après-fill*, qui
+    n'exige que l'ouverture, reste établi. Le test tombe si la clôture
+    sort de l'ensemble que *C2* relit."""
+    sonde = _probe()
+    cloture = _identites(sonde, "remplissage-clos")["close"]
+
+    class IndexSansLaCloture(ExchangeDouble):
+        def __call__(self, body):
+            if body.get("type") == "userFillsByTime":
+                self.bodies.append("userFillsByTime")
+                self.calls.append(("userFillsByTime", None))
+                return [f for f in self.fills if f.get("cloid") != cloture]
+            return super().__call__(body)
+
+    piece = _campagne(tmp_path, probe=sonde, double=IndexSansLaCloture(
+        **_scene(script=_trace(sonde))))
+    rapport = piece["pilot"].run()
+
+    vu = _par_nom(rapport)["remplissage-clos"]
+    assert vu["observed"]["close_oid"] is not None
+    assert vu["observed"]["fills_found"] is False
+    assert vu["observed"]["fills_reads"] == PL.Pilot.READS_MAX
+    assert vu["facts"]["C2"] == PL.NEGATIVE
+    assert vu["facts"]["C4-après-fill"] == PL.ESTABLISHED
+    assert vu["facts"]["C1-exécutable"] == PL.ESTABLISHED
 
 
+def test_c2_reads_user_fills_too_and_a_capped_history_is_not_measured(
+        tmp_path):
+    """LA SECONDE SOURCE : `userFills`, par la lecture d'état du transport
+    gelé. Au plafond, le transport rend `fills` nul — « à 2 000
+    l'historique ne prouve l'absence de rien » — et *C2* est NON MESURÉ,
+    jamais établi. Le test tombe si `userFills` cesse d'être lu, ou si un
+    historique au plafond passe pour une preuve."""
+    from openinterests.research.machine.hl_transport import FILLS_CAP
+
+    class HistoriqueAuPlafond(ExchangeDouble):
+        def __call__(self, body):
+            if body.get("type") == "userFills":
+                self.bodies.append("userFills")
+                self.calls.append(("userFills", None))
+                return [{"coin": "ETH", "oid": 1, "sz": "1.0"}] * FILLS_CAP
+            return super().__call__(body)
+
+    piece = _campagne(tmp_path, double=HistoriqueAuPlafond(
+        **_scene(script=_trace(_probe()))))
+    rapport = piece["pilot"].run()
+
+    # AU PLAFOND, LE NOYAU REFUSE DÉJÀ DE RÉCONCILIER — « jamais abouti »
+    # doit être positivement établi — et la campagne s'arrête AVANT le
+    # chemin de remplissage : c'est le noyau gelé qui parle, pas C2.
+    assert rapport["verdict"] == PL.BLOCK
+    assert "historique d'exécutions" in rapport["why"], rapport["why"]
+    assert "remplissage-clos" not in _par_nom(rapport)
+    # ET LA LECTURE DE C2, prise seule sur un tel état, ne rend jamais
+    # « établi » : elle rend « rien à mesurer ».
+    pilote = _campagne(tmp_path / "seul", pause=lambda _s: None)["pilot"]
+
+    class _Port:
+        def snapshot(self):
+            return {"outcome": "accepted", "open": [], "positions": [],
+                    "fills": None}
+
+    pilote.port = _Port()
+    assert pilote._user_fills_carry_until((1, 2)) is None
+    assert pilote._user_fills_carry_until(()) is False
 
 
+def test_c2_is_negative_when_user_fills_lacks_an_oid(tmp_path):
+    """… ET UN `userFills` LISIBLE QUI NE PORTE PAS LES DEUX `oid`
+    contredit *C2* : négatif, pas non mesuré. Deux sources, deux
+    lectures, et chacune compte."""
+    class UserFillsMuet(ExchangeDouble):
+        def __call__(self, body):
+            if body.get("type") == "userFills":
+                self.bodies.append("userFills")
+                self.calls.append(("userFills", None))
+                return []
+            return super().__call__(body)
+
+    piece = _campagne(tmp_path, double=UserFillsMuet(
+        **_scene(script=_trace(_probe()))))
+    rapport = piece["pilot"].run()
+
+    vu = _par_nom(rapport)["remplissage-clos"]
+    assert vu["observed"]["in_user_fills"] is False
+    assert vu["observed"]["fills_found"] is True
+    assert vu["facts"]["C2"] == PL.NEGATIVE
 
 
+def test_c3_latency_is_reconstructed_from_the_transcript(tmp_path):
+    """*C3* EST UNE LATENCE, PAS UN COMPTEUR — ET ELLE SE RECALCULE DES
+    OCTETS. `upper` est la différence des `t_mono` entre la première
+    `answer orderStatus` hors `unknownOid` et l'`answer` de l'accusé jeté ;
+    `lower` la même différence pour la dernière relecture `unknownOid`.
+    Le test recalcule les deux depuis le transcript relu et exige
+    l'égalité : une valeur venue d'une variable du processus ne la
+    tiendrait pas."""
+    from openinterests.research.machine import transcript as T
+    sonde = _probe()
+    perdu = _identites(sonde, "repos-accuse-perdu")["open"]
+    piece = _campagne(tmp_path, probe=sonde)
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+
+    vu = _par_nom(rapport)["repos-accuse-perdu"]["observed"]
+    latence = vu["indexing_latency_s"]
+    assert latence["reads"] == vu["indexed_after_reads"] == 2
+    lignes = T.read(piece["pilot"].directory / "transcript.jsonl")["lines"]
+    envoi = next(l for l in lignes if l.get("kind") == "call"
+                 and l["verb"] == "place" and l["arguments"]["cloid"] == perdu)
+    accuse = next(l for l in lignes if l.get("kind") == "answer"
+                  and l["call_seq"] == envoi["seq"])
+    questions = [l["seq"] for l in lignes if l.get("kind") == "call"
+                 and l["verb"] == "orderStatus"
+                 and l["arguments"]["cloid"] == perdu]
+    reponses = [l for l in lignes if l.get("kind") == "answer"
+                and l["call_seq"] in questions and l["seq"] > accuse["seq"]]
+    assert reponses[0]["body"]["status"] == "unknownOid"
+    assert reponses[1]["body"]["status"] != "unknownOid"
+    assert latence["lower"] == reponses[0]["t_mono"] - accuse["t_mono"]
+    assert latence["upper"] == reponses[1]["t_mono"] - accuse["t_mono"]
+    assert 0 <= latence["lower"] <= latence["upper"]
+    # ET ELLE EST ABSENTE LÀ OÙ RIEN NE SE CALCULE.
+    assert PL._indexing_latency(lignes, "0xinconnu") is None
 
 
+def test_an_executed_concurrency_order_is_closed_by_its_declared_close(
+        tmp_path):
+    """AUCUN CHEMIN NE LAISSE UNE POSITION DERRIÈRE LUI (R7) — la
+    concurrence comprise. L'`Ioc` s'exécute par construction ; avant cette
+    livraison, sa position survivait jusqu'à la sonde de mise à plat, qui
+    la fermait pour lui. Elle est désormais soldée par la clôture DÉCLARÉE
+    du scénario, position relue nulle, avant que la sonde suivante ouvre.
+    """
+    sonde = _probe()
+    piece = _campagne(tmp_path, probe=sonde)
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    vu = _par_nom(rapport)["concurrence"]
+    assert vu["observed"]["category"] == "executed"
+    assert vu["observed"]["flat_after_close"] is True
+    assert vu["facts"] == {"C4-concurrence": PL.ESTABLISHED}
+    marches = [m["cloid"] for m in piece["double"].markets]
+    assert _identites(sonde, "concurrence")["close"] in marches
+    # ET LA SONDE DE MISE À PLAT N'A PLUS RIEN À SOLDER : son inventaire
+    # ne porte que son propre ordre, et aucune sortie mintée par L2.
+    assert marches.index(_identites(sonde, "concurrence")["close"]) \
+        < len(marches) and len(marches) == 2
 
 
 def test_a_port_refusal_before_the_send_is_not_measured_and_continues(

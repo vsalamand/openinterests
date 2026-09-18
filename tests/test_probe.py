@@ -195,8 +195,10 @@ def test_no_scenario_expects_a_fill_from_an_order_that_rests():
 #: s'exécute pas et son test reste VERT — c'est la panne muette du 13 août
 #: transposée aux tests. On établit donc d'abord ce qu'il DOIT y avoir, et
 #: on boucle ensuite.
-CENSUS = {"repos-annule": ("open",), "repos-accuse-perdu": ("open",),
-          "remplissage-clos": ("open", "close"), "concurrence": ("open",),
+CENSUS = {"repos-annule": ("open", "close"),
+          "repos-accuse-perdu": ("open", "close"),
+          "remplissage-clos": ("open", "close"),
+          "concurrence": ("open", "close"),
           "flat": ("open",)}
 
 
@@ -218,11 +220,14 @@ def test_the_plan_carries_the_scenarios_and_the_intentions_the_contract_names():
     """LE RECENSEMENT, ÉTABLI POSITIVEMENT ET UNE FOIS.
 
     Cinq scénarios, et par scénario le nombre et les rôles attendus : le
-    chemin de remplissage porte sa clôture reduce-only, les quatre autres
-    une seule ouverture. Sans ce constat, chaque boucle des tests suivants
-    pourrait ne rien parcourir.
+    chemin de remplissage porte sa clôture reduce-only, les deux chemins de
+    repos et la concurrence une clôture CONDITIONNELLE — émise seulement
+    si une position existe (addendum 1.7 §3) —, la sonde de mise à plat
+    une seule ouverture, parce que sa sortie est celle que L2 minte. Sans
+    ce constat, chaque boucle des tests suivants pourrait ne rien
+    parcourir.
     """
-    assert _census(_probe().plan) == 6
+    assert _census(_probe().plan) == 9
 
 
 def test_each_intention_matches_its_row_field_by_field():
@@ -249,7 +254,7 @@ def test_each_intention_matches_its_row_field_by_field():
             assert intention["delivery"] == delivery
             assert intention["tif"] == tif
             vus += 1
-    assert vus == 6, vus
+    assert vus == 9, vus
 
 
 def test_the_facts_table_is_closed_and_names_each_r7_fact_exactly_once():
@@ -1105,9 +1110,9 @@ def test_the_plan_digest_is_pinned_to_the_registered_value():
     """
     attendu = {
         "testnet":
-            "b554ff6655a95e2124c1f403b42a6b71a93bd7ae3459ae9703221162deec910b",
+            "fbcb45ba353e734f0ac74d89925efd5fdddc4c077c776f76e42cadfa58661a61",
         "mainnet":
-            "6515fbf65237facc5c960ce560a98056825f510e378b2a65afe88d8f3c743ad4",
+            "d9e706f7ff7e3952e7cc8f2097b7306cc56f881042944aca32bd679a1ae15776",
     }
     for reseau, empreinte in attendu.items():
         sonde = R.Probe(candidate="M1-C1-V2", network=reseau,

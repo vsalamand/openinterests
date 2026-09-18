@@ -124,12 +124,25 @@ COIN = "ETH"
 #: perdu de *C1-repos-sans-accusé*, *C4-repos* et *C4-concurrence*, produit
 #: sans mentir au transcript.
 #:
+#: LA CLÔTURE EST DÉCLARÉE PARTOUT OÙ UNE POSITION PEUT EXISTER. Toujours
+#: émise sur le chemin de remplissage ; CONDITIONNELLE sur les chemins de
+#: repos et de concurrence — un ordre qui repose PEUT s'exécuter avant son
+#: annulation, un `Ioc` traversant s'exécute par construction —, émise
+#: seulement si une position existe. Déclarée, elle garde ses fills
+#: attribuables par `oid` (§5.6) ; non déclarée, elle serait une sortie
+#: hors plan que le lecteur de reprise tient pour incohérente. Une identité
+#: déclarée sans `call place` est « jamais engagée » (addendum 1.5) : elle
+#: ne bloque rien. La sonde de mise à plat n'en porte pas : sa sortie est
+#: celle que L2 minte, et c'est ce qu'elle mesure.
 INTENTIONS = {
-    "repos-annule": (("open", 1, False, "kept", "Alo"),),
-    "repos-accuse-perdu": (("open", 1, False, "discarded", "Alo"),),
+    "repos-annule": (("open", 1, False, "kept", "Alo"),
+                     ("close", -1, True, "kept", None)),
+    "repos-accuse-perdu": (("open", 1, False, "discarded", "Alo"),
+                           ("close", -1, True, "kept", None)),
     "remplissage-clos": (("open", 1, False, "kept", "Ioc"),
                          ("close", -1, True, "kept", None)),
-    "concurrence": (("open", 1, False, "discarded", "Ioc"),),
+    "concurrence": (("open", 1, False, "discarded", "Ioc"),
+                    ("close", -1, True, "kept", None)),
     "flat": (("open", 1, False, "discarded", "Alo"),),
 }
 

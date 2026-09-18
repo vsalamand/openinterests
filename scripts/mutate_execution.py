@@ -1282,6 +1282,12 @@ MUTATIONS = [
      "new": """    "repos-accuse-perdu": ("C1-repos-sans-accusé", "C4-repos"),"""},
 
     {"property": "L3-R7", "file": R,
+     "what": "la clôture conditionnelle de la concurrence n'est plus déclarée",
+     "old": """    "concurrence": (("open", 1, False, "discarded", "Ioc"),
+                    ("close", -1, True, "kept", None)),""",
+     "new": """    "concurrence": (("open", 1, False, "discarded", "Ioc"),),"""},
+
+    {"property": "L3-R7", "file": R,
      "what": "la prose du plan cesse d'être dérivée de la table des faits",
      "old": """WHAT = {nom: _named(facts) for nom, facts in FACTS.items()}""",
      "new": """WHAT = {nom: facts[0] for nom, facts in FACTS.items()}"""},
@@ -2249,7 +2255,7 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "`executed` sans exécution retrouvée passe pour établi",
-     "old": """    coherent, lectures = (pilot._fills_until(lu["oid"])
+     "old": """    coherent, lectures = (pilot._fills_until((lu["oid"],))
                           if lu["category"] == "executed" else (True, 0))""",
      "new": """    coherent, lectures = True, 0"""},
 
@@ -2272,6 +2278,42 @@ def _departures(tree) -> list:"""},
     # ------------------------------------------------------------------
     # LES FAITS DE §2ter.5 (R7), addendum 1.7 — un défaut par prédicat
     # ------------------------------------------------------------------
+    {"property": "L3-R7", "file": B,
+     "what": "« observé ouvert » ne lit plus `openOrders`",
+     "old": """    ouvert = vivant["category"] == "live" and pilot._open_order_until(accuse)""",
+     "new": """    ouvert = vivant["category"] == "live\""""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "l'annulation acceptée sort du prédicat de repos",
+     "old": """    tenu = (connu and ouvert and annulation["outcome"] == "accepted\"""",
+     "new": """    tenu = (connu and ouvert"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "l'`oid` de l'accusé jeté n'est plus comparé à celui relu",
+     "old": """    connu = vivant["oid"] is not None and vivant["oid"] == accuse""",
+     "new": """    connu = vivant["oid"] is not None"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "le chemin de repos exécuté redevient un négatif au lieu d'une observation",
+     "old": """    repos = (NOT_MEASURED if observation is not None
+             else ESTABLISHED if tenu else NEGATIVE)""",
+     "new": """    repos = ESTABLISHED if tenu else NEGATIVE"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "le chemin de repos exécuté ne solde plus sa position",
+     "old": """        pilot._close(step)
+        solde = pilot._flat_until()
+    tenu = (connu""",
+     "new": """        solde = None
+    tenu = (connu"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un fill partiel naturel n'est plus une observation",
+     "old": """    if lu["category"] == "cancelled" and fills > 0:
+        observation = NATURAL_PARTIAL_FILL""",
+     "new": """    if False:
+        observation = NATURAL_PARTIAL_FILL"""},
+
     {"property": "L3-R7", "file": B,
      "what": "un rejet à l'entrée sous accusé conservé redevient un arrêt",
      "old": """        if (issue or {}).get("outcome") == "rejected":
@@ -2297,8 +2339,49 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-R7", "file": B,
      "what": "C4-après-fill n'exige plus l'erreur documentée",
-     "old": """                                  if refuse["outcome"] == "rejected" and trouves""",
-     "new": """                                  if trouves"""},
+     "old": """            ESTABLISHED if (refuse["outcome"] == "rejected"
+                            and relu["category"] == "executed\"""",
+     "new": """            ESTABLISHED if (relu["category"] == "executed\""""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "C2 ne lit plus que l'`oid` d'ouverture dans `userFillsByTime`",
+     "old": """    oids = tuple(o for o in (accuse, oid_cloture) if o is not None)""",
+     "new": """    oids = (accuse,)"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "C2 ne lit plus `userFills`",
+     "old": """    dans_user_fills = pilot._user_fills_carry_until(oids)""",
+     "new": """    dans_user_fills = True"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un historique au plafond passe pour lisible",
+     "old": """        if fills is None:
+            return None
+        return all(""",
+     "new": """        if fills is None:
+            return False
+        return all("""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "la latence C3 redevient un compteur au lieu d'une différence de `t_mono`",
+     "old": """                    "upper": ligne["t_mono"] - accuse["t_mono"],""",
+     "new": """                    "upper": float(lectures),"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "la borne basse de C3 n'est plus le sondage précédent",
+     "old": """        borne_basse = ligne["t_mono"]
+    return None""",
+     "new": """        pass
+    return None"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "la concurrence exécutée ne solde plus sa position",
+     "old": """    if lu["category"] == "executed":
+        pilot._close(step)
+        plat = pilot._flat_until()""",
+     "new": """    if False:
+        pilot._close(step)
+        plat = pilot._flat_until()"""},
 
     {"property": "L3-R7", "file": B,
      "what": "l'autorisation ne nomme plus le commit",

@@ -76,6 +76,14 @@ ESTABLISHED, NEGATIVE, NOT_MEASURED = ("established", "negative",
                                        "not_measured")
 SCENARIO_CLASSES = (ESTABLISHED, NEGATIVE, NOT_MEASURED)
 
+#: LES DEUX OBSERVATIONS FACULTATIVES DE R7, chaînes fermées. Publiées si
+#: elles surviennent, jamais exigées ; leur survenue rend le fait de repos
+#: NON MESURÉ — la propriété n'a pas pu être mesurée, elle n'a pas été
+#: contredite — et la position ainsi ouverte est soldée comme celle du
+#: chemin de remplissage (addendum 1.7 §5).
+RESTING_THEN_EXECUTED = "repos-puis-execute"
+NATURAL_PARTIAL_FILL = "fill-partiel-naturel"
+
 #: LES DEUX SEULES ISSUES DE LA PORTE DE RETRAIT QUI SONT DES RÉSULTATS
 #: EXERCÉS. `REFUSED_PERMISSION` établit la propriété cherchée ;
 #: `TO_QUALIFY` dit que l'exchange a refusé pour une raison qui ne prouve
@@ -377,36 +385,60 @@ UNDERFUNDED_MARKERS = ("insufficient margin", "insufficient balance")
 
 
 def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
-    """LE CHEMIN DE REPOS, ÉCRIT UNE FOIS POUR SES DEUX VARIANTES.
+    """LE CHEMIN DE REPOS, ÉCRIT UNE FOIS POUR SES DEUX VARIANTES
+    (addendum 1.7 §4.1, §4.2, §4.4).
 
-    `Alo` qui repose, `open` observé, annulé, classe terminale, zéro
-    exécution. Seule l'issue de l'accusé les sépare ; deux procédures en
-    feraient deux copies dont l'une dériverait. Les faits qu'il porte sont
-    classés À PART (addendum 1.7 §3) : accusé conservé, *C1-repos* ;
-    accusé jeté, *C1-repos-sans-accusé* et *C3* — l'ordre est retrouvé
-    par son `cloid` — puis *C4-repos*, la neutralisation qui suit."""
-    ouverture = pilot._intention(step, "open")
-    pilot._open(step, ouverture, ack_is_lost=ack_is_lost)
-    if ack_is_lost:
-        # L'ACCUSÉ JETÉ EST RELU DU TÉMOIN AVANT TOUTE ATTENTE : un rejet
-        # y est un fait non mesuré, pas un index en retard.
-        pilot._refuse_a_discarded_rejection(ouverture["cloid"])
-    accuse = pilot._acked_oid(ouverture["cloid"])
-    vivant, lectures = pilot._status_until_indexed(ouverture["cloid"])
-    connu = vivant["oid"] is not None and vivant["category"] != "absent"
+    `Alo` qui repose, **observé ouvert** — `orderStatus` de classe vivante
+    ET `openOrders` portant l'`oid` de l'accusé —, annulation ACCEPTÉE,
+    relecture terminale Annulé sur le même `oid`, zéro exécution. Seule
+    l'issue de l'accusé les sépare : conservé, l'`oid` est celui du journal
+    L1 ; jeté, il est celui de l'`answer` que l'exécuteur n'a pas reçue.
+
+    ET L'ISSUE EST LUE, JAMAIS SUPPOSÉE (R7). Un ordre qui repose PEUT
+    s'exécuter avant son annulation ; un ordre annulé PEUT porter un fill
+    partiel. Ni l'un ni l'autre n'est un échec : observation facultative
+    publiée, fait de repos NON MESURÉ, position soldée par la clôture
+    déclarée du scénario, position relue nulle.
+    """
+    cloid = pilot._intention(step, "open")["cloid"]
+    pilot._open(step, pilot._intention(step, "open"), ack_is_lost=ack_is_lost)
+    accuse = (pilot._discarded_oid(cloid) if ack_is_lost
+              else pilot._acked_oid(cloid))
+    vivant, lectures = pilot._status_until_indexed(cloid)
     if ack_is_lost:
         pilot.indexing_reads = lectures
-    else:
-        connu = connu and vivant["oid"] == accuse
-    pilot._cancel(ouverture["cloid"], refusal_is_a_result=ack_is_lost)
-    lu = pilot._status_until_terminal(ouverture["cloid"])[0]
+    # L'`oid` RENDU EST CELUI DE L'ACCUSÉ — celui de L1 quand il l'a reçu,
+    # celui de l'`answer` jetée sinon. Pour l'accusé jeté, c'est le pilote
+    # seul qui tient la comparaison : le noyau n'a jamais vu cet `oid`.
+    connu = vivant["oid"] is not None and vivant["oid"] == accuse
+    observation = None
+    if vivant["category"] == "executed":
+        observation = RESTING_THEN_EXECUTED
+    # « OBSERVÉ OUVERT » A DEUX MOITIÉS, et la seconde est la lecture par
+    # laquelle L2 inventorie : un ordre que `orderStatus` dit vivant et
+    # que `openOrders` ne porte pas contredit la classe B sur laquelle la
+    # neutralisation s'appuie.
+    ouvert = vivant["category"] == "live" and pilot._open_order_until(accuse)
+    annulation = pilot._cancel(cloid, refusal_is_a_result=True)
+    lu = pilot._status_until_terminal(cloid)[0]
+    if lu["category"] == "executed":
+        observation = RESTING_THEN_EXECUTED
     # ZÉRO EXÉCUTION FAIT PARTIE DU PRÉDICAT (§2ter.5, C1-repos et
     # C4-repos) : un ordre annulé qui aurait exécuté laisserait une
     # position que la classe Annulé couvrirait.
     fills = pilot._fills_of(lu["oid"] if lu["oid"] is not None else accuse)
-    tenu = (connu and lu["category"] == R.EXPECTS[step["scenario"]]
-            and fills == 0)
-    repos = ESTABLISHED if tenu else NEGATIVE
+    if lu["category"] == "cancelled" and fills > 0:
+        observation = NATURAL_PARTIAL_FILL
+    solde = None
+    if observation is not None:
+        # AUCUN CHEMIN NE LAISSE UNE POSITION DERRIÈRE LUI (R7) : la
+        # clôture déclarée, puis la position relue nulle — ou l'arrêt.
+        pilot._close(step)
+        solde = pilot._flat_until()
+    tenu = (connu and ouvert and annulation["outcome"] == "accepted"
+            and lu["category"] == R.EXPECTS[step["scenario"]] and fills == 0)
+    repos = (NOT_MEASURED if observation is not None
+             else ESTABLISHED if tenu else NEGATIVE)
     if ack_is_lost:
         retrouve = ESTABLISHED if connu else NEGATIVE
         faits = {"C1-repos-sans-accusé": retrouve, "C3": retrouve,
@@ -416,8 +448,10 @@ def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
     return pilot._classify(
         step, faits,
         {"oid": lu["oid"], "acked_oid": accuse, "before": vivant["category"],
-         "indexed_after_reads": lectures, "status": lu["status"],
-         "category": lu["category"], "fills": fills})
+         "open_in_open_orders": ouvert, "indexed_after_reads": lectures,
+         "cancel": annulation["outcome"], "status": lu["status"],
+         "category": lu["category"], "fills": fills,
+         "observation": observation, "flat_after_close": solde})
 
 
 def _repos_annule(pilot, step) -> dict:
@@ -431,16 +465,16 @@ def _repos_accuse_perdu(pilot, step) -> dict:
 
 
 def _remplissage_clos(pilot, step) -> dict:
-    """CHEMIN DE REMPLISSAGE — le seul qui produise une exécution.
+    """CHEMIN DE REMPLISSAGE — le seul qui produise une exécution CAUSÉE
+    (addendum 1.7 §4.5 à §4.7).
 
     L'`Ioc` vise DÉLIBÉRÉMENT le carnet. Sans contrepartie, RIEN n'est
-    mesuré et la campagne continue. Exécuté, l'annulation tentée APRÈS le
-    fill est la mesure, et la clôture reduce-only ramène à zéro. Trois
-    faits, trois classes (addendum 1.7 §3) : *C1-exécutable*, la relecture
-    terminale Exécuté ; *C4-après-fill*, l'annulation tardive rejetée par
-    l'erreur documentée et les fills retrouvés ; *C2*, les fills et la
-    position relue nulle. Sans exécution, les deux derniers n'ont rien à
-    mesurer.
+    mesuré et la campagne continue. Exécuté : *C1-exécutable* est la
+    relecture terminale Exécuté ; *C4-après-fill* est l'annulation tentée
+    APRÈS le fill, rejetée par l'erreur documentée, puis la relecture
+    terminale POSTÉRIEURE ; *C2* est la clôture reduce-only déclarée, les
+    fills des DEUX `oid` dans `userFillsByTime` ET `userFills`, et la
+    position relue nulle. Trois faits, trois classes.
     """
     traversant = pilot._intention(step, "open")
     pilot._open(step, traversant)
@@ -448,8 +482,21 @@ def _remplissage_clos(pilot, step) -> dict:
     lu = pilot._status_until_terminal(traversant["cloid"])[0]
     execute = lu["category"] == R.EXPECTS[step["scenario"]]
     refuse = pilot._cancel(traversant["cloid"], refusal_is_a_result=True)
-    trouves, lectures = pilot._fills_until(accuse)
+    # LA RELECTURE POSTÉRIEURE À L'ANNULATION : c'est elle que §2ter.5
+    # nomme pour C4-après-fill (« puis orderStatus terminal Exécuté »).
+    relu = pilot._status_until_terminal(traversant["cloid"])[0]
+    fills_ouverture = pilot._fills_of(accuse)
+    observation = (NATURAL_PARTIAL_FILL
+                   if not execute and fills_ouverture > 0 else None)
     pilot._close(step)
+    oid_cloture = pilot._acked_oid(pilot._intention(step, "close")["cloid"])
+    oids = tuple(o for o in (accuse, oid_cloture) if o is not None)
+    trouves, lectures = pilot._fills_until(oids)
+    # L'OUVERTURE SEULE, relue APRÈS l'attente : c'est ce que
+    # *C4-après-fill* exige (« fills retrouvés par oid »), et il ne dépend
+    # pas de la clôture, que *C2* seul exige.
+    ouverture_trouvee = pilot._fills_of(accuse) > 0
+    dans_user_fills = pilot._user_fills_carry_until(oids)
     plat = pilot._flat_until()
     faits = {"C1-exécutable": ESTABLISHED if execute else NEGATIVE}
     if not execute:
@@ -457,25 +504,34 @@ def _remplissage_clos(pilot, step) -> dict:
         # tardive à mesurer : les deux faits adossés sont NON MESURÉS.
         faits["C4-après-fill"] = faits["C2"] = NOT_MEASURED
     else:
-        faits["C4-après-fill"] = (ESTABLISHED
-                                  if refuse["outcome"] == "rejected" and trouves
-                                  else NEGATIVE)
-        faits["C2"] = ESTABLISHED if trouves and plat else NEGATIVE
+        faits["C4-après-fill"] = (
+            ESTABLISHED if (refuse["outcome"] == "rejected"
+                            and relu["category"] == "executed"
+                            and ouverture_trouvee) else NEGATIVE)
+        faits["C2"] = (NOT_MEASURED if dans_user_fills is None
+                       else ESTABLISHED if (oid_cloture is not None and trouves
+                                            and dans_user_fills and plat)
+                       else NEGATIVE)
     return pilot._classify(
         step, faits,
-        {"oid": lu["oid"], "acked_oid": accuse, "status": lu["status"],
-         "category": lu["category"], "cancel_after_fill": refuse["outcome"],
-         "fills_found": trouves, "fills_reads": lectures, "flat": plat})
+        {"oid": lu["oid"], "acked_oid": accuse, "status": relu["status"],
+         "category": relu["category"], "cancel_after_fill": refuse["outcome"],
+         "close_oid": oid_cloture, "fills_found": trouves,
+         "fills_reads": lectures, "in_user_fills": dans_user_fills,
+         "observation": observation, "flat": plat})
 
 
 def _concurrence(pilot, step) -> dict:
-    """C4-CONCURRENCE — aucune barrière d'observation entre les deux appels.
+    """C4-CONCURRENCE — aucune barrière d'observation entre les deux appels
+    (addendum 1.7 §4.8).
 
     « Au même instant » est opérationnel, pas temporel (adjudication du
     2026-09-10, consignée au brief) : ni lecture, ni attente, ni `sleep`
     entre le `place` et le `cancel`, aucun thread. L'accusé est jeté ; la
     réponse du `cancel` est ENREGISTRÉE et ne conclut rien. Ce qui conclut,
-    ce sont les relectures bornées qui suivent.
+    ce sont les relectures bornées qui suivent — et la position ouverte,
+    s'il y en a une, est soldée par la clôture déclarée : aucun chemin ne
+    laisse une position derrière lui.
     """
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
@@ -491,15 +547,20 @@ def _concurrence(pilot, step) -> dict:
     # `executed` SANS EXÉCUTION RETROUVÉE N'EST PAS UNE MESURE : l'absence
     # après la borne rend le fait FAUX. Un terminal NON exécuté conclut
     # avec zéro exécution — en exiger une partout inventerait R7.
-    coherent, lectures = (pilot._fills_until(lu["oid"])
+    coherent, lectures = (pilot._fills_until((lu["oid"],))
                           if lu["category"] == "executed" else (True, 0))
+    plat = None
+    if lu["category"] == "executed":
+        pilot._close(step)
+        plat = pilot._flat_until()
     return pilot._classify(
         step, {"C4-concurrence": ESTABLISHED
                if lu["category"] in TERMINAL_STATUS and coherent
                else NEGATIVE},
         {"cancel": reponse["outcome"], "status": lu["status"],
          "category": lu["category"], "fills": fills,
-         "fills_reads": lectures, "position": position})
+         "fills_reads": lectures, "position": position,
+         "flat_after_close": plat})
 
 
 def _flat(pilot, step) -> dict:
@@ -988,12 +1049,17 @@ class Pilot:
                      if l.get("kind") == "answer"
                      and l.get("call_seq") == demande["seq"]), None)
 
+    def _discarded_oid(self, cloid) -> "int | None":
+        """L'`oid` que l'exchange a rendu dans l'accusé jeté, ou un ARRÊT
+        NON MESURÉ si cet accusé est un rejet à l'entrée : l'intention
+        reste INDÉTERMINÉE pour le noyau, aucun `oid` ne se retrouvera, et
+        le coin est immobilisé — le fait est publié, puis la campagne
+        s'arrête (addendum 1.7 §4.2)."""
+        self._refuse_a_discarded_rejection(cloid)
+        corps = self._discarded_answer(cloid) or {}
+        return corps.get("oid") if isinstance(corps, dict) else None
+
     def _refuse_a_discarded_rejection(self, cloid) -> None:
-        """UN REJET À L'ENTRÉE SOUS ACCUSÉ JETÉ est un ARRÊT NON MESURÉ :
-        l'intention reste INDÉTERMINÉE pour le noyau, aucun `oid` ne se
-        retrouvera, et le coin est immobilisé — le fait est publié avec le
-        motif lu dans l'`answer` jetée, puis la campagne s'arrête
-        (addendum 1.7 §4.2)."""
         corps = self._discarded_answer(cloid)
         if isinstance(corps, dict) and corps.get("outcome") == "rejected":
             raise _NotMeasured(
@@ -1164,14 +1230,57 @@ class Pilot:
                            f"{lu.get('why')}")
         return sum(1 for f in lu["fills"] if f.get("oid") == oid)
 
-    def _fills_until(self, oid):
-        """LES EXÉCUTIONS SONT-ELLES INDEXÉES ? L'épuisement N'ARRÊTE
-        PAS : l'exchange a le droit de différer son index. Résultat
-        négatif, publié avec le nombre de lectures."""
-        if oid is None:
+    def _fills_until(self, oids):
+        """LES EXÉCUTIONS SONT-ELLES INDEXÉES, pour CHAQUE `oid` ? *C2*
+        exige l'ouverture ET sa clôture reduce-only. L'épuisement
+        N'ARRÊTE PAS : l'exchange a le droit de différer son index.
+        Résultat négatif, publié avec le nombre de lectures."""
+        oids = tuple(o for o in oids if o is not None)
+        if not oids:
             return False, 0
-        trouve, essai = self._wait(lambda: self._fills_of(oid) > 0, bool)
+        trouve, essai = self._wait(
+            lambda: all(self._fills_of(o) > 0 for o in oids), bool)
         return bool(trouve), essai or self.READS_MAX
+
+    def _open_order_until(self, oid) -> bool:
+        """`openOrders` PORTE-T-IL L'`oid` DE L'ACCUSÉ ? La moitié de
+        « observé ouvert » que `orderStatus` ne donne pas — la liste par
+        laquelle L2 inventorie. Lue par la lecture d'état du transport
+        gelé, dont le corps normalisé porte `open` par `oid`. L'épuisement
+        n'arrête pas : l'ordre est connu vivant par ailleurs ; c'est le
+        fait qui est FAUX."""
+        if oid is None:
+            return False
+        vu, _essai = self._wait(lambda: self._open_orders_carry(oid), bool)
+        return bool(vu)
+
+    def _open_orders_carry(self, oid) -> bool:
+        lu = self.port.snapshot()
+        if lu["outcome"] != "accepted":
+            raise _Blocked(f"ordres ouverts illisibles : {lu.get('why')}")
+        return any(row.get("oid") == oid for row in lu["open"])
+
+    def _user_fills_carry_until(self, oids) -> "bool | None":
+        """`userFills` PORTE-T-IL CHAQUE `oid` ? La seconde source que
+        *C2* exige, lue par la lecture d'état du transport gelé. `None`
+        quand l'historique est AU PLAFOND — le transport rend `fills`
+        nul, « à 2 000 l'historique ne prouve l'absence de rien » — et le
+        fait est alors non mesuré, jamais établi."""
+        oids = tuple(o for o in oids if o is not None)
+        if not oids:
+            return False
+        vu, _essai = self._wait(lambda: self._user_fills_carry(oids),
+                                lambda v: v is True)
+        return vu
+
+    def _user_fills_carry(self, oids) -> "bool | None":
+        lu = self.port.snapshot()
+        if lu["outcome"] != "accepted":
+            raise _Blocked(f"exécutions illisibles : {lu.get('why')}")
+        fills = lu.get("fills")
+        if fills is None:
+            return None
+        return all(any(f.get("oid") == o for f in fills) for o in oids)
 
     def _position_now(self) -> float:
         """LA POSITION NETTE SUR LE COIN DU PLAN, LUE UNE FOIS.
@@ -1312,6 +1421,14 @@ class Pilot:
         relu = read_attempt(self.directory)
         lignes = _lines_of(self.directory)
         exerces = {r["scenario"] for r in resultats}
+        # LA LATENCE DE C3 SE CALCULE DEPUIS LE TRANSCRIPT RELU, jamais
+        # depuis une variable : l'`answer` de l'accusé jeté et la première
+        # `answer orderStatus` hors `unknownOid` portent leur `t_mono`, et
+        # la dernière relecture `unknownOid` qui précède borne par le bas.
+        for resultat in resultats:
+            if resultat["scenario"] == "repos-accuse-perdu":
+                resultat["observed"]["indexing_latency_s"] = \
+                    _indexing_latency(lignes, resultat.get("cloid"))
         # LA CLASSIFICATION PUBLIÉE VIENT DE LA CHAÎNE, PAS DE LA MÉMOIRE.
         #
         # La mémoire a piloté le processus ; elle ne constitue pas la
@@ -1443,6 +1560,42 @@ def _lines_of(directory) -> list:
         return []
     return transcript.read(chemin)["lines"]
 
+
+def _indexing_latency(lignes, cloid) -> "dict | None":
+    """*C3*, RECONSTRUITE DES OCTETS (addendum 1.7 §4.3).
+
+    `upper` = `t_mono` de la première `answer orderStatus(cloid)` de
+    classe non absente moins `t_mono` de l'`answer` du `place` ; `lower` =
+    la même différence pour la dernière relecture `unknownOid` qui la
+    précède, ou zéro. `None` quand l'une des deux lignes manque : rien ne
+    se calcule sur ce qu'on n'a pas relu."""
+    envoi = next((l for l in lignes if l.get("kind") == "call"
+                  and l.get("verb") == "place"
+                  and (l.get("arguments") or {}).get("cloid") == cloid), None)
+    accuse = next((l for l in lignes if l.get("kind") == "answer"
+                   and envoi is not None
+                   and l.get("call_seq") == envoi["seq"]), None)
+    if accuse is None:
+        return None
+    questions = {l["seq"] for l in lignes if l.get("kind") == "call"
+                 and l.get("verb") == "orderStatus"
+                 and (l.get("arguments") or {}).get("cloid") == cloid}
+    borne_basse, lectures = None, 0
+    for ligne in lignes:
+        if ligne.get("kind") != "answer" \
+                or ligne.get("call_seq") not in questions \
+                or ligne["seq"] <= accuse["seq"]:
+            continue
+        lectures += 1
+        corps = ligne.get("body")
+        if isinstance(corps, dict) and corps.get("outcome") == "accepted" \
+                and classify_status(corps.get("status")) != "absent":
+            return {"lower": (borne_basse - accuse["t_mono"]
+                              if borne_basse is not None else 0.0),
+                    "upper": ligne["t_mono"] - accuse["t_mono"],
+                    "reads": lectures}
+        borne_basse = ligne["t_mono"]
+    return None
 
 
 def _category_from_chain(lignes, seq, cloid) -> "str | None":
