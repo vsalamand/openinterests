@@ -55,6 +55,10 @@ PLAFONDS = {
     "budget_semantique": 6,
 }
 
+#: LA GRANDEUR QUI SE MESURE AU LIEU DE SE DÉCLARER. Les deux autres
+#: bornent ce que le brief annonce ; celle-ci borne ce que git rend.
+LIGNES = "lignes_production_estimees"
+
 #: LA CIBLE NORMALE DE PLANIFICATION (recalibration Vincent 2026-09-16).
 #:
 #: Entre la cible et le refus dur, la livraison n'est pas interdite : elle
@@ -671,20 +675,28 @@ def valider(chemin: str, texte: str, base: str) -> None:
             raise Refus(f"{chemin} : `{clef}` = {valeur} sort de [0, "
                         f"{plafond}] — cette livraison se DÉCOUPE, elle ne "
                         "se corrige pas")
-        if valeur > CIBLES[clef]:
-            au_dessus.append((clef, valeur))
+        if clef != LIGNES and valeur > CIBLES[clef]:
+            au_dessus.append((f"`{clef}`", valeur, CIBLES[clef]))
 
-    # La mesure vient après les plafonds déclarés : un dépassement de forme
-    # se répare en DÉCOUPANT, pas en rédigeant.
-    declare = int(champs["lignes_production_estimees"])
+    # LA MESURE BORNE ; LA DÉCLARATION PUBLIE (décision Vincent 2026-09-17,
+    # après l'audit des livraisons #485 → #511). Refuser l'ÉCART entre le
+    # chiffre déclaré et les lignes ajoutées faisait RÉÉCRIRE le chiffre —
+    # neuf briefs sur vingt-cinq — jusqu'à ce qu'il ne soit plus qu'une
+    # copie de la mesure. Le brief garde donc son estimation, et ne la
+    # défend plus : ce qui est borné est ce que git rend, une grandeur que
+    # celui qui écrit le brief ne choisit pas. Le refus dur sur le chiffre
+    # DÉCLARÉ reste, plus haut : un brief qui planifie au-delà se découpe
+    # avant que le code existe, quand couper coûte une minute.
     mesure = lignes_de_production(base)
-    if mesure > declare:
+    if mesure > PLAFONDS[LIGNES]:
         raise Refus(
-            f"{chemin} : {mesure} lignes de production ajoutées pour "
-            f"{declare} déclarées. Le brief est le contrat de la "
-            "livraison, pas son résumé : la tranche se DÉCOUPE ou le "
-            "cadrage se refait — le chiffre ne se remonte jamais après "
-            "avoir écrit le code.")
+            f"{chemin} : {mesure} lignes de production ajoutées pour un "
+            f"refus dur de {PLAFONDS[LIGNES]}. Cette livraison se DÉCOUPE, "
+            "et elle se découpe AVANT d'être écrite : c'est un défaut de "
+            "cadrage, pas de code.")
+    if mesure > CIBLES[LIGNES]:
+        au_dessus.append(("lignes de production mesurées", mesure,
+                          CIBLES[LIGNES]))
 
     corps = _corps(texte)
     # Le contenu d'une section : ce qui la suit jusqu'au prochain titre.
@@ -709,8 +721,8 @@ def valider(chemin: str, texte: str, base: str) -> None:
     # interdite. Le refus dur a déjà eu lieu plus haut ; ici, on exige que
     # le brief porte le raisonnement qu'un relecteur devra pouvoir contester.
     if au_dessus:
-        noms = ", ".join(f"`{c}` = {v} pour une cible de {CIBLES[c]}"
-                         for c, v in au_dessus)
+        noms = ", ".join(f"{nom} = {valeur} pour une cible de {cible}"
+                         for nom, valeur, cible in au_dessus)
         justification = blocs.get(SECTION_JUSTIFICATION)
         if justification is None:
             raise Refus(
@@ -736,6 +748,7 @@ def valider(chemin: str, texte: str, base: str) -> None:
                     f"{champs['fichiers_declares']}, {len(inventaire)} "
                     f"fichiers dans le diff scellé : {', '.join(inventaire)}")
     base_et_marqueur(champs["base_integree"], base)
+    return mesure
 
 
 def main() -> int:
@@ -757,7 +770,7 @@ def main() -> int:
             texte = Path(chemin).read_text(encoding="utf-8")
         except OSError as e:
             raise Ignorance(f"{chemin} annoncé, illisible : {e}") from e
-        valider(chemin, texte, base)
+        mesure = valider(chemin, texte, base)
     except Refus as r:
         print(f"tranche_brief: REFUS — {r}", file=sys.stderr)
         return 1
@@ -766,6 +779,7 @@ def main() -> int:
               file=sys.stderr)
         return 2
     print(f"tranche_brief={chemin}")
+    print(f"lignes_production_mesurees={mesure}")
     return 0
 
 
