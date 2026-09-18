@@ -45,22 +45,11 @@ l'annulation rend l'erreur documentée, la relecture terminale rend Exécuté,
 et **la position ouverte est soldée comme celle de C1-exécutable** —
 clôture reduce-only, fills par `oid`, position relue nulle.
 
-**Les étiquettes `C1a`–`C1d` et `C4a`–`C4c` sont retirées** (§2ter.5, R7),
-et la dette que R7 déclarait est **fermée le 2026-09-18** par trois
-livraisons : les contrats de code réalignés (« Réaligner les contrats de
-la sonde sur la révision R7 », #532 — addendum 1.7 du contrat de preuve,
-qui transpose §2ter.5 fait par fait en lignes durables), le pilote qui
-classe chaque fait dans une classe fermée (« Classer chaque fait de
-§2ter.5 »), et le pilote qui fait les lectures que chaque fait exige
-(« Les lectures que chaque fait exige »). Ce plan décrit donc le runner
-qui existe : les neuf faits de la table ci-dessus, chacun classé
-**établi**, **négatif** ou **non mesuré** (addendum 1.7 §6), publiés à
-plat dans `report.json`. **Un fait non mesuré bloque la porte pré-live
-sans ordonner de nouvelle version** ; un fait négatif ordonne le retour en
-conception de §2ter.5. Le sous-cas « redémarrage avec position ouverte »
-de la sonde de mise à plat (ligne 9) n'est pas un scénario de campagne :
-il se mesure par la voie d'incident sur une rupture réelle (addendum 1.7
-§4.9), et une campagne sans rupture le publie comme non mesuré.
+**Les étiquettes `C1a`–`C1d` et `C4a`–`C4c` sont retirées** (§2ter.5, R7).
+Le code de sonde et ses documents de contrat les portent encore : leur
+réalignement est une dette d'un mandat distinct, et **aucune mesure de
+classe C ne se publie avant qu'il soit tenu**. Ce plan ne décrit donc pas
+un runner existant ; il décrit ce que §2ter.5 exige.
 
 Plus la **porte de retrait** : un retrait tenté, cinq issues, une seule vaut
 PASS. La politique de retrait étant **vide et gelée**, aucune n'est
@@ -464,10 +453,11 @@ Elles viennent de la spec gelée et ne se négocient pas.
 - **Une observation facultative absente n'est jamais un échec** — ni le
   fill partiel naturel, ni le passage repos → exécuté. Elle n'est pas non
   plus une tolérance : elle ne relâche aucune des règles ci-dessous.
-- **Le réalignement sur §2ter.5 R7 est tenu** (#532, puis les deux
-  livraisons de code du 2026-09-18) : le runner mesure l'ensemble exigé et
-  rien d'autre. Toute campagne se lance sur un commit qui contient ces
-  trois merges, et l'autorisation nomme ce commit (neuf noms).
+- **Aucune campagne ne se lance avant le réalignement** des documents de
+  contrat de code et du code de sonde sur §2ter.5 R7 : le runner existant
+  met en œuvre le protocole antérieur, et une campagne lancée sur lui ne
+  mesure pas l'ensemble exigé. Ce plan décrit ce que §2ter.5 exige, pas ce
+  que le code fait aujourd'hui.
 - **Un ordre rejeté à l'entrée ne mesure rien** — notionnel minimal, marge
   insuffisante, refus du port : le scénario est **non mesuré**, publié comme
   tel ; il bloque la porte pré-live et n'ordonne **pas** de retour en

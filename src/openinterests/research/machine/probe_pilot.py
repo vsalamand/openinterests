@@ -76,11 +76,8 @@ ESTABLISHED, NEGATIVE, NOT_MEASURED = ("established", "negative",
                                        "not_measured")
 SCENARIO_CLASSES = (ESTABLISHED, NEGATIVE, NOT_MEASURED)
 
-#: LES DEUX OBSERVATIONS FACULTATIVES DE R7, chaînes fermées. Publiées si
-#: elles surviennent, jamais exigées ; leur survenue rend le fait de repos
-#: NON MESURÉ — la propriété n'a pas pu être mesurée, elle n'a pas été
-#: contredite — et la position ainsi ouverte est soldée comme celle du
-#: chemin de remplissage (addendum 1.7 §5).
+#: LES DEUX OBSERVATIONS FACULTATIVES DE R7 (addendum 1.7 §5) : publiées
+#: si elles surviennent, fait de repos NON MESURÉ, position soldée.
 RESTING_THEN_EXECUTED = "repos-puis-execute"
 NATURAL_PARTIAL_FILL = "fill-partiel-naturel"
 
@@ -386,19 +383,14 @@ UNDERFUNDED_MARKERS = ("insufficient margin", "insufficient balance")
 
 def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
     """LE CHEMIN DE REPOS, ÉCRIT UNE FOIS POUR SES DEUX VARIANTES
-    (addendum 1.7 §4.1, §4.2, §4.4).
-
-    `Alo` qui repose, **observé ouvert** — `orderStatus` de classe vivante
-    ET `openOrders` portant l'`oid` de l'accusé —, annulation ACCEPTÉE,
-    relecture terminale Annulé sur le même `oid`, zéro exécution. Seule
-    l'issue de l'accusé les sépare : conservé, l'`oid` est celui du journal
-    L1 ; jeté, il est celui de l'`answer` que l'exécuteur n'a pas reçue.
-
-    ET L'ISSUE EST LUE, JAMAIS SUPPOSÉE (R7). Un ordre qui repose PEUT
-    s'exécuter avant son annulation ; un ordre annulé PEUT porter un fill
-    partiel. Ni l'un ni l'autre n'est un échec : observation facultative
-    publiée, fait de repos NON MESURÉ, position soldée par la clôture
-    déclarée du scénario, position relue nulle.
+    (addendum 1.7 §4.1, §4.2, §4.4) : `Alo` qui repose, **observé ouvert**
+    — `orderStatus` vivant ET `openOrders` portant l'`oid` de l'accusé —,
+    annulation ACCEPTÉE, relecture terminale Annulé, zéro exécution. Accusé
+    conservé, l'`oid` est celui de L1 ; jeté, celui de l'`answer` que
+    l'exécuteur n'a pas reçue. L'ISSUE EST LUE, JAMAIS SUPPOSÉE (R7) : un
+    ordre exécuté avant son annulation ou partiellement rempli n'est pas
+    un échec — observation publiée, fait de repos NON MESURÉ, position
+    soldée par la clôture déclarée, relue nulle.
     """
     cloid = pilot._intention(step, "open")["cloid"]
     pilot._open(step, pilot._intention(step, "open"), ack_is_lost=ack_is_lost)
@@ -407,17 +399,14 @@ def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
     vivant, lectures = pilot._status_until_indexed(cloid)
     if ack_is_lost:
         pilot.indexing_reads = lectures
-    # L'`oid` RENDU EST CELUI DE L'ACCUSÉ — celui de L1 quand il l'a reçu,
-    # celui de l'`answer` jetée sinon. Pour l'accusé jeté, c'est le pilote
-    # seul qui tient la comparaison : le noyau n'a jamais vu cet `oid`.
+    # L'`oid` RENDU EST CELUI DE L'ACCUSÉ — pour l'accusé jeté, le pilote
+    # seul tient la comparaison : le noyau n'a jamais vu cet `oid`.
     connu = vivant["oid"] is not None and vivant["oid"] == accuse
     observation = None
     if vivant["category"] == "executed":
         observation = RESTING_THEN_EXECUTED
-    # « OBSERVÉ OUVERT » A DEUX MOITIÉS, et la seconde est la lecture par
-    # laquelle L2 inventorie : un ordre que `orderStatus` dit vivant et
-    # que `openOrders` ne porte pas contredit la classe B sur laquelle la
-    # neutralisation s'appuie.
+    # « OBSERVÉ OUVERT » A DEUX MOITIÉS ; la seconde est la liste par
+    # laquelle L2 inventorie (classe B).
     ouvert = vivant["category"] == "live" and pilot._open_order_until(accuse)
     annulation = pilot._cancel(cloid, refusal_is_a_result=True)
     lu = pilot._status_until_terminal(cloid)[0]
@@ -431,8 +420,7 @@ def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
         observation = NATURAL_PARTIAL_FILL
     solde = None
     if observation is not None:
-        # AUCUN CHEMIN NE LAISSE UNE POSITION DERRIÈRE LUI (R7) : la
-        # clôture déclarée, puis la position relue nulle — ou l'arrêt.
+        # AUCUN CHEMIN NE LAISSE UNE POSITION DERRIÈRE LUI (R7).
         pilot._close(step)
         solde = pilot._flat_until()
     tenu = (connu and ouvert and annulation["outcome"] == "accepted"
@@ -465,16 +453,12 @@ def _repos_accuse_perdu(pilot, step) -> dict:
 
 
 def _remplissage_clos(pilot, step) -> dict:
-    """CHEMIN DE REMPLISSAGE — le seul qui produise une exécution CAUSÉE
-    (addendum 1.7 §4.5 à §4.7).
-
-    L'`Ioc` vise DÉLIBÉRÉMENT le carnet. Sans contrepartie, RIEN n'est
-    mesuré et la campagne continue. Exécuté : *C1-exécutable* est la
-    relecture terminale Exécuté ; *C4-après-fill* est l'annulation tentée
-    APRÈS le fill, rejetée par l'erreur documentée, puis la relecture
-    terminale POSTÉRIEURE ; *C2* est la clôture reduce-only déclarée, les
-    fills des DEUX `oid` dans `userFillsByTime` ET `userFills`, et la
-    position relue nulle. Trois faits, trois classes.
+    """CHEMIN DE REMPLISSAGE — la seule exécution CAUSÉE (addendum 1.7
+    §4.5 à §4.7). Sans contrepartie, rien n'est mesuré. Exécuté :
+    *C1-exécutable*, relecture terminale Exécuté ; *C4-après-fill*,
+    annulation tardive rejetée par l'erreur documentée puis relecture
+    POSTÉRIEURE ; *C2*, clôture déclarée, fills des DEUX `oid` dans
+    `userFillsByTime` ET `userFills`, position relue nulle.
     """
     traversant = pilot._intention(step, "open")
     pilot._open(step, traversant)
@@ -482,8 +466,7 @@ def _remplissage_clos(pilot, step) -> dict:
     lu = pilot._status_until_terminal(traversant["cloid"])[0]
     execute = lu["category"] == R.EXPECTS[step["scenario"]]
     refuse = pilot._cancel(traversant["cloid"], refusal_is_a_result=True)
-    # LA RELECTURE POSTÉRIEURE À L'ANNULATION : c'est elle que §2ter.5
-    # nomme pour C4-après-fill (« puis orderStatus terminal Exécuté »).
+    # LA RELECTURE POSTÉRIEURE À L'ANNULATION (§2ter.5, C4-après-fill).
     relu = pilot._status_until_terminal(traversant["cloid"])[0]
     fills_ouverture = pilot._fills_of(accuse)
     observation = (NATURAL_PARTIAL_FILL
@@ -492,8 +475,7 @@ def _remplissage_clos(pilot, step) -> dict:
     oid_cloture = pilot._acked_oid(pilot._intention(step, "close")["cloid"])
     oids = tuple(o for o in (accuse, oid_cloture) if o is not None)
     trouves, lectures = pilot._fills_until(oids)
-    # L'OUVERTURE SEULE, relue APRÈS l'attente : c'est ce que
-    # *C4-après-fill* exige (« fills retrouvés par oid »), et il ne dépend
+    # L'OUVERTURE SEULE, relue APRÈS l'attente — *C4-après-fill* ne dépend
     # pas de la clôture, que *C2* seul exige.
     ouverture_trouvee = pilot._fills_of(accuse) > 0
     dans_user_fills = pilot._user_fills_carry_until(oids)
@@ -529,15 +511,14 @@ def _concurrence(pilot, step) -> dict:
     2026-09-10, consignée au brief) : ni lecture, ni attente, ni `sleep`
     entre le `place` et le `cancel`, aucun thread. L'accusé est jeté ; la
     réponse du `cancel` est ENREGISTRÉE et ne conclut rien. Ce qui conclut,
-    ce sont les relectures bornées qui suivent — et la position ouverte,
-    s'il y en a une, est soldée par la clôture déclarée : aucun chemin ne
-    laisse une position derrière lui.
+    ce sont les relectures bornées qui suivent — puis la clôture déclarée
+    solde la position, s'il y en a une.
     """
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
     # RIEN ICI : une lecture, une attente ou un `sleep` entre ces deux
     # lignes détruirait la propriété, et un test le lit sur l'ORDRE. Le
-    # regard sur l'accusé jeté est LOCAL — le transcript, pas l'exchange.
+    # regard sur l'accusé jeté est LOCAL.
     pilot._refuse_a_discarded_rejection(ouverture["cloid"])
     reponse = pilot._cancel(ouverture["cloid"], refusal_is_a_result=True)
     lu = pilot._status_until_terminal(ouverture["cloid"])[0]
@@ -1243,10 +1224,9 @@ class Pilot:
         return sum(1 for f in lu["fills"] if f.get("oid") == oid)
 
     def _fills_until(self, oids):
-        """LES EXÉCUTIONS SONT-ELLES INDEXÉES, pour CHAQUE `oid` ? *C2*
-        exige l'ouverture ET sa clôture reduce-only. L'épuisement
-        N'ARRÊTE PAS : l'exchange a le droit de différer son index.
-        Résultat négatif, publié avec le nombre de lectures."""
+        """LES EXÉCUTIONS SONT-ELLES INDEXÉES, pour CHAQUE `oid` ?
+        L'épuisement N'ARRÊTE PAS : l'exchange a le droit de différer son
+        index. Résultat négatif, publié avec le nombre de lectures."""
         oids = tuple(o for o in oids if o is not None)
         if not oids:
             return False, 0
@@ -1255,12 +1235,9 @@ class Pilot:
         return bool(trouve), essai or self.READS_MAX
 
     def _open_order_until(self, oid) -> bool:
-        """`openOrders` PORTE-T-IL L'`oid` DE L'ACCUSÉ ? La moitié de
-        « observé ouvert » que `orderStatus` ne donne pas — la liste par
-        laquelle L2 inventorie. Lue par la lecture d'état du transport
-        gelé, dont le corps normalisé porte `open` par `oid`. L'épuisement
-        n'arrête pas : l'ordre est connu vivant par ailleurs ; c'est le
-        fait qui est FAUX."""
+        """`openOrders` PORTE-T-IL L'`oid` DE L'ACCUSÉ ? Lu par la lecture
+        d'état du transport gelé (`open` par `oid`). L'épuisement n'arrête
+        pas : l'ordre est connu vivant par ailleurs ; le fait est FAUX."""
         if oid is None:
             return False
         vu, _essai = self._wait(lambda: self._open_orders_carry(oid), bool)
@@ -1273,11 +1250,9 @@ class Pilot:
         return any(row.get("oid") == oid for row in lu["open"])
 
     def _user_fills_carry_until(self, oids) -> "bool | None":
-        """`userFills` PORTE-T-IL CHAQUE `oid` ? La seconde source que
-        *C2* exige, lue par la lecture d'état du transport gelé. `None`
-        quand l'historique est AU PLAFOND — le transport rend `fills`
-        nul, « à 2 000 l'historique ne prouve l'absence de rien » — et le
-        fait est alors non mesuré, jamais établi."""
+        """`userFills` PORTE-T-IL CHAQUE `oid` ? La seconde source de
+        *C2*. `None` au plafond — le transport rend `fills` nul, « à 2 000
+        l'historique ne prouve l'absence de rien » : non mesuré."""
         oids = tuple(o for o in oids if o is not None)
         if not oids:
             return False
@@ -1596,13 +1571,10 @@ def _lines_of(directory) -> list:
 
 
 def _indexing_latency(lignes, cloid) -> "dict | None":
-    """*C3*, RECONSTRUITE DES OCTETS (addendum 1.7 §4.3).
-
-    `upper` = `t_mono` de la première `answer orderStatus(cloid)` de
-    classe non absente moins `t_mono` de l'`answer` du `place` ; `lower` =
-    la même différence pour la dernière relecture `unknownOid` qui la
-    précède, ou zéro. `None` quand l'une des deux lignes manque : rien ne
-    se calcule sur ce qu'on n'a pas relu."""
+    """*C3*, RECONSTRUITE DES OCTETS (addendum 1.7 §4.3) : `upper` =
+    `t_mono` de la première `answer orderStatus` non absente moins celui de
+    l'`answer` du `place` ; `lower` = idem pour la dernière relecture
+    `unknownOid`, ou zéro. `None` si une ligne manque."""
     envoi = next((l for l in lignes if l.get("kind") == "call"
                   and l.get("verb") == "place"
                   and (l.get("arguments") or {}).get("cloid") == cloid), None)
