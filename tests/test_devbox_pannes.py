@@ -353,3 +353,116 @@ def test_up_sans_duree_ne_pose_aucun_verrou_dans_le_repertoire_courant(mac):
     etat = json.loads((mac / "state" / "session.json").read_text())
     assert (etat["expire_a"] - etat["debut_facturation"]
             == session.BAIL_DEFAUT_MIN * MIN)
+
+
+# --- une ressource DÉJÀ absente n'est pas un échec (usage réel, 2026-09-18) ---
+#
+# Une machine injoignable, son bail échu, le balayeur qui la supprime : le
+# `terminate` suivant porte sur un serveur qui n'existe plus. Compté comme
+# un échec, il verrouillait tout — `close` refusait, donc le registre
+# restait `active`, donc `up` refusait, et `OI_DEV_NO_REUSE=1` n'ouvrait
+# aucune porte de sortie. L'outil était bloqué alors que RIEN n'était
+# facturé : les six espèces étaient vides.
+
+def test_un_serveur_deja_absent_est_une_suppression_reussie(mac, monkeypatch):
+    assert oi("up", "55").returncode == 0
+    for espece in ("serveurs", "ips", "volumes"):        # le balayeur a
+        (mac / "scaleway" / espece).write_text("")       # tout emporté
+    monkeypatch.setenv("FAKE_TERMINATE_ABSENT", "1")
+    fait = oi("down")
+    assert fait.returncode == 0, fait.stderr
+    assert "project empty" in fait.stdout
+    assert (mac / "state" / "deleted").read_text().strip()
+
+
+def test_close_clot_le_registre_quand_la_ressource_a_disparu(mac, monkeypatch):
+    """LE CAS QUI A VERROUILLÉ L'OUTIL : `close` est précisément le geste
+    qui DOIT réussir quand la machine n'est plus là."""
+    assert oi("up", "55").returncode == 0
+    for espece in ("serveurs", "ips", "volumes"):
+        (mac / "scaleway" / espece).write_text("")
+    monkeypatch.setenv("FAKE_TERMINATE_ABSENT", "1")
+    fait = oi("close")
+    assert fait.returncode == 0, fait.stderr
+    etat = json.loads((mac / "state" / "session.json").read_text())
+    assert etat["etat"] == "inactive" and etat["fin"]
+
+
+def test_le_mode_de_securite_ouvre_meme_sur_une_session_restee_active(
+        mac, monkeypatch):
+    """`OI_DEV_NO_REUSE=1` est le RETOUR ARRIÈRE : il doit rendre exactement
+    le comportement d'avant la réutilisation, garde de session compris —
+    sinon il ne débloque rien le jour où la réutilisation coince."""
+    assert oi("up", "55").returncode == 0
+    assert oi("campagne", "c1", "--", "faire-le-travail").returncode == 0
+    monkeypatch.setenv("OI_DEV_NO_REUSE", "1")
+    (mac / "scaleway" / "serveurs").write_text("")       # projet vidé
+    (mac / "scaleway" / "ips").write_text("")
+    (mac / "scaleway" / "volumes").write_text("")
+    fait = oi("up", "30")
+    assert fait.returncode == 0, fait.stderr
+    assert "instance server create" in _journal(mac, "scw.log")
+    # `ouvrir` REFUSE une session qui n'est pas inactive : un registre neuf,
+    # actif, au compteur remis à zéro, prouve que l'ancienne a été close —
+    # un simple contournement de la garde ne pourrait pas le produire.
+    etat = json.loads((mac / "state" / "session.json").read_text())
+    assert etat["etat"] == "active" and etat["fin"] is None
+    assert etat["campagnes"] == [] and etat["compteur"] == 0
+
+
+def test_le_garde_nomme_le_passage_du_balayeur_et_son_etat(mac, monkeypatch):
+    """Un refus qui ne dit ni quel passage a échoué ni sur quoi oblige à
+    deviner s'il faut attendre ou réparer."""
+    monkeypatch.setenv("FAKE_RUN_ETAT", "failed")
+    monkeypatch.setenv("FAKE_RUN_ID", "run-42")
+    fait = oi("up", "55")
+    assert fait.returncode != 0
+    assert "failed" in fait.stderr and "run-42" in fait.stderr, fait.stderr
+
+
+def test_provision_borne_son_attente_quand_la_machine_ne_repond_pas(
+        mac, monkeypatch):
+    """56 minutes perdues dans le vide sur une machine qui n'a jamais
+    répondu : l'attente est bornée, et le refus nomme le serveur."""
+    assert oi("up", "55").returncode == 0
+    monkeypatch.setenv("FAKE_SSH_INJOIGNABLE", "1")
+    fait = oi("provision")
+    assert fait.returncode != 0
+    assert "srv-1" in fait.stderr and "joignable" in fait.stderr, fait.stderr
+    # LA BORNE SE PROUVE PAR LE BUDGET CONSOMMÉ : un message d'échec finit
+    # aussi par arriver sans borne, après les 56 minutes qu'on refuse.
+    assert len(_journal(mac, "ssh.log").splitlines()) == 3   # OI_DEV_TRIES
+
+
+def test_une_suppression_refusee_sur_un_catalogue_illisible_ne_conclut_rien(
+        mac, monkeypatch):
+    """Le pire des faux succès : une panne d'outil fait échouer la
+    suppression ET la vérification. Conclure « disparu » de ce double échec
+    refermerait le registre sur une machine peut-être vivante, et facturée."""
+    assert oi("up", "55").returncode == 0
+    monkeypatch.setenv("FAKE_TERMINATE_ABSENT", "1")
+    monkeypatch.setenv("FAKE_SCW_PANNE", "1")
+    fait = oi("down")
+    assert fait.returncode != 0
+    assert "absence n'est pas prouvée" in fait.stderr, fait.stderr
+    assert not (mac / "state" / "deleted").exists()
+
+
+def test_la_suppression_normale_emet_terminate_et_non_delete(mac):
+    """Le verbe réellement émis est fixé ici : la doublure accepte les deux,
+    un changement silencieux de verbe se verrait donc seulement dans ce test."""
+    assert oi("up", "55").returncode == 0
+    assert oi("down").returncode == 0
+    lignes = [l for l in _journal(mac, "scw.log").splitlines()
+              if "instance server terminate srv-1" in l
+              or "instance server delete srv-1" in l]
+    assert len(lignes) == 1 and "terminate" in lignes[0], lignes
+
+
+def test_provision_sans_machine_refuse_tout_de_suite(mac):
+    """Borner l'attente ne doit pas faire attendre là où l'on savait déjà :
+    sans session, il n'y a rien à joindre — cinq minutes en production."""
+    fait = oi("provision")
+    assert fait.returncode != 0
+    assert "aucune machine" in fait.stderr, fait.stderr
+    assert not (mac / "ssh.log").exists() or not _journal(mac, "ssh.log").strip()
