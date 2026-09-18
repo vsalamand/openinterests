@@ -138,6 +138,12 @@ travailleurs, puis l'environnement, la version de Python et la plateforme.
 Un interpréteur dont le chemin change à chaque lancement (`uv run --with`)
 change la commande : d'où le venv au chemin fixe.
 
+L'arbre de campagne est un dépôt git jetable, créé **sans maintenance
+automatique** (`maintenance.auto`, `gc.auto`, `gc.autoDetach` à zéro) :
+depuis git 2.50, un `commit` peut laisser un processus détaché écrire dans
+`.git/objects` après coup, et le nettoyage du répertoire temporaire court
+alors contre lui.
+
 **Limite observée** : le journal de reprise est lié à la destination
 (`--out`) et vit dans `~/.cache/openinterests/campagne-reprise/` **sur la
 machine**. Il disparaît avec elle à `down`. **Aucune reprise entre deux
