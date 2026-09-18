@@ -149,7 +149,7 @@ up() {
   # L'ÉTAT RÉEL SE DIT ICI, pas à la première campagne refusée : une
   # session née `nettoyage` (volume introuvable) n'admet aucune campagne.
   local etat; etat=$(LEDGER etat "$SESSION") || die "registre illisible"
-  echo "machine $(state id) at $(state ip), session $etat, deleted at $(date -r "$expires" +%H:%M) at the latest"
+  echo "machine $(state id) at $(state ip), session $etat, deleted at $(date -u -r "$expires" +%H:%MZ) at the latest"
   [ "$etat" = active ] || die "session $etat : aucune campagne ne sera admise — lancer 'close'"
 }
 
@@ -277,12 +277,20 @@ campagne() {
   # UN ARBRE NEUF PAR CAMPAGNE : réutiliser la machine ne vaut jamais
   # réutiliser une preuve. Le clone, le TMPDIR et les caches repartent de
   # zéro ; le journal de reprise, lui, est contractuel et reste.
-  on_box "set -e
-    rm -rf /root/campagnes/$nom /root/tmp/$nom
+  # `pipefail` N'EST PAS UN CONFORT : sans lui, un `| tee | tail` chez
+  # l'appelant ne rend que le statut de `tail`, et une campagne MORTE est
+  # enregistrée `succes` (première utilisation réelle, 2026-09-18).
+  #
+  # LE TMPDIR VA EN MÉMOIRE. `/tmp` est un tmpfs ; le disque du serveur est
+  # un volume réseau où la campagne attend ses écritures — mesuré neuf fois
+  # plus lent, campagne inutilisable. L'isolation ne vaut rien si elle
+  # déplace le travail sur le mauvais disque.
+  on_box "set -eo pipefail
+    rm -rf /root/campagnes/$nom /tmp/oi-campagne-$nom
     git clone -q --shared /root/openinterests /root/campagnes/$nom
     find /root/campagnes/$nom -name __pycache__ -prune -exec rm -rf {} +
-    mkdir -p /root/tmp/$nom
-    cd /root/campagnes/$nom && TMPDIR=/root/tmp/$nom $*" || issue=echec
+    mkdir -p /tmp/oi-campagne-$nom
+    cd /root/campagnes/$nom && TMPDIR=/tmp/oi-campagne-$nom $*" || issue=echec
   arreter_battement
   # LES CAUSES S'AJOUTENT, ELLES NE S'ÉCRASENT PAS : un échec de campagne
   # recouvert par une panne d'infrastructure ferait chercher au mauvais

@@ -52,6 +52,13 @@ Dans la session :
 
 - **une seule campagne à la fois** : le verrou est le registre, pas une
   intention ;
+- **le travail temporaire va en mémoire** : le `TMPDIR` d'une campagne est
+  `/tmp/oi-campagne-<nom>`, sur le tmpfs, jamais sur le disque du serveur —
+  qui est un volume réseau où une campagne attend ses écritures (mesuré
+  neuf fois plus lent le 2026-09-18, campagne inutilisable) ;
+- **la commande distante tourne en `set -eo pipefail`** : sans `pipefail`,
+  un `| tee | tail` chez l'appelant ne rend que le statut du dernier
+  maillon, et une campagne morte était enregistrée `succes` ;
 - **un arbre de travail neuf** par campagne (`/root/campagnes/<nom>`), un
   `TMPDIR` propre, les `__pycache__` retirés : réutiliser la machine ne
   vaut **jamais** réutiliser une preuve (familles d'empreintes plus bas) ;
@@ -136,6 +143,12 @@ change la commande : d'où le venv au chemin fixe.
 machine**. Il disparaît avec elle à `down`. **Aucune reprise entre deux
 sessions de machine n'est promise** : une campagne interrompue se reprend
 dans la même session, ou se relance entière.
+
+**Deux pièges d'usage, constatés le 2026-09-18.** La sortie du harnais
+passée dans un `tee` est tamponnée : pour suivre l'avancement, lire
+`~/.cache/openinterests/campagne-reprise/*.jsonl` sur la machine. Et un
+`pkill -f "scripts/mutate_execution.py …"` lancé par `$S ssh` tue le shell
+distant lui-même : écrire le motif `[s]cripts/…`.
 
 ## Trois arrêts, tous par suppression
 
