@@ -2323,7 +2323,7 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-R7", "file": B,
      "what": "un rejet à l'entrée sous accusé jeté n'est plus lu dans le transcript",
-     "old": """        if isinstance(corps, dict) and corps.get("outcome") == "rejected":
+     "old": """        if corps.get("outcome") == "rejected":
             raise _NotMeasured(""",
      "new": """        if False:
             raise _NotMeasured("""},
@@ -2390,9 +2390,10 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-R7", "file": B,
      "what": "un fait non mesuré passe pour établi dans la classe du scénario",
-     "old": """                          else NOT_MEASURED if NOT_MEASURED in classes
-                          else ESTABLISHED),""",
-     "new": """                          else ESTABLISHED),"""},
+     "old": """    if NOT_MEASURED in vues:
+        return NOT_MEASURED
+    return ESTABLISHED""",
+     "new": """    return ESTABLISHED"""},
 
     {"property": "L3-R7", "file": B,
      "what": "le classement accepte un fait hors de la table fermée",
@@ -2408,10 +2409,30 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-R7", "file": B,
      "what": "un fait que la table nomme et qu'aucun scénario n'a classé passe pour établi",
-     "old": """                                 NOT_MEASURED)
-                      for faits in R.FACTS.values() for fait in faits},""",
-     "new": """                                 ESTABLISHED)
-                      for faits in R.FACTS.values() for fait in faits},"""},
+     "old": """                           or [NOT_MEASURED])""",
+     "new": """                           or [ESTABLISHED])"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "au rapport, le premier scénario qui classe un fait l'emporte sur le plus grave",
+     "old": """    return {fait: _gravest([r["facts"][fait] for r in resultats
+                            if fait in r.get("facts", {})]
+                           or [NOT_MEASURED])""",
+     "new": """    return {fait: next((r["facts"][fait] for r in resultats
+                        if fait in r.get("facts", {})), NOT_MEASURED)"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un accusé jeté sans `answer` du témoin passe en silence",
+     "old": """        if not isinstance(corps, dict):
+            raise _Blocked(""",
+     "new": """        if False:
+            raise _Blocked("""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "les lignes du témoin se lisent par défaut, une liste vide si l'attribut manque",
+     "old": """        ecrites = self.recorder._lines
+        demande = next((l for l in ecrites if l.get("kind") == "call\"""",
+     "new": """        ecrites = getattr(self.recorder, "_lines", [])
+        demande = next((l for l in ecrites if l.get("kind") == "call\""""},
 
     {"property": "L3-PORT", "file": R,
      "what": "le plan accepte un `tif` que le port ne sait pas prixer",
