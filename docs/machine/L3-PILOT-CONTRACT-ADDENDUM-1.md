@@ -6,6 +6,20 @@
 > `ROADMAP-V5.2.md`, ni le contrat de preuve L3 1.2 + 1.3 — là où un texte
 > normatif doit bouger, il le dit et nomme l'instrument. Aucun code.
 
+> **Réaligné sur la révision R7 le 2026-09-18.** La table des traces par
+> scénario du §3 (« C1a `resting` puis `fill` ; C1b … ; C4c … ») et le
+> critère 1 de §3 (« dix lignes `plan` ») décrivent le protocole
+> **antérieur à R7**, dont les étiquettes sont retirées. La trace nominale
+> qui fait foi est celle des cinq scénarios de §2ter.5, écrite dans
+> `tests/test_probe_pilot.py` (`TRACE`) et confrontée au plan gelé par ses
+> empreintes ; l'ensemble à mesurer et sa transposition en lignes durables
+> sont ceux de l'addendum 1.7 du contrat de preuve
+> (`docs/v5/review-loop/DOSSIER-003/L3-PROOF-CONTRACT-1.7-ADDENDUM.md`).
+> Tout le reste — source du prix (§1), contrat de l'ordre `resting`
+> (§1bis), coupe-circuit et objet d'autorisation (§2, qui compte désormais
+> **neuf** noms, `commit` compris), séparation H / T (§3) et découpage
+> B1 / B2 (§4) — reste ce que le code tient.
+
 **2026-09-07.** Base : `main` `3bfeb7b` (unité A mergée, PR #434). L'arbre
 porte du code non committé — `probe_port.py`, `probe_pilot.py`, `probe.py`
 modifié, `tests/test_probe_pilot.py` — écrit d'après le contrat minimal.

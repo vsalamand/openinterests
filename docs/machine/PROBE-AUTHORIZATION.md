@@ -18,8 +18,11 @@ une preuve d'exchange.
 a le droit de tourner n'a pas d'autorisation, elle a une variable. Et parce
 qu'une autorisation qui ne nomme pas ce qu'elle autorise autorise tout.
 
-**Et ensuite ?** L'unité C — récupération §6.3 et rejeu §6.5 — reste
-obligatoire avant tout testnet.
+**Et ensuite ?** L'unité C — récupération §6.3 et rejeu §6.5 — est livrée
+(`recovery.py`, `flat_proven.py`, `replay.py`). Depuis le 2026-09-18,
+l'objet nomme aussi le **commit** (addendum 1.7 du contrat de preuve, §7) :
+neuf noms, dont la table ci-dessous fait foi ; le code qui le vérifie est la
+livraison qui suit celle-ci.
 
 **Qui décide ?** Vincent, et lui seul, pour l'usage d'une clé et le premier
 contact testnet.
@@ -28,7 +31,7 @@ contact testnet.
 
 ## 1 · L'objet d'autorisation
 
-Un fichier JSON, **exactement huit noms**. Un champ de trop est une autorité
+Un fichier JSON, **exactement neuf noms**. Un champ de trop est une autorité
 que personne n'a relue ; un champ de moins est une contrainte qu'on croyait
 posée. Le pilote confronte chacun à ce qu'il va réellement faire, et toute
 divergence vaut `NOT_RUN` — pas `BLOCK` : une campagne non autorisée n'a pas
@@ -39,6 +42,7 @@ eu lieu, elle ne s'est pas mal passée.
   "run": "testnet-1757000000",
   "network": "testnet",
   "account": "0x00000000000000000000000000000000000000c2",
+  "commit": "<SHA de quarante caractères de l'arbre où la sonde tourne>",
   "plan_sha256": "<empreinte du plan produit par la sonde>",
   "policy_sha256": "<empreinte de la politique de retrait gelée>",
   "modules_sha256": {
@@ -70,6 +74,7 @@ eu lieu, elle ne s'est pas mal passée.
 | `run` | la campagne, et une seule | qu'une autorisation serve à la suivante |
 | `network` | `testnet` | le mainnet, refusé **avant** toute dérivation, tout signataire et tout transport |
 | `account` | le compte interrogé | qu'un rapport parle d'un autre compte |
+| `commit` | l'arbre exact — celui que la sonde **lit**, et refuse s'il s'écarte de HEAD hors `data/probe/` | qu'une autorisation signée sur un commit tourne sur un autre : les empreintes de modules bornent ce qui décide, le commit borne tout ce qui a tourné (épingles, tests, documents) |
 | `plan_sha256` | le plan exact | que l'autorisation et l'exécution parlent de deux plans |
 | `policy_sha256` | la politique de retrait gelée | qu'un octet de politique bouge sans que la porte se ferme |
 | `modules_sha256` | tout ce qui décide | qu'une autorisation signée sur un code s'exécute sur un autre |

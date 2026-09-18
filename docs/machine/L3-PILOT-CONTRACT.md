@@ -5,6 +5,25 @@
 > addendum 1.3, ni aucun résultat. Il fixe ce que le pilote doit tenir
 > AVANT toute reprise du code. Aucune clé, aucun réseau, aucun VPS.
 
+> **Réaligné sur la révision R7 le 2026-09-18.** Ce contrat a été écrit
+> sous le protocole antérieur à R7 : les constats F4 et F10, la formule
+> d'identité du §2 (« C3 emprunte C1d », « C1a/C1c portent ouverture ET
+> clôture »), l'invariant I10, la machine d'états du §4 et les critères
+> 10, 12 et 13 du §6 nomment des scénarios par les étiquettes `C1a`–`C1d`
+> et `C4a`–`C4c`, que R7 a **retirées sans les redéfinir**. Ces passages
+> sont conservés comme trace de la revue du 2026-09-07 ; **ils ne valent
+> plus énumération de l'ensemble à mesurer**, qui est celui de
+> `docs/MACHINE-V2.md` §2ter.5 seul, transposé en lignes durables et
+> mis en correspondance avec les anciens noms par l'addendum 1.7 du
+> contrat de preuve (`docs/v5/review-loop/DOSSIER-003/`
+> `L3-PROOF-CONTRACT-1.7-ADDENDUM.md`, §2 et §4). Les décisions D1 à D4,
+> les invariants I1 à I9, I11, I12 et les interfaces du §5 restent ceux
+> que le code tient. Deux précisions que l'addendum 1.7 apporte et que
+> ce contrat ne contredit pas : un fait de scénario a **trois** classes
+> (établi, négatif, non mesuré — le « non mesuré » de I10 devient une
+> classe publiée par fait) ; et le sous-cas « redémarrage avec position »
+> de D3 reste hors de la campagne, mesurable par la seule voie d'incident.
+
 **2026-09-07.** Base lue : `main` `37aea19` (L3-1, L3-2, plan externe
 mergés) ; pilote examiné au commit `728e39f` de la branche
 `l3-offline-tools` (PR #433, gate QA **BLOCK**, 12/13 morceaux PASS,

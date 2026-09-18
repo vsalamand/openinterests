@@ -1196,7 +1196,11 @@ dont une seule serait mise à jour à la tranche suivante, divergent en
 silence. C'est le défaut que ce dossier passe son temps à nommer, arrivé
 dans le dossier lui-même.
 
-C1a–d, C2, C3, C4a–c et la sonde de mise à plat **sur l'exchange**. Ce sont
+Les neuf faits de classe C de `MACHINE-V2.md` §2ter.5 (R7) — *C1-repos*,
+*C1-repos-sans-accusé*, *C1-exécutable*, *C2*, *C3*, *C4-repos*,
+*C4-après-fill*, *C4-concurrence* et la sonde de mise à plat — **sur
+l'exchange** ; la liste disait « C1a–d, C2, C3, C4a–c » jusqu'au
+réalignement du 2026-09-18 (§12). Ce sont
 les mesures elles-mêmes : aucune tentative n'a eu lieu, et il n'y a ni réseau
 d'essai, ni serveur, ni clé, ni capital. L3-1 a livré la porte et le plan ;
 L3-2 livre le témoin et le lecteur. Ce qu'ils serviront à porter relève du
@@ -1216,3 +1220,62 @@ Vincent.
 
 **Voir §11.7**, qui porte cette liste pour les deux tranches. Le numéro reste
 pour qui le cite ; le fait, lui, n'est écrit qu'une fois.
+
+---
+
+## 12 · Réalignement de la sonde et de la porte sur la révision R7 (2026-09-18)
+
+**Incertitude réduite** : *quel chemin de code, quelle donnée durable et
+quel verdict portent chacun des faits de classe C que §2ter.5 (R7) exige ?*
+La révision R7 avait déclaré une dette — les documents de contrat de code
+(§10, §11, `L3-PLAN.md`, `L3-PILOT-CONTRACT.md` et son addendum, le contrat
+de preuve 1.2 §5) et le code de sonde décrivaient le protocole antérieur —
+et interdit toute mesure de classe C avant son réalignement. **Métrique
+protégée** : la 6 (opérabilité), et le capital maximal risqué pour un
+verdict : une campagne qui mesure autre chose que l'ensemble exigé dépense
+son exposition pour rien.
+
+**Deux livraisons, dans cet ordre.** Celle-ci réaligne les contrats :
+l'addendum 1.7 du contrat de preuve
+(`docs/v5/review-loop/DOSSIER-003/L3-PROOF-CONTRACT-1.7-ADDENDUM.md`)
+remplace l'énumération du §5 du 1.2 par les neuf faits R7, fait par fait,
+en lignes durables, avec la table de correspondance des anciens noms ; les
+trois documents de conception portent une bannière datée qui dit ce qui
+est trace historique et ce qui reste exigence ; l'objet d'autorisation
+nomme le commit. La livraison suivante réaligne le code du pilote sur ces
+prédicats, avec ses tests et sa campagne de mutations, et c'est **elle**
+qui porte, par fait, le test qui tombe et la mutation qui le prouve.
+**Aucune mesure de classe C ne se publie avant que les deux soient
+mergées**, et le plan externe le dit à sa place.
+
+### 12.1 Ce qui a changé sous R7, et ce qui manquait encore au code
+
+Le code de sonde avait déjà été transposé sur les cinq scénarios de R7
+le 2026-09-10 (`probe.py` : `SCENARIOS`, `EXPECTS`, `INTENTIONS` ;
+`probe_pilot.py` : cinq procédures). La lecture de l'addendum 1.7 contre
+ce code établit ce qui manquait — et c'est le contenu de la livraison de
+code :
+
+| fait R7 | ce que le code du 2026-09-10 mesurait | ce que §2ter.5 exige en plus |
+|---|---|---|
+| *C1-repos* | `orderStatus` hors `unknownOid`, annulation, relecture Annulé, zéro fill | **observé ouvert** : `orderStatus` de classe vivante **et** `openOrders` portant l'`oid` de l'accusé ; annulation **acceptée** |
+| *C1-repos-sans-accusé* | `orderStatus` finit par rendre un `oid` | l'`oid` rendu est **celui de l'accusé jeté**, lu dans le transcript |
+| *C3* | un **nombre de relectures** | une **latence**, calculée depuis les `t_mono` du transcript relu, encadrée par le sondage précédent |
+| *C4-repos* | annulation dont le refus est admis | annulation **acceptée** (`success`) sur l'ordre encore ouvert |
+| *C1-exécutable* | relecture terminale Exécuté | inchangé |
+| *C4-après-fill* | réponse de l'annulation **enregistrée** | réponse **d'erreur documentée** exigée, puis relecture terminale **postérieure** à l'annulation |
+| *C2* | fills à l'`oid` d'ouverture dans `userFillsByTime` | fills à l'`oid` d'ouverture **et** de clôture, dans `userFillsByTime` **et** `userFills` |
+| *C4-concurrence* | relecture terminale, fills, position | position soldée par une clôture **déclarée** quand l'ordre s'est exécuté |
+| observations facultatives | absentes : un ordre au repos exécuté avant son annulation faisait **arrêter** la campagne | publiées, fait de repos **non mesuré**, position soldée |
+| classes | établi / négatif | établi / négatif / **non mesuré** — un `Ioc` sans contrepartie, une marge insuffisante, un refus du port ne contredisent rien |
+| autorisation | huit noms | neuf : le **commit** |
+
+### 12.2 Ce que ce réalignement ne fait pas
+
+Il ne touche aucun octet de `docs/MACHINE-V2.md`, n'ouvre aucune
+inscription au registre (R7 l'interdit pour la même décision), ne modifie
+ni la politique de retrait, ni la machine d'arrêt, ni les quatre fichiers
+gelés. Le sous-cas « redémarrage avec position ouverte » de la sonde de
+mise à plat n'est **pas** un scénario de campagne : il se mesure par la
+voie d'incident sur une rupture réelle, et une campagne sans rupture le
+publie comme non mesuré (addendum 1.7 §4.9).

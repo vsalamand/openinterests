@@ -4,6 +4,22 @@
 > `MACHINE-V2.md`, ni aucun résultat. Les seules sources décisionnelles
 > restent la spec gelée (`87fea039…bf550`, R5) et `PREREGISTRATIONS.jsonl`.
 
+> **Réaligné sur la révision R7 le 2026-09-18** (mandat Vincent
+> « réaligner la sonde Hyperliquid sur le protocole gelé actuel »). La
+> révision R7 de `docs/MACHINE-V2.md` §2ter.5 a **retiré** les étiquettes
+> `C1a`–`C1d` et `C4a`–`C4c` sans les redéfinir et a déclaré que ce
+> document « ne vaut plus énumération de l'ensemble à mesurer ». **Cet
+> ensemble est celui de §2ter.5 seul**, transposé en lignes durables par
+> l'addendum 1.7 du contrat de preuve
+> (`docs/v5/review-loop/DOSSIER-003/L3-PROOF-CONTRACT-1.7-ADDENDUM.md`),
+> dont la table §2 dit ce que chaque ancien nom est devenu. Les passages
+> ci-dessous qui énumèrent des scénarios sous les anciens noms — la table
+> du §1, la séquence et les identités du §4 — décrivent le protocole
+> **antérieur à R7** et sont conservés comme trace de ce qui a été livré
+> le 2026-09-04 ; ils ne sont plus une exigence. Les critères 13, 31 et 32
+> sont réécrits en place, parce qu'un critère d'acceptation se lit comme
+> une exigence courante. Rien d'autre n'est modifié.
+
 **2026-09-04.** Troisième lot du mandat de code MVP 0 (`MACHINE-V2.md`
 §2quater.6). Base : `1cd4c7e` (`main`, L2 mergé). Tranche **L3-1** du
 contrat de preuve L3 v1.2 consolidé (§9.1), **corrigé par l'addendum 1.3**
@@ -236,9 +252,15 @@ enregistreur posé sur les verbes du transport, est la tranche L3-2.
 12. une entrée sans sa preuve — citation et empreinte de page pour
     `documented`, protocole et run publié pour `differential` — est
     **ignorée** : l'étiquette ne vaut pas la preuve ;
-13. le `cloid` de C3 est **celui de C1d**, C1a et C1c portent leur entrée
-    **et** leur clôture reduce-only, C2 ne porte aucun ordre, et aucune
-    autre identité n'est partagée ;
+13. *(réécrit R7, 2026-09-18)* **aucun scénario n'emprunte l'identité
+    d'un autre** : chaque scénario porte les `cloid` déterministes de ses
+    propres intentions — une ouverture, et une clôture reduce-only
+    déclarée là où une position peut exister (`remplissage-clos`
+    toujours ; `repos-annule`, `repos-accuse-perdu` et `concurrence` à
+    titre conditionnel) —, *C3* se mesure sur le `cloid` de
+    `repos-accuse-perdu`, *C2* se lit sur les `oid` de `remplissage-clos`
+    et de sa clôture, et deux réseaux ne partagent jamais une identité
+    (addendum 1.7 §3) ;
 14. le commit publié est **lu sur l'arbre**, jamais reçu : un rapport ne
     peut pas revendiquer un commit inexistant ou différent de son code ;
 15. un **seul instantané** qualifie et est publié ; une politique qui
@@ -473,15 +495,19 @@ Six critères s'ajoutent aux vingt-neuf :
     immuable de B1 et n'en calcule aucun second — un compteur de
     construction le tient, à un sur tous les chemins. La même empreinte
     figure dans l'autorisation, le `genesis`, l'exécution et le rapport ;
-31. **l'autorisation nomme exactement huit choses** — run, réseau, compte,
-    plan, politique, modules, fenêtre, tentative — et toute divergence vaut
+31. **l'autorisation nomme exactement neuf choses** — run, réseau, compte,
+    **commit** (ajouté le 2026-09-18, addendum 1.7 §7), plan, politique,
+    modules, fenêtre, tentative — et toute divergence vaut
     `NOT_RUN` avec **zéro transport ouvert**. Le mainnet est refusé avant
     toute dérivation, tout signataire et tout transport ; le désarmement
     attendu doit être le **dernier** événement du journal, faute de quoi une
     campagne close passerait pour autorisée ;
-32. **aucune procédure facultative.** Dix scénarios, dix procédures
-    concrètes, table fermée confrontée au plan avant l'ouverture de la
-    tentative. `RUN` exige, par scénario prévu, une **issue durable et
+32. **aucune procédure facultative.** Cinq scénarios depuis R7
+    (`repos-annule`, `repos-accuse-perdu`, `remplissage-clos`,
+    `concurrence`, `flat` — dix sous le protocole antérieur), cinq
+    procédures concrètes, table fermée confrontée au plan avant l'ouverture
+    de la tentative ; **chaque fait de §2ter.5 qu'un scénario porte est
+    classé à part** — établi, négatif ou non mesuré (addendum 1.7 §6). `RUN` exige, par scénario prévu, une **issue durable et
     relue** : des appels, et chacun relié PAR SON IDENTITÉ à une `answer`,
     un `no_answer` ou un `discard`. Une ligne `plan` ne suffit pas — elle
     est écrite AVANT que le scénario tourne, donc elle déclare une
