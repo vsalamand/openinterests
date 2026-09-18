@@ -178,22 +178,43 @@ suite entière du dépôt 59 751 — et le capital exposé par l'étape en cours
 est de **50 dollars** au plus. Entre le 3 et le 18 septembre, cent
 livraisons ont été fusionnées pour une étape
 définie comme « un aller-retour réel minimal, sans stratégie », et aucun
-ordre réel n'est parti.
+ordre réel n'est parti. **Deux populations distinctes, jamais un même
+dénominateur** : cent commits de fusion d'une part ; quatre-vingt-dix-sept
+branches uniques classées par sujet d'autre part, dont quarante-quatre
+portaient sur la machine de livraison. Le second compte est un classement
+fait à la main, pas une mesure automatique.
 
-**Ce que chaque brief publie désormais, en une ligne** : ce que l'unité
-protège, et son ordre de grandeur — un montant, ou « aucune exposition ».
-Une unité hors ligne, prouvée contre des doublures, n'expose rien : elle
-l'écrit. C'est une publication, pas une permission ; **aucun seuil neuf
-n'existe**, et aucun contrôle ne refuse un brief qui l'omet.
+**Ce que chaque brief publie désormais**, en une ligne mais en **deux
+grandeurs qui ne se confondent jamais** :
+
+1. le **capital directement financé** que l'unité met en jeu — un montant,
+   ou « aucun » ;
+2. l'**impact maximal plausible** contre lequel elle protège — un montant
+   s'il en existe un, sinon la mention explicite qu'il est **non borné,
+   indéterminé ou non monétaire**.
+
+Une unité hors ligne, prouvée contre des doublures, ne finance rien et ne
+protège contre rien de matériel : elle l'écrit. C'est une publication, pas
+une permission ; **aucun seuil neuf n'existe**, et aucun contrôle ne refuse
+un brief qui l'omet.
+
+**`B_acc ≤ 50 $` n'est PAS une mesure de l'exposition.** C'est le capital
+financé, et la spec le dit déjà : ce plafond « n'est jamais une garantie de
+perte totale ». Un short, une fuite de secret, une autorité mainnet, un
+faux vert et une garantie fail-closed rendue non fiable ont tous un impact
+qui **peut dépasser le capital financé**, parfois sans borne et parfois
+sans prix. **La proportionnalité ne réduit aucune preuve dans ces cas-là.**
+Quand l'impact n'est pas borné par le capital, c'est l'impact qui décide,
+et la seule bande applicable est la troisième.
 
 **Ce que l'ordre de grandeur gouverne** — un choix à argumenter, jamais une
 obligation :
 
-| exposition | se justifie sans autre argument | demande d'être argumenté |
+| impact maximal plausible | se justifie sans autre argument | demande d'être argumenté |
 |---|---|---|
-| aucune | la suite et le gate | une campagne de mutations, un relecteur de plus, une classe de preuve neuve |
-| `≤ 50 $` | et une campagne de mutations sur les fichiers qui portent la garantie | une garantie dont le coût dépasse la perte maximale qu'elle évite |
-| au-delà | ce que la spec gelée exige, ni plus ni moins | tout ajout — qui devient une révision, donc une décision de Vincent |
+| aucun — rien hors ligne n'en sort | la suite et le gate | une campagne de mutations, un relecteur de plus, une classe de preuve neuve |
+| borné, et borné par un montant `≤ 50 $` | et une campagne de mutations sur les fichiers qui portent la garantie | une garantie dont le coût dépasse la perte maximale qu'elle évite |
+| **non borné, indéterminé, non monétaire, ou supérieur au capital financé** | ce que la spec gelée exige, ni plus ni moins — **aucune réduction** | tout ajout — qui devient une révision, donc une décision de Vincent |
 
 **La question à poser avant d'ajouter une preuve** : que coûte l'événement
 qu'elle empêche, et que coûte-t-elle ? Une garantie plus chère que le
@@ -220,7 +241,10 @@ n'avançait pas.
 **Deux exceptions, et elles se nomment dans le brief** :
 
 1. la livraison **débloque** le premier aller-retour réel ;
-2. quelque chose est **cassé** et bloque toutes les livraisons.
+2. un **défaut démontré** bloque les livraisons, **ou rend non fiable une
+   garantie de sûreté ou de validation déjà obligatoire**. Démontré : par
+   une observation, pas par une crainte. Cette exception ne couvre **aucune
+   optimisation, accélération, propreté ni préparation future**.
 
 « Ce serait plus propre », « cela fera gagner du temps ensuite » et « le
 gate l'a demandé » n'en sont pas. Les livraisons déjà ouvertes sur ce sujet

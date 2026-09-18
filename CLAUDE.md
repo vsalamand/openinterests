@@ -138,12 +138,16 @@ affirmation  →  observable  →  preuve  →  horodatage
 
 **Deux bornes ajoutées le 2026-09-18, dans ce même contrat** :
 l'**effort de preuve d'une unité est borné par ce qu'elle protège** — le
-brief publie en une ligne l'exposition, montant ou « aucune exposition » ;
-aucun seuil neuf, et la spec gelée n'en est pas touchée — et un
-**moratoire sur la machine de livraison** (CI, gate, seuils, manifeste,
-harnais, cadrage) jusqu'au premier aller-retour réel, deux exceptions
-seulement : débloquer ce premier aller-retour, ou réparer ce qui bloque
-toutes les livraisons.
+brief publie **deux grandeurs distinctes**, le capital financé et l'impact
+maximal plausible, ce dernier pouvant être non borné, indéterminé ou non
+monétaire ; **`B_acc ≤ 50 $` est un capital financé, jamais une mesure
+d'impact**, et la proportionnalité ne réduit aucune preuve quand l'impact
+peut le dépasser ; aucun seuil neuf, et la spec gelée n'en est pas touchée.
+Et un **moratoire sur la machine de livraison** (CI, gate, seuils,
+manifeste, harnais, cadrage) jusqu'au premier aller-retour réel, deux
+exceptions seulement : débloquer ce premier aller-retour, ou un défaut
+démontré qui bloque les livraisons ou rend non fiable une garantie de
+sûreté ou de validation déjà obligatoire.
 
 **Avant toute livraison non triviale — tout ce qui n'est pas une correction
 d'une ligne — lire ce contrat et cadrer AVANT d'écrire du code.** Le chemin

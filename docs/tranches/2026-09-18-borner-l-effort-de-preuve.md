@@ -4,13 +4,18 @@ source_autoritative: docs/LIVRAISON.md
 lignes_production_estimees: 0
 branches_non_nominales: 0
 budget_semantique: 2
-base_integree: 129f1b5dd8d359ec5af5b93fa4e4938f829b6045
+base_integree: 66b3676f721d5531404673e60827899de2f7893b
 fichiers_declares: 4
 ---
 
 # Tranche — Borner l'effort de preuve, geler la machine de livraison
 
 *Mandat Vincent du 2026-09-18, après l'analyse d'efficacité du projet.
+**Round correctif unique**, après revue indépendante ChatGPT sur la tête
+`ccc5a31` : verdict GO WITH CONDITIONS, trois corrections bornées —
+distinguer capital financé et impact maximal plausible, élargir la seule
+seconde exception du moratoire, séparer les deux populations de mesure.
+Périmètre inchangé, aucune preuve retirée.
 Seconde des deux livraisons du paquet ; la première a remis
 `docs/PILOTAGE.md` à une page. **Aucune ligne de production** : deux
 documents. Marges : 0 ligne sur une cible de 300 · 4 fichiers sur un
@@ -18,9 +23,10 @@ plafond de 12 · 2 morceaux de revue sur un budget de 6. **Cette livraison
 ne se merge pas seule** : elle modifie `docs/LIVRAISON.md` et `CLAUDE.md`,
 exclus du merge autonome — l'arbitrage est celui de Vincent.*
 
-**Exposition de cette unité : aucune.** Elle n'exécute rien, ne touche
-aucun capital, aucune clé, aucun réseau. C'est la première application de
-la règle qu'elle écrit.
+**Capital financé : aucun. Impact maximal plausible : aucun** — elle
+n'exécute rien, ne touche aucun capital, aucune clé, aucun réseau, et ne
+porte aucune garantie de sûreté. C'est la première application de la règle
+qu'elle écrit, dans sa forme corrigée à deux grandeurs.
 
 ## Incertitude décisionnelle réduite
 
@@ -29,14 +35,17 @@ l'absence de réponse a une direction : faute de borne, la preuve croît
 toujours, parce que chaque garantie est défendable seule et qu'aucune n'est
 jamais comparée à son enjeu. Les mesures du dépôt au 2026-09-18 le donnent
 sans ambiguïté — 14 730 lignes de moteur d'exécution, 30 248 lignes de
-tests qui l'importent, 59 751 pour la suite entière, et un capital exposé
-de 50 dollars au plus.
+tests qui l'importent, 59 751 pour la suite entière, et un capital financé
+de 50 dollars au plus. Ce plafond est un capital, jamais une mesure
+d'impact : la règle le dit désormais en toutes lettres.
 
 Seconde question, du même défaut : **quand la machine de livraison
-cesse-t-elle de se servir elle-même ?** Sur les 97 branches fusionnées
-entre le 3 et le 18 septembre, 44 avaient pour sujet la CI, le gate, les
-seuils, le manifeste, les marqueurs, le harnais ou le cadrage. Aucun de ces
-travaux n'est faux ; leur somme est le problème.
+cesse-t-elle de se servir elle-même ?** Deux populations, jamais un même
+dénominateur : **100 commits de fusion** entre le 3 et le 18 septembre
+d'une part ; **97 branches uniques classées à la main par sujet** d'autre
+part, dont **44** portaient sur la CI, le gate, les seuils, le manifeste,
+les marqueurs, le harnais ou le cadrage. Aucun de ces travaux n'est faux ;
+leur somme est le problème.
 
 ## Métrique primaire
 
