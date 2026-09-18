@@ -100,8 +100,13 @@ up() {
   SCW instance server wait "$(state id)" zone="$ZONE" >/dev/null
   SCW instance server get "$(state id)" zone="$ZONE" -o json \
     | jq -r '.public_ip.address // .public_ips[0].address' > "$STATE/ip"
-  SCW instance server get "$(state id)" zone="$ZONE" -o json \
-    | jq -r '.volumes["0"].id // empty' > "$STATE/volume"
+  # LE VOLUME SE LIT PAR SA RÉFÉRENCE, jamais par la forme de la sortie du
+  # serveur : la CLI rend `Volumes` (majuscule), et une clé absente donnait
+  # une session née en nettoyage, incapable d'admettre une campagne
+  # (constaté sur la machine réelle le 2026-09-18).
+  SCW block volume list zone="$ZONE" -o json \
+    | jq -r --arg s "$(state id)" 'map(select(any(.references[]?;
+        .product_resource_id == $s))) | .[0].id // empty' > "$STATE/volume"
   ssh_config
   LEDGER ouvrir "$SESSION" serveur="$(state id)" ip="$(state ip)" \
     volume="$(state volume)" bail_min="$minutes"

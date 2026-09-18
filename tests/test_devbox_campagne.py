@@ -55,10 +55,16 @@ def _campagne(s, nom, debut, duree_min=18):
 FAUX_SCW = r"""#!/bin/sh
 echo "$*" >> "$OI_FAKE_LOG"
 case "$*" in
-  *"instance server create"*) echo '{"id":"srv-1","creation_date":"2026-09-17T20:00:00.00000Z"}' ;;
+  *"instance server create"*)
+    : > "$OI_FAKE_LOG.cree"      # le volume n'existe qu'APRÈS la création
+    echo '{"id":"srv-1","creation_date":"2026-09-17T20:00:00.00000Z"}' ;;
   *"instance server wait"*) exit 0 ;;
   *"instance server get srv-1 zone=fr-par-1 -o json"*)
-    echo '{"public_ip":{"address":"1.2.3.4"},"volumes":{"0":{"id":"vol-1"}}}' ;;
+    # LA FORME RÉELLE DE LA CLI, relevée sur la machine du 2026-09-18 :
+    # ni `public_ip`, ni `volumes` — `public_ips` et `Volumes`.
+    echo '{"public_ips":[{"address":"1.2.3.4"}],"Volumes":{"0":{"id":"vol-1"}}}' ;;
+  *"block volume list zone=fr-par-1 -o json")
+    if [ -f "$OI_FAKE_LOG.cree" ]; then echo "${FAKE_VOLUMES:-[]}"; else echo '[]'; fi ;;
   *"instance server get srv-1 zone=fr-par-1") [ -n "$FAKE_STUCK" ] || exit 1 ;;
   *"instance server update srv-1"*)
     [ -z "$FAKE_UPDATE_FAILS" ] || exit 1
@@ -70,7 +76,9 @@ case "$*" in
       : > "$OI_SYNC.pose"
     fi
     echo '{}' ;;
-  *"instance server terminate srv-1"*) echo '{}' ;;
+  *"instance server terminate srv-1"*)
+    rm -f "$OI_FAKE_LOG.cree"    # terminate emporte le volume et l'IP
+    echo '{}' ;;
   *"server-type list"*) echo '[{"name":"PRO2-S","hourly_price":{"units":0,"nanos":223380000}}]' ;;
   *"instance ip list zone=fr-par-1 -o json") echo "${FAKE_IPS:-[]}" ;;
   *" list zone=fr-par-1 -o json") echo '[]' ;;
@@ -114,6 +122,11 @@ def mac(tmp_path, monkeypatch):
     monkeypatch.setenv("OI_DEV_POLL", "0")
     monkeypatch.setenv("OI_DEV_TRIES", "3")
     monkeypatch.setenv("OI_DEV_GUARD", "0")      # pas de garde en test
+    # Le volume attaché, sous la forme que la CLI rend réellement.
+    monkeypatch.setenv("FAKE_VOLUMES", json.dumps([{
+        "id": "vol-1", "status": "in_use",
+        "references": [{"product_resource_type": "instance_server",
+                        "product_resource_id": "srv-1"}]}]))
     for var in ("FAKE_STUCK", "FAKE_UPDATE_FAILS", "FAKE_UPDATE_AFTER"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("OI_DEV_NO_REUSE", raising=False)
@@ -286,3 +299,18 @@ def test_close_consomme_l_etat_de_nettoyage_d_une_creation_partielle(mac):
     assert "project empty" in fait.stdout
     final = json.loads((etat / "session.json").read_text())
     assert final["etat"] == "inactive" and final["fin"]
+
+
+def test_up_enregistre_le_volume_reellement_attache(mac, monkeypatch):
+    """Défaut trouvé sur la frontière réelle le 2026-09-18 : la CLI rend
+    `Volumes`, pas `volumes`. Le volume n'était donc jamais enregistré, la
+    session naissait `nettoyage` et refusait toute campagne — la
+    réutilisation était morte sans qu'aucune doublure ne le dise."""
+    monkeypatch.setenv("FAKE_VOLUMES", json.dumps([{
+        "id": "vol-reel", "status": "in_use",
+        "references": [{"product_resource_type": "instance_server",
+                        "product_resource_id": "srv-1"}]}]))
+    assert oi("up", "55").returncode == 0
+    etat = json.loads((mac / "state" / "session.json").read_text())
+    assert etat["ressources"]["volume"] == "vol-reel"
+    assert etat["etat"] == "active", "une session sans volume refuse tout"
