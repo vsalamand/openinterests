@@ -366,11 +366,16 @@ class _NotMeasured(ExecutionRefusal):
     publié comme tel », et la clause de retour en conception ne s'y
     applique pas. `stop` dit si la campagne PEUT continuer : sous un accusé
     jeté, le noyau garde l'intention INDÉTERMINÉE et le coin immobilisé —
-    la campagne s'arrête, après avoir publié le fait et son motif."""
+    la campagne s'arrête, après avoir publié le fait et son motif.
+
+    `stop` PORTE LE MOTIF, JAMAIS UN BOOLÉEN NU : `None` quand la campagne
+    continue, le texte même du refus quand elle s'arrête — c'est ce texte,
+    et lui seul, que l'arrêt de campagne publie. Un drapeau qui ne dirait
+    que « vrai » serait un coupe-circuit muet sur son pourquoi."""
 
     def __init__(self, why, *, stop=False):
         super().__init__(why)
-        self.stop = bool(stop)
+        self.stop = str(why) if stop else None
 
 
 #: LES DEUX REJETS D'ENTRÉE QUI SE NOMMENT — sous-chaînes fragiles,
@@ -949,6 +954,23 @@ class Pilot:
     def _boundary(self, step) -> int:
         return R.SCENARIOS.index(step["scenario"])
 
+    def _name_the_rejection(self, intention, texte) -> str:
+        """TROIS REJETS D'ENTRÉE, TROIS ACTIONS D'OPÉRATEUR. Les fondre
+        enverrait relire le code celui qui devait virer des fonds, et
+        virer des fonds celui qui n'avait qu'un carnet vide. Aucun des
+        trois n'est une propriété contredite : le fait est NON MESURÉ."""
+        texte = (texte or "").lower()
+        if any(m in texte for m in UNDERFUNDED_MARKERS):
+            return ("MARGE INSUFFISANTE — financer le compte perp ; ni un "
+                    "défaut du code, ni une absence de contrepartie")
+        if (intention["tif"] == "Ioc"
+                and any(m in texte for m in UNMATCHED_MARKERS)):
+            return (f"l'ordre traversant n'a trouvé aucune contrepartie à "
+                    f"{R.CROSSING_FACTOR[intention['side']]} × le prix de "
+                    f"marque — constater le carnet du réseau d'essai ; rien "
+                    f"à corriger dans le code")
+        return f"refusé par l'exchange ({texte[:200]})"
+
     def _open(self, step, intention, *, ack_is_lost=False) -> "dict | None":
         """L'ouverture, par L1 — jamais à côté.
 
@@ -995,23 +1017,6 @@ class Pilot:
         if derniere is None:
             return ""
         return json.dumps(derniere.get("body"), ensure_ascii=False).lower()
-
-    def _name_the_rejection(self, intention, texte) -> str:
-        """TROIS REJETS D'ENTRÉE, TROIS ACTIONS D'OPÉRATEUR. Les fondre
-        enverrait relire le code celui qui devait virer des fonds, et
-        virer des fonds celui qui n'avait qu'un carnet vide. Aucun des
-        trois n'est une propriété contredite : le fait est NON MESURÉ."""
-        texte = (texte or "").lower()
-        if any(m in texte for m in UNDERFUNDED_MARKERS):
-            return ("MARGE INSUFFISANTE — financer le compte perp ; ni un "
-                    "défaut du code, ni une absence de contrepartie")
-        if (intention["tif"] == "Ioc"
-                and any(m in texte for m in UNMATCHED_MARKERS)):
-            return (f"l'ordre traversant n'a trouvé aucune contrepartie à "
-                    f"{R.CROSSING_FACTOR[intention['side']]} × le prix de "
-                    f"marque — constater le carnet du réseau d'essai ; rien "
-                    f"à corriger dans le code")
-        return f"refusé par l'exchange ({texte[:200]})"
 
     def _discarded_answer(self, cloid) -> dict:
         """L'`answer` de l'accusé JETÉ, relue des lignes du témoin — jamais
@@ -1378,8 +1383,11 @@ class Pilot:
             step, {fait: NOT_MEASURED for fait in R.FACTS[step["scenario"]]},
             {"not_measured": str(why)})
         resultat["evidence_seq"] = None
-        if getattr(why, "stop", False):
-            resultat["stop"] = f"{step['scenario']} : {why}"
+        motif = getattr(why, "stop", None)
+        if motif:
+            # LE MOTIF, TEL QUE L'EXCEPTION LE PORTE — c'est lui que
+            # `run` lève en `_Blocked`, et que le rapport publie en `why`.
+            resultat["stop"] = f"{step['scenario']} : {motif}"
         return resultat
 
     # -- les verdicts -----------------------------------------------------
