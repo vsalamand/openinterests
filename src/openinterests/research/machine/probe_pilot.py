@@ -948,8 +948,7 @@ class Pilot:
         MESSAGE N'EST PAS DANS L'ISSUE : L1 rend `{outcome, cloid}`, et la
         raison du refus ne vit que dans le corps que le témoin vient
         d'écrire — seule façon de la lire sans toucher un octet gelé."""
-        ecrites = getattr(self.recorder, "_lines", [])
-        derniere = next((l for l in reversed(ecrites)
+        derniere = next((l for l in reversed(self.recorder._lines)
                          if l.get("kind") == "answer"), None)
         if derniere is None:
             return ""
@@ -972,21 +971,35 @@ class Pilot:
                     f"à corriger dans le code")
         return f"refusé par l'exchange ({texte[:200]})"
 
-    def _discarded_answer(self, cloid) -> "dict | None":
+    def _discarded_answer(self, cloid) -> dict:
         """L'`answer` de l'accusé JETÉ, relue des lignes du témoin — jamais
         de l'exécuteur, qui ne l'a pas reçue. C'est la seule source qui
         dise ce que l'exchange a répondu à un envoi dont l'accusé est
-        perdu pour L1, et c'est le transcript, pas une variable."""
-        ecrites = getattr(self.recorder, "_lines", [])
+        perdu pour L1, et c'est le transcript, pas une variable.
+
+        ELLE REND UN CORPS OU ELLE ARRÊTE. Sans ligne `call place` pour ce
+        `cloid`, ou sans `answer` rattachée, on ne sait pas ce que
+        l'exchange a répondu à un ordre peut-être vivant : c'est l'inconnu,
+        pas une absence — un `None` rendu en silence ferait passer le
+        chemin entier de l'accusé jeté pour muet, le défaut du 13 août. Et
+        les lignes se lisent sur l'attribut du témoin, jamais par défaut :
+        un témoin qui ne les porte plus casse ici, bruyamment.
+        """
+        ecrites = self.recorder._lines
         demande = next((l for l in ecrites if l.get("kind") == "call"
                         and l.get("verb") == "place"
                         and (l.get("arguments") or {}).get("cloid") == cloid),
                        None)
-        if demande is None:
-            return None
-        return next((l.get("body") for l in ecrites
-                     if l.get("kind") == "answer"
-                     and l.get("call_seq") == demande["seq"]), None)
+        corps = None if demande is None else next(
+            (l.get("body") for l in ecrites if l.get("kind") == "answer"
+             and l.get("call_seq") == demande["seq"]), None)
+        if not isinstance(corps, dict):
+            raise _Blocked(
+                f"aucune `answer` du témoin pour l'envoi de {cloid} "
+                f"({'aucun `call place`' if demande is None else 'réponse absente ou illisible'}) "
+                f"— ce que l'exchange a répondu à un ordre peut-être vivant "
+                f"ne se devine pas")
+        return corps
 
     def _refuse_a_discarded_rejection(self, cloid) -> None:
         """UN REJET À L'ENTRÉE SOUS ACCUSÉ JETÉ est un ARRÊT NON MESURÉ :
@@ -995,7 +1008,7 @@ class Pilot:
         motif lu dans l'`answer` jetée, puis la campagne s'arrête
         (addendum 1.7 §4.2)."""
         corps = self._discarded_answer(cloid)
-        if isinstance(corps, dict) and corps.get("outcome") == "rejected":
+        if corps.get("outcome") == "rejected":
             raise _NotMeasured(
                 f"rejet à l'entrée sous accusé jeté ({corps.get('why')}) — "
                 f"aucun ordre n'existe sous {cloid}, le noyau garde "
@@ -1048,8 +1061,7 @@ class Pilot:
             lu = self.executor.order_status(cloid)
         except ExecutionRefusal as exc:
             raise _Blocked(f"`orderStatus({cloid})` — {exc}")
-        ecrites = getattr(self.recorder, "_lines", [])
-        derniere = next((l for l in reversed(ecrites)
+        derniere = next((l for l in reversed(self.recorder._lines)
                          if l.get("kind") == "answer"), None)
         self._last_status_seq = None if derniere is None else derniere["seq"]
         return lu
@@ -1262,7 +1274,6 @@ class Pilot:
                 f"{step['scenario']} : classement {facts} au lieu des "
                 f"faits {attendus} — le rapport ne classe que l'ensemble "
                 f"que §2ter.5 nomme, chaque fait dans une classe fermée")
-        classes = set(facts.values())
         return {"scenario": step["scenario"], "what": step["what"],
                 # L'IDENTITÉ SUR LAQUELLE LE SCÉNARIO S'EST JUGÉ. C'est par
                 # elle que le rapport ira RECHERCHER la preuve dans la
@@ -1271,9 +1282,7 @@ class Pilot:
                 "cloid": (step["intentions"][0]["cloid"]
                           if step["intentions"] else None),
                 "evidence_seq": self._last_status_seq,
-                "class": (NEGATIVE if NEGATIVE in classes
-                          else NOT_MEASURED if NOT_MEASURED in classes
-                          else ESTABLISHED),
+                "class": _gravest(facts.values()),
                 "facts": dict(facts),
                 "observed": observed}
 
@@ -1342,11 +1351,9 @@ class Pilot:
             "scenarios": resultats,
             # LES NEUF FAITS, À PLAT : ce qu'un fait de la table n'a pas
             # reçu d'un scénario est NON MESURÉ — jamais absent, jamais
-            # établi par défaut.
-            "facts": {fait: next((r["facts"][fait] for r in resultats
-                                  if fait in r.get("facts", {})),
-                                 NOT_MEASURED)
-                      for faits in R.FACTS.values() for fait in faits},
+            # établi par défaut — et la même hiérarchie de gravité qu'au
+            # scénario décide, jamais l'ordre d'itération.
+            "facts": _facts_flat(resultats),
             "safety": securite,
             "withdrawal": retrait, "transport": True,
             "chain": relu["chain"], "recorded": sorted(relu["scenarios"]),
@@ -1421,6 +1428,33 @@ class Pilot:
             return rapport
         rapport["verdict"] = RUN
         return rapport
+
+
+def _gravest(classes) -> str:
+    """LA CLASSE LA PLUS GRAVE, et une seule hiérarchie pour le scénario et
+    pour le rapport : négatif — une propriété lue et CONTREDITE — l'emporte
+    sur non mesuré, qui l'emporte sur établi. Une classe hors table est un
+    refus : on ne range pas ce qu'on ne sait pas nommer."""
+    vues = set(classes)
+    hors = vues - set(SCENARIO_CLASSES)
+    if hors:
+        raise _Blocked(f"classe hors table : {sorted(hors)}")
+    if NEGATIVE in vues:
+        return NEGATIVE
+    if NOT_MEASURED in vues:
+        return NOT_MEASURED
+    return ESTABLISHED
+
+
+def _facts_flat(resultats) -> dict:
+    """LES NEUF FAITS DE LA TABLE, À PLAT. Un fait qu'aucun scénario n'a
+    classé est NON MESURÉ ; un fait que plusieurs scénarios classeraient
+    prend la classe LA PLUS GRAVE — la même règle qu'au scénario, pas
+    l'ordre d'itération."""
+    return {fait: _gravest([r["facts"][fait] for r in resultats
+                            if fait in r.get("facts", {})]
+                           or [NOT_MEASURED])
+            for faits in R.FACTS.values() for fait in faits}
 
 
 def _observed(garde) -> "bool | None":

@@ -2674,3 +2674,62 @@ def test_the_classification_refuses_a_fact_outside_the_closed_table(
         "C1-repos-sans-accusé": PL.ESTABLISHED, "C3": PL.NOT_MEASURED,
         "C4-repos": PL.ESTABLISHED}, {})
     assert melange["class"] == PL.NOT_MEASURED
+
+
+# ============================================================================
+# ROUND CORRECTIF — trois constats du gate sur « Classer chaque fait »
+# ============================================================================
+
+def test_a_discarded_send_without_its_witness_answer_is_unknown_never_silent(
+        tmp_path):
+    """L'ACCUSÉ JETÉ SE LIT DANS LES LIGNES DU TÉMOIN, OU C'EST L'INCONNU.
+
+    Sans `call place` pour ce `cloid`, ou sans `answer` rattachée, personne
+    ne sait ce que l'exchange a répondu à un ordre peut-être vivant. Rendre
+    « rien » en silence ferait passer le chemin de l'accusé jeté pour muet
+    — le défaut du 13 août. Et les lignes se lisent sur l'attribut du
+    témoin : un témoin qui ne les porte plus casse bruyamment, il ne rend
+    pas une liste vide.
+    """
+    pilote = _campagne(tmp_path, pause=lambda _s: None)["pilot"]
+
+    class _Temoin:
+        _lines = [{"kind": "call", "verb": "place", "seq": 3,
+                   "arguments": {"cloid": "0xsansreponse"}}]
+
+    pilote.recorder = _Temoin()
+    with pytest.raises(PL._Blocked) as leve:
+        pilote._refuse_a_discarded_rejection("0xjamaisenvoye")
+    assert "aucun `call place`" in str(leve.value)
+    with pytest.raises(PL._Blocked) as leve:
+        pilote._refuse_a_discarded_rejection("0xsansreponse")
+    assert "réponse absente" in str(leve.value)
+
+    class _TemoinSansLignes:
+        pass
+
+    pilote.recorder = _TemoinSansLignes()
+    with pytest.raises(AttributeError):
+        pilote._discarded_answer("0xsansreponse")
+
+
+def test_the_flat_facts_take_the_gravest_class_never_the_first_seen():
+    """LA MÊME HIÉRARCHIE AU RAPPORT QU'AU SCÉNARIO. Si deux résultats
+    classaient un même fait, la classe la plus grave l'emporte — négatif,
+    puis non mesuré, puis établi — quel que soit l'ordre des résultats ;
+    un fait qu'aucun résultat ne porte est non mesuré ; une classe hors
+    table est un refus."""
+    fait = "C1-repos"
+    for ordre in (("established", "negative"), ("negative", "established"),
+                  ("established", "not_measured", "established")):
+        resultats = [{"facts": {fait: classe}} for classe in ordre]
+        attendu = PL.NEGATIVE if "negative" in ordre else PL.NOT_MEASURED
+        assert PL._facts_flat(resultats)[fait] == attendu, ordre
+    assert PL._facts_flat([{"facts": {fait: PL.ESTABLISHED}}])[fait] \
+        == PL.ESTABLISHED
+    assert PL._facts_flat([])["C2"] == PL.NOT_MEASURED
+    assert set(PL._facts_flat([])) == {
+        f for faits in R.FACTS.values() for f in faits}
+    with pytest.raises(PL._Blocked):
+        PL._facts_flat([{"facts": {fait: "pass"}}])
+    assert PL._gravest([]) == PL.ESTABLISHED
