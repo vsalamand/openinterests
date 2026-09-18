@@ -19,18 +19,81 @@ Cible 0–5 €/mois, soit environ 7 à 8 sessions ; plafond 10 €/mois.
 
 ```
 S=scripts/devbox/oi-dev.sh
-$S up 120          # crée la machine ; suppression garantie au bout de 120 min
+$S up              # crée la machine ; bail par défaut 55 min (max 240)
 $S provision       # met main de GitHub dessus (SHA vérifié) et installe tout
 $S ssh             # un shell ; puis `claude` (première fois : /login)
 $S ssh 'cd openinterests && …'      # ou une commande
 $S fetch ma-branche                 # rapatrie une branche committée là-bas
 git push origin ma-branche          # GitHub reste la source
+$S campagne <nom> -- <commande>   # UNE campagne dans la session en cours
+$S close           # fin de session : supprime tout, puis clôt le registre
 $S down            # supprime instance, IP, volume — et prouve le projet vide
 $S cost            # durée réelle et coût de la session
 ```
 
 `provision autre-branche` installe une branche **déjà poussée** : une machine
 repart toujours de GitHub (`docs/LIVRAISON.md`, « Où vit le travail »).
+
+## Une session, plusieurs campagnes
+
+*Décision Vincent 2026-09-17 : Scaleway facture à l'heure entamée, et une
+instance par campagne coûtait une unité par campagne — quatre instances en
+une soirée pour deux heures de calcul. L'unité économique est la
+**session**.*
+
+`up` l'ouvre et écrit son registre dans
+`~/.cache/openinterests/devbox/session.json` — identifiant, ressources,
+début réel de facturation, expiration, état, campagnes, compteur, verrou ;
+`close` la ferme. Bail par défaut, marge de nettoyage, borne d'orphelin et
+plafond de prolongation sont écrits **une seule fois**, dans
+`scripts/devbox/session.py` ; ce document ne les recopie pas.
+
+Dans la session :
+
+- **une seule campagne à la fois** : le verrou est le registre, pas une
+  intention ;
+- **un arbre de travail neuf** par campagne (`/root/campagnes/<nom>`), un
+  `TMPDIR` propre, les `__pycache__` retirés : réutiliser la machine ne
+  vaut **jamais** réutiliser une preuve (familles d'empreintes plus bas) ;
+- **une campagne n'est admise que si elle tient** : la fenêtre restante
+  couvre sa durée bornée ET la marge de nettoyage. On ne tue jamais une
+  campagne pour tenir l'heure : on refuse de la démarrer trop tard ;
+- **`OI_DEV_NO_REUSE=1`** rétablit une instance par campagne, créée puis
+  détruite : le mode de sécurité, et le retour arrière.
+
+**L'expiration ne se prolonge jamais en silence.** `session.py prolonger`
+est bornée, exige un motif et l'enregistre. `close` reste le geste normal
+dès qu'aucune campagne n'est attendue ou qu'une panne a compromis
+l'isolation : une heure payée n'autorise pas une machine inutile.
+
+**Le balayeur distingue une session vivante d'une orpheline.** `campagne`
+pose sur le serveur les étiquettes `campagne=` et `heartbeat=`, parce que
+le balayeur ne lit que Scaleway. Il ne supprime jamais une campagne au
+battement valide avant l'expiration ; il supprime une session au battement
+figé — propriétaire disparu — sans attendre son bail ; l'expiration
+absolue l'emporte toujours. Il supprime aussi les images, qu'une machine
+réutilisée peut produire.
+
+**Aucune panne n'est avalée.** Verrou non posé : rien ne démarre
+(`verrou-non-pose`) ; battement en échec, étiquette ou registre : boucle
+arrêtée, panne écrite dans `$STATE/battement`, campagne `battement-perdu` ;
+levée refusée : `verrou-non-leve` ; les causes s'ajoutent, la première en
+tête. `Ctrl-C`, `TERM` ou `HUP` relâchent le registre (`interrompue`) et
+tuent le battement. `up` refuse d'écraser une session non `inactive` ;
+`close` solde un verrou dont le détenteur est mort (`abandonnee`) sans
+effacer l'histoire, et ne supprime rien sans avoir lu quoi nettoyer.
+
+**Ce que le mécanisme ne garantit pas** (dettes nommées le 2026-09-18) :
+`ssh` sans pseudo-terminal : une interruption locale ne tue pas la commande
+distante (le prochain `campagne` du même nom repart d'un arbre neuf) ; une
+requête `scw` du battement déjà émise peut re-poser `campagne=` après la
+levée du verrou (lue orpheline au bout de la borne, jamais au-delà du
+bail) ; un `kill -9` pendant une écriture du registre laisse un `tmp*`
+inerte à côté de `session.json`.
+
+**Comptabilité.** `cost` rend le coût de la SESSION (heures entamées, IP,
+volume au prorata), jamais un coût par campagne. Le rapport détaillé est
+la livraison suivante (Vincent, 2026-09-17).
 
 ## Lancer les validations
 
