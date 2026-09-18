@@ -2301,11 +2301,25 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-R7", "file": B,
      "what": "le chemin de repos exécuté ne solde plus sa position",
-     "old": """        pilot._close(step)
-        solde = pilot._flat_until()
+     "old": """        pilot._close_and_require_flat(step)
     tenu = (connu""",
-     "new": """        solde = None
+     "new": """        pass
     tenu = (connu"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "la frontière de clôture ne relit plus la position nulle",
+     "old": """        self._close(step)
+        self._flat_until()""",
+     "new": """        self._close(step)"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "C2 recalcule l'identité de la clôture au lieu de lire celle envoyée",
+     "old": """        return issue.get("cloid")
+
+    def _close_and_require_flat""",
+     "new": """        return None
+
+    def _close_and_require_flat"""},
 
     {"property": "L3-R7", "file": B,
      "what": "un fill partiel naturel n'est plus une observation",
@@ -2377,11 +2391,10 @@ def _departures(tree) -> list:"""},
     {"property": "L3-R7", "file": B,
      "what": "la concurrence exécutée ne solde plus sa position",
      "old": """    if lu["category"] == "executed":
-        pilot._close(step)
-        plat = pilot._flat_until()""",
+        # LA POSITION OUVERTE PAR CONSTRUCTION EST SOLDÉE, ou c'est l'ARRÊT.
+        pilot._close_and_require_flat(step)""",
      "new": """    if False:
-        pilot._close(step)
-        plat = pilot._flat_until()"""},
+        pilot._close_and_require_flat(step)"""},
 
     {"property": "L3-R7", "file": B,
      "what": "l'autorisation ne nomme plus le commit",

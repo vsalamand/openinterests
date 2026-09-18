@@ -387,18 +387,14 @@ UNDERFUNDED_MARKERS = ("insufficient margin", "insufficient balance")
 
 
 def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
-    """LE CHEMIN DE REPOS, ÉCRIT UNE FOIS POUR SES DEUX VARIANTES
-    (addendum 1.7 §4.1, §4.2, §4.4) : `Alo` qui repose, **observé ouvert**
-    — `orderStatus` vivant ET `openOrders` portant l'`oid` de l'accusé —,
-    annulation ACCEPTÉE, relecture terminale Annulé, zéro exécution. Accusé
-    conservé, l'`oid` est celui de L1 ; jeté, celui de l'`answer` que
-    l'exécuteur n'a pas reçue. L'ISSUE EST LUE, JAMAIS SUPPOSÉE (R7) : un
-    ordre exécuté avant son annulation ou partiellement rempli n'est pas
-    un échec — observation publiée, fait de repos NON MESURÉ, position
-    soldée par la clôture déclarée, relue nulle.
-    """
-    cloid = pilot._intention(step, "open")["cloid"]
-    pilot._open(step, pilot._intention(step, "open"), ack_is_lost=ack_is_lost)
+    """LE CHEMIN DE REPOS, ÉCRIT UNE FOIS POUR SES DEUX VARIANTES (addendum
+    1.7 §4.1, §4.2, §4.4) : observé ouvert par `orderStatus` ET `openOrders`,
+    annulation acceptée, terminal Annulé, zéro fill ; l'accusé jeté est
+    relu du témoin ; un ordre exécuté ou partiellement rempli est une
+    observation, fait de repos NON MESURÉ, position soldée (§5)."""
+    ouverture = pilot._intention(step, "open")
+    cloid = ouverture["cloid"]
+    pilot._open(step, ouverture, ack_is_lost=ack_is_lost)
     accuse = (pilot._discarded_oid(cloid) if ack_is_lost
               else pilot._acked_oid(cloid))
     vivant, lectures = pilot._status_until_indexed(cloid)
@@ -423,11 +419,9 @@ def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
     fills = pilot._fills_of(lu["oid"] if lu["oid"] is not None else accuse)
     if lu["category"] == "cancelled" and fills > 0:
         observation = NATURAL_PARTIAL_FILL
-    solde = None
     if observation is not None:
         # AUCUN CHEMIN NE LAISSE UNE POSITION DERRIÈRE LUI (R7).
-        pilot._close(step)
-        solde = pilot._flat_until()
+        pilot._close_and_require_flat(step)
     tenu = (connu and ouvert and annulation["outcome"] == "accepted"
             and lu["category"] == R.EXPECTS[step["scenario"]] and fills == 0)
     repos = (NOT_MEASURED if observation is not None
@@ -444,7 +438,8 @@ def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
          "open_in_open_orders": ouvert, "indexed_after_reads": lectures,
          "cancel": annulation["outcome"], "status": lu["status"],
          "category": lu["category"], "fills": fills,
-         "observation": observation, "flat_after_close": solde})
+         "observation": observation,
+         "settled_after_observation": observation is not None})
 
 
 def _repos_annule(pilot, step) -> dict:
@@ -458,13 +453,9 @@ def _repos_accuse_perdu(pilot, step) -> dict:
 
 
 def _remplissage_clos(pilot, step) -> dict:
-    """CHEMIN DE REMPLISSAGE — la seule exécution CAUSÉE (addendum 1.7
-    §4.5 à §4.7). Sans contrepartie, rien n'est mesuré. Exécuté :
-    *C1-exécutable*, relecture terminale Exécuté ; *C4-après-fill*,
-    annulation tardive rejetée par l'erreur documentée puis relecture
-    POSTÉRIEURE ; *C2*, clôture déclarée, fills des DEUX `oid` dans
-    `userFillsByTime` ET `userFills`, position relue nulle.
-    """
+    """CHEMIN DE REMPLISSAGE — la seule exécution CAUSÉE (addendum 1.7 §4.5
+    à §4.7) : *C1-exécutable*, *C4-après-fill* (erreur documentée, relecture
+    postérieure) et *C2* (deux `oid`, deux sources, position nulle)."""
     traversant = pilot._intention(step, "open")
     pilot._open(step, traversant)
     accuse = pilot._acked_oid(traversant["cloid"])
@@ -476,8 +467,10 @@ def _remplissage_clos(pilot, step) -> dict:
     fills_ouverture = pilot._fills_of(accuse)
     observation = (NATURAL_PARTIAL_FILL
                    if not execute and fills_ouverture > 0 else None)
-    pilot._close(step)
-    oid_cloture = pilot._acked_oid(pilot._intention(step, "close")["cloid"])
+    # L'IDENTITÉ DE LA CLÔTURE EST CELLE QUE L1 A ENVOYÉE, jamais recalculée.
+    cloid_cloture = pilot._close(step)
+    oid_cloture = (pilot._acked_oid(cloid_cloture)
+                   if cloid_cloture is not None else None)
     oids = tuple(o for o in (accuse, oid_cloture) if o is not None)
     trouves, lectures = pilot._fills_until(oids)
     # L'OUVERTURE SEULE, relue APRÈS l'attente — *C4-après-fill* ne dépend
@@ -535,10 +528,9 @@ def _concurrence(pilot, step) -> dict:
     # avec zéro exécution — en exiger une partout inventerait R7.
     coherent, lectures = (pilot._fills_until((lu["oid"],))
                           if lu["category"] == "executed" else (True, 0))
-    plat = None
     if lu["category"] == "executed":
-        pilot._close(step)
-        plat = pilot._flat_until()
+        # LA POSITION OUVERTE PAR CONSTRUCTION EST SOLDÉE, ou c'est l'ARRÊT.
+        pilot._close_and_require_flat(step)
     return pilot._classify(
         step, {"C4-concurrence": ESTABLISHED
                if lu["category"] in TERMINAL_STATUS and coherent
@@ -546,7 +538,7 @@ def _concurrence(pilot, step) -> dict:
         {"cancel": reponse["outcome"], "status": lu["status"],
          "category": lu["category"], "fills": fills,
          "fills_reads": lectures, "position": position,
-         "flat_after_close": plat})
+         "settled": lu["category"] == "executed"})
 
 
 def _flat(pilot, step) -> dict:
@@ -1132,7 +1124,8 @@ class Pilot:
                            f"devait être annulable")
         return issue
 
-    def _close(self, step) -> None:
+    def _close(self, step) -> "str | None":
+        """La clôture par L1 ; rend le `cloid` envoyé, `None` sans position."""
         try:
             issue = self.executor.close_position(
                 coin=R.COIN, boundary=self._boundary(step))
@@ -1144,6 +1137,13 @@ class Pilot:
             raise _Blocked(
                 f"{step['scenario']} : clôture {issue['outcome']} — la "
                 f"position n'a pas été soldée")
+        return issue.get("cloid")
+
+    def _close_and_require_flat(self, step) -> None:
+        """L'UNIQUE FRONTIÈRE « clôture déclarée, puis position relue nulle —
+        ou l'ARRÊT » : `_flat_until` LÈVE si la position survit."""
+        self._close(step)
+        self._flat_until()
 
     #: LE NOMBRE DE LECTURES QU'IL A FALLU pour que l'index réponde, mesuré
     #: sur le chemin de l'accusé perdu, et publié par lui (§5.4).
@@ -1240,8 +1240,7 @@ class Pilot:
         return bool(trouve), essai or self.READS_MAX
 
     def _open_order_until(self, oid) -> bool:
-        """`openOrders` PORTE-T-IL L'`oid` DE L'ACCUSÉ ? Lu par la lecture
-        d'état du transport gelé (`open` par `oid`). L'épuisement n'arrête
+        """`openOrders` PORTE-T-IL L'`oid` DE L'ACCUSÉ ? L'épuisement n'arrête
         pas : l'ordre est connu vivant par ailleurs ; le fait est FAUX."""
         if oid is None:
             return False
@@ -1255,9 +1254,8 @@ class Pilot:
         return any(row.get("oid") == oid for row in lu["open"])
 
     def _user_fills_carry_until(self, oids) -> "bool | None":
-        """`userFills` PORTE-T-IL CHAQUE `oid` ? La seconde source de
-        *C2*. `None` au plafond — le transport rend `fills` nul, « à 2 000
-        l'historique ne prouve l'absence de rien » : non mesuré."""
+        """`userFills` PORTE-T-IL CHAQUE `oid` ? `None` au plafond (`fills`
+        nul) : non mesuré, jamais établi."""
         oids = tuple(o for o in oids if o is not None)
         if not oids:
             return False
@@ -1579,10 +1577,9 @@ def _lines_of(directory) -> list:
 
 
 def _indexing_latency(lignes, cloid) -> "dict | None":
-    """*C3*, RECONSTRUITE DES OCTETS (addendum 1.7 §4.3) : `upper` =
-    `t_mono` de la première `answer orderStatus` non absente moins celui de
-    l'`answer` du `place` ; `lower` = idem pour la dernière relecture
-    `unknownOid`, ou zéro. `None` si une ligne manque."""
+    """*C3*, RECONSTRUITE DES OCTETS (addendum 1.7 §4.3) : `t_mono` de la
+    première `answer orderStatus` non absente moins celui de l'`answer` du
+    `place` ; `lower` = le sondage précédent. `None` si une ligne manque."""
     envoi = next((l for l in lignes if l.get("kind") == "call"
                   and l.get("verb") == "place"
                   and (l.get("arguments") or {}).get("cloid") == cloid), None)

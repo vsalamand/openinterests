@@ -2537,16 +2537,8 @@ def _pendant(monkeypatch, scenario, effet):
 
 def test_a_resting_order_executed_before_its_cancel_is_an_observation(
         tmp_path):
-    """REPOS → EXÉCUTÉ : PUBLIÉ, NON MESURÉ, SOLDÉ — JAMAIS UN ARRÊT.
-
-    Un ordre qui repose PEUT s'exécuter avant son annulation si le marché
-    vient à lui (R7). Ce n'est pas un échec de scénario : l'annulation
-    rend l'erreur documentée, la relecture terminale rend Exécuté,
-    l'observation est enregistrée, le fait de repos est NON MESURÉ — la
-    propriété n'a pas été contredite, elle n'a pas pu être mesurée — et
-    la position est soldée par la clôture DÉCLARÉE du scénario, position
-    relue nulle. Avant cette livraison, la campagne BLOQUAIT ici.
-    """
+    """REPOS → EXÉCUTÉ : PUBLIÉ, NON MESURÉ, SOLDÉ — JAMAIS UN ARRÊT (R7).
+    Avant cette livraison, la campagne BLOQUAIT ici."""
     sonde = _probe()
     piece = _campagne(tmp_path, probe=sonde, trace={
         **TRACE, "repos-annule": ["fill", "cancel_answered_error"]})
@@ -2559,7 +2551,7 @@ def test_a_resting_order_executed_before_its_cancel_is_an_observation(
     assert vu["observed"]["observation"] == PL.RESTING_THEN_EXECUTED
     assert vu["observed"]["category"] == "executed"
     assert vu["observed"]["cancel"] == "rejected"
-    assert vu["observed"]["flat_after_close"] is True
+    assert vu["observed"]["settled_after_observation"] is True
     # LA CLÔTURE EST CELLE QUE LE PLAN DÉCLARE, et elle est partie.
     assert _identites(sonde, "repos-annule")["close"] in [
         m["cloid"] for m in piece["double"].markets]
@@ -2568,14 +2560,8 @@ def test_a_resting_order_executed_before_its_cancel_is_an_observation(
 
 def test_a_natural_partial_fill_on_a_resting_order_is_published_and_settled(
         tmp_path):
-    """LE FILL PARTIEL NATUREL — l'autre observation facultative de R7.
-
-    Annulé avec des fills à cet `oid` : la propriété « zéro fill » n'a pas
-    pu être mesurée, l'observation est publiée, et la position partielle
-    est soldée par la clôture déclarée, position relue nulle. Le test
-    tombe si une exécution partielle redevient un négatif — un retour en
-    conception pour un fait de marché — ou si la position reste.
-    """
+    """LE FILL PARTIEL NATUREL — l'autre observation facultative de R7 :
+    publié, fait de repos non mesuré, position partielle soldée."""
     sonde = _probe()
     piece = _campagne(tmp_path, probe=sonde, trace={
         **TRACE, "repos-accuse-perdu": ["partial_fill", "nothing"]})
@@ -2599,11 +2585,7 @@ def test_a_natural_partial_fill_on_a_resting_order_is_published_and_settled(
 
 def test_c4_repos_requires_an_accepted_cancel(tmp_path):
     """L'ANNULATION DOIT ÊTRE ACCEPTÉE — `success` fait partie du prédicat
-    de *C4-repos* et de *C1-repos*. Un exchange qui répondrait l'erreur
-    documentée sur un ordre encore ouvert, puis le rendrait Annulé,
-    contredit la classe B : le fait est NÉGATIF, publié, et la campagne
-    continue. Le test tombe si la réponse de l'annulation sort du
-    prédicat."""
+    de *C4-repos* et de *C1-repos* ; sinon NÉGATIF, campagne poursuivie."""
     class AnnulationRefuseeMaisAnnulee(ExchangeDouble):
         def cancel_by_cloid(self, coin, cloid):
             super().cancel_by_cloid(coin, cloid)
@@ -2626,14 +2608,8 @@ def test_c4_repos_requires_an_accepted_cancel(tmp_path):
 
 
 def test_the_lost_ack_oid_is_compared_to_the_discarded_answer(tmp_path):
-    """L'`oid` RENDU PAR `orderStatus(cloid)` EST CELUI DE L'ACCUSÉ JETÉ.
-
-    Le noyau n'a jamais vu cet accusé : il ne peut pas tenir la
-    comparaison, et sans elle « finit par rendre un `oid` » se contente de
-    N'IMPORTE QUEL `oid`. Le pilote la tient contre l'`answer` que le
-    témoin a écrite. Un exchange qui rendrait un autre `oid` contredit le
-    fait : NÉGATIF, publié, campagne poursuivie.
-    """
+    """L'`oid` RENDU PAR `orderStatus(cloid)` EST CELUI DE L'ACCUSÉ JETÉ,
+    tenu par le pilote contre l'`answer` du témoin ; sinon NÉGATIF."""
     sonde = _probe()
     perdu = _identites(sonde, "repos-accuse-perdu")["open"]
 
@@ -2677,11 +2653,9 @@ def test_c4_after_fill_requires_the_documented_error(tmp_path):
 
 def test_c2_requires_the_close_oid_in_user_fills_by_time(tmp_path,
                                                           monkeypatch):
-    """*C2* SE LIT SUR L'OUVERTURE **ET** SUR SA CLÔTURE REDUCE-ONLY. Un
-    index qui ne porte jamais l'`oid` de la clôture laisse *C2* NÉGATIF,
-    publié avec le nombre de relectures — pendant que *C4-après-fill*, qui
-    n'exige que l'ouverture, reste établi. Le test tombe si la clôture
-    sort de l'ensemble que *C2* relit."""
+    """*C2* SE LIT SUR L'OUVERTURE ET SUR SA CLÔTURE : sans l'`oid` de la
+    clôture, NÉGATIF ; *C4-après-fill*, qui n'exige que l'ouverture, reste
+    établi."""
     sonde = _probe()
     cloture = _identites(sonde, "remplissage-clos")["close"]
 
@@ -2708,11 +2682,8 @@ def test_c2_requires_the_close_oid_in_user_fills_by_time(tmp_path,
 
 def test_c2_reads_user_fills_too_and_a_capped_history_is_not_measured(
         tmp_path):
-    """LA SECONDE SOURCE : `userFills`, par la lecture d'état du transport
-    gelé. Au plafond, le transport rend `fills` nul — « à 2 000
-    l'historique ne prouve l'absence de rien » — et *C2* est NON MESURÉ,
-    jamais établi. Le test tombe si `userFills` cesse d'être lu, ou si un
-    historique au plafond passe pour une preuve."""
+    """LA SECONDE SOURCE, `userFills` ; au plafond, `fills` nul et *C2* NON
+    MESURÉ, jamais établi."""
     from openinterests.research.machine.hl_transport import FILLS_CAP
 
     class HistoriqueAuPlafond(ExchangeDouble):
@@ -2770,13 +2741,8 @@ def test_c2_is_negative_when_user_fills_lacks_an_oid(tmp_path):
 
 
 def test_c3_latency_is_reconstructed_from_the_transcript(tmp_path):
-    """*C3* EST UNE LATENCE, PAS UN COMPTEUR — ET ELLE SE RECALCULE DES
-    OCTETS. `upper` est la différence des `t_mono` entre la première
-    `answer orderStatus` hors `unknownOid` et l'`answer` de l'accusé jeté ;
-    `lower` la même différence pour la dernière relecture `unknownOid`.
-    Le test recalcule les deux depuis le transcript relu et exige
-    l'égalité : une valeur venue d'une variable du processus ne la
-    tiendrait pas."""
+    """*C3* EST UNE LATENCE, PAS UN COMPTEUR, recalculée ici depuis le
+    transcript relu ; une valeur venue du processus ne tiendrait pas."""
     from openinterests.research.machine import transcript as T
     sonde = _probe()
     perdu = _identites(sonde, "repos-accuse-perdu")["open"]
@@ -2809,11 +2775,8 @@ def test_c3_latency_is_reconstructed_from_the_transcript(tmp_path):
 def test_an_executed_concurrency_order_is_closed_by_its_declared_close(
         tmp_path):
     """AUCUN CHEMIN NE LAISSE UNE POSITION DERRIÈRE LUI (R7) — la
-    concurrence comprise. L'`Ioc` s'exécute par construction ; avant cette
-    livraison, sa position survivait jusqu'à la sonde de mise à plat, qui
-    la fermait pour lui. Elle est désormais soldée par la clôture DÉCLARÉE
-    du scénario, position relue nulle, avant que la sonde suivante ouvre.
-    """
+    concurrence comprise : sa position, ouverte par construction, est
+    soldée par la clôture DÉCLARÉE avant le scénario suivant."""
     sonde = _probe()
     piece = _campagne(tmp_path, probe=sonde)
     rapport = piece["pilot"].run()
@@ -2821,7 +2784,7 @@ def test_an_executed_concurrency_order_is_closed_by_its_declared_close(
     assert rapport["verdict"] == PL.RUN, rapport["why"]
     vu = _par_nom(rapport)["concurrence"]
     assert vu["observed"]["category"] == "executed"
-    assert vu["observed"]["flat_after_close"] is True
+    assert vu["observed"]["settled"] is True
     assert vu["facts"] == {"C4-concurrence": PL.ESTABLISHED}
     marches = [m["cloid"] for m in piece["double"].markets]
     assert _identites(sonde, "concurrence")["close"] in marches
@@ -2960,3 +2923,28 @@ def test_the_flat_facts_take_the_gravest_class_never_the_first_seen():
     with pytest.raises(PL._Blocked):
         PL._facts_flat([{"facts": {fait: "pass"}}])
     assert PL._gravest([]) == PL.ESTABLISHED
+
+
+def test_a_declared_close_that_leaves_the_position_stops_the_campaign(
+        tmp_path):
+    """LA FRONTIÈRE « CLÔTURE PUIS POSITION RELUE NULLE » ARRÊTE, elle ne
+    note pas : une clôture déclarée acquittée qui ne réduit rien, sur la
+    concurrence, est un `BLOCK` nommé — jamais un fait établi avec une
+    position derrière lui."""
+    class SortieSansEffetSurLaConcurrence(ExchangeDouble):
+        def market_open(self, coin, buys, qty, px, slippage, cloid=None,
+                        reduce_only=False):
+            reponse = super().market_open(coin, buys, qty, px, slippage,
+                                          cloid=cloid, reduce_only=reduce_only)
+            if len(self.markets) == 2:          # la clôture de la concurrence
+                self.position -= qty * (1 if buys else -1)
+            return reponse
+
+    piece = _campagne(tmp_path, double=SortieSansEffetSurLaConcurrence(
+        **_scene(script=_trace(_probe()))))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK
+    assert "non nulle" in rapport["why"], rapport["why"]
+    par_nom = _par_nom(rapport)
+    assert "remplissage-clos" in par_nom and "concurrence" not in par_nom
