@@ -107,12 +107,15 @@ coupé ou différé.
 
 **A · La campagne de sonde** (`docs/machine/PLAN-EXECUTION-EXTERNE.md`) est
 autorisée depuis aujourd'hui. Elle établit ce qu'Hyperliquid répond
-réellement, scénario par scénario. Son verrou est écrit dans le plan
-lui-même : **aucune mesure de classe C ne se publie** tant que le code de
-sonde porte les étiquettes retirées par la révision R7 — `C1a`–`C1d` et
-`C4a`–`C4c`, encore présentes dans six fichiers. Mandat distinct, non
-commencé. La campagne peut tourner ; ses résultats ne peuvent pas être
-publiés comme mesures avant qu'il soit tenu.
+réellement, fait par fait. Son verrou d'alors — le code de sonde et ses
+contrats portaient les étiquettes retirées par la révision R7 — est
+**levé le 2026-09-18** par trois livraisons : « Réaligner les contrats de
+la sonde sur la révision R7 » (#532, addendum 1.7 du contrat de preuve),
+« Classer chaque fait de §2ter.5 » (#533) et « Les lectures que chaque
+fait exige » (#534). Le runner classe les neuf faits de §2ter.5 dans une table fermée
+à trois classes — établi, négatif, non mesuré — et l'autorisation nomme
+le commit. Ce qui reste avant qu'elle tourne : la revue adverse
+ci-dessous, puis le GO de Vincent au checkpoint.
 
 **B · Le premier aller-retour réel du canary** (MVP 0) est un autre objet :
 il n'est jamais une preuve. Son **GO de financement est donné** ; son
@@ -138,9 +141,11 @@ du 2026-09-10) : elle se donne par Telegram, au moment du run.
 
 **Les verrous communs aux deux :**
 
-1. **Revue adverse pré-testnet de l'unité C entière** — exigée avant tout
-   appel externe, **non faite**. C'est l'emploi juste de Fable : chercher
-   ce qui invaliderait, pas piloter la construction.
+1. **Revue adverse pré-testnet de l'unité C entière et du réalignement
+   R7** — exigée avant tout appel externe, **non faite** ; elle est
+   demandée par l'issue étiquetée `demande-checkpoint` qui cite le SHA du
+   merge final. C'est l'emploi juste de Fable : chercher ce qui
+   invaliderait, pas piloter la construction.
 2. **Qualification de la clé** (§3.2 du plan) : trois verdicts qui ne se
    mélangent pas. Le verdict du dépôt aujourd'hui est
    `LOCAL_IDENTITY_NOT_RUN` — les épingles ne sont pas résolues, donc la
@@ -174,6 +179,7 @@ minimal, sans stratégie ».
 | plan d'exécution externe autorisé | 2026-09-18 | — | 0, en cours |
 | premier contact Telegram réel autorisé | 2026-09-18 | — | 0, en cours |
 | financement du canary autorisé (`≤ 50 $`) | 2026-09-18 | — | 0, en cours |
+| réalignement de la sonde sur R7 (trois livraisons) | 2026-09-18 | — | 0, livré le jour même ; le fait réel attend la revue et le GO |
 
 ## 5 · Qui agit
 
