@@ -100,6 +100,12 @@ CARRIED = [
     "tests/exchange_double.py",
     "tests/test_probe_port.py",
     "tests/test_probe_pilot.py",
+    # LES SUITES DU LECTEUR DE REPRISE ET DE LA RÉCUPÉRATION. Sans elles,
+    # une mutation de `flat_proven.py` ou de `recovery.py` ne pouvait tomber
+    # sur rien : la première campagne portant ces fichiers a rendu six
+    # survivantes, toutes là (2026-09-19).
+    "tests/test_machine_flat_proven.py",
+    "tests/test_machine_recovery.py",
     "scripts/machine/probe_unblock.py",
     "tests/test_transcript.py",
     "tests/test_identity_check.py",
