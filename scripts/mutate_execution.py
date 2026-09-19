@@ -109,6 +109,9 @@ CARRIED = [
     # ET CELLE DU RUNNER, pour la même raison : `probe_run.py` est porté et
     # muté, ses deux premières mutations survivaient sans qu'un test tourne.
     "tests/test_probe_run.py",
+    # LE HARNAIS LUI-MÊME, LU COMME TEXTE par un test du runner qui tient
+    # `MODULES` et `CARRIED` couplés ; sans lui l'arbre 0 est rouge.
+    "scripts/mutate_execution.py",
     "scripts/machine/probe_unblock.py",
     "tests/test_transcript.py",
     "tests/test_identity_check.py",
