@@ -24,7 +24,7 @@ Estimation du paquet complet : environ 80 lignes de production ici, 130
 dans la suivante ; douze fichiers ici, marge nulle, parce que la
 reproduction du constat 3 vit dans le fichier de tests du lecteur et que
 la mention « dix scénarios » touche trois fichiers de plus. **Mesure du
-diff scellé : 143 lignes de production ajoutées** (dont 45 de catalogue
+diff scellé : 149 lignes de production** (dont 45 de catalogue
 de mutations), contre 80 estimées — l'écart vient de ce que la
 reproduction a trouvé dans la même famille : le prédicat de sortie qui
 cherchait un booléen qu'aucune ligne réelle ne porte, et l'identité
@@ -88,8 +88,12 @@ sur un chiffre faux.
    (`L3-PLAN.md`, `EXECUTION-PROPRIETES.md` §historique, contrat 1.2)
    racontent l'époque à dix et ne changent pas ; la ligne du plan externe
    §4.3 change dans la livraison suivante, qui réécrit ce plan.
-6. `scripts/mutate_execution.py` : sept mutations `L3-R7` ; artefact
-   régénéré sur la machine de développement.
+6. `scripts/mutate_execution.py` : sept mutations `L3-R7`, et les suites
+   du lecteur de reprise (`test_machine_flat_proven.py`,
+   `test_machine_recovery.py`) portées dans l'arbre de campagne — la
+   première campagne les laissait dehors, et les six mutations de
+   `flat_proven.py` / `recovery.py` survivaient sans qu'aucun test tourne ;
+   artefact régénéré sur la machine de développement.
 
 ## Chemin d'erreur
 
