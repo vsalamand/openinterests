@@ -62,13 +62,13 @@ def _an_arbitrary_clean_tree(tmp_path_factory, monkeypatch):
                         PP._plant(tmp_path_factory.mktemp("arbre")))
 
 
-def _montage(tmp_path, **kw):
+def _montage(tmp_path, candidat=None, **kw):
     """Autorisation sur disque, journal désarmé par un opérateur, doublure.
 
     Le montage du pilote, réutilisé tel quel — mais SANS construire de
     pilote : c'est `main()` qui le construira, comme en production.
     """
-    sonde = PP._probe()
+    sonde = PP._probe(**({} if candidat is None else {"candidate": candidat}))
     journal = tmp_path / "journal.jsonl"
     PP.OPERATEUR.unblock(journal_path=journal, candidate=sonde.label,
                          run=sonde.run, why="autorisation opérateur d'essai")
@@ -106,7 +106,8 @@ def _cable(monkeypatch, double):
 
 def _args(piece, verbe, *extra):
     return [verbe, "--network", piece["probe"].network,
-            "--candidate", PP.CAND, "--account", piece["probe"].account,
+            "--candidate", piece["probe"].candidate,
+            "--account", piece["probe"].account,
             "--run", piece["probe"].run,
             "--authorization", str(piece["authorization"]),
             "--journal", str(piece["journal"]),
@@ -477,13 +478,14 @@ def test_no_secret_reaches_any_published_file(tmp_path, monkeypatch, capsys):
 
 
 # ==========================================================================
-# LES QUATRE VERBES, ET CE QU'ILS NE SONT PAS
+# LES CINQ VERBES, ET CE QU'ILS NE SONT PAS
 # ==========================================================================
 
-def test_the_runner_exposes_exactly_four_verbs():
-    """Quatre, nommés. Un cinquième serait une étape que le plan externe
-    n'autorise pas."""
-    assert PRUN.VERBS == ("identity", "dry-run", "run", "recover")
+def test_the_runner_exposes_exactly_five_verbs():
+    """Cinq, nommés — le cinquième est le redémarrage PROVOQUÉ (addendum
+    1.8 §3). Un sixième serait une étape que le plan externe n'autorise
+    pas."""
+    assert PRUN.VERBS == ("identity", "dry-run", "run", "recover", "restart")
 
 
 def test_the_runner_never_exposes_a_replay(capsys):
@@ -651,7 +653,8 @@ def _tentative_fabriquee(piece, *, run):
 def _recover_argv(piece, directory):
     return ["recover", "--directory", str(directory),
             "--journal", str(piece["journal"]),
-            "--network", piece["probe"].network, "--candidate", PP.CAND,
+            "--network", piece["probe"].network,
+            "--candidate", piece["probe"].candidate,
             "--account", piece["probe"].account,
             "--run", piece["probe"].run,
             "--authorization", str(piece["authorization"])]
@@ -818,3 +821,68 @@ def test_installed_must_equal_pinned():
     assert juste["ok"], juste["why"]
     assert not faux["ok"]
     assert any("eth-account" in w for w in faux["why"])
+
+
+# ==========================================================================
+# `restart` — le redémarrage provoqué, et `recover` qui le publie
+# ==========================================================================
+
+def test_restart_refuses_a_candidate_without_the_suffix_before_any_wiring(
+        tmp_path, monkeypatch, capsys):
+    """LES IDENTITÉS DU REDÉMARRAGE NE SONT JAMAIS CELLES DE LA CAMPAGNE :
+    le candidat porte le suffixe, ou rien ne se construit."""
+    piece = _montage(tmp_path)
+    appels = _cable(monkeypatch, piece["double"])
+
+    code = PRUN.main(_args(piece, "restart"))
+
+    assert code == 1
+    assert PRUN.RESTART_SUFFIX in capsys.readouterr().err
+    assert appels == [], "un câblage a été construit avant le refus"
+    assert piece["double"].orders == []
+
+
+def test_restart_dies_with_the_restart_exit_code(tmp_path, monkeypatch,
+                                                  capsys):
+    """LE VERBE MEURT, IL NE REND PAS : la mort injectée reçoit le code 75
+    après la déclaration durable, et `recover` — le verbe, par `main()` —
+    publie `verdict.json` avec la position nulle prouvée."""
+    from crash_harness import SimulatedCrash
+    piece = _montage(tmp_path, candidat=f"{PP.CAND}{PRUN.RESTART_SUFFIX}")
+    _cable(monkeypatch, piece["double"])
+    die, codes, harnais = PP._mort_simulee(tmp_path)
+    monkeypatch.setattr(PRUN, "_DIE", die)
+    try:
+        with pytest.raises(SimulatedCrash):
+            PRUN.main(_args(piece, "restart"))
+    finally:
+        harnais.__exit__(None, None, None)
+    directory = piece["attempts"] / "tentative-1"
+
+    assert codes == [PL.RESTART_EXIT_CODE]
+    assert "restart: le processus meurt ici" in capsys.readouterr().out
+    assert (directory / PL.RESTART_DECLARATION).is_file()
+    assert abs(piece["double"].position) > 0
+
+    code = PRUN.main(_recover_argv(piece, directory))
+
+    assert code == 0, capsys.readouterr()
+    verdict = json.loads((directory / "verdict.json").read_text("utf-8"))
+    assert verdict == {"verdict": "FLAT_PROVEN", "why": None,
+                       "attempt": "tentative-1", "recovered": True,
+                       "restart": True}
+
+
+def test_recover_publishes_its_verdict_on_disk(tmp_path_factory, tmp_path,
+                                               monkeypatch):
+    """UN VERDICT QUI NE VIT QUE DANS UN TERMINAL DISPARAÎT AVEC LUI : la
+    voie d'incident ordinaire écrit le sien, sans déclaration de
+    redémarrage."""
+    _C1B, piece = _repris(tmp_path_factory, tmp_path, monkeypatch, "t4")
+
+    PRUN.main(_argv_repris(piece, tmp_path))
+
+    verdict = json.loads(
+        (Path(piece["directory"]) / "verdict.json").read_text("utf-8"))
+    assert verdict["verdict"] == "FLAT_PROVEN"
+    assert verdict["restart"] is False

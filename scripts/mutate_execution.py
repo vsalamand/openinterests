@@ -244,6 +244,7 @@ P = f"{MODULE}/probe_port.py"
 B = f"{MODULE}/probe_pilot.py"
 FP = f"{MODULE}/flat_proven.py"
 RV = f"{MODULE}/recovery.py"
+RUN = f"{MODULE}/probe_run.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -2093,7 +2094,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "un adaptateur de retrait absent n'arrête plus l'ouverture",
-     "old": """        if self._withdrawal is None and self._withdrawal_amount is None:""",
+     "old": """        if (not restart and self._withdrawal is None
+                and self._withdrawal_amount is None):""",
      "new": """        if False:"""},
 
     {"property": "L3-PILOTE", "file": B,
@@ -2421,6 +2423,55 @@ def _departures(tree) -> list:"""},
      "what": "les lectures de clôture ignorent les sorties",
      "old": """    for cloid in sorted(_cloids(plan) | set(exits)):""",
      "new": """    for cloid in sorted(_cloids(plan)):"""},
+
+    # --- addendum 1.8 §3 : le redémarrage avec position ouverte, provoqué
+    {"property": "L3-R7", "file": B,
+     "what": "le redémarrage provoqué ne meurt plus : la lecture a lieu et la mise à plat finale solde",
+     "old": """        self.port._witnessed("clearinghouseState", {},
+                             lambda: self._die(RESTART_EXIT_CODE))""",
+     "new": """        self.port._witnessed("clearinghouseState", {},
+                             lambda: self.port.snapshot())"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un ordre traversant non exécuté provoque quand même le redémarrage",
+     "old": """        if lu["category"] != "executed":
+            raise _Blocked(
+                f"redémarrage non provoqué — l'ordre traversant est "
+                f"{lu['category']!r}, aucune position à laisser ouverte")""",
+     "new": """        if False:
+            raise _Blocked(
+                f"redémarrage non provoqué — l'ordre traversant est "
+                f"{lu['category']!r}, aucune position à laisser ouverte")"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "une position relue nulle provoque quand même le redémarrage",
+     "old": """        if abs(position) <= 1e-12:
+            raise _Blocked("redémarrage non provoqué — position relue nulle, "
+                           "rien à laisser ouvert")""",
+     "new": """        if False:
+            raise _Blocked("redémarrage non provoqué — position relue nulle, "
+                           "rien à laisser ouvert")"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "la déclaration du redémarrage n'est plus écrite avant la mort",
+     "old": """        write_durably(self.directory / RESTART_DECLARATION, json.dumps({
+            "provoked": True,""",
+     "new": """        (lambda *a, **k: None)(self.directory / RESTART_DECLARATION, json.dumps({
+            "provoked": True,"""},
+
+    {"property": "L3-R7", "file": RUN,
+     "what": "un candidat sans suffixe lance quand même un redémarrage",
+     "old": """    if not candidat.endswith(RESTART_SUFFIX):
+        return _fail(""",
+     "new": """    if False:
+        return _fail("""},
+
+    {"property": "L3-R7", "file": RUN,
+     "what": "`recover` ne publie plus son verdict sur le disque",
+     "old": """    write_durably(directory / "verdict.json",
+                  json.dumps({"verdict": verdict["state"],""",
+     "new": """    (lambda *a, **k: None)(directory / "verdict.json",
+                  json.dumps({"verdict": verdict["state"],"""},
 
     {"property": "L3-R7", "file": RV,
      "what": "le prédicat de sortie redevient un booléen qu'aucune ligne réelle ne porte",

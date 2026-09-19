@@ -114,8 +114,17 @@ la sonde sur la révision R7 » (#532, addendum 1.7 du contrat de preuve),
 « Classer chaque fait de §2ter.5 » (#533) et « Les lectures que chaque
 fait exige » (#534). Le runner classe les neuf faits de §2ter.5 dans une table fermée
 à trois classes — établi, négatif, non mesuré — et l'autorisation nomme
-le commit. Ce qui reste avant qu'elle tourne : la revue adverse
-ci-dessous, puis le GO de Vincent au checkpoint.
+le commit. **La revue indépendante du 2026-09-19 sur `a981e70` a rendu
+BLOCK** sur trois constats, tous adjugés VALID (addendum 1.8 §0) et
+corrigés par deux livraisons : « Le lecteur admet la sortie de L2, et C3
+part de l'envoi » (#537 — la latence C3 part de l'envoi ; la sortie
+reduce-only que L2 minte est une identité engagée du lecteur de reprise,
+jamais un transcript incohérent) et « Le redémarrage avec position
+ouverte, provoqué » (verbe `restart` du runner dans un run dédié, repris
+par `recover`, prouvé par §6.4 — la mesure que §2quater.2.3 *(b)* exige et
+que l'addendum 1.7 laissait hors campagne). Ce qui reste avant qu'elle
+tourne : la revue adverse du nouveau SHA, puis le GO de Vincent au
+checkpoint.
 
 **B · Le premier aller-retour réel du canary** (MVP 0) est un autre objet :
 il n'est jamais une preuve. Son **GO de financement est donné** ; son

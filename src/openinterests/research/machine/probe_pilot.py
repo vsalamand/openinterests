@@ -39,12 +39,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
 from . import prelive, probe as R, transcript
 from .identity_check import _address
-from .execution import (TERMINAL_STATUS, ExecutionRefusal,
+from .execution import (TERMINAL_STATUS, ExecutionRefusal, write_durably,
                         Executor, Journal, classify_status)
 from .safety import Safety
 from .wiring import Wiring
@@ -562,6 +563,13 @@ def _flat(pilot, step) -> dict:
                             "inventory": len(verdict["inventory"])})
 
 
+#: LE REDÉMARRAGE PROVOQUÉ (addendum 1.8 §3) — la déclaration durable que
+#: le pilote écrit AVANT de mourir, et le code de sortie de cette mort. Un
+#: processus qui meurt ne rend rien : c'est le fichier qui dit que la mort
+#: était voulue, et pour quelle position.
+RESTART_DECLARATION = "restart.json"
+RESTART_EXIT_CODE = 75
+
 #: LA TABLE FERMÉE DES PROCÉDURES. Une par scénario du plan, et le pilote
 #: la confronte au plan AVANT d'ouvrir la moindre tentative.
 PROCEDURES = {"repos-annule": _repos_annule,
@@ -587,8 +595,13 @@ class Pilot:
     def __init__(self, *, probe, authorization, journal_path, attempt_root,
                  signer=None, http=None, withdrawal=None, balance=None,
                  withdrawal_amount=None, now=time.time, dry_run=False,
-                 pause=time.sleep):
+                 pause=time.sleep, die=os._exit):
         self.probe = probe
+        #: LA MORT DU PROCESSUS EST INJECTÉE — `os._exit` en production,
+        #: qui ne repasse par aucun `finally` : c'est ce qui laisse
+        #: l'état qu'une panne laisse. Un test la remplace par une panne
+        #: simulée qui interdit toute écriture ultérieure.
+        self._die = die
         self.authorization_path = Path(authorization)
         self.journal_path = Path(journal_path)
         self.attempt_root = Path(attempt_root)
@@ -611,8 +624,12 @@ class Pilot:
 
     # -- la campagne -----------------------------------------------------
 
-    def run(self) -> dict:
+    def run(self, *, restart=False) -> dict:
         """Autoriser, ouvrir, exercer, mettre à plat, réarmer, rapporter.
+
+        `restart=True` : LE REDÉMARRAGE PROVOQUÉ (addendum 1.8 §3) — même
+        ouverture, puis `_provoke_restart` à la place des scénarios, et le
+        processus meurt là ; rien de ce qui suit ne s'exécute.
 
         Tout ce qui suit l'ouverture de la tentative passe par le même
         `finally` : campagne entière, blocage, exception ou interruption
@@ -634,7 +651,8 @@ class Pilot:
             # sur un `NOT_RUN` vaut « l'essai sec a tout passé ».
             return self._not_run("essai à blanc — aucune campagne",
                                  authorized=True)
-        if self._withdrawal is None and self._withdrawal_amount is None:
+        if (not restart and self._withdrawal is None
+                and self._withdrawal_amount is None):
             # UNE DÉPENDANCE INDISPENSABLE MANQUE, ET ON LE DIT AVANT.
             # La porte de retrait est une frontière obligatoire : sans son
             # adaptateur, elle ne peut rien établir, et une campagne qui
@@ -702,6 +720,8 @@ class Pilot:
             # APRÈS `genesis`, AVANT TOUT SCÉNARIO — la PREMIÈRE preuve
             # (§4) : la prélecture n'était qu'un garde-fou.
             self._witness_account(adresse_agent)
+            if restart:
+                self._provoke_restart()
             for pas in self.probe.plan:
                 self.recorder.plan_line(
                     pas["scenario"],
@@ -740,6 +760,52 @@ class Pilot:
             securite = self._flatten_and_rearm(transport, arret)
         return self._verdict(resultats, retrait, arret, securite,
                              autorisation)
+
+    def _provoke_restart(self) -> None:
+        """LE REDÉMARRAGE AVEC POSITION OUVERTE, PROVOQUÉ (addendum 1.8 §3).
+
+        L'ordre traversant de `remplissage-clos` part par L1 ; l'accusé,
+        le statut terminal *Exécuté* et la position NON NULLE sont relus ;
+        la déclaration est écrite durablement ; puis la ligne `call` de la
+        lecture d'état suivante est écrite et le processus meurt À LA PLACE
+        de la lecture — un appel sans retour, rupture au sens de §6.1, que
+        `recover` reprend et que §6.4 juge. Sans position, rien n'est
+        provoqué : l'arrêt ordinaire met à plat et publie `BLOCK`.
+        """
+        pas = self._step_of("remplissage-clos")
+        self.recorder.plan_line(
+            pas["scenario"], R.publishable_plan([pas])[0]["intentions"])
+        ouverture = self._intention(pas, "open")
+        try:
+            self._open(pas, ouverture)
+        except _NotMeasured as exc:
+            raise _Blocked(f"redémarrage non provoqué — rien n'est parti : "
+                           f"{exc}")
+        accuse = self._acked_oid(ouverture["cloid"])
+        lu = self._status_until_terminal(ouverture["cloid"])[0]
+        if lu["category"] != "executed":
+            raise _Blocked(
+                f"redémarrage non provoqué — l'ordre traversant est "
+                f"{lu['category']!r}, aucune position à laisser ouverte")
+        position = self._position_now()
+        if abs(position) <= 1e-12:
+            raise _Blocked("redémarrage non provoqué — position relue nulle, "
+                           "rien à laisser ouvert")
+        write_durably(self.directory / RESTART_DECLARATION, json.dumps({
+            "provoked": True, "why": "§2quater.2.3 (b) — redémarrage du "
+            "processus avec position ouverte (addendum 1.8 §3)",
+            "commit": self.probe.commit, "run": self.probe.run,
+            "network": self.probe.network, "account": self.probe.account,
+            "attempt": self.directory.name, "cloid": ouverture["cloid"],
+            "oid": accuse, "position": position, "coin": R.COIN,
+            "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(
+                self._now())), "exit_code": RESTART_EXIT_CODE},
+            ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+        # LA LIGNE `call` EST ÉCRITE, LA LECTURE N'A PAS LIEU : le témoin
+        # porte un appel sans retour, et le processus est mort dedans.
+        self.port._witnessed("clearinghouseState", {},
+                             lambda: self._die(RESTART_EXIT_CODE))
+        raise _Blocked("le processus devait mourir ici et ne l'a pas fait")
 
     def _open_the_attempt(self, autorisation, transport) -> None:
         """L'OUVERTURE — et à partir d'ici, tout chemin réarme.
