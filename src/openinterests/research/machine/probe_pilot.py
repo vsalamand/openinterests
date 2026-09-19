@@ -1412,9 +1412,10 @@ class Pilot:
         lignes = _lines_of(self.directory)
         exerces = {r["scenario"] for r in resultats}
         # LA LATENCE DE C3 SE CALCULE DEPUIS LE TRANSCRIPT RELU, jamais
-        # depuis une variable : l'`answer` de l'accusé jeté et la première
-        # `answer orderStatus` hors `unknownOid` portent leur `t_mono`, et
-        # la dernière relecture `unknownOid` qui précède borne par le bas.
+        # depuis une variable : la ligne `call place` de l'envoi et la
+        # première `answer orderStatus` hors `unknownOid` portent leur
+        # `t_mono`, et la dernière relecture `unknownOid` qui précède borne
+        # par le bas.
         for resultat in resultats:
             if resultat["scenario"] == "repos-accuse-perdu":
                 resultat["observed"]["indexing_latency_s"] = \
@@ -1514,7 +1515,7 @@ class Pilot:
             return rapport
         if securite["flat"] is not True:
             # §5 — FLAT NON ÉTABLI, BLOCK MAINTENU, jusque dans le verdict.
-            # Une campagne peut avoir exercé ses dix scénarios et laisser
+            # Une campagne peut avoir exercé ses cinq scénarios et laisser
             # une position dont personne ne sait si elle survit : publier
             # `RUN` là-dessus ferait lire « tout est rentré » sur une
             # exposition ouverte.
@@ -1577,9 +1578,13 @@ def _lines_of(directory) -> list:
 
 
 def _indexing_latency(lignes, cloid) -> "dict | None":
-    """*C3*, RECONSTRUITE DES OCTETS (addendum 1.7 §4.3) : `t_mono` de la
-    première `answer orderStatus` non absente moins celui de l'`answer` du
-    `place` ; `lower` = le sondage précédent. `None` si une ligne manque."""
+    """*C3*, RECONSTRUITE DES OCTETS (addendum 1.8 §1) : `t_mono` de la
+    première `answer orderStatus` non absente moins celui de la ligne
+    `call place` de l'ENVOI — « entre l'envoi dont l'accusé a été jeté et
+    la première réponse » (§2ter.5), jamais l'`answer` de l'accusé : la
+    durée de l'appel signé est dans la latence, et un accusé réellement
+    perdu n'a pas d'`answer` d'où partir. `lower` = le sondage précédent.
+    `None` si une ligne manque."""
     envoi = next((l for l in lignes if l.get("kind") == "call"
                   and l.get("verb") == "place"
                   and (l.get("arguments") or {}).get("cloid") == cloid), None)
@@ -1601,9 +1606,9 @@ def _indexing_latency(lignes, cloid) -> "dict | None":
         corps = ligne.get("body")
         if isinstance(corps, dict) and corps.get("outcome") == "accepted" \
                 and classify_status(corps.get("status")) != "absent":
-            return {"lower": (borne_basse - accuse["t_mono"]
+            return {"lower": (borne_basse - envoi["t_mono"]
                               if borne_basse is not None else 0.0),
-                    "upper": ligne["t_mono"] - accuse["t_mono"],
+                    "upper": ligne["t_mono"] - envoi["t_mono"],
                     "reads": lectures}
         borne_basse = ligne["t_mono"]
     return None

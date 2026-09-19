@@ -1159,7 +1159,7 @@ def test_a_final_flatten_that_is_not_flat_forbids_run(tmp_path, monkeypatch):
     """LA GARANTIE DE CAMPAGNE, indépendamment de ce que la sonde de mise à
     plat a mesuré.
 
-    Les dix scénarios peuvent avoir tourné, la sonde avoir conclu, et la
+    Les cinq scénarios peuvent avoir tourné, la sonde avoir conclu, et la
     mise à plat FINALE ne rien établir. Publier `RUN` là-dessus ferait lire
     « tout est rentré » sur une exposition ouverte — et c'est la seule
     phrase que ce projet ne peut pas se permettre d'écrire à tort.
@@ -2765,8 +2765,14 @@ def test_c3_latency_is_reconstructed_from_the_transcript(tmp_path):
                 and l["call_seq"] in questions and l["seq"] > accuse["seq"]]
     assert reponses[0]["body"]["status"] == "unknownOid"
     assert reponses[1]["body"]["status"] != "unknownOid"
-    assert latence["lower"] == reponses[0]["t_mono"] - accuse["t_mono"]
-    assert latence["upper"] == reponses[1]["t_mono"] - accuse["t_mono"]
+    # L'ORIGINE EST L'ENVOI (§2ter.5 : « entre l'envoi dont l'accusé a été
+    # jeté et la première réponse ») — la ligne `call place`, écrite avant
+    # l'appel, jamais l'`answer` de l'accusé : la durée de l'appel signé
+    # fait partie de la latence, et un accusé réellement perdu n'a pas de
+    # ligne `answer` d'où partir.
+    assert latence["lower"] == reponses[0]["t_mono"] - envoi["t_mono"]
+    assert latence["upper"] == reponses[1]["t_mono"] - envoi["t_mono"]
+    assert accuse["t_mono"] > envoi["t_mono"]
     assert 0 <= latence["lower"] <= latence["upper"]
     # ET ELLE EST ABSENTE LÀ OÙ RIEN NE SE CALCULE.
     assert PL._indexing_latency(lignes, "0xinconnu") is None

@@ -286,7 +286,7 @@ def test_a_never_engaged_identity_does_not_block(repris):
     """§6.4 borné par l'addendum 1.5 : un `unknownOid` sur une identité du
     plan JAMAIS ENGAGÉE est attendu, enregistré, NON BLOQUANT.
 
-    C'est la clause qui rend `FLAT_PROVEN` atteignable : neuf des dix
+    C'est la clause qui rend `FLAT_PROVEN` atteignable : la plupart des
     identités du plan n'ont jamais été envoyées et répondent `unknownOid`.
     """
     lignes = _recovery_lines(repris)
@@ -649,14 +649,27 @@ def _with_reduction(repris, *, accepted, reduce_only=True):
              == "clearinghouseState"]
     modele = next(l for l in lignes if l.get("kind") == "call")
     premier = etats[0]["seq"]
-    arguments = {"cloid": "0x" + "e" * 32, "coin": coin}
-    if reduce_only:
-        arguments["reduce_only"] = True
+    # CE QUE LE PORT ÉCRIT, et rien d'autre : un rôle et une règle de prix,
+    # jamais un booléen (§3.4). Une ligne fabriquée avec `reduce_only: True`
+    # exerçait un prédicat qu'aucun transcript réel ne satisfait.
+    arguments = {"cloid": "0x" + "e" * 32, "coin": coin,
+                 "role": "close" if reduce_only else "open",
+                 "rule": (R.PRICE_RULE_CLOSE if reduce_only
+                          else R.PRICE_RULE_OPEN)}
     sortie = dict(modele, seq=-1, kind="call", verb="place",
                   arguments=arguments)
     accuse = dict(etats[0], seq=-2, kind="answer", call_seq=-1,
                   body=({"outcome": "accepted", "oid": 4242} if accepted
                         else {"outcome": "rejected", "why": "marge"}))
+    # LE SORT DE LA SORTIE EST RELU, comme celui de toute identité engagée
+    # (addendum 1.8 §2) : une lecture terminale, après la borne, portant
+    # l'`oid` — sinon le verdict s'arrête sur l'identité sans dire ce que
+    # la sortie a fait à la position, qui est ce que ces scènes exercent.
+    question = dict(modele, seq=-3, kind="call", verb="orderStatus",
+                    arguments={"cloid": arguments["cloid"]})
+    statut = dict(etats[0], seq=-4, kind="answer", call_seq=-3,
+                  body={"outcome": "accepted", "oid": 4242,
+                        "status": "filled" if accepted else "rejected"})
     out = []
     for ligne in lignes:
         if ligne["seq"] == premier:
@@ -665,6 +678,7 @@ def _with_reduction(repris, *, accepted, reduce_only=True):
             out.extend([sortie, accuse])
         else:
             out.append(ligne)
+    out.extend([question, statut])
     _rewrite(chemin, _rechain(out))
 
 
@@ -715,3 +729,247 @@ def test_an_accepted_ordinary_order_does_not_close_a_position(repris):
 
     assert rendu["state"] != FP.FLAT_PROVEN
     assert "reduce-only" in (rendu.get("why") or "").lower()
+
+
+# ============================================================================
+# LA SORTIE QUE L2 MINTE — addendum 1.8 §2 : engagée hors plan, jamais
+# « incohérente », et ses fills attribués
+# ============================================================================
+
+def _crashed_when(tmp_root, montage, predicate):
+    """Une campagne RÉELLE tuée au premier budget où `predicate(piece,
+    lignes)` tient sur ce que la mort a laissé. Le budget se cherche, comme
+    dans `_crashed_campaign` : un nombre en dur vieillirait à la première
+    écriture qui s'ajoute."""
+    for budget in range(4, 700):
+        tmp = Path(tempfile.mkdtemp(dir=str(tmp_root)))
+        piece = montage(tmp)
+        try:
+            with crash_after(budget, tmp):
+                piece["pilot"].run()
+        except BaseException:                             # noqa: BLE001
+            pass                                          # le processus meurt
+        directory = piece["attempts"] / "tentative-1"
+        chemin = directory / "transcript.jsonl"
+        if not chemin.is_file():
+            continue
+        lignes = T.read(chemin)["lines"]
+        if not REC.broken_measures(directory)["broken"]:
+            continue
+        if not predicate(piece, lignes):
+            continue
+        piece["directory"] = directory
+        return piece
+    raise AssertionError("aucun budget ne produit la rupture visée — le "
+                         "harnais ne vise plus l'instant qu'il annonce")
+
+
+class _ClotureDeclareeRefusee(PP.ExchangeDouble):
+    """La clôture DÉCLARÉE d'un scénario est rejetée par l'exchange ; toute
+    autre sortie — celle que L2 minte — s'exécute."""
+
+    def __init__(self, *a, refusee, **kw):
+        super().__init__(*a, **kw)
+        self._refusee = refusee
+
+    def market_open(self, coin, buys, qty, px, slippage, cloid=None,
+                    reduce_only=False):
+        if cloid == self._refusee:
+            self.markets.append({"coin": coin, "cloid": cloid, "qty": qty,
+                                 "buys": buys, "reduce_only": reduce_only})
+            self.calls.append(("market", cloid))
+            return {"status": "ok", "response": {"type": "order", "data": {
+                "statuses": [{"error": "Insufficient margin to place "
+                                       "order."}]}}}
+        return super().market_open(coin, buys, qty, px, slippage,
+                                   cloid=cloid, reduce_only=reduce_only)
+
+
+def _close_refused(tmp):
+    """La clôture DÉCLARÉE de `remplissage-clos` est rejetée : le pilote
+    arrête, et la mise à plat finale de L2 minte sa propre sortie sur la
+    position restée ouverte."""
+    sonde = PP._probe()
+    cloture = PP._identites(sonde, "remplissage-clos")["close"]
+    return PP._campagne(tmp, probe=sonde, double=_ClotureDeclareeRefusee(
+        refusee=cloture, **PP._scene(script=PP._trace(sonde))))
+
+
+def _last_is_an_unanswered_l2_exit(piece, lignes):
+    dernier = lignes[-1]
+    return (dernier.get("kind") == "call" and REC.is_an_exit(dernier)
+            and (dernier["arguments"].get("cloid")
+                 not in {i["cloid"] for pas in piece["probe"].plan
+                         for i in pas["intentions"]})
+            and abs(piece["double"].position) <= 1e-12)
+
+
+def _position_still_open(piece, lignes):
+    return abs(piece["double"].position) > 1e-12
+
+
+_ROMPUES: dict = {}
+
+
+def _fills_in_the_window(piece) -> None:
+    """LES FILLS DATENT D'AUJOURD'HUI. La doublure horodate ses exécutions
+    d'un compteur fixe de 2023, hors de toute fenêtre `[T0 − Δ, T1 + Δ]` :
+    §5.6 n'était jamais exercé, et un `oid` non attribué passait pour de
+    l'historique. Ceux d'avant la rupture et ceux que la reprise causera
+    tombent désormais dans la fenêtre du run."""
+    import time
+    maintenant = int(time.time() * 1000)
+    for fill in piece["double"].fills:
+        fill["time"] = maintenant
+    piece["double"]._time = maintenant
+
+
+def _rompue(tmp_path_factory, tmp_path, nom, montage, predicate,
+            prepare=None):
+    if nom not in _ROMPUES:
+        piece = _crashed_when(tmp_path_factory.mktemp(nom), montage,
+                              predicate)
+        _fills_in_the_window(piece)
+        if prepare is not None:
+            prepare(piece)
+        _ROMPUES[nom] = _recover(piece)
+    return _fresh(_ROMPUES[nom], tmp_path)
+
+
+def _journal_forgets_the_exit(piece) -> None:
+    """LA QUEUE DU JOURNAL EST PERDUE : la ligne `target` de la sortie que
+    L2 a mintée — la dernière écrite avant la mort — est isolée comme une
+    fin illisible le serait. L1 ne connaît plus cette sortie ; seul le
+    transcript rompu la porte encore."""
+    lignes = piece["journal"].read_text(encoding="utf-8").splitlines()
+    derniere = json.loads(lignes[-1])
+    assert derniere["event"] == "target" and derniere.get("reduce_only"), \
+        derniere
+    piece["journal"].write_text("".join(l + "\n" for l in lignes[:-1]),
+                                encoding="utf-8")
+
+
+def _exit_cloids(lignes) -> set:
+    return REC.exit_identities(lignes)
+
+
+def test_a_crash_during_the_l2_exit_is_proven_flat_not_incoherent(
+        tmp_path_factory, tmp_path):
+    """LE CONSTAT 3 DE LA REVUE, REPRODUIT. Le processus meurt juste après
+    la ligne `call place` reduce-only que L2 a mintée à la mise à plat
+    finale — une sortie que le plan ne peut pas déclarer (contrat 1.2
+    §6.2, addendum 1.7 §3). Le lecteur la tenait pour un transcript
+    « corrompu ou falsifié » ; elle est une identité engagée hors plan,
+    son sort est relu, et la position nulle se prouve."""
+    piece = _rompue(tmp_path_factory, tmp_path, "sortie-l2",
+                    _close_refused, _last_is_an_unanswered_l2_exit)
+    brises = T.read(Path(piece["directory"]) / "transcript.jsonl")["lines"]
+    sortie = brises[-1]["arguments"]["cloid"]
+    assert sortie in _exit_cloids(brises)
+    assert sortie in FP.engaged_identities(Path(piece["directory"]))
+
+    rendu = _verdict(piece)
+
+    assert rendu["state"] == FP.FLAT_PROVEN, rendu.get("why")
+    lignes = _recovery_lines(piece)
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    assert any((appels.get(l.get("call_seq")) or {}).get("verb")
+               == "orderStatus"
+               and appels[l["call_seq"]]["arguments"].get("cloid") == sortie
+               for l in lignes if l.get("kind") == "answer"), \
+        "le sort de la sortie rompue n'a pas été relu"
+
+
+def test_an_exit_the_journal_lost_is_still_read_at_closing(
+        tmp_path_factory, tmp_path):
+    """LE JOURNAL A PERDU LA SORTIE, LE TRANSCRIPT L'A GARDÉE. La
+    réconciliation de L1 ne relit que ce que le journal connaît ; les
+    lectures de clôture relisent chaque sortie du transcript rompu, et
+    c'est ce qui rend son sort lisible quand la queue du journal est
+    partie avec le processus."""
+    piece = _rompue(tmp_path_factory, tmp_path, "sortie-oubliee",
+                    _close_refused, _last_is_an_unanswered_l2_exit,
+                    prepare=_journal_forgets_the_exit)
+    brises = T.read(Path(piece["directory"]) / "transcript.jsonl")["lines"]
+    sortie = brises[-1]["arguments"]["cloid"]
+    lignes = _recovery_lines(piece)
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    lectures = [l for l in lignes if l.get("kind") == "answer"
+                and (appels.get(l.get("call_seq")) or {}).get("verb")
+                == "orderStatus"
+                and appels[l["call_seq"]]["arguments"].get("cloid") == sortie]
+    assert lectures, "la sortie oubliée du journal n'a pas été relue"
+
+    assert _verdict(piece)["state"] == FP.FLAT_PROVEN, _verdict(piece)
+
+
+def test_a_positively_rejected_identity_is_settled_by_its_rejection(
+        tmp_path_factory, tmp_path):
+    """LA CLÔTURE DÉCLARÉE REJETÉE avant la rupture est engagée — plan et
+    `call place` — et l'exchange ne la retrouvera jamais (`unknownOid`).
+    Son rejet, relu dans la chaîne rompue, la règle (§2ter.4.2) ; le rejet
+    retiré de la chaîne, elle redevient un sort inconnu, et bloque."""
+    piece = _rompue(tmp_path_factory, tmp_path, "sortie-l2",
+                    _close_refused, _last_is_an_unanswered_l2_exit)
+    chemin = Path(piece["directory"]) / "transcript.jsonl"
+    lignes = T.read(chemin)["lines"]
+    refusee = PP._identites(piece["probe"], "remplissage-clos")["close"]
+    assert refusee in FP._positively_rejected(lignes)
+    assert _verdict(piece)["state"] == FP.FLAT_PROVEN
+
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    sans_rejet = [l for l in lignes
+                  if not (l.get("kind") == "answer"
+                          and (appels.get(l.get("call_seq")) or {})
+                          .get("arguments", {}).get("cloid") == refusee)]
+    _rewrite(chemin, _rechain(sans_rejet))
+    # LA CHAÎNE RECHAÎNÉE NE ROMPT PLUS AU MÊME ENDROIT : la ligne `call`
+    # de la clôture reste sans réponse, et c'est encore une rupture.
+    assert REC.broken_measures(piece["directory"])["broken"]
+
+    rendu = _verdict(piece)
+
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert refusee in (rendu.get("why") or "")
+
+
+def test_a_recovery_that_exits_a_real_position_is_proven_flat(
+        tmp_path_factory, tmp_path):
+    """LA MÊME FAMILLE, DE L'AUTRE CÔTÉ DE LA RUPTURE : le processus meurt
+    après un fill, position ouverte, et c'est la reprise qui minte la
+    sortie. Son fill porte l'`oid` de cette sortie ; le tenir pour un
+    orphelin de §5.6 rendait `FLAT_PROVEN` inatteignable dès qu'une
+    position existait — le cas que la reprise existe pour couvrir."""
+    piece = _rompue(tmp_path_factory, tmp_path, "position-ouverte",
+                    PP._campagne, _position_still_open)
+    lignes = _recovery_lines(piece)
+    assert _exit_cloids(lignes), "la reprise n'a minté aucune sortie"
+    assert abs(piece["double"].position) <= 1e-12
+
+    rendu = _verdict(piece)
+
+    assert rendu["state"] == FP.FLAT_PROVEN, rendu.get("why")
+
+
+def test_an_l2_exit_without_a_terminal_status_proves_nothing(
+        tmp_path_factory, tmp_path):
+    """UNE SORTIE EST UNE IDENTITÉ ENGAGÉE : son sort se lit, il ne se
+    suppose pas. Les lectures de statut de la sortie retirées du
+    transcript de récupération, le verdict la nomme et ne conclut pas."""
+    piece = _rompue(tmp_path_factory, tmp_path, "position-ouverte",
+                    PP._campagne, _position_still_open)
+    chemin = Path(piece["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    sorties = _exit_cloids(lignes)
+    questions = {l["seq"] for l in lignes if l.get("kind") == "call"
+                 and l.get("verb") == "orderStatus"
+                 and (l.get("arguments") or {}).get("cloid") in sorties}
+    assert questions, "aucune lecture de statut de la sortie à retirer"
+    _rewrite(chemin, _rechain([l for l in lignes
+                               if l.get("seq") not in questions
+                               and l.get("call_seq") not in questions]))
+
+    rendu = _verdict(piece)
+
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert any(s in (rendu.get("why") or "") for s in sorties), rendu

@@ -46,7 +46,11 @@ def engaged_identities(directory) -> set:
     une ligne `plan` déclare le `cloid`, ET une ligne `call place` le porte.
     Sans `call place`, l'identité est « jamais engagée » — aucune exposition
     créée, et en exiger la preuve de mort rendrait toute tentative
-    interrompue non probante à jamais."""
+    interrompue non probante à jamais.
+
+    ET LA SORTIE QUE L2 MINTE (addendum 1.8 §2) : un `call place` de sortie
+    hors plan est engagé sans ligne `plan` — le plan ne peut pas la
+    déclarer, son identité porte l'instant du blocage."""
     return _engaged(_broken_lines(directory))[0]
 
 
@@ -63,9 +67,13 @@ def _broken_lines(directory) -> list:
 def _engaged(lignes) -> tuple:
     """Les identités engagées, et la raison d'incohérence s'il y en a une.
 
-    Un `call place` sans ligne `plan` ANTÉRIEURE le déclarant rend le
+    Une OUVERTURE sans ligne `plan` ANTÉRIEURE la déclarant rend le
     transcript incohérent (addendum 1.5, §2) : le pilote écrit son `plan`
-    avant d'appeler, donc une telle trace est corrompue ou falsifiée."""
+    avant d'ouvrir, donc une telle trace est corrompue ou falsifiée. Une
+    SORTIE hors plan n'est pas ce cas : c'est celle que L2 minte à la mise à
+    plat, que le port laisse partir (contrat 1.2 §6.2) et que le plan ne
+    peut pas déclarer — engagée, son sort se lit comme celui de toute
+    autre (addendum 1.8 §2)."""
     declarees, engagees = set(), set()
     for ligne in lignes:
         if ligne.get("kind") == "plan":
@@ -73,7 +81,7 @@ def _engaged(lignes) -> tuple:
                           for i in ligne.get("intentions") or []}
         elif ligne.get("kind") == "call" and ligne.get("verb") == "place":
             cloid = (ligne.get("arguments") or {}).get("cloid")
-            if cloid not in declarees:
+            if cloid not in declarees and not recovery.is_an_exit(ligne):
                 return set(), (
                     f"transcript incohérent : `call place` sur {cloid} sans "
                     f"ligne `plan` antérieure qui le déclare")
@@ -109,7 +117,8 @@ def verdict(*, directory, journal_path, plan, probes_left=0,
                       "pas — la reprise a rompu à son tour")
     lignes, genesis = etat["lines"], etat["lines"][0]
 
-    engagees, incoherent = _engaged(_broken_lines(directory))
+    brises = _broken_lines(directory)
+    engagees, incoherent = _engaged(brises)
     if incoherent:
         return ouvert(incoherent)
 
@@ -158,8 +167,20 @@ def verdict(*, directory, journal_path, plan, probes_left=0,
 
     # (4) PAR IDENTITÉ ENGAGÉE — et uniquement pour celles-ci (addendum
     # 1.5). Un `unknownOid` sur une identité jamais engagée est attendu.
+    # LES SORTIES QUE LA REPRISE A MINTÉES EN SONT (addendum 1.8 §2) : leur
+    # `oid` relu attribue leurs fills et les soumet au contrôle des ordres
+    # encore ouverts — sinon la reprise qui solde une position réelle
+    # laissait un orphelin, et `FLAT_PROVEN` était inatteignable dès
+    # qu'une position existait.
+    # UN REJET POSITIF RELU DANS LA CHAÎNE ROMPUE RÈGLE L'IDENTITÉ (§2ter.4.2,
+    # addendum 1.8 §2) : l'exchange a dit qu'il n'a rien pris, l'ordre n'a
+    # jamais existé et `orderStatus` ne le retrouvera jamais. L'exiger
+    # terminal ferait bloquer à jamais toute tentative où une entrée a été
+    # rejetée avant la rupture — ce que le pilote R7 tolère et poursuit.
+    reglees = _positively_rejected(brises)
     oids = set()
-    for cloid in sorted(engagees):
+    for cloid in sorted((engagees | recovery.exit_identities(lignes))
+                        - reglees):
         oid = _terminal_oid(lignes, appels, cloid, borne)
         if oid is None:
             return ouvert(f"aucun statut terminal portant un `oid` relu "
@@ -241,6 +262,27 @@ def _terminal_oid(lignes, appels, cloid, borne) -> "int | None":
     return None
 
 
+def _positively_rejected(lignes) -> set:
+    """Les `cloid` dont le `call place` a reçu, dans la même chaîne, une
+    `answer` conforme à son empreinte et de classe `rejected` : un fait
+    d'origine exchange, lu, jamais supposé. Un `oid` nul n'attribue rien,
+    et rien n'est à attribuer — aucun fill ne naît d'un ordre refusé."""
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    out = set()
+    for ligne in lignes:
+        if ligne.get("kind") != "answer":
+            continue
+        question = appels.get(ligne.get("call_seq")) or {}
+        corps = ligne.get("body")
+        if (question.get("verb") == "place"
+                and ligne.get("capture") in transcript.CAPTURES
+                and ligne.get("body_sha256") == transcript.digest_of(corps)
+                and isinstance(corps, dict)
+                and corps.get("outcome") == "rejected"):
+            out.add((question.get("arguments") or {}).get("cloid"))
+    return out
+
+
 def _positions_flat(lignes, appels, borne, coins) -> "str | None":
     """Position nulle sur chaque coin du plan, et ce qu'il faut sinon.
 
@@ -273,9 +315,10 @@ def _is_reduce_only(question) -> bool:
     """EFFET, PAS INVOCATION : chercher la seule ligne `call` laisserait
     passer une sortie reduce-only REJETÉE — le sort de la position resterait
     inconnu, et le lecteur conclurait sur une exposition peut-être vivante.
-    Partout ailleurs ici, une conclusion exige une `answer` établissante."""
-    return bool(question and question.get("verb") == "place"
-                and (question.get("arguments") or {}).get("reduce_only"))
+    Partout ailleurs ici, une conclusion exige une `answer` établissante.
+    Le prédicat de sortie est celui de `recovery`, lu sur ce que le port
+    écrit : une seconde lecture des mêmes arguments divergerait."""
+    return recovery.is_an_exit(question)
 
 
 def _orphans(lignes, appels, borne, oids, genesis) -> "str | None":

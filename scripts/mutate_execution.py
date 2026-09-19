@@ -100,6 +100,12 @@ CARRIED = [
     "tests/exchange_double.py",
     "tests/test_probe_port.py",
     "tests/test_probe_pilot.py",
+    # LES SUITES DU LECTEUR DE REPRISE ET DE LA RÉCUPÉRATION. Sans elles,
+    # une mutation de `flat_proven.py` ou de `recovery.py` ne pouvait tomber
+    # sur rien : la première campagne portant ces fichiers a rendu six
+    # survivantes, toutes là (2026-09-19).
+    "tests/test_machine_flat_proven.py",
+    "tests/test_machine_recovery.py",
     "scripts/machine/probe_unblock.py",
     "tests/test_transcript.py",
     "tests/test_identity_check.py",
@@ -236,6 +242,8 @@ X = f"{MODULE}/transcript.py"
 K = f"{MODULE}/identity_check.py"
 P = f"{MODULE}/probe_port.py"
 B = f"{MODULE}/probe_pilot.py"
+FP = f"{MODULE}/flat_proven.py"
+RV = f"{MODULE}/recovery.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -2378,8 +2386,47 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-R7", "file": B,
      "what": "la latence C3 redevient un compteur au lieu d'une différence de `t_mono`",
-     "old": """                    "upper": ligne["t_mono"] - accuse["t_mono"],""",
+     "old": """                    "upper": ligne["t_mono"] - envoi["t_mono"],""",
      "new": """                    "upper": float(lectures),"""},
+
+    # --- addendum 1.8 §1 : l'origine de C3 est l'envoi, jamais l'accusé
+    {"property": "L3-R7", "file": B,
+     "what": "l'origine de la latence C3 recule de l'envoi à l'accusé",
+     "old": """                    "upper": ligne["t_mono"] - envoi["t_mono"],""",
+     "new": """                    "upper": ligne["t_mono"] - accuse["t_mono"],"""},
+
+    # --- addendum 1.8 §2 : la sortie que L2 minte, dans le lecteur de §6.4
+    {"property": "L3-R7", "file": FP,
+     "what": "une sortie hors plan redevient un transcript incohérent",
+     "old": """            if cloid not in declarees and not recovery.is_an_exit(ligne):""",
+     "new": """            if cloid not in declarees:"""},
+
+    {"property": "L3-R7", "file": FP,
+     "what": "les sorties que la reprise a mintées ne sont plus des identités engagées",
+     "old": """    for cloid in sorted((engagees | recovery.exit_identities(lignes))
+                        - reglees):""",
+     "new": """    for cloid in sorted(engagees - reglees):"""},
+
+    {"property": "L3-R7", "file": FP,
+     "what": "un rejet positif relu ne règle plus l'identité",
+     "old": """    reglees = _positively_rejected(brises)""",
+     "new": """    reglees = set()"""},
+
+    {"property": "L3-R7", "file": FP,
+     "what": "un accusé accepté passe pour un rejet positif",
+     "old": """                and corps.get("outcome") == "rejected"):""",
+     "new": """                and corps.get("outcome") in ("rejected", "accepted")):"""},
+
+    {"property": "L3-R7", "file": RV,
+     "what": "les lectures de clôture ignorent les sorties",
+     "old": """    for cloid in sorted(_cloids(plan) | set(exits)):""",
+     "new": """    for cloid in sorted(_cloids(plan)):"""},
+
+    {"property": "L3-R7", "file": RV,
+     "what": "le prédicat de sortie redevient un booléen qu'aucune ligne réelle ne porte",
+     "old": """                and (question.get("arguments") or {}).get("rule")
+                == R.PRICE_RULE_CLOSE)""",
+     "new": """                and (question.get("arguments") or {}).get("reduce_only"))"""},
 
     {"property": "L3-R7", "file": B,
      "what": "la borne basse de C3 n'est plus le sondage précédent",

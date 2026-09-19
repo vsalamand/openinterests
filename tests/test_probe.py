@@ -12,7 +12,7 @@ a bien voulu écrire. Il ne mesure rien — il vérifie une rédaction.
 
 La moitié « preuve » est donc **retirée, pas remplacée** (contrat §9.1). Le
 runner publie ce qu'il sait vraiment : le plan, les identités, les cinq
-champs de traçabilité, et **dix scénarios non mesurés**. La lecture d'un
+champs de traçabilité, et **chaque scénario non mesuré**. La lecture d'un
 répertoire de tentative — la seule source qui puisse porter une preuve —
 est la tranche L3-2, et elle n'est pas ici.
 
@@ -490,7 +490,7 @@ def test_no_public_callable_of_the_module_is_a_back_door():
 
 
 # ============================================================================
-# La publication — cinq champs, et dix scénarios non mesurés
+# La publication — cinq champs, et chaque scénario non mesuré
 # ============================================================================
 
 def test_the_report_publishes_the_five_required_fields():
@@ -505,7 +505,7 @@ def test_the_report_publishes_the_five_required_fields():
 
 def test_every_scenario_is_unmeasured_and_nothing_passes():
     """LA PROPRIÉTÉ CENTRALE. Aucune tentative n'a été lue, donc l'exchange
-    n'a rien dit : les dix scénarios valent « non mesuré », et le rapport ne
+    n'a rien dit : les cinq scénarios valent « non mesuré », et le rapport ne
     passe pas."""
     report = _probe().report()
     assert [s["scenario"] for s in report["scenarios"]] == list(CLASS_C)
