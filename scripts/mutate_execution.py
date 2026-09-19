@@ -106,6 +106,9 @@ CARRIED = [
     # survivantes, toutes là (2026-09-19).
     "tests/test_machine_flat_proven.py",
     "tests/test_machine_recovery.py",
+    # ET CELLE DU RUNNER, pour la même raison : `probe_run.py` est porté et
+    # muté, ses deux premières mutations survivaient sans qu'un test tourne.
+    "tests/test_probe_run.py",
     "scripts/machine/probe_unblock.py",
     "tests/test_transcript.py",
     "tests/test_identity_check.py",

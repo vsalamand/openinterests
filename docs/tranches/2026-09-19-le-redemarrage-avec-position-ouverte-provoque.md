@@ -16,7 +16,12 @@ fichiers_declares: 10
 du contrat de preuve L3. Paquet estimé au cadrage de la première : 130
 lignes ; ici 140, dont une quarantaine de catalogue de mutations. Dix
 fichiers, marge de deux ; la page de pilotage y entre, ce qui évite une
-livraison documentaire de plus.*
+livraison documentaire de plus. **Mesure du diff scellé : 180 lignes de
+production** contre 140 estimées — l'écart est le catalogue (six
+mutations à ancres longues, une ancre d'une mutation antérieure réécrite)
+et deux scènes de refus que le contrôle ciblé a exigées (position relue
+nulle après exécution, ordre relu annulé après un accusé `filled`) ; les
+deux chiffres restent. Trois morceaux QA mesurés pour six déclarés.*
 
 **Capital directement financé : aucun. Impact maximal plausible : non
 monétaire hors ligne — sur testnet, une position d'essai laissée ouverte
@@ -143,7 +148,7 @@ la même famille en CI.
 ## Garanties et preuves
 
 ### Le redémarrage provoqué laisse une position ouverte, un transcript rompu et une déclaration durable, et la voie d'incident le prouve plat
-- preuve: `tests/test_probe_pilot.py::test_a_provoked_restart_leaves_a_position_open_and_recovery_proves_it_flat`, `tests/test_probe_pilot.py::test_a_restart_without_an_open_position_does_not_die`, `tests/test_probe_pilot.py::test_the_nominal_campaign_never_calls_die`
+- preuve: `tests/test_probe_pilot.py::test_a_provoked_restart_leaves_a_position_open_and_recovery_proves_it_flat`, `tests/test_probe_pilot.py::test_a_restart_without_an_open_position_does_not_die`, `tests/test_probe_pilot.py::test_a_restart_whose_position_reads_null_does_not_die`, `tests/test_probe_pilot.py::test_a_restart_whose_order_did_not_execute_does_not_die`, `tests/test_probe_pilot.py::test_the_nominal_campaign_never_calls_die`
 - exécution: suite CI
 - fichiers: `src/openinterests/research/machine/probe_pilot.py`, `tests/test_probe_pilot.py`
 - autorité: autonome
