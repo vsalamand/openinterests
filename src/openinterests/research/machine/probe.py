@@ -19,7 +19,7 @@ publie ce qu'il sait vraiment :
   2. les IDENTITÉS — un ordre distinct par scénario, `cloid` déterministe,
      jamais partagé entre deux réseaux ;
   3. la PUBLICATION — commit, run, réseau, compte public, date ;
-  4. et **dix scénarios non mesurés**, parce qu'aucune tentative n'a été lue.
+  4. et **chaque scénario non mesuré**, parce qu'aucune tentative n'a été lue.
 
 La lecture d'un répertoire de tentative — la seule source qui puisse porter
 une preuve, parce qu'elle est écrite par un enregistreur placé sur les

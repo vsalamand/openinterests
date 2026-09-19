@@ -36,6 +36,7 @@ import contextlib
 import secrets
 from pathlib import Path
 
+from . import probe as R
 from . import transcript
 from .execution import ExecutionRefusal, Executor, Journal
 from .probe_port import ProbePort
@@ -67,6 +68,27 @@ SIGNED = ("place", "cancel", "withdraw")
 
 def _cloids(plan) -> set:
     return {i["cloid"] for step in plan for i in step["intentions"]}
+
+
+def is_an_exit(question) -> bool:
+    """CETTE QUESTION EST-ELLE UNE SORTIE REDUCE-ONLY ? — lue sur ce que le
+    port ÉCRIT (addendum 1.8 §2).
+
+    Le port n'écrit aucun booléen dans une ligne locale (§3.4) : une sortie
+    se reconnaît à sa règle de prix, celle de toute clôture — déclarée par
+    le plan ou mintée par L2 à la mise à plat. Chercher `reduce_only` dans
+    les arguments trouvait les lignes que les tests fabriquaient, jamais
+    celles qu'un transcript réel porte."""
+    return bool(question and question.get("verb") == "place"
+                and (question.get("arguments") or {}).get("rule")
+                == R.PRICE_RULE_CLOSE)
+
+
+def exit_identities(lines) -> set:
+    """Les `cloid` des sorties d'une chaîne — plan ou hors plan. Une sortie
+    hors plan est celle que L2 minte : engagée, jamais « incohérente »."""
+    return {(l.get("arguments") or {}).get("cloid")
+            for l in lines if l.get("kind") == "call" and is_an_exit(l)}
 
 
 # ============================================================================
@@ -227,15 +249,20 @@ def _inventory(journal, plan, candidate) -> list:
 # §6.3 (3) — LES LECTURES DE CLÔTURE, « DANS TOUS LES CAS »
 # ============================================================================
 
-def _closing_reads(port, transport, plan) -> None:
+def _closing_reads(port, transport, plan, exits) -> None:
     """Les cinq, chacune sous le verbe que §3.2 lui déclare.
 
     `openOrders` et `userFills` passent par le crochet `http` du transport
     gelé — le seam que `ProbePort.fills_by_time` emprunte déjà — et par la
     frontière de témoignage de CE port : une seconde frontière laisserait
     partir un appel sans trace le jour où la première se ferme.
+
+    LE SORT DE CHAQUE SORTIE SE LIT AUSSI (addendum 1.8 §2) : celle que la
+    tentative rompue portait, celle que cette reprise vient de minter. Une
+    sortie sans statut relu laisserait ses fills sans `oid` et un ordre
+    peut-être vivant hors de tout contrôle.
     """
-    for cloid in sorted(_cloids(plan)):
+    for cloid in sorted(_cloids(plan) | set(exits)):
         port.order_status(cloid)
     port.snapshot()
     user = transport.account_address
@@ -291,7 +318,11 @@ def recover(*, directory, journal_path, transport, plan, candidate) -> dict:
     Safety(Executor(Journal(journal_path), port,
                     candidate=candidate)).flatten(
         "reprise après rupture — mise à plat inconditionnelle")
-    _closing_reads(port, transport, plan)
+    # LES SORTIES DES DEUX CHAÎNES : la rompue, relue de ses octets, et
+    # celle-ci, telle que le témoin l'a écrite jusqu'ici.
+    rompues = transcript.read(directory / "transcript.jsonl")["lines"]
+    _closing_reads(port, transport, plan,
+                   exit_identities(rompues) | exit_identities(temoin._lines))
     return {"state": ARMED, "recovered": True, "why": None,
             "inventory": inventaire, "transcript": str(temoin.path)}
 
