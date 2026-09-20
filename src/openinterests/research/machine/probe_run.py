@@ -17,7 +17,7 @@ from pathlib import Path
 from . import flat_proven, identity_check, probe, recovery, transcript
 from .execution import (ExecutionRefusal, Journal, read_quantity,
                         write_durably)
-from .probe_pilot import RESTART_DECLARATION, Pilot, modules_digest
+from .probe_pilot import Pilot, modules_digest, read_restart_declaration
 
 #: Cinq, et pas de sixième : ouvrir un successeur (§6.5) reste une
 #: décision d'opérateur. `restart` est le redémarrage PROVOQUÉ avec position
@@ -194,6 +194,16 @@ def _recover(argv) -> int:
     verdict = flat_proven.verdict(directory=directory, journal_path=journal,
                                   plan=sonde.plan, probes_left=PROBES_LEFT)
     _say(f"verdict={verdict['state']}", f"why={verdict.get('why')}")
+    # LA DÉCLARATION DE REDÉMARRAGE EST RELUE ET CONFRONTÉE, APRÈS la
+    # reprise et le verdict — elle ne conditionne ni l'un ni l'autre. Sa
+    # seule présence ne prouvait rien : un fichier vide, altéré ou copié
+    # dans une tentative ordinaire publiait `restart: true` (verdict de
+    # revue du 2026-09-20).
+    rompu = transcript.read(directory / "transcript.jsonl")["lines"]
+    declaration = read_restart_declaration(
+        directory, probe=sonde, genesis=rompu[0] if rompu else None,
+        lines=rompu)
+    _say(f"restart={declaration['state']}", f"restart_why={declaration['why']}")
     # LA MESURE EST PUBLIÉE SUR LE DISQUE, à côté des transcripts : un
     # verdict qui ne vivrait que dans un terminal disparaîtrait avec lui,
     # et pour le redémarrage provoqué, ce verdict EST la mesure.
@@ -202,8 +212,9 @@ def _recover(argv) -> int:
                               "why": verdict.get("why"),
                               "attempt": directory.name,
                               "recovered": rendu.get("recovered"),
-                              "restart": (directory / RESTART_DECLARATION)
-                              .is_file()},
+                              "restart": declaration["established"],
+                              "restart_declaration": declaration["state"],
+                              "restart_why": declaration["why"]},
                              ensure_ascii=False, indent=1,
                              sort_keys=True, default=str) + "\n")
     return 0 if verdict["state"] == flat_proven.FLAT_PROVEN else 1

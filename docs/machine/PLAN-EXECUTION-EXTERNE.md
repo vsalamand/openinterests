@@ -392,7 +392,10 @@ uv run --no-sync python -m openinterests.research.machine.probe_run restart \
 
 # 8. LA REPRISE, PAR LA VOIE D'INCIDENT — même candidat suffixé, même
 #    journal dédié. Sort 0 sur la seule position nulle prouvée : c'est la
-#    mesure. Elle est écrite dans `verdict.json` de la tentative.
+#    mesure. Elle est écrite dans `verdict.json` de la tentative, dont le
+#    champ `restart` n'est vrai que si `restart.json` est relu et concorde
+#    avec la genèse, la sonde, le répertoire et le transcript rompu
+#    (addendum 1.8 §3, point 6) ; sinon `restart_why` nomme l'écart.
 uv run --no-sync python -m openinterests.research.machine.probe_run recover \
     --network <réseau> --candidate <candidat>@redemarrage --account <compte> \
     --run <run de redémarrage> --directory <répertoire de la tentative> \
