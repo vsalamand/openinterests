@@ -2974,7 +2974,15 @@ def _mort_simulee(tmp_path):
         codes.append(code)
         harnais.__enter__()
         raise SimulatedCrash(f"le processus meurt avec le code {code}")
-    return die, codes, harnais
+
+    def fermer():
+        """Rend les primitives d'écriture au processus de test — seulement
+        si la mort a eu lieu. Un test qui n'attend AUCUNE mort l'appelle
+        aussi : sous une mutation qui fait mourir là où rien ne devait
+        mourir, le harnais resterait armé pour tous les tests suivants."""
+        if codes:
+            harnais.__exit__(None, None, None)
+    return die, codes, fermer
 
 
 def _campagne_de_redemarrage(tmp_path, **kw):
@@ -2994,13 +3002,13 @@ def test_a_provoked_restart_leaves_a_position_open_and_recovery_proves_it_flat(
     from openinterests.research.machine import recovery as REC
     from openinterests.research.machine import transcript as T
     from openinterests.research.machine.wiring import Wiring
-    die, codes, harnais = _mort_simulee(tmp_path)
+    die, codes, fermer = _mort_simulee(tmp_path)
     piece = _campagne_de_redemarrage(tmp_path, die=die)
     try:
         with pytest.raises(SimulatedCrash):
             piece["pilot"].run(restart=True)
     finally:
-        harnais.__exit__(None, None, None)
+        fermer()
     directory = piece["pilot"].directory
 
     assert codes == [PL.RESTART_EXIT_CODE]
@@ -3040,11 +3048,14 @@ def test_a_restart_without_an_open_position_does_not_die(tmp_path):
     verdict est `BLOCK` avec son motif — jamais une mort pour rien."""
     sonde = _probe(candidate=f"{CAND}@redemarrage")
     traversant = _identites(sonde, "remplissage-clos")["open"]
-    die, codes, _harnais = _mort_simulee(tmp_path)
+    die, codes, fermer = _mort_simulee(tmp_path)
     piece = _campagne(tmp_path, probe=sonde, die=die, double=ExchangeDouble(
         **_scene(script=_trace(sonde), unmatched={traversant})))
 
-    rapport = piece["pilot"].run(restart=True)
+    try:
+        rapport = piece["pilot"].run(restart=True)
+    finally:
+        fermer()
 
     assert codes == []
     assert rapport["verdict"] == PL.BLOCK
@@ -3068,11 +3079,14 @@ def test_a_restart_whose_position_reads_null_does_not_die(tmp_path):
     relu nul, il n'y a rien à laisser ouvert — mourir là mesurerait un
     redémarrage sans position, et la déclaration mentirait."""
     sonde = _probe(candidate=f"{CAND}@redemarrage")
-    die, codes, _harnais = _mort_simulee(tmp_path)
+    die, codes, fermer = _mort_simulee(tmp_path)
     piece = _campagne(tmp_path, probe=sonde, die=die,
                       double=_PositionJamaisRelue(**_scene(script=_trace(sonde))))
 
-    rapport = piece["pilot"].run(restart=True)
+    try:
+        rapport = piece["pilot"].run(restart=True)
+    finally:
+        fermer()
 
     assert codes == []
     assert rapport["verdict"] == PL.BLOCK
@@ -3096,11 +3110,14 @@ def test_a_restart_whose_order_did_not_execute_does_not_die(tmp_path):
     """LE STATUT TERMINAL RELU DÉCIDE, PAS L'ACCUSÉ : relu annulé, l'ordre
     n'a rien ouvert pour l'exchange, et le pilote ne meurt pas dessus."""
     sonde = _probe(candidate=f"{CAND}@redemarrage")
-    die, codes, _harnais = _mort_simulee(tmp_path)
+    die, codes, fermer = _mort_simulee(tmp_path)
     piece = _campagne(tmp_path, probe=sonde, die=die,
                       double=_ExecuteMaisReluAnnule(**_scene(script=_trace(sonde))))
 
-    rapport = piece["pilot"].run(restart=True)
+    try:
+        rapport = piece["pilot"].run(restart=True)
+    finally:
+        fermer()
 
     assert codes == []
     assert rapport["verdict"] == PL.BLOCK
@@ -3112,10 +3129,13 @@ def test_the_nominal_campaign_never_calls_die(tmp_path):
     """LA MORT N'A QU'UN CHEMIN : le redémarrage provoqué. Une campagne
     ordinaire ne l'appelle jamais, ni sur son chemin nominal ni à sa mise
     à plat finale."""
-    die, codes, _harnais = _mort_simulee(tmp_path)
+    die, codes, fermer = _mort_simulee(tmp_path)
     piece = _campagne(tmp_path, die=die)
 
-    rapport = piece["pilot"].run()
+    try:
+        rapport = piece["pilot"].run()
+    finally:
+        fermer()
 
     assert rapport["verdict"] == PL.RUN, rapport["why"]
     assert codes == []

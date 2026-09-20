@@ -830,13 +830,24 @@ def test_installed_must_equal_pinned():
 def test_restart_refuses_a_candidate_without_the_suffix_before_any_wiring(
         tmp_path, monkeypatch, capsys):
     """LES IDENTITÉS DU REDÉMARRAGE NE SONT JAMAIS CELLES DE LA CAMPAGNE :
-    le candidat porte le suffixe, ou rien ne se construit."""
+    le candidat porte le suffixe, ou rien ne se construit.
+
+    LA MORT EST REMPLACÉE ICI AUSSI : si le refus disparaissait, le verbe
+    irait jusqu'à `os._exit` et tuerait le processus de test lui-même —
+    une campagne de mutations y lisait un verdict illisible au lieu d'une
+    chute (2026-09-20). Une mort injectée est une chute nommée."""
     piece = _montage(tmp_path)
     appels = _cable(monkeypatch, piece["double"])
+    die, codes, fermer = PP._mort_simulee(tmp_path)
+    monkeypatch.setattr(PRUN, "_DIE", die)
 
-    code = PRUN.main(_args(piece, "restart"))
+    try:
+        code = PRUN.main(_args(piece, "restart"))
+    finally:
+        fermer()
 
     assert code == 1
+    assert codes == [], "le processus est allé jusqu'à mourir"
     assert PRUN.RESTART_SUFFIX in capsys.readouterr().err
     assert appels == [], "un câblage a été construit avant le refus"
     assert piece["double"].orders == []
@@ -850,13 +861,13 @@ def test_restart_dies_with_the_restart_exit_code(tmp_path, monkeypatch,
     from crash_harness import SimulatedCrash
     piece = _montage(tmp_path, candidat=f"{PP.CAND}{PRUN.RESTART_SUFFIX}")
     _cable(monkeypatch, piece["double"])
-    die, codes, harnais = PP._mort_simulee(tmp_path)
+    die, codes, fermer = PP._mort_simulee(tmp_path)
     monkeypatch.setattr(PRUN, "_DIE", die)
     try:
         with pytest.raises(SimulatedCrash):
             PRUN.main(_args(piece, "restart"))
     finally:
-        harnais.__exit__(None, None, None)
+        fermer()
     directory = piece["attempts"] / "tentative-1"
 
     assert codes == [PL.RESTART_EXIT_CODE]
