@@ -19,7 +19,11 @@ tentative, le `cloid`, l'`oid`, la position et la date, et §3.4 que le
 verdict publie la mesure ; un fichier vide, altéré ou copié dans une
 tentative ordinaire suffisait à publier `restart: true`. Paquet estimé :
 120 lignes de production, dont une trentaine de catalogue. Neuf fichiers,
-marge de trois.*
+marge de trois. **Mesure du diff scellé : 195 lignes de production** contre
+120 estimées — l'écart est le catalogue (onze mutations aux ancres longues,
+une par concordance, soit près de 70 lignes) et les deux gardes de
+concordance que le contrôle ciblé a fait isoler ; les deux chiffres
+restent. Trois morceaux QA mesurés pour cinq déclarés.*
 
 **Capital directement financé : aucun. Impact maximal plausible : non
 monétaire** — une mesure de classe C publiée « établie » sur une
