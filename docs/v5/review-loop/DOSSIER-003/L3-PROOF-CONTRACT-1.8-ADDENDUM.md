@@ -163,6 +163,22 @@ code — le plan externe décrit alors le runner qui existe.
    sont séparés d'au moins `Δ`, ou tournent sur des comptes distincts.
    C'est une condition du plan externe, comme la précondition « aucun fill
    pendant les vingt-quatre heures précédentes ».
+6. **La déclaration est relue et confrontée, jamais crue sur sa présence**
+   (ajouté le 2026-09-20, après le verdict de revue sur `7aad02f`). Le
+   verdict publié par la reprise ne qualifie le redémarrage — `restart`
+   établi — que si la déclaration est lisible et concorde, champ par
+   champ, avec la genèse de la tentative rompue et la sonde courante
+   (commit, run, réseau, compte), avec le répertoire (tentative), et avec
+   les faits durables du transcript rompu : le `cloid` déclaré par une
+   ligne `plan` et engagé par un `call place`, l'`oid` égal à celui de
+   l'accusé relu, une `answer orderStatus` de classe *Exécuté* portant cet
+   `oid`, la position déclarée non nulle et égale à la dernière lecture
+   d'état, et la séquence terminale de la provocation — la dernière ligne
+   est un `call clearinghouseState` sans réponse ; date lisible et
+   postérieure à la genèse. Toute déclaration absente, illisible,
+   incomplète ou divergente laisse la mesure **non établie**, avec son
+   motif, et n'interrompt ni la neutralisation ni la preuve de position
+   nulle, qui viennent d'abord et n'en dépendent pas.
 
 Le sous-cas « accusé perdu » de la sonde de mise à plat reste celui du
 scénario `flat` de la campagne (1.7 §4.9, premier paragraphe).

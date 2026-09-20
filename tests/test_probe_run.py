@@ -881,7 +881,9 @@ def test_restart_dies_with_the_restart_exit_code(tmp_path, monkeypatch,
     verdict = json.loads((directory / "verdict.json").read_text("utf-8"))
     assert verdict == {"verdict": "FLAT_PROVEN", "why": None,
                        "attempt": "tentative-1", "recovered": True,
-                       "restart": True}
+                       "restart": True,
+                       "restart_declaration": PL.DECLARATION_ESTABLISHED,
+                       "restart_why": None}
 
 
 def test_recover_publishes_its_verdict_on_disk(tmp_path_factory, tmp_path,
@@ -897,3 +899,263 @@ def test_recover_publishes_its_verdict_on_disk(tmp_path_factory, tmp_path,
         (Path(piece["directory"]) / "verdict.json").read_text("utf-8"))
     assert verdict["verdict"] == "FLAT_PROVEN"
     assert verdict["restart"] is False
+    assert verdict["restart_declaration"] == PL.DECLARATION_ABSENT
+
+
+# ==========================================================================
+# LA DÉCLARATION DE REDÉMARRAGE EST RELUE ET CONFRONTÉE — addendum 1.8 §3.6
+# ==========================================================================
+
+def _provoked(tmp_path, monkeypatch):
+    """Une tentative RÉELLEMENT provoquée par le verbe, morte, prête à être
+    reprise ; sa déclaration est celle que le pilote a écrite."""
+    from crash_harness import SimulatedCrash
+    piece = _montage(tmp_path, candidat=f"{PP.CAND}{PRUN.RESTART_SUFFIX}")
+    _cable(monkeypatch, piece["double"])
+    die, _codes, fermer = PP._mort_simulee(tmp_path)
+    monkeypatch.setattr(PRUN, "_DIE", die)
+    try:
+        with pytest.raises(SimulatedCrash):
+            PRUN.main(_args(piece, "restart"))
+    finally:
+        fermer()
+    directory = piece["attempts"] / "tentative-1"
+    return piece, directory, directory / PL.RESTART_DECLARATION
+
+
+def _recovered_verdict(piece, directory):
+    code = PRUN.main(_recover_argv(piece, directory))
+    return code, json.loads((directory / "verdict.json").read_text("utf-8"))
+
+
+def test_a_real_provoked_restart_is_established_and_published(tmp_path,
+                                                              monkeypatch):
+    """LA DÉCLARATION RÉELLE CONCORDE — l'écrivain et le lecteur se tiennent
+    par effet : ce que `_provoke_restart` écrit, `read_restart_declaration`
+    l'établit contre la genèse, la sonde, le répertoire et le transcript."""
+    piece, directory, chemin = _provoked(tmp_path, monkeypatch)
+    declaration = json.loads(chemin.read_text("utf-8"))
+    assert set(declaration) == set(PL.RESTART_FIELDS)
+
+    code, verdict = _recovered_verdict(piece, directory)
+
+    assert code == 0
+    assert verdict["verdict"] == "FLAT_PROVEN"
+    assert verdict["restart"] is True
+    assert verdict["restart_declaration"] == PL.DECLARATION_ESTABLISHED
+    assert verdict["restart_why"] is None
+
+
+#: CHAQUE ALTÉRATION, ET LE MOT QUE LE MOTIF DOIT PORTER. Une altération
+#: rend le fichier (octets) ou le dictionnaire (JSON) qui remplace la
+#: déclaration réelle.
+ALTERATIONS = {
+    "json illisible": (lambda d: b"{ pas du json", "illisible"),
+    "pas un dictionnaire": (lambda d: [d], "dictionnaire"),
+    "provoked faux": (lambda d: {**d, "provoked": False}, "provoked"),
+    "champ absent": (lambda d: {k: v for k, v in d.items() if k != "oid"},
+                     "absents"),
+    "mauvais commit": (lambda d: {**d, "commit": "f" * 40}, "commit"),
+    "mauvais run": (lambda d: {**d, "run": "autre-run"}, "run"),
+    "mauvais réseau": (lambda d: {**d, "network": "mainnet"}, "network"),
+    "mauvais compte": (lambda d: {**d, "account": "0x" + "1" * 40},
+                       "account"),
+    "mauvaise tentative": (lambda d: {**d, "attempt": "tentative-2"},
+                           "attempt"),
+    "mauvais coin": (lambda d: {**d, "coin": "BTC"}, "coin"),
+    "mauvais code de sortie": (lambda d: {**d, "exit_code": 1}, "exit_code"),
+    "date illisible": (lambda d: {**d, "date": "hier"}, "date"),
+    "date antérieure à la genèse": (
+        lambda d: {**d, "date": "2020-01-01T00:00:00Z"}, "genèse"),
+    "cloid hors plan": (lambda d: {**d, "cloid": "0x" + "e" * 32}, "cloid"),
+    "cloid déclaré jamais engagé": (
+        lambda d: {**d, "cloid": "__CLOTURE__"}, "engagé"),
+    "mauvais oid": (lambda d: {**d, "oid": d["oid"] + 1000}, "oid"),
+    "position nulle": (lambda d: {**d, "position": 0.0}, "nulle"),
+    "position divergente": (lambda d: {**d, "position": d["position"] * 2},
+                            "lecture d'état"),
+}
+
+
+@pytest.mark.parametrize("nom", sorted(ALTERATIONS))
+def test_a_tampered_declaration_never_publishes_restart_true(
+        tmp_path, monkeypatch, nom):
+    """PRÉSENTE MAIS MALFORMÉE, INCOMPLÈTE OU DIVERGENTE = NON ÉTABLIE, avec
+    son motif — jamais `restart: true`. Et la reprise n'en dépend pas : la
+    position nulle reste prouvée, le code reste 0."""
+    piece, directory, chemin = _provoked(tmp_path, monkeypatch)
+    reelle = json.loads(chemin.read_text("utf-8"))
+    alteration, mot = ALTERATIONS[nom]
+    remplacement = alteration(reelle)
+    if remplacement == {**reelle, "cloid": "__CLOTURE__"}:
+        # UNE IDENTITÉ DU PLAN, DÉCLARÉE PAR LA LIGNE `plan`, JAMAIS ENVOYÉE :
+        # la clôture conditionnelle de `remplissage-clos`.
+        remplacement["cloid"] = PP._identites(
+            piece["probe"], "remplissage-clos")["close"]
+    if isinstance(remplacement, bytes):
+        chemin.write_bytes(remplacement)
+    else:
+        chemin.write_text(json.dumps(remplacement), encoding="utf-8")
+
+    code, verdict = _recovered_verdict(piece, directory)
+
+    assert code == 0 and verdict["verdict"] == "FLAT_PROVEN", verdict
+    assert verdict["restart"] is False, nom
+    assert verdict["restart_declaration"] == PL.DECLARATION_NOT_ESTABLISHED
+    assert mot in (verdict["restart_why"] or ""), (nom, verdict["restart_why"])
+
+
+def test_a_declaration_dropped_into_an_ordinary_broken_attempt_is_not_established(
+        tmp_path_factory, tmp_path, monkeypatch):
+    """LE FAUX FICHIER SUR UNE REPRISE ORDINAIRE : une tentative rompue par
+    une panne réelle, jamais provoquée, reçoit une déclaration dont tous
+    les champs d'identité concordent. La chaîne durable la dément — l'ordre
+    engagé repose, aucun statut exécuté, la mort n'a pas eu lieu sur la
+    lecture d'état de la provocation — et `restart` reste faux."""
+    C1B, piece = _repris(tmp_path_factory, tmp_path, monkeypatch, "t5")
+    directory = Path(piece["directory"])
+    brises = T.read(directory / "transcript.jsonl")["lines"]
+    genesis = brises[0]
+    engagee = sorted(C1B.FP.engaged_identities(directory))[0]
+    (directory / PL.RESTART_DECLARATION).write_text(json.dumps({
+        "provoked": True, "why": "faux", "commit": genesis["code_sha256"],
+        "run": genesis["run"], "network": genesis["network"],
+        "account": genesis["account"], "attempt": directory.name,
+        "cloid": engagee, "oid": 101, "position": 0.005, "coin": "ETH",
+        "date": "2099-01-01T00:00:00Z", "exit_code": PL.RESTART_EXIT_CODE}),
+        encoding="utf-8")
+
+    code = PRUN.main(_argv_repris(piece, tmp_path))
+
+    verdict = json.loads((directory / "verdict.json").read_text("utf-8"))
+    assert code == 0 and verdict["verdict"] == "FLAT_PROVEN"
+    assert verdict["restart"] is False
+    assert verdict["restart_declaration"] == PL.DECLARATION_NOT_ESTABLISHED
+    assert verdict["restart_why"]
+
+
+def _rechained_broken_transcript(directory, transform):
+    """Le transcript rompu, TRANSFORMÉ puis rechaîné — la seule façon de
+    fabriquer un état que le pilote ne produit pas, pour exercer une
+    concordance à la fois."""
+    import test_machine_flat_proven as C1B
+    chemin = directory / "transcript.jsonl"
+    lignes = T.read(chemin)["lines"]
+    C1B._rewrite(chemin, C1B._rechain(transform(lignes)))
+
+
+def test_a_declaration_whose_order_reads_unexecuted_is_not_established(
+        tmp_path, monkeypatch):
+    """LE STATUT RELU DÉCIDE : le même `oid`, la même position, la même
+    mort — mais la chaîne dit `canceled` là où la déclaration suppose une
+    exécution. Non établie, sur ce seul motif."""
+    piece, directory, _chemin = _provoked(tmp_path, monkeypatch)
+
+    def annule(lignes):
+        appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+        out = []
+        for l in lignes:
+            if l.get("kind") == "answer" and (appels.get(l.get("call_seq"))
+                                              or {}).get("verb") == "orderStatus" \
+                    and l["body"].get("status") == "filled":
+                l = dict(l, body={**l["body"], "status": "canceled"})
+            out.append(l)
+        return out
+    _rechained_broken_transcript(directory, annule)
+
+    code, verdict = _recovered_verdict(piece, directory)
+
+    assert code == 0 and verdict["verdict"] == "FLAT_PROVEN", verdict
+    assert verdict["restart"] is False
+    assert "exécutée" in verdict["restart_why"]
+
+
+def test_a_declaration_over_an_incompatible_terminal_sequence_is_not_established(
+        tmp_path, monkeypatch):
+    """LA MORT A EU LIEU AILLEURS : la dernière ligne n'est pas le `call
+    clearinghouseState` sans réponse de la provocation. Toujours une
+    rupture (un appel sans retour), jamais un redémarrage établi."""
+    piece, directory, _chemin = _provoked(tmp_path, monkeypatch)
+
+    def autre_fin(lignes):
+        derniere = dict(lignes[-1], verb="openOrders", arguments={})
+        return lignes + [derniere]
+    _rechained_broken_transcript(directory, autre_fin)
+
+    code, verdict = _recovered_verdict(piece, directory)
+
+    assert code == 0 and verdict["verdict"] == "FLAT_PROVEN", verdict
+    assert verdict["restart"] is False
+    assert "séquence terminale" in verdict["restart_why"]
+
+
+def test_a_declaration_of_a_null_position_read_null_is_not_established(
+        tmp_path, monkeypatch):
+    """POSITION NULLE DES DEUX CÔTÉS : la déclaration et la dernière lecture
+    d'état concordent sur zéro — et zéro n'est pas une position ouverte.
+    C'est la seule scène où la nullité décide seule."""
+    piece, directory, chemin = _provoked(tmp_path, monkeypatch)
+
+    def sans_position(lignes):
+        appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+        out = []
+        for l in lignes:
+            if l.get("kind") == "answer" and (appels.get(l.get("call_seq"))
+                                              or {}).get("verb") \
+                    == "clearinghouseState":
+                l = dict(l, body={**l["body"], "positions": []})
+            out.append(l)
+        return out
+    _rechained_broken_transcript(directory, sans_position)
+    reelle = json.loads(chemin.read_text("utf-8"))
+    chemin.write_text(json.dumps({**reelle, "position": 0.0}),
+                      encoding="utf-8")
+
+    code, verdict = _recovered_verdict(piece, directory)
+
+    assert code == 0 and verdict["verdict"] == "FLAT_PROVEN", verdict
+    assert verdict["restart"] is False
+    assert "nulle" in verdict["restart_why"]
+
+
+def test_a_declaration_whose_cloid_has_no_plan_line_is_not_established(
+        tmp_path, monkeypatch):
+    """ENGAGÉ MAIS JAMAIS DÉCLARÉ : la ligne `plan` retirée de la chaîne
+    rompue, le `cloid` a bien son `call place` — et il n'est pas une
+    identité du plan. Le lecteur de §6.4 tient d'ailleurs une telle
+    ouverture pour incohérente ; la déclaration, elle, n'est pas établie
+    sur ce seul motif, avant même l'engagement."""
+    piece, directory, _chemin = _provoked(tmp_path, monkeypatch)
+    _rechained_broken_transcript(
+        directory, lambda lignes: [l for l in lignes if l.get("kind") != "plan"])
+
+    _code, verdict = _recovered_verdict(piece, directory)
+
+    assert verdict["restart"] is False
+    assert "aucune ligne `plan`" in verdict["restart_why"]
+
+
+def test_a_declaration_whose_oid_is_not_the_acknowledged_one_is_not_established(
+        tmp_path, monkeypatch):
+    """L'`oid` DÉCLARÉ EST CELUI DE L'ACCUSÉ RELU, pas celui d'un statut :
+    l'accusé du `call place` réécrit avec un autre `oid`, les statuts
+    inchangés — la déclaration porte l'`oid` des statuts, et c'est
+    l'accusé qui la dément."""
+    piece, directory, _chemin = _provoked(tmp_path, monkeypatch)
+
+    def autre_accuse(lignes):
+        appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+        out = []
+        for l in lignes:
+            if l.get("kind") == "answer" and (appels.get(l.get("call_seq"))
+                                              or {}).get("verb") == "place":
+                l = dict(l, body={**l["body"], "oid": 999_999})
+            out.append(l)
+        return out
+    _rechained_broken_transcript(directory, autre_accuse)
+
+    code, verdict = _recovered_verdict(piece, directory)
+
+    assert code == 0 and verdict["verdict"] == "FLAT_PROVEN", verdict
+    assert verdict["restart"] is False
+    assert "accusé relu" in verdict["restart_why"]

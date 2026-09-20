@@ -2479,6 +2479,68 @@ def _departures(tree) -> list:"""},
      "new": """    (lambda *a, **k: None)(directory / "verdict.json",
                   json.dumps({"verdict": verdict["state"],"""},
 
+    # --- addendum 1.8 §3.6 : la déclaration de redémarrage relue et confrontée
+    {"property": "L3-R7", "file": RUN,
+     "what": "`restart` redevient la seule présence du fichier de déclaration",
+     "old": """                              "restart": declaration["established"],""",
+     "new": """                              "restart": (directory / "restart.json").is_file(),"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "les champs absents d'une déclaration ne la disqualifient plus",
+     "old": """    if manquants:
+        return non_etabli(f"champs absents : {manquants}")""",
+     "new": """    if False:
+        return non_etabli(f"champs absents : {manquants}")"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "`provoked` faux n'est plus lu",
+     "old": """    if declaration["provoked"] is not True:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "commit, run, réseau, compte, tentative, coin et code de sortie ne sont plus confrontés",
+     "old": """        if valeur != de_la_genese or valeur != de_la_sonde:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "la date de la déclaration n'est plus lue",
+     "old": """    if quand is None or quand < float(genesis.get("t_wall", 0)) - 1.0:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un `cloid` hors plan est admis dans la déclaration",
+     "old": """    if cloid not in declares:
+        return non_etabli(f"`cloid` {cloid} déclaré par aucune ligne `plan`")""",
+     "new": """    if False:
+        return non_etabli(f"`cloid` {cloid} déclaré par aucune ligne `plan`")"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "l'`oid` déclaré n'est plus confronté à l'accusé relu",
+     "old": """            or read_oid(corps.get("oid")) != read_oid(oid):""",
+     "new": """            or False:"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "un statut relu non exécuté n'empêche plus d'établir le redémarrage",
+     "old": """    if not any(isinstance(c, dict) and c.get("outcome") == "accepted"
+               and classify_status(c.get("status")) == "executed"
+               and read_oid(c.get("oid")) == read_oid(oid) for c in statuts):""",
+     "new": """    if False:"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "une position déclarée nulle établit quand même le redémarrage",
+     "old": """    if not isinstance(position, (int, float)) or abs(position) <= 1e-12:""",
+     "new": """    if not isinstance(position, (int, float)):"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "la position déclarée n'est plus confrontée à la dernière lecture d'état",
+     "old": """    if not isinstance(dernier, dict) or abs(relue - float(position)) > 1e-12:""",
+     "new": """    if not isinstance(dernier, dict):"""},
+
+    {"property": "L3-R7", "file": B,
+     "what": "la séquence terminale de la provocation n'est plus exigée",
+     "old": """    fin = lines[-1] if lines else {}""",
+     "new": """    fin = {"kind": "call", "verb": "clearinghouseState", "seq": -1}"""},
+
     {"property": "L3-R7", "file": RV,
      "what": "le prédicat de sortie redevient un booléen qu'aucune ligne réelle ne porte",
      "old": """                and (question.get("arguments") or {}).get("rule")

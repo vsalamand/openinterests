@@ -45,7 +45,7 @@ from pathlib import Path
 
 from . import prelive, probe as R, transcript
 from .identity_check import _address
-from .execution import (TERMINAL_STATUS, ExecutionRefusal, write_durably,
+from .execution import (TERMINAL_STATUS, ExecutionRefusal, write_durably, read_oid,
                         Executor, Journal, classify_status)
 from .safety import Safety
 from .wiring import Wiring
@@ -569,6 +569,124 @@ def _flat(pilot, step) -> dict:
 #: était voulue, et pour quelle position.
 RESTART_DECLARATION = "restart.json"
 RESTART_EXIT_CODE = 75
+
+#: LES CHAMPS QUE LA DÉCLARATION PORTE — l'écrivain (`_provoke_restart`) et
+#: le lecteur (`read_restart_declaration`) se tiennent par cette table.
+RESTART_FIELDS = ("provoked", "why", "commit", "run", "network", "account",
+                  "attempt", "cloid", "oid", "position", "coin", "date",
+                  "exit_code")
+
+#: LES TROIS ÉTATS D'UNE DÉCLARATION relue (addendum 1.8 §3, point 6).
+DECLARATION_ABSENT, DECLARATION_ESTABLISHED = "absente", "établie"
+DECLARATION_NOT_ESTABLISHED = "non établie"
+
+
+def read_restart_declaration(directory, *, probe, genesis, lines) -> dict:
+    """LA DÉCLARATION EST RELUE ET CONFRONTÉE — jamais crue sur sa seule
+    présence (addendum 1.8 §3, point 6 ; verdict de revue du 2026-09-20).
+
+    Établie si, et seulement si, le fichier est lisible et que chaque
+    champ concorde avec la genèse de la tentative rompue, la sonde
+    courante, le répertoire et les faits durables du transcript : l'ordre
+    déclaré est engagé, son `oid` est celui de l'accusé relu, son statut
+    relu est *Exécuté*, la position déclarée est non nulle et celle de la
+    dernière lecture d'état, et la mort a eu lieu là où la provocation
+    meurt — un `call clearinghouseState` sans réponse en dernière ligne.
+    Toute divergence rend « non établie » avec son motif ; un fichier
+    absent rend « absente ». Le lecteur est pur et ne conditionne rien.
+    """
+    def non_etabli(pourquoi):
+        return {"state": DECLARATION_NOT_ESTABLISHED, "established": False,
+                "why": pourquoi}
+
+    chemin = Path(directory) / RESTART_DECLARATION
+    if not chemin.is_file():
+        return {"state": DECLARATION_ABSENT, "established": False,
+                "why": None}
+    try:
+        declaration = json.loads(chemin.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        return non_etabli(f"déclaration illisible : {exc}")
+    if not isinstance(declaration, dict):
+        return non_etabli("déclaration illisible : pas un dictionnaire")
+    manquants = [c for c in RESTART_FIELDS if c not in declaration]
+    if manquants:
+        return non_etabli(f"champs absents : {manquants}")
+    if declaration["provoked"] is not True:
+        return non_etabli("`provoked` n'est pas vrai")
+    genesis = genesis or {}
+    attendus = {
+        "commit": (genesis.get("code_sha256"), probe.commit),
+        "run": (genesis.get("run"), probe.run),
+        "network": (genesis.get("network"), probe.network),
+        "account": (genesis.get("account"), probe.account),
+        "attempt": (genesis.get("attempt"), Path(directory).name),
+        "coin": (R.COIN, R.COIN),
+        "exit_code": (RESTART_EXIT_CODE, RESTART_EXIT_CODE)}
+    for champ, (de_la_genese, de_la_sonde) in attendus.items():
+        valeur = declaration[champ]
+        if valeur != de_la_genese or valeur != de_la_sonde:
+            return non_etabli(
+                f"`{champ}` déclaré {valeur!r} ≠ genèse {de_la_genese!r} "
+                f"ou sonde {de_la_sonde!r}")
+    quand = _instant(declaration["date"])
+    if quand is None or quand < float(genesis.get("t_wall", 0)) - 1.0:
+        return non_etabli("date illisible ou antérieure à la genèse")
+    return _declaration_against_the_chain(declaration, lines, non_etabli)
+
+
+def _declaration_against_the_chain(declaration, lines, non_etabli) -> dict:
+    """La moitié du lecteur qui lit le TRANSCRIPT ROMPU : engagement de
+    l'identité, `oid` de l'accusé, statut exécuté, position relue, et la
+    séquence terminale de la provocation."""
+    cloid, oid = declaration["cloid"], declaration["oid"]
+    declares = {i.get("cloid") for l in lines if l.get("kind") == "plan"
+                for i in l.get("intentions") or []}
+    if cloid not in declares:
+        return non_etabli(f"`cloid` {cloid} déclaré par aucune ligne `plan`")
+    envoi = next((l for l in lines if l.get("kind") == "call"
+                  and l.get("verb") == "place"
+                  and (l.get("arguments") or {}).get("cloid") == cloid), None)
+    if envoi is None:
+        return non_etabli(f"`cloid` {cloid} sans `call place` : jamais engagé")
+    accuse = next((l for l in lines if l.get("kind") == "answer"
+                   and l.get("call_seq") == envoi["seq"]), None)
+    corps = (accuse or {}).get("body")
+    if not isinstance(corps, dict) or corps.get("outcome") != "accepted"             or read_oid(corps.get("oid")) != read_oid(oid):
+        return non_etabli(f"`oid` {oid!r} ≠ celui de l'accusé relu "
+                          f"{(corps or {}).get('oid')!r}")
+    appels = {l["seq"]: l for l in lines if l.get("kind") == "call"}
+    statuts = [l.get("body") for l in lines if l.get("kind") == "answer"
+               and (appels.get(l.get("call_seq")) or {}).get("verb")
+               == "orderStatus"
+               and (appels[l["call_seq"]].get("arguments") or {})
+               .get("cloid") == cloid]
+    if not any(isinstance(c, dict) and c.get("outcome") == "accepted"
+               and classify_status(c.get("status")) == "executed"
+               and read_oid(c.get("oid")) == read_oid(oid) for c in statuts):
+        return non_etabli("aucune `answer orderStatus` exécutée relue pour "
+                          "cet `oid`")
+    position = declaration["position"]
+    if not isinstance(position, (int, float)) or abs(position) <= 1e-12:
+        return non_etabli(f"position déclarée nulle ou illisible : "
+                          f"{position!r}")
+    etats = [l.get("body") for l in lines if l.get("kind") == "answer"
+             and (appels.get(l.get("call_seq")) or {}).get("verb")
+             == "clearinghouseState"]
+    dernier = etats[-1] if etats else None
+    relue = sum(float(p.get("net", 0)) for p in
+                ((dernier or {}).get("positions") or [])
+                if isinstance(p, dict) and p.get("coin") == declaration["coin"])
+    if not isinstance(dernier, dict) or abs(relue - float(position)) > 1e-12:
+        return non_etabli(f"position déclarée {position!r} ≠ dernière "
+                          f"lecture d'état {relue!r}")
+    fin = lines[-1] if lines else {}
+    if fin.get("kind") != "call" or fin.get("verb") != "clearinghouseState"             or any(l.get("call_seq") == fin.get("seq") for l in lines
+                   if l.get("kind") in ("answer", "no_answer", "discard")):
+        return non_etabli("séquence terminale incompatible : la provocation "
+                          "meurt sur un `call clearinghouseState` sans réponse")
+    return {"state": DECLARATION_ESTABLISHED, "established": True,
+            "why": None}
 
 #: LA TABLE FERMÉE DES PROCÉDURES. Une par scénario du plan, et le pilote
 #: la confronte au plan AVANT d'ouvrir la moindre tentative.
