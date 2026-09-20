@@ -2954,3 +2954,189 @@ def test_a_declared_close_that_leaves_the_position_stops_the_campaign(
     assert "non nulle" in rapport["why"], rapport["why"]
     par_nom = _par_nom(rapport)
     assert "remplissage-clos" in par_nom and "concurrence" not in par_nom
+
+
+# ============================================================================
+# LE REDÉMARRAGE AVEC POSITION OUVERTE, PROVOQUÉ — addendum 1.8 §3
+# ============================================================================
+
+def _mort_simulee(tmp_path):
+    """La mort du processus, en test : le harnais de pannes est armé à
+    budget NUL avant de lever, de sorte que le `finally` du pilote — qui
+    n'existe pas pour un `os._exit` — ne puisse plus rien écrire ni mettre
+    à plat. L'état laissé est celui d'une panne : journal, transcript et
+    exchange tels que la mort les a trouvés."""
+    from crash_harness import SimulatedCrash, crash_after
+    harnais = crash_after(0, tmp_path)
+    codes = []
+
+    def die(code):
+        codes.append(code)
+        harnais.__enter__()
+        raise SimulatedCrash(f"le processus meurt avec le code {code}")
+
+    def fermer():
+        """Rend les primitives d'écriture au processus de test — seulement
+        si la mort a eu lieu. Un test qui n'attend AUCUNE mort l'appelle
+        aussi : sous une mutation qui fait mourir là où rien ne devait
+        mourir, le harnais resterait armé pour tous les tests suivants."""
+        if codes:
+            harnais.__exit__(None, None, None)
+    return die, codes, fermer
+
+
+def _campagne_de_redemarrage(tmp_path, **kw):
+    sonde = _probe(candidate=f"{CAND}@redemarrage")
+    return _campagne(tmp_path, probe=sonde, **kw)
+
+
+def test_a_provoked_restart_leaves_a_position_open_and_recovery_proves_it_flat(
+        tmp_path):
+    """LA MESURE QUE §2quater.2.3 (b) EXIGE, PROVOQUÉE : l'ordre traversant
+    s'exécute, la position est relue non nulle, la déclaration est écrite,
+    et le processus meurt sur une ligne `call` sans réponse — sans mise à
+    plat ni réarmement. La voie d'incident reprend cette tentative rompue
+    et le lecteur de §6.4 prouve la position nulle : c'est la mesure."""
+    from crash_harness import SimulatedCrash
+    from openinterests.research.machine import flat_proven as FP
+    from openinterests.research.machine import recovery as REC
+    from openinterests.research.machine import transcript as T
+    from openinterests.research.machine.wiring import Wiring
+    die, codes, fermer = _mort_simulee(tmp_path)
+    piece = _campagne_de_redemarrage(tmp_path, die=die)
+    try:
+        with pytest.raises(SimulatedCrash):
+            piece["pilot"].run(restart=True)
+    finally:
+        fermer()
+    directory = piece["pilot"].directory
+
+    assert codes == [PL.RESTART_EXIT_CODE]
+    assert abs(piece["double"].position) > 0, "aucune position laissée ouverte"
+    assert "block" not in _events(piece["journal"]), \
+        "le coupe-circuit a été armé — la mort a repassé par la mise à plat"
+    lignes = T.read(directory / "transcript.jsonl")["lines"]
+    assert lignes[-1]["kind"] == "call" \
+        and lignes[-1]["verb"] == "clearinghouseState"
+    assert REC.broken_measures(directory)["broken"]
+    declaration = json.loads(
+        (directory / PL.RESTART_DECLARATION).read_text(encoding="utf-8"))
+    assert declaration["provoked"] is True
+    assert declaration["position"] == pytest.approx(piece["double"].position)
+    assert declaration["cloid"] == _identites(
+        piece["probe"], "remplissage-clos")["open"]
+    assert declaration["oid"] == piece["double"].fills[-1]["oid"]
+    for champ in ("commit", "run", "network", "account", "attempt", "date"):
+        assert declaration[champ], champ
+
+    # LA REPRISE, ET LA PREUVE — inchangées, et c'est le point.
+    REC.recover(directory=directory, journal_path=piece["journal"],
+                transport=Wiring(network=piece["probe"].network,
+                                 account_address=piece["probe"].account,
+                                 signer=piece["double"],
+                                 http=piece["double"]).transport,
+                plan=piece["probe"].plan, candidate=piece["probe"].label)
+    verdict = FP.verdict(directory=directory, journal_path=piece["journal"],
+                         plan=piece["probe"].plan, probes_left=0)
+    assert verdict["state"] == FP.FLAT_PROVEN, verdict.get("why")
+    assert abs(piece["double"].position) <= 1e-12
+
+
+def test_a_restart_without_an_open_position_does_not_die(tmp_path):
+    """SANS POSITION, RIEN N'EST PROVOQUÉ : l'ordre traversant ne trouve
+    personne, le pilote ne meurt pas, la mise à plat finale a lieu et le
+    verdict est `BLOCK` avec son motif — jamais une mort pour rien."""
+    sonde = _probe(candidate=f"{CAND}@redemarrage")
+    traversant = _identites(sonde, "remplissage-clos")["open"]
+    die, codes, fermer = _mort_simulee(tmp_path)
+    piece = _campagne(tmp_path, probe=sonde, die=die, double=ExchangeDouble(
+        **_scene(script=_trace(sonde), unmatched={traversant})))
+
+    try:
+        rapport = piece["pilot"].run(restart=True)
+    finally:
+        fermer()
+
+    assert codes == []
+    assert rapport["verdict"] == PL.BLOCK
+    assert "redémarrage non provoqué" in rapport["why"]
+    assert "block" in _events(piece["journal"])
+    assert not (piece["pilot"].directory / PL.RESTART_DECLARATION).exists()
+
+
+class _PositionJamaisRelue(ExchangeDouble):
+    """L'ordre s'exécute, mais l'état du compte ne montre aucune position :
+    un index en retard, ou un compte qui n'est pas celui qu'on croit."""
+
+    def __call__(self, body):
+        if body.get("type") == "clearinghouseState":
+            return {"assetPositions": [], "withdrawable": "999.0"}
+        return super().__call__(body)
+
+
+def test_a_restart_whose_position_reads_null_does_not_die(tmp_path):
+    """LA POSITION SE RELIT, ELLE NE SE DÉDUIT PAS DU FILL : exécuté mais
+    relu nul, il n'y a rien à laisser ouvert — mourir là mesurerait un
+    redémarrage sans position, et la déclaration mentirait."""
+    sonde = _probe(candidate=f"{CAND}@redemarrage")
+    die, codes, fermer = _mort_simulee(tmp_path)
+    piece = _campagne(tmp_path, probe=sonde, die=die,
+                      double=_PositionJamaisRelue(**_scene(script=_trace(sonde))))
+
+    try:
+        rapport = piece["pilot"].run(restart=True)
+    finally:
+        fermer()
+
+    assert codes == []
+    assert rapport["verdict"] == PL.BLOCK
+    assert "position relue nulle" in rapport["why"]
+    assert not (piece["pilot"].directory / PL.RESTART_DECLARATION).exists()
+
+
+class _ExecuteMaisReluAnnule(ExchangeDouble):
+    """L'accusé dit `filled`, la relecture dit `canceled` : deux faits de
+    l'exchange qui se contredisent, et c'est la RELECTURE qui décide."""
+
+    def _status(self, body):
+        lu = super()._status(body)
+        if lu.get("status") == "order" and lu["order"]["status"] == "filled":
+            return {"status": "order", "order": {**lu["order"],
+                                                 "status": "canceled"}}
+        return lu
+
+
+def test_a_restart_whose_order_did_not_execute_does_not_die(tmp_path):
+    """LE STATUT TERMINAL RELU DÉCIDE, PAS L'ACCUSÉ : relu annulé, l'ordre
+    n'a rien ouvert pour l'exchange, et le pilote ne meurt pas dessus."""
+    sonde = _probe(candidate=f"{CAND}@redemarrage")
+    die, codes, fermer = _mort_simulee(tmp_path)
+    piece = _campagne(tmp_path, probe=sonde, die=die,
+                      double=_ExecuteMaisReluAnnule(**_scene(script=_trace(sonde))))
+
+    try:
+        rapport = piece["pilot"].run(restart=True)
+    finally:
+        fermer()
+
+    assert codes == []
+    assert rapport["verdict"] == PL.BLOCK
+    assert "l'ordre traversant est 'cancelled'" in rapport["why"]
+    assert not (piece["pilot"].directory / PL.RESTART_DECLARATION).exists()
+
+
+def test_the_nominal_campaign_never_calls_die(tmp_path):
+    """LA MORT N'A QU'UN CHEMIN : le redémarrage provoqué. Une campagne
+    ordinaire ne l'appelle jamais, ni sur son chemin nominal ni à sa mise
+    à plat finale."""
+    die, codes, fermer = _mort_simulee(tmp_path)
+    piece = _campagne(tmp_path, die=die)
+
+    try:
+        rapport = piece["pilot"].run()
+    finally:
+        fermer()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    assert codes == []
+    assert not (piece["pilot"].directory / PL.RESTART_DECLARATION).exists()

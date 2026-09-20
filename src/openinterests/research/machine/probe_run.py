@@ -1,4 +1,4 @@
-"""LE RUNNER DE PREMIER CONTACT — quatre verbes sur la chaîne L1→L2→B→C.
+"""LE RUNNER DE PREMIER CONTACT — cinq verbes sur la chaîne L1→L2→B→C.
 
 Plan externe `docs/machine/PLAN-EXECUTION-EXTERNE.md` §4.1 ; brief
 `docs/tranches/2026-09-09-runner-premier-contact.md`. **Hors ligne** : rien
@@ -17,11 +17,21 @@ from pathlib import Path
 from . import flat_proven, identity_check, probe, recovery, transcript
 from .execution import (ExecutionRefusal, Journal, read_quantity,
                         write_durably)
-from .probe_pilot import Pilot, modules_digest
+from .probe_pilot import RESTART_DECLARATION, Pilot, modules_digest
 
-#: Quatre, et pas de cinquième : ouvrir un successeur (§6.5) reste une
-#: décision d'opérateur.
-VERBS = ("identity", "dry-run", "run", "recover")
+#: Cinq, et pas de sixième : ouvrir un successeur (§6.5) reste une
+#: décision d'opérateur. `restart` est le redémarrage PROVOQUÉ avec position
+#: ouverte (addendum 1.8 §3) : il ouvre, déclare, et meurt ; `recover` le
+#: reprend et publie la mesure.
+VERBS = ("identity", "dry-run", "run", "recover", "restart")
+
+#: LE RUN DE REDÉMARRAGE PORTE SES PROPRES IDENTITÉS : un candidat suffixé,
+#: comme le rejeu de §6.5 suffixe un successeur. Le même candidat que la
+#: campagne ferait partir les mêmes `cloid` sur le même compte.
+RESTART_SUFFIX = "@redemarrage"
+
+#: LA MORT DU PROCESSUS, injectable pour les tests et pour rien d'autre.
+_DIE = os._exit
 
 #: §6.4 — la voie d'incident constate : un verdict non probant y vaut
 #: `BLOCK_TERMINAL`, jamais `ARMED`.
@@ -78,13 +88,14 @@ def _probe_of(argv):
                        run=_argument(argv, "--run"))
 
 
-def _pilot(argv, sonde, *, dry_run, withdrawal_amount=None):
+def _pilot(argv, sonde, *, dry_run, withdrawal_amount=None, **extra):
     """Le pilote de B2, par arguments PUBLICS : le câblage est construit
     par lui, après l'autorisation."""
     return Pilot(probe=sonde, authorization=_argument(argv, "--authorization"),
                  journal_path=_argument(argv, "--journal"),
                  attempt_root=_argument(argv, "--attempt-root"),
-                 withdrawal_amount=withdrawal_amount, dry_run=dry_run)
+                 withdrawal_amount=withdrawal_amount, dry_run=dry_run,
+                 **extra)
 
 
 def _identity(argv) -> int:
@@ -183,7 +194,46 @@ def _recover(argv) -> int:
     verdict = flat_proven.verdict(directory=directory, journal_path=journal,
                                   plan=sonde.plan, probes_left=PROBES_LEFT)
     _say(f"verdict={verdict['state']}", f"why={verdict.get('why')}")
+    # LA MESURE EST PUBLIÉE SUR LE DISQUE, à côté des transcripts : un
+    # verdict qui ne vivrait que dans un terminal disparaîtrait avec lui,
+    # et pour le redémarrage provoqué, ce verdict EST la mesure.
+    write_durably(directory / "verdict.json",
+                  json.dumps({"verdict": verdict["state"],
+                              "why": verdict.get("why"),
+                              "attempt": directory.name,
+                              "recovered": rendu.get("recovered"),
+                              "restart": (directory / RESTART_DECLARATION)
+                              .is_file()},
+                             ensure_ascii=False, indent=1,
+                             sort_keys=True, default=str) + "\n")
     return 0 if verdict["state"] == flat_proven.FLAT_PROVEN else 1
+
+
+def _restart(argv) -> int:
+    """Verbe 5 — LE REDÉMARRAGE PROVOQUÉ (addendum 1.8 §3). Il ne rend
+    jamais 0 : le processus meurt avec `RESTART_EXIT_CODE` ; toute sortie
+    ordinaire du pilote est un redémarrage qui n'a pas eu lieu."""
+    candidat = _argument(argv, "--candidate")
+    if not candidat.endswith(RESTART_SUFFIX):
+        return _fail(f"le candidat d'un redémarrage porte le suffixe "
+                     f"{RESTART_SUFFIX} — ses identités ne sont jamais "
+                     f"celles de la campagne")
+    pilote = _pilot(argv, _probe_of(argv), dry_run=False, die=_die)
+    rapport = pilote.run(restart=True)
+    _say(f"verdict={rapport['verdict']}", f"why={rapport.get('why')}",
+         f"attempt={rapport.get('attempt')}", f"directory={pilote.directory}")
+    if pilote.directory is not None:
+        _publish(pilote.directory, rapport, _argument(argv, "--journal"))
+    return 1
+
+
+def _die(code) -> None:
+    """Dire où l'on meurt, PUIS mourir — sans `finally`, sans mise à plat :
+    l'état laissé est celui d'une panne, et c'est la mesure."""
+    _say(f"restart: le processus meurt ici, position ouverte — lancer "
+         f"`recover` sur la tentative ; code de sortie {code}")
+    sys.stdout.flush()
+    _DIE(code)
 
 
 def _diverges(directory, sonde) -> "str | None":
@@ -211,7 +261,7 @@ def _transport_of(sonde):
 
 
 VERB_TABLE = {"identity": _identity, "dry-run": _dry_run, "run": _run,
-              "recover": _recover}
+              "recover": _recover, "restart": _restart}
 
 
 def main(argv=None) -> int:

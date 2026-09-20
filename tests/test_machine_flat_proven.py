@@ -744,11 +744,19 @@ def _crashed_when(tmp_root, montage, predicate):
     for budget in range(4, 700):
         tmp = Path(tempfile.mkdtemp(dir=str(tmp_root)))
         piece = montage(tmp)
+        mort = False
         try:
             with crash_after(budget, tmp):
                 piece["pilot"].run()
         except BaseException:                             # noqa: BLE001
-            pass                                          # le processus meurt
+            mort = True                                   # le processus meurt
+        if not mort:
+            # LA CAMPAGNE S'EST TERMINÉE SANS PANNE : aucun budget plus
+            # grand ne tuera plus tôt. Chercher au-delà coûtait des
+            # centaines de campagnes pour rien — et faisait dépasser le
+            # délai du harnais à chaque mutation qui rend l'instant visé
+            # inatteignable.
+            break
         directory = piece["attempts"] / "tentative-1"
         chemin = directory / "transcript.jsonl"
         if not chemin.is_file():

@@ -34,7 +34,7 @@ dont le fill est causé).
 | 6 | C4-repos | annulation après accusé perdu, ordre encore ouvert → `success`, relecture terminale Annulé, zéro fill | ouverture |
 | 7 | C4-après-fill | **tentative d'annulation après le fill** de C1-exécutable → erreur documentée, puis relecture terminale Exécuté et fills par `oid` | aucune — sur C1-exécutable |
 | 8 | C4-concurrence | concurrence provoquée : quelle que soit la réponse, `orderStatus` + fills + position concluent, et rien n'est conclu avant | ouverture |
-| 9 | flat | mise à plat après accusé perdu, puis après redémarrage avec position ouverte | ouverture |
+| 9 | flat | mise à plat après accusé perdu (scénario `flat` de la campagne) ; **et** après un redémarrage du processus avec position ouverte — **provoqué**, dans un run dédié, par le verbe `restart` puis `recover` (addendum 1.8 §3) | ouverture ; pour le redémarrage, l'ordre traversant de `remplissage-clos` sous un candidat suffixé |
 
 **Observations facultatives, jamais des conditions de PASS.** Un **fill
 partiel naturel** et le passage **repos → exécuté** sont enregistrés et
@@ -58,9 +58,14 @@ qui existe : les neuf faits de la table ci-dessus, chacun classé
 plat dans `report.json`. **Un fait non mesuré bloque la porte pré-live
 sans ordonner de nouvelle version** ; un fait négatif ordonne le retour en
 conception de §2ter.5. Le sous-cas « redémarrage avec position ouverte »
-de la sonde de mise à plat (ligne 9) n'est pas un scénario de campagne :
-il se mesure par la voie d'incident sur une rupture réelle (addendum 1.7
-§4.9), et une campagne sans rupture le publie comme non mesuré.
+de la sonde de mise à plat (ligne 9) **se provoque** (addendum 1.8 §3,
+après le verdict de revue du 2026-09-19) : un run dédié, le verbe
+`restart` qui ouvre une position réelle, écrit la déclaration durable du
+redémarrage et meurt sur un appel sans retour, puis la voie d'incident
+`recover` et le lecteur de §6.4 — `FLAT_PROVEN` sur cette tentative est la
+mesure « §2ter.2.6 exécuté après un redémarrage du processus avec position
+ouverte ». Une rupture accidentelle future n'est pas une précondition
+planifiée.
 
 Plus la **porte de retrait** : un retrait tenté, cinq issues, une seule vaut
 PASS. La politique de retrait étant **vide et gelée**, aucune n'est
@@ -363,6 +368,37 @@ uv run --no-sync python -m openinterests.research.machine.probe_run run \
     --attempt-root <chemin> --withdraw-amount <montant du GO>
 ```
 
+#### Chemin de REDÉMARRAGE PROVOQUÉ — `restart`, puis `recover` (addendum 1.8 §3)
+
+Un **run dédié** : son journal L1, son désarmement d'opérateur, son
+autorisation (neuf noms, plan hashé sous le candidat suffixé), ses
+identités distinctes de celles de la campagne — le candidat porte le
+suffixe `@redemarrage`, que le verbe **exige** avant tout câblage. Séparé de
+la campagne d'au moins `Δ = 24 h` (§5.6), ou sur un compte distinct.
+
+```
+# 7. REDÉMARRAGE PROVOQUÉ. Même autorisation que `run` (fenêtre, commit,
+#    plan sous le candidat suffixé), pas de montant : la porte de retrait
+#    n'a pas lieu. Le processus MEURT avec le code 75 après avoir ouvert
+#    l'ordre traversant de `remplissage-clos`, relu le statut Exécuté et la
+#    position non nulle, écrit `restart.json`, et écrit la ligne `call` de
+#    la lecture d'état suivante — sans mise à plat ni réarmement. Toute
+#    autre sortie (1) est un redémarrage qui n'a PAS eu lieu, et son motif
+#    est publié (rien n'est parti, ordre non exécuté, position relue nulle).
+uv run --no-sync python -m openinterests.research.machine.probe_run restart \
+    --network <réseau> --candidate <candidat>@redemarrage --account <compte> \
+    --run <run de redémarrage> --authorization <chemin> --journal <journal dédié> \
+    --attempt-root <chemin>
+
+# 8. LA REPRISE, PAR LA VOIE D'INCIDENT — même candidat suffixé, même
+#    journal dédié. Sort 0 sur la seule position nulle prouvée : c'est la
+#    mesure. Elle est écrite dans `verdict.json` de la tentative.
+uv run --no-sync python -m openinterests.research.machine.probe_run recover \
+    --network <réseau> --candidate <candidat>@redemarrage --account <compte> \
+    --run <run de redémarrage> --directory <répertoire de la tentative> \
+    --journal <journal dédié>
+```
+
 #### Chemin d'INCIDENT — `recover`, et seulement après une rupture
 
 ```
@@ -382,12 +418,14 @@ sur la seule position nulle prouvée ; un verdict non probant y vaut
 `BLOCK_TERMINAL`, et Vincent décide.
 
 **Le runner n'expose aucun verbe `replay`** : ouvrir une tentative
-successeur (§6.5) reste une décision d'opérateur.
+successeur (§6.5) reste une décision d'opérateur. `restart` n'en est pas
+un : il ouvre une tentative de son propre run, jamais un successeur.
 
-#### Codes de sortie, et il n'y en a pas de troisième
+#### Codes de sortie, et il n'y en a pas de quatrième
 
-`0` sur le seul succès du verbe ; `1` sinon. Tout refus sort sur **stderr**,
-préfixé `REFUS:`. Aucun secret n'apparaît sur aucune voie — sortie, erreur,
+`0` sur le seul succès du verbe ; `1` sinon ; **`75`** pour la seule mort
+provoquée de `restart`, qui n'est ni un succès ni un refus. Tout refus sort
+sur **stderr**, préfixé `REFUS:`. Aucun secret n'apparaît sur aucune voie — sortie, erreur,
 ou texte d'exception.
 
 #### Ce qu'une campagne terminée publie
@@ -419,7 +457,9 @@ code : aucun programme ne peut l'établir à la place de l'opérateur.
 ### 4.2 Fichiers créés ou modifiés, et eux seuls
 
 `data/probe/<réseau>/<run>/<tentative>/` — transcript, journal L1 copié à
-côté, rapport. **Rien d'autre.** La sonde refuse déjà de publier un commit
+côté, rapport ; pour une tentative reprise, le transcript de récupération
+et `verdict.json` ; pour un redémarrage provoqué, `restart.json`. **Rien
+d'autre.** La sonde refuse déjà de publier un commit
 si l'arbre s'écarte de HEAD hors de ce chemin : un écart ailleurs est un
 refus, pas un avertissement.
 
@@ -427,7 +467,8 @@ refus, pas un avertissement.
 
 1. préconditions 3.1 à 3.4 — un seul refus arrête tout ;
 2. lecture d'ouverture : `clearinghouseState`, position nulle attendue ;
-3. les dix scénarios dans l'ordre du tableau §1 ;
+3. les cinq scénarios de la campagne dans l'ordre de l'addendum 1.7 §3 —
+   puis, dans le run de redémarrage, `restart` et `recover` ;
 4. porte de retrait : lecture `withdrawable`, retrait tenté, relecture ;
 5. lecture de clôture : position nulle, `openOrders` vides ;
 6. copie des artefacts, publication du rapport.
