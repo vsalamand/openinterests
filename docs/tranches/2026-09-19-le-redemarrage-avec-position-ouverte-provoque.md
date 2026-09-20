@@ -5,7 +5,7 @@ lignes_production_estimees: 140
 branches_non_nominales: 3
 budget_semantique: 6
 base_integree: 4ac9e3a28d216a20fa7c10f06d8e87be62c95de3
-fichiers_declares: 10
+fichiers_declares: 11
 ---
 
 # Tranche — Le redémarrage avec position ouverte, provoqué
@@ -14,9 +14,11 @@ fichiers_declares: 10
 `a981e70b21c5a9ba5279003b385b26b92f8e4d4c` : elle met en code le constat 1
 (VALID, bloquant) sous le contrat écrit par la première — addendum 1.8 §3
 du contrat de preuve L3. Paquet estimé au cadrage de la première : 130
-lignes ; ici 140, dont une quarantaine de catalogue de mutations. Dix
-fichiers, marge de deux ; la page de pilotage y entre, ce qui évite une
-livraison documentaire de plus. **Mesure du diff scellé : 180 lignes de
+lignes ; ici 140, dont une quarantaine de catalogue de mutations. Onze
+fichiers, marge d'un ; la page de pilotage y entre, ce qui évite une
+livraison documentaire de plus, et le fichier de tests du lecteur de
+reprise y entre pour une raison de campagne (recherche de rupture bornée,
+voir « Surfaces jumelles »). **Mesure du diff scellé : 186 lignes de
 production** contre 140 estimées — l'écart est le catalogue (six
 mutations à ancres longues, une ancre d'une mutation antérieure réécrite)
 et deux scènes de refus que le contrôle ciblé a exigées (position relue
@@ -105,6 +107,14 @@ la sortie que la reprise minte est une identité engagée (addendum 1.8 §2).
   existe, verbe compris.
 - **Le code de sortie 75 et le suffixe `@redemarrage`** vivent une fois
   chacun dans `probe_run.py` ; le plan externe les cite, un test les lit.
+- **La campagne de mutations porte désormais la suite du runner et le
+  harnais lui-même** (`CARRIED`), sans quoi les mutations de
+  `probe_run.py` survivaient sans qu'un test tourne ; la recherche de
+  rupture des scènes du lecteur (`tests/test_machine_flat_proven.py`)
+  s'arrête dès qu'une campagne se termine sans panne, sans quoi une
+  mutation qui rend l'instant visé inatteignable dépassait le délai du
+  harnais et abortait la campagne entière ; les scènes de mort injectée
+  relâchent le harnais même quand aucune mort n'était attendue.
 - **Non touché** : les quatre fichiers gelés, `docs/MACHINE-V2.md`,
   `recovery.py`, `flat_proven.py`, `transcript.py`, `probe_port.py`,
   `probe.py` (plan et empreintes inchangés), la doublure.
