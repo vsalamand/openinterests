@@ -37,6 +37,14 @@ MARGE_S = 10
 ADMISES = ("callback_query",)
 
 
+#: L'ÉDITION SANS EFFET, telle que l'API la nomme : le message porte déjà
+#: exactement ce qu'on lui demande. Constaté au premier parcours réel
+#: (2026-09-21) : `editMessageText` sans `reply_markup` retire déjà le
+#: clavier, et l'édition du clavier qui suit est sans effet — l'API répond
+#: 400 à un état pourtant atteint.
+SANS_EFFET = "message is not modified"
+
+
 def _resultat(reponse) -> dict:
     """Le `result` d'une réponse `ok`, ou une panne NOMMÉE.
 
@@ -48,6 +56,22 @@ def _resultat(reponse) -> dict:
         desc = reponse.get("description", "") if isinstance(reponse, dict) else ""
         raise TelegramError(f"telegram answer not ok: {desc}")
     return reponse.get("result")
+
+
+def _edition(poster, url, payload, message_id) -> dict:
+    """Une édition, IDEMPOTENTE : l'état demandé déjà en place est un
+    succès, pas une panne.
+
+    Sans cela, l'écran final levait « affichage en retard » au nominal, et
+    chaque reprise déclarait un écran final non rattrapé sur un message qui
+    l'affichait déjà. Toute autre erreur reste une panne nommée.
+    """
+    try:
+        return _resultat(poster(url, payload, timeout=25))
+    except TelegramError as exc:
+        if SANS_EFFET in str(exc):
+            return {"message_id": message_id, "unchanged": True}
+        raise
 
 
 class TransportTelegram:
@@ -62,10 +86,8 @@ class TransportTelegram:
         self._poster = poster
 
     def _appel(self, jeton, methode, payload, *, timeout=25):
-        if not isinstance(jeton, str) or not jeton:
-            raise TelegramError("telegram call without a token")
-        url = f"{API}/bot{jeton}/{methode}"
-        return _resultat(self._poster(url, payload, timeout=timeout))
+        return _resultat(self._poster(self._url(jeton, methode), payload,
+                                      timeout=timeout))
 
     # -- les quatre verbes déclarés -------------------------------------
 
@@ -76,6 +98,11 @@ class TransportTelegram:
             payload["reply_markup"] = reply_markup
         return self._appel(jeton, "sendMessage", payload)
 
+    def _url(self, jeton, methode) -> str:
+        if not isinstance(jeton, str) or not jeton:
+            raise TelegramError("telegram call without a token")
+        return f"{API}/bot{jeton}/{methode}"
+
     def edit_message_reply_markup(self, jeton, chat, message_id, *,
                                   reply_markup=None) -> dict:
         #: RETIRER UN CLAVIER se dit par un clavier vide, pas par l'absence
@@ -83,12 +110,14 @@ class TransportTelegram:
         payload = {"chat_id": chat, "message_id": message_id,
                    "reply_markup": reply_markup if reply_markup is not None
                    else {"inline_keyboard": []}}
-        return self._appel(jeton, "editMessageReplyMarkup", payload)
+        return _edition(self._poster, self._url(jeton, "editMessageReplyMarkup"),
+                        payload, message_id)
 
     def edit_message_text(self, jeton, chat, message_id, texte) -> dict:
-        return self._appel(jeton, "editMessageText",
-                           {"chat_id": chat, "message_id": message_id,
-                            "text": texte, "disable_web_page_preview": True})
+        return _edition(self._poster, self._url(jeton, "editMessageText"),
+                        {"chat_id": chat, "message_id": message_id,
+                         "text": texte, "disable_web_page_preview": True},
+                        message_id)
 
     def answer_callback_query(self, jeton, appui_id, texte, *,
                               alert=False) -> dict:
