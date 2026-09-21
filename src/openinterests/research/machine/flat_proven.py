@@ -197,12 +197,20 @@ def verdict(*, directory, journal_path, plan, probes_left=0,
     if restants:
         return ouvert(f"des ordres du plan sont encore ouverts : {restants}")
 
-    orphelin, historiques = _orphans(lignes, appels, borne, oids,
-                                     fill_window_start(entier))
+    # LES IDENTITÉS DURABLES ANTÉRIEURES À LA TENTATIVE (mandat Vincent du
+    # 2026-09-21) : les accusés `cloid ↔ oid` du PRÉFIXE que la genèse
+    # ancre. Un run qui prolonge le journal d'une campagne antérieure y
+    # trouve les identités de ses fills : attribués, comptés, jamais
+    # reclassés. Ce que personne n'a accusé reste orphelin.
+    anterieurs = {oid for oid in (read_oid(l.get("oid")) for l in au_gel
+                                  if l.get("event") == "ack")
+                  if oid is not None}
+    orphelin, historiques, attribues = _orphans(
+        lignes, appels, borne, oids, anterieurs, fill_window_start(entier))
     if orphelin is not None:
         return ouvert(orphelin)
     return {"state": FLAT_PROVEN, "why": None,
-            "historical_fills": historiques}
+            "historical_fills": historiques, "prior_fills": attribues}
 
 
 def _verb_of(line, appels) -> "str | None":
@@ -321,24 +329,34 @@ def _is_reduce_only(question) -> bool:
     return recovery.is_an_exit(question)
 
 
-def _orphans(lignes, appels, borne, oids, start) -> tuple:
+def _orphans(lignes, appels, borne, oids, anterieurs, start) -> tuple:
     """§5.6, révision R9 — un fill dont l'`oid` n'est attribué à aucune
     identité interdit PASS à la campagne entière, sauf s'il est antérieur à
     la fenêtre du NOYAU (`start` = `T0 − Δ`, première ligne du journal) :
     historique, compté, jamais assimilé, jamais bloquant. Une date
-    illisible n'est jamais historique. Rend `(motif ou None, historiques)`.
+    illisible n'est jamais historique. Un fill d'une identité durable
+    antérieure à la tentative (`anterieurs`) est attribué et compté à part.
+    Rend `(motif ou None, historiques, attribués aux antérieurs)`, comptés
+    en fills DISTINCTS — `(oid, tid, time)` : les deux verbes et chaque
+    relecture rendent les mêmes lignes, et les compter à chaque lecture
+    publierait un nombre qui ne correspond à aucun fill.
     """
-    historiques = 0
+    historiques, attribues = set(), set()
     for verbe in ("userFills", "userFillsByTime"):
         for ligne in _answers(lignes, appels, verbe, borne):
             for fill in ligne.get("body") or []:
                 fill = fill if isinstance(fill, dict) else {}
                 if read_oid(fill.get("oid")) in oids:
                     continue
+                cle = (fill.get("oid"), fill.get("tid"), fill.get("time"))
+                if read_oid(fill.get("oid")) in anterieurs:
+                    attribues.add(cle)
+                    continue
                 if historical_fill(fill.get("time"), start):
-                    historiques += 1
+                    historiques.add(cle)
                     continue
                 return (f"fill orphelin dans la fenêtre du run, ou sans date "
                         f"lisible : `oid` {fill.get('oid')} attribué à "
-                        f"aucune identité (§5.6, révision R9)", historiques)
-    return None, historiques
+                        f"aucune identité (§5.6, révision R9)",
+                        len(historiques), len(attribues))
+    return None, len(historiques), len(attribues)
