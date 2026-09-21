@@ -69,8 +69,10 @@ port et câblage livrés (L4a-1 à L4a-3) · sept livraisons du runner canary
 (L4b) mergées.
 
 **Ce qui n'est PAS établi, et qui est le fait central de cette phase.**
-**Aucun ordre réel n'a été passé. Aucun contact Telegram réel n'a eu
-lieu.** Tout
+**Aucun ordre mainnet n'a été passé, et la sonde testnet n'est pas
+passée** : sa première campagne (2026-09-21) a posé un seul ordre, annulé
+sans fill, puis s'est arrêtée sur BLOCK (§4 A). **Aucun contact Telegram
+réel n'a eu lieu.** Tout
 ce qui précède est prouvé contre des doublures strictes : cela établit
 l'orchestration, jamais ce qu'Hyperliquid ou Telegram répondraient. Le
 projet a déjà payé cette classe deux fois — deux campagnes perdues parce
@@ -122,9 +124,31 @@ reduce-only que L2 minte est une identité engagée du lecteur de reprise,
 jamais un transcript incohérent) et « Le redémarrage avec position
 ouverte, provoqué » (verbe `restart` du runner dans un run dédié, repris
 par `recover`, prouvé par §6.4 — la mesure que §2quater.2.3 *(b)* exige et
-que l'addendum 1.7 laissait hors campagne). Ce qui reste avant qu'elle
-tourne : la revue adverse du nouveau SHA, puis le GO de Vincent au
-checkpoint.
+que l'addendum 1.7 laissait hors campagne).
+
+**Première campagne, 2026-09-21 — BLOCK** (checkpoint de Vincent, commit
+`c4aaa99`, run `testnet-l3-20260921`, compte d'essai `0x2e50af…6ba7`,
+VPS d'exécution ; artefacts sous
+`data/probe/testnet/testnet-l3-20260921/tentative-1/`). `repos-annule` est
+allé au bout : un `Alo` observé ouvert, annulé, relu `canceled`, zéro fill
+— le fait C1-repos est **établi**, les huit autres **non mesurés**. Puis
+arrêt : la lecture de rapprochement rend **tout l'historique des fills du
+compte**, dont cinq fills ETH du 2026-09-12 qu'aucune intention ne porte ;
+ETH devient indéterminé, le scénario suivant refuse d'ouvrir, la mise à
+plat ne conclut pas (`flat: false`, coupe-circuit armé). Le compte relu
+publiquement à 08:16Z : aucun ordre ouvert, aucune position — une
+observation, pas une preuve §6.4. La précondition « aucun fill depuis
+24 h » ne suffit donc pas : le code tient pour orphelin tout fill passé.
+
+**Prochaine décision — Vincent** : relancer sur un **compte d'essai sans
+aucun historique de fills** (agent dédié neuf, nouveau run), ce qui ne
+touche ni code ni contrat ; ou rouvrir la conception du rapprochement
+(borner les fills à la fenêtre §5.6), qui est une nouvelle version.
+Dettes du chemin d'exécution, non bloquantes : le plan §4.1 installe le
+projet en mode non éditable, ce qui empêche `identity` de trouver les
+épingles (installer `-e .`) ; le VPS ne clone pas le dépôt privé ; les
+secrets GitHub `HL_AGENT_KEY` / `HL_ACCOUNT_ADDRESS` ne nomment pas leur
+réseau.
 
 **B · Le premier aller-retour réel du canary** (MVP 0) est un autre objet :
 il n'est jamais une preuve. Son **GO de financement est donné** ; son
@@ -189,7 +213,7 @@ minimal, sans stratégie ».
 | décision | prise le | testée par le réel le | jours |
 |---|---|---|---|
 | premier aller-retour réel (MVP 0) | 2026-09-03 | — | **15, en cours** |
-| plan d'exécution externe autorisé | 2026-09-18 | — | 0, en cours |
+| plan d'exécution externe autorisé | 2026-09-18 | 2026-09-21 (BLOCK, un fait établi sur neuf) | 3 |
 | premier contact Telegram réel autorisé | 2026-09-18 | — | 0, en cours |
 | financement du canary autorisé (`≤ 50 $`) | 2026-09-18 | — | 0, en cours |
 | réalignement de la sonde sur R7 (trois livraisons) | 2026-09-18 | — | 0, livré le jour même ; le fait réel attend la revue et le GO |
