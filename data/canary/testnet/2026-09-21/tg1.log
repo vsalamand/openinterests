@@ -1,0 +1,6 @@
+start=2026-09-21T17:14:44Z
+préparé et armé ; désarmement à écrire par l'opérateur : --candidate canary-tg1 --run tg1
+unblock écrit pour canary-tg1 / tg1
+verdict PASS ; rapport cd20f5a7d087f4357b7276aebe6ff55d22a66f9a4af6b93bfe5e5ec15842c1e9
+end=2026-09-21T17:17:12Z
+rc=0
