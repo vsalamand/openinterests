@@ -35,7 +35,11 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # La voie rapide tient en moins de cinq minutes ; la voie historique
+    # ajoute douze à seize minutes (l'archive rejouée). Vingt minutes ont
+    # annulé une voie historique saine le 2026-09-21 : le plafond couvre la
+    # voie la plus longue, il ne la coupe pas.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
