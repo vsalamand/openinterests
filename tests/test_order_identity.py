@@ -48,6 +48,10 @@ ACCOUNT = "0x00000000000000000000000000000000000000ff"
 #: L'`oid` que le faux exchange rend par défaut à l'acceptation.
 OID = 991_733
 
+#: L'horodatage d'exchange d'un fill lu par le vrai transport (R9) : sans
+#: lui, la ligne serait illisible pour une autre raison que celle testée.
+T_FILL = 1789197718524
+
 
 class FakeExchange:
     """L'exchange, piloté fait par fait — et il rend des `oid`.
@@ -516,6 +520,142 @@ def test_an_unknown_identifier_blocks_every_new_order_on_that_coin(core):
     assert len(x.placed) == sent
     e.open_position(coin="ETH", side=1, qty=1.0, boundary=BOUNDARY)
     assert len(x.placed) == sent + 1, "un autre coin est devenu inutilisable"
+
+
+# ============================================================================
+# §2ter.3.3, révision R9 · la fenêtre des fills d'`oid` inconnu
+# ============================================================================
+
+def _window_start(e):
+    """`T0 − Δ` en ms, T0 = la PREMIÈRE ligne du journal — ici le
+    désarmement que `_in_service` écrit, comme en production."""
+    return e.journal.read()[0]["t"] * 1000 - X.FILL_WINDOW_DELTA_MS
+
+
+def _unknown_fill(when, coin="ETH", oid=555_010):
+    row = {"oid": oid, "coin": coin, "qty": 3.0}
+    if when is not _ABSENT:
+        row["time"] = when
+    return row
+
+
+_ABSENT = object()
+
+
+def test_the_window_is_twenty_four_hours():
+    """R9 — `Δ = 24 h` tant qu'aucune autre borne n'est mesurée."""
+    assert X.FILL_WINDOW_DELTA_MS == 24 * 3600 * 1000
+
+
+def test_an_unknown_fill_dated_before_the_window_is_historical_not_blocking(
+        core):
+    """R9 — le contre-exemple de la campagne du 2026-09-21 : un fill
+    d'`oid` inconnu, antérieur à `T0 − Δ`, est publié historique et le coin
+    reste ouvrable. Il n'est ni attribué, ni retiré du rapport."""
+    e, x = core
+    x.fills = [_unknown_fill(_window_start(e) - 1)]
+    rep = e.reconcile()
+    assert rep["undetermined_coins"] == []
+    assert rep["historical_fills"] == [555_010]
+    sent = len(x.placed)
+    e.open_position(coin="ETH", side=1, qty=1.0, boundary=BOUNDARY)
+    assert len(x.placed) == sent + 1, "un fill historique a bloqué le coin"
+
+
+@pytest.mark.parametrize("offset", [0, 1, 24 * 3600 * 1000])
+def test_an_unknown_fill_dated_inside_the_window_makes_the_coin_undetermined(
+        core, offset):
+    """R9 — dans `[T0 − Δ, T1 + Δ]`, bornes INCLUSES : l'égalité exacte à
+    `T0 − Δ` bloque, comme tout instant qui suit."""
+    e, x = core
+    x.fills = [_unknown_fill(_window_start(e) + offset)]
+    rep = e.reconcile()
+    assert "ETH" in rep["undetermined_coins"]
+    assert rep["historical_fills"] == []
+    assert e.exposure()["ETH"] is X.UNDETERMINED
+
+
+@pytest.mark.parametrize("when", [_ABSENT, None, "1700000000000", 1.7e12,
+                                  True, -1, 10 ** 18],
+                         ids=["absente", "nulle", "chaîne", "flottant",
+                              "booléen", "négative", "future"])
+def test_an_unknown_fill_without_a_readable_date_is_never_historical(
+        core, when):
+    """R9 — une date absente, mal typée, négative ou postérieure à
+    `T1 + Δ` n'est JAMAIS historique par défaut : le coin est indéterminé."""
+    e, x = core
+    x.fills = [_unknown_fill(when)]
+    rep = e.reconcile()
+    assert "ETH" in rep["undetermined_coins"]
+    assert rep["historical_fills"] == []
+
+
+def test_an_unknown_open_order_stays_undetermined_whatever_its_age(core):
+    """R9 point 3 — la fenêtre ne vaut QUE pour les fills : un ordre ouvert
+    d'`oid` inconnu, même très ancien, rend le coin indéterminé."""
+    e, x = core
+    x.open_rows = [{"oid": 555_011, "coin": "ETH", "qty": 1.0,
+                    "time": _window_start(e) - 10 ** 9}]
+    rep = e.reconcile()
+    assert "ETH" in rep["undetermined_coins"]
+
+
+def test_a_position_carried_only_by_historical_fills_is_caught_by_the_drift(
+        core):
+    """R9 point 4 — un fill ancien ne « porte » jamais une position en
+    silence : la position que rien n'explique reste une dérive."""
+    e, x = core
+    x.fills = [_unknown_fill(_window_start(e) - 1)]
+    x.positions = [{"coin": "ETH", "net": 3.0}]
+    rep = e.reconcile()
+    assert rep["historical_fills"] == [555_010]
+    assert [d["coin"] for d in rep["drift"]] == ["ETH"]
+    assert e.exposure()["ETH"] is X.UNDETERMINED
+
+
+def test_an_attributed_fill_reconciles_whatever_its_date(core):
+    """R9 point 5 — un fill rattaché à une identité du journal se rapproche
+    normalement, même daté avant la fenêtre : la date ne juge que
+    l'inconnu."""
+    e, x = core
+    cid = _opened(e, x, qty=2.0)
+    x.fills = [{"oid": OID, "coin": "BTC", "qty": 2.0,
+                "time": _window_start(e) - 1}]
+    x.positions = [{"coin": "BTC", "net": 2.0}]
+    x.says(cid, "filled")
+    rep = e.reconcile()
+    assert rep["historical_fills"] == []
+    assert e.orders()[cid]["filled"] == 2.0
+
+
+def test_the_window_starts_at_the_first_line_of_the_journal_of_the_run(
+        tmp_path):
+    """R9 point 6 — une tentative rompue du même run reste couverte : la
+    fenêtre part de la PREMIÈRE ligne du journal du run, pas de l'exécuteur
+    qui reprend. Un fill inconnu postérieur à cette ligne bloque, même s'il
+    précède de plus de `Δ` la reprise."""
+    journal = X.Journal(tmp_path / "orders.jsonl")
+    t0 = int(X.time.time()) - 3 * 24 * 3600
+    journal.append({"event": "unblock", "why": "première tentative (test)",
+                    "candidate": CAND, "t": t0})
+    x = FakeExchange()
+    e = _in_service(journal, x)
+    x.fills = [_unknown_fill(t0 * 1000 + 3600 * 1000)]
+    rep = e.reconcile()
+    assert "ETH" in rep["undetermined_coins"]
+
+
+@pytest.mark.parametrize("lines", [[], [{"event": "unblock"}],
+                                   [{"event": "unblock", "t": "hier"}],
+                                   [{"event": "unblock", "t": 5},
+                                    {"event": "ack", "t": None}]],
+                         ids=["vide", "sans t", "t illisible",
+                              "une ligne sans t"])
+def test_a_journal_without_a_readable_start_has_no_window(lines):
+    """R9 point 2 — sans instant de départ lisible, aucune fenêtre : aucun
+    fill n'est historique, tout fill inconnu bloque."""
+    assert X.fill_window_start(lines) is None
+    assert X.historical_fill(0, X.fill_window_start(lines)) is False
 
 
 @pytest.mark.parametrize("row", [{"coin": "BTC", "qty": 1.0},
@@ -1194,7 +1334,7 @@ def test_a_size_that_is_a_boolean_is_not_a_size(value):
         ("exécution", {"openOrders": [],
                        "clearinghouseState": {"assetPositions": []},
                        "userFills": [{"oid": 7, "coin": "BTC",
-                                      "sz": value}]}),
+                                      "sz": value, "time": T_FILL}]}),
     ):
         tx = _transport(http=lambda body, a=answers: a[body["type"]])
         assert tx.snapshot()["outcome"] == "unknown", (kind, value)
@@ -1218,7 +1358,8 @@ def test_one_question_gets_one_answer_across_the_transport(value):
         "statuses": [{"filled": {"oid": 7, "totalSz": value}}]}}})
     reading = _transport(http=lambda body: {
         "openOrders": [], "clearinghouseState": {"assetPositions": []},
-        "userFills": [{"oid": 7, "coin": "BTC", "sz": value}]}[body["type"]]
+        "userFills": [{"oid": 7, "coin": "BTC", "sz": value,
+                       "time": T_FILL}]}[body["type"]]
     ).snapshot()
     assert (ack["outcome"] == "accepted") == \
         (reading["outcome"] == "accepted"), value
@@ -1346,7 +1487,8 @@ def test_the_snapshot_carries_the_exchange_identifier_of_every_row():
     tx = _transport(http=lambda body: {
         "openOrders": [{"coin": "BTC", "oid": 11, "sz": "1.0"}],
         "clearinghouseState": {"assetPositions": []},
-        "userFills": [{"coin": "BTC", "oid": 12, "sz": "2.0", "tid": 9}],
+        "userFills": [{"coin": "BTC", "oid": 12, "sz": "2.0", "tid": 9,
+                       "time": T_FILL}],
     }.get(body["type"]))
     reading = tx.snapshot()
     assert [r["oid"] for r in reading["open"]] == [11]

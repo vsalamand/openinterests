@@ -100,6 +100,10 @@ CARRIED = [
     "tests/exchange_double.py",
     "tests/test_probe_port.py",
     "tests/test_probe_pilot.py",
+    # Le rejeu de la première campagne testnet (révision R9) : il importe
+    # les montages de `test_probe_pilot` et lit son fixture.
+    "tests/test_replay_testnet_l3_20260921.py",
+    "tests/fixtures/testnet-l3-20260921-historical-fills.json",
     # LES SUITES DU LECTEUR DE REPRISE ET DE LA RÉCUPÉRATION. Sans elles,
     # une mutation de `flat_proven.py` ou de `recovery.py` ne pouvait tomber
     # sur rien : la première campagne portant ces fichiers a rendu six
@@ -345,6 +349,55 @@ MUTATIONS = [
      "old": """                murky.add(row["coin"])
                 continue""",
      "new": """                continue"""},
+
+    # --- révision R9 : la fenêtre des fills d'`oid` inconnu (§2ter.3.3) ---
+    {"property": "R9", "file": E,
+     "what": "la fenêtre est retirée : tout fill d'`oid` inconnu est historique",
+     "old": """            if oid not in by_oid and historical_fill(row.get("time"), start):""",
+     "new": """            if oid not in by_oid:"""},
+
+    {"property": "R9", "file": E,
+     "what": "la borne `T0 − Δ` est exclue de la fenêtre",
+     "old": """            and when < start)""",
+     "new": """            and when <= start)"""},
+
+    {"property": "R9", "file": E,
+     "what": "une date illisible est tenue pour historique",
+     "old": """    return (start is not None and read_instant(when) is not None
+            and when < start)""",
+     "new": """    return (start is not None and (read_instant(when) is None
+            or when < start))"""},
+
+    {"property": "R9", "file": E,
+     "what": "un ordre ouvert d'`oid` inconnu est fenêtré à tort",
+     "old": """        for row in reading["open"]:
+            if read_oid(row.get("oid")) not in by_oid:
+                murky.add(row["coin"])""",
+     "new": """        for row in reading["open"]:
+            if read_oid(row.get("oid")) not in by_oid and not \\
+                    historical_fill(row.get("time"), start):
+                murky.add(row["coin"])"""},
+
+    {"property": "R9", "file": E,
+     "what": "la fenêtre part de la dernière ligne du journal, pas de la première",
+     "old": """    return instants[0] * 1000 - FILL_WINDOW_DELTA_MS""",
+     "new": """    return instants[-1] * 1000 - FILL_WINDOW_DELTA_MS"""},
+
+    {"property": "R9", "file": E,
+     "what": "une ligne du journal sans instant lisible ne supprime plus la fenêtre",
+     "old": """    if not instants or any(read_instant(t) is None for t in instants):""",
+     "new": """    if not instants or read_instant(instants[0]) is None:"""},
+
+    {"property": "R9", "file": E,
+     "what": "un fill historique n'est plus publié",
+     "old": """                historical.append(oid)
+                continue""",
+     "new": """                continue"""},
+
+    {"property": "R9", "file": T,
+     "what": "le transport ne porte plus l'horodatage d'exchange",
+     "old": """                    "time": _instant(row, "exécution")})""",
+     "new": """                    "time": row.get("time")})"""},
 
     {"property": "L1", "file": E,
      "what": "un accusé sans `oid` redevient un accusé",

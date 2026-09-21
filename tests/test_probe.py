@@ -56,12 +56,14 @@ MACHINE = Path(__file__).resolve().parents[1] / \
 
 #: LES QUATRE FICHIERS GELÉS. Les trois de L1 et L2, plus la politique de
 #: retrait livrée vide par ce lot. Les changer est une décision — une
-#: révision hashée, relue — jamais un effet de bord.
+#: révision hashée, relue — jamais un effet de bord. `execution.py` et
+#: `hl_transport.py` sont réépinglés sous la révision R9 de la spécification
+#: (`machine-v2-r9-freeze` : la fenêtre des fills d'`oid` inconnu).
 FROZEN = {
     "execution.py":
-        "15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2",
+        "d5b04c0b229faf31cc805a90fb84f8c14e26d021256d9f6f4b33d22f2554b3ed",
     "hl_transport.py":
-        "4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e",
+        "d83ab63f86d16af97f9e26d65266a0deb6f853c4af29bcef0b975a316e7981d7",
     "safety.py":
         "5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73",
     "withdrawal_policy.py":
