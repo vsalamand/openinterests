@@ -81,7 +81,7 @@ class Recepteur:
 
 
 def _derouler(tmp_path, run, *, environ, repertoire=None, politique=None,
-              double=None, carnet=None):
+              double=None, carnet=None, anterieur=None):
     repertoire = repertoire or tmp_path / run
     code, sortie = _plan(tmp_path, run, environ)
     assert code == 0
@@ -94,7 +94,8 @@ def _derouler(tmp_path, run, *, environ, repertoire=None, politique=None,
     appel = dict(cablage=Cablage(carnet), now=horloge,
                  pause=Recepteur(repertoire, horloge), environ=environ,
                  transport=double)
-    assert COMMANDE.main(["preparer", *communs], **appel) == 0
+    prolonger = ["--journal-anterieur", str(anterieur)] if anterieur else []
+    assert COMMANDE.main(["preparer", *communs, *prolonger], **appel) == 0
     OPERATEUR.unblock(journal_path=repertoire / RUN.JOURNAL,
                       candidate=plan["strategy_id"], run=run, why="GO")
     extra = ["--politique", str(politique)] if politique else []
@@ -207,3 +208,137 @@ def test_a_policy_approver_still_requires_its_policy(tmp_path, qualifie,
     assert COMMANDE.main(["derouler", *communs, "--ecart-s", "5"],
                          **appel) == 2
     assert "--politique" in capsys.readouterr().err
+
+
+# ============================================================================
+# LE JOURNAL DU CANARY PROLONGE CELUI DU COMPTE (fills récents d'autres runs)
+# ============================================================================
+
+#: L'`oid` d'un fill d'une campagne de sonde du même compte, accusé dans le
+#: journal de cette campagne — sur un AUTRE coin que celui du canary, comme
+#: sur testnet (sondes ETH, canary BTC ; ici, la doublure du canary trade
+#: ETH).
+OID_ANTERIEUR = 60656250526
+
+
+def _journal_anterieur(tmp_path, *, arme=True):
+    """Le journal d'une campagne antérieure du même compte : son accusé,
+    son fill, et — s'il a fini proprement — son réarmement."""
+    import json as _json
+    import time as _time
+    t = int(_time.time()) - 3600
+    lignes = [
+        {"event": "unblock", "candidate": "probe:testnet:sonde", "run": "p1",
+         "why": "campagne", "t": t},
+        {"event": "target", "cloid": "0xsonde", "coin": "BTC", "qty": 0.004,
+         "side": 1, "intent": "open", "boundary": 2,
+         "candidate": "probe:testnet:sonde", "t": t},
+        {"event": "ack", "cloid": "0xsonde", "coin": "BTC",
+         "oid": OID_ANTERIEUR, "candidate": "probe:testnet:sonde", "t": t},
+        {"event": "fill", "cloid": "0xsonde", "coin": "BTC", "qty": 0.004,
+         "total": 0.004, "candidate": "probe:testnet:sonde", "t": t},
+        {"event": "reconciled", "cloid": "0xsonde", "coin": "BTC",
+         "candidate": "probe:testnet:sonde", "t": t},
+        # … et sa clôture reduce-only : une campagne finit à plat.
+        {"event": "target", "cloid": "0xsonde-close", "coin": "BTC",
+         "qty": 0.004, "side": -1, "intent": "close", "boundary": 2,
+         "reduce_only": True, "candidate": "probe:testnet:sonde", "t": t},
+        {"event": "ack", "cloid": "0xsonde-close", "coin": "BTC",
+         "oid": OID_ANTERIEUR + 1, "candidate": "probe:testnet:sonde", "t": t},
+        {"event": "fill", "cloid": "0xsonde-close", "coin": "BTC",
+         "qty": 0.004, "total": 0.004, "candidate": "probe:testnet:sonde",
+         "t": t},
+        {"event": "reconciled", "cloid": "0xsonde-close", "coin": "BTC",
+         "candidate": "probe:testnet:sonde", "t": t}]
+    if arme:
+        lignes.append({"event": "block", "why": "fin de campagne",
+                       "candidate": "probe:testnet:sonde", "t": t})
+    chemin = tmp_path / "journal-anterieur.jsonl"
+    chemin.write_text("".join(_json.dumps(l) + "\n" for l in lignes))
+    return chemin
+
+
+def _carnet_avec_un_fill_recent():
+    import time as _time
+    carnet = Comptes()
+    quand = int(_time.time() * 1000) - 3600 * 1000
+    carnet.fills = [{"coin": "BTC", "px": "2500.0", "sz": "0.004",
+                     "oid": OID_ANTERIEUR, "cloid": None, "tid": 1,
+                     "time": quand, "hash": "0x1", "fee": "0.004",
+                     "closedPnl": "0.0"},
+                    {"coin": "BTC", "px": "2500.0", "sz": "0.004",
+                     "oid": OID_ANTERIEUR + 1, "cloid": None, "tid": 2,
+                     "time": quand + 1, "hash": "0x2", "fee": "0.004",
+                     "closedPnl": "0.0"}]
+    return carnet
+
+
+def test_a_recent_fill_of_another_run_blocks_a_canary_on_a_fresh_journal(
+        tmp_path, qualifie):
+    """LE DÉFAUT, constaté hors ligne avant tout ordre réel : un fill récent
+    d'une sonde du même compte, inconnu d'un journal neuf, rend son coin
+    indéterminé ; la mise à plat garde alors les stops — le stop du
+    canary resterait ouvert — et le run ne se termine pas."""
+    code, repertoire, _d, carnet = _derouler(
+        tmp_path, "t6", environ=_env(tmp_path / "t6"),
+        carnet=_carnet_avec_un_fill_recent())
+    rapport = json.loads((repertoire / A.RAPPORT).read_text())
+    assert rapport["verdict"] != "PASS"
+
+
+def test_a_canary_that_continues_the_accounts_journal_passes_and_ends_flat(
+        tmp_path, qualifie, capsys):
+    """Le journal du canary PROLONGE celui de la campagne antérieure : son
+    accusé attribue le fill récent, rien n'est indéterminé, le stop est
+    annulé à la mise à plat, et les critères du canary se jugent sur SON
+    segment — armé en tête, un seul désarmement à son nom, réarmé."""
+    code, repertoire, _d, carnet = _derouler(
+        tmp_path, "t7", environ=_env(tmp_path / "t7"),
+        carnet=_carnet_avec_un_fill_recent(),
+        anterieur=_journal_anterieur(tmp_path))
+    assert code == 0, capsys.readouterr()
+    rapport = json.loads((repertoire / A.RAPPORT).read_text())
+    assert rapport["verdict"] == "PASS", rapport["constats"]
+    assert carnet.position == 0 and not carnet.resting, "un ordre est resté"
+    brut = (repertoire / RUN.JOURNAL).read_bytes()
+    assert brut.startswith(_journal_anterieur(tmp_path).read_bytes())
+    comptes = [l for l in R.read(repertoire / RUN.ACCEPTATION)["lines"]
+               if l["event"] == "comptabilite"][-1]
+    assert OID_ANTERIEUR not in {f["oid"] for f in comptes["fills"]}, (
+        "les fills de la campagne antérieure sont entrés dans les comptes")
+
+
+def test_a_previous_journal_that_does_not_end_armed_is_refused(
+        tmp_path, qualifie, capsys):
+    """Prolonger un journal DÉSARMÉ reviendrait à hériter d'une
+    autorisation : refus nommé, rien n'est préparé."""
+    plan_env = _env(tmp_path / "t8")
+    code, sortie = _plan(tmp_path, "t8", plan_env)
+    plan = json.loads(sortie.read_text())
+    communs = ["--plan", str(sortie), "--go", str(_go(tmp_path, "t8", plan)),
+               "--repertoire", str(tmp_path / "t8")]
+    horloge = Horloge()
+    assert COMMANDE.main(
+        ["preparer", *communs, "--journal-anterieur",
+         str(_journal_anterieur(tmp_path, arme=False))],
+        cablage=Cablage(Comptes()), now=horloge, pause=horloge.attendre,
+        environ=plan_env) == 2
+    assert "armé" in capsys.readouterr().err
+    assert not (tmp_path / "t8" / RUN.JOURNAL).exists()
+
+
+def test_an_unreadable_previous_journal_is_refused(tmp_path, qualifie,
+                                                   capsys):
+    plan_env = _env(tmp_path / "t9")
+    code, sortie = _plan(tmp_path, "t9", plan_env)
+    plan = json.loads(sortie.read_text())
+    communs = ["--plan", str(sortie), "--go", str(_go(tmp_path, "t9", plan)),
+               "--repertoire", str(tmp_path / "t9")]
+    horloge = Horloge()
+    assert COMMANDE.main(
+        ["preparer", *communs, "--journal-anterieur",
+         str(tmp_path / "absent.jsonl")],
+        cablage=Cablage(Comptes()), now=horloge, pause=horloge.attendre,
+        environ=plan_env) == 2
+    assert "journal antérieur" in capsys.readouterr().err
+    assert not (tmp_path / "t9" / RUN.JOURNAL).exists()

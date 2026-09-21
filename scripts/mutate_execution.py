@@ -4408,8 +4408,8 @@ def _departures(tree) -> list:"""},
      "new": '        dict(declaration=None,'},
     {"property": "L4", "file": CN,
      "what": 'le plan publié perd son empreinte',
-     "old": '        self._noter("plan", plan_sha256=empreinte(self.plan), plan=self.plan)',
-     "new": '        self._noter("plan", plan_sha256=None, plan=self.plan)'},
+     "old": '        self._noter("plan", plan_sha256=empreinte(self.plan), plan=self.plan,',
+     "new": '        self._noter("plan", plan_sha256=None, plan=self.plan,'},
     # ------------------------------------------------------------------
     # LIRE LE PLAN, LA MARQUE ET LA FICHE DU CANARY. Des lecteurs
     # totaux : chaque mutation casse SÉPARÉMENT la valeur lue, la cause
