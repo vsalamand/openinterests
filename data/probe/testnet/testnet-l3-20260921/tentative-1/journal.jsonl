@@ -1,0 +1,6 @@
+{"candidate": "probe:testnet:sonde-L3", "event": "unblock", "run": "testnet-l3-20260921", "t": 1789978512, "why": "campagne L3 testnet autorisée par Vincent au checkpoint du 2026-09-21, fenêtre 08:10Z-14:10Z"}
+{"boundary": 0, "candidate": "probe:testnet:sonde-L3", "cloid": "0x203e890e1ba403078c34bba6b24452f3", "coin": "ETH", "event": "target", "intent": "open", "qty": 0.0076, "reduce_only": false, "side": 1, "t": 1789978533}
+{"candidate": "probe:testnet:sonde-L3", "cloid": "0x203e890e1ba403078c34bba6b24452f3", "coin": "ETH", "event": "ack", "oid": 60644816815, "t": 1789978534}
+{"candidate": "probe:testnet:sonde-L3", "coin": "ETH", "event": "undetermined", "t": 1789978539, "why": "l'exchange rend un ordre ou une exécution dont l'`oid` n'est rattaché à aucune intention : l'exposition de ce coin n'est pas mesurable"}
+{"candidate": "probe:testnet:sonde-L3", "event": "block", "t": 1789978539, "why": "repos-accuse-perdu : ouverture — ETH est INDÉTERMINÉ — aucune exposition nouvelle tant que la lecture de l'exchange n'est pas exploitable. Travailler par-dessus une incertitude construit deux positions là où on en croit une"}
+{"candidate": "probe:testnet:sonde-L3", "cloid": "0x203e890e1ba403078c34bba6b24452f3", "coin": "ETH", "event": "neutralise", "t": 1789978540, "why": "annulation envoyée — son issue ne conclut rien"}
