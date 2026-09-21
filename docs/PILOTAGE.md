@@ -150,16 +150,20 @@ retrait appelée une fois, `to_qualify` (« Must deposit before performing
 actions ») — la première chaîne réelle à qualifier ; clôture publique
 11:27:32Z : aucun ordre ouvert, aucune position ; coupe-circuit réarmé.
 
-**Prochaine action produit, rendue possible par ce RUN** — deux, qui
-attendent chacune un GO de Vincent : **(1)** le run de redémarrage provoqué
-avec position ouverte (verbe `restart` puis `recover`, addendum 1.8 §3),
-le dernier sous-cas de la sonde de mise à plat, sur le même compte à partir
-du **2026-09-22 à 11:27Z** (`Δ = 24 h` après la campagne) ; **(2)** la
-qualification de la politique de retrait sur la première chaîne réelle
-rendue (`to_qualify`, « Must deposit before performing actions »), seule
-voie vers une porte pré-live verte, donc vers le canary. La campagne
-exhaustive de mutations unique s'exécute sur le release candidate final,
-avant tout capital réel. Dettes non bloquantes du chemin d'exécution : le
+**Porte pré-live — PASS sur testnet, 2026-09-21** (mandat autonome de
+Vincent ; rapport `docs/machine/PORTE-PRE-LIVE.md`). Redémarrage provoqué
+avec position ouverte réelle (0,0037 ETH, mort code 75) repris par `recover`
+: `FLAT_PROVEN`, `restart: true`, sur un journal qui prolonge celui de la
+campagne RUN (ses fills restent attribués, addendum 1.10). Politique de
+retrait qualifiée (#548) ; nouvelle campagne sur `21494af` : neuf faits
+établis, retrait `refused_permission`, `withdrawable` inchangé. Compte final
+plat, coupe-circuit armé, aucune fuite de secret.
+
+**Décision suivante — Vincent** : autoriser ou refuser le premier capital
+réel, après la revue indépendante au gate de capital, la campagne exhaustive
+de mutations sur le release candidate, et la requalification de la porte sur
+l'agent du compte de capital (l'entrée de politique est propre à la clé
+d'agent testnet). Dettes non bloquantes du chemin d'exécution : le
 VPS ne clone pas le dépôt privé (le code y arrive par un paquet git vérifié
 contre l'API GitHub) ; les secrets GitHub `HL_AGENT_KEY` /
 `HL_ACCOUNT_ADDRESS` ne nomment pas leur réseau.
@@ -173,7 +177,7 @@ entrée reste subordonnée à quatre conditions de `MACHINE-V2.md`
 |---|---|
 | mandat de code §2quater.6 terminé | hors ligne seulement — la répétition générale, dernière unité du runner canary, passe par la commande opérateur (`scripts/machine/canary.py`) sur les doublures ; la répétition **sur testnet** est proposée (`docs/machine/CANARY-TESTNET-PROTOCOLE.md`) et **non autorisée** : elle attend ses préalables (porte verte, latence de classe C, compte testnet dédié, plan pré-inscrit) puis un GO distinct |
 | sonde testnet passée | oui — RUN le 2026-09-21 sur `a944c1f`, neuf faits établis ; SHA validé testnet, pas encore release candidate |
-| porte pré-live verte | non, **et c'est voulu** : la politique de retrait est vide et gelée, donc aucune issue ne vaut PASS |
+| porte pré-live verte | oui sur testnet (2026-09-21, `docs/machine/PORTE-PRE-LIVE.md`) ; à requalifier sur l'agent du compte de capital |
 | `CANARY-PLAN.json` hashé et pré-enregistré | non — le fichier n'existe pas |
 
 **L'ordre qui en découle, et il n'est pas négociable.** La porte pré-live

@@ -104,6 +104,10 @@ CARRIED = [
     # les montages de `test_probe_pilot` et lit son fixture.
     "tests/test_replay_testnet_l3_20260921.py",
     "tests/fixtures/testnet-l3-20260921-historical-fills.json",
+    # Le redémarrage sur le journal prolongé de la campagne RUN publiée.
+    "tests/test_restart_on_a_continued_journal.py",
+    "data/probe/testnet/testnet-l3-r9-20260921/tentative-1/journal.jsonl",
+    "data/probe/testnet/testnet-l3-r9-20260921/tentative-1/transcript.jsonl",
     # LES SUITES DU LECTEUR DE REPRISE ET DE LA RÉCUPÉRATION. Sans elles,
     # une mutation de `flat_proven.py` ou de `recovery.py` ne pouvait tomber
     # sur rien : la première campagne portant ces fichiers a rendu six
@@ -1605,8 +1609,14 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3", "file": Y,
      "what": "un octet de la politique change sans révision relue",
-     "old": """POLICY = {"version": 1, "entries": ()}""",
-     "new": """POLICY = {"version": 2, "entries": ()}"""},
+     "old": """POLICY = {"version": 2, "entries": (""",
+     "new": """POLICY = {"version": 3, "entries": ("""},
+
+    {"property": "L3", "file": G,
+     "what": "la phrase du refus qualifié nommant une autre adresse est qualifiée",
+     "old": """                or normalise(entry.get("response")) != normalise(reason):""",
+     "new": """                or normalise(entry.get("response")).split(" user:")[0] \\
+                != normalise(reason).split(" user:")[0]:"""},
 
     {"property": "P8", "file": E,
      "what": "l'identifiant client est tiré au sort à chaque tentative",
@@ -2468,6 +2478,16 @@ def _departures(tree) -> list:"""},
      "new": """                    "upper": ligne["t_mono"] - accuse["t_mono"],"""},
 
     # --- addendum 1.8 §2 : la sortie que L2 minte, dans le lecteur de §6.4
+    # --- les identités durables du préfixe ancré (redémarrage, 2026-09-21) ---
+    {"property": "R9", "file": FP,
+     "what": "un fill d'une identité durable antérieure redevient orphelin",
+     "old": """                if read_oid(fill.get("oid")) in anterieurs:""",
+     "new": """                if False:"""},
+    {"property": "R9", "file": FP,
+     "what": "les fills attribués sont comptés à chaque lecture",
+     "old": """                    attribues.add(cle)""",
+     "new": """                    attribues.add(len(attribues))"""},
+
     # --- révision R9 : le lecteur final et le pilote (§2ter.3.3, §5.6) ---
     {"property": "R9", "file": FP,
      "what": "le lecteur final tient une date illisible pour historique",
@@ -2476,8 +2496,8 @@ def _departures(tree) -> list:"""},
                         read_oid(fill.get("time")) is None:"""},
     {"property": "R9", "file": FP,
      "what": "le lecteur final ne compte plus les fills historiques",
-     "old": """                    historiques += 1""",
-     "new": """                    historiques += 0"""},
+     "old": """                    historiques.add(cle)""",
+     "new": """                    historiques.add(len(historiques))"""},
     {"property": "R9", "file": B,
      "what": "le rapport de campagne ne publie plus les fills historiques",
      "old": """        self.historical_fills.update(issue["historical_fills"])""",
