@@ -3164,3 +3164,15 @@ def test_a_campaign_without_history_publishes_none(tmp_path):
     rapport = _campagne(tmp_path)["pilot"].run()
     assert rapport["verdict"] == PL.RUN, rapport["why"]
     assert rapport["historical_fills"] == []
+
+
+def test_a_standard_account_that_never_chose_its_mode_reads_default(tmp_path):
+    """Gate de capital, 2026-09-21 : un compte Standard qui n'a jamais
+    choisi de mode rend `default` (documentation officielle de
+    `userAbstraction`) ; la campagne l'admet comme `disabled`, et publie la
+    valeur lue telle quelle."""
+    rapport = _campagne(tmp_path, double=ExchangeDouble(
+        **_scene(script=_trace(_probe()), modes=("default",))))["pilot"].run()
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    assert {m["value"] for m in rapport["account_checks"]["modes"]} \
+        == {"default"}

@@ -246,7 +246,9 @@ def test_the_command_refuses_mainnet_and_an_unexecutable_plan(
     mainnet.write_text(json.dumps({**plan, "network": "mainnet"}))
     assert COMMANDE.main(["preparer", "--plan", str(mainnet),
                           *communs[2:]]) == 2
-    assert "que sur testnet" in capsys.readouterr().err
+    #: SANS SON DRAPEAU EXPLICITE, LE MAINNET EST REFUSÉ (gate de capital :
+    #: le drapeau s'écrit à la main par l'opérateur du GO de capital).
+    assert "--reseau-reel" in capsys.readouterr().err
     assert not (tmp_path / "r1" / RUN.JOURNAL).exists()
     lectures = ["--mark-read-at", LU, "--taker", "0.00045",
                 "--taker-read-at", LU, "--out", str(tmp_path / "x.json")]
