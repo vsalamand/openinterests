@@ -163,6 +163,8 @@ CARRIED = [
     f"{MODULE}/l4/rendering.py",
     f"{MODULE}/l4/emission.py",
     f"{MODULE}/l4/reponse.py",
+    f"{MODULE}/l4/service.py",
+    f"{MODULE}/l4/telegram_transport.py",
     f"{MODULE}/l4/approved_order.py",
     f"{MODULE}/l4/canary_plan.py",
     f"{MODULE}/l4/canary_report.py",
