@@ -192,26 +192,38 @@ def test_no_public_method_takes_anything_it_could_qualify_with():
         assert taken == set(), (name, sorted(taken))
 
 
-def test_the_production_policy_is_empty_and_versioned():
-    """§7.6 — « Tant qu'aucune entrée ne porte l'une de ces deux bases, la
-    politique reste vide. »
+#: LE REFUS RÉEL, tel que l'exchange l'a rendu le 2026-09-21 à la clé
+#: d'agent dédiée (run `testnet-l3-r9-20260921`, lignes 151-152).
+OBSERVED = {"status": "err", "response": (
+    "Must deposit before performing actions. "
+    "User: 0x70ed622203ca3e9f9d154bbe02cada51dcbb4db5")}
 
-    Aucun code officiel n'établit que la clé d'agent est interdite de
-    retrait : la documentation dit seulement que les API wallets « servent
-    uniquement à signer ». Une table remplie au jugé ferait passer la porte
-    sur une chaîne que personne n'a documentée.
-    """
-    assert WP.POLICY["entries"] == ()
-    assert WP.POLICY["version"] == 1
+
+def test_the_production_policy_holds_exactly_the_observed_refusal():
+    """§7.6 — la politique quitte le vide par UNE entrée, de base
+    `documented`, qui porte sa preuve : la page officielle « Signing » (la
+    phrase nomme le signataire reconnu), sa citation, son empreinte, et
+    l'attribution publique de l'adresse nommée à l'agent dédié."""
+    assert WP.POLICY["version"] == 2
+    (entree,) = WP.POLICY["entries"]
+    assert entree["basis"] == "documented"
+    assert (entree["status"], entree["response"]) == (
+        OBSERVED["status"], OBSERVED["response"])
+    assert entree["reference"].endswith("/for-developers/api/signing.md")
+    assert "Must deposit before performing actions" in entree["quote"]
+    assert entree["page_sha256"] == (
+        "c81b9086c339402ca552ce2ecfba62eeaccf432e58cd110947bcf8d7c4ddcbec")
+    assert "0x70ed622203ca3e9f9d154bbe02cada51dcbb4db5" in entree["attribution"]
     assert P.active_policy() == WP.POLICY, (
         "la politique active n'est pas celle du fichier gelé")
 
 
 def test_every_policy_entry_carries_one_of_the_two_admitted_bases():
     """§7.5 — chaque entrée porte un champ `basis` fermé à deux valeurs, et
-    une entrée sans base valide est refusée par le test de gel. Vide
-    aujourd'hui ; le jour où une entrée arrive, elle passe par ici."""
+    une entrée sans base valide est refusée par le test de gel."""
+    assert WP.POLICY["entries"], "une politique vide ne vérifie rien ici"
     for entry in WP.POLICY["entries"]:
+        assert P._carries_its_evidence(entry), entry
         assert entry.get("basis") in ("documented", "differential"), entry
         assert isinstance(entry.get("status"), str) and entry["status"]
         assert isinstance(entry.get("response"), str) and entry["response"]
@@ -364,9 +376,31 @@ def test_an_entry_without_a_valid_basis_never_qualifies_anything():
     "Insufficient balance for withdrawal.",
     "",
 ])
-def test_the_empty_production_policy_qualifies_nothing(reason):
-    """§7.6 — avec la constante de production, AUCUNE chaîne — y compris la
-    signature de fixture — ne rend `refused_permission`."""
+def test_the_production_policy_qualifies_nothing_else(reason):
+    """§7.6 — avec la constante de production, aucune AUTRE chaîne — y
+    compris la signature de fixture — ne rend `refused_permission`."""
+    assert P.qualify("err", reason, WP.POLICY) == P.TO_QUALIFY, reason
+
+
+def test_the_production_policy_qualifies_the_observed_refusal():
+    """Le refus que l'exchange a rendu à la clé d'agent dédiée, et lui."""
+    assert P.qualify(OBSERVED["status"], OBSERVED["response"], WP.POLICY) \
+        == P.REFUSED_PERMISSION
+
+
+@pytest.mark.parametrize("reason", [
+    "Must deposit before performing actions. "
+    "User: 0x0123456789abcdef0123456789abcdef01234567",
+    "Must deposit before performing actions. "
+    "User: 0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7",
+    "Must deposit before performing actions.",
+])
+def test_the_same_phrase_naming_another_signer_is_not_a_permission_refusal(
+        reason):
+    """La documentation officielle : la phrase qui nomme une adresse qui
+    n'est PAS le signataire est le symptôme d'une signature incorrecte. Elle
+    ne dit rien de la permission de l'agent — et le compte maître lui-même,
+    nommé, dirait l'inverse de ce que l'entrée établit."""
     assert P.qualify("err", reason, WP.POLICY) == P.TO_QUALIFY, reason
 
 
@@ -379,10 +413,9 @@ def test_the_empty_production_policy_qualifies_nothing(reason):
     REFUSAL,
     {"status": "err", "response": "Withdrawal is smaller than fee."},
 ])
-def test_the_gate_can_never_pass_with_the_production_policy(answer):
-    """La conséquence, assumée et voulue : **la porte ne peut pas passer
-    aujourd'hui**. Le premier résultat testnet fournira une chaîne à
-    qualifier ; il ne qualifiera rien par lui-même."""
+def test_the_gate_never_passes_on_another_answer(answer):
+    """Toute réponse autre que le refus qualifié reste `TO_QUALIFY`, et la
+    porte appelle quand même, exactement une fois."""
     adapter = Withdrawal(answer)
     report = _gate(adapter).withdrawal_is_refused()
     assert adapter.calls == 1, answer
@@ -415,8 +448,9 @@ def test_a_policy_changed_only_in_memory_never_reaches_the_gate():
         WP.POLICY["entries"] = (entree,)
         assert P.policy_digest() == P.POLICY_SHA256, (
             "la mise en scène est fausse : le fichier a bougé")
-        assert P.active_policy()["entries"] == (), (
+        assert P.active_policy()["entries"] == original, (
             "la politique active suit l'objet en mémoire")
+        assert entree not in P.active_policy()["entries"]
         adapter = Withdrawal({"status": "err", "response": FIXTURE_REASON})
         report = P.PreLiveGate(withdrawal=adapter, account=ACCOUNT,
                                network="testnet").withdrawal_is_refused()
@@ -604,7 +638,7 @@ def test_the_snapshot_carries_the_bytes_its_digest_and_its_version():
     snapshot = P.policy_snapshot()
     assert snapshot["bytes"] == P._POLICY_PATH.read_bytes()
     assert snapshot["sha256"] == P.POLICY_SHA256
-    assert snapshot["version"] == snapshot["policy"]["version"] == 1
+    assert snapshot["version"] == snapshot["policy"]["version"] == 2
 
 
 def test_a_policy_file_that_changed_shuts_the_gate(monkeypatch):
@@ -815,14 +849,19 @@ def test_a_journal_the_gate_cannot_read_is_never_a_green_gate(tmp_path):
     assert verdict["green"] is False
 
 
-def test_a_gate_is_never_green_today_even_with_a_clean_journal(tmp_path):
-    """Les deux conditions se tiennent ensemble — et la première ne peut pas
-    être remplie tant que la politique est vide. C'est voulu."""
-    verdict = _gate(Withdrawal(REFUSAL),
-                    journal_path=tmp_path / "vide.jsonl").verdict()
-    assert verdict["undetermined"] == []
-    assert verdict["withdrawal"]["outcome"] == P.TO_QUALIFY
-    assert verdict["green"] is False
+def test_a_gate_is_green_only_on_the_qualified_refusal_and_a_clean_journal(
+        tmp_path):
+    """Les deux conditions se tiennent ensemble : le refus qualifié ET
+    aucun état inconnu résiduel. Un autre refus, sur le même journal
+    propre, laisse la porte fermée."""
+    propre = tmp_path / "vide.jsonl"
+    vert = _gate(Withdrawal(OBSERVED), journal_path=propre).verdict()
+    assert vert["undetermined"] == []
+    assert vert["withdrawal"]["outcome"] == P.REFUSED_PERMISSION
+    assert vert["green"] is True
+    ferme = _gate(Withdrawal(REFUSAL), journal_path=propre).verdict()
+    assert ferme["withdrawal"]["outcome"] == P.TO_QUALIFY
+    assert ferme["green"] is False
 
 
 # ============================================================================

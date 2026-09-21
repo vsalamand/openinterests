@@ -1598,8 +1598,14 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3", "file": Y,
      "what": "un octet de la politique change sans révision relue",
-     "old": """POLICY = {"version": 1, "entries": ()}""",
-     "new": """POLICY = {"version": 2, "entries": ()}"""},
+     "old": """POLICY = {"version": 2, "entries": (""",
+     "new": """POLICY = {"version": 3, "entries": ("""},
+
+    {"property": "L3", "file": G,
+     "what": "la phrase du refus qualifié nommant une autre adresse est qualifiée",
+     "old": """                or normalise(entry.get("response")) != normalise(reason):""",
+     "new": """                or normalise(entry.get("response")).split(" user:")[0] \\
+                != normalise(reason).split(" user:")[0]:"""},
 
     {"property": "P8", "file": E,
      "what": "l'identifiant client est tiré au sort à chaque tentative",
