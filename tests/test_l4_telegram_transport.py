@@ -140,3 +140,23 @@ def test_a_call_without_a_token_is_refused_before_any_post():
     with pytest.raises(TelegramError, match="without a token"):
         T.TransportTelegram(poster=posteur).send_message("", CHAT, "t")
     assert posteur.appels == []
+
+
+def test_an_edit_without_effect_is_a_success_never_a_failure():
+    """CONSTATÉ AU PREMIER PARCOURS RÉEL (2026-09-21) : l'écran final édite
+    le texte — ce qui retire déjà le clavier — puis le clavier, et l'API
+    répond 400 « message is not modified » à un état atteint. Une édition
+    idempotente rend le message tel quel ; toute autre erreur reste une
+    panne, y compris sur les deux verbes d'édition."""
+    refus = {"ok": False, "description": "Bad Request: message is not modified: "
+             "specified new message content and reply markup are exactly the same"}
+    posteur = Posteur([refus, refus, {"ok": False, "description": "Bad Request: chat not found"}])
+    transport = T.TransportTelegram(poster=posteur)
+    assert transport.edit_message_text(JETON, CHAT, 9, "DECISION PUBLISHED") == {
+        "message_id": 9, "unchanged": True}
+    assert transport.edit_message_reply_markup(JETON, CHAT, 9) == {
+        "message_id": 9, "unchanged": True}
+    with pytest.raises(TelegramError, match="chat not found"):
+        transport.edit_message_text(JETON, CHAT, 9, "t")
+    assert [_methode(u) for u, _, _ in posteur.appels] == [
+        "editMessageText", "editMessageReplyMarkup", "editMessageText"]
