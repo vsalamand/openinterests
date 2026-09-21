@@ -230,21 +230,36 @@ def frontiere(run, etape):
         raise
 
 
-def proposer(run, ecrivain, *, annoncer=None, pause=time.sleep,
-             cadence_s=60.0, debut=1) -> dict:
+def proposer(run, ecrivain, *, annoncer=None, emetteur=None,
+             pause=time.sleep, cadence_s=60.0, debut=1) -> dict:
     """De la fiche `debut` au premier accord, ou à la fin nommée — sous la
-    frontière, qui ne nomme que l'imprévu."""
+    frontière, qui ne nomme que l'imprévu.
+
+    DEUX FAÇONS DE MONTRER UNE FICHE, JAMAIS LES DEUX. `annoncer` reçoit la
+    ligne `proposée` déjà écrite (la politique scriptée). `emetteur` est
+    l'émetteur Telegram construit SUR CET ÉCRIVAIN : il envoie sans
+    clavier, écrit `proposée` avec le `message_id` rendu, puis arme —
+    l'ordre sûr de `emission`, que la condition *(iv)* du récepteur exige.
+    Un émetteur construit sur un autre écrivain prendrait un second verrou
+    sur `intentions.jsonl`, et ne démarrerait pas.
+    """
     return frontiere(run, lambda: _proposer(
-        run, ecrivain, annoncer=annoncer, pause=pause, cadence_s=cadence_s,
-        debut=debut))
+        run, ecrivain, annoncer=annoncer, emetteur=emetteur, pause=pause,
+        cadence_s=cadence_s, debut=debut))
 
 
-def _proposer(run, ecrivain, *, annoncer, pause, cadence_s, debut) -> dict:
+def _proposer(run, ecrivain, *, annoncer, emetteur, pause, cadence_s,
+              debut) -> dict:
     plan = run.plan
-    if plan["approver"].startswith("telegram:") and annoncer is None:
+    if plan["approver"].startswith("telegram:") and annoncer is None \
+            and emetteur is None:
         return _fin(run, "fin_de_proposition", GARDE,
                     "approbateur humain sans annonce : personne ne verrait "
                     "la fiche", accord=False)
+    if annoncer is not None and emetteur is not None:
+        return _fin(run, "fin_de_proposition", GARDE,
+                    "annonce et émetteur à la fois : deux écrans pour une "
+                    "fiche", accord=False)
     for sequence in range(debut, plan["proposals_max"] + 1):
         lecture, cause = lire_marque(run._transport, plan["instrument"])
         if lecture is None:
@@ -254,9 +269,26 @@ def _proposer(run, ecrivain, *, annoncer, pause, cadence_s, debut) -> dict:
                                        instant=run._now())
         if fiche is None:
             return _fin(run, "fin_de_proposition", FICHE, cause, accord=False)
-        proposee = ecrivain.propose(fiche, boundary=sequence)
+        if emetteur is not None:
+            try:
+                proposee = emetteur.proposer(
+                    fiche, boundary=sequence, strategy_id=plan["strategy_id"])
+            except Exception as exc:                    # noqa: BLE001
+                #: L'ENVOI OU L'ÉCRITURE A LEVÉ : l'émetteur a marqué le
+                #: message au mieux, et rien de durable ne réclame la fiche.
+                return _fin(run, "fin_de_proposition", ANNONCE,
+                            f"émission impossible — {type(exc).__name__}: "
+                            f"{exc}", accord=False,
+                            intention_id=fiche["intention_id"])
+        else:
+            proposee = ecrivain.propose(fiche, boundary=sequence)
+        #: LE MESSAGE QUI AFFICHE LA FICHE est noté quand il existe : le
+        #: rapport saura quel écran l'approbateur a vu. Sans émetteur, la
+        #: ligne est celle d'avant, inchangée.
+        montre = ({"message_id": proposee["message_id"]}
+                  if "message_id" in proposee else {})
         run._noter("proposition", intention_id=fiche["intention_id"],
-                   hash=fiche["hash"], limit_px=fiche["limit_px"])
+                   hash=fiche["hash"], limit_px=fiche["limit_px"], **montre)
         if annoncer is not None:
             try:
                 annoncer(proposee)
@@ -354,18 +386,20 @@ def proteger(run, fiche, sequence, *, cadence_s, pause) -> dict:
                 protege=False)
 
 
-def entrer(run, ecrivain, *, annoncer=None, pause=time.sleep,
-           cadence_s=60.0) -> dict:
+def entrer(run, ecrivain, *, annoncer=None, emetteur=None,
+           pause=time.sleep, cadence_s=60.0) -> dict:
     """De la première proposition au stop accepté, ou à la fin nommée —
     sous la MÊME frontière, qui ne nomme que l'imprévu."""
     return frontiere(run, lambda: _entrer(
-        run, ecrivain, annoncer=annoncer, pause=pause, cadence_s=cadence_s))
+        run, ecrivain, annoncer=annoncer, emetteur=emetteur, pause=pause,
+        cadence_s=cadence_s))
 
 
-def _entrer(run, ecrivain, *, annoncer, pause, cadence_s) -> dict:
+def _entrer(run, ecrivain, *, annoncer, emetteur, pause, cadence_s) -> dict:
     consommees, sequence = 0, 1
     while consommees < run.plan["openings_max"]:
-        accord = _proposer(run, ecrivain, annoncer=annoncer, pause=pause,
+        accord = _proposer(run, ecrivain, annoncer=annoncer,
+                           emetteur=emetteur, pause=pause,
                            cadence_s=cadence_s, debut=sequence)
         if not accord.get("accord"):
             return {**accord, "entree": False}

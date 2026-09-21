@@ -210,6 +210,13 @@ CARRIED = [
     "docs/machine/CANARY-TESTNET-PROTOCOLE.md",
     "tests/l4_telegram_double.py",
     "tests/test_l4_rendering.py",
+    # LE SERVICE D'APPROBATION TELEGRAM ET SON TRANSPORT RÉEL : leurs suites
+    # jouent sur la doublure stricte et un POSTeur de scène ; la commande
+    # opérateur est chargée par son chemin.
+    "tests/test_l4_service.py",
+    "tests/test_l4_telegram_transport.py",
+    "tests/test_approval_cli.py",
+    "scripts/machine/approval.py",
     "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
@@ -234,6 +241,8 @@ CA = f"{MODULE}/l4/canary_account.py"
 CX = f"{MODULE}/l4/canary_exit.py"
 CQ = f"{MODULE}/l4/canary_policy.py"
 CM = "scripts/machine/canary.py"
+SV = f"{MODULE}/l4/service.py"
+TT = f"{MODULE}/l4/telegram_transport.py"
 J = f"{MODULE}/l4/registry.py"
 V = f"{MODULE}/l4/decision.py"
 S = f"{MODULE}/l4/recording.py"
@@ -3625,8 +3634,13 @@ def _departures(tree) -> list:"""},
      "new": '                                  "callback_data": f"{geste}-{nonce}"}'},
 
     {"property": "L4", "file": O,
-     "what": "l'émetteur accepte un transport ou un écrivain absent",
-     "old": '        if transport is None or proposeur is None:',
+     "what": "l'émetteur accepte un transport absent",
+     "old": '        if transport is None:',
+     "new": '        if False:'},
+
+    {"property": "L4", "file": O,
+     "what": "l'émetteur sans écrivain tente de proposer",
+     "old": '        if self._proposeur is None:',
      "new": '        if False:'},
 
     {"property": "L4", "file": O,
@@ -3639,6 +3653,39 @@ def _departures(tree) -> list:"""},
     # s'affiche après un appui est ce que le registre établit : aucun
     # écran ne devance le disque, et la reprise rattrape ce qui manque.
     # ------------------------------------------------------------------
+
+    # ------------------------------------------------------------------
+    # LE SERVICE D'APPROBATION ET SON TRANSPORT RÉEL. Une rupture arrête,
+    # une panne se nomme, la reprise précède la lecture, l'offset suit
+    # les mises à jour lues, et le jeton n'atteint jamais une erreur.
+    {"property": "L4", "file": SV,
+     "what": "un écrivain brisé ne stoppe plus le service",
+     "old": '            if self._decideur.broken is not None:\n                raise ArretService(\n                    f"écrivain des décisions brisé : {self._decideur.broken}"\n                ) from exc\n            raise',
+     "new": '            return None'},
+    {"property": "L4", "file": SV,
+     "what": "l'offset n'avance plus : chaque tour relit les mêmes appuis",
+     "old": '                self.offset = identifiant + 1',
+     "new": '                pass'},
+    {"property": "L4", "file": SV,
+     "what": "la boucle démarre sans reprise",
+     "old": '            self.reprendre()\n            log.info("service prêt',
+     "new": '            log.info("service prêt'},
+    {"property": "L4", "file": SV,
+     "what": "un chat de groupe reçoit une identité par défaut",
+     "old": '    elif chat > 0:',
+     "new": '    elif True:'},
+    {"property": "L4", "file": SV,
+     "what": "une panne de lecture n'attend plus avant de relire",
+     "old": '            if self._pause is not None:\n                self._pause(PAUSE_PANNE_S)',
+     "new": '            pass'},
+    {"property": "L4", "file": TT,
+     "what": "une réponse non ok est lue comme un résultat",
+     "old": '    if not isinstance(reponse, dict) or reponse.get("ok") is not True:',
+     "new": '    if False:'},
+    {"property": "L4", "file": TT,
+     "what": "retirer un clavier n'envoie plus de clavier vide",
+     "old": '                   "reply_markup": reply_markup if reply_markup is not None\n                   else {"inline_keyboard": []}}',
+     "new": '                   "reply_markup": reply_markup}'},
 
     {"property": "L4", "file": RC,
      "what": 'un appui refusé poursuit vers la décision',
@@ -4513,8 +4560,12 @@ def _departures(tree) -> list:"""},
      "new": '    except ZeroDivisionError as exc:\n        _fin(run, "fin_de_proposition", IMPREVU,'},
     {"property": "L4", "file": CE,
      "what": "la garde de l'annonce humaine disparaît",
-     "old": '    if plan["approver"].startswith("telegram:") and annoncer is None:',
+     "old": '    if plan["approver"].startswith("telegram:") and annoncer is None \\\n            and emetteur is None:',
      "new": '    if False:'},
+    {"property": "L4", "file": CE,
+     "what": "une émission qui lève n'est plus une fin nommée",
+     "old": '            except Exception as exc:                    # noqa: BLE001\n                #: L\'ENVOI OU L\'ÉCRITURE A LEVÉ',
+     "new": '            except ZeroDivisionError as exc:\n                #: L\'ENVOI OU L\'ÉCRITURE A LEVÉ'},
     {"property": "L4", "file": CE,
      "what": "la cause de la marque est recomposée au point d'écriture",
      "old": '            return _fin(run, "fin_de_proposition", MARQUE, cause,',
@@ -5095,8 +5146,8 @@ def _departures(tree) -> list:"""},
      "new": '        pass'},
     {"property": "L4", "file": CA,
      "what": "la construction de l'ecrivain sort du filet du deroule",
-     "old": '        ecrivain = EcrivainCanary(run)\n        return entrer(',
-     "new": '        return entrer('},
+     "old": '        ecrivain = EcrivainCanary(run)\n        emetteur = emettre(ecrivain) if emettre is not None else None\n',
+     "new": '        emetteur = None\n'},
     {"property": "L4", "file": CA,
      "what": "l'ecrivain n'est pas ferme quand il a ete construit",
      "old": '        if ecrivain is not None:\n            ecrivain.close()',
