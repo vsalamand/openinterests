@@ -108,6 +108,9 @@ CARRIED = [
     "tests/test_restart_on_a_continued_journal.py",
     "data/probe/testnet/testnet-l3-r9-20260921/tentative-1/journal.jsonl",
     "data/probe/testnet/testnet-l3-r9-20260921/tentative-1/transcript.jsonl",
+    # La réponse enregistrée de l'unique tentative de retrait mainnet, que
+    # `test_prelive` relit et rejuge (gate de capital, 2026-09-21).
+    "data/capital/mainnet/2026-09-21/porte.jsonl",
     # LES SUITES DU LECTEUR DE REPRISE ET DE LA RÉCUPÉRATION. Sans elles,
     # une mutation de `flat_proven.py` ou de `recovery.py` ne pouvait tomber
     # sur rien : la première campagne portant ces fichiers a rendu six
