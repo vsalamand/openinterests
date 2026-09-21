@@ -127,19 +127,9 @@ exec 8>&-        # verrou relâché : plus une écriture dans .git ici
 grep -q "DIRECTEUR QA" "$WT/analysis/qa.py" \
   || { echo "ABORT: analysis/qa.py absent de $REF"; exit 2; }
 
-# LE CADRAGE AVANT LE MODÈLE — le MÊME contrôle que le job `tests` et le
-# préflight local (`scripts/ci/tranche_brief.py`, sans paramètre), sur la
-# tête jugée. Treize fichiers pour douze n'ont été refusés qu'ici, après
-# une suite complète (#478, 2026-09-15) : un lot hors bornes ne paie plus
-# aucun appel. Lancé DANS le worktree détaché, donc sur un arbre scellé par
-# construction, contre l'`origin/main` qui vient d'être fetché. Son code
-# de sortie est propagé tel quel ; `.env` n'est pas encore chargé.
-( cd "$WT" && python3 scripts/ci/tranche_brief.py )
-CADRAGE=$?
-if [ "$CADRAGE" -ne 0 ]; then
-  echo "ABORT: cadrage non conforme (code $CADRAGE) — aucun appel au modèle"
-  exit "$CADRAGE"
-fi
+# AUCUN CONTRÔLE DE CADRAGE AVANT LE MODÈLE : les briefs et leur contrôle sont
+# retirés (réforme du 2026-09-21). Le gate est un outil à la demande ; il relit
+# le diff qu'on lui nomme, et rien ne s'interpose entre le worktree et l'appel.
 
 echo "=== base $(git rev-parse --short origin/main) / head $(git rev-parse --short "$HEAD_SHA") (worktree) ==="
 set -a; . ./.env; set +a

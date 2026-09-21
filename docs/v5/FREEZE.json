@@ -8,7 +8,7 @@
     "freeze_commit": "8b8cffa3d3a1a83f3333a9c89e81a536f9ac1cf3",
     "frozen_at": "2026-08-31",
     "k3_sign_amendment": "applied same day under Vincent's authorization (arbitrage 4)",
-    "status": "FROZEN \u2014 E2-0 preconditions then C1, C2; STOP after C2 readout for ChatGPT checkpoint"
+    "status": "FROZEN — E2-0 preconditions then C1, C2; STOP after C2 readout for ChatGPT checkpoint"
   },
   "experiment3": {
     "amendment_A1": {
@@ -31,20 +31,24 @@
     "freeze_commit": "3f2b5100d01a207fdddbc1fabc466d8cad4c2255",
     "frozen_at": "2026-08-31",
     "review": "DOSSIER-003 (Codex): BLOCK 6 objections, all instructed VALID, corrections committed (fe85976)",
-    "status": "FROZEN \u2014 stage E (traced exploration) may begin; confirmation strictly post-candidate-T0; dead zone 2026-09-01->T0"
+    "status": "FROZEN — stage E (traced exploration) may begin; confirmation strictly post-candidate-T0; dead zone 2026-09-01->T0"
   },
   "machine_v2": {
-    "freeze_commit": "8bc6485128b0724c78ae0dceec68fcfde7b92c66",
-    "frozen_at": "2026-09-21",
-    "revision": "R9",
-    "sha256": "a67f61a21e551ad740ce753a5c0d59985480222fa54077b6a3008ad4f7489cc6",
-    "review": "R9, an old fill does not block the coin (2026-09-21, narrow normative revision decided by Vincent after the adverse review of c4aaa99, no code in this text). WHY: \u00a72ter.3.3 made any fill whose oid is unknown to the journal block its coin with no date condition, while the testnet-probe proof contract (L3, \u00a75.6) holds a fill outside the window [T0 - \u0394, T1 + \u0394] historical and never blocking; the core followed the first, the final reader the second. On an account with a history, the first testnet campaign (run testnet-l3-20260921) stopped at its first reconciliation on five ETH fills of 2026-09-12. DECISION (Vincent): only an unknown-oid fill dated inside the active window makes the coin undetermined; an earlier fill stays visible, counted and published as historical and does not block by itself. Window = the contract's, \u0394 = 24 h until another bound is measured, bounds inclusive; an absent, mistyped, negative or incoherent date is never historical by default; unknown-oid open orders stay undetermined with no window; an unexplained current position stays caught by positions and drift with no window; a fill attributed to a journal identity reconciles normally; a broken attempt of the same run stays covered by the run's durable identities and blocks if its unknown fill is in the window; one single window definition for the testnet probe, the canary and later acceptance runs; no new account to work around the defect. WRITTEN: \u00a72ter.3 point 3 (the window, for fills only) and the canary clean-end condition (b) of \u00a72quater.2.7 that refers to it. NOTHING ELSE MOVES: open orders, drift, unreadable lines, the history cap, thresholds, budgets, verdicts, state machines. CODE UNDER THIS SINGLE ENTRY: the transport carries each fill's exchange timestamp, the core windows unknown fills only, the final reader and the canary read the same definition; the code files frozen by digest are re-pinned on their new digests. NOTHING INVALIDATED: the 2026-09-21 campaign established no class-C measurement (BLOCK before its withdrawal gate) and no canary has run. SINGLE REGISTRY ENTRY: machine-v2-r9-freeze. Framing brief: docs/tranches/2026-09-21-r9-un-fill-ancien-ne-bloque-pas.md.",
-    "status": "FROZEN (R9, an old fill does not block the coin) - R8 in force with one revision: an unknown-oid fill blocks its coin only when dated inside the active window [T0 - \u0394, T1 + \u0394]; earlier fills are published historical; open orders, positions and drift stay strict. Next, under this entry: the core dates fills (transport, core, tests, re-pin), then the final reader and the canary read the same window (proof-contract addendum, external plan). No new campaign before an independent review of the resulting SHA and a new explicit GO from Vincent.",
+    "status": "LIVING since 2026-09-21 (decision Vincent, operating-model reform): the engineering sections of docs/MACHINE-V2.md are a design document revised by ordinary PR, dated in its revision log. What stays frozen by digest: the capital contract (docs/CONTRAT-CAPITAL.md, ex-§2bis with the agent-key invariant, the explicit mainnet consent and the B_acc <= 50 $ cap) and the experimental protocols listed under sha256.",
+    "capital_contract": "docs/CONTRAT-CAPITAL.md",
+    "last_frozen": {
+      "revision": "R9",
+      "sha256": "a67f61a21e551ad740ce753a5c0d59985480222fa54077b6a3008ad4f7489cc6",
+      "freeze_commit": "8bc6485128b0724c78ae0dceec68fcfde7b92c66",
+      "frozen_at": "2026-09-21"
+    },
+    "last_frozen_review": "R9, an old fill does not block the coin (2026-09-21, narrow normative revision decided by Vincent after the adverse review of c4aaa99, no code in this text). WHY: §2ter.3.3 made any fill whose oid is unknown to the journal block its coin with no date condition, while the testnet-probe proof contract (L3, §5.6) holds a fill outside the window [T0 - Δ, T1 + Δ] historical and never blocking; the core followed the first, the final reader the second. On an account with a history, the first testnet campaign (run testnet-l3-20260921) stopped at its first reconciliation on five ETH fills of 2026-09-12. DECISION (Vincent): only an unknown-oid fill dated inside the active window makes the coin undetermined; an earlier fill stays visible, counted and published as historical and does not block by itself. Window = the contract's, Δ = 24 h until another bound is measured, bounds inclusive; an absent, mistyped, negative or incoherent date is never historical by default; unknown-oid open orders stay undetermined with no window; an unexplained current position stays caught by positions and drift with no window; a fill attributed to a journal identity reconciles normally; a broken attempt of the same run stays covered by the run's durable identities and blocks if its unknown fill is in the window; one single window definition for the testnet probe, the canary and later acceptance runs; no new account to work around the defect. WRITTEN: §2ter.3 point 3 (the window, for fills only) and the canary clean-end condition (b) of §2quater.2.7 that refers to it. NOTHING ELSE MOVES: open orders, drift, unreadable lines, the history cap, thresholds, budgets, verdicts, state machines. CODE UNDER THIS SINGLE ENTRY: the transport carries each fill's exchange timestamp, the core windows unknown fills only, the final reader and the canary read the same definition; the code files frozen by digest are re-pinned on their new digests. NOTHING INVALIDATED: the 2026-09-21 campaign established no class-C measurement (BLOCK before its withdrawal gate) and no canary has run. SINGLE REGISTRY ENTRY: machine-v2-r9-freeze. Framing brief: docs/tranches/2026-09-21-r9-un-fill-ancien-ne-bloque-pas.md.",
+    "last_frozen_status": "FROZEN (R9, an old fill does not block the coin) - R8 in force with one revision: an unknown-oid fill blocks its coin only when dated inside the active window [T0 - Δ, T1 + Δ]; earlier fills are published historical; open orders, positions and drift stay strict. Next, under this entry: the core dates fills (transport, core, tests, re-pin), then the final reader and the canary read the same window (proof-contract addendum, external plan). No new campaign before an independent review of the resulting SHA and a new explicit GO from Vincent.",
     "superseded": {
       "revision": "R8",
       "freeze_commit": "1ff96828b7f761a7c0b66eccd962be06235ca4e5",
       "sha256": "306d19904999a367f4cb09ecbf043b194d97a4fac64611ebc4711d50e5135f00",
-      "note": "R8 (the Telegram receiver reuses the durable-write primitives only) replaced by R9 (an old fill does not block the coin) on 2026-09-21, after the first testnet campaign stopped on BLOCK and before any class-C measurement or canary run; R8 rules are carried into R9 unchanged except \u00a72ter.3 point 3 and \u00a72quater.2.7 condition (b). R8 itself replaced R7 (sha256 5a12f5b4fb93dd4346799729dd779741feb10a23c136dc907344ef41ab6ca1cf, commit 3317d9e8d369f84f0588fd89e247e77fb13e8263); that history lives in the dated revision blocks of docs/MACHINE-V2.md and the machine-v2-*-freeze lines of docs/PREREGISTRATIONS.jsonl."
+      "note": "R8 (the Telegram receiver reuses the durable-write primitives only) replaced by R9 (an old fill does not block the coin) on 2026-09-21, after the first testnet campaign stopped on BLOCK and before any class-C measurement or canary run; R8 rules are carried into R9 unchanged except §2ter.3 point 3 and §2quater.2.7 condition (b). R8 itself replaced R7 (sha256 5a12f5b4fb93dd4346799729dd779741feb10a23c136dc907344ef41ab6ca1cf, commit 3317d9e8d369f84f0588fd89e247e77fb13e8263); that history lives in the dated revision blocks of docs/MACHINE-V2.md and the machine-v2-*-freeze lines of docs/PREREGISTRATIONS.jsonl."
     }
   },
   "freeze_commit": "4e5c1f5d8ac136a9c5ae2feb0a244d980ffb7abe",
@@ -58,7 +62,8 @@
     "docs/ROADMAP-V5.1.md": "701195e563e345c2954eedd6519a0d25a1745d65e087e3bd30aa88e47f1faf55",
     "docs/ROADMAP-V5.2.md": "b1bfee31ba356856c89ef12f2bcef81080f52b9f58764f0c0e08912ad3210ac4",
     "docs/ROADMAP-V5.md": "34934073383f141ee1b01d34587ba32df0f17a3559864b420eae45d328b4c1c6",
-    "docs/v5/hl-census-2026-08-31.json": "22ec2f659b11dd66849ed5f85db6e7b5fdb231dacf5529f1112fc6d054ffcace"
+    "docs/v5/hl-census-2026-08-31.json": "22ec2f659b11dd66849ed5f85db6e7b5fdb231dacf5529f1112fc6d054ffcace",
+    "docs/CONTRAT-CAPITAL.md": "44fa3dfe79171610dbc2d64ddc69b393085222519207e3f8c88fb49028057ca0"
   },
-  "status": "FROZEN \u2014 arbitrages rendered; C2/E unblocked; execution per partie 11"
+  "status": "FROZEN — arbitrages rendered; C2/E unblocked; execution per partie 11"
 }

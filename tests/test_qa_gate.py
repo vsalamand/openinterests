@@ -1617,12 +1617,9 @@ def test_a_gate_that_crashes_is_incomplete_not_a_block(monkeypatch, capsys):
 # --- run-qa.sh : chaque sortie propagée et nommée -----------------------------
 
 def _cadrage_double(src, journal, rc: int = 0):
-    """Une doublure STRICTE du contrôle de cadrage partagé, posée dans le
-    dépôt jouet à l'endroit exact où `run-qa.sh` l'appelle
-    (`scripts/ci/tranche_brief.py`). Elle note OÙ elle a tourné, dans le
-    journal commun aux doublures, et rend le code qu'on lui impose. Le vrai
-    contrôle est prouvé par `tests/test_tranche_brief.py` ; ces scènes
-    prouvent son APPEL, sa place et la propagation de son refus."""
+    """Une doublure posée là où `run-qa.sh` appelait AUTREFOIS le contrôle de
+    cadrage. Depuis la réforme du 2026-09-21 rien ne l'appelle : si elle
+    écrit « cadrage » dans le journal, c'est que le script l'a relancé."""
     chemin = src / "scripts" / "ci" / "tranche_brief.py"
     chemin.parent.mkdir(parents=True, exist_ok=True)
     chemin.write_text(
@@ -1697,64 +1694,30 @@ def test_a_run_that_never_reaches_the_gate_is_incomplete(tmp_path):
     assert "ABORT" in r.stdout and "exit code du gate" not in r.stdout
 
 
-# -- le cadrage partagé AVANT le modèle (2026-09-15) ---------------------------
+# -- aucun cadrage avant le modèle (réforme du 2026-09-21) --------------------
 
-def test_a_framing_refusal_on_the_vps_never_reaches_the_gate(tmp_path):
-    """LE CADRAGE AVANT LE MODÈLE, MESURÉ À L'EXÉCUTION. Treize fichiers
-    pour douze n'ont été refusés qu'au gate, après une suite complète
-    (« Consommer un accord une seule fois », #478, 2026-09-15). `run-qa.sh`
-    lance désormais le contrôle partagé avant `.env` et le gate : un refus
-    sort avec son propre code, et le gate — ici un interpréteur qui note
-    son passage — ne tourne pas."""
+def test_the_gate_runs_straight_in_the_judged_worktree(tmp_path):
+    """Le contrôle de cadrage est retiré : rien ne s'interpose entre le
+    worktree détaché de la revue et le gate, qui note son passage."""
     journal = tmp_path / "journal.txt"
     src, env = _depot_pour_run_qa(
-        tmp_path, f"#!/bin/sh\necho gate >> {journal}\nexit 0\n",
-        cadrage_rc=1)
-    r = subprocess.run(["bash", str(REPO / "deploy" / "run-qa.sh"), "feature",
-                        f"pytest-cadrage-{os.getpid()}"],
-                       capture_output=True, text=True, env=env, cwd=str(src))
-    assert r.returncode == 1, r.stdout + r.stderr
-    assert "cadrage non conforme (code 1)" in r.stdout, r.stdout
-    assert "exit code du gate" not in r.stdout, r.stdout
-    lignes = journal.read_text(encoding="utf-8").splitlines()
-    assert [ligne.split()[0] for ligne in lignes] == ["cadrage"], lignes
-
-
-def test_the_framing_runs_in_the_judged_worktree_before_the_gate(tmp_path):
-    """Le MÊME contrôle, sur la tête jugée : il tourne DANS le worktree
-    détaché de la revue — un arbre scellé par construction — et avant le
-    gate, jamais après."""
-    journal = tmp_path / "journal.txt"
-    src, env = _depot_pour_run_qa(
-        tmp_path, f"#!/bin/sh\necho gate >> {journal}\nexit 0\n")
+        tmp_path, f"#!/bin/sh\necho gate $(pwd) >> {journal}\nexit 0\n")
     tag = f"pytest-ordre-{os.getpid()}"
     r = subprocess.run(["bash", str(REPO / "deploy" / "run-qa.sh"), "feature",
                         tag],
                        capture_output=True, text=True, env=env, cwd=str(src))
     assert r.returncode == 0, r.stdout + r.stderr
     lignes = journal.read_text(encoding="utf-8").splitlines()
-    assert [ligne.split()[0] for ligne in lignes] == ["cadrage", "gate"], lignes
-    assert f"/oi-qa-wt-{tag}" in lignes[0], lignes[0]
+    assert [ligne.split()[0] for ligne in lignes] == ["gate"], lignes
+    assert "cadrage" not in r.stdout
 
 
-def test_the_file_count_is_one_function_shared_with_the_framing_control():
-    """UN SEUL COMPTE DE FICHIERS. La fonction extraite rend exactement le
-    nombre que `run_qa` refuse, marqueur et artefact retirés compris ; et le
-    contrôle de cadrage partagé l'APPELLE au lieu d'en tenir une copie —
-    deux codes qui comptent finissent par être deux plafonds."""
+def test_the_file_count_counts_withheld_paths_too():
+    """Le compte de fichiers reste une mesure du diff : marqueur et artefact
+    retirés du corps y comptent."""
     autres = [_section(f"src/f{n}.py") for n in range(qa.MAX_FILES - 1)]
     diff = "".join(autres) + _genere() + _marqueur()
     assert qa.fichiers_du_diff(diff) == qa.MAX_FILES + 1
-    dit = []
-    code = qa.run_qa(call=lambda _p, _b: pytest.fail("appel modèle"),
-                     diff=diff, out=dit.append)
-    assert code == 1
-    assert f"{qa.MAX_FILES + 1} fichiers" in "\n".join(dit)
-    controle = (REPO / "scripts" / "ci" / "tranche_brief.py").read_text(
-        encoding="utf-8")
-    assert "gate.fichiers_du_diff(" in controle
-    assert "gate.MAX_FILES" in controle
-    assert "MAX_FILES =" not in controle
 
 
 # --- une abstention se redemande UNE fois, et elle seule ----------------------
