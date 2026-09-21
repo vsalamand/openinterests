@@ -1,0 +1,38 @@
+[Unit]
+# LE RÉCEPTEUR D'APPROBATION TELEGRAM — Machine V2, §2quinquies.8 point 2.
+# Long polling `getUpdates`, sans port ouvert ni webhook. Il ne connaît que
+# les deux registres d'approbation et le jeton du bot dédié ; il n'importe
+# ni le SDK, ni le câblage, ni le runner (prouvé par tests/test_l4_service.py).
+#
+# UNITÉ SYSTÈME, PAS UTILISATEUR. La spec cite `deploy/hlflow.service`, une
+# unité `systemctl --user` : sans linger, elle ne tournait que pendant les
+# sessions SSH (constaté le 2026-09-18). Un récepteur qui doit tenir un
+# clic à toute heure est une unité système, même modèle par ailleurs.
+#
+# LA MORT DOIT CRIER, JAMAIS BOUCLER (doctrine du 2026-08-13) : redémarrage
+# sur une panne passagère, arrêt définitif et visible sur une rupture —
+# le service rend 1 quand un écrivain de registre est brisé, et trois
+# échecs en dix minutes laissent l'unité en `failed`.
+Description=OpenInterests - Telegram approval receiver (Machine V2)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=/root/openinterests
+# Les secrets vivent dans UN fichier dédié (600, root), jamais le `.env` de
+# production qui porte les clés vendeurs : OI_TG_TOKEN_AGENT, OI_TG_CHAT_AGENT,
+# OI_TG_APPROVER_ID (facultatif en chat privé), OI_APPROVAL_DIR.
+EnvironmentFile=/etc/openinterests/approval.env
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/approval.py service
+Restart=on-failure
+RestartSec=5
+# Le long polling tient jusqu'à 25 s ; l'arrêt attend la fin de la lecture
+# en cours et ne coupe jamais une écriture (signal traité entre deux appuis).
+TimeoutStopSec=45
+MemoryMax=150M
+
+[Install]
+WantedBy=multi-user.target
