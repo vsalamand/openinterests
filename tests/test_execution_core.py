@@ -927,95 +927,14 @@ def test_the_mutation_campaign_still_applies_to_this_code():
     assert mutate_execution.check_anchors() == []
 
 
-def _fichier_mesure(repo: Path, nom: str) -> Path:
-    """LE FICHIER QUE L'ARTEFACT NOMME, sous l'une des DEUX racines que la
-    campagne mute : les modules de `machine/`, nommés relativement à lui,
-    et les fichiers mutés HORS de ce paquet — la commande opérateur du
-    canary — qui gardent leur chemin de dépôt (`canonical`).
-
-    Une clé qui ne résout nulle part est une ERREUR, jamais un fichier
-    sauté : c'est ce silence-là que ces deux tests existent pour interdire.
-    """
-    sous_machine = repo / "src/openinterests/research/machine" / nom
-    chemin = sous_machine if sous_machine.exists() else repo / nom
-    assert chemin.exists(), (
-        f"{nom} : l'artefact nomme un fichier mesuré qui n'existe ni sous "
-        f"machine/ ni à la racine du dépôt")
-    return chemin
-
-
-def test_every_mutated_file_is_a_measured_file(tmp_path):
-    """L'ENSEMBLE MESURÉ EST EXACTEMENT L'ENSEMBLE MUTÉ, sans exception.
-
-    Le test de fraîcheur ci-dessous itère sur les clés PRÉSENTES dans
-    l'artefact : un fichier de production muté mais absent de `measured_on`
-    est donc muet — il peut changer sans que rien ne l'exige, et le
-    « 0 survivante » continue d'être lu comme s'il valait pour lui.
-
-    C'est arrivé : `safety.py` est entré dans la campagne avec le lot L2 et
-    n'est pas entré dans `measured_on`. La liste était écrite à la main.
-    Elle ne l'est plus, et ce test l'interdit — une omission future ne peut
-    plus être silencieuse.
-
-    Le second volet est la preuve que le garde MORD : sur une copie, on
-    touche un fichier mesuré sans régénérer, et la vérification de
-    fraîcheur doit refuser.
-    """
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-    import mutate_execution
-
-    repo = Path(__file__).resolve().parents[1]
-    artefact = json.loads(
-        (repo / "docs/machine/MUTATION-EXECUTION.json")
-        .read_text(encoding="utf-8"))
-    muted = {mutate_execution.canonical(m["file"])
-             for m in mutate_execution.MUTATIONS}
-    assert set(artefact["measured_on"]) == muted, (
-        "l'ensemble mesuré et l'ensemble muté ont divergé : "
-        f"mesurés {sorted(artefact['measured_on'])}, mutés {sorted(muted)}")
-
-    # … et le garde mord : un fichier mesuré qu'on touche sans régénérer
-    # doit faire échouer la vérification de fraîcheur.
-    for name in sorted(muted):
-        copy = tmp_path / name
-        copy.parent.mkdir(parents=True, exist_ok=True)   # `l4/intention.py`
-        copy.write_bytes(
-            _fichier_mesure(repo, name).read_bytes()
-            + b"\n# une ligne de plus, et l'artefact ne le sait pas\n")
-        got = hashlib.sha256(copy.read_bytes()).hexdigest()
-        assert got != artefact["measured_on"][name], (
-            f"{name} modifié rend la MÊME empreinte : le garde ne mord pas")
-
-
-def test_the_mutation_artefact_was_measured_on_this_exact_code():
-    """UN ARTEFACT MESURÉ SUR AUTRE CHOSE NE DIT RIEN DE CE CODE-CI.
-
-    « 20 mutations, 0 survivante » est un fait daté. Sans lien mécanique
-    entre ce fait et le code, les deux dérivent : le code change, l'artefact
-    reste, et le chiffre continue d'être lu comme s'il valait encore.
-
-    L'empreinte est un SHA-256 ENTIER : un préfixe obligerait à écrire
-    « sha256 » en parlant d'autre chose, dans le fichier même qui sert de
-    preuve.
-
-    Ce test ne remplace PAS l'exécution de la campagne — il ne rejoue rien.
-    Il empêche seulement qu'un résultat périmé passe pour actuel, et force
-    une régénération explicite après toute modification d'un fichier
-    mesuré. Que l'ensemble mesuré soit bien l'ensemble muté est tenu par
-    `test_every_mutated_file_is_a_measured_file`.
-    """
-    repo = Path(__file__).resolve().parents[1]
-    artefact = json.loads(
-        (repo / "docs/machine/MUTATION-EXECUTION.json")
-        .read_text(encoding="utf-8"))
-    measured = artefact["measured_on"]
-    assert measured, "l'artefact ne dit pas sur quoi il a été mesuré"
-    for name, want in measured.items():
-        path = _fichier_mesure(repo, name)
-        got = hashlib.sha256(path.read_bytes()).hexdigest()
-        assert got == want, (
-            f"{name} a changé depuis la dernière campagne ({got} != {want}) — "
-            "relancer `python scripts/mutate_execution.py`")
+# LA FRAÎCHEUR DE L'ARTEFACT N'EST PLUS UNE CONDITION DE LA SUITE
+# (réforme du 2026-09-21, décision Vincent) : `docs/machine/MUTATION-
+# EXECUTION.json` est un RAPPORT produit avant le premier capital réel, avant
+# une hausse matérielle de capital et après toute modification des protections
+# de capital — jamais une empreinte que chaque PR doit régénérer. Les deux
+# tests qui liaient l'artefact aux octets du code vivaient ici ; la campagne
+# reste rejouable à la main (`scripts/mutate_execution.py`) et son résultat se
+# lit au gate de capital, sur le SHA candidat.
 
 
 def test_a_mutated_file_is_named_by_its_path_under_machine():

@@ -101,30 +101,10 @@ SORTIE_PASS, SORTIE_BLOCK, SORTIE_INCOMPLET = 0, 1, 2
 # même diff se répartit en trois morceaux de 15 000 à 18 000.
 MAX_DIFF_CHARS = 18_000
 
-#: LE PLAFOND DE TAILLE DE LOT, appliqué par le gate lui-même.
-#:
-#: 2026-08-15, Vincent : *« comment on fait alors si tu ne respectes même
-#: pas les règles que nous avons établies ? »* La réponse honnête : une
-#: règle que l'agent doit se rappeler ne marche pas. La règle « grouper
-#: par thème » existe depuis le 2026-08-07 et a été enfreinte tout le
-#: 15 août — quatre décisions produit dans un seul diff, huit tours de
-#: revue, chaque correction repoussant la tête de branche.
-#:
-#: Ce plafond passe le seul test qui compte : **il tourne sans l'agent**.
-#: Le gate est sur CI et bloque le merge, donc il ne peut pas être
-#: sauté.
-#:
-#: LA GRANDEUR EST LE NOMBRE DE FICHIERS, pas le nombre de morceaux.
-#: Première version : je bornais les morceaux — or `split_diff` découpe
-#: par TAILLE, pas par sujet, donc un lot de vingt fichiers courts tenait
-#: en un seul morceau et passait. Le garde mesurait une approximation
-#: qui ressemblait à la règle : la classe d'erreur exacte que cette
-#: journée a produite six fois.
-#:
-#: Douze fichiers : un changement ciblé en touche trois à huit (module,
-#: test, câblage, doc). Au-delà, le lot mélange des sujets, et chaque
-#: correction relance la revue entière — huit tours le 2026-08-15.
-MAX_FILES = 12
+#: LE PLAFOND DE DOUZE FICHIERS EST RETIRÉ (réforme du modèle opérationnel,
+#: décision Vincent 2026-09-21) : la cohérence fonctionnelle et la capacité de
+#: relecture remplacent le comptage mécanique. Le gate, devenu un outil à la
+#: demande, reste borné par la taille de chaque morceau (`MAX_DIFF_CHARS`).
 
 #: L'ARTEFACT GÉNÉRÉ DONT LE CONTENU NE PART PAS AU MODÈLE (mandat Vincent,
 #: 2026-09-13). UN CHEMIN, PAS UN MOTIF NI UNE LISTE : un homonyme ailleurs
@@ -134,7 +114,7 @@ MAX_FILES = 12
 #: morceaux pour relire ce que la suite vérifie déjà mécaniquement —
 #: mesuré sur ce code exact, ensemble mesuré égal à l'ensemble muté
 #: (`tests/test_execution_core.py`). Retiré du CORPS seulement : son chemin
-#: reste dans la forme du changement et il compte dans `MAX_FILES`.
+#: reste dans la forme du changement.
 ARTEFACT_GENERE = "docs/machine/MUTATION-EXECUTION.json"
 
 #: LE MARQUEUR DE SOUMISSION, RETIRÉ PAR LE MÊME MÉCANISME (2026-09-13). Un
@@ -143,8 +123,7 @@ ARTEFACT_GENERE = "docs/machine/MUTATION-EXECUTION.json"
 MARQUEUR_QA = "deploy/.qa"
 
 #: LES SEULS CONTENUS QUI NE PARTENT PAS AU MODÈLE : deux chemins exacts, un
-#: seul mécanisme d'en-tête. Leur chemin reste dans la forme du changement
-#: et compte dans `MAX_FILES`.
+#: seul mécanisme d'en-tête. Leur chemin reste dans la forme du changement.
 CONTENUS_RETIRES = (ARTEFACT_GENERE, MARQUEUR_QA)
 RAISONS_DU_RETRAIT = {
     ARTEFACT_GENERE: "artefact généré, vérifié mécaniquement par la suite",
@@ -861,25 +840,9 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             "fichier : couper cette ligne.")
         out(f"{VERDICT_LINE} {BLOCK}")
         return 1
-    # LE LOT EST-IL RELISIBLE ? Au-delà du plafond, le gate ne juge pas
-    # le contenu : il refuse la FORME. Un lot qui mélange six sujets
-    # coûte un tour de revue par sujet, et chaque correction relance
-    # tout — c'est ce qui a coûté huit tours le 2026-08-15.
-    # COMPTÉ SUR LES DÉBUTS DE LIGNE, comme `split_diff`. `raw.count` sur
-    # la chaîne comptait aussi ses occurrences DANS le contenu des
-    # fichiers — `qa.py` porte lui-même le littéral `"diff --git "`, donc
-    # le gate s'attribuait trois fichiers fantômes et se bloquait sur son
-    # propre code source. Il bloquait du bon côté ; il mesurait quand
-    # même la mauvaise grandeur, ce qui est la classe d'erreur que ce
-    # projet paie en boucle.
-    n_files = fichiers_du_diff(raw)
-    if n_files > MAX_FILES:
-        fin(f"{n_files} fichiers modifiés — au-delà du plafond de "
-            f"{MAX_FILES}. Le lot mélange trop de sujets pour être relu.")
-        out("Découper en plusieurs livraisons est PLUS RAPIDE que de "
-            "corriger un diff dont la taille rend la revue infinie.")
-        out(f"{VERDICT_LINE} {BLOCK}")
-        return 1
+    # AUCUN PLAFOND DE FICHIERS (réforme du 2026-09-21) : le gate relit ce
+    # qu'on lui nomme ; seul le plafond de MORCEAU ci-dessous borne la
+    # lecture, parce qu'un morceau illisible rend une panne, pas un verdict.
     # LE GARDE DE TAILLE RESTE, ET IL EST DÉSORMAIS UN INVARIANT.
     #
     # `split_diff` garantit qu'aucun morceau ne dépasse le plafond ; si

@@ -27,12 +27,13 @@ Trois états, et un seul compte pour décider :
 | **`EXPERIMENT-2-PROPOSAL.md`** 🔒 | Le protocole d'Experiment #2. Gelé, pré-enregistré, **clos** (KILL E2-K1) | Son verdict est dans `v5/EXPERIMENT-2-VERDICT.md` |
 | **`EXPERIMENT-3-M1-PROTOCOL.md`** 🔒 | **Le protocole en cours — Experiment #3 (M1, pression de positionnement).** Gelé et pré-enregistré (`3f2b510`) ; l'étage C (confirmation en forward) est actif depuis le 2026-09-01 | Deux étages : exploration sur fenêtres brûlées, puis confirmation gelée en forward uniquement |
 | `EXPERIMENT-3-CANDIDATE.md` | Le candidat M1-C1, gelé à T0 : ses règles exactes | À lire avec le protocole d'Experiment #3 |
-| **`MACHINE-V2.md`** 🔒 | **L'architecture Machine V2** : l'usine à challengers, le micro-live, l'approbation humaine. Gelée, révisions datées en tête | [`PILOTAGE.md`](PILOTAGE.md) dit quelle révision est en vigueur et ce qui est livré |
+| **`MACHINE-V2.md`** | **L'architecture Machine V2** : l'usine à challengers, le micro-live, l'approbation humaine. **Document de conception vivant** depuis le 2026-09-21, journal des révisions en tête ; seul le contrat de capital reste gelé, dans `CONTRAT-CAPITAL.md` | [`PILOTAGE.md`](PILOTAGE.md) dit ce qui est livré |
 | **`machine/`** | Les dossiers de la Machine V2 : tour de contrôle, registres, propriétés d'exécution, contrats et plans du premier contact, artefact de la campagne de mutations | `CONTROL-TOWER.md`, puis le dossier que `PILOTAGE.md` désigne |
-| **`tranches/`** | Les briefs de cadrage, un par livraison, exigés par `scripts/ci/tranche_brief.py` | Le contrat : `LIVRAISON.md` |
+| `tranches/` | Les briefs de cadrage des livraisons du 2026-09-08 au 2026-09-21 — histoire, plus exigés depuis la réforme | `LIVRAISON.md` dit ce qu'une PR déclare désormais |
 | `VPS-INVENTAIRE.md` | Constat daté du VPS (2026-09-01) : crons, services, collectes. **Pas un plan d'arrêt** | Avec `BRIQUES.md` sous les yeux |
 | **`v5/`** | Les sorties de la machine : verdicts, regards, recensements, gel | Voir ci-dessous |
-| **`LIVRAISON.md`** | **Le contrat de livraison** : les cinq principes de cadrage, les plafonds de découpage, la mécanique CI, ce qui bloque. Seule autorité depuis le retrait du Skill `ship` | À lire avant toute livraison non triviale ; `CLAUDE.md` §6 dit quand déclencher les Skills |
+| **`LIVRAISON.md`** | **Le contrat de livraison** (réforme du 2026-09-21) : trois niveaux de risque et leur preuve, le chemin ordinaire, ce qui reste gelé, les règles de merge, le standard DORA | À lire une fois ; `CLAUDE.md` §6 en porte le résumé |
+| **`CONTRAT-CAPITAL.md`** 🔒 | **Le contrat de capital** (ex-§2bis de Machine V2) : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Gelé par hash | Toute modification = révision hashée décidée par Vincent |
 | **`PILOTAGE.md`** | **Le point unique** « où / pourquoi / ensuite / qui », rafraîchi à chaque changement de phase. **Seul document de l'état courant** | Ouvre chaque conversation et chaque décision importante |
 | `CI-LIMITS.md` | Ce que la CI ne prouve jamais. Explicitement **gardé** par V5.2 partie 13 | 3 ko, à lire une fois |
 | `CHATGPT-HANDOFF.md` | État compact du repo pour le reviewer adversarial externe. Outil de travail, **pas** une spec | Régénéré à chaque checkpoint |
@@ -71,7 +72,7 @@ destructives qui ont produit la V5.2.
 | `ROADMAP-V5.md` | Premier jet. **Remplacé par V5.2** |
 | `ROADMAP-V5.1.md` | Deuxième jet. **Remplacé par V5.2** |
 
-Les protocoles d'expérience sont eux aussi épinglés, mais ils restent **vivants** et sont listés plus haut : `ROADMAP-V5.2.md`, `EXPERIMENT-2-PROPOSAL.md`, `EXPERIMENT-3-M1-PROTOCOL.md`, `MACHINE-V2.md`, `v5/hl-census-2026-08-31.json`. Sept chemins au total sont épinglés dans `v5/FREEZE.json`.
+Les protocoles d'expérience et le contrat de capital sont eux aussi épinglés, mais ils restent **vivants** et sont listés plus haut : `ROADMAP-V5.2.md`, `EXPERIMENT-2-PROPOSAL.md`, `EXPERIMENT-3-M1-PROTOCOL.md`, `CONTRAT-CAPITAL.md`, `v5/hl-census-2026-08-31.json`. Huit chemins au total sont épinglés dans `v5/FREEZE.json` ; `MACHINE-V2.md` n'en fait plus partie depuis le 2026-09-21.
 
 ---
 

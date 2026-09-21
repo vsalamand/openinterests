@@ -1,5 +1,15 @@
 # Machine de développement éphémère (Scaleway)
 
+> **Quand une campagne de mutations se lance (réforme du 2026-09-21,
+> décision Vincent).** Jamais pour une PR ordinaire : la suite rapide de la
+> CI suffit hors capital, et un changement testnet exige seulement les
+> mutations ciblées du défaut (`scripts/mutate_execution.py --check` et les
+> tests nommés). La campagne complète se lance à trois moments — avant le
+> premier capital réel, avant une hausse matérielle de capital, après une
+> modification des protections de capital et avant leur usage réel — sur le
+> SHA candidat, et son rapport `docs/machine/MUTATION-EXECUTION.json` nomme
+> ce SHA. Règles : `docs/LIVRAISON.md`.
+
 *Décision Vincent 2026-09-16 : les tests lourds et les campagnes de mutations
 ne tournent plus sur le Mac. Scaleway est retenu. Aucune machine permanente :
 une machine se crée au début du travail et se supprime à la fin.*

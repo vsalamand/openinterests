@@ -47,8 +47,8 @@ markers = [
     "sdk_contract: builds the real pinned SDK object, offline, to pin its shape",
     # LES TESTS DE RENDU — ceux qui lancent un vrai navigateur (CI-D2). Le
     # marqueur est posé avec le skip « no headless chromium » par un seul
-    # décorateur, pour que les deux ne divergent jamais. Désélectionnés
-    # UNIQUEMENT sur une livraison moteur reconnue (`render_scope.sh`) ;
-    # partout ailleurs ils tournent, et un skip est un échec.
-    "render: launches a real headless browser; deselected only for a recognised engine delivery",
+    # décorateur, pour que les deux ne divergent jamais. La CI ordinaire les
+    # désélectionne toujours (réforme du 2026-09-21 : le produit éditorial
+    # qui les motivait est mort) ; lancés à la main, un skip reste un échec.
+    "render: launches a real headless browser; deselected by the ordinary CI lane",
 ]

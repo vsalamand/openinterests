@@ -31,6 +31,8 @@ artefacts et la boucle de revue, bornés à une décision par échange.
 | `docs/ROADMAP-V5.2.md` | 🟢 spec active, gelée | Fait foi. Ne se modifie pas |
 | `docs/PREREGISTRATIONS.jsonl` | 🟢 registre append-only | Une hypothèse non enregistrée n'existe pas |
 | `docs/EXPERIMENT-2-PROPOSAL.md` | 🟢 protocole en cours, gelé | |
+| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, gelé | Ex-§2bis de Machine V2 : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Toute modification = révision hashée décidée par Vincent |
+| `docs/MACHINE-V2.md` | 🟢 conception vivante (depuis 2026-09-21) | Se modifie par PR ordinaire, datée dans son journal des révisions ; n'est plus gelée par hash |
 | `docs/ROADMAP-V5.md`, `V5.1.md` | 🔒 immobiles | Restent dans `docs/` **uniquement** parce que `FREEZE.json` épingle leurs hashes à ces chemins — trace d'audit des deux revues destructives, **pas des specs** |
 | `docs/archive/` | ⚫ histoire | **Jamais décisionnelle, jamais un argument** |
 
@@ -38,9 +40,11 @@ artefacts et la boucle de revue, bornés à une décision par échange.
 harvest X, confluence, veto, Binance spot = roadmaps v1 → v4. **Le produit
 éditorial est mort ; l'objectif est un bot directionnel HL.**
 
-**Invariant 10/19.** Le protocole gelé ne se modifie **jamais** pour faire
+**Invariant 10/19.** Un protocole gelé ne se modifie **jamais** pour faire
 passer un critère. Toute révision est une nouvelle version hashée qui
-**invalide les résultats antérieurs**.
+**invalide les résultats antérieurs**. Il protège des résultats contre la
+réoptimisation ; il ne s'applique plus aux sections d'ingénierie de Machine
+V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21).
 
 ---
 
@@ -98,8 +102,8 @@ depuis le 2026-08-31 ; les workflows restent déclenchables à la main.
 | | |
 |---|---|
 | **Python de ce Mac** | 3.9 → des échecs legacy pré-existants (syntaxe `X \| None` au runtime ; la suite est écrite pour le Python du VPS). Les tests exp1 passent en 3.9. **Ne pas « corriger » ces échecs ici** |
-| **Tests lourds et campagnes** | Jamais sur le Mac : machine de développement éphémère, créée puis supprimée à chaque session → [`docs/DEVBOX.md`](docs/DEVBOX.md) |
-| **GitHub Actions** | Un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
+| **Campagnes de mutations** | Jamais sur le Mac : machine de développement éphémère → [`docs/DEVBOX.md`](docs/DEVBOX.md). Lancées aux gates de capital seulement ; la suite rapide, elle, tourne partout |
+| **GitHub Actions** | `tests.yml` se déclenche sur la PR, trois voies (documents, rapide, historique) ; un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
 | **Frais HL** (vérifiés 2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
 | **Bougies HL** | `v` = unités de base (vérifié : `v × close ≡ dayNtlVlm`) |
 
@@ -118,59 +122,53 @@ affirmation  →  observable  →  preuve  →  horodatage
 - Une position par `(coin, hypothèse)`.
 - **`UNKNOWN` n'est jamais `FLAT`.**
 - La clé d'exécution n'est jamais la clé maître.
-- **Aucun code sans son nom**, dans tout le projet et dans chaque session de
-  travail — y compris les étiquettes inventées en cours de route (« A »,
-  « B ») : règle et portée dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md),
-  principe 5.
+- **Aucun code sans son nom** dans un texte qu'un humain lit : chaque
+  étiquette (« R9 », « L4a-1 », une lettre inventée en séance) donne le nom
+  compréhensible de ce qu'elle désigne à sa première occurrence.
 - **Où vit le travail** : GitHub pour tout ce qui dure, un seul clone visible
   (`~/Claude/openinterests`), worktrees cachés et retirés après merge —
   règle dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Où vit le travail ».
+- **DORA est le standard permanent de performance technique** (décision
+  Vincent 2026-09-21) : Change Lead Time (KPI principal), Deployment
+  Frequency, Change Fail Rate, Failed Deployment Recovery Time, Deployment
+  Rework Rate — définitions, cibles et sources dans
+  [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « DORA ». Aucun chantier ne
+  crée de régime de livraison séparé sans décision explicite de Vincent.
 
 ---
 
-## 6. Livrer — l'autorité, et quand déclencher les Skills
+## 6. Livrer — l'autorité
 
 > **[`docs/LIVRAISON.md`](docs/LIVRAISON.md) est la source autoritative du
-> système de livraison** : les cinq principes de cadrage, les plafonds de
-> découpage, la mécanique CI, ce qui bloque. Le Skill `ship` est supprimé
-> (2026-09-13), ses règles encore applicables absorbées là-bas — **une
-> seule autorité, pas deux.**
+> système de livraison** (réforme du modèle opérationnel, décision Vincent
+> 2026-09-21) : trois niveaux de risque et leur preuve, le chemin ordinaire,
+> ce qui reste gelé, les règles de merge, le standard DORA. **Une seule
+> autorité, pas deux.**
 
-**Deux bornes ajoutées le 2026-09-18, dans ce même contrat** :
-l'**effort de preuve d'une unité est borné par ce qu'elle protège** — le
-brief publie **deux grandeurs distinctes**, le capital financé et l'impact
-maximal plausible, ce dernier pouvant être non borné, indéterminé ou non
-monétaire ; **`B_acc ≤ 50 $` est un capital financé, jamais une mesure
-d'impact**, et la proportionnalité ne réduit aucune preuve quand l'impact
-peut le dépasser ; aucun seuil neuf, et la spec gelée n'en est pas touchée.
-Et un **moratoire sur la machine de livraison** (CI, gate, seuils,
-manifeste, harnais, cadrage) jusqu'au premier aller-retour réel, deux
-exceptions seulement : débloquer ce premier aller-retour, ou un défaut
-démontré qui bloque les livraisons ou rend non fiable une garantie de
-sûreté ou de validation déjà obligatoire.
-
-**Avant toute livraison non triviale — tout ce qui n'est pas une correction
-d'une ligne — lire ce contrat et cadrer AVANT d'écrire du code.** Le chemin
-ne se raccourcit pas :
+**Le principe** : la preuve est proportionnée au risque économique. Une
+protection coûte moins que le sinistre qu'elle évite. La certification
+exhaustive (campagne complète de mutations, revue indépendante) se place aux
+**gates de capital**, jamais à chaque PR. Aucun mécanisme n'est conservé
+parce qu'il existe déjà, et aucun nouveau gate, registre, manifeste ou
+processus ne s'ajoute.
 
 ```
-cadrage de tranche → implémentation → préflight → UN push → QA bornée → merge ou arrêt franc
+branche → commits → PR (résultat · risque · preuve) → CI verte (< 5 min visées) → merge
 ```
 
-| Skill | Se déclenche | Invocation |
-|---|---|---|
-| `tranche` | avant la première ligne d'une unité neuve | automatique autorisée |
-| `preflight` | avant de préparer un push | automatique autorisée |
-| `checkpoint` | une mesure externe **déjà autorisée** par Vincent | **manuelle seulement**, après GO explicite |
+- **Sans capital** : les tests qui tombent sans le changement, la voie CI
+  qui s'applique, une description de PR en trois points. Ni brief, ni
+  marqueur, ni clôture mécanique, ni artefact de mutations frais.
+- **Testnet** : idem, plus les mutations ciblées du défaut tuées et le SHA
+  exact poussé. Aucune campagne exhaustive, aucune revue indépendante ;
+  le GO de Vincent et le Skill `checkpoint` restent la seule porte.
+- **Capital réel** : une campagne complète de mutations sur le SHA
+  candidat, la revue indépendante, le GO explicite de Vincent.
 
-Les Skills portent les étapes, `docs/LIVRAISON.md` porte les règles. Un Skill
-peut être oublié : aucune garantie ne repose sur son invocation — le contrôle
-de cadrage `scripts/ci/tranche_brief.py` juge le contenu **scellé** et fait
-échouer le job, dans la CI avant toute installation et sur le VPS avant tout
-appel au modèle. Ordre obligatoire : [`docs/LIVRAISON.md`](docs/LIVRAISON.md),
-« Sceller, contrôler, puis seulement payer ».
-
-**Merge** : une livraison hors ligne sûre se merge seule, aux conditions
-fermées de [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Merger seul » ;
-hors de ces conditions, livrer, rapporter, attendre l'arbitrage. **Aucun
-testnet, aucune clé, aucun capital sans un GO explicite de Vincent.**
+**Merge** : une PR se merge seule quand sa CI est verte, qu'aucune
+étiquette `stop` n'est posée, que son merge n'exécute aucune action externe
+et qu'elle ne touche aucune exclusion de `docs/LIVRAISON.md`, « Merger » ;
+sinon, livrer, rapporter la tête exacte, attendre la ratification unique de
+Vincent, puis merger mécaniquement. **Aucun testnet, aucune clé, aucun
+capital sans un GO explicite de Vincent** — le Skill `checkpoint` est le
+seul Skill de livraison, et il ne se charge jamais seul.
