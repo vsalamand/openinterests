@@ -190,12 +190,32 @@ d'exécution** — pas « n'est pas utilisée » : **n'y est pas**.
 - **toute URL ou configuration mainnet provoque un refus AVANT signature** ;
 - une valeur absente ne bascule sur rien : elle refuse.
 
-### 3.5 Aucun serveur — **hors de cette étape**
+### 3.5 Le lieu d'exécution — **le VPS Scaleway d'exécution, dans un répertoire jetable**
 
-Le serveur n'est pas touché : ni installation, ni cron, ni fichier. La
-campagne tourne dans un clone jetable, sur une machine de développement.
-Le déploiement serveur est un plan distinct, soumis séparément le jour où
-il aura un objet.
+*Décision Vincent du 2026-09-21, frontière opérationnelle seulement : aucune
+garantie, aucun scénario, aucun verdict de ce plan ne change.*
+
+Les appels Hyperliquid réels — testnet, puis mainnet — s'exécutent sur le
+**VPS Scaleway d'exécution**, jamais sur la machine Scaleway de
+développement : celle-ci reste réservée aux tests, aux suites lourdes et
+aux campagnes de mutations, ne reçoit aucun secret de trading et ne peut
+joindre aucun exchange (`docs/DEVBOX.md`). Sur le VPS :
+
+- un **clone ou répertoire de travail isolé au SHA exact autorisé**, jetable ;
+- **aucune modification des services existants, aucun cron, aucun
+  démarrage automatique** : le runner est lancé à la main, une fois ;
+- **le compte et la clé d'agent testnet sont dédiés** ;
+- **les secrets sont temporaires, dans `/run`** (mémoire), jamais dans le
+  dépôt, un `.env` persistant, une ligne de commande, un journal ni la
+  conversation ; ils sont exportés depuis ce fichier, et le fichier est
+  supprimé à la clôture ;
+- **les artefacts sont copiés et vérifiés** (empreintes) avant tout
+  nettoyage ; puis les secrets temporaires et le répertoire jetable sont
+  supprimés.
+
+Le mainnet utilisera plus tard le **même environnement d'exécution**, sous
+une autorisation, un compte, une clé et un GO **distincts**. Rien de
+mainnet n'est autorisé aujourd'hui.
 
 ### 3.6 Le mode du compte — **LU, jamais supposé**
 
@@ -326,7 +346,11 @@ commande qui était fausse. Deuxième moitié de la même correction : les
 #### Chemin NOMINAL
 
 ```
-# 1. clone propre, au commit exact autorisé
+# 0. SUR LE VPS D'EXÉCUTION (§3.5), et nulle part ailleurs. Les secrets
+#    viennent d'un fichier temporaire en mémoire, jamais de la ligne de
+#    commande : `set -a; . /run/<fichier>; set +a` — supprimé à la clôture.
+
+# 1. clone propre, au commit exact autorisé, dans un répertoire jetable
 git clone <dépôt> /tmp/l3-run && cd /tmp/l3-run && git checkout <sha40>
 
 # 2. dépendances ÉPINGLÉES, environnement ISOLÉ. La fermeture transitive
@@ -539,8 +563,10 @@ Elles viennent de la spec gelée et ne se négocient pas.
 - **aucune position ne survit à un arrêt** : la mise à plat L2 est le chemin
   de sortie, et elle n'a besoin d'aucune ligne de transcript pour
   s'exécuter ;
-- **le clone est jetable** : `rm -rf /tmp/l3-run` après copie de
-  `data/probe/` dans le dépôt ; rien n'est installé sur le système ;
+- **le clone est jetable** : `rm -rf /tmp/l3-run` après copie et
+  vérification de `data/probe/` dans le dépôt ; rien n'est installé sur le
+  système, et le fichier de secrets temporaire de `/run` est supprimé avec
+  lui (§3.5) ;
 - **la clé d'essai est révocable** par Vincent, indépendamment du compte —
   c'est la raison d'être de la séparation ;
 - **aucun état persistant** hors `data/probe/`, committé comme l'archive de
@@ -561,8 +587,9 @@ tenu par des tests de L3-1, et ces tests restent verts.
 
 ## 5 · Ce que ce plan ne demande PAS
 
-Le mainnet. Le capital réel. Le serveur de production. Une modification des
-crons. Une clé maître. Le lot L4.
+Le mainnet. Le capital réel. Une modification des services, des crons ou
+du démarrage automatique du VPS d'exécution (§3.5 : il est le lieu
+d'exécution, pas l'objet d'un déploiement). Une clé maître. Le lot L4.
 
 **Et il ne se lance pas de lui-même.** Les préconditions §3.2 et §3.3 ne
 sont pas prouvées ; tant qu'elles ne le sont pas, il n'y a rien à autoriser
