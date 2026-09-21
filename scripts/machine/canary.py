@@ -25,7 +25,9 @@ Codes de sortie : 0 pour PASS ou NON OUVERT, 1 pour FAIL ou NON TERMINÉ,
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -41,12 +43,53 @@ from openinterests.research.machine.l4.canary_policy import (  # noqa: E402
     PolitiqueScriptee)
 from openinterests.research.machine.l4.canary_run import (   # noqa: E402
     DECISIONS, CanaryRun)
+from openinterests.research.machine.l4 import service as S  # noqa: E402
+from openinterests.research.machine.l4.emission import Emetteur  # noqa: E402
 from openinterests.research.machine.l4.rendering import FORMAT_UTC  # noqa: E402
+from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
+    TransportTelegram)
 
 
-def _plan(args) -> dict:
+def approbateur_telegram(identifiant) -> str:
+    """L'approbateur Telegram d'un plan : l'EMPREINTE de l'identité que le
+    récepteur admet, jamais l'identité elle-même — un plan se publie, un
+    identifiant de personne ne se publie pas."""
+    return "telegram:" + hashlib.sha256(
+        str(identifiant).encode("utf-8")).hexdigest()[:16]
+
+
+def _emettre(run, environ, transport):
+    """L'émetteur Telegram du run, construit depuis l'environnement du
+    récepteur — ou un refus nommé AVANT le premier message.
+
+    Le récepteur écrit ses décisions dans `OI_APPROVAL_DIR` ; le runner ne
+    lit que celles de son répertoire : les deux doivent être le même, sinon
+    chaque fiche expire sans qu'aucun clic ne compte. Et l'approbateur que
+    le plan nomme doit être celui que le récepteur admet."""
+    config = S.configuration(environ)
+    if os.path.realpath(config["repertoire"]) != os.path.realpath(
+            run.repertoire):
+        raise ExecutionRefusal(
+            "le répertoire du run n'est pas le répertoire du récepteur "
+            f"({S.REPERTOIRE}) — aucune décision ne serait lue")
+    if run.plan["approver"] != approbateur_telegram(config["approbateur"]):
+        raise ExecutionRefusal(
+            "l'approbateur du plan n'est pas l'identité que le récepteur "
+            "admet — personne ne pourrait approuver ce que le plan attend")
+    transport = TransportTelegram() if transport is None else transport
+    return lambda ecrivain: Emetteur(transport, ecrivain,
+                                     jeton=config["jeton"],
+                                     chat=config["chat"])
+
+
+def _plan(args, environ) -> dict:
     lecture = lambda valeur, date, source: {                   # noqa: E731
         "value": valeur, "read_at": date, "source": source}
+    if args.approver == "telegram":
+        #: RÉSOLU DEPUIS L'ENVIRONNEMENT DU RÉCEPTEUR : l'opérateur ne tape
+        #: pas l'identité, et elle n'entre au plan que par son empreinte.
+        args.approver = approbateur_telegram(
+            S.configuration(environ)["approbateur"])
     plan = canary_plan.construire(
         run=args.run, network=args.network, account=args.account,
         instrument=args.instrument, sz_decimals=args.sz_decimals,
@@ -83,7 +126,8 @@ def _run(args, cablage, now) -> CanaryRun:
                      withdrawal=cablage.withdrawal, now=now)
 
 
-def main(argv=None, *, cablage=None, now=time.time, pause=time.sleep) -> int:
+def main(argv=None, *, cablage=None, now=time.time, pause=time.sleep,
+         environ=None, transport=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     verbes = parser.add_subparsers(dest="verbe", required=True)
     p = verbes.add_parser("plan")
@@ -99,13 +143,16 @@ def main(argv=None, *, cablage=None, now=time.time, pause=time.sleep) -> int:
             v.add_argument(f"--{nom}", required=True)
         v.add_argument("--retrait", type=float, default=None)
     d = verbes.choices["derouler"]
-    d.add_argument("--politique", required=True)
+    #: FACULTATIVE : un plan `telegram:` passe par le récepteur réel, un
+    #: plan `policy:` par la politique scriptée — jamais les deux.
+    d.add_argument("--politique", default=None)
     d.add_argument("--ecart-s", type=float, required=True)
     d.add_argument("--cadence-s", type=float, default=60.0)
     args = parser.parse_args(argv)
+    environ = os.environ if environ is None else environ
     try:
         if args.verbe == "plan":
-            _plan(args)
+            _plan(args, environ)
             return 0
         run = _run(args, cablage, now)
         if args.verbe == "preparer":
@@ -116,6 +163,23 @@ def main(argv=None, *, cablage=None, now=time.time, pause=time.sleep) -> int:
             print(f"préparé et armé ; désarmement à écrire par l'opérateur : "
                   f"--candidate {cible['candidate']} --run {cible['run']}")
             return 0
+        if str(run.plan.get("approver", "")).startswith("telegram:"):
+            if args.politique is not None:
+                raise ExecutionRefusal(
+                    "le plan nomme un approbateur Telegram : une politique "
+                    "scriptée ferait deux écrans pour une fiche")
+            try:
+                rapport = derouler(run, emettre=_emettre(run, environ,
+                                                         transport),
+                                   pause=pause, cadence_s=args.cadence_s,
+                                   ecart_s=args.ecart_s)
+            except ExecutionRefusal:
+                run.fermer()
+                raise
+            print(f"verdict {rapport['verdict']} ; rapport {rapport['sha256']}")
+            return 0 if rapport["verdict"] in ("PASS", "NON OUVERT") else 1
+        if args.politique is None:
+            raise ExecutionRefusal("un plan `policy:` exige --politique")
         regle = _lire(args.politique, "politique")
         politique = PolitiqueScriptee(
             regle, plan=run.plan, decisions_path=run.repertoire / DECISIONS,
