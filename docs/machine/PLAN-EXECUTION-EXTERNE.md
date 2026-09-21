@@ -276,9 +276,9 @@ table des onze verbes.
 pas.
 
 **La fenêtre de 24 heures** de §6.4 porte **exclusivement sur les fills**.
-Ni un changement de mode, ni un transfert ne la redémarrent : avant le run,
-on vérifie simplement qu'aucun fill n'existe dans les vingt-quatre heures
-précédentes.
+Ni un changement de mode, ni un transfert ne la redémarrent : avant de
+désarmer, on vérifie simplement qu'aucun fill n'existe dans les vingt-quatre
+heures précédentes ; les fills plus anciens sont historiques (révision R9).
 
 ### 3.8 Le répertoire de lancement — **neutre, et vérifié**
 
@@ -362,7 +362,11 @@ uv pip install --no-deps -r deploy/probe-requirements.txt
 #    LE PROJET LUI-MÊME N'EST PAS DANS LES ÉPINGLES — la fermeture ne
 #    couvre que ses dépendances. Il s'installe donc à part, toujours
 #    `--no-deps` : rien ne doit pouvoir en résoudre une de plus.
-uv pip install --no-deps .
+uv pip install --no-deps -e .
+#    ÉDITABLE, et c'est une correction du 2026-09-21 : installé en copie,
+#    le projet cherche ses épingles à côté de la copie (`parents[4]`) et
+#    `identity` ne peut jamais rendre LOCAL_IDENTITY_PASS. Éditable, le code
+#    exécuté est exactement le fichier du commit.
 
 # 3. IDENTITÉ LOCALE — ne signe rien, n'appelle personne.
 #    Sort 0 sur le seul LOCAL_IDENTITY_PASS ; 1 sur NOT_RUN, sur BLOCK et
@@ -471,15 +475,26 @@ décidé. La commande l'exige explicitement, sans défaut, et une valeur que
 la règle gelée ne sait pas lire — zéro, négative, `nan`, `inf` — refuse
 avant qu'aucun câblage ne soit construit.
 
-#### Précondition — aucun fill pendant les vingt-quatre heures précédentes
+#### Précondition — aucun fill dans la fenêtre du run
+
+*Révision R9 de la spécification (« Un fill ancien ne bloque pas le coin »,
+2026-09-21) et addendum 1.9 du contrat de preuve.*
 
 Le compte d'acceptation doit être **vierge de toute exécution pendant les
-`Δ` qui précèdent le run**, `Δ = 24 h` tant qu'aucune borne de
-désynchronisation n'est mesurée. Raison : §5.6 attribue les fills dans
-`[T0 − Δ, T1 + Δ]`, et un fill antérieur y entre. N'étant attribuable à
-aucune intention du plan, il est **orphelin**, et un orphelin **interdit
-PASS à la campagne entière**. C'est une condition du plan externe, pas du
-code : aucun programme ne peut l'établir à la place de l'opérateur.
+`Δ` qui précèdent la première ligne du journal du run** — le désarmement
+de l'opérateur —, `Δ = 24 h` tant qu'aucune borne de désynchronisation
+n'est mesurée. Raison : la fenêtre `[T0 − Δ, T1 + Δ]` part de cette ligne,
+pour le noyau comme pour le lecteur final ; un fill de cette plage n'est
+attribuable à aucune intention du plan, il est **orphelin**, il rend le
+coin indéterminé au noyau et **interdit PASS à la campagne entière**.
+
+**Un fill plus ancien ne bloque plus** : il est historique, compté et
+publié dans le rapport de campagne (`historical_fills`), jamais attribué.
+La précondition du 2026-09-21 — « aucun fill pendant les vingt-quatre
+heures précédentes » — était tenue, et la campagne s'est pourtant arrêtée :
+le noyau n'avait pas de fenêtre. Il en a une depuis R9. C'est une condition
+du plan externe, pas du code : aucun programme ne peut l'établir à la place
+de l'opérateur, qui la vérifie par une lecture publique avant de désarmer.
 
 ### 4.2 Fichiers créés ou modifiés, et eux seuls
 

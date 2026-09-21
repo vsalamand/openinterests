@@ -69,8 +69,10 @@ port et câblage livrés (L4a-1 à L4a-3) · sept livraisons du runner canary
 (L4b) mergées.
 
 **Ce qui n'est PAS établi, et qui est le fait central de cette phase.**
-**Aucun ordre réel n'a été passé. Aucun contact Telegram réel n'a eu
-lieu.** Tout
+**Aucun ordre mainnet n'a été passé.** La sonde testnet a rendu **RUN**
+le 2026-09-21 sur `a944c1f`, neuf faits établis (§4 A) ; ce SHA est
+validé testnet, il n'est pas le release candidate pré-capital. **Aucun
+contact Telegram réel n'a eu lieu.** Tout
 ce qui précède est prouvé contre des doublures strictes : cela établit
 l'orchestration, jamais ce qu'Hyperliquid ou Telegram répondraient. Le
 projet a déjà payé cette classe deux fois — deux campagnes perdues parce
@@ -122,9 +124,45 @@ reduce-only que L2 minte est une identité engagée du lecteur de reprise,
 jamais un transcript incohérent) et « Le redémarrage avec position
 ouverte, provoqué » (verbe `restart` du runner dans un run dédié, repris
 par `recover`, prouvé par §6.4 — la mesure que §2quater.2.3 *(b)* exige et
-que l'addendum 1.7 laissait hors campagne). Ce qui reste avant qu'elle
-tourne : la revue adverse du nouveau SHA, puis le GO de Vincent au
-checkpoint.
+que l'addendum 1.7 laissait hors campagne).
+
+**Première campagne, 2026-09-21 — BLOCK** (checkpoint de Vincent, commit
+`c4aaa99`, run `testnet-l3-20260921`, VPS d'exécution ; tentative
+publiée sous `data/probe/testnet/testnet-l3-20260921/tentative-1/`).
+`repos-annule` est allé au bout (C1-repos établi), puis cinq fills ETH du
+2026-09-12, d'`oid` inconnu, ont rendu ETH indéterminé à la première
+réconciliation. Contradiction entre la spécification gelée (§2ter.3.3,
+sans fenêtre) et le contrat de preuve (§5.6, avec fenêtre), levée par la
+**révision R9 « Un fill ancien ne bloque pas le coin »** (décision de
+Vincent, 2026-09-21, inscription `machine-v2-r9-freeze`) et ses
+livraisons : « Le noyau date les fills », « Le lecteur final et le canary
+suivent la même fenêtre », addendum 1.9 du contrat de preuve et
+précondition du plan externe. Le rejeu hors ligne de la tentative passe la
+réconciliation et publie les cinq fills historiques.
+
+**Seconde campagne, 2026-09-21 — RUN, lu et accepté par Vincent**
+(checkpoint 11:23Z, commit `a944c1f` — noyau et consommateurs R9 —,
+candidat `sonde-L3-r9`, run `testnet-l3-r9-20260921`, même compte ;
+artefacts sous `data/probe/testnet/testnet-l3-r9-20260921/tentative-1/`). Les
+neuf faits de §2ter.5 sont établis ; les cinq fills du 2026-09-12 sont
+publiés historiques (quatre `oid`) ; C3 dans `[0 ; 1,0 s]` ; porte de
+retrait appelée une fois, `to_qualify` (« Must deposit before performing
+actions ») — la première chaîne réelle à qualifier ; clôture publique
+11:27:32Z : aucun ordre ouvert, aucune position ; coupe-circuit réarmé.
+
+**Prochaine action produit, rendue possible par ce RUN** — deux, qui
+attendent chacune un GO de Vincent : **(1)** le run de redémarrage provoqué
+avec position ouverte (verbe `restart` puis `recover`, addendum 1.8 §3),
+le dernier sous-cas de la sonde de mise à plat, sur le même compte à partir
+du **2026-09-22 à 11:27Z** (`Δ = 24 h` après la campagne) ; **(2)** la
+qualification de la politique de retrait sur la première chaîne réelle
+rendue (`to_qualify`, « Must deposit before performing actions »), seule
+voie vers une porte pré-live verte, donc vers le canary. La campagne
+exhaustive de mutations unique s'exécute sur le release candidate final,
+avant tout capital réel. Dettes non bloquantes du chemin d'exécution : le
+VPS ne clone pas le dépôt privé (le code y arrive par un paquet git vérifié
+contre l'API GitHub) ; les secrets GitHub `HL_AGENT_KEY` /
+`HL_ACCOUNT_ADDRESS` ne nomment pas leur réseau.
 
 **B · Le premier aller-retour réel du canary** (MVP 0) est un autre objet :
 il n'est jamais une preuve. Son **GO de financement est donné** ; son
@@ -134,7 +172,7 @@ entrée reste subordonnée à quatre conditions de `MACHINE-V2.md`
 | condition | état au 2026-09-18 |
 |---|---|
 | mandat de code §2quater.6 terminé | hors ligne seulement — la répétition générale, dernière unité du runner canary, passe par la commande opérateur (`scripts/machine/canary.py`) sur les doublures ; la répétition **sur testnet** est proposée (`docs/machine/CANARY-TESTNET-PROTOCOLE.md`) et **non autorisée** : elle attend ses préalables (porte verte, latence de classe C, compte testnet dédié, plan pré-inscrit) puis un GO distinct |
-| sonde testnet passée | non — aucun appel externe n'a eu lieu |
+| sonde testnet passée | oui — RUN le 2026-09-21 sur `a944c1f`, neuf faits établis ; SHA validé testnet, pas encore release candidate |
 | porte pré-live verte | non, **et c'est voulu** : la politique de retrait est vide et gelée, donc aucune issue ne vaut PASS |
 | `CANARY-PLAN.json` hashé et pré-enregistré | non — le fichier n'existe pas |
 
@@ -150,11 +188,10 @@ du 2026-09-10) : elle se donne par Telegram, au moment du run.
 
 **Les verrous communs aux deux :**
 
-1. **Revue adverse pré-testnet de l'unité C entière et du réalignement
-   R7** — exigée avant tout appel externe, **non faite** ; elle est
-   demandée par l'issue étiquetée `demande-checkpoint` qui cite le SHA du
-   merge final. C'est l'emploi juste de Fable : chercher ce qui
-   invaliderait, pas piloter la construction.
+1. **Revue adverse** — faite sur `c4aaa99` le 2026-09-21 (elle a nommé
+   la contradiction levée par R9) ; depuis la réforme du même jour, la
+   revue indépendante se place aux gates de capital (`docs/LIVRAISON.md`),
+   plus avant chaque appel testnet.
 2. **Qualification de la clé** (§3.2 du plan) : trois verdicts qui ne se
    mélangent pas. Le verdict du dépôt aujourd'hui est
    `LOCAL_IDENTITY_NOT_RUN` — les épingles ne sont pas résolues, donc la
@@ -189,7 +226,7 @@ minimal, sans stratégie ».
 | décision | prise le | testée par le réel le | jours |
 |---|---|---|---|
 | premier aller-retour réel (MVP 0) | 2026-09-03 | — | **15, en cours** |
-| plan d'exécution externe autorisé | 2026-09-18 | — | 0, en cours |
+| plan d'exécution externe autorisé | 2026-09-18 | 2026-09-21 (BLOCK sur `c4aaa99`, puis RUN sur `a944c1f`, neuf faits établis) | 3 |
 | premier contact Telegram réel autorisé | 2026-09-18 | — | 0, en cours |
 | financement du canary autorisé (`≤ 50 $`) | 2026-09-18 | — | 0, en cours |
 | réalignement de la sonde sur R7 (trois livraisons) | 2026-09-18 | — | 0, livré le jour même ; le fait réel attend la revue et le GO |
