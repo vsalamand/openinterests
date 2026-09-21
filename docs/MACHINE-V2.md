@@ -1,4 +1,4 @@
-# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R8)
+# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R9)
 
 2026-09-01. Mandat Vincent 2026-09-01. Chaîne de revue ChatGPT, entièrement
 pré-outcome : **R0 → GO WITH CONDITIONS** (3 conditions : correction
@@ -341,6 +341,62 @@ révision R7 (sha256 `5a12f5b4…`, commit `3317d9e8`). **Gelée** : sha256 dans
 `docs/v5/FREEZE.json`, ligne `machine-v2-r8-freeze` dans
 `PREREGISTRATIONS.jsonl`, **unique inscription** de cette précision. **Aucun
 dossier de revue n'est versé** : le mandat l'exclut.
+
+**R9 — « Un fill ancien ne bloque pas le coin » (2026-09-21, gelée le
+même jour ; révision normative étroite décidée par Vincent après la revue
+adverse du 2026-09-21 sur le commit `c4aaa99`).** Un seul objet : **lever
+une contradiction entre deux textes** sur l'effet d'un fill d'`oid` inconnu
+du journal et daté avant le run. §2ter.3.3 le rendait bloquant sans
+condition de date : le coin devenait INDÉTERMINÉ et aucun ordre ne pouvait
+plus s'y ouvrir. Le contrat de preuve de la sonde (L3, §5.6) le tient pour
+« historique, compté dans le rapport, jamais assimilé, jamais bloquant »
+hors de la fenêtre `[T0 − Δ, T1 + Δ]`. Le noyau suivait la première règle,
+le lecteur final la seconde. Sur un compte qui a un historique, la première
+campagne testnet (run `testnet-l3-20260921`) s'est arrêtée à sa première
+réconciliation sur cinq fills ETH du 2026-09-12.
+
+**Décision de Vincent, 2026-09-21** : le même compte doit pouvoir servir
+malgré son historique. Seul un fill d'`oid` inconnu **daté dans la fenêtre
+active** rend le coin INDÉTERMINÉ. Un fill antérieur à la fenêtre reste
+visible, compté et publié comme **historique**, mais ne bloque pas à lui
+seul. Règles fixées par cette décision :
+
+1. la fenêtre est celle du contrat, `[T0 − Δ, T1 + Δ]`, avec `Δ = 24 h`
+   tant qu'aucune autre borne n'est mesurée ; les bornes sont
+   **inclusives** ;
+2. une date absente, mal typée, négative ou incohérente n'est **jamais**
+   historique par défaut : elle bloque, ou rend la lecture inutilisable ;
+3. un ordre ouvert d'`oid` inconnu reste INDÉTERMINÉ, **sans fenêtre** ;
+4. une position actuelle non expliquée reste détectée par la lecture des
+   positions et la dérive, **sans fenêtre** ;
+5. un fill attribué à une identité du journal se rapproche normalement ;
+6. une tentative rompue du même run reste couverte par les identités
+   durables du run ; si l'un de ses fills reste inconnu et tombe dans la
+   fenêtre, il bloque ;
+7. la même sémantique vaut pour la sonde testnet, le canary et les runs
+   d'acceptation suivants : **une seule définition** de la fenêtre, jamais
+   deux ;
+8. aucun compte neuf n'est créé pour contourner le défaut.
+
+**Ce que cette révision écrit, et rien d'autre** : le point 3 de §2ter.3
+(la fenêtre, pour les seuls fills), et la condition *(b)* de fin propre du
+canary en §2quater.2.7, qui renvoie à ce point. **Rien d'autre ne bouge** :
+les ordres ouverts, la dérive, la ligne sans `oid` ou sans coin (§2ter.3.4),
+le plafond d'historique, les seuils, les budgets, les verdicts et les
+machines d'état sont repris à l'identique.
+
+**Ce qui en découle pour le code, sous cette seule inscription** : le
+transport porte l'horodatage de l'exchange de chaque fill ; le noyau
+applique la fenêtre aux seuls fills d'`oid` inconnu ; le lecteur final et
+le canary lisent la même définition. Les fichiers de code gelés par
+empreinte le sont de nouveau, sur leurs nouvelles empreintes.
+
+**Aucun résultat n'est invalidé** : aucune mesure de classe C n'est
+établie par la campagne du 2026-09-21, qui s'est arrêtée sur BLOCK avant sa
+porte de retrait, et aucun canary n'a tourné. Cette révision remplace la
+révision R8 (sha256 `306d1990…`, commit `1ff96828`). **Gelée** : sha256
+dans `docs/v5/FREEZE.json`, ligne `machine-v2-r9-freeze` dans
+`PREREGISTRATIONS.jsonl`, **unique inscription** de cette décision.
 
 ---
 
@@ -1081,12 +1137,28 @@ sert à retrouver l'`oid` quand l'accusé est perdu (§2ter.2.3).
    **`oid`**, via l'association `cloid ↔ oid` du journal.
 2. **Fills.** Les lignes de `userFills` portent `oid` et `tid`, pas de
    `cloid` — **documenté**. Les fills se rapprochent par **`oid`**.
-3. **Ordre ouvert ou fill dont l'`oid` est inconnu du journal → coin
-   INDÉTERMINÉ.** Jamais ignoré, jamais attribué à une intention par
-   ressemblance (coin, taille, sens). *Testable* : une ligne `openOrders` ou
-   `userFills` d'`oid` inconnu rend l'exposition du coin INDÉTERMINÉE et
-   bloque tout nouvel ordre sur ce coin (#407 P4/P5 conservés — la clé passe
-   de `cloid` à `oid`).
+3. **Ordre ouvert dont l'`oid` est inconnu du journal → coin
+   INDÉTERMINÉ, sans fenêtre. Fill dont l'`oid` est inconnu du journal →
+   coin INDÉTERMINÉ s'il est daté dans la fenêtre active (révision R9).**
+   Jamais ignoré, jamais attribué à une intention par ressemblance (coin,
+   taille, sens). La fenêtre est `[T0 − Δ, T1 + Δ]`, bornes incluses,
+   comparée au champ `time` du fill, horodatage de l'exchange que le
+   transport porte : `T0` est l'instant de la première ligne du journal du
+   run, qui précède la genèse de sa première tentative, `T1` celui de la
+   lecture, `Δ = 24 h` tant qu'aucune autre borne n'est mesurée ; **une
+   seule définition**, partagée par le noyau, le lecteur final et le
+   canary. Un fill antérieur à `T0 − Δ` est **historique** : lu, compté et
+   publié comme tel, jamais attribué, il ne bloque pas à lui seul. Un fill
+   dont la date est absente, mal typée, négative ou postérieure à `T1 + Δ`
+   n'est **jamais** historique : le coin est INDÉTERMINÉ ou la lecture
+   inutilisable. Une position actuelle qu'aucune intention n'explique reste
+   détectée par la lecture des positions et la dérive, sans fenêtre.
+   *Testable* : une ligne `openOrders` d'`oid` inconnu, ou une ligne
+   `userFills` d'`oid` inconnu datée dans la fenêtre ou sans date lisible,
+   rend l'exposition du coin INDÉTERMINÉE et bloque tout nouvel ordre sur
+   ce coin (#407 P4/P5 conservés — la clé passe de `cloid` à `oid`) ; une
+   ligne `userFills` d'`oid` inconnu datée avant `T0 − Δ` est publiée
+   historique et laisse le coin ouvrable.
 4. **Une ligne sans `oid` lisible** (ou sans coin) rend la lecture entière
    inutilisable : UNKNOWN, jamais filtrée (#407, conservé).
 
@@ -1483,8 +1555,10 @@ ensuite réussi.
    `oid` et réconciliée à zéro fill par cet `oid` ; *(b)* les deux lectures
    finales de C9 sont **exploitables** (§2ter.3.4 : une ligne sans `oid`
    ou sans coin rend la lecture inutilisable, donc inconnue), montrent une
-   position nulle et **aucun fill d'`oid` inconnu du journal** (§2ter.3.3 :
-   un tel fill rendrait le coin INDÉTERMINÉ, donc la classe inconnu) ;
+   position nulle et **aucun fill d'`oid` inconnu du journal daté dans la
+   fenêtre** (§2ter.3.3, révision R9 : un tel fill rendrait le coin
+   INDÉTERMINÉ, donc la classe inconnu ; un fill antérieur à la fenêtre est
+   compté et publié historique, et ne fait pas à lui seul la classe) ;
    *(c)* aucun critère inconnu. Un run NON OUVERT publie son rapport avec
    **la classe réelle de chacun des quatorze critères**, en distinguant
    les critères requis pour ce verdict, les critères exercés et établis
