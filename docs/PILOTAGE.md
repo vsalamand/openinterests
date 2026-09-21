@@ -66,13 +66,24 @@ en 3 essais/20 · noyau d'exécution,
 mise à plat, coupe-circuit, porte pré-live, reprise et rejeu mergés
 (L1, L2, L3-1, unité C) · registre d'intentions, fiche, récepteur Telegram,
 port et câblage livrés (L4a-1 à L4a-3) · sept livraisons du runner canary
-(L4b) mergées.
+(L4b) mergées · **transport Telegram réel, service en long polling,
+commande opérateur et couture émetteur → canary mergés** (#551,
+2026-09-21 : le récepteur sait enfin parler au vrai service ; le canary
+peut proposer par l'émetteur Telegram construit sur son propre écrivain).
 
 **Ce qui n'est PAS établi, et qui est le fait central de cette phase.**
 **Aucun ordre mainnet n'a été passé.** La sonde testnet a rendu **RUN**
 le 2026-09-21 sur `a944c1f`, neuf faits établis (§4 A) ; ce SHA est
 validé testnet, il n'est pas le release candidate pré-capital. **Aucun
-contact Telegram réel n'a eu lieu.** Tout
+contact Telegram réel n'a eu lieu.** Le service d'approbation est livré et
+le VPS le porte (code sur `main`, secrets du bot dédié copiés en place dans
+`/etc/openinterests/approval.env`, 2026-09-21) ; son unité systemd
+(`deploy/openinterests-approval.service`, PR #552) attend la ratification
+et l'installation par Vincent — le classificateur de permissions de la
+session refuse à Claude toute écriture de service sur le VPS. Le parcours
+réel (fiche affichée, clic, décision durable relue par le lecteur du
+runner, reprise après redémarrage) se joue par `scripts/machine/approval.py`
+dès que l'unité tourne. Tout
 ce qui précède est prouvé contre des doublures strictes : cela établit
 l'orchestration, jamais ce qu'Hyperliquid ou Telegram répondraient. Le
 projet a déjà payé cette classe deux fois — deux campagnes perdues parce
@@ -231,7 +242,7 @@ minimal, sans stratégie ».
 |---|---|---|---|
 | premier aller-retour réel (MVP 0) | 2026-09-03 | — | **15, en cours** |
 | plan d'exécution externe autorisé | 2026-09-18 | 2026-09-21 (BLOCK sur `c4aaa99`, puis RUN sur `a944c1f`, neuf faits établis) | 3 |
-| premier contact Telegram réel autorisé | 2026-09-18 | — | 0, en cours |
+| premier contact Telegram réel autorisé | 2026-09-18 | — (récepteur réel mergé le 2026-09-21, #551 ; l'unité attend l'installation) | 3, en cours |
 | financement du canary autorisé (`≤ 50 $`) | 2026-09-18 | — | 0, en cours |
 | réalignement de la sonde sur R7 (trois livraisons) | 2026-09-18 | — | 0, livré le jour même ; le fait réel attend la revue et le GO |
 
