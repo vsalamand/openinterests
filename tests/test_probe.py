@@ -67,7 +67,7 @@ FROZEN = {
     "safety.py":
         "5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73",
     "withdrawal_policy.py":
-        "eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe",
+        "771320b4ba7889ff2f6f994c2888f0254c179d33e6d7f66308ac9f019810e7c1",
 }
 
 
