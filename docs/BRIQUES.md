@@ -5,9 +5,24 @@ Règle d'origine : `REGLE-CONSERVATION-BRIQUES` (Vincent, 2026-08-31).
 ses composants. Inactif ≠ supprimable ; conservé ≠ validé.**
 Deux axes indépendants — **Usage** : actif / réserve / retiré-remplacé ·
 **Qualité** : vérifié-pour-usage-défini / à-requalifier / quarantaine-défaut.
-Consulter CE registre avant toute reconstruction ou achat. Protection
-effective : `tests/test_briques_registry.py` (échoue sur suppression ou
-déplacement non documenté ici). Version de reprise de l'inventaire : `60f7c5c`.
+Consulter CE registre avant toute reconstruction ou achat. Version de
+reprise de l'inventaire : `60f7c5c`.
+
+**Où vit le legacy depuis le 2026-09-21 (décision Vincent, réforme du modèle
+opérationnel).** Le produit éditorial v4, ses collecteurs, ses runners VPS,
+leurs tests et leurs workflows sont **retirés de `main` et de la CI**, et
+conservés au tag `legacy-v4-2026-09-21` (posé sur `aa44e95`, le dernier
+`main` qui les portait). Un chemin du tableau ci-dessous qui n'existe plus
+sur `main` se lit à ce tag : `git show legacy-v4-2026-09-21:<chemin>`, et se
+restaure par `git checkout legacy-v4-2026-09-21 -- <chemin>`. La règle de
+conservation est inchangée : l'abandon d'un produit ne décide pas du sort de
+ses composants — ils sont conservés par git, pas par leur présence sur
+`main`. Protection effective : `tests/test_briques_registry.py` (échoue si un
+chemin enregistré n'est ni sur `main` ni servi au tag, ou si le tag manque
+dans le clone). Restent sur `main` : le moteur de recherche `exp1`, le
+noyau d'exécution et la machine, `scripts/archive_hl.py`, `notify/telegram.py`,
+`deploy/update.sh`, `deploy/run-qa.sh`, `deploy/setup-runner.sh`, les
+workflows `tests`, `qa`, `runner`, `backup`, `envsync`.
 
 | Brique | Chemin | Usage | Qualité | Tests | Limites connues (visibles à la reprise) |
 |---|---|---|---|---|---|

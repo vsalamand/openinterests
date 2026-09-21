@@ -48,41 +48,39 @@ V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21).
 
 ---
 
-## 2. Actif contre quarantaine
+## 2. Ce qui est sur `main`, et où vit le legacy
 
 ```
-✅ ACTIF — utilisable pour V5.2+
-   src/openinterests/research/exp1/   moteur de recherche, autonome, zéro import legacy
-   research/prereg.py                 registre append-only
-   scripts/archive_hl.py              archive HL (étape A)
-   data/hl/                           l'archive (committée)
-   tests/test_exp1_golden.py          le jeu doré
-   deploy/watchdog.py, health_check, smoke    surveillance VPS
+✅ SUR MAIN — le produit
+   src/openinterests/research/machine/   noyau d'exécution, sonde, canary, approbation (Machine V2)
+   src/openinterests/research/exp1/      moteur de recherche, autonome, zéro import legacy
+   research/prereg.py                    registre append-only
+   src/openinterests/notify/telegram.py  envoi Telegram
+   scripts/archive_hl.py                 archive HL (cron arrêté le 2026-09-18, décision Vincent)
+   data/hl/                              l'archive (committée)
+   analysis/qa.py, deploy/run-qa.sh      contrôle qualité par modèle, à la demande
+   deploy/update.sh, setup-runner.sh     mise à jour du VPS, runner auto-hébergé
+   scripts/mutate_execution.py, devbox/  campagne de mutations (gates de capital), machine éphémère
 
-⛔ QUARANTAINE — pipeline v4, encore exécuté par les crons du VPS
-   tout le reste de src/ · analysis/ · la plupart de deploy/
-   et leurs docs (RULESET, INTRADAY-*, LEXICON, SHADOW-CARDS, consult/, exemplars/…)
+🏷 AU TAG legacy-v4-2026-09-21 — le produit éditorial v4 et ses collecteurs
+   cards, intraday, renderers, data/adapters, analysis/*, runners et crons VPS,
+   surveillance v4 (watchdog, health_check, smoke), leurs tests et workflows.
+   Retirés de main et de la CI le 2026-09-21 (décision Vincent) ; lisibles par
+   `git show legacy-v4-2026-09-21:<chemin>`, restaurables par `git checkout`.
 ```
 
 **Patrimoine technique — [`docs/BRIQUES.md`](docs/BRIQUES.md) fait foi**
 (règle de conservation, Vincent 2026-08-31) : l'abandon d'un produit ou d'une
-stratégie ne rend JAMAIS ses composants supprimables. Consulter le registre
-AVANT toute reconstruction ou achat ; protection effective par
-`tests/test_briques_registry.py` ; mises en réserve réversibles gérées sans
-solliciter Vincent, escalade seulement pour perte irréversible, arrêt d'une
-collecte irremplaçable, ou dépense hors autorisation. Les connecteurs
-Binance/Deribit, CVD, volume profile, métriques options, assemblage et
-collecteurs HL sont des CAPACITÉS du projet — leur usage dans une stratégie
-se justifie, leur existence ne se rediscute pas.
+stratégie ne décide pas du sort de ses composants — ils sont conservés par
+git, au tag, pas par leur présence sur `main`. Consulter le registre AVANT
+toute reconstruction ou achat ; protection effective par
+`tests/test_briques_registry.py` (un chemin enregistré doit être sur `main`
+ou servi au tag). Les connecteurs Binance/Deribit, CVD, volume profile,
+métriques options, assemblage et collecteurs HL restent des CAPACITÉS du
+projet, récupérables en une commande.
 
-**Les trois règles de la quarantaine :**
-
-1. **Ne pas l'utiliser** pour V5.2+.
-2. **Ne pas le supprimer** tant que les crons VPS pointent dessus — le VPS fait `git reset --hard origin/main` à chaque run.
-3. **Son sort est une décision de Vincent, en attente** (consignée dans la photographie historique `docs/ETAT.md`).
-
-Les schedules Actions legacy (intraday / eventcheck / report) sont retirés
-depuis le 2026-08-31 ; les workflows restent déclenchables à la main.
+Les docs de l'époque v4 (RULESET, INTRADAY-*, LEXICON, SHADOW-CARDS,
+consult/, exemplars/…) restent dans `docs/` : jamais décisionnelles.
 
 ---
 
