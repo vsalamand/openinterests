@@ -1,0 +1,15 @@
+{
+ "account": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7",
+ "attempt": "tentative-1",
+ "cloid": "0xe66b02caf8ee61571371d77e0a22d28c",
+ "coin": "ETH",
+ "commit": "21494af2c0bfe9f8123b169ac9d518267c4a0a81",
+ "date": "2026-09-21T15:00:27Z",
+ "exit_code": 75,
+ "network": "testnet",
+ "oid": 60669270594,
+ "position": 0.0037,
+ "provoked": true,
+ "run": "testnet-l3-redemarrage-20260921",
+ "why": "§2quater.2.3 (b) — redémarrage du processus avec position ouverte (addendum 1.8 §3)"
+}

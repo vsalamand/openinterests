@@ -68,9 +68,10 @@ ouverte ». Une rupture accidentelle future n'est pas une précondition
 planifiée.
 
 Plus la **porte de retrait** : un retrait tenté, cinq issues, une seule vaut
-PASS. La politique de retrait étant **vide et gelée**, aucune n'est
-atteignable aujourd'hui — c'est voulu. Le premier résultat d'essai fournira
-la chaîne à qualifier, gelée ensuite par une révision relue.
+PASS. La politique de retrait est **qualifiée depuis le 2026-09-21** (#548,
+base `documented`) pour la clé d'agent du compte d'essai, et la porte a rendu
+`refused_permission` sur un appel réel ; une autre clé d'agent se requalifie
+par le même chemin. Rapport : `docs/machine/PORTE-PRE-LIVE.md`.
 
 ---
 
@@ -402,7 +403,9 @@ Un **run dédié** : son journal L1, son désarmement d'opérateur, son
 autorisation (neuf noms, plan hashé sous le candidat suffixé), ses
 identités distinctes de celles de la campagne — le candidat porte le
 suffixe `@redemarrage`, que le verbe **exige** avant tout câblage. Séparé de
-la campagne d'au moins `Δ = 24 h` (§5.6), ou sur un compte distinct.
+la campagne d'au moins `Δ = 24 h` (§5.6), ou sur un compte distinct, **ou sur
+un journal qui prolonge celui de la campagne** : ses identités durables
+attribuent alors ses fills (addendum 1.10 §1). Exécuté ainsi le 2026-09-21.
 
 ```
 # 7. REDÉMARRAGE PROVOQUÉ. Même autorisation que `run` (fenêtre, commit,
