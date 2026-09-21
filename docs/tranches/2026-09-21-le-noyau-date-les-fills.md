@@ -132,7 +132,7 @@ réconciliation ; au second BLOCK de la même famille au gate.
 
 | grandeur | déclaré | marge | incertitude |
 |---|---|---|---|
-| `lignes_production_estimees` | 70 | 230 sur 300 | commentaires compris |
+| `lignes_production_estimees` | 70 estimées, **120 mesurées** | 180 sur 300 | écart : les docstrings des quatre fonctions nouvelles (`read_instant`, `fill_window_start`, `historical_fill`, `_instant`) et les commentaires de l'étape 4 pèsent plus que prévu ; aucun code n'a été ajouté hors du périmètre annoncé |
 | `branches_non_nominales` | 1 | 7 sur 8 | — |
 | `budget_semantique` | 6 | 0 sur 6 | tests et fixture pèsent ; l'artefact de mutations est retiré du corps |
 | fichiers | 11 | 1 sur 12 | noyau, transport, trois tests, fixture, épingle, catalogue de mutations, artefact, brief, marqueur |
