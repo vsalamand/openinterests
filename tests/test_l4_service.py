@@ -9,6 +9,7 @@ Aucun réseau, aucun jeton réel.
 from __future__ import annotations
 
 import logging
+import threading
 
 import pytest
 
@@ -228,10 +229,25 @@ def test_a_rejection_is_durable_and_the_runner_reads_it_as_refused(tmp_path):
 
 
 def test_a_second_service_on_the_same_registers_does_not_start(tmp_path):
+    """Le second service est construit dans un fil borné : un verrou qui
+    ATTENDRAIT son tour au lieu de refuser figerait le test à jamais, et
+    une campagne de mutations ne sait pas conclure sur un délai."""
     scene = Scene(tmp_path)
     scene.demarrer()
-    with pytest.raises(ExecutionRefusal, match="un écrivain tient déjà"):
-        S.Service(scene.config(), transport=scene.double, now=lambda: NB)
+    issue = []
+
+    def second():
+        try:
+            S.Service(scene.config(), transport=scene.double, now=lambda: NB)
+            issue.append("démarré")
+        except ExecutionRefusal as exc:
+            issue.append(str(exc))
+
+    fil = threading.Thread(target=second, daemon=True)
+    fil.start()
+    fil.join(timeout=10)
+    assert not fil.is_alive(), "le second service attend le verrou"
+    assert len(issue) == 1 and "un écrivain tient déjà" in issue[0], issue
     scene.service.fermer()
 
 
