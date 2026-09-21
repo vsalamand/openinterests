@@ -362,7 +362,11 @@ uv pip install --no-deps -r deploy/probe-requirements.txt
 #    LE PROJET LUI-MÊME N'EST PAS DANS LES ÉPINGLES — la fermeture ne
 #    couvre que ses dépendances. Il s'installe donc à part, toujours
 #    `--no-deps` : rien ne doit pouvoir en résoudre une de plus.
-uv pip install --no-deps .
+uv pip install --no-deps -e .
+#    ÉDITABLE, et c'est une correction du 2026-09-21 : installé en copie,
+#    le projet cherche ses épingles à côté de la copie (`parents[4]`) et
+#    `identity` ne peut jamais rendre LOCAL_IDENTITY_PASS. Éditable, le code
+#    exécuté est exactement le fichier du commit.
 
 # 3. IDENTITÉ LOCALE — ne signe rien, n'appelle personne.
 #    Sort 0 sur le seul LOCAL_IDENTITY_PASS ; 1 sur NOT_RUN, sur BLOCK et

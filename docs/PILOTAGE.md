@@ -128,7 +128,7 @@ que l'addendum 1.7 laissait hors campagne).
 
 **Première campagne, 2026-09-21 — BLOCK** (checkpoint de Vincent, commit
 `c4aaa99`, run `testnet-l3-20260921`, VPS d'exécution ; tentative
-conservée sur la branche `premiere-campagne-testnet-publiee`, `4522cd5`).
+publiée sous `data/probe/testnet/testnet-l3-20260921/tentative-1/`).
 `repos-annule` est allé au bout (C1-repos établi), puis cinq fills ETH du
 2026-09-12, d'`oid` inconnu, ont rendu ETH indéterminé à la première
 réconciliation. Contradiction entre la spécification gelée (§2ter.3.3,
@@ -143,22 +143,26 @@ réconciliation et publie les cinq fills historiques.
 **Seconde campagne, 2026-09-21 — RUN, lu et accepté par Vincent**
 (checkpoint 11:23Z, commit `a944c1f` — noyau et consommateurs R9 —,
 candidat `sonde-L3-r9`, run `testnet-l3-r9-20260921`, même compte ;
-artefacts sur la branche `campagne-testnet-r9-publiee`, `daba8ab`). Les
+artefacts sous `data/probe/testnet/testnet-l3-r9-20260921/tentative-1/`). Les
 neuf faits de §2ter.5 sont établis ; les cinq fills du 2026-09-12 sont
 publiés historiques (quatre `oid`) ; C3 dans `[0 ; 1,0 s]` ; porte de
 retrait appelée une fois, `to_qualify` (« Must deposit before performing
 actions ») — la première chaîne réelle à qualifier ; clôture publique
 11:27:32Z : aucun ordre ouvert, aucune position ; coupe-circuit réarmé.
 
-**Prochaine décision — Vincent** : le prochain chantier produit, après
-intégration de la réforme globale menée par Fable. La campagne exhaustive
-de mutations unique s'exécute plus tard, sur le release candidate final,
-avant tout capital réel ; aucun testnet ni correctif sans nouveau mandat.
-Dettes du chemin
-d'exécution, non bloquantes : le plan §4.1 installe le projet en mode non
-éditable, ce qui empêche `identity` de trouver les épingles (installer
-`-e .`) ; le VPS ne clone pas le dépôt privé ; les secrets GitHub
-`HL_AGENT_KEY` / `HL_ACCOUNT_ADDRESS` ne nomment pas leur réseau.
+**Prochaine action produit, rendue possible par ce RUN** — deux, qui
+attendent chacune un GO de Vincent : **(1)** le run de redémarrage provoqué
+avec position ouverte (verbe `restart` puis `recover`, addendum 1.8 §3),
+le dernier sous-cas de la sonde de mise à plat, sur le même compte à partir
+du **2026-09-22 à 11:27Z** (`Δ = 24 h` après la campagne) ; **(2)** la
+qualification de la politique de retrait sur la première chaîne réelle
+rendue (`to_qualify`, « Must deposit before performing actions »), seule
+voie vers une porte pré-live verte, donc vers le canary. La campagne
+exhaustive de mutations unique s'exécute sur le release candidate final,
+avant tout capital réel. Dettes non bloquantes du chemin d'exécution : le
+VPS ne clone pas le dépôt privé (le code y arrive par un paquet git vérifié
+contre l'API GitHub) ; les secrets GitHub `HL_AGENT_KEY` /
+`HL_ACCOUNT_ADDRESS` ne nomment pas leur réseau.
 
 **B · Le premier aller-retour réel du canary** (MVP 0) est un autre objet :
 il n'est jamais une preuve. Son **GO de financement est donné** ; son
@@ -184,11 +188,10 @@ du 2026-09-10) : elle se donne par Telegram, au moment du run.
 
 **Les verrous communs aux deux :**
 
-1. **Revue adverse pré-testnet de l'unité C entière et du réalignement
-   R7** — exigée avant tout appel externe, **non faite** ; elle est
-   demandée par l'issue étiquetée `demande-checkpoint` qui cite le SHA du
-   merge final. C'est l'emploi juste de Fable : chercher ce qui
-   invaliderait, pas piloter la construction.
+1. **Revue adverse** — faite sur `c4aaa99` le 2026-09-21 (elle a nommé
+   la contradiction levée par R9) ; depuis la réforme du même jour, la
+   revue indépendante se place aux gates de capital (`docs/LIVRAISON.md`),
+   plus avant chaque appel testnet.
 2. **Qualification de la clé** (§3.2 du plan) : trois verdicts qui ne se
    mélangent pas. Le verdict du dépôt aujourd'hui est
    `LOCAL_IDENTITY_NOT_RUN` — les épingles ne sont pas résolues, donc la

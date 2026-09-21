@@ -113,13 +113,12 @@ porte ces empreintes.
 - La table fermée des faits, les cinq scénarios, les intentions et
   l'empreinte du plan (1.7).
 - §6 (reprise, verdict, rejeu) et §7 (retrait) : inchangés.
-- La tentative `tentative-1` du run `testnet-l3-20260921` : conservée
-  telle qu'écrite (branche `premiere-campagne-testnet-publiee`, commit
-  `4522cd5`), verdict BLOCK ; rien n'y est réinterprété. La campagne qui
-  a suivi sous cette règle — run `testnet-l3-r9-20260921`, commit
-  `a944c1f`, verdict RUN, neuf faits établis, cinq fills publiés
-  historiques — est conservée sur la branche `campagne-testnet-r9-publiee`
-  (commit `daba8ab`).
+- La tentative `tentative-1` du run `testnet-l3-20260921` : publiée
+  telle qu'écrite sous `data/probe/testnet/testnet-l3-20260921/`, verdict
+  BLOCK ; rien n'y est réinterprété. La campagne qui a suivi sous cette
+  règle — run `testnet-l3-r9-20260921`, commit `a944c1f`, verdict RUN,
+  neuf faits établis, cinq fills publiés historiques — est publiée sous
+  `data/probe/testnet/testnet-l3-r9-20260921/`.
 
 ## 6 · Autorité
 
