@@ -1,0 +1,82 @@
+{
+ "account": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7",
+ "account_checks": {
+  "modes": [
+   {
+    "seq": 2,
+    "value": "disabled"
+   }
+  ],
+  "roles": [
+   {
+    "of": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7",
+    "role": "agent",
+    "seq": 4
+   }
+  ]
+ },
+ "attempt": "tentative-1",
+ "chain": true,
+ "facts": {
+  "C1-exécutable": "not_measured",
+  "C1-repos": "established",
+  "C1-repos-sans-accusé": "not_measured",
+  "C2": "not_measured",
+  "C3": "not_measured",
+  "C4-après-fill": "not_measured",
+  "C4-concurrence": "not_measured",
+  "C4-repos": "not_measured",
+  "sonde de mise à plat §2ter.2.6": "not_measured"
+ },
+ "issues": {
+  "repos-accuse-perdu": {
+   "calls": 8,
+   "outstanding": []
+  },
+  "repos-annule": {
+   "calls": 12,
+   "outstanding": []
+  }
+ },
+ "network": "testnet",
+ "plan_sha256": "858dc64aed0a0a21aa28b679e91bec31180da71ac63d008c4fd3006ee8a7ca8a",
+ "recorded": [
+  "repos-accuse-perdu",
+  "repos-annule"
+ ],
+ "run": "testnet-l3-20260921",
+ "safety": {
+  "armed": true,
+  "flat": false,
+  "state": "undetermined"
+ },
+ "scenarios": [
+  {
+   "class": "established",
+   "cloid": "0x203e890e1ba403078c34bba6b24452f3",
+   "evidence_seq": 19,
+   "facts": {
+    "C1-repos": "established"
+   },
+   "observed": {
+    "acked_oid": 60644816815,
+    "before": "live",
+    "cancel": "accepted",
+    "category": "cancelled",
+    "fills": 0,
+    "indexed_after_reads": 1,
+    "observation": null,
+    "oid": 60644816815,
+    "open_in_open_orders": true,
+    "settled_after_observation": false,
+    "status": "canceled"
+   },
+   "scenario": "repos-annule",
+   "what": "C1-repos"
+  }
+ ],
+ "transport": true,
+ "verdict": "BLOCK",
+ "why": "repos-accuse-perdu : ouverture — ETH est INDÉTERMINÉ — aucune exposition nouvelle tant que la lecture de l'exchange n'est pas exploitable. Travailler par-dessus une incertitude construit deux positions là où on en croit une",
+ "withdrawal": null
+}

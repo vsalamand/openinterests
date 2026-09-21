@@ -1,0 +1,35 @@
+{"candidate": "probe:testnet:sonde-L3-r9", "event": "unblock", "run": "testnet-l3-r9-20260921", "t": 1789989956, "why": "campagne L3 testnet R9 autorisée par Vincent au checkpoint du 2026-09-21, commit a944c1f, fenêtre 11:23Z-17:23Z"}
+{"boundary": 0, "candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x03f18cda275ec38d104ef632cda12c3e", "coin": "ETH", "event": "target", "intent": "open", "qty": 0.0074, "reduce_only": false, "side": 1, "t": 1789989976}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x03f18cda275ec38d104ef632cda12c3e", "coin": "ETH", "event": "ack", "oid": 60656238301, "t": 1789989978}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x03f18cda275ec38d104ef632cda12c3e", "coin": "ETH", "event": "reconciled", "t": 1789989983}
+{"boundary": 1, "candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x7b52413c4e48a0fbcab6e812a7bcee1c", "coin": "ETH", "event": "target", "intent": "open", "qty": 0.0074, "reduce_only": false, "side": 1, "t": 1789989983}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x7b52413c4e48a0fbcab6e812a7bcee1c", "coin": "ETH", "event": "undetermined", "t": 1789989984, "why": "envoi sans réponse exploitable"}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x7b52413c4e48a0fbcab6e812a7bcee1c", "coin": "ETH", "event": "ack", "oid": 60656243607, "t": 1789989985, "why": "association établie par orderStatus(cloid)"}
+{"candidate": "probe:testnet:sonde-L3-r9", "coin": "ETH", "event": "undetermined", "resolved": true, "t": 1789989989, "why": "lecture redevenue exploitable"}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x7b52413c4e48a0fbcab6e812a7bcee1c", "coin": "ETH", "event": "reconciled", "t": 1789989989}
+{"boundary": 2, "candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x9197d5b5c767107215d21f70ae314304", "coin": "ETH", "event": "target", "intent": "open", "qty": 0.0037, "reduce_only": false, "side": 1, "t": 1789989990}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x9197d5b5c767107215d21f70ae314304", "coin": "ETH", "event": "ack", "oid": 60656250526, "t": 1789989991}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x9197d5b5c767107215d21f70ae314304", "coin": "ETH", "event": "fill", "qty": 0.0037, "t": 1789989991, "total": 0.0037, "why": "exécuté à l'envoi"}
+{"boundary": 2, "candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xd7643d50ad80480e682705d53c449609", "coin": "ETH", "event": "target", "intent": "close", "qty": 0.0037, "reduce_only": true, "side": -1, "t": 1789989994}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xd7643d50ad80480e682705d53c449609", "coin": "ETH", "event": "ack", "oid": 60656254297, "t": 1789989996}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xd7643d50ad80480e682705d53c449609", "coin": "ETH", "event": "fill", "qty": 0.0037, "t": 1789989996, "total": 0.0037, "why": "exécuté à l'envoi"}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0x9197d5b5c767107215d21f70ae314304", "coin": "ETH", "event": "reconciled", "t": 1789990000}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xd7643d50ad80480e682705d53c449609", "coin": "ETH", "event": "reconciled", "t": 1789990000}
+{"boundary": 3, "candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xf3a3dca0b9980a94e016d99b74e9a0df", "coin": "ETH", "event": "target", "intent": "open", "qty": 0.0037, "reduce_only": false, "side": 1, "t": 1789990000}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xf3a3dca0b9980a94e016d99b74e9a0df", "coin": "ETH", "event": "undetermined", "t": 1789990001, "why": "envoi sans réponse exploitable"}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xf3a3dca0b9980a94e016d99b74e9a0df", "coin": "ETH", "event": "ack", "oid": 60656259434, "t": 1789990003, "why": "association établie par orderStatus(cloid)"}
+{"boundary": 3, "candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xe73e380f19d0f3f992a7b70fc602fc3f", "coin": "ETH", "event": "target", "intent": "close", "qty": 0.0037, "reduce_only": true, "side": -1, "t": 1789990005}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xe73e380f19d0f3f992a7b70fc602fc3f", "coin": "ETH", "event": "ack", "oid": 60656263735, "t": 1789990007}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xe73e380f19d0f3f992a7b70fc602fc3f", "coin": "ETH", "event": "fill", "qty": 0.0037, "t": 1789990007, "total": 0.0037, "why": "exécuté à l'envoi"}
+{"candidate": "probe:testnet:sonde-L3-r9", "coin": "ETH", "event": "undetermined", "resolved": true, "t": 1789990010, "why": "lecture redevenue exploitable"}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xe73e380f19d0f3f992a7b70fc602fc3f", "coin": "ETH", "event": "reconciled", "t": 1789990010}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xf3a3dca0b9980a94e016d99b74e9a0df", "coin": "ETH", "event": "fill", "qty": 0.0037, "t": 1789990010, "total": 0.0037, "why": "établi par l'exchange"}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xf3a3dca0b9980a94e016d99b74e9a0df", "coin": "ETH", "event": "reconciled", "t": 1789990010}
+{"boundary": 4, "candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xd7c2f2341de24312554a0361ea248cec", "coin": "ETH", "event": "target", "intent": "open", "qty": 0.0074, "reduce_only": false, "side": 1, "t": 1789990011}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xd7c2f2341de24312554a0361ea248cec", "coin": "ETH", "event": "undetermined", "t": 1789990012, "why": "envoi sans réponse exploitable"}
+{"candidate": "probe:testnet:sonde-L3-r9", "event": "block", "t": 1789990012, "why": "sonde de mise à plat — §2ter.2.6"}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xd7c2f2341de24312554a0361ea248cec", "coin": "ETH", "event": "neutralise", "t": 1789990013, "why": "annulation envoyée — son issue ne conclut rien"}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xd7c2f2341de24312554a0361ea248cec", "coin": "ETH", "event": "ack", "oid": 60656268016, "t": 1789990014, "why": "association établie par orderStatus(cloid)"}
+{"candidate": "probe:testnet:sonde-L3-r9", "coin": "ETH", "event": "undetermined", "resolved": true, "t": 1789990014, "why": "lecture redevenue exploitable"}
+{"candidate": "probe:testnet:sonde-L3-r9", "cloid": "0xd7c2f2341de24312554a0361ea248cec", "coin": "ETH", "event": "reconciled", "t": 1789990014}
+{"candidate": "probe:testnet:sonde-L3-r9", "event": "block", "t": 1789990019, "why": "fin de campagne — le coupe-circuit se réarme"}

@@ -739,6 +739,9 @@ class Pilot:
         #: une fois, et le compteur est ce qui le rend vérifiable — « une
         #: fois » ne se lit pas dans du code, il se compte.
         self.gate_calls = 0
+        #: LES FILLS HISTORIQUES (révision R9) : d'`oid` inconnu, antérieurs
+        #: à la fenêtre du run, ils ne bloquent pas — et ils sont publiés.
+        self.historical_fills = set()
 
     # -- la campagne -----------------------------------------------------
 
@@ -1518,6 +1521,7 @@ class Pilot:
             issue = self.executor.reconcile()
         except ExecutionRefusal as exc:
             raise _Blocked(f"{step['scenario']} : réconciliation — {exc}")
+        self.historical_fills.update(issue["historical_fills"])
         if issue["drift"]:
             raise _Blocked(
                 f"{step['scenario']} : dérive après réconciliation "
@@ -1637,6 +1641,7 @@ class Pilot:
             # établi par défaut — et la même hiérarchie de gravité qu'au
             # scénario décide, jamais l'ordre d'itération.
             "facts": _facts_flat(resultats),
+            "historical_fills": sorted(self.historical_fills),
             "safety": securite,
             "withdrawal": retrait, "transport": True,
             "chain": relu["chain"], "recorded": sorted(relu["scenarios"]),

@@ -1,0 +1,203 @@
+{
+ "account": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7",
+ "account_checks": {
+  "modes": [
+   {
+    "seq": 2,
+    "value": "disabled"
+   },
+   {
+    "seq": 148,
+    "value": "disabled"
+   },
+   {
+    "seq": 156,
+    "value": "disabled"
+   }
+  ],
+  "roles": [
+   {
+    "of": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7",
+    "role": "agent",
+    "seq": 4
+   }
+  ]
+ },
+ "attempt": "tentative-1",
+ "chain": true,
+ "facts": {
+  "C1-exécutable": "established",
+  "C1-repos": "established",
+  "C1-repos-sans-accusé": "established",
+  "C2": "established",
+  "C3": "established",
+  "C4-après-fill": "established",
+  "C4-concurrence": "established",
+  "C4-repos": "established",
+  "sonde de mise à plat §2ter.2.6": "established"
+ },
+ "historical_fills": [
+  59934052731,
+  59934056992,
+  59934060743,
+  59934071068
+ ],
+ "issues": {
+  "concurrence": {
+   "calls": 16,
+   "outstanding": []
+  },
+  "flat": {
+   "calls": 19,
+   "outstanding": []
+  },
+  "remplissage-clos": {
+   "calls": 17,
+   "outstanding": []
+  },
+  "repos-accuse-perdu": {
+   "calls": 12,
+   "outstanding": []
+  },
+  "repos-annule": {
+   "calls": 12,
+   "outstanding": []
+  }
+ },
+ "network": "testnet",
+ "plan_sha256": "f846d13cf9acec7ef9a206eae4213820257ed438311b40ef4bd744e318cddc72",
+ "recorded": [
+  "concurrence",
+  "flat",
+  "remplissage-clos",
+  "repos-accuse-perdu",
+  "repos-annule"
+ ],
+ "run": "testnet-l3-r9-20260921",
+ "safety": {
+  "armed": true,
+  "flat": true,
+  "state": "flat"
+ },
+ "scenarios": [
+  {
+   "class": "established",
+   "cloid": "0x03f18cda275ec38d104ef632cda12c3e",
+   "evidence_seq": 19,
+   "facts": {
+    "C1-repos": "established"
+   },
+   "observed": {
+    "acked_oid": 60656238301,
+    "before": "live",
+    "cancel": "accepted",
+    "category": "cancelled",
+    "fills": 0,
+    "indexed_after_reads": 1,
+    "observation": null,
+    "oid": 60656238301,
+    "open_in_open_orders": true,
+    "settled_after_observation": false,
+    "status": "canceled"
+   },
+   "scenario": "repos-annule",
+   "what": "C1-repos"
+  },
+  {
+   "class": "established",
+   "cloid": "0x7b52413c4e48a0fbcab6e812a7bcee1c",
+   "evidence_seq": 45,
+   "facts": {
+    "C1-repos-sans-accusé": "established",
+    "C3": "established",
+    "C4-repos": "established"
+   },
+   "observed": {
+    "acked_oid": 60656243607,
+    "before": "live",
+    "cancel": "accepted",
+    "category": "cancelled",
+    "fills": 0,
+    "indexed_after_reads": 1,
+    "indexing_latency_s": {
+     "lower": 0.0,
+     "reads": 1,
+     "upper": 0.9958500983193517
+    },
+    "observation": null,
+    "oid": 60656243607,
+    "open_in_open_orders": true,
+    "settled_after_observation": false,
+    "status": "canceled"
+   },
+   "scenario": "repos-accuse-perdu",
+   "what": "C1-repos-sans-accusé, C3 et C4-repos"
+  },
+  {
+   "class": "established",
+   "cloid": "0x9197d5b5c767107215d21f70ae314304",
+   "evidence_seq": 68,
+   "facts": {
+    "C1-exécutable": "established",
+    "C2": "established",
+    "C4-après-fill": "established"
+   },
+   "observed": {
+    "acked_oid": 60656250526,
+    "cancel_after_fill": "rejected",
+    "category": "executed",
+    "close_oid": 60656254297,
+    "fills_found": true,
+    "fills_reads": 1,
+    "flat": true,
+    "in_user_fills": true,
+    "observation": null,
+    "oid": 60656250526,
+    "status": "filled"
+   },
+   "scenario": "remplissage-clos",
+   "what": "C1-exécutable, C2 et C4-après-fill"
+  },
+  {
+   "class": "established",
+   "cloid": "0xf3a3dca0b9980a94e016d99b74e9a0df",
+   "evidence_seq": 102,
+   "facts": {
+    "C4-concurrence": "established"
+   },
+   "observed": {
+    "cancel": "rejected",
+    "category": "executed",
+    "fills": 1,
+    "fills_reads": 1,
+    "position": 0.0037,
+    "settled": true,
+    "status": "filled"
+   },
+   "scenario": "concurrence",
+   "what": "C4-concurrence"
+  },
+  {
+   "class": "established",
+   "cloid": "0xd7c2f2341de24312554a0361ea248cec",
+   "evidence_seq": null,
+   "facts": {
+    "sonde de mise à plat §2ter.2.6": "established"
+   },
+   "observed": {
+    "inventory": 1,
+    "state": "flat"
+   },
+   "scenario": "flat",
+   "what": "sonde de mise à plat §2ter.2.6"
+  }
+ ],
+ "transport": true,
+ "verdict": "RUN",
+ "why": "",
+ "withdrawal": {
+  "calls": 1,
+  "outcome": "to_qualify",
+  "why": "Must deposit before performing actions. User: 0x70ed622203ca3e9f9d154bbe02cada51dcbb4db5"
+ }
+}
