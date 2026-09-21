@@ -492,6 +492,70 @@ def test_an_orphan_fill_in_the_window_proves_nothing(repris):
     assert "orphelin" in (rendu.get("why") or "").lower()
 
 
+def _with_a_foreign_fill(piece, fill) -> None:
+    """Remplace la DERNIÈRE réponse `userFills` de la reprise par un seul
+    fill d'`oid` étranger au plan, chaîne recalculée."""
+    chemin = Path(piece["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    cible = max(l["seq"] for l in lignes if l.get("kind") == "answer"
+                and (appels.get(l.get("call_seq")) or {}).get("verb")
+                == "userFills")
+    _rewrite(chemin, _rechain([dict(l, body=[fill]) if l["seq"] == cible
+                               else l for l in lignes]))
+
+
+def _window_start(piece) -> int:
+    """`T0 − Δ` du NOYAU : la première ligne du journal du run (R9)."""
+    lignes = [json.loads(l) for l in Path(piece["journal"]).read_text(
+        encoding="utf-8").splitlines() if l]
+    return lignes[0]["t"] * 1000 - 24 * 3600 * 1000
+
+
+def test_the_final_reader_has_no_window_of_its_own():
+    """R9 — une seule définition de la fenêtre : le lecteur final lit
+    celle du noyau, il n'en garde aucune copie."""
+    from openinterests.research.machine import execution as X
+    assert not hasattr(FP, "DELTA_MS")
+    assert FP.fill_window_start is X.fill_window_start
+    assert FP.historical_fill is X.historical_fill
+
+
+def test_a_foreign_fill_before_the_window_is_historical_and_counted(repris):
+    """R9 / §5.6 — hors fenêtre : historique, COMPTÉ, jamais bloquant."""
+    _with_a_foreign_fill(repris, {"oid": 999999, "tid": 7, "coin": "ETH",
+                                  "sz": "1.0",
+                                  "time": _window_start(repris) - 1})
+    rendu = _verdict(repris)
+    assert rendu["state"] == FP.FLAT_PROVEN, rendu.get("why")
+    assert rendu["historical_fills"] == 1
+
+
+def test_the_window_starts_at_the_first_line_of_the_journal(repris):
+    """R9 — la borne `T0 − Δ` est celle du noyau, lue sur la première ligne
+    du journal, et elle est INCLUSE : un fill daté exactement là bloque."""
+    _with_a_foreign_fill(repris, {"oid": 999999, "tid": 7, "coin": "ETH",
+                                  "sz": "1.0",
+                                  "time": _window_start(repris)})
+    rendu = _verdict(repris)
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "orphelin" in (rendu.get("why") or "").lower()
+
+
+@pytest.mark.parametrize("when", [None, "1789197718524", 1.5, -1],
+                         ids=["nulle", "chaîne", "flottant", "négative"])
+def test_a_foreign_fill_without_a_readable_date_proves_nothing(repris, when):
+    """R9 point 2 — le lecteur tenait une date illisible pour de
+    l'historique : c'était vert par défaut. Elle bloque désormais."""
+    fill = {"oid": 999999, "tid": 7, "coin": "ETH", "sz": "1.0"}
+    if when is not None:
+        fill["time"] = when
+    _with_a_foreign_fill(repris, fill)
+    rendu = _verdict(repris)
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "orphelin" in (rendu.get("why") or "").lower()
+
+
 def test_a_reduction_without_a_null_re_read_proves_nothing(repris):
     """Une position relue non nulle puis disparue SANS qu'aucune sortie
     reduce-only ne soit enregistrée n'a pas été soldée : elle a été perdue
