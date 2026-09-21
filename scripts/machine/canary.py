@@ -169,27 +169,27 @@ def main(argv=None, *, cablage=None, now=time.time, pause=time.sleep,
                     "le plan nomme un approbateur Telegram : une politique "
                     "scriptée ferait deux écrans pour une fiche")
             try:
-                rapport = derouler(run, emettre=_emettre(run, environ,
-                                                         transport),
-                                   pause=pause, cadence_s=args.cadence_s,
-                                   ecart_s=args.ecart_s)
+                emettre = _emettre(run, environ, transport)
             except ExecutionRefusal:
                 run.fermer()
                 raise
-            print(f"verdict {rapport['verdict']} ; rapport {rapport['sha256']}")
-            return 0 if rapport["verdict"] in ("PASS", "NON OUVERT") else 1
-        if args.politique is None:
-            raise ExecutionRefusal("un plan `policy:` exige --politique")
-        regle = _lire(args.politique, "politique")
-        politique = PolitiqueScriptee(
-            regle, plan=run.plan, decisions_path=run.repertoire / DECISIONS,
-            now=lambda: datetime.fromtimestamp(now(), tz=timezone.utc)
-            .strftime(FORMAT_UTC), noter=run._noter)
-        try:
-            rapport = derouler(run, annoncer=politique, pause=pause,
+            rapport = derouler(run, emettre=emettre, pause=pause,
                                cadence_s=args.cadence_s, ecart_s=args.ecart_s)
-        finally:
-            politique.fermer()
+        else:
+            if args.politique is None:
+                raise ExecutionRefusal("un plan `policy:` exige --politique")
+            regle = _lire(args.politique, "politique")
+            politique = PolitiqueScriptee(
+                regle, plan=run.plan,
+                decisions_path=run.repertoire / DECISIONS,
+                now=lambda: datetime.fromtimestamp(now(), tz=timezone.utc)
+                .strftime(FORMAT_UTC), noter=run._noter)
+            try:
+                rapport = derouler(run, annoncer=politique, pause=pause,
+                                   cadence_s=args.cadence_s,
+                                   ecart_s=args.ecart_s)
+            finally:
+                politique.fermer()
         print(f"verdict {rapport['verdict']} ; rapport {rapport['sha256']}")
         return 0 if rapport["verdict"] in ("PASS", "NON OUVERT") else 1
     except ExecutionRefusal as exc:
