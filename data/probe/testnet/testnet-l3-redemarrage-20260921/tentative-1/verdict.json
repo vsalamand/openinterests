@@ -1,0 +1,9 @@
+{
+ "attempt": "tentative-1",
+ "recovered": true,
+ "restart": true,
+ "restart_declaration": "établie",
+ "restart_why": null,
+ "verdict": "FLAT_PROVEN",
+ "why": null
+}
