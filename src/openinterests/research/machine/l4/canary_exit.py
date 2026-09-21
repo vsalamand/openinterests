@@ -17,8 +17,9 @@ DEUX LECTURES, PAS UNE
 -----------------------
 L'état final se prouve par deux lectures séparées d'un écart fourni — la
 latence mesurée par la sonde de classe C : exploitables, sans position,
-sans ordre ouvert, sans fill d'`oid` inconnu du journal, sans intention en
-vol (C9).
+sans ordre ouvert, sans fill d'`oid` inconnu du journal daté dans la
+fenêtre du run (révision R9 ; un fill antérieur est compté à part), sans
+intention en vol (C9).
 
 LES COMPTES SE RAPPROCHENT, ILS NE SE SUPPOSENT PAS
 ----------------------------------------------------
@@ -39,7 +40,8 @@ Il ne juge pas le run et n'écrit pas le rapport : c'est la livraison 4b.
 """
 from __future__ import annotations
 
-from ..execution import (ExecutionRefusal, TransportUnavailable, is_a_stop,
+from ..execution import (ExecutionRefusal, TransportUnavailable,
+                         fill_window_start, historical_fill, is_a_stop,
                          read_quantity)
 from .canary_report import CONTREDIT, ETABLI, INCONNU, constat, zero_reel
 from .canary_run import TOLERANCE_USD, valeur_du_compte
@@ -108,11 +110,19 @@ def lecture_finale(run) -> dict:
     fills = lu["fills"]
     exploitable = isinstance(fills, list)
     position = sum(abs(p["net"]) for p in lu["positions"])
+    # §2quater.2.7 (b), révision R9 : la fenêtre du NOYAU, et elle seule.
+    # Un fill d'`oid` inconnu antérieur est compté à part, jamais ignoré.
+    debut = fill_window_start(executor.journal.read())
+    inconnus = [f for f in fills if f["oid"] not in connus] \
+        if exploitable else []
+    anciens = sum(1 for f in inconnus
+                  if historical_fill(f.get("time"), debut))
     return {"exploitable": exploitable, "t": run._now(),
             "position": 0 if position <= _EPS else position,
             "ordres_ouverts": len(lu["open"]),
-            "fills_oid_inconnu": sum(1 for f in fills if f["oid"] not in connus)
+            "fills_oid_inconnu": len(inconnus) - anciens
             if exploitable else None,
+            "fills_historiques": anciens if exploitable else None,
             "en_vol": len(run.safety.outstanding()),
             "cause": "" if exploitable else "historique de fills inexploitable"}
 

@@ -257,9 +257,11 @@ def test_a_final_state_that_is_not_flat_is_a_contradiction(
         carnet.resting[999] = {"coin": "ETH", "cloid": None, "sz": 1.0,
                                "orig": 1.0, "buys": True, "px": "1"}
     else:
+        # DATÉ DANS LA FENÊTRE DU RUN (R9) : un fill antérieur serait
+        # historique, et ne contredirait rien à lui seul.
         carnet.fills.append({"coin": "ETH", "px": "2000.0", "sz": "0.001",
-                             "oid": 12345, "cloid": None, "tid": 1, "time": 1,
-                             "hash": "0x1"})
+                             "oid": 12345, "cloid": None, "tid": 1,
+                             "time": _debut_de_fenetre(run), "hash": "0x1"})
     rendu = X.deux_lectures(run, ecart_s=5, pause=horloge.attendre)
     run.fermer()
     assert rendu["constat"]["classe"] == "contredit"
@@ -268,6 +270,27 @@ def test_a_final_state_that_is_not_flat_is_a_contradiction(
     assert rendu["lectures"][0][champ]
     autres = {"position", "ordres_ouverts", "fills_oid_inconnu"} - {champ}
     assert not any(rendu["lectures"][0][c] for c in autres)
+
+
+def _debut_de_fenetre(run) -> int:
+    """`T0 − Δ` du noyau : la première ligne du journal du run (R9)."""
+    return run.safety.executor.journal.read()[0]["t"] * 1000 - 24 * 3600_000
+
+
+def test_an_unknown_fill_before_the_window_is_counted_not_contradicting(
+        tmp_path, qualifie):
+    """R9 — la condition *(b)* de C9 ne compte que les fills d'`oid`
+    inconnu datés dans la fenêtre ; un fill antérieur est compté à part,
+    publié historique, et l'état final reste plat."""
+    run, horloge, carnet = _plat(tmp_path)
+    carnet.fills.append({"coin": "ETH", "px": "2000.0", "sz": "0.001",
+                         "oid": 12345, "cloid": None, "tid": 1,
+                         "time": _debut_de_fenetre(run) - 1, "hash": "0x1"})
+    rendu = X.deux_lectures(run, ecart_s=5, pause=horloge.attendre)
+    run.fermer()
+    assert rendu["constat"]["classe"] == "établi", rendu["constat"]
+    assert [l["fills_oid_inconnu"] for l in rendu["lectures"]] == [0, 0]
+    assert [l["fills_historiques"] for l in rendu["lectures"]] == [1, 1]
 
 
 def test_an_order_still_in_flight_contradicts_the_final_state(

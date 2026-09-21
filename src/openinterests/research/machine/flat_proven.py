@@ -23,7 +23,8 @@ from pathlib import Path
 
 from . import recovery, transcript
 from .execution import (TERMINAL_STATUS, ExecutionRefusal, Journal,
-                        classify_status, read_oid)
+                        classify_status, fill_window_start, historical_fill,
+                        read_oid)
 
 #: §6.1 — repris de `recovery`, jamais redéclarés : deux tables d'états
 #: divergeraient.
@@ -34,9 +35,6 @@ BLOCK_TERMINAL = recovery.BLOCK_TERMINAL
 #: le transcript incomplet, et §6.4 ne conclut pas dessus.
 CLOSING = ("orderStatus", "clearinghouseState", "openOrders", "userFills",
            "userFillsByTime")
-
-#: §5.6 — la désynchronisation par défaut (ms), aucune n'étant mesurée.
-DELTA_MS = 24 * 3600 * 1000
 
 
 def engaged_identities(directory) -> set:
@@ -199,10 +197,12 @@ def verdict(*, directory, journal_path, plan, probes_left=0,
     if restants:
         return ouvert(f"des ordres du plan sont encore ouverts : {restants}")
 
-    orphelin = _orphans(lignes, appels, borne, oids, genesis)
+    orphelin, historiques = _orphans(lignes, appels, borne, oids,
+                                     fill_window_start(entier))
     if orphelin is not None:
         return ouvert(orphelin)
-    return {"state": FLAT_PROVEN, "why": None}
+    return {"state": FLAT_PROVEN, "why": None,
+            "historical_fills": historiques}
 
 
 def _verb_of(line, appels) -> "str | None":
@@ -321,20 +321,24 @@ def _is_reduce_only(question) -> bool:
     return recovery.is_an_exit(question)
 
 
-def _orphans(lignes, appels, borne, oids, genesis) -> "str | None":
-    """§5.6 — un fill de la fenêtre `[T0 − Δ, T1 + Δ]` dont l'`oid` n'est
-    attribué à aucune identité interdit PASS à la campagne entière. Hors
-    fenêtre : historique, compté, jamais assimilé, jamais bloquant."""
-    t0 = genesis.get("t_wall", 0) * 1000 - DELTA_MS
-    t1 = lignes[-1].get("t_wall", 0) * 1000 + DELTA_MS
+def _orphans(lignes, appels, borne, oids, start) -> tuple:
+    """§5.6, révision R9 — un fill dont l'`oid` n'est attribué à aucune
+    identité interdit PASS à la campagne entière, sauf s'il est antérieur à
+    la fenêtre du NOYAU (`start` = `T0 − Δ`, première ligne du journal) :
+    historique, compté, jamais assimilé, jamais bloquant. Une date
+    illisible n'est jamais historique. Rend `(motif ou None, historiques)`.
+    """
+    historiques = 0
     for verbe in ("userFills", "userFillsByTime"):
         for ligne in _answers(lignes, appels, verbe, borne):
             for fill in ligne.get("body") or []:
-                quand = fill.get("time") if isinstance(fill, dict) else None
-                if not isinstance(quand, (int, float)) or not t0 <= quand <= t1:
-                    continue                      # hors fenêtre : historique
-                if read_oid(fill.get("oid")) not in oids:
-                    return (f"fill orphelin dans la fenêtre du run : `oid` "
-                            f"{fill.get('oid')} attribué à aucune identité "
-                            f"(§5.6)")
-    return None
+                fill = fill if isinstance(fill, dict) else {}
+                if read_oid(fill.get("oid")) in oids:
+                    continue
+                if historical_fill(fill.get("time"), start):
+                    historiques += 1
+                    continue
+                return (f"fill orphelin dans la fenêtre du run, ou sans date "
+                        f"lisible : `oid` {fill.get('oid')} attribué à "
+                        f"aucune identité (§5.6, révision R9)", historiques)
+    return None, historiques
