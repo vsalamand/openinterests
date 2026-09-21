@@ -117,9 +117,7 @@ def test_the_gate_runs_on_sonnet_not_fable():
     du LITTÉRAL `models=ANTHROPIC_MODELS` dans le fichier. Rien ne
     garantissait que la constante pointe vraiment sur Sonnet. On lit la
     valeur, et on capture le modèle réellement transmis."""
-    from panel import ANTHROPIC_MODELS, FRONTIER_ANTHROPIC_MODELS
-    assert ANTHROPIC_MODELS[0].startswith("claude-sonnet")
-    assert FRONTIER_ANTHROPIC_MODELS[0].startswith("claude-fable")
+    assert qa.QA_MODEL.startswith("claude-sonnet")
 
     seen = {}
 
@@ -127,14 +125,13 @@ def test_the_gate_runs_on_sonnet_not_fable():
         seen["models"], seen["max_tokens"] = models, max_tokens
         return "rien\nVERDICT: PASS"
 
-    import panel as panel_mod
-    real = panel_mod._anthropic_call
-    panel_mod._anthropic_call = fake_call
+    real = qa._anthropic_call
+    qa._anthropic_call = fake_call
     try:
         qa.run_qa(diff="+ x", out=lambda _s: None)
     finally:
-        panel_mod._anthropic_call = real
-    assert seen["models"][0].startswith("claude-sonnet"), seen
+        qa._anthropic_call = real
+    assert seen["models"] == (qa.QA_MODEL,), seen
     assert seen["max_tokens"] == qa.QA_MAX_TOKENS
 
 

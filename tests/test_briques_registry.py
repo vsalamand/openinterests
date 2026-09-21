@@ -1,9 +1,11 @@
 """Protection effective du patrimoine technique (REGLE-CONSERVATION-BRIQUES).
 
-Fails the build when a registered brick is deleted or moved without the
-registry being updated, when a py brick stops importing, or when the VPS
-collector configs disappear. Deliberately light: it protects traceability,
-it certifies neither functional equivalence nor strategy validity.
+Fails the build when a registered brick is neither on main nor readable at
+the legacy tag the registry names, or when the tag itself is missing from
+this clone. Since 2026-09-21 (decision Vincent, operating-model reform) the
+legacy product lives at that tag, not on main: a brick is conserved when
+git can still serve it. Deliberately light: it protects traceability, it
+certifies neither functional equivalence nor strategy validity.
 """
 import re
 import subprocess
@@ -25,40 +27,50 @@ def _paths():
     return sorted(set(out))
 
 
+def _legacy_tag() -> str:
+    """Le tag que le registre nomme comme lieu de conservation du legacy."""
+    m = re.search(r"tag `(legacy-v4-\d{4}-\d{2}-\d{2})`", REG.read_text())
+    assert m, "docs/BRIQUES.md ne nomme aucun tag `legacy-v4-<date>`"
+    return m.group(1)
+
+
+def _git(*args) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], capture_output=True, text=True,
+                          cwd=ROOT)
+
+
+def _served_at_tag(tag: str, path: str) -> bool:
+    """git sert-il ce chemin (fichier ou répertoire) à ce tag ?"""
+    return _git("cat-file", "-e", f"{tag}:{path.rstrip('/')}").returncode == 0
+
+
 def test_registry_exists_and_names_bricks():
     assert REG.exists()
     assert len(_paths()) >= 10
 
 
-def test_every_registered_brick_path_exists():
-    missing = [p for p in _paths() if not (ROOT / p).exists()]
+def test_the_legacy_tag_is_verified_in_this_clone():
+    tag = _legacy_tag()
+    r = _git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}")
+    assert r.returncode == 0, (
+        f"le tag {tag} nommé par docs/BRIQUES.md n'existe pas dans ce clone — "
+        "`git fetch --tags origin` ; un legacy que git ne sert plus n'est "
+        "pas conservé")
+
+
+def test_every_registered_brick_is_on_main_or_served_at_the_tag():
+    tag = _legacy_tag()
+    missing = [p for p in _paths()
+               if not (ROOT / p).exists() and not _served_at_tag(tag, p)]
     assert not missing, (
-        f"briques enregistrees ABSENTES du repo: {missing} — une suppression/"
-        "deplacement exige la mise a jour du registre (destination de "
-        "conservation + motif), jamais un delete silencieux")
+        f"briques enregistrees ABSENTES de main ET du tag {tag}: {missing} — "
+        "une suppression exige que git serve encore le chemin au tag nommé "
+        "par le registre, jamais un delete silencieux")
 
 
-def test_python_bricks_still_import():
-    mods = ["openinterests.data.adapters.binance",
-            "openinterests.data.adapters.deribit",
-            "openinterests.data.adapters.hyperliquid",
-            "openinterests.data.compute.flow",
-            "openinterests.data.compute.structure",
-            "openinterests.data.compute.options",
-            "openinterests.data.assemble"]
-    r = subprocess.run(
-        ["python3", "-c", "import sys; sys.path.insert(0,'src'); " +
-         "; ".join(f"import {m}" for m in mods) + "; print('ok')"],
-        capture_output=True, text=True, cwd=ROOT)
-    assert "ok" in r.stdout, r.stderr[-400:]
-
-
-def test_collectors_are_not_silently_disabled():
-    # The decommission guard must touch ONLY the product runners, never the
-    # collectors (irreplaceable collection -> Vincent escalation).
-    for f in ("deploy/hlflow_ws.py", "deploy/hlflow.service",
-              "deploy/hlpos_cron.py", "scripts/archive_hl.py"):
-        assert (ROOT / f).exists(), f
-        assert ".decommissioned" not in (ROOT / f).read_text(), (
-            f"{f}: un collecteur ne se met jamais sous la garde de "
-            "decommission produit — separer service et collecte")
+def test_the_archive_collector_stays_on_main():
+    # La seule collecte encore active (l'archive HL) reste sur main, et un
+    # collecteur ne se met jamais sous une garde de décommission produit.
+    f = ROOT / "scripts" / "archive_hl.py"
+    assert f.exists()
+    assert ".decommissioned" not in f.read_text()

@@ -5,6 +5,11 @@ puisse pas être jugé sur des données déjà vues. La règle existait dans
 un document depuis le 2026-08-11 ; elle demandait à quelqu'un de se
 souvenir, six semaines plus tard, de ce qui était déjà lu. Ici elle est
 structurelle.
+
+Les scènes du LECTEUR v4 du registre (`analysis/prereg_read.py`, qui
+rejouait les règles de sélection des cartes contre le journal du produit
+éditorial) vivent avec lui au tag `legacy-v4-2026-09-21` depuis la réforme
+du 2026-09-21 : ce fichier ne garde que le registre lui-même.
 """
 from __future__ import annotations
 
@@ -114,7 +119,9 @@ def test_the_registry_in_the_repo_is_intact_and_declares_the_burned_probe():
     2026-08-15, inscrite EXPLORATOIRE parce qu'elle a brûlé ses 17
     cartes pour tout usage confirmatoire, et la première hypothèse
     confirmatoire — le seuil de production, jugé seulement sur les
-    cartes à venir.
+    cartes à venir. Le seuil de production lui-même (`SELECT_MIN` de
+    `intraday/detect22.py`) vit au tag du legacy ; sa valeur inscrite, 4,
+    reste ce que le registre atteste.
     """
     from pathlib import Path
     repo = Path(__file__).resolve().parent.parent
@@ -128,13 +135,6 @@ def test_the_registry_in_the_repo_is_intact_and_declares_the_burned_probe():
         "la sonde qui a grillé l'échantillon doit être exploratoire"
     live = by_name["select-min-4-lift"]
     assert live["exploratory"] is False and live["threshold"] == 4
-    # le seuil inscrit est celui de la PRODUCTION, lu à sa source — pas
-    # une valeur recopiée dans la couche d'analyse, qui divergerait au
-    # premier changement de règle
-    import sys
-    sys.path.insert(0, str(repo / "src"))
-    from openinterests.intraday.detect22 import SELECT_MIN
-    assert live["threshold"] == SELECT_MIN
 
 
 def test_perp_cvd_inverted_sign_is_registered_exploratory_not_actionable():
@@ -150,132 +150,6 @@ def test_perp_cvd_inverted_sign_is_registered_exploratory_not_actionable():
         "signe observé sous le plancher — aucune décision ne s'appuie dessus"
     assert axis["ts"] == "2026-08-16T12:46:00Z"
     assert "INVERSE" in axis["hypothesis"]
-
-
-def test_the_reader_refuses_a_tampered_registry(tmp_path):
-    """Signaler une altération dans un texte que personne ne relit
-    reviendrait au même que la taire : le lecteur sort en erreur."""
-    mod = _load_reader()
-    reg = tmp_path / "prereg.jsonl"
-    prereg.register(reg, name="h", hypothesis="x", threshold=4,
-                    population="p", exclusions="e", metric="m",
-                    ts="2026-08-15T00:00:00Z")
-    journal = tmp_path / "empty.jsonl"
-    journal.write_text("", encoding="utf-8")
-    assert mod.main(["--registry", str(reg), "--journal", str(journal)]) == 0
-    reg.write_text(reg.read_text(encoding="utf-8").replace(
-        '"threshold": 4', '"threshold": 2'), encoding="utf-8")
-    assert mod.main(["--registry", str(reg), "--journal", str(journal)]) == 1
-
-
-def _load_reader():
-    import importlib.util
-    from pathlib import Path
-    repo = Path(__file__).resolve().parent.parent
-    s = importlib.util.spec_from_file_location(
-        "prereg_read", repo / "analysis" / "prereg_read.py")
-    mod = importlib.util.module_from_spec(s)
-    s.loader.exec_module(mod)
-    return mod
-
-
-def _journal_line(card_id, sel_score, sel_axes, arm="raw"):
-    import json
-    emitted = {"event": "emitted",
-               "card": {"card_id": card_id, "asset": "BTC",
-                        "created_at": "2026-08-10T00:00:00Z",
-                        "direction": "long", "ruleset": "intraday-2.8",
-                        "context": {"arm": arm, "family": "t3_capitulation",
-                                    "sel_score": sel_score,
-                                    "sel_axes": sel_axes}}}
-    resolved = {"event": "resolved", "card_id": card_id, "r": 1.0,
-                "ts": "2026-08-11T00:00:00Z"}
-    return json.dumps(emitted) + "\n" + json.dumps(resolved) + "\n"
-
-
-def test_the_full_rule_entry_is_evaluated_not_crashed(tmp_path):
-    """L'entrée règle-complète porte un seuil TEXTE. Avant le dispatch,
-    `score_split` comparait un entier à cette chaîne : TypeError à la
-    première carte éligible, avalé par le runner — l'instrument au
-    statut le plus élevé plantait en silence."""
-    mod = _load_reader()
-    reg = tmp_path / "prereg.jsonl"
-    prereg.register(reg, name="regle-complete", hypothesis="x",
-                    threshold="select_verdict() de detect22.py, importée",
-                    population="p", exclusions="e", metric="m",
-                    ts="2026-08-09T00:00:00Z")
-    axes = {"structure": True, "volume": True, "funding": True,
-            "oi": True, "cvd": True, "basis": True}
-    journal = tmp_path / "cards.jsonl"
-    journal.write_text(_journal_line("c1", 6, axes), encoding="utf-8")
-    assert mod.main(["--registry", str(reg),
-                     "--journal", str(journal)]) == 0
-
-
-def test_the_rule_split_replays_the_veto_the_score_cannot_see(tmp_path):
-    """Un score qui passe avec un veto de structure qui refuse : la
-    production rejette, le seuil de score accepterait. Le dispatch doit
-    mesurer la production."""
-    mod = _load_reader()
-    axes_vetoed = {"structure": False, "volume": True, "funding": True,
-                   "oi": True, "cvd": True, "basis": True}
-    journal = tmp_path / "cards.jsonl"
-    journal.write_text(_journal_line("c1", 5, axes_vetoed),
-                       encoding="utf-8")
-    rows = mod.ra.derive_arms(mod.ra.load_rows(
-        journal, extra={"sel_score": "sel_score",
-                        "sel_axes": "sel_axes"}))
-    (row,) = rows
-    assert mod.score_split(row, 4) is True       # le score seul accepte
-    assert mod.rule_split(row, None) is False    # la production refuse
-
-
-def test_a_row_without_axes_is_excluded_from_the_rule_not_counted_lo(
-        tmp_path):
-    mod = _load_reader()
-    journal = tmp_path / "cards.jsonl"
-    journal.write_text(_journal_line("c1", 5, None), encoding="utf-8")
-    rows = mod.ra.derive_arms(mod.ra.load_rows(
-        journal, extra={"sel_score": "sel_score",
-                        "sel_axes": "sel_axes"}))
-    (row,) = rows
-    assert mod._replayable(row) is False
-
-
-def test_an_unknown_threshold_blocks_instead_of_measuring_wrong(tmp_path):
-    """Un seuil que le module ne sait pas évaluer sort en erreur — un
-    readout qui saute une hypothèse en silence est un registre partiel
-    qui se présente comme complet."""
-    mod = _load_reader()
-    reg = tmp_path / "prereg.jsonl"
-    prereg.register(reg, name="inconnu", hypothesis="x",
-                    threshold="la médiane mobile des scores",
-                    population="p", exclusions="e", metric="m",
-                    ts="2026-08-09T00:00:00Z")
-    journal = tmp_path / "empty.jsonl"
-    journal.write_text("", encoding="utf-8")
-    assert mod.main(["--registry", str(reg),
-                     "--journal", str(journal)]) == 1
-
-
-def test_the_real_registry_reads_green_end_to_end(tmp_path):
-    """`main()` contre le VRAI registre du dépôt doit sortir 0.
-
-    C'est le test que la revue de code a réclamé : la première version
-    du dispatch classait le script de diagnostic exploratoire
-    (seuil = texte libre, lecture de distribution) comme « non
-    évaluable » et sortait 1 — une fausse alarme quotidienne dans
-    run-daily, avec une suite entièrement verte. Un readout qui échoue
-    sur le registre de production n'est couvert par aucun registre
-    synthétique."""
-    from pathlib import Path
-    mod = _load_reader()
-    real = Path(__file__).resolve().parent.parent / "docs" / \
-        "PREREGISTRATIONS.jsonl"
-    journal = tmp_path / "empty.jsonl"
-    journal.write_text("", encoding="utf-8")
-    assert mod.main(["--registry", str(real),
-                     "--journal", str(journal)]) == 0
 
 
 def test_one_candidate_rule_at_a_time(tmp_path):
@@ -334,69 +208,3 @@ def test_a_candidate_rule_must_declare_its_expected_sign_per_axis(tmp_path):
         raise AssertionError("une candidate sans axes a été acceptée")
     except ValueError as e:
         assert "axes" in str(e)
-
-
-def test_the_machine_v2_kinds_are_out_of_card_scope(tmp_path):
-    """MACHINE V2 (`docs/MACHINE-V2.md` §7.5, gelée 2026-09-01) ajoute deux
-    kinds au registre : `program_open` (memo de mécanisme — §S0.3 : « aucun
-    outcome ne peut être produit ») et `stress_readout` (verdict KILL-ONLY
-    sur fenêtres brûlées — §S2.9). Ni l'un ni l'autre n'a de population de
-    cartes v4. Les compter en « non évaluable » ferait sortir le lecteur en
-    erreur dans `run-daily.sh` chaque matin — la fausse alarme quotidienne
-    que le test de bout en bout garde depuis l'ère V5.2."""
-    mod = _load_reader()
-    reg = tmp_path / "prereg.jsonl"
-    for name, kind in (("prog-m2", "program_open"),
-                       ("stress-m2c1", "stress_readout")):
-        prereg.register(reg, name=name, hypothesis="x",
-                        threshold={"s2_cost_mult": 2},
-                        population="p", exclusions="e", metric="m",
-                        ts="2026-09-01T00:00:00Z", kind=kind)
-    journal = tmp_path / "empty.jsonl"
-    journal.write_text("", encoding="utf-8")
-    assert mod.main(["--registry", str(reg), "--journal", str(journal)]) == 0
-    entries = prereg.load(reg)
-    assert all(mod.out_of_card_scope(e) for e in entries)
-    assert all(mod.split_for(e)[0] is None for e in entries)
-
-
-def test_the_v5_2_kinds_keep_behaving_exactly_as_before(tmp_path):
-    """Le commit d6974f8 a mis `protocol_freeze` et `candidate_rule` hors
-    périmètre cartes. L'ajout des kinds Machine V2 ne doit rien y changer :
-    c'est la régression que la factorisation aurait pu introduire."""
-    mod = _load_reader()
-    reg = tmp_path / "prereg.jsonl"
-    prereg.register(reg, name="gel", hypothesis="x", threshold={"a": 1},
-                    population="p", exclusions="e", metric="m",
-                    ts="2026-08-31T00:00:00Z", kind="protocol_freeze")
-    journal = tmp_path / "empty.jsonl"
-    journal.write_text("", encoding="utf-8")
-    assert mod.main(["--registry", str(reg), "--journal", str(journal)]) == 0
-    (e,) = prereg.load(reg)
-    assert mod.out_of_card_scope(e)
-    assert "hors périmètre cartes" in mod.split_for(e)[2]
-
-
-def test_a_numeric_threshold_stays_evaluable_whatever_the_kind(tmp_path):
-    """LE GARDE QUI EMPÊCHE UN KIND DE FAIRE DISPARAÎTRE UNE MESURE. Un
-    seuil NUMÉRIQUE reste un seuil de score : sans ce garde, ajouter un
-    kind suffirait à retirer en silence une hypothèse que ce module sait
-    mesurer."""
-    mod = _load_reader()
-    e = {"kind": "program_open", "threshold": 4}
-    assert mod.out_of_card_scope(e) is False
-    assert mod.split_for(e)[0] is mod.score_split
-
-
-def test_an_unknown_kind_still_blocks_instead_of_measuring_wrong(tmp_path):
-    """La liste est FERMÉE : un kind inconnu porteur d'un seuil texte
-    n'est pas silencieusement toléré."""
-    mod = _load_reader()
-    reg = tmp_path / "prereg.jsonl"
-    prereg.register(reg, name="inconnu", hypothesis="x",
-                    threshold="une règle non câblée", population="p",
-                    exclusions="e", metric="m", ts="2026-09-01T00:00:00Z",
-                    kind="shadow_readout")
-    journal = tmp_path / "empty.jsonl"
-    journal.write_text("", encoding="utf-8")
-    assert mod.main(["--registry", str(reg), "--journal", str(journal)]) == 1
