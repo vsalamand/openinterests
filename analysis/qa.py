@@ -164,6 +164,55 @@ QA_PARALLELE = 3
 #: et un repli automatique la contourne sans que personne ne décide.
 QA_MODEL = "claude-sonnet-5"
 
+#: Au-delà de ce budget de sortie, le SDK exige le streaming. 8 000 était le
+#: chemin non streamé du panel v4 ; le gate, à 24 000, streame — comme avant.
+STREAM_ABOVE_TOKENS = 8_000
+
+
+def _anthropic_call(prompt: str, brief: str, *, client=None,
+                    models: tuple = (QA_MODEL,),
+                    max_tokens: int = QA_MAX_TOKENS) -> str:
+    """L'APPEL MODÈLE DU GATE, autonome depuis le 2026-09-21.
+
+    Il vivait dans `analysis/panel.py`, le panel du produit éditorial v4,
+    parti au tag `legacy-v4-2026-09-21`. Même contrat : le prompt en
+    système (cacheable), le morceau en message, la réponse préfixée du
+    modèle qui a répondu, un vide imprimé et jamais avalé, une exception
+    relevée après le dernier modèle. Aucun compteur de coût : le gate compte
+    ses appels lui-même (`QA-APPELS`).
+    """
+    if client is None:
+        import anthropic
+        client = anthropic.Anthropic()
+    last = None
+    for model in models:
+        try:
+            kw = dict(
+                model=model, max_tokens=max_tokens,
+                system=[{"type": "text", "text": prompt,
+                         "cache_control": {"type": "ephemeral"}}],
+                messages=[{"role": "user", "content": brief}],
+            )
+            if max_tokens > STREAM_ABOVE_TOKENS and hasattr(
+                    client.messages, "stream"):
+                with client.messages.stream(**kw) as stream:
+                    resp = stream.get_final_message()
+            else:
+                resp = client.messages.create(**kw)
+            text = "".join(b.text for b in resp.content
+                           if getattr(b, "type", "") == "text").strip()
+            if text:
+                return f"[{model}]\n{text}"
+            print(f"!! {model} a répondu VIDE (raisonnement au-delà du "
+                  f"budget de {max_tokens} jetons)")
+        except Exception as e:  # noqa: BLE001 — le dernier modèle relève
+            print(f"!! {model} a échoué ({type(e).__name__}: "
+                  f"{str(e)[:160]})")
+            last = e
+    if last:
+        raise last
+    return EMPTY_ANSWER
+
 
 class GitFailed(RuntimeError):
     """git n'a pas pu produire le diff. Ce n'est PAS un diff vide."""
@@ -791,7 +840,6 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
         fin("diff vide — rien à juger.")
         return 0
     if call is None:
-        from panel import _anthropic_call
         # SONNET, ET RIEN D'AUTRE (Vincent, 2026-08-15 : « CE N'EST PAS
         # NORMAL D'UTILISER FABLE »).
         #
