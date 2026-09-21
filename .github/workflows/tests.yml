@@ -67,7 +67,8 @@ jobs:
           echo "lane=$LANE ($(wc -l < /tmp/changed | tr -d ' ') chemins)"
       - name: Documents only — nothing to pay
         if: steps.lane.outputs.lane == 'docs'
-        run: echo "documents seuls : aucun test à payer, le check est vert"
+        run: |
+          echo "documents seuls - aucun test a payer, le check est vert"
       - uses: actions/setup-python@v5
         if: steps.lane.outputs.lane != 'docs'
         with:
