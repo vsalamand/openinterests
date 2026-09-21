@@ -296,8 +296,42 @@ def test_a_fill_row_that_cannot_be_read_makes_the_reading_undetermined(row):
     tx = transport(http=fake_http({
         "openOrders": [],
         "clearinghouseState": {"assetPositions": []},
-        "userFills": [{"oid": 12, "coin": "BTC", "sz": "1.0"}, row]}))
+        "userFills": [{"oid": 12, "coin": "BTC", "sz": "1.0",
+                       "time": T_FILL}, row]}))
     assert tx.snapshot()["outcome"] == "unknown", row
+
+
+#: Un horodatage d'exchange réel : le premier fill ETH du 2026-09-12.
+T_FILL = 1789197718524
+
+
+def test_each_fill_carries_its_exchange_timestamp():
+    """R9 — le noyau ne peut dater un fill que si le transport garde son
+    `time` : sans lui, la fenêtre de §2ter.3.3 n'a rien à comparer."""
+    tx = transport(http=fake_http({
+        "openOrders": [],
+        "clearinghouseState": {"assetPositions": []},
+        "userFills": [{"oid": 12, "coin": "BTC", "sz": "1.0",
+                       "time": T_FILL, "tid": 7}]}))
+    assert tx.snapshot()["fills"] == [
+        {"oid": 12, "coin": "BTC", "qty": 1.0, "time": T_FILL}]
+
+
+@pytest.mark.parametrize("when", [None, "1789197718524", 1.5, True, -1],
+                         ids=["nulle", "chaîne", "flottant", "booléen",
+                              "négative"])
+def test_a_fill_without_a_readable_timestamp_makes_the_reading_undetermined(
+        when):
+    """R9 point 2 — une date illisible n'est jamais historique par défaut :
+    le transport refuse la ligne, et la lecture entière devient
+    inutilisable, comme pour un `oid` ou une quantité illisibles."""
+    ligne = {"oid": 12, "coin": "BTC", "sz": "1.0", "time": when}
+    for row in (ligne, {k: v for k, v in ligne.items() if k != "time"}):
+        tx = transport(http=fake_http({
+            "openOrders": [],
+            "clearinghouseState": {"assetPositions": []},
+            "userFills": [row]}))
+        assert tx.snapshot()["outcome"] == "unknown", row
 
 
 def test_a_fill_history_at_its_cap_proves_the_absence_of_nothing():
@@ -305,7 +339,7 @@ def test_a_fill_history_at_its_cap_proves_the_absence_of_nothing():
     laisserait conclure « cet ordre n'a jamais abouti » à partir d'une
     liste qui s'arrête avant lui — le défaut qui a contaminé une campagne
     entière sur le funding."""
-    full = [{"oid": 5000 + i, "coin": "BTC", "sz": "1.0"}
+    full = [{"oid": 5000 + i, "coin": "BTC", "sz": "1.0", "time": T_FILL}
             for i in range(HL.FILLS_CAP)]
     tx = transport(http=fake_http({"openOrders": [],
                                    "clearinghouseState": {"assetPositions": []},

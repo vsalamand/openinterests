@@ -240,6 +240,45 @@ def read_oid(value) -> "int | None":
     return value
 
 
+#: LA FENÊTRE DES FILLS D'`oid` INCONNU — §2ter.3.3, révision R9 : `Δ`, en
+#: millisecondes, tant qu'aucune autre borne n'est mesurée. UNE SEULE
+#: DÉFINITION : le lecteur final et le canary l'importent d'ici.
+FILL_WINDOW_DELTA_MS = 24 * 3600 * 1000
+
+
+def read_instant(value) -> "int | None":
+    """Un instant entier et positif, ou `None` — même forme qu'un `oid` :
+    un booléen, une chaîne ou un flottant ne datent rien."""
+    return read_oid(value)
+
+
+def fill_window_start(lines) -> "int | None":
+    """`T0 − Δ` en millisecondes, `T0` étant la PREMIÈRE ligne du journal
+    du run — celle qui précède la genèse de sa première tentative, si bien
+    qu'une tentative rompue du même run reste dans la fenêtre.
+
+    `None` dès qu'une ligne n'a pas d'instant lisible : sans départ sûr, il
+    n'y a pas de fenêtre, et aucun fill n'est historique.
+    """
+    instants = [line.get("t") for line in lines]
+    if not instants or any(read_instant(t) is None for t in instants):
+        return None
+    return instants[0] * 1000 - FILL_WINDOW_DELTA_MS
+
+
+def historical_fill(when, start) -> bool:
+    """Le fill est-il antérieur à la fenêtre `[T0 − Δ, T1 + Δ]` ?
+
+    Vrai SEULEMENT pour un horodatage d'exchange entier, positif et
+    strictement antérieur à `T0 − Δ` : la borne est incluse dans la
+    fenêtre. Une date absente, mal typée ou négative n'est jamais
+    historique ; une date postérieure est dans la fenêtre, ou incohérente,
+    et bloque dans les deux cas.
+    """
+    return (start is not None and read_instant(when) is not None
+            and when < start)
+
+
 class ExecutionRefusal(Exception):
     """Refus d'agir plutôt qu'action sur un état incertain.
 
@@ -986,8 +1025,10 @@ class Executor:
                 "les ordres ouverts ne prouve pas qu'il n'a jamais abouti",
                 outcome=UNKNOWN)
 
-        state = _derive(self.journal.read())
+        lines = self.journal.read()
+        state = _derive(lines)
         orders = state["orders"]
+        start = fill_window_start(lines)
 
         # ---- 1. les ordres ouverts, lus par leur `oid` ----------------
         murky, live = set(), set()
@@ -1026,8 +1067,15 @@ class Executor:
             if read_oid(row.get("oid")) not in by_oid:
                 murky.add(row["coin"])
         got_by_oid: dict = {}
+        historical = []
         for row in fills:
             oid = self._row_key(row, "une EXÉCUTION")
+            if oid not in by_oid and historical_fill(row.get("time"), start):
+                # R9 : antérieur à la fenêtre du run. Publié, jamais
+                # attribué, il ne bloque pas à lui seul — une position
+                # qu'il porterait reste une dérive.
+                historical.append(oid)
+                continue
             if oid not in by_oid:
                 # Quelqu'un porte cette position. #407 laissait tomber la
                 # ligne en silence : elle disparaissait du livre, ce qui est
@@ -1135,6 +1183,7 @@ class Executor:
         # l'exposition relue vaut UNDETERMINED. Un appelant qui croit le
         # rapport travaille alors par-dessus une incertitude.
         return {"outcome": ACCEPTED, "drift": drift,
+                "historical_fills": historical,
                 "undetermined_coins": sorted(
                     _derive(self.journal.read())["undetermined_coins"])}
 

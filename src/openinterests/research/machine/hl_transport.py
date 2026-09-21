@@ -76,7 +76,7 @@ import os
 import urllib.request
 
 from .execution import (ACCEPTED, REJECTED, UNKNOWN, TransportUnavailable,
-                        is_a_stop, read_oid, read_quantity)
+                        is_a_stop, read_instant, read_oid, read_quantity)
 
 #: Les deux réseaux, nommés. Aucun défaut : voir l'en-tête.
 ENDPOINTS = {
@@ -512,6 +512,20 @@ def _identity(row, what) -> int:
     return oid
 
 
+def _instant(row, what) -> int:
+    """L'horodatage d'exchange d'une exécution, ou un aveu.
+
+    §2ter.3.3, révision R9 : la fenêtre des fills d'`oid` inconnu se juge
+    sur ce `time`. Une date illisible n'est jamais historique par défaut —
+    elle rend la lecture entière inutilisable, comme un `oid` illisible.
+    """
+    when = read_instant(row.get("time"))
+    if when is None:
+        raise _Unreadable(f"{what} sans horodatage exploitable : "
+                          f"{row.get('time')!r}")
+    return when
+
+
 def _quantity(value, what) -> float:
     """La taille d'un ordre ouvert ou d'une exécution : la MÊME règle que
     `read_quantity` du noyau — un nombre fini et strictement positif.
@@ -611,5 +625,6 @@ def _fills(history: list) -> "list | None":
                 f"ligne d'exécution illisible : {type(row).__name__}")
         out.append({"oid": _identity(row, "exécution"),
                     "coin": _coin(row, "exécution"),
-                    "qty": _quantity(row.get("sz"), "exécution")})
+                    "qty": _quantity(row.get("sz"), "exécution"),
+                    "time": _instant(row, "exécution")})
     return out
