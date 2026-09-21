@@ -326,10 +326,12 @@ def test_the_workflow_reads_the_script_without_writing_it_to_the_tree():
     y = (REPO / ".github" / "workflows" / "qa.yml").read_text(encoding="utf-8")
     ycode = "\n".join(ln for ln in y.splitlines()
                       if not ln.lstrip().startswith("#"))
-    assert "git show ${{ github.sha }}:deploy/run-qa.sh" in ycode
+    # Le SHA est celui que l'opérateur a nommé au lancement (outil à la
+    # demande depuis le 2026-09-21), jamais un FETCH_HEAD qui bouge.
+    assert "git show ${{ github.event.inputs.sha }}:deploy/run-qa.sh" in ycode
     assert "git checkout" not in ycode
-    # fetch et lecture de FETCH_HEAD sous LE MÊME verrou : un fetch
-    # concurrent déplacerait FETCH_HEAD entre les deux.
+    # fetch et lecture sous LE MÊME verrou : un fetch concurrent déplacerait
+    # la ref entre les deux.
     lock_line = [ln for ln in ycode.splitlines() if "git show " in ln][0]
     assert "flock" in lock_line and "git fetch" in lock_line
     # deux revues simultanées ne peuvent pas se marcher dessus
@@ -513,9 +515,11 @@ def test_the_workflow_hands_the_gate_the_sha_that_fired_it():
     y = (REPO / ".github" / "workflows" / "qa.yml").read_text(encoding="utf-8")
     ycode = "\n".join(ln for ln in y.splitlines()
                       if not ln.lstrip().startswith("#"))
-    assert "git show ${{ github.sha }}:deploy/run-qa.sh" in ycode
+    # Le SHA nommé au lancement est lu ET jugé : le script extrait et le
+    # commit passé au gate viennent du même commit.
+    assert "git show ${{ github.event.inputs.sha }}:deploy/run-qa.sh" in ycode
     run_line = [ln for ln in ycode.splitlines() if "bash $S" in ln][0]
-    assert "${{ github.sha }}" in run_line
+    assert "${{ github.event.inputs.sha }}" in run_line
 
 
 def test_the_fetch_retries_the_transient_that_killed_a_round():
@@ -571,56 +575,25 @@ def test_a_model_failure_blocks_instead_of_buying_another_one():
     assert len(calls) == 1, "le gate a réessayé avec un autre modèle"
 
 
-def test_a_batch_too_large_to_review_is_refused_on_its_shape():
-    """Vincent, 2026-08-15 : « comment on fait si tu ne respectes même
-    pas les règles qu'on a établies ? »
-
-    La règle « grouper par thème » existe depuis le 2026-08-07 et a été
-    enfreinte toute la journée du 15 août : quatre décisions produit
-    dans un diff, huit tours de revue. Une règle que l'agent doit se
-    rappeler ne marche pas ; celle-ci tourne sur CI et bloque le merge.
-    """
+def test_a_large_batch_is_reviewed_not_refused_on_its_file_count():
+    """Le plafond de douze fichiers est retiré (réforme du 2026-09-21) : un
+    lot de vingt fichiers courts est relu, pas refusé sur sa forme."""
     diff = "".join(
         f"diff --git a/f{i}.py b/f{i}.py\n--- a/f{i}.py\n+++ b/f{i}.py\n"
-        f"@@\n+ligne {i}\n" for i in range(qa.MAX_FILES + 3))
+        f"@@\n+ligne {i}\n" for i in range(20))
     calls = []
     lines = []
-    rc = qa.run_qa(diff=diff, call=lambda p, b: calls.append(b) or "PASS",
-                   out=lines.append)
-    text = "\n".join(lines)
-    assert rc == 1, text
-    assert qa.BLOCK in text
-    assert "fichiers modifiés" in text and "plafond" in text
-    assert calls == [], "le gate a payé un modèle sur un lot irrelisible"
-
-
-def test_the_cap_counts_files_not_mentions_of_the_word_file():
-    """Un fichier qui PARLE de `diff --git` n'est pas douze fichiers.
-
-    Première version du plafond : `raw.count("diff --git ")`, qui compte
-    aussi les occurrences DANS le contenu des fichiers. `qa.py` porte
-    lui-même ce littéral, donc le gate s'attribuait des fichiers
-    fantômes et a bloqué son propre lot sur son propre code source.
-
-    Il bloquait du bon côté — mais il mesurait une grandeur qui n'est
-    pas celle de la règle, et un garde-fou qui mesure autre chose que ce
-    qu'il annonce finit par se tromper dans l'autre sens.
-    """
-    body = "".join(f'+    if line.startswith("diff --git "):  # {i}\n'
-                   for i in range(qa.MAX_FILES + 5))
-    diff = ("diff --git a/qa.py b/qa.py\n--- a/qa.py\n+++ b/qa.py\n@@\n"
-            + body)
-    lines = []
     rc = qa.run_qa(diff=diff,
-                   call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
+                   call=lambda p, b: calls.append(b) or "VERDICT: PASS",
                    out=lines.append)
     text = "\n".join(lines)
-    assert "plafond" not in text, text
     assert rc == 0, text
+    assert "plafond" not in text
+    assert calls, "le gate n'a relu aucun morceau"
 
 
 def test_a_batch_within_the_cap_is_still_reviewed():
-    """Le plafond refuse une FORME, il ne remplace pas la revue."""
+    """Le plafond de morceau borne une FORME, il ne remplace pas la revue."""
     diff = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@\n+x\n")
     lines = []
     rc = qa.run_qa(diff=diff, call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
@@ -950,23 +923,6 @@ def test_every_other_file_is_submitted_byte_for_byte(monkeypatch):
     assert recu == [avant + apres]
 
 
-def test_the_withheld_artefact_still_counts_against_the_file_cap():
-    """Retiré du corps, il reste un fichier du lot : douze autres plus lui
-    font treize, et le plafond refuse avant tout appel. À onze autres, le
-    lot en compte douze et passe au modèle."""
-    autres = [_section(f"src/f{n}.py") for n in range(qa.MAX_FILES)]
-    appels, dit = [], []
-    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
-                     diff="".join(autres) + _genere(), out=dit.append)
-    assert code == 1 and appels == []
-    assert f"{qa.MAX_FILES + 1} fichiers" in "\n".join(dit)
-
-    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
-                     diff="".join(autres[1:]) + _genere(),
-                     out=lambda _s: None)
-    assert code == 0 and appels
-
-
 @pytest.mark.parametrize("homonyme", [
     "docs/MUTATION-EXECUTION.json",
     "x/docs/machine/MUTATION-EXECUTION.json",
@@ -1107,12 +1063,11 @@ def test_a_repeated_header_is_context_and_says_so():
 
 # -- 5. les plafonds ne bougent pas, et un morceau bloquant bloque tout -------
 
-def test_the_two_caps_did_not_move():
-    """Le découpage descend d'un cran ; les plafonds, eux, sont ceux qu'une
-    panne de production a fixés. Les relever pour faire passer une
-    livraison serait déplacer la règle au lieu de faire le travail."""
+def test_the_chunk_cap_did_not_move_and_the_file_cap_is_gone():
+    """Le plafond de morceau est celui qu'une panne de production a fixé.
+    Le plafond de fichiers, lui, est retiré (réforme du 2026-09-21)."""
     assert qa.MAX_DIFF_CHARS == 18_000
-    assert qa.MAX_FILES == 12
+    assert not hasattr(qa, "MAX_FILES")
 
 
 def test_one_blocking_part_of_a_split_file_blocks_the_whole_verdict():
@@ -1438,19 +1393,6 @@ def test_everything_but_the_withheld_contents_is_submitted_byte_for_byte(
     assert recu == [avant + apres]
 
 
-def test_the_withheld_marker_still_counts_against_the_file_cap():
-    autres = [_section(f"src/f{n}.py") for n in range(qa.MAX_FILES)]
-    appels, dit = [], []
-    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
-                     diff="".join(autres) + _marqueur(), out=dit.append)
-    assert code == 1 and appels == []
-    assert f"{qa.MAX_FILES + 1} fichiers" in "\n".join(dit)
-    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
-                     diff="".join(autres[1:]) + _marqueur(),
-                     out=lambda _s: None)
-    assert code == 0 and appels
-
-
 @pytest.mark.parametrize("voisin", ["deploy/.qa.bak", "x/deploy/.qa",
                                     "deploy/.qa2", "deploy/.probe",
                                     "deploy/qa"])
@@ -1715,9 +1657,9 @@ def test_the_gate_runs_straight_in_the_judged_worktree(tmp_path):
 def test_the_file_count_counts_withheld_paths_too():
     """Le compte de fichiers reste une mesure du diff : marqueur et artefact
     retirés du corps y comptent."""
-    autres = [_section(f"src/f{n}.py") for n in range(qa.MAX_FILES - 1)]
+    autres = [_section(f"src/f{n}.py") for n in range(3)]
     diff = "".join(autres) + _genere() + _marqueur()
-    assert qa.fichiers_du_diff(diff) == qa.MAX_FILES + 1
+    assert qa.fichiers_du_diff(diff) == 5
 
 
 # --- une abstention se redemande UNE fois, et elle seule ----------------------
@@ -1861,9 +1803,8 @@ def _decoupeur_fautif(monkeypatch):
     lambda mp: dict(diff="   "),
     lambda mp: dict(diff=None, base="nope"),
     lambda mp: dict(diff=_trop_dense(mp)),
-    lambda mp: dict(diff=_diff_de(qa.MAX_FILES + 1)),
     lambda mp: dict(diff=_decoupeur_fautif(mp)),
-], ids=["diff-vide", "git-en-panne", "ligne-trop-dense", "trop-de-fichiers",
+], ids=["diff-vide", "git-en-panne", "ligne-trop-dense",
         "defaut-du-decoupeur"])
 def test_un_refus_avant_tout_appel_ecrit_zero_appel(monkeypatch, scene):
     modele = _Suite({})
