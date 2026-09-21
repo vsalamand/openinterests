@@ -23,7 +23,8 @@ AUCUNE EXÉCUTION NE SE PROUVE PAR VACUITÉ
 ------------------------------------------
 Chaque intention consommée est non envoyée prouvée, rejetée sans `oid`, ou
 accusée et réconciliée à zéro fill ; les deux lectures finales sont
-exploitables, plates, sans fill d'`oid` inconnu. Sinon on ne sait pas.
+exploitables, plates, sans fill d'`oid` inconnu daté dans la fenêtre du
+run (révision R9). Sinon on ne sait pas.
 
 CE QUE CE MODULE NE FAIT PAS
 -----------------------------

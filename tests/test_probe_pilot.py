@@ -3140,3 +3140,27 @@ def test_the_nominal_campaign_never_calls_die(tmp_path):
     assert rapport["verdict"] == PL.RUN, rapport["why"]
     assert codes == []
     assert not (piece["pilot"].directory / PL.RESTART_DECLARATION).exists()
+
+
+# ============================================================================
+# RÉVISION R9 — LES FILLS HISTORIQUES SONT PUBLIÉS DANS LE RAPPORT
+# ============================================================================
+
+def test_a_historical_fill_is_published_in_the_campaign_report(tmp_path):
+    """R9 — un fill d'`oid` inconnu antérieur à la fenêtre ne bloque pas,
+    mais il n'est jamais ignoré : le rapport de campagne le publie. Celui-ci
+    est le premier fill ETH du compte d'essai, le 2026-09-12."""
+    double = ExchangeDouble(script=_trace(_probe()), **SCENE_DE_COMPTE)
+    double.fills = [{"coin": "ETH", "px": "2503.5", "sz": "0.004",
+                     "oid": 59934052731, "tid": 1, "time": 1789197718524,
+                     "hash": "0x1"}]
+    rapport = _campagne(tmp_path, double=double)["pilot"].run()
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    assert rapport["historical_fills"] == [59934052731]
+
+
+def test_a_campaign_without_history_publishes_none(tmp_path):
+    """Et une campagne sur un compte sans passé n'en invente aucun."""
+    rapport = _campagne(tmp_path)["pilot"].run()
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    assert rapport["historical_fills"] == []
