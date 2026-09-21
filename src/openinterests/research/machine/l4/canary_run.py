@@ -26,12 +26,13 @@ Il n'envoie aucun ordre, ne propose aucune intention et ne désarme rien.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..execution import ExecutionRefusal, Executor, Journal
+from ..execution import ExecutionRefusal, Executor, Journal, write_durably
 from ..prelive import ACCEPTED, REFUSED_PERMISSION, UNKNOWN, PreLiveGate
 from ..safety import Safety
 from . import registry
@@ -64,6 +65,21 @@ def valeur_du_compte(transport) -> "float | None":
     if valeur is None or not math.isfinite(valeur) or valeur < 0:
         return None
     return valeur
+
+
+def segment(lignes, candidate) -> list:
+    """LE SEGMENT DU RUN : son journal à partir de SON armement.
+
+    Un canary peut PROLONGER le journal d'une campagne antérieure du même
+    compte, pour que le noyau attribue à leurs identités les fills récents
+    de cette campagne (les ignorer rendrait leur coin indéterminé, et la
+    mise à plat garderait les stops). Les critères du canary — armé en
+    tête, un désarmement à son nom, réarmé ; ordres du plan — se jugent sur
+    ce segment seul. Vide si le run n'a jamais été armé."""
+    debut = next((i for i, l in enumerate(lignes)
+                  if l.get("event") == "block"
+                  and l.get("candidate") == candidate), None)
+    return [] if debut is None else lignes[debut:]
 
 
 class CanaryRun:
@@ -110,22 +126,45 @@ class CanaryRun:
 
     # -- les deux verbes -------------------------------------------------
 
-    def preparer(self) -> dict:
-        """Armer en première ligne, publier le plan ; rendre ce qu'un
-        opérateur doit désarmer."""
+    def preparer(self, anterieur=None) -> dict:
+        """Armer en tête du segment du run, publier le plan ; rendre ce
+        qu'un opérateur doit désarmer. `anterieur` : le journal d'une
+        campagne antérieure du même compte, que ce run PROLONGE — il doit se
+        lire et finir armé : prolonger un journal désarmé hériterait d'une
+        autorisation."""
         if self.journal_path.exists():
             raise ExecutionRefusal(
                 f"{self.journal_path} existe — un journal par run, jamais "
                 f"réutilisé")
+        prolonge = None
+        if anterieur is not None:
+            try:
+                brut = Path(anterieur).read_bytes()
+                lignes = Journal(anterieur).read()
+            except (OSError, ExecutionRefusal, ValueError) as exc:
+                raise ExecutionRefusal(
+                    f"journal antérieur {anterieur} illisible — "
+                    f"{type(exc).__name__}") from exc
+            bascules = [l.get("event") for l in lignes
+                        if l.get("event") in ("block", "unblock")]
+            if not bascules or bascules[-1] != "block":
+                raise ExecutionRefusal(
+                    f"journal antérieur {anterieur} non armé en fin — le "
+                    f"prolonger hériterait d'une autorisation")
+            write_durably(self.journal_path, brut.decode("utf-8"))
+            prolonge = {"sha256": hashlib.sha256(brut).hexdigest(),
+                        "lignes": len(lignes), "octets": len(brut)}
         self.safety.arm(f"démarrage du canary {self.plan['run']}")
-        self._noter("plan", plan_sha256=empreinte(self.plan), plan=self.plan)
+        self._noter("plan", plan_sha256=empreinte(self.plan), plan=self.plan,
+                    journal_anterieur=prolonge)
         return {"candidate": self.plan["strategy_id"],
                 "run": self.plan["run"]}
 
     def ouvrir(self) -> dict:
         """Constater le désarmement, puis les quatre preuves avant tout
         ordre."""
-        lignes = Journal(self.journal_path).read()
+        lignes = segment(Journal(self.journal_path).read(),
+                         self.plan["strategy_id"])
         if not lignes or lignes[0].get("event") != "block":
             raise ExecutionRefusal(
                 "la première ligne du journal n'est pas l'armement — ce run "

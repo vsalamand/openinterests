@@ -142,6 +142,8 @@ def main(argv=None, *, cablage=None, now=time.time, pause=time.sleep,
         for nom in ("plan", "go", "repertoire"):
             v.add_argument(f"--{nom}", required=True)
         v.add_argument("--retrait", type=float, default=None)
+    verbes.choices["preparer"].add_argument("--journal-anterieur",
+                                            default=None)
     d = verbes.choices["derouler"]
     #: FACULTATIVE : un plan `telegram:` passe par le récepteur réel, un
     #: plan `policy:` par la politique scriptée — jamais les deux.
@@ -157,7 +159,7 @@ def main(argv=None, *, cablage=None, now=time.time, pause=time.sleep,
         run = _run(args, cablage, now)
         if args.verbe == "preparer":
             try:
-                cible = run.preparer()
+                cible = run.preparer(anterieur=args.journal_anterieur)
             finally:
                 run.fermer()
             print(f"préparé et armé ; désarmement à écrire par l'opérateur : "

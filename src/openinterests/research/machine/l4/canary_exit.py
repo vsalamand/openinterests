@@ -40,11 +40,11 @@ Il ne juge pas le run et n'écrit pas le rapport : c'est la livraison 4b.
 """
 from __future__ import annotations
 
-from ..execution import (ExecutionRefusal, TransportUnavailable,
+from ..execution import (ExecutionRefusal, Journal, TransportUnavailable,
                          fill_window_start, historical_fill, is_a_stop,
                          read_quantity)
 from .canary_report import CONTREDIT, ETABLI, INCONNU, constat, zero_reel
-from .canary_run import TOLERANCE_USD, valeur_du_compte
+from .canary_run import TOLERANCE_USD, segment, valeur_du_compte
 
 _EPS = 1e-12
 FRONTIERE_SORTIE = 900
@@ -160,8 +160,12 @@ def _brut(transport, corps, causes):
 def comptabilite(run, *, solde_avant, debut_ms) -> dict:
     """C10 : les fills bruts de nos `oid`, le funding, et le rapprochement."""
     transport = run._transport
-    oids = {o["oid"] for o in run.safety.executor.orders().values()
-            if o["oid"] is not None}
+    #: LES `oid` DE CE RUN, ET D'AUCUN AUTRE : ceux que son SEGMENT accuse.
+    #: Un journal qui prolonge celui d'une campagne antérieure en porte les
+    #: ordres ; leurs fills ne sont pas les comptes de ce canary.
+    oids = {l["oid"] for l in segment(Journal(run.journal_path).read(),
+                                      run.plan["strategy_id"])
+            if l.get("event") == "ack" and l.get("oid") is not None}
     causes = []
     fills, flux = _brut(transport, {"type": "userFills"}, causes), _brut(
         transport, {"type": "userFunding", "startTime": debut_ms}, causes)

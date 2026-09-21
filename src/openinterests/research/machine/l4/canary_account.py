@@ -44,7 +44,8 @@ from .canary_entry import EcrivainCanary, entrer
 from .canary_exit import comptabilite, deux_lectures, mettre_a_plat, sortir
 from .canary_report import (CONTREDIT, ETABLI, INCONNU, NON_ETABLI, constat,
                             execution_etablie, juger, publier, rapport)
-from .canary_run import ACCEPTATION, DECISIONS, INTENTIONS, valeur_du_compte
+from .canary_run import (ACCEPTATION, DECISIONS, INTENTIONS, segment,
+                         valeur_du_compte)
 from .rendering import FORMAT_UTC
 
 RAPPORT = "CANARY-REPORT.json"
@@ -60,8 +61,11 @@ def _notes(run, evenement) -> list:
 
 
 def constats_du_journal(run) -> dict:
-    """C4, C5, C11 et C12, lus sur le journal d'exécution."""
-    lignes = Journal(run.journal_path).read()
+    """C4, C5, C11 et C12, lus sur le SEGMENT du run dans le journal
+    d'exécution (le journal peut prolonger celui d'une campagne antérieure
+    du même compte)."""
+    lignes = segment(Journal(run.journal_path).read(),
+                     run.plan["strategy_id"])
     cibles = [l for l in lignes if l.get("event") == "target"]
     vus, avant = set(), True
     for ligne in lignes:
