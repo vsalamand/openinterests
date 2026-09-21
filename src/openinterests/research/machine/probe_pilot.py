@@ -248,6 +248,18 @@ def read_authorization(path, *, probe, journal_path, now, attempt_root) -> dict:
 #: un mode deviné décide de ce que `withdrawable` veut dire.
 ACCOUNT_MODE = "disabled"
 
+#: LES DEUX LECTURES DU MODE STANDARD (gate de capital, 2026-09-21). La
+#: documentation officielle (« Query a user's abstraction state ») rend
+#: `"unifiedAccount" | "portfolioMargin" | "disabled" | "default" |
+#: "dexAbstraction"` ; `disabled` est le mode Manuel/Standard qu'on CHOISIT
+#: (`userSetAbstraction`), `default` celui d'un compte qui n'a rien choisi —
+#: lu sur le compte mainnet de capital, dont l'état perp porte le solde
+#: (5,6 USDC) et l'état spot rien, ce qui est le comportement Standard ; en
+#: unifié, l'état perp « n'est pas significatif ». Un compte `default` qui
+#: se comporterait en unifié aurait un `withdrawable` nul : la porte et C3
+#: refuseraient, fermés. Aucune autre valeur n'est admise.
+ACCOUNT_MODES = (ACCOUNT_MODE, "default")
+
 
 def _same_address(gauche, droite) -> bool:
     """Deux écritures de la même adresse SONT la même adresse. La règle
@@ -274,9 +286,9 @@ def _preread_account(transport, compte, agent) -> dict:
                        f"mode on est n'est pas savoir qu'il est bon"}
     if not isinstance(mode, str):
         return {"why": f"mode de forme inattendue ({type(mode).__name__})"}
-    if mode != ACCOUNT_MODE:
+    if mode not in ACCOUNT_MODES:
         return {"why": f"mode de compte {mode!r} — attendu "
-                       f"{ACCOUNT_MODE!r} ; sur un autre mode, "
+                       f"{ACCOUNT_MODE!r} (ou {ACCOUNT_MODES[1]!r}) ; sur un autre mode, "
                        f"`withdrawable` ne veut pas dire ce que la porte "
                        f"croit"}
     # UNE CHAÎNE, UNE LISTE, UN DICTIONNAIRE MAL FORMÉ : aucun n'est un
@@ -1071,7 +1083,7 @@ class Pilot:
         lu = self.port.account_mode(self.probe.account)
         if lu["outcome"] != "accepted":
             raise _Blocked(f"mode illisible {quand} : {lu.get('why')}")
-        if lu["mode"] != ACCOUNT_MODE:
+        if lu["mode"] not in ACCOUNT_MODES:
             raise _Blocked(
                 f"mode de compte {lu['mode']!r} {quand} — attendu "
                 f"{ACCOUNT_MODE!r} ; la campagne ne conclut pas sur "
