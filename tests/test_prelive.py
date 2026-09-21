@@ -199,21 +199,32 @@ OBSERVED = {"status": "err", "response": (
     "User: 0x70ed622203ca3e9f9d154bbe02cada51dcbb4db5")}
 
 
-def test_the_production_policy_holds_exactly_the_observed_refusal():
-    """§7.6 — la politique quitte le vide par UNE entrée, de base
-    `documented`, qui porte sa preuve : la page officielle « Signing » (la
-    phrase nomme le signataire reconnu), sa citation, son empreinte, et
-    l'attribution publique de l'adresse nommée à l'agent dédié."""
-    assert WP.POLICY["version"] == 2
-    (entree,) = WP.POLICY["entries"]
-    assert entree["basis"] == "documented"
-    assert (entree["status"], entree["response"]) == (
-        OBSERVED["status"], OBSERVED["response"])
-    assert entree["reference"].endswith("/for-developers/api/signing.md")
-    assert "Must deposit before performing actions" in entree["quote"]
-    assert entree["page_sha256"] == (
-        "c81b9086c339402ca552ce2ecfba62eeaccf432e58cd110947bcf8d7c4ddcbec")
-    assert "0x70ed622203ca3e9f9d154bbe02cada51dcbb4db5" in entree["attribution"]
+#: LE REFUS RÉEL RENDU À LA CLÉ D'AGENT MAINNET du compte de capital
+#: (gate de capital, 2026-09-21, `data/capital/mainnet/2026-09-21/`).
+OBSERVED_MAINNET = {"status": "err", "response": (
+    "Must deposit before performing actions. "
+    "User: 0x7f1384103fef7e7717046b66ea899efa437ed941")}
+
+
+def test_the_production_policy_holds_exactly_the_two_observed_refusals():
+    """§7.6 — deux entrées, une par clé d'agent qualifiée, de base
+    `documented`, chacune avec sa preuve : la page officielle « Signing »
+    (la phrase nomme le signataire reconnu), sa citation, son empreinte, et
+    l'attribution publique de l'adresse nommée à l'agent du compte."""
+    assert WP.POLICY["version"] == 3
+    testnet, mainnet = WP.POLICY["entries"]
+    for entree, observe, agent in (
+            (testnet, OBSERVED, "0x70ed622203ca3e9f9d154bbe02cada51dcbb4db5"),
+            (mainnet, OBSERVED_MAINNET,
+             "0x7f1384103fef7e7717046b66ea899efa437ed941")):
+        assert entree["basis"] == "documented"
+        assert (entree["status"], entree["response"]) == (
+            observe["status"], observe["response"])
+        assert entree["reference"].endswith("/for-developers/api/signing.md")
+        assert "Must deposit before performing actions" in entree["quote"]
+        assert entree["page_sha256"] == (
+            "c81b9086c339402ca552ce2ecfba62eeaccf432e58cd110947bcf8d7c4ddcbec")
+        assert agent in entree["attribution"]
     assert P.active_policy() == WP.POLICY, (
         "la politique active n'est pas celle du fichier gelé")
 
@@ -386,6 +397,21 @@ def test_the_production_policy_qualifies_the_observed_refusal():
     """Le refus que l'exchange a rendu à la clé d'agent dédiée, et lui."""
     assert P.qualify(OBSERVED["status"], OBSERVED["response"], WP.POLICY) \
         == P.REFUSED_PERMISSION
+
+
+def test_the_recorded_mainnet_answer_is_qualified_by_the_production_policy():
+    """La réponse ENREGISTRÉE de l'unique tentative mainnet, relue du fichier
+    publié et rejugée par la fonction pure : refus de permission, solde
+    maître inchangé."""
+    import json as _json
+    from pathlib import Path as _Path
+    chemin = (_Path(__file__).resolve().parents[1]
+              / "data/capital/mainnet/2026-09-21/porte.jsonl")
+    appel, reponse = [_json.loads(l) for l in chemin.read_text(
+        encoding="utf-8").splitlines() if l]
+    assert appel["network"] == "mainnet" and appel["montant"] == 2.0
+    assert reponse["retirable_apres"] == appel["retirable_avant"]
+    assert P.qualify("err", reponse["why"], WP.POLICY) == P.REFUSED_PERMISSION
 
 
 @pytest.mark.parametrize("reason", [
@@ -638,7 +664,7 @@ def test_the_snapshot_carries_the_bytes_its_digest_and_its_version():
     snapshot = P.policy_snapshot()
     assert snapshot["bytes"] == P._POLICY_PATH.read_bytes()
     assert snapshot["sha256"] == P.POLICY_SHA256
-    assert snapshot["version"] == snapshot["policy"]["version"] == 2
+    assert snapshot["version"] == snapshot["policy"]["version"] == 3
 
 
 def test_a_policy_file_that_changed_shuts_the_gate(monkeypatch):

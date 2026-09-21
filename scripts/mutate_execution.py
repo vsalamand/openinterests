@@ -1609,8 +1609,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3", "file": Y,
      "what": "un octet de la politique change sans révision relue",
-     "old": """POLICY = {"version": 2, "entries": (""",
-     "new": """POLICY = {"version": 3, "entries": ("""},
+     "old": """POLICY = {"version": 3, "entries": (""",
+     "new": """POLICY = {"version": 4, "entries": ("""},
 
     {"property": "L3", "file": G,
      "what": "la phrase du refus qualifié nommant une autre adresse est qualifiée",

@@ -71,7 +71,7 @@ NOT_RUN = "not_run"
 #: la recalcule à chaque contrôle : un octet changé ferme la porte au lieu
 #: de l'ouvrir (§8.1). La faire évoluer est un commit relu, jamais un effet
 #: de bord.
-POLICY_SHA256 = "771320b4ba7889ff2f6f994c2888f0254c179d33e6d7f66308ac9f019810e7c1"
+POLICY_SHA256 = "0a88047ea9cb05435651c777c1ab103410308812ff775b11853d941d6161cf68"
 
 #: LES DEUX SEULES BASES ADMISES, et ce que chacune doit PORTER (§7.5).
 #:
