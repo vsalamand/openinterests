@@ -86,10 +86,13 @@ class Emetteur:
     """
 
     def __init__(self, transport, proposeur, *, jeton, chat):
-        if transport is None or proposeur is None:
+        if transport is None:
             raise ExecutionRefusal(
-                "émetteur sans transport ou sans écrivain — il n'ouvre "
-                "aucune connexion et n'écrit pas lui-même")
+                "émetteur sans transport — il n'ouvre aucune connexion")
+        #: SANS ÉCRIVAIN, L'ÉMETTEUR NE FAIT QUE RÉARMER. Le service
+        #: d'approbation repose des claviers à la reprise mais ne propose
+        #: jamais : l'écrivain d'`intentions.jsonl` est le runner, unique.
+        #: `proposer` refuse alors, nommément.
         if not isinstance(jeton, str) or not jeton:
             raise ExecutionRefusal("émetteur sans jeton déclaré")
         if isinstance(chat, bool) or not isinstance(chat, int):
@@ -122,6 +125,9 @@ class Emetteur:
         ligne durable porte : un écart signifie que l'écran a montré autre
         chose que ce que le registre établit.
         """
+        if self._proposeur is None:
+            raise ExecutionRefusal(
+                "émetteur sans écrivain — il réarme, il ne propose pas")
         if not isinstance(strategy_id, str) or not strategy_id:
             raise ExecutionRefusal(
                 "stratégie absente — l'écran ne peut pas dire d'où vient "

@@ -156,11 +156,30 @@ def test_a_render_longer_than_one_message_refuses_before_sending(tmp_path):
     assert _lignes(proposeur) == []
 
 
-def test_an_emitter_without_transport_or_writer_is_refused(tmp_path):
+def test_an_emitter_without_transport_is_refused(tmp_path):
     _, proposeur, _ = _attelage(tmp_path)
-    for transport, ecrivain in ((None, proposeur), (object(), None)):
-        with pytest.raises(ExecutionRefusal, match="transport|écrivain"):
-            EM.Emetteur(transport, ecrivain, jeton=JETON, chat=CHAT)
+    with pytest.raises(ExecutionRefusal, match="transport"):
+        EM.Emetteur(None, proposeur, jeton=JETON, chat=CHAT)
+
+
+def test_an_emitter_without_writer_rearms_but_never_proposes(tmp_path):
+    """LE SERVICE D'APPROBATION repose des claviers à la reprise sans être
+    l'écrivain d'`intentions.jsonl` : un émetteur sans écrivain arme, et
+    refuse nommément de proposer — aucun envoi, aucune ligne."""
+    double, proposeur, emetteur = _attelage(tmp_path)
+    proposee = emetteur.proposer(_fiche(), boundary=FRONTIERE,
+                                 strategy_id=STRATEGIE)
+    rearmeur = EM.Emetteur(double, None, jeton=JETON, chat=CHAT)
+    rearmeur.armer(proposee)
+    assert double.envoyes[proposee["message_id"]]["reply_markup"] == (
+        EM._clavier(proposee["nonce"]))
+    envoyes = len(double.envoyes)
+    with pytest.raises(ExecutionRefusal, match="sans écrivain"):
+        rearmeur.proposer(_fiche(intention_id="autre"), boundary=FRONTIERE,
+                          strategy_id=STRATEGIE)
+    assert len(double.envoyes) == envoyes
+    assert sum(l.get("event") == "proposée"
+               for l in R.read(proposeur.path)["lines"]) == 1
 
 
 # ============================================================================

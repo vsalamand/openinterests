@@ -279,16 +279,22 @@ def rendre_compte(run, *, lectures, comptes, sortie, plat,
     return document
 
 
-def _entrer_sous_garde(run, garde, *, annoncer, pause, cadence_s) -> dict:
+def _entrer_sous_garde(run, garde, *, annoncer, emettre, pause,
+                       cadence_s) -> dict:
     """L'entrée, écrivain compris : ce qui lève est un incident, pas une
-    fin de run. L'écrivain est fermé s'il a été construit."""
+    fin de run. L'écrivain est fermé s'il a été construit.
+
+    `emettre` est une FABRIQUE `ecrivain -> émetteur` : l'émetteur Telegram
+    ne peut se construire qu'après l'écrivain, sur lui, sans second verrou.
+    """
     ecrivain = None
 
     def faire():
         nonlocal ecrivain
         ecrivain = EcrivainCanary(run)
-        return entrer(run, ecrivain, annoncer=annoncer, pause=pause,
-                      cadence_s=cadence_s)
+        emetteur = emettre(ecrivain) if emettre is not None else None
+        return entrer(run, ecrivain, annoncer=annoncer, emetteur=emetteur,
+                      pause=pause, cadence_s=cadence_s)
     try:
         return garde("entrée", faire, {})
     finally:
@@ -296,8 +302,8 @@ def _entrer_sous_garde(run, garde, *, annoncer, pause, cadence_s) -> dict:
             ecrivain.close()
 
 
-def derouler(run, *, annoncer=None, pause=time.sleep, cadence_s=60.0,
-             ecart_s=5.0) -> dict:
+def derouler(run, *, annoncer=None, emettre=None, pause=time.sleep,
+             cadence_s=60.0, ecart_s=5.0) -> dict:
     """Le run entier, du constat du désarmement au rapport publié.
 
     LA SÉQUENCE TERMINALE EST GARDÉE DE BOUT EN BOUT : entrée, sortie,
@@ -332,6 +338,7 @@ def derouler(run, *, annoncer=None, pause=time.sleep, cadence_s=60.0,
         sortie, entree = None, {}
         if ouvert["ouvert"]:
             entree = _entrer_sous_garde(run, garde, annoncer=annoncer,
+                                        emettre=emettre,
                                         pause=pause, cadence_s=cadence_s)
             if entree.get("protege"):
                 sortie = garde("sortir", lambda: sortir(run, 1))

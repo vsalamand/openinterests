@@ -1,0 +1,290 @@
+"""LE SERVICE D'APPROBATION — reprendre, lire les appuis, répondre, s'arrêter.
+
+`MACHINE-V2.md` §2quinquies.8 point 2 : le récepteur « ne connaît que
+`decisions.jsonl`, la lecture d'`intentions.jsonl` et le jeton du bot. Il
+n'importe ni L1, ni L2, ni le runner, ni le SDK, ni `wiring` » — précision
+« primitives durables seules » (révision R8). Autorisation du premier
+contact Telegram réel : Vincent, 2026-09-18.
+
+CE QUE CE MODULE ASSEMBLE, ET N'ÉCRIT PAS LUI-MÊME
+---------------------------------------------------
+Le décideur (l'écrivain unique de `decisions.jsonl`, verrou tenu toute la
+vie du service), l'émetteur en réarmement seul (il ne propose rien : la
+proposition est l'affaire du runner ou de la commande opérateur, qui sont
+les écrivains d'`intentions.jsonl`), et le répondeur, qui porte les six
+conditions. Rien de leur procédure n'est recopié : ce module lit des
+mises à jour et les remet, une à une, au répondeur.
+
+L'ORDRE AU DÉMARRAGE
+--------------------
+D'abord la reprise (§2quinquies.8 point 3, même procédure qu'au nominal :
+publier ce qui manque dans sa fenêtre, rattraper les écrans, réarmer les
+propositions vivantes), puis seulement la lecture des appuis. Un appui lu
+avant la reprise verrait un clavier que la reprise va reposer.
+
+LES APPUIS REDÉLIVRÉS NE DÉCIDENT RIEN DE PLUS
+-----------------------------------------------
+Telegram redélivre les mises à jour qu'aucun `offset` n'a confirmées —
+donc, après un redémarrage, les derniers appuis reviennent. C'est SÛR par
+construction : un « Confirm » redélivré ne trouve plus de premier appui en
+mémoire (« Press Approve first »), un « Reject » redélivré trouve une
+intention déjà décidée (« no longer open »). Aucune ligne. Le service ne
+tient donc aucun `offset` durable : les registres sont la seule mémoire.
+
+UNE PANNE SE NOMME, UNE RUPTURE ARRÊTE
+---------------------------------------
+Une panne du service Telegram (lecture ou réponse) se journalise et la
+boucle continue : l'appui suivant relit les registres. Un écrivain brisé —
+une écriture de décision levée, dont on ne sait pas ce que le fichier
+contient — ARRÊTE le service, définitivement et visiblement : l'unité
+systemd le redémarre un nombre borné de fois, puis reste en échec.
+Continuer derrière un écrivain brisé empilerait des lignes sur une fin
+déchirée.
+
+LE JETON N'APPARAÎT NULLE PART
+------------------------------
+Il n'est ni journalisé, ni porté par une exception : `TelegramError` n'en
+contient jamais (module d'envoi), et la configuration ne le rend que par
+son nom. Le test « aucun jeton dans les journaux » en fait une scène.
+"""
+from __future__ import annotations
+
+import logging
+import signal
+from datetime import datetime, timezone
+
+from ....notify.telegram import TelegramError
+from ..execution import ExecutionRefusal
+from . import registry
+from .deciding import Decideur
+from .emission import Emetteur
+from .rendering import FORMAT_UTC
+from .reponse import Repondeur
+
+INTENTIONS, DECISIONS = "intentions.jsonl", "decisions.jsonl"
+
+#: LES VARIABLES D'ENVIRONNEMENT, par leur NOM seulement. Le jeton et le
+#: chat sont ceux du bot dédié (A1, ratifié 2026-09-10), déjà présents sous
+#: ces noms dans l'environnement de production ; l'identité admise est
+#: l'identifiant Telegram de l'unique approbateur (§2quinquies.8 point 3
+#: *(i)*) ; le répertoire est celui des deux registres, HORS de tout arbre
+#: git (le registre le refuse lui-même).
+JETON, CHAT, APPROBATEUR, REPERTOIRE = (
+    "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT", "OI_TG_APPROVER_ID",
+    "OI_APPROVAL_DIR")
+
+#: Le délai après une panne de lecture, avant de relire. Court : un appui
+#: attend derrière ; borné : une boucle sans pause sur un service mort
+#: remplirait le journal en quelques secondes.
+PAUSE_PANNE_S = 5.0
+
+log = logging.getLogger("openinterests.approval")
+
+
+class ArretService(Exception):
+    """Le service DOIT s'arrêter : un écrivain est brisé. Hors de la
+    hiérarchie des pannes nommées, pour qu'aucun `except TelegramError`
+    ne l'avale."""
+
+
+def maintenant_utc() -> str:
+    """L'instant courant, dans la seule forme que les registres comparent."""
+    return datetime.now(timezone.utc).strftime(FORMAT_UTC)
+
+
+def _entier(texte, nom) -> int:
+    try:
+        valeur = int(texte)
+    except (TypeError, ValueError):
+        raise ExecutionRefusal(f"{nom} n'est pas un entier") from None
+    return valeur
+
+
+def configuration(environ) -> dict:
+    """La configuration du service, lue par NOMS, jamais rendue par valeur.
+
+    Un refus nomme la variable absente, jamais ce qu'elle contient. Sans
+    identité d'approbateur explicite, le chat privé la fournit : dans un
+    chat privé, Telegram donne au chat l'identifiant de son unique
+    interlocuteur. Un chat de groupe (identifiant négatif) n'admet aucune
+    identité par défaut — il faudrait la désigner.
+    """
+    jeton = environ.get(JETON, "")
+    if not isinstance(jeton, str) or not jeton:
+        raise ExecutionRefusal(f"{JETON} absent — aucun jeton, aucun service")
+    chat = _entier(environ.get(CHAT), CHAT)
+    if environ.get(APPROBATEUR):
+        approbateur = _entier(environ.get(APPROBATEUR), APPROBATEUR)
+    elif chat > 0:
+        approbateur = chat
+    else:
+        raise ExecutionRefusal(
+            f"{APPROBATEUR} absent et {CHAT} n'est pas un chat privé — "
+            f"l'identité admise ne se devine pas")
+    repertoire = environ.get(REPERTOIRE, "")
+    if not repertoire:
+        raise ExecutionRefusal(f"{REPERTOIRE} absent — aucun registre à tenir")
+    return {"jeton": jeton, "chat": chat, "approbateur": approbateur,
+            "repertoire": repertoire}
+
+
+class Service:
+    """Le récepteur assemblé sur un transport FOURNI.
+
+    `transport` porte les quatre verbes déclarés et `lire_appuis` ;
+    `now` rend un instant UTC textuel ; `pause` est la pause après panne.
+    """
+
+    def __init__(self, config, *, transport, now=maintenant_utc,
+                 pause=None):
+        from pathlib import Path
+        self._jeton, self._chat = config["jeton"], config["chat"]
+        self._transport, self._pause = transport, pause
+        repertoire = Path(config["repertoire"])
+        self._decideur = Decideur(repertoire / DECISIONS, now=now)
+        #: RÉARMEMENT SEUL : le service ne propose jamais, donc aucun
+        #: écrivain d'`intentions.jsonl` — le runner en est l'unique.
+        emetteur = Emetteur(transport, None, jeton=self._jeton,
+                            chat=self._chat)
+        self.repondeur = Repondeur(
+            transport, self._decideur, emetteur, jeton=self._jeton,
+            chat=self._chat,
+            admis={"from_id": config["approbateur"], "chat_id": self._chat},
+            intentions_path=repertoire / INTENTIONS, now=now)
+        self._arret = False
+        self.offset = None
+
+    def fermer(self) -> None:
+        self._decideur.close()
+
+    def demander_l_arret(self, *_a) -> None:
+        """Le signal d'arrêt : la boucle finit sa lecture en cours, puis
+        s'arrête entre deux appuis — jamais au milieu d'une écriture."""
+        self._arret = True
+
+    # -- la reprise ---------------------------------------------------
+
+    def reprendre(self) -> dict:
+        """La reprise du répondeur — sauf avant la première proposition.
+
+        ABSENT N'EST PAS ILLISIBLE : au premier démarrage, aucun écrivain
+        n'a encore créé `intentions.jsonl`, et il n'y a rien à reprendre.
+        Le service n'est pas l'écrivain de ce registre et ne le crée pas.
+        Un registre présent mais non intact, lui, fait lever la reprise :
+        rien n'est rattrapé sur une chaîne qu'on ne sait pas suivre.
+        """
+        if registry.read(self.repondeur._intentions)["verdict"] == registry.ABSENT:
+            log.info("reprise : aucune intention encore proposée, rien à "
+                     "reprendre")
+            return {"publiées": [], "expirées": [], "affichées": [],
+                    "réarmées": [], "échecs": []}
+        compte = self.repondeur.reprendre()
+        log.info("reprise : %d publiées, %d expirées non publiées, "
+                 "%d écrans finaux, %d réarmées, %d échecs",
+                 len(compte["publiées"]), len(compte["expirées"]),
+                 len(compte["affichées"]), len(compte["réarmées"]),
+                 len(compte["échecs"]))
+        for echec in compte["échecs"]:
+            log.warning("reprise, %s : %s", echec["intention_id"],
+                        echec["raison"])
+        return compte
+
+    # -- un appui --------------------------------------------------------
+
+    def traiter(self, mise_a_jour) -> "dict | None":
+        """Une mise à jour : un appui va au répondeur, le reste est ignoré.
+
+        Rend le verdict du répondeur, ou `None` si rien n'était un appui.
+        """
+        appui = (mise_a_jour.get("callback_query")
+                 if isinstance(mise_a_jour, dict) else None)
+        if not isinstance(appui, dict):
+            return None
+        try:
+            verdict = self.repondeur.repondre(appui)
+        except TelegramError as exc:
+            #: LA PANNE DU SERVICE : rien n'a été écrit sans que le
+            #: répondeur l'ait dit ; l'appui suivant relira les registres.
+            log.warning("appui %s : panne Telegram — %s", appui.get("id"), exc)
+            return None
+        except ExecutionRefusal as exc:
+            if self._decideur.broken is not None:
+                raise ArretService(
+                    f"écrivain des décisions brisé : {self._decideur.broken}"
+                ) from exc
+            log.error("appui %s : refus — %s", appui.get("id"), exc)
+            self._repondre_au_mieux(appui.get("id"), "Not recorded.")
+            return None
+        except Exception as exc:                        # noqa: BLE001
+            #: L'ÉCRIVAIN REMONTE L'ERREUR D'ÉCRITURE INCHANGÉE (un
+            #: `OSError`, pas un refus) après s'être brisé : c'est la
+            #: rupture. Tout autre imprévu remonte tel quel — le filet ne
+            #: nomme que ce qu'il sait.
+            if self._decideur.broken is not None:
+                raise ArretService(
+                    f"écrivain des décisions brisé : {self._decideur.broken}"
+                ) from exc
+            raise
+        if verdict.get("affichage"):
+            log.warning("appui %s : %s", appui.get("id"), verdict["affichage"])
+        log.info("appui %s : %s%s", appui.get("id"), verdict["verdict"],
+                 f" ({verdict['condition']})" if verdict.get("condition")
+                 else "")
+        return verdict
+
+    def _repondre_au_mieux(self, appui_id, texte) -> None:
+        if not isinstance(appui_id, str) or not appui_id:
+            return
+        try:
+            self._transport.answer_callback_query(self._jeton, appui_id, texte)
+        except TelegramError as exc:
+            log.warning("appui %s : réponse impossible — %s", appui_id, exc)
+
+    # -- la boucle -------------------------------------------------------
+
+    def tour(self) -> int:
+        """Une lecture en long polling, et les appuis qu'elle rend, traités
+        dans l'ordre. Rend le nombre de mises à jour lues."""
+        try:
+            lues = self._transport.lire_appuis(self._jeton, offset=self.offset)
+        except TelegramError as exc:
+            log.warning("lecture des appuis : panne Telegram — %s", exc)
+            if self._pause is not None:
+                self._pause(PAUSE_PANNE_S)
+            return 0
+        for mise_a_jour in lues:
+            identifiant = (mise_a_jour.get("update_id")
+                           if isinstance(mise_a_jour, dict) else None)
+            if isinstance(identifiant, int) and not isinstance(identifiant, bool):
+                self.offset = identifiant + 1
+            self.traiter(mise_a_jour)
+            if self._arret:
+                break
+        return len(lues)
+
+    def executer(self, *, signaux=(signal.SIGTERM, signal.SIGINT)) -> int:
+        """Reprendre, puis boucler jusqu'au signal d'arrêt.
+
+        Rend 0 sur un arrêt demandé, 1 sur une rupture — et l'unité systemd
+        lit ce code : un service qui meurt sur une rupture ne se relance
+        pas en silence.
+        """
+        for s in signaux:
+            signal.signal(s, self.demander_l_arret)
+        try:
+            self.reprendre()
+            log.info("service prêt — lecture des appuis")
+            while not self._arret:
+                self.tour()
+        except (ArretService, ExecutionRefusal) as exc:
+            #: UNE RUPTURE, OU UNE REPRISE IMPOSSIBLE : le service meurt en
+            #: le disant, et l'unité systemd le laisse en échec.
+            log.critical("arrêt : %s", exc)
+            return 1
+        except Exception as exc:                        # noqa: BLE001
+            log.critical("imprévu : %s: %s", type(exc).__name__, exc)
+            raise
+        finally:
+            self.fermer()
+        log.info("arrêt demandé — service arrêté proprement")
+        return 0

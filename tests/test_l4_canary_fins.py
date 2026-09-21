@@ -387,3 +387,74 @@ def test_the_run_has_a_single_intentions_writer(tmp_path, qualifie):
     finally:
         ecrivain.close()
         run.fermer()
+
+
+# --- l'émetteur Telegram, construit sur l'écrivain du run
+
+def test_a_telegram_emitter_proposes_on_the_runs_writer_in_the_safe_order(
+        tmp_path, qualifie):
+    """L'émetteur envoie SANS clavier, écrit `proposée` avec le `message_id`
+    rendu, puis arme — sur l'écrivain du run, sans second verrou. La
+    proposition est alors celle que le récepteur saura reconnaître
+    (condition *(iv)*), et l'attente se termine sur la fenêtre, comme pour
+    toute fiche non décidée."""
+    from openinterests.research.machine.l4.emission import Emetteur
+    from tests.l4_telegram_double import TelegramDouble
+    carnet = Carnet()
+    run, horloge = _ouvert(tmp_path, Carnet(), plan=_plan("telegram:12345"))
+    double = TelegramDouble(jeton="j", chat=7)
+    ecrivain = E.EcrivainCanary(run)
+    try:
+        emetteur = Emetteur(double, ecrivain, jeton="j", chat=7)
+        rendu = E.proposer(run, ecrivain, emetteur=emetteur,
+                           pause=horloge.attendre)
+    finally:
+        ecrivain.close()
+        run.fermer()
+    #: Chaque fiche du budget est proposée, montrée, puis expire sans
+    #: décision : la fin est le budget épuisé, et aucun ordre n'existe.
+    assert (rendu["accord"], rendu["fin"]) == (False, "budget")
+    proposees = [l for l in R.read(run.repertoire / RUN.INTENTIONS)["lines"]
+                 if l["event"] == "proposée"]
+    assert len(proposees) == run.plan["proposals_max"]
+    for proposee, notee in zip(proposees, _lignes(run, "proposition")):
+        assert proposee["message_id"] in double.envoyes
+        assert "Approve trade" in str(
+            double.envoyes[proposee["message_id"]]["reply_markup"])
+        assert notee["message_id"] == proposee["message_id"]
+    assert double.appels[:2] == ["send_message", "edit_message_reply_markup"]
+    assert carnet.orders == []
+
+
+def test_an_emitter_that_cannot_send_is_a_named_end_not_an_incident(
+        tmp_path, qualifie):
+    from openinterests.research.machine.l4.emission import Emetteur
+    from tests.l4_telegram_double import TelegramDouble
+    run, horloge = _ouvert(tmp_path, Carnet(), plan=_plan("telegram:12345"))
+    double = TelegramDouble(jeton="j", chat=7,
+                            pannes={"send_message": "service down"})
+    ecrivain = E.EcrivainCanary(run)
+    try:
+        rendu = E.proposer(run, ecrivain,
+                           emetteur=Emetteur(double, ecrivain, jeton="j", chat=7),
+                           pause=horloge.attendre)
+    finally:
+        ecrivain.close()
+        run.fermer()
+    assert (rendu["accord"], rendu["fin"]) == (False, "annonce")
+    assert rendu["cause"].startswith("émission impossible — PanneTelegram")
+    assert _intentions(run) == []
+    assert _memes_causes(run, "fin_de_proposition", rendu)
+
+
+def test_an_announcement_and_an_emitter_together_are_refused(tmp_path, qualifie):
+    run, horloge = _ouvert(tmp_path, Carnet(), plan=_plan("telegram:12345"))
+    ecrivain = E.EcrivainCanary(run)
+    try:
+        rendu = E.proposer(run, ecrivain, annoncer=lambda _p: None,
+                           emetteur=object(), pause=horloge.attendre)
+    finally:
+        ecrivain.close()
+        run.fermer()
+    assert (rendu["accord"], rendu["fin"]) == (False, "garde")
+    assert _intentions(run) == []

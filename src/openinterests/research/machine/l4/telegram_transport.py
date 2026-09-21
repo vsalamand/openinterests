@@ -1,0 +1,116 @@
+"""LE TRANSPORT TELEGRAM RÉEL — les quatre verbes déclarés, et la lecture des appuis.
+
+`MACHINE-V2.md` §2quinquies.8 point 2 : « en long polling `getUpdates`,
+sans port ouvert ni webhook ». Autorisation du premier contact Telegram réel :
+Vincent, 2026-09-18.
+
+LE CONTRAT EST CELUI DE LA DOUBLURE STRICTE
+--------------------------------------------
+`tests/l4_telegram_double.py` déclare quatre verbes — envoyer un message,
+éditer son clavier, éditer son texte, répondre à un appui — avec des
+signatures exactes. Ce module porte les MÊMES signatures sur l'API Bot, et
+rend le `result` du service tel quel : `emission._identifiant` y lit le
+`message_id`, comme sur la doublure. Un cinquième verbe, `lire_appuis`,
+n'existe que pour la boucle : la doublure ne le déclare pas, et le
+répondeur ne l'appelle jamais.
+
+CE QUE CE MODULE NE FAIT PAS
+-----------------------------
+Il ne découpe aucun texte (une fiche ne part jamais en deux messages : la
+borne est tenue par le rendu), n'ajoute aucun `parse_mode` (le rendu est du
+texte nu, jamais du HTML), ne journalise rien et ne garde pas le jeton :
+il lui est FOURNI à chaque appel, comme sur la doublure. L'envoi de
+`notify.telegram` porte déjà la seule façon de POSTer sans jamais laisser
+le jeton dans une erreur ; elle est importée, pas recopiée.
+"""
+from __future__ import annotations
+
+from ....notify.telegram import API, TelegramError, _post
+
+#: Le délai du long polling, en secondes — ce que Telegram tient ouvert
+#: avant de rendre une liste vide. Le délai HTTP le dépasse d'une marge.
+ATTENTE_S = 25
+MARGE_S = 10
+
+#: Les seules mises à jour demandées : les appuis. Un message texte au bot
+#: n'est pas un appui et n'a pas de sens ici.
+ADMISES = ("callback_query",)
+
+
+def _resultat(reponse) -> dict:
+    """Le `result` d'une réponse `ok`, ou une panne NOMMÉE.
+
+    `_post` rend le corps JSON tel quel. Un corps sans `ok: true` est une
+    réponse que l'API documente comme un échec ; le laisser passer ferait
+    lire un `message_id` dans une description d'erreur.
+    """
+    if not isinstance(reponse, dict) or reponse.get("ok") is not True:
+        desc = reponse.get("description", "") if isinstance(reponse, dict) else ""
+        raise TelegramError(f"telegram answer not ok: {desc}")
+    return reponse.get("result")
+
+
+class TransportTelegram:
+    """L'API Bot, par les quatre verbes de la doublure, plus la lecture.
+
+    `poster` est le seam de POST — `notify.telegram._post` par défaut —,
+    remplaçable par une scène sans réseau. Il n'ouvre rien à la
+    construction.
+    """
+
+    def __init__(self, *, poster=_post):
+        self._poster = poster
+
+    def _appel(self, jeton, methode, payload, *, timeout=25):
+        if not isinstance(jeton, str) or not jeton:
+            raise TelegramError("telegram call without a token")
+        url = f"{API}/bot{jeton}/{methode}"
+        return _resultat(self._poster(url, payload, timeout=timeout))
+
+    # -- les quatre verbes déclarés -------------------------------------
+
+    def send_message(self, jeton, chat, texte, *, reply_markup=None) -> dict:
+        payload = {"chat_id": chat, "text": texte,
+                   "disable_web_page_preview": True}
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
+        return self._appel(jeton, "sendMessage", payload)
+
+    def edit_message_reply_markup(self, jeton, chat, message_id, *,
+                                  reply_markup=None) -> dict:
+        #: RETIRER UN CLAVIER se dit par un clavier vide, pas par l'absence
+        #: du champ : sans `reply_markup`, l'API ne change rien.
+        payload = {"chat_id": chat, "message_id": message_id,
+                   "reply_markup": reply_markup if reply_markup is not None
+                   else {"inline_keyboard": []}}
+        return self._appel(jeton, "editMessageReplyMarkup", payload)
+
+    def edit_message_text(self, jeton, chat, message_id, texte) -> dict:
+        return self._appel(jeton, "editMessageText",
+                           {"chat_id": chat, "message_id": message_id,
+                            "text": texte, "disable_web_page_preview": True})
+
+    def answer_callback_query(self, jeton, appui_id, texte, *,
+                              alert=False) -> dict:
+        return self._appel(jeton, "answerCallbackQuery",
+                           {"callback_query_id": appui_id, "text": texte,
+                            "show_alert": bool(alert)})
+
+    # -- la lecture, pour la boucle seulement ----------------------------
+
+    def lire_appuis(self, jeton, *, offset=None, attente_s=ATTENTE_S) -> list:
+        """Les mises à jour depuis `offset`, en long polling.
+
+        Rend la liste brute de l'API — chaque élément porte `update_id` et,
+        pour un appui, `callback_query`. Une réponse qui n'est pas une liste
+        est une panne nommée, jamais une liste vide : « rien à lire » et
+        « je n'ai pas su lire » sont deux faits.
+        """
+        payload = {"timeout": int(attente_s), "allowed_updates": list(ADMISES)}
+        if offset is not None:
+            payload["offset"] = offset
+        resultat = self._appel(jeton, "getUpdates", payload,
+                               timeout=attente_s + MARGE_S)
+        if not isinstance(resultat, list):
+            raise TelegramError("telegram getUpdates did not return a list")
+        return resultat
