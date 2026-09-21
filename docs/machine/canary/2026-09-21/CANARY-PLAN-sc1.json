@@ -1,0 +1,61 @@
+{
+ "account": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7",
+ "approver": "policy:84759230d963dceb712a9ca1b3f74ec88958a3ceb059b86ecaaf21a5726a2750",
+ "b_canary": 21,
+ "cap_usd": 50,
+ "e_max": "10.352952",
+ "exploratory": true,
+ "instrument": "BTC",
+ "kills": [
+  "hors_plan",
+  "aller_retour_non_clos",
+  "protection_non_etablie",
+  "inconnu_persistant",
+  "coupe_circuit_arme"
+ ],
+ "leverage": 1,
+ "margin": "cross",
+ "mark": {
+  "read_at": "2026-09-21T16:23:16Z",
+  "source": "metaAndAssetCtxs",
+  "value": 86274.6
+ },
+ "network": "testnet",
+ "openings_max": 2,
+ "proposals_max": 3,
+ "quantity": "0.00012",
+ "round_trip_max_h": 24,
+ "run": "sc1",
+ "schema": "canary-plan/1",
+ "sequence": [
+  "armer",
+  "go",
+  "porte_rejouee",
+  "depot_lu",
+  "declaration",
+  "proposition",
+  "decision",
+  "consommation",
+  "envoi",
+  "protection",
+  "sortie",
+  "mise_a_plat",
+  "lectures_finales",
+  "comptabilite",
+  "rapport"
+ ],
+ "side": "buy",
+ "stop": {
+  "base": "prix ex\u00e9cut\u00e9",
+  "pct": "0.02",
+  "taille": "position relue"
+ },
+ "strategy_id": "canary-sc1",
+ "sz_decimals": 5,
+ "taker_fee": {
+  "read_at": "2026-08-31T00:00:00Z",
+  "source": "bar\u00e8me Hyperliquid",
+  "value": 0.00045
+ },
+ "window_minutes": 10
+}
