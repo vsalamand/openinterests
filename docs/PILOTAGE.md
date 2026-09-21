@@ -69,10 +69,10 @@ port et câblage livrés (L4a-1 à L4a-3) · sept livraisons du runner canary
 (L4b) mergées.
 
 **Ce qui n'est PAS établi, et qui est le fait central de cette phase.**
-**Aucun ordre mainnet n'a été passé, et la sonde testnet n'est pas
-passée** : sa première campagne (2026-09-21) a posé un seul ordre, annulé
-sans fill, puis s'est arrêtée sur BLOCK (§4 A). **Aucun contact Telegram
-réel n'a eu lieu.** Tout
+**Aucun ordre mainnet n'a été passé.** La sonde testnet a rendu **RUN**
+le 2026-09-21 sur `a944c1f`, neuf faits établis (§4 A) ; ce SHA est
+validé testnet, il n'est pas le release candidate pré-capital. **Aucun
+contact Telegram réel n'a eu lieu.** Tout
 ce qui précède est prouvé contre des doublures strictes : cela établit
 l'orchestration, jamais ce qu'Hyperliquid ou Telegram répondraient. Le
 projet a déjà payé cette classe deux fois — deux campagnes perdues parce
@@ -140,8 +140,21 @@ suivent la même fenêtre », addendum 1.9 du contrat de preuve et
 précondition du plan externe. Le rejeu hors ligne de la tentative passe la
 réconciliation et publie les cinq fills historiques.
 
-**Prochaine décision — Vincent** : une nouvelle revue indépendante du SHA
-qui porte R9, puis un nouveau GO avant toute campagne. Dettes du chemin
+**Seconde campagne, 2026-09-21 — RUN, lu et accepté par Vincent**
+(checkpoint 11:23Z, commit `a944c1f` — noyau et consommateurs R9 —,
+candidat `sonde-L3-r9`, run `testnet-l3-r9-20260921`, même compte ;
+artefacts sur la branche `campagne-testnet-r9-publiee`, `daba8ab`). Les
+neuf faits de §2ter.5 sont établis ; les cinq fills du 2026-09-12 sont
+publiés historiques (quatre `oid`) ; C3 dans `[0 ; 1,0 s]` ; porte de
+retrait appelée une fois, `to_qualify` (« Must deposit before performing
+actions ») — la première chaîne réelle à qualifier ; clôture publique
+11:27:32Z : aucun ordre ouvert, aucune position ; coupe-circuit réarmé.
+
+**Prochaine décision — Vincent** : le prochain chantier produit, après
+intégration de la réforme globale menée par Fable. La campagne exhaustive
+de mutations unique s'exécute plus tard, sur le release candidate final,
+avant tout capital réel ; aucun testnet ni correctif sans nouveau mandat.
+Dettes du chemin
 d'exécution, non bloquantes : le plan §4.1 installe le projet en mode non
 éditable, ce qui empêche `identity` de trouver les épingles (installer
 `-e .`) ; le VPS ne clone pas le dépôt privé ; les secrets GitHub
@@ -155,7 +168,7 @@ entrée reste subordonnée à quatre conditions de `MACHINE-V2.md`
 | condition | état au 2026-09-18 |
 |---|---|
 | mandat de code §2quater.6 terminé | hors ligne seulement — la répétition générale, dernière unité du runner canary, passe par la commande opérateur (`scripts/machine/canary.py`) sur les doublures ; la répétition **sur testnet** est proposée (`docs/machine/CANARY-TESTNET-PROTOCOLE.md`) et **non autorisée** : elle attend ses préalables (porte verte, latence de classe C, compte testnet dédié, plan pré-inscrit) puis un GO distinct |
-| sonde testnet passée | non — aucun appel externe n'a eu lieu |
+| sonde testnet passée | oui — RUN le 2026-09-21 sur `a944c1f`, neuf faits établis ; SHA validé testnet, pas encore release candidate |
 | porte pré-live verte | non, **et c'est voulu** : la politique de retrait est vide et gelée, donc aucune issue ne vaut PASS |
 | `CANARY-PLAN.json` hashé et pré-enregistré | non — le fichier n'existe pas |
 
@@ -210,7 +223,7 @@ minimal, sans stratégie ».
 | décision | prise le | testée par le réel le | jours |
 |---|---|---|---|
 | premier aller-retour réel (MVP 0) | 2026-09-03 | — | **15, en cours** |
-| plan d'exécution externe autorisé | 2026-09-18 | 2026-09-21 (BLOCK, un fait établi sur neuf) | 3 |
+| plan d'exécution externe autorisé | 2026-09-18 | 2026-09-21 (BLOCK sur `c4aaa99`, puis RUN sur `a944c1f`, neuf faits établis) | 3 |
 | premier contact Telegram réel autorisé | 2026-09-18 | — | 0, en cours |
 | financement du canary autorisé (`≤ 50 $`) | 2026-09-18 | — | 0, en cours |
 | réalignement de la sonde sur R7 (trois livraisons) | 2026-09-18 | — | 0, livré le jour même ; le fait réel attend la revue et le GO |

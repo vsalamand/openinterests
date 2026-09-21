@@ -115,12 +115,16 @@ porte ces empreintes.
 - §6 (reprise, verdict, rejeu) et §7 (retrait) : inchangés.
 - La tentative `tentative-1` du run `testnet-l3-20260921` : conservée
   telle qu'écrite (branche `premiere-campagne-testnet-publiee`, commit
-  `4522cd5`), verdict BLOCK ; rien n'y est réinterprété.
+  `4522cd5`), verdict BLOCK ; rien n'y est réinterprété. La campagne qui
+  a suivi sous cette règle — run `testnet-l3-r9-20260921`, commit
+  `a944c1f`, verdict RUN, neuf faits établis, cinq fills publiés
+  historiques — est conservée sur la branche `campagne-testnet-r9-publiee`
+  (commit `daba8ab`).
 
 ## 6 · Autorité
 
 Alignement exécuté sous le mandat de Vincent du 2026-09-21 qui a ratifié
 R9, sous l'inscription `machine-v2-r9-freeze`. **Aucune campagne ne se
-relance avant une nouvelle revue indépendante du SHA qui porte les deux
-livraisons de code et cet addendum, et un GO explicite de Vincent.** Fable
+relance sans nouveau mandat de Vincent** ; `a944c1f` est le SHA validé
+testnet, pas le release candidate pré-capital. Fable
 est **conseiller** ; **Vincent est l'autorité**.
