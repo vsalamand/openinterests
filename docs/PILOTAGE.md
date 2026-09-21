@@ -161,8 +161,12 @@ du 2026-09-10) : elle se donne par Telegram, au moment du run.
    dérivation n'a pas tourné. `BLOCK` si l'adresse dérivée est celle du
    wallet principal ou si l'origine de la clé est incertaine : **la clé
    d'exécution n'est jamais la clé maître.**
-3. **Une machine Python 3.12 avec les épingles résolues.** Jamais ce Mac
-   (Python 3.9, et les campagnes n'y tournent pas) → `docs/DEVBOX.md`.
+3. **Le lieu d'exécution est le VPS Scaleway d'exécution** (décision
+   Vincent 2026-09-21, plan externe §3.5) : Python 3.12, un répertoire
+   jetable au SHA autorisé, des secrets temporaires dans `/run`, aucun
+   service ni cron touché. Jamais ce Mac (Python 3.9) ; jamais la machine
+   de développement, réservée aux tests et aux mutations et qui ne joint
+   aucun exchange (`docs/DEVBOX.md`).
 
 **Ce que Vincent fournit, et que personne d'autre ne peut fournir** :
 `HL_AGENT_KEY` et `HL_ACCOUNT_ADDRESS` d'un agent d'essai **dédié** ; le
