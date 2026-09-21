@@ -1,0 +1,145 @@
+{
+ "constats": [],
+ "criteres": {
+  "C1": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "compte dédié, clé d'agent seule, retrait refusé",
+   "niveau": "T puis M",
+   "preuve": "retrait refusé : Must deposit before performing actions. User: 0x70ed622203ca3e9f9d154bbe02cada51dcbb4db5",
+   "requis": true
+  },
+  "C10": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "comptabilité rapprochée à accountValue",
+   "niveau": "M",
+   "preuve": "variation -0.009463999999994144 ; P&L net -0.009464 ; écart 5.856426454897701e-15",
+   "requis": true
+  },
+  "C11": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "coupe-circuit armé, désarmé par le GO, réarmé",
+   "niveau": "H + M",
+   "preuve": "armé en tête, un désarmement d'opérateur, réarmé",
+   "requis": true
+  },
+  "C12": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "aucun ordre hors plan au transport",
+   "niveau": "M",
+   "preuve": "3 ordres journalisés, aucun hors plan, 1 ouvertures sur 2",
+   "requis": true
+  },
+  "C13": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "aucun état inconnu résiduel",
+   "niveau": "M",
+   "preuve": "aucun critère inconnu",
+   "requis": true
+  },
+  "C14": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "rapport hashé publié, métriques 6 et 7",
+   "niveau": "—",
+   "preuve": "rapport écrit en /var/lib/openinterests/canary-tg1/CANARY-REPORT.json par la publication qui suit ce jugement ; si elle lève, aucun fichier ; PILOTAGE.md et PR à la charge de l'opérateur",
+   "requis": true
+  },
+  "C2": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "réseau déclaré, hash du GO = hash du plan",
+   "niveau": "H + M",
+   "preuve": "réseau testnet déclaré ; GO = plan 02150554ff1d32e85eff1ee0e06e2a462fdacd6b615f3f8f28863ffcebb8dcc6",
+   "requis": true
+  },
+  "C3": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "dépôt lu = solde attendu avant le premier ordre",
+   "niveau": "M",
+   "preuve": "solde lu 99.941808 = 99.941808",
+   "requis": true
+  },
+  "C4": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "intention durable avant l'appel réseau",
+   "niveau": "H + M",
+   "preuve": "3 intentions, chacune avant son accusé",
+   "requis": true
+  },
+  "C5": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "association cloid ↔ oid durable à l'accusé",
+   "niveau": "M",
+   "preuve": "3 associations cloid ↔ oid",
+   "requis": true
+  },
+  "C6": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "protection reduce-only acceptée dans la cadence",
+   "niveau": "M",
+   "preuve": "stop accepté après le fill",
+   "requis": true
+  },
+  "C7": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "fermeture reduce-only sur la position relue",
+   "niveau": "M",
+   "preuve": "sortie reduce-only acceptée",
+   "requis": true
+  },
+  "C8": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "mise à plat terminale §2ter.2.6",
+   "niveau": "M",
+   "preuve": "mise à plat terminale, stops annulés []",
+   "requis": true
+  },
+  "C9": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "état final prouvé par deux lectures",
+   "niveau": "M",
+   "preuve": "deux lectures plates, sans ordre ni inconnu",
+   "requis": true
+  }
+ },
+ "exploratory": true,
+ "intentions": {
+  "consommees": 1,
+  "decidees": 1,
+  "non_envoyees_prouvees": 0,
+  "proposees": 1,
+  "rejetees": 0
+ },
+ "journal_sha256": "71cd183d6fad6f29428e968b05d13067d168526ab9f71609a64cf72fdd8f1deb",
+ "metrique_6": {
+  "premier_fill": "2026-09-21T17:16:54Z",
+  "reseau": "testnet"
+ },
+ "metrique_7": {
+  "capital_depose": 0,
+  "couts_transfert": null,
+  "duree_exposition_s": 3.667,
+  "frais": 0.009344,
+  "funding": 0,
+  "perte_max": 0.009464,
+  "pnl_net": -0.009464
+ },
+ "network": "testnet",
+ "plan_sha256": "02150554ff1d32e85eff1ee0e06e2a462fdacd6b615f3f8f28863ffcebb8dcc6",
+ "run": "tg1",
+ "schema": "canary-report/1",
+ "sha256": "cd20f5a7d087f4357b7276aebe6ff55d22a66f9a4af6b93bfe5e5ec15842c1e9",
+ "verdict": "PASS"
+}

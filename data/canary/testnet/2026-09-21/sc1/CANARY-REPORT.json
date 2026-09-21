@@ -1,0 +1,182 @@
+{
+ "constats": [
+  {
+   "classe": "non établi",
+   "critere": "C4",
+   "exerce": false,
+   "libelle": "intention durable avant l'appel réseau",
+   "niveau": "H + M",
+   "preuve": "aucune intention envoyée",
+   "requis": false
+  },
+  {
+   "classe": "non établi",
+   "critere": "C5",
+   "exerce": false,
+   "libelle": "association cloid ↔ oid durable à l'accusé",
+   "niveau": "M",
+   "preuve": "aucun accusé avec oid",
+   "requis": false
+  },
+  {
+   "classe": "non établi",
+   "critere": "C6",
+   "exerce": false,
+   "libelle": "protection reduce-only acceptée dans la cadence",
+   "niveau": "M",
+   "preuve": "aucune exécution à protéger",
+   "requis": false
+  },
+  {
+   "classe": "non établi",
+   "critere": "C7",
+   "exerce": false,
+   "libelle": "fermeture reduce-only sur la position relue",
+   "niveau": "M",
+   "preuve": "aucune position à fermer",
+   "requis": false
+  }
+ ],
+ "criteres": {
+  "C1": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "compte dédié, clé d'agent seule, retrait refusé",
+   "niveau": "T puis M",
+   "preuve": "retrait refusé : Must deposit before performing actions. User: 0x70ed622203ca3e9f9d154bbe02cada51dcbb4db5",
+   "requis": true
+  },
+  "C10": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "comptabilité rapprochée à accountValue",
+   "niveau": "M",
+   "preuve": "variation 0.0 ; P&L net 0 ; écart 0.0",
+   "requis": true
+  },
+  "C11": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "coupe-circuit armé, désarmé par le GO, réarmé",
+   "niveau": "H + M",
+   "preuve": "armé en tête, un désarmement d'opérateur, réarmé",
+   "requis": true
+  },
+  "C12": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "aucun ordre hors plan au transport",
+   "niveau": "M",
+   "preuve": "0 ordres journalisés, aucun hors plan, 0 ouvertures sur 2",
+   "requis": true
+  },
+  "C13": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "aucun état inconnu résiduel",
+   "niveau": "M",
+   "preuve": "aucun critère inconnu",
+   "requis": true
+  },
+  "C14": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "rapport hashé publié, métriques 6 et 7",
+   "niveau": "—",
+   "preuve": "rapport écrit en /tmp/l3-run/runs/sc1/CANARY-REPORT.json par la publication qui suit ce jugement ; si elle lève, aucun fichier ; PILOTAGE.md et PR à la charge de l'opérateur",
+   "requis": true
+  },
+  "C2": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "réseau déclaré, hash du GO = hash du plan",
+   "niveau": "H + M",
+   "preuve": "réseau testnet déclaré ; GO = plan f7cfa5b6d725d45046af5477339441c5181dd23a8b6ae772276f161b51f11b57",
+   "requis": true
+  },
+  "C3": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "dépôt lu = solde attendu avant le premier ordre",
+   "niveau": "M",
+   "preuve": "solde lu 99.941808 = 99.941808",
+   "requis": true
+  },
+  "C4": {
+   "classe": "non établi",
+   "exerce": false,
+   "libelle": "intention durable avant l'appel réseau",
+   "niveau": "H + M",
+   "preuve": "aucune intention envoyée",
+   "requis": false
+  },
+  "C5": {
+   "classe": "non établi",
+   "exerce": false,
+   "libelle": "association cloid ↔ oid durable à l'accusé",
+   "niveau": "M",
+   "preuve": "aucun accusé avec oid",
+   "requis": false
+  },
+  "C6": {
+   "classe": "non établi",
+   "exerce": false,
+   "libelle": "protection reduce-only acceptée dans la cadence",
+   "niveau": "M",
+   "preuve": "aucune exécution à protéger",
+   "requis": false
+  },
+  "C7": {
+   "classe": "non établi",
+   "exerce": false,
+   "libelle": "fermeture reduce-only sur la position relue",
+   "niveau": "M",
+   "preuve": "aucune position à fermer",
+   "requis": false
+  },
+  "C8": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "mise à plat terminale §2ter.2.6",
+   "niveau": "M",
+   "preuve": "mise à plat terminale, stops annulés []",
+   "requis": false
+  },
+  "C9": {
+   "classe": "établi",
+   "exerce": true,
+   "libelle": "état final prouvé par deux lectures",
+   "niveau": "M",
+   "preuve": "deux lectures plates, sans ordre ni inconnu",
+   "requis": true
+  }
+ },
+ "exploratory": true,
+ "intentions": {
+  "consommees": 0,
+  "decidees": 1,
+  "non_envoyees_prouvees": 0,
+  "proposees": 3,
+  "rejetees": 0
+ },
+ "journal_sha256": "c7aff2c37fe953084294887b85f69727d9a8c953de69720e3d0ac61b8e9409fd",
+ "metrique_6": {
+  "premier_fill": null,
+  "reseau": "testnet"
+ },
+ "metrique_7": {
+  "capital_depose": 0,
+  "couts_transfert": null,
+  "duree_exposition_s": null,
+  "frais": 0,
+  "funding": 0,
+  "perte_max": 0.0,
+  "pnl_net": 0
+ },
+ "network": "testnet",
+ "plan_sha256": "f7cfa5b6d725d45046af5477339441c5181dd23a8b6ae772276f161b51f11b57",
+ "run": "sc1",
+ "schema": "canary-report/1",
+ "sha256": "668e7dcb77926e883d4952edf70b9c567bec4f299a97f6b794a8440f7e0ac902",
+ "verdict": "NON OUVERT"
+}

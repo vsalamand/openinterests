@@ -174,8 +174,20 @@ retrait qualifiée (#548) ; nouvelle campagne sur `21494af` : neuf faits
 établis, retrait `refused_permission`, `withdrawable` inchangé. Compte final
 plat, coupe-circuit armé, aucune fuite de secret.
 
-**Décision suivante — Vincent** : autoriser ou refuser le premier capital
-réel, après la revue indépendante au gate de capital, la campagne exhaustive
+**Premier canary testnet approuvé par Telegram — PASS, 2026-09-21** (GO
+Vincent ; rapport `docs/machine/CANARY-TESTNET-2026-09-21.md`, artefacts
+`data/canary/testnet/2026-09-21/`). Run nominal `tg1` sur `d4fee06` : fiche
+`canary-tg1-1` dans le bot dédié, Approve puis Confirm de Vincent, ordre BTC
+LONG 0,00012 exécuté, stop reduce-only à −2 % accepté, sortie reduce-only,
+mise à plat, deux lectures plates, comptes rapprochés (−0,009464 USDC
+testnet) — C1–C14 établis. Scènes déterministes : GO à empreinte divergente
+refusé (`hd1`), refus / clic tardif / expiration (`sc1`, NON OUVERT). État
+final relu : aucune position, aucun ordre ouvert. Plans pré-enregistrés
+(`canary-testnet-2026-09-21`) ; raccord Telegram de la commande (#555) et
+journal du canary prolongeant celui du compte (#556).
+
+**Décision suivante — Vincent** : le gate de capital — autoriser ou refuser
+le premier capital réel, après la revue indépendante au gate de capital, la campagne exhaustive
 de mutations sur le release candidate, et la requalification de la porte sur
 l'agent du compte de capital (l'entrée de politique est propre à la clé
 d'agent testnet). Dettes non bloquantes du chemin d'exécution : le
@@ -186,14 +198,15 @@ contre l'API GitHub) ; les secrets GitHub `HL_AGENT_KEY` /
 **B · Le premier aller-retour réel du canary** (MVP 0) est un autre objet :
 il n'est jamais une preuve. Son **GO de financement est donné** ; son
 entrée reste subordonnée à quatre conditions de `MACHINE-V2.md`
-§2quater.5, **aucune remplie aujourd'hui** :
+§2quater.5, **toutes remplies sur testnet le 2026-09-21** ; le capital réel
+attend le gate de capital :
 
 | condition | état au 2026-09-18 |
 |---|---|
-| mandat de code §2quater.6 terminé | hors ligne seulement — la répétition générale, dernière unité du runner canary, passe par la commande opérateur (`scripts/machine/canary.py`) sur les doublures ; la répétition **sur testnet** est proposée (`docs/machine/CANARY-TESTNET-PROTOCOLE.md`) et **non autorisée** : elle attend ses préalables (porte verte, latence de classe C, compte testnet dédié, plan pré-inscrit) puis un GO distinct |
+| mandat de code §2quater.6 terminé | oui — la répétition générale a tourné sur testnet le 2026-09-21 (hash divergent, refus, clic tardif, expiration, approbation par Telegram) : `docs/machine/CANARY-TESTNET-2026-09-21.md` |
 | sonde testnet passée | oui — RUN le 2026-09-21 sur `a944c1f`, neuf faits établis ; SHA validé testnet, pas encore release candidate |
 | porte pré-live verte | oui sur testnet (2026-09-21, `docs/machine/PORTE-PRE-LIVE.md`) ; à requalifier sur l'agent du compte de capital |
-| `CANARY-PLAN.json` hashé et pré-enregistré | non — le fichier n'existe pas |
+| `CANARY-PLAN.json` hashé et pré-enregistré | oui pour testnet — `docs/machine/canary/2026-09-21/`, registre `canary-testnet-2026-09-21` ; le plan du capital réel reste à produire |
 
 **L'ordre qui en découle, et il n'est pas négociable.** La porte pré-live
 ne peut verdir qu'une fois la politique de retrait qualifiée ; cette

@@ -1,0 +1,3 @@
+{"candidate": "canary-hd1", "event": "block", "t": 1790009464, "why": "démarrage du canary hd1"}
+{"candidate": "canary-hd1", "event": "unblock", "run": "hd1", "t": 1790009464, "why": "scène GO à empreinte divergente, GO Vincent du 2026-09-21"}
+{"candidate": "canary-hd1", "event": "block", "t": 1790009465, "why": "GO refusé : empreinte du GO ≠ empreinte du plan — aucun envoi (C2)"}
