@@ -1,0 +1,2 @@
+{"account": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7", "agent": "0x7F1384103FEf7e7717046b66EA899Efa437eD941", "event": "appel", "mode": "default", "montant": 2.0, "network": "mainnet", "retirable_avant": 5.6, "t": 1790014802.977163}
+{"event": "reponse", "outcome": "to_qualify", "policy_sha256": "771320b4ba7889ff2f6f994c2888f0254c179d33e6d7f66308ac9f019810e7c1", "policy_version": 2, "retirable_apres": 5.6, "t": 1790014803.7213044, "verdict": "À QUALIFIER", "why": "Must deposit before performing actions. User: 0x7f1384103fef7e7717046b66ea899efa437ed941"}
