@@ -21,7 +21,22 @@ protégée, recherche séparée, validation sur données admissibles, promotion
 pré-enregistrée. Jamais de réoptimisation automatique du champion sur ses
 propres données ; jamais de recherche « jusqu'au premier résultat positif ».
 
-## 2 · Position actuelle (2026-09-18)
+## 2 · Position actuelle (2026-09-22)
+
+**Phase : MVP 1 paper — l'expérience de décision, sans capital.** Canary
+mainnet PASS le 2026-09-22 (#567). GO de Vincent le même jour sur le plan
+technique révision 2 : trois livraisons (#568 modèle, stratégie, lectures,
+simulateur ; #569 pilote, Telegram, rejeu ; livraison 3 dashboard et VPS),
+contrat `docs/machine/MVP1-PAPER-CONTRACT.md`, `DRIVER.json` pré-enregistré,
+deux cellules « en paper » de `MACHINE-V2.md` §2quater.3. Le pilote tourne
+chaque minute sur le VPS, propose les signaux `driver-ema-v1` dans Telegram
+(aucune PR par signal), simule par un seul moteur depuis le signal et depuis
+l'approbation ; le dashboard se lit sur `http://localhost:8787` par tunnel
+SSH (`deploy/dashboard-tunnel.sh`). Aucune clé, aucun ordre. **Prochaine
+décision** : la séance de validation tenue par Vincent (KPI Critical journey
+clarity, huit parcours), puis les corrections UX ordinaires.
+
+### Contexte antérieur (2026-09-18)
 
 **Phase : premier aller-retour réel (MVP 0), et rien d'autre.** La
 Stratégie Positionnement (M1-C1) **est close comme voie de promotion**

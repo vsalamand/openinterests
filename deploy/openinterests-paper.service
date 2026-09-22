@@ -1,0 +1,19 @@
+[Unit]
+# LE PILOTE PAPER DU MVP 1 — un passage, puis il s'arrête ; le minuteur le
+# relance chaque minute. Contrat : docs/machine/MVP1-PAPER-CONTRACT.md.
+# Aucune clé : il lit approval.env (jeton du bot, registres) et paper.env
+# (répertoire paper, adresse publique du compte de la machine pour userFees),
+# et refuse de tourner si une variable nomme une clé. Il n'écrit jamais
+# decisions.jsonl : le service d'approbation en reste l'unique écrivain.
+Description=OpenInterests - MVP 1 paper pilot (one run)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+EnvironmentFile=/etc/openinterests/approval.env
+EnvironmentFile=/etc/openinterests/paper.env
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/paper.py run
+TimeoutStartSec=50
+MemoryMax=200M

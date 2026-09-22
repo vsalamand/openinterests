@@ -1,0 +1,13 @@
+[Unit]
+# Chaque minute, à la dixième seconde : la décision horaire tombe au premier
+# passage après HH:01 (bougie close + 60 s), une confirmation est consommée
+# moins d'une minute après le clic, une expiration est constatée à l'heure.
+Description=OpenInterests - MVP 1 paper pilot, every minute
+
+[Timer]
+OnCalendar=*:*:10
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

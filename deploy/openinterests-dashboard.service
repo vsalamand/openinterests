@@ -1,0 +1,17 @@
+[Unit]
+# LE DASHBOARD PAPER — des pages statiques, servies sur 127.0.0.1:8787
+# SEULEMENT : aucun port public, aucune URL publique. Lecture depuis le Mac
+# par tunnel SSH (deploy/dashboard-tunnel.sh). Aucun secret : l'unité ne lit
+# aucun fichier d'environnement.
+Description=OpenInterests - MVP 1 paper dashboard (localhost only)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -m http.server 8787 --bind 127.0.0.1 --directory /var/lib/openinterests/paper/site
+Restart=on-failure
+RestartSec=5
+MemoryMax=80M
+
+[Install]
+WantedBy=multi-user.target
