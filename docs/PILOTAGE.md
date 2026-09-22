@@ -197,10 +197,22 @@ réelle refusée (#560). Limites nommées : compte maître non « neuf » au sen
 strict (retenu par Vincent le 2026-09-21), `B0` entièrement perdable,
 canary jamais joué sur mainnet.
 
-**Décision suivante — Vincent, et lui seul** : engager ou non le premier
-capital réel (`B0 ≤ 50 $`, compte `0x2e50…6ba7`, agent `0x7f13…d941`),
-puis le GO du premier canary mainnet sur `04a6895` par le Skill
-`checkpoint`. Dettes non bloquantes du chemin d'exécution : le
+**Premier canary mainnet — NON OUVERT, 2026-09-22** (GO capital de
+Vincent sur le seul capital présent ; rapport
+`docs/machine/CANARY-MAINNET-2026-09-22.md`, artefacts
+`data/canary/mainnet/2026-09-22/`). Plan `mn1` (`f20a5a67…`, BTC LONG
+0,00012, levier 1, stop −2 %) construit sur le code du release candidate
+`04a6895` — `src/` et `scripts/machine/` identiques sur `main`, empreinte
+des modules identique : `B_canary` 21 $ pour un solde de 5,6 USDC, refus
+du code de production avant tout GO. Aucun ordre, aucune signature, aucun
+dépôt ; deux lectures publiques (06:59Z, 07:01Z) : 0 position, 0 ordre,
+5,6 USDC.
+
+**Décision suivante — Vincent, et lui seul** : financer ou non le compte
+à au moins 21 USDC (dépôt ≥ 15,4 USDC sous `B_acc ≤ 50 $` ; 22 selon le
+prix du jour) ; sans dépôt, le canary mainnet reste NON OUVERT par
+construction. Avec dépôt : nouveau plan lié, GO par le Skill
+`checkpoint`, même chaîne. Dettes non bloquantes du chemin d'exécution : le
 VPS ne clone pas le dépôt privé (le code y arrive par un paquet git vérifié
 contre l'API GitHub) ; les secrets GitHub `HL_AGENT_KEY` /
 `HL_ACCOUNT_ADDRESS` ne nomment pas leur réseau.
@@ -216,7 +228,7 @@ attend le gate de capital :
 | mandat de code §2quater.6 terminé | oui — la répétition générale a tourné sur testnet le 2026-09-21 (hash divergent, refus, clic tardif, expiration, approbation par Telegram) : `docs/machine/CANARY-TESTNET-2026-09-21.md` |
 | sonde testnet passée | oui — RUN le 2026-09-21 sur `a944c1f`, neuf faits établis ; SHA validé testnet, pas encore release candidate |
 | porte pré-live verte | oui sur testnet (2026-09-21, `docs/machine/PORTE-PRE-LIVE.md`) ; à requalifier sur l'agent du compte de capital |
-| `CANARY-PLAN.json` hashé et pré-enregistré | oui pour testnet — `docs/machine/canary/2026-09-21/`, registre `canary-testnet-2026-09-21` ; le plan du capital réel reste à produire |
+| `CANARY-PLAN.json` hashé et pré-enregistré | oui pour testnet — `docs/machine/canary/2026-09-21/`, registre `canary-testnet-2026-09-21` ; plan mainnet `mn1` publié le 2026-09-22 (`data/canary/mainnet/2026-09-22/`), NON OUVERT faute de solde |
 
 **L'ordre qui en découle, et il n'est pas négociable.** La porte pré-live
 ne peut verdir qu'une fois la politique de retrait qualifiée ; cette
