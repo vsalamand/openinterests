@@ -35,7 +35,7 @@ def rejoue(nom):
 
 def fixture_candles():
     lu = Market(post=rejoue("candleSnapshot")).candles(LU_A)
-    return {t: tuple(D(x) for x in (o, h, l, c)) for t, o, h, l, c in lu["closed"]}
+    return {t: tuple(D(x) for x in (o, h, l, c)) for t, o, h, l, c, _v in lu["closed"]}
 
 
 # -- the strategy ------------------------------------------------------------

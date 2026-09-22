@@ -66,7 +66,8 @@ class Market:
             raise Unavailable(f"{quoi}: {type(exc).__name__}") from None
 
     def candles(self, now_ts: int) -> dict:
-        """Closed 1h candles, and the OPEN of the candle in progress.
+        """Closed 1h candles `[t, o, h, l, c, v]` (v in BTC), and the OPEN of
+        the candle in progress.
 
         A candle is closed iff `t + 3600 ≤ now`. The one in progress is never
         returned as a candle: only its opening price, which is fixed once the
@@ -90,11 +91,11 @@ class Market:
                 raise Unavailable(f"candleSnapshot: close stamp {b.get('T')!r} "
                                   f"inconsistent with opening {t_ms}")
             t = t_ms // 1000
-            o, h, l, c = (_decimal(b.get(k), f"candle {t} {k}") for k in "ohlc")
+            o, h, l, c, v = (_decimal(b.get(k), f"candle {t} {k}") for k in "ohlcv")
             if not (l <= min(o, c) and max(o, c) <= h):
                 raise Unavailable(f"candleSnapshot: candle {t} is not a candle")
             if t + HOUR_S <= now_ts:
-                closes.append([t, str(o), str(h), str(l), str(c)])
+                closes.append([t, str(o), str(h), str(l), str(c), str(v)])
             elif t <= now_ts:
                 en_cours = [t, str(o)]
         closes.sort()
