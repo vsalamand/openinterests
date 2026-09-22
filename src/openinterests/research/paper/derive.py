@@ -1,0 +1,483 @@
+"""FROM THE RECORDED INPUTS TO THE ONE SNAPSHOT — pure, and therefore replayable.
+
+The paper journal holds INPUTS (what the pilot read or observed: candles,
+funding, fees, mids, decision ticks, approval-registry observations, effect
+results) and CHECKPOINTS (the sha256 of the snapshot derived at that point).
+`derive` folds the inputs, in order, into a state and renders the snapshot:
+signals and their decisions, both simulations, positions, performance, the
+market bar, the system status and the Telegram messages due. Telegram, the
+dashboard and the replay all read this one snapshot.
+
+Nothing here reads a clock, a file or the network: "now" is the instant of
+the last `run` line. Replaying the same inputs gives the same snapshots, to
+the hash (`replay`).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+from . import engine, strategy_ema
+from . import telegram_text as tt
+from .model import (APPROVED, COIN, DECISION_LABELS, DISPLAY, EXPIRED, HOUR_S,
+                    INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE, MARKET, NETWORK,
+                    PENDING, REJECTED, SIDES, STRATEGY, TEST, VERSION, D,
+                    floor_hour, intention_id, label, model_version, usd, utc)
+
+SCHEMA = "paper-snapshot/1"
+INPUTS = ("run", "candles", "funding", "fees", "mid", "read_failed", "tick",
+          "inject", "proposed", "propose_failed", "decided", "motif",
+          "l4_closed", "l4_state", "sent")
+CHECKPOINT = "checkpoint"
+#: A message is given up after this many failed sends: never a loop.
+SEND_ATTEMPTS = 3
+TIMELINE = 60
+
+
+def canonical(obj) -> bytes:
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False,
+                      separators=(",", ":")).encode("utf-8")
+
+
+def sha(obj) -> str:
+    return hashlib.sha256(canonical(obj)).hexdigest()
+
+
+class State:
+    def __init__(self, driver_bytes: bytes):
+        self.model_version = model_version(driver_bytes)
+        self.candles, self.volumes, self.opens, self.funding = {}, {}, {}, {}
+        self.fees, self.mid, self.now = [], None, None
+        self.first_run = None
+        self.last_tick, self.crosses, self.ticks = None, [], []
+        self.signals = []
+        self.streak, self.alerts = 0, []
+        self.paused_since, self.pause_reason, self.frozen_horizon = None, "", None
+        self.pauses = []
+        self.sent = {}
+        self.events = []
+
+    # -- helpers ---------------------------------------------------------
+
+    def event(self, t, text, sig_label="", candle=None):
+        self.events.append({"t": t, "text": text, "signal": sig_label,
+                            "candle": candle})
+
+    def by_n(self, n):
+        return self.signals[n - 1] if 0 < n <= len(self.signals) else None
+
+    def by_intention(self, ident):
+        return next((s for s in self.signals if s["intention_id"] == ident), None)
+
+    def pending(self):
+        return [s for s in self.signals if s["decision"] == PENDING]
+
+    def new_signal(self, *, source, side, t_signal, close, expires, reason, extra):
+        n = len(self.signals) + 1
+        for ancien in self.pending():
+            #: THE L4 PROPOSER INVALIDATES THE LIVE INTENTION OF THE SAME KEY
+            #: when it proposes the next one: the snapshot says the same.
+            if ancien["expires"] >= t_signal + (0 if source == TEST else 60):
+                ancien.update(decision=INVALIDATED, decided_at=t_signal)
+                self.event(t_signal, "invalidated · opposite signal before a decision",
+                           ancien["label"])
+        sig = {"n": n, "label": label(n), "source": source, "side": side,
+               "t_signal": t_signal, "close_ref": str(close), "expires": expires,
+               "reason": reason, "proposal": "to_propose", "proposal_why": "",
+               "intention_id": None, "message_id": None, "nonce": None,
+               "fiche": None, "proposed_at": None, "decision": PENDING,
+               "decided_at": None, "motif": None, "consumed": None,
+               "not_consumed": None, "l4_closed": False, **extra}
+        self.signals.append(sig)
+        self.event(t_signal, f"signal · {SIDES[side]} · {reason}", sig["label"])
+        return sig
+
+
+# -- folding the inputs --------------------------------------------------------
+
+def _tick(st: State, line):
+    H, at = line["t"], line["at"]
+    st.last_tick = H if st.last_tick is None else max(st.last_tick, H)
+    if st.paused_since is not None:
+        st.ticks.append({"t": H, "status": "paused"})
+        return
+    connues = {t: c for t, c in st.candles.items() if t + HOUR_S <= H}
+    verdict = strategy_ema.decide(connues, H)
+    if verdict["status"] != "ok":
+        st.streak += 1
+        st.ticks.append({"t": H, "status": "missing", "why": verdict["why"]})
+        st.event(at, f"no closed candle · {verdict['why']}", candle=H)
+        if st.streak == 3 or (st.streak > 3 and (st.streak - 3) % 6 == 0):
+            st.alerts.append({"t": H, "at": at, "streak": st.streak})
+        return
+    st.streak = 0
+    st.ticks.append({"t": H, "status": "ok", "side": verdict["side"],
+                     "d": verdict["d"]})
+    if verdict["side"] is None:
+        st.event(at, "closed · no cross", candle=H)
+        return
+    st.crosses.append((H, verdict["side"]))
+    st.event(at, f"closed · EMA {'up' if verdict['side'] == 1 else 'down'} cross", candle=H)
+    st.new_signal(source=LIVE, side=verdict["side"], t_signal=H,
+                  close=verdict["close"], expires=H + HOUR_S + 60,
+                  reason=tt.signal_reason(verdict["side"], verdict["close"]),
+                  extra={"ema_fast": verdict["ema_fast"],
+                         "ema_slow": verdict["ema_slow"], "tick_at": at})
+
+
+def apply(st: State, line: dict) -> None:
+    ev = line.get("event")
+    if ev == "run":
+        st.now = line["t"]
+        st.first_run = st.first_run or line["t"]
+    elif ev == "candles":
+        for t, o, h, l, c, v in line["closed"]:
+            if t not in st.candles:
+                st.candles[t] = (D(o), D(h), D(l), D(c))
+                st.volumes[t] = D(v)
+        if line.get("current_open"):
+            t, o = line["current_open"]
+            st.opens.setdefault(t, D(o))
+    elif ev == "funding":
+        for h, r in line["rates"]:
+            st.funding.setdefault(h, r)
+    elif ev == "fees":
+        st.fees.append({k: line[k] for k in ("rate", "address", "t_read", "source")})
+    elif ev == "mid":
+        st.mid = {k: line[k] for k in ("price", "t_read", "source")}
+    elif ev == "read_failed":
+        st.event(line["t"], f"read failed · {line['what']} · {line['why']}")
+    elif ev == "tick":
+        _tick(st, line)
+    elif ev == "inject":
+        if not st.candles:
+            st.event(line["t"], "test injection refused · no closed candle yet")
+            return
+        close = st.candles[max(st.candles)][3]
+        st.new_signal(source=TEST, side=line["side"], t_signal=line["t"],
+                      close=close, expires=line["t"] + HOUR_S,
+                      reason=tt.test_reason(close), extra={})
+    elif ev == "proposed":
+        sig = st.by_n(line["n"])
+        sig.update(proposal="proposed", intention_id=line["intention_id"],
+                   message_id=line["message_id"], nonce=line["nonce"],
+                   fiche=line["fiche"], proposed_at=line["t"])
+        st.event(line["t"], f"signal proposed · {SIDES[sig['side']]}", sig["label"])
+    elif ev == "propose_failed":
+        sig = st.by_n(line["n"])
+        sig.update(proposal="failed", proposal_why=line["why"])
+        st.event(line["t"], f"proposal failed · {line['why']}", sig["label"])
+    elif ev == "decided":
+        sig = st.by_intention(line["intention_id"])
+        if sig is None or sig["decision"] != PENDING:
+            return
+        if line["decision"] == APPROVED:
+            sig.update(decision=APPROVED, consumed=line.get("consumed"),
+                       not_consumed=line.get("not_consumed"),
+                       decided_at=(line["consumed"]["t"] if line.get("consumed")
+                                   else line["seen_at"]))
+            st.event(sig["decided_at"], "approved · confirmed", sig["label"])
+            if sig["consumed"]:
+                st.event(sig["decided_at"], "paper position opened · stop set",
+                         sig["label"])
+        else:
+            sig.update(decision=REJECTED, decided_at=line["seen_at"])
+            st.event(line["seen_at"], "rejected", sig["label"])
+    elif ev == "motif":
+        sig = st.by_intention(line["intention_id"])
+        if sig is not None:
+            sig["motif"] = line["motif"]
+    elif ev == "l4_closed":
+        st.by_n(line["n"])["l4_closed"] = True
+    elif ev == "l4_state":
+        if line["verdict"] != "intact" and st.paused_since is None:
+            st.paused_since, st.pause_reason = line["t"], line["why"]
+            st.frozen_horizon = st.last_tick
+            st.pauses.append({"t": line["t"], "why": line["why"]})
+            st.event(line["t"], f"system paused · {line['why']}")
+        elif line["verdict"] == "intact" and st.paused_since is not None:
+            st.paused_since, st.pause_reason = None, ""
+            st.event(line["t"], "system resumed · registries readable again")
+    elif ev == "sent":
+        avant = st.sent.get(line["key"], {"ok": False, "attempts": 0})
+        st.sent[line["key"]] = {"ok": avant["ok"] or line["ok"],
+                                "attempts": avant["attempts"] + 1,
+                                "message_id": line.get("message_id")}
+    elif ev == CHECKPOINT:
+        pass
+    else:
+        raise ValueError(f"unknown journal event {ev!r}")
+
+
+# -- the snapshot --------------------------------------------------------------
+
+def _expire(st: State, sig):
+    """A signal still pending once its window closed has expired, at its
+    expiry. Derived from the instant of the run, never from a clock."""
+    if sig["decision"] == PENDING and st.now is not None and st.now > sig["expires"]:
+        return EXPIRED, sig["expires"]
+    return sig["decision"], sig["decided_at"]
+
+
+def _horizon(st: State):
+    if st.paused_since is not None:
+        return st.frozen_horizon
+    return st.last_tick
+
+
+def _exit_for(st: State, side, start_ts, horizon):
+    for H, cote in st.crosses:
+        if H > start_ts and cote == -side and (horizon is not None and H <= horizon):
+            return H
+    return None
+
+
+def _simulate(st: State, side, start_ts, start_price):
+    horizon = _horizon(st)
+    return engine.simulate(
+        side=side, start_ts=start_ts, start_price=start_price,
+        candles=st.candles, opens=st.opens,
+        exit_decision_ts=_exit_for(st, side, start_ts, horizon),
+        funding=st.funding, fees=st.fees,
+        horizon_ts=horizon if horizon is not None else floor_hour(start_ts))
+
+
+def _status(st: State, sig) -> str:
+    d = sig["decision"]
+    if d == PENDING:
+        return ("Being proposed" if sig["proposal"] == "to_propose"
+                else "Awaiting approval · Telegram")
+    if d == INVALIDATED:
+        return "Nothing opened"
+    if d == APPROVED:
+        rec = sig["recorded"]
+        if rec is None:
+            return "Not opened · confirmation not consumed in its window"
+        if rec["status"] == "closed":
+            return f"Closed · {rec['exit_kind']}"
+        if st.paused_since is not None:
+            return "Paused · not evaluated"
+        if rec["gap_at"] is not None or st.streak:
+            return "Status unknown"
+        return "Open · Stop active"
+    ref = sig["reference"]
+    if ref["status"] == "closed":
+        return f"Simulated · {ref['exit_kind']}"
+    return "Simulated · open"
+
+
+def _outcome_line(r_values):
+    """n, net, cumulative R, max drawdown, wins/losses, averages."""
+    cumul, pic, dd, serie = D(0), D(0), D(0), []
+    for t, r in r_values:
+        cumul += D(r)
+        pic = max(pic, cumul)
+        dd = max(dd, pic - cumul)
+        serie.append([t, str(cumul), str(pic - cumul)])
+    n = len(r_values)
+    return {"n": n, "cum_r": str(cumul), "max_dd_r": str(dd),
+            "wins": sum(1 for _t, r in r_values if D(r) > 0),
+            "losses": sum(1 for _t, r in r_values if D(r) <= 0),
+            "avg_r": str((cumul / n).quantize(D("0.0001"))) if n else None,
+            "series": serie, "distribution": [r for _t, r in r_values]}
+
+
+def _group(sims):
+    """Aggregate closed, complete simulations `(sig, sim)` ordered by exit."""
+    faits = sorted([(s, x) for s, x in sims if x and x["status"] == "closed"
+                    and x["r"] is not None], key=lambda p: (p[1]["exit_ts"], p[0]["n"]))
+    ligne = _outcome_line([(x["exit_ts"], x["r"]) for _s, x in faits])
+    ligne["net_usd"] = str(usd(sum((D(x["net"]) for _s, x in faits), D(0))))
+    ligne["costs_usd"] = str(usd(sum((D(x["fees"]) + D(x["funding"]) for _s, x in faits), D(0))))
+    ligne["avg_held_h"] = (str((D(sum(x["held_s"] for _s, x in faits)) / len(faits) / HOUR_S).quantize(D("0.1")))
+                           if faits else None)
+    ligne["signals"] = [s["n"] for s, _x in faits]
+    return ligne
+
+
+def _performance(signals):
+    groupes = {"all": [s for s in signals if s["decision"] in (APPROVED, REJECTED, EXPIRED)]}
+    for d in (APPROVED, REJECTED, EXPIRED):
+        groupes[d] = [s for s in signals if s["decision"] == d]
+    perf = {k: _group([(s, s["reference"]) for s in v]) for k, v in groupes.items()}
+    perf["approved_recorded"] = _group([(s, s["recorded"]) for s in groupes[APPROVED]])
+    impacts = [D(s["delay_impact_r"]) for s in signals if s.get("delay_impact_r") is not None]
+    decidees = sum(1 for s in signals if s["decision"] in (APPROVED, REJECTED))
+    perf["decision_rate"] = [decidees, len(groupes["all"])]
+    perf["delay_impact_avg_r"] = (str((sum(impacts) / len(impacts)).quantize(D("0.0001")))
+                                  if impacts else None)
+    perf["delay_impact_n"] = len(impacts)
+    perf["counts"] = {"signals": len(signals),
+                      "open": sum(1 for s in signals if s["status"].endswith("open")
+                                  or s["status"].startswith("Open")),
+                      "invalidated": sum(1 for s in signals if s["decision"] == INVALIDATED),
+                      "pending": sum(1 for s in signals if s["decision"] == PENDING)}
+    return perf
+
+
+def _market(st: State):
+    if not st.candles:
+        return None
+    dernier = max(st.candles)
+    close = st.candles[dernier][3]
+    veille = st.candles.get(dernier - 24 * HOUR_S)
+    derniers = [t for t in st.candles if t > dernier - 24 * HOUR_S]
+    volume = sum((st.volumes[t] * st.candles[t][3] for t in derniers), D(0))
+    taux = st.funding[max(st.funding)] if st.funding else None
+    return {"last_close": str(close), "last_close_ts": dernier + HOUR_S,
+            "change_24h_pct": (str(((close / veille[3] - 1) * 100).quantize(D("0.01")))
+                               if veille else None),
+            "volume_24h_usd": str(volume.quantize(D(1))),
+            "volume_24h_candles": len(derniers),
+            "mid": st.mid, "funding_rate": taux,
+            "funding_ts": max(st.funding) if st.funding else None,
+            "next_funding_ts": floor_hour(st.now) + HOUR_S if st.now else None}
+
+
+def _messages(st: State, signals):
+    out = []
+
+    def due(key, kind, text, *, silent, keyboard=None, edit_of=None):
+        etat = st.sent.get(key, {"ok": False, "attempts": 0})
+        out.append({"key": key, "kind": kind, "text": text, "silent": silent,
+                    "keyboard": keyboard, "edit_of": edit_of,
+                    "done": etat["ok"] or etat["attempts"] >= SEND_ATTEMPTS})
+
+    for sig in signals:
+        if sig["proposal"] != "proposed":
+            continue
+        n = sig["n"]
+        if sig["decision"] == APPROVED and sig["recorded"] is not None:
+            due(f"opened:{n}", "send", tt.opened(sig, next_decision_ts=(
+                floor_hour(sig["decided_at"]) + HOUR_S + 60)), silent=False)
+            if sig["recorded"]["status"] == "closed":
+                suivant = next((s for s in signals if s["source"] == LIVE
+                                and s["t_signal"] == sig["recorded"]["exit_ts"]
+                                and s["side"] == -sig["side"]), None)
+                due(f"closed:{n}", "send", tt.closed(sig, follower=suivant), silent=False)
+        elif sig["decision"] == REJECTED:
+            due(f"rejected:{n}", "send", tt.rejected_prompt(sig), silent=True,
+                keyboard=tt.reason_keyboard(sig["nonce"]))
+        elif sig["decision"] in (EXPIRED, INVALIDATED):
+            expire = sig["decision"] == EXPIRED
+            due(f"{sig['decision']}:{n}", "send",
+                tt.expired(sig) if expire else tt.invalidated(sig), silent=True)
+            note = (tt.card_note_expired(sig["decided_at"]) if expire
+                    else tt.card_note_invalidated(sig["decided_at"]))
+            due(f"card-{sig['decision']}:{n}", "edit",
+                tt.card({**sig["fiche"], "strategy_id": L4_STRATEGY}, note=note),
+                silent=True, edit_of=sig["message_id"])
+    ouvertes = [s for s in signals if s["recorded"] and s["recorded"]["status"] == "open"]
+    for alerte in st.alerts:
+        due(f"unknown:{alerte['t']}", "send", tt.status_unknown(
+            streak=alerte["streak"], positions=ouvertes,
+            next_attempt_ts=alerte["t"] + HOUR_S + 60), silent=False)
+    for pause in st.pauses:
+        due(f"paused:{pause['t']}", "send", tt.paused(reason=pause["why"]), silent=False)
+    return out
+
+
+def snapshot(st: State) -> dict:
+    signals = []
+    for brut in st.signals:
+        sig = dict(brut)
+        sig["decision"], sig["decided_at"] = _expire(st, brut)
+        sig["estimate"] = {k: str(v) for k, v in engine.entry(sig["side"], sig["close_ref"]).items()}
+        sig["reference"] = (None if sig["decision"] == INVALIDATED else
+                            _simulate(st, sig["side"], sig["t_signal"], sig["close_ref"]))
+        sig["recorded"] = None
+        if sig["decision"] == APPROVED and sig["consumed"]:
+            sig["recorded"] = _simulate(st, sig["side"], sig["consumed"]["t"],
+                                        sig["consumed"]["mid"]["price"])
+        ref, rec = sig["reference"], sig["recorded"]
+        sig["delay_impact_r"] = (str(D(rec["r"]) - D(ref["r"]))
+                                 if rec and ref and rec.get("r") is not None
+                                 and ref.get("r") is not None
+                                 else None)
+        sig["status"] = _status(st, sig)
+        sig["decision_label"] = DECISION_LABELS[sig["decision"]]
+        sig["model_version"] = st.model_version
+        signals.append(sig)
+    live = [s for s in signals if s["source"] == LIVE]
+    positions = [s["n"] for s in signals if s["recorded"] and s["recorded"]["status"] == "open"]
+    etat = {"system": "paused" if st.paused_since is not None else "online",
+            "paused_since": st.paused_since, "paused_reason": st.pause_reason,
+            "data": "delayed" if st.streak else "up to date",
+            "unknown_streak": st.streak, "last_tick": st.last_tick,
+            "last_candle_close": (max(st.candles) + HOUR_S) if st.candles else None,
+            "next_decision": (floor_hour(st.now) + HOUR_S + 60) if st.now else None,
+            "first_run": st.first_run}
+    return {
+        "schema": SCHEMA, "generated_at": st.now, "model_version": st.model_version,
+        "strategy": {"id": STRATEGY, "l4": L4_STRATEGY, "version": VERSION,
+                     "display": DISPLAY, "coin": COIN, "market": MARKET,
+                     "network": NETWORK},
+        "status": etat, "market": _market(st), "signals": signals,
+        "positions": positions,
+        "performance": {"live": _performance(live), "all": _performance(signals)},
+        "ticks": st.ticks[-48:], "events": st.events[-TIMELINE:],
+        "messages": _messages(st, signals),
+    }
+
+
+def derive(lines, driver_bytes: bytes) -> dict:
+    st = State(driver_bytes)
+    for line in lines:
+        apply(st, line)
+    return snapshot(st)
+
+
+def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None") -> dict:
+    """The unsealed L4 fiche of a paper signal: every field of the closed
+    whitelist, honest about paper — no account, no order, no capital."""
+    from ..machine.execution import client_id
+    est = engine.entry(sig["side"], sig["close_ref"])
+    frais = (f"{fees['rate']} per side · {fees['source']} read {utc(fees['t_read'])}"
+             if fees else "not read yet — the simulation stays incomplete until it is")
+    return {
+        "account": "paper — no order account, no key", "coin": COIN,
+        "cloid": client_id(L4_STRATEGY, COIN, sig["n"], "open"),
+        "exposure_after": "none — paper", "expected_return":
+        "not claimed — exploratory strategy", "fees": frais,
+        "funded_capital": 0.0, "funding": "hourly fundingHistory rates, recorded",
+        "hash": "", "intention_id": intention_id(sig["n"], now_ts),
+        "limit_px": float(est["fill"]), "network": NETWORK,
+        "not_after": utc(sig["expires"]), "not_before": utc(now_ts),
+        "notional_estimate": float(est["notional"]),
+        "objective": "opposite EMA cross, or stop",
+        "order_type": "none — paper, simulated fill",
+        "quantity": float(est["size"]), "reason": sig["reason"],
+        "risk_to_stop": "10.00", "side": L4_SIDES[sig["side"]],
+        "stop_rule": f"{est['stop']} · 2 % from the simulated fill, never moved",
+        "unbounded_residual": "none — paper",
+    }
+
+
+def replay(lines, driver_bytes: bytes) -> dict:
+    """Replay a journal from its recorded inputs alone, never the network.
+
+    Every checkpoint is recomputed from the inputs before it; the replayed
+    journal (inputs copied, checkpoints recomputed, chain rebuilt) must end
+    on the same hash as the original.
+    """
+    from ..machine.l4 import registry
+
+    st = State(driver_bytes)
+    ecarts, precedent = [], registry.GENESIS
+    for numero, ligne in enumerate(lines):
+        corps = {k: v for k, v in ligne.items() if k not in registry.CHAIN}
+        if corps.get("event") == CHECKPOINT:
+            attendu = sha(snapshot(st))
+            if attendu != corps.get("snapshot_sha"):
+                ecarts.append({"line": numero, "recorded": corps.get("snapshot_sha"),
+                               "replayed": attendu})
+            corps = {**corps, "snapshot_sha": attendu}
+        else:
+            apply(st, corps)
+        rejouee = {**corps, "seq": numero, "prev_sha256": precedent}
+        rejouee["sha"] = registry._sha(rejouee)
+        precedent = rejouee["sha"]
+    original = lines[-1]["sha"] if lines else registry.GENESIS
+    return {"identical": not ecarts and precedent == original,
+            "mismatches": ecarts, "journal_sha": original, "replayed_sha": precedent,
+            "lines": len(lines), "snapshot": snapshot(st)}

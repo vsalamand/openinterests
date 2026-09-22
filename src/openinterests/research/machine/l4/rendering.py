@@ -39,6 +39,8 @@ from datetime import datetime
 from decimal import Decimal
 
 from ....notify.telegram import _MAX as LIMITE_MESSAGE
+from ...paper import telegram_text as papier
+from ...paper.model import parse_utc
 from ..execution import ExecutionRefusal
 from .intention import FIELDS, canonical_hash
 
@@ -66,6 +68,16 @@ EXPIREE = "Intention expired."
 #: Un fait d'API, pas une valeur choisie — tenu ICI, là où le texte se
 #: compose, comme la borne d'un message.
 LIMITE_ALERTE = 200
+
+#: LE RÉSEAU D'UNE FICHE PAPER. Elle se vérifie EXACTEMENT comme les autres
+#: (liste blanche, empreinte, instants), puis se montre dans la carte du
+#: contrat UX du MVP 1 (`paper/telegram_text.py`) : aucun ordre derrière
+#: elle, et aucun consommateur d'ordre réel ne l'accepte (`approved_order`).
+PAPIER = "paper"
+
+
+def _papier(proposee) -> bool:
+    return isinstance(proposee, dict) and proposee.get("network") == PAPIER
 
 
 def _valeur(champ: str, brute) -> str:
@@ -186,6 +198,8 @@ def texte_initial(proposee, *, maintenant=None) -> str:
     aligner sans le dire ferait lire une exactitude qui n'existe pas.
     """
     m = _verifiee(proposee)
+    if _papier(proposee):
+        return _borne(papier.card(proposee))
     return _borne(
         _entete(m, maintenant) +
         "\n"
@@ -232,6 +246,8 @@ def texte_confirmation(proposee) -> str:
     porte le geste qui décide.
     """
     m = _verifiee(proposee)
+    if _papier(proposee):
+        return _borne(papier.confirmation(proposee))
     return _borne(
         _entete(m) +
         "\n"
@@ -278,6 +294,24 @@ def texte_etat(decision, publication) -> str:
         f"  decision hash    {_valeur('sha', decision.get('sha', ''))}\n")
 
 
+def texte_final(proposee, decision, publication, *, instant=None) -> str:
+    """L'écran final d'une intention décidée : celui du canary
+    (`texte_etat`), ou, pour une fiche paper, la carte suivie de la décision.
+
+    Les mêmes refus que `texte_etat` précèdent le rendu paper : une ligne
+    qui n'est pas une décision, ou une publication qui n'en est pas une,
+    n'affiche rien.
+    """
+    etat = texte_etat(decision, publication)
+    if not _papier(proposee):
+        return etat
+    _verifiee(proposee)
+    quand = None if instant is None else parse_utc(_instant("instant", instant))
+    return _borne(papier.decided(
+        proposee, approved=decision["event"] == APPROUVEE,
+        durable=publication is not None, at_ts=quand))
+
+
 def texte_alerte(proposee) -> str:
     """L'alerte à l'appui « Confirm », tirée de la proposition RELUE.
 
@@ -289,7 +323,8 @@ def texte_alerte(proposee) -> str:
     décision durable sans réponse.
     """
     m = _verifiee(proposee)
-    texte = (f"{m['network']} · {m['side']} {m['quantity']} {m['coin']} "
+    texte = (papier.alert(proposee) if _papier(proposee) else
+             f"{m['network']} · {m['side']} {m['quantity']} {m['coin']} "
              f"@ {m['limit_px']} · {m['intention_id']}")
     if len(texte) > LIMITE_ALERTE:
         raise ExecutionRefusal(

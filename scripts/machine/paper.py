@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""THE PAPER PILOT COMMAND — run, inject a test signal, replay, state.
+
+    python scripts/machine/paper.py run
+    python scripts/machine/paper.py inject --side long
+    python scripts/machine/paper.py replay [--journal PATH]
+    python scripts/machine/paper.py etat
+
+Environment (names only; the values never print): `OI_PAPER_DIR` (journal
+and site, outside any git tree), `OI_APPROVAL_DIR` (the shared approval
+registries), `OI_TG_TOKEN_AGENT` and `OI_TG_CHAT_AGENT` (the approval bot),
+`OI_PAPER_ACCOUNT` (the machine account address, read publicly for
+`userFees`). The command refuses to start next to anything that names a
+key. Exit codes: 0, 1 (replay differs), 2 (named refusal).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from openinterests.research.machine.l4 import registry  # noqa: E402
+from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
+    TransportTelegram)
+from openinterests.research.paper import derive as dv  # noqa: E402
+from openinterests.research.paper.market import Market  # noqa: E402
+from openinterests.research.paper.model import driver_path  # noqa: E402
+from openinterests.research.paper.pilot import (  # noqa: E402
+    JOURNAL, Pilot, PilotRefusal, refuse_keys)
+
+NOMS = ("OI_PAPER_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT",
+        "OI_TG_CHAT_AGENT", "OI_PAPER_ACCOUNT")
+
+
+def configuration(environ) -> dict:
+    absents = [n for n in NOMS if not environ.get(n)]
+    if absents:
+        raise PilotRefusal(f"missing {absents}")
+    try:
+        chat = int(environ["OI_TG_CHAT_AGENT"])
+    except ValueError:
+        raise PilotRefusal("OI_TG_CHAT_AGENT is not an integer") from None
+    return {"paper_dir": environ["OI_PAPER_DIR"],
+            "approval_dir": environ["OI_APPROVAL_DIR"],
+            "jeton": environ["OI_TG_TOKEN_AGENT"], "chat": chat,
+            "address": environ["OI_PAPER_ACCOUNT"]}
+
+
+def pilote(config, *, transport=None, market=None, render=None) -> Pilot:
+    return Pilot(paper_dir=config["paper_dir"], approval_dir=config["approval_dir"],
+                 market=market or Market(), transport=transport or TransportTelegram(),
+                 jeton=config["jeton"], chat=config["chat"],
+                 address=config["address"], render=render)
+
+
+def _replay(chemin) -> int:
+    etat = registry.read(chemin)
+    if etat["verdict"] != registry.INTACT:
+        print(f"journal {etat['verdict']}: {etat['why']}")
+        return 2
+    rendu = dv.replay(list(etat["lines"]), driver_path().read_bytes())
+    print(json.dumps({k: rendu[k] for k in ("identical", "lines", "journal_sha",
+                                            "replayed_sha", "mismatches")},
+                     indent=1))
+    return 0 if rendu["identical"] else 1
+
+
+def main(argv=None, *, environ=None, transport=None, market=None, render=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    verbes = parser.add_subparsers(dest="verbe", required=True)
+    verbes.add_parser("run")
+    verbes.add_parser("inject").add_argument("--side", choices=("long", "short"),
+                                             required=True)
+    verbes.add_parser("replay").add_argument("--journal")
+    verbes.add_parser("etat")
+    args = parser.parse_args(argv)
+    environ = os.environ if environ is None else environ
+    logging.basicConfig(level=logging.INFO, stream=sys.stderr,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        refuse_keys(environ)
+        if args.verbe == "replay" and args.journal:
+            return _replay(Path(args.journal))
+        config = configuration(environ)
+        if args.verbe == "replay":
+            return _replay(Path(config["paper_dir"]) / JOURNAL)
+        if args.verbe == "etat":
+            snap = dv.derive(registry.read(Path(config["paper_dir"]) / JOURNAL)["lines"],
+                             driver_path().read_bytes())
+            print(json.dumps({"status": snap["status"], "signals": [
+                {k: s[k] for k in ("label", "source", "decision", "status")}
+                for s in snap["signals"]]}, indent=1, ensure_ascii=False))
+            return 0
+        cote = None if args.verbe == "run" else (1 if args.side == "long" else -1)
+        snap = pilote(config, transport=transport, market=market,
+                      render=render).run(inject_side=cote)
+        print(f"{len(snap['signals'])} signals · status {snap['status']['system']} "
+              f"· data {snap['status']['data']}")
+        return 0
+    except PilotRefusal as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

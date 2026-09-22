@@ -1,0 +1,392 @@
+"""THE PAPER PILOT — one run a minute: observe, record, derive, act, render.
+
+Each run, under the paper journal's exclusive lock (a second pilot does not
+start):
+
+1. OBSERVE the approval registries (read only): a rejection, an approval to
+   consume, a rejection reason. Consuming an approval reads the mid and the
+   fee rate, RECORDS them, then writes `consommée` and the local issue
+   `non_envoyée` in `intentions.jsonl` — there is no order to send.
+2. At a decision instant (a full hour + 60 s), READ the public market data
+   and RECORD it, then record the decision tick.
+3. DERIVE the snapshot from the recorded inputs alone (`derive.py`) and
+   record its hash.
+4. ACT on the snapshot: propose new signals through the L4 emitter (send
+   without keyboard, record, arm), expire in L4 what the snapshot says is
+   over, send the Telegram messages due — and RECORD every result.
+5. RENDER the snapshot for the dashboard.
+
+WHAT IT NEVER DOES
+------------------
+It never writes `decisions.jsonl` (the approval service is its single
+writer) nor `motifs.jsonl`; it imports no order transport, no wiring and no
+SDK; it holds no key. Its state is rebuilt from the journals at every run.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from pathlib import Path
+
+from ..machine.l4 import registry
+from ..machine.l4.consumable import juger
+from ..machine.l4.consumption import Consumer
+from ..machine.l4.emission import Emetteur
+from ..machine.l4.expiry import Expirer
+from ..machine.l4.intention import sealed
+from ..machine.l4.lifecycle import VIVANTE, fin_locale
+from ..machine.l4.local_issue import IssueWriter
+from ..machine.l4.motif import MOTIFS
+from ..machine.l4.proposal import Proposer, _nonce
+from ..machine.l4.recording import HaltingWriter
+from . import derive as dv
+from .market import Unavailable
+from .model import (APPROVED, EXPIRED, HOUR_S, INVALIDATED, L4_STRATEGY,
+                    PENDING, REJECTED, TEST, driver_path, floor_hour, utc)
+
+JOURNAL = "paper.jsonl"
+EXECUTION = "execution-paper.jsonl"
+SNAPSHOT = "snapshot.json"
+INTENTIONS, DECISIONS = "intentions.jsonl", "decisions.jsonl"
+NO_ORDER = "paper — simulated fill, no order transport exists"
+#: How far back funding is fetched when none is recorded yet.
+FUNDING_BACKFILL_H = 72
+
+log = logging.getLogger("openinterests.paper")
+
+
+class PilotRefusal(Exception):
+    """A request the pilot refuses before recording anything."""
+
+
+class EcrivainPapier(Consumer, Proposer, Expirer):
+    """The ONE writer of `intentions.jsonl` for a pilot run: propose, expire,
+    consume, write the local issue — one instance, one lock, like the canary's.
+    """
+
+    constater_non_envoi = IssueWriter.constater_non_envoi
+
+    def __init__(self, intentions_path, *, decisions_path, execution_path, now):
+        HaltingWriter.__init__(self, intentions_path)
+        self._strategy_id, self._nonces = L4_STRATEGY, _nonce
+        self._decisions = decisions_path
+        self._journal = Path(execution_path)
+        self._now = now
+
+
+class Pilot:
+    def __init__(self, *, paper_dir, approval_dir, market, transport, jeton,
+                 chat, address, clock=time.time, render=None):
+        self.paper_dir = Path(paper_dir)
+        self.approval_dir = Path(approval_dir)
+        self._market, self._transport = market, transport
+        self._jeton, self._chat, self._address = jeton, chat, address
+        self._clock, self._render = clock, render
+        self._driver = driver_path().read_bytes()
+
+    # -- the journal ---------------------------------------------------------
+
+    def _open(self):
+        self.paper_dir.mkdir(parents=True, exist_ok=True)
+        self._writer = registry.Writer(self.paper_dir / JOURNAL)
+        etat = registry.read(self.paper_dir / JOURNAL)
+        if etat["verdict"] not in (registry.INTACT, registry.ABSENT):
+            self._writer.close()
+            raise PilotRefusal(f"paper journal {etat['verdict']}: {etat['why']}")
+        self._state = dv.State(self._driver)
+        for ligne in etat["lines"]:
+            dv.apply(self._state, ligne)
+        self._ran = False
+        #: THE EXECUTION JOURNAL OF PAPER IS EMPTY AND STAYS EMPTY: it anchors
+        #: the L4 consumption and proves, by the four conditions, that no
+        #: order was sent.
+        execution = self.paper_dir / EXECUTION
+        if not execution.exists():
+            execution.touch(mode=0o600)
+
+    def _record(self, body: dict) -> None:
+        if not self._ran:
+            self._ran = True
+            self._record({"event": "run", "t": self._now})
+        ligne = self._writer.append(body)
+        dv.apply(self._state, ligne)
+
+    def _checkpoint(self) -> dict:
+        snap = dv.snapshot(self._state)
+        self._record({"event": dv.CHECKPOINT, "snapshot_sha": dv.sha(snap),
+                      "signals": len(snap["signals"])})
+        return snap
+
+    # -- the run -----------------------------------------------------------------
+
+    def run(self, *, inject_side=None) -> dict:
+        self._now = int(self._clock())
+        self._open()
+        ecrivain = None
+        try:
+            ecrivain = self._observe()
+            self._tick()
+            if inject_side is not None:
+                self._inject(inject_side)
+            snap = self._checkpoint() if self._ran else dv.snapshot(self._state)
+            if self._transport is not None:
+                self._ran_effects = 0
+                if self._state.paused_since is None:
+                    ecrivain = self._act(snap, ecrivain)
+                else:
+                    #: PAUSED: no proposal, no expiry, no event message —
+                    #: only the loud alert that says so.
+                    self._send(snap, only="paused:")
+                if self._ran_effects:
+                    snap = self._checkpoint()
+            if self._render is not None:
+                self._render(snap, self.paper_dir)
+            self._write_snapshot(snap)
+            return snap
+        finally:
+            if ecrivain is not None:
+                ecrivain.close()
+            self._writer.close()
+
+    def _write_snapshot(self, snap):
+        cible = self.paper_dir / "site" / SNAPSHOT
+        cible.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cible.with_suffix(".tmp")
+        tmp.write_text(json.dumps(snap, sort_keys=True, ensure_ascii=False))
+        os.replace(tmp, cible)
+
+    def _ecrivain(self, ecrivain):
+        if ecrivain is not None:
+            return ecrivain
+        return EcrivainPapier(self.approval_dir / INTENTIONS,
+                              decisions_path=self.approval_dir / DECISIONS,
+                              execution_path=self.paper_dir / EXECUTION,
+                              now=lambda: utc(self._now))
+
+    # -- 1 · observe the approval registries -------------------------------------
+
+    def _observe(self):
+        lus = {nom: registry.read(self.approval_dir / nom)
+               for nom in (INTENTIONS, DECISIONS, MOTIFS)}
+        mauvais = [f"{nom} {e['verdict']}" for nom, e in lus.items()
+                   if e["verdict"] not in (registry.INTACT, registry.ABSENT)]
+        en_pause = self._state.paused_since is not None
+        if mauvais and not en_pause:
+            self._record({"event": "l4_state", "verdict": "indéterminé",
+                          "why": "journal inconsistent (" + ", ".join(mauvais) + ")",
+                          "t": self._now})
+        elif not mauvais and en_pause:
+            self._record({"event": "l4_state", "verdict": "intact", "why": "",
+                          "t": self._now})
+        if mauvais:
+            return None
+        ecrivain = None
+        decisions = lus[DECISIONS]["lines"]
+        for sig in list(self._state.signals):
+            if sig["proposal"] != "proposed" or sig["decision"] != PENDING:
+                continue
+            ident = sig["intention_id"]
+            lignes = [l for l in decisions if l.get("intention_id") == ident]
+            if any(l.get("event") == "refusée" for l in lignes):
+                self._record({"event": "decided", "intention_id": ident,
+                              "decision": REJECTED, "seen_at": self._now})
+            elif any(l.get("event") == "approuvée" for l in lignes):
+                ecrivain = self._consume(sig, lus, ecrivain)
+        for ligne in lus[MOTIFS]["lines"]:
+            sig = self._state.by_intention(ligne.get("intention_id"))
+            if sig is not None and sig["motif"] is None:
+                self._record({"event": "motif", "intention_id": sig["intention_id"],
+                              "motif": ligne.get("motif"), "seen_at": self._now})
+        return ecrivain
+
+    def _consume(self, sig, lus, ecrivain):
+        ident = sig["intention_id"]
+        verdict = juger(lus[INTENTIONS], lus[DECISIONS], ident, utc(self._now))
+        if not verdict["consommable"]:
+            if self._now > sig["expires"] or "hors de sa fenêtre" in verdict["raison"]:
+                self._record({"event": "decided", "intention_id": ident,
+                              "decision": APPROVED, "seen_at": self._now,
+                              "consumed": None, "not_consumed": verdict["raison"]})
+            return ecrivain
+        try:
+            mid = self._market.mid()
+        except Unavailable as exc:
+            #: NO MID, NO ENTRY: the approval is consumed at the next run,
+            #: while its window is open — never at an invented price.
+            self._record({"event": "read_failed", "what": "mid", "why": str(exc),
+                          "t": self._now})
+            return ecrivain
+        self._read_fees()
+        #: THE JOURNAL FIRST: once the mid is recorded, the trade exists; the
+        #: L4 consumption that follows only closes the intention.
+        self._record({"event": "decided", "intention_id": ident,
+                      "decision": APPROVED, "seen_at": self._now,
+                      "consumed": {"t": self._now, "mid": mid},
+                      "not_consumed": None})
+        ecrivain = self._ecrivain(ecrivain)
+        try:
+            ecrivain.consume(ident)
+            ecrivain.constater_non_envoi(ident, NO_ORDER)
+        except Exception as exc:                            # noqa: BLE001
+            #: THE TRADE IS RECORDED; the L4 closing is completed by the
+            #: next run (`_close_in_l4`), never by a second recording.
+            log.error("L4 consumption of %s interrupted: %s", ident, exc)
+        return ecrivain
+
+    def _read_fees(self):
+        try:
+            self._record({"event": "fees", **self._market.fees(self._address)})
+        except Unavailable as exc:
+            self._record({"event": "read_failed", "what": "fees", "why": str(exc),
+                          "t": self._now})
+
+    # -- 2 · the decision tick --------------------------------------------------
+
+    def _tick(self):
+        H = floor_hour(self._now)
+        if self._now < H + 60 or (self._state.last_tick is not None
+                                  and self._state.last_tick >= H):
+            return
+        try:
+            lu = self._market.candles(self._now)
+            nouvelles = [b for b in lu["closed"] if b[0] not in self._state.candles]
+            self._record({"event": "candles", "closed": nouvelles,
+                          "current_open": lu["current_open"],
+                          "t_read": lu["t_read"], "source": lu["source"]})
+        except Unavailable as exc:
+            self._record({"event": "read_failed", "what": "candles",
+                          "why": str(exc), "t": self._now})
+        connu = max(self._state.funding) if self._state.funding else None
+        depuis = connu + 1 if connu else self._now - FUNDING_BACKFILL_H * HOUR_S
+        try:
+            lu = self._market.funding(depuis)
+            nouvelles = [r for r in lu["rates"] if r[0] not in self._state.funding]
+            self._record({"event": "funding", "rates": nouvelles,
+                          "t_read": lu["t_read"], "source": lu["source"]})
+        except Unavailable as exc:
+            self._record({"event": "read_failed", "what": "funding",
+                          "why": str(exc), "t": self._now})
+        self._read_fees()
+        try:
+            self._record({"event": "mid", **self._market.mid()})
+        except Unavailable as exc:
+            self._record({"event": "read_failed", "what": "mid", "why": str(exc),
+                          "t": self._now})
+        self._record({"event": "tick", "t": H, "at": self._now})
+
+    # -- test injection ------------------------------------------------------------
+
+    def _inject(self, side):
+        if side not in (1, -1):
+            raise PilotRefusal(f"side {side!r} is neither long nor short")
+        if self._state.paused_since is not None:
+            raise PilotRefusal("system paused — nothing is injected")
+        snap = dv.snapshot(self._state)
+        if any(s["decision"] == PENDING for s in snap["signals"]):
+            raise PilotRefusal("a signal is already awaiting a decision")
+        if any(s["source"] == TEST and s["recorded"] and s["recorded"]["status"] == "open"
+               for s in snap["signals"]):
+            raise PilotRefusal("a test position is already open")
+        if not self._state.candles:
+            raise PilotRefusal("no closed candle recorded yet")
+        self._record({"event": "inject", "side": side, "t": self._now})
+
+    # -- 4 · act on the snapshot ----------------------------------------------------
+
+    def _effect(self, body):
+        self._record(body)
+        self._ran_effects += 1
+
+    def _act(self, snap, ecrivain):
+        for sig in snap["signals"]:
+            if sig["proposal"] != "to_propose" or sig["decision"] != PENDING:
+                continue
+            if self._now >= sig["expires"]:
+                self._effect({"event": "propose_failed", "n": sig["n"],
+                              "why": "window closed before the proposal", "t": self._now})
+                continue
+            try:
+                ecrivain = self._ecrivain(ecrivain)
+                frais = self._state.fees[-1] if self._state.fees else None
+                fiche = sealed(dv.fiche_of(sig, now_ts=self._now, fees=frais))
+                proposee = Emetteur(self._transport, ecrivain, jeton=self._jeton,
+                                    chat=self._chat).proposer(
+                    fiche, boundary=sig["n"], strategy_id=L4_STRATEGY)
+                self._effect({"event": "proposed", "n": sig["n"],
+                              "intention_id": proposee["intention_id"],
+                              "message_id": proposee["message_id"],
+                              "nonce": proposee["nonce"], "fiche": fiche,
+                              "t": self._now})
+            except Exception as exc:                        # noqa: BLE001
+                log.error("proposal of %s failed: %s", sig["label"], exc)
+                self._effect({"event": "propose_failed", "n": sig["n"],
+                              "why": f"{type(exc).__name__}: {exc}"[:300],
+                              "t": self._now})
+        ecrivain = self._close_in_l4(dv.snapshot(self._state), ecrivain)
+        self._send(dv.snapshot(self._state))
+        return ecrivain
+
+    def _close_in_l4(self, snap, ecrivain):
+        """Bring every decided or expired paper intention to its L4 end.
+
+        Consumed approvals already carry `consommée` and their issue; an
+        interrupted consumption is completed while its window is open.
+        Everything else still live in L4 is expired once its window has
+        closed — an expiry is observed, never created early.
+        """
+        for sig in snap["signals"]:
+            consomme = sig["decision"] == APPROVED and bool(sig["consumed"])
+            fini = sig["decision"] in (EXPIRED, INVALIDATED, REJECTED) or (
+                sig["decision"] == APPROVED and not sig["consumed"])
+            if sig["proposal"] != "proposed" or sig["l4_closed"] or not (fini or consomme):
+                continue
+            ident = sig["intention_id"]
+            intentions = registry.read(self.approval_dir / INTENTIONS)
+            if fin_locale(intentions, ident)["fin"] == VIVANTE:
+                if consomme and juger(intentions, registry.read(
+                        self.approval_dir / DECISIONS), ident,
+                        utc(self._now))["consommable"]:
+                    ecrivain = self._ecrivain(ecrivain)
+                    ecrivain.consume(ident)
+                    ecrivain.constater_non_envoi(ident, NO_ORDER)
+                elif self._now > sig["expires"]:
+                    ecrivain = self._ecrivain(ecrivain)
+                    ecrivain.expire_fenetre(ident, utc(self._now))
+                else:
+                    continue
+            self._effect({"event": "l4_closed", "n": sig["n"], "t": self._now})
+        return ecrivain
+
+    def _send(self, snap, only=""):
+        for m in snap["messages"]:
+            if m["done"] or not m["key"].startswith(only):
+                continue
+            try:
+                if m["kind"] == "edit":
+                    self._transport.edit_message_text(self._jeton, self._chat,
+                                                      m["edit_of"], m["text"])
+                    self._transport.edit_message_reply_markup(
+                        self._jeton, self._chat, m["edit_of"], reply_markup=None)
+                    rendu = {"message_id": m["edit_of"]}
+                else:
+                    rendu = self._transport.send_message(
+                        self._jeton, self._chat, m["text"],
+                        reply_markup=m["keyboard"], silent=m["silent"])
+                self._effect({"event": "sent", "key": m["key"], "ok": True,
+                              "message_id": rendu.get("message_id"), "t": self._now})
+            except Exception as exc:                        # noqa: BLE001
+                log.warning("message %s not sent: %s", m["key"], exc)
+                self._effect({"event": "sent", "key": m["key"], "ok": False,
+                              "why": f"{type(exc).__name__}"[:120], "t": self._now})
+
+
+def refuse_keys(environ) -> None:
+    """No key reaches the pilot: a variable that names one stops it."""
+    suspects = sorted(nom for nom in environ
+                      if any(motif in nom.upper() for motif in
+                             ("PRIVATE", "SECRET", "_KEY", "MNEMONIC", "SEED")))
+    if suspects:
+        raise PilotRefusal(f"environment carries {suspects} — the paper pilot "
+                           f"never runs next to a key")

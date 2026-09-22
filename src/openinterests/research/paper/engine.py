@@ -38,13 +38,18 @@ def _s(value):
     return None if value is None else str(value)
 
 
+def stop_price(fill, side: int):
+    """The stop, 2 % from the fill, below for a long and above for a short."""
+    return px(D(fill) - side * D(fill) * STOP_PCT)
+
+
 def entry(side: int, start_price) -> dict:
     """Fill, stop, size and notional from a starting price."""
     if side not in (1, -1):
         raise ValueError(f"side {side!r} is neither long nor short")
     fill = px(D(start_price) * (1 + side * ENTRY_SLIP))
     distance = fill * STOP_PCT
-    stop = px(fill - side * distance)
+    stop = stop_price(fill, side)
     qty = size(RISK_USD / distance)
     return {"fill": fill, "stop": stop, "size": qty,
             "notional": usd(qty * fill)}

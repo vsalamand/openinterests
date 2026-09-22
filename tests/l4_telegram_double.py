@@ -80,13 +80,17 @@ class TelegramDouble:
             raise AppelNonDeclare(f"{verbe} : message {message_id!r} jamais "
                                   f"envoyé")
 
-    def send_message(self, jeton, chat, texte, *, reply_markup=None) -> dict:
+    def send_message(self, jeton, chat, texte, *, reply_markup=None,
+                     silent=False) -> dict:
         self._verifie("send_message", jeton, chat)
         if not isinstance(texte, str) or not texte:
             raise AppelNonDeclare("send_message : envoi sans texte")
+        if not isinstance(silent, bool):
+            raise AppelNonDeclare("send_message : silent n'est pas un booléen")
         self._suivant += 1
         self.envoyes[self._suivant] = {"text": texte,
-                                       "reply_markup": reply_markup}
+                                       "reply_markup": reply_markup,
+                                       "silent": silent}
         return {"message_id": self._suivant}
 
     def edit_message_reply_markup(self, jeton, chat, message_id, *,
