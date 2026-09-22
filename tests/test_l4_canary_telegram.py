@@ -292,16 +292,21 @@ def test_a_canary_that_continues_the_accounts_journal_passes_and_ends_flat(
     accusé attribue le fill récent, rien n'est indéterminé, le stop est
     annulé à la mise à plat, et les critères du canary se jugent sur SON
     segment — armé en tête, un seul désarmement à son nom, réarmé."""
+    #: LE JOURNAL ANTÉRIEUR EST ÉCRIT UNE FOIS, ET LU AVANT LE RUN. Un second
+    #: appel le réécrivait avec `int(time.time())` : au passage d'une
+    #: seconde entre les deux, les octets comparés divergeaient et la scène
+    #: tombait sans qu'aucun comportement ait changé (CI, 2026-09-22).
+    anterieur = _journal_anterieur(tmp_path)
+    attendu = anterieur.read_bytes()
     code, repertoire, _d, carnet = _derouler(
         tmp_path, "t7", environ=_env(tmp_path / "t7"),
-        carnet=_carnet_avec_un_fill_recent(),
-        anterieur=_journal_anterieur(tmp_path))
+        carnet=_carnet_avec_un_fill_recent(), anterieur=anterieur)
     assert code == 0, capsys.readouterr()
     rapport = json.loads((repertoire / A.RAPPORT).read_text())
     assert rapport["verdict"] == "PASS", rapport["constats"]
     assert carnet.position == 0 and not carnet.resting, "un ordre est resté"
     brut = (repertoire / RUN.JOURNAL).read_bytes()
-    assert brut.startswith(_journal_anterieur(tmp_path).read_bytes())
+    assert brut.startswith(attendu)
     comptes = [l for l in R.read(repertoire / RUN.ACCEPTATION)["lines"]
                if l["event"] == "comptabilite"][-1]
     assert OID_ANTERIEUR not in {f["oid"] for f in comptes["fills"]}, (
