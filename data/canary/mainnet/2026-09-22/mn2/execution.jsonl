@@ -1,0 +1,16 @@
+{"candidate": "canary-mn2", "event": "block", "t": 1790065136, "why": "démarrage du canary mn2"}
+{"candidate": "canary-mn2", "event": "unblock", "run": "mn2", "t": 1790065136, "why": "premier canary mainnet approuvé par Telegram, GO capital Vincent du 2026-09-22"}
+{"boundary": 1, "candidate": "canary-mn2", "cloid": "0x914910969922713c09260240cd8b148d", "coin": "BTC", "event": "target", "intent": "open", "qty": 0.00012, "reduce_only": false, "side": 1, "t": 1790065206}
+{"candidate": "canary-mn2", "cloid": "0x914910969922713c09260240cd8b148d", "coin": "BTC", "event": "ack", "oid": 552731444686, "t": 1790065207}
+{"candidate": "canary-mn2", "cloid": "0x914910969922713c09260240cd8b148d", "coin": "BTC", "event": "fill", "qty": 0.00012, "t": 1790065207, "total": 0.00012, "why": "exécuté à l'envoi"}
+{"boundary": 11, "candidate": "canary-mn2", "cloid": "0x6b1176ba526f17ee60f58046fa011d89", "coin": "BTC", "event": "target", "intent": "protect", "kind": "stop", "qty": 0.00012, "reduce_only": true, "side": -1, "t": 1790065238}
+{"candidate": "canary-mn2", "cloid": "0x6b1176ba526f17ee60f58046fa011d89", "coin": "BTC", "event": "ack", "oid": 552731859994, "t": 1790065239}
+{"candidate": "canary-mn2", "cloid": "0x6b1176ba526f17ee60f58046fa011d89", "coin": "BTC", "event": "stop", "t": 1790065239, "trigger_px": 83876.0}
+{"boundary": 901, "candidate": "canary-mn2", "cloid": "0xf7c37ed78158cee759d0f75638f360dd", "coin": "BTC", "event": "target", "intent": "close", "qty": 0.00012, "reduce_only": true, "side": -1, "t": 1790065240}
+{"candidate": "canary-mn2", "cloid": "0xf7c37ed78158cee759d0f75638f360dd", "coin": "BTC", "event": "ack", "oid": 552731885287, "t": 1790065241}
+{"candidate": "canary-mn2", "cloid": "0xf7c37ed78158cee759d0f75638f360dd", "coin": "BTC", "event": "fill", "qty": 0.00012, "t": 1790065241, "total": 0.00012, "why": "exécuté à l'envoi"}
+{"candidate": "canary-mn2", "event": "block", "t": 1790065241, "why": "fin du canary mn2"}
+{"candidate": "canary-mn2", "cloid": "0x914910969922713c09260240cd8b148d", "coin": "BTC", "event": "neutralise", "t": 1790065242, "why": "annulation envoyée — son issue ne conclut rien"}
+{"candidate": "canary-mn2", "cloid": "0x6b1176ba526f17ee60f58046fa011d89", "coin": "BTC", "event": "reconciled", "t": 1790065244}
+{"candidate": "canary-mn2", "cloid": "0x914910969922713c09260240cd8b148d", "coin": "BTC", "event": "reconciled", "t": 1790065244}
+{"candidate": "canary-mn2", "cloid": "0xf7c37ed78158cee759d0f75638f360dd", "coin": "BTC", "event": "reconciled", "t": 1790065244}

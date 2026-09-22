@@ -197,25 +197,24 @@ réelle refusée (#560). Limites nommées : compte maître non « neuf » au sen
 strict (retenu par Vincent le 2026-09-21), `B0` entièrement perdable,
 canary jamais joué sur mainnet.
 
-**Premier canary mainnet — NON OUVERT, 2026-09-22** (GO capital de
-Vincent sur le seul capital présent ; rapport
-`docs/machine/CANARY-MAINNET-2026-09-22.md`, artefacts
-`data/canary/mainnet/2026-09-22/`). Plan `mn1` (`f20a5a67…`, BTC LONG
-0,00012, levier 1, stop −2 %) construit sur le code du release candidate
-`04a6895` — `src/` et `scripts/machine/` identiques sur `main`, empreinte
-des modules identique : `B_canary` 21 $ pour un solde de 5,6 USDC, refus
-du code de production avant tout GO. Aucun ordre, aucune signature, aucun
-dépôt ; deux lectures publiques (06:59Z, 07:01Z) : 0 position, 0 ordre,
-5,6 USDC.
+**Premier canary mainnet — PASS, 2026-09-22** (GO capital de Vincent ;
+rapport `docs/machine/CANARY-MAINNET-2026-09-22.md`, artefacts
+`data/canary/mainnet/2026-09-22/`). Après un premier essai NON OUVERT (5,6
+USDC pour `B_canary` 21), compte approvisionné à 35,4 USDC, mode standard,
+BTC réglé cross 1x ; plan `mn2` (`7598d881…`) pré-enregistré (#566), run sur
+`0075b3a` (code du release candidate `04a6895`). Porte de retrait refusée,
+fiche `canary-mn2-1` approuvée par Vincent dans Telegram, BTC LONG 0,00012
+à 85 587, stop reduce-only à 83 876 accepté, sortie à 85 558, mise à plat,
+deux lectures plates — C1–C14 établis ; variation −0,012721 USDC. VPS rendu
+à l'identique.
 
-**Décision suivante — Vincent, et lui seul** : financer ou non le compte
-à au moins 21 USDC (dépôt ≥ 15,4 USDC sous `B_acc ≤ 50 $` ; 22 selon le
-prix du jour) ; sans dépôt, le canary mainnet reste NON OUVERT par
-construction. Avec dépôt : nouveau plan lié, GO par le Skill
-`checkpoint`, même chaîne. Dettes non bloquantes du chemin d'exécution : le
-VPS ne clone pas le dépôt privé (le code y arrive par un paquet git vérifié
-contre l'API GitHub) ; les secrets GitHub `HL_AGENT_KEY` /
-`HL_ACCOUNT_ADDRESS` ne nomment pas leur réseau.
+**Décision suivante — Vincent, et lui seul** : ouvrir le chantier du
+pilote de stratégie au runtime. Défaut bloquant avant toute exploitation
+récurrente : aucun pilote n'existe (`DRIVER.json`, producteur
+d'intentions) ; le canary est une acceptation à un run et imposerait un
+plan, un GO et une PR par trade. Dettes non bloquantes : le code ne règle
+pas le levier du compte ; le VPS ne clone pas le dépôt privé ; les secrets
+GitHub `HL_AGENT_KEY` / `HL_ACCOUNT_ADDRESS` ne nomment pas leur réseau.
 
 **B · Le premier aller-retour réel du canary** (MVP 0) est un autre objet :
 il n'est jamais une preuve. Son **GO de financement est donné** ; son
@@ -228,7 +227,7 @@ attend le gate de capital :
 | mandat de code §2quater.6 terminé | oui — la répétition générale a tourné sur testnet le 2026-09-21 (hash divergent, refus, clic tardif, expiration, approbation par Telegram) : `docs/machine/CANARY-TESTNET-2026-09-21.md` |
 | sonde testnet passée | oui — RUN le 2026-09-21 sur `a944c1f`, neuf faits établis ; SHA validé testnet, pas encore release candidate |
 | porte pré-live verte | oui sur testnet (2026-09-21, `docs/machine/PORTE-PRE-LIVE.md`) ; à requalifier sur l'agent du compte de capital |
-| `CANARY-PLAN.json` hashé et pré-enregistré | oui pour testnet — `docs/machine/canary/2026-09-21/`, registre `canary-testnet-2026-09-21` ; plan mainnet `mn1` publié le 2026-09-22 (`data/canary/mainnet/2026-09-22/`), NON OUVERT faute de solde |
+| `CANARY-PLAN.json` hashé et pré-enregistré | oui pour testnet — `docs/machine/canary/2026-09-21/`, registre `canary-testnet-2026-09-21` ; plan mainnet `mn2` pré-enregistré (`canary-mainnet-2026-09-22`) et joué : PASS le 2026-09-22 |
 
 **L'ordre qui en découle, et il n'est pas négociable.** La porte pré-live
 ne peut verdir qu'une fois la politique de retrait qualifiée ; cette
