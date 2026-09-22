@@ -1,0 +1,6 @@
+start=2026-09-22T08:18:56Z
+préparé et armé ; désarmement à écrire par l'opérateur : --candidate canary-mn2 --run mn2
+unblock écrit pour canary-mn2 / mn2
+verdict PASS ; rapport d0c6e54e3a56afc6165b988e986c329be74e295045303d5ddf0ae55888c96309
+end=2026-09-22T08:20:55Z
+rc=0
