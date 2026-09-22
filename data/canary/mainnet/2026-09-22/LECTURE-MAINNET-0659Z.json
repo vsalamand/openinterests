@@ -1,0 +1,44 @@
+{
+ "account": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7",
+ "account_value": "5.6",
+ "agent": "0x7f1384103fef7e7717046b66ea899efa437ed941",
+ "btc": {
+  "marginMode": null,
+  "markPx": "85427.0",
+  "maxLeverage": 40,
+  "szDecimals": 5
+ },
+ "endpoint": "https://api.hyperliquid.xyz/info",
+ "fills": 0,
+ "frontend_open_orders": 0,
+ "maker_rate": "0.00015",
+ "network": "mainnet",
+ "open_orders": 0,
+ "positions": [],
+ "read_at": "2026-09-22T06:59:14Z",
+ "smallest_min_notional_any_perp": {
+  "coin": "HMSTR",
+  "notional": "10.000040"
+ },
+ "spot_balances": [
+  {
+   "coin": "USDC",
+   "entryNtl": "0.0",
+   "hold": "0.0",
+   "token": 0,
+   "total": "0.0"
+  }
+ ],
+ "taker_rate": "0.00045",
+ "user_abstraction": "default",
+ "user_role_agent": {
+  "data": {
+   "user": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7"
+  },
+  "role": "agent"
+ },
+ "user_role_master": {
+  "role": "user"
+ },
+ "withdrawable": "5.6"
+}
