@@ -3586,8 +3586,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": M,
      "what": 'la confirmation ne vérifie plus la proposition',
-     "old": '    m = _verifiee(proposee)\n    return _borne(\n        _entete(m) +\n        "\\n"\n        "CONFIRM THIS EXACT INTENTION\\n"',
-     "new": '    m = {c: v for c, v in proposee.items() if c in FIELDS}\n    return _borne(\n        _entete(m) +\n        "\\n"\n        "CONFIRM THIS EXACT INTENTION\\n"'},
+     "old": '    m = _verifiee(proposee)\n    if _papier(proposee):\n        return _borne(papier.confirmation(proposee))',
+     "new": '    m = {c: v for c, v in proposee.items() if c in FIELDS}\n    if _papier(proposee):\n        return _borne(papier.confirmation(proposee))'},
 
     {"property": "L4", "file": M,
      "what": "le second écran n'annonce plus qu'aucune décision n'existe",
@@ -3697,7 +3697,7 @@ def _departures(tree) -> list:"""},
     # les mises à jour lues, et le jeton n'atteint jamais une erreur.
     {"property": "L4", "file": SV,
      "what": "un écrivain brisé ne stoppe plus le service",
-     "old": '            if self._decideur.broken is not None:\n                raise ArretService(\n                    f"écrivain des décisions brisé : {self._decideur.broken}"\n                ) from exc\n            raise',
+     "old": '            if self._brise() is not None:\n                raise ArretService(\n                    f"écrivain brisé : {self._brise()}") from exc\n            raise',
      "new": '            return None'},
     {"property": "L4", "file": SV,
      "what": "l'offset n'avance plus : chaque tour relit les mêmes appuis",
@@ -3770,7 +3770,7 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": RC,
      "what": 'la reprise ne rattrape plus les écrans des décisions publiées',
-     "old": '                self._afficher(proposition["message_id"],\n                               texte_etat(ligne, publication))',
+     "old": '                self._afficher(proposition["message_id"],\n                               texte_final(proposition, ligne, publication))',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,

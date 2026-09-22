@@ -203,8 +203,8 @@ class Repondeur:
             self._transport.answer_callback_query(self._jeton, appui_id,
                                                   verdict["reponse"])
             self._afficher(appui["message"]["message_id"], texte)
-        except TelegramError as exc:
-            retard = f"affichage du motif en retard ({exc})"
+        except TelegramError as panne:
+            retard = f"affichage du motif en retard ({panne})"
         return {"verdict": "motif enregistré", "reponse": verdict["reponse"],
                 "condition": None, "affichage": retard}
 
