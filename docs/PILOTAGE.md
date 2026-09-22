@@ -186,11 +186,21 @@ final relu : aucune position, aucun ordre ouvert. Plans pré-enregistrés
 (`canary-testnet-2026-09-21`) ; raccord Telegram de la commande (#555) et
 journal du canary prolongeant celui du compte (#556).
 
-**Décision suivante — Vincent** : le gate de capital — autoriser ou refuser
-le premier capital réel, après la revue indépendante au gate de capital, la campagne exhaustive
-de mutations sur le release candidate, et la requalification de la porte sur
-l'agent du compte de capital (l'entrée de politique est propre à la clé
-d'agent testnet). Dettes non bloquantes du chemin d'exécution : le
+**Gate de capital — revue indépendante rendue le 2026-09-22 : GO CAPITAL
+sous les bornes du contrat** (`docs/machine/GATE-CAPITAL-2026-09-22.md`).
+Release candidate `04a6895` ; campagne exhaustive 946 mutations, 939 tuées,
+7 survivantes adjugées (5 tuées par rejeu dans l'arbre reconstruit — leurs
+suites manquaient à `CARRIED`, portées depuis — et 2 équivalentes
+démontrées) : suffisante par preuves combinées ; porte de retrait
+qualifiée sur l'agent mainnet du compte de capital par une tentative
+réelle refusée (#560). Limites nommées : compte maître non « neuf » au sens
+strict (retenu par Vincent le 2026-09-21), `B0` entièrement perdable,
+canary jamais joué sur mainnet.
+
+**Décision suivante — Vincent, et lui seul** : engager ou non le premier
+capital réel (`B0 ≤ 50 $`, compte `0x2e50…6ba7`, agent `0x7f13…d941`),
+puis le GO du premier canary mainnet sur `04a6895` par le Skill
+`checkpoint`. Dettes non bloquantes du chemin d'exécution : le
 VPS ne clone pas le dépôt privé (le code y arrive par un paquet git vérifié
 contre l'API GitHub) ; les secrets GitHub `HL_AGENT_KEY` /
 `HL_ACCOUNT_ADDRESS` ne nomment pas leur réseau.
@@ -260,6 +270,7 @@ minimal, sans stratégie ».
 | premier aller-retour réel (MVP 0) | 2026-09-03 | — | **15, en cours** |
 | plan d'exécution externe autorisé | 2026-09-18 | 2026-09-21 (BLOCK sur `c4aaa99`, puis RUN sur `a944c1f`, neuf faits établis) | 3 |
 | premier contact Telegram réel autorisé | 2026-09-18 | 2026-09-21 (fiche réelle, clic de Vincent, décision durable relue, reprise après redémarrage — #551, #552, #553) | 3 |
+| gate de capital : revue indépendante GO CAPITAL | 2026-09-22 | — (attend la décision de capital de Vincent) | 0, en cours |
 | financement du canary autorisé (`≤ 50 $`) | 2026-09-18 | — | 0, en cours |
 | réalignement de la sonde sur R7 (trois livraisons) | 2026-09-18 | — | 0, livré le jour même ; le fait réel attend la revue et le GO |
 

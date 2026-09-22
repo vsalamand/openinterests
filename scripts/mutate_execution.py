@@ -216,6 +216,13 @@ CARRIED = [
     # l'arbre, sa suite est rouge avant toute mutation.
     "tests/test_l4_canary_rehearsal.py",
     "scripts/machine/canary.py",
+    # LA PORTE DE RETRAIT ET LE CANARY APPROUVÉ PAR TELEGRAM : leurs suites
+    # manquaient à la campagne du release candidate de capital (2026-09-21,
+    # cinq survivantes de `canary.py porte` sans qu'un test tourne — la
+    # troisième occurrence de cette classe). Une suite qui n'est pas portée
+    # n'existe pas pour la campagne.
+    "tests/test_l4_canary_porte.py",
+    "tests/test_l4_canary_telegram.py",
     "docs/machine/CANARY-TESTNET-PROTOCOLE.md",
     "tests/l4_telegram_double.py",
     "tests/test_l4_rendering.py",
@@ -4382,10 +4389,15 @@ def _departures(tree) -> list:"""},
      "what": "la préparation n'arme pas",
      "old": '        self.safety.arm(f"démarrage du canary {self.plan[\'run\']}")',
      "new": '        pass'},
+    # LA GARDE « lignes[0] est un block » EST REDONDANTE depuis que les deux
+    # lecteurs lisent le SEGMENT du run (#556) : `segment()` rend vide ou une
+    # tranche qui commence à l'armement du candidat. Deux mutations qui la
+    # retiraient sont devenues ÉQUIVALENTES (campagne du release candidate de
+    # capital, 2026-09-21, adjugées) ; la propriété se mute ici, à sa source.
     {"property": "L4", "file": CN,
-     "what": "un run non préparé s'ouvre",
-     "old": '        if not lignes or lignes[0].get("event") != "block":',
-     "new": '        if not lignes:'},
+     "what": "le segment ne commence plus à l'armement du run",
+     "old": '    return [] if debut is None else lignes[debut:]',
+     "new": '    return list(lignes)'},
     {"property": "L4", "file": CN,
      "what": 'un désarmement anonyme suffit',
      "old": '        if (dernier.get("event"), dernier.get("candidate"),\n                dernier.get("run")) != (\n                "unblock", self.plan["strategy_id"], self.plan["run"]):',
@@ -5030,10 +5042,6 @@ def _departures(tree) -> list:"""},
      "what": 'un accusé avant son intention passe',
      "old": '        elif ligne.get("event") == "ack" and ligne["cloid"] not in vus:',
      "new": '        elif False:'},
-    {"property": "L4", "file": CA,
-     "what": 'un journal non armé en tête passe',
-     "old": '    forme = (lignes and lignes[0].get("event") == "block"',
-     "new": '    forme = (lignes'},
     {"property": "L4", "file": CA,
      "what": 'un journal désarmé en fin passe',
      "old": '             and bascules[-1] == "block" and len(deblocages) == 1',
