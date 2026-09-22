@@ -58,6 +58,7 @@ from ..execution import ExecutionRefusal
 from . import registry
 from .deciding import Decideur
 from .emission import Emetteur
+from .motif import MOTIFS, MotifWriter
 from .rendering import FORMAT_UTC
 from .reponse import Repondeur
 
@@ -142,6 +143,9 @@ class Service:
         self._transport, self._pause = transport, pause
         repertoire = Path(config["repertoire"])
         self._decideur = Decideur(repertoire / DECISIONS, now=now)
+        #: L'ÉCRIVAIN UNIQUE DES MOTIFS DE REFUS PAPER (contrat MVP 1) : un
+        #: fichier à part, jamais `decisions.jsonl`.
+        self._motifs = MotifWriter(repertoire / MOTIFS)
         #: RÉARMEMENT SEUL : le service ne propose jamais, donc aucun
         #: écrivain d'`intentions.jsonl` — le runner en est l'unique.
         emetteur = Emetteur(transport, None, jeton=self._jeton,
@@ -150,12 +154,17 @@ class Service:
             transport, self._decideur, emetteur, jeton=self._jeton,
             chat=self._chat,
             admis={"from_id": config["approbateur"], "chat_id": self._chat},
-            intentions_path=repertoire / INTENTIONS, now=now)
+            intentions_path=repertoire / INTENTIONS, now=now,
+            motifs=self._motifs)
         self._arret = False
         self.offset = None
 
     def fermer(self) -> None:
         self._decideur.close()
+        self._motifs.close()
+
+    def _brise(self):
+        return self._decideur.broken or self._motifs.broken
 
     def demander_l_arret(self, *_a) -> None:
         """Le signal d'arrêt : la boucle finit sa lecture en cours, puis
@@ -208,10 +217,9 @@ class Service:
             log.warning("appui %s : panne Telegram — %s", appui.get("id"), exc)
             return None
         except ExecutionRefusal as exc:
-            if self._decideur.broken is not None:
+            if self._brise() is not None:
                 raise ArretService(
-                    f"écrivain des décisions brisé : {self._decideur.broken}"
-                ) from exc
+                    f"écrivain brisé : {self._brise()}") from exc
             log.error("appui %s : refus — %s", appui.get("id"), exc)
             self._repondre_au_mieux(appui.get("id"), "Not recorded.")
             return None
@@ -220,10 +228,9 @@ class Service:
             #: `OSError`, pas un refus) après s'être brisé : c'est la
             #: rupture. Tout autre imprévu remonte tel quel — le filet ne
             #: nomme que ce qu'il sait.
-            if self._decideur.broken is not None:
+            if self._brise() is not None:
                 raise ArretService(
-                    f"écrivain des décisions brisé : {self._decideur.broken}"
-                ) from exc
+                    f"écrivain brisé : {self._brise()}") from exc
             raise
         if verdict.get("affichage"):
             log.warning("appui %s : %s", appui.get("id"), verdict["affichage"])

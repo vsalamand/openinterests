@@ -1,0 +1,287 @@
+"""THE SEVEN PAPER JOURNEYS, REPLAYED OFFLINE UNDER STRICT DOUBLES.
+
+Approve then exit rule · approve then stop · reject with a reason · expire ·
+invalidate · status unknown then stop · system paused. Each one runs the
+real pilot and the real approval service on one strict Telegram double, and
+ends by replaying the paper journal: the same recorded inputs give the same
+journal, to the hash.
+"""
+from __future__ import annotations
+
+from openinterests.research.paper import derive as dv
+from openinterests.research.paper.model import D, driver_path
+from openinterests.research.machine.l4 import registry
+from tests.paper_scene import (Scene, closes_crash, closes_exit_rule,
+                               closes_flip, tick_of)
+
+
+def rejoue(scene):
+    lignes = list(registry.read(scene.paper / "paper.jsonl")["lines"])
+    rendu = dv.replay(lignes, driver_path().read_bytes())
+    assert rendu["identical"], rendu["mismatches"]
+    return rendu
+
+
+def approve(scene, n=1):
+    assert scene.press(n, "a")["verdict"] == "confirmation_demandee"
+    assert scene.press(n, "c")["verdict"] == "approuvée"
+
+
+def test_approve_confirm_then_closed_by_the_exit_rule(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule())
+    snap = scene.run()
+    sig = scene.sig(1)
+    assert (sig["label"], sig["source"], sig["decision"], sig["proposal"]) == (
+        "#1", "live", "pending", "proposed")
+    carte = scene.double.envoyes[sig["message_id"]]
+    assert carte["text"].startswith("PAPER · BTC EMA 20/50 — 1h · #1\nBTC-PERP · LONG")
+    assert [b["text"] for b in carte["reply_markup"]["inline_keyboard"][0]] == [
+        "Approve trade", "Reject"]
+    assert snap["status"]["system"] == "online"
+
+    scene.t += 180
+    approve(scene)
+    assert "✓ Approved · confirmed" in scene.double.envoyes[sig["message_id"]]["text"]
+    scene.at(scene.t + 60)
+    sig = scene.sig(1)
+    assert sig["decision"] == "approved" and sig["recorded"]["status"] == "open"
+    ouvert = scene.message("PAPER · #1 · Open · Stop active")
+    assert len(ouvert) == 1 and "Paper position opened." in ouvert[0]["text"]
+    assert sig["recorded"]["start_price"] == "100640"      # mid = last close + 40
+
+    for k in range(211, 230):
+        scene.at(tick_of(k) + 70)
+    sig, suivant = scene.sig(1), scene.sig(2)
+    assert (sig["recorded"]["status"], sig["recorded"]["exit_kind"]) == ("closed", "exit rule")
+    assert sig["reference"]["exit_kind"] == "exit rule"
+    assert D(sig["delay_impact_r"]) == D(sig["recorded"]["r"]) - D(sig["reference"]["r"])
+    assert (suivant["side"], suivant["proposal"]) == (-1, "proposed")
+    ferme = scene.message("PAPER · #1 · Closed · exit rule")
+    assert len(ferme) == 1
+    assert "Closed — opposite EMA cross at" in ferme[0]["text"]
+    assert "Flat. A SHORT signal follows." in ferme[0]["text"]
+    fins = [(l["event"], l.get("issue")) for l in scene.lines("intentions.jsonl")
+            if l.get("intention_id") == sig["intention_id"]]
+    assert fins == [("proposée", None), ("consommée", None), ("issue", "non_envoyée")]
+    rejoue(scene)
+    scene.close()
+
+
+def test_approve_then_stop_hit(tmp_path):
+    scene = Scene(tmp_path, closes_crash())
+    scene.run()
+    scene.t += 120
+    approve(scene)
+    scene.at(scene.t + 60)
+    for k in range(211, 215):
+        scene.at(tick_of(k) + 70)
+    rec = scene.sig(1)["recorded"]
+    assert (rec["status"], rec["exit_kind"]) == ("closed", "stop")
+    assert rec["r"].startswith("-1.0")
+    texte = scene.message("PAPER · #1 · Closed · stop")[0]["text"]
+    assert texte.split("\n")[1].startswith("Stop hit at ")
+    assert "after fees and funding" in texte
+    rejoue(scene)
+    scene.close()
+
+
+def test_reject_with_an_optional_reason(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    scene.t += 120
+    assert scene.press(1, "r")["verdict"] == "refusée"
+    scene.at(scene.t + 60)
+    sig = scene.sig(1)
+    assert sig["decision"] == "rejected" and sig["reference"] is not None
+    invite = scene.message("PAPER · #1 · Rejected")
+    assert len(invite) == 1 and invite[0]["silent"] is True
+    clavier = invite[0]["reply_markup"]["inline_keyboard"]
+    assert [b["text"] for rang in clavier for b in rang] == [
+        "Market context", "Risk", "Signal quality", "Existing exposure",
+        "Unavailable", "Other"]
+    message_id = next(i for i, m in scene.double.envoyes.items() if m is invite[0])
+    verdict = scene.press(1, "m", data=clavier[0][1]["callback_data"],
+                          message_id=message_id)
+    assert verdict["verdict"] == "motif enregistré"
+    assert [l["motif"] for l in scene.lines("motifs.jsonl")] == ["Risk"]
+    assert scene.double.envoyes[message_id]["text"].endswith(
+        "Rejected · reason: Risk. Outcome still simulated from signal time.")
+    scene.at(scene.t + 60)
+    assert scene.sig(1)["motif"] == "Risk"
+    assert scene.press(1, "m", data=clavier[0][0]["callback_data"],
+                       message_id=message_id)["verdict"] == "motif refusé"
+    scene.at(tick_of(211) + 70)
+    assert [l["event"] for l in scene.lines("intentions.jsonl")
+            if l.get("intention_id") == sig["intention_id"]] == ["proposée", "expirée"]
+    rejoue(scene)
+    scene.close()
+
+
+def test_expired_without_a_decision(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    scene.at(tick_of(211) + 70)
+    sig = scene.sig(1)
+    assert sig["decision"] == "expired" and sig["reference"]["status"] == "open"
+    ligne = scene.message("PAPER · #1 · Expired")[0]
+    assert ligne["silent"] is True and "Outcome still simulated from signal time." in ligne["text"]
+    carte = scene.double.envoyes[sig["message_id"]]
+    assert "⌛ Expired" in carte["text"] and carte["reply_markup"] is None
+    assert [l["event"] for l in scene.lines("intentions.jsonl")] == ["proposée", "expirée"]
+    assert scene.press(1, "a")["verdict"] == "refusé"          # too late: no line
+    assert scene.lines("decisions.jsonl") == ()
+    rejoue(scene)
+    scene.close()
+
+
+def test_invalidated_by_the_opposite_cross_before_a_decision(tmp_path):
+    scene = Scene(tmp_path, closes_flip())
+    scene.run()
+    scene.at(tick_of(211) + 70)
+    un, deux = scene.sig(1), scene.sig(2)
+    assert (un["decision"], un["reference"], deux["side"]) == ("invalidated", None, -1)
+    assert "Invalidated: the opposite cross came before a decision." in \
+        scene.message("PAPER · #1 · Invalidated")[0]["text"]
+    assert [l["event"] for l in scene.lines("intentions.jsonl")] == [
+        "proposée", "invalidée", "proposée"]
+    rejoue(scene)
+    scene.close()
+
+
+def test_status_unknown_then_the_stop_found_in_order(tmp_path):
+    scene = Scene(tmp_path, closes_crash())
+    scene.run()
+    scene.t += 120
+    approve(scene)
+    scene.at(scene.t + 60)
+    scene.marche.hidden = {211, 212, 213}
+    for k in (211, 212, 213):
+        scene.at(tick_of(k) + 70)
+    sig = scene.sig(1)
+    assert sig["recorded"]["status"] == "open" and sig["status"] == "Status unknown"
+    assert scene.snap["status"]["data"] == "delayed"
+    alerte = scene.message("PAPER · #1 · Status unknown")
+    assert len(alerte) == 1 and alerte[0]["silent"] is False
+    assert "No closed candle for 3 decisions. Position and stop kept" in alerte[0]["text"]
+    scene.marche.hidden = set()
+    scene.at(tick_of(214) + 70)
+    rec = scene.sig(1)["recorded"]
+    assert (rec["status"], rec["exit_kind"], rec["exit_ts"]) == ("closed", "stop", tick_of(213))
+    rejoue(scene)
+    scene.close()
+
+
+def test_system_paused_on_an_unreadable_registry(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    with open(scene.approval / "decisions.jsonl", "a") as f:
+        f.write("{not json\n")
+    scene.at(scene.t + 60)
+    assert scene.snap["status"]["system"] == "paused"
+    alerte = scene.message("PAPER · system · paused")
+    assert len(alerte) == 1 and "journal inconsistent" in alerte[0]["text"]
+    avant = len(scene.double.envoyes)
+    scene.at(tick_of(211) + 70)
+    assert len(scene.double.envoyes) == avant               # nothing proposed
+    assert len(scene.snap["signals"]) == 1
+    rejoue(scene)
+    scene.close()
+
+
+def test_a_tampered_input_breaks_the_replay(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    lignes = [dict(l) for l in registry.read(scene.paper / "paper.jsonl")["lines"]]
+    for l in lignes:
+        if l["event"] == "candles":
+            l["closed"] = [[t, o, h, lo, "90000", v] if t == max(r[0] for r in l["closed"])
+                           else [t, o, h, lo, c, v] for t, o, h, lo, c, v in l["closed"]]
+    rendu = dv.replay(lignes, driver_path().read_bytes())
+    assert not rendu["identical"] and rendu["mismatches"]
+    scene.close()
+
+
+def test_the_decisions_journal_is_written_only_by_the_approval_service(tmp_path):
+    """The whole approve journey runs while the approval service holds the
+    decisions lock: the pilot never asks for it. Every decision line is the
+    service's, and there are exactly the two a Confirm produces."""
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    scene.t += 120
+    approve(scene)
+    for k in range(211, 214):
+        scene.at(tick_of(k) + 70)
+    assert [l["event"] for l in scene.lines("decisions.jsonl")] == ["approuvée", "publiée"]
+    scene.close()
+
+
+def test_the_first_press_is_forgotten_after_sixty_seconds(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    assert scene.press(1, "a")["verdict"] == "confirmation_demandee"
+    scene.t += 61
+    refus = scene.press(1, "c")
+    assert (refus["verdict"], refus["condition"]) == ("refusé", "confirmation")
+    assert scene.lines("decisions.jsonl") == ()
+    assert scene.press(1, "a")["verdict"] == "confirmation_demandee"
+    scene.t += 59
+    assert scene.press(1, "c")["verdict"] == "approuvée"
+    scene.close()
+
+
+def test_a_test_signal_is_marked_test_everywhere(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule(), start_k=205)
+    scene.run()
+    scene.at(scene.t + 300, inject_side=1)
+    sig = scene.sig(1)
+    assert (sig["source"], sig["proposal"]) == ("test", "proposed")
+    assert scene.double.envoyes[sig["message_id"]]["text"].startswith(
+        "PAPER · TEST · BTC EMA 20/50 — 1h · #1")
+    assert sig["reason"].startswith("TEST — injected signal")
+    assert scene.snap["performance"]["live"]["counts"]["signals"] == 0
+    rejoue(scene)
+    scene.close()
+
+
+def test_a_second_pilot_does_not_start(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    tenu = registry.Writer(scene.paper / "paper.jsonl")
+    try:
+        second = Path(__file__).resolve().parent / "l4_second_writer.py"
+        rendu = subprocess.run([sys.executable, str(second),
+                                str(scene.paper / "paper.jsonl")],
+                               capture_output=True, text=True)
+        assert rendu.returncode == 3, rendu.stderr
+    finally:
+        tenu.close()
+    scene.close()
+
+
+def test_hours_between_two_decisions_write_nothing(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    avant = len(registry.read(scene.paper / "paper.jsonl")["lines"])
+    for pas in range(1, 20):
+        scene.at(tick_of(210) + 70 + 60 * pas)
+    assert len(registry.read(scene.paper / "paper.jsonl")["lines"]) == avant
+    scene.close()
+
+
+def test_the_command_replays_a_journal_and_refuses_a_key(tmp_path, capsys):
+    import importlib.util
+    from pathlib import Path
+    chemin = Path(__file__).resolve().parents[1] / "scripts/machine/paper.py"
+    spec = importlib.util.spec_from_file_location("paper_cli", chemin)
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    assert cli.main(["replay", "--journal", str(scene.paper / "paper.jsonl")],
+                    environ={}) == 0
+    assert '"identical": true' in capsys.readouterr().out
+    assert cli.main(["run"], environ={"HL_AGENT_KEY_MAINNET": "x"}) == 2
+    scene.close()

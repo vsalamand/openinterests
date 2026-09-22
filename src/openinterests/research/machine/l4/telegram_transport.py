@@ -91,9 +91,14 @@ class TransportTelegram:
 
     # -- les quatre verbes déclarés -------------------------------------
 
-    def send_message(self, jeton, chat, texte, *, reply_markup=None) -> dict:
+    def send_message(self, jeton, chat, texte, *, reply_markup=None,
+                     silent=False) -> dict:
         payload = {"chat_id": chat, "text": texte,
                    "disable_web_page_preview": True}
+        if silent:
+            #: UNE LIGNE SILENCIEUSE (contrat MVP 1 : refus, expiration,
+            #: invalidation) arrive sans son ni badge.
+            payload["disable_notification"] = True
         if reply_markup is not None:
             payload["reply_markup"] = reply_markup
         return self._appel(jeton, "sendMessage", payload)

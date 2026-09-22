@@ -65,6 +65,13 @@ ECHANGE = "exchange"
 ISSUES_ECHANGE = ("undetermined", "closed rejected", "ack")
 
 FENETRE_CLOSE = "fenêtre close"
+
+#: LE RÉSEAU D'UNE FICHE PAPER (contrat MVP 1). Aucune fiche paper n'est
+#: consommée par ce port, quel que soit le réseau que le transport déclare :
+#: le refus est EXPLICITE et précède toute écriture et tout appel, au lieu
+#: de reposer sur un plan hashé ou sur la comparaison des réseaux — un
+#: transport qui se dirait « paper » passerait cette comparaison.
+PAPIER = "paper"
 REPRISE = "reprise après arrêt"
 REMIS = "ordre remis au port"
 
@@ -199,6 +206,10 @@ class ApprovedOrderRunner(Consumer):
             raise ExecutionRefusal(f"{verdict['raison']} — aucun ordre")
         proposition = verdict["proposition"]
         fiche = _fiche(proposition)
+        if fiche.get("network") == PAPIER:
+            raise ExecutionRefusal(
+                f"{intention_id} est une fiche paper — aucun ordre réel ne "
+                f"consomme une fiche paper")
         strategie = proposition.get("strategy_id")
         if fiche["cloid"] != client_id(strategie, fiche["coin"], boundary,
                                        "open"):

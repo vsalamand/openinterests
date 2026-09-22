@@ -36,6 +36,8 @@ Il n'ouvre aucune connexion, ne lit aucune horloge, n'écrit qu'à travers
 from __future__ import annotations
 
 from ....notify.telegram import TelegramError
+from ...paper import telegram_text as papier
+from ...paper.model import CONFIRM_S, label, parse_utc, signal_number
 from ..execution import ExecutionRefusal
 from . import registry
 from .approval_click import (CONFIRMATION_DEMANDEE, CONFIRMER,
@@ -43,9 +45,10 @@ from .approval_click import (CONFIRMATION_DEMANDEE, CONFIRMER,
                              callback_data, juger_appui)
 from .deciding import DECIDEES
 from .lifecycle import PROPOSEE, VIVANTE, fin_locale
+from .motif import est_un_motif, juger_motif
 from .publication import publication_concordante
-from .rendering import (texte_alerte, texte_confirmation, texte_etat,
-                        texte_initial)
+from .rendering import (PAPIER, texte_alerte, texte_confirmation,
+                        texte_final, texte_initial)
 
 #: CE QU'UNE REPRISE NOMME AU LIEU DE LEVER : une panne du service — dont
 #: `TelegramError` est la définition unique, tenue par le module d'envoi —
@@ -73,7 +76,7 @@ class Repondeur:
     """
 
     def __init__(self, transport, decideur, emetteur, *, jeton, chat, admis,
-                 intentions_path, now):
+                 intentions_path, now, motifs=None):
         if transport is None or decideur is None or emetteur is None:
             raise ExecutionRefusal(
                 "répondeur sans transport, décideur ou émetteur — il n'ouvre "
@@ -88,6 +91,13 @@ class Repondeur:
         self._now = now
         #: LE SEUL ÉTAT EN MÉMOIRE : les premiers appuis `(nonce, identité)`.
         self._premiers = set()
+        #: … et, pour une fiche PAPER, l'instant du premier appui : le
+        #: contrat MVP 1 demande de confirmer dans les 60 s. Passé ce délai,
+        #: le premier appui est oublié — « Press Approve first. », sens sûr.
+        self._premiers_papier = {}
+        #: L'écrivain des motifs de refus paper, ou `None` : sans lui, un
+        #: appui de motif reçoit une réponse et n'écrit rien.
+        self._motifs = motifs
 
     def _lire(self) -> tuple:
         return (registry.read(self._intentions),
@@ -106,6 +116,9 @@ class Repondeur:
         if not isinstance(appui_id, str) or not appui_id:
             raise ExecutionRefusal(
                 "appui sans identifiant — on ne sait pas à qui répondre")
+        if est_un_motif(appui):
+            return self._motif(appui, appui_id)
+        self._oublier_les_premiers_appuis_papier_perimes()
         intentions, decisions = self._lire()
         verdict = juger_appui(appui, admis=self._admis, intentions=intentions,
                               decisions=decisions, maintenant=self._now(),
@@ -126,6 +139,8 @@ class Repondeur:
         if verdict["verdict"] == CONFIRMATION_DEMANDEE:
             ecran = texte_confirmation(proposition)
             self._premiers.add((nonce, auteur))
+            if proposition.get("network") == PAPIER:
+                self._premiers_papier[(nonce, auteur)] = self._now()
             self._transport.answer_callback_query(self._jeton, appui_id,
                                                   verdict["reponse"])
             self._transport.edit_message_text(self._jeton, self._chat,
@@ -141,7 +156,9 @@ class Repondeur:
                   if verdict["verdict"] == DECISION_APPROUVEE else None)
         resultat = self._decideur.enregistrer(verdict)
         self._premiers.discard((nonce, auteur))
-        ecran = texte_etat(resultat["decision"], resultat["publication"])
+        self._premiers_papier.pop((nonce, auteur), None)
+        ecran = texte_final(proposition, resultat["decision"],
+                            resultat["publication"], instant=self._now())
         retard = None
         try:
             self._transport.answer_callback_query(
@@ -155,6 +172,41 @@ class Repondeur:
             #: (constat du gate QA, #495).
             retard = f"affichage en retard ({exc}) — la reprise le rattrape"
         return {**verdict, **resultat, "affichage": retard}
+
+    def _oublier_les_premiers_appuis_papier_perimes(self) -> None:
+        maintenant = parse_utc(self._now())
+        for cle, instant in list(self._premiers_papier.items()):
+            if maintenant - parse_utc(instant) > CONFIRM_S:
+                self._premiers.discard(cle)
+                del self._premiers_papier[cle]
+
+    def _motif(self, appui, appui_id) -> dict:
+        """Le motif optionnel d'un refus paper : jugé, écrit par le seul
+        écrivain des motifs, puis affiché sur le message qui le demandait."""
+        motifs = (registry.read(self._motifs.path) if self._motifs is not None
+                  else {"verdict": "indisponible"})
+        intentions, decisions = self._lire()
+        verdict = juger_motif(appui, admis=self._admis, intentions=intentions,
+                              decisions=decisions, motifs=motifs)
+        if not verdict["accepte"] or self._motifs is None:
+            reponse = verdict["reponse"] if verdict["accepte"] is False else "Not recorded."
+            self._transport.answer_callback_query(self._jeton, appui_id, reponse)
+            return {"verdict": "motif refusé", "reponse": reponse,
+                    "condition": None, "affichage": None}
+        self._motifs.enregistrer(verdict)
+        proposition = verdict["proposition"]
+        texte = papier.rejected_with_reason(
+            label(signal_number(proposition["intention_id"])), verdict["motif"],
+            test=str(proposition.get("reason", "")).startswith(papier.TEST_PREFIX))
+        retard = None
+        try:
+            self._transport.answer_callback_query(self._jeton, appui_id,
+                                                  verdict["reponse"])
+            self._afficher(appui["message"]["message_id"], texte)
+        except TelegramError as panne:
+            retard = f"affichage du motif en retard ({panne})"
+        return {"verdict": "motif enregistré", "reponse": verdict["reponse"],
+                "condition": None, "affichage": retard}
 
     def reprendre(self) -> dict:
         """Après un redémarrage : publier ce qui manque, puis rattraper les
@@ -189,7 +241,7 @@ class Repondeur:
                 continue
             try:
                 self._afficher(proposition["message_id"],
-                               texte_etat(ligne, publication))
+                               texte_final(proposition, ligne, publication))
                 affichees.append(ligne["intention_id"])
             except RATTRAPABLES as exc:
                 echecs.append({"intention_id": ligne["intention_id"],
