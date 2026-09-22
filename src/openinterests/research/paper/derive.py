@@ -308,8 +308,8 @@ def _performance(signals):
                                   if impacts else None)
     perf["delay_impact_n"] = len(impacts)
     perf["counts"] = {"signals": len(signals),
-                      "open": sum(1 for s in signals if s["status"].endswith("open")
-                                  or s["status"].startswith("Open")),
+                      "open": sum(1 for s in signals if s["recorded"]
+                                  and s["recorded"]["status"] == "open"),
                       "invalidated": sum(1 for s in signals if s["decision"] == INVALIDATED),
                       "pending": sum(1 for s in signals if s["decision"] == PENDING)}
     return perf
@@ -447,7 +447,8 @@ def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None") -> dict:
         "objective": "opposite EMA cross, or stop",
         "order_type": "none — paper, simulated fill",
         "quantity": float(est["size"]), "reason": sig["reason"],
-        "risk_to_stop": "10.00", "side": L4_SIDES[sig["side"]],
+        "risk_to_stop": str(usd(est["size"] * abs(est["fill"] - est["stop"])).quantize(D("0.01"))),
+        "side": L4_SIDES[sig["side"]],
         "stop_rule": f"{est['stop']} · 2 % from the simulated fill, never moved",
         "unbounded_residual": "none — paper",
     }

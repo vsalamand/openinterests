@@ -5,6 +5,7 @@
     python scripts/machine/paper.py inject --side long
     python scripts/machine/paper.py replay [--journal PATH]
     python scripts/machine/paper.py etat
+    python scripts/machine/paper.py site      # rebuild the dashboard and its test scenarios
 
 Environment (names only; the values never print): `OI_PAPER_DIR` (journal
 and site, outside any git tree), `OI_APPROVAL_DIR` (the shared approval
@@ -27,8 +28,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from openinterests.research.machine.l4 import registry  # noqa: E402
 from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
     TransportTelegram)
+from openinterests.research.paper import dashboard  # noqa: E402
 from openinterests.research.paper import derive as dv  # noqa: E402
 from openinterests.research.paper.market import Market  # noqa: E402
+import hashlib  # noqa: E402
+import time  # noqa: E402
+
 from openinterests.research.paper.model import driver_path  # noqa: E402
 from openinterests.research.paper.pilot import (  # noqa: E402
     JOURNAL, Pilot, PilotRefusal, refuse_keys)
@@ -58,6 +63,20 @@ def pilote(config, *, transport=None, market=None, render=None) -> Pilot:
                  address=config["address"], render=render)
 
 
+def render_live(snap, paper_dir) -> None:
+    """The pilot's render: the five pages of the live snapshot, now."""
+    brut = driver_path().read_bytes()
+    ctx = dashboard.context(rendered=time.time(),
+                            driver_sha=hashlib.sha256(brut).hexdigest())
+    dashboard.write_site(dashboard.render(snap, ctx), Path(paper_dir) / "site")
+
+
+def build_test_site(paper_dir) -> None:
+    brut = driver_path().read_bytes()
+    dashboard.write_site(dashboard.test_site(brut, hashlib.sha256(brut).hexdigest()),
+                         Path(paper_dir) / "site")
+
+
 def _replay(chemin) -> int:
     etat = registry.read(chemin)
     if etat["verdict"] != registry.INTACT:
@@ -78,6 +97,7 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
                                              required=True)
     verbes.add_parser("replay").add_argument("--journal")
     verbes.add_parser("etat")
+    verbes.add_parser("site")
     args = parser.parse_args(argv)
     environ = os.environ if environ is None else environ
     logging.basicConfig(level=logging.INFO, stream=sys.stderr,
@@ -89,6 +109,13 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
         config = configuration(environ)
         if args.verbe == "replay":
             return _replay(Path(config["paper_dir"]) / JOURNAL)
+        if args.verbe == "site":
+            build_test_site(config["paper_dir"])
+            snap = dv.derive(registry.read(Path(config["paper_dir"]) / JOURNAL)["lines"],
+                             driver_path().read_bytes())
+            render_live(snap, config["paper_dir"])
+            print("site rebuilt: live dashboard and test scenarios")
+            return 0
         if args.verbe == "etat":
             snap = dv.derive(registry.read(Path(config["paper_dir"]) / JOURNAL)["lines"],
                              driver_path().read_bytes())
@@ -98,7 +125,7 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
             return 0
         cote = None if args.verbe == "run" else (1 if args.side == "long" else -1)
         snap = pilote(config, transport=transport, market=market,
-                      render=render).run(inject_side=cote)
+                      render=render or render_live).run(inject_side=cote)
         print(f"{len(snap['signals'])} signals · status {snap['status']['system']} "
               f"· data {snap['status']['data']}")
         return 0

@@ -45,9 +45,10 @@ engine constants (`paper/model.py`, `model_version`).
 | fees | `userFees.userCrossRate` of the machine account, on the entry and exit notionals (taker) |
 | arithmetic | `Decimal`, quantized at every boundary; every recorded number is a string |
 
-**Fees, exactly.** The address is the machine account already configured on
-the VPS (`HL_ACCOUNT_ADDRESS_MAINNET`), copied alone into the paper
-environment: the pilot's environment holds no key, and it refuses to start
+**Fees, exactly.** The address is the machine account of the existing
+configuration — the `account` of the committed mainnet canary plan
+(`data/canary/mainnet/2026-09-22/CANARY-PLAN-mn2.json`), a public address —
+copied alone into the paper environment: the pilot's environment holds no key, and it refuses to start
 if it sees one. Each read records address, value, hour and source. An
 execution is priced by a read of the SAME UTC day (the latest at or before
 it, else the first later that day). No read that day: the simulation is

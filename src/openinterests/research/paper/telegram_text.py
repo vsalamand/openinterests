@@ -118,7 +118,7 @@ def opened(sig: dict, *, next_decision_ts: int) -> str:
         f"{signe} 0.04 %",
         f"Size: {fmt_size(rec['size'])} BTC ≈ {fmt_int(rec['notional'])} $",
         f"Stop: {fmt_int(rec['stop'])} · {stop_sign_text(side)} · active",
-        f"Stop loss: {MINUS}10.00 $ · 1 R",
+        f"Stop loss: {MINUS}{D(rec['stop_loss_gross']):.2f} $ · 1 R",
         f"Next decision: {local_time(next_decision_ts)}",
     ])
 

@@ -2,7 +2,9 @@
 
 The values are those of the validated UX canvas (signal #47: close 85 612,
 estimated entry 85 646, stop 83 933; opened from the mark 85 640 at 85 674,
-stop 83 961). The card goes through the approval service's own renderer —
+stop 83 961). The risk is the modelled loss at the stop of the size
+rounded DOWN (0.00583 BTC): 9.99 $, never rounded up to a round 10. The card
+goes through the approval service's own renderer —
 the path a real fiche takes. Times are Europe/Paris.
 """
 from __future__ import annotations
@@ -40,7 +42,7 @@ BTC-PERP · LONG · 14:01
 Signal: EMA 20 crossed above EMA 50 · 1h close 85 612
 Estimated entry: 85 646 · simulated fill
 Size: 0.00583 BTC ≈ 499 $
-Modelled risk: −10.00 $ · 1 R
+Modelled risk: −9.99 $ · 1 R
 Stop loss: 83 933 · −2 % from entry
 Exit rule: opposite EMA cross, or stop
 Expires: 15:01
@@ -67,7 +69,7 @@ def test_2_position_opened():
     assert tt.opened(signal(), next_decision_ts=T + 3600) == (
         "PAPER · #47 · Open · Stop active\nPaper position opened.\n"
         "Entry: 85 674 · mark 85 640 + 0.04 %\nSize: 0.00583 BTC ≈ 499 $\n"
-        "Stop: 83 961 · −2 % from entry · active\nStop loss: −10.00 $ · 1 R\n"
+        "Stop: 83 961 · −2 % from entry · active\nStop loss: −9.99 $ · 1 R\n"
         "Next decision: 15:01")
 
 
