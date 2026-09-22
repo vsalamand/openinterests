@@ -11,7 +11,8 @@
 > mutations lié à chaque PR aussi — `docs/LIVRAISON.md` fait foi.
 >
 > **Journal des révisions vivantes** — 2026-09-21 : §2bis déplacé vers
-> `docs/CONTRAT-CAPITAL.md` ; §2quater.6 : plafond de douze fichiers retiré.
+> `docs/CONTRAT-CAPITAL.md` ; §2quater.6 : plafond de douze fichiers retiré. 2026-09-22 : §2quater.3, deux cellules qualifiées « en paper » (taille de la
+> table du driver ; frais du mode `paper`), contrat `docs/machine/MVP1-PAPER-CONTRACT.md`.
 > Dernier gel de ce fichier entier : R9 (2026-09-21), empreinte conservée dans
 > `FREEZE.json` sous `machine_v2.last_frozen`.
 
@@ -1470,7 +1471,7 @@ ensuite réussi.
 | bougies | `candleSnapshot` Hyperliquid, intervalle `1h`, prix de clôture. Une bougie d'ouverture `t` est **close** ssi `t + 3600 s ≤ now`. Une décision par heure, à `t + 3600 s + 60 s`, sur bougies closes uniquement — jamais sur la bougie en cours |
 | EMA | EMA 20 et EMA 50 sur les clôtures, `α = 2 / (n + 1)`, amorcées par la SMA des `n` premières clôtures d'une **fenêtre de 200 bougies closes contiguës**, recalculées à chaque décision depuis cette fenêtre — aucun état flottant entre deux décisions |
 | signal | `d_t = EMA20_t − EMA50_t`. **Croisement haussier** : `d_{t−1} ≤ 0` et `d_t > 0` → LONG. **Croisement baissier** : `d_{t−1} ≥ 0` et `d_t < 0` → SHORT. Sinon : aucune action |
-| entrée | à la décision qui constate le croisement : ordre **IOC limite** au prix de marque × (1 + 0,5 %) à l'achat, × (1 − 0,5 %) à la vente ; **taille fixe = notionnel minimal praticable** (§2quater.2.2), jamais ajustée au capital ni aux résultats. Non rempli ou partiel → aucune re-tentative avant la décision suivante, et seulement si aucun croisement opposé n'est survenu ; un partiel est une position (P7) |
+| entrée | à la décision qui constate le croisement : ordre **IOC limite** au prix de marque × (1 + 0,5 %) à l'achat, × (1 − 0,5 %) à la vente ; **taille fixe = notionnel minimal praticable** (§2quater.2.2), jamais ajustée au capital ni aux résultats. **En `paper`** (révision vivante 2026-09-22, contrat `docs/machine/MVP1-PAPER-CONTRACT.md`) : aucun ordre ; entrée simulée au prix de départ × (1 ± 0,04 %), risque fixe 1 R = 10 $, taille = 10 $ / distance au stop (2 % du fill simulé), recalculée à chaque instant de départ, jamais ajustée au capital ni aux résultats. Non rempli ou partiel → aucune re-tentative avant la décision suivante, et seulement si aucun croisement opposé n'est survenu ; un partiel est une position (P7) |
 | position | **une seule**, dans le sens du dernier croisement ; **jamais de pyramiding** ; taille fixe |
 | sortie / retournement | croisement opposé → mise à plat reduce-only de la position relue, réconciliation, **puis** entrée opposée à la décision suivante — un retournement est deux ordres réconciliés, jamais un ordre net |
 | protection | stop reduce-only à déclenchement sur le prix de marque, à `prix d'entrée × (1 − 2 %)` pour un LONG, `× (1 + 2 %)` pour un SHORT, posé dès l'accusé d'entrée, **jamais déplacé** ; remplacement d'un stop : poser, obtenir l'accusé accepté, puis annuler l'ancien (#409, constat conservé comme règle) ; stop déclenché → flat jusqu'au **prochain croisement**, dans n'importe quel sens |
@@ -1481,7 +1482,11 @@ ensuite réussi.
 
 3. **Modes déclarés, jamais par défaut** : `paper` (données live, aucun
    transport, fills simulés au modèle `pessimistic` de V5.2 partie 8 — la
-   référence de tracking), `testnet`, `live` (mainnet, opt-in explicite —
+   référence de tracking ; **révision vivante 2026-09-22** : glissements
+   pessimistes conservés (entrée et sortie de règle 0,04 %, stop 0,10 %), mais
+   frais lus chez Hyperliquid — `userFees.userCrossRate` du compte de la
+   machine, enregistré avec chaque simulation — au lieu des frais doublés ;
+   taux absent = simulation incomplète, jamais un défaut), `testnet`, `live` (mainnet, opt-in explicite —
    #407 conservé ; compte d'acceptation). Le mode est une entrée du journal
    à chaque décision.
 4. **Capital live** : `B_acc ≤ 50 $` (plafond normatif, §2quater.4), sur le compte
