@@ -67,7 +67,10 @@ header{display:flex;align-items:center;gap:10px}
 .pill.wait{color:#6C7BFF;background:rgba(108,123,255,.14)}
 .pill.warn{color:#F2A93B;background:rgba(242,169,59,.14)}
 .pill.crit{color:#F0525B;background:rgba(240,82,91,.14)}
-.plan{background:#1E222A;border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.plan{background:#1E222A;border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:2px}
+.planrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.planrow:last-child{border-bottom:0}
+.note{background:rgba(242,169,59,.10);border:1px solid rgba(242,169,59,.35);border-radius:12px;padding:10px 12px;font-size:12.5px;color:#E7D6B8;line-height:1.5}
 .btn{min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:12px;font-size:14px;font-weight:600;padding:0 16px}
 .btn.primary{background:#6C7BFF;color:#0E1013}
 .btn.ghost{border:1px solid #272C35;color:#F2F4F7;font-weight:500}
@@ -225,14 +228,28 @@ def outcome_text(sig, *, short=False) -> str:
 
 def plan_block(terms, *, estimated=False) -> str:
     """Entry, Stop Loss, Take Profit: the same three numbers, same order,
-    everywhere they appear."""
+    everywhere they appear — and a target said to be ABSENT when it is, so
+    that a version without one is never read as a plan without a ceiling."""
     cases = [("Entry (est.)" if estimated else "Entry", fmt_int(terms["fill"]), ""),
              ("Stop Loss", fmt_int(terms["stop"]), "neg")]
     if terms.get("target") is not None:
         cases.append(("Take Profit", fmt_int(terms["target"]), "pos"))
+    else:
+        cases.append(("Take Profit", "none", "muted"))
     return '<div class="g3">' + "".join(
         f'<div><div class="lab">{h(k)}</div><div class="val {c}">{v}</div></div>'
         for k, v, c in cases) + "</div>"
+
+
+def version_note(sig, sim) -> str:
+    """A trade of an older driver version, said in plain words where it is
+    read — not folded into the technical details."""
+    if sim is None or sim.get("target") is not None:
+        return ""
+    return (f'<div class="note"><b>No take profit on this one.</b> It comes from '
+            f'{h(sig["driver"]["strategy"])}, the version before the target: it can only '
+            f'close at its stop or on an opposite EMA cross. Signals opened since carry a '
+            f'2 R take profit.</div>')
 
 
 def risk_block(sim) -> str:
@@ -246,15 +263,30 @@ def risk_block(sim) -> str:
                    f'<span class="pos">+{D(sim["target_gain_gross"]):.2f} $ · {cible_r} R</span>'),
                   ("Risk/Reward", f"1:{cible_r}")]
     return ('<div class="plan">' + "".join(
-        f'<div><div class="lab">{h(k)}</div><div class="num">{v}</div></div>'
+        f'<div class="planrow"><span class="lab">{h(k)}</span>'
+        f'<span class="num">{v}</span></div>'
         for k, v in cases) + f'</div><div class="lab">{PLANNED}</div>')
 
 
-def track(sim, side) -> str:
-    """Where the price sits between the stop and the target, and how far."""
+def track(sim, side, *, stale_at=None) -> str:
+    """Where the price sits between the stop and the target, and how far.
+
+    WHEN THE PRICE STOPPED COMING, the distances are not distances any more:
+    they are how far things were at the last reliable candle. The scale goes
+    grey, every label carries that hour, and nothing says "now".
+    """
     dernier, cible = sim.get("last_price"), sim.get("target")
-    if dernier is None or cible is None:
+    if dernier is None:
         return ""
+    if cible is None:
+        #: NO TARGET (an older driver version): the distance to the stop is
+        #: still the thing to know, and it carries its hour when it is old.
+        ecart = abs(D(dernier) - D(sim["stop"])) / D(dernier) * 100
+        quand = f" at {stale_at}" if stale_at else " away"
+        prix = ("Last price " if stale_at else "Now ") + fmt_int(dernier)
+        return (f'<div class="row lab"><span>Stop {MINUS}{ecart:.1f} %{quand}</span>'
+                f'<span class="grow"></span><span class="num" '
+                f'style="color:{"#9AA3B2" if stale_at else "#F2F4F7"}">{prix}</span></div>')
     stop = D(sim["stop"])
     bas, haut = (stop, D(cible)) if side == 1 else (D(cible), stop)
     if haut <= bas:
@@ -267,16 +299,23 @@ def track(sim, side) -> str:
     gagnant = (D(dernier) - D(sim["fill"])) * side > 0
     vers_stop = abs(D(dernier) - stop) / D(dernier) * 100
     vers_cible = abs(D(cible) - D(dernier)) / D(dernier) * 100
+    perime = stale_at is not None
+    couleur = "#5A6070" if perime else ("#2ED3A0" if gagnant else "#F0525B")
+    curseur = "#9AA3B2" if perime else "#F2F4F7"
+    quand = f" at {stale_at}" if perime else " away"
+    prix = (f'Last price {fmt_int(dernier)}' if perime else f'Now {fmt_int(dernier)}')
+    avis = (f'<div class="lab warn">No price since {stale_at} — these distances are the '
+            f'ones of that moment, not of now.</div>' if perime else "")
     return f"""<div class="sec"><div class="track">
 <div class="bar"></div>
-<div class="fill" style="left:{gauche:.1f}%;width:{largeur:.1f}%;background:{'#2ED3A0' if gagnant else '#F0525B'}"></div>
-<div class="mark" style="left:{pos(stop):.1f}%;background:#F0525B"></div>
+<div class="fill" style="left:{gauche:.1f}%;width:{largeur:.1f}%;background:{couleur}"></div>
+<div class="mark" style="left:{pos(stop):.1f}%;background:{'#5A6070' if perime else '#F0525B'}"></div>
 <div class="mark" style="left:{entree:.1f}%;top:5px;height:16px;width:2px;background:#9AA3B2"></div>
-<div class="now" style="left:calc({maintenant:.1f}% - 6px)"></div>
-<div class="mark" style="left:calc({pos(cible):.1f}% - 3px);background:#2ED3A0"></div></div>
-<div class="row lab"><span>Stop {MINUS}{vers_stop:.1f} % away</span><span class="grow"></span>
-<span class="num" style="color:#F2F4F7">Now {fmt_int(dernier)}</span><span class="grow"></span>
-<span>Target +{vers_cible:.1f} % away</span></div></div>"""
+<div class="now" style="left:calc({maintenant:.1f}% - 6px);background:{curseur}"></div>
+<div class="mark" style="left:calc({pos(cible):.1f}% - 3px);background:{'#5A6070' if perime else '#2ED3A0'}"></div></div>
+<div class="row lab"><span>Stop {MINUS}{vers_stop:.1f} %{quand}</span><span class="grow"></span>
+<span class="num" style="color:{curseur}">{prix}</span><span class="grow"></span>
+<span>Target +{vers_cible:.1f} %{quand}</span></div>{avis}</div>"""
 
 
 # -- the shell -------------------------------------------------------------------
@@ -344,6 +383,7 @@ def pending_card(sig, ctx) -> str:
 <span class="grow"></span>{result_pill(sig)}</div>
 <div class="lab">{h(sig["reason"])}</div>
 {plan_block(sig["estimate"], estimated=True)}
+{version_note(sig, sig["estimate"])}
 {risk_block(ref)}
 <div class="sec"><div class="row" style="gap:8px"><span>Decide in Telegram</span>
 <span class="muted">·</span><span class="num warn">expires {h(when(sig["expires"], ctx))}</span></div>
@@ -355,17 +395,21 @@ when you confirm. If you do nothing, the signal expires and nothing is opened.</
 def open_card(sig, snap, ctx) -> str:
     rec = sig["recorded"]
     fige = sig["status"] == "Status unknown" or sig["status"].startswith("Paused")
+    depuis = when(rec.get("last_ts"), ctx) if fige else None
     montant = rec.get("unrealized")
-    classe = "pos" if montant and D(montant) > 0 else "neg" if montant and D(montant) < 0 else "muted"
+    classe = ("muted" if fige else
+              "pos" if montant and D(montant) > 0 else "neg" if montant and D(montant) < 0 else "muted")
+    age = (f'<span class="lab warn">as of {h(depuis)}, the last reliable price</span>'
+           if fige else '<span class="lab">unrealised</span>')
     return f"""<div class="card {'' if fige else 'good'}">
 <div class="row"><h2 style="font-size:20px">{side_text(sig)}{test_badge(sig, ctx)}</h2>
 <span class="grow"></span>{result_pill(sig)}</div>
 <div class="row" style="align-items:baseline">
 <span class="big {classe}">{h(fmt_usd(montant)) if montant is not None else '—'}</span>
-<span class="num" style="font-size:17px">{signed(rec.get("unrealized_r"))}</span>
-<span class="lab">{('as of ' + h(when(rec.get('last_ts'), ctx))) if fige else 'unrealised'}</span></div>
+<span class="num" style="font-size:17px">{signed(rec.get("unrealized_r"))}</span>{age}</div>
 {plan_block(rec)}
-{track(rec, sig["side"])}
+{version_note(sig, rec)}
+{track(rec, sig["side"], stale_at=depuis)}
 {risk_block(rec)}
 <div class="row" style="gap:10px;flex-wrap:nowrap">
 <a class="btn primary grow" href="trade-{sig['n']}.html">Trade details</a>
@@ -709,7 +753,8 @@ def page_trade(sig, snap, ctx) -> str:
         plan = rec or ref
         if plan:
             blocs.append(f'<div class="card"><span class="lab">The plan</span>'
-                         f'{plan_block(plan)}{risk_block(plan)}</div>')
+                         f'{plan_block(plan)}{version_note(sig, plan)}'
+                         f'{risk_block(plan)}</div>')
     if rec and rec["status"] == "closed":
         blocs.append(f"""<div class="card"><span class="lab">Paper execution</span>
 <dl class="kv"><dt>Opened</dt><dd>{h(when(rec["start_ts"], ctx, True))} at {fmt_int(rec["fill"])}</dd>
