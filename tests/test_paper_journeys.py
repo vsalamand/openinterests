@@ -8,9 +8,12 @@ journal, to the hash.
 """
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from openinterests.research.machine.execution import ExecutionRefusal
+from openinterests.research.paper import dashboard
 from openinterests.research.paper import derive as dv
 from openinterests.research.paper import telegram_text as tt
 from openinterests.research.paper.model import CONFIRM_S, D, driver_path, local_time
@@ -376,28 +379,47 @@ def test_a_checkpoint_of_an_earlier_derivation_is_named_not_called_a_mismatch(tm
     scene.close()
 
 
-def test_a_test_position_of_an_older_version_does_not_block_a_new_test(
+def test_a_second_test_signal_is_accepted_while_a_test_position_is_open(
         tmp_path, monkeypatch):
-    """One test position per driver version: a test of the rules in force is
-    refused while one is open, and accepted again once the active version has
-    moved on — the older trade keeps its own rules."""
+    """« Une position de test ouverte par version » était une contrainte du
+    pilote, pas une limite produit (Vincent, 2026-09-23) : elle bloquait une
+    séance de validation aussi longtemps que le marché gardait un test
+    ouvert. Ce qui la remplace, c'est la visibilité — la fiche dit
+    l'exposition et le risque total AVANT la décision."""
     from openinterests.research.paper import pilot
-    from openinterests.research.paper.pilot import PilotRefusal
     scene = Scene(tmp_path, closes_target(), start_k=205)
     scene.run()
     scene.at(scene.t + 300, inject_side=1)
     approve(scene)
     scene.at(scene.t + 60)
     assert scene.sig(1)["recorded"]["status"] == "open"
-    with pytest.raises(PilotRefusal, match="already open"):
-        scene.at(scene.t + 60, inject_side=1)
+
+    scene.at(scene.t + 60, inject_side=1)
+    carte = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
+    assert "PAPER · TEST · #2" in carte
+    assert [l for l in carte.split("\n") if l.startswith("Already open:")] == [
+        "Already open: #1 LONG · total risk at stop −19.97 $ with this signal"]
+    approve(scene, 2)
+    snap = scene.at(scene.t + 60)
+
+    #: DEUX POSITIONS DE TEST OUVERTES, et le produit les tient séparées.
+    ouvertes = [s for s in snap["signals"]
+                if s["recorded"] and s["recorded"]["status"] == "open"]
+    assert [s["n"] for s in ouvertes] == [1, 2]
+    assert all(s["source"] == "test" for s in ouvertes)
+    assert snap["performance"]["live"]["counts"]["signals"] == 0
+    accueil = re.sub("<[^>]+>", "", dashboard.page_home(
+        snap, dashboard.context(rendered=scene.t, driver_sha="sha")))
+    assert "2 open paper positions · total risk at stop −19.98 $" in accueil
+
+    #: Et une version plus récente du driver s'y ajoute sans rien changer
+    #: aux deux premières.
     suivant = {**driver(), "strategy": "driver-ema-v3", "version": 3,
                "model_version": "3" * 64}
     monkeypatch.setattr(pilot, "driver", lambda: suivant)
     snap = scene.at(scene.t + 120, inject_side=1)
     assert [s["driver"]["strategy"] for s in snap["signals"]] == [
-        "driver-ema-v2", "driver-ema-v3"]
-    assert snap["signals"][0]["recorded"]["status"] == "open"
+        "driver-ema-v2", "driver-ema-v2", "driver-ema-v3"]
     scene.close()
 
 

@@ -468,12 +468,28 @@ def perf_mini(snap) -> str:
             f'{p["losses"]} lost</span></div></div>')
 
 
+def exposure_line(ouvertes) -> str:
+    """WHAT IS OPEN, AND WHAT IT RISKS, ABOVE THE CARDS (Vincent,
+    2026-09-23). Several paper positions can be open at once — the screen
+    says how many and what they cost together at their stops, or says
+    nothing at all when there is one, which its own card already tells."""
+    if len(ouvertes) < 2:
+        return ""
+    total = sum(D(s["recorded"]["stop_loss_gross"]) for s in ouvertes)
+    return (f'<div class="card"><div class="row"><span>'
+            f'<b>{len(ouvertes)} open paper positions</b> · total risk at '
+            f'stop {h(fmt_usd(-total))}</span></div>'
+            f'<div class="lab">Each one risks 1 R at its own paper stop. '
+            f'They are simulated: no order rests on the exchange.</div></div>')
+
+
 def page_home(snap, ctx) -> str:
     v = views(snap)
     if v["pending"]:
         principal = "".join(pending_card(s, ctx) for s in v["pending"])
     elif v["open"]:
-        principal = "".join(open_card(s, snap, ctx) for s in v["open"])
+        principal = exposure_line(v["open"]) + "".join(
+            open_card(s, snap, ctx) for s in v["open"])
     else:
         principal = flat_card(snap, v, ctx)
     corps = (banner(snap, v, ctx)
