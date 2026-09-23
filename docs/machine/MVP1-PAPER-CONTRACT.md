@@ -176,6 +176,18 @@ plain text: there, the bare figures are the consent.
 - **No line is repeated** between the card, the confirmation and the
   decided screen.
 
+### What a press costs, measured (2026-09-23)
+
+The service logs the milliseconds of every press. The first measure read
+**9 644 ms and 9 428 ms** — inside the service, not in Telegram. Cause: this
+VPS advertises an IPv6 route that does not route, so every connection to a
+host with an AAAA record (api.telegram.org has one; api.hyperliquid.xyz does
+not) waited 3 080 ms before falling back to IPv4, which connects in 10 ms.
+A press costs three POSTs. `deploy/install-paper.sh` now makes IPv4
+preferred in `/etc/gai.conf`; a POST fell to **~40 ms**, a press to ~120 ms.
+The lesson is the measure: « plusieurs secondes » was a fact about the host,
+and no amount of rewriting the screens would have moved it.
+
 ### The Telegram decision, in two presses (Vincent's review, 2026-09-23)
 
 - **The card decides first, the model explains after**: market and side with
