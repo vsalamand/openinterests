@@ -469,6 +469,7 @@ def snapshot(st: State) -> dict:
         sig["model_version"] = sig["driver"]["model_version"]
         signals.append(sig)
     live = [s for s in signals if s["source"] == LIVE]
+    essais = [s for s in signals if s["source"] == TEST]
     positions = [s["n"] for s in signals if s["recorded"] and s["recorded"]["status"] == "open"]
     etat = {"system": "paused" if st.paused_since is not None else "online",
             "paused_since": st.paused_since, "paused_reason": st.pause_reason,
@@ -486,7 +487,12 @@ def snapshot(st: State) -> dict:
                      "target_r": st.driver["target_r"]},
         "status": etat, "market": _market(st), "signals": signals,
         "positions": positions,
-        "performance": {"live": _performance(live), "all": _performance(signals)},
+        #: TROIS PORTÉES, UN SEUL AGRÉGATEUR (Vincent, 2026-09-23) : la
+        #: performance ordinaire (hors test), celle des seuls tests, et le
+        #: tout. Les trois passent par `_performance` : aucun chiffre n'est
+        #: recalculé ailleurs, donc aucun ne peut diverger.
+        "performance": {"live": _performance(live), TEST: _performance(essais),
+                        "all": _performance(signals)},
         "ticks": st.ticks[-48:], "events": st.events[-TIMELINE:],
         "messages": _messages(st, signals),
     }
