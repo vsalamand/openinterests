@@ -338,9 +338,13 @@ def _group(perf, sigs) -> str:
     """The three lines of a scope: what closed, what is open, what was left."""
     pris, ouvert = perf["taken"], perf["open"]
     refuses, expires = perf["hypothetical"][REJECTED], perf["hypothetical"][EXPIRED]
-    non_pris = refuses["n"] + expires["n"]
-    tournent = len([s for s in sigs if kind_of(s) == "untaken"
-                    and s["reference"] and s["reference"]["status"] == "open"])
+    #: TOUS LES SIGNAUX NON PRIS COMPTENT, pas seulement ceux dont la
+    #: simulation est terminée : sinon un signal laissé passer dont la
+    #: simulation tourne encore disparaissait de la page (constaté en
+    #: production le 2026-09-24).
+    non_pris = len([s for s in sigs if kind_of(s) == "untaken"])
+    finis = refuses["n"] + expires["n"]
+    tournent = non_pris - finis
     clos = (perf_row("Closed", fmt_usd(pris["net_usd"]),
                      "pos" if D(pris["net_usd"]) > 0 else "neg",
                      f'{pris["n"]} trade{"s" if pris["n"] != 1 else ""} · '
@@ -356,14 +360,17 @@ def _group(perf, sigs) -> str:
         if ouvert["n"] else "")
     if not non_pris:
         return clos + ouvertes
-    fermees = non_pris - tournent
     somme = D(refuses["cum_r"]) + D(expires["cum_r"])
-    detail = (f'{fermees} of {non_pris} {SIMULATED} · '
-              f'{"the other still running" if tournent == 1 else f"{tournent} still running"}'
-              if tournent else
-              f'{non_pris} {SIMULATED} result{"s" if non_pris != 1 else ""}')
+    if not tournent:
+        detail = f'{finis} {SIMULATED} result{"s" if finis != 1 else ""}'
+    elif not finis:
+        detail = (f'{non_pris} {SIMULATED} · '
+                  f'{"still running" if non_pris == 1 else "all still running"}')
+    else:
+        detail = (f'{finis} of {non_pris} {SIMULATED} · '
+                  f'{"the other still running" if tournent == 1 else f"{tournent} still running"}')
     return clos + ouvertes + perf_row(
-        "Not taken", fmt_r(somme) if fermees else "—", "neu", detail, petit=True)
+        "Not taken", fmt_r(somme) if finis else "—", "neu", detail, petit=True)
 
 
 def page_performance(snap, ctx) -> str:

@@ -225,6 +225,26 @@ def test_performance_separates_the_tests_from_the_paper_trades(tmp_path):
     scene.close()
 
 
+def test_a_signal_left_to_expire_stays_visible_while_its_simulation_runs(tmp_path):
+    """Constaté en production le 2026-09-24 : la seule ligne d'un signal non
+    pris disparaissait de Performance tant que sa simulation tournait, parce
+    que le compte venait des séries CLOSES."""
+    scene = Scene(tmp_path, closes_target(), start_k=205)
+    scene.run()
+    depart = scene.t + 300
+    scene.at(depart, inject_side=1)
+    scene.at(depart + 3600 + 10)                      # la fiche expire, non prise
+    snap = scene.snap
+    sig = scene.sig(1)
+    assert dashboard.kind_of(sig) == "untaken"
+    assert sig["reference"]["status"] == "open"       # la simulation tourne encore
+    ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA)
+    corps = texte(dashboard.page_performance(snap, ctx))
+    assert "Not taken" in corps and "still running" in corps
+    assert "1 simulated result" not in corps          # rien n'est présenté comme fini
+    scene.close()
+
+
 def test_the_pilot_renders_the_live_site(tmp_path):
     scene = Scene(tmp_path, closes_target())
     from scripts.machine.paper import render_live
