@@ -126,6 +126,32 @@ def test_reject_with_an_optional_reason(tmp_path):
     scene.close()
 
 
+def test_an_expiry_between_two_ticks_is_seen_at_the_next_run(tmp_path):
+    """Le journal n'avance que sur un événement : une fiche expirée entre
+    deux bougies gardait ses boutons jusqu'au tick horaire suivant — une
+    heure — et l'appui répondait « Intention expired. » sur un écran qui
+    demandait encore une approbation (constat Vincent, 2026-09-23)."""
+    scene = Scene(tmp_path, closes_exit_rule(), start_k=205)
+    scene.run()
+    depart = scene.t + 300
+    scene.at(depart, inject_side=1)                  # expire à depart + 1 h
+    sig = scene.sig(1)
+    scene.at(tick_of(206) + 70)                      # la bougie, AVANT l'échéance
+    assert scene.sig(1)["decision"] == "pending"
+    assert scene.double.envoyes[sig["message_id"]]["reply_markup"] is not None
+
+    scene.at(depart + 3600 + 10)                     # aucune bougie ici
+    carte = scene.double.envoyes[sig["message_id"]]
+    assert scene.sig(1)["decision"] == "expired"
+    assert "⌛ Expired" in carte["text"] and carte["reply_markup"] is None
+    assert scene.message("PAPER · TEST · #1 · Expired")
+    assert [l["event"] for l in scene.lines("intentions.jsonl")] == [
+        "proposée", "expirée"]
+    assert scene.press(1, "a")["verdict"] == "refusé"
+    rejoue(scene)
+    scene.close()
+
+
 def test_expired_without_a_decision(tmp_path):
     scene = Scene(tmp_path, closes_exit_rule())
     scene.run()

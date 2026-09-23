@@ -108,11 +108,21 @@ class Pilot:
             execution.touch(mode=0o600)
 
     def _record(self, body: dict) -> None:
+        self._mark_run()
+        ligne = self._writer.append(body)
+        dv.apply(self._state, ligne)
+
+    def _mark_run(self) -> None:
+        """Write the instant of this run — the journal's ONLY clock.
+
+        `derive` moves `now` on a `run` line and on nothing else, and a run
+        with nothing to say writes no line at all. That is what makes the
+        replay exact; it also means the journal's clock stands still between
+        two events.
+        """
         if not self._ran:
             self._ran = True
             self._record({"event": "run", "t": self._now})
-        ligne = self._writer.append(body)
-        dv.apply(self._state, ligne)
 
     def _checkpoint(self) -> dict:
         snap = dv.snapshot(self._state)
@@ -130,6 +140,7 @@ class Pilot:
             self._segment()
             ecrivain = self._observe()
             self._tick()
+            self._observe_expiries()
             if inject_side is not None:
                 self._inject(inject_side)
             snap = self._checkpoint() if self._ran else dv.snapshot(self._state)
@@ -287,6 +298,21 @@ class Pilot:
             self._record({"event": "read_failed", "what": "mid", "why": str(exc),
                           "t": self._now})
         self._record({"event": "tick", "t": H, "at": self._now})
+
+    def _observe_expiries(self) -> None:
+        """AN EXPIRY IS OBSERVED, NOT AWAITED (Vincent, 2026-09-23).
+
+        A pending card whose window has closed IS something happening, so
+        the run writes its instant and the expiry is derived at once.
+        Without this, the journal's clock only moved on the next hourly
+        tick: the card kept its buttons for up to an hour, and a press
+        answered « Intention expired. » on a screen that still asked for an
+        approval. Nothing is invented — the line written is the instant of
+        this run, and the replay derives the same expiry from it.
+        """
+        if any(s["decision"] == PENDING and s["proposal"] == "proposed"
+               and self._now > s["expires"] for s in self._state.signals):
+            self._mark_run()
 
     # -- test injection ------------------------------------------------------------
 
