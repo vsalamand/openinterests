@@ -320,13 +320,7 @@ def test_the_journal_opens_a_new_segment_and_keeps_the_old_trades(tmp_path):
     """A journal written under v1 keeps v1 rules for its own signals; the
     pilot opens a segment for v2, and only the new signals carry the target."""
     scene = Scene(tmp_path, closes_target())
-    lignes = []
-
-    def ancienne(body):
-        #: the first run is replayed as if the pilot had been the v1 one
-        lignes.append(body)
     scene.run()
-    del ancienne, lignes
     sig = scene.sig(1)
     assert sig["driver"]["strategy"] == "driver-ema-v2"
     assert sig["driver"]["target_r"] == "2"
