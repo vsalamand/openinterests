@@ -25,6 +25,13 @@ from .model import (APPROVED, COIN, DECISION_LABELS, DISPLAY, DRIVER_V1,
                     WON, D, floor_hour, intention_id, label, usd, utc)
 
 SCHEMA = "paper-snapshot/1"
+#: THE DERIVATION THAT WROTE A CHECKPOINT. A checkpoint is the sha256 of the
+#: snapshot derived at that point; when the derivation itself changes — a new
+#: field, a new rule — an older checkpoint can no longer be reproduced, and
+#: saying "the replay differs" would be false. The replay therefore compares
+#: only the checkpoints written by THIS derivation, copies the others
+#: unchanged (so the journal's own chain still matches) and names them.
+DERIVATION = "paper-derive/2"
 INPUTS = ("run", "candles", "funding", "fees", "mid", "read_failed", "tick",
           "inject", "proposed", "propose_failed", "decided", "motif",
           "l4_closed", "l4_state", "sent", "driver")
@@ -524,21 +531,30 @@ def replay(lines, driver_bytes: bytes) -> dict:
     from ..machine.l4 import registry
 
     st = State(driver_bytes)
-    ecarts, precedent = [], registry.GENESIS
+    ecarts, anterieurs, precedent = [], 0, registry.GENESIS
     for numero, ligne in enumerate(lines):
         corps = {k: v for k, v in ligne.items() if k not in registry.CHAIN}
         if corps.get("event") == CHECKPOINT:
-            attendu = sha(snapshot(st))
-            if attendu != corps.get("snapshot_sha"):
-                ecarts.append({"line": numero, "recorded": corps.get("snapshot_sha"),
-                               "replayed": attendu})
-            corps = {**corps, "snapshot_sha": attendu}
+            if corps.get("derivation") != DERIVATION:
+                #: WRITTEN BY AN EARLIER DERIVATION: copied as it is, counted,
+                #: never called a mismatch.
+                anterieurs += 1
+            else:
+                attendu = sha(snapshot(st))
+                if attendu != corps.get("snapshot_sha"):
+                    ecarts.append({"line": numero, "recorded": corps.get("snapshot_sha"),
+                                   "replayed": attendu})
+                corps = {**corps, "snapshot_sha": attendu}
         else:
             apply(st, corps)
         rejouee = {**corps, "seq": numero, "prev_sha256": precedent}
         rejouee["sha"] = registry._sha(rejouee)
         precedent = rejouee["sha"]
     original = lines[-1]["sha"] if lines else registry.GENESIS
+    verifies = sum(1 for l in lines if l.get("event") == CHECKPOINT
+                   and l.get("derivation") == DERIVATION)
     return {"identical": not ecarts and precedent == original,
-            "mismatches": ecarts, "journal_sha": original, "replayed_sha": precedent,
+            "mismatches": ecarts, "checkpoints_verified": verifies,
+            "checkpoints_from_an_earlier_derivation": anterieurs,
+            "journal_sha": original, "replayed_sha": precedent,
             "lines": len(lines), "snapshot": snapshot(st)}

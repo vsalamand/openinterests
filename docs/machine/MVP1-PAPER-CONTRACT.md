@@ -46,6 +46,14 @@ without a take profit carries no target constant, so the model version of
 `driver-ema-v1` is the one it always had:
 `7047affb754638aebdec2db878add8594f617f27a3eab35e9f0a79462842f1e2`.
 
+**A replay says what it can prove.** A checkpoint is the sha256 of the
+snapshot derived at that point, and it carries the derivation that wrote it.
+When the derivation itself changes, an older checkpoint cannot be reproduced:
+the replay copies it unchanged — so the journal's own chain still matches —
+counts it as written by an earlier derivation, and compares only the ones
+this derivation wrote. It never calls that a mismatch, and it never rewrites
+the journal.
+
 **Segments, not a reset.** The journal is never truncated or rewritten. The
 pilot records one `driver` line when the active version changes, which opens
 a new SEGMENT; every signal carries the version it was born under and is
