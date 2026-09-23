@@ -412,6 +412,15 @@ def test_a_second_test_signal_is_accepted_while_a_test_position_is_open(
         snap, dashboard.context(rendered=scene.t, driver_sha="sha")))
     assert "2 open paper positions · total risk at stop −19.98 $" in accueil
 
+    #: UNE FICHE QUI ATTEND NE CACHE PLUS LES POSITIONS : Home porte la
+    #: carte à décider ET l'exposition à laquelle cette décision s'ajoute.
+    scene.at(scene.t + 60, inject_side=1)
+    attente = re.sub("<[^>]+>", "", dashboard.page_home(
+        scene.snap, dashboard.context(rendered=scene.t, driver_sha="sha")))
+    assert "Decide in Telegram" in attente
+    assert "2 open paper positions · total risk at stop −19.98 $" in attente
+    scene.press(3, "r")
+
     #: Et une version plus récente du driver s'y ajoute sans rien changer
     #: aux deux premières.
     suivant = {**driver(), "strategy": "driver-ema-v3", "version": 3,
@@ -419,7 +428,7 @@ def test_a_second_test_signal_is_accepted_while_a_test_position_is_open(
     monkeypatch.setattr(pilot, "driver", lambda: suivant)
     snap = scene.at(scene.t + 120, inject_side=1)
     assert [s["driver"]["strategy"] for s in snap["signals"]] == [
-        "driver-ema-v2", "driver-ema-v2", "driver-ema-v3"]
+        "driver-ema-v2", "driver-ema-v2", "driver-ema-v2", "driver-ema-v3"]
     scene.close()
 
 

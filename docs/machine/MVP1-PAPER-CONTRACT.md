@@ -191,7 +191,8 @@ decisions did.
   pilot, not a product limit, and it blocked a validation session for as
   long as the market kept a test trade open. What replaces it is
   visibility: the card above, and on Home, above the open cards, « 2 open
-  paper positions · total risk at stop −19.98 $ ». Test signals keep their
+  paper positions · total risk at stop −19.98 $ » — shown beside a waiting
+  signal too, since that is the exposure the decision adds to. Test signals keep their
   own identities and results and stay out of the ordinary performance.
   Nothing here touches the cumulation rules of real orders.
 
