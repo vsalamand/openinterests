@@ -116,10 +116,10 @@ class Repondeur:
         return (registry.read(self._intentions),
                 registry.read(self._decideur.path))
 
-    def _afficher(self, message_id, texte) -> None:
+    def _afficher(self, message_id, texte, *, html=False) -> None:
         """L'écran final : texte, puis clavier retiré."""
         self._transport.edit_message_text(self._jeton, self._chat,
-                                          message_id, texte)
+                                          message_id, texte, html=html)
         self._transport.edit_message_reply_markup(
             self._jeton, self._chat, message_id, reply_markup=None)
 
@@ -167,7 +167,7 @@ class Repondeur:
                 papier.received_approve(limite) if papiere
                 else verdict["reponse"])
             self._transport.edit_message_text(self._jeton, self._chat,
-                                              message_id, ecran)
+                                              message_id, ecran, html=papiere)
             self._transport.edit_message_reply_markup(
                 self._jeton, self._chat, message_id,
                 reply_markup=_clavier_confirmation(nonce))
@@ -200,7 +200,7 @@ class Repondeur:
                 self._transport.answer_callback_query(
                     self._jeton, appui_id, alerte or verdict["reponse"],
                     alert=alerte is not None)
-            self._afficher(message_id, ecran)
+            self._afficher(message_id, ecran, html=papiere)
         except TelegramError as exc:
             #: LA DÉCISION EST DURABLE ET PUBLIÉE : seul l'affichage manque.
             #: Seule une PANNE DU SERVICE porte ce nom — une erreur de
@@ -240,7 +240,8 @@ class Repondeur:
         """
         self._transport.edit_message_text(
             self._jeton, self._chat, proposition["message_id"],
-            texte_initial(proposition) + (f"\n\n{note}" if note else ""))
+            texte_initial(proposition) + (f"\n\n{note}" if note else ""),
+            html=proposition.get("network") == PAPIER)
         self._emetteur.armer(proposition)
 
     def _motif(self, appui, appui_id) -> dict:
@@ -265,7 +266,7 @@ class Repondeur:
         try:
             self._transport.answer_callback_query(self._jeton, appui_id,
                                                   verdict["reponse"])
-            self._afficher(appui["message"]["message_id"], texte)
+            self._afficher(appui["message"]["message_id"], texte, html=True)
         except TelegramError as panne:
             retard = f"affichage du motif en retard ({panne})"
         return {"verdict": "motif enregistré", "reponse": verdict["reponse"],
@@ -304,7 +305,8 @@ class Repondeur:
                 continue
             try:
                 self._afficher(proposition["message_id"],
-                               texte_final(proposition, ligne, publication))
+                               texte_final(proposition, ligne, publication),
+                               html=proposition.get("network") == PAPIER)
                 affichees.append(ligne["intention_id"])
             except RATTRAPABLES as exc:
                 echecs.append({"intention_id": ligne["intention_id"],
@@ -315,7 +317,8 @@ class Repondeur:
             try:
                 self._transport.edit_message_text(
                     self._jeton, self._chat, proposition["message_id"],
-                    texte_initial(proposition))
+                    texte_initial(proposition),
+                    html=proposition.get("network") == PAPIER)
                 self._emetteur.armer(proposition)
                 rearmees.append(ident)
             except RATTRAPABLES as exc:

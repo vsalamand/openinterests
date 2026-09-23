@@ -140,8 +140,20 @@ class Scene:
     def sent_texts(self):
         return [m["text"] for m in self.double.envoyes.values()]
 
-    def message(self, prefix):
-        return [m for m in self.double.envoyes.values() if m["text"].startswith(prefix)]
+    def message(self, fragment):
+        return [m for m in self.double.envoyes.values() if fragment in m["text"]]
+
+    def sent(self, key):
+        """The messages the pilot sent under this key — a semantic handle,
+        so a test of a journey does not depend on a word of the design.
+        A key ending in `:` takes every message of that kind (`paused:`,
+        whose keys carry the instant of the pause).
+        """
+        lignes = registry.read(self.paper / "paper.jsonl")["lines"]
+        return [self.double.envoyes[l["message_id"]] for l in lignes
+                if l.get("event") == "sent" and l.get("ok")
+                and str(l.get("key", "")).startswith(key)
+                and l.get("message_id") in self.double.envoyes]
 
     def close(self):
         self.service.fermer()

@@ -158,6 +158,24 @@ decisions did.
 - A banner appears only when the system needs a look: data unavailable, or
   paused. Both say what is kept and what will happen.
 
+### How a paper message is drawn (Vincent, 2026-09-23)
+
+Paper messages — and paper messages only — go out with `parse_mode: HTML`;
+`paper/telegram_text.py` escapes every interpolated value, and the strict
+double refuses a tag the Bot API does not render. A canary fiche stays
+plain text: there, the bare figures are the consent.
+
+- **One glance, one decision.** A bold first line says the side and the
+  market (or what just happened, with one sober glyph: ▲ ▼ ● ✓ ✗ ⌛ ⊘ ⚠ ⛔).
+- **The numbers are aligned** in a monospace `<pre>` ticket — entry, stop,
+  target, then exit, net and held — because a proportional font cannot put
+  a price under a price, and the money column is padded to its own width.
+- **The model is folded** into an expandable quote: why now, the exit rule,
+  the recalculation at confirmation, the planned-before-costs sentence and
+  the strategy. The decision above it stays four lines.
+- **No line is repeated** between the card, the confirmation and the
+  decided screen.
+
 ### The Telegram decision, in two presses (Vincent's review, 2026-09-23)
 
 - **The card decides first, the model explains after**: market and side with

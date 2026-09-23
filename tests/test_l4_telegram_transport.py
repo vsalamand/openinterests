@@ -52,6 +52,19 @@ def test_send_message_posts_the_text_without_parse_mode_and_returns_result():
     assert "parse_mode" not in payload and "reply_markup" not in payload
 
 
+def test_only_a_message_that_asks_for_it_goes_out_as_html():
+    """Le balisage n'existe que là où le produit paper le compose (Vincent,
+    2026-09-23) ; une fiche canary part en texte nu, ses chiffres sont le
+    consentement."""
+    posteur = Posteur([_ok({"message_id": 1}), _ok({"message_id": 1})])
+    transport = T.TransportTelegram(poster=posteur)
+    transport.send_message(JETON, CHAT, "▲ <b>LONG</b>", html=True)
+    transport.edit_message_text(JETON, CHAT, 1, "✓ <b>Approved</b>", html=True)
+    assert [a[1]["parse_mode"] for a in posteur.appels] == ["HTML", "HTML"]
+    assert [_methode(a[0]) for a in posteur.appels] == ["sendMessage",
+                                                        "editMessageText"]
+
+
 def test_send_message_carries_a_keyboard_when_given_one():
     clavier = {"inline_keyboard": [[{"text": "x", "callback_data": "a:n"}]]}
     posteur = Posteur([_ok({"message_id": 1})])

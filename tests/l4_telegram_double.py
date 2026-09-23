@@ -21,6 +21,8 @@ saurait pas éprouver ce qui arrive quand l'envoi réussit mais que la suite
 """
 from __future__ import annotations
 
+import re
+
 from openinterests.notify.telegram import TelegramError
 
 
@@ -35,6 +37,31 @@ class PanneTelegram(TelegramError):
     tenue par le module d'envoi — et non une exception quelconque : le
     répondeur ne nomme « affichage en retard » que les pannes du service.
     """
+
+
+#: LES SEULES BALISES QUE L'API BOT REND, et celles-là seulement.
+BALISES = ("b", "i", "u", "s", "code", "pre", "a", "blockquote",
+           "blockquote expandable", "tg-spoiler")
+
+
+def _balisage(verbe: str, texte: str, html) -> None:
+    """Un texte HTML dont une balise n'existe pas chez Telegram, ou dont un
+    chevron n'est pas échappé, part en erreur 400 : le message n'arrive
+    pas. La doublure refuse là où le vrai service refuserait. Un texte nu
+    n'est pas jugé — sans `parse_mode`, un chevron n'est qu'un caractère.
+    """
+    if not isinstance(html, bool):
+        raise AppelNonDeclare(f"{verbe} : html n'est pas un booléen")
+    if not html:
+        return
+    ouvertes = re.findall(r"<(/?)([a-z0-9 =-]+)>", texte)
+    for _fermante, balise in ouvertes:
+        if balise not in BALISES:
+            raise AppelNonDeclare(f"{verbe} : balise <{balise}> inconnue de "
+                                  f"l'API Bot")
+    if texte.count("<") != len(ouvertes):
+        raise AppelNonDeclare(f"{verbe} : chevron non échappé dans un texte "
+                              f"HTML")
 
 
 class TelegramDouble:
@@ -81,16 +108,17 @@ class TelegramDouble:
                                   f"envoyé")
 
     def send_message(self, jeton, chat, texte, *, reply_markup=None,
-                     silent=False) -> dict:
+                     silent=False, html=False) -> dict:
         self._verifie("send_message", jeton, chat)
         if not isinstance(texte, str) or not texte:
             raise AppelNonDeclare("send_message : envoi sans texte")
         if not isinstance(silent, bool):
             raise AppelNonDeclare("send_message : silent n'est pas un booléen")
+        _balisage("send_message", texte, html)
         self._suivant += 1
         self.envoyes[self._suivant] = {"text": texte,
                                        "reply_markup": reply_markup,
-                                       "silent": silent}
+                                       "silent": silent, "html": html}
         return {"message_id": self._suivant}
 
     def edit_message_reply_markup(self, jeton, chat, message_id, *,
@@ -100,12 +128,15 @@ class TelegramDouble:
         self.envoyes[message_id]["reply_markup"] = reply_markup
         return {"message_id": message_id}
 
-    def edit_message_text(self, jeton, chat, message_id, texte) -> dict:
+    def edit_message_text(self, jeton, chat, message_id, texte, *,
+                          html=False) -> dict:
         self._verifie("edit_message_text", jeton, chat)
         self._connu("edit_message_text", message_id)
         if not isinstance(texte, str) or not texte:
             raise AppelNonDeclare("edit_message_text : édition sans texte")
+        _balisage("edit_message_text", texte, html)
         self.envoyes[message_id]["text"] = texte
+        self.envoyes[message_id]["html"] = html
         return {"message_id": message_id}
 
     def answer_callback_query(self, jeton, appui_id, texte, *,
