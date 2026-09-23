@@ -36,6 +36,20 @@ if [ ! -f "$PAPER_ENV" ]; then
 fi
 [ "$(stat -c %a "$PAPER_ENV")" = "600" ] || { echo "install-paper: refus — $PAPER_ENV n'est pas en 600"; exit 1; }
 
+#: TROIS SECONDES PAR APPEL TELEGRAM, ET LA CAUSE N'EST PAS DANS LE CODE.
+#: Ce VPS annonce une route IPv6 qui ne route pas : chaque connexion vers un
+#: hôte à enregistrement AAAA — api.telegram.org en a un, api.hyperliquid.xyz
+#: n'en a pas — attendait 3,08 s avant de basculer en IPv4 (10 ms). Un appui
+#: coûte trois POST : 9,4 s mesurées dans le service le 2026-09-23, que
+#: Vincent lisait comme une panne. Une ligne de précédence rend IPv4
+#: prioritaire ; la retirer restaure le comportement par défaut.
+PRECEDENCE='precedence ::ffff:0:0/96  100'
+if ! grep -qF "$PRECEDENCE" /etc/gai.conf 2>/dev/null; then
+  printf '\n# OpenInterests : IPv4 prioritaire — la route IPv6 annoncée ne route pas.\n%s\n' \
+    "$PRECEDENCE" >> /etc/gai.conf
+  echo "install-paper: IPv4 rendu prioritaire dans /etc/gai.conf"
+fi
+
 install -d -m 700 "$PAPER_DIR"
 install -d -m 755 "$PAPER_DIR/site"
 set -a; . "$APPROVAL_ENV"; . "$PAPER_ENV"; set +a
