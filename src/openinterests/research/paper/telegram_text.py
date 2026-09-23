@@ -320,7 +320,13 @@ CAUSES = {TARGET: "take profit", STOP: PAPER_STOP,
           "exit rule": "opposite EMA cross"}
 
 
-def closed(sig: dict, *, follower: "dict | None") -> str:
+def closed(sig: dict, *, follower: "dict | None", others=()) -> str:
+    """A CLOSE SPEAKS FOR ITS OWN POSITION, NOT FOR THE BOOK (Vincent,
+    2026-09-23): « Flat until the next EMA cross » while another paper
+    position was open said the opposite of what was true. `others` are the
+    paper positions still open at that instant; when there is one, the
+    message names it instead of claiming to be flat.
+    """
     rec = sig["recorded"]
     gagne = sig.get("result") == WON
     lignes = [("Exit", fmt_int(rec["exit"]), CAUSES[rec["exit_kind"]])]
@@ -331,8 +337,15 @@ def closed(sig: dict, *, follower: "dict | None") -> str:
         lignes.append(("Net", fmt_usd(rec["net"]), "after costs"))
         resume = ""
     lignes.append(("Held", _held(rec["held_s"]), ""))
-    suite = (f"Flat. A {SIDES[follower['side']]} signal follows."
-             if follower is not None else "Flat until the next EMA cross.")
+    restent = ", ".join(f"{esc(s['label'])} {SIDES[s['side']]}" for s in others)
+    if restent:
+        suite = f"Still open: {restent}."
+        if follower is not None:
+            suite += f" A {SIDES[follower['side']]} signal follows."
+    elif follower is not None:
+        suite = f"Flat. A {SIDES[follower['side']]} signal follows."
+    else:
+        suite = "Flat until the next EMA cross."
     if rec["exit_kind"] == TARGET and rec.get("target_gain_gross"):
         suite = (f"Planned +{D(rec['target_gain_gross']):.2f} $ at the target, "
                  f"before costs. " + suite)

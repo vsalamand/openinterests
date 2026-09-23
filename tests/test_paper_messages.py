@@ -146,6 +146,23 @@ def test_3_closed_at_the_target_at_the_stop_and_on_a_cross():
     assert tt.closed({**s, "recorded": regle}, follower={"side": -1}) == REGLE
 
 
+def test_3bis_a_close_never_claims_a_flat_book_while_another_is_open():
+    """« Flat until the next EMA cross » alors qu'une autre position paper
+    est ouverte dit le contraire de ce qui est vrai (Vincent, 2026-09-23)."""
+    s = signal()
+    rec = dict(s["recorded"], exit_kind="stop", exit="83877", net="-10.99",
+               r="-1.099", held_s=5 * 3600)
+    autre = {"label": "#48", "side": -1}
+    assert tt.closed({**s, "recorded": rec, "result": "lost"}, follower=None,
+                     others=[autre]).endswith("Still open: #48 SHORT.")
+    assert tt.closed({**s, "recorded": rec, "result": "lost"},
+                     follower={"side": -1}, others=[autre]).endswith(
+        "Still open: #48 SHORT. A SHORT signal follows.")
+    assert tt.closed({**s, "recorded": rec, "result": "lost"},
+                     follower=None, others=[]).endswith(
+        "Flat until the next EMA cross.")
+
+
 def test_4_rejected_with_its_optional_reason():
     assert tt.rejected_prompt(signal()) == (
         "✗ <b>Rejected</b> · PAPER · #47\n"
