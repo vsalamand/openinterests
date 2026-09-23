@@ -8,8 +8,9 @@ synthetic BTC series and a scripted set of decisions, then lets the one
 engine derive everything. The site built from it says TEST on every page and
 never touches the live journal or the approval registries.
 
-`Partially filled` and `Stop not confirmed` are interface fixtures only: they
-cannot occur in paper, and the dashboard renders them from `STATE_FIXTURES`.
+`Partially filled` and `Stop not confirmed` were drawn for the first
+prototype; the mobile design renders neither, and their fixture left the
+module with the rewrite (2026-09-23). They stay out of MVP 1.
 """
 from __future__ import annotations
 
@@ -118,28 +119,3 @@ def journal(*, paused: bool = False, driver_bytes: bytes) -> list:
 
 def snapshot(*, paused: bool = False, driver_bytes: bytes) -> dict:
     return dv.derive(journal(paused=paused, driver_bytes=driver_bytes), driver_bytes)
-
-
-#: The two states that cannot occur in paper, as the UX canvas draws them.
-STATE_FIXTURES = {
-    "partial": {
-        "title": "Partially filled — 0.0035 of 0.00584 BTC executed",
-        "rows": [("Requested", "0.00584 BTC", "IOC limit 86 040"),
-                 ("Executed", "0.0035 BTC · avg 85 651", "notional ≈ 300 $"),
-                 ("Remaining", "0.00234 BTC · cancelled", "IOC · no retry before the next decision"),
-                 ("Stop", "83 938 · covers 0.0035 BTC", "Paper stop active · −2 % from entry"),
-                 ("Modelled loss at stop", "−6.0 $ · 0.60 R", "on the executed quantity"),
-                 ("Automatic action", "None pending", "treated as a full position of 0.0035 BTC")],
-        "status": "Partially filled", "risk": "−6.00 $", "risk_sub": "0.60 R on the executed quantity",
-    },
-    "stop-not-confirmed": {
-        "title": "Position open — stop NOT confirmed",
-        "rows": [("Position", "Open · BTC-PERP LONG 0.00584 BTC", "filled at 85 646"),
-                 ("Stop", "83 933 · not acknowledged", "unprotected for 00:02:14"),
-                 ("Safety action", "Re-sending stop · attempt 2 / 3", "started 2 min ago"),
-                 ("Next escalation", "at 3 min", "reduce-only flat, then System paused"),
-                 ("Action expected", "None from you", "the system closes the position itself if the stop is not confirmed"),
-                 ("Risk to stops", "Unbounded", "Not protected · a position without a confirmed stop")],
-        "status": "Not protected · stop not confirmed", "risk": "Unbounded", "risk_sub": "1 position not protected",
-    },
-}

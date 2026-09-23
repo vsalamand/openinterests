@@ -250,3 +250,20 @@ def test_a_trade_opened_between_two_candles_says_when_its_first_value_comes(tmp_
     accueil = texte(dashboard.page_home(snap, ctx))
     assert "no closed 1h candle since the entry · first value at" in accueil
     scene.close()
+
+
+def test_the_test_site_owns_its_directory_and_drops_older_pages(tmp_path):
+    """Quatre pages du premier prototype ont survécu à la refonte mobile et
+    restaient servies sous `test/` (constat 2026-09-23) : un écran que
+    personne ne régénère est un écran que personne ne corrige."""
+    from openinterests.research.paper.model import driver_path
+    brut = driver_path().read_bytes()
+    site = tmp_path / "site"
+    (site / "test").mkdir(parents=True)
+    (site / "test" / "partial.html").write_text("ancienne maquette")
+    (site / "index.html").write_text("la page live, qui ne bouge pas")
+    dashboard.write_site(dashboard.test_site(brut, "sha"), site,
+                         sole_owner_of=("test",))
+    assert not (site / "test" / "partial.html").exists()
+    assert (site / "test" / "index.html").exists()
+    assert (site / "index.html").read_text() == "la page live, qui ne bouge pas"

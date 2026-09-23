@@ -59,14 +59,16 @@ NOT_WRITTEN = ("⚠ NOT RECORDED — nothing was decided and nothing is open. "
                "Approve again, or check the service.")
 
 
-def received_approve(until_ts) -> str:
-    """The reply to the first press: what it did, and the exact deadline."""
-    return (f"Approve received — nothing decided yet. Confirm before "
-            f"{local_time(until_ts, seconds=True)}.")
 #: The prefix of an `exposure_after` that carries no other open position.
 NO_EXPOSURE = "none"
 TEST_PREFIX = "TEST"
 _SIDE = {"buy": 1, "sell": -1}
+
+
+def received_approve(until_ts) -> str:
+    """The reply to the first press: what it did, and the exact deadline."""
+    return (f"Approve received — nothing decided yet. Confirm before "
+            f"{local_time(until_ts, seconds=True)}.")
 
 
 def _paper(test: bool) -> str:

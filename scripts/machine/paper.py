@@ -74,7 +74,7 @@ def render_live(snap, paper_dir) -> None:
 def build_test_site(paper_dir) -> None:
     brut = driver_path().read_bytes()
     dashboard.write_site(dashboard.test_site(brut, hashlib.sha256(brut).hexdigest()),
-                         Path(paper_dir) / "site")
+                         Path(paper_dir) / "site", sole_owner_of=("test",))
 
 
 def _replay(chemin) -> int:

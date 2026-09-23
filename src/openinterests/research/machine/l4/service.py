@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import logging
 import signal
+import time
 from datetime import datetime, timezone
 
 from ....notify.telegram import TelegramError
@@ -209,6 +210,7 @@ class Service:
                  if isinstance(mise_a_jour, dict) else None)
         if not isinstance(appui, dict):
             return None
+        depart = time.monotonic()
         try:
             verdict = self.repondeur.repondre(appui)
         except TelegramError as exc:
@@ -234,9 +236,13 @@ class Service:
             raise
         if verdict.get("affichage"):
             log.warning("appui %s : %s", appui.get("id"), verdict["affichage"])
-        log.info("appui %s : %s%s", appui.get("id"), verdict["verdict"],
+        #: LE TEMPS TENU, PAS SUPPOSÉ. « Plusieurs secondes sans retour »
+        #: (revue Vincent, 2026-09-23) ne se corrige pas sans la mesure :
+        #: chaque appui dit combien de millisecondes il a coûté au service.
+        log.info("appui %s : %s%s en %d ms", appui.get("id"),
+                 verdict["verdict"],
                  f" ({verdict['condition']})" if verdict.get("condition")
-                 else "")
+                 else "", (time.monotonic() - depart) * 1000)
         return verdict
 
     def _repondre_au_mieux(self, appui_id, texte) -> None:
