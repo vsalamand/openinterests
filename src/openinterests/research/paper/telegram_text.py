@@ -34,11 +34,10 @@ CIBLE = re.compile(r"^take profit (?P<px>[0-9.]+) \((?P<r>[0-9.]+) R\)")
 #: screen repeats it.
 ESTIMATE = ("Estimated entry {entry} · simulated fill. Entry, stop{cible} and "
             "size are recalculated from the mark at confirmation.")
-#: THE PLANNED SIDE OF A TRADE, SAID ONCE AND EVERYWHERE (Vincent,
-#: 2026-09-23): the risk, the potential profit and the ratio are planned
-#: BEFORE costs; every result counts fees, funding and slippage.
-PLANNED = ("Planned, before costs — fees, funding and slippage are counted "
-           "in the result.")
+#: THE PLANNED SIDE OF A TRADE, IN ONE LINE (Vincent, 2026-09-23): the
+#: figures of a card are before costs, and they move at the confirmation.
+#: Every result, itself, counts fees, funding and slippage.
+CARD_FOOT = "Prices and size update at Confirm. Amounts are before costs."
 #: THE STOP IS A PAPER STOP, NAMED AS ONE (Vincent, 2026-09-23): nothing
 #: rests on Hyperliquid, and no screen may let « stop » read as an order.
 PAPER_STOP = "paper stop"
@@ -64,11 +63,7 @@ NOT_WRITTEN = ("⚠ NOT RECORDED — nothing was decided and nothing is open. "
 NO_EXPOSURE = "none"
 #: The direction, as one sober glyph — no colour exists in a Telegram text.
 FLECHES = {1: "▲", -1: "▼"}
-#: The two sentences about the recalculation, folded in the card's details.
-RECALCULATED = ("Entry, stop, target and size are recalculated from the mark "
-                "when you confirm.")
-RECALCULATED_NO_TARGET = ("Entry, stop and size are recalculated from the "
-                          "mark when you confirm.")
+
 TEST_PREFIX = "TEST"
 _SIDE = {"buy": 1, "sell": -1}
 
@@ -106,36 +101,32 @@ def _b(texte) -> str:
     return f"<b>{esc(texte)}</b>"
 
 
-def _notes(montants, rs) -> list:
-    """The money column of a ticket, aligned on its own width: −9.99 $ and
-    +19.97 $ must end on the same character, or the eye reads two scales."""
-    large = max(len(m) for m in montants)
-    return [f"{m:>{large}}  {r}" for m, r in zip(montants, rs)]
+def _titre(test: bool, sig_label: str, prefixe: str = "") -> str:
+    """The identity line: what happened, what this is, and which signal.
+
+    ONE BOLD RUN PER LINE: two adjacent bold fragments separated by a thin
+    dot read as a stutter on a phone.
+    """
+    corps = (prefixe + " · " if prefixe else "") + (
+        "PAPER · TEST " + sig_label if test else "PAPER " + sig_label)
+    return ("🧪 " + _b(corps)) if test else _b(corps)
 
 
-def _ticket(lignes) -> str:
-    """THE NUMBERS, ALIGNED. A proportional font cannot line up a price
-    under a price; a monospace block can, and it is what makes a trading
-    card readable at a glance on a phone (Vincent, 2026-09-23)."""
-    valeurs = max(len(v) for _n, v, _c in lignes)
-    corps = "\n".join(
-        (f"{nom:<7}{valeur:>{valeurs}}  {note}").rstrip()
-        for nom, valeur, note in lignes)
-    return f"<pre>{esc(corps)}</pre>"
-
-
-def _details(lignes) -> str:
-    """The model, folded away: one tap opens it, and the decision above it
-    stays short."""
-    return ("<blockquote expandable>"
-            + "\n".join(esc(l) for l in lignes) + "</blockquote>")
+def _marche(side: int, strategie: bool = False) -> str:
+    return (f"{MARKET} · {SIDES[side]}"
+            + (f" · EMA {EMA_FAST}/{EMA_SLOW} (1h)" if strategie else ""))
 
 
 def _etat(glyphe: str, etat: str, sig_label: str, test: bool,
           quand: str = "") -> str:
-    """The first line of every event message: what happened, then where."""
-    return (f"{glyphe} {_b(etat + (' ' + quand if quand else ''))} · "
-            f"{_paper(test)} · {esc(sig_label)}")
+    """The first line of an event message: what happened, then which signal."""
+    return glyphe + " " + _titre(
+        test, sig_label, prefixe=etat + ((" " + quand) if quand else ""))
+
+
+def _montant(valeur, *, signe=True) -> str:
+    """A money amount as the product prints it everywhere else."""
+    return fmt_usd(valeur) if signe else f"{D(valeur):.2f} $"
 
 
 # -- 1 · the signal card (the approval service renders it) -------------------
@@ -147,123 +138,99 @@ def target_of(proposee: dict) -> tuple:
     return (D(lu.group("px")), D(lu.group("r"))) if lu else (None, None)
 
 
-def _plan(proposee: dict) -> str:
-    """Entry, stop and target of a fiche, aligned."""
+def _puces(proposee: dict) -> list:
+    """The plan, one bullet per figure — read on a phone, in plain text
+    (Vincent, 2026-09-23): no code block, no monospace, no badge."""
     side = _SIDE[proposee["side"]]
     fill = D(str(proposee["limit_px"]))
     quantite = D(str(proposee["quantity"]))
-    cible, cible_r = target_of(proposee)
     risque = D(proposee["risk_to_stop"])
-    montants, rs = [f"{MINUS}{risque:.2f} $"], ["1 R"]
+    cible, cible_r = target_of(proposee)
+    puces = [f"• Estimated entry: {fmt_int(fill)}",
+             f"• Paper stop: {fmt_int(stop_price(fill, side))} · "
+             f"{MINUS}{risque:.2f} $ (1 R)"]
     if cible is not None:
         gain = usd(quantite * abs(cible - fill))
-        montants.append(f"+{gain:.2f} $")
-        rs.append(f"{cible_r.normalize()} R")
-    notes = _notes(montants, rs)
-    lignes = [("Entry", fmt_int(fill), ""),
-              ("Stop", fmt_int(stop_price(fill, side)), notes[0])]
+        puces.append(f"• Take profit: {fmt_int(cible)} · +{gain:.2f} $ "
+                     f"({cible_r.normalize()} R)")
+    puces.append(f"• Size: {fmt_size(quantite)} BTC (about "
+                 f"{fmt_int(D(str(proposee['notional_estimate'])))} $)")
     if cible is not None:
-        lignes.append(("Target", fmt_int(cible), notes[1]))
-    return _ticket(lignes)
+        puces.append(f"• Risk/reward: 1:{cible_r.normalize()}")
+    return puces
 
 
 def card(proposee: dict, *, note: str = None) -> str:
-    """The card of a paper fiche, from its sealed fields only.
-
-    THE DECISION FIRST, THE MODEL FOLDED (Vincent, 2026-09-23): side and
-    market, the plan as a ticket, what it risks and pays, the deadline —
-    and everything about the model behind one tap.
-    """
+    """The card of a paper fiche, from its sealed fields only."""
     side = _SIDE[proposee["side"]]
     test = str(proposee["reason"]).startswith(TEST_PREFIX)
-    numero = signal_number(proposee["intention_id"])
-    quantite = D(str(proposee["quantity"]))
-    cible, cible_r = target_of(proposee)
-    lignes = []
-    if note:
-        lignes.append(note)
-    lignes += [
-        f"{FLECHES[side]} {_b(SIDES[side] + ' ' + MARKET)}",
-        f"{_paper(test)} · {esc(label(numero))} · "
-        f"{esc(fmt_size(quantite))} BTC ≈ "
-        f"{esc(fmt_int(D(str(proposee['notional_estimate']))))} $",
-        _plan(proposee),
-    ]
-    if cible is not None:
-        lignes.append(f"{_b('1:' + str(cible_r.normalize()))} risk/reward · "
-                      f"decide before "
-                      f"{_b(local_time(parse_utc(proposee['not_after'])))}")
-    else:
-        lignes.append(f"Decide before "
-                      f"{_b(local_time(parse_utc(proposee['not_after'])))}")
+    numero = label(signal_number(proposee["intention_id"]))
+    cible, _r = target_of(proposee)
+    lignes = ([note, ""] if note else []) + [
+        _titre(test, numero), _marche(side, strategie=True), "",
+        *[esc(p) for p in _puces(proposee)], ""]
     expo = str(proposee["exposure_after"])
     if not expo.startswith(NO_EXPOSURE):
-        #: L'EXPOSITION D'ABORD, AVANT LA DÉCISION (Vincent, 2026-09-23) :
-        #: une fiche peut arriver alors qu'une position paper est ouverte.
-        lignes.append(f"Already open: {esc(expo)}")
-    sortie = (f"the take profit, the {PAPER_STOP}, or an opposite EMA cross"
+        #: L'EXPOSITION AVANT LA DÉCISION (Vincent, 2026-09-23) : une fiche
+        #: peut arriver alors qu'une position paper est ouverte.
+        lignes += [f"⚠️ {esc(expo)}.", ""]
+    sortie = ("take profit, paper stop, or an opposite EMA cross"
               if cible is not None else str(proposee["objective"]))
-    lignes.append(_details([
-        f"Why now: {proposee['reason']}",
-        f"Exit: {sortie}",
-        RECALCULATED if cible is not None else RECALCULATED_NO_TARGET,
-        PLANNED,
-        f"Strategy: {DISPLAY} · paper simulation, no order, no capital",
-    ]))
+    lignes += [
+        f"Signal: {esc(proposee['reason'])}",
+        f"Exit: {esc(sortie)}",
+        "",
+        f"⏰ Approve by {_b(local_time(parse_utc(proposee['not_after'])))}.",
+        esc(CARD_FOOT),
+    ]
     return "\n".join(lignes)
 
 
 def confirmation(proposee: dict, *, until_ts=None) -> str:
-    """THE SECOND SCREEN DOES NOT REPEAT THE CARD (Vincent, 2026-09-23):
-    what is being confirmed, in two lines, and the exact second the 60 s
-    window closes."""
+    """THE SECOND SCREEN DOES NOT REPEAT THE CARD (Vincent, 2026-09-23): what
+    this decision costs and pays, the exposure it adds to, and the exact
+    second the 60 s window closes."""
     side = _SIDE[proposee["side"]]
     test = str(proposee["reason"]).startswith(TEST_PREFIX)
-    numero = signal_number(proposee["intention_id"])
+    numero = label(signal_number(proposee["intention_id"]))
     fill = D(str(proposee["limit_px"]))
     quantite = D(str(proposee["quantity"]))
     cible, cible_r = target_of(proposee)
-    risque = f"{MINUS}{D(proposee['risk_to_stop']):.2f} $"
-    chiffres = [f"risk {_b(risque)}"]
+    puces = [f"• Planned loss at stop: {MINUS}{D(proposee['risk_to_stop']):.2f} $ "
+             f"(1 R)"]
     if cible is not None:
         gain = usd(quantite * abs(cible - fill))
-        chiffres.append(f"target +{gain:.2f} $ · 1:{cible_r.normalize()}")
+        puces.append(f"• Planned gain at target: +{gain:.2f} $ "
+                     f"({cible_r.normalize()} R)")
+    lignes = [_titre(test, numero, prefixe="Confirm"),
+              _marche(side), "", *[esc(p) for p in puces]]
+    expo = str(proposee["exposure_after"])
+    if not expo.startswith(NO_EXPOSURE):
+        lignes += ["", f"⚠️ {esc(expo)}."]
     limite = (local_time(until_ts, seconds=True) if until_ts is not None
               else f"{CONFIRM_S} s")
-    return "\n".join([
-        f"{FLECHES[side]} {_b('Confirm ' + SIDES[side] + ' ' + MARKET)}",
-        f"{_paper(test)} · {esc(label(numero))} · " + " · ".join(chiffres),
-        "",
-        "Nothing is decided yet — the first press wrote nothing.",
-        f"Press {_b('Confirm before ' + limite)}, or the card comes back.",
-    ])
+    lignes += ["", f"⏰ Confirm by {_b(limite)}.",
+               esc(f"No position has opened for {numero}. Final prices and "
+                   f"size update when you confirm.")]
+    return "\n".join(lignes)
 
 
 def decided(proposee: dict, *, approved: bool, durable: bool, at_ts=None) -> str:
-    """THE DECIDED SCREEN SEPARATES THE ESTIMATE FROM THE POSITION (Vincent,
-    2026-09-23): the decision, where the final values come from, and the
-    signal's prices folded away, named as estimates."""
+    """THE ACKNOWLEDGEMENT IS SHORT AND TRUE (Vincent, 2026-09-23): an
+    approval is not an open position, and the screen says so."""
     test = str(proposee["reason"]).startswith(TEST_PREFIX)
-    numero = signal_number(proposee["intention_id"])
-    side = _SIDE[proposee["side"]]
-    fill = D(str(proposee["limit_px"]))
-    cible, _r = target_of(proposee)
-    quand = local_time(at_ts, seconds=True) if at_ts is not None else ""
-    estime = (f"Estimated at signal time: entry {fmt_int(fill)} · "
-              f"{PAPER_STOP} {fmt_int(stop_price(fill, side))}"
-              + (f" · target {fmt_int(cible)}" if cible is not None else ""))
+    numero = label(signal_number(proposee["intention_id"]))
+    quand = f" {local_time(at_ts, seconds=True)}" if at_ts is not None else ""
     if not durable:
-        tete, suite = _etat("⚠", "Decision recorded", label(numero), test), NOT_DURABLE
-    elif approved:
-        tete = _etat("✓", "Approved", label(numero), test, quand)
-        suite = OPENS
-    else:
-        tete = _etat("✗", "Rejected", label(numero), test, quand)
-        suite = ("No position opened. The outcome is still simulated from "
-                 "signal time.")
-    return "\n".join([tete,
-                       f"{FLECHES[side]} {esc(SIDES[side])} {esc(MARKET)}",
-                       "", esc(suite), _details([estime])])
+        return (_etat("⚠️", "Decision recorded", numero, test, quand.strip())
+                + "\n" + esc(NOT_DURABLE))
+    if approved:
+        return (_etat("✅", "Approved", numero, test, quand.strip()) + "\n"
+                + esc("Opening at the next run. No position is open for "
+                      + numero + " yet."))
+    return (_etat("❌", "Rejected", numero, test, quand.strip()) + "\n"
+            + esc("No position opened. The outcome is still simulated from "
+                  "signal time."))
 
 
 def card_note_expired(ts) -> str:
@@ -271,41 +238,45 @@ def card_note_expired(ts) -> str:
 
 
 def card_note_invalidated(ts) -> str:
-    return f"⊘ {_b('Invalidated ' + local_time(ts))}"
+    return f"🚫 {_b('Invalidated ' + local_time(ts))}"
 
 
 # -- 2 to 8 · the event messages (the pilot sends them) ------------------------
 
-def opened(sig: dict, *, next_decision_ts: int) -> str:
+def _exposition(risque, others) -> "str | None":
+    """The modelled loss at every paper stop, this position included."""
+    autres = list(others)
+    if not autres:
+        return None
+    total = sum((D(o["risk"]) for o in autres), D(risque))
+    stops = "both stops" if len(autres) == 1 else "all stops"
+    return f"• Modelled loss at {stops}: {MINUS}{total:.2f} $"
+
+
+def opened(sig: dict, *, next_decision_ts: int, others=()) -> str:
     rec = sig["recorded"]
     side = sig["side"]
     signe = "+" if side == 1 else MINUS
-    montants, rs = [f"{MINUS}{D(rec['stop_loss_gross']):.2f} $"], ["1 R"]
-    ratio = ""
+    puces = [f"• Entry: {fmt_int(rec['fill'])}",
+             f"• Paper stop: {fmt_int(rec['stop'])} · planned "
+             f"{MINUS}{D(rec['stop_loss_gross']):.2f} $ (1 R)"]
     if rec.get("target") is not None:
         cible_r = D(rec["target_r"])
-        montants.append(f"+{D(rec['target_gain_gross']):.2f} $")
-        rs.append(f"{cible_r.normalize()} R")
-        ratio = f"1:{cible_r.normalize()} risk/reward · "
-    notes = _notes(montants, rs)
-    lignes = [("Entry", fmt_int(rec["fill"]), ""),
-              ("Stop", fmt_int(rec["stop"]), notes[0])]
-    if rec.get("target") is not None:
-        lignes.append(("Target", fmt_int(rec["target"]), notes[1]))
+        puces.append(f"• Take profit: {fmt_int(rec['target'])} · planned "
+                     f"+{D(rec['target_gain_gross']):.2f} $ "
+                     f"({cible_r.normalize()} R)")
+    puces.append(f"• Size: {fmt_size(rec['size'])} BTC (about "
+                 f"{fmt_int(rec['notional'])} $)")
+    expo = _exposition(rec["stop_loss_gross"], others)
+    if expo:
+        puces.append(expo)
     return "\n".join([
-        _etat("●", f"Open {SIDES[side]} {MARKET}", sig["label"],
-              sig["source"] == "test"),
-        _ticket(lignes),
-        f"{ratio}{esc(fmt_size(rec['size']))} BTC ≈ "
-        f"{esc(fmt_int(rec['notional']))} $",
-        f"Simulated fill from the mark {esc(fmt_int(rec['start_price']))} "
-        f"{signe}0.04 % · next decision "
-        f"{_b(local_time(next_decision_ts))}",
-        _details([stop_sign_text(side) + " for the paper stop"
-                  + (f" · {target_sign_text(side, D(rec['target_r']))} for the "
-                     f"take profit" if rec.get("target") is not None else ""),
-                  PLANNED,
-                  "Nothing rests on the exchange: this is a simulation."]),
+        _etat("✅", "Position open", sig["label"], sig["source"] == "test"),
+        _marche(side), "", *[esc(p) for p in puces], "",
+        esc(f"Simulated fill from the mark {fmt_int(rec['start_price'])} "
+            f"({signe}0.04 %). No order rests on the exchange."),
+        f"Next check: {_b(local_time(next_decision_ts))}.",
+        esc("Final P&L includes fees, funding and slippage."),
     ])
 
 
@@ -329,15 +300,18 @@ def closed(sig: dict, *, follower: "dict | None", others=()) -> str:
     """
     rec = sig["recorded"]
     gagne = sig.get("result") == WON
-    lignes = [("Exit", fmt_int(rec["exit"]), CAUSES[rec["exit_kind"]])]
+    puces = [f"• Exit: {fmt_int(rec['exit'])} · {CAUSES[rec['exit_kind']]}"]
     if rec["net"] is None:
-        lignes.append(("Net", "pending", "fee rate or funding not recorded"))
-        resume = "Net pending: the fee rate or the funding is not recorded yet."
+        puces.append("• Net: pending — the fee rate or the funding is not "
+                     "recorded yet")
     else:
-        lignes.append(("Net", fmt_usd(rec["net"]), "after costs"))
-        resume = ""
-    lignes.append(("Held", _held(rec["held_s"]), ""))
-    restent = ", ".join(f"{esc(s['label'])} {SIDES[s['side']]}" for s in others)
+        puces.append(f"• Net: {fmt_usd(rec['net'])} ({fmt_r(rec['r'])}) after "
+                     f"fees, funding and slippage")
+    puces.append(f"• Held: {_held(rec['held_s'])}")
+    if rec["exit_kind"] == TARGET and rec.get("target_gain_gross"):
+        puces.append(f"• Planned at the target: "
+                     f"+{D(rec['target_gain_gross']):.2f} $ before costs")
+    restent = ", ".join(f"{s['label']} {SIDES[s['side']]}" for s in others)
     if restent:
         suite = f"Still open: {restent}."
         if follower is not None:
@@ -346,32 +320,27 @@ def closed(sig: dict, *, follower: "dict | None", others=()) -> str:
         suite = f"Flat. A {SIDES[follower['side']]} signal follows."
     else:
         suite = "Flat until the next EMA cross."
-    if rec["exit_kind"] == TARGET and rec.get("target_gain_gross"):
-        suite = (f"Planned +{D(rec['target_gain_gross']):.2f} $ at the target, "
-                 f"before costs. " + suite)
-    corps = [_etat("✓" if gagne else "✗",
-                   f"{'Won' if gagne else 'Lost'} "
-                   f"{fmt_r(rec['r']) if rec['net'] is not None else ''}".strip()
-                   + f" · {CAUSES[rec['exit_kind']]}",
-                   sig["label"], sig["source"] == "test"),
-             _ticket(lignes), esc(suite)]
-    if resume:
-        corps.append(esc(resume))
-    return "\n".join(corps)
+    tete = (f"{'Won' if gagne else 'Lost'} "
+            f"{fmt_r(rec['r']) if rec['net'] is not None else ''}".strip()
+            + f" · {CAUSES[rec['exit_kind']]}")
+    return "\n".join([
+        _etat("✅" if gagne else "❌", tete, sig["label"],
+              sig["source"] == "test"),
+        _marche(sig["side"]), "", *[esc(p) for p in puces], "", esc(suite)])
 
 
 def rejected_prompt(sig: dict) -> str:
     return "\n".join([
-        _etat("✗", "Rejected", sig["label"], sig["source"] == "test"),
-        "Why? (optional) — it never changes the strategy or its simulated "
-        "outcome."])
+        _etat("❌", "Rejected", sig["label"], sig["source"] == "test"),
+        esc("Why? (optional) — it never changes the strategy or its "
+            "simulated outcome.")])
 
 
 def rejected_with_reason(sig_label: str, reason: str, *, test: bool) -> str:
     return "\n".join([
-        _etat("✗", "Rejected", sig_label, test),
-        f"Reason: {esc(reason)}.",
-        "The outcome is still simulated from signal time."])
+        _etat("❌", "Rejected", sig_label, test),
+        esc(f"Reason: {reason}."),
+        esc("The outcome is still simulated from signal time.")])
 
 
 def reason_keyboard(nonce: str) -> dict:
@@ -384,22 +353,24 @@ def expired(sig: dict) -> str:
     return "\n".join([
         _etat("⌛", "Expired", sig["label"], sig["source"] == "test",
               local_time(sig["decided_at"])),
-        "No position opened. The outcome is still simulated from signal time."])
+        esc("No position opened. The outcome is still simulated from signal "
+            "time.")])
 
 
 def invalidated(sig: dict) -> str:
     return "\n".join([
-        _etat("⊘", "Invalidated", sig["label"], sig["source"] == "test"),
-        "The opposite cross came before a decision. No position opened."])
+        _etat("🚫", "Invalidated", sig["label"], sig["source"] == "test"),
+        esc("The opposite cross came before a decision. No position "
+            "opened.")])
 
 
 def status_unknown(*, streak: int, positions: list, next_attempt_ts: int) -> str:
     if positions:
         noms = ", ".join(p["label"] for p in positions)
-        tete = f"⚠ {_b('Status unknown')} · PAPER · {esc(noms)}"
+        tete = "⚠️ " + _b("Status unknown · PAPER " + noms)
         corps = f"Position and {PAPER_STOP} kept, nothing changed."
     else:
-        tete = f"⚠ {_b('Status unknown')} · PAPER · system"
+        tete = "⚠️ " + _b("Status unknown · PAPER")
         corps = "No new signal until data returns."
     return "\n".join([tete, esc(f"No closed candle for {streak} decisions. "
                                 f"{corps}"),
@@ -408,7 +379,7 @@ def status_unknown(*, streak: int, positions: list, next_attempt_ts: int) -> str
 
 def paused(*, reason: str) -> str:
     return "\n".join([
-        f"⛔ {_b('System paused')} · PAPER · system",
+        "⛔ " + _b("System paused · PAPER"),
         esc(f"{reason}."),
         "No proposal and no simulation until the maintainer repairs it. "
         "Positions are neither evaluated nor closed."])

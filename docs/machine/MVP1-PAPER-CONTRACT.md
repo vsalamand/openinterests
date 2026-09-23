@@ -165,16 +165,21 @@ Paper messages — and paper messages only — go out with `parse_mode: HTML`;
 double refuses a tag the Bot API does not render. A canary fiche stays
 plain text: there, the bare figures are the consent.
 
-- **One glance, one decision.** A bold first line says the side and the
-  market (or what just happened, with one sober glyph: ▲ ▼ ● ✓ ✗ ⌛ ⊘ ⚠ ⛔).
-- **The numbers are aligned** in a monospace `<pre>` ticket — entry, stop,
-  target, then exit, net and held — because a proportional font cannot put
-  a price under a price, and the money column is padded to its own width.
-- **The model is folded** into an expandable quote: why now, the exit rule,
-  the recalculation at confirmation, the planned-before-costs sentence and
-  the strategy. The decision above it stays four lines.
+- **Flowing text, read on a phone.** No `<pre>` ticket and no code badge,
+  no expandable quote, no other technical wrapper: a title line, a market
+  line, blank lines, simple `•` bullets and short sentences.
+- **One bold run per title line**, carrying what happened and which signal:
+  « ✅ Approved 19:21:45 · PAPER · TEST #7 ». Two adjacent bold fragments
+  read as a stutter.
+- **One meaningful emoji per state**, never decoration: 🧪 a test signal,
+  ⚠️ an exposure or an unknown state, ⏰ a deadline, ✅ approved, open or
+  won, ❌ rejected or lost, ⌛ expired, 🚫 invalidated, ⛔ paused.
+- **Three distinctions the words must keep**: estimated prices versus final
+  ones, the modelled loss at one stop versus at every open stop, and an
+  approved decision versus a position actually open — « Opening at the next
+  run. No position is open for #7 yet. »
 - **No line is repeated** between the card, the confirmation and the
-  decided screen.
+  acknowledgement.
 
 ### What a press costs, measured (2026-09-23)
 
