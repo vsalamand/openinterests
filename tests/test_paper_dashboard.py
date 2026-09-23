@@ -175,6 +175,18 @@ def test_the_type_is_readable_without_zooming():
         assert any(m in bloc for m in (".tag", ".part", "nav.tabs", "th")), bloc
 
 
+def test_the_desktop_hides_the_bottom_bar_and_shows_the_table():
+    """`nav.tabs` l'emporte sur `.mob` par spécificité : la barre du bas
+    restait affichée sur desktop (constaté 2026-09-24)."""
+    css = dashboard.CSS.replace(" ", "").replace("\n", "")
+    desktop = css[css.index("@media(min-width:900px)"):]
+    assert "nav.tabs.mob{display:none}" in desktop
+    assert ".desk{display:block}" in desktop
+    _snap, pages = site()
+    assert '<div class="desk"' in pages["journal.html"]
+    assert '<nav class="tabs mob">' in pages["journal.html"]
+
+
 def test_the_pages_are_mobile_first_and_hold_no_foreign_script():
     _snap, pages = site()
     for page in pages.values():
