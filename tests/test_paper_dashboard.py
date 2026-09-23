@@ -233,3 +233,20 @@ def test_the_risk_figures_read_one_per_line():
     _snap, pages = site()
     assert 'class="planrow"' in pages["index.html"]
     assert pages["index.html"].count('class="planrow"') >= 3
+
+
+def test_a_trade_opened_between_two_candles_says_when_its_first_value_comes(tmp_path):
+    """No closed candle since the entry means no value — and the card says so,
+    with the hour of the next one, instead of a bare dash."""
+    scene = Scene(tmp_path, closes_target())
+    scene.run()
+    scene.t += 120
+    assert scene.press(1, "a")["verdict"] == "confirmation_demandee"
+    assert scene.press(1, "c")["verdict"] == "approuvée"
+    snap = scene.at(scene.t + 60)
+    rec = snap["signals"][0]["recorded"]
+    assert rec["status"] == "open" and rec["last_price"] is None
+    ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA)
+    accueil = texte(dashboard.page_home(snap, ctx))
+    assert "no closed 1h candle since the entry · first value at" in accueil
+    scene.close()

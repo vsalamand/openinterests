@@ -399,8 +399,15 @@ def open_card(sig, snap, ctx) -> str:
     montant = rec.get("unrealized")
     classe = ("muted" if fige else
               "pos" if montant and D(montant) > 0 else "neg" if montant and D(montant) < 0 else "muted")
-    age = (f'<span class="lab warn">as of {h(depuis)}, the last reliable price</span>'
-           if fige else '<span class="lab">unrealised</span>')
+    if fige:
+        age = f'<span class="lab warn">as of {h(depuis)}, the last reliable price</span>'
+    elif rec.get("last_price") is None:
+        #: OPENED BETWEEN TWO CANDLES: no closed candle yet, so no value —
+        #: and the screen says when the first one comes rather than a bare dash.
+        age = (f'<span class="lab">no closed 1h candle since the entry · first value at '
+               f'{h(when(snap["status"]["next_decision"], ctx))}</span>')
+    else:
+        age = '<span class="lab">unrealised</span>'
     return f"""<div class="card {'' if fige else 'good'}">
 <div class="row"><h2 style="font-size:20px">{side_text(sig)}{test_badge(sig, ctx)}</h2>
 <span class="grow"></span>{result_pill(sig)}</div>
