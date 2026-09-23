@@ -93,9 +93,15 @@ def juger_appui(appui, *, admis, intentions, decisions, maintenant,
         return _refus("intention", "This intention is no longer open.")
     proposition = propositions[0]
     ident = proposition.get("intention_id")
-    if fin_locale(intentions, ident)["fin"] != VIVANTE or any(
-            l.get("intention_id") == ident and l.get("event") in ("approuvée", "refusée")
-            for l in decisions["lines"]):
+    #: UN APPUI RÉPÉTÉ NOMME L'ÉTAT DURABLE (Vincent, 2026-09-23) : « plus
+    #: ouverte » laissait croire à une perte, là où la décision est écrite.
+    deja = [l.get("event") for l in decisions["lines"]
+            if l.get("intention_id") == ident
+            and l.get("event") in ("approuvée", "refusée")]
+    if deja:
+        return _refus("intention", "Already approved." if deja[-1] == "approuvée"
+                      else "Already rejected.")
+    if fin_locale(intentions, ident)["fin"] != VIVANTE:
         return _refus("intention", "This intention is no longer open.")
 
     #: (iv) · LE MESSAGE ENREGISTRÉ À LA PROPOSITION.
@@ -114,6 +120,9 @@ def juger_appui(appui, *, admis, intentions, decisions, maintenant,
         return {**accorde, "verdict": CONFIRMATION_DEMANDEE,
                 "reponse": "Confirm to approve."}
     #: (vi) · LA CONFIRMATION SUR LE MÊME NONCE, PAR LE MÊME APPUYEUR.
+    #: LE REFUS PORTE SA PROPOSITION : l'appelant, qui sait si la fenêtre de
+    #: confirmation vient de se fermer, remet alors la fiche et son bouton.
     if (nonce, auteur["id"]) not in premiers_appuis:
-        return _refus("confirmation", "Press Approve first.")
+        return {**accorde, "verdict": REFUSE, "condition": "confirmation",
+                "reponse": "Press Approve first."}
     return {**accorde, "verdict": DECISION_APPROUVEE, "reponse": "Approval recorded."}

@@ -257,11 +257,16 @@ def fmt_size(value) -> str:
     return f"{size(value):.5f}"
 
 
-def local_time(ts: int, with_date: bool = False) -> str:
-    """The Europe/Paris wall clock the product shows everywhere."""
+def local_time(ts: int, with_date: bool = False, *, seconds: bool = False) -> str:
+    """The Europe/Paris wall clock the product shows everywhere.
+
+    `seconds` is for a deadline a human races: a 60 s confirmation window
+    whose limit reads « 15:04 » is a minute of ambiguity on a whole minute.
+    """
     from zoneinfo import ZoneInfo
     lu = datetime.fromtimestamp(int(ts), timezone.utc).astimezone(ZoneInfo(TIMEZONE))
-    return lu.strftime("%Y-%m-%d %H:%M" if with_date else "%H:%M")
+    return lu.strftime(("%Y-%m-%d %H:%M" if with_date else "%H:%M")
+                       + (":%S" if seconds else ""))
 
 
 def stop_sign_text(side: int) -> str:

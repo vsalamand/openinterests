@@ -237,17 +237,21 @@ def texte_initial(proposee, *, maintenant=None) -> str:
         f"  cloid            {m['cloid']}\n")
 
 
-def texte_confirmation(proposee) -> str:
+def texte_confirmation(proposee, *, confirmer_avant=None) -> str:
     """Le second écran, RECONSTRUIT depuis la proposition durable.
 
     Jamais depuis le message affiché : un jeton de bot détenu ailleurs
     permet d'éditer un message (limite de confiance A6-1), pas de réécrire
     le registre. Et il vérifie AUTANT que le premier écran — c'est lui qui
     porte le geste qui décide.
+
+    `confirmer_avant` est l'instant EXACT où la fenêtre de confirmation
+    paper se ferme, FOURNI par l'appelant : ce module ne lit pas d'horloge,
+    et une échéance qu'un humain court se dit à la seconde.
     """
     m = _verifiee(proposee)
     if _papier(proposee):
-        return _borne(papier.confirmation(proposee))
+        return _borne(papier.confirmation(proposee, until_ts=confirmer_avant))
     return _borne(
         _entete(m) +
         "\n"
@@ -323,8 +327,11 @@ def texte_alerte(proposee) -> str:
     décision durable sans réponse.
     """
     m = _verifiee(proposee)
-    texte = (papier.alert(proposee) if _papier(proposee) else
-             f"{m['network']} · {m['side']} {m['quantity']} {m['coin']} "
+    if _papier(proposee):
+        raise ExecutionRefusal(
+            "une fiche paper n'a pas d'alerte bloquante — elle montrerait "
+            "les prix du signal comme s'ils étaient ceux de la position")
+    texte = (f"{m['network']} · {m['side']} {m['quantity']} {m['coin']} "
              f"@ {m['limit_px']} · {m['intention_id']}")
     if len(texte) > LIMITE_ALERTE:
         raise ExecutionRefusal(
