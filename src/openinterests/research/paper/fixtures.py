@@ -17,29 +17,37 @@ import math
 
 from ..machine.l4.intention import sealed
 from . import derive as dv
-from .model import APPROVED, HOUR_S, REJECTED, parse_utc
+from .model import APPROVED, DRIVER_V1, HOUR_S, REJECTED, driver, parse_utc
 
 T0 = parse_utc("2026-09-08T00:00:00Z")
-FIRST, LAST = 200, 318
-HIDDEN = (315, 316, 317)
+FIRST, LAST = 200, 352
+HIDDEN = (349, 350, 351)
+#: WHERE THE SEGMENT CHANGES. Before it, `driver-ema-v1` and its trades
+#: without a target; from it, `driver-ema-v2` and its take profit. Nothing of
+#: the first segment is rewritten — that is the point of the fixture.
+V2_AT = T0 + 285 * HOUR_S
 ADDRESS = "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7"
 #: The scripted decision of each signal, by number: approve (with the mid
 #: read at confirmation), reject with a reason, or nothing (it expires, or
 #: the next cross invalidates it).
 SCRIPT = {1: ("approve", None), 2: ("reject", "Market context"), 3: (None, None),
           4: ("approve", None), 5: (None, None), 6: ("approve", None),
-          7: ("reject", "Risk"), 8: (None, None), 9: ("approve", None)}
+          7: ("reject", "Risk"), 8: ("approve", None), 9: ("approve", None),
+          10: ("approve", None)}
 
 
 def closes(n=LAST + 1) -> list:
-    """A sine around 100 000 (a cross every 18 h, stops out of reach) and a
-    two-hour crash at 262–263: the long of 257 is stopped, and the short of
-    263 is invalidated by the long of 264, the very next decision."""
+    """A sine around 100 000 (a cross every 18 h, stops out of reach), a
+    two-hour crash at 262–263 — the long of 257 is stopped, and the short of
+    263 is invalidated by the long of 264, the very next decision — then,
+    under `driver-ema-v2`, a rally that reaches a 2 R take profit."""
     out = []
     for k in range(n):
         c = 100000 + 900 * math.sin(2 * math.pi * k / 36)
         if k in (262, 263):
             c -= 2600
+        if k >= 300:
+            c += 260 * (min(k, 324) - 299) - 700 * (min(k, 340) - 324 if k > 324 else 0) + 600 * max(0, k - 340)
         out.append(round(c))
     return out
 
@@ -67,6 +75,9 @@ def journal(*, paused: bool = False, driver_bytes: bytes) -> list:
         now = T0 + (k + 1) * HOUR_S + 70
         vus = len(st.signals)
         rec({"event": "run", "t": now})
+        if now >= V2_AT and st.driver == DRIVER_V1:
+            #: THE PILOT OPENS THE SEGMENT, exactly as it does in production.
+            rec({"event": "driver", "driver": driver(), "t": now})
         visibles = [_candle(series, j) for j in range(k + 1)
                     if j not in HIDDEN and T0 + j * HOUR_S not in st.candles]
         rec({"event": "candles", "closed": visibles,

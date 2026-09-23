@@ -129,6 +129,27 @@ neither evaluated nor closed, one loud alert.
 - The paper package imports no order transport, no wiring and no SDK.
 - Journals live outside any git tree (the registry writer refuses one).
 
+## 6bis · What the product shows (UX contract, 2026-09-23)
+
+Three destinations, nothing else: **Home** — what you need to know now (the
+signal waiting, or the open trade with its entry, stop, target, risk/reward
+and distances, or a calm empty state), **Journal** — every signal in order,
+as cards on a phone and as a table on a desktop, and **Performance** — four
+figures (Net P&L, Total R, Win rate, Max drawdown), one curve, and what your
+decisions did.
+
+- Mobile first: 390 px, one column, bottom navigation, 44 px targets, no
+  horizontal scrolling. The desktop is the same three screens widened.
+- Plain words: Entry, Stop Loss, Take Profit, Risk, Potential profit,
+  Risk/Reward, Open, Won, Lost, Rejected, Expired, Unknown, Paused.
+- One accent colour; green, red and amber mean a business state, never
+  decoration. No market chart: the TradingView link carries the symbol.
+- Progressive disclosure: what to understand now on Home; the trade's plan,
+  execution and decision impact in its detail; fees, funding, slippage model
+  and identities folded at the bottom of that detail.
+- A banner appears only when the system needs a look: data unavailable, or
+  paused. Both say what is kept and what will happen.
+
 ## 7 · Hors MVP 1
 
 Embedded TradingView widget (the link suffices), a second strategy, failure

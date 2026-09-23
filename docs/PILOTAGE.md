@@ -32,9 +32,15 @@ deux cellules « en paper » de `MACHINE-V2.md` §2quater.3. Le pilote tourne
 chaque minute sur le VPS, propose les signaux `driver-ema-v1` dans Telegram
 (aucune PR par signal), simule par un seul moteur depuis le signal et depuis
 l'approbation ; le dashboard se lit sur `http://localhost:8787` par tunnel
-SSH (`deploy/dashboard-tunnel.sh`). Aucune clé, aucun ordre. **Prochaine
-décision** : la séance de validation tenue par Vincent (KPI Critical journey
-clarity, huit parcours), puis les corrections UX ordinaires.
+SSH (`deploy/dashboard-tunnel.sh`). Aucune clé, aucun ordre. **2026-09-23** : la séance a échoué sur l'UX (dashboard trop dense, pas
+mobile, pas de take profit, journal insuffisant). Refonte UX validée le même
+jour (prototype mobile-first), puis ratification par Vincent de la **règle de
+sortie v2** : cible de take profit à 2 R, sortie au premier événement
+constaté (cible, stop, croisement opposé), stop prioritaire dans la même
+bougie, ratio et gain potentiel planifiés avant coûts. Implémentée comme
+`driver-ema-v2`, journal en **segments versionnés** — les trades de la v1
+restent sans cible et ne sont jamais recalculés. **Prochaine décision** :
+reprendre la séance de validation sur le produit remis en ligne.
 
 ### Contexte antérieur (2026-09-18)
 
