@@ -353,3 +353,25 @@ def test_a_v1_signal_keeps_its_rules_and_is_never_recomputed(tmp_path):
     assert sig["reference"]["target"] is None
     assert sig["model_version"] == DRIVER_V1["model_version"]
     scene.close()
+
+
+def test_a_checkpoint_of_an_earlier_derivation_is_named_not_called_a_mismatch(tmp_path):
+    """The snapshot's shape changes with the code; a checkpoint written by an
+    earlier derivation cannot be reproduced. The replay copies it unchanged —
+    the journal's own chain still matches — counts it, and says so."""
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    #: the journal as an older pilot would really have written it: no
+    #: `derivation` on its checkpoints, and a chain computed over that.
+    lignes, precedent = [], registry.GENESIS
+    for numero, ligne in enumerate(registry.read(scene.paper / "paper.jsonl")["lines"]):
+        corps = {k: v for k, v in ligne.items() if k not in registry.CHAIN}
+        corps.pop("derivation", None)
+        corps.update(seq=numero, prev_sha256=precedent)
+        corps["sha"] = precedent = registry._sha(corps)
+        lignes.append(corps)
+    rendu = dv.replay(lignes, driver_path().read_bytes())
+    assert rendu["checkpoints_from_an_earlier_derivation"] >= 1
+    assert rendu["checkpoints_verified"] == 0
+    assert rendu["mismatches"] == [] and rendu["identical"] is True
+    scene.close()

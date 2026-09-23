@@ -83,9 +83,10 @@ def _replay(chemin) -> int:
         print(f"journal {etat['verdict']}: {etat['why']}")
         return 2
     rendu = dv.replay(list(etat["lines"]), driver_path().read_bytes())
-    print(json.dumps({k: rendu[k] for k in ("identical", "lines", "journal_sha",
-                                            "replayed_sha", "mismatches")},
-                     indent=1))
+    print(json.dumps({k: rendu[k] for k in (
+        "identical", "lines", "checkpoints_verified",
+        "checkpoints_from_an_earlier_derivation", "journal_sha", "replayed_sha",
+        "mismatches")}, indent=1))
     return 0 if rendu["identical"] else 1
 
 

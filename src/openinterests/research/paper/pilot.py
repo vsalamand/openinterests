@@ -116,8 +116,8 @@ class Pilot:
 
     def _checkpoint(self) -> dict:
         snap = dv.snapshot(self._state)
-        self._record({"event": dv.CHECKPOINT, "snapshot_sha": dv.sha(snap),
-                      "signals": len(snap["signals"])})
+        self._record({"event": dv.CHECKPOINT, "derivation": dv.DERIVATION,
+                      "snapshot_sha": dv.sha(snap), "signals": len(snap["signals"])})
         return snap
 
     # -- the run -----------------------------------------------------------------
