@@ -571,6 +571,35 @@ def test_a_write_that_fails_says_so_and_gives_the_button_back(tmp_path):
     scene.close()
 
 
+def test_a_close_names_what_stays_open_instead_of_claiming_flat(tmp_path):
+    """« Flat until the next EMA cross » pendant qu'une autre position paper
+    est ouverte dit le contraire de ce qui est vrai (Vincent, 2026-09-23).
+    Ici #1 atteint sa cible ; #2, entrée plus haut, reste ouverte."""
+    scene = Scene(tmp_path, closes_target(), start_k=205)
+    scene.run()
+    scene.at(scene.t + 300, inject_side=1)
+    approve(scene)
+    scene.at(scene.t + 60)
+    scene.at(tick_of(213) + 70)                        # le marché est monté
+    scene.at(scene.t + 60, inject_side=1)
+    approve(scene, 2)
+    scene.at(scene.t + 60)
+    assert [s["n"] for s in scene.snap["signals"]
+            if s["recorded"] and s["recorded"]["status"] == "open"] == [1, 2]
+
+    for k in range(214, 220):
+        scene.at(tick_of(k) + 70)
+        if scene.sig(1)["recorded"]["status"] == "closed":
+            break
+    assert scene.sig(1)["recorded"]["exit_kind"] == "take profit"
+    assert scene.sig(2)["recorded"]["status"] == "open"
+    ferme = scene.sent("closed:1")
+    assert len(ferme) == 1 and ferme[0]["text"].endswith("Still open: #2 LONG.")
+    assert "Flat" not in ferme[0]["text"]
+    rejoue(scene)
+    scene.close()
+
+
 def test_a_card_that_arrives_on_an_open_position_states_the_exposure(tmp_path):
     """Une fiche peut arriver alors qu'une position paper est ouverte : la
     décision a besoin de l'exposition et du risque total AVANT (Vincent,

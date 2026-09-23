@@ -210,6 +210,9 @@ and no amount of rewriting the screens would have moved it.
   decision, then where the final values come from (the « Open » message),
   then the signal's prices, named as estimates. A write that fails says so
   on the message itself, and gives the button back.
+- **A close speaks for its own position, never for the book**: while
+  another paper position is open, the closing message names it (« Still
+  open: #2 LONG. ») instead of announcing « Flat » (Vincent, 2026-09-23).
 - **A repeated press names the durable state**: « Already approved. » or
   « Already rejected. », never « no longer open ».
 - **A card that arrives while a paper position is open** states that

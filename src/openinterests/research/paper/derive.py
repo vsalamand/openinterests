@@ -401,7 +401,10 @@ def _messages(st: State, signals):
                 suivant = next((s for s in signals if s["source"] == LIVE
                                 and s["t_signal"] == sig["recorded"]["exit_ts"]
                                 and s["side"] == -sig["side"]), None)
-                due(f"closed:{n}", "send", tt.closed(sig, follower=suivant), silent=False)
+                autres = [a for a in signals if a["n"] != n and a["recorded"]
+                          and a["recorded"]["status"] == "open"]
+                due(f"closed:{n}", "send",
+                    tt.closed(sig, follower=suivant, others=autres), silent=False)
         elif sig["decision"] == REJECTED:
             due(f"rejected:{n}", "send", tt.rejected_prompt(sig), silent=True,
                 keyboard=tt.reason_keyboard(sig["nonce"]))
