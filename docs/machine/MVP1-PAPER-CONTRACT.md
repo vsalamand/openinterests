@@ -187,8 +187,9 @@ plain text: there, the bare figures are the consent.
 - **Three distinctions the words must keep**: estimated prices versus final
   ones, the modelled loss at one stop versus at every open stop (« ⚠️ 1 BTC
   LONG already open. / Planned loss at stops after approval: ~$20. » before
-  the decision, « 2 open positions · total modelled stop loss: −$19.98 »
-  once open), and an approved decision versus a position actually open
+  the decision, « • 2 positions open / • Planned loss at stops: −$19.98 »
+  once open — two lines, because one broke after the minus sign on a phone,
+  and « planned » because it is modelled, never a guaranteed maximum), and an approved decision versus a position actually open
   — « Opening at the next run. No position is open for #7 yet. »
 - **No line is repeated** between the card, the confirmation and the
   acknowledgement.
