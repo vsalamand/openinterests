@@ -171,13 +171,25 @@ plain text: there, the bare figures are the consent.
 - **One bold run per title line**, carrying what happened and which signal:
   « ✅ Approved 19:21:45 · PAPER · TEST #7 ». Two adjacent bold fragments
   read as a stutter.
-- **One meaningful emoji per state**, never decoration: 🧪 a test signal,
-  ⚠️ an exposure or an unknown state, ⏰ a deadline, ✅ approved, open or
-  won, ❌ rejected or lost, ⌛ expired, 🚫 invalidated, ⛔ paused.
+- **One meaningful emoji per state**, never decoration: ⚠️ an exposure or
+  an unknown state, ⏰ a deadline, ✅ approved, open or won, ❌ rejected or
+  lost, ⌛ expired, 🚫 invalidated, ⛔ paused. None repeats a word already
+  on the line — « PAPER · TEST » says test by itself.
+- **Money carries its sign in front**: `−$10.00`, `+$19.99`, `≈$500`, in
+  Telegram, on the dashboard and in the journal (Vincent, 2026-09-23).
+  Prices stay bare (`84 000`). It is a DISPLAY rule: no recorded value, no
+  computation and no history is rewritten.
+- **The card carries the decision and nothing else**: market and side,
+  estimated entry, paper stop, take profit, size, ratio, the exposure it
+  adds to, the exit rule in one line, the deadline. The reason of a test
+  signal, the mark it was filled from and the repeated cost reminders live
+  on the dashboard.
 - **Three distinctions the words must keep**: estimated prices versus final
-  ones, the modelled loss at one stop versus at every open stop, and an
-  approved decision versus a position actually open — « Opening at the next
-  run. No position is open for #7 yet. »
+  ones, the modelled loss at one stop versus at every open stop (« ⚠️ 1 BTC
+  LONG already open. / Planned loss at stops after approval: ~$20. » before
+  the decision, « 2 open positions · total modelled stop loss: −$19.98 »
+  once open), and an approved decision versus a position actually open
+  — « Opening at the next run. No position is open for #7 yet. »
 - **No line is repeated** between the card, the confirmation and the
   acknowledgement.
 

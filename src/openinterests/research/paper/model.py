@@ -249,8 +249,25 @@ def fmt_r(value) -> str:
     return fmt_signed(value, 2, "R")
 
 
+#: LE SIGNE DOLLAR SE MET DEVANT (Vincent, 2026-09-23) : « −$10.00 »,
+#: « +$19.99 », « ≈$500 » — dans Telegram, sur le dashboard et dans le
+#: journal. C'est un changement d'AFFICHAGE : aucune valeur enregistrée,
+#: aucun calcul et aucun historique n'est réécrit.
+DEVISE = "$"
+
+
 def fmt_usd(value) -> str:
-    return fmt_signed(value, 2, "$")
+    """A signed amount: `−$10.00`."""
+    q = D(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+    return f"{'+' if q >= 0 else MINUS}{DEVISE}{abs(q):.2f}"
+
+
+def fmt_cash(value, places: int = 2) -> str:
+    """An amount with no sign: `$500` (places=0) or `$19.99`."""
+    if places == 0:
+        return f"{DEVISE}{fmt_int(value)}"
+    q = D(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+    return f"{DEVISE}{abs(q):.2f}"
 
 
 def fmt_size(value) -> str:

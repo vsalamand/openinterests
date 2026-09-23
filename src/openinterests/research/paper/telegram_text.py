@@ -18,9 +18,9 @@ from html import escape
 
 from .engine import stop_price
 from .model import (CONFIRM_S, DISPLAY, EMA_FAST, EMA_SLOW, MARKET, MINUS,
-                    REASONS, SIDES, STOP, TARGET, WON, D, fmt_int, fmt_r,
-                    fmt_size, fmt_usd, label, local_time, parse_utc,
-                    signal_number, stop_sign_text, target_sign_text, usd)
+                    REASONS, SIDES, STOP, TARGET, WON, D, fmt_cash, fmt_int,
+                    fmt_r, fmt_size, fmt_usd, label, local_time, parse_utc,
+                    signal_number, usd)
 
 #: HOW THE TARGET TRAVELS IN THE SEALED FICHE. `objective` is written by
 #: `derive.fiche_of` in exactly this shape when the driver has a take profit,
@@ -109,7 +109,7 @@ def _titre(test: bool, sig_label: str, prefixe: str = "") -> str:
     """
     corps = (prefixe + " · " if prefixe else "") + (
         "PAPER · TEST " + sig_label if test else "PAPER " + sig_label)
-    return ("🧪 " + _b(corps)) if test else _b(corps)
+    return _b(corps)
 
 
 def _marche(side: int, strategie: bool = False) -> str:
@@ -148,13 +148,13 @@ def _puces(proposee: dict) -> list:
     cible, cible_r = target_of(proposee)
     puces = [f"• Estimated entry: {fmt_int(fill)}",
              f"• Paper stop: {fmt_int(stop_price(fill, side))} · "
-             f"{MINUS}{risque:.2f} $ (1 R)"]
+             f"{fmt_usd(-risque)} (1 R)"]
     if cible is not None:
         gain = usd(quantite * abs(cible - fill))
-        puces.append(f"• Take profit: {fmt_int(cible)} · +{gain:.2f} $ "
+        puces.append(f"• Take profit: {fmt_int(cible)} · {fmt_usd(gain)} "
                      f"({cible_r.normalize()} R)")
-    puces.append(f"• Size: {fmt_size(quantite)} BTC (about "
-                 f"{fmt_int(D(str(proposee['notional_estimate'])))} $)")
+    puces.append(f"• Size: {fmt_size(quantite)} BTC "
+                 f"(≈{fmt_cash(D(str(proposee['notional_estimate'])), 0)})")
     if cible is not None:
         puces.append(f"• Risk/reward: 1:{cible_r.normalize()}")
     return puces
@@ -166,19 +166,19 @@ def card(proposee: dict, *, note: str = None) -> str:
     test = str(proposee["reason"]).startswith(TEST_PREFIX)
     numero = label(signal_number(proposee["intention_id"]))
     cible, _r = target_of(proposee)
+    sortie = ("target, paper stop, or opposite EMA cross"
+              if cible is not None else str(proposee["objective"]))
     lignes = ([note, ""] if note else []) + [
         _titre(test, numero), _marche(side, strategie=True), "",
-        *[esc(p) for p in _puces(proposee)], ""]
+        *[esc(p) for p in _puces(proposee)],
+        f"Exit: {esc(sortie)}"]
     expo = str(proposee["exposure_after"])
     if not expo.startswith(NO_EXPOSURE):
-        #: L'EXPOSITION AVANT LA DÉCISION (Vincent, 2026-09-23) : une fiche
-        #: peut arriver alors qu'une position paper est ouverte.
-        lignes += [f"⚠️ {esc(expo)}.", ""]
-    sortie = ("take profit, paper stop, or an opposite EMA cross"
-              if cible is not None else str(proposee["objective"]))
+        #: L'EXPOSITION AVANT LA DÉCISION (Vincent, 2026-09-23), en deux
+        #: lignes courtes : sur iPhone, une longue phrase se repliait
+        #: jusqu'à laisser le signe dollar seul sur sa ligne.
+        lignes += ["", f"⚠️ {esc(expo)}"]
     lignes += [
-        f"Signal: {esc(proposee['reason'])}",
-        f"Exit: {esc(sortie)}",
         "",
         f"⏰ Approve by {_b(local_time(parse_utc(proposee['not_after'])))}.",
         esc(CARD_FOOT),
@@ -196,22 +196,22 @@ def confirmation(proposee: dict, *, until_ts=None) -> str:
     fill = D(str(proposee["limit_px"]))
     quantite = D(str(proposee["quantity"]))
     cible, cible_r = target_of(proposee)
-    puces = [f"• Planned loss at stop: {MINUS}{D(proposee['risk_to_stop']):.2f} $ "
-             f"(1 R)"]
+    puces = [f"• Planned loss at stop: "
+             f"{fmt_usd(-D(proposee['risk_to_stop']))} (1 R)"]
     if cible is not None:
         gain = usd(quantite * abs(cible - fill))
-        puces.append(f"• Planned gain at target: +{gain:.2f} $ "
+        puces.append(f"• Planned gain at target: {fmt_usd(gain)} "
                      f"({cible_r.normalize()} R)")
     lignes = [_titre(test, numero, prefixe="Confirm"),
               _marche(side), "", *[esc(p) for p in puces]]
     expo = str(proposee["exposure_after"])
     if not expo.startswith(NO_EXPOSURE):
-        lignes += ["", f"⚠️ {esc(expo)}."]
+        lignes.append(f"⚠️ {esc(expo)}")
     limite = (local_time(until_ts, seconds=True) if until_ts is not None
               else f"{CONFIRM_S} s")
     lignes += ["", f"⏰ Confirm by {_b(limite)}.",
-               esc(f"No position has opened for {numero}. Final prices and "
-                   f"size update when you confirm.")]
+               esc(f"Nothing is open for {numero} yet. Prices and size are "
+                   f"final at that press.")]
     return "\n".join(lignes)
 
 
@@ -244,13 +244,14 @@ def card_note_invalidated(ts) -> str:
 # -- 2 to 8 · the event messages (the pilot sends them) ------------------------
 
 def _exposition(risque, others) -> "str | None":
-    """The modelled loss at every paper stop, this position included."""
+    """What is open once this position is, and what it risks in total."""
     autres = list(others)
     if not autres:
         return None
     total = sum((D(o["risk"]) for o in autres), D(risque))
-    stops = "both stops" if len(autres) == 1 else "all stops"
-    return f"• Modelled loss at {stops}: {MINUS}{total:.2f} $"
+    combien = len(autres) + 1
+    return (f"• {combien} open positions · total modelled stop loss: "
+            f"{fmt_usd(-total)}")
 
 
 def opened(sig: dict, *, next_decision_ts: int, others=()) -> str:
@@ -259,24 +260,22 @@ def opened(sig: dict, *, next_decision_ts: int, others=()) -> str:
     signe = "+" if side == 1 else MINUS
     puces = [f"• Entry: {fmt_int(rec['fill'])}",
              f"• Paper stop: {fmt_int(rec['stop'])} · planned "
-             f"{MINUS}{D(rec['stop_loss_gross']):.2f} $ (1 R)"]
+             f"{fmt_usd(-D(rec['stop_loss_gross']))} (1 R)"]
     if rec.get("target") is not None:
         cible_r = D(rec["target_r"])
         puces.append(f"• Take profit: {fmt_int(rec['target'])} · planned "
-                     f"+{D(rec['target_gain_gross']):.2f} $ "
+                     f"{fmt_usd(rec['target_gain_gross'])} "
                      f"({cible_r.normalize()} R)")
-    puces.append(f"• Size: {fmt_size(rec['size'])} BTC (about "
-                 f"{fmt_int(rec['notional'])} $)")
+    puces.append(f"• Size: {fmt_size(rec['size'])} BTC "
+                 f"(≈{fmt_cash(rec['notional'], 0)})")
     expo = _exposition(rec["stop_loss_gross"], others)
     if expo:
         puces.append(expo)
     return "\n".join([
         _etat("✅", "Position open", sig["label"], sig["source"] == "test"),
         _marche(side), "", *[esc(p) for p in puces], "",
-        esc(f"Simulated fill from the mark {fmt_int(rec['start_price'])} "
-            f"({signe}0.04 %). No order rests on the exchange."),
+        esc("Simulated position. No order rests on the exchange."),
         f"Next check: {_b(local_time(next_decision_ts))}.",
-        esc("Final P&L includes fees, funding and slippage."),
     ])
 
 
