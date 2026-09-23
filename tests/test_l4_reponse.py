@@ -153,7 +153,9 @@ def test_each_press_rereads_the_registries(tmp_path):
     avant = a.octets()
     verdict = a.presser(AC.APPROUVER)
     assert verdict["verdict"] == AC.REFUSE
-    assert verdict["reponse"] == "This intention is no longer open."
+    #: L'ÉTAT DURABLE EST NOMMÉ (Vincent, 2026-09-23) : « plus ouverte »
+    #: laissait croire à une perte là où la décision est écrite.
+    assert verdict["reponse"] == "Already rejected."
     assert a.octets() == avant
 
 

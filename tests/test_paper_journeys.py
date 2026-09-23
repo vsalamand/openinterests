@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import pytest
 
+from openinterests.research.machine.execution import ExecutionRefusal
 from openinterests.research.paper import derive as dv
-from openinterests.research.paper.model import D, driver_path
+from openinterests.research.paper import telegram_text as tt
+from openinterests.research.paper.model import CONFIRM_S, D, driver_path, local_time
 from openinterests.research.machine.l4 import registry
 from openinterests.research.paper.model import DRIVER_V1, driver
 from tests.paper_scene import (Scene, closes_crash, closes_exit_rule,
@@ -37,14 +39,15 @@ def test_approve_confirm_then_closed_by_the_exit_rule(tmp_path):
     assert (sig["label"], sig["source"], sig["decision"], sig["proposal"]) == (
         "#1", "live", "pending", "proposed")
     carte = scene.double.envoyes[sig["message_id"]]
-    assert carte["text"].startswith("PAPER · BTC EMA 20/50 — 1h · #1\nBTC-PERP · LONG")
+    assert carte["text"].startswith("PAPER · #1 · approval required\n"
+                                    "BTC-PERP · LONG")
     assert [b["text"] for b in carte["reply_markup"]["inline_keyboard"][0]] == [
         "Approve trade", "Reject"]
     assert snap["status"]["system"] == "online"
 
     scene.t += 180
     approve(scene)
-    assert "✓ Approved · confirmed" in scene.double.envoyes[sig["message_id"]]["text"]
+    assert "✓ Approved " in scene.double.envoyes[sig["message_id"]]["text"]
     scene.at(scene.t + 60)
     sig = scene.sig(1)
     assert sig["decision"] == "approved" and sig["recorded"]["status"] == "open"
@@ -82,7 +85,7 @@ def test_approve_then_stop_hit(tmp_path):
     assert (rec["status"], rec["exit_kind"]) == ("closed", "stop")
     assert rec["r"].startswith("-1.0")
     texte = scene.message("PAPER · #1 · Lost · stop")[0]["text"]
-    assert texte.split("\n")[1].startswith("Stop Loss hit at ")
+    assert texte.split("\n")[1].startswith("Paper stop hit at ")
     assert "after fees and funding" in texte
     rejoue(scene)
     scene.close()
@@ -165,7 +168,7 @@ def test_status_unknown_then_the_stop_found_in_order(tmp_path):
     assert scene.snap["status"]["data"] == "delayed"
     alerte = scene.message("PAPER · #1 · Status unknown")
     assert len(alerte) == 1 and alerte[0]["silent"] is False
-    assert "No closed candle for 3 decisions. Position and stop kept" in alerte[0]["text"]
+    assert "No closed candle for 3 decisions. Position and paper stop kept" in alerte[0]["text"]
     scene.marche.hidden = set()
     scene.at(tick_of(214) + 70)
     rec = scene.sig(1)["recorded"]
@@ -239,7 +242,7 @@ def test_a_test_signal_is_marked_test_everywhere(tmp_path):
     sig = scene.sig(1)
     assert (sig["source"], sig["proposal"]) == ("test", "proposed")
     assert scene.double.envoyes[sig["message_id"]]["text"].startswith(
-        "PAPER · TEST · BTC EMA 20/50 — 1h · #1")
+        "PAPER · TEST · #1 · approval required")
     assert sig["reason"].startswith("TEST — injected signal")
     assert scene.snap["performance"]["live"]["counts"]["signals"] == 0
     rejoue(scene)
@@ -296,7 +299,7 @@ def test_the_take_profit_closes_the_trade_and_says_so(tmp_path):
     scene.run()
     sig = scene.sig(1)
     carte = scene.double.envoyes[sig["message_id"]]["text"]
-    assert "Take Profit: " in carte and "Risk/Reward: 1:2" in carte
+    assert "Take Profit: " in carte and "Risk/Reward 1:2" in carte
     assert "Planned, before costs" in carte
     scene.t += 120
     approve(scene)
@@ -395,4 +398,133 @@ def test_a_test_position_of_an_older_version_does_not_block_a_new_test(
     assert [s["driver"]["strategy"] for s in snap["signals"]] == [
         "driver-ema-v2", "driver-ema-v3"]
     assert snap["signals"][0]["recorded"]["status"] == "open"
+    scene.close()
+
+
+# ============================================================================
+# LES DEUX CLICS — revue du parcours Telegram de Vincent (2026-09-23)
+# ============================================================================
+
+def _decisions(scene) -> bytes:
+    chemin = scene.approval / "decisions.jsonl"
+    return chemin.read_bytes() if chemin.exists() else b""
+
+
+def _reponses(scene) -> list:
+    """Les réponses d'appui, avec l'état du registre AU MOMENT de chacune :
+    la doublure ne garde pas les réponses, et c'est l'ordre qui est en jeu."""
+    dites, vrai = [], scene.double.answer_callback_query
+
+    def espion(jeton, appui_id, texte, *, alert=False):
+        dites.append((texte, alert, _decisions(scene)))
+        return vrai(jeton, appui_id, texte, alert=alert)
+
+    scene.double.answer_callback_query = espion
+    return dites
+
+
+def _boutons(scene, n=1) -> list:
+    clavier = scene.double.envoyes[scene.sig(n)["message_id"]]["reply_markup"]
+    return [b["text"] for b in clavier["inline_keyboard"][0]]
+
+
+def test_each_paper_press_is_answered_before_anything_is_written(tmp_path):
+    """« Demande reçue, traitement en cours », tout de suite, et aucune
+    alerte bloquante : elle montrerait les prix du signal comme s'ils
+    étaient ceux de la position (Vincent, 2026-09-23)."""
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    dites = _reponses(scene)
+    scene.t += 30
+    scene.press(1, "a")
+    scene.press(1, "c")
+    (premiere, alerte1, _rien), (seconde, alerte2, avant) = dites
+    assert (alerte1, alerte2) == (False, False)
+    assert premiere.startswith("Approve received") and "Confirm before " in premiere
+    assert seconde == tt.RECEIVED
+    assert b"approuv" not in avant and b"approuv" in _decisions(scene)
+    assert "✓ Approved " in scene.double.envoyes[scene.sig(1)["message_id"]]["text"]
+    scene.close()
+
+
+def test_the_first_press_names_the_exact_second_the_window_closes(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    dites = _reponses(scene)
+    scene.press(1, "a")
+    limite = local_time(scene.t + CONFIRM_S, seconds=True)
+    assert f"Confirm before {limite}." in dites[-1][0]
+    assert f"Press Confirm before {limite}," in scene.double.envoyes[
+        scene.sig(1)["message_id"]]["text"]
+    assert _boutons(scene) == ["Confirm", "Reject"]
+    scene.close()
+
+
+def test_a_confirmation_after_the_window_puts_the_card_back(tmp_path):
+    """Une fenêtre fermée se dit, et rend son bouton : sans cela, l'appui
+    suivant n'a plus rien à viser."""
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    dites = _reponses(scene)
+    scene.press(1, "a")
+    scene.t += CONFIRM_S + 1
+    scene.press(1, "c")
+    assert dites[-1][0] == tt.WINDOW_CLOSED
+    assert _decisions(scene) == b""
+    assert scene.double.envoyes[scene.sig(1)["message_id"]]["text"].startswith(
+        "PAPER · #1 · approval required")
+    assert _boutons(scene) == ["Approve trade", "Reject"]
+    approve(scene)                          # et le parcours reste possible
+    scene.close()
+
+
+def test_a_second_confirm_names_the_decision_already_written(tmp_path):
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    approve(scene)
+    dites = _reponses(scene)
+    assert scene.press(1, "c")["verdict"] == "refusé"
+    assert dites[-1][0] == "Already approved."
+    assert _decisions(scene).count('"approuvée"'.encode()) == 1
+    scene.close()
+
+
+def test_a_write_that_fails_says_so_and_gives_the_button_back(tmp_path):
+    """L'échec s'affiche sans ambiguïté sur le message lui-même — la
+    réponse immédiate, elle, n'a annoncé aucune décision."""
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    dites = _reponses(scene)
+    scene.press(1, "a")
+
+    def casse(_verdict):
+        raise ExecutionRefusal("registre indisponible")
+
+    scene.service._decideur.enregistrer = casse
+    assert scene.press(1, "c") is None
+    assert dites[-2][0] == tt.RECEIVED
+    message = scene.double.envoyes[scene.sig(1)["message_id"]]
+    assert message["text"].endswith(tt.NOT_WRITTEN)
+    assert _boutons(scene) == ["Approve trade", "Reject"]
+    assert _decisions(scene) == b""
+    scene.close()
+
+
+def test_a_card_that_arrives_on_an_open_position_states_the_exposure(tmp_path):
+    """Une fiche peut arriver alors qu'une position paper est ouverte : la
+    décision a besoin de l'exposition et du risque total AVANT (Vincent,
+    2026-09-23)."""
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    scene.t += 60
+    approve(scene)
+    scene.at(scene.t + 60)
+    assert scene.sig(1)["recorded"]["status"] == "open"
+    assert scene.sig(1)["status"] == "Open · paper stop"
+    scene.at(scene.t + 120, inject_side=1)
+    carte = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
+    ligne = [l for l in carte.split("\n") if l.startswith("Already open:")]
+    assert ligne == ["Already open: #1 LONG · total risk at stop −19.97 $ "
+                     "with this signal"]
+    rejoue(scene)
     scene.close()

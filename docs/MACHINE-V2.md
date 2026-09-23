@@ -16,6 +16,9 @@
 > 2026-09-23 : §2quater.3, cellule « sortie / retournement » qualifiée « en
 > paper » — cible de take profit à 2 R, priorité du stop dans la même bougie,
 > driver versionné `driver-ema-v2` (ratification Vincent).
+> 2026-09-23 : §2quinquies.8 point 3, exception paper — la réponse à l'appui
+> part avant l'écriture et n'annonce aucune décision ; point 6, une fiche
+> paper ne porte pas d'alerte bloquante (revue du parcours Telegram, Vincent).
 > Dernier gel de ce fichier entier : R9 (2026-09-21), empreinte conservée dans
 > `FREEZE.json` sous `machine_v2.last_frozen`.
 
@@ -1969,6 +1972,14 @@ un **refus structurel**, testé comme l'injection synthétique sur mainnet.
    Alors seulement : ligne de décision durable, publication
    (§2quinquies.5.2), `answerCallbackQuery`, édition du message. Tout
    échec → réponse explicative, **aucune ligne**.
+   **Exception paper (Vincent, 2026-09-23, revue du parcours Telegram)** :
+   sur le seul réseau `paper` — aucun ordre, aucun capital derrière la
+   fiche —, la réponse part AVANT l'écriture et dit « reçu, en cours ».
+   Elle ne prononce aucune décision, donc la règle « aucun écran n'annonce
+   une décision que le disque n'a pas rendue durable » tient entière ; elle
+   supprime les secondes de silence qu'un approbateur lit comme une panne.
+   Une écriture manquée remet la fiche et son bouton, en disant que rien
+   n'a été décidé. Sur tout autre réseau, l'ordre ci-dessus reste le seul.
 4. **Parcours** : notification → fiche complète dans le message, réseau et
    compte en première ligne, expiration en seconde → boutons `Approuver` /
    `Refuser` → confirmation par édition du message → statut réel de
@@ -1989,7 +2000,10 @@ un **refus structurel**, testé comme l'injection synthétique sur mainnet.
    consentement** ; atténuation sans nouveau système d'authentification :
    à l'appui « Confirmer », une alerte `answerCallbackQuery` dont le texte
    vient du registre, seconde lecture d'origine différente, pas une
-   preuve ; le bot dédié (A1, ratifié 2026-09-10) réduit l'exposition du jeton
+   preuve — **sauf sur le réseau `paper`, qui n'en porte aucune** (Vincent,
+   2026-09-23) : sans ordre ni capital, l'atténuation ne protégeait rien,
+   et l'alerte bloquante montrait les prix du signal comme s'ils étaient
+   ceux de la position ouverte ; le bot dédié (A1, ratifié 2026-09-10) réduit l'exposition du jeton
    sans rendre le scénario impossible ; *(A6-2)* un téléphone déverrouillé
    volé approuve comme Vincent ; *(A6-3)* un VPS compromis contourne
    l'approbation comme il contourne le coupe-circuit. Un retrait ultérieur de

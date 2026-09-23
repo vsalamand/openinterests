@@ -10,6 +10,16 @@ L'ORDRE EST CELUI DE LA SPÉCIFICATION
 explicative, aucune ligne. » Aucun écran n'annonce une décision que le
 disque n'a pas encore rendue durable.
 
+UNE FICHE PAPER RÉPOND D'ABORD, ET N'ANNONCE RIEN
+--------------------------------------------------
+Révision du 2026-09-23 (Vincent, revue du parcours Telegram) : sur le seul
+réseau `paper`, la réponse à l'appui part AVANT l'écriture, et dit « reçu,
+en cours ». Elle ne prononce aucune décision — la règle ci-dessus tient
+donc entière — et supprime les secondes de silence qu'un approbateur
+lisait comme une panne. Si l'écriture échoue, le message porte le refus
+en toutes lettres, boutons gardés. Le canary garde l'ordre d'origine et
+son alerte bloquante : là, un ordre peut partir.
+
 CHAQUE APPUI RELIT LES REGISTRES
 ---------------------------------
 Aucune mémoire de processus ne remplace une lecture — à une exception
@@ -93,8 +103,11 @@ class Repondeur:
         self._premiers = set()
         #: … et, pour une fiche PAPER, l'instant du premier appui : le
         #: contrat MVP 1 demande de confirmer dans les 60 s. Passé ce délai,
-        #: le premier appui est oublié — « Press Approve first. », sens sûr.
+        #: le premier appui est oublié — et la clé passe dans `_perimes`,
+        #: pour que l'appui tardif lise la fenêtre fermée, et non un
+        #: « Press Approve first. » qui ne dit pas ce qui s'est passé.
         self._premiers_papier = {}
+        self._perimes = set()
         #: L'écrivain des motifs de refus paper, ou `None` : sans lui, un
         #: appui de motif reçoit une réponse et n'écrit rien.
         self._motifs = motifs
@@ -124,25 +137,35 @@ class Repondeur:
                               decisions=decisions, maintenant=self._now(),
                               premiers_appuis=frozenset(self._premiers))
 
-        #: REFUS : une réponse explicative, aucune ligne, aucune édition.
+        #: REFUS : une réponse explicative, aucune ligne, aucune édition —
+        #: sauf la fenêtre de confirmation paper fermée, qui REMET la fiche
+        #: et son bouton : sans cela, l'appui suivant n'a plus rien à viser.
         if verdict["verdict"] == REFUSE:
-            self._transport.answer_callback_query(self._jeton, appui_id,
-                                                  verdict["reponse"])
+            tardif = self._fenetre_fermee(appui, verdict)
+            self._transport.answer_callback_query(
+                self._jeton, appui_id,
+                papier.WINDOW_CLOSED if tardif else verdict["reponse"])
+            if tardif:
+                self._rearmer(verdict["proposition"])
             return verdict
 
         proposition, nonce = verdict["proposition"], verdict["nonce"]
         message_id = proposition["message_id"]
         auteur = appui["from"]["id"]
+        papiere = proposition.get("network") == PAPIER
 
         #: PREMIER APPUI : aucune ligne. L'écran vient de la proposition
         #: RELUE, jamais du message affiché.
         if verdict["verdict"] == CONFIRMATION_DEMANDEE:
-            ecran = texte_confirmation(proposition)
+            limite = parse_utc(self._now()) + CONFIRM_S if papiere else None
+            ecran = texte_confirmation(proposition, confirmer_avant=limite)
             self._premiers.add((nonce, auteur))
-            if proposition.get("network") == PAPIER:
+            if papiere:
                 self._premiers_papier[(nonce, auteur)] = self._now()
-            self._transport.answer_callback_query(self._jeton, appui_id,
-                                                  verdict["reponse"])
+            self._transport.answer_callback_query(
+                self._jeton, appui_id,
+                papier.received_approve(limite) if papiere
+                else verdict["reponse"])
             self._transport.edit_message_text(self._jeton, self._chat,
                                               message_id, ecran)
             self._transport.edit_message_reply_markup(
@@ -150,20 +173,33 @@ class Repondeur:
                 reply_markup=_clavier_confirmation(nonce))
             return verdict
 
-        #: DÉCISION : l'alerte se compose AVANT l'écriture ; l'écriture et la
-        #: publication lèvent si elles échouent, et rien ne s'affiche alors.
+        #: DÉCISION. Sur une fiche paper, l'appui reçoit IMMÉDIATEMENT un
+        #: état honnête — « reçu, en cours » — avant l'écriture (Vincent,
+        #: 2026-09-23) : il n'annonce aucune décision, et un échec d'écriture
+        #: le dit sur le message lui-même, boutons gardés. Le canary garde
+        #: l'ordre de §2quinquies.8 et son alerte bloquante.
         alerte = (texte_alerte(proposition)
-                  if verdict["verdict"] == DECISION_APPROUVEE else None)
-        resultat = self._decideur.enregistrer(verdict)
+                  if verdict["verdict"] == DECISION_APPROUVEE and not papiere
+                  else None)
+        if papiere:
+            self._transport.answer_callback_query(self._jeton, appui_id,
+                                                  papier.RECEIVED)
+        try:
+            resultat = self._decideur.enregistrer(verdict)
+        except Exception:
+            if papiere:
+                self._rearmer(proposition, papier.NOT_WRITTEN)
+            raise
         self._premiers.discard((nonce, auteur))
         self._premiers_papier.pop((nonce, auteur), None)
         ecran = texte_final(proposition, resultat["decision"],
                             resultat["publication"], instant=self._now())
         retard = None
         try:
-            self._transport.answer_callback_query(
-                self._jeton, appui_id, alerte or verdict["reponse"],
-                alert=alerte is not None)
+            if not papiere:
+                self._transport.answer_callback_query(
+                    self._jeton, appui_id, alerte or verdict["reponse"],
+                    alert=alerte is not None)
             self._afficher(message_id, ecran)
         except TelegramError as exc:
             #: LA DÉCISION EST DURABLE ET PUBLIÉE : seul l'affichage manque.
@@ -179,6 +215,33 @@ class Repondeur:
             if maintenant - parse_utc(instant) > CONFIRM_S:
                 self._premiers.discard(cle)
                 del self._premiers_papier[cle]
+                self._perimes.add(cle)
+
+    def _fenetre_fermee(self, appui, verdict) -> bool:
+        """Cet appui est-il la confirmation d'une fenêtre paper fermée ?
+
+        La clé n'est retirée qu'ici : une deuxième confirmation tardive doit
+        lire la même phrase que la première.
+        """
+        proposition = verdict.get("proposition")
+        if (verdict.get("condition") != "confirmation"
+                or not isinstance(proposition, dict)
+                or proposition.get("network") != PAPIER):
+            return False
+        return (verdict.get("nonce"),
+                appui.get("from", {}).get("id")) in self._perimes
+
+    def _rearmer(self, proposition, note="") -> None:
+        """La fiche et son bouton « Approve », remis sur le même message.
+
+        Un écran qui refuse sans rendre son bouton laisse l'approbateur
+        devant une fiche morte : la fenêtre fermée et l'écriture manquée
+        rendent toutes deux le geste possible, en le disant.
+        """
+        self._transport.edit_message_text(
+            self._jeton, self._chat, proposition["message_id"],
+            texte_initial(proposition) + (f"\n\n{note}" if note else ""))
+        self._emetteur.armer(proposition)
 
     def _motif(self, appui, appui_id) -> dict:
         """Le motif optionnel d'un refus paper : jugé, écrit par le seul

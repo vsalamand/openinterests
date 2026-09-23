@@ -158,6 +158,33 @@ decisions did.
 - A banner appears only when the system needs a look: data unavailable, or
   paused. Both say what is kept and what will happen.
 
+### The Telegram decision, in two presses (Vincent's review, 2026-09-23)
+
+- **The card decides first, the model explains after**: market and side with
+  the notional, what the paper stop costs, what the take profit pays with the
+  ratio, the deadline — then the estimated entry, why now, the exit rule and
+  the planned-before-costs sentence. Nothing is said twice.
+- **The stop is named a paper stop** wherever the product says it is in
+  force or was hit — in Telegram and in a trade's state on the dashboard
+  (« Open · paper stop », where « Open · Stop active » read as an order
+  resting on Hyperliquid). « Stop Loss » stays the name of the LEVEL on the
+  dashboard, beside « Take Profit », as the validated canvas has it.
+- **Every press is answered immediately** with what happened — « Approve
+  received — nothing decided yet. Confirm before HH:MM:SS. », then
+  « Received — recording your decision… » — and never with a blocking
+  pop-up of the signal's prices.
+- **The second screen does not repeat the card**: what is being confirmed,
+  and the exact second the 60 s window closes. A press after it says the
+  window closed and puts the card and its button back.
+- **The decided screen separates the estimate from the position**: the
+  decision, then where the final values come from (the « Open » message),
+  then the signal's prices, named as estimates. A write that fails says so
+  on the message itself, and gives the button back.
+- **A repeated press names the durable state**: « Already approved. » or
+  « Already rejected. », never « no longer open ».
+- **A card that arrives while a paper position is open** states that
+  exposure and the total risk at stop before the decision.
+
 ## 7 · Hors MVP 1
 
 Embedded TradingView widget (the link suffices), a second strategy, failure
