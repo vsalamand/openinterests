@@ -139,22 +139,40 @@ neither evaluated nor closed, one loud alert.
 
 ## 6bis · What the product shows (UX contract, 2026-09-23)
 
-Three destinations, nothing else: **Home** — what you need to know now (the
-signal waiting, or the open trade with its entry, stop, target, risk/reward
-and distances, or a calm empty state), **Journal** — every signal in order,
-as cards on a phone and as a table on a desktop, and **Performance** — four
-figures (Net P&L, Total R, Win rate, Max drawdown), one curve, and what your
-decisions did.
+Three destinations, nothing else: **Positions** — what is open and what it
+risks, **Journal** — what was decided, **Performance** — what it gave.
 
-- Mobile first: 390 px, one column, bottom navigation, 44 px targets, no
-  horizontal scrolling. The desktop is the same three screens widened.
-- Plain words: Entry, Stop Loss, Take Profit, Risk, Potential profit,
-  Risk/Reward, Open, Won, Lost, Rejected, Expired, Unknown, Paused.
-- One accent colour; green, red and amber mean a business state, never
-  decoration. No market chart: the TradingView link carries the symbol.
-- Progressive disclosure: what to understand now on Home; the trade's plan,
-  execution and decision impact in its detail; fees, funding, slippage model
-  and identities folded at the bottom of that detail.
+**The design is a budget, not a taste** (Vincent, after four rounds of
+subtraction): one question per screen, two figures in a header, three items
+per line, and NO explanatory sentence at the first level. Everything else —
+the price used and its instant, the entry, the R, the size, the approval
+time and every sentence about the paper stop and the costs — lives one
+touch away, on the trade's own page.
+
+- **Readable without zooming**: body text 17 px, secondary 14 px, amounts
+  24 px and 40 px on a trade's page, touch targets 48 px. The only smaller
+  type on a screen is the `PAPER` and `TEST` mark, a section label and a
+  desktop table header — marks, not prose.
+- **Three words name the nature of every amount, and they are the only
+  ones**: `unrealised` (open), `realised` (closed), `simulated` (a signal
+  that was not taken). **A signal not taken never shows dollars.**
+- **Every line carries its number and its TEST mark** (`BTC LONG · #6 ·
+  TEST`), so a line and its Telegram card are the same trade.
+- **Positions**: how many are open, the `Planned loss at stops`, then one
+  line per position — market and side, the amount with its nature, and
+  `stop … · target …` underneath.
+- **Journal**: one decision per line, filtered by `All / Taken / Not taken`;
+  the counter counts decisions and its two categories add up to it. A simple
+  table replaces the list on a desktop.
+- **Performance**: the TEST results first when there are any — closed, open,
+  not taken — then the paper trades outside tests, which say `nothing closed
+  yet` rather than a row of zeros. One sentence closes the page: test
+  results never qualify the strategy.
+- **No chart, and no link to one**: a generic chart beside a trade does not
+  help to read that trade.
+- Green and red appear on a P&L or a risk figure and nowhere else, and each
+  one also carries its sign, so colour is never the only cue. Amber is a
+  state that needs a look.
 - A banner appears only when the system needs a look: data unavailable, or
   paused. Both say what is kept and what will happen.
 
