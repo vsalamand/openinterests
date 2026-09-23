@@ -12,10 +12,18 @@ THE RULES (contract MVP 1, §Simulation)
   rounded DOWN to the BTC size step. Recomputed at each starting instant.
 - Stop: intrabar, on the candle's low (long) or high (short); exit at the
   stop level × (1 ∓ 0.10 %). Never moved.
+- Take profit (`driver-ema-v2`, ratified 2026-09-23): a target at 2 R, above
+  the entry for a long and below it for a short, touched intrabar on the
+  candle's high (long) or low (short); the exit is AT the level, a limit fill
+  with no slippage. A version without a target (`driver-ema-v1`) is simulated
+  exactly as before: its trades are never recomputed with one.
 - Rule exit: decided at a decision instant `H` (opposite cross on the candle
   closing at `H`); exit at the OPEN of the candle opening at `H` × (1 ∓
-  0.04 %). The stop is evaluated on the decision candle FIRST: when both
-  touch the same candle, the stop wins.
+  0.04 %).
+- Precedence inside one hour, in this order: the STOP wins over everything —
+  when the stop and the target are touched in the same candle, the stop is
+  taken; then the target, which is reached before the close that decides an
+  opposite cross; then the rule exit, which happens at the next open.
 - The candle containing the starting instant is evaluated in full: a stop
   touched earlier in that hour counts (pessimistic, stated in the contract).
 - Funding: every recorded hourly rate strictly after the start and up to the
@@ -31,7 +39,8 @@ THE RULES (contract MVP 1, §Simulation)
 from __future__ import annotations
 
 from .model import (ENTRY_SLIP, HOUR_S, LONG, RISK_USD, RULE, STOP, STOP_PCT,
-                    STOP_SLIP, D, floor_hour, px, r_of, size, usd, utc_day)
+                    STOP_SLIP, TARGET, D, floor_hour, px, r_of, size, usd,
+                    utc_day)
 
 
 def _s(value):
@@ -43,16 +52,24 @@ def stop_price(fill, side: int):
     return px(D(fill) - side * D(fill) * STOP_PCT)
 
 
-def entry(side: int, start_price) -> dict:
-    """Fill, stop, size and notional from a starting price."""
+def target_price(fill, side: int, target_r):
+    """The take profit, `target_r` × the stop distance away from the fill."""
+    return px(D(fill) + side * D(fill) * STOP_PCT * D(target_r))
+
+
+def entry(side: int, start_price, target_r=None) -> dict:
+    """Fill, stop, size, notional — and the target when the driver has one."""
     if side not in (1, -1):
         raise ValueError(f"side {side!r} is neither long nor short")
     fill = px(D(start_price) * (1 + side * ENTRY_SLIP))
     distance = fill * STOP_PCT
     stop = stop_price(fill, side)
     qty = size(RISK_USD / distance)
-    return {"fill": fill, "stop": stop, "size": qty,
-            "notional": usd(qty * fill)}
+    termes = {"fill": fill, "stop": stop, "size": qty,
+              "notional": usd(qty * fill)}
+    if target_r is not None:
+        termes["target"] = target_price(fill, side, target_r)
+    return termes
 
 
 def fee_for(fees: list, ts: int) -> "dict | None":
@@ -74,7 +91,7 @@ def fee_for(fees: list, ts: int) -> "dict | None":
 
 def simulate(*, side: int, start_ts: int, start_price, candles: dict,
              opens: dict, exit_decision_ts, funding: dict, fees: list,
-             horizon_ts: int) -> dict:
+             horizon_ts: int, target_r=None) -> dict:
     """One simulation. Every number of the result is a string.
 
     `candles`: closed candles by opening second, `(o, h, l, c)` Decimals;
@@ -83,8 +100,9 @@ def simulate(*, side: int, start_ts: int, start_price, candles: dict,
     `{"rate", "address", "t_read", "source"}`; `horizon_ts`: the last
     decision instant — every candle closing at or before it should exist.
     """
-    e = entry(side, start_price)
+    e = entry(side, start_price, target_r)
     fill, stop, qty, notional = e["fill"], e["stop"], e["size"], e["notional"]
+    cible = e.get("target")
     t = floor_hour(start_ts)
     exit_px = kind = exit_at = None
     gap_at = None
@@ -103,9 +121,17 @@ def simulate(*, side: int, start_ts: int, start_price, candles: dict,
         best = max(best, favorable * qty)
         touche = l <= stop if side == LONG else h >= stop
         if touche:
+            #: THE STOP WINS OVER EVERYTHING inside one hour: when the stop
+            #: and the target are touched in the same candle, nothing tells
+            #: which came first, and the losing one is taken.
             exit_px, kind, exit_at = px(stop * (1 - side * STOP_SLIP)), STOP, t + HOUR_S
             break
         last_px, last_ts = c, t + HOUR_S
+        if cible is not None and (h >= cible if side == LONG else l <= cible):
+            #: THE TARGET, reached inside the hour — before any close that
+            #: could decide an opposite cross. A limit fill, at the level.
+            exit_px, kind, exit_at = cible, TARGET, t + HOUR_S
+            break
         if exit_decision_ts is not None and t + HOUR_S == exit_decision_ts:
             suivante = candles.get(exit_decision_ts)
             ouverture = suivante[0] if suivante else opens.get(exit_decision_ts)
@@ -136,9 +162,16 @@ def simulate(*, side: int, start_ts: int, start_price, candles: dict,
 
     resultat = {
         "side": side, "start_ts": start_ts, "start_price": _s(D(start_price)),
-        "fill": _s(fill), "stop": _s(stop), "size": _s(qty),
+        "fill": _s(fill), "stop": _s(stop), "target": _s(cible),
+        "target_r": _s(None if target_r is None else D(target_r)),
+        "size": _s(qty),
         "notional": _s(notional), "fee_entry": fee_in,
         "stop_loss_gross": _s(usd(qty * abs(fill - stop))),
+        #: THE PLANNED SIDES OF THE TRADE, BEFORE COSTS: what the stop and the
+        #: target are worth at their level. The net result, further down,
+        #: counts fees, funding and slippage — which is why a target reached
+        #: pays a little less than its planned 2 R.
+        "target_gain_gross": _s(None if cible is None else usd(qty * abs(cible - fill))),
         "best_r": _s(r_of(best)), "candles_evaluated": evaluated,
         "funding": _s(cout_funding), "gap_at": gap_at,
         "exit_pending": exit_pending,

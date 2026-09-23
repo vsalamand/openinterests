@@ -19,15 +19,15 @@ import json
 
 from . import engine, strategy_ema
 from . import telegram_text as tt
-from .model import (APPROVED, COIN, DECISION_LABELS, DISPLAY, EXPIRED, HOUR_S,
-                    INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE, MARKET, NETWORK,
-                    PENDING, REJECTED, SIDES, STRATEGY, TEST, VERSION, D,
-                    floor_hour, intention_id, label, model_version, usd, utc)
+from .model import (APPROVED, COIN, DECISION_LABELS, DISPLAY, DRIVER_V1,
+                    EXPIRED, HOUR_S, INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE,
+                    LOST, MARKET, NETWORK, PENDING, REJECTED, SIDES, TEST,
+                    WON, D, floor_hour, intention_id, label, usd, utc)
 
 SCHEMA = "paper-snapshot/1"
 INPUTS = ("run", "candles", "funding", "fees", "mid", "read_failed", "tick",
           "inject", "proposed", "propose_failed", "decided", "motif",
-          "l4_closed", "l4_state", "sent")
+          "l4_closed", "l4_state", "sent", "driver")
 CHECKPOINT = "checkpoint"
 #: A message is given up after this many failed sends: never a loop.
 SEND_ATTEMPTS = 3
@@ -44,8 +44,11 @@ def sha(obj) -> str:
 
 
 class State:
-    def __init__(self, driver_bytes: bytes):
-        self.model_version = model_version(driver_bytes)
+    def __init__(self, driver_bytes: bytes = b""):
+        #: THE SEGMENT IN FORCE. A journal written before the take profit
+        #: carries no `driver` line: its signals are `driver-ema-v1`, and they
+        #: keep its rules for ever. A `driver` line opens the next segment.
+        self.driver = dict(DRIVER_V1)
         self.candles, self.volumes, self.opens, self.funding = {}, {}, {}, {}
         self.fees, self.mid, self.now = [], None, None
         self.first_run = None
@@ -82,6 +85,7 @@ class State:
                 self.event(t_signal, "invalidated · opposite signal before a decision",
                            ancien["label"])
         sig = {"n": n, "label": label(n), "source": source, "side": side,
+               "driver": dict(self.driver),
                "t_signal": t_signal, "close_ref": str(close), "expires": expires,
                "reason": reason, "proposal": "to_propose", "proposal_why": "",
                "intention_id": None, "message_id": None, "nonce": None,
@@ -187,6 +191,11 @@ def apply(st: State, line: dict) -> None:
         sig = st.by_intention(line["intention_id"])
         if sig is not None:
             sig["motif"] = line["motif"]
+    elif ev == "driver":
+        st.driver = dict(line["driver"])
+        st.event(line["t"], f"strategy version · {st.driver['strategy']}"
+                            + (f" · take profit {st.driver['target_r']} R"
+                               if st.driver["target_r"] else " · no take profit"))
     elif ev == "l4_closed":
         st.by_n(line["n"])["l4_closed"] = True
     elif ev == "l4_state":
@@ -232,14 +241,17 @@ def _exit_for(st: State, side, start_ts, horizon):
     return None
 
 
-def _simulate(st: State, side, start_ts, start_price):
+def _simulate(st: State, sig, start_ts, start_price):
+    """One simulation, under the rules of THE SIGNAL'S OWN driver version."""
     horizon = _horizon(st)
+    side = sig["side"]
     return engine.simulate(
         side=side, start_ts=start_ts, start_price=start_price,
         candles=st.candles, opens=st.opens,
         exit_decision_ts=_exit_for(st, side, start_ts, horizon),
         funding=st.funding, fees=st.fees,
-        horizon_ts=horizon if horizon is not None else floor_hour(start_ts))
+        horizon_ts=horizon if horizon is not None else floor_hour(start_ts),
+        target_r=sig["driver"]["target_r"])
 
 
 def _status(st: State, sig) -> str:
@@ -254,7 +266,8 @@ def _status(st: State, sig) -> str:
         if rec is None:
             return "Not opened · confirmation not consumed in its window"
         if rec["status"] == "closed":
-            return f"Closed · {rec['exit_kind']}"
+            issue = "Won" if sig["result"] == WON else "Lost"
+            return f"{issue} · {rec['exit_kind']}"
         if st.paused_since is not None:
             return "Paused · not evaluated"
         if rec["gap_at"] is not None or st.streak:
@@ -262,57 +275,82 @@ def _status(st: State, sig) -> str:
         return "Open · Stop active"
     ref = sig["reference"]
     if ref["status"] == "closed":
-        return f"Simulated · {ref['exit_kind']}"
-    return "Simulated · open"
+        return f"Hypothetical · {ref['exit_kind']}"
+    return "Hypothetical · running"
 
 
-def _outcome_line(r_values):
-    """n, net, cumulative R, max drawdown, wins/losses, averages."""
+def _serie(sims):
+    """Cumulative R, drawdown and distribution over closed, complete
+    simulations, in the order they closed."""
+    faits = sorted(sims, key=lambda p: (p[1]["exit_ts"], p[0]["n"]))
     cumul, pic, dd, serie = D(0), D(0), D(0), []
-    for t, r in r_values:
-        cumul += D(r)
+    for sig, x in faits:
+        cumul += D(x["r"])
         pic = max(pic, cumul)
         dd = max(dd, pic - cumul)
-        serie.append([t, str(cumul), str(pic - cumul)])
-    n = len(r_values)
+        serie.append([x["exit_ts"], str(cumul), str(pic - cumul), sig["n"]])
+    n = len(faits)
     return {"n": n, "cum_r": str(cumul), "max_dd_r": str(dd),
-            "wins": sum(1 for _t, r in r_values if D(r) > 0),
-            "losses": sum(1 for _t, r in r_values if D(r) <= 0),
+            "net_usd": str(usd(sum((D(x["net"]) for _s, x in faits), D(0)))),
+            "costs_usd": str(usd(sum((D(x["fees"]) + D(x["funding"])
+                                      for _s, x in faits), D(0)))),
+            "wins": sum(1 for _s, x in faits if D(x["r"]) > 0),
+            "losses": sum(1 for _s, x in faits if D(x["r"]) <= 0),
             "avg_r": str((cumul / n).quantize(D("0.0001"))) if n else None,
-            "series": serie, "distribution": [r for _t, r in r_values]}
+            "avg_held_h": (str((D(sum(x["held_s"] for _s, x in faits)) / n / HOUR_S)
+                               .quantize(D("0.1"))) if n else None),
+            "signals": [sig["n"] for sig, _x in faits],
+            "series": serie, "distribution": [x["r"] for _s, x in faits]}
 
 
-def _group(sims):
-    """Aggregate closed, complete simulations `(sig, sim)` ordered by exit."""
-    faits = sorted([(s, x) for s, x in sims if x and x["status"] == "closed"
-                    and x["r"] is not None], key=lambda p: (p[1]["exit_ts"], p[0]["n"]))
-    ligne = _outcome_line([(x["exit_ts"], x["r"]) for _s, x in faits])
-    ligne["net_usd"] = str(usd(sum((D(x["net"]) for _s, x in faits), D(0))))
-    ligne["costs_usd"] = str(usd(sum((D(x["fees"]) + D(x["funding"]) for _s, x in faits), D(0))))
-    ligne["avg_held_h"] = (str((D(sum(x["held_s"] for _s, x in faits)) / len(faits) / HOUR_S).quantize(D("0.1")))
-                           if faits else None)
-    ligne["signals"] = [s["n"] for s, _x in faits]
-    return ligne
+def _closed(sims):
+    return [(s, x) for s, x in sims if x and x["status"] == "closed"
+            and x.get("r") is not None]
 
 
-def _performance(signals):
-    groupes = {"all": [s for s in signals if s["decision"] in (APPROVED, REJECTED, EXPIRED)]}
-    for d in (APPROVED, REJECTED, EXPIRED):
-        groupes[d] = [s for s in signals if s["decision"] == d]
-    perf = {k: _group([(s, s["reference"]) for s in v]) for k, v in groupes.items()}
-    perf["approved_recorded"] = _group([(s, s["recorded"]) for s in groupes[APPROVED]])
-    impacts = [D(s["delay_impact_r"]) for s in signals if s.get("delay_impact_r") is not None]
+def _performance(signals) -> dict:
+    """WHAT COUNTS, AND WHAT NEVER DOES.
+
+    The P&L, the R, the win rate, the drawdown and the curve come from the
+    trades you TOOK and that are CLOSED — nothing else. A trade still open is
+    neither won nor lost; a rejected or expired signal keeps a HYPOTHETICAL
+    result, in its own place, and never enters those numbers.
+    """
+    pris = [s for s in signals if s["decision"] == APPROVED and s["recorded"]]
+    realise = _closed([(s, s["recorded"]) for s in pris])
+    ouverts = [(s, s["recorded"]) for s in pris if s["recorded"]["status"] == "open"]
+    refuses = _closed([(s, s["reference"]) for s in signals if s["decision"] == REJECTED])
+    expires = _closed([(s, s["reference"]) for s in signals if s["decision"] == EXPIRED])
+    reference_des_pris = _closed([(s, s["reference"]) for s in pris])
+
+    taken = _serie(realise)
+    taken["win_rate_pct"] = (str((D(taken["wins"]) * 100 / taken["n"]).quantize(D("0.1")))
+                             if taken["n"] else None)
+    impacts = [D(s["delay_impact_r"]) for s, _x in realise
+               if s.get("delay_impact_r") is not None]
     decidees = sum(1 for s in signals if s["decision"] in (APPROVED, REJECTED))
-    perf["decision_rate"] = [decidees, len(groupes["all"])]
-    perf["delay_impact_avg_r"] = (str((sum(impacts) / len(impacts)).quantize(D("0.0001")))
-                                  if impacts else None)
-    perf["delay_impact_n"] = len(impacts)
-    perf["counts"] = {"signals": len(signals),
-                      "open": sum(1 for s in signals if s["recorded"]
-                                  and s["recorded"]["status"] == "open"),
-                      "invalidated": sum(1 for s in signals if s["decision"] == INVALIDATED),
-                      "pending": sum(1 for s in signals if s["decision"] == PENDING)}
-    return perf
+    proposees = sum(1 for s in signals if s["decision"] in (APPROVED, REJECTED, EXPIRED))
+    return {
+        "taken": taken,
+        "open": {"n": len(ouverts),
+                 "unrealized_r": str(sum((D(x["unrealized_r"]) for _s, x in ouverts
+                                          if x.get("unrealized_r") is not None), D(0))),
+                 "signals": [s["n"] for s, _x in ouverts]},
+        "hypothetical": {REJECTED: _serie(refuses), EXPIRED: _serie(expires)},
+        #: The same trades you took, simulated from the signal instant: what
+        #: the delay between the signal and your confirmation cost or gained.
+        "taken_from_signal": _serie(reference_des_pris),
+        "delay_impact_avg_r": (str((sum(impacts) / len(impacts)).quantize(D("0.0001")))
+                               if impacts else None),
+        "delay_impact_n": len(impacts),
+        "decision_rate": [decidees, proposees],
+        "counts": {"signals": len(signals), "taken": len(pris),
+                   "closed": taken["n"], "open": len(ouverts),
+                   "rejected": sum(1 for s in signals if s["decision"] == REJECTED),
+                   "expired": sum(1 for s in signals if s["decision"] == EXPIRED),
+                   "invalidated": sum(1 for s in signals if s["decision"] == INVALIDATED),
+                   "pending": sum(1 for s in signals if s["decision"] == PENDING)},
+    }
 
 
 def _market(st: State):
@@ -382,21 +420,30 @@ def snapshot(st: State) -> dict:
     for brut in st.signals:
         sig = dict(brut)
         sig["decision"], sig["decided_at"] = _expire(st, brut)
-        sig["estimate"] = {k: str(v) for k, v in engine.entry(sig["side"], sig["close_ref"]).items()}
+        cible = sig["driver"]["target_r"]
+        sig["estimate"] = {k: str(v) for k, v in
+                           engine.entry(sig["side"], sig["close_ref"], cible).items()}
         sig["reference"] = (None if sig["decision"] == INVALIDATED else
-                            _simulate(st, sig["side"], sig["t_signal"], sig["close_ref"]))
+                            _simulate(st, sig, sig["t_signal"], sig["close_ref"]))
         sig["recorded"] = None
         if sig["decision"] == APPROVED and sig["consumed"]:
-            sig["recorded"] = _simulate(st, sig["side"], sig["consumed"]["t"],
+            sig["recorded"] = _simulate(st, sig, sig["consumed"]["t"],
                                         sig["consumed"]["mid"]["price"])
         ref, rec = sig["reference"], sig["recorded"]
         sig["delay_impact_r"] = (str(D(rec["r"]) - D(ref["r"]))
                                  if rec and ref and rec.get("r") is not None
                                  and ref.get("r") is not None
                                  else None)
+        #: WON OR LOST BY THE SIGN OF THE NET RESULT, the cause beside it.
+        #: A trade still open is neither, and a hypothetical result never
+        #: makes a win or a loss.
+        rendu = sig["recorded"]
+        sig["result"] = (None if not rendu or rendu["status"] != "closed"
+                         or rendu.get("r") is None
+                         else (WON if D(rendu["r"]) > 0 else LOST))
         sig["status"] = _status(st, sig)
         sig["decision_label"] = DECISION_LABELS[sig["decision"]]
-        sig["model_version"] = st.model_version
+        sig["model_version"] = sig["driver"]["model_version"]
         signals.append(sig)
     live = [s for s in signals if s["source"] == LIVE]
     positions = [s["n"] for s in signals if s["recorded"] and s["recorded"]["status"] == "open"]
@@ -408,10 +455,12 @@ def snapshot(st: State) -> dict:
             "next_decision": (floor_hour(st.now) + HOUR_S + 60) if st.now else None,
             "first_run": st.first_run}
     return {
-        "schema": SCHEMA, "generated_at": st.now, "model_version": st.model_version,
-        "strategy": {"id": STRATEGY, "l4": L4_STRATEGY, "version": VERSION,
-                     "display": DISPLAY, "coin": COIN, "market": MARKET,
-                     "network": NETWORK},
+        "schema": SCHEMA, "generated_at": st.now,
+        "model_version": st.driver["model_version"], "driver": st.driver,
+        "strategy": {"id": st.driver["strategy"], "l4": L4_STRATEGY,
+                     "version": st.driver["version"], "display": DISPLAY,
+                     "coin": COIN, "market": MARKET, "network": NETWORK,
+                     "target_r": st.driver["target_r"]},
         "status": etat, "market": _market(st), "signals": signals,
         "positions": positions,
         "performance": {"live": _performance(live), "all": _performance(signals)},
@@ -431,20 +480,31 @@ def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None") -> dict:
     """The unsealed L4 fiche of a paper signal: every field of the closed
     whitelist, honest about paper — no account, no order, no capital."""
     from ..machine.execution import client_id
-    est = engine.entry(sig["side"], sig["close_ref"])
+    cible_r = sig["driver"]["target_r"]
+    est = engine.entry(sig["side"], sig["close_ref"], cible_r)
     frais = (f"{fees['rate']} per side · {fees['source']} read {utc(fees['t_read'])}"
              if fees else "not read yet — the simulation stays incomplete until it is")
+    #: THE TARGET TRAVELS IN THE CLOSED WHITELIST, in the two fields made for
+    #: it: what the trade aims at, and what that aim is worth before costs.
+    #: No field is added to the fiche (`MACHINE-V2.md` §2quinquies.2).
+    if cible_r is None:
+        objectif = "opposite EMA cross, or stop"
+        gain = "not claimed — exploratory strategy"
+    else:
+        objectif = (f"take profit {est['target']} ({cible_r} R) · or an "
+                    f"opposite EMA cross, or the stop")
+        gain = (f"{usd(est['size'] * abs(est['target'] - est['fill'])).quantize(D('0.01'))} "
+                f"({cible_r} R) planned at the target, before costs")
     return {
         "account": "paper — no order account, no key", "coin": COIN,
         "cloid": client_id(L4_STRATEGY, COIN, sig["n"], "open"),
-        "exposure_after": "none — paper", "expected_return":
-        "not claimed — exploratory strategy", "fees": frais,
+        "exposure_after": "none — paper", "expected_return": gain, "fees": frais,
         "funded_capital": 0.0, "funding": "hourly fundingHistory rates, recorded",
         "hash": "", "intention_id": intention_id(sig["n"], now_ts),
         "limit_px": float(est["fill"]), "network": NETWORK,
         "not_after": utc(sig["expires"]), "not_before": utc(now_ts),
         "notional_estimate": float(est["notional"]),
-        "objective": "opposite EMA cross, or stop",
+        "objective": objectif,
         "order_type": "none — paper, simulated fill",
         "quantity": float(est["size"]), "reason": sig["reason"],
         "risk_to_stop": str(usd(est["size"] * abs(est["fill"] - est["stop"])).quantize(D("0.01"))),

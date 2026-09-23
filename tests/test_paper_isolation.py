@@ -24,7 +24,7 @@ from openinterests.research.machine.l4.deciding import Decideur
 from openinterests.research.machine.l4.intention import sealed
 from openinterests.research.machine.l4.proposal import Proposer
 from openinterests.research.paper import derive as dv
-from openinterests.research.paper.model import L4_STRATEGY, utc
+from openinterests.research.paper.model import L4_STRATEGY, driver, utc
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys
 
 T = 1_790_078_460
@@ -52,7 +52,8 @@ def _accord_papier(tmp_path):
     execution.parent.mkdir(parents=True)
     execution.touch()
     sig = {"n": 7, "side": 1, "close_ref": "100000", "expires": T + 3600,
-           "reason": "EMA 20 crossed above EMA 50 · 1h close 100 000"}
+           "reason": "EMA 20 crossed above EMA 50 · 1h close 100 000",
+           "driver": driver()}
     fiche = sealed(dv.fiche_of(sig, now_ts=T, fees=None))
     proposeur = Proposer(intentions, strategy_id=L4_STRATEGY)
     proposee = proposeur.propose(fiche, boundary=7, message_id=11)

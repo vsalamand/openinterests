@@ -11,8 +11,9 @@ from __future__ import annotations
 from openinterests.research.paper import derive as dv
 from openinterests.research.paper.model import D, driver_path
 from openinterests.research.machine.l4 import registry
+from openinterests.research.paper.model import DRIVER_V1, driver
 from tests.paper_scene import (Scene, closes_crash, closes_exit_rule,
-                               closes_flip, tick_of)
+                               closes_flip, closes_target, tick_of)
 
 
 def rejoue(scene):
@@ -45,7 +46,7 @@ def test_approve_confirm_then_closed_by_the_exit_rule(tmp_path):
     scene.at(scene.t + 60)
     sig = scene.sig(1)
     assert sig["decision"] == "approved" and sig["recorded"]["status"] == "open"
-    ouvert = scene.message("PAPER · #1 · Open · Stop active")
+    ouvert = scene.message("PAPER · #1 · Open")
     assert len(ouvert) == 1 and "Paper position opened." in ouvert[0]["text"]
     assert sig["recorded"]["start_price"] == "100640"      # mid = last close + 40
 
@@ -56,9 +57,9 @@ def test_approve_confirm_then_closed_by_the_exit_rule(tmp_path):
     assert sig["reference"]["exit_kind"] == "exit rule"
     assert D(sig["delay_impact_r"]) == D(sig["recorded"]["r"]) - D(sig["reference"]["r"])
     assert (suivant["side"], suivant["proposal"]) == (-1, "proposed")
-    ferme = scene.message("PAPER · #1 · Closed · exit rule")
+    ferme = scene.message("PAPER · #1 · Lost · exit rule")
     assert len(ferme) == 1
-    assert "Closed — opposite EMA cross at" in ferme[0]["text"]
+    assert "Closed on an opposite EMA cross at" in ferme[0]["text"]
     assert "Flat. A SHORT signal follows." in ferme[0]["text"]
     fins = [(l["event"], l.get("issue")) for l in scene.lines("intentions.jsonl")
             if l.get("intention_id") == sig["intention_id"]]
@@ -78,8 +79,8 @@ def test_approve_then_stop_hit(tmp_path):
     rec = scene.sig(1)["recorded"]
     assert (rec["status"], rec["exit_kind"]) == ("closed", "stop")
     assert rec["r"].startswith("-1.0")
-    texte = scene.message("PAPER · #1 · Closed · stop")[0]["text"]
-    assert texte.split("\n")[1].startswith("Stop hit at ")
+    texte = scene.message("PAPER · #1 · Lost · stop")[0]["text"]
+    assert texte.split("\n")[1].startswith("Stop Loss hit at ")
     assert "after fees and funding" in texte
     rejoue(scene)
     scene.close()
@@ -284,4 +285,71 @@ def test_the_command_replays_a_journal_and_refuses_a_key(tmp_path, capsys):
                     environ={}) == 0
     assert '"identical": true' in capsys.readouterr().out
     assert cli.main(["run"], environ={"HL_AGENT_KEY_MAINNET": "x"}) == 2
+    scene.close()
+
+
+def test_the_take_profit_closes_the_trade_and_says_so(tmp_path):
+    """`driver-ema-v2`: a target at 2 R, reached before any opposite cross."""
+    scene = Scene(tmp_path, closes_target())
+    scene.run()
+    sig = scene.sig(1)
+    carte = scene.double.envoyes[sig["message_id"]]["text"]
+    assert "Take Profit: " in carte and "Risk/Reward: 1:2" in carte
+    assert "Planned, before costs" in carte
+    scene.t += 120
+    approve(scene)
+    scene.at(scene.t + 60)
+    ouvert = scene.message("PAPER · #1 · Open")[0]["text"]
+    assert "Take Profit: " in ouvert and "Risk/Reward: 1:2" in ouvert
+    for k in range(211, 218):
+        scene.at(tick_of(k) + 70)
+    rec = scene.sig(1)["recorded"]
+    assert (rec["status"], rec["exit_kind"]) == ("closed", "take profit")
+    assert rec["exit"] == rec["target"] and D(rec["r"]) > D("1.9")
+    assert scene.sig(1)["result"] == "won"
+    gagne = scene.message("PAPER · #1 · Won · take profit")[0]["text"]
+    assert gagne.split("\n")[1].startswith("Take Profit reached at ")
+    assert "Planned +" in gagne
+    rejoue(scene)
+    scene.close()
+
+
+def test_the_journal_opens_a_new_segment_and_keeps_the_old_trades(tmp_path):
+    """A journal written under v1 keeps v1 rules for its own signals; the
+    pilot opens a segment for v2, and only the new signals carry the target."""
+    scene = Scene(tmp_path, closes_target())
+    lignes = []
+
+    def ancienne(body):
+        #: the first run is replayed as if the pilot had been the v1 one
+        lignes.append(body)
+    scene.run()
+    del ancienne, lignes
+    sig = scene.sig(1)
+    assert sig["driver"]["strategy"] == "driver-ema-v2"
+    assert sig["driver"]["target_r"] == "2"
+    assert scene.snap["driver"] == driver()
+    events = [l for l in registry.read(scene.paper / "paper.jsonl")["lines"]
+              if l.get("event") == "driver"]
+    assert len(events) == 1 and events[0]["driver"]["version"] == 2
+    scene.at(tick_of(211) + 70)
+    assert len([l for l in registry.read(scene.paper / "paper.jsonl")["lines"]
+                if l.get("event") == "driver"]) == 1     # one segment, not one a run
+    scene.close()
+
+
+def test_a_v1_signal_keeps_its_rules_and_is_never_recomputed(tmp_path):
+    """A journal whose signals were born before the take profit: no target on
+    them, and their model version is the one v1 always had."""
+    from openinterests.research.paper import derive as dv2
+    scene = Scene(tmp_path, closes_target())
+    scene.run()
+    lignes = [dict(l) for l in registry.read(scene.paper / "paper.jsonl")["lines"]
+              if l.get("event") != "driver"]
+    snap = dv2.derive(lignes, driver_path().read_bytes())
+    sig = snap["signals"][0]
+    assert sig["driver"] == DRIVER_V1
+    assert sig["estimate"].get("target") is None
+    assert sig["reference"]["target"] is None
+    assert sig["model_version"] == DRIVER_V1["model_version"]
     scene.close()

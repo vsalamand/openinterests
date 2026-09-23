@@ -13,15 +13,33 @@ paused. Every message starts with PAPER; a test signal says TEST as well.
 """
 from __future__ import annotations
 
+import re
+
 from .engine import stop_price
 from .model import (DISPLAY, EMA_FAST, EMA_SLOW, MARKET, MINUS, REASONS,
-                    SIDES, D, fmt_int, fmt_r, fmt_size, fmt_usd, label,
-                    local_time, parse_utc, signal_number, stop_sign_text)
+                    SIDES, STOP, TARGET, WON, D, fmt_int, fmt_r, fmt_size,
+                    fmt_usd, label, local_time, parse_utc, signal_number,
+                    stop_sign_text, target_sign_text, usd)
 
-RECALCULATED = ("Recalculated at confirmation: entry, size, stop and risk "
-                "from the mark at that moment.")
-CONFIRM_NOTE = ("Confirm within 60 s. A decision is final. Entry, size, stop "
-                "and risk are recalculated from the mark at confirmation.")
+#: HOW THE TARGET TRAVELS IN THE SEALED FICHE. `objective` is written by
+#: `derive.fiche_of` in exactly this shape when the driver has a take profit,
+#: and holds the plain sentence of a version without one. Reading it back is
+#: what keeps the fiche's closed whitelist untouched.
+CIBLE = re.compile(r"^take profit (?P<px>[0-9.]+) \((?P<r>[0-9.]+) R\)")
+
+RECALCULATED = ("Recalculated at confirmation: entry, Stop Loss, Take Profit, "
+                "size and Risk/Reward, from the mark at that moment.")
+#: The same sentence for a version that has no target.
+RECALCULATED_NO_TARGET = ("Recalculated at confirmation: entry, Stop Loss, "
+                          "size and risk, from the mark at that moment.")
+#: THE PLANNED SIDE OF A TRADE, SAID ONCE AND EVERYWHERE (Vincent,
+#: 2026-09-23): the risk, the potential profit and the ratio are planned
+#: BEFORE costs; every result counts fees, funding and slippage.
+PLANNED = ("Planned, before costs — fees, funding and slippage are counted "
+           "in the result.")
+CONFIRM_NOTE = ("Confirm within 60 s. A decision is final. Entry, Stop Loss, "
+                "Take Profit, size and Risk/Reward are recalculated from the "
+                "mark at confirmation.")
 TEST_PREFIX = "TEST"
 _SIDE = {"buy": 1, "sell": -1}
 
@@ -47,26 +65,50 @@ def test_reason(close) -> str:
 
 # -- 1 · the signal card (the approval service renders it) -------------------
 
+def target_of(proposee: dict) -> tuple:
+    """`(target price, target in R)` of a fiche, or `(None, None)` when its
+    driver version has no take profit."""
+    lu = CIBLE.match(str(proposee.get("objective", "")))
+    return (D(lu.group("px")), D(lu.group("r"))) if lu else (None, None)
+
+
 def card(proposee: dict, *, note: str = None) -> str:
     """The card of a paper fiche, from its sealed fields only."""
     side = _SIDE[proposee["side"]]
     test = str(proposee["reason"]).startswith(TEST_PREFIX)
     numero = signal_number(proposee["intention_id"])
     fill = D(str(proposee["limit_px"]))
+    quantite = D(str(proposee["quantity"]))
+    risque = D(proposee["risk_to_stop"])
+    cible, cible_r = target_of(proposee)
     lignes = [
         f"{_paper(test)} · {DISPLAY} · {label(numero)}",
         f"{MARKET} · {SIDES[side]} · {local_time(parse_utc(proposee['not_before']))}",
         "",
         f"Signal: {proposee['reason']}",
         f"Estimated entry: {fmt_int(fill)} · simulated fill",
-        f"Size: {fmt_size(D(str(proposee['quantity'])))} BTC ≈ "
+        f"Stop Loss: {fmt_int(stop_price(fill, side))} · {stop_sign_text(side)}",
+    ]
+    if cible is not None:
+        gain = usd(quantite * abs(cible - fill))
+        lignes += [
+            f"Take Profit: {fmt_int(cible)} · {target_sign_text(side, cible_r)}",
+            f"Risk: {MINUS}{risque:.2f} $ · 1 R",
+            f"Potential profit: +{gain:.2f} $ · {cible_r.normalize()} R",
+            f"Risk/Reward: 1:{cible_r.normalize()}",
+        ]
+        regle = "take profit, stop, or an opposite EMA cross"
+    else:
+        lignes += [f"Risk: {MINUS}{risque:.2f} $ · 1 R"]
+        regle = str(proposee["objective"])
+    lignes += [
+        f"Size: {fmt_size(quantite)} BTC ≈ "
         f"{fmt_int(D(str(proposee['notional_estimate'])))} $",
-        f"Modelled risk: {MINUS}{D(proposee['risk_to_stop']):.2f} $ · 1 R",
-        f"Stop loss: {fmt_int(stop_price(fill, side))} · {stop_sign_text(side)}",
-        f"Exit rule: {proposee['objective']}",
+        f"Exit rule: {regle}",
         f"Expires: {local_time(parse_utc(proposee['not_after']))}",
         "",
-        RECALCULATED,
+        PLANNED,
+        RECALCULATED if cible is not None else RECALCULATED_NO_TARGET,
     ]
     if note:
         lignes += ["", note]
@@ -92,9 +134,13 @@ def alert(proposee: dict) -> str:
     """The pop-up at Confirm: facts of the registry, under 200 characters."""
     side = _SIDE[proposee["side"]]
     fill = D(str(proposee["limit_px"]))
-    return (f"PAPER · {label(signal_number(proposee['intention_id']))} · BTC "
-            f"{SIDES[side]} · est. entry {fmt_int(fill)} · stop "
-            f"{fmt_int(stop_price(fill, side))} · risk 10 $")
+    cible, _r = target_of(proposee)
+    texte = (f"PAPER · {label(signal_number(proposee['intention_id']))} · BTC "
+             f"{SIDES[side]} · est. entry {fmt_int(fill)} · stop "
+             f"{fmt_int(stop_price(fill, side))}")
+    if cible is not None:
+        texte += f" · target {fmt_int(cible)}"
+    return texte + f" · risk {MINUS}{D(proposee['risk_to_stop']):.2f} $"
 
 
 def card_note_expired(ts) -> str:
@@ -111,16 +157,28 @@ def opened(sig: dict, *, next_decision_ts: int) -> str:
     rec = sig["recorded"]
     side = sig["side"]
     signe = "+" if side == 1 else MINUS
-    return "\n".join([
-        _head(sig["label"], "Open · Stop active", sig["source"] == "test"),
+    lignes = [
+        _head(sig["label"], "Open", sig["source"] == "test"),
         "Paper position opened.",
         f"Entry: {fmt_int(rec['fill'])} · mark {fmt_int(rec['start_price'])} "
         f"{signe} 0.04 %",
+        f"Stop Loss: {fmt_int(rec['stop'])} · {stop_sign_text(side)} · "
+        f"{MINUS}{D(rec['stop_loss_gross']):.2f} $ · 1 R",
+    ]
+    if rec.get("target") is not None:
+        cible_r = D(rec["target_r"])
+        lignes += [
+            f"Take Profit: {fmt_int(rec['target'])} · "
+            f"{target_sign_text(side, cible_r)} · "
+            f"+{D(rec['target_gain_gross']):.2f} $ · {cible_r.normalize()} R",
+            f"Risk/Reward: 1:{cible_r.normalize()}",
+        ]
+    lignes += [
         f"Size: {fmt_size(rec['size'])} BTC ≈ {fmt_int(rec['notional'])} $",
-        f"Stop: {fmt_int(rec['stop'])} · {stop_sign_text(side)} · active",
-        f"Stop loss: {MINUS}{D(rec['stop_loss_gross']):.2f} $ · 1 R",
+        PLANNED,
         f"Next decision: {local_time(next_decision_ts)}",
-    ])
+    ]
+    return "\n".join(lignes)
 
 
 def _held(seconds: int) -> str:
@@ -129,13 +187,17 @@ def _held(seconds: int) -> str:
     return f"{round(seconds / 3600)} h"
 
 
+#: What closed a trade, in plain words.
+CAUSES = {TARGET: "Take Profit reached at", STOP: "Stop Loss hit at",
+          "exit rule": "Closed on an opposite EMA cross at"}
+
+
 def closed(sig: dict, *, follower: "dict | None") -> str:
     rec = sig["recorded"]
-    stop = rec["exit_kind"] == "stop"
-    tete = _head(sig["label"], "Closed · " + ("stop" if stop else "exit rule"),
+    issue = "Won" if sig.get("result") == WON else "Lost"
+    tete = _head(sig["label"], f"{issue} · {rec['exit_kind']}",
                  sig["source"] == "test")
-    premiere = (f"Stop hit at {fmt_int(rec['exit'])}" if stop else
-                f"Closed — opposite EMA cross at {fmt_int(rec['exit'])}")
+    premiere = f"{CAUSES[rec['exit_kind']]} {fmt_int(rec['exit'])}"
     if rec["net"] is None:
         net = "Net pending: fee rate or funding not yet recorded"
     else:
@@ -145,6 +207,9 @@ def closed(sig: dict, *, follower: "dict | None") -> str:
         suite = f"Flat. A {SIDES[follower['side']]} signal follows."
     else:
         suite = "Flat until the next EMA cross."
+    if rec["exit_kind"] == TARGET and rec.get("target_gain_gross"):
+        suite = (f"Planned +{D(rec['target_gain_gross']):.2f} $ at the target, "
+                 f"before costs. " + suite)
     return "\n".join([tete, premiere, net, suite])
 
 
