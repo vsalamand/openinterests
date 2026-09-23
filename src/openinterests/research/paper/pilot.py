@@ -44,7 +44,7 @@ from ..machine.l4.recording import HaltingWriter
 from . import derive as dv
 from .market import Unavailable
 from .model import (APPROVED, EXPIRED, HOUR_S, INVALIDATED, L4_STRATEGY,
-                    PENDING, REJECTED, TEST, driver, driver_path, floor_hour,
+                    PENDING, REJECTED, driver, driver_path, floor_hour,
                     utc)
 
 JOURNAL = "paper.jsonl"
@@ -298,14 +298,14 @@ class Pilot:
         snap = dv.snapshot(self._state)
         if any(s["decision"] == PENDING for s in snap["signals"]):
             raise PilotRefusal("a signal is already awaiting a decision")
-        actif = driver()["strategy"]
-        if any(s["source"] == TEST and s["driver"]["strategy"] == actif
-               and s["recorded"] and s["recorded"]["status"] == "open"
-               for s in snap["signals"]):
-            #: ONE TEST POSITION PER DRIVER VERSION. A leftover from an older
-            #: version keeps its own rules and must not block a test of the
-            #: rules in force — which is the only thing a test signal is for.
-            raise PilotRefusal(f"a test position of {actif} is already open")
+        #: SEVERAL TEST POSITIONS MAY BE OPEN AT ONCE (Vincent, 2026-09-23):
+        #: « one open test position per driver version » was a constraint of
+        #: the pilot, not a product limit — and it blocked a validation
+        #: session for as long as the market kept a test trade open. What
+        #: replaces it is visibility: the card states the open exposure and
+        #: the total risk at stop before the decision, and the dashboard
+        #: states it too. Nothing here touches the cumulation rules of real
+        #: orders, which live in the execution layer and are untouched.
         if not self._state.candles:
             raise PilotRefusal("no closed candle recorded yet")
         self._record({"event": "inject", "side": side, "t": self._now})

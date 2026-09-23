@@ -183,7 +183,17 @@ decisions did.
 - **A repeated press names the durable state**: « Already approved. » or
   « Already rejected. », never « no longer open ».
 - **A card that arrives while a paper position is open** states that
-  exposure and the total risk at stop before the decision.
+  exposure and the total risk at stop before the decision. That total is an
+  ESTIMATE including this signal, at its estimated entry; the dashboard's
+  own line counts the positions actually open, at their recorded fills.
+- **Several test positions may be open at once** (Vincent, 2026-09-23).
+  « One open test position per driver version » was a constraint of the
+  pilot, not a product limit, and it blocked a validation session for as
+  long as the market kept a test trade open. What replaces it is
+  visibility: the card above, and on Home, above the open cards, « 2 open
+  paper positions · total risk at stop −19.98 $ ». Test signals keep their
+  own identities and results and stay out of the ordinary performance.
+  Nothing here touches the cumulation rules of real orders.
 
 ## 7 · Hors MVP 1
 
