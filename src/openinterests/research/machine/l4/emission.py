@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from ..execution import ExecutionRefusal
 from .approval_click import APPROUVER, REFUSER, callback_data
-from .rendering import texte_initial
+from .rendering import _papier, texte_initial
 
 #: Ce qu'affiche un message qu'aucune ligne durable ne relie à une
 #: intention. En anglais, comme toute l'interface, et sans ambiguïté : il
@@ -143,7 +143,8 @@ class Emetteur:
 
         #: ENVOI SANS CLAVIER — rien n'est actionnable avant l'enregistrement.
         rendu = self._transport.send_message(self._jeton, self._chat, texte,
-                                             reply_markup=None)
+                                             reply_markup=None,
+                                             html=_papier(fiche))
         try:
             message_id = _identifiant(rendu)
         except ExecutionRefusal:

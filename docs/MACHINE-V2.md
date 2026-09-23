@@ -19,6 +19,9 @@
 > 2026-09-23 : §2quinquies.8 point 3, exception paper — la réponse à l'appui
 > part avant l'écriture et n'annonce aucune décision ; point 6, une fiche
 > paper ne porte pas d'alerte bloquante (revue du parcours Telegram, Vincent).
+> 2026-09-23 : §2quinquies.8 point 2, le transport pose `parse_mode: HTML`
+> sur les seuls messages paper, qui échappent toute valeur interpolée ; une
+> fiche canary reste en texte nu (refonte du rendu Telegram, Vincent).
 > Dernier gel de ce fichier entier : R9 (2026-09-21), empreinte conservée dans
 > `FREEZE.json` sous `machine_v2.last_frozen`.
 
@@ -1950,7 +1953,10 @@ un **refus structurel**, testé comme l'injection synthétique sur mainnet.
    les secrets GitHub (`envsync.yml`). **Aucun code ne reçoit.**
 2. **Le récepteur** : processus systemd utilisateur sur le VPS, sur le
    modèle de `deploy/hlflow.service`, en long polling `getUpdates`, sans
-   port ouvert ni webhook, indépendant de GitHub Actions. Il ne connaît
+   port ouvert ni webhook, indépendant de GitHub Actions. Il n'ajoute
+   `parse_mode: HTML` qu'aux messages du produit paper, dont le rendu
+   échappe chaque valeur interpolée (Vincent, 2026-09-23) ; une fiche
+   canary part en texte nu, ses chiffres étant le consentement. Il ne connaît
    que `decisions.jsonl`, la lecture d'`intentions.jsonl` et le jeton du
    bot. Il n'importe ni L1, ni L2, ni le runner, ni le SDK, ni `wiring`.
    **Précision « primitives durables seules » (révision R8)** : « n'importer

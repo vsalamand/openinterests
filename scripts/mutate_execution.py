@@ -3617,8 +3617,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": O,
      "what": 'le premier envoi part avec son clavier',
-     "old": '        rendu = self._transport.send_message(self._jeton, self._chat, texte,\n                                             reply_markup=None)',
-     "new": '        rendu = self._transport.send_message(self._jeton, self._chat, texte,\n                                             reply_markup=_clavier("x"))'},
+     "old": '        rendu = self._transport.send_message(self._jeton, self._chat, texte,\n                                             reply_markup=None,\n                                             html=_papier(fiche))',
+     "new": '        rendu = self._transport.send_message(self._jeton, self._chat, texte,\n                                             reply_markup=_clavier("x"),\n                                             html=_papier(fiche))'},
 
     {"property": "L4", "file": O,
      "what": "la proposition n'enregistre plus le message rendu",
@@ -3770,12 +3770,12 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": RC,
      "what": 'la reprise ne rattrape plus les écrans des décisions publiées',
-     "old": '                self._afficher(proposition["message_id"],\n                               texte_final(proposition, ligne, publication))',
+     "old": '                self._afficher(proposition["message_id"],\n                               texte_final(proposition, ligne, publication),\n                               html=proposition.get("network") == PAPIER)',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,
      "what": "la reprise ne restaure plus l'écran initial",
-     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, proposition["message_id"],\n                    texte_initial(proposition))',
+     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, proposition["message_id"],\n                    texte_initial(proposition),\n                    html=proposition.get("network") == PAPIER)',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,

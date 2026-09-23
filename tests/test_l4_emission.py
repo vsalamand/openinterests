@@ -74,9 +74,9 @@ def test_the_first_message_carries_no_keyboard(tmp_path):
     envois = []
     vrai = double.send_message
 
-    def espion(jeton, chat, texte, *, reply_markup=None):
+    def espion(jeton, chat, texte, *, reply_markup=None, **reste):
         envois.append(reply_markup)
-        return vrai(jeton, chat, texte, reply_markup=reply_markup)
+        return vrai(jeton, chat, texte, reply_markup=reply_markup, **reste)
 
     double.send_message = espion
     emetteur.proposer(_fiche(), boundary=FRONTIERE, strategy_id=STRATEGIE)

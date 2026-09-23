@@ -92,9 +92,15 @@ class TransportTelegram:
     # -- les quatre verbes déclarés -------------------------------------
 
     def send_message(self, jeton, chat, texte, *, reply_markup=None,
-                     silent=False) -> dict:
+                     silent=False, html=False) -> dict:
         payload = {"chat_id": chat, "text": texte,
                    "disable_web_page_preview": True}
+        if html:
+            #: LE SEUL ENDROIT OÙ UN BALISAGE EXISTE : les messages du
+            #: produit paper, composés par `paper/telegram_text.py`, qui
+            #: échappe toute valeur interpolée. Une fiche canary part
+            #: toujours en texte nu — ses chiffres sont le consentement.
+            payload["parse_mode"] = "HTML"
         if silent:
             #: UNE LIGNE SILENCIEUSE (contrat MVP 1 : refus, expiration,
             #: invalidation) arrive sans son ni badge.
@@ -118,11 +124,14 @@ class TransportTelegram:
         return _edition(self._poster, self._url(jeton, "editMessageReplyMarkup"),
                         payload, message_id)
 
-    def edit_message_text(self, jeton, chat, message_id, texte) -> dict:
+    def edit_message_text(self, jeton, chat, message_id, texte, *,
+                          html=False) -> dict:
+        payload = {"chat_id": chat, "message_id": message_id, "text": texte,
+                   "disable_web_page_preview": True}
+        if html:
+            payload["parse_mode"] = "HTML"
         return _edition(self._poster, self._url(jeton, "editMessageText"),
-                        {"chat_id": chat, "message_id": message_id,
-                         "text": texte, "disable_web_page_preview": True},
-                        message_id)
+                        payload, message_id)
 
     def answer_callback_query(self, jeton, appui_id, texte, *,
                               alert=False) -> dict:

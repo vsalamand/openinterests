@@ -42,20 +42,20 @@ def test_approve_confirm_then_closed_by_the_exit_rule(tmp_path):
     assert (sig["label"], sig["source"], sig["decision"], sig["proposal"]) == (
         "#1", "live", "pending", "proposed")
     carte = scene.double.envoyes[sig["message_id"]]
-    assert carte["text"].startswith("PAPER · #1 · approval required\n"
-                                    "BTC-PERP · LONG")
+    assert carte["text"].startswith("▲ <b>LONG BTC-PERP</b>\nPAPER · #1")
+    assert carte["html"] is True
     assert [b["text"] for b in carte["reply_markup"]["inline_keyboard"][0]] == [
         "Approve trade", "Reject"]
     assert snap["status"]["system"] == "online"
 
     scene.t += 180
     approve(scene)
-    assert "✓ Approved " in scene.double.envoyes[sig["message_id"]]["text"]
+    assert "✓ <b>Approved " in scene.double.envoyes[sig["message_id"]]["text"]
     scene.at(scene.t + 60)
     sig = scene.sig(1)
     assert sig["decision"] == "approved" and sig["recorded"]["status"] == "open"
-    ouvert = scene.message("PAPER · #1 · Open")
-    assert len(ouvert) == 1 and "Paper position opened." in ouvert[0]["text"]
+    ouvert = scene.sent("opened:1")
+    assert len(ouvert) == 1 and "Open LONG BTC-PERP" in ouvert[0]["text"]
     assert sig["recorded"]["start_price"] == "100640"      # mid = last close + 40
 
     for k in range(211, 230):
@@ -65,9 +65,9 @@ def test_approve_confirm_then_closed_by_the_exit_rule(tmp_path):
     assert sig["reference"]["exit_kind"] == "exit rule"
     assert D(sig["delay_impact_r"]) == D(sig["recorded"]["r"]) - D(sig["reference"]["r"])
     assert (suivant["side"], suivant["proposal"]) == (-1, "proposed")
-    ferme = scene.message("PAPER · #1 · Lost · exit rule")
+    ferme = scene.sent("closed:1")
     assert len(ferme) == 1
-    assert "Closed on an opposite EMA cross at" in ferme[0]["text"]
+    assert "opposite EMA cross</b>" in ferme[0]["text"]
     assert "Flat. A SHORT signal follows." in ferme[0]["text"]
     fins = [(l["event"], l.get("issue")) for l in scene.lines("intentions.jsonl")
             if l.get("intention_id") == sig["intention_id"]]
@@ -87,9 +87,9 @@ def test_approve_then_stop_hit(tmp_path):
     rec = scene.sig(1)["recorded"]
     assert (rec["status"], rec["exit_kind"]) == ("closed", "stop")
     assert rec["r"].startswith("-1.0")
-    texte = scene.message("PAPER · #1 · Lost · stop")[0]["text"]
-    assert texte.split("\n")[1].startswith("Paper stop hit at ")
-    assert "after fees and funding" in texte
+    texte = scene.sent("closed:1")[0]["text"]
+    assert "· paper stop</b>" in texte.split("\n")[0]
+    assert "after costs" in texte
     rejoue(scene)
     scene.close()
 
@@ -102,7 +102,7 @@ def test_reject_with_an_optional_reason(tmp_path):
     scene.at(scene.t + 60)
     sig = scene.sig(1)
     assert sig["decision"] == "rejected" and sig["reference"] is not None
-    invite = scene.message("PAPER · #1 · Rejected")
+    invite = scene.sent("rejected:1")
     assert len(invite) == 1 and invite[0]["silent"] is True
     clavier = invite[0]["reply_markup"]["inline_keyboard"]
     assert [b["text"] for rang in clavier for b in rang] == [
@@ -114,7 +114,7 @@ def test_reject_with_an_optional_reason(tmp_path):
     assert verdict["verdict"] == "motif enregistré"
     assert [l["motif"] for l in scene.lines("motifs.jsonl")] == ["Risk"]
     assert scene.double.envoyes[message_id]["text"].endswith(
-        "Rejected · reason: Risk. Outcome still simulated from signal time.")
+        "Reason: Risk.\nThe outcome is still simulated from signal time.")
     scene.at(scene.t + 60)
     assert scene.sig(1)["motif"] == "Risk"
     assert scene.press(1, "m", data=clavier[0][0]["callback_data"],
@@ -143,8 +143,9 @@ def test_an_expiry_between_two_ticks_is_seen_at_the_next_run(tmp_path):
     scene.at(depart + 3600 + 10)                     # aucune bougie ici
     carte = scene.double.envoyes[sig["message_id"]]
     assert scene.sig(1)["decision"] == "expired"
-    assert "⌛ Expired" in carte["text"] and carte["reply_markup"] is None
-    assert scene.message("PAPER · TEST · #1 · Expired")
+    assert carte["text"].startswith("⌛ <b>Expired")
+    assert carte["reply_markup"] is None
+    assert scene.sent("expired:1")
     assert [l["event"] for l in scene.lines("intentions.jsonl")] == [
         "proposée", "expirée"]
     assert scene.press(1, "a")["verdict"] == "refusé"
@@ -158,10 +159,12 @@ def test_expired_without_a_decision(tmp_path):
     scene.at(tick_of(211) + 70)
     sig = scene.sig(1)
     assert sig["decision"] == "expired" and sig["reference"]["status"] == "open"
-    ligne = scene.message("PAPER · #1 · Expired")[0]
-    assert ligne["silent"] is True and "Outcome still simulated from signal time." in ligne["text"]
+    ligne = scene.sent("expired:1")[0]
+    assert ligne["silent"] is True
+    assert "still simulated from signal time" in ligne["text"]
     carte = scene.double.envoyes[sig["message_id"]]
-    assert "⌛ Expired" in carte["text"] and carte["reply_markup"] is None
+    assert carte["text"].startswith("⌛ <b>Expired")
+    assert carte["reply_markup"] is None
     assert [l["event"] for l in scene.lines("intentions.jsonl")] == ["proposée", "expirée"]
     assert scene.press(1, "a")["verdict"] == "refusé"          # too late: no line
     assert scene.lines("decisions.jsonl") == ()
@@ -175,8 +178,8 @@ def test_invalidated_by_the_opposite_cross_before_a_decision(tmp_path):
     scene.at(tick_of(211) + 70)
     un, deux = scene.sig(1), scene.sig(2)
     assert (un["decision"], un["reference"], deux["side"]) == ("invalidated", None, -1)
-    assert "Invalidated: the opposite cross came before a decision." in \
-        scene.message("PAPER · #1 · Invalidated")[0]["text"]
+    assert "The opposite cross came before a decision." in \
+        scene.sent("invalidated:1")[0]["text"]
     assert [l["event"] for l in scene.lines("intentions.jsonl")] == [
         "proposée", "invalidée", "proposée"]
     rejoue(scene)
@@ -195,7 +198,7 @@ def test_status_unknown_then_the_stop_found_in_order(tmp_path):
     sig = scene.sig(1)
     assert sig["recorded"]["status"] == "open" and sig["status"] == "Status unknown"
     assert scene.snap["status"]["data"] == "delayed"
-    alerte = scene.message("PAPER · #1 · Status unknown")
+    alerte = scene.sent("unknown:")
     assert len(alerte) == 1 and alerte[0]["silent"] is False
     assert "No closed candle for 3 decisions. Position and paper stop kept" in alerte[0]["text"]
     scene.marche.hidden = set()
@@ -213,7 +216,7 @@ def test_system_paused_on_an_unreadable_registry(tmp_path):
         f.write("{not json\n")
     scene.at(scene.t + 60)
     assert scene.snap["status"]["system"] == "paused"
-    alerte = scene.message("PAPER · system · paused")
+    alerte = scene.sent("paused:")
     assert len(alerte) == 1 and "journal inconsistent" in alerte[0]["text"]
     avant = len(scene.double.envoyes)
     scene.at(tick_of(211) + 70)
@@ -271,7 +274,7 @@ def test_a_test_signal_is_marked_test_everywhere(tmp_path):
     sig = scene.sig(1)
     assert (sig["source"], sig["proposal"]) == ("test", "proposed")
     assert scene.double.envoyes[sig["message_id"]]["text"].startswith(
-        "PAPER · TEST · #1 · approval required")
+        "▲ <b>LONG BTC-PERP</b>\nPAPER · TEST · #1")
     assert sig["reason"].startswith("TEST — injected signal")
     assert scene.snap["performance"]["live"]["counts"]["signals"] == 0
     rejoue(scene)
@@ -328,21 +331,21 @@ def test_the_take_profit_closes_the_trade_and_says_so(tmp_path):
     scene.run()
     sig = scene.sig(1)
     carte = scene.double.envoyes[sig["message_id"]]["text"]
-    assert "Take Profit: " in carte and "Risk/Reward 1:2" in carte
+    assert "Target " in carte and "1:2</b> risk/reward" in carte
     assert "Planned, before costs" in carte
     scene.t += 120
     approve(scene)
     scene.at(scene.t + 60)
-    ouvert = scene.message("PAPER · #1 · Open")[0]["text"]
-    assert "Take Profit: " in ouvert and "Risk/Reward: 1:2" in ouvert
+    ouvert = scene.sent("opened:1")[0]["text"]
+    assert "Target " in ouvert and "1:2 risk/reward" in ouvert
     for k in range(211, 218):
         scene.at(tick_of(k) + 70)
     rec = scene.sig(1)["recorded"]
     assert (rec["status"], rec["exit_kind"]) == ("closed", "take profit")
     assert rec["exit"] == rec["target"] and D(rec["r"]) > D("1.9")
     assert scene.sig(1)["result"] == "won"
-    gagne = scene.message("PAPER · #1 · Won · take profit")[0]["text"]
-    assert gagne.split("\n")[1].startswith("Take Profit reached at ")
+    gagne = scene.sent("closed:1")[0]["text"]
+    assert "take profit</b>" in gagne.split("\n")[0]
     assert "Planned +" in gagne
     rejoue(scene)
     scene.close()
@@ -500,7 +503,8 @@ def test_each_paper_press_is_answered_before_anything_is_written(tmp_path):
     assert premiere.startswith("Approve received") and "Confirm before " in premiere
     assert seconde == tt.RECEIVED
     assert b"approuv" not in avant and b"approuv" in _decisions(scene)
-    assert "✓ Approved " in scene.double.envoyes[scene.sig(1)["message_id"]]["text"]
+    assert "✓ <b>Approved " in scene.double.envoyes[
+        scene.sig(1)["message_id"]]["text"]
     scene.close()
 
 
@@ -511,7 +515,7 @@ def test_the_first_press_names_the_exact_second_the_window_closes(tmp_path):
     scene.press(1, "a")
     limite = local_time(scene.t + CONFIRM_S, seconds=True)
     assert f"Confirm before {limite}." in dites[-1][0]
-    assert f"Press Confirm before {limite}," in scene.double.envoyes[
+    assert f"Press <b>Confirm before {limite}</b>," in scene.double.envoyes[
         scene.sig(1)["message_id"]]["text"]
     assert _boutons(scene) == ["Confirm", "Reject"]
     scene.close()
@@ -529,7 +533,7 @@ def test_a_confirmation_after_the_window_puts_the_card_back(tmp_path):
     assert dites[-1][0] == tt.WINDOW_CLOSED
     assert _decisions(scene) == b""
     assert scene.double.envoyes[scene.sig(1)["message_id"]]["text"].startswith(
-        "PAPER · #1 · approval required")
+        "▲ <b>LONG BTC-PERP</b>\nPAPER · #1")
     assert _boutons(scene) == ["Approve trade", "Reject"]
     approve(scene)                          # et le parcours reste possible
     scene.close()

@@ -43,52 +43,147 @@ def signal(result="won"):
             "decided_at": T + 180, "result": result}
 
 
-CARTE = """PAPER · #47 · approval required
-BTC-PERP · LONG · 0.00583 BTC ≈ 499 $
-Risk: −9.99 $ · 1 R · paper stop 83 933
-Take Profit: 89 072 · +19.97 $ · 2 R · Risk/Reward 1:2
-Expires: 15:01
-
-Estimated entry 85 646 · simulated fill. Entry, stop, target and size are recalculated from the mark at confirmation.
-Why now: EMA 20 crossed above EMA 50 · 1h close 85 612
+CARTE = """▲ <b>LONG BTC-PERP</b>
+PAPER · #47 · 0.00583 BTC ≈ 499 $
+<pre>Entry  85 646
+Stop   83 933   −9.99 $  1 R
+Target 89 072  +19.97 $  2 R</pre>
+<b>1:2</b> risk/reward · decide before <b>15:01</b>
+<blockquote expandable>Why now: EMA 20 crossed above EMA 50 · 1h close 85 612
 Exit: the take profit, the paper stop, or an opposite EMA cross
+Entry, stop, target and size are recalculated from the mark when you confirm.
 Planned, before costs — fees, funding and slippage are counted in the result.
-Strategy BTC EMA 20/50 — 1h"""
+Strategy: BTC EMA 20/50 — 1h · paper simulation, no order, no capital</blockquote>"""
 
-#: LE SECOND ÉCRAN NE REPREND QUE LA DÉCISION (Vincent, 2026-09-23), et dit
-#: l'heure limite EXACTE de la fenêtre de 60 s.
-CONFIRMATION = """PAPER · #47 · confirm
-BTC-PERP · LONG · 0.00583 BTC ≈ 499 $
-Risk: −9.99 $ · 1 R · paper stop 83 933
-Take Profit: 89 072 · +19.97 $ · 2 R · Risk/Reward 1:2
+CONFIRMATION = """▲ <b>Confirm LONG BTC-PERP</b>
+PAPER · #47 · risk <b>−9.99 $</b> · target +19.97 $ · 1:2
 
-Nothing has been decided yet. The first press wrote nothing.
-Press Confirm before 14:02:33, or the approval lapses and the card comes back."""
+Nothing is decided yet — the first press wrote nothing.
+Press <b>Confirm before 14:02:33</b>, or the card comes back."""
 
-#: L'ÉCRAN DÉCIDÉ SÉPARE L'ESTIMATION DE LA POSITION : il ne montre plus les
-#: prix du signal comme s'ils étaient ceux de la position ouverte.
-DECIDE = """PAPER · #47 · BTC-PERP LONG
-{verdict}
-{suite}
-Estimated at signal time: entry 85 646 · paper stop 83 933 · target 89 072"""
+APPROUVE = """✓ <b>Approved 14:04:00</b> · PAPER · #47
+▲ LONG BTC-PERP
+
+Opening at the next run — the Open message carries the final entry, paper stop and take profit.
+<blockquote expandable>Estimated at signal time: entry 85 646 · paper stop 83 933 · target 89 072</blockquote>"""
+
+REFUSE = """✗ <b>Rejected 14:04:00</b> · PAPER · #47
+▲ LONG BTC-PERP
+
+No position opened. The outcome is still simulated from signal time.
+<blockquote expandable>Estimated at signal time: entry 85 646 · paper stop 83 933 · target 89 072</blockquote>"""
+
+NON_DURABLE = """⚠ <b>Decision recorded</b> · PAPER · #47
+▲ LONG BTC-PERP
+
+Not established as durable yet. Nothing is open.
+<blockquote expandable>Estimated at signal time: entry 85 646 · paper stop 83 933 · target 89 072</blockquote>"""
+
+OUVERT = """● <b>Open LONG BTC-PERP</b> · PAPER · #47
+<pre>Entry  85 674
+Stop   83 961   −9.99 $  1 R
+Target 89 101  +19.98 $  2 R</pre>
+1:2 risk/reward · 0.00583 BTC ≈ 499 $
+Simulated fill from the mark 85 640 +0.04 % · next decision <b>15:01</b>
+<blockquote expandable>−2 % from entry for the paper stop · +4 % from entry for the take profit
+Planned, before costs — fees, funding and slippage are counted in the result.
+Nothing rests on the exchange: this is a simulation.</blockquote>"""
+
+GAGNE = """✓ <b>Won +1.96 R · take profit</b> · PAPER · #47
+<pre>Exit     89 101  take profit
+Net    +19.55 $  after costs
+Held       14 h</pre>
+Planned +19.98 $ at the target, before costs. Flat until the next EMA cross."""
+
+PERDU = """✗ <b>Lost −1.10 R · paper stop</b> · PAPER · #47
+<pre>Exit     83 877  paper stop
+Net    −10.99 $  after costs
+Held        5 h</pre>
+Flat. A SHORT signal follows."""
+
+REGLE = """✓ <b>Won +0.42 R · opposite EMA cross</b> · PAPER · #47
+<pre>Exit    86 445  opposite EMA cross
+Net    +4.17 $  after costs
+Held       9 h</pre>
+Flat. A SHORT signal follows."""
 
 
 def test_1_the_signal_card_and_its_three_screens():
+    """La carte, la confirmation et l'écran décidé, au caractère près.
+
+    LE DESIGN EST DU CONTRAT (Vincent, 2026-09-23) : hiérarchie en gras,
+    chiffres alignés dans un bloc monospace, modèle replié derrière une
+    citation dépliable. Un chiffre qui bouge de colonne se voit ici.
+    """
     p = proposee()
     assert R.texte_initial(p) == CARTE
     assert R.texte_confirmation(p, confirmer_avant=T + 93) == CONFIRMATION
     decision = {"event": "approuvée", "intention_id": p["intention_id"], "sha": "x"}
+    quand = "2026-09-22T12:04:00Z"
     assert R.texte_final(p, decision, {"event": "publiée"},
-                         instant="2026-09-22T12:04:00Z") == DECIDE.format(
-        verdict="✓ Approved 14:04:00", suite=tt.OPENS)
-    assert R.texte_final(p, {**decision, "event": "refusée"}, {"event": "publiée"},
-                         instant="2026-09-22T12:04:00Z") == DECIDE.format(
-        verdict="✗ Rejected 14:04:00",
-        suite="No position opened. The outcome is still simulated from "
-              "signal time.")
-    assert R.texte_final(p, decision, None,
-                         instant="2026-09-22T12:04:00Z") == DECIDE.format(
-        verdict="Decision recorded", suite=tt.NOT_DURABLE)
+                         instant=quand) == APPROUVE
+    assert R.texte_final(p, {**decision, "event": "refusée"},
+                         {"event": "publiée"}, instant=quand) == REFUSE
+    assert R.texte_final(p, decision, None, instant=quand) == NON_DURABLE
+
+
+def test_2_position_opened_carries_the_whole_plan():
+    assert tt.opened(signal(), next_decision_ts=T + 3600) == OUVERT
+
+
+def test_3_closed_at_the_target_at_the_stop_and_on_a_cross():
+    s = signal()
+    rec = s["recorded"]
+    cible = dict(rec, exit_kind="take profit", exit=rec["target"], net="19.55",
+                 r="1.955", held_s=14 * 3600)
+    assert tt.closed({**s, "recorded": cible}, follower=None) == GAGNE
+    stop = dict(rec, exit_kind="stop", exit="83877", net="-10.99", r="-1.099",
+                held_s=5 * 3600)
+    assert tt.closed({**s, "recorded": stop, "result": "lost"},
+                     follower={"side": -1}) == PERDU
+    regle = dict(rec, exit_kind="exit rule", exit="86445", net="4.17",
+                 r="0.417", held_s=9 * 3600)
+    assert tt.closed({**s, "recorded": regle}, follower={"side": -1}) == REGLE
+
+
+def test_4_rejected_with_its_optional_reason():
+    assert tt.rejected_prompt(signal()) == (
+        "✗ <b>Rejected</b> · PAPER · #47\n"
+        "Why? (optional) — it never changes the strategy or its simulated "
+        "outcome.")
+    assert tt.rejected_with_reason("#47", "Unavailable", test=False) == (
+        "✗ <b>Rejected</b> · PAPER · #47\nReason: Unavailable.\n"
+        "The outcome is still simulated from signal time.")
+
+
+def test_5_6_expired_and_invalidated():
+    assert tt.expired(signal()) == (
+        "⌛ <b>Expired 14:04</b> · PAPER · #47\n"
+        "No position opened. The outcome is still simulated from signal time.")
+    assert tt.invalidated(signal()) == (
+        "⊘ <b>Invalidated</b> · PAPER · #47\n"
+        "The opposite cross came before a decision. No position opened.")
+
+
+def test_7_8_status_unknown_and_paused():
+    assert tt.status_unknown(streak=3, positions=[signal()],
+                             next_attempt_ts=T + 3600) == (
+        "⚠ <b>Status unknown</b> · PAPER · #47\n"
+        "No closed candle for 3 decisions. Position and paper stop kept, "
+        "nothing changed.\nNext attempt <b>15:01</b>.")
+    assert tt.paused(reason="journal inconsistent") == (
+        "⛔ <b>System paused</b> · PAPER · system\njournal inconsistent.\n"
+        "No proposal and no simulation until the maintainer repairs it. "
+        "Positions are neither evaluated nor closed.")
+
+
+def test_a_value_that_looks_like_markup_is_escaped():
+    """Un chevron non échappé fait refuser le message par l'API : il
+    n'arrive pas. Toute valeur interpolée passe par `esc`."""
+    p = {**proposee(), "reason": "TEST <b>injected</b> & co"}
+    texte = tt.card(p)
+    assert "TEST &lt;b&gt;injected&lt;/b&gt; &amp; co" in texte
+    assert "<b>injected</b>" not in texte
 
 
 def test_1bis_a_paper_fiche_has_no_blocking_alert():
@@ -106,67 +201,6 @@ def test_1ter_the_replies_to_a_press_fit_the_api_bound():
     assert all(len(t) <= limite for t in (tt.RECEIVED, tt.WINDOW_CLOSED,
                                           tt.NOT_WRITTEN))
     assert "14:01:00" in tt.received_approve(T)
-
-
-def test_2_position_opened_carries_the_whole_plan():
-    assert tt.opened(signal(), next_decision_ts=T + 3600) == (
-        "PAPER · #47 · Open\nPaper position opened.\n"
-        "Entry: 85 674 · mark 85 640 + 0.04 %\n"
-        "Paper stop: 83 961 · −2 % from entry · −9.99 $ · 1 R\n"
-        "Take Profit: 89 101 · +4 % from entry · +19.98 $ · 2 R\n"
-        "Risk/Reward: 1:2\nSize: 0.00583 BTC ≈ 499 $\n"
-        "Planned, before costs — fees, funding and slippage are counted in the result.\n"
-        "Next decision: 15:01")
-
-
-def test_3_closed_at_the_target_at_the_stop_and_on_a_cross():
-    s = signal()
-    rec = s["recorded"]
-    cible = dict(rec, exit_kind="take profit", exit=rec["target"], net="19.55",
-                 r="1.955", held_s=14 * 3600)
-    assert tt.closed({**s, "recorded": cible}, follower=None) == (
-        "PAPER · #47 · Won · take profit\nTake Profit reached at 89 101\n"
-        "Net +1.96 R · +19.55 $ after fees and funding · held 14 h\n"
-        "Planned +19.98 $ at the target, before costs. Flat until the next EMA cross.")
-    stop = dict(rec, exit_kind="stop", exit="83877", net="-10.99", r="-1.099",
-                held_s=5 * 3600)
-    assert tt.closed({**s, "recorded": stop, "result": "lost"}, follower={"side": -1}) == (
-        "PAPER · #47 · Lost · stop\nPaper stop hit at 83 877\n"
-        "Net −1.10 R · −10.99 $ after fees and funding · held 5 h\n"
-        "Flat. A SHORT signal follows.")
-    regle = dict(rec, exit_kind="exit rule", exit="86445", net="4.17", r="0.417",
-                 held_s=9 * 3600)
-    assert tt.closed({**s, "recorded": regle}, follower={"side": -1}) == (
-        "PAPER · #47 · Won · exit rule\nClosed on an opposite EMA cross at 86 445\n"
-        "Net +0.42 R · +4.17 $ after fees and funding · held 9 h\n"
-        "Flat. A SHORT signal follows.")
-
-
-def test_4_rejected_with_its_optional_reason():
-    assert tt.rejected_prompt(signal()) == (
-        "PAPER · #47 · Rejected\nRejected. Reason (optional) — it never changes "
-        "the strategy or its simulated outcome.")
-    assert tt.rejected_with_reason("#47", "Unavailable", test=False) == (
-        "PAPER · #47 · Rejected\nRejected · reason: Unavailable. Outcome still "
-        "simulated from signal time.")
-
-
-def test_5_6_expired_and_invalidated():
-    assert tt.expired(signal()) == ("PAPER · #47 · Expired\nExpired at 14:04. "
-                                    "Outcome still simulated from signal time.")
-    assert tt.invalidated(signal()) == (
-        "PAPER · #47 · Invalidated\nInvalidated: the opposite cross came before "
-        "a decision. No position opened.")
-
-
-def test_7_8_status_unknown_and_paused():
-    assert tt.status_unknown(streak=3, positions=[signal()], next_attempt_ts=T + 3600) == (
-        "PAPER · #47 · Status unknown\nNo closed candle for 3 decisions. Position "
-        "and paper stop kept, nothing changed. Next attempt 15:01.")
-    assert tt.paused(reason="journal inconsistent") == (
-        "PAPER · system · paused\nSystem paused: journal inconsistent. No proposal, "
-        "no simulation until the maintainer repairs it. Positions are neither "
-        "evaluated nor closed.")
 
 
 def test_a_version_without_a_target_says_nothing_about_one():

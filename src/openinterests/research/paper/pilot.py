@@ -411,14 +411,18 @@ class Pilot:
             try:
                 if m["kind"] == "edit":
                     self._transport.edit_message_text(self._jeton, self._chat,
-                                                      m["edit_of"], m["text"])
+                                                      m["edit_of"], m["text"],
+                                                      html=True)
                     self._transport.edit_message_reply_markup(
                         self._jeton, self._chat, m["edit_of"], reply_markup=None)
                     rendu = {"message_id": m["edit_of"]}
                 else:
+                    #: TOUT MESSAGE PAPER PORTE LE BALISAGE DU PRODUIT :
+                    #: son rendu échappe chaque valeur interpolée.
                     rendu = self._transport.send_message(
                         self._jeton, self._chat, m["text"],
-                        reply_markup=m["keyboard"], silent=m["silent"])
+                        reply_markup=m["keyboard"], silent=m["silent"],
+                        html=True)
                 self._effect({"event": "sent", "key": m["key"], "ok": True,
                               "message_id": rendu.get("message_id"), "t": self._now})
             except Exception as exc:                        # noqa: BLE001
