@@ -105,7 +105,9 @@ nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1
  stroke-linecap:round;stroke-linejoin:round}
 @media(min-width:900px){
  body{padding-bottom:40px}
- .mob{display:none}
+ /* `nav.tabs` gagne sur `.mob` par spécificité : la barre du bas restait
+    visible sur desktop (constaté 2026-09-24, même famille que `.tabs.desk`). */
+ .mob,nav.tabs.mob{display:none}
  .desk{display:block}
  nav.tabs.desk{position:static;display:flex;border-top:0;padding:0;gap:6px;background:none}
  nav.tabs.desk a{flex-grow:0;min-height:40px;padding:0 14px;flex-direction:row;font-size:15px}
