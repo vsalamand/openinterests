@@ -298,9 +298,14 @@ class Pilot:
         snap = dv.snapshot(self._state)
         if any(s["decision"] == PENDING for s in snap["signals"]):
             raise PilotRefusal("a signal is already awaiting a decision")
-        if any(s["source"] == TEST and s["recorded"] and s["recorded"]["status"] == "open"
+        actif = driver()["strategy"]
+        if any(s["source"] == TEST and s["driver"]["strategy"] == actif
+               and s["recorded"] and s["recorded"]["status"] == "open"
                for s in snap["signals"]):
-            raise PilotRefusal("a test position is already open")
+            #: ONE TEST POSITION PER DRIVER VERSION. A leftover from an older
+            #: version keeps its own rules and must not block a test of the
+            #: rules in force — which is the only thing a test signal is for.
+            raise PilotRefusal(f"a test position of {actif} is already open")
         if not self._state.candles:
             raise PilotRefusal("no closed candle recorded yet")
         self._record({"event": "inject", "side": side, "t": self._now})

@@ -8,6 +8,8 @@ journal, to the hash.
 """
 from __future__ import annotations
 
+import pytest
+
 from openinterests.research.paper import derive as dv
 from openinterests.research.paper.model import D, driver_path
 from openinterests.research.machine.l4 import registry
@@ -374,4 +376,29 @@ def test_a_checkpoint_of_an_earlier_derivation_is_named_not_called_a_mismatch(tm
     assert rendu["checkpoints_from_an_earlier_derivation"] >= 1
     assert rendu["checkpoints_verified"] == 0
     assert rendu["mismatches"] == [] and rendu["identical"] is True
+    scene.close()
+
+
+def test_a_test_position_of_an_older_version_does_not_block_a_new_test(
+        tmp_path, monkeypatch):
+    """One test position per driver version: a test of the rules in force is
+    refused while one is open, and accepted again once the active version has
+    moved on — the older trade keeps its own rules."""
+    from openinterests.research.paper import pilot
+    from openinterests.research.paper.pilot import PilotRefusal
+    scene = Scene(tmp_path, closes_target(), start_k=205)
+    scene.run()
+    scene.at(scene.t + 300, inject_side=1)
+    approve(scene)
+    scene.at(scene.t + 60)
+    assert scene.sig(1)["recorded"]["status"] == "open"
+    with pytest.raises(PilotRefusal, match="already open"):
+        scene.at(scene.t + 60, inject_side=1)
+    suivant = {**driver(), "strategy": "driver-ema-v3", "version": 3,
+               "model_version": "3" * 64}
+    monkeypatch.setattr(pilot, "driver", lambda: suivant)
+    snap = scene.at(scene.t + 120, inject_side=1)
+    assert [s["driver"]["strategy"] for s in snap["signals"]] == [
+        "driver-ema-v2", "driver-ema-v3"]
+    assert snap["signals"][0]["recorded"]["status"] == "open"
     scene.close()
