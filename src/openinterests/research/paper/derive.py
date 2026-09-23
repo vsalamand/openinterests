@@ -381,6 +381,15 @@ def _market(st: State):
             "next_funding_ts": floor_hour(st.now) + HOUR_S if st.now else None}
 
 
+def _autres_ouvertes(signals, n) -> list:
+    """The paper positions open at that instant, this one excluded."""
+    return [{"label": a["label"], "side": a["side"],
+             "risk": a["recorded"]["stop_loss_gross"]}
+            for a in signals
+            if a["n"] != n and a["recorded"]
+            and a["recorded"]["status"] == "open"]
+
+
 def _messages(st: State, signals):
     out = []
 
@@ -395,16 +404,17 @@ def _messages(st: State, signals):
             continue
         n = sig["n"]
         if sig["decision"] == APPROVED and sig["recorded"] is not None:
-            due(f"opened:{n}", "send", tt.opened(sig, next_decision_ts=(
-                floor_hour(sig["decided_at"]) + HOUR_S + 60)), silent=False)
+            autres = _autres_ouvertes(signals, n)
+            due(f"opened:{n}", "send", tt.opened(
+                sig, others=autres, next_decision_ts=(
+                    floor_hour(sig["decided_at"]) + HOUR_S + 60)), silent=False)
             if sig["recorded"]["status"] == "closed":
                 suivant = next((s for s in signals if s["source"] == LIVE
                                 and s["t_signal"] == sig["recorded"]["exit_ts"]
                                 and s["side"] == -sig["side"]), None)
-                autres = [a for a in signals if a["n"] != n and a["recorded"]
-                          and a["recorded"]["status"] == "open"]
                 due(f"closed:{n}", "send",
-                    tt.closed(sig, follower=suivant, others=autres), silent=False)
+                    tt.closed(sig, follower=suivant,
+                              others=_autres_ouvertes(signals, n)), silent=False)
         elif sig["decision"] == REJECTED:
             due(f"rejected:{n}", "send", tt.rejected_prompt(sig), silent=True,
                 keyboard=tt.reason_keyboard(sig["nonce"]))
@@ -495,8 +505,12 @@ def _exposure(positions, risque) -> str:
     if not ouvertes:
         return "none — no other paper position open"
     total = sum((D(p["risk"]) for p in ouvertes), risque)
-    return (" · ".join(f"{p['label']} {SIDES[p['side']]}" for p in ouvertes)
-            + f" · total risk at stop {MINUS}{total:.2f} $ with this signal")
+    noms = ", ".join(f"{p['label']} {SIDES[p['side']]}" for p in ouvertes)
+    combien = ("1 position" if len(ouvertes) == 1
+               else f"{len(ouvertes)} positions")
+    stops = "both stops" if len(ouvertes) == 1 else "all stops"
+    return (f"{combien} already open ({noms}). Modelled loss at {stops} if "
+            f"approved: {MINUS}{total:.2f} $")
 
 
 def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",
