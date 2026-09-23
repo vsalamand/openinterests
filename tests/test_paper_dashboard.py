@@ -99,9 +99,14 @@ def test_the_two_driver_segments_are_visible_and_never_mixed():
     assert v1 and v2
     for s in v1:
         page = pages[f"trade-{s['n']}.html"]
-        assert "driver-ema-v1" in page and "this version had no target" in page
-        assert "Take Profit" not in texte(page)
-        assert (s["recorded"] or s["reference"] or {}).get("target") is None
+        assert "driver-ema-v1" in page
+        sim = s["recorded"] or s["reference"]
+        assert sim is None or sim.get("target") is None
+        if sim is not None:                      # an invalidated signal has no plan
+            assert "this version had no target" in page
+            #: the target is NAMED ABSENT, never shown as a price
+            assert "No take profit on this one" in page.split("<details")[0]
+            assert "none" in texte(page)
     cible = next(s for s in v2 if s["recorded"] and s["recorded"]["exit_kind"] == "take profit")
     page = pages[f"trade-{cible['n']}.html"]
     assert "driver-ema-v2" in page and "Take Profit" in texte(page)
@@ -170,3 +175,61 @@ def test_the_deployment_serves_localhost_only_and_reads_no_key_file():
     assert fichiers == ["/etc/openinterests/approval.env", "/etc/openinterests/paper.env"]
     assert "ssh -N -L 8787:127.0.0.1:8787" in (deploy / "dashboard-tunnel.sh").read_text()
     assert "OnCalendar=*:*:10" in (deploy / "openinterests-paper.timer").read_text()
+
+
+def _sans_segment(snap_lines):
+    """The same journal without its `driver` line: every signal is v1."""
+    return [l for l in snap_lines if l.get("event") != "driver"]
+
+
+def test_a_price_that_stopped_coming_is_never_shown_as_the_price_now():
+    """Status unknown and System paused: the amount, the price and the
+    distances all carry the hour they belong to, and nothing says "now"."""
+    from openinterests.research.paper import derive as dv
+    snap, pages = site()
+    accueil = pages["index.html"]
+    assert snap["status"]["data"] != "up to date"
+    assert "Now " not in texte(accueil)
+    assert "Last price" in texte(accueil)
+    assert "the last reliable price" in texte(accueil)
+    assert "these distances are the ones of that moment, not of now" in texte(accueil)
+    ouvert = next(s for s in snap["signals"] if s["recorded"]
+                  and s["recorded"]["status"] == "open")
+    heure = dashboard.when(ouvert["recorded"]["last_ts"],
+                           dashboard.context(rendered=snap["generated_at"], driver_sha=SHA))
+    assert f"at {heure}" in texte(accueil)
+    pause = fixtures.snapshot(paused=True, driver_bytes=BRUT)
+    page = dashboard.page_home(pause, dashboard.context(
+        rendered=pause["generated_at"], driver_sha=SHA, fixture="paused"))
+    assert "Now " not in texte(page) and "Last price" in texte(page)
+    assert "not evaluated" in texte(page)
+    del dv
+
+
+def test_the_absence_of_a_take_profit_is_read_on_home_not_in_the_details():
+    """A trade opened under `driver-ema-v1` says so where it is read: the
+    plan shows Take Profit "none", and a note names the version."""
+    from openinterests.research.paper import derive as dv
+    lignes = _sans_segment(fixtures.journal(driver_bytes=BRUT))
+    snap = dv.derive(lignes, BRUT)
+    ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA, fixture="v1")
+    ouvert = next(s for s in snap["signals"] if s["recorded"]
+                  and s["recorded"]["status"] == "open")
+    assert ouvert["driver"]["strategy"] == "driver-ema-v1"
+    accueil = dashboard.page_home(snap, ctx)
+    avant_details = accueil.split("<details")[0]
+    assert "No take profit on this one" in avant_details
+    assert "driver-ema-v1" in avant_details
+    assert "Take Profit" in texte(avant_details) and "none" in texte(avant_details)
+    detail = dashboard.page_trade(ouvert, snap, ctx)
+    assert "No take profit on this one" in detail.split("<details")[0]
+    #: and a v2 trade says nothing of the kind
+    vivant, pages = site()
+    v2 = next(s for s in vivant["signals"] if s["driver"]["version"] == 2)
+    assert "No take profit on this one" not in pages[f"trade-{v2['n']}.html"]
+
+
+def test_the_risk_figures_read_one_per_line():
+    _snap, pages = site()
+    assert 'class="planrow"' in pages["index.html"]
+    assert pages["index.html"].count('class="planrow"') >= 3
