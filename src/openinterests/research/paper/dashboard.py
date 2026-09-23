@@ -25,7 +25,7 @@ from pathlib import Path
 from .model import (APPROVED, DISPLAY, EXPIRED, HOUR_S, INVALIDATED, LIVE,
                     MINUS, PENDING, REJECTED, SIDES, STOP, TARGET, TEST,
                     TRADINGVIEW_INTERVAL, TRADINGVIEW_SYMBOL, WON, D, fmt_int,
-                    fmt_r, fmt_size, fmt_usd, local_time)
+                    fmt_cash, fmt_r, fmt_size, fmt_usd, local_time)
 
 FONTS = ("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700"
          "&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap")
@@ -176,7 +176,8 @@ def signed(value, fmt=fmt_r) -> str:
 
 
 def money(value) -> str:
-    return f"{MINUS}{abs(D(value)):.2f} $"
+    """A loss, as the product writes money everywhere: `−$10.00`."""
+    return f"{MINUS}{fmt_cash(value)}"
 
 
 def test_badge(sig, ctx) -> str:
@@ -260,7 +261,7 @@ def risk_block(sim) -> str:
     if sim.get("target_gain_gross") is not None:
         cible_r = D(sim["target_r"]).normalize()
         cases += [("Potential profit",
-                   f'<span class="pos">+{D(sim["target_gain_gross"]):.2f} $ · {cible_r} R</span>'),
+                   f'<span class="pos">{h(fmt_usd(sim["target_gain_gross"]))} · {cible_r} R</span>'),
                   ("Risk/Reward", f"1:{cible_r}")]
     return ('<div class="plan">' + "".join(
         f'<div class="planrow"><span class="lab">{h(k)}</span>'
@@ -479,8 +480,8 @@ def exposure_line(ouvertes) -> str:
     total = sum(D(s["recorded"]["stop_loss_gross"]) for s in ouvertes)
     nom = "position" if len(ouvertes) == 1 else "positions"
     return (f'<div class="card"><div class="row"><span>'
-            f'<b>{len(ouvertes)} open paper {nom}</b> · total risk at '
-            f'stop {h(fmt_usd(-total))}</span></div>'
+            f'<b>{len(ouvertes)} open paper {nom}</b> · total modelled '
+            f'stop loss: {h(fmt_usd(-total))}</span></div>'
             f'<div class="lab">Each one risks 1 R at its own paper stop. '
             f'They are simulated: no order rests on the exchange.</div></div>')
 
@@ -685,7 +686,7 @@ def result_head(sig, ctx) -> str:
     gagne = sig["result"] == WON
     cause = CAUSES.get(rec["exit_kind"], rec["exit_kind"])
     if rec["exit_kind"] == TARGET and rec.get("target_gain_gross"):
-        planifie = (f'<span class="lab">Planned +{D(rec["target_gain_gross"]):.2f} $ at the target, '
+        planifie = (f'<span class="lab">Planned {h(fmt_usd(rec["target_gain_gross"]))} at the target, '
                     f'before costs · realised {h(fmt_usd(rec["net"]))} after fees, funding and '
                     f'slippage.</span>')
     elif rec["exit_kind"] == STOP:
@@ -789,7 +790,7 @@ def page_trade(sig, snap, ctx) -> str:
         blocs.append(f"""<div class="card"><span class="lab">Paper execution</span>
 <dl class="kv"><dt>Opened</dt><dd>{h(when(rec["start_ts"], ctx, True))} at {fmt_int(rec["fill"])}</dd>
 <dt>Closed</dt><dd>{h(when(rec["exit_ts"], ctx, True))} at {fmt_int(rec["exit"])}</dd>
-<dt>Size</dt><dd>{fmt_size(rec["size"])} BTC · {fmt_int(rec["notional"])} $</dd>
+<dt>Size</dt><dd>{fmt_size(rec["size"])} BTC · {h(fmt_cash(rec["notional"], 0))}</dd>
 <dt>Held</dt><dd>{rec["held_s"] // HOUR_S} h</dd>
 <dt>Best moment</dt><dd>{h(fmt_r(rec["best_r"]))}</dd></dl></div>""")
     if rec and ref and rec.get("r") is not None and ref.get("r") is not None:

@@ -47,13 +47,11 @@ CARTE = """<b>PAPER #47</b>
 BTC-PERP · LONG · EMA 20/50 (1h)
 
 • Estimated entry: 85 646
-• Paper stop: 83 933 · −9.99 $ (1 R)
-• Take profit: 89 072 · +19.97 $ (2 R)
-• Size: 0.00583 BTC (about 499 $)
+• Paper stop: 83 933 · −$9.99 (1 R)
+• Take profit: 89 072 · +$19.97 (2 R)
+• Size: 0.00583 BTC (≈$499)
 • Risk/reward: 1:2
-
-Signal: EMA 20 crossed above EMA 50 · 1h close 85 612
-Exit: take profit, paper stop, or an opposite EMA cross
+Exit: target, paper stop, or opposite EMA cross
 
 ⏰ Approve by <b>15:01</b>.
 Prices and size update at Confirm. Amounts are before costs."""
@@ -61,11 +59,11 @@ Prices and size update at Confirm. Amounts are before costs."""
 CONFIRMATION = """<b>Confirm · PAPER #47</b>
 BTC-PERP · LONG
 
-• Planned loss at stop: −9.99 $ (1 R)
-• Planned gain at target: +19.97 $ (2 R)
+• Planned loss at stop: −$9.99 (1 R)
+• Planned gain at target: +$19.97 (2 R)
 
 ⏰ Confirm by <b>14:02:33</b>.
-No position has opened for #47. Final prices and size update when you confirm."""
+Nothing is open for #47 yet. Prices and size are final at that press."""
 
 APPROUVE = """✅ <b>Approved 14:04:00 · PAPER #47</b>
 Opening at the next run. No position is open for #47 yet."""
@@ -80,19 +78,18 @@ OUVERT = """✅ <b>Position open · PAPER #47</b>
 BTC-PERP · LONG
 
 • Entry: 85 674
-• Paper stop: 83 961 · planned −9.99 $ (1 R)
-• Take profit: 89 101 · planned +19.98 $ (2 R)
-• Size: 0.00583 BTC (about 499 $)
+• Paper stop: 83 961 · planned −$9.99 (1 R)
+• Take profit: 89 101 · planned +$19.98 (2 R)
+• Size: 0.00583 BTC (≈$499)
 
-Simulated fill from the mark 85 640 (+0.04 %). No order rests on the exchange.
-Next check: <b>15:01</b>.
-Final P&amp;L includes fees, funding and slippage."""
+Simulated position. No order rests on the exchange.
+Next check: <b>15:01</b>."""
 
 GAGNE = """✅ <b>Won +1.96 R · take profit · PAPER #47</b>
 BTC-PERP · LONG
 
 • Exit: 89 101 · take profit
-• Net: +19.55 $ (+1.96 R) after fees, funding and slippage
+• Net: +$19.55 (+1.96 R) after fees, funding and slippage
 • Held: 14 h
 • Planned at the target: +19.98 $ before costs
 
@@ -102,7 +99,7 @@ PERDU = """❌ <b>Lost −1.10 R · paper stop · PAPER #47</b>
 BTC-PERP · LONG
 
 • Exit: 83 877 · paper stop
-• Net: −10.99 $ (−1.10 R) after fees, funding and slippage
+• Net: −$10.99 (−1.10 R) after fees, funding and slippage
 • Held: 5 h
 
 Flat. A SHORT signal follows."""
@@ -111,7 +108,7 @@ REGLE = """✅ <b>Won +0.42 R · opposite EMA cross · PAPER #47</b>
 BTC-PERP · LONG
 
 • Exit: 86 445 · opposite EMA cross
-• Net: +4.17 $ (+0.42 R) after fees, funding and slippage
+• Net: +$4.17 (+0.42 R) after fees, funding and slippage
 • Held: 9 h
 
 Flat. A SHORT signal follows."""
@@ -205,10 +202,11 @@ def test_7_8_status_unknown_and_paused():
 def test_a_value_that_looks_like_markup_is_escaped():
     """Un chevron non échappé fait refuser le message par l'API : il
     n'arrive pas. Toute valeur interpolée passe par `esc`."""
-    p = {**proposee(), "reason": "TEST <b>injected</b> & co"}
-    texte = tt.card(p)
-    assert "TEST &lt;b&gt;injected&lt;/b&gt; &amp; co" in texte
-    assert "<b>injected</b>" not in texte
+    texte = tt.rejected_with_reason("#47", "Risk <b>x</b> & co", test=False)
+    assert "Risk &lt;b&gt;x&lt;/b&gt; &amp; co" in texte
+    assert "<b>x</b>" not in texte
+    carte = tt.card({**proposee(1), "objective": "stop <i>only</i>"})
+    assert "stop &lt;i&gt;only&lt;/i&gt;" in carte
 
 
 def test_1bis_a_paper_fiche_has_no_blocking_alert():
@@ -248,8 +246,8 @@ def test_a_fiche_alone_says_so_and_its_card_stays_silent_about_exposure():
         now_ts=T, fees=FRAIS,
         open_positions=[{"label": "#12", "side": -1, "risk": "9.98"}])
     assert autre["exposure_after"] == (
-        "1 position already open (#12 SHORT). Modelled loss at both stops "
-        "if approved: −19.97 $")
+        "1 BTC SHORT already open.\n"
+        "Planned loss at stops after approval: ~$20.")
 
 
 def test_every_message_fits_one_telegram_message():

@@ -21,8 +21,9 @@ from . import engine, strategy_ema
 from . import telegram_text as tt
 from .model import (APPROVED, COIN, DECISION_LABELS, DISPLAY, DRIVER_V1,
                     EXPIRED, HOUR_S, INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE,
-                    LOST, MARKET, MINUS, NETWORK, PENDING, REJECTED, SIDES,
-                    TEST, WON, D, floor_hour, intention_id, label, usd, utc)
+                    LOST, MARKET, NETWORK, PENDING, REJECTED, SIDES, TEST,
+                    WON, D, floor_hour, fmt_cash, intention_id, label, usd,
+                    utc)
 
 SCHEMA = "paper-snapshot/1"
 #: THE DERIVATION THAT WROTE A CHECKPOINT. A checkpoint is the sha256 of the
@@ -505,12 +506,12 @@ def _exposure(positions, risque) -> str:
     if not ouvertes:
         return "none — no other paper position open"
     total = sum((D(p["risk"]) for p in ouvertes), risque)
-    noms = ", ".join(f"{p['label']} {SIDES[p['side']]}" for p in ouvertes)
-    combien = ("1 position" if len(ouvertes) == 1
-               else f"{len(ouvertes)} positions")
-    stops = "both stops" if len(ouvertes) == 1 else "all stops"
-    return (f"{combien} already open ({noms}). Modelled loss at {stops} if "
-            f"approved: {MINUS}{total:.2f} $")
+    #: DEUX LIGNES COURTES (Vincent, 2026-09-23) : sur iPhone, la phrase
+    #: longue se repliait jusqu'à laisser le signe dollar seul sur sa ligne.
+    quoi = (f"1 {COIN} {SIDES[ouvertes[0]['side']]}" if len(ouvertes) == 1
+            else f"{len(ouvertes)} {COIN} positions")
+    return (f"{quoi} already open.\nPlanned loss at stops after approval: "
+            f"~{fmt_cash(total, 0)}.")
 
 
 def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",
