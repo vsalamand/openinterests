@@ -115,6 +115,15 @@ def test_the_journal_counter_and_its_categories_add_up():
         assert f'>{libelle}</button>' in journal
 
 
+def test_the_filter_counts_each_decision_once():
+    """Chaque décision existe deux fois dans la page — en ligne sur mobile,
+    en rang de table sur desktop. Le compteur en affichait le double
+    (constaté sur le produit, 2026-09-24)."""
+    js = dashboard.JS.replace(" ", "").replace("\n", "")
+    assert "n=document.querySelectorAll('.mob[data-kind]:not(.hide)').length" in js
+    assert "[data-kind]').forEach" in js                 # les deux vues sont filtrées
+
+
 def test_every_trade_reads_the_same_on_the_journal_and_on_its_page():
     snap, pages = site()
     journal = texte(pages["journal.html"])

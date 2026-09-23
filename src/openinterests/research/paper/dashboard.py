@@ -124,7 +124,11 @@ chips.forEach(function(c){c.addEventListener('click',function(){
  chips.forEach(function(x){x.classList.remove('on')});c.classList.add('on');
  var f=c.dataset.filter,n=0;
  document.querySelectorAll('[data-kind]').forEach(function(row){
-  var ok=!f||row.dataset.kind===f;row.classList.toggle('hide',!ok);if(ok)n++;});
+  var ok=!f||row.dataset.kind===f;row.classList.toggle('hide',!ok);});
+ /* LE COMPTE VIENT D'UNE SEULE LISTE : chaque décision existe deux fois
+    dans la page, en ligne sur mobile et en rang de table sur desktop, et
+    le compteur affichait le double (constaté 2026-09-24). */
+ n=document.querySelectorAll('.mob [data-kind]:not(.hide)').length;
  var e=document.getElementById('count');
  if(e)e.textContent=n+(n===1?' decision':' decisions');});});
 })();
