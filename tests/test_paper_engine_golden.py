@@ -24,11 +24,11 @@ def bougie(o, h, l, c):
 
 
 def sim(side, candles, *, start=S, price="100000", exit_ts=None, opens=None,
-        horizon=S + 3 * H, funding=FUNDING, fees=FEES):
+        horizon=S + 3 * H, funding=FUNDING, fees=FEES, target_r=None):
     return engine.simulate(side=side, start_ts=start, start_price=price,
                            candles=candles, opens=opens or {},
                            exit_decision_ts=exit_ts, funding=funding,
-                           fees=fees, horizon_ts=horizon)
+                           fees=fees, horizon_ts=horizon, target_r=target_r)
 
 
 def test_long_stop():
@@ -158,3 +158,59 @@ def test_two_replays_one_hash():
                                             sort_keys=True).encode()).hexdigest()
                   for _ in range(2)}
     assert len(empreintes) == 1
+
+
+# ============================================================================
+# THE TAKE PROFIT OF `driver-ema-v2` (ratified 2026-09-23)
+# ============================================================================
+
+def test_long_take_profit():
+    """fill 100040.00 ; stop 98039.20 ; target 100040 + 2 × 2 % × 100040 =
+    104041.60, a limit fill AT the level. gross 4001.60 × 0.00499 = 19.9680 ;
+    fees 0.00045 × (499.1996 + 519.1676) = 0.4583 ; funding 0.0100 ;
+    net 19.4997 = +1.9500 R — under the planned 2 R, which is the costs."""
+    r = sim(LONG, {S: bougie(100000, 100500, 99500, 100200),
+                   S + H: bougie(100200, 104500, 100100, 104300)}, target_r="2")
+    assert (r["status"], r["exit_kind"], r["exit_ts"]) == ("closed", "take profit", S + 2 * H)
+    assert (r["target"], r["target_r"], r["exit"]) == ("104041.60", "2", "104041.60")
+    assert (r["target_gain_gross"], r["gross"], r["fees"], r["funding"]) == (
+        "19.9680", "19.9680", "0.4583", "0.0100")
+    assert (r["net"], r["r"]) == ("19.4997", "1.9500")
+
+
+def test_short_take_profit():
+    """The mirror: fill 99960.00, target 95961.60, net 19.5612 = +1.9561 R
+    (a short receives the funding of these two hours)."""
+    r = sim(SHORT, {S: bougie(100000, 100100, 99800, 99900),
+                    S + H: bougie(99900, 100000, 95500, 95700)}, target_r="2")
+    assert (r["exit_kind"], r["target"], r["exit"]) == ("take profit", "95961.60", "95961.60")
+    assert (r["net"], r["r"]) == ("19.5612", "1.9561")
+
+
+def test_the_stop_wins_over_the_target_in_the_same_candle():
+    """Both touched inside one hour: nothing says which came first, so the
+    losing one is taken — the stop, exactly as the ratified rule says."""
+    r = sim(LONG, {S: bougie(100000, 104500, 98000, 100200)}, target_r="2")
+    assert (r["exit_kind"], r["exit"]) == ("stop", "97941.16")
+
+
+def test_the_target_wins_over_the_rule_exit_of_the_same_candle():
+    """The target is reached INSIDE the hour; the opposite cross is only
+    decided at that hour's close, and its exit would be the next open."""
+    candles = {S: bougie(100000, 104500, 99900, 100100)}
+    r = sim(LONG, candles, exit_ts=S + H, opens={S + H: D(100100)},
+            horizon=S + H, target_r="2")
+    assert (r["exit_kind"], r["exit"]) == ("take profit", "104041.60")
+    sans_cible = sim(LONG, candles, exit_ts=S + H, opens={S + H: D(100100)},
+                     horizon=S + H)
+    assert sans_cible["exit_kind"] == "exit rule"
+
+
+def test_a_version_without_a_target_is_never_given_one():
+    """The same candles under `driver-ema-v1`: no target, no early close —
+    its trades keep their rules and are not recomputed."""
+    candles = {S: bougie(100000, 100500, 99500, 100200),
+               S + H: bougie(100200, 104500, 100100, 104300)}
+    r = sim(LONG, candles)
+    assert (r["target"], r["target_r"], r["target_gain_gross"]) == (None, None, None)
+    assert (r["status"], r["exit"]) == ("open", None)

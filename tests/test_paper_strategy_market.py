@@ -152,13 +152,16 @@ def test_a_network_failure_is_unavailable():
 # -- the pre-registered driver ------------------------------------------------
 
 def test_driver_is_the_preregistered_one_and_matches_the_code():
-    brut = model.driver_path().read_bytes()
-    empreinte = hashlib.sha256(brut).hexdigest()
     contrat = (RACINE / "docs/machine/MVP1-PAPER-CONTRACT.md").read_text()
-    assert empreinte in contrat
+    for version in (1, model.VERSION):
+        brut = model.driver_path(version).read_bytes()
+        assert hashlib.sha256(brut).hexdigest() in contrat
+    brut = model.driver_path().read_bytes()
     driver = json.loads(brut)
     assert (driver["strategy_id"], driver["version"], driver["exploratory"],
             driver["edge_claimed"]) == (model.STRATEGY, model.VERSION, True, False)
+    assert D(driver["target"]["r"]) == model.TARGET_R == D("2")
+    assert driver["supersedes"] == "driver-ema-v1"
     assert (driver["signal"]["ema_fast"], driver["signal"]["ema_slow"],
             driver["signal"]["window"]) == (model.EMA_FAST, model.EMA_SLOW, model.WINDOW)
     assert D(driver["entry"]["slippage"]) == model.ENTRY_SLIP == D("0.0004")
@@ -168,6 +171,15 @@ def test_driver_is_the_preregistered_one_and_matches_the_code():
     assert (driver["approval"]["window_s"], driver["approval"]["confirm_s"]) == (
         model.APPROVAL_WINDOW_S, model.CONFIRM_S)
     assert len(model.model_version(brut)) == 64
+
+
+def test_the_frozen_v1_identity_is_the_one_its_file_gives():
+    """The archived version keeps the identity its trades were simulated
+    under: same file hash, same model version, no target."""
+    assert model.driver(1) == model.DRIVER_V1
+    assert model.DRIVER_V1["target_r"] is None
+    assert model.driver(1)["model_version"] != model.driver()["model_version"]
+    assert model.driver()["target_r"] == "2"
 
 
 def test_identities_round_trip():

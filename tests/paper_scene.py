@@ -40,6 +40,13 @@ def closes_crash(n=300):
             for k in range(n)]
 
 
+def closes_target(n=300):
+    """The same LONG at 210, then a climb past +4 %: the take profit of
+    `driver-ema-v2` is reached before any opposite cross."""
+    return [100000 if k < 210 else 100600 if k < 212 else
+            min(100600 + 900 * (k - 211), 106000) for k in range(n)]
+
+
 def closes_flip(n=300):
     """LONG at 210, then an immediate crash at 211: SHORT at the very next
     decision, before any decision on the long."""

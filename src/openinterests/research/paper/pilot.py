@@ -44,7 +44,8 @@ from ..machine.l4.recording import HaltingWriter
 from . import derive as dv
 from .market import Unavailable
 from .model import (APPROVED, EXPIRED, HOUR_S, INVALIDATED, L4_STRATEGY,
-                    PENDING, REJECTED, TEST, driver_path, floor_hour, utc)
+                    PENDING, REJECTED, TEST, driver, driver_path, floor_hour,
+                    utc)
 
 JOURNAL = "paper.jsonl"
 EXECUTION = "execution-paper.jsonl"
@@ -126,6 +127,7 @@ class Pilot:
         self._open()
         ecrivain = None
         try:
+            self._segment()
             ecrivain = self._observe()
             self._tick()
             if inject_side is not None:
@@ -164,6 +166,16 @@ class Pilot:
                               decisions_path=self.approval_dir / DECISIONS,
                               execution_path=self.paper_dir / EXECUTION,
                               now=lambda: utc(self._now))
+
+    def _segment(self):
+        """Open a new journal SEGMENT when the active driver is not the one
+        the journal was running under. The trades of the previous version
+        keep their rules; nothing of theirs is rewritten or recomputed."""
+        actif = driver()
+        if self._state.driver != actif:
+            self._record({"event": "driver", "driver": actif, "t": self._now})
+            log.info("driver segment: %s (%s)", actif["strategy"],
+                     actif["model_version"][:10])
 
     # -- 1 · observe the approval registries -------------------------------------
 

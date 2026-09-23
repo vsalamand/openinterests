@@ -33,12 +33,18 @@ from ..exp1.engine import MODELS, slip_for_rank
 
 # -- identity ---------------------------------------------------------------
 
-STRATEGY = "driver-ema-v1"
+#: THE ACTIVE DRIVER, and the versions before it. A change of rules is a new
+#: version with its own file and its own hash (`MACHINE-V2.md` §2quater.3,
+#: identity): the journal gains a new SEGMENT, the trades of the previous
+#: version keep their rules and are never recomputed.
+STRATEGY = "driver-ema-v2"
+VERSION = 2
 #: The strategy key in the SHARED approval registries. Distinct from the
 #: driver's own identifier so that a paper proposal can never invalidate, or
 #: be invalidated by, a future testnet or live proposal of the same driver.
+#: It does NOT change with the driver version: the key is the paper pilot's,
+#: and two live intentions of the same key must still exclude each other.
 L4_STRATEGY = "paper:driver-ema-v1"
-VERSION = 1
 DISPLAY = "BTC EMA 20/50 — 1h"
 COIN = "BTC"
 MARKET = "BTC-PERP"
@@ -57,6 +63,10 @@ APPROVAL_WINDOW_S = 3600
 CONFIRM_S = 60
 RISK_USD = Decimal("10")
 STOP_PCT = Decimal("0.02")
+#: THE TAKE PROFIT OF THE ACTIVE DRIVER, in R (Vincent, 2026-09-23). `None`
+#: for `driver-ema-v1`, which had no target: a v1 trade closed at its stop or
+#: on an opposite cross, and stays that way.
+TARGET_R = Decimal("2")
 
 # -- execution model, imported from the frozen research engine --------------
 
@@ -79,7 +89,10 @@ DECISION_LABELS = {PENDING: "Awaiting approval", APPROVED: "Approved",
 LIVE, TEST = "live", "test"
 SOURCES = (LIVE, TEST)
 
-STOP, RULE = "stop", "exit rule"
+STOP, RULE, TARGET = "stop", "exit rule", "take profit"
+#: How a closed trade reads: by the SIGN of its net result, with the cause
+#: shown beside it. A trade still open is neither.
+WON, LOST = "won", "lost"
 
 #: The optional rejection reasons, in the order the keyboard shows them.
 #: A reason never changes the strategy nor its simulated outcome.
@@ -166,23 +179,52 @@ def label(number: int) -> str:
 
 # -- the model version ---------------------------------------------------------
 
-def driver_path() -> Path:
-    return Path(__file__).resolve().parents[4] / "docs" / "machine" / "DRIVER.json"
+def driver_path(version: int = VERSION) -> Path:
+    """The file of a driver version: the active one, or an archived one."""
+    machine = Path(__file__).resolve().parents[4] / "docs" / "machine"
+    return machine / ("DRIVER.json" if version == VERSION
+                      else f"DRIVER-v{version}.json")
 
 
-def engine_constants() -> dict:
-    return {"entry_slip": str(ENTRY_SLIP), "stop_slip": str(STOP_SLIP),
-            "stop_pct": str(STOP_PCT), "risk_usd": str(RISK_USD),
-            "ema_fast": EMA_FAST, "ema_slow": EMA_SLOW, "window": WINDOW,
-            "quantization": {"px": str(_PX), "usd": str(_USD),
-                             "size": str(_SIZE), "r": str(_R)}}
+def engine_constants(target_r=None) -> dict:
+    """The constants a simulation obeys. A version WITHOUT a target carries no
+    target key, so its model version is exactly the one it always had."""
+    constantes = {"entry_slip": str(ENTRY_SLIP), "stop_slip": str(STOP_SLIP),
+                  "stop_pct": str(STOP_PCT), "risk_usd": str(RISK_USD),
+                  "ema_fast": EMA_FAST, "ema_slow": EMA_SLOW, "window": WINDOW,
+                  "quantization": {"px": str(_PX), "usd": str(_USD),
+                                   "size": str(_SIZE), "r": str(_R)}}
+    if target_r is not None:
+        constantes["target_r"] = str(target_r)
+    return constantes
 
 
-def model_version(driver_bytes: bytes) -> str:
-    """sha256 of `DRIVER.json` and of the engine constants, on every simulation."""
-    corps = driver_bytes + json.dumps(engine_constants(), sort_keys=True,
+def model_version(driver_bytes: bytes, target_r=None) -> str:
+    """sha256 of the driver file and of the constants its rules use."""
+    corps = driver_bytes + json.dumps(engine_constants(target_r), sort_keys=True,
                                       separators=(",", ":")).encode()
     return hashlib.sha256(corps).hexdigest()
+
+
+#: THE IDENTITY OF `driver-ema-v1`, FROZEN AS A VALUE. The journal of a
+#: paper segment written before the take profit carries no driver line, so
+#: this is what its signals mean; a test holds it equal to the identity
+#: recomputed from the archived file, which never changes again.
+DRIVER_V1 = {
+    "strategy": "driver-ema-v1", "version": 1, "target_r": None,
+    "driver_sha256": "c2da42d46afcacfc49feb10b00d327a66a54e626979662629f349ca6bbeccd06",
+    "model_version": "7047affb754638aebdec2db878add8594f617f27a3eab35e9f0a79462842f1e2",
+}
+
+
+def driver(version: int = VERSION) -> dict:
+    """The identity of a driver version, as a signal records it."""
+    brut = driver_path(version).read_bytes()
+    cible = TARGET_R if version == VERSION else None
+    return {"strategy": f"driver-ema-v{version}", "version": version,
+            "target_r": None if cible is None else str(cible),
+            "driver_sha256": hashlib.sha256(brut).hexdigest(),
+            "model_version": model_version(brut, cible)}
 
 
 # -- display, shared so Telegram and the dashboard print the same thing --------
@@ -224,3 +266,9 @@ def local_time(ts: int, with_date: bool = False) -> str:
 
 def stop_sign_text(side: int) -> str:
     return f"{MINUS if side == LONG else '+'}2 % from entry"
+
+
+def target_sign_text(side: int, target_r) -> str:
+    """A target of 2 R sits 4 % from the entry, above for a long."""
+    ecart = (D(target_r) * STOP_PCT * 100).quantize(Decimal("0.1")).normalize()
+    return f"{'+' if side == LONG else MINUS}{ecart} % from entry"

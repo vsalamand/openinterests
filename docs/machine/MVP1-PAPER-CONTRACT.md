@@ -1,9 +1,21 @@
 # MVP 1 paper — the contract
 
 *Versioned apart from the specification (technical plan revision 2,
-2026-09-22, GO Vincent). UX contract: the validated Design canvas, version
-14. Specification cells touched: `docs/MACHINE-V2.md` §2quater.3, two cells
-qualified "in paper" (size of the driver table; fees of the `paper` mode).*
+2026-09-22, GO Vincent). UX contract: the mobile-first Design canvas
+validated on 2026-09-23. Specification cells touched: `docs/MACHINE-V2.md`
+§2quater.3, three cells qualified "in paper" (size of the driver table; fees
+of the `paper` mode; the exit rule, which gains a take profit).*
+
+**Revision of 2026-09-23 — exit rule with a take profit, ratified by
+Vincent.** Every new signal carries a target at 2 R, recalculated with the
+entry and the stop at the confirmation. A trade closes on the first event
+observed: target, stop, or an opposite EMA cross at an hourly decision. When
+the stop and the target are touched in the same hourly candle, the stop
+wins. The ratio 1:2 and the potential profit are PLANNED, before costs; the
+net result counts fees, funding and slippage. This is a new driver version,
+`driver-ema-v2`, with its own file and its own hash: the trades of
+`driver-ema-v1` keep their rules, without a target, and are never rewritten
+or recomputed.*
 
 ## 1 · What it is
 
@@ -17,18 +29,29 @@ no capital, no order, no pull request per signal.
 The strategy is **exploratory** and claims **no edge**: its results are
 recorded, never evaluated.
 
-## 2 · Pre-registration of the driver
+## 2 · Pre-registration of the driver, and its versions
 
-`docs/machine/DRIVER.json` holds the parameters, committed on `main` before
-the first paper run, with `exploratory: true` and `edge_claimed: false`.
+Each version holds its parameters in its own file, committed on `main`
+before it runs, with `exploratory: true` and `edge_claimed: false`.
 
-    sha256(DRIVER.json) = c2da42d46afcacfc49feb10b00d327a66a54e626979662629f349ca6bbeccd06
+    sha256(DRIVER-v1.json) = c2da42d46afcacfc49feb10b00d327a66a54e626979662629f349ca6bbeccd06
+    sha256(DRIVER.json)    = 89193ca710079500f380c39c5f32cdb71298f632d401b66b5bbb31203079e52b   (driver-ema-v2, active)
 
-A test holds the file, its hash and the code constants equal. Any change is
-`driver-ema-v2`: new hash, the v1 journal closed and kept.
+A test holds each file, its hash and the code constants equal. Any change of
+rules is a new version, with its own file and its own hash.
 
-`model_version` on every simulation = sha256 of `DRIVER.json` and of the
-engine constants (`paper/model.py`, `model_version`).
+`model_version` of a simulation = sha256 of its version's file and of the
+engine constants its rules use (`paper/model.py`, `model_version`). A version
+without a take profit carries no target constant, so the model version of
+`driver-ema-v1` is the one it always had:
+`7047affb754638aebdec2db878add8594f617f27a3eab35e9f0a79462842f1e2`.
+
+**Segments, not a reset.** The journal is never truncated or rewritten. The
+pilot records one `driver` line when the active version changes, which opens
+a new SEGMENT; every signal carries the version it was born under and is
+simulated under those rules for ever. A journal with no `driver` line at all
+is a `driver-ema-v1` segment, by construction. The journal shows both
+versions, and a trade's detail states the rule that applied to it.
 
 ## 3 · Simulation (one engine, `paper/engine.py`)
 
@@ -38,8 +61,10 @@ engine constants (`paper/model.py`, `model_version`).
 | recorded entry | mid (`allMids`) read by the pilot when it consumes the confirmed decision × (1 ± 0.04 %); the read is a recorded input (value, hour, source) |
 | size and risk | 1 R = 10 $; stop distance = 2 % of the fill; size = 10 $ / distance, rounded down to 0.00001 BTC; recomputed at each starting instant |
 | stop | intrabar on the low (long) or high (short); exit at the level × (1 ∓ 0.10 %); never moved |
+| take profit (v2) | a target at 2 R — 4 % from the fill, above for a long, below for a short — touched intrabar on the high (long) or low (short); exit AT the level, a limit fill, no slippage |
 | rule exit | opposite cross at a decision `H`; exit at the open of the candle starting at `H` × (1 ∓ 0.04 %) |
-| same candle | the decision candle is checked for the stop first: the stop wins |
+| precedence in one hour | the stop first — when the stop and the target are touched in the same candle, the stop wins; then the target, reached before the close that decides a cross; then the rule exit, which happens at the next open |
+| planned vs net | risk, potential profit and the 1:2 ratio are PLANNED values, before costs; every result counts fees, funding and slippage, which is why a target reached pays a little under its planned 2 R |
 | starting candle | evaluated in full, including the part of the hour before a confirmation (pessimistic) |
 | funding | recorded hourly `fundingHistory` rates, strictly after the start and up to the exit, `side × rate × entry notional` |
 | fees | `userFees.userCrossRate` of the machine account, on the entry and exit notionals (taker) |
@@ -70,6 +95,13 @@ A replay re-reads the recorded values and never the network.
   reference R, when both are closed and complete.
 - Telegram and the dashboard carry the same L4 `intention_id`
   (`paper-ema-<n>-<UTC minute>`) and the same short id `#<n>`.
+- The take profit travels inside the fiche's CLOSED whitelist: `objective`
+  carries `take profit <price> (<n> R) · …` and `expected_return` the planned
+  gain before costs. No field is added to the fiche (§2quinquies.2).
+- A closed trade reads **Won** or **Lost** by the SIGN of its net result,
+  with the cause beside it (take profit, stop, exit rule). A trade still open
+  is neither; a rejected or expired signal keeps a HYPOTHETICAL result and
+  never enters the P&L, the win rate, the drawdown or the curve.
 - The first press (Approve) is kept in the approval service's memory only,
   by the L4 rule; "approved but not confirmed" is therefore not derivable and
   such a signal simply expires.
@@ -96,6 +128,27 @@ neither evaluated nor closed, one loud alert.
   `paper`: `ApprovedOrderRunner.envoyer` refuses it before any effect.
 - The paper package imports no order transport, no wiring and no SDK.
 - Journals live outside any git tree (the registry writer refuses one).
+
+## 6bis · What the product shows (UX contract, 2026-09-23)
+
+Three destinations, nothing else: **Home** — what you need to know now (the
+signal waiting, or the open trade with its entry, stop, target, risk/reward
+and distances, or a calm empty state), **Journal** — every signal in order,
+as cards on a phone and as a table on a desktop, and **Performance** — four
+figures (Net P&L, Total R, Win rate, Max drawdown), one curve, and what your
+decisions did.
+
+- Mobile first: 390 px, one column, bottom navigation, 44 px targets, no
+  horizontal scrolling. The desktop is the same three screens widened.
+- Plain words: Entry, Stop Loss, Take Profit, Risk, Potential profit,
+  Risk/Reward, Open, Won, Lost, Rejected, Expired, Unknown, Paused.
+- One accent colour; green, red and amber mean a business state, never
+  decoration. No market chart: the TradingView link carries the symbol.
+- Progressive disclosure: what to understand now on Home; the trade's plan,
+  execution and decision impact in its detail; fees, funding, slippage model
+  and identities folded at the bottom of that detail.
+- A banner appears only when the system needs a look: data unavailable, or
+  paused. Both say what is kept and what will happen.
 
 ## 7 · Hors MVP 1
 
