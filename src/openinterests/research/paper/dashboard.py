@@ -803,7 +803,15 @@ def render(snap, ctx) -> dict:
     return fichiers
 
 
-def write_site(fichiers: dict, out_dir) -> None:
+def write_site(fichiers: dict, out_dir, *, sole_owner_of=()) -> None:
+    """Write the pages, each one replaced atomically.
+
+    `sole_owner_of` names directories this render OWNS ENTIRELY: any `.html`
+    left there by an earlier version is removed. Four pages of the previous
+    design survived the mobile rewrite and were still served under `test/`
+    (found 2026-09-23) — a screen nobody generates any more is a screen
+    nobody corrects.
+    """
     racine = Path(out_dir)
     racine.mkdir(parents=True, exist_ok=True)
     for nom, texte in fichiers.items():
@@ -812,6 +820,11 @@ def write_site(fichiers: dict, out_dir) -> None:
         tmp = cible.with_name(cible.name + ".tmp")
         tmp.write_text(texte, encoding="utf-8")
         os.replace(tmp, cible)
+    ecrits = {(racine / nom).resolve() for nom in fichiers}
+    for dossier in sole_owner_of:
+        for reste in sorted((racine / dossier).glob("*.html")):
+            if reste.resolve() not in ecrits:
+                reste.unlink()
 
 
 def context(*, rendered, driver_sha, fixture=None, live_href="../index.html") -> dict:
