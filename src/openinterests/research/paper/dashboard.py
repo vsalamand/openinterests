@@ -480,8 +480,8 @@ def exposure_line(ouvertes) -> str:
     total = sum(D(s["recorded"]["stop_loss_gross"]) for s in ouvertes)
     nom = "position" if len(ouvertes) == 1 else "positions"
     return (f'<div class="card"><div class="row"><span>'
-            f'<b>{len(ouvertes)} open paper {nom}</b> · total modelled '
-            f'stop loss: {h(fmt_usd(-total))}</span></div>'
+            f'<b>{len(ouvertes)} paper {nom} open</b> · planned loss at '
+            f'stops: {h(fmt_usd(-total))}</span></div>'
             f'<div class="lab">Each one risks 1 R at its own paper stop. '
             f'They are simulated: no order rests on the exchange.</div></div>')
 

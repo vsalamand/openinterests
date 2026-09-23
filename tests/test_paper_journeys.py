@@ -440,7 +440,7 @@ def test_a_second_test_signal_is_accepted_while_a_test_position_is_open(
     assert snap["performance"]["live"]["counts"]["signals"] == 0
     accueil = re.sub("<[^>]+>", "", dashboard.page_home(
         snap, dashboard.context(rendered=scene.t, driver_sha="sha")))
-    assert "2 open paper positions · total modelled stop loss: −$19.98" in accueil
+    assert "2 paper positions open · planned loss at stops: −$19.98" in accueil
 
     #: UNE FICHE QUI ATTEND NE CACHE PLUS LES POSITIONS : Home porte la
     #: carte à décider ET l'exposition à laquelle cette décision s'ajoute.
@@ -448,7 +448,7 @@ def test_a_second_test_signal_is_accepted_while_a_test_position_is_open(
     attente = re.sub("<[^>]+>", "", dashboard.page_home(
         scene.snap, dashboard.context(rendered=scene.t, driver_sha="sha")))
     assert "Decide in Telegram" in attente
-    assert "2 open paper positions · total modelled stop loss: −$19.98" in attente
+    assert "2 paper positions open · planned loss at stops: −$19.98" in attente
     scene.press(3, "r")
 
     #: Et une version plus récente du driver s'y ajoute sans rien changer

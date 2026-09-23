@@ -243,15 +243,19 @@ def card_note_invalidated(ts) -> str:
 
 # -- 2 to 8 · the event messages (the pilot sends them) ------------------------
 
-def _exposition(risque, others) -> "str | None":
-    """What is open once this position is, and what it risks in total."""
+def _exposition(risque, others) -> list:
+    """What is open once this position is, and what it risks in total.
+
+    TWO BULLETS, NOT ONE (Vincent, 2026-09-23): on iPhone the single line
+    broke after the minus sign and left the amount on the next one.
+    « Planned » stays: it is a modelled loss, never a guaranteed maximum.
+    """
     autres = list(others)
     if not autres:
-        return None
+        return []
     total = sum((D(o["risk"]) for o in autres), D(risque))
-    combien = len(autres) + 1
-    return (f"• {combien} open positions · total modelled stop loss: "
-            f"{fmt_usd(-total)}")
+    return [f"• {len(autres) + 1} positions open",
+            f"• Planned loss at stops: {fmt_usd(-total)}"]
 
 
 def opened(sig: dict, *, next_decision_ts: int, others=()) -> str:
@@ -268,9 +272,7 @@ def opened(sig: dict, *, next_decision_ts: int, others=()) -> str:
                      f"({cible_r.normalize()} R)")
     puces.append(f"• Size: {fmt_size(rec['size'])} BTC "
                  f"(≈{fmt_cash(rec['notional'], 0)})")
-    expo = _exposition(rec["stop_loss_gross"], others)
-    if expo:
-        puces.append(expo)
+    puces += _exposition(rec["stop_loss_gross"], others)
     return "\n".join([
         _etat("✅", "Position open", sig["label"], sig["source"] == "test"),
         _marche(side), "", *[esc(p) for p in puces], "",

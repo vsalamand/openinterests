@@ -151,6 +151,17 @@ def test_3_closed_at_the_target_at_the_stop_and_on_a_cross():
     assert tt.closed({**s, "recorded": regle}, follower={"side": -1}) == REGLE
 
 
+def test_2bis_an_open_position_states_its_exposure_in_two_lines():
+    """Une seule puce cassait après le signe moins sur iPhone et laissait
+    le montant à la ligne (Vincent, 2026-09-23). « Planned » reste : c'est
+    une perte modélisée, jamais un maximum garanti."""
+    texte = tt.opened(signal(), next_decision_ts=T + 3600,
+                      others=[{"label": "#48", "side": -1, "risk": "9.99"}])
+    assert "• 2 positions open\n• Planned loss at stops: −$19.98" in texte
+    assert "• 2 positions open" not in tt.opened(signal(),
+                                                 next_decision_ts=T + 3600)
+
+
 def test_3bis_a_close_never_claims_a_flat_book_while_another_is_open():
     """« Flat until the next EMA cross » alors qu'une autre position paper
     est ouverte dit le contraire de ce qui est vrai (Vincent, 2026-09-23)."""
