@@ -164,8 +164,11 @@ decisions did.
   the notional, what the paper stop costs, what the take profit pays with the
   ratio, the deadline — then the estimated entry, why now, the exit rule and
   the planned-before-costs sentence. Nothing is said twice.
-- **The stop is named a paper stop**, everywhere: nothing rests on
-  Hyperliquid, and no screen may let « stop » read as a live order.
+- **The stop is named a paper stop** wherever the product says it is in
+  force or was hit — in Telegram and in a trade's state on the dashboard
+  (« Open · paper stop », where « Open · Stop active » read as an order
+  resting on Hyperliquid). « Stop Loss » stays the name of the LEVEL on the
+  dashboard, beside « Take Profit », as the validated canvas has it.
 - **Every press is answered immediately** with what happened — « Approve
   received — nothing decided yet. Confirm before HH:MM:SS. », then
   « Received — recording your decision… » — and never with a blocking

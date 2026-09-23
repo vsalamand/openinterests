@@ -21,8 +21,8 @@ from . import engine, strategy_ema
 from . import telegram_text as tt
 from .model import (APPROVED, COIN, DECISION_LABELS, DISPLAY, DRIVER_V1,
                     EXPIRED, HOUR_S, INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE,
-                    LOST, MARKET, NETWORK, PENDING, REJECTED, SIDES, TEST,
-                    WON, D, floor_hour, intention_id, label, usd, utc)
+                    LOST, MARKET, MINUS, NETWORK, PENDING, REJECTED, SIDES,
+                    TEST, WON, D, floor_hour, intention_id, label, usd, utc)
 
 SCHEMA = "paper-snapshot/1"
 #: THE DERIVATION THAT WROTE A CHECKPOINT. A checkpoint is the sha256 of the
@@ -279,7 +279,9 @@ def _status(st: State, sig) -> str:
             return "Paused · not evaluated"
         if rec["gap_at"] is not None or st.streak:
             return "Status unknown"
-        return "Open · Stop active"
+        #: « Stop active » se lisait comme un ordre posé sur Hyperliquid
+        #: (Vincent, 2026-09-23) : le stop est simulé, il est nommé.
+        return "Open · paper stop"
     ref = sig["reference"]
     if ref["status"] == "closed":
         return f"Hypothetical · {ref['exit_kind']}"
@@ -483,9 +485,27 @@ def derive(lines, driver_bytes: bytes) -> dict:
     return snapshot(st)
 
 
-def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None") -> dict:
+def _exposure(positions, risque) -> str:
+    """`exposure_after`: the paper positions already open, and the total risk
+    at stop with this signal — or that there is none."""
+    ouvertes = list(positions)
+    if not ouvertes:
+        return "none — no other paper position open"
+    total = sum((D(p["risk"]) for p in ouvertes), risque)
+    return (" · ".join(f"{p['label']} {SIDES[p['side']]}" for p in ouvertes)
+            + f" · total risk at stop {MINUS}{total:.2f} $ with this signal")
+
+
+def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",
+             open_positions=()) -> dict:
     """The unsealed L4 fiche of a paper signal: every field of the closed
-    whitelist, honest about paper — no account, no order, no capital."""
+    whitelist, honest about paper — no account, no order, no capital.
+
+    `open_positions` are the paper positions already open at that moment:
+    `exposure_after` then NAMES them and the total risk at stop, this signal
+    included (Vincent, 2026-09-23). A card can arrive while a position is
+    open, and the decision needs that number before it is taken.
+    """
     from ..machine.execution import client_id
     cible_r = sig["driver"]["target_r"]
     est = engine.entry(sig["side"], sig["close_ref"], cible_r)
@@ -502,10 +522,12 @@ def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None") -> dict:
                     f"opposite EMA cross, or the stop")
         gain = (f"{usd(est['size'] * abs(est['target'] - est['fill'])).quantize(D('0.01'))} "
                 f"({cible_r} R) planned at the target, before costs")
+    risque = usd(est["size"] * abs(est["fill"] - est["stop"])).quantize(D("0.01"))
     return {
         "account": "paper — no order account, no key", "coin": COIN,
         "cloid": client_id(L4_STRATEGY, COIN, sig["n"], "open"),
-        "exposure_after": "none — paper", "expected_return": gain, "fees": frais,
+        "exposure_after": _exposure(open_positions, risque),
+        "expected_return": gain, "fees": frais,
         "funded_capital": 0.0, "funding": "hourly fundingHistory rates, recorded",
         "hash": "", "intention_id": intention_id(sig["n"], now_ts),
         "limit_px": float(est["fill"]), "network": NETWORK,
@@ -514,7 +536,7 @@ def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None") -> dict:
         "objective": objectif,
         "order_type": "none — paper, simulated fill",
         "quantity": float(est["size"]), "reason": sig["reason"],
-        "risk_to_stop": str(usd(est["size"] * abs(est["fill"] - est["stop"])).quantize(D("0.01"))),
+        "risk_to_stop": str(risque),
         "side": L4_SIDES[sig["side"]],
         "stop_rule": f"{est['stop']} · 2 % from the simulated fill, never moved",
         "unbounded_residual": "none — paper",

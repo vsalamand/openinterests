@@ -177,5 +177,20 @@ def test_a_version_without_a_target_says_nothing_about_one():
     assert "target" not in tt.decided(proposee(1), approved=True, durable=True)
 
 
+def test_a_fiche_alone_says_so_and_its_card_stays_silent_about_exposure():
+    """`exposure_after` porte l'exposition paper ouverte ; sans autre
+    position, la fiche le dit et la carte n'en parle pas."""
+    p = proposee()
+    assert p["exposure_after"] == "none — no other paper position open"
+    assert "Already open" not in R.texte_initial(p)
+    autre = dv.fiche_of(
+        {"n": 47, "side": 1, "close_ref": "85612", "expires": T + 3600,
+         "reason": tt.signal_reason(1, "85612"), "driver": driver()},
+        now_ts=T, fees=FRAIS,
+        open_positions=[{"label": "#12", "side": -1, "risk": "9.98"}])
+    assert autre["exposure_after"] == ("#12 SHORT · total risk at stop "
+                                       "−19.97 $ with this signal")
+
+
 def test_every_message_fits_one_telegram_message():
     assert len(R.texte_confirmation(proposee())) < 4000

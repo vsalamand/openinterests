@@ -508,3 +508,23 @@ def test_a_write_that_fails_says_so_and_gives_the_button_back(tmp_path):
     assert _boutons(scene) == ["Approve trade", "Reject"]
     assert _decisions(scene) == b""
     scene.close()
+
+
+def test_a_card_that_arrives_on_an_open_position_states_the_exposure(tmp_path):
+    """Une fiche peut arriver alors qu'une position paper est ouverte : la
+    décision a besoin de l'exposition et du risque total AVANT (Vincent,
+    2026-09-23)."""
+    scene = Scene(tmp_path, closes_exit_rule())
+    scene.run()
+    scene.t += 60
+    approve(scene)
+    scene.at(scene.t + 60)
+    assert scene.sig(1)["recorded"]["status"] == "open"
+    assert scene.sig(1)["status"] == "Open · paper stop"
+    scene.at(scene.t + 120, inject_side=1)
+    carte = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
+    ligne = [l for l in carte.split("\n") if l.startswith("Already open:")]
+    assert ligne == ["Already open: #1 LONG · total risk at stop −19.97 $ "
+                     "with this signal"]
+    rejoue(scene)
+    scene.close()

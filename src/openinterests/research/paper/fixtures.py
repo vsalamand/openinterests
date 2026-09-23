@@ -127,7 +127,7 @@ STATE_FIXTURES = {
         "rows": [("Requested", "0.00584 BTC", "IOC limit 86 040"),
                  ("Executed", "0.0035 BTC · avg 85 651", "notional ≈ 300 $"),
                  ("Remaining", "0.00234 BTC · cancelled", "IOC · no retry before the next decision"),
-                 ("Stop", "83 938 · covers 0.0035 BTC", "Stop active · −2 % from entry"),
+                 ("Stop", "83 938 · covers 0.0035 BTC", "Paper stop active · −2 % from entry"),
                  ("Modelled loss at stop", "−6.0 $ · 0.60 R", "on the executed quantity"),
                  ("Automatic action", "None pending", "treated as a full position of 0.0035 BTC")],
         "status": "Partially filled", "risk": "−6.00 $", "risk_sub": "0.60 R on the executed quantity",

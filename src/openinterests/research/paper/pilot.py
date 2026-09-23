@@ -317,6 +317,7 @@ class Pilot:
         self._ran_effects += 1
 
     def _act(self, snap, ecrivain):
+        """Propose what is to propose, close in L4, send the messages."""
         for sig in snap["signals"]:
             if sig["proposal"] != "to_propose" or sig["decision"] != PENDING:
                 continue
@@ -327,7 +328,8 @@ class Pilot:
             try:
                 ecrivain = self._ecrivain(ecrivain)
                 frais = self._state.fees[-1] if self._state.fees else None
-                fiche = sealed(dv.fiche_of(sig, now_ts=self._now, fees=frais))
+                fiche = sealed(dv.fiche_of(sig, now_ts=self._now, fees=frais,
+                                           open_positions=_ouvertes(snap)))
                 proposee = Emetteur(self._transport, ecrivain, jeton=self._jeton,
                                     chat=self._chat).proposer(
                     fiche, boundary=sig["n"], strategy_id=L4_STRATEGY)
@@ -397,6 +399,15 @@ class Pilot:
                 log.warning("message %s not sent: %s", m["key"], exc)
                 self._effect({"event": "sent", "key": m["key"], "ok": False,
                               "why": f"{type(exc).__name__}"[:120], "t": self._now})
+
+
+def _ouvertes(snap) -> list:
+    """The paper positions open at this moment — the exposure a new card
+    must state before a decision is taken (Vincent, 2026-09-23)."""
+    return [{"label": s["label"], "side": s["side"],
+             "risk": s["recorded"]["stop_loss_gross"]}
+            for s in snap["signals"]
+            if s["recorded"] and s["recorded"]["status"] == "open"]
 
 
 def refuse_keys(environ) -> None:
