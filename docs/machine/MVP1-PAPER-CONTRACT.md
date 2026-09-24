@@ -158,6 +158,20 @@ touch away, on the trade's own page.
   that was not taken). **A signal not taken never shows dollars.**
 - **Every line carries its number and its TEST mark** (`BTC LONG · #6 ·
   TEST`), so a line and its Telegram card are the same trade.
+- **Which unit leads which screen** (Vincent, 2026-09-24): **dollars on
+  Positions** — the unrealised P&L and the planned loss at stops are read
+  first; **net R in the Journal and in Performance's analysis**, because R
+  compares two decisions when the risk of a trade differs; **both units on
+  a trade's page**. Performance also keeps the net P&L in dollars as a
+  distinct economic measure of the trades taken, and **never sums it with
+  the hypothetical results** of the signals not taken.
+- **Every net R comes from the net result and the costs of THAT
+  simulation** — the trade's own when it was taken, the reference
+  simulation's own when it was not — never a conversion from a rounded
+  figure. A simulation still running has no result: it reads `running`.
+  Note that a net R is the net divided by the contractual unit `1 R = $10`
+  (`RISK_USD`), not by the planned loss at that trade's own stop, which is
+  a cent or two lower because the size is rounded down.
 - **Positions**: how many are open, the `Planned loss at stops`, then one
   line per position — market and side, the amount with its nature, and
   `stop … · target …` underneath.

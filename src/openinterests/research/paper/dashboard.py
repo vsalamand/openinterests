@@ -186,8 +186,34 @@ def nature_of(sig) -> str:
     return SIMULATED
 
 
+def result_of(sig) -> tuple:
+    """`(text, css class, small)` — THE NET R, the value a decision is read
+    by (Vincent, 2026-09-24): it compares two decisions even when the risk
+    of a trade differs. Its nature travels beside it, never in its unit.
+
+    Each R comes from the net result and the costs of THAT simulation — the
+    trade's own for a trade taken, the reference simulation's own for a
+    signal that was not taken. A simulation still running has no result.
+    """
+    rec, ref = sig["recorded"], sig["reference"]
+    if rec and rec["status"] == "open":
+        r = rec.get("unrealized_r")
+        return (fmt_r(r) if r is not None else "—",
+                "pos" if r and D(r) > 0 else "neg" if r and D(r) < 0 else "neu",
+                r is None)
+    if rec and rec["status"] == "closed":
+        return (fmt_r(rec["r"]) if rec["r"] is not None else "pending",
+                "pos" if rec["r"] and D(rec["r"]) > 0 else "neg", rec["r"] is None)
+    if ref and ref["status"] == "closed" and ref.get("r") is not None:
+        return fmt_r(ref["r"]), "neu", True
+    if ref and ref["status"] == "open":
+        return "running", "neu", True
+    return "—", "neu", True
+
+
 def amount_of(sig) -> tuple:
-    """`(text, css class, small)` — the amount a line shows, by its nature."""
+    """`(text, css class, small)` — the amount in dollars: what Positions
+    leads with, and what a trade's page shows beside its R."""
     rec, ref = sig["recorded"], sig["reference"]
     if rec and rec["status"] == "open":
         montant = rec.get("unrealized")
@@ -293,7 +319,7 @@ def page_home(snap, ctx) -> str:
 # -- Journal ----------------------------------------------------------------------
 
 def journal_row(sig, ctx) -> str:
-    montant, classe, petit = amount_of(sig)
+    montant, classe, petit = result_of(sig)
     return f"""<a class="sep" href="trade-{sig['n']}.html" data-kind="{kind_of(sig)}">
 <div class="row"><span class="name">{identity(sig)}</span><span class="grow"></span>
 <span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span>
@@ -303,16 +329,21 @@ def journal_row(sig, ctx) -> str:
 def journal_table(sigs, ctx) -> str:
     lignes = []
     for sig in sigs:
-        montant, classe, _petit = amount_of(sig)
+        montant, classe, _petit = result_of(sig)
+        #: LE NET EN DOLLARS RESTE, À CÔTÉ ET JAMAIS À LA PLACE — et un
+        #: signal non pris n'en porte pas : son résultat est hypothétique.
+        dollars = ("" if kind_of(sig) == "untaken" else amount_of(sig)[0])
         lignes.append(
             f'<tr data-kind="{kind_of(sig)}"><td>{identity(sig)}</td>'
             f'<td class="sec">{h(sig["decision_label"])}</td>'
             f'<td class="r"><span class="{classe}">{h(montant)}</span></td>'
             f'<td class="sec">{nature_of(sig)}</td>'
+            f'<td class="r sec">{h(dollars)}</td>'
             f'<td class="r"><a style="display:inline" href="trade-{sig["n"]}.html">details</a></td></tr>')
     return (f'<div class="desk" style="padding:0 20px"><table><thead><tr>'
-            f'<th>SIGNAL</th><th>DECISION</th><th class="r">RESULT</th><th>NATURE</th>'
-            f'<th></th></tr></thead><tbody>{"".join(lignes)}</tbody></table></div>')
+            f'<th>SIGNAL</th><th>DECISION</th><th class="r">NET R</th><th>NATURE</th>'
+            f'<th class="r">NET</th><th></th></tr></thead><tbody>'
+            f'{"".join(lignes)}</tbody></table></div>')
 
 
 def page_journal(snap, ctx) -> str:
@@ -341,7 +372,13 @@ def perf_row(titre, valeur, classe, sous, *, petit=False) -> str:
 
 
 def _group(perf, sigs) -> str:
-    """The three lines of a scope: what closed, what is open, what was left."""
+    """The three lines of a scope: what closed, what is open, what was left.
+
+    THE NET R LEADS, THE DOLLARS FOLLOW (Vincent, 2026-09-24): R compares
+    decisions, the net in dollars is the economic measure of the trades
+    TAKEN — and the two totals never mix with the hypothetical results of
+    the signals that were not taken.
+    """
     pris, ouvert = perf["taken"], perf["open"]
     refuses, expires = perf["hypothetical"][REJECTED], perf["hypothetical"][EXPIRED]
     #: TOUS LES SIGNAUX NON PRIS COMPTENT, pas seulement ceux dont la
@@ -351,30 +388,35 @@ def _group(perf, sigs) -> str:
     non_pris = len([s for s in sigs if kind_of(s) == "untaken"])
     finis = refuses["n"] + expires["n"]
     tournent = non_pris - finis
-    clos = (perf_row("Closed", fmt_usd(pris["net_usd"]),
-                     "pos" if D(pris["net_usd"]) > 0 else "neg",
+    clos = (perf_row("Closed", fmt_r(pris["cum_r"]),
+                     "pos" if D(pris["cum_r"]) > 0 else "neg",
+                     f'{fmt_usd(pris["net_usd"])} net · '
                      f'{pris["n"]} trade{"s" if pris["n"] != 1 else ""} · '
                      f'{pris["wins"]} won, {pris["losses"]} lost')
             if pris["n"] else
             perf_row("Closed", "—", "neu", "nothing closed yet", petit=True))
-    ouvertes = (perf_row("Open", fmt_usd(sum(
-        (D(s["recorded"]["unrealized"]) for s in sigs
-         if s["recorded"] and s["recorded"]["status"] == "open"
-         and s["recorded"].get("unrealized") is not None), D(0))),
-        "pos" if D(ouvert["unrealized_r"]) >= 0 else "neg",
-        f'{ouvert["n"]} position{"s" if ouvert["n"] != 1 else ""} · {UNREALISED}')
-        if ouvert["n"] else "")
+    latent = sum((D(s["recorded"]["unrealized"]) for s in sigs
+                  if s["recorded"] and s["recorded"]["status"] == "open"
+                  and s["recorded"].get("unrealized") is not None), D(0))
+    ouvertes = (perf_row("Open", fmt_r(ouvert["unrealized_r"]),
+                         "pos" if D(ouvert["unrealized_r"]) >= 0 else "neg",
+                         f'{fmt_usd(latent)} {UNREALISED} · {ouvert["n"]} '
+                         f'position{"s" if ouvert["n"] != 1 else ""}')
+                if ouvert["n"] else "")
     if not non_pris:
         return clos + ouvertes
     somme = D(refuses["cum_r"]) + D(expires["cum_r"])
+    reste = ("still running" if non_pris == 1 else "all still running"
+             ) if not finis else (
+        "the other still running" if tournent == 1 else f"{tournent} still running")
     if not tournent:
-        detail = f'{finis} {SIMULATED} result{"s" if finis != 1 else ""}'
+        detail = (f'{finis} {SIMULATED} result{"s" if finis != 1 else ""} · '
+                  f'hypothetical, never in your P&L')
     elif not finis:
-        detail = (f'{non_pris} {SIMULATED} · '
-                  f'{"still running" if non_pris == 1 else "all still running"}')
+        detail = f'{non_pris} {SIMULATED} · {reste}'
     else:
-        detail = (f'{finis} of {non_pris} {SIMULATED} · '
-                  f'{"the other still running" if tournent == 1 else f"{tournent} still running"}')
+        detail = (f'{finis} of {non_pris} {SIMULATED} · {reste} · '
+                  f'hypothetical, never in your P&L')
     return clos + ouvertes + perf_row(
         "Not taken", fmt_r(somme) if finis else "—", "neu", detail, petit=True)
 
@@ -397,8 +439,11 @@ def page_performance(snap, ctx) -> str:
 # -- one page per signal ------------------------------------------------------------
 
 def _hero_trade(sig, snap, ctx) -> str:
+    """THE TWO UNITS, ON THE PAGE THAT EXPLAINS THEM (Vincent, 2026-09-24):
+    the dollars of this very trade and its net R, side by side."""
     rec, ref = sig["recorded"], sig["reference"]
-    montant, classe, petit = amount_of(sig)
+    montant, classe, petit = (result_of(sig) if kind_of(sig) == "untaken"
+                              else amount_of(sig))
     nature = nature_of(sig)
     etat = h(sig["decision_label"])
     lignes = [f'<div class="hero"><h1>BTC {h(SIDES[sig["side"]])}</h1>',
@@ -411,8 +456,12 @@ def _hero_trade(sig, snap, ctx) -> str:
         seconde = f'{h(fmt_r(rec["r"]))} · {nature} · {CAUSES.get(rec["exit_kind"], "")}'
     elif rec and rec["status"] == "open" and rec.get("unrealized_r") is not None:
         seconde = f'{h(fmt_r(rec["unrealized_r"]))} · {nature}'
+    elif nature == SIMULATED and ref and ref["status"] == "closed" \
+            and ref.get("net") is not None:
+        seconde = (f'{h(fmt_usd(ref["net"]))} {nature} · never part of your '
+                   f'P&amp;L')
     elif nature == SIMULATED:
-        seconde = f'{nature} result · never a P&amp;L'
+        seconde = f'{nature} · no result yet'
     lignes.append(f'<div class="sec" style="font-size:16px;margin-top:4px">{seconde}</div>')
     if rec and rec["status"] == "open" and rec.get("last_ts"):
         lignes.append(f'<div class="sec" style="margin-top:10px">from the 1h candle '

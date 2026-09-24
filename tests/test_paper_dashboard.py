@@ -73,32 +73,66 @@ def test_the_numbers_reconcile_from_one_data_set():
     assert (p["wins"], p["losses"]) == (len(gagnes), len(fermes) - len(gagnes))
     assert all(s["n"] not in p["signals"] for s in ouverts)
 
-    #: the same figures, on the pages that show them
+    #: the same figures, on the pages that show them — the net R leads,
+    #: the dollars follow, and the two never mix with the hypothetical ones
     perf = texte(pages["performance.html"])
-    assert fmt_usd(p["net_usd"]) in perf
+    assert fmt_r(p["cum_r"]) in perf and fmt_usd(p["net_usd"]) in perf
     assert f'{p["wins"]} won, {p["losses"]} lost' in perf
     latent = sum(D(s["recorded"]["unrealized"]) for s in ouverts)
     assert fmt_usd(latent) in perf and fmt_usd(latent) in texte(pages["index.html"])
-    #: and what never mixes with them
     hypo = snap["performance"]["live"]["hypothetical"]
     somme = D(hypo[REJECTED]["cum_r"]) + D(hypo[EXPIRED]["cum_r"])
     assert "Not taken" in perf and fmt_r(somme) in perf
+    assert fmt_r(D(p["cum_r"]) + somme) not in perf      # aucun total commun
+    assert "hypothetical, never in your P&amp;L" in perf   # échappé une fois
 
 
-def test_three_words_only_and_a_signal_not_taken_never_shows_dollars():
+def test_the_journal_leads_with_the_net_r_of_that_very_simulation():
+    """Le R net compare les décisions (Vincent, 2026-09-24) ; la nature est
+    dite à côté, jamais par l'unité. Chaque R vient du net et des coûts de
+    CETTE simulation — jamais d'une conversion depuis un arrondi."""
     snap, pages = site()
     journal = texte(pages["journal.html"])
     for s in snap["signals"]:
         nature = dashboard.nature_of(s)
         assert nature in ("unrealised", "realised", "simulated")
-        montant, _classe, _petit = dashboard.amount_of(s)
-        if dashboard.kind_of(s) == "untaken":
-            assert "$" not in montant, f"#{s['n']} shows dollars without being taken"
+        valeur, _classe, _petit = dashboard.result_of(s)
+        assert "$" not in valeur                       # le Journal se lit en R
+        rec, ref = s["recorded"], s["reference"]
+        if rec and rec["status"] == "closed":
+            assert valeur == fmt_r(rec["r"])           # le R du trade lui-même
+            assert nature == "realised"
+        elif rec and rec["status"] == "open":
+            assert valeur == fmt_r(rec["unrealized_r"])
+            assert nature == "unrealised"
+        elif ref and ref["status"] == "closed":
+            assert valeur == fmt_r(ref["r"])           # celui de SA simulation
             assert nature == "simulated"
         else:
-            assert nature in ("unrealised", "realised")
-        #: every line carries its number, so a card in Telegram is found here
+            assert valeur in ("running", "—") and nature == "simulated"
         assert f'#{s["n"]}' in journal
+    #: un signal non pris ne porte pas de dollars, même dans la table
+    for s in snap["signals"]:
+        if dashboard.kind_of(s) == "untaken":
+            rang = pages["journal.html"].split(f'trade-{s["n"]}.html')[0].split("<tr")[-1]
+            assert "$" not in rang
+
+
+def test_a_trade_page_shows_both_units():
+    """Les deux unités vivent sur la page qui les explique (Vincent,
+    2026-09-24) : les dollars de ce trade et son R net, côte à côte."""
+    snap, pages = site()
+    for s in snap["signals"]:
+        page = texte(pages[f"trade-{s['n']}.html"])
+        rec, ref = s["recorded"], s["reference"]
+        if rec and rec["status"] == "closed":
+            assert fmt_usd(rec["net"]) in page and fmt_r(rec["r"]) in page
+        elif rec and rec["status"] == "open":
+            assert fmt_usd(rec["unrealized"]) in page
+            assert fmt_r(rec["unrealized_r"]) in page
+        elif ref and ref["status"] == "closed" and ref.get("net") is not None:
+            assert fmt_usd(ref["net"]) in page and fmt_r(ref["r"]) in page
+            assert "never part of your P&amp;L" in page
 
 
 def test_the_journal_counter_and_its_categories_add_up():
