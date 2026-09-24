@@ -799,7 +799,7 @@ def _fiche_agent(sig: dict, *, now_ts: int, fees, open_positions=(),
     }
 
 
-def replay(lines, driver_bytes: bytes) -> dict:
+def replay(lines, driver_bytes: bytes, *, dashboard_url=None) -> dict:
     """Replay a journal from its recorded inputs alone, never the network.
 
     Every checkpoint is recomputed from the inputs before it; the replayed
@@ -809,6 +809,9 @@ def replay(lines, driver_bytes: bytes) -> dict:
     from ..machine.l4 import registry
 
     st = State(driver_bytes)
+    #: THE ADDRESS THE PILOT PUT IN ITS LINKS: display only, but the messages
+    #: of every checkpoint carry it, so the replay must know it too.
+    st.dashboard_url = dashboard_url
     ecarts, anterieurs, precedent = [], 0, registry.GENESIS
     for numero, ligne in enumerate(lines):
         corps = {k: v for k, v in ligne.items() if k not in registry.CHAIN}

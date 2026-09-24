@@ -92,12 +92,13 @@ def build_test_site(paper_dir) -> None:
                          Path(paper_dir) / "site", sole_owner_of=("test",))
 
 
-def _replay(chemin) -> int:
+def _replay(chemin, dashboard_url=None) -> int:
     etat = registry.read(chemin)
     if etat["verdict"] != registry.INTACT:
         print(f"journal {etat['verdict']}: {etat['why']}")
         return 2
-    rendu = dv.replay(list(etat["lines"]), driver_path().read_bytes())
+    rendu = dv.replay(list(etat["lines"]), driver_path().read_bytes(),
+                      dashboard_url=dashboard_url)
     print(json.dumps({k: rendu[k] for k in (
         "identical", "lines", "checkpoints_verified",
         "checkpoints_from_an_earlier_derivation", "journal_sha", "replayed_sha",
@@ -128,7 +129,8 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
             return _replay(Path(args.journal))
         config = configuration(environ)
         if args.verbe == "replay":
-            return _replay(Path(config["paper_dir"]) / JOURNAL)
+            return _replay(Path(config["paper_dir"]) / JOURNAL,
+                           config.get("dashboard_url"))
         if args.verbe == "site":
             build_test_site(config["paper_dir"])
             snap = dv.derive(registry.read(Path(config["paper_dir"]) / JOURNAL)["lines"],
