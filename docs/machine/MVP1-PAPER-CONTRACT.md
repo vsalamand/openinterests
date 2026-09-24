@@ -305,8 +305,9 @@ the experience is named once.
   coloured mark and one word, `🟢 WON` or `🔴 LOST`, in place of a state —
   `CLOSED` added nothing a final result did not already say. Then four
   lines and no more: the result in dollars, the same in R on its own line,
-  where and when it went out (`Take profit at 86 875 · 13:00`), and how
-  long it was held. No qualifier, and **nothing about the rest of the
+  where it went out (`Take profit at 86 875`), when and on which side it
+  was closed (`Closed LONG at 13:00:00`, on its own line), and how long it
+  was held. No qualifier, and **nothing about the rest of the
   book** — neither `Still open: …` nor `Flat`.
 - **The « position open » and « closed » messages carry a link** to that
   trade's page on the dashboard, labelled `View position ›` and
