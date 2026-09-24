@@ -1,0 +1,341 @@
+"""THE ADMIN TOOL — create, tune, preview, dossier, activate, suspend, demonstrate.
+
+An internal page for the team (contract MVP 2 §6), served on 127.0.0.1 only
+and read through the SSH tunnel, like the dashboard. It knows a family only
+through its declaration: the form is drawn from the declared parameters,
+the preview is the family's own verdict on real candles, and the card shown
+is rendered by the very code that renders the Telegram card.
+
+It writes the agent store and one demonstration request, nothing else: it
+holds no key, no bot token, sends no message and reads no approval
+registry. Every POST carries a token drawn when the process starts, and a
+request whose Host is not the loopback is refused: a page open in the Mac's
+browser cannot drive the tunnel.
+"""
+from __future__ import annotations
+
+import secrets
+import time
+from html import escape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from . import families, preview, store
+
+CSS = """
+*{box-sizing:border-box}body{margin:0;background:#f6f5f2;color:#1d1d1b;
+font:16px/1.45 system-ui,-apple-system,sans-serif}main{max-width:760px;margin:0 auto;
+padding:16px}h1{font-size:22px;margin:8px 0 16px}h2{font-size:17px;margin:24px 0 8px}
+.card{background:#fff;border:1px solid #e3e1db;border-radius:10px;padding:14px;margin:8px 0}
+.tg{white-space:pre-wrap;font:15px/1.45 system-ui;background:#eef4fb;border-radius:10px;
+padding:12px}label{display:block;margin:10px 0 2px;font-weight:600;font-size:14px}
+input,select{width:100%;padding:9px;font-size:16px;border:1px solid #cfccc4;border-radius:8px}
+.help{color:#6b6860;font-size:13px}button{padding:10px 14px;font-size:15px;border-radius:8px;
+border:1px solid #1d1d1b;background:#1d1d1b;color:#fff;margin:8px 8px 0 0}
+button.sec{background:#fff;color:#1d1d1b}.msg{padding:10px;border-radius:8px;margin:8px 0}
+.err{background:#fbe9e7;color:#8a1c0e}.ok{background:#e8f5e9;color:#1b5e20}
+table{border-collapse:collapse;width:100%}td{padding:4px 6px;border-bottom:1px solid #eee}
+.row{display:flex;gap:8px;flex-wrap:wrap}.muted{color:#6b6860}a{color:#1d1d1b}
+"""
+
+DOSSIER_LABELS = {
+    "symbol": "Symbol backtested", "period": "Period", "commission": "Commission",
+    "slippage": "Slippage", "fill_setting": "Fill setting", "trades": "Trades",
+    "hit_rate_pct": "Hit rate (%)", "avg_r": "Average R", "worst_streak": "Worst losing streak",
+    "script_fingerprint": "Script fingerprint"}
+
+
+def h(x) -> str:
+    return escape(str(x), quote=True)
+
+
+class Admin:
+    """The pages, without HTTP: `get(path, query)` and `post(path, form)`
+    return `(status, html or redirect)`. Market and clock are injected."""
+
+    def __init__(self, *, agents_dir, paper_dir, market, clock=time.time):
+        self.agents, self.paper = agents_dir, paper_dir
+        self.market, self.clock = market, clock
+        self.token = secrets.token_urlsafe(24)
+
+    # -- shell -------------------------------------------------------------
+
+    def page(self, titre, corps, message=None, erreur=None) -> str:
+        bandeau = ""
+        if message:
+            bandeau = f'<div class="msg ok">{h(message)}</div>'
+        if erreur:
+            bandeau = f'<div class="msg err">{h(erreur)}</div>'
+        return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                f'<meta name="viewport" content="width=device-width,initial-scale=1">'
+                f'<title>{h(titre)} · Specialists admin</title><style>{CSS}</style></head>'
+                f'<body><main><p class="muted"><a href="/">Specialists admin</a> · '
+                f'internal</p><h1>{h(titre)}</h1>{bandeau}{corps}</main></body></html>')
+
+    def form(self, action, champs, bouton, classe="") -> str:
+        return (f'<form method="post" action="{h(action)}">'
+                f'<input type="hidden" name="t" value="{h(self.token)}">{champs}'
+                f'<button class="{classe}">{h(bouton)}</button></form>')
+
+    # -- pieces --------------------------------------------------------------
+
+    def params_fields(self, module, valeurs) -> str:
+        champs = []
+        for p in module.PARAMS:
+            champs.append(
+                f'<label for="p_{p.name}">{h(p.label)} ({h(p.unit)})</label>'
+                f'<input id="p_{p.name}" name="p_{p.name}" value="{h(valeurs.get(p.name, p.default))}">'
+                f'<div class="help">{h(p.help)} Default {h(p.default)}, from {h(p.low)} '
+                f'to {h(p.high)}.</div>')
+        return "".join(champs)
+
+    def universe_fields(self, choisis) -> str:
+        return "".join(
+            f'<label><input type="checkbox" name="u" value="{h(c)}" style="width:auto"'
+            f'{" checked" if c in choisis else ""}> {h(c)}</label>'
+            for c in store.SUPPORTED_COINS)
+
+    def card_preview(self, identite, verdict, instant) -> str:
+        """The Telegram card this setup would produce, rendered by the card's
+        own code from a fiche built by the pilot's own code."""
+        from ..research.paper import derive as dv
+        from ..research.paper import telegram_text as tt
+        sig = {"n": 0, "source": "live", "side": verdict["side"],
+               "driver": {**identite, "l4": f"paper:{identite['strategy']}"},
+               "plan": verdict["plan"], "facts": verdict["facts"],
+               "close_ref": verdict["plan"]["close_ref"],
+               "expires": verdict["plan"]["expires"]}
+        fiche = dv._fiche_agent(sig, now_ts=instant, fees=None)
+        note = tt._b(f"PREVIEW · setup at {tt.local_time(verdict['plan']['t_signal'], True)}"
+                     f" · not sent")
+        return f'<div class="tg">{tt.card(fiche, note=note)}</div>'
+
+    def preview_block(self, identite, valeurs) -> str:
+        module = families.get(identite["family"])
+        maintenant = int(self.clock())
+        try:
+            lu = self.market.candles(maintenant, preview.CENSUS_H + 48)
+        except Exception as exc:                               # noqa: BLE001
+            return f'<div class="msg err">Candles unavailable: {h(exc)}</div>'
+        try:
+            rendu = preview.census(module, *preview.from_market(lu), valeurs, maintenant)
+        except ValueError as exc:
+            return f'<div class="msg err">{h(exc)}</div>'
+        corps = []
+        now = rendu["now"]
+        if now is None:
+            corps.append('<p class="muted">No candle served.</p>')
+        elif now["verdict"]["status"] == "setup":
+            corps.append("<p>A setup now:</p>" + self.card_preview(
+                identite, now["verdict"], maintenant))
+        else:
+            corps.append(f'<p>Now: silent — {h(now["verdict"]["text"])}.</p>')
+        dernier = rendu["latest_setup"]
+        if dernier and (now is None or dernier["t"] != now["t"]):
+            corps.append("<p>Latest setup it would have sent:</p>" + self.card_preview(
+                identite, dernier["verdict"], dernier["t"]))
+        elif dernier is None:
+            corps.append('<p class="muted">No setup in the candles served.</p>')
+        silences = ", ".join(f"{module.SILENCES.get(k, k)}: {n}"
+                             for k, n in rendu["silences"].items())
+        corps.append(f'<p class="muted">Last 14 days: {rendu["setups"]} setup(s) · '
+                     f'silent hours — {h(silences) or "none"}.</p>')
+        return "".join(corps)
+
+    # -- routes ----------------------------------------------------------------
+
+    def home(self, message=None, erreur=None) -> str:
+        suivi = store.followed(self.agents)
+        lignes = []
+        for a in store.agents(self.agents):
+            versions = store.versions(self.agents, a["agent_id"])
+            etat = "draft"
+            if suivi and suivi["strategy"] == a["agent_id"]:
+                etat = f"{suivi['status']} · v{suivi['version']}"
+            lignes.append(f'<tr><td><a href="/agent/{h(a["agent_id"])}">{h(a["name"])}</a></td>'
+                          f'<td>{h(a["family"])}</td><td>v{versions[-1]["version"]}</td>'
+                          f'<td>{h(etat)}</td></tr>')
+        table = (f'<table>{"".join(lignes)}</table>' if lignes
+                 else '<p class="muted">No specialist yet.</p>')
+        actions = '<p><a href="/new">New specialist ›</a></p>'
+        if suivi and suivi["status"] == "active":
+            actions += self.form("/suspend", "", f"Suspend {suivi['display']}", "sec")
+        return self.page("Specialists", f'<div class="card">{table}</div>{actions}',
+                         message, erreur)
+
+    def new(self, valeurs=None, erreur=None) -> str:
+        valeurs = valeurs or {}
+        options = "".join(f'<option value="{h(k)}">{h(m.NAME)}</option>'
+                          for k, m in families.FAMILIES.items())
+        module = next(iter(families.FAMILIES.values()))
+        champs = (f'<label>Identifier</label><input name="agent_id" value="{h(valeurs.get("agent_id", ""))}">'
+                  f'<div class="help">Lowercase letters, digits and hyphens: it names every '
+                  f'recommendation.</div><label>Name</label>'
+                  f'<input name="name" value="{h(valeurs.get("name", ""))}">'
+                  f'<label>Family</label><select name="family">{options}</select>'
+                  f'<div class="help">{h(module.JOB)}</div><h2>Universe</h2>'
+                  f'{self.universe_fields(valeurs.get("u", ["BTC"]))}<h2>Parameters</h2>'
+                  f'{self.params_fields(module, valeurs.get("params", {}))}')
+        return self.page("New specialist", self.form("/new", champs, "Create as draft"),
+                         erreur=erreur)
+
+    def agent_page(self, agent_id, n=None, valeurs=None, message=None, erreur=None) -> str:
+        a = store.agent(self.agents, agent_id)
+        module = families.get(a["family"])
+        versions = store.versions(self.agents, agent_id)
+        v = store.load(self.agents, agent_id, n or versions[-1]["version"])
+        essai = valeurs is not None
+        valeurs = valeurs if essai else v["params"]
+        identite = store.followed_version(self.agents, agent_id, v["version"], status="draft")
+        identite["params"] = valeurs
+        suivi = store.followed(self.agents)
+        etat = ("active" if suivi and suivi["strategy"] == agent_id and suivi["version"] ==
+                v["version"] and suivi["status"] == "active" else "not active")
+        liens = " · ".join(f'<a href="/agent/{h(agent_id)}?v={x["version"]}">v{x["version"]}</a>'
+                           for x in versions)
+        corps = [f'<p class="muted">{h(module.NAME)} · versions {liens} · '
+                 f'showing v{v["version"]} ({etat})</p>']
+        corps.append("<h2>Settings</h2>" + self.form(
+            f"/agent/{agent_id}/preview", "<h2>Universe</h2>" + self.universe_fields(
+                v["universe"]) + "<h2>Parameters</h2>" + self.params_fields(module, valeurs),
+            "Preview these settings", "sec"))
+        if essai:
+            cachees = "".join(f'<input type="hidden" name="p_{h(k)}" value="{h(x)}">'
+                              for k, x in valeurs.items())
+            cachees += "".join(f'<input type="hidden" name="u" value="{h(c)}">'
+                               for c in v["universe"])
+            corps.append(self.form(f"/agent/{agent_id}/save", cachees,
+                                   "Save as a new version"))
+        corps.append(f'<h2>Preview{" of the settings above" if essai else ""}</h2>'
+                     + self.preview_block(identite, valeurs))
+        if not essai:
+            corps.append(self.dossier_block(agent_id, v))
+            corps.append("<h2>Demonstration</h2><p class=\"muted\">Sends this version's latest "
+                         "setup to Telegram, marked DEMO, in its own journal.</p>"
+                         + self.form(f"/agent/{agent_id}/demo?v={v['version']}", "",
+                                     "Send a demonstration", "sec"))
+        return self.page(a["name"], "".join(corps), message, erreur)
+
+    def dossier_block(self, agent_id, v) -> str:
+        d = store.dossier(self.agents, agent_id, v["version"])
+        champs = []
+        for k, genre in store.DOSSIER.items():
+            valeur = (d or {}).get("fields", {}).get(k, "")
+            if genre == "choice":
+                options = "".join(f'<option{" selected" if o == valeur else ""}>{h(o)}</option>'
+                                  for o in store.FILL_SETTINGS)
+                champs.append(f'<label>{h(DOSSIER_LABELS[k])}</label><select name="{k}">'
+                              f'{options}</select>')
+            else:
+                champs.append(f'<label>{h(DOSSIER_LABELS[k])}</label>'
+                              f'<input name="{k}" value="{h(valeur)}">')
+        refus = store.activation_refusal(self.agents, agent_id, v["version"])
+        activer = (self.form(f"/agent/{agent_id}/activate?v={v['version']}", "",
+                             f"Activate v{v['version']}") if refus is None else
+                   f'<p class="muted">Activation: {h(refus)}</p>')
+        return (f"<h2>Backtest summary of v{v['version']}</h2><p class=\"muted\">Typed from a "
+                f"one-off backtest run outside production; bound to this version.</p>"
+                + self.form(f"/agent/{agent_id}/dossier?v={v['version']}", "".join(champs),
+                            "Save the summary", "sec") + f"<h2>Activation</h2>{activer}")
+
+    # -- dispatch ----------------------------------------------------------------
+
+    def get(self, path, query) -> tuple:
+        if path == "/":
+            return 200, self.home()
+        if path == "/new":
+            return 200, self.new()
+        if path.startswith("/agent/"):
+            n = query.get("v", [None])[0]
+            return 200, self.agent_page(path.split("/")[2], int(n) if n else None)
+        return 404, self.page("Not found", "")
+
+    def post(self, path, query, form) -> tuple:
+        if form.get("t", [""])[0] != self.token:
+            return 403, self.page("Refused", "", erreur="This form is stale or not ours.")
+        maintenant = int(self.clock())
+        parts = path.strip("/").split("/")
+        valeurs = {k[2:]: x[0] for k, x in form.items() if k.startswith("p_")}
+        univers = form.get("u", [])
+        n = int(query["v"][0]) if "v" in query else None
+        try:
+            if path == "/new":
+                v = store.create(self.agents, agent_id=form.get("agent_id", [""])[0],
+                                 name=form.get("name", [""])[0],
+                                 family=form.get("family", [""])[0], universe=univers,
+                                 params=valeurs, now=maintenant)
+                return 303, f"/agent/{v['agent_id']}"
+            if path == "/suspend":
+                store.suspend(self.agents, now=maintenant)
+                return 303, "/"
+            agent_id, action = parts[1], parts[2]
+            if action == "preview":
+                return 200, self.agent_page(agent_id, valeurs=valeurs)
+            if action == "save":
+                v = store.save(self.agents, agent_id, universe=univers, params=valeurs,
+                               now=maintenant)
+                return 303, f"/agent/{agent_id}?v={v['version']}"
+            if action == "dossier":
+                champs = {k: form.get(k, [""])[0] for k in store.DOSSIER}
+                store.set_dossier(self.agents, agent_id, n, champs, now=maintenant)
+                return 303, f"/agent/{agent_id}?v={n}"
+            if action == "activate":
+                store.activate(self.agents, agent_id, n, now=maintenant)
+                return 303, "/"
+            if action == "demo":
+                store.request_demo(self.paper, agent_id, n)
+                return 200, self.agent_page(agent_id, n, message=(
+                    "Demonstration requested: it reaches Telegram at the pilot's next "
+                    "run, within a minute."))
+        except (store.StoreRefusal, ValueError, KeyError) as exc:
+            if path == "/new":
+                return 400, self.new({"agent_id": form.get("agent_id", [""])[0],
+                                      "name": form.get("name", [""])[0], "u": univers,
+                                      "params": valeurs}, erreur=str(exc))
+            if len(parts) > 1:
+                return 400, self.agent_page(parts[1], n, erreur=str(exc))
+            return 400, self.home(erreur=str(exc))
+        return 404, self.page("Not found", "")
+
+
+def handler_for(admin: Admin):
+    class Handler(BaseHTTPRequestHandler):
+        def _local(self) -> bool:
+            hote = self.headers.get("Host", "").split(":")[0]
+            return hote in ("localhost", "127.0.0.1")
+
+        def _reply(self, status, corps):
+            if status == 303:
+                self.send_response(303)
+                self.send_header("Location", corps)
+                self.end_headers()
+                return
+            donnees = corps.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(donnees)))
+            self.end_headers()
+            self.wfile.write(donnees)
+
+        def do_GET(self):
+            if not self._local():
+                return self._reply(403, "refused")
+            u = urlparse(self.path)
+            self._reply(*admin.get(u.path, parse_qs(u.query)))
+
+        def do_POST(self):
+            if not self._local():
+                return self._reply(403, "refused")
+            u = urlparse(self.path)
+            taille = min(int(self.headers.get("Content-Length", 0)), 65536)
+            form = parse_qs(self.rfile.read(taille).decode("utf-8"))
+            self._reply(*admin.post(u.path, parse_qs(u.query), form))
+
+        def log_message(self, *args):
+            pass
+    return Handler
+
+
+def serve(admin: Admin, port: int = 8788) -> None:
+    ThreadingHTTPServer(("127.0.0.1", port), handler_for(admin)).serve_forever()
+

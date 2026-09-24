@@ -49,7 +49,10 @@ def premier_niveau(page: str) -> str:
 
 def test_the_three_destinations_and_one_page_per_trade():
     snap, pages = site()
-    assert set(pages) == {"index.html", "journal.html", "performance.html"} | {
+    #: THE CATALOGUE (contract MVP 2 §1) is one page more, not a fourth tab:
+    #: it is reached from Positions, and the three destinations stay three.
+    assert set(pages) == {"index.html", "journal.html", "performance.html",
+                          "catalogue.html"} | {
         f"trade-{s['n']}.html" for s in snap["signals"]}
     for page in pages.values():
         for nom in ("Positions", "Journal", "Performance"):
