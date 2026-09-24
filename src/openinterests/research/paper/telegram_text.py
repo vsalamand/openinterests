@@ -258,9 +258,8 @@ def card_note_invalidated(ts) -> str:
 
 # -- 2 to 8 · the event messages (the pilot sends them) ------------------------
 
-def opened(sig: dict, *, next_decision_ts: int, others=(), url=None) -> str:
-    """The position, and its plan. `others` is kept in the signature: the
-    pilot passes it, and the close still names what stays open."""
+def opened(sig: dict, *, next_decision_ts: int, url=None) -> str:
+    """The position, and its plan. Nothing about the rest of the book."""
     rec = sig["recorded"]
     side = sig["side"]
     puces = [f"• Entry: {fmt_int(rec['fill'])}",
@@ -289,29 +288,34 @@ def _held(seconds: int) -> str:
 CAUSES = {TARGET: "take profit", STOP: "stop", "exit rule": "opposite EMA cross"}
 
 
-def closed(sig: dict, *, follower: "dict | None", others=(), url=None) -> str:
-    """A close speaks for its own position, never for the book."""
+#: L'ISSUE, EN UN COUP D'ŒIL (Vincent, 2026-09-24) : une pastille de
+#: couleur et un mot, à la place d'un état — « CLOSED » n'apprenait rien
+#: qu'un résultat final ne dise déjà.
+WON_MARK, LOST_MARK = "🟢 WON", "🔴 LOST"
+
+
+def closed(sig: dict, *, url=None) -> str:
+    """A close speaks for its own position, and for nothing else.
+
+    Its four lines: what it gave in dollars, the same in R, where and when
+    it went out, how long it was held. No state word, no qualifier, and
+    nothing about the rest of the book (Vincent, 2026-09-24).
+    """
     rec = sig["recorded"]
     gagne = sig.get("result") == WON
-    resultat = (f"{fmt_usd(rec['net'])} ({fmt_r(rec['r'])}) {FINAL}"
-                if rec["net"] is not None else "pending — fee rate or funding "
-                                               "not recorded yet")
-    puces = [f"• Result: {resultat}",
-             f"• Exit: {fmt_int(rec['exit'])} · {CAUSES[rec['exit_kind']]}"
-             + (f" · {local_time(rec['exit_ts'])}" if rec.get("exit_ts") else ""),
-             f"• Held: {_held(rec['held_s'])}"]
-    restent = ", ".join(f"{s['label']} {SIDES[s['side']]}" for s in others)
-    if restent:
-        suite = f"Still open: {restent}."
-        if follower is not None:
-            suite += f" A {SIDES[follower['side']]} signal follows."
-    elif follower is not None:
-        suite = f"Flat. A {SIDES[follower['side']]} signal follows."
+    #: `capitalize()` abaisserait le reste et rendrait « Opposite ema
+    #: cross » : seule la première lettre monte.
+    motif = CAUSES[rec["exit_kind"]]
+    sortie = (f"{motif[0].upper()}{motif[1:]} at {fmt_int(rec['exit'])}"
+              + (f" · {local_time(rec['exit_ts'])}" if rec.get("exit_ts") else ""))
+    if rec["net"] is None:
+        puces = ["• Result: pending — fee rate or funding not recorded yet"]
     else:
-        suite = "Flat until the next EMA cross."
-    tete = _tete(f"{FERME} · {'won' if gagne else 'lost'}", sig["label"])
+        puces = [f"• Result: {fmt_usd(rec['net'])}", f"• {fmt_r(rec['r'])}"]
+    puces += [f"• {sortie}", f"• Held: {_held(rec['held_s'])}"]
+    tete = _tete(f"{WON_MARK if gagne else LOST_MARK}", sig["label"])
     return "\n".join([tete, _marche(sig["side"]), "",
-                       *[esc(p) for p in puces], "", esc(suite)]
+                       *[esc(p) for p in puces]]
                       ) + _lien(url, sig, label_lien="View trade ›")
 
 

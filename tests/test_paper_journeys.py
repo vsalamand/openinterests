@@ -67,8 +67,8 @@ def test_approve_confirm_then_closed_by_the_exit_rule(tmp_path):
     assert (suivant["side"], suivant["proposal"]) == (-1, "proposed")
     ferme = scene.sent("closed:1")
     assert len(ferme) == 1
-    assert "opposite EMA cross" in ferme[0]["text"]
-    assert "Flat. A SHORT signal follows." in ferme[0]["text"]
+    assert "Opposite EMA cross at" in ferme[0]["text"]
+    assert "Flat" not in ferme[0]["text"]
     fins = [(l["event"], l.get("issue")) for l in scene.lines("intentions.jsonl")
             if l.get("intention_id") == sig["intention_id"]]
     assert fins == [("proposée", None), ("consommée", None), ("issue", "non_envoyée")]
@@ -88,7 +88,7 @@ def test_approve_then_stop_hit(tmp_path):
     assert (rec["status"], rec["exit_kind"]) == ("closed", "stop")
     assert rec["r"].startswith("-1.0")
     texte = scene.sent("closed:1")[0]["text"]
-    assert "CLOSED · lost" in texte.split("\n")[0]
+    assert "🔴 LOST" in texte.split("\n")[0]
     assert "• Result: " in texte
     rejoue(scene)
     scene.close()
@@ -345,7 +345,7 @@ def test_the_take_profit_closes_the_trade_and_says_so(tmp_path):
     assert rec["exit"] == rec["target"] and D(rec["r"]) > D("1.9")
     assert scene.sig(1)["result"] == "won"
     gagne = scene.sent("closed:1")[0]["text"]
-    assert "CLOSED · won" in gagne.split("\n")[0]
+    assert "🟢 WON" in gagne.split("\n")[0]
     assert "• Result: " in gagne
     rejoue(scene)
     scene.close()
@@ -578,10 +578,11 @@ def test_a_write_that_fails_says_so_and_gives_the_button_back(tmp_path):
     scene.close()
 
 
-def test_a_close_names_what_stays_open_instead_of_claiming_flat(tmp_path):
-    """« Flat until the next EMA cross » pendant qu'une autre position paper
-    est ouverte dit le contraire de ce qui est vrai (Vincent, 2026-09-23).
-    Ici #1 atteint sa cible ; #2, entrée plus haut, reste ouverte."""
+def test_a_close_speaks_for_its_own_position_only(tmp_path):
+    """La carte de clôture a porté « Flat until the next EMA cross », faux
+    quand une autre position restait ouverte (2026-09-23), puis « Still
+    open: … », inutile là (Vincent, 2026-09-24). Ici #1 atteint sa cible ;
+    #2, entrée plus haut, reste ouverte — et la carte n'en parle pas."""
     scene = Scene(tmp_path, closes_target(), start_k=205)
     scene.run()
     scene.at(scene.t + 300, inject_side=1)
@@ -601,8 +602,12 @@ def test_a_close_names_what_stays_open_instead_of_claiming_flat(tmp_path):
     assert scene.sig(1)["recorded"]["exit_kind"] == "take profit"
     assert scene.sig(2)["recorded"]["status"] == "open"
     ferme = scene.sent("closed:1")
-    assert len(ferme) == 1 and ferme[0]["text"].endswith("Still open: #2 LONG.")
-    assert "Flat" not in ferme[0]["text"]
+    assert len(ferme) == 1
+    texte = ferme[0]["text"]
+    for mot in ("Still open", "Flat", "#2"):
+        assert mot not in texte
+    assert texte.startswith("<b>🟢 WON · #1</b>")
+    assert "Take profit at" in texte
     rejoue(scene)
     scene.close()
 
