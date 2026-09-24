@@ -100,7 +100,17 @@ A replay re-reads the recorded values and never the network.
 - Every decided or expired signal gets a **reference simulation** from the
   signal instant; an approved signal also gets the **recorded paper trade**
   from the consumption of its confirmation. Delay impact = recorded R minus
-  reference R, when both are closed and complete.
+  reference R, when both are closed and complete. **These three figures are
+  computed and journalled, and no screen shows them** (Vincent, 2026-09-24):
+  comparing « from the signal » with « from my confirmation », and the cost
+  of a delay, are not decisive journeys for an amateur trader. They are
+  DEFERRED by product decision, never validated, and MVP 1 closes without
+  them. The calculation does not change.
+- **If that comparison comes back**, it is ONE element in the detail of a
+  CLOSED trade, readable in ten seconds: the result of the trade taken, the
+  result simulated from the signal, and the gap named as a simulation.
+  Nothing about it appears at the first level of Positions, Journal or
+  Performance.
 - Telegram and the dashboard carry the same L4 `intention_id`
   (`paper-ema-<n>-<UTC minute>`) and the same short id `#<n>`.
 - The take profit travels inside the fiche's CLOSED whitelist: `objective`
@@ -281,7 +291,38 @@ and no amount of rewriting the screens would have moved it.
 
 ## 7 · Hors MVP 1
 
-Embedded TradingView widget (the link suffices), a second strategy, failure
-states produced by the engine (`Partially filled` and `Stop not confirmed`
-are interface fixtures only), rejection-reason analysis, any real-time,
-database, index or configuration, testnet, mainnet, key, capital.
+Embedded TradingView widget, a second strategy, failure states produced by
+the engine (`Partially filled` and `Stop not confirmed` are interface
+fixtures only), rejection-reason analysis, any real-time, database, index or
+configuration, testnet, mainnet, key, capital.
+
+### The capitalised paper portfolio — a milestone for MVP 2 (Vincent, 2026-09-24)
+
+MVP 1 keeps its risk contract **unchanged**: a fixed 1 R = 10 $ budget per
+trade, a stop at 2 % of the fill, a size of 10 $ / stop distance rounded
+down, never adjusted to a capital or to past results, and a net R that is
+the net divided by that 10 $ unit. Recorded trades and their R stay exactly
+as they are.
+
+Sizing a trade from a paper capital and a risked fraction — the ordinary
+trading convention, where 1 R is the trade's own initial planned loss at
+its stop and the return on capital is a separate percentage — is a
+**distinct economic delivery, placed at the start of MVP 2**, after the UX
+validation of MVP 1. It needs three values that no code can derive and that
+nobody may invent: the paper capital, the fraction risked per trade and the
+rule by which that capital follows the results. It would also need:
+
+- a dated revision of `MACHINE-V2.md` §2quater.3, which states today that a
+  paper size is « jamais ajustée au capital ni aux résultats » ;
+- a declaration that the chosen fraction is a PAPER convention, which never
+  feeds the real sizing — `ROADMAP-V5.2.md` §3.1, frozen, derives the real
+  `r` from a drawdown tolerance and forbids choosing it ;
+- a paper capital named as an object of its own, never `C_micro` (frozen in
+  `CONTRAT-CAPITAL.md` §2bis.2 as `UNKNOWN` until its mechanical
+  derivation) and never read from a mainnet balance ;
+- a new driver version for the new trades only, each one recording its
+  reference capital, its risk budget, its size and its initial 1 R, so that
+  a replay never depends on a current balance.
+
+The sealed whitelist already carries `funded_capital` and `risk_to_stop`:
+that delivery adds no field to a fiche.
