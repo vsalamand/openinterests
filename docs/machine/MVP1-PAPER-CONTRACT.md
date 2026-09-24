@@ -258,6 +258,23 @@ the experience is named once.
   — set by hand, since it is the private address of the Mac that carries the
   tunnel; **without it, no link at all**, never a dead one. The dashboard is
   never exposed publicly.
+- **Every open position is DRAWN between its stop and its target**
+  (Vincent, 2026-09-24): the entry marked, the current price as the dot,
+  the ground travelled coloured by its sign. It uses three figures already
+  in the data and invents nothing — a driver version without a take profit
+  has no axis, so the bar does not appear and the figures stay. The bar
+  carries the two prices; the lines below it then carry the money alone.
+- **Rows, not stacked rounded cards**: full-width lines, a hairline, a
+  chevron on whatever opens a page, at least 44 px for anything pressed.
+  Figures are tabular, never a typewriter face, which reads as a log.
+- **NO TECHNICAL METADATA ON A USER SCREEN** (Vincent, 2026-09-24): no
+  footer naming the absence of a key or of capital, no intention
+  identifier, no driver name, no registry file in a banner. They live in
+  the journal and in diagnostics. A screen says what a state means for its
+  reader — a pause says the positions are frozen and nothing will be
+  closed, not which file is inconsistent.
+- **Back goes back, and the tab bar follows**: a trade's page keeps the
+  destination it was opened from.
 - **The scenario pages under `/test/`** are the real interface on a
   controlled journal. They carry one context line — « Scenario · not live
   data » — and are never dressed as a product page: their purpose is to
