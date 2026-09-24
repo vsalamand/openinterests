@@ -63,10 +63,12 @@ livraisons mergées — la famille (#609), le magasin d'agents (#610), le
 pilote qui suit le spécialiste avec son plan en niveaux (#611), l'aperçu et
 la démonstration isolée (#612), la page admin et le catalogue (#613) — plus
 la transcription Pine hors production pour le dossier
-(`docs/specialists/value-pullback-v1.pine`). **Rien n'est encore déployé**
-: le déploiement (#614, `deploy/`) attend la ratification de Vincent ; tant
-qu'aucun spécialiste n'est activé, le pilote suit le driver EMA comme
-avant.
+(`docs/specialists/value-pullback-v1.pine`). **Déployée le 2026-09-24 à
+18:22 UTC** après ratification de #614 et #608 : VPS sur `7053064`, page
+admin active sur `127.0.0.1:8788`, magasin `/var/lib/openinterests/agents`
+vide, service d'approbation redémarré, rejeu du journal produit identique
+(corrigé par #616 : le rejeu ignorait l'adresse des liens). Aucun
+spécialiste activé : le pilote suit toujours le driver EMA.
 
 **Contraintes actives.** `B_acc ≤ 50 $`, contrat de capital inchangé ;
 1 R = 10 $ ; les exclusions de merge
@@ -86,10 +88,9 @@ réelle) vient derrière, dans des tranches nommées au contrat §11.
 ## 4 · Prochaine décision, et le livrable qui la permet
 
 **Livrable : la séance du contrat MVP 2 §1 sur le VPS**, la tranche 1 étant
-construite. Dans l'ordre : (1) Vincent ratifie #614 ; (2) sur le VPS,
-`deploy/update.sh` puis `deploy/install-paper.sh` ; (3) backtest ponctuel
+construite et déployée. Dans l'ordre : (1) backtest ponctuel
 de `docs/specialists/value-pullback-v1.pine` sur TradingView et contrôle
-de transcription sur trois à cinq setups de l'aperçu ; (4) séance : création
+de transcription sur trois à cinq setups de l'aperçu ; (2) séance : création
 et réglage dans la page admin (`http://localhost:8788` par le tunnel),
 dossier, activation, démonstration approuvée lue `FOLLOWED` puis `ENDED`
 aux niveaux de sa carte, journal produit vierge, version 2, suspension. Le
