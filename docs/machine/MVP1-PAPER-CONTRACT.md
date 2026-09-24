@@ -100,7 +100,17 @@ A replay re-reads the recorded values and never the network.
 - Every decided or expired signal gets a **reference simulation** from the
   signal instant; an approved signal also gets the **recorded paper trade**
   from the consumption of its confirmation. Delay impact = recorded R minus
-  reference R, when both are closed and complete.
+  reference R, when both are closed and complete. **These three figures are
+  computed and journalled, and no screen shows them** (Vincent, 2026-09-24):
+  comparing « from the signal » with « from my confirmation », and the cost
+  of a delay, are not decisive journeys for an amateur trader. They are
+  DEFERRED by product decision, never validated, and MVP 1 closes without
+  them. The calculation does not change.
+- **If that comparison comes back**, it is ONE element in the detail of a
+  CLOSED trade, readable in ten seconds: the result of the trade taken, the
+  result simulated from the signal, and the gap named as a simulation.
+  Nothing about it appears at the first level of Positions, Journal or
+  Performance.
 - Telegram and the dashboard carry the same L4 `intention_id`
   (`paper-ema-<n>-<UTC minute>`) and the same short id `#<n>`.
 - The take profit travels inside the fiche's CLOSED whitelist: `objective`
