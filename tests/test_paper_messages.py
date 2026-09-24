@@ -44,7 +44,7 @@ def signal(result="won"):
 
 
 CARTE = """<b>TO APPROVE · #47</b>
-BTC-PERP · LONG · PREVIEW · EMA 20/50 (1h)
+BTC-PERP · LONG · EMA 20/50 (1h)
 
 • Entry: 85 646 (estimated)
 • Stop: 83 933 · −$9.99 (1 R)
@@ -56,7 +56,7 @@ Exit: target · stop · opposite EMA cross
 ⏰ Approve by <b>15:01</b>."""
 
 CONFIRMATION = """<b>TO CONFIRM · #47</b>
-BTC-PERP · LONG · PREVIEW
+BTC-PERP · LONG
 
 • Loss at stop: −$9.99 (1 R)
 • Gain at target: +$19.97 (2 R)
@@ -65,12 +65,12 @@ BTC-PERP · LONG · PREVIEW
 Nothing is open for #47 yet."""
 
 APPROUVE = """<b>APPROVED · #47 · 14:04:00</b>
-BTC-PERP · LONG · PREVIEW
+BTC-PERP · LONG
 
 Opening in about a minute."""
 
 REFUSE = """<b>NOT TAKEN · #47 · 14:04:00</b>
-BTC-PERP · LONG · PREVIEW
+BTC-PERP · LONG
 
 Rejected. No position opened."""
 
@@ -78,7 +78,7 @@ NON_DURABLE = """<b>NOT RECORDED · #47 · 14:04:00</b>
 Not established as durable yet. Nothing is open."""
 
 OUVERT = """<b>OPEN · #47</b>
-BTC-PERP · LONG · PREVIEW
+BTC-PERP · LONG
 
 • Entry: 85 674
 • Stop: 83 961 · −$9.99 (1 R)
@@ -86,7 +86,7 @@ BTC-PERP · LONG · PREVIEW
 • Size: 0.00583 BTC (≈$499)"""
 
 GAGNE = """<b>CLOSED · won · #47</b>
-BTC-PERP · LONG · PREVIEW
+BTC-PERP · LONG
 
 • Result: +$19.55 (+1.96 R) final
 • Exit: 89 101 · take profit · 15:01
@@ -95,7 +95,7 @@ BTC-PERP · LONG · PREVIEW
 Flat until the next EMA cross."""
 
 PERDU = """<b>CLOSED · lost · #47</b>
-BTC-PERP · LONG · PREVIEW
+BTC-PERP · LONG
 
 • Result: −$10.99 (−1.10 R) final
 • Exit: 83 877 · stop · 14:31
@@ -104,7 +104,7 @@ BTC-PERP · LONG · PREVIEW
 Flat. A SHORT signal follows."""
 
 REGLE = """<b>CLOSED · won · #47</b>
-BTC-PERP · LONG · PREVIEW
+BTC-PERP · LONG
 
 • Result: +$4.17 (+0.42 R) final
 • Exit: 86 445 · opposite EMA cross · 14:16
@@ -180,7 +180,7 @@ def test_only_the_proposal_carries_the_exit_line():
 
 def test_the_state_is_the_first_thing_every_message_says():
     """L'état domine chaque écran (Vincent, 2026-09-24) : un mot, puis le
-    signal. Le contexte est nommé une fois, jamais carte après carte."""
+    signal, puis des faits — et aucune phrase qui explique l'écran."""
     p = proposee()
     ecrans = [R.texte_initial(p), R.texte_confirmation(p),
               tt.opened(signal(), next_decision_ts=T + 3600),
@@ -190,7 +190,6 @@ def test_the_state_is_the_first_thing_every_message_says():
         assert premiere.startswith("<b>") and premiere.endswith("</b>")
         assert any(premiere.startswith(f"<b>{etat}") for etat in (
             tt.A_APPROUVER, tt.A_CONFIRMER, tt.OUVERT, tt.NON_PRIS)), premiere
-        assert texte.count(tt.CONTEXTE) <= 1
         #: aucune phrase n'explique l'écran
         for interdit in ("simulated position", "No order rests", "planned",
                          "Next check"):
@@ -311,3 +310,15 @@ def test_a_fiche_alone_says_so_and_its_card_stays_silent_about_exposure():
 
 def test_every_message_fits_one_telegram_message():
     assert len(R.texte_confirmation(proposee())) < 4000
+
+
+def test_no_card_carries_a_context_word_any_more():
+    """« PREVIEW » a quitté le dashboard, puis les cartes (Vincent,
+    2026-09-24) : la ligne marché ne porte que le marché et le sens."""
+    p = proposee()
+    for texte in (R.texte_initial(p), R.texte_confirmation(p),
+                  tt.decided(p, approved=True, durable=True, at_ts=T),
+                  tt.opened({**signal(), "n": 47}, next_decision_ts=T + 3600),
+                  tt.expired(signal())):
+        assert "PREVIEW" not in texte and "Preview" not in texte
+    assert "BTC-PERP · LONG · EMA" in R.texte_initial(p)

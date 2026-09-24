@@ -30,9 +30,13 @@ CIBLE = re.compile(r"^take profit (?P<px>[0-9.]+) \((?P<r>[0-9.]+) R\)")
 
 #: THE STATE DOMINATES EVERY SCREEN (Vincent, 2026-09-24). A message opens
 #: with one word — what this signal IS right now — and the rest follows in
-#: single facts. No sentence explains the screen, and the experience is
-#: named once, by one context word, never repeated card after card.
-CONTEXTE = "PREVIEW"
+#: single facts. No sentence explains the screen.
+#:
+#: PLUS AUCUN MOT DE CONTEXTE (Vincent, 2026-09-24) : « PREVIEW » a quitté
+#: le dashboard, puis les cartes. Que rien ne soit réel — aucun ordre,
+#: aucune clé, aucun capital — n'est plus écrit dans l'interface : cela
+#: vit dans les journaux, dans la fiche scellée (`account`, `order_type`,
+#: `funded_capital`) et dans le contrat.
 A_APPROUVER, A_CONFIRMER = "TO APPROVE", "TO CONFIRM"
 APPROUVE, OUVERT, FERME, NON_PRIS = "APPROVED", "OPEN", "CLOSED", "NOT TAKEN"
 
@@ -111,8 +115,9 @@ def _tete(etat: str, sig_label: str, quand: str = "") -> str:
 
 
 def _marche(side: int, strategie: bool = False) -> str:
-    """The second line: market, side, the context word — said once."""
-    return (f"{MARKET} · {SIDES[side]} · {CONTEXTE}"
+    """The second line: the market and the side, and on a proposal the
+    strategy that produced it. Nothing else."""
+    return (f"{MARKET} · {SIDES[side]}"
             + (f" · EMA {EMA_FAST}/{EMA_SLOW} (1h)" if strategie else ""))
 
 
