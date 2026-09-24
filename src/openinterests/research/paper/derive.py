@@ -22,8 +22,8 @@ from . import telegram_text as tt
 from .model import (APPROVED, COIN, DECISION_LABELS, DISPLAY, DRIVER_V1,
                     EXPIRED, HOUR_S, INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE,
                     LOST, MARKET, NETWORK, PENDING, REJECTED, SIDES, TEST,
-                    WON, D, floor_hour, fmt_cash, intention_id, label, usd,
-                    utc)
+                    WON, D, floor_hour, fmt_cash, fmt_usd, intention_id, label,
+                    usd, utc)
 
 SCHEMA = "paper-snapshot/1"
 #: THE DERIVATION THAT WROTE A CHECKPOINT. A checkpoint is the sha256 of the
@@ -517,12 +517,11 @@ def _exposure(positions, risque) -> str:
     if not ouvertes:
         return "none — no other paper position open"
     total = sum((D(p["risk"]) for p in ouvertes), risque)
-    #: DEUX LIGNES COURTES (Vincent, 2026-09-23) : sur iPhone, la phrase
-    #: longue se repliait jusqu'à laisser le signe dollar seul sur sa ligne.
-    quoi = (f"1 {COIN} {SIDES[ouvertes[0]['side']]}" if len(ouvertes) == 1
-            else f"{len(ouvertes)} {COIN} positions")
-    return (f"{quoi} already open.\nPlanned loss at stops after approval: "
-            f"~{fmt_cash(total, 0)}.")
+    #: UNE SEULE LIGNE CHIFFRÉE (Vincent, 2026-09-24) : le paragraphe qui
+    #: nommait les positions ouvertes puis annonçait la perte planifiée
+    #: décrivait le système ; le chiffre, lui, reste — c'est le seul fait
+    #: dont la décision a besoin. Il remplace les deux lignes du 2026-09-23.
+    return f"If confirmed: total risk at stops {fmt_usd(-total)}"
 
 
 def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",

@@ -223,12 +223,27 @@ the experience is named once.
 - **A result carries its qualifier**: `current` while the trade runs,
   `final` once closed, `simulated` for a signal nobody took — and a signal
   not taken never shows dollars outside its own page.
-- **Nothing promises a duration**: an approved signal « opens at the next
-  price check », because that check depends on the next reading the market
-  gives.
+- **An approval says when the position opens, in plain time**: « Opening in
+  about a minute » (Vincent, 2026-09-24), which is the pilot's real cadence
+  — `openinterests-paper.timer` fires every minute. « Opens at the next
+  price check » named a mechanism the reader has no reason to know. When the
+  market gives no closed candle nothing opens, and that state is said by its
+  own screen, `NO PRICE DATA`.
+- **A signal that ends without a decision says only that**: « No position
+  opened. » (Vincent, 2026-09-24) — expired, invalidated or rejected. It
+  never explains that the outcome goes on being simulated; that belongs to
+  the Journal.
+- **The cumulative risk is one figure, on one line**: `If confirmed: total
+  risk at stops −$19.97` on the card and on the confirmation, the exact
+  total and not a rounded one (Vincent, 2026-09-24). It replaces the
+  two-line paragraph that named the open positions before announcing the
+  planned loss. **The figure is never removed** — it is what orients a
+  decision taken while a position is already open.
 - **A closed trade says when it closed**, and how long it was held.
 - **The « position open » and « closed » messages carry a link** to that
-  trade's page on the dashboard, labelled `Dashboard · same Wi-Fi ›`. The
+  trade's page on the dashboard, labelled `View position ›` and
+  `View trade ›` (Vincent, 2026-09-24): a call to action that names its
+  destination, never the network condition of the tunnel. The
   address comes from `OI_PAPER_DASHBOARD_URL` in `/etc/openinterests/paper.env`
   — set by hand, since it is the private address of the Mac that carries the
   tunnel; **without it, no link at all**, never a dead one. The dashboard is

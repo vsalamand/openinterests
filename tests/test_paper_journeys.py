@@ -161,7 +161,7 @@ def test_expired_without_a_decision(tmp_path):
     assert sig["decision"] == "expired" and sig["reference"]["status"] == "open"
     ligne = scene.sent("expired:1")[0]
     assert ligne["silent"] is True
-    assert "still simulated from signal time" in ligne["text"]
+    assert "No position opened." in ligne["text"]
     carte = scene.double.envoyes[sig["message_id"]]
     assert carte["text"].startswith("<b>NOT TAKEN · expired")
     assert carte["reply_markup"] is None
@@ -178,7 +178,7 @@ def test_invalidated_by_the_opposite_cross_before_a_decision(tmp_path):
     scene.at(tick_of(211) + 70)
     un, deux = scene.sig(1), scene.sig(2)
     assert (un["decision"], un["reference"], deux["side"]) == ("invalidated", None, -1)
-    assert "The opposite cross came before a decision." in \
+    assert "The opposite cross came first." in \
         scene.sent("invalidated:1")[0]["text"]
     assert [l["event"] for l in scene.lines("intentions.jsonl")] == [
         "proposée", "invalidée", "proposée"]
@@ -426,9 +426,8 @@ def test_a_second_test_signal_is_accepted_while_a_test_position_is_open(
     scene.at(scene.t + 60, inject_side=1)
     carte = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
     assert "TO APPROVE · #2" in carte
-    assert [l for l in carte.split("\n") if l.startswith("⚠️")] == [
-        "⚠️ 1 BTC LONG already open."]
-    assert "Planned loss at stops after approval: ~$20." in carte
+    assert [l for l in carte.split("\n") if l.startswith("• If confirmed")] == [
+        "• If confirmed: total risk at stops −$19.97"]
     approve(scene, 2)
     snap = scene.at(scene.t + 60)
 
@@ -616,8 +615,7 @@ def test_a_card_that_arrives_on_an_open_position_states_the_exposure(tmp_path):
     assert scene.sig(1)["status"] == "Open · paper stop"
     scene.at(scene.t + 120, inject_side=1)
     carte = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
-    ligne = [l for l in carte.split("\n") if l.startswith("⚠️")]
-    assert ligne == ["⚠️ 1 BTC LONG already open."]
-    assert "Planned loss at stops after approval: ~$20." in carte
+    ligne = [l for l in carte.split("\n") if l.startswith("• If confirmed")]
+    assert ligne == ["• If confirmed: total risk at stops −$19.97"]
     rejoue(scene)
     scene.close()

@@ -42,11 +42,18 @@ APPROUVE, OUVERT, FERME, NON_PRIS = "APPROVED", "OPEN", "CLOSED", "NOT TAKEN"
 #: P&L of yours.
 COURANT, FINAL, SIMULE = "current", "final", "simulated"
 
-#: WHAT AN APPROVED SCREEN PROMISES, AND WHAT IT DOES NOT: the position
-#: opens at the next price check, and no duration is promised — the check
-#: depends on the next reading the market gives.
-OPENS = "Opens at the next price check."
+#: WHEN AN APPROVED SIGNAL OPENS (Vincent, 2026-09-24): in plain time, not
+#: in the vocabulary of the machine. The pilot runs every minute
+#: (`openinterests-paper.timer`, `OnCalendar=*:*:10`), so an approval is
+#: acted on within a minute. When the market gives no closed candle, nothing
+#: opens and the pilot says so on its own screen (`status_unknown`).
+OPENS = "Opening in about a minute."
 NOT_DURABLE = "Not established as durable yet. Nothing is open."
+
+#: L'ÉTAT, PAS L'EXPLICATION DE LA SIMULATION (Vincent, 2026-09-24) : une
+#: fin sans décision dit ce qui s'est passé, en une ligne. Que le signal
+#: continue d'être simulé se lit dans le journal, pas ici.
+NO_POSITION = "No position opened."
 
 #: THE FOUR REPLIES TO A PRESS (`answerCallbackQuery`, 200 characters max).
 #: They say what has happened, never what has been decided: the durable
@@ -109,14 +116,17 @@ def _marche(side: int, strategie: bool = False) -> str:
             + (f" · EMA {EMA_FAST}/{EMA_SLOW} (1h)" if strategie else ""))
 
 
-def _lien(url, sig) -> str:
-    """The dashboard page of this very trade — it answers on the same
-    network as the Mac that carries the tunnel, and the label says so."""
+def _lien(url, sig, *, label_lien: str = "View position ›") -> str:
+    """The page of this very trade, behind a plain call to action.
+
+    UN CTA, PAS UNE CONDITION DE RÉSEAU (Vincent, 2026-09-24) : « same
+    Wi-Fi » décrivait le tunnel, pas la destination. Le lien dit où il mène.
+    """
     numero = sig.get("n") or str(sig.get("label", "")).lstrip("#")
     if not url or not numero:
         return ""
     return (f'\n<a href="{esc(str(url).rstrip("/"))}/trade-{int(numero)}.html">'
-            f'Dashboard · same Wi-Fi ›</a>')
+            f'{esc(label_lien)}</a>')
 
 
 # -- 1 · the signal card (the approval service renders it) -------------------
@@ -159,14 +169,16 @@ def card(proposee: dict, *, note: str = None) -> str:
     #: ligne, sur la proposition seulement — aucun autre état ne la répète.
     sortie = ("target · stop · opposite EMA cross" if cible is not None
               else "stop · opposite EMA cross")
-    lignes = ([note, ""] if note else []) + [
-        _tete(A_APPROUVER, numero), _marche(side, strategie=True), "",
-        *[esc(p) for p in _puces(proposee)], f"Exit: {esc(sortie)}"]
+    puces = [esc(p) for p in _puces(proposee)]
     expo = str(proposee["exposure_after"])
     if not expo.startswith(NO_EXPOSURE):
-        #: L'EXPOSITION AVANT LA DÉCISION (Vincent, 2026-09-23) : une fiche
-        #: peut arriver alors qu'une position est ouverte.
-        lignes += ["", f"⚠️ {esc(expo)}"]
+        #: L'EXPOSITION AVANT LA DÉCISION (Vincent, 2026-09-23), EN UNE SEULE
+        #: PUCE CHIFFRÉE (2026-09-24) : une fiche peut arriver alors qu'une
+        #: position est ouverte, et seul le risque total oriente la décision.
+        puces.append(f"• {esc(expo)}")
+    lignes = ([note, ""] if note else []) + [
+        _tete(A_APPROUVER, numero), _marche(side, strategie=True), "",
+        *puces, f"Exit: {esc(sortie)}"]
     lignes += ["", f"⏰ Approve by "
                    f"{_b(local_time(parse_utc(proposee['not_after'])))}."]
     return "\n".join(lignes)
@@ -185,11 +197,11 @@ def confirmation(proposee: dict, *, until_ts=None) -> str:
         gain = usd(quantite * abs(cible - fill))
         puces.append(f"• Gain at target: {fmt_usd(gain)} "
                      f"({cible_r.normalize()} R)")
-    lignes = [_tete(A_CONFIRMER, numero), _marche(side), "",
-              *[esc(p) for p in puces]]
     expo = str(proposee["exposure_after"])
     if not expo.startswith(NO_EXPOSURE):
-        lignes.append(f"⚠️ {esc(expo)}")
+        puces.append(f"• {expo}")
+    lignes = [_tete(A_CONFIRMER, numero), _marche(side), "",
+              *[esc(p) for p in puces]]
     limite = (local_time(until_ts, seconds=True) if until_ts is not None
               else f"{CONFIRM_S} s")
     lignes += ["", f"⏰ Confirm by {_b(limite)}.",
@@ -208,7 +220,7 @@ def decided(proposee: dict, *, approved: bool, durable: bool, at_ts=None) -> str
         return "\n".join([_tete(APPROUVE, numero, quand), _marche(side), "",
                            esc(OPENS)])
     return "\n".join([_tete(NON_PRIS, numero, quand), _marche(side), "",
-                       esc("Rejected. Nothing opened.")])
+                       esc(f"Rejected. {NO_POSITION}")])
 
 
 def card_note_expired(ts) -> str:
@@ -282,7 +294,7 @@ def closed(sig: dict, *, follower: "dict | None", others=(), url=None) -> str:
     tete = _tete(f"{FERME} · {'won' if gagne else 'lost'}", sig["label"])
     return "\n".join([tete, _marche(sig["side"]), "",
                        *[esc(p) for p in puces], "", esc(suite)]
-                      ) + _lien(url, sig)
+                      ) + _lien(url, sig, label_lien="View trade ›")
 
 
 def rejected_prompt(sig: dict) -> str:
@@ -306,13 +318,13 @@ def reason_keyboard(nonce: str) -> dict:
 def expired(sig: dict) -> str:
     return "\n".join([
         _tete(NON_PRIS, sig["label"], f"expired {local_time(sig['decided_at'])}"),
-        esc("Nothing opened. The outcome is still simulated from signal time.")])
+        esc(NO_POSITION)])
 
 
 def invalidated(sig: dict) -> str:
     return "\n".join([
         _tete(NON_PRIS, sig["label"], "invalidated"),
-        esc("The opposite cross came before a decision. Nothing opened.")])
+        esc(f"The opposite cross came first. {NO_POSITION}")])
 
 
 def status_unknown(*, streak: int, positions: list, next_attempt_ts: int) -> str:
