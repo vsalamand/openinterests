@@ -11,8 +11,8 @@
 # (data/canary/mainnet/2026-09-22/CANARY-PLAN-mn2.json, champ `account`).
 # Jamais une clé : aucun fichier de secrets n'est lu.
 #
-# CE QU'IL FAIT : crée le répertoire paper hors de tout arbre git, copie les
-# trois unités versionnées, reconstruit le site (live et scénarios de test),
+# CE QU'IL FAIT : crée le répertoire paper et le magasin des spécialistes
+# hors de tout arbre git, copie les quatre unités versionnées, reconstruit le site (live et scénarios de test),
 # active le minuteur du pilote et le dashboard lié à 127.0.0.1:8787, et
 # redémarre le service d'approbation pour qu'il rende les fiches paper.
 # Idempotent.
@@ -21,6 +21,7 @@ OI_HOME="${OI_HOME:-/root/openinterests}"
 APPROVAL_ENV=/etc/openinterests/approval.env
 PAPER_ENV=/etc/openinterests/paper.env
 PAPER_DIR="${OI_PAPER_DIR:-/var/lib/openinterests/paper}"
+AGENTS_DIR="${OI_AGENTS_DIR:-/var/lib/openinterests/agents}"
 
 [ -f "$APPROVAL_ENV" ] || { echo "install-paper: refus — $APPROVAL_ENV absent"; exit 1; }
 if grep -qiE '^[A-Z_]*(PRIVATE|SECRET|_KEY|MNEMONIC|SEED)[A-Z_]*=' "$APPROVAL_ENV"; then
@@ -35,6 +36,12 @@ if [ ! -f "$PAPER_ENV" ]; then
   printf 'OI_PAPER_DIR=%s\nOI_PAPER_ACCOUNT=%s\n' "$PAPER_DIR" "$ADRESSE" > "$PAPER_ENV"
 fi
 [ "$(stat -c %a "$PAPER_ENV")" = "600" ] || { echo "install-paper: refus — $PAPER_ENV n'est pas en 600"; exit 1; }
+#: LE MAGASIN DES SPÉCIALISTES (contrat MVP 2 §6), ajouté une fois à un
+#: paper.env déjà écrit. Tant qu'aucun spécialiste n'est activé, le pilote
+#: suit le driver EMA exactement comme avant.
+if ! grep -q '^OI_AGENTS_DIR=' "$PAPER_ENV"; then
+  printf 'OI_AGENTS_DIR=%s\n' "$AGENTS_DIR" >> "$PAPER_ENV"
+fi
 
 #: TROIS SECONDES PAR APPEL TELEGRAM, ET LA CAUSE N'EST PAS DANS LE CODE.
 #: Ce VPS annonce une route IPv6 qui ne route pas : chaque connexion vers un
@@ -52,14 +59,17 @@ fi
 
 install -d -m 700 "$PAPER_DIR"
 install -d -m 755 "$PAPER_DIR/site"
+install -d -m 700 "$AGENTS_DIR"
 set -a; . "$APPROVAL_ENV"; . "$PAPER_ENV"; set +a
 "$OI_HOME/.venv/bin/python" "$OI_HOME/scripts/machine/paper.py" site
-for UNIT in openinterests-paper.service openinterests-paper.timer openinterests-dashboard.service; do
+for UNIT in openinterests-paper.service openinterests-paper.timer openinterests-dashboard.service openinterests-admin.service; do
   install -m 644 "$OI_HOME/deploy/$UNIT" "/etc/systemd/system/$UNIT"
 done
 systemctl daemon-reload
 systemctl restart openinterests-approval.service
 systemctl enable --quiet --now openinterests-dashboard.service
 systemctl enable --quiet --now openinterests-paper.timer
+systemctl enable --quiet openinterests-admin.service
+systemctl restart openinterests-admin.service
 sleep 2
-systemctl --no-pager --lines=3 status openinterests-approval.service openinterests-dashboard.service openinterests-paper.timer || true
+systemctl --no-pager --lines=3 status openinterests-approval.service openinterests-dashboard.service openinterests-admin.service openinterests-paper.timer || true

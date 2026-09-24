@@ -1,0 +1,22 @@
+[Unit]
+# L'OUTIL ADMIN DES SPÉCIALISTES — une page interne, servie sur
+# 127.0.0.1:8788 SEULEMENT : aucun port public. Lecture depuis le Mac par le
+# tunnel SSH (deploy/dashboard-tunnel.sh). Il lit paper.env (répertoire
+# paper, magasin d'agents, adresse publique du compte) et JAMAIS
+# approval.env : ni jeton de bot, ni clé ; il n'envoie aucun message.
+# Contrat : docs/machine/MVP2-SPECIALIST-CONTRACT.md §6.
+Description=OpenInterests - specialists admin (localhost only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/openinterests
+EnvironmentFile=/etc/openinterests/paper.env
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/admin.py
+Restart=on-failure
+RestartSec=5
+MemoryMax=150M
+
+[Install]
+WantedBy=multi-user.target
