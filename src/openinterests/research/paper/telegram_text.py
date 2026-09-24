@@ -306,13 +306,19 @@ def closed(sig: dict, *, url=None) -> str:
     #: `capitalize()` abaisserait le reste et rendrait « Opposite ema
     #: cross » : seule la première lettre monte.
     motif = CAUSES[rec["exit_kind"]]
-    sortie = (f"{motif[0].upper()}{motif[1:]} at {fmt_int(rec['exit'])}"
-              + (f" · {local_time(rec['exit_ts'])}" if rec.get("exit_ts") else ""))
+    sortie = f"{motif[0].upper()}{motif[1:]} at {fmt_int(rec['exit'])}"
     if rec["net"] is None:
         puces = ["• Result: pending — fee rate or funding not recorded yet"]
     else:
         puces = [f"• Result: {fmt_usd(rec['net'])}", f"• {fmt_r(rec['r'])}"]
-    puces += [f"• {sortie}", f"• Held: {_held(rec['held_s'])}"]
+    puces.append(f"• {sortie}")
+    #: L'HEURE DE CLÔTURE A SA LIGNE (Vincent, 2026-09-24) : elle se
+    #: collait au motif, et c'est un fait à part — quand la position a été
+    #: fermée, et de quel côté elle l'était.
+    if rec.get("exit_ts"):
+        puces.append(f"• Closed {SIDES[sig['side']]} at "
+                     f"{local_time(rec['exit_ts'], seconds=True)}")
+    puces.append(f"• Held: {_held(rec['held_s'])}")
     tete = _tete(f"{WON_MARK if gagne else LOST_MARK}", sig["label"])
     return "\n".join([tete, _marche(sig["side"]), "",
                        *[esc(p) for p in puces]]

@@ -90,7 +90,8 @@ BTC-PERP · LONG
 
 • Result: +$19.55
 • +1.96 R
-• Take profit at 89 101 · 15:01
+• Take profit at 89 101
+• Closed LONG at 15:01:00
 • Held: 14 h"""
 
 PERDU = """<b>🔴 LOST · #47</b>
@@ -98,7 +99,8 @@ BTC-PERP · LONG
 
 • Result: −$10.99
 • −1.10 R
-• Stop at 83 877 · 14:31
+• Stop at 83 877
+• Closed LONG at 14:31:00
 • Held: 5 h"""
 
 REGLE = """<b>🟢 WON · #47</b>
@@ -106,7 +108,8 @@ BTC-PERP · LONG
 
 • Result: +$4.17
 • +0.42 R
-• Opposite EMA cross at 86 445 · 14:16
+• Opposite EMA cross at 86 445
+• Closed LONG at 14:16:00
 • Held: 9 h"""
 
 def test_1_the_signal_card_and_its_three_screens():
@@ -224,7 +227,7 @@ def test_3bis_a_close_speaks_for_its_own_position_and_nothing_else():
     assert texte.startswith("<b>🔴 LOST · #47</b>")
     assert "CLOSED" not in texte and "final" not in texte
     assert "• Result: −$10.99\n• −1.10 R\n" in texte
-    assert "• Stop at 83 877 · 14:31" in texte
+    assert "• Stop at 83 877\n• Closed LONG at 14:31:00\n" in texte
 
 
 def test_4_rejected_with_its_optional_reason():
