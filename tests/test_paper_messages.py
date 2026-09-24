@@ -67,12 +67,12 @@ Nothing is open for #47 yet."""
 APPROUVE = """<b>APPROVED · #47 · 14:04:00</b>
 BTC-PERP · LONG · PREVIEW
 
-Opens at the next price check."""
+Opening in about a minute."""
 
 REFUSE = """<b>NOT TAKEN · #47 · 14:04:00</b>
 BTC-PERP · LONG · PREVIEW
 
-Rejected. Nothing opened."""
+Rejected. No position opened."""
 
 NON_DURABLE = """<b>NOT RECORDED · #47 · 14:04:00</b>
 Not established as durable yet. Nothing is open."""
@@ -209,7 +209,7 @@ def test_an_open_and_a_closed_message_link_to_that_trade():
                       follower=None, url="http://192.168.1.6:8787")
     for texte in (ouvert, ferme):
         assert '<a href="http://192.168.1.6:8787/trade-47.html">' in texte
-        assert "same Wi-Fi" in texte
+        assert "View position ›" in texte or "View trade ›" in texte
     assert "<a href" not in tt.opened({**s, "n": 47}, next_decision_ts=T + 3600)
 
 
@@ -241,10 +241,10 @@ def test_4_rejected_with_its_optional_reason():
 def test_5_6_expired_and_invalidated():
     assert tt.expired(signal()) == (
         "<b>NOT TAKEN · #47 · expired 14:04</b>\n"
-        "Nothing opened. The outcome is still simulated from signal time.")
+        "No position opened.")
     assert tt.invalidated(signal()) == (
         "<b>NOT TAKEN · #47 · invalidated</b>\n"
-        "The opposite cross came before a decision. Nothing opened.")
+        "The opposite cross came first. No position opened.")
 
 
 def test_7_8_status_unknown_and_paused():
@@ -306,8 +306,7 @@ def test_a_fiche_alone_says_so_and_its_card_stays_silent_about_exposure():
         now_ts=T, fees=FRAIS,
         open_positions=[{"label": "#12", "side": -1, "risk": "9.98"}])
     assert autre["exposure_after"] == (
-        "1 BTC SHORT already open.\n"
-        "Planned loss at stops after approval: ~$20.")
+        "If confirmed: total risk at stops −$19.97")
 
 
 def test_every_message_fits_one_telegram_message():
