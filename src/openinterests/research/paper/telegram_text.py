@@ -153,9 +153,15 @@ def card(proposee: dict, *, note: str = None) -> str:
     """The card of a paper fiche, from its sealed fields only."""
     side = _SIDE[proposee["side"]]
     numero = label(signal_number(proposee["intention_id"]))
+    cible, _r = target_of(proposee)
+    #: LA SORTIE FAIT PARTIE DU PLAN (Vincent, 2026-09-24) : le croisement
+    #: inverse ne se déduit ni de l'entrée, ni du stop, ni de la cible. Une
+    #: ligne, sur la proposition seulement — aucun autre état ne la répète.
+    sortie = ("target · stop · opposite EMA cross" if cible is not None
+              else "stop · opposite EMA cross")
     lignes = ([note, ""] if note else []) + [
         _tete(A_APPROUVER, numero), _marche(side, strategie=True), "",
-        *[esc(p) for p in _puces(proposee)]]
+        *[esc(p) for p in _puces(proposee)], f"Exit: {esc(sortie)}"]
     expo = str(proposee["exposure_after"])
     if not expo.startswith(NO_EXPOSURE):
         #: L'EXPOSITION AVANT LA DÉCISION (Vincent, 2026-09-23) : une fiche
