@@ -207,8 +207,18 @@ the experience is named once.
 
 - **The state is the first thing every screen says**, alone on its line and
   in bold: `TO APPROVE`, `TO CONFIRM`, `APPROVED`, `OPEN`, `CLOSED`,
-  `NOT TAKEN`, `NO PRICE DATA`, `PAUSED` in Telegram; `Open`, `Closed`,
-  `Not taken` on the dashboard. Then the signal, then when.
+  `NOT TAKEN`, `NO PRICE DATA`, `PAUSED` in Telegram; `To approve`, `Open`,
+  `Closed`, `Not taken` on the dashboard. Then the signal, then when.
+- **A signal awaiting a decision is never « Not taken »** (Vincent,
+  2026-09-24): while its card sits in Telegram it says `To approve`, shows
+  no result — neither its own nor its reference simulation's — carries its
+  deadline instead of a qualifier, and belongs to neither category of the
+  Journal's filter. **It enters no performance figure**: nothing has been
+  decided.
+- **No screen says « paper stop »** (Vincent, 2026-09-24). The closing
+  cause of a trade is `stop`, `take profit` or `opposite EMA cross`, and an
+  open trade's state is `Open`. The experience is named once per screen, by
+  the context word, and that word never comes back in a line of values.
 - **One context word per screen**, `PREVIEW`, never repeated card after
   card. `PAPER`, `TEST` and « paper stop » disappear from the lines of
   values, and **no sentence explains that the position is simulated or that

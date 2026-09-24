@@ -40,12 +40,20 @@ FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;60
 #: how to read its result: current while it runs, final once closed,
 #: simulated when nobody took it. A signal not taken never looks like a P&L.
 OPEN, CLOSED, NOT_TAKEN = "Open", "Closed", "Not taken"
+#: A SIGNAL AWAITING A DECISION IS NOT A SIGNAL REFUSED (Vincent,
+#: 2026-09-24). While the card sits in Telegram, nothing has been decided:
+#: the product said « Not taken » and counted it among the signals left
+#: alone. It says what Telegram says — TO APPROVE — and counts nowhere.
+TO_APPROVE = "To approve"
 CURRENT, FINAL, SIMULATED = "current", "final", "simulated"
 #: The experience is named ONCE per screen, by one context word.
 CONTEXTE = "PREVIEW"
 
 #: What closed a trade, in the words of the product.
-CAUSES = {"take profit": "take profit", "stop": "paper stop",
+#: LE MOTIF DE CLÔTURE NE RÉINTRODUIT PLUS « paper » (Vincent,
+#: 2026-09-24) : l'expérience est nommée une fois par écran, et le mot
+#: revenait ici, dans la ligne de valeurs d'une fiche.
+CAUSES = {"take profit": "take profit", "stop": "stop",
           "exit rule": "opposite EMA cross"}
 
 CSS = """
@@ -180,8 +188,17 @@ def identity(sig) -> str:
     return f'BTC {h(SIDES[sig["side"]])} · #{sig["n"]}{marque}'
 
 
+def waiting(sig) -> bool:
+    """A card is out and no decision has come back yet."""
+    return sig["decision"] == PENDING and sig["proposal"] == "proposed"
+
+
 def kind_of(sig) -> str:
-    """`taken` or `untaken`: the two categories a decision falls in."""
+    """`taken`, `untaken` or `waiting`: the categories a decision falls in.
+    A signal still waiting belongs to neither of the first two — it is
+    filtered out of both, and it enters no performance figure."""
+    if waiting(sig):
+        return "waiting"
     return "taken" if sig["decision"] == APPROVED and sig["recorded"] else "untaken"
 
 
@@ -192,11 +209,18 @@ def state_of(sig) -> str:
         return OPEN
     if rec and rec["status"] == "closed":
         return CLOSED
-    return NOT_TAKEN
+    return TO_APPROVE if waiting(sig) else NOT_TAKEN
 
 
 def qualifier_of(sig) -> str:
-    """How to read the figure beside it: current, final or simulated."""
+    """How to read the figure beside it: current, final or simulated.
+
+    A signal still waiting for a decision carries NO qualifier: it has no
+    result of yours to read, and calling its reference simulation
+    « simulated » beside a card you can still approve reads as a verdict.
+    """
+    if waiting(sig):
+        return ""
     rec = sig["recorded"]
     if rec and rec["status"] == "open":
         return CURRENT
@@ -214,6 +238,8 @@ def result_of(sig) -> tuple:
     trade's own for a trade taken, the reference simulation's own for a
     signal that was not taken. A simulation still running has no result.
     """
+    if waiting(sig):
+        return "—", "neu", True
     rec, ref = sig["recorded"], sig["reference"]
     if rec and rec["status"] == "open":
         r = rec.get("unrealized_r")
@@ -233,6 +259,8 @@ def result_of(sig) -> tuple:
 def amount_of(sig) -> tuple:
     """`(text, css class, small)` — the amount in dollars: what Positions
     leads with, and what a trade's page shows beside its R."""
+    if waiting(sig):
+        return "—", "neu", True
     rec, ref = sig["recorded"], sig["reference"]
     if rec and rec["status"] == "open":
         montant = rec.get("unrealized")
@@ -341,11 +369,14 @@ def page_home(snap, ctx) -> str:
 
 def journal_row(sig, ctx) -> str:
     montant, classe, petit = result_of(sig)
+    #: EN ATTENTE : l'échéance, pas un qualificatif de résultat.
+    dessous = (f'expires {h(when(sig["expires"], ctx))}' if waiting(sig)
+               else f"{qualifier_of(sig)}")
     return f"""<a class="sep" href="trade-{sig['n']}.html" data-kind="{kind_of(sig)}">
 <div class="row"><span class="col"><span class="name">{identity(sig)}</span>
 <span class="sec">{state_of(sig)}</span></span><span class="grow"></span>
 <span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span>
-<span class="sec">{qualifier_of(sig)} ›</span></span></div></a>"""
+<span class="sec">{dessous} ›</span></span></div></a>"""
 
 
 def journal_table(sigs, ctx) -> str:

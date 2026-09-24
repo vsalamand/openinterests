@@ -612,7 +612,7 @@ def test_a_card_that_arrives_on_an_open_position_states_the_exposure(tmp_path):
     approve(scene)
     scene.at(scene.t + 60)
     assert scene.sig(1)["recorded"]["status"] == "open"
-    assert scene.sig(1)["status"] == "Open · paper stop"
+    assert scene.sig(1)["status"] == "Open"
     scene.at(scene.t + 120, inject_side=1)
     carte = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
     ligne = [l for l in carte.split("\n") if l.startswith("• All stops")]
