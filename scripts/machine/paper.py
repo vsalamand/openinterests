@@ -56,7 +56,10 @@ def configuration(environ) -> dict:
     url = str(environ.get("OI_PAPER_DASHBOARD_URL", "")).strip()
     if url and not url.startswith(("http://", "https://")):
         raise PilotRefusal("OI_PAPER_DASHBOARD_URL is not an http address")
-    return {"paper_dir": environ["OI_PAPER_DIR"],
+    #: THE AGENT STORE IS FACULTATIVE (contract MVP 2 §6): without it, or
+    #: before any activation, the pilot follows the EMA driver as before.
+    agents = str(environ.get("OI_AGENTS_DIR", "")).strip()
+    return {"paper_dir": environ["OI_PAPER_DIR"], "agents_dir": agents or None,
             "approval_dir": environ["OI_APPROVAL_DIR"],
             "jeton": environ["OI_TG_TOKEN_AGENT"], "chat": chat,
             "address": environ["OI_PAPER_ACCOUNT"],
@@ -68,7 +71,8 @@ def pilote(config, *, transport=None, market=None, render=None) -> Pilot:
                  market=market or Market(), transport=transport or TransportTelegram(),
                  jeton=config["jeton"], chat=config["chat"],
                  address=config["address"], render=render,
-                 dashboard_url=config.get("dashboard_url"))
+                 dashboard_url=config.get("dashboard_url"),
+                 agents_dir=config.get("agents_dir"))
 
 
 def render_live(snap, paper_dir) -> None:
