@@ -79,15 +79,27 @@ class EcrivainPapier(Consumer, Proposer, Expirer):
 
 class Pilot:
     def __init__(self, *, paper_dir, approval_dir, market, transport, jeton,
-                 chat, address, clock=time.time, render=None):
+                 chat, address, clock=time.time, render=None,
+                 dashboard_url=None):
         self.paper_dir = Path(paper_dir)
         self.approval_dir = Path(approval_dir)
         self._market, self._transport = market, transport
         self._jeton, self._chat, self._address = jeton, chat, address
         self._clock, self._render = clock, render
         self._driver = driver_path().read_bytes()
+        #: L'ADRESSE DU DASHBOARD, POUR LE LIEN DES MESSAGES : fournie par la
+        #: configuration, absente = pas de lien. Elle n'entre dans aucun
+        #: calcul et ne touche aucune ligne du journal.
+        self._dashboard_url = dashboard_url
 
     # -- the journal ---------------------------------------------------------
+
+    def _etat_neuf(self):
+        """The state the journal is folded into, carrying the display-only
+        dashboard address."""
+        st = dv.State(self._driver)
+        st.dashboard_url = self._dashboard_url
+        return st
 
     def _open(self):
         self.paper_dir.mkdir(parents=True, exist_ok=True)
@@ -96,7 +108,7 @@ class Pilot:
         if etat["verdict"] not in (registry.INTACT, registry.ABSENT):
             self._writer.close()
             raise PilotRefusal(f"paper journal {etat['verdict']}: {etat['why']}")
-        self._state = dv.State(self._driver)
+        self._state = self._etat_neuf()
         for ligne in etat["lines"]:
             dv.apply(self._state, ligne)
         self._ran = False

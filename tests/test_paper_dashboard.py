@@ -87,27 +87,30 @@ def test_the_numbers_reconcile_from_one_data_set():
     assert "hypothetical, never in your P&amp;L" in perf   # échappé une fois
 
 
-def test_the_journal_leads_with_the_net_r_of_that_very_simulation():
-    """Le R net compare les décisions (Vincent, 2026-09-24) ; la nature est
-    dite à côté, jamais par l'unité. Chaque R vient du net et des coûts de
-    CETTE simulation — jamais d'une conversion depuis un arrondi."""
+def test_the_journal_leads_with_the_state_then_the_net_r():
+    """L'état domine (Vincent, 2026-09-24) : Open, Closed ou Not taken se
+    lit d'abord ; le R net vient du net et des coûts de CETTE simulation, et
+    son qualificatif dit comment le lire."""
     snap, pages = site()
     journal = texte(pages["journal.html"])
     for s in snap["signals"]:
-        nature = dashboard.nature_of(s)
-        assert nature in ("unrealised", "realised", "simulated")
+        etat = dashboard.state_of(s)
+        nature = dashboard.qualifier_of(s)
+        assert etat in ("Open", "Closed", "Not taken")
+        assert etat in journal
+        assert nature in ("current", "final", "simulated")
         valeur, _classe, _petit = dashboard.result_of(s)
         assert "$" not in valeur                       # le Journal se lit en R
         rec, ref = s["recorded"], s["reference"]
         if rec and rec["status"] == "closed":
             assert valeur == fmt_r(rec["r"])           # le R du trade lui-même
-            assert nature == "realised"
+            assert nature == "final"
         elif rec and rec["status"] == "open":
             assert valeur == fmt_r(rec["unrealized_r"])
-            assert nature == "unrealised"
+            assert nature == "current"
         elif ref and ref["status"] == "closed":
             assert valeur == fmt_r(ref["r"])           # celui de SA simulation
-            assert nature == "simulated"
+            assert nature == "simulated"  # noqa: PLR2004
         else:
             assert valeur in ("running", "—") and nature == "simulated"
         assert f'#{s["n"]}' in journal
@@ -132,7 +135,7 @@ def test_a_trade_page_shows_both_units():
             assert fmt_r(rec["unrealized_r"]) in page
         elif ref and ref["status"] == "closed" and ref.get("net") is not None:
             assert fmt_usd(ref["net"]) in page and fmt_r(ref["r"]) in page
-            assert "never part of your P&amp;L" in page
+            assert "never your P&amp;L" in page
 
 
 def test_the_journal_counter_and_its_categories_add_up():

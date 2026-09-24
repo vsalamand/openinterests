@@ -50,17 +50,25 @@ def configuration(environ) -> dict:
         chat = int(environ["OI_TG_CHAT_AGENT"])
     except ValueError:
         raise PilotRefusal("OI_TG_CHAT_AGENT is not an integer") from None
+    #: L'ADRESSE DU DASHBOARD EST FACULTATIVE (Vincent, 2026-09-24) : sans
+    #: elle, les messages ne portent aucun lien — jamais un lien mort. Elle
+    #: n'est qu'un affichage : aucun calcul, aucune ligne de journal.
+    url = str(environ.get("OI_PAPER_DASHBOARD_URL", "")).strip()
+    if url and not url.startswith(("http://", "https://")):
+        raise PilotRefusal("OI_PAPER_DASHBOARD_URL is not an http address")
     return {"paper_dir": environ["OI_PAPER_DIR"],
             "approval_dir": environ["OI_APPROVAL_DIR"],
             "jeton": environ["OI_TG_TOKEN_AGENT"], "chat": chat,
-            "address": environ["OI_PAPER_ACCOUNT"]}
+            "address": environ["OI_PAPER_ACCOUNT"],
+            "dashboard_url": url or None}
 
 
 def pilote(config, *, transport=None, market=None, render=None) -> Pilot:
     return Pilot(paper_dir=config["paper_dir"], approval_dir=config["approval_dir"],
                  market=market or Market(), transport=transport or TransportTelegram(),
                  jeton=config["jeton"], chat=config["chat"],
-                 address=config["address"], render=render)
+                 address=config["address"], render=render,
+                 dashboard_url=config.get("dashboard_url"))
 
 
 def render_live(snap, paper_dir) -> None:

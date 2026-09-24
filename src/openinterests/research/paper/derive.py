@@ -59,6 +59,10 @@ class State:
         self.driver = dict(DRIVER_V1)
         self.candles, self.volumes, self.opens, self.funding = {}, {}, {}, {}
         self.fees, self.mid, self.now = [], None, None
+        #: L'ADRESSE DU DASHBOARD, FOURNIE, JAMAIS DEVINÉE (Vincent,
+        #: 2026-09-24) : elle n'entre dans aucun calcul, ne touche aucune
+        #: ligne du journal, et son absence retire simplement le lien.
+        self.dashboard_url = None
         self.first_run = None
         self.last_tick, self.crosses, self.ticks = None, [], []
         self.signals = []
@@ -407,14 +411,14 @@ def _messages(st: State, signals):
         if sig["decision"] == APPROVED and sig["recorded"] is not None:
             autres = _autres_ouvertes(signals, n)
             due(f"opened:{n}", "send", tt.opened(
-                sig, others=autres, next_decision_ts=(
+                sig, others=autres, url=st.dashboard_url, next_decision_ts=(
                     floor_hour(sig["decided_at"]) + HOUR_S + 60)), silent=False)
             if sig["recorded"]["status"] == "closed":
                 suivant = next((s for s in signals if s["source"] == LIVE
                                 and s["t_signal"] == sig["recorded"]["exit_ts"]
                                 and s["side"] == -sig["side"]), None)
                 due(f"closed:{n}", "send",
-                    tt.closed(sig, follower=suivant,
+                    tt.closed(sig, follower=suivant, url=st.dashboard_url,
                               others=_autres_ouvertes(signals, n)), silent=False)
         elif sig["decision"] == REJECTED:
             due(f"rejected:{n}", "send", tt.rejected_prompt(sig), silent=True,
@@ -498,8 +502,9 @@ def snapshot(st: State) -> dict:
     }
 
 
-def derive(lines, driver_bytes: bytes) -> dict:
+def derive(lines, driver_bytes: bytes, *, dashboard_url=None) -> dict:
     st = State(driver_bytes)
+    st.dashboard_url = dashboard_url
     for line in lines:
         apply(st, line)
     return snapshot(st)
