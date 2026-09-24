@@ -34,7 +34,7 @@ import os
 from html import escape
 from pathlib import Path
 
-from .model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, SIDES,
+from .model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, RISK_USD, SIDES,
                     WON, D, fmt_cash, fmt_int, fmt_r, fmt_size, fmt_usd,
                     local_time)
 
@@ -325,7 +325,7 @@ def shell(title, active, body, snap, ctx) -> str:
                    f'href="{ctx["live_href"]}">live dashboard ›</a></span></div>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>{h(title)} · OpenInterests paper</title>
+<title>{h(title)} · OpenInterests</title>
 <link rel="stylesheet" href="{FONTS}"><style>{CSS}</style></head>
 <body data-rendered="{0 if ctx.get('fixture') else ctx['rendered']}">
 <div class="wrap">
@@ -447,10 +447,15 @@ def page_home(snap, ctx) -> str:
     lignes += "".join(position_row(s, ctx, frais=frais, marche=marche)
                       for s in ouvertes)
     if not ouvertes and not attente:
-        lignes = (f'<p class="note">{h(snap["strategy"]["display"])} is '
-                  f'watching BTC.</p>' if snap["strategy"].get("specialist") else
+        lignes = ('' if snap["strategy"].get("specialist") else
                   '<p class="note">The next signal comes from the next EMA '
                   'cross of a 1h candle.</p>')
+    if snap["strategy"].get("specialist"):
+        #: THE CATALOGUE IS ALWAYS ONE TOUCH AWAY (contract MVP 2 §1).
+        lignes = (f'<p class="note"><a href="catalogue.html">'
+                  f'{h(snap["strategy"]["display"])}</a> · '
+                  f'{"watching BTC" if snap["strategy"]["status"] == "active" else "suspended"}'
+                  f'</p>') + lignes
     corps = state_banner(snap) + entete + lignes + '<div class="tail"></div>'
     return shell("Positions", "Positions", corps, snap, ctx)
 
@@ -696,6 +701,41 @@ def _held(seconds) -> str:
 
 # -- the site ---------------------------------------------------------------------
 
+# -- the catalogue (contract MVP 2 §1, §5) -----------------------------------------
+
+def page_catalogue(snap, ctx) -> str:
+    """The specialist the user follows: its job, its universe, its risk per
+    trade and its two counters — recommendations issued, trades executed
+    after a decision — never summed. A banner only on an interruption."""
+    from ...specialists import families
+    s = snap["strategy"]
+    corps = ['<a class="back sec" href="index.html">‹ Back</a>',
+             '<div class="hero"><h1>Specialists</h1></div>']
+    if not s.get("specialist"):
+        corps.append('<p class="note">No specialist is followed yet.</p>')
+        return shell("Specialists", "", "".join(corps), snap, ctx)
+    d = snap["driver"]
+    siens = [x for x in snap["signals"] if x.get("plan") is not None
+             and x["source"] == "live" and x["driver"]["strategy"] == s["id"]
+             and x["proposal"] == "proposed"]
+    executes = [x for x in siens if x["decision"] == APPROVED and x["recorded"]]
+    etat = "Watching" if s["status"] == "active" else "Suspended"
+    corps += [state_banner(snap),
+              '<div id="stale" class="banner" hidden><span class="sec">Interrupted — '
+              'the market has not been checked for more than ten minutes.</span></div>',
+              f'<div style="padding:0 20px"><h2>{h(s["display"])}</h2>'
+              f'<p>{h(families.get(d["family"]).JOB)}</p></div>',
+              kv("Status", h(etat)), kv("Universe", h(", ".join(d["universe"]))),
+              kv("Risk per trade", h(f"{fmt_cash(RISK_USD)} · 1 R")),
+              kv("Recommendations issued", h(len(siens))),
+              kv("Trades executed after a decision", h(len(executes))),
+              '<div class="tail"></div>',
+              '<script>(function(){var r=+document.body.dataset.rendered;'
+              'if(r&&Date.now()/1000-r>600)document.getElementById("stale")'
+              '.hidden=false;})();</script>']
+    return shell("Specialists", "", "".join(corps), snap, ctx)
+
+
 def views(snap) -> dict:
     sigs = snap["signals"]
     return {"signals": sigs,
@@ -706,6 +746,7 @@ def views(snap) -> dict:
 
 def render(snap, ctx) -> dict:
     fichiers = {"index.html": page_home(snap, ctx),
+                "catalogue.html": page_catalogue(snap, ctx),
                 "journal.html": page_journal(snap, ctx),
                 "performance.html": page_performance(snap, ctx)}
     for s in snap["signals"]:
