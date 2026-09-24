@@ -331,7 +331,7 @@ def test_the_take_profit_closes_the_trade_and_says_so(tmp_path):
     scene.run()
     sig = scene.sig(1)
     carte = scene.double.envoyes[sig["message_id"]]["text"]
-    assert "• Take profit: " in carte and "• Risk/reward: 1:2" in carte
+    assert "• Take profit: " in carte and "• Current price: " in carte
     assert "⏰ Approve by" in carte
     scene.t += 120
     approve(scene)
@@ -426,9 +426,14 @@ def test_a_second_test_signal_is_accepted_while_a_test_position_is_open(
     scene.at(scene.t + 60, inject_side=1)
     carte = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
     assert "TO APPROVE · #2" in carte
-    assert [l for l in carte.split("\n") if l.startswith("• All stops")] == [
+    #: LA CARTE PORTE LE PLAN, L'ÉCRAN DE CONFIRMATION LE RISQUE TOTAL
+    #: (Vincent, 2026-09-24) — c'est là que la décision se scelle.
+    assert "All stops" not in carte
+    assert scene.press(2, "a")["verdict"] == "confirmation_demandee"
+    confirme = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
+    assert [l for l in confirme.split("\n") if l.startswith("• All stops")] == [
         "• All stops: −$19.97"]
-    approve(scene, 2)
+    assert scene.press(2, "c")["verdict"] == "approuvée"
     snap = scene.at(scene.t + 60)
 
     #: DEUX POSITIONS DE TEST OUVERTES, et le produit les tient séparées.
@@ -615,7 +620,10 @@ def test_a_card_that_arrives_on_an_open_position_states_the_exposure(tmp_path):
     assert scene.sig(1)["status"] == "Open"
     scene.at(scene.t + 120, inject_side=1)
     carte = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
-    ligne = [l for l in carte.split("\n") if l.startswith("• All stops")]
+    assert "All stops" not in carte          # la carte porte le plan seul
+    assert scene.press(2, "a")["verdict"] == "confirmation_demandee"
+    confirme = scene.double.envoyes[scene.sig(2)["message_id"]]["text"]
+    ligne = [l for l in confirme.split("\n") if l.startswith("• All stops")]
     assert ligne == ["• All stops: −$19.97"]
     rejoue(scene)
     scene.close()

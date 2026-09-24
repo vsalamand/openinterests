@@ -46,11 +46,11 @@ def signal(result="won"):
 CARTE = """<b>TO APPROVE · #47</b>
 BTC-PERP · LONG · EMA 20/50 (1h)
 
+• Current price: 85 612 (1h close)
 • Entry: 85 646 (estimated)
 • Stop: 83 933 · −$9.99 (1 R)
 • Take profit: 89 072 · +$19.97 (2 R)
 • Size: 0.00583 BTC (≈$499)
-• Risk/reward: 1:2
 Exit: target · stop · opposite EMA cross
 
 ⏰ Approve by <b>15:01</b>."""
@@ -150,15 +150,17 @@ def test_3_closed_at_the_target_at_the_stop_and_on_a_cross():
     assert tt.closed({**s, "recorded": regle}, follower={"side": -1}) == REGLE
 
 
-def test_2bis_an_open_position_states_its_exposure_in_two_lines():
-    """Une seule puce cassait après le signe moins sur iPhone et laissait
-    le montant à la ligne (Vincent, 2026-09-23). « Planned » reste : c'est
-    une perte modélisée, jamais un maximum garanti."""
+def test_2bis_an_open_position_speaks_only_for_itself():
+    """La carte de position ouverte portait le nombre de positions et la
+    perte cumulée aux stops : inutiles là (Vincent, 2026-09-24). Et le
+    lien est séparé du plan par une ligne vide."""
     texte = tt.opened(signal(), next_decision_ts=T + 3600,
-                      others=[{"label": "#48", "side": -1, "risk": "9.99"}])
-    assert "• 2 positions open\n• Loss at stops: −$19.98" in texte
-    assert "• 2 positions open" not in tt.opened(signal(),
-                                                 next_decision_ts=T + 3600)
+                      others=[{"label": "#48", "side": -1, "risk": "9.99"}],
+                      url="http://192.168.1.6:8787")
+    assert "positions open" not in texte and "Loss at stops" not in texte
+    plan, lien = texte.split("\n\n<a href=")
+    assert plan.endswith("BTC (≈$499)")
+    assert lien.endswith('>View position ›</a>')
 
 
 def test_only_the_proposal_carries_the_exit_line():
@@ -286,7 +288,7 @@ def test_1ter_the_replies_to_a_press_fit_the_api_bound():
 
 
 def test_a_version_without_a_target_says_nothing_about_one():
-    """A `driver-ema-v1` fiche keeps its own card: no target, no ratio."""
+    """A `driver-ema-v1` fiche keeps its own card: no target at all."""
     texte = R.texte_initial(proposee(1))
     assert "Take Profit" not in texte and "Risk/Reward" not in texte
     assert "Risk/reward" not in texte
@@ -322,3 +324,24 @@ def test_no_card_carries_a_context_word_any_more():
                   tt.expired(signal())):
         assert "PREVIEW" not in texte and "Preview" not in texte
     assert "BTC-PERP · LONG · EMA" in R.texte_initial(p)
+
+
+def test_the_card_starts_from_the_price_it_was_built_on():
+    """« Il manque le prix au moment de la carte » (Vincent, 2026-09-24).
+    Il est relu dans `reason`, jamais ajouté à la liste blanche fermée de
+    la fiche — et il est dit pour ce qu'il est, une clôture 1h."""
+    p = proposee()
+    assert tt.price_of(p) == "85 612"
+    carte = R.texte_initial(p)
+    assert "• Current price: 85 612 (1h close)" in carte
+    assert carte.index("Current price") < carte.index("Entry")
+    #: et ce qui se déduit des chiffres n'y est plus
+    assert "Risk/reward" not in carte and "All stops" not in carte
+    #: le risque cumulé reste là où la décision se confirme
+    autre = dv.fiche_of(
+        {"n": 47, "side": 1, "close_ref": "85612", "expires": T + 3600,
+         "reason": tt.signal_reason(1, "85612"), "driver": driver()},
+        now_ts=T, fees=FRAIS,
+        open_positions=[{"label": "#12", "side": -1, "risk": "9.98"}])
+    assert "All stops" in R.texte_confirmation(
+        {**sealed(autre), "strategy_id": "s", "nonce": "N", "message_id": 5})

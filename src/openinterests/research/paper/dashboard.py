@@ -355,7 +355,7 @@ def _pct(valeur, bas, haut) -> float:
     return min(1.0, max(0.0, part))
 
 
-def plan_bar(plan, prix, *, haut=False, ici="now") -> str:
+def plan_bar(plan, prix, *, haut=False, ici="current price") -> str:
     """THE TRADE, DRAWN (Vincent, 2026-09-24): stop, entry and target on one
     axis, the current price as the dot, the travelled ground coloured by its
     sign. Three figures already on the screen, one picture.
@@ -380,16 +380,26 @@ def plan_bar(plan, prix, *, haut=False, ici="now") -> str:
             f'<div class="e">{h(fmt_int(haut_px))}<span>target</span></div></div>')
 
 
-def position_row(sig, ctx, *, frais=True) -> str:
+def position_row(sig, ctx, *, frais=True, marche=None) -> str:
+    """One open position: what it is worth now, where it stands in its
+    plan, and the price it was entered at.
+
+    LE PRIX COURANT EST CELUI DU MARCHÉ, PAS CELUI DE LA POSITION (Vincent,
+    2026-09-24) : une position ouverte depuis la dernière clôture 1h n'a
+    pas encore de prix à elle, et montrer son entrée sous l'étiquette
+    « current price » serait faux.
+    """
     rec = sig["recorded"]
     montant, classe, petit = amount_of(sig)
-    prix = rec.get("last_price") or rec["fill"]
+    prix = marche or rec.get("last_price") or rec["fill"]
     #: UN PRIX QUI N'ARRIVE PLUS N'EST PAS LE PRIX MAINTENANT (Vincent,
     #: 2026-09-23) : la légende le dit, sur la barre comme ailleurs.
     return f'''<a class="item" href="trade-{sig['n']}.html"><div class="row">
-<span class="name">{identity(sig)}</span><span class="grow"></span>
+<span><span class="name">{identity(sig)}</span>
+<span class="sec" style="display:block;margin-top:3px">entry {h(fmt_int(rec["fill"]))}</span></span>
+<span class="grow"></span>
 <span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span></span>
-{CHEVRON}</div>{plan_bar(rec, prix, ici="now" if frais else "last seen")}</a>'''
+{CHEVRON}</div>{plan_bar(rec, prix, ici="current price" if frais else "last seen")}</a>'''
 
 
 def pending_row(sig, ctx) -> str:
@@ -419,7 +429,9 @@ def page_home(snap, ctx) -> str:
                    f'{h(fmt_usd(-risque))} at the stops</span></div>')
     entete += "</div>"
     lignes = "".join(pending_row(s, ctx) for s in attente)
-    lignes += "".join(position_row(s, ctx, frais=frais) for s in ouvertes)
+    marche = snap["market"].get("last_close")
+    lignes += "".join(position_row(s, ctx, frais=frais, marche=marche)
+                      for s in ouvertes)
     if not ouvertes and not attente:
         lignes = ('<p class="note">The next signal comes from the next EMA '
                   'cross of a 1h candle.</p>')
@@ -617,7 +629,7 @@ def page_trade(sig, snap, ctx) -> str:
         fini = plan.get("status") == "closed"
         prix = ((plan.get("exit") if fini else plan.get("last_price"))
                 or plan["fill"])
-        ici = "exit" if fini else ("now" if not waiting(sig) else "last price")
+        ici = "exit" if fini else "current price"
         corps.append(f'<div style="padding:0 20px 24px">'
                      f'{plan_bar(plan, prix, haut=True, ici=ici)}</div>')
     if plan:

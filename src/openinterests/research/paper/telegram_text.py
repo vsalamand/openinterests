@@ -28,6 +28,12 @@ from .model import (CONFIRM_S, DISPLAY, EMA_FAST, EMA_SLOW, MARKET, MINUS,
 #: what keeps the fiche's closed whitelist untouched.
 CIBLE = re.compile(r"^take profit (?P<px>[0-9.]+) \((?P<r>[0-9.]+) R\)")
 
+#: LE PRIX DE RÉFÉRENCE, RELU DANS `reason`. La liste blanche de la fiche
+#: est fermée (`l4/intention.py`, « tout champ hors liste est un refus ») :
+#: le prix ne s'y ajoute pas. Il y est déjà, écrit par `signal_reason` et
+#: `test_reason`, et on le relit — le même procédé que pour la cible.
+CLOTURE = re.compile(r"1h close (?P<px>[\d\u202f\u00a0 ]+)$")
+
 #: THE STATE DOMINATES EVERY SCREEN (Vincent, 2026-09-24). A message opens
 #: with one word — what this signal IS right now — and the rest follows in
 #: single facts. No sentence explains the screen.
@@ -130,7 +136,8 @@ def _lien(url, sig, *, label_lien: str = "View position ›") -> str:
     numero = sig.get("n") or str(sig.get("label", "")).lstrip("#")
     if not url or not numero:
         return ""
-    return (f'\n<a href="{esc(str(url).rstrip("/"))}/trade-{int(numero)}.html">'
+    #: UNE LIGNE VIDE AVANT LE LIEN : il se collait à la dernière puce.
+    return (f'\n\n<a href="{esc(str(url).rstrip("/"))}/trade-{int(numero)}.html">'
             f'{esc(label_lien)}</a>')
 
 
@@ -143,24 +150,32 @@ def target_of(proposee: dict) -> tuple:
     return (D(lu.group("px")), D(lu.group("r"))) if lu else (None, None)
 
 
+def price_of(proposee: dict) -> str:
+    """The market price the card was built on, read back from `reason`."""
+    lu = CLOTURE.search(str(proposee.get("reason", "")))
+    return lu.group("px").strip() if lu else ""
+
+
 def _puces(proposee: dict) -> list:
-    """The plan, one bullet per figure: entry, stop, take profit, size."""
+    """The plan, one bullet per figure: the price it starts from, then
+    entry, stop, take profit and size. Nothing that can be deduced from
+    those figures (Vincent, 2026-09-24): no ratio, no cumulative risk."""
     side = _SIDE[proposee["side"]]
     fill = D(str(proposee["limit_px"]))
     quantite = D(str(proposee["quantity"]))
     risque = D(proposee["risk_to_stop"])
     cible, cible_r = target_of(proposee)
-    puces = [f"• Entry: {fmt_int(fill)} (estimated)",
-             f"• Stop: {fmt_int(stop_price(fill, side))} · "
-             f"{fmt_usd(-risque)} (1 R)"]
+    prix = price_of(proposee)
+    puces = [f"• Current price: {prix} (1h close)"] if prix else []
+    puces += [f"• Entry: {fmt_int(fill)} (estimated)",
+              f"• Stop: {fmt_int(stop_price(fill, side))} · "
+              f"{fmt_usd(-risque)} (1 R)"]
     if cible is not None:
         gain = usd(quantite * abs(cible - fill))
         puces.append(f"• Take profit: {fmt_int(cible)} · {fmt_usd(gain)} "
                      f"({cible_r.normalize()} R)")
     puces.append(f"• Size: {fmt_size(quantite)} BTC "
                  f"(≈{fmt_cash(D(str(proposee['notional_estimate'])), 0)})")
-    if cible is not None:
-        puces.append(f"• Risk/reward: 1:{cible_r.normalize()}")
     return puces
 
 
@@ -174,13 +189,10 @@ def card(proposee: dict, *, note: str = None) -> str:
     #: ligne, sur la proposition seulement — aucun autre état ne la répète.
     sortie = ("target · stop · opposite EMA cross" if cible is not None
               else "stop · opposite EMA cross")
+    #: LA PREMIÈRE CARTE NE PORTE QUE LE PLAN (Vincent, 2026-09-24) : le
+    #: ratio se déduit des deux montants, et le risque cumulé appartient à
+    #: l'écran où la décision se confirme — il n'y est pas retiré.
     puces = [esc(p) for p in _puces(proposee)]
-    expo = str(proposee["exposure_after"])
-    if not expo.startswith(NO_EXPOSURE):
-        #: L'EXPOSITION AVANT LA DÉCISION (Vincent, 2026-09-23), EN UNE SEULE
-        #: PUCE CHIFFRÉE (2026-09-24) : une fiche peut arriver alors qu'une
-        #: position est ouverte, et seul le risque total oriente la décision.
-        puces.append(f"• {esc(expo)}")
     lignes = ([note, ""] if note else []) + [
         _tete(A_APPROUVER, numero), _marche(side, strategie=True), "",
         *puces, f"Exit: {esc(sortie)}"]
@@ -238,17 +250,9 @@ def card_note_invalidated(ts) -> str:
 
 # -- 2 to 8 · the event messages (the pilot sends them) ------------------------
 
-def _exposition(risque, others) -> list:
-    """What is open once this position is, and what it risks in total."""
-    autres = list(others)
-    if not autres:
-        return []
-    total = sum((D(o["risk"]) for o in autres), D(risque))
-    return [f"• {len(autres) + 1} positions open",
-            f"• Loss at stops: {fmt_usd(-total)}"]
-
-
 def opened(sig: dict, *, next_decision_ts: int, others=(), url=None) -> str:
+    """The position, and its plan. `others` is kept in the signature: the
+    pilot passes it, and the close still names what stays open."""
     rec = sig["recorded"]
     side = sig["side"]
     puces = [f"• Entry: {fmt_int(rec['fill'])}",
@@ -261,7 +265,8 @@ def opened(sig: dict, *, next_decision_ts: int, others=(), url=None) -> str:
                      f"({cible_r.normalize()} R)")
     puces.append(f"• Size: {fmt_size(rec['size'])} BTC "
                  f"(≈{fmt_cash(rec['notional'], 0)})")
-    puces += _exposition(rec["stop_loss_gross"], others)
+    #: NI LE NOMBRE DE POSITIONS, NI LA PERTE CUMULÉE (Vincent,
+    #: 2026-09-24) : la position ouverte parle d'elle-même.
     return "\n".join([_tete(OUVERT, sig["label"]), _marche(side), "",
                        *[esc(p) for p in puces]]) + _lien(url, sig)
 
