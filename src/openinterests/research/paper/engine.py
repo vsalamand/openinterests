@@ -31,6 +31,13 @@ THE RULES (contract MVP 1, §Simulation)
 - Fees: the recorded `userCrossRate` of the execution's UTC day, on the entry
   and on the exit notional. No rate for that day: the simulation is
   INCOMPLETE, never priced with a default.
+- A SPECIALIST'S PLAN (`plan`, contract MVP 2 §2) brings its own levels,
+  materialised at proposal and never recomputed: the stop and the target
+  are market levels (the size is 1 R over the distance from the fill to
+  that stop); the rule exit is a 1h close beyond a FIXED level, taken at the
+  next open × (1 ∓ 0.04 %); the time stop is a DATE, taken at the open of
+  the candle starting then. Same precedence: stop, target, then the exits
+  decided on a close.
 - Missing data: a closed candle absent before the horizon stops the
   evaluation there — the position is kept, its status is unknown, nothing is
   invented. When the candle is recorded later, the evaluation resumes in
@@ -39,8 +46,8 @@ THE RULES (contract MVP 1, §Simulation)
 from __future__ import annotations
 
 from .model import (ENTRY_SLIP, HOUR_S, LONG, RISK_USD, RULE, STOP, STOP_PCT,
-                    STOP_SLIP, TARGET, D, floor_hour, px, r_of, size, usd,
-                    utc_day)
+                    STOP_SLIP, TARGET, TIME, D, floor_hour, px, r_of, size,
+                    usd, utc_day)
 
 
 def _s(value):
@@ -57,11 +64,21 @@ def target_price(fill, side: int, target_r):
     return px(D(fill) + side * D(fill) * STOP_PCT * D(target_r))
 
 
-def entry(side: int, start_price, target_r=None) -> dict:
-    """Fill, stop, size, notional — and the target when the driver has one."""
+def entry(side: int, start_price, target_r=None, plan=None) -> dict:
+    """Fill, stop, size, notional — and the target when the driver has one.
+
+    With a specialist's `plan`, the stop and the target are its levels and
+    the size is 1 R over the distance from this fill to that stop."""
     if side not in (1, -1):
         raise ValueError(f"side {side!r} is neither long nor short")
     fill = px(D(start_price) * (1 + side * ENTRY_SLIP))
+    if plan is not None:
+        stop, cible = px(plan["stop"]), px(plan["target"])
+        if side * (fill - stop) <= 0:
+            raise ValueError(f"stop {stop} is not on the losing side of {fill}")
+        qty = size(RISK_USD / abs(fill - stop))
+        return {"fill": fill, "stop": stop, "size": qty,
+                "notional": usd(qty * fill), "target": cible}
     distance = fill * STOP_PCT
     stop = stop_price(fill, side)
     qty = size(RISK_USD / distance)
@@ -91,7 +108,7 @@ def fee_for(fees: list, ts: int) -> "dict | None":
 
 def simulate(*, side: int, start_ts: int, start_price, candles: dict,
              opens: dict, exit_decision_ts, funding: dict, fees: list,
-             horizon_ts: int, target_r=None) -> dict:
+             horizon_ts: int, target_r=None, plan=None) -> dict:
     """One simulation. Every number of the result is a string.
 
     `candles`: closed candles by opening second, `(o, h, l, c)` Decimals;
@@ -100,7 +117,9 @@ def simulate(*, side: int, start_ts: int, start_price, candles: dict,
     `{"rate", "address", "t_read", "source"}`; `horizon_ts`: the last
     decision instant — every candle closing at or before it should exist.
     """
-    e = entry(side, start_price, target_r)
+    e = entry(side, start_price, target_r, plan)
+    niveau = None if plan is None else D(plan["rule_exit_level"])
+    butoir = None if plan is None else int(plan["time_stop_ts"])
     fill, stop, qty, notional = e["fill"], e["stop"], e["size"], e["notional"]
     cible = e.get("target")
     t = floor_hour(start_ts)
@@ -132,13 +151,21 @@ def simulate(*, side: int, start_ts: int, start_price, candles: dict,
             #: could decide an opposite cross. A limit fill, at the level.
             exit_px, kind, exit_at = cible, TARGET, t + HOUR_S
             break
+        if plan is not None:
+            #: THE EXITS DECIDED ON THIS CLOSE, at the next open: back beyond
+            #: the fixed level, or the date of the time stop.
+            franchi = c < niveau if side == LONG else c > niveau
+            if franchi or t + HOUR_S >= butoir:
+                exit_decision_ts = t + HOUR_S
+                kind = RULE if franchi else TIME
         if exit_decision_ts is not None and t + HOUR_S == exit_decision_ts:
             suivante = candles.get(exit_decision_ts)
             ouverture = suivante[0] if suivante else opens.get(exit_decision_ts)
             if ouverture is None:
                 exit_pending = True
                 break
-            exit_px, kind, exit_at = px(ouverture * (1 - side * ENTRY_SLIP)), RULE, exit_decision_ts
+            exit_px, exit_at = px(ouverture * (1 - side * ENTRY_SLIP)), exit_decision_ts
+            kind = kind or RULE
             break
         t += HOUR_S
 
@@ -163,7 +190,8 @@ def simulate(*, side: int, start_ts: int, start_price, candles: dict,
     resultat = {
         "side": side, "start_ts": start_ts, "start_price": _s(D(start_price)),
         "fill": _s(fill), "stop": _s(stop), "target": _s(cible),
-        "target_r": _s(None if target_r is None else D(target_r)),
+        "target_r": _s(D(plan["target_r"]) if plan is not None else
+                       None if target_r is None else D(target_r)),
         "size": _s(qty),
         "notional": _s(notional), "fee_entry": fee_in,
         "stop_loss_gross": _s(usd(qty * abs(fill - stop))),

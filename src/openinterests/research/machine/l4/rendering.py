@@ -74,10 +74,20 @@ LIMITE_ALERTE = 200
 #: contrat UX du MVP 1 (`paper/telegram_text.py`) : aucun ordre derrière
 #: elle, et aucun consommateur d'ordre réel ne l'accepte (`approved_order`).
 PAPIER = "paper"
+#: LA DÉMONSTRATION D'UN SPÉCIALISTE (contrat MVP 2 §8) se montre et se
+#: décide exactement comme une fiche paper — même carte, même fenêtre de
+#: confirmation — sous son propre réseau, que tout consommateur d'ordre
+#: réel refuse nommément (`approved_order`).
+DEMO = "demo"
+PAPIERS = (PAPIER, DEMO)
 
 
-def _papier(proposee) -> bool:
-    return isinstance(proposee, dict) and proposee.get("network") == PAPIER
+def est_papier(proposee) -> bool:
+    """Une fiche sans ordre derrière elle : paper, ou démonstration."""
+    return isinstance(proposee, dict) and proposee.get("network") in PAPIERS
+
+
+_papier = est_papier
 
 
 def _valeur(champ: str, brute) -> str:

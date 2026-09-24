@@ -3770,12 +3770,12 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": RC,
      "what": 'la reprise ne rattrape plus les écrans des décisions publiées',
-     "old": '                self._afficher(proposition["message_id"],\n                               texte_final(proposition, ligne, publication),\n                               html=proposition.get("network") == PAPIER)',
+     "old": '                self._afficher(proposition["message_id"],\n                               texte_final(proposition, ligne, publication),\n                               html=est_papier(proposition))',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,
      "what": "la reprise ne restaure plus l'écran initial",
-     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, proposition["message_id"],\n                    texte_initial(proposition),\n                    html=proposition.get("network") == PAPIER)',
+     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, proposition["message_id"],\n                    texte_initial(proposition),\n                    html=est_papier(proposition))',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,
