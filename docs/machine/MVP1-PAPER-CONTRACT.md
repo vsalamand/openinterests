@@ -226,6 +226,19 @@ the experience is named once.
   else. That nothing is real — no order, no key, no capital — is no longer
   written in the interface: it lives in the journals, in the sealed fiche
   (`account`, `order_type`, `funded_capital`) and in this contract.
+- **The card starts from the price it was built on** (Vincent,
+  2026-09-24): `Current price: 83 623 (1h close)`, read back from
+  `reason` — the fiche's whitelist is closed and the price is not added to
+  it. And **nothing that can be deduced from the figures**: no
+  risk/reward ratio on the card, no cumulative risk either. The
+  cumulative risk stays on the confirmation screen, where the decision is
+  sealed, as `All stops: −$19.97`.
+- **An open position speaks only for itself**: its plan, and nothing about
+  the number of positions or the loss at all the stops. The link to its
+  page is separated from the plan by a blank line.
+- **On Positions, an open trade shows its entry** under its name, and the
+  price on the bar is the MARKET's last close, labelled `current price` —
+  never the entry of a position opened since that close.
 - **Under the state, four figures and nothing else**: `Entry`, `Stop`,
   `Take profit`, `Size`, each with its number. No `planned`, no
   `Next check`, no added pedagogy to compensate for the design.

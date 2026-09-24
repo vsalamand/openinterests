@@ -232,8 +232,10 @@ def test_positions_answers_in_ten_seconds_and_says_nothing_more():
     assert fmt_usd(-D(rec["stop_loss_gross"])) in corps
     assert dashboard.fmt_int(rec["stop"]) in corps
     assert dashboard.fmt_int(rec["target"]) in corps
-    #: and nothing else: no entry, no R, no explanatory sentence
-    assert dashboard.fmt_int(rec["fill"]) not in corps
+    #: l'entrée y est aussi depuis le 2026-09-24 (Vincent) — mais rien de
+    #: plus : pas de R, pas de phrase explicative
+    assert f'entry {dashboard.fmt_int(rec["fill"])}' in corps
+    assert " R" not in corps
     assert "before costs" not in corps and "no order rests" not in corps
     assert len(corps.split()) < 70, corps
 
@@ -302,7 +304,7 @@ def test_a_price_that_stopped_coming_is_never_shown_as_the_price_now():
     assert dashboard.fmt_int(sig["recorded"]["last_price"]) in page
     #: et sur Positions il n'est jamais légendé « now »
     accueil = texte(pages["index.html"])
-    assert "last seen" in accueil and " now " not in accueil
+    assert "last seen" in accueil and "current price" not in accueil
 
 
 def test_performance_never_names_the_test_bench(tmp_path):
@@ -470,3 +472,22 @@ def test_every_screen_carries_the_app_name_and_no_context_word():
         assert corps.count("OpenInterests") == 2, nom   # le titre et la marque
         assert "PREVIEW" not in corps, nom
         assert "Preview" not in corps, nom
+
+
+def test_an_open_position_shows_its_entry_and_names_the_current_price():
+    """« Il manque le entry price au niveau des cards Open trades. Plutôt
+    que Now, on peut dire current price » (Vincent, 2026-09-24)."""
+    snap, pages = site()
+    ouvert = next(s for s in snap["signals"] if s["recorded"]
+                  and s["recorded"]["status"] == "open")
+    ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA)
+    ligne = dashboard.position_row(ouvert, ctx)
+    assert f'entry {dashboard.fmt_int(ouvert["recorded"]["fill"])}' in ligne
+    assert "current price" in dashboard.position_row(ouvert, ctx, frais=True)
+    assert ">now<" not in ligne
+    #: le prix courant est celui du marché, jamais l'entrée d'une position
+    #: ouverte depuis la dernière clôture
+    neuve = dict(ouvert, recorded=dict(ouvert["recorded"], last_price=None,
+                                       last_ts=None))
+    avec = dashboard.position_row(neuve, ctx, marche="83484.0")
+    assert dashboard.fmt_int("83484.0") in avec
