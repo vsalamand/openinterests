@@ -200,53 +200,39 @@ touch away, on the trade's own page.
 - A banner appears only when the system needs a look: data unavailable, or
   paused. Both say what is kept and what will happen.
 
-### How a paper message is drawn (Vincent, 2026-09-23)
+### How a paper screen is drawn (Vincent, 2026-09-24)
 
-Paper messages — and paper messages only — go out with `parse_mode: HTML`;
-`paper/telegram_text.py` escapes every interpolated value, and the strict
-double refuses a tag the Bot API does not render. A canary fiche stays
-plain text: there, the bare figures are the consent.
+This replaces the drawing rules of 2026-09-23: the state now dominates, and
+the experience is named once.
 
-- **Flowing text, read on a phone.** No `<pre>` ticket and no code badge,
-  no expandable quote, no other technical wrapper: a title line, a market
-  line, blank lines, simple `•` bullets and short sentences.
-- **One bold run per title line**, carrying what happened and which signal:
-  « ✅ Approved 19:21:45 · PAPER · TEST #7 ». Two adjacent bold fragments
-  read as a stutter.
-- **One meaningful emoji per state**, never decoration: ⚠️ an exposure or
-  an unknown state, ⏰ a deadline, ✅ approved, open or won, ❌ rejected or
-  lost, ⌛ expired, 🚫 invalidated, ⛔ paused. None repeats a word already
-  on the line — « PAPER · TEST » says test by itself.
-- **Money carries its sign in front**: `−$10.00`, `+$19.99`, `≈$500`, in
-  Telegram, on the dashboard and in the journal (Vincent, 2026-09-23).
-  Prices stay bare (`84 000`). It is a DISPLAY rule: no recorded value, no
-  computation and no history is rewritten.
-- **The card carries the decision and nothing else**: market and side,
-  estimated entry, paper stop, take profit, size, ratio, the exposure it
-  adds to, the exit rule in one line, the deadline. The reason of a test
-  signal, the mark it was filled from and the repeated cost reminders live
-  on the dashboard.
-- **Three distinctions the words must keep**: estimated prices versus final
-  ones, the modelled loss at one stop versus at every open stop (« ⚠️ 1 BTC
-  LONG already open. / Planned loss at stops after approval: ~$20. » before
-  the decision, « • 2 positions open / • Planned loss at stops: −$19.98 »
-  once open — two lines, because one broke after the minus sign on a phone,
-  and « planned » because it is modelled, never a guaranteed maximum), and an approved decision versus a position actually open
-  — « Opening at the next run. No position is open for #7 yet. »
-- **No line is repeated** between the card, the confirmation and the
-  acknowledgement.
-
-### What a press costs, measured (2026-09-23)
-
-The service logs the milliseconds of every press. The first measure read
-**9 644 ms and 9 428 ms** — inside the service, not in Telegram. Cause: this
-VPS advertises an IPv6 route that does not route, so every connection to a
-host with an AAAA record (api.telegram.org has one; api.hyperliquid.xyz does
-not) waited 3 080 ms before falling back to IPv4, which connects in 10 ms.
-A press costs three POSTs. `deploy/install-paper.sh` now makes IPv4
-preferred in `/etc/gai.conf`; a POST fell to **~40 ms**, a press to ~120 ms.
-The lesson is the measure: « plusieurs secondes » was a fact about the host,
-and no amount of rewriting the screens would have moved it.
+- **The state is the first thing every screen says**, alone on its line and
+  in bold: `TO APPROVE`, `TO CONFIRM`, `APPROVED`, `OPEN`, `CLOSED`,
+  `NOT TAKEN`, `NO PRICE DATA`, `PAUSED` in Telegram; `Open`, `Closed`,
+  `Not taken` on the dashboard. Then the signal, then when.
+- **One context word per screen**, `PREVIEW`, never repeated card after
+  card. `PAPER`, `TEST` and « paper stop » disappear from the lines of
+  values, and **no sentence explains that the position is simulated or that
+  no order rests on the exchange**: that prose cluttered the screens.
+- **Under the state, four figures and nothing else**: `Entry`, `Stop`,
+  `Take profit`, `Size`, each with its number. No `planned`, no
+  `Next check`, no added pedagogy to compensate for the design.
+- **A result carries its qualifier**: `current` while the trade runs,
+  `final` once closed, `simulated` for a signal nobody took — and a signal
+  not taken never shows dollars outside its own page.
+- **Nothing promises a duration**: an approved signal « opens at the next
+  price check », because that check depends on the next reading the market
+  gives.
+- **A closed trade says when it closed**, and how long it was held.
+- **The « position open » and « closed » messages carry a link** to that
+  trade's page on the dashboard, labelled `Dashboard · same Wi-Fi ›`. The
+  address comes from `OI_PAPER_DASHBOARD_URL` in `/etc/openinterests/paper.env`
+  — set by hand, since it is the private address of the Mac that carries the
+  tunnel; **without it, no link at all**, never a dead one. The dashboard is
+  never exposed publicly.
+- **The scenario pages under `/test/`** are the real interface on a
+  controlled journal. They carry one context line — « Scenario · not live
+  data » — and are never dressed as a product page: their purpose is to
+  show a rare state, not to be evaluated as an interface of their own.
 
 ### The Telegram decision, in two presses (Vincent's review, 2026-09-23)
 

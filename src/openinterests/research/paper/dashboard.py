@@ -35,8 +35,14 @@ from .model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, SIDES,
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
          "&family=IBM+Plex+Mono:wght@400;500&display=swap")
 
-#: THE THREE WORDS. Nothing else names the nature of an amount.
-UNREALISED, REALISED, SIMULATED = "unrealised", "realised", "simulated"
+#: THE STATE DOMINATES, THE QUALIFIER FOLLOWS (Vincent, 2026-09-24). A line
+#: says first WHAT this signal is — open, closed, not taken — and only then
+#: how to read its result: current while it runs, final once closed,
+#: simulated when nobody took it. A signal not taken never looks like a P&L.
+OPEN, CLOSED, NOT_TAKEN = "Open", "Closed", "Not taken"
+CURRENT, FINAL, SIMULATED = "current", "final", "simulated"
+#: The experience is named ONCE per screen, by one context word.
+CONTEXTE = "PREVIEW"
 
 #: What closed a trade, in the words of the product.
 CAUSES = {"take profit": "take profit", "stop": "paper stop",
@@ -94,6 +100,9 @@ th,td{text-align:left;padding:12px 10px;border-bottom:1px solid #1B1F25;font-siz
 th{font-size:12px;letter-spacing:.14em;color:#8A929C;font-weight:400;
  font-family:'IBM Plex Mono',monospace}
 td.r{text-align:right;font-family:'IBM Plex Mono',monospace}
+.btn{display:inline-block;padding:6px 12px;border:1px solid #2A3039;border-radius:8px;
+ font-size:14px;color:#EDEFF2}
+.btn:hover{background:#151A20}
 .desk{display:none}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;gap:4px;
  padding:10px 12px calc(20px + env(safe-area-inset-bottom));background:#0B0D10;
@@ -176,13 +185,23 @@ def kind_of(sig) -> str:
     return "taken" if sig["decision"] == APPROVED and sig["recorded"] else "untaken"
 
 
-def nature_of(sig) -> str:
-    """Which of the three words this line's amount carries."""
+def state_of(sig) -> str:
+    """`Open`, `Closed` or `Not taken` — the first thing a line says."""
     rec = sig["recorded"]
     if rec and rec["status"] == "open":
-        return UNREALISED
+        return OPEN
     if rec and rec["status"] == "closed":
-        return REALISED
+        return CLOSED
+    return NOT_TAKEN
+
+
+def qualifier_of(sig) -> str:
+    """How to read the figure beside it: current, final or simulated."""
+    rec = sig["recorded"]
+    if rec and rec["status"] == "open":
+        return CURRENT
+    if rec and rec["status"] == "closed":
+        return FINAL
     return SIMULATED
 
 
@@ -238,18 +257,20 @@ def shell(title, active, body, snap, ctx) -> str:
         for nom, page in PAGES)
     fixture = ""
     if ctx.get("fixture"):
-        fixture = (f'<div class="banner"><b>TEST SCENARIOS · {h(ctx["fixture"])}</b>'
-                   f'<span class="sec">Injected offline with the same engine, never the '
-                   f'live journal. <a style="display:inline" href="paused.html">system '
-                   f'paused</a> · <a style="display:inline" href="{ctx["live_href"]}">'
-                   f'live dashboard</a></span></div>')
+        #: UNE LIGNE DE CONTEXTE, PAS UN HABILLAGE TECHNIQUE (Vincent,
+        #: 2026-09-24) : la page est l'interface réelle, sur un scénario
+        #: contrôlé, et elle le dit en une ligne avec le retour au live.
+        fixture = (f'<div class="banner"><span class="sec">Scenario · not live '
+                   f'data · <a style="display:inline" href="paused.html">paused '
+                   f'system</a> · <a style="display:inline" '
+                   f'href="{ctx["live_href"]}">live dashboard ›</a></span></div>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{h(title)} · OpenInterests paper</title>
 <link rel="stylesheet" href="{FONTS}"><style>{CSS}</style></head>
 <body data-rendered="{0 if ctx.get('fixture') else ctx['rendered']}">
 <div class="wrap">
-<div class="top"><span class="tag">PAPER</span>
+<div class="top"><span class="tag">{CONTEXTE}</span>
 <nav class="tabs desk">{tabs}</nav><span class="grow"></span>
 <span class="sec">{h(when(ctx['rendered'], ctx))}</span></div>
 {fixture}{body}
@@ -283,7 +304,7 @@ def position_row(sig, ctx) -> str:
     return f"""<a href="trade-{sig['n']}.html"><div class="row">
 <span class="name">{identity(sig)}</span><span class="grow"></span>
 <span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span>
-<span class="sec">{UNREALISED}</span></span></div>
+<span class="sec">{CURRENT}</span></span></div>
 <div class="under">stop {h(fmt_int(rec["stop"]))}{cible}</div></a>"""
 
 
@@ -321,9 +342,10 @@ def page_home(snap, ctx) -> str:
 def journal_row(sig, ctx) -> str:
     montant, classe, petit = result_of(sig)
     return f"""<a class="sep" href="trade-{sig['n']}.html" data-kind="{kind_of(sig)}">
-<div class="row"><span class="name">{identity(sig)}</span><span class="grow"></span>
+<div class="row"><span class="col"><span class="name">{identity(sig)}</span>
+<span class="sec">{state_of(sig)}</span></span><span class="grow"></span>
 <span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span>
-<span class="sec">{nature_of(sig)}</span></span></div></a>"""
+<span class="sec">{qualifier_of(sig)} ›</span></span></div></a>"""
 
 
 def journal_table(sigs, ctx) -> str:
@@ -335,13 +357,14 @@ def journal_table(sigs, ctx) -> str:
         dollars = ("" if kind_of(sig) == "untaken" else amount_of(sig)[0])
         lignes.append(
             f'<tr data-kind="{kind_of(sig)}"><td>{identity(sig)}</td>'
-            f'<td class="sec">{h(sig["decision_label"])}</td>'
-            f'<td class="r"><span class="{classe}">{h(montant)}</span></td>'
-            f'<td class="sec">{nature_of(sig)}</td>'
+            f'<td><b>{state_of(sig)}</b></td>'
+            f'<td class="r"><span class="{classe}">{h(montant)}</span>'
+            f' <span class="sec">{qualifier_of(sig)}</span></td>'
             f'<td class="r sec">{h(dollars)}</td>'
-            f'<td class="r"><a style="display:inline" href="trade-{sig["n"]}.html">details</a></td></tr>')
+            f'<td class="r"><a class="btn" href="trade-{sig["n"]}.html">Open ›</a>'
+            f'</td></tr>')
     return (f'<div class="desk" style="padding:0 20px"><table><thead><tr>'
-            f'<th>SIGNAL</th><th>DECISION</th><th class="r">NET R</th><th>NATURE</th>'
+            f'<th>SIGNAL</th><th>STATE</th><th class="r">NET R</th>'
             f'<th class="r">NET</th><th></th></tr></thead><tbody>'
             f'{"".join(lignes)}</tbody></table></div>')
 
@@ -400,7 +423,7 @@ def _group(perf, sigs) -> str:
                   and s["recorded"].get("unrealized") is not None), D(0))
     ouvertes = (perf_row("Open", fmt_r(ouvert["unrealized_r"]),
                          "pos" if D(ouvert["unrealized_r"]) >= 0 else "neg",
-                         f'{fmt_usd(latent)} {UNREALISED} · {ouvert["n"]} '
+                         f'{fmt_usd(latent)} {CURRENT} · {ouvert["n"]} '
                          f'position{"s" if ouvert["n"] != 1 else ""}')
                 if ouvert["n"] else "")
     if not non_pris:
@@ -439,30 +462,29 @@ def page_performance(snap, ctx) -> str:
 # -- one page per signal ------------------------------------------------------------
 
 def _hero_trade(sig, snap, ctx) -> str:
-    """THE TWO UNITS, ON THE PAGE THAT EXPLAINS THEM (Vincent, 2026-09-24):
-    the dollars of this very trade and its net R, side by side."""
+    """THE STATE FIRST, THEN THE TWO UNITS (Vincent, 2026-09-24): one word
+    tells what this trade is, and the dollars and the net R follow."""
     rec, ref = sig["recorded"], sig["reference"]
     montant, classe, petit = (result_of(sig) if kind_of(sig) == "untaken"
                               else amount_of(sig))
-    nature = nature_of(sig)
-    etat = h(sig["decision_label"])
-    lignes = [f'<div class="hero"><h1>BTC {h(SIDES[sig["side"]])}</h1>',
-              f'<div class="sec" style="margin-top:6px">#{sig["n"]}'
-              + (' · <span class="tag">TEST</span>' if sig["source"] == TEST else "")
-              + f' · {etat}</div>',
+    etat, qualite = state_of(sig), qualifier_of(sig)
+    lignes = [f'<div class="hero"><h1>{h(etat)}</h1>',
+              f'<div class="sec" style="margin-top:6px">BTC '
+              f'{h(SIDES[sig["side"]])} · #{sig["n"]} · {CONTEXTE}</div>',
               f'<div class="big {classe}" style="margin-top:16px">{h(montant)}</div>']
-    seconde = nature
+    seconde = qualite
     if rec and rec["status"] == "closed" and rec.get("r") is not None:
-        seconde = f'{h(fmt_r(rec["r"]))} · {nature} · {CAUSES.get(rec["exit_kind"], "")}'
+        seconde = (f'{h(fmt_r(rec["r"]))} · {qualite} · '
+                   f'{CAUSES.get(rec["exit_kind"], "")}')
     elif rec and rec["status"] == "open" and rec.get("unrealized_r") is not None:
-        seconde = f'{h(fmt_r(rec["unrealized_r"]))} · {nature}'
-    elif nature == SIMULATED and ref and ref["status"] == "closed" \
+        seconde = f'{h(fmt_r(rec["unrealized_r"]))} · {qualite}'
+    elif qualite == SIMULATED and ref and ref["status"] == "closed" \
             and ref.get("net") is not None:
-        seconde = (f'{h(fmt_usd(ref["net"]))} {nature} · never part of your '
-                   f'P&amp;L')
-    elif nature == SIMULATED:
-        seconde = f'{nature} · no result yet'
-    lignes.append(f'<div class="sec" style="font-size:16px;margin-top:4px">{seconde}</div>')
+        seconde = f'{h(fmt_usd(ref["net"]))} · {qualite}, never your P&amp;L'
+    elif qualite == SIMULATED:
+        seconde = f'{qualite} · no result yet'
+    lignes.append(f'<div class="sec" style="font-size:16px;margin-top:4px">'
+                  f'{seconde}</div>')
     if rec and rec["status"] == "open" and rec.get("last_ts"):
         lignes.append(f'<div class="sec" style="margin-top:10px">from the 1h candle '
                       f'closed at {h(when(rec["last_ts"], ctx))} · '
@@ -480,16 +502,18 @@ def kv(cle, valeur) -> str:
 
 
 def page_trade(sig, snap, ctx) -> str:
+    """The plan, the decision and the exit — four figures, four instants,
+    and NOT ONE sentence explaining the screen (Vincent, 2026-09-24)."""
     rec, ref = sig["recorded"], sig["reference"]
     plan = rec or ref
     retour = ("index.html" if rec and rec["status"] == "open" else "journal.html")
     nom = "Positions" if retour == "index.html" else "Journal"
-    corps = [f'<a class="back" href="{retour}">‹ {nom}</a>', _hero_trade(sig, snap, ctx)]
+    corps = [f'<a class="back" href="{retour}">‹ {nom}</a>',
+             _hero_trade(sig, snap, ctx)]
     if plan:
-        libelle = "Entry" if rec else "Asked for"
-        corps.append(kv(libelle, h(fmt_int(plan["fill"]))))
-        corps.append(kv("Paper stop", f'{h(fmt_int(plan["stop"]))} · '
-                                      f'{h(fmt_usd(-D(plan["stop_loss_gross"])))}'))
+        corps.append(kv("Entry" if rec else "Asked for", h(fmt_int(plan["fill"]))))
+        corps.append(kv("Stop", f'{h(fmt_int(plan["stop"]))} · '
+                                f'{h(fmt_usd(-D(plan["stop_loss_gross"])))}'))
         if plan.get("target") is not None:
             corps.append(kv("Take profit", f'{h(fmt_int(plan["target"]))} · '
                                            f'{h(fmt_usd(plan["target_gain_gross"]))}'))
@@ -501,27 +525,26 @@ def page_trade(sig, snap, ctx) -> str:
     if sig["decided_at"]:
         corps.append(kv(h(sig["decision_label"]), h(when(sig["decided_at"], ctx))))
     if rec and rec["status"] == "closed":
-        corps.append(kv("Exit", f'{h(fmt_int(rec["exit"]))} · '
-                                f'{CAUSES.get(rec["exit_kind"], "")}'))
+        corps.append(kv("Closed", f'{h(when(rec["exit_ts"], ctx))} · '
+                                  f'{h(fmt_int(rec["exit"]))} · '
+                                  f'{CAUSES.get(rec["exit_kind"], "")}'))
+        corps.append(kv("Held", h(_held(rec["held_s"]))))
     if kind_of(sig) == "untaken" and ref and ref["status"] == "closed":
-        corps.append(kv("Simulated exit", f'{h(fmt_int(ref["exit"]))} · '
+        corps.append(kv("Simulated exit", f'{h(when(ref["exit_ts"], ctx))} · '
+                                          f'{h(fmt_int(ref["exit"]))} · '
                                           f'{CAUSES.get(ref["exit_kind"], "")}'))
-    corps.append(f'<p class="para">The paper stop is simulated: no order rests on the '
-                 f'exchange. It is checked at every 1h close, and when a stop and a '
-                 f'target fall in the same candle, the stop decides.</p>')
-    corps.append('<p class="para">Planned figures are before costs. A net result counts '
-                 'the taker fee on both sides and the hourly funding.</p>')
-    if kind_of(sig) == "untaken":
-        corps.append('<p class="para">Nothing was opened and nothing was risked. The '
-                     'simulated result says what it would have done, had it been approved '
-                     'at once; it never enters a P&amp;L, a win rate or a drawdown.</p>')
-    elif sig["source"] == TEST:
-        corps.append('<p class="para">This is a test signal: its result is measured the '
-                     'same way, and shown under TEST results — never in the performance '
-                     'of paper trades.</p>')
     corps.append(f'<p class="note">{h(sig["intention_id"] or "")} · '
                  f'{h(sig["driver"]["strategy"])}</p>')
-    return shell(f'Trade #{sig["n"]}', "Journal", "".join(corps), snap, ctx)
+    return shell(f'{state_of(sig)} #{sig["n"]}', "Journal", "".join(corps),
+                 snap, ctx)
+
+
+def _held(seconds) -> str:
+    """How long a trade stayed open, in the unit a human uses."""
+    seconds = int(seconds)
+    if seconds < 3600:
+        return f"{max(1, round(seconds / 60))} min"
+    return f"{round(seconds / 3600)} h"
 
 
 # -- the site ---------------------------------------------------------------------
