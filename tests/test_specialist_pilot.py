@@ -264,3 +264,20 @@ def test_without_an_activation_the_pilot_still_follows_the_ema_driver(tmp_path):
     assert snap["strategy"]["id"] == "driver-ema-v2"
     assert not snap["strategy"]["specialist"]
     scene.close()
+
+
+def test_a_journal_written_before_the_specialists_still_replays(tmp_path):
+    """The snapshot gained the specialist's identity: a checkpoint written by
+    the previous derivation cannot be recomputed, and must be NAMED as older,
+    never reported as a mismatch (the VPS journal holds such checkpoints)."""
+    ancien = {"event": dv.CHECKPOINT, "derivation": "paper-derive/2",
+              "snapshot_sha": dv.sha(dv.snapshot(dv.State())), "signals": 0}
+    lignes, precedent = [], registry.GENESIS
+    for numero, corps in enumerate([{"event": "run", "t": JOUR}, ancien]):
+        ligne = {**corps, "seq": numero, "prev_sha256": precedent}
+        ligne["sha"] = registry._sha(ligne)
+        precedent = ligne["sha"]
+        lignes.append(ligne)
+    rendu = dv.replay(lignes, b"")
+    assert dv.DERIVATION != "paper-derive/2"
+    assert rendu["identical"] and rendu["checkpoints_from_an_earlier_derivation"] == 1

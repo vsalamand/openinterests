@@ -33,7 +33,8 @@ SCHEMA = "paper-snapshot/1"
 #: saying "the replay differs" would be false. The replay therefore compares
 #: only the checkpoints written by THIS derivation, copies the others
 #: unchanged (so the journal's own chain still matches) and names them.
-DERIVATION = "paper-derive/2"
+#: /3 (contract MVP 2): the snapshot names the specialist it follows.
+DERIVATION = "paper-derive/3"
 INPUTS = ("run", "candles", "funding", "fees", "mid", "read_failed", "tick",
           "inject", "proposed", "propose_failed", "decided", "motif",
           "l4_closed", "l4_state", "sent", "driver")
