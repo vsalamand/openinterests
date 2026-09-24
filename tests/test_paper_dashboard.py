@@ -350,3 +350,42 @@ def test_the_test_site_owns_its_directory_and_drops_older_pages(tmp_path):
     assert not (site_dir / "test" / "partial.html").exists()
     assert (site_dir / "test" / "index.html").exists()
     assert (site_dir / "index.html").read_text() == "la page live, qui ne bouge pas"
+
+
+def test_a_signal_waiting_for_a_decision_is_never_called_not_taken(tmp_path):
+    """Constaté en production le 2026-09-24 : tant que la carte attendait une
+    réponse dans Telegram, la fiche annonçait « Not taken » et Performance la
+    comptait déjà parmi les signaux laissés passer. Rien n'est décidé."""
+    scene = Scene(tmp_path, closes_target(), start_k=205)
+    scene.run()
+    scene.at(scene.t + 300, inject_side=1)
+    snap, sig = scene.snap, scene.sig(1)
+    assert sig["proposal"] == "proposed" and sig["decision"] == "pending"
+
+    assert dashboard.state_of(sig) == "To approve"
+    assert dashboard.kind_of(sig) == "waiting"
+    assert dashboard.qualifier_of(sig) == ""
+    #: AUCUN RÉSULTAT : ni le sien, ni celui de la simulation de référence.
+    assert dashboard.result_of(sig)[0] == "—"
+    assert dashboard.amount_of(sig)[0] == "—"
+
+    ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA)
+    assert "Not taken" not in texte(dashboard.page_trade(sig, snap, ctx))
+    #: DANS LE JOURNAL, sa ligne porte l'état, et aucune des deux catégories.
+    ligne = dashboard.journal_row(sig, ctx)
+    assert 'data-kind="waiting"' in ligne and "To approve" in ligne
+    assert "Not taken" not in texte(ligne)
+    #: ET IL N'ENTRE DANS AUCUN COMPTE DE PERFORMANCE.
+    assert "Not taken" not in texte(dashboard.page_performance(snap, ctx))
+    scene.close()
+
+
+def test_no_screen_says_paper_stop_any_more():
+    """« paper stop » revenait dans le motif de clôture d'une fiche et dans
+    l'état d'un signal ouvert, alors que le mot de contexte est dit une fois
+    par écran (Vincent, 2026-09-24)."""
+    assert "paper" not in "".join(dashboard.CAUSES.values())
+    snap, pages = site()
+    for nom, page in pages.items():
+        assert "paper stop" not in texte(page), nom
+    assert "paper stop" not in dashboard.dumps(snap)

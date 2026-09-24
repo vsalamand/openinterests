@@ -285,8 +285,9 @@ def _status(st: State, sig) -> str:
         if rec["gap_at"] is not None or st.streak:
             return "Status unknown"
         #: « Stop active » se lisait comme un ordre posé sur Hyperliquid
-        #: (Vincent, 2026-09-23) : le stop est simulé, il est nommé.
-        return "Open · paper stop"
+        #: (Vincent, 2026-09-23) ; « Open · paper stop » réintroduisait le
+        #: mot dans une ligne de valeurs (Vincent, 2026-09-24). L'état seul.
+        return "Open"
     ref = sig["reference"]
     if ref["status"] == "closed":
         return f"Hypothetical · {ref['exit_kind']}"
