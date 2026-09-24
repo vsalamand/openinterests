@@ -64,6 +64,20 @@ MARQUE = "OpenInterests"
 #: revenait ici, dans la ligne de valeurs d'une fiche.
 CAUSES = {"take profit": "take profit", "stop": "stop",
           "exit rule": "opposite EMA cross"}
+#: A SPECIALIST'S WORDS (contract MVP 2 §5): its trade is FOLLOWED from a
+#: reference price and ENDS — « open » and « closed » name an observed fill.
+FOLLOWED, ENDED = "Followed", "Ended"
+CAUSES_AGENT = {"take profit": "take profit", "stop": "stop",
+                "exit rule": "back inside yesterday's value",
+                "time stop": "time stop"}
+
+
+def _agent(sig) -> bool:
+    return sig.get("plan") is not None
+
+
+def _cause(sig, kind) -> str:
+    return (CAUSES_AGENT if _agent(sig) else CAUSES).get(kind, "")
 
 CSS = """
 *{box-sizing:border-box}
@@ -223,9 +237,9 @@ def state_of(sig) -> str:
     """`Open`, `Closed` or `Not taken` — the first thing a line says."""
     rec = sig["recorded"]
     if rec and rec["status"] == "open":
-        return OPEN
+        return FOLLOWED if _agent(sig) else OPEN
     if rec and rec["status"] == "closed":
-        return CLOSED
+        return ENDED if _agent(sig) else CLOSED
     return TO_APPROVE if waiting(sig) else NOT_TAKEN
 
 
@@ -433,7 +447,9 @@ def page_home(snap, ctx) -> str:
     lignes += "".join(position_row(s, ctx, frais=frais, marche=marche)
                       for s in ouvertes)
     if not ouvertes and not attente:
-        lignes = ('<p class="note">The next signal comes from the next EMA '
+        lignes = (f'<p class="note">{h(snap["strategy"]["display"])} is '
+                  f'watching BTC.</p>' if snap["strategy"].get("specialist") else
+                  '<p class="note">The next signal comes from the next EMA '
                   'cross of a 1h candle.</p>')
     corps = state_banner(snap) + entete + lignes + '<div class="tail"></div>'
     return shell("Positions", "Positions", corps, snap, ctx)
@@ -586,7 +602,7 @@ def _hero_trade(sig, snap, ctx) -> str:
     seconde = qualite
     if rec and rec["status"] == "closed" and rec.get("r") is not None:
         seconde = (f'{h(fmt_r(rec["r"]))} · {qualite} · '
-                   f'{CAUSES.get(rec["exit_kind"], "")}')
+                   f'{_cause(sig, rec["exit_kind"])}')
     elif rec and rec["status"] == "open" and rec.get("unrealized_r") is not None:
         seconde = (f'{h(fmt_r(rec["unrealized_r"]))} · {qualite}'
                    + (f' · at {h(fmt_int(rec["last_price"]))}, '
@@ -651,14 +667,20 @@ def page_trade(sig, snap, ctx) -> str:
     if sig["decided_at"] and not waiting(sig):
         corps.append(kv(h(sig["decision_label"]), h(when(sig["decided_at"], ctx))))
     if rec and rec["status"] == "closed":
-        corps.append(kv("Closed", f'{h(when(rec["exit_ts"], ctx))} · '
-                                  f'{h(fmt_int(rec["exit"]))} · '
-                                  f'{CAUSES.get(rec["exit_kind"], "")}'))
+        corps.append(kv(ENDED if _agent(sig) else "Closed",
+                        f'{h(when(rec["exit_ts"], ctx))} · '
+                        f'{h(fmt_int(rec["exit"]))} · '
+                        f'{_cause(sig, rec["exit_kind"])}'))
         corps.append(kv("Held", h(_held(rec["held_s"]))))
     if kind_of(sig) == "untaken" and ref and ref["status"] == "closed":
         corps.append(kv("Simulated exit", f'{h(when(ref["exit_ts"], ctx))} · '
                                           f'{h(fmt_int(ref["exit"]))} · '
-                                          f'{CAUSES.get(ref["exit_kind"], "")}'))
+                                          f'{_cause(sig, ref["exit_kind"])}'))
+    if _agent(sig):
+        #: THE SPECIALIST AND ITS VERSION (contract MVP 2 §6): what keeps the
+        #: meaning of this recommendation.
+        corps.append(kv("Specialist", h(f'{sig["driver"]["display"]} · '
+                                        f'v{sig["driver"]["version"]}')))
     corps.append('<div class="tail"></div>')
     return shell(f'{state_of(sig)} #{sig["n"]}', depuis, "".join(corps),
                  snap, ctx)

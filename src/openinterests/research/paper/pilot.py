@@ -41,11 +41,12 @@ from ..machine.l4.local_issue import IssueWriter
 from ..machine.l4.motif import MOTIFS
 from ..machine.l4.proposal import Proposer, _nonce
 from ..machine.l4.recording import HaltingWriter
+from ...specialists import families, store
 from . import derive as dv
 from .market import Unavailable
 from .model import (APPROVED, EXPIRED, HOUR_S, INVALIDATED, L4_STRATEGY,
-                    PENDING, REJECTED, driver, driver_path, floor_hour,
-                    utc)
+                    PENDING, REJECTED, agent_identity, driver, driver_path,
+                    floor_hour, utc)
 
 JOURNAL = "paper.jsonl"
 EXECUTION = "execution-paper.jsonl"
@@ -69,9 +70,10 @@ class EcrivainPapier(Consumer, Proposer, Expirer):
 
     constater_non_envoi = IssueWriter.constater_non_envoi
 
-    def __init__(self, intentions_path, *, decisions_path, execution_path, now):
+    def __init__(self, intentions_path, *, decisions_path, execution_path, now,
+                 strategy_id=L4_STRATEGY):
         HaltingWriter.__init__(self, intentions_path)
-        self._strategy_id, self._nonces = L4_STRATEGY, _nonce
+        self._strategy_id, self._nonces = strategy_id, _nonce
         self._decisions = decisions_path
         self._journal = Path(execution_path)
         self._now = now
@@ -80,7 +82,7 @@ class EcrivainPapier(Consumer, Proposer, Expirer):
 class Pilot:
     def __init__(self, *, paper_dir, approval_dir, market, transport, jeton,
                  chat, address, clock=time.time, render=None,
-                 dashboard_url=None):
+                 dashboard_url=None, agents_dir=None):
         self.paper_dir = Path(paper_dir)
         self.approval_dir = Path(approval_dir)
         self._market, self._transport = market, transport
@@ -91,6 +93,10 @@ class Pilot:
         #: configuration, absente = pas de lien. Elle n'entre dans aucun
         #: calcul et ne touche aucune ligne du journal.
         self._dashboard_url = dashboard_url
+        #: THE AGENT STORE (contract MVP 2 §6). Absent, or before any
+        #: activation, the pilot follows the EMA driver exactly as before;
+        #: once a specialist has been activated, it follows that one only.
+        self._agents_dir = agents_dir
 
     # -- the journal ---------------------------------------------------------
 
@@ -152,6 +158,7 @@ class Pilot:
             self._segment()
             ecrivain = self._observe()
             self._tick()
+            self._watch()
             self._observe_expiries()
             if inject_side is not None:
                 self._inject(inject_side)
@@ -188,13 +195,21 @@ class Pilot:
         return EcrivainPapier(self.approval_dir / INTENTIONS,
                               decisions_path=self.approval_dir / DECISIONS,
                               execution_path=self.paper_dir / EXECUTION,
-                              now=lambda: utc(self._now))
+                              now=lambda: utc(self._now),
+                              strategy_id=self._state.driver.get("l4", L4_STRATEGY))
+
+    def _followed(self) -> dict:
+        """The identity the journal must run under: the specialist the store
+        names (active or suspended), else the EMA driver."""
+        suivi = (store.followed(self._agents_dir)
+                 if self._agents_dir is not None else None)
+        return driver() if suivi is None else agent_identity(suivi)
 
     def _segment(self):
         """Open a new journal SEGMENT when the active driver is not the one
         the journal was running under. The trades of the previous version
         keep their rules; nothing of theirs is rewritten or recomputed."""
-        actif = driver()
+        actif = self._followed()
         if self._state.driver != actif:
             self._record({"event": "driver", "driver": actif, "t": self._now})
             log.info("driver segment: %s (%s)", actif["strategy"],
@@ -236,23 +251,40 @@ class Pilot:
                               "motif": ligne.get("motif"), "seen_at": self._now})
         return ecrivain
 
+    def _refuse(self, ident, raison):
+        """A specialist's approval that is not followed: one terminal line,
+        with its one short reason (contract MVP 2 §3). Never a wait."""
+        self._record({"event": "decided", "intention_id": ident,
+                      "decision": APPROVED, "seen_at": self._now,
+                      "consumed": None, "not_consumed": raison})
+
     def _consume(self, sig, lus, ecrivain):
         ident = sig["intention_id"]
+        plan = sig.get("plan")
         verdict = juger(lus[INTENTIONS], lus[DECISIONS], ident, utc(self._now))
         if not verdict["consommable"]:
             if self._now > sig["expires"] or "hors de sa fenêtre" in verdict["raison"]:
-                self._record({"event": "decided", "intention_id": ident,
-                              "decision": APPROVED, "seen_at": self._now,
-                              "consumed": None, "not_consumed": verdict["raison"]})
+                self._refuse(ident, "expired" if plan else verdict["raison"])
             return ecrivain
         try:
             mid = self._market.mid()
         except Unavailable as exc:
+            if plan is not None:
+                self._refuse(ident, "no fresh price")
+                return ecrivain
             #: NO MID, NO ENTRY: the approval is consumed at the next run,
             #: while its window is open — never at an invented price.
             self._record({"event": "read_failed", "what": "mid", "why": str(exc),
                           "t": self._now})
             return ecrivain
+        if plan is not None:
+            #: THE SECOND PRESS IS RE-CHECKED ON A FRESH PRICE: outside the
+            #: entry zone, the plan proposed is no longer valid.
+            raison = families.get(sig["driver"]["family"]).zone_exit_reason(
+                plan, mid["price"])
+            if raison:
+                self._refuse(ident, raison)
+                return ecrivain
         self._read_fees()
         #: THE JOURNAL FIRST: once the mid is recorded, the trade exists; the
         #: L4 consumption that follows only closes the intention.
@@ -326,6 +358,18 @@ class Pilot:
                and self._now > s["expires"] for s in self._state.signals):
             self._mark_run()
 
+    def _watch(self) -> None:
+        """While a specialist's card is pending, read the price every run:
+        leaving the entry zone invalidates the card at that instant."""
+        if any(s.get("plan") and s["decision"] == PENDING
+               and s["t_signal"] <= self._now <= s["expires"]
+               for s in self._state.signals):
+            try:
+                self._record({"event": "mid", **self._market.mid()})
+            except Unavailable as exc:
+                self._record({"event": "read_failed", "what": "mid",
+                              "why": str(exc), "t": self._now})
+
     # -- test injection ------------------------------------------------------------
 
     def _inject(self, side):
@@ -370,7 +414,8 @@ class Pilot:
                                            open_positions=_ouvertes(snap)))
                 proposee = Emetteur(self._transport, ecrivain, jeton=self._jeton,
                                     chat=self._chat).proposer(
-                    fiche, boundary=sig["n"], strategy_id=L4_STRATEGY)
+                    fiche, boundary=sig["n"],
+                    strategy_id=sig["driver"].get("l4", L4_STRATEGY))
                 self._effect({"event": "proposed", "n": sig["n"],
                               "intention_id": proposee["intention_id"],
                               "message_id": proposee["message_id"],

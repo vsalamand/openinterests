@@ -17,13 +17,14 @@ from __future__ import annotations
 import hashlib
 import json
 
+from ...specialists import families
 from . import engine, strategy_ema
 from . import telegram_text as tt
 from .model import (APPROVED, COIN, DECISION_LABELS, DISPLAY, DRIVER_V1,
                     EXPIRED, HOUR_S, INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE,
                     LOST, MARKET, NETWORK, PENDING, REJECTED, SIDES, TEST,
-                    WON, D, floor_hour, fmt_cash, fmt_usd, intention_id, label,
-                    usd, utc)
+                    WON, D, floor_hour, fmt_cash, fmt_int, fmt_usd,
+                    intention_id, is_agent, label, local_time, usd, utc)
 
 SCHEMA = "paper-snapshot/1"
 #: THE DERIVATION THAT WROTE A CHECKPOINT. A checkpoint is the sha256 of the
@@ -32,7 +33,8 @@ SCHEMA = "paper-snapshot/1"
 #: saying "the replay differs" would be false. The replay therefore compares
 #: only the checkpoints written by THIS derivation, copies the others
 #: unchanged (so the journal's own chain still matches) and names them.
-DERIVATION = "paper-derive/2"
+#: /3 (contract MVP 2): the snapshot names the specialist it follows.
+DERIVATION = "paper-derive/3"
 INPUTS = ("run", "candles", "funding", "fees", "mid", "read_failed", "tick",
           "inject", "proposed", "propose_failed", "decided", "motif",
           "l4_closed", "l4_state", "sent", "driver")
@@ -89,7 +91,11 @@ class State:
 
     def new_signal(self, *, source, side, t_signal, close, expires, reason, extra):
         n = len(self.signals) + 1
-        for ancien in self.pending():
+        #: A SPECIALIST NEVER REPLACES ITS OWN CARD: it stays silent while one
+        #: is pending (`_tick_agent`). The replacement below is the EMA
+        #: driver's opposite cross, and it touches EMA cards only.
+        for ancien in ([] if "plan" in extra else
+                       [s for s in self.pending() if "plan" not in s]):
             #: THE L4 PROPOSER INVALIDATES THE LIVE INTENTION OF THE SAME KEY
             #: when it proposes the next one: the snapshot says the same.
             if ancien["expires"] >= t_signal + (0 if source == TEST else 60):
@@ -111,11 +117,86 @@ class State:
 
 # -- folding the inputs --------------------------------------------------------
 
+def _missing(st: State, H, at, why):
+    st.streak += 1
+    st.ticks.append({"t": H, "status": "missing", "why": why})
+    st.event(at, f"no closed candle · {why}", candle=H)
+    if st.streak == 3 or (st.streak > 3 and (st.streak - 3) % 6 == 0):
+        st.alerts.append({"t": H, "at": at, "streak": st.streak})
+
+
+def _busy(st: State, strategy, H) -> bool:
+    """A pending card, or a trade still followed, of this specialist."""
+    for sig in st.signals:
+        if sig["driver"].get("strategy") != strategy:
+            continue
+        if sig["decision"] == PENDING and sig["expires"] >= H:
+            return True
+        if sig["decision"] == APPROVED and sig["consumed"]:
+            rec = _simulate(st, sig, sig["consumed"]["t"],
+                            sig["consumed"]["mid"]["price"])
+            if rec["status"] == "open":
+                return True
+    return False
+
+
+def _tick_agent(st: State, H, at):
+    """A decision instant under a specialist: its family's verdict on the
+    candles closed at `H`, and a signal carrying the plan in levels."""
+    d = st.driver
+    if d.get("status") != "active":
+        st.ticks.append({"t": H, "status": "suspended"})
+        return
+    module = families.get(d["family"])
+    if module.VERSION != d["family_version"]:
+        #: THE CODE OF THE FAMILY CHANGED UNDER AN ACTIVE VERSION: no verdict
+        #: under rules nobody activated. The admin saves a new version.
+        st.ticks.append({"t": H, "status": "refused", "why": "family version changed"})
+        return
+    connues = {t: c for t, c in st.candles.items() if t + HOUR_S <= H}
+    verdict = module.evaluate(connues, st.volumes, H, d["params"])
+    if verdict["status"] == "silent" and verdict["why"] == module.MISSING:
+        _missing(st, H, at, verdict["text"])
+        return
+    st.streak = 0
+    if verdict["status"] == "silent":
+        st.ticks.append({"t": H, "status": "ok", "side": None, "why": verdict["why"]})
+        return
+    if _busy(st, d["strategy"], H):
+        st.ticks.append({"t": H, "status": "ok", "side": None, "why": "busy"})
+        return
+    plan = verdict["plan"]
+    st.ticks.append({"t": H, "status": "ok", "side": plan["side"]})
+    st.new_signal(source=LIVE, side=plan["side"], t_signal=H,
+                  close=plan["close_ref"], expires=plan["expires"],
+                  reason=f"{d['display']} · 1h close {fmt_int(plan['close_ref'])}",
+                  extra={"plan": plan, "facts": verdict["facts"], "tick_at": at})
+
+
+def _watch_zone(st: State, mid: dict):
+    """A price read while a specialist's card is pending: outside the entry
+    zone, the card is invalidated at that instant, with its one reason."""
+    for sig in st.signals:
+        plan = sig.get("plan")
+        if (plan is None or sig["decision"] != PENDING
+                or not sig["t_signal"] <= mid["t_read"] <= sig["expires"]):
+            continue
+        raison = families.get(sig["driver"]["family"]).zone_exit_reason(
+            plan, mid["price"])
+        if raison:
+            sig.update(decision=INVALIDATED, decided_at=mid["t_read"],
+                       invalid_reason=raison)
+            st.event(mid["t_read"], f"invalidated · {raison}", sig["label"])
+
+
 def _tick(st: State, line):
     H, at = line["t"], line["at"]
     st.last_tick = H if st.last_tick is None else max(st.last_tick, H)
     if st.paused_since is not None:
         st.ticks.append({"t": H, "status": "paused"})
+        return
+    if is_agent(st.driver):
+        _tick_agent(st, H, at)
         return
     connues = {t: c for t, c in st.candles.items() if t + HOUR_S <= H}
     verdict = strategy_ema.decide(connues, H)
@@ -161,6 +242,7 @@ def apply(st: State, line: dict) -> None:
         st.fees.append({k: line[k] for k in ("rate", "address", "t_read", "source")})
     elif ev == "mid":
         st.mid = {k: line[k] for k in ("price", "t_read", "source")}
+        _watch_zone(st, st.mid)
     elif ev == "read_failed":
         st.event(line["t"], f"read failed · {line['what']} · {line['why']}")
     elif ev == "tick":
@@ -205,9 +287,13 @@ def apply(st: State, line: dict) -> None:
             sig["motif"] = line["motif"]
     elif ev == "driver":
         st.driver = dict(line["driver"])
-        st.event(line["t"], f"strategy version · {st.driver['strategy']}"
-                            + (f" · take profit {st.driver['target_r']} R"
-                               if st.driver["target_r"] else " · no take profit"))
+        if is_agent(st.driver):
+            st.event(line["t"], f"specialist · {st.driver['display']} · "
+                                f"v{st.driver['version']} · {st.driver['status']}")
+        else:
+            st.event(line["t"], f"strategy version · {st.driver['strategy']}"
+                                + (f" · take profit {st.driver['target_r']} R"
+                                   if st.driver["target_r"] else " · no take profit"))
     elif ev == "l4_closed":
         st.by_n(line["n"])["l4_closed"] = True
     elif ev == "l4_state":
@@ -260,13 +346,16 @@ def _simulate(st: State, sig, start_ts, start_price):
     return engine.simulate(
         side=side, start_ts=start_ts, start_price=start_price,
         candles=st.candles, opens=st.opens,
-        exit_decision_ts=_exit_for(st, side, start_ts, horizon),
+        exit_decision_ts=(None if sig.get("plan") else
+                          _exit_for(st, side, start_ts, horizon)),
         funding=st.funding, fees=st.fees,
         horizon_ts=horizon if horizon is not None else floor_hour(start_ts),
-        target_r=sig["driver"]["target_r"])
+        target_r=sig["driver"]["target_r"], plan=sig.get("plan"))
 
 
 def _status(st: State, sig) -> str:
+    if sig.get("plan") is not None:
+        return _status_agent(st, sig)
     d = sig["decision"]
     if d == PENDING:
         return ("Being proposed" if sig["proposal"] == "to_propose"
@@ -288,6 +377,33 @@ def _status(st: State, sig) -> str:
         #: (Vincent, 2026-09-23) ; « Open · paper stop » réintroduisait le
         #: mot dans une ligne de valeurs (Vincent, 2026-09-24). L'état seul.
         return "Open"
+    ref = sig["reference"]
+    if ref["status"] == "closed":
+        return f"Hypothetical · {ref['exit_kind']}"
+    return "Hypothetical · running"
+
+
+def _status_agent(st: State, sig) -> str:
+    """A specialist's signal, in the words of contract MVP 2 §5: FOLLOWED and
+    ENDED — never « open » or « closed », which name an observed fill."""
+    d = sig["decision"]
+    if d == PENDING:
+        return ("Being proposed" if sig["proposal"] == "to_propose"
+                else "Awaiting approval · Telegram")
+    if d == INVALIDATED:
+        return f"Invalidated · {sig.get('invalid_reason') or 'nothing followed'}"
+    if d == APPROVED:
+        rec = sig["recorded"]
+        if rec is None:
+            return f"Refused · {sig['not_consumed'] or 'not followed'}"
+        if rec["status"] == "closed":
+            issue = "Won" if sig["result"] == WON else "Lost"
+            return f"Ended · {issue} · {rec['exit_kind']}"
+        if st.paused_since is not None:
+            return "Paused · not evaluated"
+        if rec["gap_at"] is not None or st.streak:
+            return "Status unknown"
+        return "Followed"
     ref = sig["reference"]
     if ref["status"] == "closed":
         return f"Hypothetical · {ref['exit_kind']}"
@@ -400,6 +516,9 @@ def _messages(st: State, signals):
         if sig["proposal"] != "proposed":
             continue
         n = sig["n"]
+        if sig.get("plan") is not None:
+            _messages_agent(st, sig, due)
+            continue
         if sig["decision"] == APPROVED and sig["recorded"] is not None:
             due(f"opened:{n}", "send", tt.opened(
                 sig, url=st.dashboard_url, next_decision_ts=(
@@ -438,14 +557,43 @@ def _messages(st: State, signals):
     return out
 
 
+def _messages_agent(st: State, sig, due):
+    """A specialist's thread: FOLLOWED, then ENDED; REFUSED at the second
+    press; an expired or invalidated card loses its buttons and gains one
+    short reason — no separate message."""
+    n = sig["n"]
+    carte = {**sig["fiche"], "strategy_id": sig["driver"]["l4"]}
+    if sig["decision"] == APPROVED and sig["recorded"] is not None:
+        due(f"opened:{n}", "send", tt.followed(sig, url=st.dashboard_url),
+            silent=False)
+        if st.sent.get(f"opened:{n}", {}).get("ok"):
+            due(f"card-opened:{n}", "delete", "", silent=True,
+                edit_of=sig["message_id"])
+        if sig["recorded"]["status"] == "closed":
+            due(f"closed:{n}", "send", tt.ended(sig, url=st.dashboard_url),
+                silent=False)
+    elif sig["decision"] == APPROVED and sig["not_consumed"]:
+        due(f"refused:{n}", "send", tt.refused(sig), silent=False)
+    elif sig["decision"] == REJECTED:
+        due(f"rejected:{n}", "send", tt.rejected_prompt(sig), silent=True,
+            keyboard=tt.reason_keyboard(sig["nonce"]))
+    elif sig["decision"] in (EXPIRED, INVALIDATED):
+        note = (tt.card_note_ended("EXPIRED", sig["decided_at"])
+                if sig["decision"] == EXPIRED else
+                tt.card_note_ended("INVALIDATED", sig["decided_at"],
+                                   sig.get("invalid_reason")))
+        due(f"card-{sig['decision']}:{n}", "edit", tt.card(carte, note=note),
+            silent=True, edit_of=sig["message_id"])
+
+
 def snapshot(st: State) -> dict:
     signals = []
     for brut in st.signals:
         sig = dict(brut)
         sig["decision"], sig["decided_at"] = _expire(st, brut)
         cible = sig["driver"]["target_r"]
-        sig["estimate"] = {k: str(v) for k, v in
-                           engine.entry(sig["side"], sig["close_ref"], cible).items()}
+        sig["estimate"] = {k: str(v) for k, v in engine.entry(
+            sig["side"], sig["close_ref"], cible, sig.get("plan")).items()}
         sig["reference"] = (None if sig["decision"] == INVALIDATED else
                             _simulate(st, sig, sig["t_signal"], sig["close_ref"]))
         sig["recorded"] = None
@@ -481,8 +629,12 @@ def snapshot(st: State) -> dict:
     return {
         "schema": SCHEMA, "generated_at": st.now,
         "model_version": st.driver["model_version"], "driver": st.driver,
-        "strategy": {"id": st.driver["strategy"], "l4": L4_STRATEGY,
-                     "version": st.driver["version"], "display": DISPLAY,
+        "strategy": {"id": st.driver["strategy"],
+                     "l4": st.driver.get("l4", L4_STRATEGY),
+                     "version": st.driver["version"],
+                     "display": st.driver.get("display", DISPLAY),
+                     "specialist": is_agent(st.driver),
+                     "status": st.driver.get("status", "active"),
                      "coin": COIN, "market": MARKET, "network": NETWORK,
                      "target_r": st.driver["target_r"]},
         "status": etat, "market": _market(st), "signals": signals,
@@ -532,6 +684,9 @@ def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",
     open, and the decision needs that number before it is taken.
     """
     from ..machine.execution import client_id
+    if sig.get("plan") is not None:
+        return _fiche_agent(sig, now_ts=now_ts, fees=fees,
+                            open_positions=open_positions)
     cible_r = sig["driver"]["target_r"]
     est = engine.entry(sig["side"], sig["close_ref"], cible_r)
     frais = (f"{fees['rate']} per side · {fees['source']} read {utc(fees['t_read'])}"
@@ -565,6 +720,50 @@ def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",
         "side": L4_SIDES[sig["side"]],
         "stop_rule": f"{est['stop']} · 2 % from the simulated fill, never moved",
         "unbounded_residual": "none — paper",
+    }
+
+
+def _fiche_agent(sig: dict, *, now_ts: int, fees, open_positions=(),
+                 network: str = NETWORK, prefix: str = "paper") -> dict:
+    """The fiche of a specialist's card. The closed whitelist carries it
+    whole: `reason` holds the specialist, its observed facts and its
+    labelled reading, line by line; `objective` the fixed target, the entry
+    zone and the exits; `stop_rule` the stop level. No field is added."""
+    from ..machine.execution import client_id
+    d, plan, side = sig["driver"], sig["plan"], sig["side"]
+    module = families.get(d["family"])
+    est = engine.entry(side, sig["close_ref"], plan=plan)
+    risque = usd(est["size"] * abs(est["fill"] - est["stop"])).quantize(D("0.01"))
+    gain = usd(est["size"] * abs(est["target"] - est["fill"])).quantize(D("0.01"))
+    faits = module.describe(sig["facts"], side, price=fmt_int, clock=local_time)
+    raison = "\n".join([f"{d['display']} · v{d['version']}",
+                        *[f"• {f}" for f in faits], module.reading(side)])
+    sens = "below" if side == 1 else "above"
+    objectif = (f"take profit {est['target']} ({plan['target_r']} R) · entry zone "
+                f"{D(plan['zone_low']).quantize(D('0.01'))}–"
+                f"{D(plan['zone_high']).quantize(D('0.01'))} · rule exit on a 1h "
+                f"close {sens} {D(plan['rule_exit_level']).quantize(D('0.01'))} · "
+                f"time stop {utc(plan['time_stop_ts'])}")
+    frais = (f"{fees['rate']} per side · {fees['source']} read {utc(fees['t_read'])}"
+             if fees else "not read yet — the simulation stays incomplete until it is")
+    cle = f"{prefix}:{d['strategy']}"
+    return {
+        "account": f"{network} — no order account, no key", "coin": COIN,
+        "cloid": client_id(cle, COIN, sig["n"], "open"),
+        "exposure_after": _exposure(open_positions, risque),
+        "expected_return": f"{gain} ({plan['target_r']} R) planned at the target, "
+                           f"before costs",
+        "fees": frais, "funded_capital": 0.0,
+        "funding": "hourly fundingHistory rates, recorded", "hash": "",
+        "intention_id": intention_id(sig["n"], now_ts, f"{prefix}-{d['strategy']}"),
+        "limit_px": float(est["fill"]), "network": network,
+        "not_after": utc(sig["expires"]), "not_before": utc(now_ts),
+        "notional_estimate": float(est["notional"]), "objective": objectif,
+        "order_type": f"none — {network}, no order is sent",
+        "quantity": float(est["size"]), "reason": raison,
+        "risk_to_stop": str(risque), "side": L4_SIDES[side],
+        "stop_rule": f"{est['stop']} · beyond the setup candle's extreme, never moved",
+        "unbounded_residual": f"none — {network}",
     }
 
 

@@ -90,6 +90,8 @@ LIVE, TEST = "live", "test"
 SOURCES = (LIVE, TEST)
 
 STOP, RULE, TARGET = "stop", "exit rule", "take profit"
+#: A specialist's plan also ends on its date: the open after `max_bars`.
+TIME = "time stop"
 #: How a closed trade reads: by the SIGN of its net result, with the cause
 #: shown beside it. A trade still open is neither.
 WON, LOST = "won", "lost"
@@ -160,12 +162,14 @@ def utc_day(ts: int) -> str:
 
 # -- identities shared by Telegram and the dashboard --------------------------
 
-_INTENTION = re.compile(r"^paper-ema-(\d+)-\d{8}T\d{4}Z$")
+#: `paper-<strategy>-<n>-<minute>`: the EMA driver's ids read `paper-ema-…`,
+#: a specialist's `paper-<agent id>-…`, a demonstration's `demo-<agent id>-…`.
+_INTENTION = re.compile(r"^(?:paper|demo)-[a-z][a-z0-9-]*?-(\d+)-\d{8}T\d{4}Z$")
 
 
-def intention_id(number: int, proposed_ts: int) -> str:
+def intention_id(number: int, proposed_ts: int, prefix: str = "paper-ema") -> str:
     """The L4 identifier of signal `number`, carrying its short id."""
-    return f"paper-ema-{int(number)}-{datetime.fromtimestamp(int(proposed_ts), timezone.utc):%Y%m%dT%H%MZ}"
+    return f"{prefix}-{int(number)}-{datetime.fromtimestamp(int(proposed_ts), timezone.utc):%Y%m%dT%H%MZ}"
 
 
 def signal_number(intention: str) -> "int | None":
@@ -204,6 +208,34 @@ def model_version(driver_bytes: bytes, target_r=None) -> str:
     corps = driver_bytes + json.dumps(engine_constants(target_r), sort_keys=True,
                                       separators=(",", ":")).encode()
     return hashlib.sha256(corps).hexdigest()
+
+
+def is_agent(identity) -> bool:
+    """Does this segment identity name a specialist (not the EMA driver)?"""
+    return isinstance(identity, dict) and identity.get("kind") == "agent"
+
+
+def agent_constants() -> dict:
+    """The engine constants a specialist's simulation obeys: its plan brings
+    its own levels, so only the execution model and the quantization count."""
+    return {"entry_slip": str(ENTRY_SLIP), "stop_slip": str(STOP_SLIP),
+            "risk_usd": str(RISK_USD),
+            "quantization": {"px": str(_PX), "usd": str(_USD),
+                             "size": str(_SIZE), "r": str(_R)}}
+
+
+def agent_identity(followed: dict) -> dict:
+    """What a segment line holds for a specialist: the store's identity, the
+    L4 key, and the model version — sha256 of the version and of the engine
+    constants its simulation obeys."""
+    corps = {k: followed[k] for k in ("strategy", "version", "family",
+                                      "family_version", "universe", "params",
+                                      "version_sha")}
+    empreinte = json.dumps({"agent": corps, "engine": agent_constants()},
+                           sort_keys=True, separators=(",", ":")).encode()
+    return {**followed, "l4": f"paper:{followed['strategy']}",
+            "target_r": followed["params"]["target_r"],
+            "model_version": hashlib.sha256(empreinte).hexdigest()}
 
 
 #: THE IDENTITY OF `driver-ema-v1`, FROZEN AS A VALUE. The journal of a
