@@ -39,8 +39,21 @@ sortie v2** : cible de take profit à 2 R, sortie au premier événement
 constaté (cible, stop, croisement opposé), stop prioritaire dans la même
 bougie, ratio et gain potentiel planifiés avant coûts. Implémentée comme
 `driver-ema-v2`, journal en **segments versionnés** — les trades de la v1
-restent sans cible et ne sont jamais recalculés. **Prochaine décision** :
-reprendre la séance de validation sur le produit remis en ligne.
+restent sans cible et ne sont jamais recalculés.
+
+**2026-09-24** : le parcours Telegram et le dashboard sont refondus par
+soustraction (Positions · Journal · Performance, texte courant, format
+monétaire `−$10.00`, R net en tête du Journal et de l'analyse), la latence
+des appuis est tombée de 9,4 s à 0,3 s (route IPv6 annoncée mais non routée
+sur le VPS, corrigée dans `deploy/install-paper.sh`). **Décision de Vincent
+le même jour : le contrat de risque du MVP 1 ne bouge pas** — budget fixe
+1 R = 10 $, R et historique inchangés. Le **portefeuille paper capitalisé**
+(taille dérivée d'un capital et d'une fraction risquée, 1 R = perte
+planifiée du trade, rendement en % à part) devient une **livraison
+économique distincte placée au début du MVP 2**, après la validation UX ;
+ses conditions sont écrites dans `docs/machine/MVP1-PAPER-CONTRACT.md` §7.
+**Prochaine décision** : le checkpoint de clôture du MVP 1, sur la séance
+guidée des huit parcours conduite par Vincent.
 
 ### Contexte antérieur (2026-09-18)
 
