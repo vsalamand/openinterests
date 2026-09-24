@@ -305,7 +305,10 @@ def test_a_price_that_stopped_coming_is_never_shown_as_the_price_now():
     assert "last seen" in accueil and " now " not in accueil
 
 
-def test_performance_separates_the_tests_from_the_paper_trades(tmp_path):
+def test_performance_never_names_the_test_bench(tmp_path):
+    """LES SCÉNARIOS ÉPROUVENT LE PRODUIT, ILS NE SONT PAS COMMENTÉS DANS
+    SON INTERFACE (Vincent, 2026-09-24) : la page montrait « TEST RESULTS »
+    puis « PAPER TRADES », deux blocs pour un seul produit."""
     scene = Scene(tmp_path, closes_target(), start_k=205)
     scene.run()
     scene.at(scene.t + 300, inject_side=1)
@@ -313,13 +316,40 @@ def test_performance_separates_the_tests_from_the_paper_trades(tmp_path):
     assert scene.press(1, "c")["verdict"] == "approuvée"
     snap = scene.at(scene.t + 60)
     ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA)
-    corps = texte(dashboard.page_performance(snap, ctx))
-    #: les essais d'abord, la performance ordinaire ensuite — jamais mêlés
-    assert corps.count("Nothing closed yet") == 2
-    assert "REHEARSAL RUNS" in corps and "PAPER TRADES" in corps
-    assert corps.index("REHEARSAL RUNS") < corps.index("PAPER TRADES")
-    #: the ordinary performance has no data, and says so without zeros
-    assert "$0.00" not in corps and "0.00 R" not in corps
+    page = dashboard.page_performance(snap, ctx)
+    corps = texte(page)
+    for mot in ("TEST RESULTS", "PAPER TRADES", "REHEARSAL", "Rehearsal",
+                "TEST", "Test results"):
+        assert mot not in corps, mot
+    #: un seul chiffre, celui de tout ce que le produit a fait
+    assert corps.count("Nothing closed yet") == 1
+    assert "1 still open" in corps                 # la position y figure
+    #: rien n'est présenté comme un résultat tant que rien n'est clos
+    assert "won" not in corps and "lost" not in corps
+    #: et les trois périmètres restent dans les données
+    assert set(snap["performance"]) == {"live", "test", "all"}
+    scene.close()
+
+
+def test_no_user_screen_names_a_test_signal(tmp_path):
+    """Ni Positions, ni le Journal, ni une fiche ne distinguent un signal
+    injecté d'un signal du marché (Vincent, 2026-09-24)."""
+    scene = Scene(tmp_path, closes_target(), start_k=205)
+    scene.run()
+    scene.at(scene.t + 300, inject_side=1)
+    assert scene.press(1, "a")["verdict"] == "confirmation_demandee"
+    assert scene.press(1, "c")["verdict"] == "approuvée"
+    snap = scene.at(scene.t + 60)
+    injecte = scene.sig(1)
+    assert injecte["source"] == "test"
+
+    ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA)
+    for page in (dashboard.page_home(snap, ctx),
+                 dashboard.page_journal(snap, ctx),
+                 dashboard.page_trade(injecte, snap, ctx)):
+        assert "TEST" not in texte(page)
+    #: la source reste dans les données, pour le rejeu et les diagnostics
+    assert snap["performance"]["test"]["open"]["n"] == 1
     scene.close()
 
 
