@@ -54,11 +54,20 @@ def _balisage(verbe: str, texte: str, html) -> None:
         raise AppelNonDeclare(f"{verbe} : html n'est pas un booléen")
     if not html:
         return
-    ouvertes = re.findall(r"<(/?)([a-z0-9 =-]+)>", texte)
-    for _fermante, balise in ouvertes:
-        if balise not in BALISES:
-            raise AppelNonDeclare(f"{verbe} : balise <{balise}> inconnue de "
+    #: UNE BALISE ET SES SEULS ATTRIBUTS ADMIS : `href` sur un lien,
+    #: `expandable` sur une citation. Sans eux, tout lien était refusé — plus
+    #: strict que le vrai service, et aucune scène ne pouvait en envoyer un.
+    ouvertes = re.findall(r'<(/?)([a-z0-9-]+)((?: [a-z-]+(?:="[^"<>]*")?)*)>', texte)
+    for fermante, balise, attributs in ouvertes:
+        nom = f"{balise}{attributs}" if balise == "blockquote" else balise
+        if nom not in BALISES:
+            raise AppelNonDeclare(f"{verbe} : balise <{nom}> inconnue de "
                                   f"l'API Bot")
+        admis = {"a": r' href="https?://[^"<>]+"'}.get(balise, "")
+        if attributs and balise != "blockquote" and (
+                fermante or not re.fullmatch(admis, attributs)):
+            raise AppelNonDeclare(f"{verbe} : attribut {attributs.strip()!r} "
+                                  f"refusé sur <{balise}>")
     if texte.count("<") != len(ouvertes):
         raise AppelNonDeclare(f"{verbe} : chevron non échappé dans un texte "
                               f"HTML")
