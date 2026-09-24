@@ -58,8 +58,18 @@ l'empreinte de la version, réglage de remplissage nommé), la démonstration
 isolée qui remplace le chemin de test, et l'estimation (quatre à cinq
 livraisons, cinq jours, ligne d'arrêt au septième).
 
+**Tranche 1 construite le 2026-09-24, le jour même** (builder Opus) : cinq
+livraisons mergées — la famille (#609), le magasin d'agents (#610), le
+pilote qui suit le spécialiste avec son plan en niveaux (#611), l'aperçu et
+la démonstration isolée (#612), la page admin et le catalogue (#613) — plus
+la transcription Pine hors production pour le dossier
+(`docs/specialists/value-pullback-v1.pine`). **Rien n'est encore déployé**
+: le déploiement (#614, `deploy/`) attend la ratification de Vincent ; tant
+qu'aucun spécialiste n'est activé, le pilote suit le driver EMA comme
+avant.
+
 **Contraintes actives.** `B_acc ≤ 50 $`, contrat de capital inchangé ;
-1 R = 10 $ ; douze fichiers par livraison ; les exclusions de merge
+1 R = 10 $ ; les exclusions de merge
 autonome de `docs/LIVRAISON.md` (dont `deploy/`, où vivra le service de la
 page admin — ratification mécanique de Vincent). Throttle §5 de Machine V2
 sans objet pour un spécialiste : ce n'est pas un candidat de recherche.
@@ -75,14 +85,15 @@ réelle) vient derrière, dans des tranches nommées au contrat §11.
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Livrable : la tranche 1 du contrat MVP 2**, sur BTC seul — famille,
-magasin d'agents et pilote lisant l'agent actif (plan par recommandation,
-états, règles de fenêtre), page admin avec dossier, démonstration isolée,
-bloc catalogue. **Résultat observable** : contrat §1, en une séance avec
-Vincent (création, réglage, aperçu, dossier, activation, démonstration
-approuvée lue `Followed` puis `Ended` aux niveaux de sa carte, journal
-produit vierge, version 2, suspension). Le premier signal naturel n'est pas
-une condition.
+**Livrable : la séance du contrat MVP 2 §1 sur le VPS**, la tranche 1 étant
+construite. Dans l'ordre : (1) Vincent ratifie #614 ; (2) sur le VPS,
+`deploy/update.sh` puis `deploy/install-paper.sh` ; (3) backtest ponctuel
+de `docs/specialists/value-pullback-v1.pine` sur TradingView et contrôle
+de transcription sur trois à cinq setups de l'aperçu ; (4) séance : création
+et réglage dans la page admin (`http://localhost:8788` par le tunnel),
+dossier, activation, démonstration approuvée lue `FOLLOWED` puis `ENDED`
+aux niveaux de sa carte, journal produit vierge, version 2, suspension. Le
+premier signal naturel n'est pas une condition.
 
 **Ce qui revient à Vincent, et rien d'autre** (contrat §12) : ratifier les
 PR qui touchent `deploy/` ou un secret ; fixer les paramètres initiaux à la
