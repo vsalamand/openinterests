@@ -35,7 +35,7 @@ from html import escape
 from pathlib import Path
 
 from .model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, SIDES,
-                    TEST, WON, D, fmt_cash, fmt_int, fmt_r, fmt_size, fmt_usd,
+                    WON, D, fmt_cash, fmt_int, fmt_r, fmt_size, fmt_usd,
                     local_time)
 
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
@@ -192,9 +192,14 @@ def signed(value, fmt=fmt_r) -> str:
 
 
 def identity(sig) -> str:
-    """`BTC LONG · #6 · TEST` — what ties a line to its Telegram card."""
-    marque = f' · <span class="tag">TEST</span>' if sig["source"] == TEST else ""
-    return f'BTC {h(SIDES[sig["side"]])} · #{sig["n"]}{marque}'
+    """`BTC LONG · #6` — what ties a line to its Telegram card.
+
+    UN SEUL PRODUIT À L'ÉCRAN (Vincent, 2026-09-24) : les scénarios
+    éprouvent le produit final, ils ne sont pas commentés dans son
+    interface. La source d'un signal reste dans le journal et dans les
+    périmètres de `performance`, jamais sur une ligne que Vincent lit.
+    """
+    return f'BTC {h(SIDES[sig["side"]])} · #{sig["n"]}'
 
 
 def waiting(sig) -> bool:
@@ -433,10 +438,9 @@ def journal_row(sig, ctx) -> str:
         #: signal non pris n'en porte pas : son résultat est hypothétique.
         dessous = (h(amount_of(sig)[0]) if kind_of(sig) == "taken"
                    else qualifier_of(sig))
-    marque = (' · <span class="tag">TEST</span>' if sig["source"] == TEST else "")
     return f'''<a class="item" href="trade-{sig['n']}.html" data-kind="{kind_of(sig)}">
-<div class="row"><span><span class="name">BTC {h(SIDES[sig["side"]])} · #{sig["n"]}</span>
-<span class="sec" style="display:block;margin-top:3px">{state_of(sig)}{marque}</span></span>
+<div class="row"><span><span class="name">{identity(sig)}</span>
+<span class="sec" style="display:block;margin-top:3px">{state_of(sig)}</span></span>
 <span class="grow"></span>
 <span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span>
 <span class="sec" style="display:block">{dessous}</span></span>{CHEVRON}</div></a>'''
@@ -466,6 +470,17 @@ def _latent(sigs) -> "D":
                 and s["recorded"].get("unrealized") is not None), D(0))
 
 
+def _ouvertes_ligne(ouvert, sigs) -> str:
+    """What is still running, in dollars — never mixed with what closed."""
+    if not ouvert["n"]:
+        return ""
+    latent = _latent(sigs)
+    return (f'<div class="kv"><span class="k">{ouvert["n"]} still open</span>'
+            f'<span class="grow"></span><span class="v '
+            f'{"pos" if latent > 0 else "neg" if latent < 0 else "neu"}">'
+            f'{h(fmt_usd(latent))}</span></div>')
+
+
 def _skipped(perf, sigs) -> str:
     """The signals left alone: their hypothetical total, set apart, and
     named so — never added to what the trades taken gave."""
@@ -482,20 +497,27 @@ def _skipped(perf, sigs) -> str:
             f'<span class="v neu">{h(fmt_r(somme) if finis else "—")}</span></div>')
 
 
-def _block(perf, sigs, *, titre) -> str:
-    """One block, not two lists: what the closed trades gave, how they
-    split, what is still open, and the skipped ones set apart."""
+def _block(perf, sigs) -> str:
+    """One block: what the closed trades gave, how they split, what is
+    still open, and the skipped signals set apart.
+
+    UN SEUL PÉRIMÈTRE À L'ÉCRAN (Vincent, 2026-09-24) : la page montrait
+    « TEST RESULTS » puis « PAPER TRADES », c'est-à-dire le banc d'essai
+    commenté dans le produit. Les trois périmètres restent dans le
+    snapshot (`performance.live`, `.test`, `.all`) pour les diagnostics et
+    le rejeu ; l'écran, lui, en montre un.
+    """
     pris, ouvert = perf["taken"], perf["open"]
     if not pris["n"]:
-        corps = (f'<div class="hero" style="padding-top:8px">'
-                 f'<div class="tag">{h(titre.upper())}</div>'
-                 f'<div class="kpi"><span class="k">Nothing closed yet</span>'
-                 f'</div></div>')
-        return corps + _skipped(perf, sigs)
+        #: RIEN DE CLOS N'EST PAS RIEN : une position ouverte compte quand
+        #: même comme une ligne, sans être présentée comme un résultat.
+        return (f'<div class="hero" style="padding-top:0">'
+                f'<div class="kpi"><span class="k">Nothing closed yet</span>'
+                f'</div></div>') + _ouvertes_ligne(ouvert, sigs) \
+            + _skipped(perf, sigs)
     gagnes, perdus = pris["wins"], pris["losses"]
     part = 100.0 * gagnes / max(1, gagnes + perdus)
-    corps = [f'<div class="hero" style="padding-top:8px">'
-             f'<div class="tag">{h(titre.upper())}</div>',
+    corps = [f'<div class="hero" style="padding-top:0">',
              f'<div class="big {"pos" if D(pris["net_usd"]) > 0 else "neg"}">'
              f'{h(fmt_usd(pris["net_usd"]))}</div>',
              f'<div class="kpi"><span class="k n">{h(fmt_r(pris["cum_r"]))}</span>'
@@ -508,25 +530,15 @@ def _block(perf, sigs, *, titre) -> str:
              f'<span style="font-size:14.5px;color:#9A9A96">{gagnes} won</span>'
              f'</div><div class="e" style="width:50%"><span style="font-size:14.5px;'
              f'color:#9A9A96">{perdus} lost</span></div></div></div>']
-    if ouvert["n"]:
-        latent = _latent(sigs)
-        corps.append(
-            f'<div class="kv"><span class="k">{ouvert["n"]} still open</span>'
-            f'<span class="grow"></span><span class="v '
-            f'{"pos" if latent > 0 else "neg" if latent < 0 else "neu"}">'
-            f'{h(fmt_usd(latent))}</span></div>')
-    return "".join(corps) + _skipped(perf, sigs)
+    return ("".join(corps) + _ouvertes_ligne(ouvert, sigs)
+            + _skipped(perf, sigs))
 
 
 def page_performance(snap, ctx) -> str:
     sigs = snap["signals"]
-    tests = [s for s in sigs if s["source"] == TEST]
-    live = [s for s in sigs if s["source"] != TEST]
-    corps = '<div class="hero" style="padding-bottom:0"><h1>Performance</h1></div>'
-    if tests:
-        corps += _block(snap["performance"][TEST], tests, titre="Rehearsal runs")
-    corps += _block(snap["performance"]["live"], live, titre="Paper trades")
-    corps += '<div class="tail"></div>'
+    corps = ('<div class="hero" style="padding-bottom:10px"><h1>Performance</h1>'
+             '</div>' + _block(snap["performance"]["all"], sigs)
+             + '<div class="tail"></div>')
     return shell("Performance", "Performance", corps, snap, ctx)
 
 

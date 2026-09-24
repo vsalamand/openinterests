@@ -264,6 +264,14 @@ the experience is named once.
   in the data and invents nothing — a driver version without a take profit
   has no axis, so the bar does not appear and the figures stay. The bar
   carries the two prices; the lines below it then carry the money alone.
+- **ONE PRODUCT ON SCREEN** (Vincent, 2026-09-24): the scenarios test the
+  final product, they are never commented on inside its interface. No
+  `TEST` mark on a line of Positions, of the Journal or of a trade's page,
+  and Performance shows ONE figure — every trade the product took — rather
+  than `TEST RESULTS` above `PAPER TRADES`. No other label takes their
+  place. The source of a signal and the three scopes
+  (`performance.live`, `.test`, `.all`) stay in the journal and in the
+  snapshot, for diagnostics and replay.
 - **Rows, not stacked rounded cards**: full-width lines, a hairline, a
   chevron on whatever opens a page, at least 44 px for anything pressed.
   Figures are tabular, never a typewriter face, which reads as a log.
