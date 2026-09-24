@@ -243,11 +243,11 @@ the experience is named once.
   opened. » (Vincent, 2026-09-24) — expired, invalidated or rejected. It
   never explains that the outcome goes on being simulated; that belongs to
   the Journal.
-- **The cumulative risk is one figure, on one line**: `If confirmed: total
-  risk at stops −$19.97` on the card and on the confirmation, the exact
-  total and not a rounded one (Vincent, 2026-09-24). It replaces the
-  two-line paragraph that named the open positions before announcing the
-  planned loss. **The figure is never removed** — it is what orients a
+- **The cumulative risk is a label and a figure**: `All stops: −$19.97` on
+  the card and on the confirmation, in the shape of every other bullet —
+  short name, colon, exact amount, never a rounded one (Vincent,
+  2026-09-24). No sentence describes what will happen if the signal is
+  confirmed. **The figure is never removed** — it is what orients a
   decision taken while a position is already open.
 - **A closed trade says when it closed**, and how long it was held.
 - **The « position open » and « closed » messages carry a link** to that
