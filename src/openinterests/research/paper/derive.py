@@ -517,11 +517,12 @@ def _exposure(positions, risque) -> str:
     if not ouvertes:
         return "none — no other paper position open"
     total = sum((D(p["risk"]) for p in ouvertes), risque)
-    #: UNE SEULE LIGNE CHIFFRÉE (Vincent, 2026-09-24) : le paragraphe qui
-    #: nommait les positions ouvertes puis annonçait la perte planifiée
-    #: décrivait le système ; le chiffre, lui, reste — c'est le seul fait
-    #: dont la décision a besoin. Il remplace les deux lignes du 2026-09-23.
-    return f"If confirmed: total risk at stops {fmt_usd(-total)}"
+    #: UN LIBELLÉ ET UN MONTANT (Vincent, 2026-09-24) : la puce prend la
+    #: forme des autres — un nom court, deux points, le chiffre. « If
+    #: confirmed: total risk at stops » expliquait ce qui allait se passer ;
+    #: la ligne dit ce que coûtent tous les stops ensemble, rien de plus.
+    #: Le chiffre, lui, ne disparaît jamais.
+    return f"All stops: {fmt_usd(-total)}"
 
 
 def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",
