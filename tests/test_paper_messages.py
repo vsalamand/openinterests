@@ -51,6 +51,7 @@ BTC-PERP · LONG · PREVIEW · EMA 20/50 (1h)
 • Take profit: 89 072 · +$19.97 (2 R)
 • Size: 0.00583 BTC (≈$499)
 • Risk/reward: 1:2
+Exit: target · stop · opposite EMA cross
 
 ⏰ Approve by <b>15:01</b>."""
 
@@ -158,6 +159,23 @@ def test_2bis_an_open_position_states_its_exposure_in_two_lines():
     assert "• 2 positions open\n• Loss at stops: −$19.98" in texte
     assert "• 2 positions open" not in tt.opened(signal(),
                                                  next_decision_ts=T + 3600)
+
+
+def test_only_the_proposal_carries_the_exit_line():
+    """La sortie fait partie du plan et ne se déduit pas des quatre chiffres
+    (Vincent, 2026-09-24) — mais une seule fois, avant la décision."""
+    carte = R.texte_initial(proposee())
+    assert "Exit: target · stop · opposite EMA cross" in carte
+    assert "Exit: stop · opposite EMA cross" in R.texte_initial(proposee(1))
+    p = proposee()
+    autres = [R.texte_confirmation(p),
+              tt.opened(signal(), next_decision_ts=T + 3600),
+              tt.expired(signal()),
+              R.texte_final(p, {"event": "approuvée",
+                                "intention_id": p["intention_id"], "sha": "x"},
+                            {"event": "publiée"})]
+    for texte in autres:
+        assert "Exit:" not in texte
 
 
 def test_the_state_is_the_first_thing_every_message_says():

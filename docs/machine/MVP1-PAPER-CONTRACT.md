@@ -216,6 +216,10 @@ the experience is named once.
 - **Under the state, four figures and nothing else**: `Entry`, `Stop`,
   `Take profit`, `Size`, each with its number. No `planned`, no
   `Next check`, no added pedagogy to compensate for the design.
+- **The proposal, and it alone, ends on one exit line**: `Exit: target ·
+  stop · opposite EMA cross` (Vincent, 2026-09-24). The opposite cross is
+  part of the trade's plan and cannot be deduced from the four figures. No
+  other state repeats it.
 - **A result carries its qualifier**: `current` while the trade runs,
   `final` once closed, `simulated` for a signal nobody took — and a signal
   not taken never shows dollars outside its own page.
