@@ -17,6 +17,36 @@ net result counts fees, funding and slippage. This is a new driver version,
 `driver-ema-v1` keep their rules, without a target, and are never rewritten
 or recomputed.*
 
+## 0 · The product is mainnet; this pilot is a test bench
+
+**Transversal principle, Vincent, 2026-09-24 — it governs every surface
+and every piece of work that follows.**
+
+OpenInterests will never ship as a paper-trading product. The paper pilot
+is a test bench: **its one-minute cadence and its simulated opening do not
+define the final UX**, and no screen is designed around them.
+
+Every surface — Telegram, Positions, Journal, Performance, a trade's page —
+is designed for the MAINNET product. Two consequences bind immediately:
+
+- **An order that has not been sent is never described as filled.** No
+  message, label or state may borrow the vocabulary of an execution that
+  did not happen.
+- **A position is never declared open on the strength of a timer.** What
+  opens a position is an observed fact — an execution on the exchange in
+  mainnet, a price read by the engine in paper — never the passing of a
+  cycle.
+
+**The execution texts are therefore provisional.** `Opening in about a
+minute` describes the pilot's cycle and holds only until the mainnet
+contract says whether the product sends a **market** or a **limit** order,
+and which real states are shown between the decision and the execution —
+sent, resting, partially filled, filled, rejected, cancelled. Those texts
+are frozen then, not before.
+
+This principle is neither a choice between market and limit, nor an
+authorisation to send a real order or to touch the executor.
+
 ## 1 · What it is
 
 An hourly pilot on the VPS turns `driver-ema-v1` into BTC signals, proposes

@@ -22,6 +22,14 @@
 > 2026-09-23 : §2quinquies.8 point 2, le transport pose `parse_mode: HTML`
 > sur les seuls messages paper, qui échappent toute valeur interpolée ; une
 > fiche canary reste en texte nu (refonte du rendu Telegram, Vincent).
+> 2026-09-24 : principe transversal « le produit est mainnet, le pilote paper
+> est un banc d'essai » inscrit au contrat produit
+> (`docs/machine/MVP1-PAPER-CONTRACT.md` §0, décision Vincent) — toute
+> surface se conçoit pour le mainnet ; un ordre non envoyé n'est jamais dit
+> « filled » ; une position ne se déclare pas ouverte sur la foi d'un timer ;
+> les textes d'exécution restent provisoires jusqu'au contrat mainnet, qui
+> dira market ou limit et quels états réels sont montrés. Ni choix
+> market/limit, ni autorisation d'ordre réel, ni modification de l'exécuteur.
 > Dernier gel de ce fichier entier : R9 (2026-09-21), empreinte conservée dans
 > `FREEZE.json` sous `machine_v2.last_frozen`.
 

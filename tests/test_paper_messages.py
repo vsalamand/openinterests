@@ -345,3 +345,29 @@ def test_the_card_starts_from_the_price_it_was_built_on():
         open_positions=[{"label": "#12", "side": -1, "risk": "9.98"}])
     assert "All stops" in R.texte_confirmation(
         {**sealed(autre), "strategy_id": "s", "nonce": "N", "message_id": 5})
+
+
+def test_no_message_borrows_the_vocabulary_of_an_execution():
+    """LE PRODUIT EST MAINNET, CE PILOTE EST UN BANC D'ESSAI (Vincent,
+    2026-09-24, §0 du contrat produit) : un ordre non envoyé n'est jamais
+    dit « filled », et rien ici ne parle d'un ordre posé sur le marché.
+    Les mots d'exécution reviendront avec le contrat mainnet, qui dira
+    market ou limit et quels états réels sont montrés."""
+    p = proposee()
+    s = signal()
+    rec = dict(s["recorded"], exit_kind="stop", exit="83877", exit_ts=T + 60,
+               net="-10.99", r="-1.099", held_s=3600)
+    ecrans = [R.texte_initial(p), R.texte_confirmation(p),
+              tt.decided(p, approved=True, durable=True, at_ts=T),
+              tt.decided(p, approved=False, durable=True, at_ts=T),
+              tt.opened({**s, "n": 47}, next_decision_ts=T + 3600),
+              tt.closed({**s, "n": 47, "recorded": rec, "result": "lost"},
+                        follower=None),
+              tt.expired(s), tt.invalidated(s),
+              tt.paused(reason="journal inconsistent"),
+              tt.status_unknown(streak=3, positions=[], next_attempt_ts=T)]
+    for texte in ecrans:
+        bas = texte.lower()
+        for mot in ("filled", "fill ", "order sent", "resting", "on the book",
+                    "limit order", "market order", "partially"):
+            assert mot not in bas, (mot, texte)
