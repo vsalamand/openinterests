@@ -219,8 +219,12 @@ the experience is named once.
   cause of a trade is `stop`, `take profit` or `opposite EMA cross`, and an
   open trade's state is `Open`. The experience is named once per screen, by
   the context word, and that word never comes back in a line of values.
-- **One context word per screen**, `PREVIEW`, never repeated card after
-  card. `PAPER`, `TEST` and « paper stop » disappear from the lines of
+- **One context word per screen in Telegram**, `PREVIEW`, never repeated
+  card after card. **On the dashboard the top-left corner carries the name
+  of the product, `OpenInterests`** (Vincent, 2026-09-24): `PREVIEW` sat
+  there with nothing on the screen to explain it. The paper nature of the
+  experience is stated where the decision is taken — in Telegram — and in
+  the journals. `PAPER`, `TEST` and « paper stop » disappear from the lines of
   values, and **no sentence explains that the position is simulated or that
   no order rests on the exchange**: that prose cluttered the screens.
 - **Under the state, four figures and nothing else**: `Entry`, `Stop`,

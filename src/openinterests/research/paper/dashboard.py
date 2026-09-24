@@ -52,8 +52,11 @@ OPEN, CLOSED, NOT_TAKEN = "Open", "Closed", "Not taken"
 #: alone. It says what Telegram says — TO APPROVE — and counts nowhere.
 TO_APPROVE = "To approve"
 CURRENT, FINAL, SIMULATED = "current", "final", "simulated"
-#: The experience is named ONCE per screen, by one context word.
-CONTEXTE = "PREVIEW"
+#: LE NOM DE L'APP, PAS UN MOT DE CONTEXTE (Vincent, 2026-09-24). Le coin
+#: haut gauche portait « PREVIEW », que rien sur l'écran n'expliquait. Il
+#: porte le nom du produit. La nature paper de l'expérience se lit dans
+#: Telegram, où la décision se prend, et dans les journaux.
+MARQUE = "OpenInterests"
 
 #: What closed a trade, in the words of the product.
 #: LE MOTIF DE CLÔTURE NE RÉINTRODUIT PLUS « paper » (Vincent,
@@ -73,7 +76,7 @@ a{color:inherit;text-decoration:none;display:block}
 .n{font-variant-numeric:tabular-nums}
 .sec{color:#9A9A96;font-size:14px}
 .pos{color:#4ADE80}.neg{color:#FB7185}.neu{color:#8C8C88}.warn{color:#F0A93B}
-.tag{font-size:12px;font-weight:600;letter-spacing:.1em;color:#7C7C78}
+.marque{font-size:16px;font-weight:600;letter-spacing:-.01em;color:#F2F2F0}
 .grow{flex-grow:1}
 .wrap{max-width:960px;margin:0 auto}
 .top{padding:16px 20px 0;display:flex;align-items:center;gap:10px}
@@ -312,7 +315,7 @@ def shell(title, active, body, snap, ctx) -> str:
 <link rel="stylesheet" href="{FONTS}"><style>{CSS}</style></head>
 <body data-rendered="{0 if ctx.get('fixture') else ctx['rendered']}">
 <div class="wrap">
-<div class="top"><span class="tag">{CONTEXTE}</span>
+<div class="top"><span class="marque">{MARQUE}</span>
 <nav class="tabs desk">{tabs}</nav><span class="grow"></span>
 <span class="dot{' warn' if snap['status']['system'] != 'online' else ''}"></span>
 <span class="sec">{h(when(ctx['rendered'], ctx))}</span></div>

@@ -42,8 +42,8 @@ def premier_niveau(page: str) -> str:
     """What a screen shows before any touch: its own body, without the
     shell's navigation, banner and footer."""
     sans = re.sub(r"<style.*?</style>|<script.*?</script>|<nav.*?</nav>"
-                  r"|<div class=\"banner[^\"]*\">.*?</span></div>"
-                  r"|<p class=\"note\">paper · .*?</p>", " ", page, flags=re.S)
+                  r"|<div class=\"banner[^\"]*\">.*?</span></div>", " ", page,
+                  flags=re.S)
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", sans))
 
 
@@ -247,7 +247,7 @@ def test_the_type_is_readable_without_zooming():
     tailles = sorted({float(t) for t in re.findall(r"font-size:([\d.]+)px", css)})
     assert [t for t in tailles if t < 14] == [12], tailles
     for bloc in re.findall(r"[^{}]+\{[^}]*font-size:12px[^}]*\}", css):
-        assert any(m in bloc for m in (".tag", "nav.tabs")), bloc
+        assert "nav.tabs" in bloc, bloc
 
 
 def test_the_desktop_hides_the_bottom_bar_and_shows_its_own_nav():
@@ -459,3 +459,14 @@ def test_no_screen_says_paper_stop_any_more():
     for nom, page in pages.items():
         assert "paper stop" not in texte(page), nom
     assert "paper stop" not in dashboard.dumps(snap)
+
+
+def test_every_screen_carries_the_app_name_and_no_context_word():
+    """Le coin haut gauche portait « PREVIEW », que rien sur l'écran
+    n'expliquait (Vincent, 2026-09-24). Il porte le nom du produit."""
+    _snap, pages = site()
+    for nom, page in pages.items():
+        corps = texte(page)
+        assert corps.count("OpenInterests") == 2, nom   # le titre et la marque
+        assert "PREVIEW" not in corps, nom
+        assert "Preview" not in corps, nom
