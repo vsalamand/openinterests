@@ -1,6 +1,8 @@
 # OpenInterests — mémoire projet
 
-Machine de trading **directionnel Hyperliquid**. Un lecteur : Vincent.
+Des **spécialistes de trading sur Hyperliquid** qui surveillent, proposent
+et expliquent ; l'utilisateur décide (cap : [`docs/PILOTAGE.md`](docs/PILOTAGE.md)).
+Un lecteur : Vincent.
 **Répondre en français ; code, commits et docs techniques en anglais.**
 Le VPS UE exécute la production ; ce repo est tout le système.
 
@@ -38,7 +40,8 @@ artefacts et la boucle de revue, bornés à une décision par échange.
 
 **Époque révolue.** Tout document parlant de briefs, cartes, panel, comex,
 harvest X, confluence, veto, Binance spot = roadmaps v1 → v4. **Le produit
-éditorial est mort ; l'objectif est un bot directionnel HL.**
+éditorial est mort ; la machine de recherche d'edge aussi (2026-09-24) :
+l'objectif est de déléguer la veille, jamais la décision.**
 
 **Invariant 10/19.** Un protocole gelé ne se modifie **jamais** pour faire
 passer un critère. Toute révision est une nouvelle version hashée qui
