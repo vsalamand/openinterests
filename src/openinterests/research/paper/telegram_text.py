@@ -57,6 +57,14 @@ COURANT, FINAL, SIMULE = "current", "final", "simulated"
 #: (`openinterests-paper.timer`, `OnCalendar=*:*:10`), so an approval is
 #: acted on within a minute. When the market gives no closed candle, nothing
 #: opens and the pilot says so on its own screen (`status_unknown`).
+#:
+#: TEXTE PROVISOIRE — LE PRODUIT EST MAINNET (Vincent, 2026-09-24, §0 du
+#: contrat produit) : cette phrase décrit le cycle du banc d'essai. Elle
+#: tient jusqu'à ce que le contrat mainnet dise si l'on envoie un ordre
+#: market ou limit et quels états réels sont montrés entre la décision et
+#: l'exécution. Aucun texte d'ici ne dit « filled » d'un ordre non envoyé,
+#: et aucune position ne se déclare ouverte sur la foi d'un timer : ce qui
+#: ouvre une position est un fait observé — le prix lu par le moteur.
 OPENS = "Opening in about a minute."
 NOT_DURABLE = "Not established as durable yet. Nothing is open."
 
