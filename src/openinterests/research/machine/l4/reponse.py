@@ -57,7 +57,7 @@ from .deciding import DECIDEES
 from .lifecycle import PROPOSEE, VIVANTE, fin_locale
 from .motif import est_un_motif, juger_motif
 from .publication import publication_concordante
-from .rendering import (PAPIER, texte_alerte, texte_confirmation,
+from .rendering import (est_papier, texte_alerte, texte_confirmation,
                         texte_final, texte_initial)
 
 #: CE QU'UNE REPRISE NOMME AU LIEU DE LEVER : une panne du service — dont
@@ -152,7 +152,7 @@ class Repondeur:
         proposition, nonce = verdict["proposition"], verdict["nonce"]
         message_id = proposition["message_id"]
         auteur = appui["from"]["id"]
-        papiere = proposition.get("network") == PAPIER
+        papiere = est_papier(proposition)
 
         #: PREMIER APPUI : aucune ligne. L'écran vient de la proposition
         #: RELUE, jamais du message affiché.
@@ -226,7 +226,7 @@ class Repondeur:
         proposition = verdict.get("proposition")
         if (verdict.get("condition") != "confirmation"
                 or not isinstance(proposition, dict)
-                or proposition.get("network") != PAPIER):
+                or not est_papier(proposition)):
             return False
         return (verdict.get("nonce"),
                 appui.get("from", {}).get("id")) in self._perimes
@@ -241,7 +241,7 @@ class Repondeur:
         self._transport.edit_message_text(
             self._jeton, self._chat, proposition["message_id"],
             texte_initial(proposition) + (f"\n\n{note}" if note else ""),
-            html=proposition.get("network") == PAPIER)
+            html=est_papier(proposition))
         self._emetteur.armer(proposition)
 
     def _motif(self, appui, appui_id) -> dict:
@@ -306,7 +306,7 @@ class Repondeur:
             try:
                 self._afficher(proposition["message_id"],
                                texte_final(proposition, ligne, publication),
-                               html=proposition.get("network") == PAPIER)
+                               html=est_papier(proposition))
                 affichees.append(ligne["intention_id"])
             except RATTRAPABLES as exc:
                 echecs.append({"intention_id": ligne["intention_id"],
@@ -318,7 +318,7 @@ class Repondeur:
                 self._transport.edit_message_text(
                     self._jeton, self._chat, proposition["message_id"],
                     texte_initial(proposition),
-                    html=proposition.get("network") == PAPIER)
+                    html=est_papier(proposition))
                 self._emetteur.armer(proposition)
                 rearmees.append(ident)
             except RATTRAPABLES as exc:

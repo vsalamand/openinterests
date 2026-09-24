@@ -65,7 +65,7 @@ class Market:
         except Exception as exc:                        # noqa: BLE001
             raise Unavailable(f"{quoi}: {type(exc).__name__}") from None
 
-    def candles(self, now_ts: int) -> dict:
+    def candles(self, now_ts: int, lookback_h: int = LOOKBACK_H) -> dict:
         """Closed 1h candles `[t, o, h, l, c, v]` (v in BTC), and the OPEN of
         the candle in progress.
 
@@ -75,7 +75,7 @@ class Market:
         """
         corps = {"type": "candleSnapshot", "req": {
             "coin": COIN, "interval": "1h",
-            "startTime": (now_ts - LOOKBACK_H * HOUR_S) * 1000,
+            "startTime": (now_ts - lookback_h * HOUR_S) * 1000,
             "endTime": now_ts * 1000}}
         brut = self._read(corps, "candleSnapshot")
         if not isinstance(brut, list):

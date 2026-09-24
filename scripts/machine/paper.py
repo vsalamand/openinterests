@@ -6,6 +6,7 @@
     python scripts/machine/paper.py replay [--journal PATH]
     python scripts/machine/paper.py etat
     python scripts/machine/paper.py site      # rebuild the dashboard and its test scenarios
+    python scripts/machine/paper.py demo --agent value-btc --version 1 [--at 2026-09-22T06:00:00Z]
 
 Environment (names only; the values never print): `OI_PAPER_DIR` (journal
 and site, outside any git tree), `OI_APPROVAL_DIR` (the shared approval
@@ -34,9 +35,10 @@ from openinterests.research.paper.market import Market  # noqa: E402
 import hashlib  # noqa: E402
 import time  # noqa: E402
 
-from openinterests.research.paper.model import driver_path  # noqa: E402
+from openinterests.research.paper.model import driver_path, parse_utc  # noqa: E402
 from openinterests.research.paper.pilot import (  # noqa: E402
-    JOURNAL, Pilot, PilotRefusal, refuse_keys)
+    DEMO_DIR, JOURNAL, Pilot, PilotRefusal, refuse_keys)
+from openinterests.specialists import store  # noqa: E402
 
 NOMS = ("OI_PAPER_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT",
         "OI_TG_CHAT_AGENT", "OI_PAPER_ACCOUNT")
@@ -66,13 +68,14 @@ def configuration(environ) -> dict:
             "dashboard_url": url or None}
 
 
-def pilote(config, *, transport=None, market=None, render=None) -> Pilot:
-    return Pilot(paper_dir=config["paper_dir"], approval_dir=config["approval_dir"],
+def pilote(config, *, transport=None, market=None, render=None, demo=False) -> Pilot:
+    dossier = Path(config["paper_dir"]) / DEMO_DIR if demo else config["paper_dir"]
+    return Pilot(paper_dir=dossier, approval_dir=config["approval_dir"],
                  market=market or Market(), transport=transport or TransportTelegram(),
                  jeton=config["jeton"], chat=config["chat"],
                  address=config["address"], render=render,
                  dashboard_url=config.get("dashboard_url"),
-                 agents_dir=config.get("agents_dir"))
+                 agents_dir=config.get("agents_dir"), demo=demo)
 
 
 def render_live(snap, paper_dir) -> None:
@@ -111,6 +114,10 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
     verbes.add_parser("replay").add_argument("--journal")
     verbes.add_parser("etat")
     verbes.add_parser("site")
+    demo = verbes.add_parser("demo")
+    demo.add_argument("--agent", required=True)
+    demo.add_argument("--version", type=int, required=True)
+    demo.add_argument("--at", help="setup decision instant, UTC; default: the latest")
     args = parser.parse_args(argv)
     environ = os.environ if environ is None else environ
     logging.basicConfig(level=logging.INFO, stream=sys.stderr,
@@ -136,9 +143,21 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
                 {k: s[k] for k in ("label", "source", "decision", "status")}
                 for s in snap["signals"]]}, indent=1, ensure_ascii=False))
             return 0
+        if args.verbe == "demo":
+            if not config.get("agents_dir"):
+                raise PilotRefusal("OI_AGENTS_DIR is not set — no specialist to demonstrate")
+            store.load(config["agents_dir"], args.agent, args.version)
+            chemin = store.request_demo(config["paper_dir"], args.agent, args.version,
+                                        t_signal=parse_utc(args.at) if args.at else None)
+            print(f"demonstration requested: {chemin} — sent at the next run")
+            return 0
         cote = None if args.verbe == "run" else (1 if args.side == "long" else -1)
         snap = pilote(config, transport=transport, market=market,
                       render=render or render_live).run(inject_side=cote)
+        #: THE DEMONSTRATION PILOT, after the product's, in its own journal:
+        #: it runs only once the admin has asked for a demonstration.
+        if args.verbe == "run" and (Path(config["paper_dir"]) / DEMO_DIR).exists():
+            pilote(config, transport=transport, market=market, demo=True).run()
         print(f"{len(snap['signals'])} signals · status {snap['status']['system']} "
               f"· data {snap['status']['data']}")
         return 0

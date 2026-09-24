@@ -20,7 +20,7 @@ import json
 from ...specialists import families
 from . import engine, strategy_ema
 from . import telegram_text as tt
-from .model import (APPROVED, COIN, DECISION_LABELS, DISPLAY, DRIVER_V1,
+from .model import (APPROVED, COIN, DECISION_LABELS, DEMO, DISPLAY, DRIVER_V1,
                     EXPIRED, HOUR_S, INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE,
                     LOST, MARKET, NETWORK, PENDING, REJECTED, SIDES, TEST,
                     WON, D, floor_hour, fmt_cash, fmt_int, fmt_usd,
@@ -37,7 +37,7 @@ SCHEMA = "paper-snapshot/1"
 DERIVATION = "paper-derive/3"
 INPUTS = ("run", "candles", "funding", "fees", "mid", "read_failed", "tick",
           "inject", "proposed", "propose_failed", "decided", "motif",
-          "l4_closed", "l4_state", "sent", "driver")
+          "l4_closed", "l4_state", "sent", "driver", "demo")
 CHECKPOINT = "checkpoint"
 #: A message is given up after this many failed sends: never a loop.
 SEND_ATTEMPTS = 3
@@ -145,7 +145,9 @@ def _tick_agent(st: State, H, at):
     candles closed at `H`, and a signal carrying the plan in levels."""
     d = st.driver
     if d.get("status") != "active":
-        st.ticks.append({"t": H, "status": "suspended"})
+        #: SUSPENDED, or a DEMONSTRATION journal: its signals come from a
+        #: request of the admin, never from the hour.
+        st.ticks.append({"t": H, "status": d.get("status")})
         return
     module = families.get(d["family"])
     if module.VERSION != d["family_version"]:
@@ -171,6 +173,28 @@ def _tick_agent(st: State, H, at):
                   close=plan["close_ref"], expires=plan["expires"],
                   reason=f"{d['display']} · 1h close {fmt_int(plan['close_ref'])}",
                   extra={"plan": plan, "facts": verdict["facts"], "tick_at": at})
+
+
+def _demo(st: State, line):
+    """A demonstration (contract MVP 2 §8): the family's verdict at a real
+    past decision instant, on the candles recorded in this journal, becomes
+    a card that lives its validity from NOW. Its trade is followed from the
+    setup close, so it ends on the real candles that followed."""
+    d = st.driver
+    module = families.get(d["family"])
+    H = line["t_signal"]
+    connues = {t: c for t, c in st.candles.items() if t + HOUR_S <= H}
+    verdict = module.evaluate(connues, st.volumes, H, d["params"])
+    if verdict["status"] != "setup":
+        st.event(line["t"], f"demonstration refused · {verdict.get('text', '')}")
+        return
+    expire = line["t"] + int(d["params"]["approval_window_min"]) * 60
+    plan = {**verdict["plan"], "expires": expire}
+    st.new_signal(source=DEMO, side=plan["side"], t_signal=H,
+                  close=plan["close_ref"], expires=expire,
+                  reason=f"{d['display']} · demonstration of {utc(H)}",
+                  extra={"plan": plan, "facts": verdict["facts"],
+                         "tick_at": line["t"]})
 
 
 def _watch_zone(st: State, mid: dict):
@@ -247,6 +271,8 @@ def apply(st: State, line: dict) -> None:
         st.event(line["t"], f"read failed · {line['what']} · {line['why']}")
     elif ev == "tick":
         _tick(st, line)
+    elif ev == "demo":
+        _demo(st, line)
     elif ev == "inject":
         if not st.candles:
             st.event(line["t"], "test injection refused · no closed candle yet")
@@ -578,10 +604,10 @@ def _messages_agent(st: State, sig, due):
         due(f"rejected:{n}", "send", tt.rejected_prompt(sig), silent=True,
             keyboard=tt.reason_keyboard(sig["nonce"]))
     elif sig["decision"] in (EXPIRED, INVALIDATED):
-        note = (tt.card_note_ended("EXPIRED", sig["decided_at"])
+        note = (tt.card_note_demo(sig, "EXPIRED", sig["decided_at"])
                 if sig["decision"] == EXPIRED else
-                tt.card_note_ended("INVALIDATED", sig["decided_at"],
-                                   sig.get("invalid_reason")))
+                tt.card_note_demo(sig, "INVALIDATED", sig["decided_at"],
+                                  sig.get("invalid_reason")))
         due(f"card-{sig['decision']}:{n}", "edit", tt.card(carte, note=note),
             silent=True, edit_of=sig["message_id"])
 
@@ -598,8 +624,11 @@ def snapshot(st: State) -> dict:
                             _simulate(st, sig, sig["t_signal"], sig["close_ref"]))
         sig["recorded"] = None
         if sig["decision"] == APPROVED and sig["consumed"]:
-            sig["recorded"] = _simulate(st, sig, sig["consumed"]["t"],
-                                        sig["consumed"]["mid"]["price"])
+            #: A DEMONSTRATION IS FOLLOWED FROM ITS SETUP CLOSE: its market
+            #: is the past, and the real candles after it decide its end.
+            debut = ((sig["t_signal"], sig["close_ref"]) if sig["source"] == DEMO
+                     else (sig["consumed"]["t"], sig["consumed"]["mid"]["price"]))
+            sig["recorded"] = _simulate(st, sig, *debut)
         ref, rec = sig["reference"], sig["recorded"]
         sig["delay_impact_r"] = (str(D(rec["r"]) - D(ref["r"]))
                                  if rec and ref and rec.get("r") is not None
@@ -685,8 +714,11 @@ def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",
     """
     from ..machine.execution import client_id
     if sig.get("plan") is not None:
+        demo = sig["source"] == DEMO
         return _fiche_agent(sig, now_ts=now_ts, fees=fees,
-                            open_positions=open_positions)
+                            open_positions=() if demo else open_positions,
+                            network=DEMO if demo else NETWORK,
+                            prefix=DEMO if demo else "paper")
     cible_r = sig["driver"]["target_r"]
     est = engine.entry(sig["side"], sig["close_ref"], cible_r)
     frais = (f"{fees['rate']} per side · {fees['source']} read {utc(fees['t_read'])}"

@@ -206,10 +206,10 @@ class ApprovedOrderRunner(Consumer):
             raise ExecutionRefusal(f"{verdict['raison']} — aucun ordre")
         proposition = verdict["proposition"]
         fiche = _fiche(proposition)
-        if fiche.get("network") == PAPIER:
+        if fiche.get("network") in (PAPIER, "demo"):
             raise ExecutionRefusal(
-                f"{intention_id} est une fiche paper — aucun ordre réel ne "
-                f"consomme une fiche paper")
+                f"{intention_id} est une fiche {fiche['network']} — aucun ordre "
+                f"réel ne consomme une fiche paper ni une démonstration")
         strategie = proposition.get("strategy_id")
         if fiche["cloid"] != client_id(strategie, fiche["coin"], boundary,
                                        "open"):
