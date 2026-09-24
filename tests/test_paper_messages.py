@@ -306,7 +306,7 @@ def test_a_fiche_alone_says_so_and_its_card_stays_silent_about_exposure():
         now_ts=T, fees=FRAIS,
         open_positions=[{"label": "#12", "side": -1, "risk": "9.98"}])
     assert autre["exposure_after"] == (
-        "If confirmed: total risk at stops −$19.97")
+        "All stops: −$19.97")
 
 
 def test_every_message_fits_one_telegram_message():
