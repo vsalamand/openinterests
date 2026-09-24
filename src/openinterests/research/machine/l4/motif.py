@@ -69,7 +69,7 @@ def juger_motif(appui, *, admis, intentions, decisions, motifs) -> dict:
         return _refus("Unknown reason.")
     propositions = [l for l in intentions["lines"]
                     if l.get("event") == "proposée" and l.get("nonce") == nonce]
-    if len(propositions) != 1 or propositions[0].get("network") != PAPIER:
+    if len(propositions) != 1 or propositions[0].get("network") not in (PAPIER, "demo"):
         return _refus("Unknown signal.")
     proposition = propositions[0]
     ident = proposition.get("intention_id")

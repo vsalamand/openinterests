@@ -87,7 +87,10 @@ DECISION_LABELS = {PENDING: "Awaiting approval", APPROVED: "Approved",
                    INVALIDATED: "Invalidated"}
 
 LIVE, TEST = "live", "test"
-SOURCES = (LIVE, TEST)
+#: A SPECIALIST'S DEMONSTRATION (contract MVP 2 §8): a real past setup,
+#: replayed in its own journal, under the `demo` network, never an order.
+DEMO = "demo"
+SOURCES = (LIVE, TEST, DEMO)
 
 STOP, RULE, TARGET = "stop", "exit rule", "take profit"
 #: A specialist's plan also ends on its date: the open after `max_bars`.

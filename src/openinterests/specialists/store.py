@@ -239,16 +239,31 @@ def suspend(root, *, now) -> "dict | None":
     return etat
 
 
+def followed_version(root, agent_id, n, *, status) -> dict:
+    """The identity of ANY version, under the status the caller names —
+    the demonstration of a draft included."""
+    v = load(root, agent_id, n)
+    ident = agent(root, agent_id)
+    return {"kind": "agent", "strategy": v["agent_id"], "version": v["version"],
+            "display": ident["name"], "family": v["family"],
+            "family_version": v["family_version"], "universe": v["universe"],
+            "params": v["params"], "version_sha": v["sha"], "status": status}
+
+
+def request_demo(paper_dir, agent_id, n, *, t_signal=None) -> Path:
+    """The admin's demonstration request, read by the demonstration pilot at
+    its next run: this version's latest setup, or the one at `t_signal`."""
+    chemin = Path(paper_dir) / "demo" / "request.json"
+    _write(chemin, {"agent_id": agent_id, "version": int(n),
+                    "t_signal": None if t_signal is None else int(t_signal)})
+    return chemin
+
+
 def followed(root) -> "dict | None":
     """What the pilot follows: `None` when no agent was ever activated, else
     the active (or suspended) version's identity, as a journal line holds it."""
     etat = _read(Path(root) / ACTIVE)
     if not etat:
         return None
-    v = load(root, etat["agent_id"], etat["version"])
-    ident = agent(root, etat["agent_id"])
-    return {"kind": "agent", "strategy": v["agent_id"], "version": v["version"],
-            "display": ident["name"], "family": v["family"],
-            "family_version": v["family_version"], "universe": v["universe"],
-            "params": v["params"], "version_sha": v["sha"],
-            "status": etat["status"]}
+    return followed_version(root, etat["agent_id"], etat["version"],
+                            status=etat["status"])

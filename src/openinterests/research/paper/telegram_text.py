@@ -17,7 +17,7 @@ import re
 from html import escape
 
 from .engine import stop_price
-from .model import (CONFIRM_S, DISPLAY, EMA_FAST, EMA_SLOW, MARKET, MINUS,
+from .model import (CONFIRM_S, DEMO, DISPLAY, EMA_FAST, EMA_SLOW, MARKET, MINUS,
                     REASONS, RULE, SIDES, STOP, TARGET, TIME, WON, D, fmt_cash,
                     fmt_int, fmt_r, fmt_size, fmt_usd, label, local_time,
                     parse_utc, signal_number, usd)
@@ -70,6 +70,7 @@ NOT_DURABLE = "Not established as durable yet. Nothing is open."
 #: A SPECIALIST'S APPROVAL IS A DECISION, NOT AN OPENING (contract MVP 2 §5):
 #: the price is checked against the plan at the next run of the pilot.
 FOLLOWS = "Decided. Followed within a minute if the price is still in the entry zone."
+FOLLOWS_DEMO = "Decided. The demonstration is followed from its setup close within a minute."
 
 #: L'ÉTAT, PAS L'EXPLICATION DE LA SIMULATION (Vincent, 2026-09-24) : une
 #: fin sans décision dit ce qui s'est passé, en une ligne. Que le signal
@@ -126,9 +127,19 @@ def _b(texte) -> str:
     return f"<b>{esc(texte)}</b>"
 
 
-def _tete(etat: str, sig_label: str, quand: str = "") -> str:
-    """The first line: the STATE, which signal, then when. Nothing else."""
-    return _b(f"{etat} · {sig_label}" + (f" · {quand}" if quand else ""))
+def _tete(etat: str, sig_label: str, quand: str = "", *, demo: bool = False) -> str:
+    """The first line: the STATE, which signal, then when. Nothing else.
+    A demonstration says so first (contract MVP 2 §8)."""
+    return _b(("DEMO · " if demo else "") + f"{etat} · {sig_label}"
+              + (f" · {quand}" if quand else ""))
+
+
+def _demo_fiche(proposee) -> bool:
+    return proposee.get("network") == DEMO
+
+
+def _demo_sig(sig) -> bool:
+    return sig.get("source") == DEMO
 
 
 def _marche(side: int, strategie: bool = False) -> str:
@@ -231,7 +242,8 @@ def _card_agent(proposee: dict, note, specialiste) -> str:
             f"(≈{fmt_cash(D(str(proposee['notional_estimate'])), 0)})"]
     numero = label(signal_number(proposee["intention_id"]))
     lignes = ([note, ""] if note else []) + [
-        _tete(A_APPROUVER, numero), esc(f"{MARKET} · {SIDES[side]} · {_nom(tete)}"),
+        _tete(A_APPROUVER, numero, demo=_demo_fiche(proposee)),
+        esc(f"{MARKET} · {SIDES[side]} · {_nom(tete)}"),
         "", *[esc(f) for f in faits], esc(lecture), "", *[esc(p) for p in plan],
         "", f"⏰ Expires at {_b(local_time(parse_utc(proposee['not_after'])))}."]
     return "\n".join(lignes)
@@ -251,6 +263,10 @@ def card_note_ended(etat: str, ts, reason: str = None) -> str:
     return _b(f"{etat} · {local_time(ts)}" + (f" · {reason}" if reason else ""))
 
 
+def card_note_demo(sig, etat: str, ts, reason: str = None) -> str:
+    return card_note_ended(("DEMO · " if _demo_sig(sig) else "") + etat, ts, reason)
+
+
 def _marche_sig(sig) -> str:
     return esc(f"{MARKET} · {SIDES[sig['side']]} · {sig['driver']['display']}")
 
@@ -263,12 +279,15 @@ def followed(sig: dict, *, url=None) -> str:
     """FOLLOWED: the plan actually followed — the price read at your
     confirmation, the fixed stop and target, the size for 1 R, the real ratio."""
     rec = sig["recorded"]
-    puces = [f"• Since: {fmt_int(rec['fill'])} (price at your confirmation)",
+    depuis = ("setup close · demonstration" if _demo_sig(sig)
+              else "price at your confirmation")
+    puces = [f"• Since: {fmt_int(rec['fill'])} ({depuis})",
              f"• Stop: {fmt_int(rec['stop'])} · {fmt_usd(-D(rec['stop_loss_gross']))} (1 R)",
              f"• Take profit: {fmt_int(rec['target'])} · "
              f"{fmt_usd(rec['target_gain_gross'])} ({_ratio(rec).normalize()} R)",
              f"• Size: {fmt_size(rec['size'])} BTC (≈{fmt_cash(rec['notional'], 0)})"]
-    return "\n".join([_tete(SUIVI, sig["label"], local_time(sig["decided_at"])),
+    return "\n".join([_tete(SUIVI, sig["label"], local_time(sig["decided_at"]),
+                             demo=_demo_sig(sig)),
                        _marche_sig(sig), "", *[esc(p) for p in puces]]) + _lien(url, sig)
 
 
@@ -283,7 +302,7 @@ def ended(sig: dict, *, url=None) -> str:
     puces += [f"• {CAUSES_AGENT[rec['exit_kind']]} at {fmt_int(rec['exit'])}",
               f"• Ended at {local_time(rec['exit_ts'], seconds=True)}",
               f"• Held: {_held(rec['held_s'])}"]
-    return "\n".join([_tete(f"{marque} · {TERMINE}", sig["label"]),
+    return "\n".join([_tete(f"{marque} · {TERMINE}", sig["label"], demo=_demo_sig(sig)),
                        _marche_sig(sig), "", *[esc(p) for p in puces]]
                       ) + _lien(url, sig, label_lien="View trade ›")
 
@@ -291,7 +310,8 @@ def ended(sig: dict, *, url=None) -> str:
 def refused(sig: dict) -> str:
     """REFUSED at the second press: one short reason, nothing followed."""
     raison = str(sig["not_consumed"] or "not followed")
-    return "\n".join([_tete(REFUSE, sig["label"], local_time(sig["decided_at"])),
+    return "\n".join([_tete(REFUSE, sig["label"], local_time(sig["decided_at"]),
+                             demo=_demo_sig(sig)),
                        _marche_sig(sig), "",
                        esc(f"{raison[0].upper()}{raison[1:]}. Nothing followed.")])
 
@@ -338,7 +358,7 @@ def confirmation(proposee: dict, *, until_ts=None) -> str:
     expo = str(proposee["exposure_after"])
     if not expo.startswith(NO_EXPOSURE):
         puces.append(f"• {expo}")
-    lignes = [_tete(A_CONFIRMER, numero), _marche(side), "",
+    lignes = [_tete(A_CONFIRMER, numero, demo=_demo_fiche(proposee)), _marche(side), "",
               *[esc(p) for p in puces]]
     limite = (local_time(until_ts, seconds=True) if until_ts is not None
               else f"{CONFIRM_S} s")
@@ -355,9 +375,10 @@ def decided(proposee: dict, *, approved: bool, durable: bool, at_ts=None) -> str
     if not durable:
         return _tete("NOT RECORDED", numero, quand) + "\n" + esc(NOT_DURABLE)
     if approved:
-        suite = (FOLLOWS if specialist_of(proposee) else OPENS)
-        return "\n".join([_tete(APPROUVE, numero, quand), _marche(side), "",
-                           esc(suite)])
+        suite = (FOLLOWS_DEMO if _demo_fiche(proposee) else
+                 FOLLOWS if specialist_of(proposee) else OPENS)
+        return "\n".join([_tete(APPROUVE, numero, quand, demo=_demo_fiche(proposee)),
+                           _marche(side), "", esc(suite)])
     return "\n".join([_tete(NON_PRIS, numero, quand), _marche(side), "",
                        esc(f"Rejected. {NO_POSITION}")])
 
