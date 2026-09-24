@@ -139,6 +139,12 @@ class TelegramDouble:
         self.envoyes[message_id]["html"] = html
         return {"message_id": message_id}
 
+    def delete_message(self, jeton, chat, message_id) -> dict:
+        self._verifie("delete_message", jeton, chat)
+        self._connu("delete_message", message_id)
+        self.envoyes.pop(message_id)
+        return {"ok": True}
+
     def answer_callback_query(self, jeton, appui_id, texte, *,
                               alert=False) -> dict:
         self._verifie("answer_callback_query", jeton)

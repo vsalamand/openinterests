@@ -383,6 +383,11 @@ class Pilot:
                               "t": self._now})
         ecrivain = self._close_in_l4(dv.snapshot(self._state), ecrivain)
         self._send(dv.snapshot(self._state))
+        #: UNE SECONDE PASSE, BORNÉE : un message peut ne devenir dû qu'une
+        #: fois le précédent parti — l'écran d'approbation ne s'efface que
+        #: lorsque « OPEN » est arrivé. Sans elle, le fil garderait l'écran
+        #: une minute de plus, jusqu'au passage suivant.
+        self._send(dv.snapshot(self._state))
         return ecrivain
 
     def _close_in_l4(self, snap, ecrivain):
@@ -421,7 +426,11 @@ class Pilot:
             if m["done"] or not m["key"].startswith(only):
                 continue
             try:
-                if m["kind"] == "edit":
+                if m["kind"] == "delete":
+                    self._transport.delete_message(self._jeton, self._chat,
+                                                   m["edit_of"])
+                    rendu = {"message_id": m["edit_of"]}
+                elif m["kind"] == "edit":
                     self._transport.edit_message_text(self._jeton, self._chat,
                                                       m["edit_of"], m["text"],
                                                       html=True)

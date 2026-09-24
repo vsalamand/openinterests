@@ -627,3 +627,43 @@ def test_a_card_that_arrives_on_an_open_position_states_the_exposure(tmp_path):
     assert ligne == ["• All stops: −$19.97"]
     rejoue(scene)
     scene.close()
+
+
+def test_the_approval_screen_leaves_the_thread_once_the_position_is_open(tmp_path):
+    """« Peut-on supprimer les cards Approved ? Elles polluent le thread »
+    (Vincent, 2026-09-24). L'écran d'approbation est un état de passage :
+    il quitte le fil quand « OPEN » est parti, jamais avant."""
+    scene = Scene(tmp_path, closes_target(), start_k=205)
+    scene.run()
+    scene.at(scene.t + 300, inject_side=1)
+    carte_id = scene.sig(1)["message_id"]
+    approve(scene)
+    #: juste après la décision, l'écran est là — la position n'est pas ouverte
+    assert carte_id in scene.double.envoyes
+    assert "APPROVED" in scene.double.envoyes[carte_id]["text"]
+
+    scene.at(scene.t + 60)
+    assert scene.sig(1)["recorded"]["status"] == "open"
+    ouvert = [m for m in scene.double.envoyes.values()
+              if m["text"].startswith("<b>OPEN")]
+    assert len(ouvert) == 1
+    #: et l'écran d'approbation a quitté le fil, une fois « OPEN » parti
+    assert carte_id not in scene.double.envoyes
+    #: la décision, elle, reste dans les registres
+    assert scene.sig(1)["decision"] == "approved"
+    rejoue(scene)
+    scene.close()
+
+
+def test_the_approval_screen_stays_when_nothing_opens(tmp_path):
+    """Si l'ouverture n'arrive jamais, l'écran reste : c'est le seul
+    témoin visible de la décision."""
+    scene = Scene(tmp_path, closes_target(), start_k=205)
+    scene.run()
+    scene.at(scene.t + 300, inject_side=1)
+    carte_id = scene.sig(1)["message_id"]
+    approve(scene)
+    assert scene.sig(1)["recorded"] is None      # rien n'est encore ouvert
+    assert carte_id in scene.double.envoyes
+    assert "APPROVED" in scene.double.envoyes[carte_id]["text"]
+    scene.close()

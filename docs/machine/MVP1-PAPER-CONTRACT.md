@@ -263,6 +263,12 @@ the experience is named once.
   risk/reward ratio on the card, no cumulative risk either. The
   cumulative risk stays on the confirmation screen, where the decision is
   sealed, as `All stops: −$19.97`.
+- **The approval screen leaves the thread** (Vincent, 2026-09-24): once
+  `OPEN` has been sent, the card that became `APPROVED · #n` is deleted —
+  it was a state of passage, and `OPEN` says the same plan. It is deleted
+  ONLY after `OPEN` has gone out: if the position never opens, the screen
+  stays, the one visible witness of the decision. Nothing durable is lost —
+  the decision lives in the registries.
 - **An open position speaks only for itself**: its plan, and nothing about
   the number of positions or the loss at all the stops. The link to its
   page is separated from the plan by a blank line.
