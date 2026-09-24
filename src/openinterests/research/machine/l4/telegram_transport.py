@@ -124,6 +124,16 @@ class TransportTelegram:
         return _edition(self._poster, self._url(jeton, "editMessageReplyMarkup"),
                         payload, message_id)
 
+    def delete_message(self, jeton, chat, message_id) -> dict:
+        """EFFACER, POUR NE PAS ENCOMBRER LE FIL (Vincent, 2026-09-24).
+
+        L'API refuse d'effacer un message de plus de 48 h ; l'appelant
+        traite ce refus comme n'importe quel envoi manqué et n'insiste pas.
+        Rien de durable ne disparaît : la décision vit dans les registres.
+        """
+        return self._appel(jeton, "deleteMessage",
+                           {"chat_id": chat, "message_id": message_id})
+
     def edit_message_text(self, jeton, chat, message_id, texte, *,
                           html=False) -> dict:
         payload = {"chat_id": chat, "message_id": message_id, "text": texte,

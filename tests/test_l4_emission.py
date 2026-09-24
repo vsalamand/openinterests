@@ -279,7 +279,15 @@ def test_the_double_refuses_anything_undeclared(tmp_path):
     with pytest.raises(AppelNonDeclare, match="jamais envoyé"):
         double.edit_message_text(JETON, CHAT, envoye + 1, "texte")
     with pytest.raises(AppelNonDeclare, match="appel non déclaré"):
-        double.delete_message()
+        double.forward_message()
+    #: `delete_message` EXISTE depuis le 2026-09-24 (l'écran d'approbation
+    #: quitte le fil) — et il refuse comme les autres ce qui n'a pas été
+    #: envoyé par ce double.
+    with pytest.raises(AppelNonDeclare, match="jamais envoyé"):
+        double.delete_message(JETON, CHAT, envoye + 1)
+    assert double.delete_message(JETON, CHAT, envoye) == {"ok": True}
+    with pytest.raises(AppelNonDeclare, match="jamais envoyé"):
+        double.edit_message_text(JETON, CHAT, envoye, "texte")
     assert set(double.VERBES) == {"send_message", "edit_message_reply_markup",
                                   "edit_message_text",
                                   "answer_callback_query"}

@@ -414,6 +414,15 @@ def _messages(st: State, signals):
             due(f"opened:{n}", "send", tt.opened(
                 sig, others=autres, url=st.dashboard_url, next_decision_ts=(
                     floor_hour(sig["decided_at"]) + HOUR_S + 60)), silent=False)
+            #: L'ÉCRAN D'APPROBATION QUITTE LE FIL (Vincent, 2026-09-24) :
+            #: « APPROVED · #n / Opening in about a minute » est un état de
+            #: passage, et la carte qu'il a remplacée disait déjà le plan
+            #: que « OPEN » redit. On ne l'efface qu'une fois « OPEN » parti
+            #: — si l'ouverture n'arrive jamais, l'écran reste, seul témoin
+            #: visible de la décision. Les registres, eux, gardent tout.
+            if st.sent.get(f"opened:{n}", {}).get("ok"):
+                due(f"card-opened:{n}", "delete", "", silent=True,
+                    edit_of=sig["message_id"])
             if sig["recorded"]["status"] == "closed":
                 suivant = next((s for s in signals if s["source"] == LIVE
                                 and s["t_signal"] == sig["recorded"]["exit_ts"]
