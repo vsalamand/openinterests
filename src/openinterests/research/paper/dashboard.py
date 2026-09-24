@@ -4,22 +4,28 @@ Pure: `render(snapshot, ctx)` returns `{relative path: html}`; `write_site`
 puts them on disk atomically. Positions answers "what is open and what does
 it risk?", Journal "what did I decide?", Performance "what did it give?".
 
+IT MUST BEHAVE LIKE AN APP, NOT READ LIKE A STATEMENT (Vincent,
+2026-09-24). Every open position is DRAWN between its stop and its target,
+entry marked, current price as the dot: three figures already in the data,
+one picture of where the trade stands. Lines are full-width rows with a
+hairline and a chevron, the way a native list behaves — never stacked
+rounded cards. Figures are tabular, never a typewriter face, which reads as
+a log.
+
+NO TECHNICAL METADATA ON A USER SCREEN (Vincent, 2026-09-24): no footer
+naming the absence of a key or a capital, no intention identifier, no
+driver name. They belong to the journal and to diagnostics. One context
+word per screen, `PREVIEW`, and nothing else of the machine.
+
 THE DESIGN IS A BUDGET, NOT A TASTE (Vincent, 2026-09-23, after four
-rounds). One question per screen, two figures in a header, three items per
-line, and NO explanatory sentence at the first level: the price used, the
-times, the entry, the R and everything about the paper stop live one touch
-away, on the trade's own page. Body text is 17 px and secondary text 14 px,
-so an amateur reads it on an iPhone without zooming; the only 11 px on a
-screen are the PAPER and TEST labels, which are marks, not prose.
+rounds). One question per screen, and NO explanatory sentence at the first
+level: the price used, the times, the entry and the R live one touch away,
+on the trade's own page. Body text is 17 px and secondary text 14 px, so an
+amateur reads it on an iPhone without zooming.
 
-Three words carry the nature of every amount, and they are the only ones:
-`unrealised` for an open position, `realised` for a closed trade,
-`simulated` for a signal that was never taken. A signal not taken never
-shows dollars. Green and red appear on a P&L or a risk figure and nowhere
-else, and each one also carries its sign, so colour is never the only cue.
-
-No chart is drawn, and there is no link to one: a generic chart beside a
-trade does not help to read that trade.
+A signal not taken never shows dollars. Green and red appear on a P&L or a
+risk figure and nowhere else, and each one also carries its sign, so colour
+is never the only cue.
 """
 from __future__ import annotations
 
@@ -33,7 +39,7 @@ from .model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, SIDES,
                     local_time)
 
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
-         "&family=IBM+Plex+Mono:wght@400;500&display=swap")
+         "&display=swap")
 
 #: THE STATE DOMINATES, THE QUALIFIER FOLLOWS (Vincent, 2026-09-24). A line
 #: says first WHAT this signal is — open, closed, not taken — and only then
@@ -59,66 +65,73 @@ CAUSES = {"take profit": "take profit", "stop": "stop",
 CSS = """
 *{box-sizing:border-box}
 html,body{max-width:100%;overflow-x:hidden}
-html,body{margin:0;background:#0B0D10;color:#EDEFF2;font-size:17px;
+html,body{margin:0;background:#0A0A0B;color:#F2F2F0;font-size:17px;
  font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;
  -webkit-text-size-adjust:100%}
 body{padding-bottom:104px}
 a{color:inherit;text-decoration:none;display:block}
-.n{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
-.sec{color:#A2AAB4;font-size:14px}
-.pos{color:#2FB77F}.neg{color:#F0565C}.neu{color:#9AA2AC}.warn{color:#E2A33C}
-.tag{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.18em;color:#8A929C}
+.n{font-variant-numeric:tabular-nums}
+.sec{color:#9A9A96;font-size:14px}
+.pos{color:#4ADE80}.neg{color:#FB7185}.neu{color:#8C8C88}.warn{color:#F0A93B}
+.tag{font-size:12px;font-weight:600;letter-spacing:.1em;color:#7C7C78}
 .grow{flex-grow:1}
 .wrap{max-width:960px;margin:0 auto}
 .top{padding:16px 20px 0;display:flex;align-items:center;gap:10px}
-.hero{padding:14px 20px 20px;border-bottom:1px solid #1B1F25}
-h1{margin:0;font-size:25px;font-weight:600;letter-spacing:-.02em}
-.kpi{display:flex;align-items:baseline;margin-top:12px}
-.kpi .k{font-size:17px;color:#A2AAB4}
-.kpi .v{font-family:'IBM Plex Mono',monospace;font-size:25px;font-weight:500;letter-spacing:-.01em}
-.row{display:flex;align-items:flex-start;gap:12px;padding:18px 20px;min-height:76px}
-.row .name{font-size:17px;font-weight:500;padding-top:2px}
-.sep{border-bottom:1px solid #1B1F25}
-.right{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
-.right .v{font-family:'IBM Plex Mono',monospace;font-size:24px;font-weight:500;letter-spacing:-.01em}
+.dot{width:6px;height:6px;border-radius:3px;background:#4ADE80}
+.dot.warn{background:#F0A93B}
+.hero{padding:18px 20px 20px}
+h1{margin:0;font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.1}
+.kpi{display:flex;align-items:baseline;gap:14px;margin-top:14px}
+.kpi .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .k{font-size:16px;color:#9A9A96}
+.item{border-top:1px solid rgba(255,255,255,.09);padding:18px 20px}
+.row{display:flex;align-items:center;gap:10px}
+.row .name{font-size:18px;font-weight:600;white-space:nowrap}
+.right{text-align:right}
+.right .v{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
 .right .v.small{font-size:19px}
-.under{padding:0 20px 22px;margin-top:-12px;font-size:14px;color:#A2AAB4;
- font-family:'IBM Plex Mono',monospace}
-.chips{display:flex;gap:8px;padding:14px 20px;border-bottom:1px solid #1B1F25}
-.chips button{font:inherit;font-size:15px;min-height:40px;padding:0 16px;border-radius:20px;
- border:1px solid #1B1F25;background:transparent;color:#A2AAB4;cursor:pointer}
-.chips button.on{border-color:#2A3039;background:#151A20;color:#EDEFF2;font-weight:500}
-.part{padding:24px 20px 6px;font-family:'IBM Plex Mono',monospace;font-size:12px;
- letter-spacing:.18em;color:#8A929C}
-.note{padding:18px 20px;font-size:14px;line-height:1.5;color:#8A929C}
-.kv{display:flex;align-items:baseline;gap:12px;padding:14px 20px;border-bottom:1px solid #1B1F25;
- font-size:17px}
-.kv .k{color:#A2AAB4}
-.kv .v{font-family:'IBM Plex Mono',monospace}
-.para{padding:16px 20px;font-size:15px;line-height:1.55;color:#A2AAB4;border-bottom:1px solid #1B1F25}
-.back{padding:16px 20px 8px;font-size:15px;color:#A2AAB4}
-.banner{margin:14px 20px;padding:14px 16px;border-left:2px solid #E2A33C;background:#15130E}
-.banner.crit{border-color:#F0565C;background:#170F10}
+svg.chev{width:9px;height:15px;flex:none;fill:none;stroke:#6E6E6A;stroke-width:1.8;
+ stroke-linecap:round}
+.bar{position:relative;height:8px;background:#26262C;margin:18px 19px 0 0}
+.bar i{position:absolute;top:0;bottom:0;display:block}
+.bar u{position:absolute;top:-5px;width:2px;height:18px;background:#8C8C88;display:block}
+.bar b{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;
+ border-radius:9px;background:#F2F2F0;border:3px solid #0A0A0B;display:block}
+.legend{display:flex;margin:9px 19px 0 0;font-variant-numeric:tabular-nums}
+.legend>*{width:33%;font-size:14.5px}
+.legend .m{width:34%;text-align:center}
+.legend .e{text-align:right}
+.legend span{display:block;font-size:14px;color:#8C8C88;font-variant-numeric:normal}
+.chips{display:flex;gap:22px;padding:0 20px 2px}
+.chips button{font:inherit;font-size:15px;min-height:40px;padding:0;border:0;
+ border-bottom:2px solid transparent;background:none;color:#9A9A96;cursor:pointer}
+.chips button.on{color:#F2F2F0;border-bottom-color:#F2F2F0;font-weight:500}
+.state{display:flex;align-items:center;gap:10px;padding:10px 20px 0}
+.state b{font-size:15px;font-weight:600;letter-spacing:.1em}
+.state .p{width:9px;height:9px;border-radius:5px}
+.big{font-size:52px;font-weight:600;letter-spacing:-.025em;line-height:1;
+ font-variant-numeric:tabular-nums;margin-top:20px}
+.kv{display:flex;align-items:baseline;gap:12px;padding:14px 20px;
+ border-top:1px solid rgba(255,255,255,.09);font-size:16px}
+.kv .k{color:#9A9A96}
+.kv .v{font-weight:500;font-variant-numeric:tabular-nums}
+.note{padding:14px 20px;font-size:14.5px;line-height:1.5;color:#9A9A96}
+.back{padding:14px 20px 4px;font-size:16px;min-height:44px}
+.banner{margin:14px 20px;padding:14px 16px;border-left:2px solid #F0A93B;background:#15130E}
+.banner.crit{border-color:#FB7185;background:#170F10}
 .banner b{display:block;font-size:17px;font-weight:600}
 .banner .sec{margin-top:4px}
 .hide{display:none}
-.big{font-family:'IBM Plex Mono',monospace;font-size:40px;font-weight:500;letter-spacing:-.02em}
-table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:12px 10px;border-bottom:1px solid #1B1F25;font-size:15px}
-th{font-size:12px;letter-spacing:.14em;color:#8A929C;font-weight:400;
- font-family:'IBM Plex Mono',monospace}
-td.r{text-align:right;font-family:'IBM Plex Mono',monospace}
-.btn{display:inline-block;padding:6px 12px;border:1px solid #2A3039;border-radius:8px;
- font-size:14px;color:#EDEFF2}
-.btn:hover{background:#151A20}
+.split{display:flex;height:7px;background:#26262C;margin-top:22px}
+.tail{flex-grow:1;border-top:1px solid rgba(255,255,255,.09);min-height:24px}
 .desk{display:none}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;gap:4px;
- padding:10px 12px calc(20px + env(safe-area-inset-bottom));background:#0B0D10;
- border-top:1px solid #1B1F25;z-index:2}
-nav.tabs a{flex-grow:1;min-height:48px;display:flex;flex-direction:column;align-items:center;
- justify-content:center;gap:5px;font-size:12px;color:#8A929C}
-nav.tabs a.on{color:#EDEFF2;font-weight:500}
-nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;
+ padding-bottom:env(safe-area-inset-bottom);background:#0A0A0B;
+ border-top:1px solid rgba(255,255,255,.09);z-index:2}
+nav.tabs a{flex-grow:1;min-height:62px;display:flex;flex-direction:column;align-items:center;
+ justify-content:center;gap:4px;font-size:12px;color:#8C8C88}
+nav.tabs a.on{color:#F2F2F0;font-weight:600}
+nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;
  stroke-linecap:round;stroke-linejoin:round}
 @media(min-width:900px){
  body{padding-bottom:40px}
@@ -128,8 +141,6 @@ nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1
  .desk{display:block}
  nav.tabs.desk{position:static;display:flex;border-top:0;padding:0;gap:6px;background:none}
  nav.tabs.desk a{flex-grow:0;min-height:40px;padding:0 14px;flex-direction:row;font-size:15px}
- .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
- .cols>*{border-bottom:1px solid #1B1F25}
 }
 """
 
@@ -139,15 +150,9 @@ var chips=document.querySelectorAll('.chips [data-filter]');
 if(!chips.length)return;
 chips.forEach(function(c){c.addEventListener('click',function(){
  chips.forEach(function(x){x.classList.remove('on')});c.classList.add('on');
- var f=c.dataset.filter,n=0;
+ var f=c.dataset.filter;
  document.querySelectorAll('[data-kind]').forEach(function(row){
-  var ok=!f||row.dataset.kind===f;row.classList.toggle('hide',!ok);});
- /* LE COMPTE VIENT D'UNE SEULE LISTE : chaque décision existe deux fois
-    dans la page, en ligne sur mobile et en rang de table sur desktop, et
-    le compteur affichait le double (constaté 2026-09-24). */
- n=document.querySelectorAll('.mob [data-kind]:not(.hide)').length;
- var e=document.getElementById('count');
- if(e)e.textContent=n+(n===1?' decision':' decisions');});});
+  row.classList.toggle('hide',!(!f||row.dataset.kind===f));});});});
 })();
 """
 
@@ -158,6 +163,10 @@ ICONS = {
 }
 PAGES = (("Positions", "index.html"), ("Journal", "journal.html"),
          ("Performance", "performance.html"))
+#: WHAT SAYS « YOU CAN PRESS THIS » (Vincent, 2026-09-24): the rows of
+#: Positions were links with nothing to show it.
+CHEVRON = ('<svg class="chev" viewBox="0 0 9 15" aria-hidden="true">'
+           '<path d="M1.5 1.5L7 7.5L1.5 13.5"></path></svg>')
 
 
 # -- small helpers -------------------------------------------------------------
@@ -300,9 +309,9 @@ def shell(title, active, body, snap, ctx) -> str:
 <div class="wrap">
 <div class="top"><span class="tag">{CONTEXTE}</span>
 <nav class="tabs desk">{tabs}</nav><span class="grow"></span>
+<span class="dot{' warn' if snap['status']['system'] != 'online' else ''}"></span>
 <span class="sec">{h(when(ctx['rendered'], ctx))}</span></div>
 {fixture}{body}
-<p class="note">paper · no key · no capital · Europe/Paris</p>
 </div>
 <nav class="tabs mob">{tabs}</nav>
 <script>{JS}</script></body></html>"""
@@ -311,57 +320,102 @@ def shell(title, active, body, snap, ctx) -> str:
 def state_banner(snap) -> str:
     """The only banner: the system needs a look, and it says what is kept."""
     st = snap["status"]
+    #: CE QUE ÇA CHANGE POUR LE LECTEUR, PAS LA CAUSE TECHNIQUE (Vincent,
+    #: 2026-09-24) : la bannière nommait un registre incohérent. La cause
+    #: reste dans le journal et dans les diagnostics.
     if st["system"] != "online":
-        return (f'<div class="banner crit"><b>System paused</b><span class="sec">'
-                f'{h(st["paused_reason"])}. Positions are kept exactly as they were, '
-                f'nothing is evaluated and nothing is closed.</span></div>')
+        return ('<div class="banner crit"><b>Paused</b><span class="sec">'
+                'Your positions are frozen where they were. Nothing will be '
+                'closed and no new trade will be proposed until it is '
+                'fixed.</span></div>')
     if st["data"] != "up to date":
-        return ('<div class="banner"><b>Price data unavailable</b><span class="sec">'
-                'No closed candle came. Positions are kept exactly as they were, '
-                'nothing closed.</span></div>')
+        return ('<div class="banner"><b>No price yet</b><span class="sec">'
+                'The last hourly candle has not arrived. Your positions are '
+                'kept exactly as they were.</span></div>')
     return ""
 
 
 # -- Positions -------------------------------------------------------------------
 
-def position_row(sig, ctx) -> str:
+def _pct(valeur, bas, haut) -> float:
+    """Where a price sits between the stop and the target, 0 to 1. The axis
+    always runs from the loss to the gain, whichever side the trade is."""
+    etendue = D(haut) - D(bas)
+    if not etendue:
+        return 0.0
+    part = float((D(valeur) - D(bas)) / etendue)
+    return min(1.0, max(0.0, part))
+
+
+def plan_bar(plan, prix, *, haut=False, ici="now") -> str:
+    """THE TRADE, DRAWN (Vincent, 2026-09-24): stop, entry and target on one
+    axis, the current price as the dot, the travelled ground coloured by its
+    sign. Three figures already on the screen, one picture.
+
+    A driver version without a take profit has no axis to draw on: the
+    figures stay, the bar does not appear rather than being invented.
+    """
+    if plan is None or plan.get("target") is None or prix is None:
+        return ""
+    bas, haut_px = plan["stop"], plan["target"]
+    entree, ou = _pct(plan["fill"], bas, haut_px), _pct(prix, bas, haut_px)
+    gagne = ou >= entree
+    a, b = sorted((entree, ou))
+    style = "" if not haut else ' style="height:10px"'
+    return (f'<div class="bar"{style}>'
+            f'<i style="left:{a:.1%};right:{1 - b:.1%};'
+            f'background:{"#2F6B4A" if gagne else "#8E3A4E"}"></i>'
+            f'<u style="left:{entree:.1%}"></u>'
+            f'<b style="left:{ou:.1%}"></b></div>'
+            f'<div class="legend"><div>{h(fmt_int(bas))}<span>stop</span></div>'
+            f'<div class="m">{h(fmt_int(prix))}<span>{ici}</span></div>'
+            f'<div class="e">{h(fmt_int(haut_px))}<span>target</span></div></div>')
+
+
+def position_row(sig, ctx, *, frais=True) -> str:
     rec = sig["recorded"]
     montant, classe, petit = amount_of(sig)
-    cible = (f' · target {h(fmt_int(rec["target"]))}' if rec.get("target") is not None
-             else " · no target")
-    return f"""<a href="trade-{sig['n']}.html"><div class="row">
+    prix = rec.get("last_price") or rec["fill"]
+    #: UN PRIX QUI N'ARRIVE PLUS N'EST PAS LE PRIX MAINTENANT (Vincent,
+    #: 2026-09-23) : la légende le dit, sur la barre comme ailleurs.
+    return f'''<a class="item" href="trade-{sig['n']}.html"><div class="row">
 <span class="name">{identity(sig)}</span><span class="grow"></span>
-<span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span>
-<span class="sec">{CURRENT}</span></span></div>
-<div class="under">stop {h(fmt_int(rec["stop"]))}{cible}</div></a>"""
+<span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span></span>
+{CHEVRON}</div>{plan_bar(rec, prix, ici="now" if frais else "last seen")}</a>'''
 
 
 def pending_row(sig, ctx) -> str:
-    return f"""<a href="trade-{sig['n']}.html"><div class="row">
+    return f'''<a class="item" href="trade-{sig['n']}.html"><div class="row">
 <span class="name">{identity(sig)}</span><span class="grow"></span>
-<span class="right"><span class="v small warn">waiting</span>
-<span class="sec">decide in Telegram</span></span></div>
-<div class="under">expires {h(when(sig["expires"], ctx))}</div></a>"""
+<span class="right"><span class="v small warn">{TO_APPROVE}</span>
+<span class="sec">decide in Telegram · {h(when(sig["expires"], ctx))}</span></span>
+{CHEVRON}</div></a>'''
 
 
 def page_home(snap, ctx) -> str:
     v = views(snap)
     ouvertes, attente = v["open"], v["pending"]
     risque = sum((D(s["recorded"]["stop_loss_gross"]) for s in ouvertes), D(0))
-    titre = ("No position open" if not ouvertes else
-             f"{len(ouvertes)} position{'s' if len(ouvertes) > 1 else ''} open")
+    latent = sum((D(s["recorded"]["unrealized"]) for s in ouvertes
+                  if s["recorded"].get("unrealized") is not None), D(0))
+    frais = snap["status"]["data"] == "up to date"
+    titre = ("Nothing open" if not ouvertes else
+             f"{len(ouvertes)} trade{'s' if len(ouvertes) > 1 else ''} open")
     entete = f'<div class="hero"><h1>{titre}</h1>'
     if ouvertes:
-        entete += (f'<div class="kpi"><span class="k">Planned loss at stops</span>'
-                   f'<span class="grow"></span><span class="v neg">'
-                   f'{h(fmt_usd(-risque))}</span></div>')
+        entete += (f'<div class="kpi"><span class="v '
+                   f'{"pos" if latent > 0 else "neg" if latent < 0 else "neu"}">'
+                   f'{h(fmt_usd(latent))}</span>'
+                   f'<span class="k">{"now" if frais else "last seen"}</span>'
+                   f'<span class="grow"></span><span class="k n">'
+                   f'{h(fmt_usd(-risque))} at the stops</span></div>')
     entete += "</div>"
     lignes = "".join(pending_row(s, ctx) for s in attente)
-    lignes += "".join(position_row(s, ctx) for s in ouvertes)
+    lignes += "".join(position_row(s, ctx, frais=frais) for s in ouvertes)
     if not ouvertes and not attente:
-        lignes = (f'<p class="note">Nothing is open. The next signal comes from the '
-                  f'next EMA cross of a 1h candle.</p>')
-    corps = state_banner(snap) + entete + f'<div class="cols">{lignes}</div>'
+        lignes = ('<p class="note">The next signal comes from the next EMA '
+                  'cross of a 1h candle.</p>')
+    corps = state_banner(snap) + entete + lignes + '<div class="tail"></div>'
     return shell("Positions", "Positions", corps, snap, ctx)
 
 
@@ -370,159 +424,159 @@ def page_home(snap, ctx) -> str:
 def journal_row(sig, ctx) -> str:
     montant, classe, petit = result_of(sig)
     #: EN ATTENTE : l'échéance, pas un qualificatif de résultat.
-    dessous = (f'expires {h(when(sig["expires"], ctx))}' if waiting(sig)
-               else f"{qualifier_of(sig)}")
-    return f"""<a class="sep" href="trade-{sig['n']}.html" data-kind="{kind_of(sig)}">
-<div class="row"><span class="col"><span class="name">{identity(sig)}</span>
-<span class="sec">{state_of(sig)}</span></span><span class="grow"></span>
-<span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span>
-<span class="sec">{dessous} ›</span></span></div></a>"""
-
-
-def journal_table(sigs, ctx) -> str:
-    lignes = []
-    for sig in sigs:
-        montant, classe, _petit = result_of(sig)
+    #: DEUX LIGNES COURTES DE CHAQUE CÔTÉ : le nom se repliait sur sa
+    #: marque, et le qualificatif coupait le montant en deux (2026-09-24).
+    if waiting(sig):
+        dessous = f'expires {h(when(sig["expires"], ctx))}'
+    else:
         #: LE NET EN DOLLARS RESTE, À CÔTÉ ET JAMAIS À LA PLACE — et un
         #: signal non pris n'en porte pas : son résultat est hypothétique.
-        dollars = ("" if kind_of(sig) == "untaken" else amount_of(sig)[0])
-        lignes.append(
-            f'<tr data-kind="{kind_of(sig)}"><td>{identity(sig)}</td>'
-            f'<td><b>{state_of(sig)}</b></td>'
-            f'<td class="r"><span class="{classe}">{h(montant)}</span>'
-            f' <span class="sec">{qualifier_of(sig)}</span></td>'
-            f'<td class="r sec">{h(dollars)}</td>'
-            f'<td class="r"><a class="btn" href="trade-{sig["n"]}.html">Open ›</a>'
-            f'</td></tr>')
-    return (f'<div class="desk" style="padding:0 20px"><table><thead><tr>'
-            f'<th>SIGNAL</th><th>STATE</th><th class="r">NET R</th>'
-            f'<th class="r">NET</th><th></th></tr></thead><tbody>'
-            f'{"".join(lignes)}</tbody></table></div>')
+        dessous = (h(amount_of(sig)[0]) if kind_of(sig) == "taken"
+                   else qualifier_of(sig))
+    marque = (' · <span class="tag">TEST</span>' if sig["source"] == TEST else "")
+    return f'''<a class="item" href="trade-{sig['n']}.html" data-kind="{kind_of(sig)}">
+<div class="row"><span><span class="name">BTC {h(SIDES[sig["side"]])} · #{sig["n"]}</span>
+<span class="sec" style="display:block;margin-top:3px">{state_of(sig)}{marque}</span></span>
+<span class="grow"></span>
+<span class="right"><span class="v {classe}{' small' if petit else ''}">{h(montant)}</span>
+<span class="sec" style="display:block">{dessous}</span></span>{CHEVRON}</div></a>'''
 
 
 def page_journal(snap, ctx) -> str:
     sigs = sorted(snap["signals"], key=lambda s: -s["n"])
-    chips = ('<div class="chips">'
-             '<button type="button" class="on" data-filter="">All</button>'
-             '<button type="button" data-filter="taken">Taken</button>'
-             '<button type="button" data-filter="untaken">Not taken</button></div>')
-    corps = (f'<div class="hero" style="padding-bottom:0;border-bottom:0"><h1>Journal</h1>'
-             f'<div class="sec" style="margin-top:6px"><span id="count">{len(sigs)} '
-             f'decision{"s" if len(sigs) != 1 else ""}</span></div></div>'
+    pris = len([s for s in sigs if kind_of(s) == "taken"])
+    laisses = len([s for s in sigs if kind_of(s) == "untaken"])
+    chips = (f'<div class="chips">'
+             f'<button type="button" class="on" data-filter="">All {len(sigs)}</button>'
+             f'<button type="button" data-filter="taken">Traded {pris}</button>'
+             f'<button type="button" data-filter="untaken">Skipped {laisses}'
+             f'</button></div>')
+    corps = ('<div class="hero" style="padding-bottom:14px"><h1>Journal</h1></div>'
              + chips
-             + f'<div class="mob">{"".join(journal_row(s, ctx) for s in sigs)}</div>'
-             + journal_table(sigs, ctx))
+             + "".join(journal_row(s, ctx) for s in sigs)
+             + '<div class="tail"></div>')
     return shell("Journal", "Journal", corps, snap, ctx)
 
 
 # -- Performance -------------------------------------------------------------------
 
-def perf_row(titre, valeur, classe, sous, *, petit=False) -> str:
-    return f"""<div class="row sep" style="flex-direction:column;align-items:stretch;gap:6px">
-<div style="display:flex;align-items:baseline"><span class="name">{h(titre)}</span>
-<span class="grow"></span><span class="right"><span class="v {classe}
-{' small' if petit else ''}">{h(valeur)}</span></span></div>
-<div class="sec">{h(sous)}</div></div>"""
+def _latent(sigs) -> "D":
+    return sum((D(s["recorded"]["unrealized"]) for s in sigs
+                if s["recorded"] and s["recorded"]["status"] == "open"
+                and s["recorded"].get("unrealized") is not None), D(0))
 
 
-def _group(perf, sigs) -> str:
-    """The three lines of a scope: what closed, what is open, what was left.
-
-    THE NET R LEADS, THE DOLLARS FOLLOW (Vincent, 2026-09-24): R compares
-    decisions, the net in dollars is the economic measure of the trades
-    TAKEN — and the two totals never mix with the hypothetical results of
-    the signals that were not taken.
-    """
-    pris, ouvert = perf["taken"], perf["open"]
-    refuses, expires = perf["hypothetical"][REJECTED], perf["hypothetical"][EXPIRED]
-    #: TOUS LES SIGNAUX NON PRIS COMPTENT, pas seulement ceux dont la
-    #: simulation est terminée : sinon un signal laissé passer dont la
-    #: simulation tourne encore disparaissait de la page (constaté en
-    #: production le 2026-09-24).
+def _skipped(perf, sigs) -> str:
+    """The signals left alone: their hypothetical total, set apart, and
+    named so — never added to what the trades taken gave."""
     non_pris = len([s for s in sigs if kind_of(s) == "untaken"])
-    finis = refuses["n"] + expires["n"]
-    tournent = non_pris - finis
-    clos = (perf_row("Closed", fmt_r(pris["cum_r"]),
-                     "pos" if D(pris["cum_r"]) > 0 else "neg",
-                     f'{fmt_usd(pris["net_usd"])} net · '
-                     f'{pris["n"]} trade{"s" if pris["n"] != 1 else ""} · '
-                     f'{pris["wins"]} won, {pris["losses"]} lost')
-            if pris["n"] else
-            perf_row("Closed", "—", "neu", "nothing closed yet", petit=True))
-    latent = sum((D(s["recorded"]["unrealized"]) for s in sigs
-                  if s["recorded"] and s["recorded"]["status"] == "open"
-                  and s["recorded"].get("unrealized") is not None), D(0))
-    ouvertes = (perf_row("Open", fmt_r(ouvert["unrealized_r"]),
-                         "pos" if D(ouvert["unrealized_r"]) >= 0 else "neg",
-                         f'{fmt_usd(latent)} {CURRENT} · {ouvert["n"]} '
-                         f'position{"s" if ouvert["n"] != 1 else ""}')
-                if ouvert["n"] else "")
     if not non_pris:
-        return clos + ouvertes
+        return ""
+    refuses, expires = perf["hypothetical"][REJECTED], perf["hypothetical"][EXPIRED]
+    finis = refuses["n"] + expires["n"]
     somme = D(refuses["cum_r"]) + D(expires["cum_r"])
-    reste = ("still running" if non_pris == 1 else "all still running"
-             ) if not finis else (
-        "the other still running" if tournent == 1 else f"{tournent} still running")
-    if not tournent:
-        detail = (f'{finis} {SIMULATED} result{"s" if finis != 1 else ""} · '
-                  f'hypothetical, never in your P&L')
-    elif not finis:
-        detail = f'{non_pris} {SIMULATED} · {reste}'
-    else:
-        detail = (f'{finis} of {non_pris} {SIMULATED} · {reste} · '
-                  f'hypothetical, never in your P&L')
-    return clos + ouvertes + perf_row(
-        "Not taken", fmt_r(somme) if finis else "—", "neu", detail, petit=True)
+    return (f'<div class="kv"><span class="k">{non_pris} signal'
+            f'{"s" if non_pris != 1 else ""} skipped<span class="sec" '
+            f'style="display:block;margin-top:2px">never in the figure above'
+            f'</span></span><span class="grow"></span>'
+            f'<span class="v neu">{h(fmt_r(somme) if finis else "—")}</span></div>')
+
+
+def _block(perf, sigs, *, titre) -> str:
+    """One block, not two lists: what the closed trades gave, how they
+    split, what is still open, and the skipped ones set apart."""
+    pris, ouvert = perf["taken"], perf["open"]
+    if not pris["n"]:
+        corps = (f'<div class="hero" style="padding-top:8px">'
+                 f'<div class="tag">{h(titre.upper())}</div>'
+                 f'<div class="kpi"><span class="k">Nothing closed yet</span>'
+                 f'</div></div>')
+        return corps + _skipped(perf, sigs)
+    gagnes, perdus = pris["wins"], pris["losses"]
+    part = 100.0 * gagnes / max(1, gagnes + perdus)
+    corps = [f'<div class="hero" style="padding-top:8px">'
+             f'<div class="tag">{h(titre.upper())}</div>',
+             f'<div class="big {"pos" if D(pris["net_usd"]) > 0 else "neg"}">'
+             f'{h(fmt_usd(pris["net_usd"]))}</div>',
+             f'<div class="kpi"><span class="k n">{h(fmt_r(pris["cum_r"]))}</span>'
+             f'<span class="k">·</span><span class="k">{pris["n"]} trade'
+             f'{"s" if pris["n"] != 1 else ""} closed</span></div>',
+             f'<div class="split"><i style="width:{part:.0f}%;background:#4ADE80">'
+             f'</i><i style="width:1.5%"></i><i style="flex-grow:1;'
+             f'background:#FB7185"></i></div>',
+             f'<div class="legend" style="margin-right:0"><div style="width:50%">'
+             f'<span style="font-size:14.5px;color:#9A9A96">{gagnes} won</span>'
+             f'</div><div class="e" style="width:50%"><span style="font-size:14.5px;'
+             f'color:#9A9A96">{perdus} lost</span></div></div></div>']
+    if ouvert["n"]:
+        latent = _latent(sigs)
+        corps.append(
+            f'<div class="kv"><span class="k">{ouvert["n"]} still open</span>'
+            f'<span class="grow"></span><span class="v '
+            f'{"pos" if latent > 0 else "neg" if latent < 0 else "neu"}">'
+            f'{h(fmt_usd(latent))}</span></div>')
+    return "".join(corps) + _skipped(perf, sigs)
 
 
 def page_performance(snap, ctx) -> str:
     sigs = snap["signals"]
     tests = [s for s in sigs if s["source"] == TEST]
     live = [s for s in sigs if s["source"] != TEST]
-    corps = f'<div class="hero" style="padding-bottom:0;border-bottom:0"><h1>Performance</h1></div>'
+    corps = '<div class="hero" style="padding-bottom:0"><h1>Performance</h1></div>'
     if tests:
-        corps += ('<div class="part">TEST RESULTS</div>'
-                  + _group(snap["performance"][TEST], tests))
-    corps += ('<div class="part">PAPER TRADES</div>'
-              + _group(snap["performance"]["live"], live))
-    corps += ('<p class="note">Test results never qualify the strategy.</p>'
-              if tests else "")
+        corps += _block(snap["performance"][TEST], tests, titre="Rehearsal runs")
+    corps += _block(snap["performance"]["live"], live, titre="Paper trades")
+    corps += '<div class="tail"></div>'
     return shell("Performance", "Performance", corps, snap, ctx)
 
 
 # -- one page per signal ------------------------------------------------------------
 
+#: LA COULEUR DE L'ÉTAT, ET SON POINT. Une pastille et un mot : ce que ce
+#: trade EST, avant tout chiffre.
+ETATS = {OPEN: ("pos", "#4ADE80"), CLOSED: ("neu", "#6E6E6A"),
+         TO_APPROVE: ("warn", "#F0A93B"), NOT_TAKEN: ("neu", "#6E6E6A")}
+
+
 def _hero_trade(sig, snap, ctx) -> str:
-    """THE STATE FIRST, THEN THE TWO UNITS (Vincent, 2026-09-24): one word
-    tells what this trade is, and the dollars and the net R follow."""
+    """THE STATE FIRST, THEN THE RESULT, THEN THE PLAN (Vincent,
+    2026-09-24): a pill says what this trade is, the money follows at the
+    size of the page, and the R travels beside it — never instead of it."""
     rec, ref = sig["recorded"], sig["reference"]
-    montant, classe, petit = (result_of(sig) if kind_of(sig) == "untaken"
+    montant, classe, petit = (result_of(sig) if kind_of(sig) != "taken"
                               else amount_of(sig))
     etat, qualite = state_of(sig), qualifier_of(sig)
-    lignes = [f'<div class="hero"><h1>{h(etat)}</h1>',
-              f'<div class="sec" style="margin-top:6px">BTC '
-              f'{h(SIDES[sig["side"]])} · #{sig["n"]} · {CONTEXTE}</div>',
-              f'<div class="big {classe}" style="margin-top:16px">{h(montant)}</div>']
+    couleur = ETATS.get(etat, ("neu", "#6E6E6A"))
+    lignes = [f'<div class="state"><span class="p" style="background:'
+              f'{couleur[1]}"></span><b class="{couleur[0]}">{h(etat.upper())}'
+              f'</b></div>',
+              f'<div class="hero" style="padding-top:12px">'
+              f'<div style="display:flex;align-items:baseline;gap:10px">'
+              f'<span style="font-size:26px;font-weight:600">BTC '
+              f'{h(SIDES[sig["side"]])}</span><span class="sec n" '
+              f'style="font-size:19px">#{sig["n"]}</span></div>',
+              f'<div class="big {classe}">{h(montant)}</div>']
     seconde = qualite
     if rec and rec["status"] == "closed" and rec.get("r") is not None:
         seconde = (f'{h(fmt_r(rec["r"]))} · {qualite} · '
                    f'{CAUSES.get(rec["exit_kind"], "")}')
     elif rec and rec["status"] == "open" and rec.get("unrealized_r") is not None:
-        seconde = f'{h(fmt_r(rec["unrealized_r"]))} · {qualite}'
+        seconde = (f'{h(fmt_r(rec["unrealized_r"]))} · {qualite}'
+                   + (f' · at {h(fmt_int(rec["last_price"]))}, '
+                      f'1h close {h(when(rec["last_ts"], ctx))}'
+                      if rec.get("last_ts") else ""))
+    elif etat == TO_APPROVE:
+        seconde = f'decide in Telegram before {h(when(sig["expires"], ctx))}'
     elif qualite == SIMULATED and ref and ref["status"] == "closed" \
             and ref.get("net") is not None:
         seconde = f'{h(fmt_usd(ref["net"]))} · {qualite}, never your P&amp;L'
     elif qualite == SIMULATED:
         seconde = f'{qualite} · no result yet'
-    lignes.append(f'<div class="sec" style="font-size:16px;margin-top:4px">'
+    lignes.append(f'<div class="sec" style="font-size:16px;margin-top:10px">'
                   f'{seconde}</div>')
-    if rec and rec["status"] == "open" and rec.get("last_ts"):
-        lignes.append(f'<div class="sec" style="margin-top:10px">from the 1h candle '
-                      f'closed at {h(when(rec["last_ts"], ctx))} · '
-                      f'<span class="n">{h(fmt_int(rec["last_price"]))}</span></div>')
-    elif rec and rec["status"] == "open":
-        lignes.append(f'<div class="sec" style="margin-top:10px">no 1h candle has closed '
-                      f'since the entry · first value at '
+    if rec and rec["status"] == "open" and not rec.get("last_ts"):
+        lignes.append(f'<div class="sec" style="margin-top:8px">no 1h candle has '
+                      f'closed since the entry · first value at '
                       f'{h(when(snap["status"]["next_decision"], ctx))}</div>')
     return "".join(lignes) + "</div>"
 
@@ -533,27 +587,41 @@ def kv(cle, valeur) -> str:
 
 
 def page_trade(sig, snap, ctx) -> str:
-    """The plan, the decision and the exit — four figures, four instants,
-    and NOT ONE sentence explaining the screen (Vincent, 2026-09-24)."""
+    """The plan, drawn and then listed — and NOT ONE line of the machine:
+    no intention identifier, no driver name (Vincent, 2026-09-24)."""
     rec, ref = sig["recorded"], sig["reference"]
     plan = rec or ref
-    retour = ("index.html" if rec and rec["status"] == "open" else "journal.html")
-    nom = "Positions" if retour == "index.html" else "Journal"
-    corps = [f'<a class="back" href="{retour}">‹ {nom}</a>',
+    #: LE RETOUR SUIT LE CHEMIN, ET L'ONGLET ACTIF AVEC LUI : la fiche
+    #: montrait « Journal » en onglet même venue de Positions (relevé
+    #: 2026-09-24).
+    depuis = "Positions" if rec and rec["status"] == "open" else "Journal"
+    retour = "index.html" if depuis == "Positions" else "journal.html"
+    corps = [f'<a class="back sec" href="{retour}">‹ Back</a>',
              _hero_trade(sig, snap, ctx)]
+    if plan and plan.get("target") is not None:
+        fini = plan.get("status") == "closed"
+        prix = ((plan.get("exit") if fini else plan.get("last_price"))
+                or plan["fill"])
+        ici = "exit" if fini else ("now" if not waiting(sig) else "last price")
+        corps.append(f'<div style="padding:0 20px 24px">'
+                     f'{plan_bar(plan, prix, haut=True, ici=ici)}</div>')
     if plan:
         corps.append(kv("Entry" if rec else "Asked for", h(fmt_int(plan["fill"]))))
-        corps.append(kv("Stop", f'{h(fmt_int(plan["stop"]))} · '
-                                f'{h(fmt_usd(-D(plan["stop_loss_gross"])))}'))
-        if plan.get("target") is not None:
-            corps.append(kv("Take profit", f'{h(fmt_int(plan["target"]))} · '
-                                           f'{h(fmt_usd(plan["target_gain_gross"]))}'))
+        #: LA BARRE PORTE DÉJÀ LES DEUX PRIX : la ligne ne les répète pas.
+        dessine = plan.get("target") is not None
+        corps.append(kv("Loss at the stop",
+                        f'<span class="neg">{h(fmt_usd(-D(plan["stop_loss_gross"])))}'
+                        f'</span>' + ("" if dessine else
+                                      f' · {h(fmt_int(plan["stop"]))}')))
+        if dessine:
+            corps.append(kv("Gain at the target",
+                            f'<span class="pos">'
+                            f'{h(fmt_usd(plan["target_gain_gross"]))}</span>'))
         else:
-            corps.append(kv("Take profit", '<span class="neu">none · '
-                                           f'{h(sig["driver"]["strategy"])}</span>'))
-        corps.append(kv("Size", f'{h(fmt_size(plan["size"]))} BTC ≈ '
+            corps.append(kv("Target", '<span class="neu">none</span>'))
+        corps.append(kv("Size", f'{h(fmt_size(plan["size"]))} BTC · '
                                 f'{h(fmt_cash(plan["notional"], 0))}'))
-    if sig["decided_at"]:
+    if sig["decided_at"] and not waiting(sig):
         corps.append(kv(h(sig["decision_label"]), h(when(sig["decided_at"], ctx))))
     if rec and rec["status"] == "closed":
         corps.append(kv("Closed", f'{h(when(rec["exit_ts"], ctx))} · '
@@ -564,9 +632,8 @@ def page_trade(sig, snap, ctx) -> str:
         corps.append(kv("Simulated exit", f'{h(when(ref["exit_ts"], ctx))} · '
                                           f'{h(fmt_int(ref["exit"]))} · '
                                           f'{CAUSES.get(ref["exit_kind"], "")}'))
-    corps.append(f'<p class="note">{h(sig["intention_id"] or "")} · '
-                 f'{h(sig["driver"]["strategy"])}</p>')
-    return shell(f'{state_of(sig)} #{sig["n"]}', "Journal", "".join(corps),
+    corps.append('<div class="tail"></div>')
+    return shell(f'{state_of(sig)} #{sig["n"]}', depuis, "".join(corps),
                  snap, ctx)
 
 

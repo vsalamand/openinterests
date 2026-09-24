@@ -77,14 +77,15 @@ def test_the_numbers_reconcile_from_one_data_set():
     #: the dollars follow, and the two never mix with the hypothetical ones
     perf = texte(pages["performance.html"])
     assert fmt_r(p["cum_r"]) in perf and fmt_usd(p["net_usd"]) in perf
-    assert f'{p["wins"]} won, {p["losses"]} lost' in perf
+    assert f'{p["wins"]} won' in perf and f'{p["losses"]} lost' in perf
     latent = sum(D(s["recorded"]["unrealized"]) for s in ouverts)
     assert fmt_usd(latent) in perf and fmt_usd(latent) in texte(pages["index.html"])
+    assert "never in the figure above" in perf
     hypo = snap["performance"]["live"]["hypothetical"]
     somme = D(hypo[REJECTED]["cum_r"]) + D(hypo[EXPIRED]["cum_r"])
-    assert "Not taken" in perf and fmt_r(somme) in perf
+    assert "skipped" in perf and fmt_r(somme) in perf
     assert fmt_r(D(p["cum_r"]) + somme) not in perf      # aucun total commun
-    assert "hypothetical, never in your P&amp;L" in perf   # échappé une fois
+    assert "never in the figure above" in perf
 
 
 def test_the_journal_leads_with_the_state_then_the_net_r():
@@ -96,9 +97,9 @@ def test_the_journal_leads_with_the_state_then_the_net_r():
     for s in snap["signals"]:
         etat = dashboard.state_of(s)
         nature = dashboard.qualifier_of(s)
-        assert etat in ("Open", "Closed", "Not taken")
+        assert etat in ("Open", "Closed", "Not taken", "To approve")
         assert etat in journal
-        assert nature in ("current", "final", "simulated")
+        assert nature in ("current", "final", "simulated", "")
         valeur, _classe, _petit = dashboard.result_of(s)
         assert "$" not in valeur                       # le Journal se lit en R
         rec, ref = s["recorded"], s["reference"]
@@ -114,11 +115,11 @@ def test_the_journal_leads_with_the_state_then_the_net_r():
         else:
             assert valeur in ("running", "—") and nature == "simulated"
         assert f'#{s["n"]}' in journal
-    #: un signal non pris ne porte pas de dollars, même dans la table
+    #: un signal non pris ne porte pas de dollars dans sa ligne
+    ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA)
     for s in snap["signals"]:
-        if dashboard.kind_of(s) == "untaken":
-            rang = pages["journal.html"].split(f'trade-{s["n"]}.html')[0].split("<tr")[-1]
-            assert "$" not in rang
+        ligne = dashboard.journal_row(s, ctx)
+        assert ("$" in ligne) == (dashboard.kind_of(s) == "taken"), s["n"]
 
 
 def test_a_trade_page_shows_both_units():
@@ -143,34 +144,61 @@ def test_the_journal_counter_and_its_categories_add_up():
     sigs = snap["signals"]
     pris = [s for s in sigs if dashboard.kind_of(s) == "taken"]
     non_pris = [s for s in sigs if dashboard.kind_of(s) == "untaken"]
-    assert len(pris) + len(non_pris) == len(sigs)
+    attente = [s for s in sigs if dashboard.kind_of(s) == "waiting"]
+    assert len(pris) + len(non_pris) + len(attente) == len(sigs)
     journal = pages["journal.html"]
-    assert f'{len(sigs)} decisions' in texte(journal)
-    assert journal.count('data-kind="taken"') == 2 * len(pris)        # list + table
-    assert journal.count('data-kind="untaken"') == 2 * len(non_pris)
-    for libelle in ("All", "Taken", "Not taken"):
+    #: UNE SEULE LISTE : chaque décision paraît une fois, et une seule.
+    assert journal.count('data-kind="taken"') == len(pris)
+    assert journal.count('data-kind="untaken"') == len(non_pris)
+    for libelle in (f"All {len(sigs)}", f"Traded {len(pris)}",
+                    f"Skipped {len(non_pris)}"):
         assert f'>{libelle}</button>' in journal
 
 
 def test_the_filter_counts_each_decision_once():
-    """Chaque décision existe deux fois dans la page — en ligne sur mobile,
-    en rang de table sur desktop. Le compteur en affichait le double
-    (constaté sur le produit, 2026-09-24)."""
-    js = dashboard.JS.replace(" ", "").replace("\n", "")
-    assert "n=document.querySelectorAll('.mob[data-kind]:not(.hide)').length" in js
-    assert "[data-kind]').forEach" in js                 # les deux vues sont filtrées
+    """Le compteur affichait le double : chaque décision existait deux fois
+    dans la page, en ligne sur mobile et en rang de table sur desktop
+    (constaté sur le produit, 2026-09-24). Il n'y a plus qu'une liste, et
+    les comptes sont écrits sur les filtres eux-mêmes."""
+    snap, pages = site()
+    page = pages["journal.html"]
+    assert page.count('data-kind=') == len(snap["signals"])
+    pris = len([s for s in snap["signals"] if dashboard.kind_of(s) == "taken"])
+    laisses = len([s for s in snap["signals"] if dashboard.kind_of(s) == "untaken"])
+    corps = texte(page)
+    assert f"All {len(snap['signals'])}" in corps
+    assert f"Traded {pris}" in corps and f"Skipped {laisses}" in corps
+    assert "[data-kind]').forEach" in dashboard.JS.replace(" ", "")
 
 
 def test_every_trade_reads_the_same_on_the_journal_and_on_its_page():
     snap, pages = site()
     journal = texte(pages["journal.html"])
     for s in snap["signals"]:
-        page = pages[f"trade-{s['n']}.html"]
+        page = texte(pages[f"trade-{s['n']}.html"])
         montant, _c, _p = dashboard.amount_of(s)
-        assert montant in journal and montant in texte(page)
-        assert s["decision_label"] in texte(page)
-        if s["intention_id"]:
-            assert s["intention_id"] in page
+        #: le net en dollars d'un trade PRIS se lit des deux côtés ; un
+        #: signal non pris n'en porte nulle part hors de sa propre page.
+        if dashboard.kind_of(s) == "taken":
+            assert montant in journal and montant in page
+        valeur, _c2, _p2 = dashboard.result_of(s)
+        assert valeur in journal
+        if not dashboard.waiting(s):
+            assert s["decision_label"] in page
+
+
+def test_no_user_screen_carries_an_engine_identifier():
+    """AUCUNE MÉTADONNÉE TECHNIQUE À L'ÉCRAN (Vincent, 2026-09-24) : ni le
+    pied de page qui nommait l'absence de clé et de capital, ni
+    l'identifiant d'intention, ni le nom du driver."""
+    snap, pages = site()
+    for nom, page in pages.items():
+        corps = texte(page)
+        assert "no key" not in corps and "no capital" not in corps, nom
+        assert "driver-ema" not in corps, nom
+        assert "paper-ema" not in corps, nom
+        for s in snap["signals"]:
+            assert not (s["intention_id"] and s["intention_id"] in corps), nom
 
 
 def test_the_two_driver_segments_are_visible_and_never_mixed():
@@ -180,12 +208,13 @@ def test_the_two_driver_segments_are_visible_and_never_mixed():
     assert v1 and v2
     for s in v1:
         page = texte(pages[f"trade-{s['n']}.html"])
-        assert "driver-ema-v1" in page
         sim = s["recorded"] or s["reference"]
         assert sim is None or sim.get("target") is None
         if sim is not None:
-            #: the target is NAMED ABSENT, never shown as a price
-            assert "Take profit none · driver-ema-v1" in page
+            #: la cible est NOMMÉE ABSENTE, jamais montrée comme un prix,
+            #: et rien n'est dessiné sur un axe qui n'existe pas
+            assert "Target none" in page
+            assert "target" not in page.replace("Target none", "")
     cible = next(s for s in v2 if s["recorded"]
                  and s["recorded"]["exit_kind"] == "take profit")
     assert "take profit" in texte(pages[f"trade-{cible['n']}.html"])
@@ -198,12 +227,12 @@ def test_positions_answers_in_ten_seconds_and_says_nothing_more():
     rec = ouvert["recorded"]
     corps = premier_niveau(pages["index.html"])
     #: what is open, what it risks, where its stop and its target are
-    assert "1 position open" in corps
-    assert "Planned loss at stops" in corps
+    assert "1 trade open" in corps
+    assert "at the stops" in corps
     assert fmt_usd(-D(rec["stop_loss_gross"])) in corps
     assert dashboard.fmt_int(rec["stop"]) in corps
     assert dashboard.fmt_int(rec["target"]) in corps
-    #: and nothing else: no entry, no R, no sentence about the paper stop
+    #: and nothing else: no entry, no R, no explanatory sentence
     assert dashboard.fmt_int(rec["fill"]) not in corps
     assert "before costs" not in corps and "no order rests" not in corps
     assert len(corps.split()) < 70, corps
@@ -215,13 +244,13 @@ def test_the_type_is_readable_without_zooming():
     the PAPER and TEST marks, the section labels and the table headers."""
     css = dashboard.CSS.replace(" ", "")
     assert "font-size:17px" in css
-    tailles = sorted({int(t) for t in re.findall(r"font-size:(\d+)px", css)})
-    assert [t for t in tailles if t < 14] == [11, 12], tailles
-    for bloc in re.findall(r"[^{}]+\{[^}]*font-size:1[12]px[^}]*\}", css):
-        assert any(m in bloc for m in (".tag", ".part", "nav.tabs", "th")), bloc
+    tailles = sorted({float(t) for t in re.findall(r"font-size:([\d.]+)px", css)})
+    assert [t for t in tailles if t < 14] == [12], tailles
+    for bloc in re.findall(r"[^{}]+\{[^}]*font-size:12px[^}]*\}", css):
+        assert any(m in bloc for m in (".tag", "nav.tabs")), bloc
 
 
-def test_the_desktop_hides_the_bottom_bar_and_shows_the_table():
+def test_the_desktop_hides_the_bottom_bar_and_shows_its_own_nav():
     """`nav.tabs` l'emporte sur `.mob` par spécificité : la barre du bas
     restait affichée sur desktop (constaté 2026-09-24)."""
     css = dashboard.CSS.replace(" ", "").replace("\n", "")
@@ -229,7 +258,7 @@ def test_the_desktop_hides_the_bottom_bar_and_shows_the_table():
     assert "nav.tabs.mob{display:none}" in desktop
     assert ".desk{display:block}" in desktop
     _snap, pages = site()
-    assert '<div class="desk"' in pages["journal.html"]
+    assert '<nav class="tabs desk">' in pages["journal.html"]
     assert '<nav class="tabs mob">' in pages["journal.html"]
 
 
@@ -240,29 +269,40 @@ def test_the_pages_are_mobile_first_and_hold_no_foreign_script():
         assert page.count("<script") == 1
         assert "src=" not in page.split("<script")[1][:200]
         assert "fonts.googleapis.com" in page
-    assert "min-height:48px" in dashboard.CSS.replace(" ", "")
+    #: TOUT CE QUI SE PRESSE FAIT AU MOINS 44 px.
+    css = dashboard.CSS.replace(" ", "")
+    assert "min-height:62px" in css and "min-height:44px" in css
+    assert "min-height:40px" in css[css.index("@media(min-width:900px)"):]
 
 
-def test_the_paused_state_is_loud_and_says_nothing_is_evaluated():
+def test_the_paused_state_is_loud_and_says_what_it_means_for_the_reader():
+    """La bannière nommait un registre incohérent : elle dit maintenant ce
+    que la pause change pour son lecteur (Vincent, 2026-09-24)."""
     snap = fixtures.snapshot(paused=True, driver_bytes=BRUT)
     ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA, fixture="p")
     page = dashboard.page_home(snap, ctx)
     assert "banner crit" in page
     corps = texte(page)
-    assert "System paused" in corps and snap["status"]["paused_reason"] in corps
-    assert "nothing is evaluated and nothing is closed" in corps
+    assert "Paused" in corps
+    assert "Your positions are frozen where they were" in corps
+    assert "Nothing will be closed" in corps
+    #: la cause technique reste dans le journal, jamais à l'écran
+    assert snap["status"]["paused_reason"] not in corps
 
 
 def test_a_price_that_stopped_coming_is_never_shown_as_the_price_now():
     snap, pages = site()
     assert snap["status"]["data"] != "up to date"
-    assert "Price data unavailable" in texte(pages["index.html"])
+    assert "No price yet" in texte(pages["index.html"])
     sig = next(s for s in snap["signals"] if s["recorded"]
                and s["recorded"]["status"] == "open")
     page = texte(pages[f"trade-{sig['n']}.html"])
     #: the price that carries the P&L is dated, on the page that shows it
-    assert "from the 1h candle closed at" in page
+    assert "1h close" in page
     assert dashboard.fmt_int(sig["recorded"]["last_price"]) in page
+    #: et sur Positions il n'est jamais légendé « now »
+    accueil = texte(pages["index.html"])
+    assert "last seen" in accueil and " now " not in accueil
 
 
 def test_performance_separates_the_tests_from_the_paper_trades(tmp_path):
@@ -274,12 +314,12 @@ def test_performance_separates_the_tests_from_the_paper_trades(tmp_path):
     snap = scene.at(scene.t + 60)
     ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA)
     corps = texte(dashboard.page_performance(snap, ctx))
-    assert "TEST RESULTS" in corps and "PAPER TRADES" in corps
-    assert corps.index("TEST RESULTS") < corps.index("PAPER TRADES")
-    assert "Test results never qualify the strategy." in corps
+    #: les essais d'abord, la performance ordinaire ensuite — jamais mêlés
+    assert corps.count("Nothing closed yet") == 2
+    assert "REHEARSAL RUNS" in corps and "PAPER TRADES" in corps
+    assert corps.index("REHEARSAL RUNS") < corps.index("PAPER TRADES")
     #: the ordinary performance has no data, and says so without zeros
-    apres = corps[corps.index("PAPER TRADES"):]
-    assert "nothing closed yet" in apres and "$0.00" not in apres
+    assert "$0.00" not in corps and "0.00 R" not in corps
     scene.close()
 
 
@@ -298,8 +338,8 @@ def test_a_signal_left_to_expire_stays_visible_while_its_simulation_runs(tmp_pat
     assert sig["reference"]["status"] == "open"       # la simulation tourne encore
     ctx = dashboard.context(rendered=snap["generated_at"], driver_sha=SHA)
     corps = texte(dashboard.page_performance(snap, ctx))
-    assert "Not taken" in corps and "still running" in corps
-    assert "1 simulated result" not in corps          # rien n'est présenté comme fini
+    assert "1 signal skipped" in corps                # il reste visible
+    assert "—" in corps                               # et sans résultat fini
     scene.close()
 
 
