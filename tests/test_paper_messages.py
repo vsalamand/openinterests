@@ -85,32 +85,29 @@ BTC-PERP · LONG
 • Take profit: 89 101 · +$19.98 (2 R)
 • Size: 0.00583 BTC (≈$499)"""
 
-GAGNE = """<b>CLOSED · won · #47</b>
+GAGNE = """<b>🟢 WON · #47</b>
 BTC-PERP · LONG
 
-• Result: +$19.55 (+1.96 R) final
-• Exit: 89 101 · take profit · 15:01
-• Held: 14 h
+• Result: +$19.55
+• +1.96 R
+• Take profit at 89 101 · 15:01
+• Held: 14 h"""
 
-Flat until the next EMA cross."""
-
-PERDU = """<b>CLOSED · lost · #47</b>
+PERDU = """<b>🔴 LOST · #47</b>
 BTC-PERP · LONG
 
-• Result: −$10.99 (−1.10 R) final
-• Exit: 83 877 · stop · 14:31
-• Held: 5 h
+• Result: −$10.99
+• −1.10 R
+• Stop at 83 877 · 14:31
+• Held: 5 h"""
 
-Flat. A SHORT signal follows."""
-
-REGLE = """<b>CLOSED · won · #47</b>
+REGLE = """<b>🟢 WON · #47</b>
 BTC-PERP · LONG
 
-• Result: +$4.17 (+0.42 R) final
-• Exit: 86 445 · opposite EMA cross · 14:16
-• Held: 9 h
-
-Flat. A SHORT signal follows."""
+• Result: +$4.17
+• +0.42 R
+• Opposite EMA cross at 86 445 · 14:16
+• Held: 9 h"""
 
 def test_1_the_signal_card_and_its_three_screens():
     """La carte, la confirmation et l'écran décidé, au caractère près.
@@ -140,14 +137,13 @@ def test_3_closed_at_the_target_at_the_stop_and_on_a_cross():
     rec = s["recorded"]
     cible = dict(rec, exit_kind="take profit", exit=rec["target"], net="19.55",
                  r="1.955", held_s=14 * 3600, exit_ts=T + 3600)
-    assert tt.closed({**s, "recorded": cible}, follower=None) == GAGNE
+    assert tt.closed({**s, "recorded": cible}) == GAGNE
     stop = dict(rec, exit_kind="stop", exit="83877", net="-10.99", r="-1.099",
                 held_s=5 * 3600, exit_ts=T + 1800)
-    assert tt.closed({**s, "recorded": stop, "result": "lost"},
-                     follower={"side": -1}) == PERDU
+    assert tt.closed({**s, "recorded": stop, "result": "lost"}) == PERDU
     regle = dict(rec, exit_kind="exit rule", exit="86445", net="4.17",
                  r="0.417", held_s=9 * 3600, exit_ts=T + 900)
-    assert tt.closed({**s, "recorded": regle}, follower={"side": -1}) == REGLE
+    assert tt.closed({**s, "recorded": regle}) == REGLE
 
 
 def test_2bis_an_open_position_speaks_only_for_itself():
@@ -155,7 +151,6 @@ def test_2bis_an_open_position_speaks_only_for_itself():
     perte cumulée aux stops : inutiles là (Vincent, 2026-09-24). Et le
     lien est séparé du plan par une ligne vide."""
     texte = tt.opened(signal(), next_decision_ts=T + 3600,
-                      others=[{"label": "#48", "side": -1, "risk": "9.99"}],
                       url="http://192.168.1.6:8787")
     assert "positions open" not in texte and "Loss at stops" not in texte
     plan, lien = texte.split("\n\n<a href=")
@@ -207,28 +202,29 @@ def test_an_open_and_a_closed_message_link_to_that_trade():
     ouvert = tt.opened({**s, "n": 47}, next_decision_ts=T + 3600,
                        url="http://192.168.1.6:8787/")
     ferme = tt.closed({**s, "n": 47, "recorded": rec, "result": "lost"},
-                      follower=None, url="http://192.168.1.6:8787")
+                      url="http://192.168.1.6:8787")
     for texte in (ouvert, ferme):
         assert '<a href="http://192.168.1.6:8787/trade-47.html">' in texte
         assert "View position ›" in texte or "View trade ›" in texte
     assert "<a href" not in tt.opened({**s, "n": 47}, next_decision_ts=T + 3600)
 
 
-def test_3bis_a_close_never_claims_a_flat_book_while_another_is_open():
-    """« Flat until the next EMA cross » alors qu'une autre position paper
-    est ouverte dit le contraire de ce qui est vrai (Vincent, 2026-09-23)."""
+def test_3bis_a_close_speaks_for_its_own_position_and_nothing_else():
+    """« Supprime la ligne still open. On n'a pas besoin de savoir ça ici »
+    (Vincent, 2026-09-24). Elle remplaçait « Flat until the next EMA
+    cross », qui pouvait mentir quand une autre position restait ouverte
+    (2026-09-23) : les deux disparaissent avec la ligne."""
     s = signal()
     rec = dict(s["recorded"], exit_kind="stop", exit="83877", net="-10.99",
-               r="-1.099", held_s=5 * 3600)
-    autre = {"label": "#48", "side": -1}
-    assert tt.closed({**s, "recorded": rec, "result": "lost"}, follower=None,
-                     others=[autre]).endswith("Still open: #48 SHORT.")
-    assert tt.closed({**s, "recorded": rec, "result": "lost"},
-                     follower={"side": -1}, others=[autre]).endswith(
-        "Still open: #48 SHORT. A SHORT signal follows.")
-    assert tt.closed({**s, "recorded": rec, "result": "lost"},
-                     follower=None, others=[]).endswith(
-        "Flat until the next EMA cross.")
+               r="-1.099", held_s=5 * 3600, exit_ts=T + 1800)
+    texte = tt.closed({**s, "recorded": rec, "result": "lost"})
+    for mot in ("Still open", "Flat", "signal follows"):
+        assert mot not in texte
+    #: l'issue en tête, le montant et le R sur deux lignes, sans état
+    assert texte.startswith("<b>🔴 LOST · #47</b>")
+    assert "CLOSED" not in texte and "final" not in texte
+    assert "• Result: −$10.99\n• −1.10 R\n" in texte
+    assert "• Stop at 83 877 · 14:31" in texte
 
 
 def test_4_rejected_with_its_optional_reason():
@@ -361,8 +357,7 @@ def test_no_message_borrows_the_vocabulary_of_an_execution():
               tt.decided(p, approved=True, durable=True, at_ts=T),
               tt.decided(p, approved=False, durable=True, at_ts=T),
               tt.opened({**s, "n": 47}, next_decision_ts=T + 3600),
-              tt.closed({**s, "n": 47, "recorded": rec, "result": "lost"},
-                        follower=None),
+              tt.closed({**s, "n": 47, "recorded": rec, "result": "lost"}),
               tt.expired(s), tt.invalidated(s),
               tt.paused(reason="journal inconsistent"),
               tt.status_unknown(streak=3, positions=[], next_attempt_ts=T)]

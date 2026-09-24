@@ -387,15 +387,6 @@ def _market(st: State):
             "next_funding_ts": floor_hour(st.now) + HOUR_S if st.now else None}
 
 
-def _autres_ouvertes(signals, n) -> list:
-    """The paper positions open at that instant, this one excluded."""
-    return [{"label": a["label"], "side": a["side"],
-             "risk": a["recorded"]["stop_loss_gross"]}
-            for a in signals
-            if a["n"] != n and a["recorded"]
-            and a["recorded"]["status"] == "open"]
-
-
 def _messages(st: State, signals):
     out = []
 
@@ -410,9 +401,8 @@ def _messages(st: State, signals):
             continue
         n = sig["n"]
         if sig["decision"] == APPROVED and sig["recorded"] is not None:
-            autres = _autres_ouvertes(signals, n)
             due(f"opened:{n}", "send", tt.opened(
-                sig, others=autres, url=st.dashboard_url, next_decision_ts=(
+                sig, url=st.dashboard_url, next_decision_ts=(
                     floor_hour(sig["decided_at"]) + HOUR_S + 60)), silent=False)
             #: L'ÉCRAN D'APPROBATION QUITTE LE FIL (Vincent, 2026-09-24) :
             #: « APPROVED · #n / Opening in about a minute » est un état de
@@ -424,12 +414,8 @@ def _messages(st: State, signals):
                 due(f"card-opened:{n}", "delete", "", silent=True,
                     edit_of=sig["message_id"])
             if sig["recorded"]["status"] == "closed":
-                suivant = next((s for s in signals if s["source"] == LIVE
-                                and s["t_signal"] == sig["recorded"]["exit_ts"]
-                                and s["side"] == -sig["side"]), None)
                 due(f"closed:{n}", "send",
-                    tt.closed(sig, follower=suivant, url=st.dashboard_url,
-                              others=_autres_ouvertes(signals, n)), silent=False)
+                    tt.closed(sig, url=st.dashboard_url), silent=False)
         elif sig["decision"] == REJECTED:
             due(f"rejected:{n}", "send", tt.rejected_prompt(sig), silent=True,
                 keyboard=tt.reason_keyboard(sig["nonce"]))

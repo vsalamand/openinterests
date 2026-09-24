@@ -301,7 +301,13 @@ the experience is named once.
   2026-09-24). No sentence describes what will happen if the signal is
   confirmed. **The figure is never removed** — it is what orients a
   decision taken while a position is already open.
-- **A closed trade says when it closed**, and how long it was held.
+- **A closed trade leads with its outcome** (Vincent, 2026-09-24): a
+  coloured mark and one word, `🟢 WON` or `🔴 LOST`, in place of a state —
+  `CLOSED` added nothing a final result did not already say. Then four
+  lines and no more: the result in dollars, the same in R on its own line,
+  where and when it went out (`Take profit at 86 875 · 13:00`), and how
+  long it was held. No qualifier, and **nothing about the rest of the
+  book** — neither `Still open: …` nor `Flat`.
 - **The « position open » and « closed » messages carry a link** to that
   trade's page on the dashboard, labelled `View position ›` and
   `View trade ›` (Vincent, 2026-09-24): a call to action that names its
