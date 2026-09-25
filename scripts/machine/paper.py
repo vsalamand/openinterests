@@ -129,8 +129,7 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
             return _replay(Path(args.journal))
         config = configuration(environ)
         if args.verbe == "replay":
-            return _replay(Path(config["paper_dir"]) / JOURNAL,
-                           config.get("dashboard_url"))
+            return _replay(Path(config["paper_dir"]) / JOURNAL)
         if args.verbe == "site":
             build_test_site(config["paper_dir"])
             snap = dv.derive(registry.read(Path(config["paper_dir"]) / JOURNAL)["lines"],
