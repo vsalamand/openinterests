@@ -37,7 +37,7 @@ SCHEMA = "paper-snapshot/1"
 DERIVATION = "paper-derive/3"
 INPUTS = ("run", "candles", "funding", "fees", "mid", "read_failed", "tick",
           "inject", "proposed", "propose_failed", "decided", "motif",
-          "l4_closed", "l4_state", "sent", "driver", "demo")
+          "l4_closed", "l4_state", "sent", "driver", "demo", "display")
 CHECKPOINT = "checkpoint"
 #: A message is given up after this many failed sends: never a loop.
 SEND_ATTEMPTS = 3
@@ -273,6 +273,10 @@ def apply(st: State, line: dict) -> None:
         _tick(st, line)
     elif ev == "demo":
         _demo(st, line)
+    elif ev == "display":
+        #: THE DASHBOARD ADDRESS IS A JOURNALED INPUT: every message derived
+        #: after this line links to it, every message before keeps its own.
+        st.dashboard_url = line["dashboard_url"]
     elif ev == "inject":
         if not st.candles:
             st.event(line["t"], "test injection refused · no closed candle yet")
@@ -799,6 +803,17 @@ def _fiche_agent(sig: dict, *, now_ts: int, fees, open_positions=(),
     }
 
 
+def initial_url(lines):
+    """The address in force BEFORE the journal's first `display` line.
+
+    A journal written before the address was journaled holds checkpoints
+    derived with an address nobody recorded; the pilot records its address
+    at its first run on this code, before any address change could happen,
+    so that first recorded value is the one those checkpoints used."""
+    return next((l["dashboard_url"] for l in lines if l.get("event") == "display"),
+                None)
+
+
 def replay(lines, driver_bytes: bytes, *, dashboard_url=None) -> dict:
     """Replay a journal from its recorded inputs alone, never the network.
 
@@ -809,9 +824,10 @@ def replay(lines, driver_bytes: bytes, *, dashboard_url=None) -> dict:
     from ..machine.l4 import registry
 
     st = State(driver_bytes)
-    #: THE ADDRESS THE PILOT PUT IN ITS LINKS: display only, but the messages
-    #: of every checkpoint carry it, so the replay must know it too.
-    st.dashboard_url = dashboard_url
+    #: THE ADDRESS THE PILOT PUT IN ITS LINKS is read from the journal
+    #: (`display` lines); `dashboard_url` only overrides the value in force
+    #: before the first of them.
+    st.dashboard_url = dashboard_url if dashboard_url is not None else initial_url(lines)
     ecarts, anterieurs, precedent = [], 0, registry.GENESIS
     for numero, ligne in enumerate(lines):
         corps = {k: v for k, v in ligne.items() if k not in registry.CHAIN}

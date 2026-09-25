@@ -109,11 +109,11 @@ class Pilot:
 
     # -- the journal ---------------------------------------------------------
 
-    def _etat_neuf(self):
-        """The state the journal is folded into, carrying the display-only
-        dashboard address."""
+    def _etat_neuf(self, lignes=()):
+        """The state the journal is folded into: the dashboard address comes
+        from the journal itself, exactly as the replay reads it."""
         st = dv.State(self._driver)
-        st.dashboard_url = self._dashboard_url
+        st.dashboard_url = dv.initial_url(lignes)
         return st
 
     def _open(self):
@@ -123,7 +123,7 @@ class Pilot:
         if etat["verdict"] not in (registry.INTACT, registry.ABSENT):
             self._writer.close()
             raise PilotRefusal(f"paper journal {etat['verdict']}: {etat['why']}")
-        self._state = self._etat_neuf()
+        self._state = self._etat_neuf(etat["lines"])
         for ligne in etat["lines"]:
             dv.apply(self._state, ligne)
         self._ran = False
@@ -164,6 +164,7 @@ class Pilot:
         self._open()
         ecrivain = None
         try:
+            self._display()
             if self._demo:
                 self._demo_request()
             else:
@@ -263,6 +264,13 @@ class Pilot:
                 self._record({"event": "motif", "intention_id": sig["intention_id"],
                               "motif": ligne.get("motif"), "seen_at": self._now})
         return ecrivain
+
+    def _display(self) -> None:
+        """Journal the configured dashboard address when it is not the one in
+        force: a replay then rebuilds every message with its own address."""
+        if self._state.dashboard_url != self._dashboard_url:
+            self._record({"event": "display", "dashboard_url": self._dashboard_url,
+                          "t": self._now})
 
     def _demo_request(self) -> None:
         """Turn the admin's request into a segment, the candles it needs and
