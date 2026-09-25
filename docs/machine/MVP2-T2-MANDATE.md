@@ -24,12 +24,17 @@ admin tool:
 - run one complete demonstration of the version just changed, isolated
   from the current market.
 
-**Scope, stated plainly.** The admin tool is a **configurator**, not a
-general strategy builder. Path 1, in this mandate: create and tune a
-specialist in an available family. Path 2, outside this mandate unless
-Vincent adds it (§11): describe a new family in a structured brief, which
-the builder turns into code with tests; the family then comes back into the
-same preview, replay, versions and demonstration.
+**Scope, stated plainly.** This tranche delivers an **agent configurator**
+and an **assisted process for adding families**. It is not an autonomous
+strategy builder.
+- In the admin: create and tune a specialist in an available family.
+- Adding a family: a short brief handed directly to the builder (one admin,
+  no request or tracking interface), which the builder turns into code with
+  tests. The family then comes back into the same preview, replay,
+  versions and demonstration.
+
+This tranche proves the second half with Range Reclaim itself: §2 is its
+brief.
 
 The construction case is **Range Reclaim · BTC · 4h**. No edge is claimed.
 Its historical result is neither a reason to reject it nor an expected
@@ -46,6 +51,23 @@ mainnet operation** in this tranche. A demo is not a UX validation: the
 catalogue, the card and the admin are judged in the real product.
 
 ## 1 · Observable result (definition of done)
+
+### Result 0 — a family built from its brief, without touching the core
+
+0. Range Reclaim is built from §2 in **two pull requests**, reported with
+   the list of every shared file each one touched, its line count and its
+   reason:
+   - **the one-time contract PR** (§3): the minimal family contract, the
+     family-aware form, the removal of the Value Pullback texts. It
+     changes no behaviour of Value Pullback;
+   - **the family PR**: the family module, its tests, its fixtures and
+     scenario, one line in `families.py`. **It touches no shared file** of
+     the pilot, the engine, the approval service, the journal, Telegram,
+     the dashboard or the admin pages. If it must, that is reported as a
+     failure of the contract PR, not absorbed.
+
+   The family then appears in the admin, and Results 1 to 3 show a
+   specialist created and tuned in it, with a card faithful to its version.
 
 ### Result 1 — the right family, two agents, no code
 
@@ -127,11 +149,19 @@ catalogue, the card and the admin are judged in the real product.
 13. **No line in the product journal** is attributable to the
     demonstration, and the existing isolation tests keep passing.
 
-### UX acceptance, read in the demonstration session
+### UX acceptance
 
-Two distinct readings count, in the real session already planned with
-Vincent. They are checks in that session, not performance tests and not a
-waiting period.
+Before ratification: **one unaided session on the prototype, version 3**,
+not a validation period. Vincent creates a specialist, changes a setting
+and explains the v1 / v2 effect; then reads the card on an iPhone and
+explains the thesis, its invalidation, the stop, the risk and what happens
+if he does nothing. He reports only what he did not understand or read
+wrongly. After implementation, a short check on the real screens confirms
+the product matches the reviewed journey; it is not a new design cycle.
+
+The two readings, in the real session already planned with Vincent. They
+are checks in that session, not performance tests and not a waiting
+period.
 
 - **Admin.** Vincent can do all of the following without a command or a
   technical explanation: choose the family, create an agent, change a
@@ -341,6 +371,8 @@ is noted for later), a parameter search.
 - The rule exit fires on a 1h close **below** yesterday's low for a long,
   and **above** yesterday's high for a short.
 - The conformance test over `FAMILIES`.
+- **The family PR's file list** (Result 0): shared files touched, none
+  expected.
 - **One ratio base**: for a given setup, the ratio in the rule, on the
   card, at the entry-zone bound and at the replay's start are computed from
   the same estimated entry (a test).
@@ -467,19 +499,18 @@ pushes and merges under `docs/LIVRAISON.md`.
 ## 11 · Decisions still open for Vincent
 
 These are outside the ratification of this mandate until he settles them.
+A request and tracking interface for family briefs is **not** in this
+mandate (decided 2026-09-25: with one admin, a brief handed to the builder
+is enough); it becomes a subject if family requests become frequent.
 
 1. **Value Pullback's target.** It is a fixed multiple of R, against the
    market-level principle of §2. Either align it (a code change to that
    family, outside this mandate), or keep it as a stated exception. It
-   stays inactive either way.
-2. **Path 2, the family brief.** A structured brief in the admin (name,
-   market and timeframe, trigger, thesis, target as a market level,
-   invalidation, protective stop, silences, data), saved as a request with
-   a status (requested → in build → available), no code generated.
-   Estimate: 150–250 lines, 0.5–1 day. Not in this mandate unless he adds
-   it.
-3. **The exact wording of "Why now"** (fact, thesis, invalidation), within
+   stays inactive either way: its specialists can be drafted and tuned, and
+   no activation is proposed before this is decided. The admin says so next
+   to the family.
+2. **The exact wording of "Why now"** (fact, thesis, invalidation), within
    the rules of §1.
-4. **The word for a trade followed by the pilot** outside the
+3. **The word for a trade followed by the pilot** outside the
    demonstration. The contract says `Followed`, which Vincent did not
    understand on first reading.
