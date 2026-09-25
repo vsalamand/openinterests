@@ -190,7 +190,10 @@ def simulate(*, side: int, start_ts: int, start_price, candles: dict,
     resultat = {
         "side": side, "start_ts": start_ts, "start_price": _s(D(start_price)),
         "fill": _s(fill), "stop": _s(stop), "target": _s(cible),
-        "target_r": _s(D(plan["target_r"]) if plan is not None else
+        #: A PLAN'S RATIO IS MEASURED FROM THIS FILL: target and stop are
+        #: levels, and one base serves the rule, the card and the replay.
+        "target_r": _s((abs(cible - fill) / abs(fill - stop)).quantize(D("0.01"))
+                       if plan is not None else
                        None if target_r is None else D(target_r)),
         "size": _s(qty),
         "notional": _s(notional), "fee_entry": fee_in,

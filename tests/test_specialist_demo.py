@@ -3,7 +3,7 @@
 A demonstration replays a real past setup of the specialist through the
 REAL approval loop (same bot, same registries) under the `demo` network,
 key and id prefix, in its own journal. Proved here: its card and its thread
-say DEMO; approved, it is FOLLOWED from its setup close and ENDS on the
+say DEMO; approved, it is IN PROGRESS from its setup close and ENDS on the
 candles that followed; the product journal does not gain one byte; the real
 order boundary refuses its fiche by name.
 """
@@ -116,7 +116,7 @@ def test_a_demonstration_goes_through_the_real_loop_and_leaves_the_product_untou
     lignes = registry.read(banc.paper / "demo" / "paper.jsonl")["lines"]
     envoyes = {l["key"]: banc.double.envoyes.get(l["message_id"], {}).get("text", "")
                for l in lignes if l.get("event") == "sent" and l.get("ok")}
-    assert envoyes["opened:1"].startswith("<b>DEMO · FOLLOWED · #1")
+    assert envoyes["opened:1"].startswith("<b>DEMO · IN PROGRESS · #1")
     assert f"Since: {fmt_int(rec['fill'])} (setup close · demonstration)" in envoyes["opened:1"]
     assert envoyes["closed:1"].startswith("<b>DEMO · 🟢 WON · ENDED · #1")
     assert journal.read_bytes() == avant

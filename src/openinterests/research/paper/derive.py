@@ -18,6 +18,7 @@ import hashlib
 import json
 
 from ...specialists import families
+from ...specialists.family import CARD_VALIDITY
 from . import engine, strategy_ema
 from . import telegram_text as tt
 from .model import (APPROVED, COIN, DECISION_LABELS, DEMO, DISPLAY, DRIVER_V1,
@@ -155,6 +156,10 @@ def _tick_agent(st: State, H, at):
         #: under rules nobody activated. The admin saves a new version.
         st.ticks.append({"t": H, "status": "refused", "why": "family version changed"})
         return
+    if H % (module.DECISION_H * HOUR_S):
+        #: NOT ONE OF THIS FAMILY'S DECISION HOURS: recorded, no verdict.
+        st.ticks.append({"t": H, "status": "no decision hour"})
+        return
     connues = {t: c for t, c in st.candles.items() if t + HOUR_S <= H}
     verdict = module.evaluate(connues, st.volumes, H, d["params"])
     if verdict["status"] == "silent" and verdict["why"] == module.MISSING:
@@ -188,7 +193,7 @@ def _demo(st: State, line):
     if verdict["status"] != "setup":
         st.event(line["t"], f"demonstration refused · {verdict.get('text', '')}")
         return
-    expire = line["t"] + int(d["params"]["approval_window_min"]) * 60
+    expire = line["t"] + int(d["params"][CARD_VALIDITY]) * 60
     plan = {**verdict["plan"], "expires": expire}
     st.new_signal(source=DEMO, side=plan["side"], t_signal=H,
                   close=plan["close_ref"], expires=expire,
@@ -414,7 +419,7 @@ def _status(st: State, sig) -> str:
 
 
 def _status_agent(st: State, sig) -> str:
-    """A specialist's signal, in the words of contract MVP 2 §5: FOLLOWED and
+    """A specialist's signal, in the words of contract MVP 2 §5 and addendum 1 §7: IN PROGRESS and
     ENDED — never « open » or « closed », which name an observed fill."""
     d = sig["decision"]
     if d == PENDING:
@@ -433,7 +438,9 @@ def _status_agent(st: State, sig) -> str:
             return "Paused · not evaluated"
         if rec["gap_at"] is not None or st.streak:
             return "Status unknown"
-        return "Followed"
+        #: ADDENDUM 1 §7: « In progress » — « Opened » only after an
+        #: observed opening, which the test bench never has.
+        return "In progress"
     ref = sig["reference"]
     if ref["status"] == "closed":
         return f"Hypothetical · {ref['exit_kind']}"
@@ -588,7 +595,7 @@ def _messages(st: State, signals):
 
 
 def _messages_agent(st: State, sig, due):
-    """A specialist's thread: FOLLOWED, then ENDED; REFUSED at the second
+    """A specialist's thread: IN PROGRESS, then ENDED; REFUSED at the second
     press; an expired or invalidated card loses its buttons and gains one
     short reason — no separate message."""
     n = sig["n"]
@@ -772,10 +779,13 @@ def _fiche_agent(sig: dict, *, now_ts: int, fees, open_positions=(),
     risque = usd(est["size"] * abs(est["fill"] - est["stop"])).quantize(D("0.01"))
     gain = usd(est["size"] * abs(est["target"] - est["fill"])).quantize(D("0.01"))
     faits = module.describe(sig["facts"], side, price=fmt_int, clock=local_time)
+    #: ONE RATIO BASE: from the estimated entry, as the rule and the replay.
+    ratio = (abs(est["target"] - est["fill"]) / abs(est["fill"] - est["stop"])
+             ).quantize(D("0.01")).normalize()
     raison = "\n".join([f"{d['display']} · v{d['version']}",
                         *[f"• {f}" for f in faits], module.reading(side)])
     sens = "below" if side == 1 else "above"
-    objectif = (f"take profit {est['target']} ({plan['target_r']} R) · entry zone "
+    objectif = (f"target {est['target']} ({ratio} R) · entry zone "
                 f"{D(plan['zone_low']).quantize(D('0.01'))}–"
                 f"{D(plan['zone_high']).quantize(D('0.01'))} · rule exit on a 1h "
                 f"close {sens} {D(plan['rule_exit_level']).quantize(D('0.01'))} · "
@@ -787,7 +797,7 @@ def _fiche_agent(sig: dict, *, now_ts: int, fees, open_positions=(),
         "account": f"{network} — no order account, no key", "coin": COIN,
         "cloid": client_id(cle, COIN, sig["n"], "open"),
         "exposure_after": _exposure(open_positions, risque),
-        "expected_return": f"{gain} ({plan['target_r']} R) planned at the target, "
+        "expected_return": f"{gain} ({ratio} R) planned at the target, "
                            f"before costs",
         "fees": frais, "funded_capital": 0.0,
         "funding": "hourly fundingHistory rates, recorded", "hash": "",

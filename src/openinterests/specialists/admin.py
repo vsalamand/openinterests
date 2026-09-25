@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import families, preview, store
+from .family import DOSSIER_LABELS as KIND_LABELS
 
 CSS = """
 *{box-sizing:border-box}body{margin:0;background:#f6f5f2;color:#1d1d1b;
@@ -163,20 +164,30 @@ class Admin:
         return self.page("Specialists", f'<div class="card">{table}</div>{actions}',
                          message, erreur)
 
-    def new(self, valeurs=None, erreur=None) -> str:
+    def family_note(self, module) -> str:
+        note = getattr(module, "ADMIN_NOTE", "")
+        return f'<div class="msg err">{h(note)}</div>' if note else ""
+
+    def new(self, valeurs=None, erreur=None, family=None) -> str:
+        """The creation form of THE CHOSEN FAMILY: its parameters, bounds and
+        help (mandate MVP 2 T2, Result 1). Choosing a family redraws it."""
         valeurs = valeurs or {}
-        options = "".join(f'<option value="{h(k)}">{h(m.NAME)}</option>'
-                          for k, m in families.FAMILIES.items())
-        module = next(iter(families.FAMILIES.values()))
-        champs = (f'<label>Identifier</label><input name="agent_id" value="{h(valeurs.get("agent_id", ""))}">'
+        nom = family if family in families.FAMILIES else next(iter(families.FAMILIES))
+        module = families.get(nom)
+        options = "".join(f'<option value="{h(k)}"{" selected" if k == nom else ""}>'
+                          f'{h(m.NAME)}</option>' for k, m in families.FAMILIES.items())
+        choix = (f'<form method="get" action="/new"><label for="family">Family</label>'
+                 f'<select id="family" name="family" onchange="this.form.submit()">'
+                 f'{options}</select><button class="sec">Show its settings</button></form>'
+                 f'<div class="help">{h(module.JOB)}</div>{self.family_note(module)}')
+        champs = (f'<input type="hidden" name="family" value="{h(nom)}">'
+                  f'<label>Name</label><input name="name" value="{h(valeurs.get("name", ""))}">'
+                  f'<label>Identifier</label><input name="agent_id" value="{h(valeurs.get("agent_id", ""))}">'
                   f'<div class="help">Lowercase letters, digits and hyphens: it names every '
-                  f'recommendation.</div><label>Name</label>'
-                  f'<input name="name" value="{h(valeurs.get("name", ""))}">'
-                  f'<label>Family</label><select name="family">{options}</select>'
-                  f'<div class="help">{h(module.JOB)}</div><h2>Universe</h2>'
+                  f'recommendation.</div><h2>Universe</h2>'
                   f'{self.universe_fields(valeurs.get("u", ["BTC"]))}<h2>Parameters</h2>'
                   f'{self.params_fields(module, valeurs.get("params", {}))}')
-        return self.page("New specialist", self.form("/new", champs, "Create as draft"),
+        return self.page("New specialist", choix + self.form("/new", champs, "Create as draft"),
                          erreur=erreur)
 
     def agent_page(self, agent_id, n=None, valeurs=None, message=None, erreur=None) -> str:
@@ -194,7 +205,7 @@ class Admin:
         liens = " · ".join(f'<a href="/agent/{h(agent_id)}?v={x["version"]}">v{x["version"]}</a>'
                            for x in versions)
         corps = [f'<p class="muted">{h(module.NAME)} · versions {liens} · '
-                 f'showing v{v["version"]} ({etat})</p>']
+                 f'showing v{v["version"]} ({etat})</p>' + self.family_note(module)]
         corps.append("<h2>Settings</h2>" + self.form(
             f"/agent/{agent_id}/preview", "<h2>Universe</h2>" + self.universe_fields(
                 v["universe"]) + "<h2>Parameters</h2>" + self.params_fields(module, valeurs),
@@ -233,7 +244,9 @@ class Admin:
         activer = (self.form(f"/agent/{agent_id}/activate?v={v['version']}", "",
                              f"Activate v{v['version']}") if refus is None else
                    f'<p class="muted">Activation: {h(refus)}</p>')
-        return (f"<h2>Backtest summary of v{v['version']}</h2><p class=\"muted\">Typed from a "
+        forme = (f'<p class="muted">Bound to v{v["version"]}: '
+                 f'{h(KIND_LABELS[d["kind"]])}.</p>' if d else "")
+        return (f"<h2>Backtest summary of v{v['version']}</h2>{forme}<p class=\"muted\">Typed from a "
                 f"one-off backtest run outside production; bound to this version.</p>"
                 + self.form(f"/agent/{agent_id}/dossier?v={v['version']}", "".join(champs),
                             "Save the summary", "sec") + f"<h2>Activation</h2>{activer}")
@@ -244,7 +257,7 @@ class Admin:
         if path == "/":
             return 200, self.home()
         if path == "/new":
-            return 200, self.new()
+            return 200, self.new(family=query.get("family", [None])[0])
         if path.startswith("/agent/"):
             n = query.get("v", [None])[0]
             return 200, self.agent_page(path.split("/")[2], int(n) if n else None)
@@ -289,7 +302,8 @@ class Admin:
                     "run, within a minute."))
         except (store.StoreRefusal, ValueError, KeyError) as exc:
             if path == "/new":
-                return 400, self.new({"agent_id": form.get("agent_id", [""])[0],
+                return 400, self.new(family=form.get("family", [""])[0], valeurs={
+                                      "agent_id": form.get("agent_id", [""])[0],
                                       "name": form.get("name", [""])[0], "u": univers,
                                       "params": valeurs}, erreur=str(exc))
             if len(parts) > 1:

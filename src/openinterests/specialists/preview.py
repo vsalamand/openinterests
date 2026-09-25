@@ -34,9 +34,12 @@ def census(module, candles: dict, volumes: dict, params: dict, now_ts: int,
     if not candles:
         return {"now": None, "latest_setup": None, "setups": 0, "silences": {},
                 "window": None}
-    dernier = now_ts - now_ts % HOUR
+    #: ONLY THE FAMILY'S DECISION HOURS: an hour it never decides at is not
+    #: a silence, and never shows as a failed setup.
+    pas = module.DECISION_H * HOUR
+    dernier = now_ts - now_ts % pas
     premier = min(candles) + HOUR
-    instants = range(dernier, premier - 1, -HOUR)
+    instants = range(dernier, premier - 1, -pas)
     maintenant = module.evaluate(candles, volumes, dernier, params)
     compte, silences, dernier_setup = 0, {}, None
     for H in instants:
