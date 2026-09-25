@@ -3,9 +3,9 @@
 *Amends `MVP2-SPECIALIST-CONTRACT.md` §1.2, §1.3, §4, §6 and §7 for **the
 `range-reclaim` family only** (sections 1 to 6), and the pilot's vocabulary
 of §5 for every specialist (section 7). Proposed in the design session of
-2026-09-25 with the mandate `MVP2-T2-MANDATE.md`. It is ratified only by
-Vincent's explicit approval, given as a decision separate from the
-mandate's, before the pull request that adds it is merged. It activates no
+2026-09-25 with the mandate `MVP2-T2-MANDATE.md`. It is ratified with the
+mandate, by one explicit approval of Vincent, before the pull request that
+adds them is merged. It activates no
 specialist and authorises no testnet or mainnet operation. Every other
 family, Value Pullback included, keeps the contract's rules unchanged,
 except for the vocabulary of section 7.*
@@ -73,7 +73,7 @@ presented as executable by the user.
 
 ## 6 · Scope
 
-This addendum covers the `range-reclaim` family only. A future family
+Sections 1 to 5 cover the `range-reclaim` family only. A future family
 declares its own `DOSSIER_KINDS` in its own mandate, by a decision of
 Vincent. Nothing here extends the replay path to another family by default.
 

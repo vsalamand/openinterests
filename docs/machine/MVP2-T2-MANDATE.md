@@ -6,12 +6,11 @@ after the Fable and Astra reviews and Vincent's arbitration of the same day,
 then after Vincent's UX review of the prototype
 https://claude.ai/artifact/EDrt1qo1uoN9QqxAuXZhdi (the visual direction of
 this mandate, not a specification to copy pixel for pixel).
-This is the builder's mandate. It is ratified only by Vincent's explicit
-approval, which is the condition of merging the pull request that adds it.
-It changes `MVP2-SPECIALIST-CONTRACT.md` only through the amendment of §8,
-whose normative text is `MVP2-SPECIALIST-CONTRACT-ADDENDUM-1.md` and which
-Vincent ratifies as a separate decision. Neither ratification activates a
-specialist or authorises a testnet or mainnet operation. Every user-facing
+This is the builder's mandate. It changes `MVP2-SPECIALIST-CONTRACT.md`
+only through `MVP2-SPECIALIST-CONTRACT-ADDENDUM-1.md`. **One explicit
+ratification by Vincent covers both**; it is the condition of merging the
+pull request that adds them. It activates no specialist and authorises no
+testnet or mainnet operation. Every user-facing
 text is in English.*
 
 ## 0 · Purpose and limits
@@ -119,8 +118,7 @@ catalogue, the card and the admin are judged in the real product.
    - the net R;
    - the worst drawdown in R;
    - the open trades and the incomplete trades, counted explicitly;
-   - the trade list (entry time, side, entry, stop, target, exit cause,
-     exit, R).
+   - the trade list (signal time and side, exit cause, R), folded.
 
    There is no ranking, no merged figure and no "better" label. The two
    trade lists may legitimately differ: a higher threshold removes setups,
@@ -204,7 +202,7 @@ Two readings count:
 - **States of a trade followed by the test bench** (the pilot, no order):
   `In progress` then `Ended · <cause>`, with the same plan block as the
   card. This provisional label replaces `Followed`, which did not read
-  clearly (addendum 1, §5). `Opened` / `Closed` are said **only after an
+  clearly (addendum 1, §7). `Opened` / `Closed` are said **only after an
   observed opening**, on mainnet.
 - **Demonstration**: a discreet `DEMO` at the start of each message; the
   **date of the historical setup** stated apart from the message's own
@@ -368,8 +366,7 @@ It reuses the existing page, store, versions and preview. It adds:
 - the readable rule and the two examples in the pre-save preview;
 - "Replay versions": choose two, default the latest two; the two blocks,
   the provenance line, and the earlier passes listed below;
-- "Run the demonstration" on the page of a version.
-
+- "Run the demonstration" on the page of a version;
 - every parameter editable with its range, default and one line of help;
 - the card that the demonstration will send, shown before sending.
 
@@ -421,12 +418,10 @@ is noted for later), a parameter search.
 **Screens:** the catalogue and the card show no `paper`, and no replay
 figure outside the specialist's detail.
 
-## 8 · Dossier and activation — the amendment, a separate decision for Vincent
+## 8 · Dossier and activation — the contract amendment
 
-*Summary. The normative text is `MVP2-SPECIALIST-CONTRACT-ADDENDUM-1.md`.
-If Vincent does not ratify it, this mandate does not start as written: the
-`replay` dossier kind and the scenario demonstration would have to be
-reframed.*
+*Summary. The normative text is `MVP2-SPECIALIST-CONTRACT-ADDENDUM-1.md`,
+ratified together with this mandate.*
 
 **Form, per version and for every family.** A version's dossier is one of
 two kinds, always bound to the version's fingerprint and labelled:
@@ -495,8 +490,8 @@ activation.
 
 ## 10 · Start, autonomy, reasons to come back
 
-**Start:** Vincent ratifies this mandate and, separately, the §8
-amendment. He switches the build session to the builder model.
+**Start:** Vincent's explicit GO on this pull request (mandate and addendum
+1 together). He switches the build session to the builder model.
 
 **Autonomous:** implementation, the split into PRs, ordinary corrections,
 pushes and merges under `docs/LIVRAISON.md`.
@@ -507,7 +502,7 @@ pushes and merges under `docs/LIVRAISON.md`.
 - any activation, testnet or mainnet operation;
 - the Telegram demonstration session, held with him;
 - a STOP at day 9;
-- the delivery of the integrated result with its proofs.
+- the delivery of the integrated result with its proofs;
 - the UX verdict of §1, which is his.
 
 ## 11 · Settled in the final pass (2026-09-25)
@@ -518,7 +513,7 @@ pushes and merges under `docs/LIVRAISON.md`.
 - **Why now** keeps three parts: the observed fact, the thesis, the trade's
   invalidation. No "the specialist thinks/says".
 - **Pilot vocabulary**: `In progress` / `Ended · <cause>`; `Opened` /
-  `Closed` only after an observed opening (addendum 1, §5).
+  `Closed` only after an observed opening (addendum 1, §7).
 - **No prototype session before ratification**: one check on the real
   screens and in Telegram after delivery (§1, "UX acceptance").
 - **Coupling**: low coupling is the objective; remaining couplings are
