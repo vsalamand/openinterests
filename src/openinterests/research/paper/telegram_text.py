@@ -218,12 +218,13 @@ def cause_of(sig: dict, engine_kind: str) -> str:
 
 
 def specialist_of(proposee: dict) -> "tuple | None":
-    """`(name line, fact lines, reading)` of a specialist's fiche, or `None`
-    for an EMA fiche, whose `reason` is a single line."""
+    """`(name line, Why-now lines)` of a specialist's fiche, or `None` for an
+    EMA fiche, whose `reason` is a single line. The Why-now lines are the
+    family's own sentences; an empty line is dropped."""
     lignes = str(proposee.get("reason", "")).split("\n")
     if len(lignes) < 3:
         return None
-    return lignes[0], lignes[1:-1], lignes[-1]
+    return lignes[0], [x for x in lignes[1:] if x.strip()]
 
 
 def _nom(tete: str) -> str:
@@ -232,45 +233,70 @@ def _nom(tete: str) -> str:
     return tete.rsplit(" · v", 1)[0]
 
 
+#: The entry zone, read back from `objective` like the target.
+ZONE = re.compile(r"entry zone (?P<lo>[0-9.]+)–(?P<hi>[0-9.]+)")
+
+
+def _plan_block(entree, stop, perte, cible, gain, ratio, taille, notionnel) -> str:
+    """THE PLAN, in Telegram's one monospace block (mandate §1, Messages):
+    the loss at the stop is marked ≈ — fees and slippage come on top."""
+    lignes = [f"Entry   ≈ {fmt_int(entree)}",
+              f"Stop      {fmt_int(stop)}   ≈ {fmt_usd(-D(perte))}",
+              f"Target    {fmt_int(cible)}   {fmt_usd(gain)}",
+              f"Ratio     {D(ratio).normalize()}",
+              f"Size      {fmt_size(taille)} BTC ≈ {fmt_cash(D(str(notionnel)), 0)}"]
+    return "<pre>" + esc("\n".join(lignes)) + "</pre>"
+
+
+def _setup_of(ts) -> str:
+    """A demonstration states the date of its historical setup apart from
+    the message's own time (mandate §1, Messages)."""
+    return esc(f"Setup of {local_time(ts, True)}")
+
+
 def _card_agent(proposee: dict, note, specialiste) -> str:
-    tete, faits, lecture = specialiste
+    tete, pourquoi = specialiste
     side = _SIDE[proposee["side"]]
     fill = D(str(proposee["limit_px"]))
     quantite = D(str(proposee["quantity"]))
     stop = STOP_LU.match(proposee["stop_rule"]).group("px")
     cible, _r = target_of(proposee)
     gain = usd(quantite * abs(cible - fill))
-    plan = [f"• Entry: {fmt_int(fill)} (estimated)",
-            f"• Stop: {fmt_int(stop)} · {fmt_usd(-D(proposee['risk_to_stop']))} (1 R)",
-            f"• Take profit: {fmt_int(cible)} · {fmt_usd(gain)} "
-            f"({ratio_of(proposee).normalize()} R)",
-            f"• Size: {fmt_size(quantite)} BTC "
-            f"(≈{fmt_cash(D(str(proposee['notional_estimate'])), 0)})"]
     numero = label(signal_number(proposee["intention_id"]))
     lignes = ([note, ""] if note else []) + [
         _tete(A_APPROUVER, numero, demo=_demo_fiche(proposee)),
-        esc(f"{MARKET} · {SIDES[side]} · {_nom(tete)}"),
-        "", *[esc(f) for f in faits], esc(lecture), "", *[esc(p) for p in plan],
-        "", f"⏰ Expires at {_b(local_time(parse_utc(proposee['not_after'])))}."]
+        esc(f"{MARKET} · {SIDES[side]} · {_nom(tete)}"), "",
+        _b("Why now"), *[esc(x) for x in pourquoi], "",
+        _plan_block(fill, stop, proposee["risk_to_stop"], cible, gain,
+                    ratio_of(proposee), quantite, proposee["notional_estimate"])]
+    zone = ZONE.search(str(proposee.get("objective", "")))
+    limite = local_time(parse_utc(proposee["not_after"]))
+    #: THE CARD'S VALIDITY, never merged with the trade's invalidation (in
+    #: Why now) nor with the protective stop (in the plan).
+    validite = (f"Card valid until {limite} while BTC stays between "
+                f"{fmt_int(zone.group('lo'))} and {fmt_int(zone.group('hi'))}."
+                if zone else f"Card valid until {limite}.")
+    lignes += ["", f"<i>{esc(validite)}</i>"]
     return "\n".join(lignes)
 
 
 def ratio_of(proposee: dict) -> D:
-    """A specialist's REAL planned ratio at the estimated entry: its target is
-    fixed from the setup close, so a worse entry pays less than `target_r`."""
+    """A specialist's planned ratio at the estimated entry: the one base the
+    rule, the card, the entry zone and the replay share."""
     fill = D(str(proposee["limit_px"]))
     stop = D(STOP_LU.match(proposee["stop_rule"]).group("px"))
     cible, _r = target_of(proposee)
     return (abs(cible - fill) / abs(fill - stop)).quantize(D("0.01"))
 
 
-def card_note_ended(etat: str, ts, reason: str = None) -> str:
-    """The one line an expired or invalidated card gains above itself."""
-    return _b(f"{etat} · {local_time(ts)}" + (f" · {reason}" if reason else ""))
-
-
-def card_note_demo(sig, etat: str, ts, reason: str = None) -> str:
-    return card_note_ended(("DEMO · " if _demo_sig(sig) else "") + etat, ts, reason)
+def card_over(sig: dict, etat: str, ts, reason: str = None) -> str:
+    """An expired or invalidated card, replaced by its state and its one
+    reason: nothing of the proposal stays under it."""
+    lignes = [_tete(etat, sig["label"], local_time(ts), demo=_demo_sig(sig)),
+              _marche_sig(sig)]
+    if reason:
+        lignes += ["", esc(f"{reason[0].upper()}{reason[1:]}.")]
+    return "\n".join(lignes)
 
 
 def _marche_sig(sig) -> str:
@@ -282,35 +308,38 @@ def _ratio(rec) -> D:
 
 
 def followed(sig: dict, *, url=None) -> str:
-    """IN PROGRESS: the plan actually followed — the price read at your
-    confirmation, the fixed stop and target, the size for 1 R, the real ratio."""
+    """IN PROGRESS (a demonstration: SCENARIO IN PROGRESS), with the same
+    plan block as the card, at the price actually followed."""
     rec = sig["recorded"]
-    depuis = ("setup close · demonstration" if _demo_sig(sig)
-              else "price at your confirmation")
-    puces = [f"• Since: {fmt_int(rec['fill'])} ({depuis})",
-             f"• Stop: {fmt_int(rec['stop'])} · {fmt_usd(-D(rec['stop_loss_gross']))} (1 R)",
-             f"• Take profit: {fmt_int(rec['target'])} · "
-             f"{fmt_usd(rec['target_gain_gross'])} ({_ratio(rec).normalize()} R)",
-             f"• Size: {fmt_size(rec['size'])} BTC (≈{fmt_cash(rec['notional'], 0)})"]
-    return "\n".join([_tete(SUIVI, sig["label"], local_time(sig["decided_at"]),
-                             demo=_demo_sig(sig)),
-                       _marche_sig(sig), "", *[esc(p) for p in puces]]) + _lien(url, sig)
+    demo = _demo_sig(sig)
+    etat = "SCENARIO IN PROGRESS" if demo else SUIVI
+    lignes = [_tete(etat, sig["label"], local_time(sig["decided_at"]), demo=demo),
+              _marche_sig(sig)]
+    if demo:
+        lignes.append(_setup_of(sig["t_signal"]))
+    lignes += ["", _plan_block(rec["fill"], rec["stop"], rec["stop_loss_gross"],
+                               rec["target"], rec["target_gain_gross"], _ratio(rec),
+                               rec["size"], rec["notional"])]
+    return "\n".join(lignes) + _lien(url, sig)
 
 
 def ended(sig: dict, *, url=None) -> str:
-    """ENDED, marked won or lost by the sign of the net result."""
+    """ENDED · <cause> (a demonstration: SCENARIO ENDED · <cause>)."""
     rec = sig["recorded"]
-    marque = WON_MARK if sig.get("result") == WON else LOST_MARK
+    demo = _demo_sig(sig)
+    cause = cause_of(sig, rec["exit_kind"])
+    etat = f"{'SCENARIO ENDED' if demo else TERMINE} · {cause}"
+    lignes = [_tete(etat, sig["label"], demo=demo), _marche_sig(sig)]
+    if demo:
+        lignes.append(_setup_of(sig["t_signal"]))
     if rec["net"] is None:
-        puces = ["• Result: pending — fee rate or funding not recorded yet"]
+        resultat = "Result: pending — fee rate or funding not recorded yet"
     else:
-        puces = [f"• Result: {fmt_usd(rec['net'])}", f"• {fmt_r(rec['r'])}"]
-    puces += [f"• {cause_of(sig, rec['exit_kind'])} at {fmt_int(rec['exit'])}",
-              f"• Ended at {local_time(rec['exit_ts'], seconds=True)}",
-              f"• Held: {_held(rec['held_s'])}"]
-    return "\n".join([_tete(f"{marque} · {TERMINE}", sig["label"], demo=_demo_sig(sig)),
-                       _marche_sig(sig), "", *[esc(p) for p in puces]]
-                      ) + _lien(url, sig, label_lien="View trade ›")
+        resultat = f"Result: {fmt_usd(rec['net'])} ({fmt_r(rec['r'])})"
+    lignes += ["", esc(resultat),
+               esc(f"{cause} at {fmt_int(rec['exit'])} · "
+                   f"{local_time(rec['exit_ts'], seconds=True)} · held {_held(rec['held_s'])}")]
+    return "\n".join(lignes) + _lien(url, sig, label_lien="View trade ›")
 
 
 def refused(sig: dict) -> str:
