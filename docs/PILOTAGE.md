@@ -87,14 +87,22 @@ réelle) vient derrière, dans des tranches nommées au contrat §11.
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Livrable : la séance du contrat MVP 2 §1 sur le VPS**, la tranche 1 étant
-construite et déployée. Dans l'ordre : (1) backtest ponctuel
-de `docs/specialists/value-pullback-v1.pine` sur TradingView et contrôle
-de transcription sur trois à cinq setups de l'aperçu ; (2) séance : création
-et réglage dans la page admin (`http://localhost:8788` par le tunnel),
-dossier, activation, démonstration approuvée lue `FOLLOWED` puis `ENDED`
-aux niveaux de sa carte, journal produit vierge, version 2, suspension. Le
-premier signal naturel n'est pas une condition.
+**Décision de Vincent, 2026-09-25 : la version 1 de « Value pullback · BTC »
+n'est pas activée.** Sa simulation historique est négative : Binance
+BTCUSDT 1h, 2024-09-01 → 2026-09-01, 179 trades, −28,9 R net de frais,
+profit factor 0,77, pire baisse 38,9 R
+(`docs/specialists/value-pullback-v1-backtest-binance.md`, transcription
+PineTS 41/41 sur les setups du détecteur). Le dossier est conservé tel
+quel ; aucune série de réglages ne sera cherchée pour rendre ce même
+historique positif. Cela ne condamne ni la VWAP en général ni
+l'architecture construite.
+
+**L'UX du MVP 2 n'est pas validée** : construit et testé ne vaut pas
+validation. Une revue du parcours réel (écrans servis, cartes Telegram,
+blocages à dix secondes, parcours resserré proposé) est publiée ; une
+session de product design distincte en tire un parcours interactif
+révisé. **Prochaine décision** : le retour de Vincent sur ce parcours,
+avant tout changement d'interface. Aucun autre chantier n'est ouvert.
 
 **Ce qui revient à Vincent, et rien d'autre** (contrat §12) : ratifier les
 PR qui touchent `deploy/` ou un secret ; fixer les paramètres initiaux à la
