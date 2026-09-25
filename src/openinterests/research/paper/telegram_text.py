@@ -26,7 +26,7 @@ from .model import (CONFIRM_S, DEMO, DISPLAY, EMA_FAST, EMA_SLOW, MARKET, MINUS,
 #: `derive.fiche_of` in exactly this shape when the driver has a take profit,
 #: and holds the plain sentence of a version without one. Reading it back is
 #: what keeps the fiche's closed whitelist untouched.
-CIBLE = re.compile(r"^take profit (?P<px>[0-9.]+) \((?P<r>[0-9.]+) R\)")
+CIBLE = re.compile(r"^(?:take profit|target) (?P<px>[0-9.]+) \((?P<r>[0-9.]+) R\)")
 
 #: LE PRIX DE RÉFÉRENCE, RELU DANS `reason`. La liste blanche de la fiche
 #: est fermée (`l4/intention.py`, « tout champ hors liste est un refus ») :
@@ -69,8 +69,8 @@ OPENS = "Opening in about a minute."
 NOT_DURABLE = "Not established as durable yet. Nothing is open."
 #: A SPECIALIST'S APPROVAL IS A DECISION, NOT AN OPENING (contract MVP 2 §5):
 #: the price is checked against the plan at the next run of the pilot.
-FOLLOWS = "Decided. Followed within a minute if the price is still in the entry zone."
-FOLLOWS_DEMO = "Decided. The demonstration is followed from its setup close within a minute."
+FOLLOWS = "Decided. In progress within a minute if the price is still in the entry zone."
+FOLLOWS_DEMO = "Decided. The demonstration starts from its setup close within a minute."
 
 #: L'ÉTAT, PAS L'EXPLICATION DE LA SIMULATION (Vincent, 2026-09-24) : une
 #: fin sans décision dit ce qui s'est passé, en une ligne. Que le signal
@@ -205,10 +205,16 @@ def _puces(proposee: dict) -> list:
 
 #: The stop level, read back from `stop_rule` the way `CIBLE` reads the target.
 STOP_LU = re.compile(r"^(?P<px>[0-9.]+) · ")
-#: The one line an ENDED trade gives for its cause.
-CAUSES_AGENT = {TARGET: "Take profit", STOP: "Stop",
-                RULE: "Back inside yesterday's value", TIME: "Time stop"}
-SUIVI, TERMINE, REFUSE = "FOLLOWED", "ENDED", "REFUSED"
+#: ADDENDUM 1 §7: a trade the test bench follows is IN PROGRESS, then ENDED;
+#: « Opened » is said only after an observed opening.
+SUIVI, TERMINE, REFUSE = "IN PROGRESS", "ENDED", "REFUSED"
+
+
+def cause_of(sig: dict, engine_kind: str) -> str:
+    """The words THE SIGNAL'S FAMILY gives this exit, for this side."""
+    from ...specialists import families
+    from ...specialists.family import exit_text
+    return exit_text(families.get(sig["driver"]["family"]), engine_kind, sig["side"])
 
 
 def specialist_of(proposee: dict) -> "tuple | None":
@@ -276,7 +282,7 @@ def _ratio(rec) -> D:
 
 
 def followed(sig: dict, *, url=None) -> str:
-    """FOLLOWED: the plan actually followed — the price read at your
+    """IN PROGRESS: the plan actually followed — the price read at your
     confirmation, the fixed stop and target, the size for 1 R, the real ratio."""
     rec = sig["recorded"]
     depuis = ("setup close · demonstration" if _demo_sig(sig)
@@ -299,7 +305,7 @@ def ended(sig: dict, *, url=None) -> str:
         puces = ["• Result: pending — fee rate or funding not recorded yet"]
     else:
         puces = [f"• Result: {fmt_usd(rec['net'])}", f"• {fmt_r(rec['r'])}"]
-    puces += [f"• {CAUSES_AGENT[rec['exit_kind']]} at {fmt_int(rec['exit'])}",
+    puces += [f"• {cause_of(sig, rec['exit_kind'])} at {fmt_int(rec['exit'])}",
               f"• Ended at {local_time(rec['exit_ts'], seconds=True)}",
               f"• Held: {_held(rec['held_s'])}"]
     return "\n".join([_tete(f"{marque} · {TERMINE}", sig["label"], demo=_demo_sig(sig)),

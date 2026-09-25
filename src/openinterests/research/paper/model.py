@@ -237,7 +237,9 @@ def agent_identity(followed: dict) -> dict:
     empreinte = json.dumps({"agent": corps, "engine": agent_constants()},
                            sort_keys=True, separators=(",", ":")).encode()
     return {**followed, "l4": f"paper:{followed['strategy']}",
-            "target_r": followed["params"]["target_r"],
+            #: A SPECIALIST'S TARGET IS A LEVEL OF ITS PLAN, not a parameter:
+            #: no family has to declare `target_r` (mandate MVP 2 T2 §3).
+            "target_r": None,
             "model_version": hashlib.sha256(empreinte).hexdigest()}
 
 

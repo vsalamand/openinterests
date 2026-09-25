@@ -167,7 +167,7 @@ def test_plan_shown_is_the_plan_followed_and_the_one_the_engine_closes_on(tmp_pa
     carte = scene.double.envoyes[scene.sig()["message_id"]]["text"]
     scene.t = DECISION + 240
     scene.approve()
-    assert "Followed within a minute" in scene.double.envoyes[
+    assert "In progress within a minute" in scene.double.envoyes[
         scene.sig()["message_id"]]["text"]
     scene.at(DECISION + 300)
     sig = scene.sig()
@@ -181,7 +181,7 @@ def test_plan_shown_is_the_plan_followed_and_the_one_the_engine_closes_on(tmp_pa
     suivi = scene.sent("opened:1")
     assert len(suivi) == 1
     texte = suivi[0]["text"]
-    assert texte.startswith("<b>FOLLOWED · #1")
+    assert texte.startswith("<b>IN PROGRESS · #1")
     assert f"• Since: {fmt_int(rec['fill'])} (price at your confirmation)" in texte
     assert f"• Stop: {fmt_int(rec['stop'])} · −$" in texte
     ratio = (D(rec["target_gain_gross"]) / D(rec["stop_loss_gross"])).quantize(D("0.01"))

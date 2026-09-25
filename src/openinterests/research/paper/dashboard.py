@@ -66,10 +66,7 @@ CAUSES = {"take profit": "take profit", "stop": "stop",
           "exit rule": "opposite EMA cross"}
 #: A SPECIALIST'S WORDS (contract MVP 2 §5): its trade is FOLLOWED from a
 #: reference price and ENDS — « open » and « closed » name an observed fill.
-FOLLOWED, ENDED = "Followed", "Ended"
-CAUSES_AGENT = {"take profit": "take profit", "stop": "stop",
-                "exit rule": "back inside yesterday's value",
-                "time stop": "time stop"}
+FOLLOWED, ENDED = "In progress", "Ended"
 
 
 def _agent(sig) -> bool:
@@ -77,7 +74,12 @@ def _agent(sig) -> bool:
 
 
 def _cause(sig, kind) -> str:
-    return (CAUSES_AGENT if _agent(sig) else CAUSES).get(kind, "")
+    if not _agent(sig):
+        return CAUSES.get(kind, "")
+    #: THE SIGNAL'S FAMILY names its exits (mandate MVP 2 T2 §3).
+    from .telegram_text import cause_of
+    texte = cause_of(sig, kind)
+    return texte[0].lower() + texte[1:]
 
 CSS = """
 *{box-sizing:border-box}

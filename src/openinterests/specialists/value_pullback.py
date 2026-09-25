@@ -45,7 +45,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from .family import DEC, FIXED, INT, Param, validate
+from .family import DEC, FIXED, INT, TYPED, Param, load_examples, validate
 
 FAMILY = "value-pullback"
 VERSION = 1
@@ -57,6 +57,20 @@ VALUE_SOURCE = "bands"
 EXITS = {"stop": FIXED, "target": FIXED, "rule_exit": FIXED, "time_stop": FIXED}
 #: Fixed in this tranche: the approval service owns the 60 s confirmation.
 CONFIRM_S = 60
+#: It decides every hour.
+DECISION_H = 1
+#: The words of its exits, by side.
+EXIT_TEXTS = {"stop": {"long": "Stop", "short": "Stop"},
+              "target": {"long": "Take profit", "short": "Take profit"},
+              "rule_exit": {"long": "Back inside yesterday's value",
+                            "short": "Back inside yesterday's value"},
+              "time_stop": {"long": "Time stop", "short": "Time stop"}}
+#: Its activation policy is unchanged: a typed dossier, Pine transcription
+#: included (addendum 1 §3).
+DOSSIER_KINDS = (TYPED,)
+#: Shown next to the family in the admin (mandate §11, 2026-09-25).
+ADMIN_NOTE = ("Draft family: its specialists can be created and tuned, not "
+              "activated.")
 
 HOUR, DAY = 3600, 86400
 ATR_N = 14
@@ -298,6 +312,26 @@ def reading(side: int) -> str:
                 "pullback found buyers at the day's average.")
     return ("Reading (not a fact): accepted below yesterday's value; the rally "
             "found sellers at the day's average.")
+
+
+def rule_text(values: dict) -> list:
+    """The readable rule, if / then / else, with a version's values."""
+    v = {k: str(x) for k, x in values.items()}
+    return [
+        f"Every hour, after the first {v['quiet_hours']} hours of the UTC day:",
+        f"if the last {v['accept_bars']} or more 1h closes are beyond yesterday's "
+        f"value, and the candle dips to the day's average price (not deeper than "
+        f"its lower band) and closes back beyond it,",
+        f"then propose the trade: stop {v['stop_buffer_atr']} ATR beyond the dip, "
+        f"target {v['target_r']} × the risk, valid {v['approval_window_min']} "
+        f"minutes, entry while the plan still pays {v['min_rr']} R;",
+        f"else stay silent — also when the price crossed the day's average more "
+        f"than {v['max_crosses']} times in {v['cross_window']} hours, or the stop "
+        f"is not between {v['stop_min_pct']} % and {v['stop_max_pct']} %.",
+    ]
+
+
+EXAMPLES = load_examples(FAMILY)
 
 
 def declaration() -> dict:

@@ -27,7 +27,7 @@ import re
 from pathlib import Path
 
 from . import families
-from .family import canonical
+from .family import DOSSIER_LABELS, TYPED, canonical
 
 ACTIVE = "active.json"
 #: THE PILOT READS BTC ONLY IN THIS TRANCHE (contract §2, §11): any other
@@ -182,11 +182,15 @@ def _check_dossier(fields) -> dict:
     return propre
 
 
-def set_dossier(root, agent_id, n, fields, *, now) -> dict:
-    """The backtest summary of version `n`, bound to that version's sha."""
+def set_dossier(root, agent_id, n, fields, *, now, kind=TYPED) -> dict:
+    """The dossier of version `n`, bound to that version's sha: a typed
+    backtest summary, or (`kind="replay"`) a reference to a completed pass."""
     v = load(root, agent_id, n)
+    if kind not in DOSSIER_LABELS:
+        raise StoreRefusal(f"{kind!r} is not a dossier kind")
+    propres = _check_dossier(fields) if kind == TYPED else dict(fields)
     d = {"agent_id": agent_id, "version": v["version"], "version_sha": v["sha"],
-         "fields": _check_dossier(fields), "recorded_at": int(now)}
+         "kind": kind, "fields": propres, "recorded_at": int(now)}
     _write(Path(root) / agent_id / f"v{v['version']}.dossier.json", d)
     return d
 
@@ -195,7 +199,10 @@ def dossier(root, agent_id, n) -> "dict | None":
     """The dossier of version `n`, or `None` when absent or not bound to it."""
     v = load(root, agent_id, n)
     d = _read(Path(root) / agent_id / f"v{v['version']}.dossier.json")
-    return d if d and d.get("version_sha") == v["sha"] == version_sha(v) else None
+    if not (d and d.get("version_sha") == v["sha"] == version_sha(v)):
+        return None
+    #: A dossier written before the kinds existed is a typed summary.
+    return {**d, "kind": d.get("kind", TYPED)}
 
 
 def activation_refusal(root, agent_id, n) -> "str | None":
@@ -212,9 +219,14 @@ def activation_refusal(root, agent_id, n) -> "str | None":
     pourquoi = families.activation_refusal(module)
     if pourquoi:
         return pourquoi
-    if dossier(root, agent_id, n) is None:
+    d = dossier(root, agent_id, n)
+    if d is None:
         return (f"{agent_id} v{n} has no backtest summary bound to it — fill the "
                 f"dossier of this version first")
+    #: ADDENDUM 1 §3: a dossier of a kind the family accepts for activation.
+    if d["kind"] not in module.DOSSIER_KINDS:
+        return (f"{v['family']} accepts {list(module.DOSSIER_KINDS)} dossiers for "
+                f"activation, not a {d['kind']!r} one")
     return None
 
 
