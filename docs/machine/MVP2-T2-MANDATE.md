@@ -108,6 +108,30 @@ catalogue, the card and the admin are judged in the real product.
 13. **No line in the product journal** is attributable to the
     demonstration, and the existing isolation tests keep passing.
 
+### UX acceptance, read in the demonstration session
+
+Two distinct readings count, in the real session already planned with
+Vincent. They are checks in that session, not performance tests and not a
+waiting period.
+
+- **Admin.** Vincent can do all of the following without a command or a
+  technical explanation: choose the family, create an agent, change the
+  target, understand the effect before saving, find v1 and v2 again, and
+  start the demonstration.
+- **The card, on an iPhone.** In about ten seconds, Vincent can say:
+  - why the setup is proposed now;
+  - what risk he takes;
+  - when the card expires;
+  - what each of his two choices produces.
+
+  The v2 card and the followed plan tell the same story. User surfaces
+  carry no simulation prose and no technical metadata.
+
+The verdict belongs to Vincent. The builder never declares the UX passed
+from the prototype or from automated tests alone. The catalogue and the
+complete user journey remain separate subjects unless they are actually
+walked through in that session.
+
 ## 2 · The family `range-reclaim` (version 1)
 
 The family is pure, like `value_pullback`: closed candles in; out, either a
@@ -379,3 +403,4 @@ pushes and merges under `docs/LIVRAISON.md`.
 - the Telegram demonstration session, held with him;
 - a STOP at day 9;
 - the delivery of the integrated result with its proofs.
+- the UX verdict of §1, which is his.
