@@ -87,32 +87,34 @@ réelle) vient derrière, dans des tranches nommées au contrat §11.
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Décision de Vincent, 2026-09-25 : la version 1 de « Value pullback · BTC »
-n'est pas activée.** Sa simulation historique est négative : Binance
-BTCUSDT 1h, 2024-09-01 → 2026-09-01, 179 trades, −28,9 R net de frais,
-profit factor 0,77, pire baisse 38,9 R
-(`docs/specialists/value-pullback-v1-backtest-binance.md`, transcription
-PineTS 41/41 sur les setups du détecteur). Le dossier est conservé tel
-quel ; aucune série de réglages ne sera cherchée pour rendre ce même
-historique positif. Cela ne condamne ni la VWAP en général ni
-l'architecture construite.
+**Tranche 2 du MVP 2 en construction depuis le 2026-09-25** : « créer et
+faire évoluer un spécialiste ». Autorité : `docs/machine/MVP2-T2-MANDATE.md`
+et `docs/machine/MVP2-SPECIALIST-CONTRACT-ADDENDUM-1.md`, ratifiés ensemble
+par Vincent et mergés sur `main` (9b6837b9, PR #622). Aucun autre document
+ne fait autorité ; le prototype ne donne que la direction visuelle.
 
-**L'UX du MVP 2 n'est pas validée** : construit et testé ne vaut pas
-validation. Une revue du parcours réel (écrans servis, cartes Telegram,
-blocages à dix secondes, parcours resserré proposé) est publiée ; une
-session de product design distincte en tire un parcours interactif
-révisé. **Prochaine décision** : le retour de Vincent sur ce parcours,
-avant tout changement d'interface. Aucun autre chantier n'est ouvert.
+**Livrable** (mandat §1) : la famille `range-reclaim` construite depuis son
+brief avec un couplage faible et rapporté (R0) ; deux agents Range Reclaim
+créés sans code dans un formulaire propre à la famille (R1) ; l'aperçu
+avant sauvegarde du passage `min_ratio` 1,5 → 2 sur le même exemple, puis
+le rejeu de v1 et v2 en un seul passage, sans classement (R2) ; la
+démonstration de la version choisie sur le scénario fixe du 18 juin 2026,
+à travers le vrai service d'approbation, sans ligne dans le journal produit
+(R3). Budget : 1 800 à 2 850 lignes, 5 à 7 jours ; **arrêt au jour 9
+(2026-10-03)** si la démonstration n'atteint pas sa fin.
 
-**Ce qui revient à Vincent, et rien d'autre** (contrat §12) : ratifier les
-PR qui touchent `deploy/` ou un secret ; fixer les paramètres initiaux à la
-première activation ; la première activation elle-même ; tout changement de
-contrat, de risque, d'autorité, de budget ou de source de vérité.
+**Rappels.** « Value pullback · BTC » v1 n'est pas activée (décision de
+Vincent du 2026-09-25, simulation historique −28,9 R sur 179 trades) et
+reste une famille en brouillon. Aucune activation, aucune opération testnet
+ou mainnet dans cette tranche. L'UX du MVP 2 n'est pas validée : une seule
+vérification avec Vincent, sur les vrais écrans et dans Telegram, après la
+livraison.
 
-**Décisions suivantes, dans l'ordre** : tranche 2 (univers à cinq
-instruments, événements décision et ouverture, sauvegarde) · tranche 3
-(catalogue avec historiques, seconde famille) · tranche 4 (exécution après
-approbation, sous contrat de capital).
+**Ce qui revient à Vincent, et rien d'autre** (mandat §10) : un changement
+de périmètre, de budget, de risque, d'autorité ou de source de vérité ;
+une PR qui touche `deploy/` ou un secret ; toute activation ou opération
+testnet ou mainnet ; la séance Telegram de démonstration ; un arrêt au
+jour 9 ; la livraison intégrée avec ses preuves ; le verdict UX.
 
 ### La métrique qui manquait
 
@@ -122,7 +124,8 @@ approbation, sous contrat de capital).
 |---|---|---|---|
 | premier aller-retour réel (MVP 0) | 2026-09-03 | 2026-09-22 (canary mainnet PASS, #567) | 19 |
 | MVP 1 paper : l'expérience de décision | 2026-09-22 | 2026-09-24 (UX validée sur le parcours réel) | 2 |
-| MVP 2 : premier spécialiste au catalogue | 2026-09-24 | — (démonstration approuvée de bout en bout, puis première carte naturelle) | **0, en cours** |
+| MVP 2 : premier spécialiste au catalogue | 2026-09-24 | 2026-09-25 (v1 non activée : simulation historique négative) | 1 |
+| MVP 2 tranche 2 : créer et faire évoluer un spécialiste | 2026-09-25 | — (démonstration de bout en bout dans Telegram, avec Vincent) | **0, en cours** |
 
 ## 5 · Qui agit
 
