@@ -47,8 +47,19 @@ riskUsd      = input.float(10,  "risk per trade ($)")
 
 // -- session VWAP anchored at 00:00 UTC, volume-weighted band ----------------
 newDay = ta.change(time("D", "0000-0000", "UTC")) != 0
-[vwap, vwapUp, vwapDn] = ta.vwap(hlc3, newDay, 1)
-band = vwapUp - vwap
+// Cumulative sums reset at each UTC day: the same definition as the product
+// (Σ typical×volume / Σ volume; band = volume-weighted standard deviation),
+// written out because some Pine runtimes lack ta.vwap's band variant.
+var float sumV = 0.0
+var float sumPV = 0.0
+var float sumPV2 = 0.0
+sumV := newDay ? volume : sumV + volume
+sumPV := newDay ? hlc3 * volume : sumPV + hlc3 * volume
+sumPV2 := newDay ? hlc3 * hlc3 * volume : sumPV2 + hlc3 * hlc3 * volume
+vwap = sumPV / sumV
+band = math.sqrt(math.max(sumPV2 / sumV - vwap * vwap, 0))
+vwapUp = vwap + band
+vwapDn = vwap - band
 
 // -- yesterday's value: yesterday's final VWAP ± 1 band -----------------------
 var float yHigh = na
