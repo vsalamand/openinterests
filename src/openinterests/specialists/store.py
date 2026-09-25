@@ -202,7 +202,15 @@ def dossier(root, agent_id, n) -> "dict | None":
     if not (d and d.get("version_sha") == v["sha"] == version_sha(v)):
         return None
     #: A dossier written before the kinds existed is a typed summary.
-    return {**d, "kind": d.get("kind", TYPED)}
+    d = {**d, "kind": d.get("kind", TYPED)}
+    if d["kind"] != TYPED:
+        #: A REPLAY DOSSIER names a completed pass that includes THIS version
+        #: (addendum 1 §2): a missing pass, or one without a block at this
+        #: fingerprint, is no dossier.
+        passe = _read(Path(root) / agent_id / "passes" / f"{d['fields'].get('pass', '')}.json")
+        if not passe or not any(b.get("sha") == v["sha"] for b in passe.get("blocks", [])):
+            return None
+    return d
 
 
 def activation_refusal(root, agent_id, n) -> "str | None":

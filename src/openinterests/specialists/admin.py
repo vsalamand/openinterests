@@ -21,9 +21,9 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import families, preview, store
+from . import families, preview, replay, store
 from .family import DOSSIER_LABELS as KIND_LABELS
-from .family import example_candles
+from .family import REPLAY, example_candles, exit_text
 
 CSS = """
 *{box-sizing:border-box}body{margin:0;background:#f6f5f2;color:#1d1d1b;
@@ -46,6 +46,11 @@ DOSSIER_LABELS = {
     "slippage": "Slippage", "fill_setting": "Fill setting", "trades": "Trades",
     "hit_rate_pct": "Hit rate (%)", "avg_r": "Average R", "worst_streak": "Worst losing streak",
     "script_fingerprint": "Script fingerprint"}
+
+
+def replay_ok(module) -> bool:
+    """Does this family accept a replay pass as a version's dossier?"""
+    return REPLAY in module.DOSSIER_KINDS
 
 
 def h(x) -> str:
@@ -184,6 +189,71 @@ class Admin:
         return (f"<h2>The same example</h2><p class=\"muted\">{h(quand)}.</p>"
                 f'<div class="row">{blocs}</div>')
 
+    def _bloc_passe(self, agent_id, module, passe, b) -> str:
+        """One version of a pass: four figures, one line for the open or
+        incomplete trades, the folded trade list — no ranking, no merge."""
+        lignes = "".join(
+            f"<tr><td>{h(time.strftime('%d %b %H:%M', time.gmtime(t['signal_ts'])))}</td>"
+            f"<td>{'Long' if t['side'] == 1 else 'Short'}</td>"
+            f"<td>{h(exit_text(module, t['exit_kind'], t['side']) if t['exit_kind'] else 'open')}</td>"
+            f"<td>{h(t['r'] if t['r'] is not None else '—')}</td></tr>" for t in b["list"])
+        lier = ""
+        if replay_ok(module):
+            lier = self.form(f"/agent/{agent_id}/bind?v={b['version']}&pass={passe['pass_id']}",
+                             "", f"Use as v{b['version']}'s dossier", "sec")
+        return (f'<div class="card" style="flex:1 1 260px"><h3>v{b["version"]}</h3>'
+                f'<p class="muted">{h(KIND_LABELS["replay"])}</p>'
+                f'<table><tr><td>Trades</td><td><b>{b["trades"]}</b></td></tr>'
+                f'<tr><td>Net</td><td><b>{h(b["net_r"])} R</b></td></tr>'
+                f'<tr><td>Worst drawdown</td><td><b>{h(b["worst_drawdown_r"])} R</b></td></tr></table>'
+                f'<p class="muted">Open at the end: {b["open"]} · incomplete: {b["incomplete"]}</p>'
+                f'<details><summary>Trades ({len(b["list"])})</summary><table>'
+                f'<tr><td>Signal UTC</td><td>Side</td><td>Exit</td><td>R</td></tr>{lignes}'
+                f'</table></details>{lier}</div>')
+
+    def _provenance(self, passe) -> str:
+        e = passe["engine"]
+        empreintes = " · ".join(f"v{b['version']} {b['sha'][:10]}" for b in passe["blocks"])
+        fen = " → ".join(time.strftime("%d %b %Y %H:%M", time.gmtime(t)) for t in passe["window"])
+        return (f'<details><summary>Data and assumptions</summary><p class="muted">'
+                f'{h(empreintes)} · candles {h(fen)} UTC ({passe["candles"]}, sha '
+                f'{passe["candles_sha256"][:12]}) · funding {passe["funding_hours"]} h (sha '
+                f'{passe["funding_sha256"][:12]}) · fees {h(passe["assumptions"]["fees"])} · '
+                f'slippage {h(e["entry_slip"])} entry, {h(e["stop_slip"])} stop · '
+                f'fills {h(passe["assumptions"]["fills"])}; not simulated: '
+                f'{h(passe["assumptions"]["not_simulated"])} · code {h(passe["code_revision"])} · '
+                f'{h(passe["family"])} v{passe["family_version"]}</p></details>')
+
+    def replay_block(self, agent_id, module, versions) -> str:
+        """REPLAY VERSIONS (mandate MVP 2 T2, Result 2.6–2.9)."""
+        choix = [x["version"] for x in versions]
+        a, b = (choix[-2], choix[-1]) if len(choix) > 1 else (choix[-1], choix[-1])
+        def select(nom, defaut):
+            return (f'<select name="{nom}">' + "".join(
+                f'<option{" selected" if n == defaut else ""}>{n}</option>' for n in choix)
+                + "</select>")
+        corps = ["<h2 id=\"replay\">Replay versions</h2>" + self.form(
+            f"/agent/{agent_id}/replay", f'<div class="row"><label>First {select("a", a)}</label>'
+            f'<label>Second {select("b", b)}</label></div>', "Replay versions", "sec")]
+        toutes = replay.passes(self.agents, agent_id)
+        if toutes:
+            derniere = toutes[0]
+            corps.append('<div class="row">' + "".join(
+                self._bloc_passe(agent_id, module, derniere, bloc)
+                for bloc in derniere["blocks"]) + "</div>" + self._provenance(derniere))
+            actuel = (replay.code_revision(), module.VERSION)
+            for p in toutes[1:]:
+                change = ("" if (p["code_revision"], p["family_version"]) == actuel
+                          else " · code or family changed since")
+                corps.append(f'<details><summary>Earlier pass · '
+                             f'{h(time.strftime("%d %b %Y %H:%M", time.gmtime(p["created_at"])))} · '
+                             f'{" vs ".join("v" + str(x["version"]) for x in p["blocks"])}{h(change)}'
+                             f'</summary><div class="row">' + "".join(
+                                 self._bloc_passe(agent_id, module, p, bloc)
+                                 for bloc in p["blocks"]) + "</div>"
+                             + self._provenance(p) + "</details>")
+        return "".join(corps)
+
     # -- routes ----------------------------------------------------------------
 
     def home(self, message=None, erreur=None) -> str:
@@ -268,6 +338,7 @@ class Admin:
         corps.append(f'<h2>On the latest candles{" with these settings" if essai else ""}'
                      f'</h2>' + self.preview_block(identite, valeurs))
         if not essai:
+            corps.append(self.replay_block(agent_id, module, versions))
             corps.append(self.dossier_block(agent_id, v))
             corps.append("<h2>Demonstration</h2><p class=\"muted\">Sends this version's latest "
                          "setup to Telegram, marked DEMO, in its own journal.</p>"
@@ -343,6 +414,20 @@ class Admin:
             if action == "activate":
                 store.activate(self.agents, agent_id, n, now=maintenant)
                 return 303, "/"
+            if action == "replay":
+                choix = sorted({int(form.get("a", ["0"])[0]), int(form.get("b", ["0"])[0])})
+                try:
+                    replay.run_pass(self.agents, agent_id, choix, market=self.market,
+                                    now=maintenant)
+                except replay.ReplayFailed as exc:
+                    return 502, self.agent_page(agent_id, erreur=(
+                        f"The replay could not read its data ({exc}); no pass was stored."))
+                return 303, f"/agent/{agent_id}#replay"
+            if action == "bind":
+                pass_id = query.get("pass", [""])[0]
+                store.set_dossier(self.agents, agent_id, n, {"pass": pass_id},
+                                  now=maintenant, kind="replay")
+                return 303, f"/agent/{agent_id}?v={n}"
             if action == "demo":
                 store.request_demo(self.paper, agent_id, n)
                 return 200, self.agent_page(agent_id, n, message=(
