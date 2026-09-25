@@ -264,14 +264,17 @@ def _card_agent(proposee: dict, note, specialiste) -> str:
     stop = STOP_LU.match(proposee["stop_rule"]).group("px")
     cible, _r = target_of(proposee)
     gain = usd(quantite * abs(cible - fill))
-    numero = label(signal_number(proposee["intention_id"]))
+    numero = signal_number(proposee["intention_id"])
     demo = _demo_fiche(proposee)
     #: A DEMONSTRATION CARD CARRIES ITS VERSION and its historical setup.
     nom = tete if demo else _nom(tete)
     setup = SETUP.search(str(proposee.get("objective", "")))
     date = [_setup_of(parse_utc(setup.group("ts")))] if demo and setup else []
+    #: A PREVIEW (signal 0) HAS NO NUMBER: nothing was sent, nothing counted.
+    tete_carte = (_tete(A_APPROUVER, label(numero), demo=demo) if numero else
+                  _b(("DEMO · " if demo else "") + A_APPROUVER))
     lignes = ([note, ""] if note else []) + [
-        _tete(A_APPROUVER, numero, demo=demo),
+        tete_carte,
         esc(f"{MARKET} · {SIDES[side]} · {nom}"), *date, "",
         _b("Why now"), *[esc(x) for x in pourquoi], "",
         _plan_block(fill, stop, proposee["risk_to_stop"], cible, gain,

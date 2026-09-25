@@ -17,6 +17,7 @@ from __future__ import annotations
 import secrets
 import time
 from decimal import Decimal
+from pathlib import Path
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -103,12 +104,12 @@ class Admin:
             f'{" checked" if c in choisis else ""}> {h(c)}</label>'
             for c in store.SUPPORTED_COINS)
 
-    def card_preview(self, identite, verdict, instant, demo=False) -> str:
+    def card_preview(self, identite, verdict, instant, demo=False, n=0) -> str:
         """The Telegram card this setup would produce, rendered by the card's
         own code from a fiche built by the pilot's own code."""
         from ..research.paper import derive as dv
         from ..research.paper import telegram_text as tt
-        sig = {"n": 0, "source": "live", "side": verdict["side"],
+        sig = {"n": n, "source": "live", "side": verdict["side"],
                "driver": {**identite, "l4": f"paper:{identite['strategy']}"},
                "plan": verdict["plan"], "facts": verdict["facts"],
                "close_ref": verdict["plan"]["close_ref"],
@@ -261,6 +262,17 @@ class Admin:
                              + self._provenance(p) + "</details>")
         return "".join(corps)
 
+    def next_demo_number(self) -> int:
+        """The number the next demonstration card will carry: one more than
+        the signals its journal already holds."""
+        from ..research.machine.l4 import registry
+        from ..research.paper import derive as dv
+        lu = registry.read(Path(self.paper) / "demo" / "paper.jsonl")
+        st = dv.State()
+        for ligne in lu.get("lines", []):
+            dv.apply(st, ligne)
+        return len(st.signals) + 1
+
     def demo_block(self, agent_id, module, identite, v) -> str:
         """RUN THE DEMONSTRATION of this version: the card it will send,
         shown before sending, or the reason it cannot run (Result 3)."""
@@ -277,7 +289,7 @@ class Admin:
         except scenario.ScenarioRefused as exc:
             return titre + f'<div class="msg err">Cannot run: {h(exc)}.</div>'
         carte = self.card_preview({**identite, "params": v["params"]}, verdict,
-                                  int(time.time()), demo=True)
+                                  int(time.time()), demo=True, n=self.next_demo_number())
         return (titre + "<p>The card that will be sent:</p>" + carte
                 + self.form(f"/agent/{agent_id}/demo?v={v['version']}", "",
                             "Send to Telegram"))
