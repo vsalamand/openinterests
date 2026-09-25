@@ -599,7 +599,6 @@ def _messages_agent(st: State, sig, due):
     press; an expired or invalidated card loses its buttons and gains one
     short reason — no separate message."""
     n = sig["n"]
-    carte = {**sig["fiche"], "strategy_id": sig["driver"]["l4"]}
     if sig["decision"] == APPROVED and sig["recorded"] is not None:
         due(f"opened:{n}", "send", tt.followed(sig, url=st.dashboard_url),
             silent=False)
@@ -615,11 +614,11 @@ def _messages_agent(st: State, sig, due):
         due(f"rejected:{n}", "send", tt.rejected_prompt(sig), silent=True,
             keyboard=tt.reason_keyboard(sig["nonce"]))
     elif sig["decision"] in (EXPIRED, INVALIDATED):
-        note = (tt.card_note_demo(sig, "EXPIRED", sig["decided_at"])
-                if sig["decision"] == EXPIRED else
-                tt.card_note_demo(sig, "INVALIDATED", sig["decided_at"],
-                                  sig.get("invalid_reason")))
-        due(f"card-{sig['decision']}:{n}", "edit", tt.card(carte, note=note),
+        texte = (tt.card_over(sig, "EXPIRED", sig["decided_at"])
+                 if sig["decision"] == EXPIRED else
+                 tt.card_over(sig, "INVALIDATED", sig["decided_at"],
+                              sig.get("invalid_reason")))
+        due(f"card-{sig['decision']}:{n}", "edit", texte,
             silent=True, edit_of=sig["message_id"])
 
 

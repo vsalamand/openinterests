@@ -116,9 +116,10 @@ def test_a_demonstration_goes_through_the_real_loop_and_leaves_the_product_untou
     lignes = registry.read(banc.paper / "demo" / "paper.jsonl")["lines"]
     envoyes = {l["key"]: banc.double.envoyes.get(l["message_id"], {}).get("text", "")
                for l in lignes if l.get("event") == "sent" and l.get("ok")}
-    assert envoyes["opened:1"].startswith("<b>DEMO · IN PROGRESS · #1")
-    assert f"Since: {fmt_int(rec['fill'])} (setup close · demonstration)" in envoyes["opened:1"]
-    assert envoyes["closed:1"].startswith("<b>DEMO · 🟢 WON · ENDED · #1")
+    assert envoyes["opened:1"].startswith("<b>DEMO · SCENARIO IN PROGRESS · #1")
+    assert f"Entry   ≈ {fmt_int(rec['fill'])}" in envoyes["opened:1"]
+    assert "Setup of " in envoyes["opened:1"]
+    assert envoyes["closed:1"].startswith("<b>DEMO · SCENARIO ENDED · Take profit · #1")
     assert journal.read_bytes() == avant
     banc.service.fermer()
 

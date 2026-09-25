@@ -147,16 +147,18 @@ def test_the_card_shows_facts_a_labelled_reading_and_the_plan_in_levels(tmp_path
     assert carte.startswith("<b>TO APPROVE · #1</b>\nBTC-PERP · LONG · Value pullback · BTC")
     assert "Yesterday's value: 99 000 – 101 000" in carte
     assert "Above it since " in carte and "· 6 candles" in carte
-    assert "Reading (not a fact):" in carte
-    assert f"• Stop: {fmt_int(plan['stop'])} · −$10.00 (1 R)" in carte
+    assert "Reading (not a fact):" in carte and "<b>Why now</b>" in carte
+    #: the plan block: the loss at the stop is marked ≈ (mandate §1)
+    assert f"Stop      {fmt_int(plan['stop'])}   ≈ −$10.00" in carte
     #: the target is fixed from the setup close: at the estimated entry it
     #: pays less than 2 R, and the card says how much, not « 2 R »
     fill = D(str(sig["fiche"]["limit_px"]))
     ratio = ((D(plan["target"]) - fill) / (fill - D(plan["stop"]))).quantize(D("0.01"))
     assert ratio < 2
-    assert re.search(rf"• Take profit: {fmt_int(plan['target'])} · \+\$[\d.]+ "
-                     rf"\({ratio.normalize()} R\)", carte), carte
-    assert f"⏰ Expires at <b>{local_time(DECISION + 15 * 60)}</b>." in carte
+    assert re.search(rf"Target    {fmt_int(plan['target'])}   \+\$[\d.]+", carte), carte
+    assert f"Ratio     {ratio.normalize()}" in carte
+    assert (f"<i>Card valid until {local_time(DECISION + 15 * 60)} while BTC stays "
+            f"between {fmt_int(plan['zone_low'])} and {fmt_int(plan['zone_high'])}.</i>") in carte
     assert "paper" not in carte.lower()
     scene.close()
 
@@ -182,17 +184,18 @@ def test_plan_shown_is_the_plan_followed_and_the_one_the_engine_closes_on(tmp_pa
     assert len(suivi) == 1
     texte = suivi[0]["text"]
     assert texte.startswith("<b>IN PROGRESS · #1")
-    assert f"• Since: {fmt_int(rec['fill'])} (price at your confirmation)" in texte
-    assert f"• Stop: {fmt_int(rec['stop'])} · −$" in texte
+    #: the same plan block as the card, at the price actually followed
+    assert f"Entry   ≈ {fmt_int(rec['fill'])}" in texte
+    assert f"Stop      {fmt_int(rec['stop'])}   ≈ −$" in texte
     ratio = (D(rec["target_gain_gross"]) / D(rec["stop_loss_gross"])).quantize(D("0.01"))
-    assert ratio < D(2) and f"({ratio.normalize()} R)" in texte
+    assert ratio < D(2) and f"Ratio     {ratio.normalize()}" in texte
     #: two candles later the high passes the fixed target: ENDED there
     scene.at(JOUR + 8 * H + 70)
     rec = scene.sig()["recorded"]
     assert (rec["status"], rec["exit_kind"], rec["exit"]) == (
         "closed", "take profit", str(px(plan["target"])))
     fin = scene.sent("closed:1")[0]["text"]
-    assert fin.startswith("<b>🟢 WON · ENDED · #1") and \
+    assert fin.startswith("<b>ENDED · Take profit · #1") and \
         f"Take profit at {fmt_int(rec['exit'])}" in fin
     assert scene.sig()["status"].startswith("Ended · Won")
     #: the reference simulation starts at the setup close with the same levels
@@ -213,8 +216,10 @@ def test_leaving_the_entry_zone_invalidates_the_pending_card(tmp_path):
     assert sig["decision"] == "invalidated"
     assert sig["status"] == "Invalidated · price below the day's average"
     carte = scene.double.envoyes[sig["message_id"]]
-    assert carte["text"].startswith(
-        f"<b>INVALIDATED · {local_time(DECISION + 190)} · price below the day's average</b>")
+    #: the card is REPLACED by its state and its reason: no « TO APPROVE » left
+    assert carte["text"].startswith(f"<b>INVALIDATED · #1 · {local_time(DECISION + 190)}</b>")
+    assert "Price below the day's average." in carte["text"]
+    assert "TO APPROVE" not in carte["text"]
     assert carte["reply_markup"] is None
     scene.replay()
     scene.close()
@@ -244,7 +249,8 @@ def test_an_unanswered_card_expires_after_fifteen_minutes(tmp_path):
     sig = scene.sig()
     assert sig["decision"] == "expired"
     carte = scene.double.envoyes[sig["message_id"]]
-    assert carte["text"].startswith(f"<b>EXPIRED · {local_time(DECISION + 900)}</b>")
+    assert carte["text"].startswith(f"<b>EXPIRED · #1 · {local_time(DECISION + 900)}</b>")
+    assert "TO APPROVE" not in carte["text"]
     assert carte["reply_markup"] is None
     scene.close()
 
