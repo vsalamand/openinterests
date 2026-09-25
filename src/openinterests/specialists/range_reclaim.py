@@ -61,6 +61,9 @@ EXIT_TEXTS = {"stop": {"long": "Stop", "short": "Stop"},
 #: (addendum 1 §3).
 DOSSIER_KINDS = (REPLAY, TYPED)
 CONFIRM_S = 60
+#: Its demonstration: a fixed named scenario committed with the family
+#: (addendum 1 §4), run at the version the admin chooses.
+SCENARIO = "range-reclaim-2026-06-18"
 
 HOUR, BLOCK, DAY = 3600, 4 * 3600, 86400
 ATR_N = 14

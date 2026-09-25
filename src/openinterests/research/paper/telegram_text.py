@@ -235,6 +235,8 @@ def _nom(tete: str) -> str:
 
 #: The entry zone, read back from `objective` like the target.
 ZONE = re.compile(r"entry zone (?P<lo>[0-9.]+)–(?P<hi>[0-9.]+)")
+#: A demonstration's historical setup instant, read back the same way.
+SETUP = re.compile(r"setup (?P<ts>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)")
 
 
 def _plan_block(entree, stop, perte, cible, gain, ratio, taille, notionnel) -> str:
@@ -263,9 +265,14 @@ def _card_agent(proposee: dict, note, specialiste) -> str:
     cible, _r = target_of(proposee)
     gain = usd(quantite * abs(cible - fill))
     numero = label(signal_number(proposee["intention_id"]))
+    demo = _demo_fiche(proposee)
+    #: A DEMONSTRATION CARD CARRIES ITS VERSION and its historical setup.
+    nom = tete if demo else _nom(tete)
+    setup = SETUP.search(str(proposee.get("objective", "")))
+    date = [_setup_of(parse_utc(setup.group("ts")))] if demo and setup else []
     lignes = ([note, ""] if note else []) + [
-        _tete(A_APPROUVER, numero, demo=_demo_fiche(proposee)),
-        esc(f"{MARKET} · {SIDES[side]} · {_nom(tete)}"), "",
+        _tete(A_APPROUVER, numero, demo=demo),
+        esc(f"{MARKET} · {SIDES[side]} · {nom}"), *date, "",
         _b("Why now"), *[esc(x) for x in pourquoi], "",
         _plan_block(fill, stop, proposee["risk_to_stop"], cible, gain,
                     ratio_of(proposee), quantite, proposee["notional_estimate"])]
