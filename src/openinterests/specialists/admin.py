@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import secrets
 import time
+from decimal import Decimal
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import families, preview, store
 from .family import DOSSIER_LABELS as KIND_LABELS
+from .family import example_candles
 
 CSS = """
 *{box-sizing:border-box}body{margin:0;background:#f6f5f2;color:#1d1d1b;
@@ -143,6 +145,45 @@ class Admin:
                      f'silent hours — {h(silences) or "none"}.</p>')
         return "".join(corps)
 
+    def rule_block(self, module, valeurs, titre) -> str:
+        """The readable rule, if / then / else, with these values."""
+        try:
+            lignes = module.rule_text(valeurs)
+        except (KeyError, ValueError) as exc:
+            return f'<div class="msg err">{h(exc)}</div>'
+        return (f"<h2>{h(titre)}</h2><div class=\"card\">"
+                + "".join(f"<p>{h(x)}</p>" for x in lignes) + "</div>")
+
+    def example_verdict(self, module, identite, valeurs, ex) -> str:
+        """The family's verdict on its recorded example, with these values:
+        the card it would send, or its silence and the reason."""
+        try:
+            verdict = module.evaluate(*example_candles(ex), ex["decision_ts"], valeurs)
+        except ValueError as exc:
+            return f'<div class="msg err">{h(exc)}</div>'
+        if verdict["status"] == "setup":
+            return self.card_preview({**identite, "params": valeurs}, verdict,
+                                     ex["decision_ts"] + 70)
+        ratio = verdict["facts"].get("ratio")
+        detail = f" (target/risk {Decimal(ratio).normalize()})" if ratio else ""
+        return (f'<div class="card"><b>Silent</b> — {h(verdict["text"])}{h(detail)}.'
+                f'</div>')
+
+    def example_block(self, module, identite, sauvees, essai=None, n=None) -> str:
+        """THE SAME EXAMPLE at the saved values and at the values being tried
+        (mandate MVP 2 T2, Result 2.4): the effect of a change, before saving."""
+        ex = module.EXAMPLES["card"]
+        quand = time.strftime("%d %b %Y, the 4h candle closing %H:%M UTC"
+                              if module.DECISION_H == 4 else
+                              "%d %b %Y, the 1h candle closing %H:%M UTC",
+                              time.gmtime(ex["decision_ts"]))
+        colonnes = [(f"v{n} as saved", sauvees)] + ([("These settings", essai)] if essai else [])
+        blocs = "".join(f'<div style="flex:1 1 260px"><h3>{h(t)}</h3>'
+                        f'{self.example_verdict(module, identite, vals, ex)}</div>'
+                        for t, vals in colonnes)
+        return (f"<h2>The same example</h2><p class=\"muted\">{h(quand)}.</p>"
+                f'<div class="row">{blocs}</div>')
+
     # -- routes ----------------------------------------------------------------
 
     def home(self, message=None, erreur=None) -> str:
@@ -206,6 +247,13 @@ class Admin:
                            for x in versions)
         corps = [f'<p class="muted">{h(module.NAME)} · versions {liens} · '
                  f'showing v{v["version"]} ({etat})</p>' + self.family_note(module)]
+        if essai:
+            corps.append(self.rule_block(module, valeurs, "The rule with these settings"))
+            corps.append(self.example_block(module, identite, v["params"], valeurs,
+                                            v["version"]))
+        else:
+            corps.append(self.rule_block(module, valeurs, f"The rule of v{v['version']}"))
+            corps.append(self.example_block(module, identite, v["params"], n=v["version"]))
         corps.append("<h2>Settings</h2>" + self.form(
             f"/agent/{agent_id}/preview", "<h2>Universe</h2>" + self.universe_fields(
                 v["universe"]) + "<h2>Parameters</h2>" + self.params_fields(module, valeurs),
@@ -217,8 +265,8 @@ class Admin:
                                for c in v["universe"])
             corps.append(self.form(f"/agent/{agent_id}/save", cachees,
                                    "Save as a new version"))
-        corps.append(f'<h2>Preview{" of the settings above" if essai else ""}</h2>'
-                     + self.preview_block(identite, valeurs))
+        corps.append(f'<h2>On the latest candles{" with these settings" if essai else ""}'
+                     f'</h2>' + self.preview_block(identite, valeurs))
         if not essai:
             corps.append(self.dossier_block(agent_id, v))
             corps.append("<h2>Demonstration</h2><p class=\"muted\">Sends this version's latest "
