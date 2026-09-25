@@ -4,8 +4,8 @@
 https://claude.ai/artifact/QPRDEVgy6bpJxuYJUByzrV, revision 4). Corrected
 after the Fable and Astra reviews and Vincent's arbitration of the same day,
 then after Vincent's UX review of the prototype
-https://claude.ai/artifact/EDrt1qo1uoN9QqxAuXZhdi (version 3, the visual
-reference of this mandate).
+https://claude.ai/artifact/EDrt1qo1uoN9QqxAuXZhdi (the visual direction of
+this mandate, not a specification to copy pixel for pixel).
 This is the builder's mandate. It is ratified only by Vincent's explicit
 approval, which is the condition of merging the pull request that adds it.
 It changes `MVP2-SPECIALIST-CONTRACT.md` only through the amendment of §8,
@@ -52,19 +52,34 @@ catalogue, the card and the admin are judged in the real product.
 
 ## 1 · Observable result (definition of done)
 
-### Result 0 — a family built from its brief, without touching the core
+### Result 0 — a family built from its brief, with low coupling
 
-0. Range Reclaim is built from §2 in **two pull requests**, reported with
-   the list of every shared file each one touched, its line count and its
-   reason:
-   - **the one-time contract PR** (§3): the minimal family contract, the
-     family-aware form, the removal of the Value Pullback texts. It
-     changes no behaviour of Value Pullback;
-   - **the family PR**: the family module, its tests, its fixtures and
-     scenario, one line in `families.py`. **It touches no shared file** of
-     the pilot, the engine, the approval service, the journal, Telegram,
-     the dashboard or the admin pages. If it must, that is reported as a
-     failure of the contract PR, not absorbed.
+0. Range Reclaim is built from §2 with **low coupling as the objective**,
+   not an absolute ban on touching a shared file:
+   - **the common contract first** (§3): the minimal family contract, the
+     family-aware form, the removal of Value Pullback's assumptions from
+     shared code. It changes no behaviour of Value Pullback;
+   - **then the family**: its module, its tests, its fixtures and scenario,
+     one line in `families.py`, and as few shared files as possible.
+   - The delivery reports **every shared file touched** by the family's
+     changes, with its line count and its reason, and **the couplings that
+     remain** for the next family. Known today, to resolve or report
+     (read on `main` 1b4db3e1):
+     - `research/paper/model.py:240` reads `params["target_r"]` for every
+       specialist; Range Reclaim has no `target_r`;
+     - `research/paper/derive.py:778` and `:790`, and
+       `research/paper/telegram_text.py:404`, write "take profit … (N R)"
+       from `plan["target_r"]`: a ratio label to generalise, since the
+       target is now a market level;
+     - `research/paper/derive.py:191` reads the parameter name
+       `approval_window_min`, which the family must keep or the contract
+       must name;
+     - `research/paper/telegram_text.py:209` and
+       `research/paper/dashboard.py:70`: Value Pullback's exit texts;
+     - `specialists/admin.py:170`: the form shows the first family;
+     - accepted as they are for this family: 1h candles and `COIN = "BTC"`
+       in the market reader, the rule exit decided on a 1h close by the
+       engine, one active specialist in the pilot.
 
    The family then appears in the admin, and Results 1 to 3 show a
    specialist created and tuned in it, with a card faithful to its version.
@@ -79,7 +94,7 @@ catalogue, the card and the admin are judged in the real product.
    by at least one declared parameter. Each has its own identifier,
    versions and preview.
 3. **No Value Pullback text or behaviour** appears in Range Reclaim's path:
-   card, preview, admin, `FOLLOWED` and `ENDED` messages, dashboard. Today
+   card, preview, admin, progress and end messages, dashboard. Today
    the rule-exit cause "Back inside yesterday's value" is hardcoded in
    `telegram_text.py:209` and `dashboard.py:70`. The preview never shows an
    hour that is not a 4h decision as a failed setup.
@@ -141,8 +156,7 @@ catalogue, the card and the admin are judged in the real product.
     - expiry and refusal are effective: 15 min to approve, 60 s to confirm,
       then a terminal `Refused`;
     - the confirmed plan is recorded before it is displayed;
-    - then a message that the scenario is in progress, and one that it
-      ended, at a cause and a price consistent with **v2's plan** (target,
+    - then `Scenario in progress`, and `Scenario ended · <cause>`, at a cause and a price consistent with **v2's plan** (target,
       stop, rule exit or time stop, depending on what the historical
       candles gave). In the reference scenario, the stop: exit 63 499
       against a stop of 63 562, −$11.28 fees included.
@@ -151,17 +165,11 @@ catalogue, the card and the admin are judged in the real product.
 
 ### UX acceptance
 
-Before ratification: **one unaided session on the prototype, version 3**,
-not a validation period. Vincent creates a specialist, changes a setting
-and explains the v1 / v2 effect; then reads the card on an iPhone and
-explains the thesis, its invalidation, the stop, the risk and what happens
-if he does nothing. He reports only what he did not understand or read
-wrongly. After implementation, a short check on the real screens confirms
-the product matches the reviewed journey; it is not a new design cycle.
-
-The two readings, in the real session already planned with Vincent. They
-are checks in that session, not performance tests and not a waiting
-period.
+**One check, after delivery, on the real admin screens and in Telegram**,
+in the session already planned with Vincent. It is not a validation period
+and not a new design cycle. Vincent reports only what he did not
+understand or read wrongly; those points are corrected within the budget.
+Two readings count:
 
 - **Admin.** Vincent can do all of the following without a command or a
   technical explanation: choose the family, create an agent, change a
@@ -185,19 +193,25 @@ period.
   continue up to yesterday's high, 66 429"), and the **trade's
   invalidation** after entry ("invalidated after entry by an hourly close
   back below 63 878"). No "the specialist says/thinks", no story about
-  buyers' or sellers' intentions. The exact wording stays Vincent's call.
+  buyers' or sellers' intentions. The builder writes the exact sentences
+  within these rules.
 - Three different things, never merged in the text: the **card's
   validity** before a decision ("Card valid until 14:17 while BTC stays
   between 63 878 and 64 518"), the **trade's invalidation** (the rule
   exit), the **protective stop** (a level in the plan block).
 - The plan block: entry `≈`, stop with its loss **marked `≈`** (fees and
   slippage come on top), target with its gain, the target/risk ratio, size.
-- **Demonstration only**: a discreet `DEMO` at the start of each message;
-  the **date of the historical setup** stated apart from the message's own
-  time; "Scenario in progress" and "Scenario ended". **No sentence
-  explaining the simulation**: "No real order: this demo follows the plan
-  on past prices" and its like are excluded.
-- `Open` / `Closed` stay reserved for an **observed mainnet execution**.
+- **States of a trade followed by the test bench** (the pilot, no order):
+  `In progress` then `Ended · <cause>`, with the same plan block as the
+  card. This provisional label replaces `Followed`, which did not read
+  clearly (addendum 1, §5). `Opened` / `Closed` are said **only after an
+  observed opening**, on mainnet.
+- **Demonstration**: a discreet `DEMO` at the start of each message; the
+  **date of the historical setup** stated apart from the message's own
+  time; `Scenario in progress`, `Scenario ended · <cause>`.
+- **No sentence explaining the simulation** anywhere in the interface:
+  "No real order: this demo follows the plan on past prices" and its like
+  are excluded.
 - The creation form shows every parameter **editable, with its range, its
   default and one line on what it does** (for example, the stop buffer:
   "the stop sits this far below the dip's lowest point, the swing low of
@@ -371,8 +385,8 @@ is noted for later), a parameter search.
 - The rule exit fires on a 1h close **below** yesterday's low for a long,
   and **above** yesterday's high for a short.
 - The conformance test over `FAMILIES`.
-- **The family PR's file list** (Result 0): shared files touched, none
-  expected.
+- **The coupling report** (Result 0): every shared file the family's
+  changes touched, with its reason, and the couplings that remain.
 - **One ratio base**: for a given setup, the ratio in the rule, on the
   card, at the entry-zone bound and at the replay's start are computed from
   the same estimated entry (a test).
@@ -496,21 +510,18 @@ pushes and merges under `docs/LIVRAISON.md`.
 - the delivery of the integrated result with its proofs.
 - the UX verdict of §1, which is his.
 
-## 11 · Decisions still open for Vincent
+## 11 · Settled in the final pass (2026-09-25)
 
-These are outside the ratification of this mandate until he settles them.
-A request and tracking interface for family briefs is **not** in this
-mandate (decided 2026-09-25: with one admin, a brief handed to the builder
-is enough); it becomes a subject if family requests become frequent.
-
-1. **Value Pullback's target.** It is a fixed multiple of R, against the
-   market-level principle of §2. Either align it (a code change to that
-   family, outside this mandate), or keep it as a stated exception. It
-   stays inactive either way: its specialists can be drafted and tuned, and
-   no activation is proposed before this is decided. The admin says so next
-   to the family.
-2. **The exact wording of "Why now"** (fact, thesis, invalidation), within
-   the rules of §1.
-3. **The word for a trade followed by the pilot** outside the
-   demonstration. The contract says `Followed`, which Vincent did not
-   understand on first reading.
+- **Value Pullback** stays a draft family, with no activation. Its target
+  rule is decided separately, outside this mandate. The admin says so next
+  to the family: its specialists can be drafted and tuned, not activated.
+- **Why now** keeps three parts: the observed fact, the thesis, the trade's
+  invalidation. No "the specialist thinks/says".
+- **Pilot vocabulary**: `In progress` / `Ended · <cause>`; `Opened` /
+  `Closed` only after an observed opening (addendum 1, §5).
+- **No prototype session before ratification**: one check on the real
+  screens and in Telegram after delivery (§1, "UX acceptance").
+- **Coupling**: low coupling is the objective; remaining couplings are
+  reported, not hidden (Result 0).
+- **No request or tracking interface for family briefs** in this mandate:
+  with one admin, a short brief handed to the builder is enough.

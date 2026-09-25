@@ -1,8 +1,9 @@
 # MVP 2 — the first specialist: the contract
 
 *Addendum 1 (2026-09-25, `MVP2-SPECIALIST-CONTRACT-ADDENDUM-1.md`)
-amends §1.2, §1.3, §4, §6 and §7 for the `range-reclaim` family only:
-dossier forms per version and the scenario demonstration.*
+amends §1.2, §1.3, §4, §6 and §7 for the `range-reclaim` family only
+(dossier forms per version, the scenario demonstration), and the pilot's
+vocabulary of §5 for every specialist.*
 
 *Framing closed with Vincent on 2026-09-24 (green light the same day). This
 file is the mandate of the builder: it says what the first delivery is, what

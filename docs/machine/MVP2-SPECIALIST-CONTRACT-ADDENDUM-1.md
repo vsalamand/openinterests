@@ -1,12 +1,14 @@
 # MVP 2 contract — addendum 1: dossier forms and the scenario demonstration
 
 *Amends `MVP2-SPECIALIST-CONTRACT.md` §1.2, §1.3, §4, §6 and §7 for **the
-`range-reclaim` family only**. Proposed in the design session of
+`range-reclaim` family only** (sections 1 to 6), and the pilot's vocabulary
+of §5 for every specialist (section 7). Proposed in the design session of
 2026-09-25 with the mandate `MVP2-T2-MANDATE.md`. It is ratified only by
 Vincent's explicit approval, given as a decision separate from the
 mandate's, before the pull request that adds it is merged. It activates no
 specialist and authorises no testnet or mainnet operation. Every other
-family, Value Pullback included, keeps the contract's rules unchanged.*
+family, Value Pullback included, keeps the contract's rules unchanged,
+except for the vocabulary of section 7.*
 
 ## 1 · What the activation condition accepts today
 
@@ -74,3 +76,16 @@ presented as executable by the user.
 This addendum covers the `range-reclaim` family only. A future family
 declares its own `DOSSIER_KINDS` in its own mandate, by a decision of
 Vincent. Nothing here extends the replay path to another family by default.
+
+## 7 · The pilot's vocabulary (contract §5), for every specialist
+
+| Stage | Before | Now |
+|---|---|---|
+| a trade followed by the test bench | `Followed since 85 655 · 14:09` | `In progress since 85 655 · 14:09` |
+| its end | `Ended · target reached · +$19.40` | unchanged |
+| mainnet, later | `Opened` / `Closed` | unchanged, said **only after an observed opening** |
+| demonstration | `DEMO` in the header | `DEMO`, plus `Scenario in progress` / `Scenario ended · <cause>`, with the historical setup's date stated apart from the message time |
+
+`Followed` did not read clearly in Vincent's review of 2026-09-25;
+`In progress` is a provisional label. No interface text explains the
+simulation.
