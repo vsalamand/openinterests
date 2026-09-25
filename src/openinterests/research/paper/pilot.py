@@ -41,7 +41,7 @@ from ..machine.l4.local_issue import IssueWriter
 from ..machine.l4.motif import MOTIFS
 from ..machine.l4.proposal import Proposer, _nonce
 from ..machine.l4.recording import HaltingWriter
-from ...specialists import families, preview, store
+from ...specialists import families, preview, scenario, store
 from . import derive as dv
 from .market import Unavailable
 from .model import (APPROVED, EXPIRED, HOUR_S, INVALIDATED, L4_STRATEGY,
@@ -170,7 +170,10 @@ class Pilot:
             else:
                 self._segment()
             ecrivain = self._observe()
-            self._tick()
+            #: A SCENARIO'S CHRONOLOGY IS ITS OWN: the demonstration pilot
+            #: reads no market while it plays one (mandate MVP 2 T2 §5).
+            if not (self._demo and self._state.scenario):
+                self._tick()
             if not self._demo:
                 self._watch()
             self._observe_expiries()
@@ -284,6 +287,10 @@ class Pilot:
         identite = {**agent_identity(suivi), "l4": f"demo:{suivi['strategy']}"}
         if self._state.driver != identite:
             self._record({"event": "driver", "driver": identite, "t": self._now})
+        if demande.get("scenario"):
+            self._demo_scenario(demande["scenario"], suivi)
+            chemin.unlink()
+            return
         try:
             lu = self._market.candles(self._now, DEMO_LOOKBACK_H)
         except Unavailable as exc:
@@ -306,6 +313,22 @@ class Pilot:
             self._record({"event": "read_failed", "what": "demo",
                           "why": "no setup in the candles served", "t": self._now})
         chemin.unlink()
+
+    def _demo_scenario(self, nom, suivi) -> None:
+        """A FIXED NAMED SCENARIO at the chosen version: its data only, the
+        version's parameters for the plan; refused with its reason, never
+        replaced by other parameters (mandate MVP 2 T2, Result 3)."""
+        try:
+            scen = scenario.load(nom, network="demo")
+            scenario.play(families.get(suivi["family"]), suivi["params"], scen)
+        except scenario.ScenarioRefused as exc:
+            self._record({"event": "read_failed", "what": "demo", "why": str(exc),
+                          "t": self._now})
+            return
+        for ligne in scenario.inputs(scen, self._now):
+            self._record(ligne)
+        self._record({"event": "demo", "t_signal": scen["signal_ts"], "t": self._now,
+                      "scenario": nom})
 
     def _refuse(self, ident, raison):
         """A specialist's approval that is not followed: one terminal line,
@@ -344,7 +367,10 @@ class Pilot:
             if raison:
                 self._refuse(ident, raison)
                 return ecrivain
-        self._read_fees()
+        #: A DEMONSTRATION NEVER READS TODAY'S FEES: its trade is priced with
+        #: the rates recorded for its own days.
+        if not self._demo:
+            self._read_fees()
         #: THE JOURNAL FIRST: once the mid is recorded, the trade exists; the
         #: L4 consumption that follows only closes the intention.
         self._record({"event": "decided", "intention_id": ident,

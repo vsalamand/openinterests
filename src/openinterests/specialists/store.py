@@ -270,12 +270,13 @@ def followed_version(root, agent_id, n, *, status) -> dict:
             "params": v["params"], "version_sha": v["sha"], "status": status}
 
 
-def request_demo(paper_dir, agent_id, n, *, t_signal=None) -> Path:
+def request_demo(paper_dir, agent_id, n, *, t_signal=None, scenario=None) -> Path:
     """The admin's demonstration request, read by the demonstration pilot at
     its next run: this version's latest setup, or the one at `t_signal`."""
     chemin = Path(paper_dir) / "demo" / "request.json"
     _write(chemin, {"agent_id": agent_id, "version": int(n),
-                    "t_signal": None if t_signal is None else int(t_signal)})
+                    "t_signal": None if t_signal is None else int(t_signal),
+                    "scenario": scenario})
     return chemin
 
 

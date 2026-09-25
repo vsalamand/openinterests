@@ -21,7 +21,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import families, preview, replay, store
+from . import families, preview, replay, scenario, store
 from .family import DOSSIER_LABELS as KIND_LABELS
 from .family import REPLAY, example_candles, exit_text
 
@@ -103,7 +103,7 @@ class Admin:
             f'{" checked" if c in choisis else ""}> {h(c)}</label>'
             for c in store.SUPPORTED_COINS)
 
-    def card_preview(self, identite, verdict, instant) -> str:
+    def card_preview(self, identite, verdict, instant, demo=False) -> str:
         """The Telegram card this setup would produce, rendered by the card's
         own code from a fiche built by the pilot's own code."""
         from ..research.paper import derive as dv
@@ -113,6 +113,13 @@ class Admin:
                "plan": verdict["plan"], "facts": verdict["facts"],
                "close_ref": verdict["plan"]["close_ref"],
                "expires": verdict["plan"]["expires"]}
+        if demo:
+            sig = {**sig, "source": "demo", "t_signal": verdict["plan"]["t_signal"],
+                   "expires": instant + int(verdict["plan"]["expires"]) - int(
+                       verdict["plan"]["t_signal"])}
+            fiche = dv._fiche_agent(sig, now_ts=instant, fees=None, network="demo",
+                                    prefix="demo")
+            return f'<div class="tg">{tt.card(fiche)}</div>'
         fiche = dv._fiche_agent(sig, now_ts=instant, fees=None)
         note = tt._b(f"PREVIEW · setup at {tt.local_time(verdict['plan']['t_signal'], True)}"
                      f" · not sent")
@@ -254,6 +261,27 @@ class Admin:
                              + self._provenance(p) + "</details>")
         return "".join(corps)
 
+    def demo_block(self, agent_id, module, identite, v) -> str:
+        """RUN THE DEMONSTRATION of this version: the card it will send,
+        shown before sending, or the reason it cannot run (Result 3)."""
+        nom = getattr(module, "SCENARIO", None)
+        if not nom:
+            return ("<h2>Demonstration</h2><p class=\"muted\">Sends this version's latest "
+                    "setup to Telegram, marked DEMO, in its own journal.</p>"
+                    + self.form(f"/agent/{agent_id}/demo?v={v['version']}", "",
+                                "Send a demonstration", "sec"))
+        titre = f"<h2>Run the demonstration of v{v['version']}</h2>"
+        try:
+            scen = scenario.load(nom, network=scenario.DEMO)
+            verdict = scenario.play(module, v["params"], scen)
+        except scenario.ScenarioRefused as exc:
+            return titre + f'<div class="msg err">Cannot run: {h(exc)}.</div>'
+        carte = self.card_preview({**identite, "params": v["params"]}, verdict,
+                                  int(time.time()), demo=True)
+        return (titre + "<p>The card that will be sent:</p>" + carte
+                + self.form(f"/agent/{agent_id}/demo?v={v['version']}", "",
+                            "Send to Telegram"))
+
     # -- routes ----------------------------------------------------------------
 
     def home(self, message=None, erreur=None) -> str:
@@ -340,10 +368,7 @@ class Admin:
         if not essai:
             corps.append(self.replay_block(agent_id, module, versions))
             corps.append(self.dossier_block(agent_id, v))
-            corps.append("<h2>Demonstration</h2><p class=\"muted\">Sends this version's latest "
-                         "setup to Telegram, marked DEMO, in its own journal.</p>"
-                         + self.form(f"/agent/{agent_id}/demo?v={v['version']}", "",
-                                     "Send a demonstration", "sec"))
+            corps.append(self.demo_block(agent_id, module, identite, v))
         return self.page(a["name"], "".join(corps), message, erreur)
 
     def dossier_block(self, agent_id, v) -> str:
@@ -429,11 +454,16 @@ class Admin:
                                   now=maintenant, kind="replay")
                 return 303, f"/agent/{agent_id}?v={n}"
             if action == "demo":
-                store.request_demo(self.paper, agent_id, n)
+                module = families.get(store.agent(self.agents, agent_id)["family"])
+                nom = getattr(module, "SCENARIO", None)
+                if nom:
+                    scenario.play(module, store.load(self.agents, agent_id, n)["params"],
+                                  scenario.load(nom, network=scenario.DEMO))
+                store.request_demo(self.paper, agent_id, n, scenario=nom)
                 return 200, self.agent_page(agent_id, n, message=(
                     "Demonstration requested: it reaches Telegram at the pilot's next "
                     "run, within a minute."))
-        except (store.StoreRefusal, ValueError, KeyError) as exc:
+        except (store.StoreRefusal, scenario.ScenarioRefused, ValueError, KeyError) as exc:
             if path == "/new":
                 return 400, self.new(family=form.get("family", [""])[0], valeurs={
                                       "agent_id": form.get("agent_id", [""])[0],

@@ -74,6 +74,8 @@ class State:
         self.pauses = []
         self.sent = {}
         self.events = []
+        #: THE SCENARIO a demonstration journal plays, if any.
+        self.scenario = None
 
     # -- helpers ---------------------------------------------------------
 
@@ -186,6 +188,13 @@ def _demo(st: State, line):
     a card that lives its validity from NOW. Its trade is followed from the
     setup close, so it ends on the real candles that followed."""
     d = st.driver
+    if line.get("scenario"):
+        #: A NAMED SCENARIO EXISTS IN THE DEMONSTRATION NETWORK ONLY: the
+        #: product's journal refuses it (mandate MVP 2 T2 §5).
+        if d.get("status") != "demo":
+            st.event(line["t"], "refused · a named scenario outside the demonstration")
+            return
+        st.scenario = line["scenario"]
     module = families.get(d["family"])
     H = line["t_signal"]
     connues = {t: c for t, c in st.candles.items() if t + HOUR_S <= H}
@@ -792,6 +801,9 @@ def _fiche_agent(sig: dict, *, now_ts: int, fees, open_positions=(),
     frais = (f"{fees['rate']} per side · {fees['source']} read {utc(fees['t_read'])}"
              if fees else "not read yet — the simulation stays incomplete until it is")
     cle = f"{prefix}:{d['strategy']}"
+    if network == DEMO:
+        #: A DEMONSTRATION STATES ITS HISTORICAL SETUP apart from its own time.
+        objectif += f" · setup {utc(sig['t_signal'])}"
     return {
         "account": f"{network} — no order account, no key", "coin": COIN,
         "cloid": client_id(cle, COIN, sig["n"], "open"),
