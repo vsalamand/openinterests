@@ -103,6 +103,19 @@ démonstration de la version choisie sur le scénario fixe du 18 juin 2026,
 (R3). Budget : 1 800 à 2 850 lignes, 5 à 7 jours ; **arrêt au jour 9
 (2026-10-03)** si la démonstration n'atteint pas sa fin.
 
+**Construite le 2026-09-25 (jour 1)** : cinq livraisons mergées, 1 905
+lignes ajoutées (code et tests) — contrat minimal des familles et code
+partagé libéré de Value Pullback (#624), famille Range Reclaim et messages
+revus (#625), aperçu avant sauvegarde (#626), rejeu de deux versions en un
+passage (#627), démonstration de la version choisie sur le scénario du
+18 juin 2026 (#628). Les références de la session de conception sont
+retrouvées : ratio 1,52 le 20 avril, 2,05 le 18 juin, sortie au stop à
+63 498,84 pour −11,28 $, et le rejeu réel donne 14 trades −10,44 R en v1
+et 11 trades −10,16 R en v2. **Rien n'est déployé.** Reste : le GO de
+Vincent pour déployer sur le VPS (mise à jour du code, redémarrage du
+service d'approbation et de la page admin), puis la séance de
+vérification UX avec lui, sur les vrais écrans et dans Telegram.
+
 **Rappels.** « Value pullback · BTC » v1 n'est pas activée (décision de
 Vincent du 2026-09-25, simulation historique −28,9 R sur 179 trades) et
 reste une famille en brouillon. Aucune activation, aucune opération testnet
