@@ -2,7 +2,10 @@
 
 *Design session of 2026-09-25 with Vincent (prototype
 https://claude.ai/artifact/QPRDEVgy6bpJxuYJUByzrV, revision 4). Corrected
-after the Fable and Astra reviews and Vincent's arbitration of the same day.
+after the Fable and Astra reviews and Vincent's arbitration of the same day,
+then after Vincent's UX review of the prototype
+https://claude.ai/artifact/EDrt1qo1uoN9QqxAuXZhdi (version 3, the visual
+reference of this mandate).
 This is the builder's mandate. It is ratified only by Vincent's explicit
 approval, which is the condition of merging the pull request that adds it.
 It changes `MVP2-SPECIALIST-CONTRACT.md` only through the amendment of §8,
@@ -20,6 +23,13 @@ admin tool:
 - replay two versions under common conditions;
 - run one complete demonstration of the version just changed, isolated
   from the current market.
+
+**Scope, stated plainly.** The admin tool is a **configurator**, not a
+general strategy builder. Path 1, in this mandate: create and tune a
+specialist in an available family. Path 2, outside this mandate unless
+Vincent adds it (§11): describe a new family in a structured brief, which
+the builder turns into code with tests; the family then comes back into the
+same preview, replay, versions and demonstration.
 
 The construction case is **Range Reclaim · BTC · 4h**. No edge is claimed.
 Its historical result is neither a reason to reject it nor an expected
@@ -54,11 +64,13 @@ catalogue, the card and the admin are judged in the real product.
 
 ### Result 2 — see a change, then replay it fairly
 
-4. **Before saving**, "Preview these settings" with `target_r` changed from
-   2 to 3 shows:
+4. **Before saving**, "Preview these settings" with `min_ratio` (minimum
+   target/risk ratio) changed from 1.5 to 2 shows:
    - the readable rule with the new value;
-   - **the same example card** at both values: same entry and stop, with
-     the target and the ratio changed.
+   - **the same example** at both values. Reference case, 20 Apr 2026,
+     4h candle closing 04:00 UTC: the target/risk ratio is 1.52 from the
+     estimated entry, so version 1 sends a card and the trial version is
+     silent, with that reason.
 5. Saving creates **version 2**.
 6. "Replay versions" runs **the two chosen versions (default: v1 and v2) in
    one pass**:
@@ -74,8 +86,11 @@ catalogue, the card and the admin are judged in the real product.
      exit, R).
 
    There is no ranking, no merged figure and no "better" label. The two
-   trade lists may legitimately differ: a farther target keeps positions
-   open longer, which can block later entries.
+   trade lists may legitimately differ: a higher threshold removes setups,
+   which can also change which later setups find no trade open. The block
+   stays short (Vincent: "remove the superfluous"): four figures, one line
+   for open or incomplete trades, a folded trade list, provenance folded
+   under "Data and assumptions".
 8. **One compact provenance line** gives:
    - the fingerprints of both versions;
    - the candle window, with the hashes of the candles and of the funding
@@ -89,10 +104,12 @@ catalogue, the card and the admin are judged in the real product.
 ### Result 3 — the demonstration of the chosen version
 
 10. From the page of **the chosen agent and version** (the reference case
-    is v2 at `target_r` 3), "Run the demonstration" starts the **fixed
-    named scenario**. The scenario supplies the **historical data** only.
-    **The chosen version's parameters produce the plan**, so the card
-    carries `v2` and shows the target at 3 R.
+    is v2 at `min_ratio` 2), the admin sees **the card that will be sent**
+    before sending it, then "Send to Telegram" starts the **fixed named
+    scenario**. The scenario supplies the **historical data** only. **The
+    chosen version's parameters produce the plan**, so the card carries
+    `v2`. Reference scenario: 18 Jun 2026, 4h candle closing 08:00 UTC,
+    target/risk 2.05 from the estimated entry.
 11. If the chosen version is silent at the scenario's hour, or if its
     `max_hours` goes past the end of the scenario's data, the demonstration
     is **refused with that reason**. It never falls back to other
@@ -102,9 +119,11 @@ catalogue, the card and the admin are judged in the real product.
     - expiry and refusal are effective: 15 min to approve, 60 s to confirm,
       then a terminal `Refused`;
     - the confirmed plan is recorded before it is displayed;
-    - then `Followed since …`, and `Ended · …` at a cause and a price
-      consistent with **v2's plan** (a 3 R target, or the stop, the rule
-      exit or the time stop, depending on what the historical candles gave).
+    - then a message that the scenario is in progress, and one that it
+      ended, at a cause and a price consistent with **v2's plan** (target,
+      stop, rule exit or time stop, depending on what the historical
+      candles gave). In the reference scenario, the stop: exit 63 499
+      against a stop of 63 562, −$11.28 fees included.
 13. **No line in the product journal** is attributable to the
     demonstration, and the existing isolation tests keep passing.
 
@@ -115,8 +134,8 @@ Vincent. They are checks in that session, not performance tests and not a
 waiting period.
 
 - **Admin.** Vincent can do all of the following without a command or a
-  technical explanation: choose the family, create an agent, change the
-  target, understand the effect before saving, find v1 and v2 again, and
+  technical explanation: choose the family, create an agent, change a
+  setting, understand the effect before saving, find v1 and v2 again, and
   start the demonstration.
 - **The card, on an iPhone.** In about ten seconds, Vincent can say:
   - why the setup is proposed now;
@@ -126,6 +145,33 @@ waiting period.
 
   The v2 card and the followed plan tell the same story. User surfaces
   carry no simulation prose and no technical metadata.
+
+### Messages, as Vincent reviewed them (2026-09-25)
+
+- **Telegram's own formatting only**: bold, italic, one monospace block for
+  the plan, inline buttons. No coloured badges, no laid-out columns.
+- **Why now** makes three things readable: the **trigger fact** (with its
+  numbers), the **thesis** ("the move back into yesterday's range can
+  continue up to yesterday's high, 66 429"), and the **trade's
+  invalidation** after entry ("invalidated after entry by an hourly close
+  back below 63 878"). No "the specialist says/thinks", no story about
+  buyers' or sellers' intentions. The exact wording stays Vincent's call.
+- Three different things, never merged in the text: the **card's
+  validity** before a decision ("Card valid until 14:17 while BTC stays
+  between 63 878 and 64 518"), the **trade's invalidation** (the rule
+  exit), the **protective stop** (a level in the plan block).
+- The plan block: entry `≈`, stop with its loss **marked `≈`** (fees and
+  slippage come on top), target with its gain, the target/risk ratio, size.
+- **Demonstration only**: a discreet `DEMO` at the start of each message;
+  the **date of the historical setup** stated apart from the message's own
+  time; "Scenario in progress" and "Scenario ended". **No sentence
+  explaining the simulation**: "No real order: this demo follows the plan
+  on past prices" and its like are excluded.
+- `Open` / `Closed` stay reserved for an **observed mainnet execution**.
+- The creation form shows every parameter **editable, with its range, its
+  default and one line on what it does** (for example, the stop buffer:
+  "the stop sits this far below the dip's lowest point, the swing low of
+  the 4-hour candle").
 
 The verdict belongs to Vincent. The builder never declares the UX passed
 from the prototype or from automated tests alone. The catalogue and the
@@ -144,33 +190,38 @@ the four 1h candles the product already reads.
 | Universe | BTC-PERP on Hyperliquid, closed 1h candles aggregated to 4h | BTC only |
 | Context | yesterday's UTC high and low, from its 24 closed 1h candles | — |
 | Trigger | the 4h candle trades below yesterday's low and closes back above it | — |
-| Silences | it closes below the low (a breakout, not a reclaim) · a close of the day is already below that low · not the first sweep of that side today · the sweep goes deeper than `max_depth_atr` × ATR(14, 4h) · the stop distance is outside [`stop_min_pct`, `stop_max_pct`] · data is missing · a card or trade of this agent is already open | `max_depth_atr` 1 · `stop_min_pct` 1 · `stop_max_pct` 5 |
-| Reference entry | close of the 4h setup candle | — |
+| Silences | the target/risk ratio is below `min_ratio` · it closes below the low (a breakout, not a reclaim) · a close of the day is already below that low · not the first sweep of that side today · the sweep goes deeper than `max_depth_atr` × ATR(14, 4h) · the stop distance is outside [`stop_min_pct`, `stop_max_pct`] · data is missing · a card or trade of this agent is already open | `max_depth_atr` 1 · `stop_min_pct` 1 · `stop_max_pct` 5 |
+| Reference entry | close of the 4h setup candle; the estimated entry adds 0.04 % adverse slippage | — |
 | Stop | sweep low − `stop_buffer_atr` × ATR(14, 4h), fixed at proposal | `stop_buffer_atr` 0.1 |
-| Target | close + `target_r` × (close − stop), fixed at proposal | `target_r` 2 |
+| Target | **a market level: yesterday's high** (short: yesterday's low), fixed at proposal. It is set by the family, not a setting | — |
+| Target/risk threshold | silent when (target − estimated entry) / (estimated entry − stop) is below `min_ratio`. **One base everywhere**: the estimated entry is the close × (1 + 0.04 %) (short: − 0.04 %), the price the card shows and the outcome engine fills at; the threshold, the card's ratio, the entry zone and the replay all use it | `min_ratio` 1.5 |
 | Rule exit (after entry) | **a 1h close below yesterday's low**: the reclaim failed. The short exits on a 1h close above yesterday's high. The level is fixed at proposal. | — |
 | Time stop | `max_hours` after the signal, taken at the next open | `max_hours` 48 |
 | Card validity | `approval_window_min` after the signal | 15 |
-| Entry zone | from yesterday's low up to the price where the fixed plan still pays `min_rr` | `min_rr` 1.5 |
+| Entry zone | from yesterday's low up to the price where the target/risk ratio falls to `min_ratio` | — |
 
-**Card facts.** The level with its number, how far the sweep went, and the
-close back above it. Then the bet, with no implied regularity: "The bet:
-that the dip under yesterday's low was a flush, not a breakdown. The stop is
-where that bet is wrong."
+**Card facts.** See "Messages" in §1: the trigger fact, the thesis, the
+trade's invalidation, then the plan block and the card's validity.
+
+**Target principle.** Vincent's rule (2026-09-25): a trade's target is an
+identifiable market level (a level, a reaction, a visible convergence on
+the chart); the target/risk ratio is a **minimum selection threshold**, not
+a target fixed in R. Yesterday's high is this family's target; it is not a
+rule for other families.
 
 **Exit causes** (the texts shown by Telegram and the dashboard):
 
 | Exit | Long | Short |
 |---|---|---|
 | Stop | Stop | Stop |
-| Target | Take profit | Take profit |
+| Target | Target | Target |
 | Rule exit | Back below yesterday's low | Back above yesterday's high |
 | Time stop | Time stop | Time stop |
 
-**Reference from the design session.** A scratch run, not a condition:
-Binance BTCUSDT 1h, September 2024 to August 2026, 120 trades (about 1.15
-a week), −3.4 R net of fees, slippage and funding. It is **not a
-performance**.
+**Reference from the design session.** A scratch run with the product's
+outcome engine, not a condition: Hyperliquid BTC 1h, 1 Mar – 25 Sep 2026.
+With `min_ratio` 1.5: 14 trades, −10.44 R. With `min_ratio` 2: 11 trades,
+−10.16 R. It is **not a performance**.
 
 ## 3 · The family contract, as small as possible
 
@@ -233,7 +284,8 @@ two years of Binance data, found the same 179 trades as the Pine dossier.
 ## 5 · The demonstration scenario and its safety boundary
 
 **The scenario** is a small recorded fragment, committed with the family.
-It is a closed Range Reclaim trade on Hyperliquid BTC, with:
+It is a closed Range Reclaim trade on Hyperliquid BTC (reference: 18 Jun
+2026, 08:00 UTC), with:
 - the 1h candles from about 96 h before the signal to at least 49 h after
   it (yesterday's range, ATR(14, 4h), the time stop);
 - its hourly funding;
@@ -274,8 +326,12 @@ It reuses the existing page, store, versions and preview. It adds:
   the provenance line, and the earlier passes listed below;
 - "Run the demonstration" on the page of a version.
 
+- every parameter editable with its range, default and one line of help;
+- the card that the demonstration will send, shown before sending.
+
 It does not add: an hourly census page, automatic comparison or ranking,
-charts beyond the existing ones, a parameter search.
+charts beyond the existing ones (a chart of the example, TradingView-like,
+is noted for later), a parameter search.
 
 ## 7 · Proofs the builder owes
 
@@ -285,6 +341,9 @@ charts beyond the existing ones, a parameter search.
 - The rule exit fires on a 1h close **below** yesterday's low for a long,
   and **above** yesterday's high for a short.
 - The conformance test over `FAMILIES`.
+- **One ratio base**: for a given setup, the ratio in the rule, on the
+  card, at the entry-zone bound and at the replay's start are computed from
+  the same estimated entry (a test).
 
 **Decoupling**
 - No Value Pullback text in Range Reclaim's card, preview, end messages or
@@ -303,7 +362,7 @@ charts beyond the existing ones, a parameter search.
   the PR; the data is not committed.
 
 **Demonstration**
-- At v2, the card carries `v2` and the 3 R target.
+- At v2, the card carries `v2` and v2's plan (target/risk 2.05 on the reference scenario).
 - It runs end to end through the approval service while the current price,
   today's fees and the recent funding window are hostile.
 - Expiry and the 60 s refusal are effective.
@@ -404,3 +463,23 @@ pushes and merges under `docs/LIVRAISON.md`.
 - a STOP at day 9;
 - the delivery of the integrated result with its proofs.
 - the UX verdict of §1, which is his.
+
+## 11 · Decisions still open for Vincent
+
+These are outside the ratification of this mandate until he settles them.
+
+1. **Value Pullback's target.** It is a fixed multiple of R, against the
+   market-level principle of §2. Either align it (a code change to that
+   family, outside this mandate), or keep it as a stated exception. It
+   stays inactive either way.
+2. **Path 2, the family brief.** A structured brief in the admin (name,
+   market and timeframe, trigger, thesis, target as a market level,
+   invalidation, protective stop, silences, data), saved as a request with
+   a status (requested → in build → available), no code generated.
+   Estimate: 150–250 lines, 0.5–1 day. Not in this mandate unless he adds
+   it.
+3. **The exact wording of "Why now"** (fact, thesis, invalidation), within
+   the rules of §1.
+4. **The word for a trade followed by the pilot** outside the
+   demonstration. The contract says `Followed`, which Vincent did not
+   understand on first reading.
