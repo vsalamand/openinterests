@@ -199,3 +199,21 @@ def test_a_trade_across_utc_days_is_priced_with_each_days_declared_rate():
     assert engine.fee_for(frais, jour + 3600)["rate"] == "0.0004"
     assert engine.fee_for(frais, jour + 86400 + 3600)["rate"] == "0.0006"
     assert engine.fee_for(frais, jour + 3 * 86400) is None
+
+
+def test_a_preview_card_has_no_number_and_the_demo_card_its_real_one(tmp_path):
+    """The known « #0 »: a preview was sent nowhere and has no number; the
+    card a demonstration will send carries the number it will really get."""
+    banc = Banc(tmp_path)
+    admin = Admin(agents_dir=banc.agents, paper_dir=banc.paper, market=None,
+                  clock=lambda: MAINTENANT)
+    ident = store.followed_version(banc.agents, "range-btc", 2, status="draft")
+    v2 = store.load(banc.agents, "range-btc", 2)
+    verdict = scenario.play(RR, v2["params"], SCEN)
+    apercu = admin.card_preview(ident, verdict, MAINTENANT)
+    assert "#0" not in apercu and "<b>TO APPROVE</b>" in apercu
+    assert "<b>DEMO · TO APPROVE · #1</b>" in admin.demo_block("range-btc", RR, ident, v2)
+    store.request_demo(banc.paper, "range-btc", 2, scenario=RR.SCENARIO)
+    banc.demo.run()
+    assert "<b>DEMO · TO APPROVE · #2</b>" in admin.demo_block("range-btc", RR, ident, v2)
+    banc.service.fermer()
