@@ -27,22 +27,12 @@ is the one whose close decides.
 | 4 | 2026-09-02 12:00 | SHORT | 76 599.00 | 77 116.36 | 75 564.27 |
 | 5 | 2026-09-08 13:00 | SHORT | 77 941.00 | 78 558.98 | 76 705.04 |
 
-## The Strategy Tester's side — to fill
+## Result — checked with PineTS on 2026-09-25
 
-Chart `HYPERLIQUID:BTCUSDC.P`, 1h, script `value-pullback-v1.pine`, default
-inputs. In « List of trades », the entry comment reads `L stop … target …`.
-With the default fill setting, TradingView enters at the OPEN of the candle
-after the setup candle: compare its entry with the close above (0.05 %),
-and the stop and target of the comment with the table (0.1 %).
-
-| # | Entry time (TV) | Side | Entry | Stop (comment) | Target (comment) | Verdict |
-|---|---|---|---|---|---|---|
-| 1 | | | | | | |
-| 2 | | | | | | |
-| 3 | | | | | | |
-| 4 | | | | | | |
-| 5 | | | | | | |
-
-Also note: does TradingView take trades the product does not list, or skip
-some it lists, between 2026-07-02 and today (outside the busy periods)?
-Each difference is named here before the backtest summary is trusted.
+The script ran in PineTS 0.9.34 on the same 5 000 Hyperliquid candles the
+product's detector evaluated. **41 / 41** PineTS trades fall on a product
+setup — same candle, same side — with stop and target within 0.00001 % and
+the entry (next open) within 0.012 % of the setup close; the four product
+setups PineTS skipped each came while a PineTS trade was open. The five
+rows above are among the 41. Details, the one compatibility change and the
+Binance backtest: `value-pullback-v1-backtest-binance.md`.
