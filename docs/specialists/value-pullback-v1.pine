@@ -12,7 +12,9 @@
 //   1. Transcription check, once per family: compare 3 to 5 setups of the
 //      admin preview with the Strategy Tester's trade list on the same days —
 //      same candles and sides, entry within 0.05 %, stop and target within
-//      0.1 %. Name any deviation before trusting the backtest.
+//      0.1 %. Name any deviation before trusting the backtest. The entry
+//      comment of each trade carries its stop and target; the list to
+//      compare with is value-pullback-v1-transcription.md.
 //   2. Backtest summary, per version: copy symbol, period, commission,
 //      slippage, the FILL SETTING (default « next tick after close »; the
 //      « Fill orders on bar close » option is « at the close itself »),
@@ -92,13 +94,15 @@ if ok and longSide and longRisk >= stopMinPct and longRisk <= stopMaxPct
     targetLvl := close + targetR * (close - longStop)
     ruleLvl := yHigh
     entryBar := bar_index
-    strategy.entry("L", strategy.long, qty=riskUsd / (close - longStop))
+    strategy.entry("L", strategy.long, qty=riskUsd / (close - longStop),
+         comment="L stop " + str.tostring(longStop, "#.##") + " target " + str.tostring(targetLvl, "#.##"))
 if ok and shortSide and shortRisk >= stopMinPct and shortRisk <= stopMaxPct
     stopLvl := shortStop
     targetLvl := close - targetR * (shortStop - close)
     ruleLvl := yLow
     entryBar := bar_index
-    strategy.entry("S", strategy.short, qty=riskUsd / (shortStop - close))
+    strategy.entry("S", strategy.short, qty=riskUsd / (shortStop - close),
+         comment="S stop " + str.tostring(shortStop, "#.##") + " target " + str.tostring(targetLvl, "#.##"))
 
 // -- fixed exits: stop, target, rule exit on a close, time stop -----------------
 strategy.exit("xL", "L", stop=stopLvl, limit=targetLvl)
