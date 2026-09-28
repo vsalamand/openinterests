@@ -14,7 +14,7 @@ scenes the assistant recorded. The session's cost is counted from each
 response's usage fields and the loop stops at the cap.
 
 The API key is read by the SDK from the service's environment
-(`/etc/openinterests/assistant.env`, provisioned by Vincent); it is never
+(`/etc/openinterests/admin.env`, provisioned by Vincent); it is never
 written here, and the sandbox never receives the environment.
 """
 from __future__ import annotations

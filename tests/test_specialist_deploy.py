@@ -34,5 +34,5 @@ def test_the_admin_reads_the_assistant_key_file_only_and_optionally():
     unite = (DEPLOY / "openinterests-admin.service").read_text()
     lignes = [l for l in unite.splitlines() if l.startswith("EnvironmentFile=")]
     assert lignes == ["EnvironmentFile=/etc/openinterests/paper.env",
-                      "EnvironmentFile=-/etc/openinterests/assistant.env"]
+                      "EnvironmentFile=-/etc/openinterests/admin.env"]
     assert "User=" not in unite, "the sandbox's transient units are started as root"

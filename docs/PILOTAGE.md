@@ -137,7 +137,7 @@ le formulaire de la tranche 2. Vincent n'a ni à valider ni à activer
 l'ancien formulaire pour avancer.
 
 **Ce qui revient à Vincent, et rien d'autre**, dans l'ordre (la PR
-`deploy/` #638 est ratifiée et mergée le 2026-09-28, non déployée) : la clé API dans `/etc/openinterests/assistant.env`,
+`deploy/` #638 est ratifiée et mergée le 2026-09-28, non déployée) : la clé API dans `/etc/openinterests/admin.env`,
 hors PR ; l'autorisation du déploiement et du redémarrage de l'admin ;
 puis la séance (R3, puis R1 et R2 sur le cas fixé) ; le verdict UX ; le
 jugement d'admission d'un candidat ; toute activation.
