@@ -30,8 +30,12 @@ TradingView ne sert qu'au backtest ponctuel, hors production.
 
 Les spécialistes sont construits et réglés par l'équipe avec un **outil
 admin** ; les utilisateurs choisissent dans un **catalogue**, ils ne règlent
-pas de stratégie. Les signaux et les alertes vivent dans OpenInterests, sur
-les données Hyperliquid.
+pas de stratégie. Les signaux et les alertes vivent dans OpenInterests.
+Hyperliquid est la venue d'exécution et la première source de données ;
+d'autres venues — Binance spot et perps, Deribit, Derive — peuvent apporter
+des observations distinctes, notamment sur le positionnement et les
+options, et restent des capacités du projet (`docs/BRIQUES.md`). Toute
+intégration est un arbitrage de Vincent (précision du 2026-09-28).
 
 **Lecture du 2026-09-28 (cadrage stratégique, Fable, revue Astra).** Un
 spécialiste vaut par son parcours, pas par sa carte : un phénomène
