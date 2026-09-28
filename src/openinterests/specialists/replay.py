@@ -28,7 +28,6 @@ import subprocess
 from decimal import Decimal
 from pathlib import Path
 
-from . import families, store
 from .availability import decide
 
 HOUR, DAY = 3600, 86400
@@ -158,6 +157,7 @@ def passes_dir(root, agent_id) -> Path:
 
 def run_pass(root, agent_id, versions, *, market, now) -> dict:
     """One pass over the chosen versions of one agent, stored once."""
+    from . import families, store  # noqa: F401 — lazy: the sandbox copies this module alone
     from ..research.paper.model import agent_constants
     inputs = read_inputs(market, int(now))
     ident = store.agent(root, agent_id)
@@ -194,6 +194,7 @@ def run_pass(root, agent_id, versions, *, market, now) -> dict:
 
 def keep_inputs(root, agent_id, inputs: dict) -> str:
     """The inputs of a pass, kept once under their hash; returns the hash."""
+    from . import families, store  # noqa: F401 — lazy: the sandbox copies this module alone
     sha = _sha(inputs)
     chemin = Path(root) / agent_id / "inputs" / f"{sha}.json"
     if not chemin.exists():
@@ -203,6 +204,7 @@ def keep_inputs(root, agent_id, inputs: dict) -> str:
 
 def load_inputs(root, agent_id, sha: str) -> dict:
     """The kept inputs of a pass, refused if they no longer hash to `sha`."""
+    from . import families, store  # noqa: F401 — lazy: the sandbox copies this module alone
     lu = json.loads((Path(root) / agent_id / "inputs" / f"{sha}.json").read_text())
     if _sha(lu) != sha:
         raise store.StoreRefusal(f"the inputs {sha[:12]} were altered")
