@@ -15,6 +15,7 @@ step is working. One conversation at a time.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import types
@@ -73,6 +74,11 @@ class AssistantPages:
 
     def _run(self, sid, texte):
         conv = self.conversation(sid)
+        if self.client_factory is None and not os.environ.get("ANTHROPIC_API_KEY"):
+            #: THE KEY IS VINCENT'S TO PROVISION (mandate T3 §12): until then,
+            #: said plainly, and nothing is sent anywhere.
+            conv.refuse("no API key is provisioned on this server")
+            return
         try:
             client = self.client_factory() if self.client_factory else None
             A.turn(conv, texte, client=client)

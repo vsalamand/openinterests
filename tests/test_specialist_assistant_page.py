@@ -208,3 +208,12 @@ def test_a_picked_lead_is_built_with_the_exploratory_label(tab):
                       _msg(("run_replay", {"versions": "[1]"}), stop="tool_use"), _msg("Done.")]
     _post(admin, f"/assistant/{sid}/build")
     assert "<b>exploratory · same data as the search</b>" in _page(admin, sid)
+
+
+def test_without_a_provisioned_key_the_assistant_says_so(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    admin = Admin(agents_dir=tmp_path / "agents", paper_dir=tmp_path / "paper", market=None,
+                  clock=lambda: MAINTENANT)
+    admin.assistant = AssistantPages(admin, market_for=Marche)
+    _s, ou = _post(admin, "/assistant/start", entry="idea", text="x")
+    assert "Refused · no API key is provisioned on this server" in _page(admin, ou.rsplit("/", 1)[1])
