@@ -163,7 +163,8 @@ def test_a_session_writes_no_product_journal(tab, tmp_path):
     admin, client = tab
     test_the_path_of_the_fixed_case_on_the_real_screens(tab)
     ecrits = [p.relative_to(tmp_path) for p in tmp_path.rglob("*") if p.is_file()]
-    racines = {p.parts[1] for p in ecrits if p.parts[0] == "agents"}
+    #: the admin's own form token is the one other file of the store.
+    racines = {p.parts[1] for p in ecrits if p.parts[0] == "agents"} - {".admin-form-token"}
     assert not (tmp_path / "paper").exists()
     assert racines == {S.SESSIONS, S.active(admin.agents) and
                        "d" + S.active(admin.agents)["sid"].lower()}
@@ -217,3 +218,19 @@ def test_without_a_provisioned_key_the_assistant_says_so(tmp_path, monkeypatch):
     admin.assistant = AssistantPages(admin, market_for=Marche)
     _s, ou = _post(admin, "/assistant/start", entry="idea", text="x")
     assert "Refused · no API key is provisioned on this server" in _page(admin, ou.rsplit("/", 1)[1])
+
+
+def test_a_page_opened_before_a_restart_still_submits(tmp_path):
+    """Bug of 2026-09-28 13:48 UTC: the admin drew a new form token at each
+    start, so a page opened before a restart was refused as « stale ». The
+    token is kept in the agent store and survives a restart."""
+    avant = Admin(agents_dir=tmp_path / "agents", paper_dir=tmp_path / "paper", market=None)
+    apres = Admin(agents_dir=tmp_path / "agents", paper_dir=tmp_path / "paper", market=None)
+    assert apres.token == avant.token
+    fichier = tmp_path / "agents" / ".admin-form-token"
+    assert oct(fichier.stat().st_mode & 0o777) == "0o600"
+    status, _c = apres.post("/suspend", {}, {"t": [avant.token]})
+    assert status == 303
+    #: A FORM THAT IS NOT OURS is still refused, and says how to recover.
+    status, html = apres.post("/suspend", {}, {"t": ["forged"]})
+    assert status == 403 and 'href="/"' in html
