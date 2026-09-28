@@ -22,12 +22,14 @@ from openinterests.specialists import value_pullback as VP
 from openinterests.specialists.admin import Admin
 from openinterests.specialists.family import (CARD_VALIDITY, DOSSIER_LABELS,
                                               ENGINE_EXITS, FIXED, Param,
-                                              example_candles, exit_text)
+                                              example_candles, example_funding,
+                                              exit_text)
+from openinterests.specialists.availability import decide
 
 MEMBRES = ("FAMILY", "VERSION", "NAME", "JOB", "PARAMS", "check", "evaluate",
            "SILENCES", "MISSING", "EXITS", "zone_exit_reason", "describe",
            "reading", "declaration", "DECISION_H", "EXIT_TEXTS", "rule_text",
-           "EXAMPLES", "DOSSIER_KINDS")
+           "EXAMPLES", "DOSSIER_KINDS", "SERIES")
 
 
 @pytest.mark.parametrize("nom", sorted(families.FAMILIES))
@@ -35,6 +37,8 @@ def test_every_family_honours_the_contract(nom):
     m = families.get(nom)
     assert all(hasattr(m, x) for x in MEMBRES), [x for x in MEMBRES if not hasattr(m, x)]
     assert m.DECISION_H in (1, 4)
+    #: THE SERIES IT READS, with their freshness (mandate T3 §4).
+    assert "candles" in m.SERIES and set(m.SERIES) <= {"candles", "funding"}
     assert set(m.EXIT_TEXTS) == set(m.EXITS) == set(ENGINE_EXITS.values())
     assert all(set(t) == {"long", "short"} and all(t.values()) for t in m.EXIT_TEXTS.values())
     assert set(m.EXITS.values()) == {FIXED}
@@ -47,7 +51,11 @@ def test_every_family_honours_the_contract(nom):
         ex = m.EXAMPLES[cle]
         assert ex["expect"]["status"] == attendu
         assert ex["decision_ts"] % (m.DECISION_H * 3600) == 0
-        verdict = m.evaluate(*example_candles(ex), ex["decision_ts"], defauts)
+        #: THE FIXTURES CARRY FUNDING ROWS, and conformance goes through the
+        #: availability filter like every decision of the product.
+        assert ex["funding"] and ex["funding"][-1][0] == ex["decision_ts"]
+        verdict = decide(m, ex["decision_ts"], *example_candles(ex), defauts,
+                         example_funding(ex))
         assert verdict["status"] == attendu, (cle, verdict.get("why"))
         if attendu == "setup":
             assert verdict["side"] == ex["expect"]["side"]

@@ -23,8 +23,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import families, preview, replay, scenario, store
+from .availability import decide
 from .family import DOSSIER_LABELS as KIND_LABELS
-from .family import REPLAY, example_candles, exit_text
+from .family import REPLAY, example_candles, example_funding, exit_text
+from .replay import ReplayFailed, funding_since
 
 CSS = """
 *{box-sizing:border-box}body{margin:0;background:#f6f5f2;color:#1d1d1b;
@@ -133,8 +135,17 @@ class Admin:
             lu = self.market.candles(maintenant, preview.CENSUS_H + 48)
         except Exception as exc:                               # noqa: BLE001
             return f'<div class="msg err">Candles unavailable: {h(exc)}</div>'
+        #: FUNDING, only for a family that reads it; unreadable, it is the
+        #: family's named silence, never an error page (mandate T3 §5).
+        taux = None
+        if "funding" in getattr(module, "SERIES", {}) and lu["closed"]:
+            try:
+                taux = funding_since(self.market, lu["closed"][0][0])
+            except ReplayFailed:
+                taux = None
         try:
-            rendu = preview.census(module, *preview.from_market(lu), valeurs, maintenant)
+            rendu = preview.census(module, *preview.from_market(lu), valeurs, maintenant,
+                                   funding=taux)
         except ValueError as exc:
             return f'<div class="msg err">{h(exc)}</div>'
         corps = []
@@ -171,7 +182,8 @@ class Admin:
         """The family's verdict on its recorded example, with these values:
         the card it would send, or its silence and the reason."""
         try:
-            verdict = module.evaluate(*example_candles(ex), ex["decision_ts"], valeurs)
+            verdict = decide(module, ex["decision_ts"], *example_candles(ex), valeurs,
+                             example_funding(ex))
         except ValueError as exc:
             return f'<div class="msg err">{h(exc)}</div>'
         if verdict["status"] == "setup":

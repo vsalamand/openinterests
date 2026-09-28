@@ -52,6 +52,9 @@ JOB = ("Waits for BTC to trade beyond yesterday's range and close back inside "
 TIMEFRAME = "4h"
 DECISION_H = 4
 EXITS = {"stop": FIXED, "target": FIXED, "rule_exit": FIXED, "time_stop": FIXED}
+#: The series it reads, and the age it accepts at T (§4 of mandate T3): the
+#: candle closing at the decision.
+SERIES = {"candles": 3600}
 EXIT_TEXTS = {"stop": {"long": "Stop", "short": "Stop"},
               "target": {"long": "Target", "short": "Target"},
               "rule_exit": {"long": "Back below yesterday's low",

@@ -77,6 +77,13 @@ def example_candles(example: dict) -> tuple:
     return bougies, volumes
 
 
+def example_funding(example: dict) -> "dict | None":
+    """`{hour: rate}` of a fixture or scenario, or `None` if it holds none."""
+    if "funding" not in example:
+        return None
+    return {h: r for h, r in example["funding"]}
+
+
 @dataclass(frozen=True)
 class Param:
     name: str

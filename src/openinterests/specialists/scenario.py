@@ -21,7 +21,8 @@ import json
 from decimal import Decimal
 from pathlib import Path
 
-from .family import example_candles
+from .availability import decide
+from .family import example_candles, example_funding
 
 DEMO = "demo"
 _DIR = Path(__file__).resolve().parent / "scenarios"
@@ -51,7 +52,8 @@ def play(module, params: dict, scen: dict) -> dict:
 
     Refused, with its reason, when the version is silent there, or when its
     time stop would go past the end of the scenario's data."""
-    verdict = module.evaluate(*example_candles(scen), scen["signal_ts"], params)
+    verdict = decide(module, scen["signal_ts"], *example_candles(scen), params,
+                     example_funding(scen))
     if verdict["status"] != "setup":
         raise ScenarioRefused(f"this version is silent at the scenario's hour: "
                               f"{verdict['text']}")
