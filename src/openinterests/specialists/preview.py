@@ -61,3 +61,13 @@ def census(module, candles: dict, volumes: dict, params: dict, now_ts: int,
             "latest_setup": dernier_setup, "setups": compte,
             "silences": dict(sorted(silences.items(), key=lambda kv: -kv[1])),
             "window": [max(dernier - window_h * HOUR, premier), dernier]}
+
+
+def preview_at(module, params: dict, inputs: dict, T: int, *, withhold=()) -> dict:
+    """THE FAMILY'S OWN VERDICT AT T (mandate T3 §3.4) on the inputs visible
+    at T — a pass's kept inputs or a live read — through the one filter.
+    `withhold=("funding",)` removes the series before evaluation: a family
+    that reads it answers with its named silence."""
+    bougies, volumes = from_market(inputs)
+    taux = None if "funding" in withhold else {h: r for h, r in inputs.get("funding", [])}
+    return decide(module, T, bougies, volumes, params, taux)

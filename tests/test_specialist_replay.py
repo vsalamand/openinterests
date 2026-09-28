@@ -90,7 +90,8 @@ def test_a_pass_is_never_rewritten_and_writes_no_journal(tmp_path):
     deux = replay.run_pass(racine, "range-btc", [1, 2], market=Marche(_bougies()), now=MAINTENANT)
     assert deux["pass_id"] != un["pass_id"] and fichier.read_bytes() == octets
     nouveaux = {p for p in tmp_path.rglob("*") if p.is_file()} - avant
-    assert all(p.parent.name == "passes" for p in nouveaux) and len(nouveaux) == 2
+    #: TWO PASSES, AND THEIR INPUTS KEPT ONCE (mandate T3 §3.4): no journal.
+    assert sorted(p.parent.name for p in nouveaux) == ["inputs", "passes", "passes"]
     assert [p["pass_id"] for p in replay.passes(racine, "range-btc")] == [deux["pass_id"], un["pass_id"]]
     with pytest.raises(store.StoreRefusal, match="never rewritten"):
         store._write(fichier, {}, new=True)
