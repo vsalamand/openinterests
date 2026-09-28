@@ -69,6 +69,7 @@ n'est admis ni activé.
 | Value Pullback · BTC v1 | **non activée** (décision Vincent 2026-09-25, simulation historique −28,9 R sur 179 trades) ; famille en brouillon |
 | Range Reclaim · BTC v1 et v2 | construites, rejouées (14 trades −10,44 R ; 11 trades −10,16 R, ce n'est pas une performance) ; **aucun verdict UX utilisateur** : la vérification sur les vrais écrans n'a pas eu lieu |
 | formulaire de création de la tranche 2 | **rejeté par Vincent comme UX cible de création** (2026-09-28) ; il reste une fondation, pas une expérience à valider ni à activer |
+| Tranche 3 (depuis le 2026-09-28) : création conversationnelle | en construction ; bac à sable mesuré sur le VPS, plafonds tenus, rien déployé |
 | magasin d'agents sur le VPS | vide (0 agent) ; le pilote suit toujours le driver EMA |
 | premier spécialiste admis au catalogue | **aucun** |
 
@@ -95,9 +96,14 @@ validées.
 
 **MVP 2 · tranche 3 — création conversationnelle des spécialistes.**
 Mandat : `docs/machine/MVP2-T3-CONVERSATIONAL-CREATION-MANDATE.md`,
-déposé en PR brouillon le 2026-09-28, **en attente de la ratification
-unique de Vincent**. Aucun code, secret, déploiement ni activation avant
-son GO.
+ratifié par sa fusion (#631, `ca9eb8a1`) et le lancement de Vincent le
+2026-09-28. **En construction depuis le 2026-09-28 (jour 1 ; ligne
+d'arrêt au jour 12).** Première livraison faite le jour 1 : **le bac à
+sable tient ses plafonds à côté des services du VPS** — chaque attaque
+arrêtée avec sa propriété et réussie sans elle, la seconde session attend
+la première, 286 Mo restent disponibles quand un run tient 230 Mo
+(`docs/machine/MVP2-T3-SANDBOX-FEASIBILITY.md`). Mesure éphémère : rien
+n'a été déployé, aucun secret touché.
 
 **Ce que le mandat livre** : un onglet « Assistant » dans la page admin,
 deux entrées ; trois résultats observables séparés — création sur un cas
@@ -131,7 +137,7 @@ le verdict UX ; le jugement d'admission d'un candidat ; toute activation.
 | MVP 1 paper : l'expérience de décision | 2026-09-22 | 2026-09-24 (UX validée sur le parcours réel) | 2 |
 | MVP 2 tranche 1 : construire un spécialiste dans l'admin | 2026-09-24 | 2026-09-25 (capacité prouvée ; v1 non activée sur son historique — **pas un spécialiste au catalogue**) | 1 |
 | MVP 2 tranche 2 : créer et faire évoluer un spécialiste | 2026-09-25 | — (déployée à `b58a5ad3` ; verdict UX utilisateur jamais rendu ; formulaire rejeté comme UX cible le 2026-09-28) | **non testée** |
-| MVP 2 tranche 3 : création conversationnelle | mandat déposé 2026-09-28, non ratifié | — | — |
+| MVP 2 tranche 3 : création conversationnelle | 2026-09-28 (mandat ratifié, construction lancée) | — | — |
 
 ## 5 · Qui agit
 
