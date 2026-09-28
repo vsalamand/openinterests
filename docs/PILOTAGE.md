@@ -76,7 +76,7 @@ n'est admis ni activé.
 | Value Pullback · BTC v1 | **non activée** (décision Vincent 2026-09-25, simulation historique −28,9 R sur 179 trades) ; famille en brouillon |
 | Range Reclaim · BTC v1 et v2 | construites, rejouées (14 trades −10,44 R ; 11 trades −10,16 R, ce n'est pas une performance) ; **aucun verdict UX utilisateur** : la vérification sur les vrais écrans n'a pas eu lieu |
 | formulaire de création de la tranche 2 | **rejeté par Vincent comme UX cible de création** (2026-09-28) ; il reste une fondation, pas une expérience à valider ni à activer |
-| Tranche 3 (depuis le 2026-09-28) : création conversationnelle | construite hors ligne et mergée (#633–#637, `main` 4dc83734), `deploy/` ratifiée et mergée (#638, `main` 04089d04) ; rien déployé, aucune clé |
+| Tranche 3 (depuis le 2026-09-28) : création conversationnelle | construite hors ligne et mergée (#633–#637, `main` 4dc83734), déployée le 2026-09-28 (`main` 972855e5), clé déposée ; aucun spécialiste activé |
 | magasin d'agents sur le VPS | vide (0 agent) ; le pilote suit toujours le driver EMA |
 | premier spécialiste admis au catalogue | **aucun** |
 
@@ -136,11 +136,14 @@ de la tranche : la faisabilité du bac à sable à côté des services du VPS.
 le formulaire de la tranche 2. Vincent n'a ni à valider ni à activer
 l'ancien formulaire pour avancer.
 
-**Ce qui revient à Vincent, et rien d'autre**, dans l'ordre (la PR
-`deploy/` #638 est ratifiée et mergée le 2026-09-28, non déployée) : la clé API dans `/etc/openinterests/admin.env`,
-hors PR ; l'autorisation du déploiement et du redémarrage de l'admin ;
-puis la séance (R3, puis R1 et R2 sur le cas fixé) ; le verdict UX ; le
-jugement d'admission d'un candidat ; toute activation.
+**Déployée le 2026-09-28** (`main` 972855e5, admin redémarré, rejeu du
+journal identique, aucun spécialiste actif) ; la clé API est déposée par
+Vincent dans `/etc/openinterests/admin.env` (600, root), chargée par
+l'admin seul et acceptée par l'API (modèle `claude-opus-5` servi).
+
+**Ce qui revient à Vincent, et rien d'autre**, dans l'ordre : la séance
+(R3, puis R1 et R2 sur le cas fixé) ; le verdict UX ; le jugement
+d'admission d'un candidat ; toute activation.
 
 ### La métrique qui manquait
 
