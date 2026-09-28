@@ -14,6 +14,7 @@ browser cannot drive the tunnel.
 """
 from __future__ import annotations
 
+import os
 import secrets
 import time
 from decimal import Decimal
@@ -60,6 +61,24 @@ def h(x) -> str:
     return escape(str(x), quote=True)
 
 
+TOKEN_FILE = ".admin-form-token"
+
+
+def form_token(agents_dir: Path) -> str:
+    """The token every form of the admin carries: drawn once and kept in the
+    agent store (600), so a restart never turns an open page into a refusal
+    (bug of 2026-09-28)."""
+    Path(agents_dir).mkdir(parents=True, exist_ok=True)
+    chemin = Path(agents_dir) / TOKEN_FILE
+    try:
+        fd = os.open(chemin, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return chemin.read_text().strip()
+    with os.fdopen(fd, "w") as f:
+        f.write(secrets.token_urlsafe(24))
+    return chemin.read_text().strip()
+
+
 class Admin:
     """The pages, without HTTP: `get(path, query)` and `post(path, form)`
     return `(status, html or redirect)`. Market and clock are injected."""
@@ -67,7 +86,7 @@ class Admin:
     def __init__(self, *, agents_dir, paper_dir, market, clock=time.time):
         self.agents, self.paper = Path(agents_dir), paper_dir
         self.market, self.clock = market, clock
-        self.token = secrets.token_urlsafe(24)
+        self.token = form_token(self.agents)
         #: THE ASSISTANT TAB (mandate MVP 2 T3 §3.8), set by the launcher.
         self.assistant = None
 
@@ -438,7 +457,8 @@ class Admin:
 
     def post(self, path, query, form) -> tuple:
         if form.get("t", [""])[0] != self.token:
-            return 403, self.page("Refused", "", erreur="This form is stale or not ours.")
+            return 403, self.page("Refused", '<p><a href="/">Reload the admin</a> and send '
+                                  'again.</p>', erreur="This form was not sent by this admin.")
         maintenant = int(self.clock())
         if self.assistant and path.startswith("/assistant/"):
             return self.assistant.post(path, {**query, **form}, maintenant)
