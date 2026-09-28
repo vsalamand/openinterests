@@ -441,7 +441,7 @@ class Admin:
             return 403, self.page("Refused", "", erreur="This form is stale or not ours.")
         maintenant = int(self.clock())
         if self.assistant and path.startswith("/assistant/"):
-            return self.assistant.post(path, form, maintenant)
+            return self.assistant.post(path, {**query, **form}, maintenant)
         parts = path.strip("/").split("/")
         valeurs = {k[2:]: x[0] for k, x in form.items() if k.startswith("p_")}
         univers = form.get("u", [])

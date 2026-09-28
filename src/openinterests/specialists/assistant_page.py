@@ -46,7 +46,9 @@ font-size:12px;background:#f0efeb;padding:8px;border-radius:6px;overflow-x:auto}
 .part{font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em;margin-top:8px}
 textarea{width:100%;min-height:90px;padding:9px;font-size:16px;border:1px solid #cfccc4;
 border-radius:8px}.diff{background:#fff3c4}.cols{display:flex;gap:12px;flex-wrap:wrap}
-.cols>div{flex:1 1 300px;min-width:0}"""
+.cols>div{flex:1 1 300px;min-width:0}main{overflow-wrap:anywhere}
+table{table-layout:fixed}td{vertical-align:top;font-size:14px}
+@media (max-width:640px){.cols>div{flex-basis:100%}}"""
 
 
 class AssistantPages:
@@ -160,7 +162,7 @@ class AssistantPages:
                     f'<pre>{h(json.dumps(contenu, ensure_ascii=False, default=str)[:4000])}</pre>'
                     f'</details>')
         if role == "cost":
-            return ""
+            return f'<p class="state" style="font-size:12px">{h(contenu)}</p>'
         return ""
 
     def method_block(self, s) -> str:
@@ -195,7 +197,7 @@ class AssistantPages:
                 blocs.append(self.preview_line(s, ap))
         f = S.sheets(self.root, s["sid"])
         if f:
-            blocs.append(self.sheets_block(f))
+            blocs.append(self.sheets_block(f, s["sid"] if s["state"] == "open" else None))
         return "".join(blocs)
 
     def pass_block(self, sid, draft, p) -> str:
@@ -221,7 +223,7 @@ class AssistantPages:
         difference = ""
         if len(p["blocks"]) == 2:
             a, b = ([t["signal_ts"] for t in x["list"]] for x in p["blocks"])
-            difference = ('<p>v{} differs from v{}: {} trades against {}.</p>'.format(
+            difference = ('<p>v{} differs from v{}: other trades ({} against {}).</p>'.format(
                 p["blocks"][1]["version"], p["blocks"][0]["version"], len(b), len(a))
                 if a != b else '<p class="refusal">The two versions give the same trades: '
                 'the change made no difference here.</p>')
@@ -240,10 +242,12 @@ class AssistantPages:
         return f'<p class="muted">{" · ".join(lignes)}</p>'
 
     def preview_line(self, s, ap) -> str:
+        if ap.get("unavailable"):
+            return f'<h2>{h(ap["unavailable"])}</h2><p class="muted">v{ap["version"]} · no verdict</p>'
         verdict = ap.get("verdict") or (ap.get("now") or {}).get("verdict")
         instant = ap.get("at") or (ap.get("now") or {}).get("t")
         if not verdict or instant is None:
-            return '<p class="refusal">Candles unavailable · no verdict.</p>'
+            return '<h2>Candles unavailable · no candle served</h2>'
         lu = f' · read {h(day(ap["read_at"]))}' if ap.get("read_at") else " · on the replay's data"
         if verdict["status"] == "setup":
             carte = self.draft_card(s, ap["version"], verdict, instant)
@@ -260,12 +264,12 @@ class AssistantPages:
                  "version": n, "family": "draft"}
         return self.admin.card_preview(ident, verdict, instant, module=doublure)
 
-    def sheets_block(self, f) -> str:
+    def sheets_block(self, f, sid=None) -> str:
         if f.get("nothing_founded"):
             return (f'<h2>Nothing founded</h2><div class="card"><p>{h(f.get("why", ""))}</p>'
                     f'<p class="muted">Examined: {h(", ".join(f["ledger"]))}</p></div>')
         cartes = []
-        for fiche in f["sheets"]:
+        for k, fiche in enumerate(f["sheets"], 1):
             chiffres = "".join(f"<li>{h(c['value'])} <span class='muted'>({h(c['ledger'])})"
                                f"</span></li>" for c in fiche["figures"])
             cartes.append(
@@ -274,7 +278,9 @@ class AssistantPages:
                 f'<div class="part">Hypothesis</div><p>{h(fiche["mechanism"])}</p>'
                 f'<p>Invalidation: {h(fiche["invalidation"])}</p>'
                 f'<div class="part">Unknown</div><p>{h(fiche["limits"])}</p>'
-                f'<p>{h(fiche["data"])}</p></div>')
+                f'<p>{h(fiche["data"])}</p>'
+                + (self.admin.form(f"/assistant/{sid}/lead?k={k}", "", "Build this lead", "sec")
+                   if sid else "") + '</div>')
         return "<h2>Leads</h2>" + "".join(cartes)
 
     def ledger_block(self, sid) -> str:
@@ -358,6 +364,19 @@ class AssistantPages:
                 S.update(self.root, sid, build_approved=s.get("build_approved", []) + [n])
                 S.say(self.root, sid, "admin", "Build this method.", now=now)
                 self.launch(sid, "Build this method.")
+            elif action.startswith("lead"):
+                #: A PICKED SHEET ENTERS THE BUILDING PATH at the note step; its
+                #: draft and its replays carry the exploratory label (§1, §7).
+                k = int(form.get("k", ["0"])[0] or 0)
+                fiches = (S.sheets(self.root, sid) or {}).get("sheets") or []
+                if not 1 <= k <= len(fiches):
+                    raise S.SessionRefused("no such lead")
+                if S.load(self.root, sid).get("draft"):
+                    raise S.SessionRefused("this conversation already built a draft")
+                S.update(self.root, sid, from_sheet=k)
+                texte = f"Build lead {k}: {fiches[k - 1].get('title', '')}. Write its note and scenes."
+                S.say(self.root, sid, "admin", texte, now=now)
+                self.launch(sid, texte)
             elif action == "close":
                 S.close(self.root, sid, now=now)
                 return 303, "/assistant"

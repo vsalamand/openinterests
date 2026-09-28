@@ -209,11 +209,23 @@ class Conversation:
                                T=at, withhold=retenu, runner=self.runner)
             rendu = {"at": at, "verdict": v}
         else:
-            from .replay import funding_since
+            from ..research.paper.market import Unavailable
+            from .replay import ReplayFailed, funding_since
             m = self.market_for(COIN)
             maintenant = self.now()
-            lu = m.candles(maintenant, pv.CENSUS_H + 48)
-            taux = funding_since(m, lu["closed"][0][0]) if lu["closed"] else {}
+            try:
+                lu = m.candles(maintenant, pv.CENSUS_H + 48)
+            except Unavailable as exc:
+                #: NO CANDLES, NO VERDICT (mandate T3 §5), and it says why.
+                rendu = {"read_at": maintenant, "unavailable": f"Candles unavailable · {exc}"}
+                previews = S.load(self.root, self.sid).get("previews", [])
+                S.update(self.root, self.sid, previews=previews + [{"version": version, **rendu}])
+                return rendu
+            try:
+                taux = funding_since(m, lu["closed"][0][0]) if lu["closed"] else {}
+            except ReplayFailed:
+                #: FUNDING UNREADABLE: the family's own named silence follows.
+                taux, retenu = {}, ("funding",)
             entrees = {"closed": lu["closed"], "funding": sorted([h, r] for h, r in taux.items())}
             v = drafts.preview(self.root, self.draft_id(), version, inputs=entrees,
                                now=maintenant, withhold=retenu, runner=self.runner)

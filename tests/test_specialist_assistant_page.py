@@ -95,7 +95,7 @@ def test_the_path_of_the_fixed_case_on_the_real_screens(tab):
                       _msg("Saved as a draft.")]
     _post(admin, f"/assistant/{sid}/build")
     html = _page(admin, sid)
-    assert "v2 differs from v1" in html and 'class="diff">persist_h 24' in html
+    assert "v2 differs from v1: other trades" in html and 'class="diff">persist_h 24' in html
     assert re.search(r"(Card|Silent) · \d\d:\d\d UTC", html) and " · read " in html
     assert "Silent · 00:00 UTC · a series needed by the rule is missing: funding" in html
     assert "Draft saved · not watching · v2 · " in html
@@ -155,3 +155,56 @@ def test_the_admin_starts_with_the_assistant_key_and_no_other(monkeypatch, tmp_p
     assert m.main({**base, "ANTHROPIC_API_KEY": "sk-test"}) == 0
     assert servis and servis[0].assistant is not None
     assert m.main({**base, "ANTHROPIC_API_KEY": "sk", "OI_HL_PRIVATE_KEY": "0x"}) == 2
+
+
+def test_a_session_writes_no_product_journal(tab, tmp_path):
+    """Everything a session writes lives under its own directory and its
+    draft's: no journal line, no active pointer, no store version."""
+    admin, client = tab
+    test_the_path_of_the_fixed_case_on_the_real_screens(tab)
+    ecrits = [p.relative_to(tmp_path) for p in tmp_path.rglob("*") if p.is_file()]
+    racines = {p.parts[1] for p in ecrits if p.parts[0] == "agents"}
+    assert not (tmp_path / "paper").exists()
+    assert racines == {S.SESSIONS, S.active(admin.agents) and
+                       "d" + S.active(admin.agents)["sid"].lower()}
+    assert not any(p.name in ("journal.jsonl", "active.json") and p.parts[1] != S.SESSIONS
+                   for p in ecrits)
+    assert not any(p.name.startswith("v") and p.suffix == ".json" for p in ecrits)
+
+
+class _SansBougies(Marche):
+    def candles(self, now, lookback):
+        from openinterests.research.paper.market import Unavailable
+        if lookback < 1000:
+            raise Unavailable("candleSnapshot: timeout")
+        return super().candles(now, lookback)
+
+
+def test_candles_unavailable_shows_the_message_and_no_verdict(tab):
+    admin, client = tab
+    admin.assistant.market_for = _SansBougies
+    client.script += [_msg(_methode(VALUES, scenes()), stop="tool_use"), _msg("Read it.")]
+    _s, ou = _post(admin, "/assistant/start", entry="idea", text="the fixed case")
+    sid = ou.rsplit("/", 1)[1]
+    client.script += [_msg(_source(VALUES, scenes()), stop="tool_use"),
+                      _msg(("check_conformance", {"version": 1}), stop="tool_use"),
+                      _msg(("preview", {"version": 1}), stop="tool_use"), _msg("No candles.")]
+    _post(admin, f"/assistant/{sid}/build")
+    html = _page(admin, sid)
+    assert "<h2>Candles unavailable · candleSnapshot: timeout</h2>" in html
+    assert "Card · " not in html.split("Candles unavailable")[1][:200]
+
+
+def test_a_picked_lead_is_built_with_the_exploratory_label(tab):
+    admin, client = tab
+    test_leads_are_shown_in_three_parts_with_their_ledger_ids(tab)
+    sid = S.active(admin.agents)["sid"]
+    assert "Build this lead</button>" in _page(admin, sid)
+    client.script += [_msg(_methode(VALUES, scenes()), stop="tool_use"), _msg("Read it.")]
+    status, _c = _post(admin, f"/assistant/{sid}/lead", k="2")
+    assert status == 303 and S.load(admin.agents, sid)["from_sheet"] == 2
+    client.script += [_msg(_source(VALUES, scenes()), stop="tool_use"),
+                      _msg(("check_conformance", {"version": 1}), stop="tool_use"),
+                      _msg(("run_replay", {"versions": "[1]"}), stop="tool_use"), _msg("Done.")]
+    _post(admin, f"/assistant/{sid}/build")
+    assert "<b>exploratory · same data as the search</b>" in _page(admin, sid)
