@@ -31,11 +31,14 @@ TradingView ne sert qu'au backtest ponctuel, hors production.
 Les spécialistes sont construits et réglés par l'équipe avec un **outil
 admin** ; les utilisateurs choisissent dans un **catalogue**, ils ne règlent
 pas de stratégie. Les signaux et les alertes vivent dans OpenInterests.
-Hyperliquid est la venue d'exécution et la première source de données ;
-d'autres venues — Binance spot et perps, Deribit, Derive — peuvent apporter
-des observations distinctes, notamment sur le positionnement et les
-options, et restent des capacités du projet (`docs/BRIQUES.md`). Toute
-intégration est un arbitrage de Vincent (précision du 2026-09-28).
+Hyperliquid est notre première venue d'exécution et notre première source
+de données, pas une limite permanente. Binance spot et perps et Deribit
+peuvent apporter des observations distinctes, notamment sur le
+positionnement et les options ; leurs connecteurs sont des capacités
+recensées dans `docs/BRIQUES.md`. Derive, notamment v3, reste une venue
+stratégique envisagée, potentiellement aussi pour une future exécution ;
+aucun connecteur n'en existe. Toute intégration est un arbitrage de
+Vincent (précision du 2026-09-28).
 
 **Lecture du 2026-09-28 (cadrage stratégique, Fable, revue Astra).** Un
 spécialiste vaut par son parcours, pas par sa carte : un phénomène
