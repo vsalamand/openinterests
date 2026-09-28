@@ -65,9 +65,11 @@ class Admin:
     return `(status, html or redirect)`. Market and clock are injected."""
 
     def __init__(self, *, agents_dir, paper_dir, market, clock=time.time):
-        self.agents, self.paper = agents_dir, paper_dir
+        self.agents, self.paper = Path(agents_dir), paper_dir
         self.market, self.clock = market, clock
         self.token = secrets.token_urlsafe(24)
+        #: THE ASSISTANT TAB (mandate MVP 2 T3 §3.8), set by the launcher.
+        self.assistant = None
 
     # -- shell -------------------------------------------------------------
 
@@ -81,7 +83,8 @@ class Admin:
                 f'<meta name="viewport" content="width=device-width,initial-scale=1">'
                 f'<title>{h(titre)} · Specialists admin</title><style>{CSS}</style></head>'
                 f'<body><main><p class="muted"><a href="/">Specialists admin</a> · '
-                f'internal</p><h1>{h(titre)}</h1>{bandeau}{corps}</main></body></html>')
+                f'<a href="/assistant">Assistant</a> · internal</p><h1>{h(titre)}</h1>'
+                f'{bandeau}{corps}</main></body></html>')
 
     def form(self, action, champs, bouton, classe="") -> str:
         return (f'<form method="post" action="{h(action)}">'
@@ -106,7 +109,7 @@ class Admin:
             f'{" checked" if c in choisis else ""}> {h(c)}</label>'
             for c in store.SUPPORTED_COINS)
 
-    def card_preview(self, identite, verdict, instant, demo=False, n=0) -> str:
+    def card_preview(self, identite, verdict, instant, demo=False, n=0, module=None) -> str:
         """The Telegram card this setup would produce, rendered by the card's
         own code from a fiche built by the pilot's own code."""
         from ..research.paper import derive as dv
@@ -123,7 +126,7 @@ class Admin:
             fiche = dv._fiche_agent(sig, now_ts=instant, fees=None, network="demo",
                                     prefix="demo")
             return f'<div class="tg">{tt.card(fiche)}</div>'
-        fiche = dv._fiche_agent(sig, now_ts=instant, fees=None)
+        fiche = dv._fiche_agent(sig, now_ts=instant, fees=None, module=module)
         note = tt._b(f"PREVIEW · setup at {tt.local_time(verdict['plan']['t_signal'], True)}"
                      f" · not sent")
         return f'<div class="tg">{tt.card(fiche, note=note)}</div>'
@@ -422,6 +425,8 @@ class Admin:
     # -- dispatch ----------------------------------------------------------------
 
     def get(self, path, query) -> tuple:
+        if self.assistant and (path == "/assistant" or path.startswith("/assistant/")):
+            return self.assistant.get(path, query)
         if path == "/":
             return 200, self.home()
         if path == "/new":
@@ -435,6 +440,8 @@ class Admin:
         if form.get("t", [""])[0] != self.token:
             return 403, self.page("Refused", "", erreur="This form is stale or not ours.")
         maintenant = int(self.clock())
+        if self.assistant and path.startswith("/assistant/"):
+            return self.assistant.post(path, form, maintenant)
         parts = path.strip("/").split("/")
         valeurs = {k[2:]: x[0] for k, x in form.items() if k.startswith("p_")}
         univers = form.get("u", [])

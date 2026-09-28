@@ -53,9 +53,12 @@ def _decimal(texte, quoi):
 class Market:
     """The four reads, with an injectable `post` and clock."""
 
-    def __init__(self, *, post=post_json, clock=time.time):
+    def __init__(self, *, post=post_json, clock=time.time, coin: str = COIN):
         self._post = post
         self._clock = clock
+        #: The instrument read; BTC for the pilot, any listed coin for a
+        #: research session's mandate (mandate MVP 2 T3 §7).
+        self.coin = coin
 
     def _read(self, body: dict, quoi: str):
         try:
@@ -74,7 +77,7 @@ class Market:
         hour has started, for the rule exit of a decision taken now.
         """
         corps = {"type": "candleSnapshot", "req": {
-            "coin": COIN, "interval": "1h",
+            "coin": self.coin, "interval": "1h",
             "startTime": (now_ts - lookback_h * HOUR_S) * 1000,
             "endTime": now_ts * 1000}}
         brut = self._read(corps, "candleSnapshot")
@@ -82,7 +85,7 @@ class Market:
             raise Unavailable("candleSnapshot: answer is not a list")
         closes, en_cours = [], None
         for b in brut:
-            if not isinstance(b, dict) or b.get("s") != COIN or b.get("i") != "1h":
+            if not isinstance(b, dict) or b.get("s") != self.coin or b.get("i") != "1h":
                 raise Unavailable(f"candleSnapshot: unexpected candle {b!r}")
             t_ms = b.get("t")
             if isinstance(t_ms, bool) or not isinstance(t_ms, int) or t_ms % (HOUR_S * 1000):
@@ -104,13 +107,13 @@ class Market:
 
     def funding(self, start_ts: int) -> dict:
         """Hourly funding rates since `start_ts`, by hour."""
-        brut = self._read({"type": "fundingHistory", "coin": COIN,
+        brut = self._read({"type": "fundingHistory", "coin": self.coin,
                            "startTime": start_ts * 1000}, "fundingHistory")
         if not isinstance(brut, list):
             raise Unavailable("fundingHistory: answer is not a list")
         taux = {}
         for f in brut:
-            if not isinstance(f, dict) or f.get("coin") != COIN:
+            if not isinstance(f, dict) or f.get("coin") != self.coin:
                 raise Unavailable(f"fundingHistory: unexpected row {f!r}")
             instant = f.get("time")
             if isinstance(instant, bool) or not isinstance(instant, int):

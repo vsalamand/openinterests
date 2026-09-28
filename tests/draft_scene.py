@@ -102,7 +102,9 @@ def zone_exit_reason(plan, price):
 VALUES = {"persist_h": "8", "rate_min": "0.0000125", "stop_pct": "1.5", "target_r": "2",
           "max_hours": "24", "approval_window_min": "15"}
 
-NOTE = {"phenomenon": "Longs pay to hold a rise; when the rise stalls they unwind.",
+NOTE = {"rule": "If longs paid at least 0.0000125 per hour for 8 hours and the last 4-hour "
+                "candle made no new high, sell at the close; silent otherwise.",
+        "phenomenon": "Longs pay to hold a rise; when the rise stalls they unwind.",
         "where_observed": "Hyperliquid hourly funding and 4h candles aggregated from 1h.",
         "what_data_do_not_prove": "Who holds the longs; whether they unwind.",
         "liquidity_and_costs": "BTC, 0.045 % taker per side, hourly funding paid to the short.",
