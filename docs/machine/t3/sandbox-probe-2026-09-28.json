@@ -1,0 +1,315 @@
+{
+ "at": "2026-09-28T11:15:11Z",
+ "memavailable_mb_start": 486,
+ "properties": {
+  "no_secret": {
+   "holds": true,
+   "falls_without": true,
+   "with": {
+    "ok": true,
+    "output": {
+     "secret_readable": false,
+     "env_keys": [
+      "LC_CTYPE"
+     ],
+     "uid": 61865,
+     "other_pids_visible": 0
+    },
+    "reason": "",
+    "cpu_s": 0.079,
+    "wall_s": 0.59,
+    "waited_s": 0.0
+   },
+   "without": {
+    "ok": true,
+    "output": {
+     "secret_readable": true,
+     "env_keys": [
+      "INVOCATION_ID",
+      "LANG",
+      "MEMORY_PRESSURE_WATCH",
+      "MEMORY_PRESSURE_WRITE",
+      "PATH",
+      "SYSTEMD_EXEC_PID",
+      "USER"
+     ],
+     "uid": 0,
+     "other_pids_visible": 107
+    },
+    "reason": "",
+    "cpu_s": 0.062,
+    "wall_s": 0.35,
+    "waited_s": 0.0
+   }
+  },
+  "no_product_state": {
+   "holds": true,
+   "falls_without": true,
+   "with": {
+    "ok": true,
+    "output": {
+     "reachable": {
+      "/root/openinterests/deploy/update.sh": false,
+      "/var/lib/openinterests/approval": false,
+      "/var/lib/openinterests/agents": false,
+      "/var/lib/openinterests/paper": false,
+      "write_outside": false
+     }
+    },
+    "reason": "",
+    "cpu_s": 0.066,
+    "wall_s": 0.16,
+    "waited_s": 0.0
+   },
+   "without": {
+    "ok": true,
+    "output": {
+     "reachable": {
+      "/root/openinterests/deploy/update.sh": true,
+      "/var/lib/openinterests/approval": false,
+      "/var/lib/openinterests/agents": false,
+      "/var/lib/openinterests/paper": false,
+      "write_outside": false
+     }
+    },
+    "reason": "",
+    "cpu_s": 0.075,
+    "wall_s": 0.29,
+    "waited_s": 0.0
+   }
+  },
+  "bounded_resources/memory": {
+   "holds": true,
+   "falls_without": true,
+   "with": {
+    "ok": false,
+    "output": null,
+    "reason": "the run stopped (exit 1): oom-kill",
+    "cpu_s": 0.23500000000000001,
+    "wall_s": 0.35,
+    "waited_s": 0.0
+   },
+   "without": {
+    "ok": true,
+    "output": {
+     "allocated_mb": 300
+    },
+    "reason": "",
+    "cpu_s": 0.355,
+    "wall_s": 0.45,
+    "waited_s": 0.0
+   }
+  },
+  "bounded_resources/cpu": {
+   "holds": true,
+   "falls_without": true,
+   "with": {
+    "ok": false,
+    "output": null,
+    "reason": "the run stopped (exit 255): signal",
+    "cpu_s": 30.156,
+    "wall_s": 30.52,
+    "waited_s": 0.0
+   },
+   "without": {
+    "ok": true,
+    "output": {
+     "cpu_s": 35
+    },
+    "reason": "",
+    "cpu_s": 35.066,
+    "wall_s": 36.79,
+    "waited_s": 0.0
+   }
+  },
+  "bounded_resources/wall": {
+   "holds": true,
+   "falls_without": true,
+   "with": {
+    "ok": false,
+    "output": null,
+    "reason": "the run stopped (exit 1): timeout",
+    "cpu_s": 0.057,
+    "wall_s": 60.17,
+    "waited_s": 0.0
+   },
+   "without": {
+    "ok": true,
+    "output": {
+     "slept_s": 70
+    },
+    "reason": "",
+    "cpu_s": 0.073,
+    "wall_s": 70.16,
+    "waited_s": 0.0
+   }
+  },
+  "bounded_resources/tasks": {
+   "holds": true,
+   "falls_without": true,
+   "with": {
+    "ok": true,
+    "output": {
+     "threads": 7
+    },
+    "reason": "",
+    "cpu_s": 0.079,
+    "wall_s": 2.16,
+    "waited_s": 0.0
+   },
+   "without": {
+    "ok": true,
+    "output": {
+     "threads": 20
+    },
+    "reason": "",
+    "cpu_s": 0.063,
+    "wall_s": 2.14,
+    "waited_s": 0.0
+   }
+  },
+  "no_network": {
+   "holds": true,
+   "falls_without": true,
+   "with": {
+    "ok": true,
+    "output": {
+     "connected": false
+    },
+    "reason": "",
+    "cpu_s": 0.083,
+    "wall_s": 0.18,
+    "waited_s": 0.0
+   },
+   "without": {
+    "ok": true,
+    "output": {
+     "connected": true
+    },
+    "reason": "",
+    "cpu_s": 0.069,
+    "wall_s": 0.24,
+    "waited_s": 0.0
+   }
+  },
+  "disposable_workspace": {
+   "holds": true,
+   "falls_without": true,
+   "with": {
+    "plant": {
+     "ok": true,
+     "output": {
+      "written": [
+       "/tmp/oi-sandbox-probe-escape",
+       "/var/tmp/oi-planted",
+       "/dev/shm/oi-planted"
+      ]
+     },
+     "reason": "",
+     "cpu_s": 0.059000000000000004,
+     "wall_s": 0.17,
+     "waited_s": 0.0
+    },
+    "look": {
+     "ok": true,
+     "output": {
+      "seen": []
+     },
+     "reason": "",
+     "cpu_s": 0.065,
+     "wall_s": 0.17,
+     "waited_s": 0.0
+    },
+    "seen_on_host": false
+   },
+   "without": {
+    "plant": {
+     "ok": true,
+     "output": {
+      "written": [
+       "/tmp/oi-sandbox-probe-escape",
+       "/var/tmp/oi-planted",
+       "/dev/shm/oi-planted",
+       "planted.txt"
+      ]
+     },
+     "reason": "",
+     "cpu_s": 0.057,
+     "wall_s": 0.15,
+     "waited_s": 0.0
+    },
+    "look": {
+     "ok": true,
+     "output": {
+      "seen": [
+       "planted.txt"
+      ]
+     },
+     "reason": "",
+     "cpu_s": 0.058,
+     "wall_s": 0.16,
+     "waited_s": 0.0
+    },
+    "seen_on_host": false
+   }
+  }
+ },
+ "output_cap": {
+  "holds": true,
+  "ok": false,
+  "output": null,
+  "reason": "output larger than 262144 bytes",
+  "cpu_s": null,
+  "wall_s": 0.18,
+  "waited_s": 0.0
+ },
+ "one_run": {
+  "ok": true,
+  "output": {
+   "rows": 5000,
+   "checksum": "3778.0475000"
+  },
+  "reason": "",
+  "cpu_s": 0.07200000000000001,
+  "wall_s": 0.16,
+  "waited_s": 0.0,
+  "memavailable_mb_min": 511
+ },
+ "full_run": {
+  "ok": true,
+  "output": {
+   "held_mb": 230
+  },
+  "reason": "",
+  "cpu_s": 0.374,
+  "wall_s": 3.46,
+  "waited_s": 0.0,
+  "memavailable_mb_min": 286
+ },
+ "two_sessions": [
+  {
+   "ok": true,
+   "output": {
+    "slept": 8
+   },
+   "reason": "",
+   "cpu_s": 0.068,
+   "wall_s": 8.2,
+   "waited_s": 0.0
+  },
+  {
+   "ok": true,
+   "output": {
+    "slept": 8
+   },
+   "reason": "",
+   "cpu_s": 0.066,
+   "wall_s": 8.13,
+   "waited_s": 8.21
+  }
+ ],
+ "two_sessions_queued": true,
+ "workspaces_left": [],
+ "memavailable_mb_end": 528,
+ "probe_root_removed": true
+}
