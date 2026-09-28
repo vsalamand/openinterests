@@ -155,6 +155,11 @@ def _tick_agent(st: State, H, at):
         #: request of the admin, never from the hour.
         st.ticks.append({"t": H, "status": d.get("status")})
         return
+    if d.get("family") not in families.FAMILIES:
+        #: ONLY A GIT FAMILY IS EVER FOLLOWED: a draft, or any name the
+        #: registry does not hold, has no verdict (mandate T3 §6.6).
+        st.ticks.append({"t": H, "status": "refused", "why": "not a family of the product"})
+        return
     module = families.get(d["family"])
     if module.VERSION != d["family_version"]:
         #: THE CODE OF THE FAMILY CHANGED UNDER AN ACTIVE VERSION: no verdict
@@ -197,6 +202,9 @@ def _demo(st: State, line):
             st.event(line["t"], "refused · a named scenario outside the demonstration")
             return
         st.scenario = line["scenario"]
+    if d.get("family") not in families.FAMILIES:
+        st.event(line["t"], "demonstration refused · not a family of the product")
+        return
     module = families.get(d["family"])
     H = line["t_signal"]
     verdict = decide(module, H, st.candles, st.volumes, d["params"], st.funding)
