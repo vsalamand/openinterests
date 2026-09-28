@@ -76,7 +76,7 @@ n'est admis ni activé.
 | Value Pullback · BTC v1 | **non activée** (décision Vincent 2026-09-25, simulation historique −28,9 R sur 179 trades) ; famille en brouillon |
 | Range Reclaim · BTC v1 et v2 | construites, rejouées (14 trades −10,44 R ; 11 trades −10,16 R, ce n'est pas une performance) ; **aucun verdict UX utilisateur** : la vérification sur les vrais écrans n'a pas eu lieu |
 | formulaire de création de la tranche 2 | **rejeté par Vincent comme UX cible de création** (2026-09-28) ; il reste une fondation, pas une expérience à valider ni à activer |
-| Tranche 3 (depuis le 2026-09-28) : création conversationnelle | construite hors ligne (#633–#637), `deploy/` en attente de ratification (#638) ; rien déployé, aucune clé |
+| Tranche 3 (depuis le 2026-09-28) : création conversationnelle | construite hors ligne et mergée (#633–#637, `main` 4dc83734), `deploy/` en attente de ratification (#638) ; rien déployé, aucune clé |
 | magasin d'agents sur le VPS | vide (0 agent) ; le pilote suit toujours le driver EMA |
 | premier spécialiste admis au catalogue | **aucun** |
 
@@ -117,10 +117,7 @@ ses sept outils, son registre et l'onglet Assistant existent (#637). Code
 et tests : environ 3 900 lignes, au-delà de l'estimation haute du mandat
 (2 800). Aucun déploiement, aucune clé, aucune activation.
 
-**Bloquant hors du code** : la CI GitHub ne démarre plus depuis le
-2026-09-28 11:53 UTC (« recent account payments have failed or your
-spending limit needs to be increased ») ; #635 à #637 attendent une CI
-verte pour se merger.
+La CI, arrêtée par la facturation GitHub de 11:53 UTC à la hausse du budget par Vincent, a rejugé #635 à #637 : vertes et mergées le 2026-09-28 (`main` 4dc83734).
 
 **Ce que le mandat livre** : un onglet « Assistant » dans la page admin,
 deux entrées ; trois résultats observables séparés — création sur un cas
@@ -140,8 +137,7 @@ le formulaire de la tranche 2. Vincent n'a ni à valider ni à activer
 l'ancien formulaire pour avancer.
 
 **Ce qui revient à Vincent, et rien d'autre**, dans l'ordre : la
-facturation GitHub Actions (débloque les merges) ; la ratification de la
-PR `deploy/` (#638) ; la clé API dans `/etc/openinterests/assistant.env`,
+ratification de la PR `deploy/` (#638) ; la clé API dans `/etc/openinterests/assistant.env`,
 hors PR ; l'autorisation du déploiement et du redémarrage de l'admin ;
 puis la séance (R3, puis R1 et R2 sur le cas fixé) ; le verdict UX ; le
 jugement d'admission d'un candidat ; toute activation.
