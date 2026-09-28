@@ -3,8 +3,17 @@
 # 127.0.0.1:8788 SEULEMENT : aucun port public. Lecture depuis le Mac par le
 # tunnel SSH (deploy/dashboard-tunnel.sh). Il lit paper.env (répertoire
 # paper, magasin d'agents, adresse publique du compte) et JAMAIS
-# approval.env : ni jeton de bot, ni clé ; il n'envoie aucun message.
-# Contrat : docs/machine/MVP2-SPECIALIST-CONTRACT.md §6.
+# approval.env : ni jeton de bot, ni clé d'exécution ; il n'envoie aucun
+# message. Contrat : docs/machine/MVP2-SPECIALIST-CONTRACT.md §6.
+#
+# L'ASSISTANT (mandat MVP 2 T3 §3.9, §12) : assistant.env (600, root) porte
+# la SEULE clé que l'admin accepte, ANTHROPIC_API_KEY, provisionnée par
+# Vincent hors de toute PR. Fichier optionnel (« - ») : absent, l'onglet
+# Assistant le dit et n'envoie rien. Le bac à sable des calculs générés est
+# une unité transitoire par calcul (systemd-run, root requis), qui ne reçoit
+# ni cet environnement ni aucun fichier de /etc/openinterests.
+# MemoryMax : l'extraction de trois instruments culmine à ~93 Mo (mesuré le
+# 2026-09-28) ; le bac à sable a son propre plafond de 256 Mo, hors de celui-ci.
 Description=OpenInterests - specialists admin (localhost only)
 After=network-online.target
 Wants=network-online.target
@@ -13,10 +22,11 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=/root/openinterests
 EnvironmentFile=/etc/openinterests/paper.env
+EnvironmentFile=-/etc/openinterests/assistant.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/admin.py
 Restart=on-failure
 RestartSec=5
-MemoryMax=150M
+MemoryMax=250M
 
 [Install]
 WantedBy=multi-user.target
