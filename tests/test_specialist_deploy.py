@@ -26,3 +26,13 @@ def test_the_installer_gives_the_pilot_its_store_and_the_tunnel_both_ports():
     assert "systemctl restart openinterests-approval.service" in installeur
     tunnel = (DEPLOY / "dashboard-tunnel.sh").read_text()
     assert "-L 8787:127.0.0.1:8787 -L 8788:127.0.0.1:8788" in tunnel
+
+
+def test_the_admin_reads_the_assistant_key_file_only_and_optionally():
+    """Mandate T3 §3.9: one more environment file, optional, holding the
+    assistant's API key and nothing else the admin would accept."""
+    unite = (DEPLOY / "openinterests-admin.service").read_text()
+    lignes = [l for l in unite.splitlines() if l.startswith("EnvironmentFile=")]
+    assert lignes == ["EnvironmentFile=/etc/openinterests/paper.env",
+                      "EnvironmentFile=-/etc/openinterests/assistant.env"]
+    assert "User=" not in unite, "the sandbox's transient units are started as root"
