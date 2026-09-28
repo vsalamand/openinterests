@@ -6,7 +6,7 @@
 # approval.env : ni jeton de bot, ni clé d'exécution ; il n'envoie aucun
 # message. Contrat : docs/machine/MVP2-SPECIALIST-CONTRACT.md §6.
 #
-# L'ASSISTANT (mandat MVP 2 T3 §3.9, §12) : assistant.env (600, root) porte
+# LA CLÉ DE L'ADMIN (mandat MVP 2 T3 §3.9, §12) : admin.env (600, root) porte
 # la SEULE clé que l'admin accepte, ANTHROPIC_API_KEY, provisionnée par
 # Vincent hors de toute PR. Fichier optionnel (« - ») : absent, l'onglet
 # Assistant le dit et n'envoie rien. Le bac à sable des calculs générés est
@@ -22,7 +22,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=/root/openinterests
 EnvironmentFile=/etc/openinterests/paper.env
-EnvironmentFile=-/etc/openinterests/assistant.env
+EnvironmentFile=-/etc/openinterests/admin.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/admin.py
 Restart=on-failure
 RestartSec=5

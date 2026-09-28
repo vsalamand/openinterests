@@ -157,7 +157,7 @@ he did not understand. Then, separately, his admission judgement.
    input, the ledger of what was examined, links to the passes and the
    previews it produced.
 9. **Deployment**: the admin unit reads one more environment file
-   (`/etc/openinterests/assistant.env`, 600 root, holding the API key) and
+   (`/etc/openinterests/admin.env`, 600 root, holding the API key) and
    is restarted. This pull request touches `deploy/` and is ratified by
    Vincent (§12).
 
@@ -432,11 +432,11 @@ weakened.
   (no capital) · the named tests that fail without the change.
 - **Waits for Vincent's single ratification**: this mandate's pull request
   (a change of source of truth); the `deploy/` pull request that makes the
-  admin unit read `assistant.env`; **the deployment itself** on the VPS and
+  admin unit read `admin.env`; **the deployment itself** on the VPS and
   the restart of the admin service, which Vincent authorises explicitly for
   this tranche.
 - **The secret, outside any pull request.** The Anthropic API key is
-  provisioned by Vincent into `/etc/openinterests/assistant.env` (600,
+  provisioned by Vincent into `/etc/openinterests/admin.env` (600,
   root), or placed there by the builder on Vincent's one-time instruction;
   it appears in no PR, no transcript, no ledger, no log, and the sandbox of
   §6 never sees it. Its revocation is Vincent's alone.
@@ -474,3 +474,9 @@ builder model. Come back to Vincent only for: a change of scope, budget,
 risk, authority or source of truth; the `deploy/` pull request; the
 deployment; the secret; a gap of §11; the session itself; the admission
 judgement.
+
+---
+
+*Revision, 2026-09-28 (Vincent): the environment file holding the API key
+is `/etc/openinterests/admin.env`, named after the service that reads it;
+"assistant" is not a validated product name. Nothing else changes.*

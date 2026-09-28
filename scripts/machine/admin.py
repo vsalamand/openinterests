@@ -25,7 +25,7 @@ from openinterests.specialists.assistant_page import AssistantPages  # noqa: E40
 
 PORT = 8788
 #: THE ONE KEY THE ADMIN MAY HOLD: the assistant's, provisioned by Vincent in
-#: `/etc/openinterests/assistant.env`. Any other name that looks like a key
+#: `/etc/openinterests/admin.env`. Any other name that looks like a key
 #: still stops the admin.
 ASSISTANT_KEY = "ANTHROPIC_API_KEY"
 
