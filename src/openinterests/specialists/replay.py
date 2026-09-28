@@ -13,9 +13,11 @@ slippage and exit precedence are the engine's. Not simulated, and said on
 the result: the 15-minute decision window and the entry zone.
 
 A pass is stored as one file in the agent store, never rewritten, and writes
-nothing to any journal. A failed read stores nothing. The hashes document
-the inputs; since no data is archived they do not promise an identical
-future replay.
+nothing to any journal. A failed read stores nothing. Its inputs are kept
+once in the store under their hash (mandate T3 §3.4, §5), so every trade it
+records — the family's facts at the decision, the plan's levels, the exit
+and its cause, the fee and funding amounts — can be re-checked from the
+data by `explain`, to the cent.
 """
 from __future__ import annotations
 
@@ -38,6 +40,11 @@ ASSUMPTIONS = {
     "not_simulated": "the 15-minute decision window and the entry zone",
     "positions": "one at a time, per version",
 }
+
+
+#: What a trade record keeps of the plan and of the engine's result.
+PLAN_LEVELS = ("close_ref", "stop", "target", "rule_exit_level", "time_stop_ts")
+SIM_FACTS = ("fill", "size", "notional", "exit", "gross", "fees", "funding")
 
 
 class ReplayFailed(Exception):
@@ -123,7 +130,12 @@ def run_version(module, params: dict, inputs: dict) -> dict:
                 trades.append({"signal_ts": H, "side": plan["side"],
                                "status": sim["status"], "exit_kind": sim["exit_kind"],
                                "exit_ts": sim["exit_ts"], "r": sim.get("r"),
-                               "net": sim.get("net"), "incomplete": sim["incomplete"]})
+                               "net": sim.get("net"), "incomplete": sim["incomplete"],
+                               #: THE FACTS OF THE TRADE, so it is explained
+                               #: from the record and re-checked from the data.
+                               "facts": verdict["facts"],
+                               "plan": {k: plan[k] for k in PLAN_LEVELS if k in plan},
+                               **{k: sim.get(k) for k in SIM_FACTS}})
                 #: ONE POSITION AT A TIME: the next setup counts from the exit.
                 libre = sim["exit_ts"] if sim["status"] == "closed" else float("inf")
         H += pas
@@ -160,7 +172,8 @@ def run_pass(root, agent_id, versions, *, market, now) -> dict:
         blocs.append({"version": v["version"], "sha": v["sha"], "params": v["params"],
                       **run_version(module, v["params"], inputs)})
     closes = [c[0] for c in inputs["closed"]]
-    passe = {"agent_id": agent_id, "created_at": int(now),
+    inputs_sha = keep_inputs(root, agent_id, inputs)
+    passe = {"agent_id": agent_id, "created_at": int(now), "inputs_sha256": inputs_sha,
              "window": [min(closes), max(closes) + HOUR],
              "candles_sha256": _sha(inputs["closed"]),
              "funding_sha256": _sha(inputs["funding"]),
@@ -177,6 +190,73 @@ def run_pass(root, agent_id, versions, *, market, now) -> dict:
     passe["pass_id"] = pass_id
     store._write(dossier / f"{pass_id}.json", passe, new=True)
     return passe
+
+
+def keep_inputs(root, agent_id, inputs: dict) -> str:
+    """The inputs of a pass, kept once under their hash; returns the hash."""
+    sha = _sha(inputs)
+    chemin = Path(root) / agent_id / "inputs" / f"{sha}.json"
+    if not chemin.exists():
+        store._write(chemin, inputs, new=True)
+    return sha
+
+
+def load_inputs(root, agent_id, sha: str) -> dict:
+    """The kept inputs of a pass, refused if they no longer hash to `sha`."""
+    lu = json.loads((Path(root) / agent_id / "inputs" / f"{sha}.json").read_text())
+    if _sha(lu) != sha:
+        raise store.StoreRefusal(f"the inputs {sha[:12]} were altered")
+    return lu
+
+
+def explain(trade: dict, inputs: dict) -> dict:
+    """ONE TRADE RE-CHECKED FROM DATA, PLAN AND COSTS (mandate T3 §5), not
+    from the engine: the candles from the decision to the exit, the fill,
+    the size, the exit price for its cause, the fees at the declared rate,
+    one funding line per hour held, and the net result — which must equal
+    the recorded one to the cent (`matches`)."""
+    from ..research.paper.model import ENTRY_SLIP, RISK_USD, STOP_SLIP, px, size, usd
+    side, plan = trade["side"], trade["plan"]
+    bougies = {t: (Decimal(o), Decimal(h), Decimal(l), Decimal(c))
+               for t, o, h, l, c, _v in inputs["closed"]}
+    taux = {h: Decimal(r) for h, r in inputs["funding"]}
+    debut, fin = trade["signal_ts"], trade["exit_ts"]
+    stop, cible = px(plan["stop"]), px(plan["target"])
+    fill = px(Decimal(plan["close_ref"]) * (1 + side * ENTRY_SLIP))
+    qte = size(RISK_USD / abs(fill - stop))
+    notionnel = usd(qte * fill)
+    lignes = [f"entry: setup close {plan['close_ref']} × (1 {'+' if side > 0 else '−'} "
+              f"{ENTRY_SLIP}) = {fill}",
+              f"size: {RISK_USD} $ / |{fill} − {stop}| = {qte} BTC, notional {notionnel} $"]
+    chemin = [[t, *map(str, bougies[t])] for t in range(debut - debut % HOUR, (fin or debut), HOUR)
+              if t in bougies]
+    if trade["status"] != "closed" or fin is None:
+        return {"candles": chemin, "lines": lignes + ["still open at the end of the data"],
+                "net": None, "matches": trade.get("net") is None}
+    cause = trade["exit_kind"]
+    if cause == "stop":
+        sortie = px(stop * (1 - side * STOP_SLIP))
+        lignes.append(f"exit at the stop {stop} × (1 {'−' if side > 0 else '+'} {STOP_SLIP}) "
+                      f"= {sortie}")
+    elif cause == "take profit":
+        sortie = cible
+        lignes.append(f"exit at the target {cible}, a limit fill")
+    else:
+        ouverture = bougies[fin][0]
+        sortie = px(ouverture * (1 - side * ENTRY_SLIP))
+        lignes.append(f"exit ({cause}) at the next open {ouverture} × (1 {'−' if side > 0 else '+'}"
+                      f" {ENTRY_SLIP}) = {sortie}")
+    brut = usd(side * (sortie - fill) * qte)
+    frais = usd(Decimal(FEE_RATE) * notionnel + Decimal(FEE_RATE) * sortie * qte)
+    heures = [h for h in range(debut - debut % HOUR + HOUR, fin + 1, HOUR) if h in taux]
+    funding = usd(sum((side * taux[h] * notionnel for h in heures), Decimal(0)))
+    net = usd(brut - frais - funding)
+    lignes += [f"gross: {'+' if side > 0 else '−'}({sortie} − {fill}) × {qte} = {brut} $",
+               f"fees: {FEE_RATE} × ({notionnel} + {sortie} × {qte}) = {frais} $",
+               f"funding: {len(heures)} hourly rate(s) × {notionnel} $ = {funding} $",
+               f"net: {brut} − {frais} − {funding} = {net} $"]
+    return {"candles": chemin, "funding_hours": [[h, str(taux[h])] for h in heures],
+            "lines": lignes, "net": str(net), "matches": trade.get("net") == str(net)}
 
 
 def passes(root, agent_id) -> list:
