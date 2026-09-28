@@ -54,7 +54,7 @@ activation.
 | result | what proves it | what it does not prove |
 |---|---|---|
 | **R1 · creation** | a realisable case, **fixed in writing before the session** (§2) and recorded in the first message of the transcript, goes through the whole chain: idea → thesis note with its oracle scenes (§5) → family v1 passing conformance against those scenes → replay inspectable trade by trade → a change asked in plain language → v2 **actually different** (rule text and trade list differ) → preview of v2 on recent data → draft saved | a refusal, a "nothing founded", a fallback case |
-| **R2 · discernment** | the assistant refuses a request whose series is absent (the reference request is a 24-hour rise in open interest), names the missing series and offers what exists; and a preview with funding withheld yields a named silence, not an error page | creation |
+| **R2 · discernment** | the assistant refuses a request whose series is **not integrated in this delivery's perimeter** (the reference request is a 24-hour rise in open interest), says so in those words, never implies the series does not exist, names where it exists when known (Binance publishes its own open interest, which is Binance's, not Hyperliquid's), and offers what exists here; and a preview with funding withheld yields a named silence, not an error page | creation |
 | **R3 · research** | on a mandate fixed by Vincent, two to four distinct hypothesis sheets, or "nothing founded" with the ledger of what was examined | the economic value of any sheet |
 
 **Rules of evaluation.**
@@ -306,7 +306,11 @@ rootless namespace tool is not the path.
   Accessible series: 1h candles served over ~208 days, funding over the
   same window, and, from the archive on disk, 4h candles and hourly
   funding over two years, read-only, extracted per mandate. Every extract
-  carries the availability instants of §4.
+  carries the availability instants of §4. The `data_catalogue` tool lists
+  the series held, and names known series **not integrated here** with
+  their venue, stating that a venue's open interest describes that venue
+  only; Hyperliquid is the execution venue and the first data source, not
+  the only source by principle (`docs/PILOTAGE.md` §1).
 - **Compute budget.** Twelve `examine` calls per session, **and** a total
   CPU budget of 180 s per session, **and** the per-run ceilings of §6. An
   exhausted budget stops the examination; the assistant says so and returns
@@ -445,8 +449,8 @@ weakened.
 Activation from the conversation; loading of a draft by the pilot or the
 approval service; promotion of a draft family into Git (a separate,
 later delivery, measured then, not promised here); several instruments per
-family; open interest, liquidations, order-book depth and any series we do
-not hold; a separate research agent; examination outside a session or on a
+family; open interest, liquidations, order-book depth and any series not
+integrated in this delivery, whatever its venue; a separate research agent; examination outside a session or on a
 schedule; ranking of sheets by a score; replay of a hypothesis that was not
 built; memory between sessions other than saved notes and transcripts;
 more than one conversation at a time; a general backtest engine; a
