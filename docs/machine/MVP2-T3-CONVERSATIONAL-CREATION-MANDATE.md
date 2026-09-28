@@ -1,20 +1,35 @@
-# MVP 3 — the admin's quant assistant, two entries: the mandate
+# MVP 2 · tranche 3 — conversational creation of specialists: the mandate
 
 *Strategic sessions of 2026-09-28 with Vincent (Fable), corrected after
 Vincent's rounds and Astra's review of the same day, then after Vincent's
-reading of the draft pull request (decision data available at T, the
-independent oracle, the UX contract). This is the builder's mandate for a
-**first integrated product**, not the smallest possible experiment:
-Vincent assumes its budget as such. **One explicit ratification by Vincent
-is the condition of merging the pull request that adds it.** It activates
-no specialist, promotes no family into Git, loads nothing into the pilot,
-and authorises no testnet or mainnet operation. Every user-facing text is
-in English; the builder writes the exact sentences within the rules
-below.*
+readings of the draft pull request (decision data available at T, the
+independent oracle, the UX contract, then the positioning below). This is
+the builder's mandate for the **third tranche of MVP 2**: the
+conversational creation of specialists, the admin's quant assistant with
+two entries. **One explicit ratification by Vincent is the condition of
+merging the pull request that adds it.** It activates no specialist,
+promotes no family into Git, loads nothing into the pilot, and authorises
+no testnet or mainnet operation. Every user-facing text is in English; the
+builder writes the exact sentences within the rules below.*
+
+**Position in MVP 2 (Vincent, 2026-09-28).** MVP 2 is not finished. Its
+tranches 1 and 2 built the foundations — the family contract, the agent
+store and its versions, the replay in one pass, the preview, the isolated
+demonstration, the admin page and the catalogue block, on the Telegram →
+decision → journal loop of MVP 1 — and deployed them on the VPS at
+`b58a5ad3`. No specialist is activated, none is admitted to the catalogue,
+Value Pullback v1 was not activated on its historical result, and Range
+Reclaim has **no user UX verdict**: the form of tranche 2 was rejected by
+Vincent as the target creation experience. This tranche therefore
+**reuses those foundations without treating them as a validated
+experience**. Nothing here requires Vincent to validate or activate the
+tranche-2 form before moving on; **the next UX check is on the integrated
+path this mandate describes** (§9), on the real screens, once.
 
 ## 0 · Purpose and limits
 
-**The promise, bounded.** In an **Assistant** tab of the admin page, behind
+**The promise, bounded.** A first integrated product, not the smallest
+possible experiment — Vincent assumes its budget as such. In an **Assistant** tab of the admin page, behind
 the existing SSH tunnel, the admin starts either from a free idea or from a
 research mandate, and arrives at a **draft that is built, replayed and
 previewed on recent data**. Not "ready to watch": as long as promotion into
