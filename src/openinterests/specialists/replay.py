@@ -27,6 +27,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import families, store
+from .availability import decide
 
 HOUR, DAY = 3600, 86400
 FEE_RATE = "0.00045"
@@ -59,16 +60,12 @@ def code_revision() -> str:
         return os.environ.get("OI_CODE_REV", "unknown")
 
 
-def read_inputs(market, now_ts: int) -> dict:
-    """Candles and funding, read once. Funding comes in pages; the reader is
+def funding_since(market, start_ts: int) -> dict:
+    """`{hour: rate}` since `start_ts`. Funding comes in pages; the reader is
     asked again from the last hour it returned until it stops moving."""
     from ..research.paper.market import Unavailable
+    taux, depuis = {}, start_ts
     try:
-        lu = market.candles(now_ts, LOOKBACK_H)
-        if not lu["closed"]:
-            raise ReplayFailed("no closed candle served")
-        debut = lu["closed"][0][0]
-        taux, depuis = {}, debut
         while True:
             page = market.funding(depuis)["rates"]
             nouvelles = [(h, r) for h, r in page if h not in taux]
@@ -79,6 +76,19 @@ def read_inputs(market, now_ts: int) -> dict:
             depuis = max(taux) + 1
     except Unavailable as exc:
         raise ReplayFailed(str(exc)) from None
+    return taux
+
+
+def read_inputs(market, now_ts: int) -> dict:
+    """Candles and funding, read once."""
+    from ..research.paper.market import Unavailable
+    try:
+        lu = market.candles(now_ts, LOOKBACK_H)
+    except Unavailable as exc:
+        raise ReplayFailed(str(exc)) from None
+    if not lu["closed"]:
+        raise ReplayFailed("no closed candle served")
+    taux = funding_since(market, lu["closed"][0][0])
     return {"closed": lu["closed"], "funding": sorted([h, r] for h, r in taux.items())}
 
 
@@ -103,7 +113,7 @@ def run_version(module, params: dict, inputs: dict) -> dict:
     H = premier + HOUR + (-(premier + HOUR)) % pas
     while H <= dernier:
         if libre is None or H >= libre:
-            verdict = module.evaluate(bougies, volumes, H, params)
+            verdict = decide(module, H, bougies, volumes, params, funding)
             if verdict["status"] == "setup":
                 plan = verdict["plan"]
                 sim = engine.simulate(side=plan["side"], start_ts=H,

@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from .availability import decide
+
 HOUR = 3600
 CENSUS_H = 14 * 24
 
@@ -28,7 +30,7 @@ def from_market(read: dict) -> tuple:
 
 
 def census(module, candles: dict, volumes: dict, params: dict, now_ts: int,
-           window_h: int = CENSUS_H) -> dict:
+           window_h: int = CENSUS_H, funding=None) -> dict:
     """The preview of one parameter set. Raises `ValueError` on refused
     parameters, like the family: a preview of wrong settings is no preview."""
     if not candles:
@@ -40,11 +42,11 @@ def census(module, candles: dict, volumes: dict, params: dict, now_ts: int,
     dernier = now_ts - now_ts % pas
     premier = min(candles) + HOUR
     instants = range(dernier, premier - 1, -pas)
-    maintenant = module.evaluate(candles, volumes, dernier, params)
+    maintenant = decide(module, dernier, candles, volumes, params, funding)
     compte, silences, dernier_setup = 0, {}, None
     for H in instants:
-        verdict = maintenant if H == dernier else module.evaluate(
-            candles, volumes, H, params)
+        verdict = maintenant if H == dernier else decide(
+            module, H, candles, volumes, params, funding)
         dans_fenetre = H > dernier - window_h * HOUR
         if verdict["status"] == "setup":
             if dernier_setup is None:

@@ -55,6 +55,9 @@ JOB = ("Waits until the market accepts prices beyond yesterday's value, then "
 TIMEFRAME = "1h"
 VALUE_SOURCE = "bands"
 EXITS = {"stop": FIXED, "target": FIXED, "rule_exit": FIXED, "time_stop": FIXED}
+#: The series it reads, and the age it accepts at T (§4 of mandate T3): the
+#: candle closing at the decision.
+SERIES = {"candles": 3600}
 #: Fixed in this tranche: the approval service owns the 60 s confirmation.
 CONFIRM_S = 60
 #: It decides every hour.

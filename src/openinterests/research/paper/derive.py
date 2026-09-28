@@ -18,6 +18,7 @@ import hashlib
 import json
 
 from ...specialists import families
+from ...specialists.availability import decide
 from ...specialists.family import CARD_VALIDITY
 from . import engine, strategy_ema
 from . import telegram_text as tt
@@ -35,7 +36,9 @@ SCHEMA = "paper-snapshot/1"
 #: only the checkpoints written by THIS derivation, copies the others
 #: unchanged (so the journal's own chain still matches) and names them.
 #: /3 (contract MVP 2): the snapshot names the specialist it follows.
-DERIVATION = "paper-derive/3"
+#: /4 (mandate MVP 2 T3 §4): a specialist's verdict goes through the
+#: availability filter, and funding reaches the families that declare it.
+DERIVATION = "paper-derive/4"
 INPUTS = ("run", "candles", "funding", "fees", "mid", "read_failed", "tick",
           "inject", "proposed", "propose_failed", "decided", "motif",
           "l4_closed", "l4_state", "sent", "driver", "demo", "display")
@@ -162,8 +165,7 @@ def _tick_agent(st: State, H, at):
         #: NOT ONE OF THIS FAMILY'S DECISION HOURS: recorded, no verdict.
         st.ticks.append({"t": H, "status": "no decision hour"})
         return
-    connues = {t: c for t, c in st.candles.items() if t + HOUR_S <= H}
-    verdict = module.evaluate(connues, st.volumes, H, d["params"])
+    verdict = decide(module, H, st.candles, st.volumes, d["params"], st.funding)
     if verdict["status"] == "silent" and verdict["why"] == module.MISSING:
         _missing(st, H, at, verdict["text"])
         return
@@ -197,8 +199,7 @@ def _demo(st: State, line):
         st.scenario = line["scenario"]
     module = families.get(d["family"])
     H = line["t_signal"]
-    connues = {t: c for t, c in st.candles.items() if t + HOUR_S <= H}
-    verdict = module.evaluate(connues, st.volumes, H, d["params"])
+    verdict = decide(module, H, st.candles, st.volumes, d["params"], st.funding)
     if verdict["status"] != "setup":
         st.event(line["t"], f"demonstration refused · {verdict.get('text', '')}")
         return
