@@ -784,14 +784,16 @@ def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",
 
 
 def _fiche_agent(sig: dict, *, now_ts: int, fees, open_positions=(),
-                 network: str = NETWORK, prefix: str = "paper") -> dict:
+                 network: str = NETWORK, prefix: str = "paper", module=None) -> dict:
     """The fiche of a specialist's card. The closed whitelist carries it
     whole: `reason` holds the specialist, its observed facts and its
     labelled reading, line by line; `objective` the fixed target, the entry
     zone and the exits; `stop_rule` the stop level. No field is added."""
     from ..machine.execution import client_id
     d, plan, side = sig["driver"], sig["plan"], sig["side"]
-    module = families.get(d["family"])
+    #: A DRAFT'S CARD (mandate T3 §3.3) comes with its texts as data, in a
+    #: stand-in: the draft's code is never loaded here.
+    module = module or families.get(d["family"])
     est = engine.entry(side, sig["close_ref"], plan=plan)
     risque = usd(est["size"] * abs(est["fill"] - est["stop"])).quantize(D("0.01"))
     gain = usd(est["size"] * abs(est["target"] - est["fill"])).quantize(D("0.01"))

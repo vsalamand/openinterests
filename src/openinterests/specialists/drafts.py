@@ -36,8 +36,9 @@ from . import replay, sandbox, store
 
 DRAFTS = "drafts"
 MAX_ATTEMPTS = 3
-#: The note's fixed headings (mandate T3 §8).
-NOTE_HEADINGS = ("phenomenon", "where_observed", "what_data_do_not_prove",
+#: The note's fixed headings (mandate T3 §8), and the method as a rule in
+#: plain words (if / then / silent when) the admin reads before building (§9).
+NOTE_HEADINGS = ("rule", "phenomenon", "where_observed", "what_data_do_not_prove",
                  "liquidity_and_costs", "thesis", "invalidation_before_entry",
                  "invalidation_after_entry", "freshness", "cadence", "place_in_catalogue")
 ORIGINS = ("idea", "sheet")
