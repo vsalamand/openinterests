@@ -177,7 +177,8 @@ upper bounds, and its upper bound the reverse. The filter passes when the
 lower bound is ≥ 1.8. It fails with `volume below 1.8×` when the upper
 bound is below 1.8. Otherwise, or when a day is incomplete, the instrument
 is excluded with `quote volume undetermined`. The score's relative volume
-is the midpoint of the ratio's bounds, which are shown beside it. The 24 h
+is **an estimate, labelled as such**: the midpoint of the ratio's exact
+bounds, which are shown beside it. The 24 h
 liquidity filter uses Hyperliquid's own `dayNtlVlm`, its notional volume
 over its rolling 24 hours at the read instant, as served. That window is
 Hyperliquid's and is not documented; a 1-minute reconstruction differs
@@ -210,22 +211,26 @@ A retest's touch is a closed 4-hour candle whose low is at or below the
 breakout level; its confirmation, a later 4-hour close strictly above it.
 
 **The follow between scans.** While a plan is active, from its issue to
-its outcome, the follow reads Hyperliquid's asset contexts **every 2
-seconds** and records each mark and oracle price with its read instant.
-Measured on 2026-09-29, Hyperliquid publishes a new mark price about every
-3 seconds (12 changes in 40 seconds), with a median read latency of 0.5
-seconds. A 2-second read therefore sees essentially every published mark;
-an excursion shorter than one publication is invisible to any observer.
-Each read weighs 20 of Hyperliquid's 1 200 per minute per IP address, so 600
-per minute. Every outcome records its number of observations, its median
-and maximum interval, and its interruptions.
+its outcome, the follow subscribes to Hyperliquid's documented WebSocket
+feed `activeAssetCtx` for its instrument, records each mark and oracle
+price with its receipt instant, and pings the connection every 5 seconds.
+Measured on 2026-09-29: the feed pushes one message per second per
+instrument even when the price does not move (69 messages in 70 seconds for
+BTC, and for GAS, a thin perpetual whose mark changed twice), and
+Hyperliquid publishes a new mark about every 3 seconds. Every published mark
+is therefore seen, and a silence is a measured fact, not a quiet market.
+The feed costs no REST weight: the whole REST quota, 1 200 per minute per
+IP address, stays with the scans and the 5-minute capture. One connection
+carries every active plan, within the limits of 10 connections and 1 000
+subscriptions per IP address. Every outcome records its number of messages,
+its median and maximum interval, and its interruptions.
 
-- An interval of **up to 10 seconds** between two successful reads is
-  normal. A level found crossed at a read is taken at that read's mark:
-  the decided "first observable price".
-- An interval **longer than 10 seconds** is an interruption, from a (last
-  read) to b (first read after). The stop active at a can only have risen
-  during it, so a mark at b below that stop proves the exit: it is taken
+- An interval of **up to 10 seconds** between two messages for the
+  instrument is normal. A level found crossed at a message is taken at its
+  mark: the decided "first observable price".
+- An interval **longer than 10 seconds**, or a dropped connection, is an
+  interruption, from a (last message) to b (first message after). The
+  stop active at a can only have risen during it, so a mark at b below that stop proves the exit: it is taken
   at b's mark, the first observable price. Whether the initial or the
   trailing stop ended the trade, and when, is unknown and said. In every
   other case a level may have been crossed unseen, and the order of events
@@ -236,13 +241,34 @@ and maximum interval, and its interruptions.
 - **Funding**, paid hourly, is valued as Hyperliquid does: size × oracle
   price × hourly rate, a long paying a positive rate. The rate is read from
   `fundingHistory`, which Hyperliquid serves historically, so a late read
-  recovers it. The oracle price is the follow's read nearest the funding
+  recovers it. The oracle price is the follow's message nearest the funding
   instant, admitted within ±10 seconds. A missing rate or oracle price
   leaves that hour missing: the result stays **provisional**, with the
   missing hours listed, and is never estimated.
 
 These rules apply identically to the reference outcome and to a taken
 trade's follow from its declared execution.
+
+**Product trade-off — for Vincent's explicit ratification.** On the one
+inexpensive VPS that runs production, a cut longer than 10 seconds during
+an active plan that the rule above cannot resolve leaves that plan's
+reference outcome **incomplete for good**, rather than completed with an
+invented R. SOL6 and Opus recommend this prudence. Its frequency is
+measured (§9, measured budget) before any additional infrastructure is
+proposed; no purchase and no second VPS is implied.
+
+**Retention.** Raw data live in rolling windows; decision values, follow
+events and their proofs are kept for good.
+
+- Rolling: the 5-minute asset-context captures, 7 days (the D−3
+  comparison needs 72 hours); the candle reads, which Hyperliquid serves
+  again, while a scan or a follow needs them; the per-second follow stream
+  of a plan, until 7 days after its outcome.
+- Durable: every scan's decision values and exclusions (the plan JSON of
+  §5 and its per-instrument reasons); every follow event (a level crossed,
+  +2 R activation, each trailing update, each interruption with its a and b
+  marks); and, as the proof between events, a per-minute summary of the
+  follow (lowest and highest mark, message count, longest silence).
 
 ## 4 · The score — six factors, Vincent's weights
 
@@ -263,7 +289,7 @@ Total 100. No other factor is added and these weights do not change.
 
 | factor | points |
 |---|---|
-| relative volume | 1.8× → 0, 3.0× and above → 25 |
+| relative volume | 1.8× → 0, 3.0× and above → 25, on the labelled estimate of §3bis |
 | cleanliness | 10 for the body (60 % of the range → 0, 100 % → 10) + 10 for the upper wick (30 % → 0, 0 % → 10) |
 | outperformance | 10 for the 24 h gap (0 point → 0, +10 points → 10) + 10 for the seven-day gap (0 → 0, +20 points → 10), against the comparator |
 | ADX | 22 → 0, 40 and above → 15 |
@@ -333,7 +359,9 @@ score scales, comparator and ties (§4), and the benchmark rule (§1: the
 same asset, BTC or ETH, beaten over 24 hours and over seven days; BTC
 against ETH only, ETH against BTC only) are decided. **Nothing in the
 rules remains open.** The surfaces are fixed in §7 by its early UX review,
-ratified by Vincent before any interface code.
+ratified by Vincent before any interface code. One product consequence
+awaits Vincent's explicit ratification: an unresolvable cut longer than
+10 seconds leaves a reference outcome incomplete for good (§3bis).
 
 ## 7 · Surfaces — decided by Vincent (2026-09-29) — and the early UX review
 
@@ -431,7 +459,7 @@ waits for Vincent's ratification of the review.
 |---|---|---|
 | Hyperliquid asset-context capture (open interest, mark, oracle, funding, 24 h notional) | `scripts/archive_hl.py snapshot` (reads meta, asset contexts, funding) | capture every 5 minutes on the UTC grid, rolling history file |
 | quote-volume bounds | Hyperliquid 1-minute and 15-minute candles | exact bounds, completeness check against the Daily candle |
-| mark-price follow | — | a read of the asset contexts every 2 seconds while a plan is active, recorded; interruption handling |
+| mark-price follow | — | Hyperliquid's `activeAssetCtx` WebSocket feed while a plan is active, recorded; interruption handling; rolling raw stream, durable summaries |
 | market-cap connector and identity map | — | CoinGecko or other source, the map as a versioned file |
 | daily and 4-hour indicators (changes, 20-day high, quote volume, cleanliness, 50 EMA, RSI 14, ADX 14, relative strength, 4-hour 10 EMA) | daily candles served and archived | pure functions |
 | the specialist: filters, score, ranking, plans, text and JSON | family contract, availability at T, named silences | new |
@@ -491,6 +519,35 @@ $0, no model call.
   from a); a funding hour without rate or oracle read (provisional); the
   observation counts and intervals recorded. At the first control after
   deployment, the recorded median and maximum intervals of a real follow.
+- **A measured budget, at the delivery control**, on the VPS, with no
+  architecture imposed beyond §3bis: free disk space at the start; the
+  daily volume of asset-context captures and of candle reads; the follow's
+  storage per active plan; the Hyperliquid REST weight actually consumed
+  during a scan and during the follow, with every refused request counted;
+  the WebSocket interruptions and the number of incomplete outcomes; the
+  CPU and memory of the follow at the real number of active plans; the
+  estimated monthly CoinGecko calls; and a projection to 14 days.
+  **Six plans per scan is not a cap on active plans**: up to three scans a
+  day each issue up to six, a plan stays active up to 16 days (48-hour
+  entry window, 14-day limit), and only "one plan per instrument" bounds
+  them, so the projection covers 6, 18, 45 and 178 (every tradable
+  perpetual) active plans. First measurements, on the VPS on 2026-09-29,
+  over 21 minutes:
+
+  | item | measured | projection |
+  |---|---|---|
+  | free disk | 13 GB of 20 GB | — |
+  | scan, REST | 57 reads, weight 1 738 (candles weigh 20 plus 1 per 60 items), paced under 900 per minute: 74–77 s, 0 refused, three scans | the Daily candles, the heaviest part, are read for the 44–45 instruments above the liquidity floor only |
+  | follow, REST | 0: WebSocket feed | a 2-second REST read would have taken 600 of the 1 200 per minute and more than doubled a scan's duration |
+  | follow, WebSocket | 12 instruments, one connection: 1 230 messages each, median interval 1.02 s, longest 1.81 s, 0 interruption over 10 s, 0 drop; pings answered within 5.5 s | an interruption rate and an incomplete-outcome count over the delivery period, service restarts included |
+  | follow storage | raw per-second stream 0.40–0.51 MB a day per plan, compressed; per-minute summary about 15 kB a day | 14 days: 6 plans 42 MB, 18 plans 126 MB, 45 plans 315 MB, 178 plans 1.25 GB raw, before the rolling window frees it |
+  | asset-context capture | 178 perpetuals, 5.3 kB a capture compressed, at most 1.5 MB a day | 7-day window: about 11 MB |
+  | candles | 5–53 kB compressed per window read (Daily 200, 15-minute 21 days, 1-minute 1 day) | rolling cache, a few MB |
+  | CoinGecko | one market-data call per scan for the instruments above the liquidity floor, one identity-map refresh a day | about 105 calls a month of the Demo plan's 10 000 |
+
+  The CPU and memory of the follow were not measured at scale: the VPS has
+  1 vCPU and 961 MB (478 MB available on 2026-09-29), and the delivery
+  control measures them at the real number of active plans.
 - **The JSON**: every plan validates against the schema; the schema has
   no TP1, no partial exit, no fixed target, no forecast ratio.
 - **Availability at T**: a row published after the read instant is absent
