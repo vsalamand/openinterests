@@ -490,15 +490,27 @@ def journal_row(sig, ctx) -> str:
 
 def page_journal(snap, ctx) -> str:
     sigs = sorted(snap["signals"], key=lambda s: -s["n"])
-    pris = len([s for s in sigs if kind_of(s) == "taken"])
-    laisses = len([s for s in sigs if kind_of(s) == "untaken"])
+    #: MOMENTUM BREAKOUT'S PLANS in the same chips (mandate §7): approved
+    #: without a declared execution counts in All only.
+    fiches = sorted(ctx.get("momentum") or [], key=lambda f: f["scan_at"], reverse=True)
+    if fiches:
+        from ..momentum_breakout import pages as mb
+    genres = [kind_of(s) for s in sigs] + [mb.journal_kind(f) for f in fiches]
+    pris = genres.count("taken")
+    laisses = genres.count("untaken")
     chips = (f'<div class="chips">'
-             f'<button type="button" class="on" data-filter="">All {len(sigs)}</button>'
+             f'<button type="button" class="on" data-filter="">All {len(genres)}</button>'
              f'<button type="button" data-filter="taken">Traded {pris}</button>'
              f'<button type="button" data-filter="untaken">Skipped {laisses}'
              f'</button></div>')
+    note = ""
+    if fiches and mb.incomplete_count(fiches):
+        n = mb.incomplete_count(fiches)
+        note = (f'<p class="note">{n} reference outcome{"s" if n > 1 else ""} '
+                f'incomplete</p>')
     corps = ('<div class="hero" style="padding-bottom:14px"><h1>Journal</h1></div>'
-             + chips
+             + note + chips
+             + "".join(mb.journal_row(f) for f in fiches)
              + "".join(journal_row(s, ctx) for s in sigs)
              + '<div class="tail"></div>')
     return shell("Journal", "Journal", corps, snap, ctx)
@@ -757,6 +769,10 @@ def render(snap, ctx) -> dict:
                 "performance.html": page_performance(snap, ctx)}
     for s in snap["signals"]:
         fichiers[f"trade-{s['n']}.html"] = page_trade(s, snap, ctx)
+    if ctx.get("momentum"):
+        from ..momentum_breakout import pages as mb
+        for f in ctx["momentum"]:
+            fichiers[f"fiche-{f['plan_id']}.html"] = mb.fiche_page(f, snap, ctx)
     return fichiers
 
 
@@ -785,9 +801,11 @@ def write_site(fichiers: dict, out_dir, *, sole_owner_of=()) -> None:
 
 
 def context(*, rendered, driver_sha, fixture=None, live_href="../index.html",
-            screener=False) -> dict:
+            screener=False, momentum=None) -> dict:
+    """`momentum`: the Momentum Breakout plan fiches the Journal shows beside
+    the pilot's signals (mandate §7); none, and every page is as before."""
     return {"rendered": int(rendered), "driver_sha": driver_sha, "fixture": fixture,
-            "live_href": live_href, "screener": screener}
+            "live_href": live_href, "screener": screener, "momentum": momentum or []}
 
 
 def test_site(driver_bytes: bytes, driver_sha: str) -> dict:
