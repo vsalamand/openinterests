@@ -103,7 +103,9 @@ def test_edit_text_and_answer_callback_post_the_documented_fields():
                   "show_alert": True}
 
 
-def test_reading_updates_long_polls_for_callback_queries_only():
+def test_reading_updates_long_polls_for_callback_queries_and_messages():
+    """Messages are read for /scan only (Momentum Breakout Swing); the service
+    ignores every other message."""
     appuis = [{"update_id": 10, "callback_query": {"id": "q"}}]
     posteur = Posteur([_ok(appuis), _ok([])])
     transport = T.TransportTelegram(poster=posteur)
@@ -111,7 +113,7 @@ def test_reading_updates_long_polls_for_callback_queries_only():
     assert transport.lire_appuis(JETON, offset=11) == []
     (u1, p1, t1), (_, p2, _) = posteur.appels
     assert _methode(u1) == "getUpdates"
-    assert p1 == {"timeout": T.ATTENTE_S, "allowed_updates": ["callback_query"]}
+    assert p1 == {"timeout": T.ATTENTE_S, "allowed_updates": ["callback_query", "message"]}
     assert p2["offset"] == 11
     #: LE DÉLAI HTTP DÉPASSE LE LONG POLLING, sinon chaque attente vide
     #: serait une panne.
