@@ -1,0 +1,14 @@
+[Unit]
+# The United States at 09:30 New York time, every day, weekends and US
+# holidays included (mandate §2); systemd applies the zone's daylight-saving
+# changes.
+Description=OpenInterests - Momentum Breakout Swing scan, US opening
+
+[Timer]
+OnCalendar=*-*-* 09:30:00 America/New_York
+Unit=openinterests-momentum-scan@us.service
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
