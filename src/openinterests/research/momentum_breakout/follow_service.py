@@ -1,0 +1,362 @@
+"""THE FOLLOW SERVICE — Momentum Breakout Swing, mandate §3bis.
+
+One long-running loop that follows every ACTIVE fiche on Hyperliquid's
+`activeAssetCtx` WebSocket feed, through the pure `follow.Leg`:
+
+- it subscribes to each followed instrument once, on one connection, and
+  pings every 5 seconds; a connection silent for 15 seconds, or broken, is
+  a drop — every followed leg records it, then it reconnects;
+- every message is appended to the plan's raw stream (`Store.append_stream`,
+  rolling) and to a per-minute summary (lowest and highest mark, count,
+  longest silence); a restart REPLAYS the stream, so the state after it is
+  the state before it — the restart's own silence is an interruption;
+- closed 4-hour candles are read (paced, REST) when a boundary passes or a
+  leg waits for one; funding rates (`fundingHistory`) when a leg exits, then
+  hourly while a result stays provisional for want of a rate;
+- fiches are written through `Store.update`, which re-reads the fiche under
+  its lock and changes only the follow's fields, so the admin and the
+  decision flow can write the same fiche at the same time;
+- a taken trade is followed from its confirmed declaration, replayed from
+  the stream since the declared instant.
+
+It sends nothing and places nothing. `follow.new_events(before, after)`
+gives the +2 R and end events a notifier will read in step 4.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import time
+from pathlib import Path
+
+from openinterests.research.paper.market import Unavailable, post_json
+
+from . import candles as cd
+from . import follow, record, ws
+
+PING_S, SILENT_S = 5, 15
+#: A new plan is picked up within 2 s: its entry is its first observation, so the
+#: time between the entry and the follow's first message counts as a silence.
+FLUSH_MS, RELOAD_MS, CANDLE_POLL_MS = 10_000, 2_000, 30_000
+HOUR_MS, FOUR_HOURS_MS, DAY_MS = follow.HOUR_MS, follow.FOUR_HOURS_MS, record.DAY_MS
+CANDLE_HISTORY = 60
+PROVISIONAL_WATCH_MS = record.STREAM_KEPT_MS
+
+
+def _day(t_ms: int) -> str:
+    return record.iso(t_ms)[:10]
+
+
+def _labelled(t, leg, events) -> list:
+    """A taken trade's events say so; the plan's reference events stay as they are."""
+    if leg is t.ref:
+        return list(events)
+    return [dict(e, detail=f"taken trade: {e['detail']}") for e in events]
+
+
+class Tracked:
+    """One fiche and its legs, in memory."""
+
+    def __init__(self, fiche: dict):
+        self.plan_id, self.coin = fiche["plan_id"], fiche["instrument"]
+        self.ref = follow.reference_leg(fiche)
+        self.trade = follow.trade_leg(fiche)
+        self.declared_at = None if self.trade is None else fiche["execution"]["declared"]["at"]
+        self.events = []                        # not yet written to the fiche
+        self.rows = []                          # raw stream rows not yet appended
+        self.minute = None                      # the minute being summarised
+        self.minutes = []                       # finished minute summaries not yet written
+        self.last_t = None
+        self.changed = True
+        self.written_ms = 0
+
+    def legs(self):
+        return [self.ref] + ([self.trade] if self.trade is not None else [])
+
+    def done(self) -> bool:
+        return all(leg.exit is not None for leg in self.legs())
+
+
+class FollowService:
+    def __init__(self, root, *, connect=ws.connect, post=post_json, clock=time.time,
+                 pacer=None):
+        self.store = record.Store(root)
+        self.connect, self.post, self.clock = connect, post, clock
+        self.pacer = pacer or cd.Pacer(clock=clock)
+        self.tracked = {}                       # plan_id → Tracked
+        self.candles = {}                       # coin → {opening: candle}
+        self.rates = {}                         # coin → {hour: rate}
+        self.watch = {}                         # provisional plan_id → Tracked
+        self.last_flush = self.last_reload = self.last_candles = self.last_prune = 0
+        self.last_funding = {}
+        self.conn = None
+        self.subscribed = set()
+        self.seen = {}                          # fiche path → modification time
+
+    def now_ms(self) -> int:
+        return int(self.clock() * 1000)
+
+    # -- reads (REST, paced) -------------------------------------------------------------
+
+    def read_candles(self, coin: str, now_ms: int) -> None:
+        start = now_ms - CANDLE_HISTORY * FOUR_HOURS_MS
+        try:
+            rows = cd.read(coin, "4h", start, now_ms, post=self.post, pacer=self.pacer)
+        except Unavailable:
+            return
+        known = self.candles.setdefault(coin, {})
+        for k in rows:
+            known[k["t"]] = {f: k[f] for f in "ohlc"}
+
+    def read_rates(self, coin: str, since_ms: int) -> None:
+        # fundingHistory weighs 20 plus 1 per 20 rows, one row an hour.
+        hours = max(0, (self.now_ms() - since_ms) // HOUR_MS + 1)
+        self.pacer.spend(cd.BASE_WEIGHT + -(-hours // 20))
+        try:
+            rows = self.post({"type": "fundingHistory", "coin": coin, "startTime": since_ms})
+        except Exception:                                # noqa: BLE001
+            return
+        if not isinstance(rows, list):
+            return
+        known = self.rates.setdefault(coin, {})
+        for r in rows:
+            try:
+                if r.get("coin") != coin:
+                    continue
+                hour = int(r["time"]) // HOUR_MS * HOUR_MS
+                known[hour] = follow.D(str(r["fundingRate"]))
+            except (KeyError, TypeError, ValueError, ArithmeticError):
+                continue
+
+    # -- fiches ----------------------------------------------------------------------------
+
+    def _stream(self, plan_id: str, since_ms: int) -> list:
+        folder = self.store.follow_dir(plan_id)
+        rows = []
+        for path in sorted(folder.glob("stream-*.jsonl.gz")):
+            with gzip.open(path, "rt") as f:
+                rows += [json.loads(line) for line in f if line.strip()]
+        return [r for r in rows if r["t"] >= since_ms]
+
+    def _replay(self, leg: follow.Leg, coin: str, rows: list) -> list:
+        events = []
+        for r in rows:
+            if r.get("drop"):
+                leg.drop(r["t"])
+            else:
+                events += leg.observe(r["t"], r["m"], r["o"], self.candles.get(coin, {}))
+        return events
+
+    def _changed_fiches(self) -> list:
+        """The fiches written since the last look (by any writer), read once each."""
+        folder = self.store.root / "plans"
+        out = []
+        for path in sorted(folder.glob("*.json")) if folder.exists() else []:
+            stamp = path.stat().st_mtime_ns
+            if self.seen.get(path.name) != stamp:
+                self.seen[path.name] = stamp
+                try:
+                    out.append(json.loads(path.read_text()))
+                except ValueError:
+                    self.seen.pop(path.name, None)       # being written: next look
+        return out
+
+    def _track(self, fiche: dict, now_ms: int, *, fresh_trade: bool = False) -> Tracked:
+        t = Tracked(fiche)
+        if t.coin not in self.candles:
+            self.read_candles(t.coin, now_ms)
+        rows = self._stream(t.plan_id, t.ref.entry_ms)
+        # Replayed events were written before the restart: they are not added twice.
+        self._replay(t.ref, t.coin, rows)
+        if t.trade is not None:
+            events = self._replay(t.trade, t.coin,
+                                  [r for r in rows if r["t"] >= t.trade.entry_ms])
+            if fresh_trade:                              # a declaration just confirmed
+                t.events += _labelled(t, t.trade, events)
+        t.last_t = rows[-1]["t"] if rows else None
+        return t
+
+    def reload(self, now_ms: int) -> None:
+        """Pick up new active fiches, newly confirmed declarations, and closed
+        results still provisional for want of a funding rate."""
+        for fiche in self._changed_fiches():
+            pid, res = fiche["plan_id"], fiche["result"]
+            if fiche["status"] == "active":
+                tracked = self.tracked.get(pid)
+                ex = fiche["execution"]
+                declared_at = ex["declared"]["at"] if ex["state"] == "declared" \
+                    and ex["declared"] else None
+                if tracked is None:
+                    self.tracked[pid] = self._track(fiche, now_ms)
+                elif declared_at and tracked.declared_at != declared_at:
+                    self.flush(now_ms, force=True)
+                    self.tracked[pid] = self._track(self.store.load(pid), now_ms,
+                                                    fresh_trade=True)
+            elif (pid not in self.watch and pid not in self.tracked
+                    and res["state"] == "provisional" and res["exit"]
+                    and now_ms - record.ms(res["exit"]["at"]) < PROVISIONAL_WATCH_MS
+                    and all(m.startswith("funding rate") for m in res["missing"])):
+                self.watch[pid] = self._track(fiche, now_ms)
+        self.last_reload = now_ms
+
+    # -- the feed ----------------------------------------------------------------------------
+
+    def handle(self, message: dict, t_ms: int) -> None:
+        if not isinstance(message, dict) or message.get("channel") != "activeAssetCtx":
+            return
+        data = message.get("data") or {}
+        coin, ctx = data.get("coin"), data.get("ctx") or {}
+        try:
+            mark, oracle = follow.D(str(ctx["markPx"])), follow.D(str(ctx["oraclePx"]))
+        except (KeyError, ArithmeticError, ValueError):
+            return
+        for t in self.tracked.values():
+            if t.coin != coin:
+                continue
+            row = {"t": t_ms, "m": str(mark), "o": str(oracle)}
+            t.rows.append(row)
+            self._summarise(t, t_ms, mark)
+            for leg in t.legs():
+                events = leg.observe(t_ms, mark, oracle, self.candles.get(coin, {}))
+                t.events += _labelled(t, leg, events)
+                if events:
+                    t.changed = True
+            t.last_t = t_ms
+
+    def dropped(self, t_ms: int) -> None:
+        for t in self.tracked.values():
+            t.rows.append({"t": t_ms, "drop": 1})
+            for leg in t.legs():
+                leg.drop(t_ms)
+
+    def _summarise(self, t: Tracked, t_ms: int, mark) -> None:
+        minute = t_ms // 60_000 * 60_000
+        silence = None if t.last_t is None else (t_ms - t.last_t) / 1000
+        if t.minute is not None and t.minute["m"] != minute:
+            t.minutes.append(t.minute)
+            t.minute = None
+        if t.minute is None:
+            t.minute = {"m": minute, "low": mark, "high": mark, "count": 0, "silence": 0}
+        m = t.minute
+        m["low"], m["high"] = min(m["low"], mark), max(m["high"], mark)
+        m["count"] += 1
+        if silence is not None:
+            m["silence"] = max(m["silence"], silence)
+
+    # -- periodic work ---------------------------------------------------------------------
+
+    def tick(self, now_ms: int) -> None:
+        waiting = {t.coin for t in self.tracked.values() for leg in t.legs()
+                   if leg.waiting_for is not None}
+        boundary = now_ms // FOUR_HOURS_MS * FOUR_HOURS_MS
+        if (waiting or self.last_candles < boundary) and \
+                now_ms - self.last_candles >= CANDLE_POLL_MS:
+            for coin in {t.coin for t in self.tracked.values()}:
+                self.read_candles(coin, now_ms)
+            self.last_candles = now_ms
+            for t in self.tracked.values():
+                for leg in t.legs():
+                    if leg.waiting_for is not None:
+                        events = leg.resume(self.candles.get(t.coin, {}))
+                        t.events += _labelled(t, leg, events)
+                        t.changed = True
+        for t in list(self.tracked.values()) + list(self.watch.values()):
+            if t.done():
+                last = self.last_funding.get(t.plan_id, 0)
+                if now_ms - last >= HOUR_MS or last == 0:
+                    self.read_rates(t.coin, t.ref.entry_ms - HOUR_MS)
+                    self.last_funding[t.plan_id] = now_ms
+                    t.changed = True
+        if now_ms - self.last_reload >= RELOAD_MS:
+            self.reload(now_ms)
+        if now_ms - self.last_flush >= FLUSH_MS:
+            self.flush(now_ms)
+
+    def _write(self, t: Tracked) -> dict:
+        rates = self.rates.get(t.coin, {})
+        events = t.events
+
+        def change(fiche):
+            return follow.apply(fiche, t.ref, t.trade, rates, events)
+        fiche = self.store.update(t.plan_id, change)
+        t.events = []
+        t.changed = False
+        return fiche
+
+    def flush(self, now_ms: int, *, force: bool = False) -> None:
+        for pid, t in list(self.tracked.items()):
+            by_day = {}
+            for row in t.rows:
+                by_day.setdefault(_day(row["t"]), []).append(row)
+            for day, rows in by_day.items():
+                self.store.append_stream(pid, rows, day=day)
+            t.rows = []
+            if t.minutes:
+                folder = self.store.follow_dir(pid)
+                folder.mkdir(parents=True, exist_ok=True)
+                with open(folder / "minutes.jsonl", "a") as f:
+                    for m in t.minutes:
+                        f.write(json.dumps({"minute": record.iso(m["m"]), "low": str(m["low"]),
+                                            "high": str(m["high"]), "count": m["count"],
+                                            "longest_silence_s": m["silence"]}) + "\n")
+                t.minutes = []
+            if t.changed or force or now_ms - t.written_ms >= 60_000:
+                fiche = self._write(t)
+                t.written_ms = now_ms
+                if fiche["status"] == "closed":
+                    del self.tracked[pid]
+                    if fiche["result"]["state"] == "provisional":
+                        self.watch[pid] = t
+        for pid, t in list(self.watch.items()):
+            if t.changed:
+                fiche = self._write(t)
+                if fiche["result"]["state"] != "provisional":
+                    del self.watch[pid]
+        if now_ms - self.last_prune >= HOUR_MS:
+            self.store.prune_follow(now_ms=now_ms)
+            self.last_prune = now_ms
+        self.last_flush = now_ms
+
+    # -- the loop ------------------------------------------------------------------------------
+
+    def _sync_subscriptions(self) -> None:
+        wanted = {t.coin for t in self.tracked.values()}
+        for coin in sorted(wanted - self.subscribed):
+            self.conn.subscribe(coin)
+        for coin in sorted(self.subscribed - wanted):
+            self.conn.unsubscribe(coin)
+        self.subscribed = wanted
+
+    def run(self, *, stop=lambda: False) -> None:
+        self.reload(self.now_ms())
+        last_message = last_ping = self.clock()
+        while not stop():
+            if self.conn is None:
+                try:
+                    self.conn = self.connect()
+                except ws.Dropped:
+                    self.conn = None
+                    self.tick(self.now_ms())
+                    if self.clock is time.time:
+                        time.sleep(1)
+                    continue
+                self.subscribed = set()
+                last_message = last_ping = self.clock()
+            try:
+                self._sync_subscriptions()
+                if self.clock() - last_ping >= PING_S:
+                    self.conn.ping()
+                    last_ping = self.clock()
+                message = self.conn.recv(1.0)
+                if message is not None:
+                    last_message = self.clock()
+                    self.handle(message, self.now_ms())
+                elif self.subscribed and self.clock() - last_message > SILENT_S:
+                    raise ws.Dropped("silent")
+            except ws.Dropped:
+                self.dropped(self.now_ms())
+                if self.conn is not None:
+                    self.conn.close()
+                self.conn = None
+            self.tick(self.now_ms())
+        self.flush(self.now_ms(), force=True)
