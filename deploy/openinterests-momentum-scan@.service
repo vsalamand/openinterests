@@ -2,7 +2,9 @@
 # MOMENTUM BREAKOUT SWING — one scan at an opening (%i = asia, london or us),
 # then it stops. Mandate §1–§4, §3bis: reads Hyperliquid and CoinGecko,
 # judges every perpetual, records the dated scan and renders the Screener into
-# the dashboard's site. It issues NO plan and sends NO message. The CoinGecko Demo key comes from its own 600 file, deposited by
+# the dashboard's site. It ISSUES the six best as plans (OI_MOMENTUM_ISSUE_PLANS),
+# only while the reference follow runs (live process, 5-second heartbeat), and
+# sends no message itself: the notifier proposes a plan once the follow took it. The CoinGecko Demo key comes from its own 600 file, deposited by
 # Vincent; it is the only key the scan admits and it is never printed.
 Description=OpenInterests - Momentum Breakout Swing scan (%i opening)
 After=network-online.target
@@ -13,6 +15,7 @@ Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 Environment=OI_PAPER_SITE=/var/lib/openinterests/paper/site
+Environment=OI_MOMENTUM_ISSUE_PLANS=1
 EnvironmentFile=/etc/openinterests/coingecko.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_scan.py %i
 # The Asia scan waits up to 15 minutes for the Daily close to be served.
