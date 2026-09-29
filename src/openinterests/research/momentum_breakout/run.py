@@ -12,7 +12,9 @@ The I/O around the pure verdicts of `scan.py`:
 4. The breakout volume's intraday reads are made only for instruments that
    passed every other filter.
 5. Candidates are scored and ranked; the scan is recorded as a dated JSON
-   file under `<root>/scans/`, kept 30 days. No plan is issued here.
+   file under `<root>/scans/`, kept 30 days.
+6. Only with `issue_plans` (off until the reference follow runs, mandate
+   §11): the six best become plan fiches (`plans.issue`), sent nowhere.
 """
 from __future__ import annotations
 
@@ -25,7 +27,8 @@ from pathlib import Path
 from openinterests.research.paper.market import Unavailable, post_json
 
 from . import candles as cd
-from . import capture, indicators, market_cap as mc, scan, sessions, volume
+from . import capture, indicators, market_cap as mc, plans, scan, sessions, volume
+from . import record as fiches
 
 DAY_MS = cd.INTERVAL_MS["1d"]
 WAIT_DAILY_S = 15 * 60
@@ -88,7 +91,7 @@ def _plain(value):
 
 def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
              get=mc.get_json, clock=time.time, sleep=time.sleep, pacer=None,
-             wait_daily_s: int = WAIT_DAILY_S) -> dict:
+             wait_daily_s: int = WAIT_DAILY_S, issue_plans: bool = False) -> dict:
     pacer = pacer or cd.Pacer(clock=clock, sleep=sleep)
     identity = identity if identity is not None else mc.load_identity()
     if session == "asia":
@@ -161,10 +164,32 @@ def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
         "counts": dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))),
         "reads": {"asset_contexts_ms": t_ms, "identity_rechecked": live is not None,
                   "market_caps": caps_error or "read", "weight_spent": pacer.total},
-        "plans_issued": 0,
+        "plans_issued": 0, "plans": [], "withheld": {},
     }
+    guard = fiches.follow_running(root, now_ms=t_ms) if issue_plans else None
+    if issue_plans and guard:
+        #: NO PLAN WITHOUT ITS FOLLOW (mandate §11): every plan is withheld,
+        #: with the reason, while the reference follow does not run.
+        record["withheld"] = {c["coin"]: guard for c in ranked if c["state"] == "plan"}
+    elif issue_plans:
+        meta = post({"type": "meta"})
+        sz = {u["name"]: u["szDecimals"] for u in meta.get("universe", [])
+              if isinstance(u, dict) and isinstance(u.get("szDecimals"), int)}
+        out = plans.issue(_plain(record), store=record_store(root),
+                          capital=record_capital(root), sz_decimals=sz)
+        record["plans_issued"] = len(out["issued"])
+        record["plans"] = [f["plan_id"] for f in out["issued"]]
+        record["withheld"] = out["withheld"]
     save(root, record)
     return record
+
+
+def record_store(root) -> "fiches.Store":
+    return fiches.Store(root)
+
+
+def record_capital(root):
+    return fiches.read_capital(root)
 
 
 def save(root, record: dict) -> Path:
