@@ -1,0 +1,207 @@
+"""One scan end to end on synthetic Hyperliquid and CoinGecko answers —
+mandate §1–§4, §3bis. Written before the orchestration.
+
+COINA's Daily series is built so that it passes every Daily filter (RSI
+74.4, ADX 24.1, +16.4 % over seven days, a clean breakout); LOWV sits
+under the liquidity floor; BTC and ETH drift slowly and serve as
+comparators. Each case below changes one input and names the expected
+exclusion; the reads made are checked, not only the verdicts.
+"""
+from __future__ import annotations
+
+import json
+import math
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.research.momentum_breakout import capture, run
+
+DAY = 86_400_000
+T0 = 300 * DAY + 3 * 60_000           # 3 minutes after the 300th UTC midnight
+
+
+def series(drift, amp, last, jump, n=300):
+    cs, c = [], D("1.00")
+    for i in range(n - 1 - len(last)):
+        m = D(str(round(1 + drift + amp * math.sin(i * 1.7) * math.cos(i * 0.37), 6)))
+        o, c = c, (c * m).quantize(D("0.0001"))
+        w = D(str(round(0.006 + 0.004 * abs(math.sin(i)), 6)))
+        cs.append((o, (max(o, c) * (1 + w)).quantize(D("0.0001")),
+                   (min(o, c) * (1 - w)).quantize(D("0.0001")), c, D("100")))
+    for m in last:
+        o, c = c, (c * D(str(m))).quantize(D("0.0001"))
+        cs.append((o, (max(o, c) * D("1.008")).quantize(D("0.0001")),
+                   (min(o, c) * D("0.992")).quantize(D("0.0001")), c, D("100")))
+    o, c = c, (c * D(str(jump))).quantize(D("0.0001"))
+    cs.append((o, (c * D("1.01")).quantize(D("0.0001")), (o * D("0.995")).quantize(D("0.0001")),
+               c, D("300")))
+    return {i * DAY: k for i, k in enumerate(cs)}
+
+
+SERIES = {
+    "COINA": series(0.003, 0.04, (1.0, 0.97, 1.02, 1.02, 0.98, 1.02, 1.03), 1.12),
+    "BTC": series(0.0005, 0.01, (1.0,) * 7, 1.01),
+    "ETH": series(0.0005, 0.012, (1.0,) * 7, 1.005),
+}
+
+
+def ctx_row(name, ntl, oi="1061", funding="0.00004"):
+    return {"name": name}, {"openInterest": oi, "markPx": "3.0", "oraclePx": "3.0",
+                            "funding": funding, "dayNtlVlm": ntl}
+
+
+class World:
+    def __init__(self, **over):
+        self.rows = [ctx_row("COINA", "41200000", **over.get("coina", {})),
+                     ctx_row("LOWV", "4000000"),
+                     ctx_row("BTC", "2000000000"), ctx_row("ETH", "900000000")]
+        self.series = dict(SERIES)
+        self.reads = []
+        self.markets_up = over.get("markets_up", True)
+
+    def post(self, body):
+        if body["type"] == "metaAndAssetCtxs":
+            return [{"universe": [u for u, _ in self.rows]}, [c for _, c in self.rows]]
+        req = body["req"]
+        self.reads.append((req["coin"], req["interval"]))
+        step = {"1d": DAY, "15m": 900_000, "1m": 60_000}[req["interval"]]
+        out = []
+        for day, (o, h, l, c, v) in self.series.get(req["coin"], {}).items():
+            if req["interval"] == "1d":
+                spans = [(day, o, h, l, c, v)]
+            else:                                       # two intraday candles at the close
+                spans = [(day, c, c, c, c, v / 2), (day + step, c, c, c, c, v / 2)]
+            for t, o2, h2, l2, c2, v2 in spans:
+                if req["startTime"] <= t <= req["endTime"]:
+                    out.append({"t": t, "T": t + step - 1, "s": req["coin"], "i": req["interval"],
+                                "o": str(o2), "h": str(h2), "l": str(l2), "c": str(c2),
+                                "v": str(v2), "n": 1})
+        return out
+
+    def get(self, url, headers):
+        if "derivatives" in url:
+            return {"tickers": [{"contract_type": "perpetual", "coin_id": cid,
+                                 "trade_url": f"https://app.hyperliquid.xyz/trade/{c}"}
+                                for c, cid in IDENTITY["map"].items()]}
+        if not self.markets_up:
+            raise OSError("down")
+        return [{"id": cid, "current_price": 3.0, "market_cap": 612_000_000,
+                 "last_updated": "1970-10-28T00:00:00.000Z"} for cid in IDENTITY["map"].values()]
+
+
+IDENTITY = {"map": {"COINA": "coin-a", "BTC": "bitcoin", "ETH": "ethereum"}, "manual": {}}
+
+
+def clock_at(t_ms):
+    return lambda: t_ms / 1000
+
+
+def scan_in(tmp_path, world, *, d3=True, session="london"):
+    if d3:
+        reply = [{"universe": [{"name": "COINA"}]},
+                 [{"openInterest": "1000", "markPx": "2", "oraclePx": "2", "funding": "0",
+                   "dayNtlVlm": "1"}]]
+        capture.append(tmp_path, capture.read(post=lambda _b: reply,
+                                              clock=clock_at(T0 - 3 * DAY + 60_000)))
+    return run.run_scan(session, root=tmp_path, key="k", identity=IDENTITY,
+                        post=world.post, get=world.get, clock=clock_at(T0),
+                        sleep=lambda s: None, wait_daily_s=0)
+
+
+def test_the_series_passes_every_daily_filter_and_coina_is_ranked_first(tmp_path):
+    record = scan_in(tmp_path, World())
+    assert [c["coin"] for c in record["candidates"]] == ["COINA"]
+    top = record["candidates"][0]
+    assert top["state"] == "plan" and top["rank"] == 1
+    assert top["score"]["relative_volume_estimate"]["kind"] == "estimate"
+    assert record["excluded"]["LOWV"] == "24 h volume ≤ $5 M"
+    assert record["plans_issued"] == 0
+
+
+def test_the_scan_is_recorded_with_its_counts(tmp_path):
+    record = scan_in(tmp_path, World())
+    saved = json.loads((tmp_path / "scans" / f"scan-{record['scan_id']}.json").read_text())
+    assert saved["decision_ms"] == T0
+    assert sum(saved["counts"].values()) == len(saved["excluded"])
+    assert saved["universe"] == 4
+
+
+def test_nothing_is_read_for_an_instrument_under_the_liquidity_floor(tmp_path):
+    world = World()
+    scan_in(tmp_path, world)
+    assert not [r for r in world.reads if r[0] == "LOWV"]
+
+
+def test_intraday_candles_are_read_only_for_instruments_that_passed_everything_else(tmp_path):
+    world = World()
+    scan_in(tmp_path, world)
+    intraday = {r for r in world.reads if r[1] in ("1m", "15m")}
+    assert intraday == {("COINA", "1m"), ("COINA", "15m")}
+
+
+def test_without_a_capture_at_t_minus_72h_the_history_is_missing(tmp_path):
+    record = scan_in(tmp_path, World(), d3=False)
+    assert record["excluded"]["COINA"] == "Hyperliquid open-interest history missing"
+
+
+def test_a_market_cap_source_down_excludes_with_its_reason(tmp_path):
+    record = scan_in(tmp_path, World(markets_up=False))
+    assert record["excluded"]["COINA"] == "market cap source unavailable"
+
+
+def test_an_unmapped_perpetual_is_not_established(tmp_path):
+    world = World()
+    world.rows.append(ctx_row("NEWC", "9000000"))
+    record = scan_in(tmp_path, world)
+    assert record["excluded"]["NEWC"] == "identity not established"
+
+
+def test_funding_extreme_is_named(tmp_path):
+    record = scan_in(tmp_path, World(coina={"funding": "0.0002"}))
+    assert record["excluded"]["COINA"] == "funding extreme"
+
+
+def test_a_missing_daily_candle_is_not_served(tmp_path):
+    world = World()
+    last = max(world.series["COINA"])
+    world.series["COINA"] = {t: k for t, k in world.series["COINA"].items() if t != last}
+    record = scan_in(tmp_path, world)
+    assert record["excluded"]["COINA"] == "daily candle not served"
+
+
+# The entry point.
+
+import importlib.util  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+_SPEC = importlib.util.spec_from_file_location(
+    "momentum_scan_script",
+    Path(__file__).resolve().parents[1] / "scripts" / "machine" / "momentum_scan.py")
+script = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(script)
+
+
+def test_the_entry_point_refuses_an_unknown_session(tmp_path):
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "COINGECKO_API_KEY": "k"}
+    assert script.main(["tokyo"], env) == 2
+
+
+def test_the_entry_point_needs_the_coingecko_key(tmp_path):
+    assert script.main(["london"], {"OI_MOMENTUM_DIR": str(tmp_path)}) == 2
+
+
+def test_the_coingecko_key_is_the_only_key_admitted(tmp_path):
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "COINGECKO_API_KEY": "k", "HL_PRIVATE_KEY": "x"}
+    assert script.main(["london"], env) == 2
+
+
+def test_the_entry_point_records_a_scan_and_never_prints_the_key(tmp_path, capsys):
+    world = World()
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "COINGECKO_API_KEY": "secret-demo-key"}
+    rc = script.main(["london"], env, identity=IDENTITY, post=world.post, get=world.get,
+                     clock=clock_at(T0), sleep=lambda s: None)
+    out = capsys.readouterr()
+    assert rc == 0 and "candidate(s) of 4" in out.out
+    assert "secret-demo-key" not in out.out + out.err
+    assert list((tmp_path / "scans").glob("scan-london-*.json"))
