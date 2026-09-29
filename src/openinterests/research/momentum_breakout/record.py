@@ -340,12 +340,17 @@ def read_capital(root) -> "dict | None":
 
 # -- the follow's heartbeat: no plan is issued unless the follow runs (§11) -------
 
-HEARTBEAT_FRESH_MS = 30_000
+#: The follow writes its heartbeat every 2 seconds; one older than 5 seconds
+#: is not a running follow.
+HEARTBEAT_FRESH_MS = 5_000
 
 
-def write_heartbeat(root, *, at_ms: int, connected: bool, followed: int) -> None:
-    """Written by the follow service every few seconds while it runs."""
-    doc = {"at": iso(at_ms), "connected": bool(connected), "followed": int(followed)}
+def write_heartbeat(root, *, at_ms: int, connected: bool, followed: int,
+                    pid: "int | None" = None) -> None:
+    """Written by the follow service every few seconds while it runs, with its
+    process id, so that a heartbeat left by a stopped service does not count."""
+    doc = {"at": iso(at_ms), "connected": bool(connected), "followed": int(followed),
+           "pid": int(os.getpid() if pid is None else pid)}
     path = Path(root) / "follow" / "heartbeat.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name("heartbeat.json.tmp")
@@ -353,9 +358,23 @@ def write_heartbeat(root, *, at_ms: int, connected: bool, followed: int) -> None
     os.replace(tmp, path)
 
 
+def _alive(pid) -> bool:
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def follow_running(root, *, now_ms: int) -> "str | None":
-    """None when the follow runs: a heartbeat at most 30 s old, connected to
-    Hyperliquid's feed. Otherwise the reason no plan may be issued."""
+    """None when the follow runs: its process alive, its heartbeat at most 5 s
+    old and connected to Hyperliquid's feed. Otherwise the reason no plan may
+    be issued. A service that stopped right after writing « connected » is
+    caught by its process, not by the age of its heartbeat."""
     path = Path(root) / "follow" / "heartbeat.json"
     if not path.exists():
         return "reference follow not running"
@@ -364,8 +383,16 @@ def follow_running(root, *, now_ms: int) -> "str | None":
         age = now_ms - ms(doc["at"])
     except (ValueError, KeyError, TypeError):
         return "reference follow not running"
-    if age > HEARTBEAT_FRESH_MS or age < -HEARTBEAT_FRESH_MS:
+    if abs(age) > HEARTBEAT_FRESH_MS or not _alive(doc.get("pid")):
         return "reference follow not running"
     if not doc.get("connected"):
         return "reference follow disconnected"
     return None
+
+
+def followed(fiche: dict) -> bool:
+    """The follow has actually taken the plan: at least one observation after
+    its entry, and no interruption. Checked after issuance and before any
+    plan is sent (step 4)."""
+    return (fiche["follow"]["observations"] >= 1 and not fiche["follow"]["interruptions"]
+            and fiche["result"]["state"] != "incomplete")
