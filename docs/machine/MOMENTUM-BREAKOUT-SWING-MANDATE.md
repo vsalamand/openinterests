@@ -48,7 +48,7 @@ valid result.**
 |---|---|---|---|
 | universe | tradable perpetual on Hyperliquid | Hyperliquid perpetuals list, at the scan | `not tradable on Hyperliquid` |
 | liquidity | 24 h notional volume **strictly above $5 M** | Hyperliquid asset context `dayNtlVlm`, Hyperliquid's own notional volume over its rolling 24 hours, read in the scan (§3bis) | `24 h volume ≤ $5 M` |
-| market cap | **strictly above $50 M** | CoinGecko, Binance or another suitable source, through an identity mapping perpetual → asset shown with the figure | this instrument only is excluded: `market cap not found` or `identity ambiguous` |
+| market cap | **strictly above $50 M** | CoinGecko Demo `coins/markets`, updated at most 60 minutes before the decision; identity from the versioned map of §3bis, shown with the figure | this instrument only is excluded: `identity not established`, `identity changed at the source`, `market cap not found` or `market cap stale` |
 | 24 h change | daily close-to-close change **from +8 % to +30 %** | Hyperliquid daily candles, closed | `24 h change out of band` |
 | 7-day change | daily close-to-close change over seven days **from +15 % to +60 %** | idem | `7-day change out of band` |
 | breakout | daily close **strictly above the highest high of the 20 previous daily candles** | idem | `no breakout` |
@@ -195,6 +195,30 @@ the captured value whose read instant is closest to **t − 72 hours**,
 admitted only **within ±10 minutes** of it; otherwise the instrument is
 excluded with `Hyperliquid open-interest history missing`. The rise, for
 the filter and the score, is OI(t) ÷ OI(t − 72 h) − 1.
+
+**Identity and market cap** (Vincent, 2026-09-29). Each Hyperliquid
+perpetual maps to its CoinGecko asset id explicitly: CoinGecko's own
+Hyperliquid listing gives, for each ticker, the link of its Hyperliquid
+trading page and the asset's `coin_id`; the map keeps the one id given for
+each main perpetual (`https://app.hyperliquid.xyz/trade/<COIN>`, never a
+builder-deployed `DEX:COIN` market) and is a versioned file,
+`src/openinterests/research/momentum_breakout/identity.json`, regenerated
+by `scripts/machine/momentum_identity.py` and reviewed in its pull
+request. On 2026-09-29 the source establishes 171 of 178 perpetuals; ADA
+(listed without an id) and the six thousand-unit perpetuals (kPEPE, kSHIB,
+kBONK, kLUNC, kFLOKI, kNEIRO, not listed) are not established and are
+excluded with that reason until Vincent adds an explicit entry. At each
+scan the listing is read again: an id that changed at the source excludes
+the instrument. No identity is inferred from a symbol or a price, and no
+identity threshold is added without Vincent: the gap between CoinGecko's
+price and the Hyperliquid mark is recorded as an anomaly signal only. The
+market cap comes from CoinGecko Demo, one call for every mapped asset
+(170 ids answered in one call on 2026-09-29); its key lives in
+`/etc/openinterests/coingecko.env` (600), variable `COINGECKO_API_KEY`,
+deposited by Vincent, sent only in the `x-cg-demo-api-key` header, never
+written to a log, an error or a pull request. No paid plan is implied;
+before any commercial release, the Demo plan's usage rights are verified
+and reported to Vincent.
 
 **Freshness of mandatory data**, judged at the decision instant t. Data
 too old or absent gives the named exclusion, never a default:

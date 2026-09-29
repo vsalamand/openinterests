@@ -1,0 +1,16 @@
+[
+ {
+  "id": "bitcoin",
+  "symbol": "btc",
+  "current_price": 84001,
+  "market_cap": 1688548402949,
+  "last_updated": "2026-09-29T14:04:20.000Z"
+ },
+ {
+  "id": "jupiter-exchange-solana",
+  "symbol": "jup",
+  "current_price": 0.327152,
+  "market_cap": 1086658399,
+  "last_updated": "2026-09-29T14:04:20.000Z"
+ }
+]
