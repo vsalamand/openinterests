@@ -1,0 +1,13 @@
+[Unit]
+# London at 08:00 London time, Monday to Friday (mandate §2); systemd applies
+# the zone's daylight-saving changes.
+Description=OpenInterests - Momentum Breakout Swing scan, London opening
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 08:00:00 Europe/London
+Unit=openinterests-momentum-scan@london.service
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

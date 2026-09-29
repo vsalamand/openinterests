@@ -4,20 +4,27 @@
 #
 #     bash deploy/install-momentum.sh
 #
-# WHAT IT DOES: creates the capture directory outside any git tree, copies
-# the two versioned units, enables the timer and runs one capture to check
-# it. Public reads only; no key, no environment file. Idempotent.
+# WHAT IT DOES: creates the data directory outside any git tree, copies the
+# versioned units, enables the capture timer and the three opening scan
+# timers, and runs one capture to check it. The scans need
+# /etc/openinterests/coingecko.env (600), deposited by Vincent; the script
+# refuses to enable them without it and never reads the key. Idempotent.
 set -euo pipefail
 OI_HOME="${OI_HOME:-/root/openinterests}"
 DIR=/var/lib/openinterests/momentum-breakout
 
 install -d -m 700 "$DIR"
-for unit in openinterests-momentum-capture.service openinterests-momentum-capture.timer; do
+KEYFILE=/etc/openinterests/coingecko.env
+[ -f "$KEYFILE" ] || { echo "install-momentum: refused — $KEYFILE absent"; exit 1; }
+[ "$(stat -c %a "$KEYFILE")" = "600" ] || { echo "install-momentum: refused — $KEYFILE is not 600"; exit 1; }
+SCAN_TIMERS="openinterests-momentum-scan-asia.timer openinterests-momentum-scan-london.timer openinterests-momentum-scan-us.timer"
+for unit in openinterests-momentum-capture.service openinterests-momentum-capture.timer \
+            openinterests-momentum-scan@.service $SCAN_TIMERS; do
   install -m 644 "$OI_HOME/deploy/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
-systemctl enable --now openinterests-momentum-capture.timer
+systemctl enable --now openinterests-momentum-capture.timer $SCAN_TIMERS
 systemctl start openinterests-momentum-capture.service
 systemctl --no-pager --lines=3 status openinterests-momentum-capture.service || true
 ls -l "$DIR"
-systemctl list-timers openinterests-momentum-capture.timer --no-pager
+systemctl list-timers 'openinterests-momentum-*' --no-pager
