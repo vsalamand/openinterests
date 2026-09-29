@@ -102,6 +102,11 @@ def _entier(texte, nom) -> int:
     return valeur
 
 
+#: LE DOSSIER DES SCANS de Momentum Breakout Swing, lu par /scan seulement.
+MOMENTUM = "OI_MOMENTUM_DIR"
+MOMENTUM_DEFAUT = "/var/lib/openinterests/momentum-breakout"
+
+
 def configuration(environ) -> dict:
     """La configuration du service, lue par NOMS, jamais rendue par valeur.
 
@@ -127,7 +132,8 @@ def configuration(environ) -> dict:
     if not repertoire:
         raise ExecutionRefusal(f"{REPERTOIRE} absent — aucun registre à tenir")
     return {"jeton": jeton, "chat": chat, "approbateur": approbateur,
-            "repertoire": repertoire}
+            "repertoire": repertoire,
+            "momentum": environ.get(MOMENTUM) or MOMENTUM_DEFAUT}
 
 
 class Service:
@@ -141,6 +147,8 @@ class Service:
                  pause=None):
         from pathlib import Path
         self._jeton, self._chat = config["jeton"], config["chat"]
+        self._approbateur = config["approbateur"]
+        self._momentum = config.get("momentum", MOMENTUM_DEFAUT)
         self._transport, self._pause = transport, pause
         repertoire = Path(config["repertoire"])
         self._decideur = Decideur(repertoire / DECISIONS, now=now)
@@ -206,6 +214,8 @@ class Service:
 
         Rend le verdict du répondeur, ou `None` si rien n'était un appui.
         """
+        if isinstance(mise_a_jour, dict) and isinstance(mise_a_jour.get("message"), dict):
+            return self._commande(mise_a_jour["message"])
         appui = (mise_a_jour.get("callback_query")
                  if isinstance(mise_a_jour, dict) else None)
         if not isinstance(appui, dict):
@@ -244,6 +254,31 @@ class Service:
                  f" ({verdict['condition']})" if verdict.get("condition")
                  else "", (time.monotonic() - depart) * 1000)
         return verdict
+
+    def _commande(self, message) -> "dict | None":
+        """/scan, de la personne admise dans le chat admis : le dernier scan
+        daté de Momentum Breakout Swing. Tout autre message est ignoré."""
+        texte = message.get("text")
+        auteur = (message.get("from") or {}).get("id")
+        chat = (message.get("chat") or {}).get("id")
+        if (auteur != self._approbateur or chat != self._chat or not isinstance(texte, str)
+                or not texte.strip() or texte.split()[0].split("@")[0] != "/scan"):
+            return None
+        from ...momentum_breakout import pages, telegram as mb_telegram
+        try:
+            scans = pages.load_scans(self._momentum)
+        except (OSError, ValueError) as exc:
+            log.warning("/scan : scans illisibles — %s", exc)
+            scans = []
+        dernier = max(scans, key=lambda r: r["decision_ms"]) if scans else None
+        try:
+            self._transport.send_message(self._jeton, self._chat,
+                                         mb_telegram.scan_reply(dernier), html=True)
+        except TelegramError as exc:
+            log.warning("/scan : réponse impossible — %s", exc)
+            return None
+        log.info("/scan : %s", dernier["scan_id"] if dernier else "aucun scan")
+        return {"verdict": "scan"}
 
     def _repondre_au_mieux(self, appui_id, texte) -> None:
         if not isinstance(appui_id, str) or not appui_id:

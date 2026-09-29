@@ -32,9 +32,11 @@ from ....notify.telegram import API, TelegramError, _post
 ATTENTE_S = 25
 MARGE_S = 10
 
-#: Les seules mises à jour demandées : les appuis. Un message texte au bot
-#: n'est pas un appui et n'a pas de sens ici.
-ADMISES = ("callback_query",)
+#: Les mises à jour demandées : les appuis, et les messages pour la SEULE
+#: commande que le récepteur connaît, /scan (Momentum Breakout Swing,
+#: mandat §2 : le dernier résultat daté, jamais un nouveau scan). Tout autre
+#: message reste ignoré par le service.
+ADMISES = ("callback_query", "message")
 
 
 #: L'ÉDITION SANS EFFET, telle que l'API la nomme : le message porte déjà
