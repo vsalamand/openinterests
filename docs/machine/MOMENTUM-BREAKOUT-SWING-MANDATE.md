@@ -378,6 +378,17 @@ Its fields, at least:
 The builder writes the schema file and validates every plan against it;
 exclusions are recorded per instrument with their reason.
 
+**The schema as built** (2026-09-29): `src/openinterests/research/
+momentum_breakout/plan.schema.json`, generated from `record.py`, the one
+format the plans, the follow, the pages and Telegram share. It keeps the
+fields above and makes explicit: instants as ISO UTC strings with
+milliseconds, numbers as decimal strings; `status` is `active` or `closed`
+(the decision lives in `decision`, `choice` adding `pending`); the follow
+events kept for good (`events`); the plan's reference outcome in `result`
+and a taken trade's own in `trade_result`, each `open`, `provisional`,
+`final` or `incomplete`; the fee and funding conventions. No key may name a
+target, a partial exit or a reward ratio.
+
 ## 6 · Conventions decided by Vincent on 2026-09-29
 
 The reference capital (§3), the retest (§2), the follow conventions (§3),

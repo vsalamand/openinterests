@@ -1,0 +1,916 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "momentum-breakout-plan/1",
+ "title": "Momentum Breakout Swing plan fiche",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "plan_id",
+  "specialist",
+  "version",
+  "instrument",
+  "identity",
+  "scan_id",
+  "scan_at",
+  "breakout_day",
+  "rank",
+  "filters",
+  "score",
+  "reference_capital_usd",
+  "reference_capital_set_at",
+  "entry",
+  "signal_expires_at",
+  "initial_stop",
+  "risk_pct",
+  "risk_ref_usd",
+  "size_ref",
+  "stop_distance_pct",
+  "activation_2r_price",
+  "trailing",
+  "time_limit_at",
+  "conventions",
+  "status",
+  "decision",
+  "execution",
+  "follow",
+  "events",
+  "result",
+  "trade_result"
+ ],
+ "properties": {
+  "schema": {
+   "enum": [
+    "momentum-breakout-plan/1"
+   ]
+  },
+  "plan_id": {
+   "type": "string"
+  },
+  "specialist": {
+   "enum": [
+    "momentum-breakout-swing"
+   ]
+  },
+  "version": {
+   "type": "integer"
+  },
+  "instrument": {
+   "type": "string"
+  },
+  "identity": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "hyperliquid",
+    "market_cap_source",
+    "asset_id"
+   ],
+   "properties": {
+    "hyperliquid": {
+     "type": "string"
+    },
+    "market_cap_source": {
+     "enum": [
+      "CoinGecko"
+     ]
+    },
+    "asset_id": {
+     "type": "string"
+    }
+   }
+  },
+  "scan_id": {
+   "type": "string"
+  },
+  "scan_at": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+  },
+  "breakout_day": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+  },
+  "rank": {
+   "type": "integer"
+  },
+  "filters": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name",
+     "value",
+     "rule",
+     "source",
+     "read_at"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "rule": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "read_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+     }
+    }
+   }
+  },
+  "score": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "total",
+    "total_unrounded",
+    "comparator",
+    "factors",
+    "relative_volume_estimate"
+   ],
+   "properties": {
+    "total": {
+     "type": "string",
+     "pattern": "^-?\\d+(\\.\\d+)?$"
+    },
+    "total_unrounded": {
+     "type": "string",
+     "pattern": "^-?\\d+(\\.\\d+)?$"
+    },
+    "comparator": {
+     "enum": [
+      "BTC",
+      "ETH"
+     ]
+    },
+    "factors": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "relative_volume",
+      "cleanliness",
+      "outperformance",
+      "adx",
+      "open_interest",
+      "funding"
+     ],
+     "properties": {
+      "relative_volume": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "cleanliness": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "outperformance": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "adx": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "open_interest": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "funding": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      }
+     }
+    },
+    "relative_volume_estimate": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "value",
+      "kind",
+      "low",
+      "high"
+     ],
+     "properties": {
+      "value": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "kind": {
+       "enum": [
+        "estimate"
+       ]
+      },
+      "low": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "high": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      }
+     }
+    }
+   }
+  },
+  "reference_capital_usd": {
+   "type": "string",
+   "pattern": "^-?\\d+(\\.\\d+)?$"
+  },
+  "reference_capital_set_at": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+  },
+  "entry": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "mode",
+    "price",
+    "at",
+    "recomputed"
+   ],
+   "properties": {
+    "mode": {
+     "enum": [
+      "confirmed",
+      "retest"
+     ]
+    },
+    "price": {
+     "type": "string",
+     "pattern": "^-?\\d+(\\.\\d+)?$"
+    },
+    "at": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+    },
+    "recomputed": {
+     "type": "boolean"
+    }
+   }
+  },
+  "signal_expires_at": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+  },
+  "initial_stop": {
+   "type": "string",
+   "pattern": "^-?\\d+(\\.\\d+)?$"
+  },
+  "risk_pct": {
+   "type": "string",
+   "pattern": "^-?\\d+(\\.\\d+)?$"
+  },
+  "risk_ref_usd": {
+   "type": "string",
+   "pattern": "^-?\\d+(\\.\\d+)?$"
+  },
+  "size_ref": {
+   "type": "string",
+   "pattern": "^-?\\d+(\\.\\d+)?$"
+  },
+  "stop_distance_pct": {
+   "type": "string",
+   "pattern": "^-?\\d+(\\.\\d+)?$"
+  },
+  "activation_2r_price": {
+   "type": "string",
+   "pattern": "^-?\\d+(\\.\\d+)?$"
+  },
+  "trailing": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "basis",
+    "active",
+    "level",
+    "updated_at"
+   ],
+   "properties": {
+    "basis": {
+     "enum": [
+      "max(EMA10 4h, lowest low of last 3 4h candles)"
+     ]
+    },
+    "active": {
+     "type": "boolean"
+    },
+    "level": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "updated_at": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "time_limit_at": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+  },
+  "conventions": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "trigger_price",
+    "trailing",
+    "gap",
+    "missing",
+    "fees",
+    "funding"
+   ],
+   "properties": {
+    "trigger_price": {
+     "enum": [
+      "Hyperliquid mark price"
+     ]
+    },
+    "trailing": {
+     "enum": [
+      "closed 4-hour candles"
+     ]
+    },
+    "gap": {
+     "enum": [
+      "first observable price"
+     ]
+    },
+    "missing": {
+     "enum": [
+      "outcome incomplete"
+     ]
+    },
+    "fees": {
+     "enum": [
+      "Hyperliquid taker 0.045 % at entry and at exit"
+     ]
+    },
+    "funding": {
+     "enum": [
+      "size × oracle price × hourly rate"
+     ]
+    }
+   }
+  },
+  "status": {
+   "enum": [
+    "active",
+    "closed"
+   ]
+  },
+  "decision": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "by",
+    "via",
+    "choice",
+    "at"
+   ],
+   "properties": {
+    "by": {
+     "enum": [
+      "Vincent"
+     ]
+    },
+    "via": {
+     "enum": [
+      "existing Telegram approval flow"
+     ]
+    },
+    "choice": {
+     "enum": [
+      "pending",
+      "approved",
+      "rejected",
+      "expired"
+     ]
+    },
+    "at": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "execution": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "state",
+    "suggested",
+    "declared",
+    "risk_taken_usd",
+    "risk_taken_pct"
+   ],
+   "properties": {
+    "state": {
+     "enum": [
+      "not entered",
+      "declared"
+     ]
+    },
+    "suggested": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "at",
+      "entry_price",
+      "size"
+     ],
+     "properties": {
+      "at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "entry_price": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "size": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      }
+     }
+    },
+    "declared": {
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "at",
+        "entry_price",
+        "size",
+        "confirmed_at"
+       ],
+       "properties": {
+        "at": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        "entry_price": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "size": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "confirmed_at": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        }
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "risk_taken_usd": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "risk_taken_pct": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "follow": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "observations",
+    "median_interval_s",
+    "max_interval_s",
+    "interruptions"
+   ],
+   "properties": {
+    "observations": {
+     "type": "integer"
+    },
+    "median_interval_s": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "max_interval_s": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "interruptions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "from",
+       "to",
+       "effect"
+      ],
+      "properties": {
+       "from": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+       },
+       "to": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+       },
+       "effect": {
+        "enum": [
+         "none",
+         "exit at first observable price",
+         "incomplete"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "events": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "kind",
+     "at",
+     "detail"
+    ],
+    "properties": {
+     "kind": {
+      "enum": [
+       "issued",
+       "plus_2r",
+       "trailing_update",
+       "interruption",
+       "exit",
+       "incomplete",
+       "decision",
+       "execution_declared",
+       "outcome"
+      ]
+     },
+     "at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+     },
+     "detail": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "result": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "state",
+    "exit",
+    "gross_r",
+    "fees_usd",
+    "funding_usd",
+    "net_usd",
+    "final_r_net",
+    "missing",
+    "incomplete_from",
+    "incomplete_reason"
+   ],
+   "properties": {
+    "state": {
+     "enum": [
+      "open",
+      "provisional",
+      "final",
+      "incomplete"
+     ]
+    },
+    "exit": {
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "reason",
+        "at",
+        "price"
+       ],
+       "properties": {
+        "reason": {
+         "enum": [
+          "initial stop",
+          "trailing stop",
+          "stop crossed during interruption",
+          "14-day limit"
+         ]
+        },
+        "at": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        "price": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        }
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "gross_r": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "fees_usd": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "funding_usd": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "net_usd": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "final_r_net": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "missing": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "incomplete_from": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "incomplete_reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "trade_result": {
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "state",
+      "exit",
+      "gross_r",
+      "fees_usd",
+      "funding_usd",
+      "net_usd",
+      "final_r_net",
+      "missing",
+      "incomplete_from",
+      "incomplete_reason"
+     ],
+     "properties": {
+      "state": {
+       "enum": [
+        "open",
+        "provisional",
+        "final",
+        "incomplete"
+       ]
+      },
+      "exit": {
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "reason",
+          "at",
+          "price"
+         ],
+         "properties": {
+          "reason": {
+           "enum": [
+            "initial stop",
+            "trailing stop",
+            "stop crossed during interruption",
+            "14-day limit"
+           ]
+          },
+          "at": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+          },
+          "price": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          }
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "gross_r": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "fees_usd": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "funding_usd": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "net_usd": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "final_r_net": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "missing": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "incomplete_from": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "incomplete_reason": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  }
+ }
+}
