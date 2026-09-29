@@ -6,7 +6,8 @@
 #
 # WHAT IT DOES: creates the data directory outside any git tree, copies the
 # versioned units, enables the capture timer and the three opening scan
-# timers, and runs one capture to check it. The scans need
+# timers, renders the Screener and rules pages once (no read, no key), and
+# runs one capture to check it. The scans need
 # /etc/openinterests/coingecko.env (600), deposited by Vincent; the script
 # refuses to enable them without it and never reads the key. Idempotent.
 set -euo pipefail
@@ -24,6 +25,8 @@ for unit in openinterests-momentum-capture.service openinterests-momentum-captur
 done
 systemctl daemon-reload
 systemctl enable --now openinterests-momentum-capture.timer $SCAN_TIMERS
+OI_MOMENTUM_DIR="$DIR" OI_PAPER_SITE=/var/lib/openinterests/paper/site \
+  "$OI_HOME/.venv/bin/python" "$OI_HOME/scripts/machine/momentum_scan.py" --render
 systemctl start openinterests-momentum-capture.service
 systemctl --no-pager --lines=3 status openinterests-momentum-capture.service || true
 ls -l "$DIR"
