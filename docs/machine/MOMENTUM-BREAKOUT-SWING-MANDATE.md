@@ -258,18 +258,20 @@ whose outcome is incomplete is displayed with the records (§3, §7). The
 WebSocket follow and the retention windows below are retained. No purchase
 and no second VPS is implied.
 
-**Retention.** Raw data live in rolling windows; decision values, follow
-events and their proofs are kept for good.
+**Retention** (bounded, Vincent 2026-09-29). Market series and follow
+summaries roll; only the compact plan fiches the Journal needs are kept.
 
 - Rolling: the 5-minute asset-context captures, 7 days (the D−3
   comparison needs 72 hours); the candle reads, which Hyperliquid serves
   again, while a scan or a follow needs them; the per-second follow stream
-  of a plan, until 7 days after its outcome.
-- Durable: every scan's decision values and exclusions (the plan JSON of
-  §5 and its per-instrument reasons); every follow event (a level crossed,
-  +2 R activation, each trailing update, each interruption with its a and b
-  marks); and, as the proof between events, a per-minute summary of the
-  follow (lowest and highest mark, message count, longest silence).
+  of a plan, until 7 days after its outcome; the per-minute follow summary
+  (lowest and highest mark, message count, longest silence), until 30 days
+  after the outcome; each scan's per-instrument results and exclusions,
+  30 days.
+- Kept: one **compact fiche per issued plan**: its decision values (the
+  plan JSON of §5), its follow events (a level crossed, +2 R activation,
+  each trailing update, each interruption with its a and b marks), its
+  declared execution and its outcome.
 
 ## 4 · The score — six factors, Vincent's weights
 
@@ -545,7 +547,7 @@ $0, no model call.
   | scan, REST | 57 reads, weight 1 738 (candles weigh 20 plus 1 per 60 items), paced under 900 per minute: 74–77 s, 0 refused, three scans | the Daily candles, the heaviest part, are read for the 44–45 instruments above the liquidity floor only |
   | follow, REST | 0: WebSocket feed | a 2-second REST read would have taken 600 of the 1 200 per minute and more than doubled a scan's duration |
   | follow, WebSocket | 12 instruments, one connection: 1 230 messages each, median interval 1.02 s, longest 1.81 s, 0 interruption over 10 s, 0 drop; pings answered within 5.5 s | an interruption rate and an incomplete-outcome count over the delivery period, service restarts included |
-  | follow storage | raw per-second stream 0.40–0.51 MB a day per plan, compressed; per-minute summary about 15 kB a day | 14 days: 6 plans 42 MB, 18 plans 126 MB, 45 plans 315 MB, 178 plans 1.25 GB raw, before the rolling window frees it |
+  | follow storage | raw per-second stream 0.40–0.51 MB a day per plan, compressed; per-minute summary about 15 kB a day, both rolling | 14 days: 6 plans 42 MB, 18 plans 126 MB, 45 plans 315 MB, 178 plans 1.25 GB raw, before the rolling window frees it |
   | asset-context capture | 178 perpetuals, 5.3 kB a capture compressed, at most 1.5 MB a day | 7-day window: about 11 MB |
   | candles | 5–53 kB compressed per window read (Daily 200, 15-minute 21 days, 1-minute 1 day) | rolling cache, a few MB |
   | CoinGecko | one market-data call per scan for the instruments above the liquidity floor, one identity-map refresh a day | about 105 calls a month of the Demo plan's 10 000 |
@@ -582,6 +584,30 @@ written in Vincent's brief or decisions.
 `docs/PILOTAGE.md` pointing here; the builder model switched by Vincent.
 The surfaces of §7 are those of its early UX review, ratified by Vincent
 before any interface code.
+
+**Construction order** (2026-09-29). Four steps, each with a result
+checked before the next depends on it; independent work runs in parallel.
+**No plan is sent before its reference follow works.**
+
+1. Data: the asset-context capture (running on the VPS since 2026-09-29
+   13:36 UTC, 72 hours reached on 2026-10-02), the Daily candles and
+   indicators, the quote-volume bounds, the market cap and identity map.
+2. The scan engine (filters, named exclusions, score, the three openings),
+   then the Screener page and the read-only rules page, on real dated
+   scans that issue no plan.
+3. Plans and their follow, built together: entry, stop, size, +2 R,
+   retest and expiry; the WebSocket follow, interruptions, trailing stop,
+   funding; the compact fiche; the plan's detail with the TradingView
+   widget; the Journal completed.
+4. The existing Telegram flow wired to the plans, and an isolated
+   end-to-end demonstration; then the first real plans, and the session
+   on the real screens.
+
+The 72 hours of capture run in parallel and block nothing but the open-
+interest filter's first pass. Vincent ratifies the `deploy/` pull
+requests (the scan timer, the follow service), grouped as few as
+possible; every other pull request follows `docs/LIVRAISON.md` without
+his validation.
 
 **Autonomy**: the builder delivers under `docs/LIVRAISON.md`; comes back
 only for a change of scope, risk, authority or source of truth; a
