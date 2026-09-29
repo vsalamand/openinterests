@@ -8,24 +8,37 @@ Mandate §1–§4, §3bis. Reads Hyperliquid and CoinGecko, judges every
 perpetual, ranks the candidates and records the dated scan under
 `$OI_MOMENTUM_DIR/scans/`. It issues no plan and sends no message. The
 only key it may run next to is the CoinGecko Demo key, which it sends in
-its header and never prints. Exit 0 on a recorded scan, 2 when refused.
+its header and never prints. With `OI_PAPER_SITE`, it then renders the
+Screener, the previous scans and the rules page into the dashboard's site;
+`--render` does only that, with no read and no key. Exit 0 on a recorded
+scan, 2 when refused.
 """
 from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research.momentum_breakout import market_cap as mc  # noqa: E402
-from openinterests.research.momentum_breakout import run, sessions  # noqa: E402
+from openinterests.research.momentum_breakout import pages, run, sessions  # noqa: E402
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
 
 def main(argv=None, environ=None, **seams) -> int:
     argv = sys.argv[1:] if argv is None else argv
     environ = os.environ if environ is None else environ
+    clock = seams.get("clock", time.time)
+    if argv == ["--render"]:
+        if not environ.get("OI_MOMENTUM_DIR") or not environ.get("OI_PAPER_SITE"):
+            print("refused: --render needs OI_MOMENTUM_DIR and OI_PAPER_SITE", file=sys.stderr)
+            return 2
+        names = pages.write(environ["OI_MOMENTUM_DIR"], environ["OI_PAPER_SITE"],
+                            rendered_ms=int(clock() * 1000))
+        print(f"rendered {len(names)} page(s)", flush=True)
+        return 0
     try:
         if len(argv) != 1 or argv[0] not in sessions.SESSIONS:
             raise PilotRefusal(f"session must be one of {sorted(sessions.SESSIONS)}")
@@ -42,6 +55,9 @@ def main(argv=None, environ=None, **seams) -> int:
     print(f"{record['label']}: {len(record['candidates'])} candidate(s) of "
           f"{record['universe']}; excluded: {top}; weight {record['reads']['weight_spent']}",
           flush=True)
+    if environ.get("OI_PAPER_SITE"):
+        pages.write(environ["OI_MOMENTUM_DIR"], environ["OI_PAPER_SITE"],
+                    rendered_ms=int(clock() * 1000))
     return 0
 
 

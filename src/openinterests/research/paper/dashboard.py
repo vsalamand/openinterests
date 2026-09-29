@@ -179,9 +179,10 @@ ICONS = {
     "Positions": '<path d="M4 12l8-7 8 7"></path><path d="M6 11v8h12v-8"></path>',
     "Journal": '<path d="M5 5h14v14H5z"></path><path d="M8 10h8M8 14h5"></path>',
     "Performance": '<path d="M4 19h16"></path><path d="M7 19v-6M12 19V7M17 19v-9"></path>',
+    "Screener": '<circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path>',
 }
 PAGES = (("Positions", "index.html"), ("Journal", "journal.html"),
-         ("Performance", "performance.html"))
+         ("Performance", "performance.html"), ("Screener", "screener.html"))
 #: WHAT SAYS « YOU CAN PRESS THIS » (Vincent, 2026-09-24): the rows of
 #: Positions were links with nothing to show it.
 CHEVRON = ('<svg class="chev" viewBox="0 0 9 15" aria-hidden="true">'
@@ -315,7 +316,10 @@ def shell(title, active, body, snap, ctx) -> str:
     tabs = "".join(
         f'<a class="{"on" if nom == active else ""}" href="{page}">'
         f'<svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[nom]}</svg>{nom}</a>'
-        for nom, page in PAGES)
+        for nom, page in PAGES
+        #: THE SCREENER TAB appears once its page exists (Momentum Breakout
+        #: Swing, mandate §7): the scans write it, not this render.
+        if nom != "Screener" or ctx.get("screener"))
     fixture = ""
     if ctx.get("fixture"):
         #: UNE LIGNE DE CONTEXTE, PAS UN HABILLAGE TECHNIQUE (Vincent,
@@ -780,9 +784,10 @@ def write_site(fichiers: dict, out_dir, *, sole_owner_of=()) -> None:
                 reste.unlink()
 
 
-def context(*, rendered, driver_sha, fixture=None, live_href="../index.html") -> dict:
+def context(*, rendered, driver_sha, fixture=None, live_href="../index.html",
+            screener=False) -> dict:
     return {"rendered": int(rendered), "driver_sha": driver_sha, "fixture": fixture,
-            "live_href": live_href}
+            "live_href": live_href, "screener": screener}
 
 
 def test_site(driver_bytes: bytes, driver_sha: str) -> dict:
