@@ -336,3 +336,36 @@ def read_capital(root) -> "dict | None":
     """The capital as entered, or None: without it no priced plan is issued."""
     path = Path(root) / "capital.json"
     return json.loads(path.read_text()) if path.exists() else None
+
+
+# -- the follow's heartbeat: no plan is issued unless the follow runs (§11) -------
+
+HEARTBEAT_FRESH_MS = 30_000
+
+
+def write_heartbeat(root, *, at_ms: int, connected: bool, followed: int) -> None:
+    """Written by the follow service every few seconds while it runs."""
+    doc = {"at": iso(at_ms), "connected": bool(connected), "followed": int(followed)}
+    path = Path(root) / "follow" / "heartbeat.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name("heartbeat.json.tmp")
+    tmp.write_text(json.dumps(doc) + "\n")
+    os.replace(tmp, path)
+
+
+def follow_running(root, *, now_ms: int) -> "str | None":
+    """None when the follow runs: a heartbeat at most 30 s old, connected to
+    Hyperliquid's feed. Otherwise the reason no plan may be issued."""
+    path = Path(root) / "follow" / "heartbeat.json"
+    if not path.exists():
+        return "reference follow not running"
+    try:
+        doc = json.loads(path.read_text())
+        age = now_ms - ms(doc["at"])
+    except (ValueError, KeyError, TypeError):
+        return "reference follow not running"
+    if age > HEARTBEAT_FRESH_MS or age < -HEARTBEAT_FRESH_MS:
+        return "reference follow not running"
+    if not doc.get("connected"):
+        return "reference follow disconnected"
+    return None

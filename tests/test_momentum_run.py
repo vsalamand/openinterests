@@ -62,6 +62,7 @@ class World:
 
     def post(self, body):
         if body["type"] == "meta":
+            self.reads.append(("meta",))
             return {"universe": [dict(u, szDecimals=2) for u, _ in self.rows]}
         if body["type"] == "metaAndAssetCtxs":
             return [{"universe": [u for u, _ in self.rows]}, [c for _, c in self.rows]]
@@ -245,9 +246,26 @@ def test_no_plan_is_issued_unless_switched_on(tmp_path):
     assert record["plans_issued"] == 0 and rec.Store(tmp_path).all() == []
 
 
+def follow_alive(tmp_path):
+    from openinterests.research.momentum_breakout import record as rec
+    rec.write_heartbeat(tmp_path, at_ms=T0 - 2_000, connected=True, followed=0)
+
+
+def test_switched_on_without_a_running_follow_no_plan_can_be_issued(tmp_path):
+    from openinterests.research.momentum_breakout import record as rec
+    rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
+    world = World()
+    world.rows[0][1]["markPx"] = near_low("COINA")
+    record = scan_in(tmp_path, world, issue_plans=True)
+    assert record["withheld"] == {"COINA": "reference follow not running"}
+    assert record["plans_issued"] == 0 and rec.Store(tmp_path).all() == []
+    assert not [r for r in world.reads if r == ("meta",)]
+
+
 def test_switched_on_the_best_candidate_becomes_a_conforming_fiche(tmp_path):
     from openinterests.research.momentum_breakout import record as rec
     rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
+    follow_alive(tmp_path)
     world = World()
     world.rows[0][1]["markPx"] = near_low("COINA")
     capture.append(tmp_path, capture.read(post=lambda _b: [
@@ -265,6 +283,7 @@ def test_switched_on_the_best_candidate_becomes_a_conforming_fiche(tmp_path):
 def test_at_the_close_of_a_twelve_percent_candle_the_stop_is_beyond_ten_percent(tmp_path):
     from openinterests.research.momentum_breakout import record as rec
     rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
+    follow_alive(tmp_path)
     world = World()
     world.rows[0][1]["markPx"] = last_close("COINA")
     record = scan_in(tmp_path, world, issue_plans=True)
@@ -272,6 +291,7 @@ def test_at_the_close_of_a_twelve_percent_candle_the_stop_is_beyond_ten_percent(
 
 
 def test_switched_on_without_capital_the_plan_is_withheld_with_its_reason(tmp_path):
+    follow_alive(tmp_path)
     world = World()
     world.rows[0][1]["markPx"] = near_low("COINA")
     record = scan_in(tmp_path, world, issue_plans=True)

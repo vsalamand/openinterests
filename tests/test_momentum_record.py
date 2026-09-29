@@ -131,3 +131,16 @@ def test_the_reference_capital_has_no_default(tmp_path):
     for bad in ("0", "-5", "NaN", "abc"):
         with pytest.raises(Exception):
             rec.write_capital(tmp_path, bad, at_ms=0)
+
+
+def test_the_follow_runs_only_with_a_fresh_connected_heartbeat(tmp_path):
+    now = rec.ms("2026-10-02T00:00:31.000Z")
+    assert rec.follow_running(tmp_path, now_ms=now) == "reference follow not running"
+    rec.write_heartbeat(tmp_path, at_ms=now - 30_000, connected=True, followed=0)
+    assert rec.follow_running(tmp_path, now_ms=now) is None
+    rec.write_heartbeat(tmp_path, at_ms=now - 30_001, connected=True, followed=0)
+    assert rec.follow_running(tmp_path, now_ms=now) == "reference follow not running"
+    rec.write_heartbeat(tmp_path, at_ms=now, connected=False, followed=0)
+    assert rec.follow_running(tmp_path, now_ms=now) == "reference follow disconnected"
+    (tmp_path / "follow" / "heartbeat.json").write_text("garbage")
+    assert rec.follow_running(tmp_path, now_ms=now) == "reference follow not running"
