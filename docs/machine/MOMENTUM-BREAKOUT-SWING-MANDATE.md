@@ -141,7 +141,9 @@ interest.**
   is visible.
 
 **Conventions as built** (2026-09-29, `plans.py`): the confirmed entry is
-the Hyperliquid mark read by the scan at its decision instant; "below the
+the Hyperliquid mark read again when the fiche is written (the follow
+counts the entry as its first observation, and a scan lasts about a
+minute); "below the
 low" is one step of Hyperliquid's price grid below it (five significant
 figures, at most 6 − size decimals); the size is rounded down to the
 asset's size decimals; the fiche's `risk_ref_usd` is the exact risk at the

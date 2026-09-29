@@ -175,8 +175,12 @@ def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
         meta = post({"type": "meta"})
         sz = {u["name"]: u["szDecimals"] for u in meta.get("universe", [])
               if isinstance(u, dict) and isinstance(u.get("szDecimals"), int)}
+        #: THE ENTRY IS READ AGAIN NOW, when the fiches are written: the
+        #: follow counts it as its first observation (mandate §3bis).
+        fresh = capture.read(post=post, clock=clock)
+        entries = {coin: (vals[1], fresh["t_ms"]) for coin, vals in fresh["ctx"].items()}
         out = plans.issue(_plain(record), store=record_store(root),
-                          capital=record_capital(root), sz_decimals=sz)
+                          capital=record_capital(root), sz_decimals=sz, entries=entries)
         record["plans_issued"] = len(out["issued"])
         record["plans"] = [f["plan_id"] for f in out["issued"]]
         record["withheld"] = out["withheld"]

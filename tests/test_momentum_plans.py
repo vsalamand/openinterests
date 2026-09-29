@@ -168,3 +168,27 @@ def test_the_fiche_records_its_filters_with_sources_and_read_times(tmp_path):
     assert names[:3] == ["24 h volume", "market cap", "24 h change"]
     assert all(x["read_at"] == "2026-10-02T00:00:31.000Z" or x["name"] == "open interest"
                for x in f["filters"])
+
+
+
+def test_the_entry_is_the_mark_read_when_the_fiche_is_written(tmp_path):
+    """The follow counts the entry as its first observation: an entry dated at
+    the scan's read, 70 seconds before the fiche exists, would open with a
+    silence over 10 s and leave every plan incomplete. The entry is the mark
+    read again at issuance."""
+    at = SCAN_MS + 70_000
+    out = plans.issue(scan(candidate()), store=rec.Store(tmp_path), capital=CAPITAL,
+                      sz_decimals=SZ, entries={"COINA": ("3.512", at)})
+    f = out["issued"][0]
+    assert f["entry"] == {"mode": "confirmed", "price": "3.512", "at": rec.iso(at),
+                          "recomputed": False}
+    assert f["execution"]["suggested"] == {"at": rec.iso(at), "entry_price": "3.512",
+                                           "size": f["size_ref"]}
+    assert f["time_limit_at"] == rec.iso(at + 14 * DAY)
+    assert f["scan_at"] == rec.iso(SCAN_MS)
+
+
+def test_without_a_fresh_mark_the_plan_is_withheld(tmp_path):
+    out = plans.issue(scan(candidate()), store=rec.Store(tmp_path), capital=CAPITAL,
+                      sz_decimals=SZ, entries={})
+    assert out["withheld"] == {"COINA": "no mark at issuance"}
