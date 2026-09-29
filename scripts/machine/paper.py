@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from openinterests.research.machine.l4 import registry  # noqa: E402
 from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
     TransportTelegram)
+from openinterests.research.momentum_breakout import pages as mb_pages  # noqa: E402
 from openinterests.research.paper import dashboard  # noqa: E402
 from openinterests.research.paper import derive as dv  # noqa: E402
 from openinterests.research.paper.market import Market  # noqa: E402
@@ -82,10 +83,29 @@ def render_live(snap, paper_dir) -> None:
     """The pilot's render: the five pages of the live snapshot, now."""
     brut = driver_path().read_bytes()
     site = Path(paper_dir) / "site"
-    ctx = dashboard.context(rendered=time.time(),
+    fiches = momentum_fiches()
+    maintenant = time.time()
+    ctx = dashboard.context(rendered=maintenant,
                             driver_sha=hashlib.sha256(brut).hexdigest(),
-                            screener=(site / "screener.html").exists())
-    dashboard.write_site(dashboard.render(snap, ctx), site)
+                            screener=(site / "screener.html").exists(), momentum=fiches)
+    fichiers = dashboard.render(snap, ctx)
+    #: THE PLAN PAGES FOLLOW THEIR FICHE every minute (trailing state, +2R).
+    for f in fiches:
+        fichiers[f"plan-{f['plan_id']}.html"] = mb_pages.render_plan(
+            f, rendered_ms=int(maintenant * 1000))
+    dashboard.write_site(fichiers, site)
+
+
+def momentum_fiches() -> list:
+    """Momentum Breakout's plan fiches when its directory exists here
+    (`OI_MOMENTUM_DIR`, else the default); nothing, never an error, otherwise
+    — the pilot's own pages must never depend on them."""
+    try:
+        racine = mb_pages.momentum_root(os.environ)
+        return mb_pages.load_fiches(racine) if racine else []
+    except Exception:                                   # noqa: BLE001
+        logging.getLogger(__name__).exception("momentum fiches unreadable")
+        return []
 
 
 def build_test_site(paper_dir) -> None:

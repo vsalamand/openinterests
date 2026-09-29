@@ -16,7 +16,9 @@ another market; OpenInterests draws none.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime
+from pathlib import Path
 from decimal import Decimal
 from html import escape
 from zoneinfo import ZoneInfo
@@ -61,8 +63,8 @@ def shell(title: str, body: str, rendered_ms: int) -> str:
     return dashboard.shell(title, "Screener", body, snap, ctx)
 
 
-def kv(k, v) -> str:
-    return dashboard.kv(h(k), h(v))
+def kv(k, v, *, raw=False) -> str:
+    return dashboard.kv(h(k), v if raw else h(v))
 
 
 def _banner(record) -> str:
@@ -126,18 +128,28 @@ LAYOUT = ("<style>.dk{display:none}@media(min-width:900px){.dk{display:inline}.m
           "#cands tr+tr{border-top:1px solid rgba(255,255,255,.09)}</style>")
 
 
-def _candidates(record) -> str:
+def _candidates(record, plans=None) -> str:
+    """`plans` maps an instrument of this scan to its issued plan's id."""
+    plans = plans or {}
     rows, table = [], []
     for c in record["candidates"]:
         d = c["daily"]
+        pid = plans.get(c["coin"])
+        if pid:
+            state = (f'<a style="display:inline" href="plan-{h(pid)}.html">'
+                     f'<b class="pos">Plan</b> ›</a>')
+            cell = f'<a style="display:inline" href="plan-{h(pid)}.html">Plan ›</a>'
+        else:
+            state = cell = '<span class="sec">Candidate</span>'
         rows.append(f'<div class="item"><div class="mb"><div class="row"><span class="name">'
                     f'{h(c["coin"])}</span><span class="grow"></span><span class="right">'
                     f'<span class="v small n">{h(c["score"]["total"])}</span></span></div>'
-                    f'<div class="sec">#{c["rank"]} · {pct(d["change_24h"])} 24 h · '
+                    f'<div class="sec">#{c["rank"]} · {state} · {pct(d["change_24h"])} 24 h · '
                     f'{pct(d["change_7d"])} 7 days</div></div>{_candidate_detail(c)}</div>')
         table.append(
             f'<tr><td data-v="{c["rank"]}">{c["rank"]}</td>'
             f'<td><a style="display:inline" href="#c-{h(c["coin"])}"><b>{h(c["coin"])}</b></a></td>'
+            f'<td>{cell}</td>'
             f'<td data-v="{h(c["score"]["total_unrounded"])}">{h(c["score"]["total"])}</td>'
             f'<td data-v="{h(d["close"])}">{h(d["close"])}</td>'
             f'<td data-v="{h(d["change_24h"])}">{pct(d["change_24h"])}</td>'
@@ -145,7 +157,7 @@ def _candidates(record) -> str:
             f'<td data-v="{h(c["day_notional"])}">{usd_m(c["day_notional"])}</td></tr>')
     desk = ('<div class="desk" style="padding:0 20px 14px;overflow-x:auto"><table id="cands" '
             'class="n" style="width:100%;border-collapse:collapse;color:#F2F2F0;font-size:15px">'
-            '<tr class="sec"><th>#</th><th>Instrument</th><th>Score ▾</th><th>Close</th>'
+            '<tr class="sec"><th>#</th><th>Instrument</th><th>State</th><th>Score ▾</th><th>Close</th>'
             '<th>24 h</th><th>7 days</th><th>24 h volume</th></tr>'
             + "".join(table) + "</table></div>")
     return LAYOUT + desk + "".join(rows) + SORT_JS
@@ -161,7 +173,7 @@ def _exclusions(record) -> str:
             f'{counts}<p class="note">{each}</p></details>')
 
 
-def scan_body(record, *, latest: bool) -> str:
+def scan_body(record, *, latest: bool, plans=None) -> str:
     n = len(record["candidates"])
     head = [f'<div class="hero"><h1>{"Screener" if latest else "Scan"}</h1></div>']
     if n:
@@ -174,7 +186,7 @@ def scan_body(record, *, latest: bool) -> str:
     head.append('<p class="note"><a style="display:inline;text-decoration:underline" '
                 'href="strategy.html">View strategy</a> · <a style="display:inline;'
                 'text-decoration:underline" href="scans.html">Previous scans</a></p>')
-    return "".join(head) + _banner(record) + (_candidates(record) if n else "") \
+    return "".join(head) + _banner(record) + (_candidates(record, plans) if n else "") \
         + _exclusions(record) + '<div class="tail"></div>'
 
 
@@ -256,22 +268,34 @@ def page_strategy(rendered_ms) -> str:
     return shell("Strategy", "".join(body), rendered_ms)
 
 
-def render(scans: list, *, rendered_ms: int) -> dict:
+def _plans_of(fiches) -> dict:
+    """{scan_id: {instrument: plan_id}} for the issued plans."""
+    out = {}
+    for f in fiches:
+        out.setdefault(f["scan_id"], {})[f["instrument"]] = f["plan_id"]
+    return out
+
+
+def render(scans: list, *, rendered_ms: int, fiches=()) -> dict:
     scans = sorted(scans, key=lambda r: r["decision_ms"], reverse=True)
+    plans = _plans_of(fiches)
     files = {"strategy.html": page_strategy(rendered_ms),
              "scans.html": page_scans(scans, rendered_ms)}
     for r in scans:
         body = '<a class="back sec" href="scans.html">‹ Previous scans</a>' \
-            + scan_body(r, latest=False)
+            + scan_body(r, latest=False, plans=plans.get(r["scan_id"]))
         files[f"scan-{r['scan_id']}.html"] = shell("Scan", body, rendered_ms)
     if scans:
-        files["screener.html"] = shell("Screener", scan_body(scans[0], latest=True), rendered_ms)
+        files["screener.html"] = shell("Screener", scan_body(
+            scans[0], latest=True, plans=plans.get(scans[0]["scan_id"])), rendered_ms)
     else:
         files["screener.html"] = shell("Screener", '<div class="hero"><h1>Screener</h1></div>'
                                        '<p class="note">No scan yet. The first runs at the next '
                                        'opening.</p><p class="note"><a style="display:inline;'
                                        'text-decoration:underline" href="strategy.html">'
                                        'View strategy</a></p>', rendered_ms)
+    for f in fiches:
+        files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms)
     return files
 
 
@@ -283,12 +307,243 @@ def load_scans(root) -> list:
 
 
 def write(root, site_dir, *, rendered_ms: int) -> list:
-    """Render every page from the kept scans into the dashboard's site;
-    the scan pages of scans that rolled out are removed."""
-    from pathlib import Path
-    files = render(load_scans(root), rendered_ms=rendered_ms)
+    """Render every page from the kept scans and the issued plans into the
+    dashboard's site; the scan pages of scans that rolled out are removed."""
+    files = render(load_scans(root), rendered_ms=rendered_ms, fiches=load_fiches(root))
     dashboard.write_site(files, site_dir)
     for old in Path(site_dir).glob("scan-*.html"):
         if old.name not in files:
             old.unlink()
     return sorted(files)
+
+
+# -- the plans (mandate §3, §5, §7) --------------------------------------------------
+
+#: THE ROOT the dashboard and the admin read, when it exists on this machine.
+DEFAULT_ROOT = Path("/var/lib/openinterests/momentum-breakout")
+
+#: Contracts whose TradingView chart was found absent at a real-screen check
+#: (mandate §3bis): coin → reason. Versioned here; empty until one is found.
+NO_TRADINGVIEW: dict = {}
+
+WIDGET_JS = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"
+ADMIN_URL = "http://127.0.0.1:8788"
+
+
+def momentum_root(environ, *, default=None) -> "Path | None":
+    """`OI_MOMENTUM_DIR` when set, else `default` (the module's): the
+    directory if it exists, None otherwise — its absence changes nothing."""
+    chosen = environ.get("OI_MOMENTUM_DIR") or (default if default is not None
+                                                else DEFAULT_ROOT)
+    path = Path(chosen)
+    return path if path.is_dir() else None
+
+
+def load_fiches(root) -> list:
+    """Every conforming fiche under `root`; a file that does not read or
+    conform is left out, never allowed to break a page."""
+    from . import record
+    out = []
+    folder = Path(root) / "plans"
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            fiche = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(fiche, dict) and not record.validate(fiche):
+            out.append(fiche)
+    return out
+
+
+def at(iso_text) -> str:
+    from . import record
+    return paris(record.ms(iso_text))
+
+
+def usd(x) -> str:
+    v = _d(x)
+    return f"${v:,.0f}" if v == v.to_integral_value() else f"${v:,.2f}"
+
+
+def r_text(x) -> str:
+    return f"{_d(x):+.2f} R"
+
+
+def risk_line(f) -> str:
+    return f"{f['risk_pct']} % of reference capital · 1R {usd(f['risk_ref_usd'])}"
+
+
+def _plus_2r_event(f):
+    return next((e for e in f["events"] if e["kind"] == "plus_2r"), None)
+
+
+def _link(href, text) -> str:
+    return (f'<a style="display:inline;text-decoration:underline" href="{h(href)}">'
+            f'{h(text)}</a>')
+
+
+def _widget(coin: str) -> str:
+    """The OFFICIAL TradingView widget on the exact Hyperliquid perpetual; the
+    plan's levels are not drawn on it (no capability verified)."""
+    if coin in NO_TRADINGVIEW:
+        return (f'<p class="note">No TradingView chart for this contract · '
+                f'{h(NO_TRADINGVIEW[coin])}.</p>')
+    symbol = json.dumps(f"HYPERLIQUID:{coin.upper()}USDC.P")
+    return f"""<div style="padding:4px 20px 0">
+<div class="chips" style="padding:0 0 8px"><button type="button" class="on" data-iv="D">Daily</button>
+<button type="button" data-iv="240">4 h</button></div>
+<div class="tradingview-widget-container" id="tvw" style="height:420px;width:100%"></div></div>
+<script>(function(){{var box=document.getElementById('tvw');
+function show(iv){{box.innerHTML='<div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>';
+var s=document.createElement('script');s.src={json.dumps(WIDGET_JS)};s.async=true;
+s.text=JSON.stringify({{symbol:{symbol},interval:iv,timezone:"Europe/Paris",theme:"dark",
+style:"1",locale:"en",width:"100%",height:420,hide_side_toolbar:true,allow_symbol_change:false,
+backgroundColor:"#0A0A0B"}});box.appendChild(s);}}
+document.querySelectorAll('[data-iv]').forEach(function(b){{b.addEventListener('click',function(){{
+document.querySelectorAll('[data-iv]').forEach(function(x){{x.classList.remove('on')}});
+b.classList.add('on');show(b.dataset.iv);}});}});show("D");}})();</script>
+<p class="note">Entry, stop and +2R are in the plan above; they are not drawn on the chart.
+{_link(chart_url(coin), "Open on TradingView ›")}</p>"""
+
+
+def render_plan(f, *, rendered_ms: int) -> str:
+    """The plan's detail, reached from the Screener (mandate §7)."""
+    coin = f["instrument"]
+    trailing = f["trailing"]
+    plus = _plus_2r_event(f)
+    body = [
+        '<a class="back sec" href="screener.html">‹ Screener</a>',
+        f'<div class="state"><b>{h(coin)} · PLAN</b><span class="sec">rank {f["rank"]} · '
+        f'score {h(f["score"]["total"])} · {RULES_VERSION}</span></div>',
+        kv("Entry", f["entry"]["price"]),
+        kv("Stop", f["initial_stop"]),
+        kv("Risk at stop", risk_line(f)),
+        kv("+2R", f'{f["activation_2r_price"]} · '
+                  + (f'reached {at(plus["at"])}' if plus else "trailing starts there")),
+        kv("Trailing", f'active · {trailing["level"]}' if trailing["active"] else "not active"),
+        kv("Valid until", at(f["signal_expires_at"])),
+        _widget(coin),
+        '<details><summary class="note">Criteria and sources</summary>'
+        + "".join(kv(x["name"], f'{x["value"]} ({x["rule"]}) · {x["source"]} · '
+                               f'{at(x["read_at"])}') for x in f["filters"]) + '</details>',
+        '<details><summary class="note">Size and time limit</summary>'
+        + kv("Size", f'{f["size_ref"]} {coin}') + kv("Time limit", at(f["time_limit_at"]))
+        + '</details>',
+        f'<p class="note">{_link("fiche-" + f["plan_id"] + ".html", "Outcome in the Journal ›")}</p>',
+        '<div class="tail"></div>']
+    return shell(f"{coin} plan", "".join(body), rendered_ms)
+
+
+# -- the plans in the Journal ----------------------------------------------------------
+
+def journal_kind(f) -> str:
+    """The Journal's chip: `waiting`, `approved` (All only), `taken`, `untaken`."""
+    choice = f["decision"]["choice"]
+    if choice == "pending":
+        return "waiting"
+    if choice == "approved":
+        return "taken" if f["execution"]["state"] == "declared" else "approved"
+    return "untaken"
+
+
+def _result_value(res) -> tuple:
+    """(text, css class) of an outcome — never a final R before it is final."""
+    if res is None or res["state"] == "open":
+        return "running", "neu"
+    if res["state"] in ("incomplete", "provisional"):
+        return res["state"], "warn"
+    v = _d(res["final_r_net"])
+    return r_text(v), "pos" if v > 0 else "neg" if v < 0 else "neu"
+
+
+def journal_row(f) -> str:
+    kind = journal_kind(f)
+    if kind == "taken":
+        value, cls = _result_value(f["trade_result"])
+        state = "Traded · " + (f["trade_result"]["state"] if f["trade_result"] else "open")
+        below = "your trade"
+    elif kind == "untaken":
+        value, cls = _result_value(f["result"])
+        state, below = f["decision"]["choice"].capitalize(), "reference"
+    else:
+        value, cls = "—", "neu"
+        state = "To approve" if kind == "waiting" else "Approved · execution not entered"
+        below = "decide in Telegram" if kind == "waiting" else "execution not entered"
+    return (f'<a class="item" href="fiche-{h(f["plan_id"])}.html" data-kind="{kind}">'
+            f'<div class="row"><span><span class="name">{h(f["instrument"])} LONG</span>'
+            f'<span class="sec" style="display:block;margin-top:3px">{h(state)} · '
+            f'Momentum Breakout</span></span><span class="grow"></span>'
+            f'<span class="right"><span class="v small {cls}">{h(value)}</span>'
+            f'<span class="sec" style="display:block">{h(below)}</span></span>'
+            f'{dashboard.CHEVRON}</div></a>')
+
+
+def incomplete_count(fiches) -> int:
+    return len([f for f in fiches if f["result"]["state"] == "incomplete"])
+
+
+def _outcome_lines(res) -> list:
+    if res is None:
+        return []
+    lines = []
+    if res["state"] == "incomplete":
+        lines.append(f'Incomplete since {at(res["incomplete_from"])}: '
+                     f'{res["incomplete_reason"]}. No final R.')
+    elif res["state"] == "provisional":
+        lines.append("Provisional: not final until every fee and funding hour is in.")
+    elif res["state"] == "final":
+        lines.append("Final, net of fees and funding.")
+    else:
+        lines.append("Still followed.")
+    if res["exit"]:
+        lines.append(f'Exit: {res["exit"]["reason"]} at {res["exit"]["price"]}, '
+                     f'{at(res["exit"]["at"])}.')
+    if res["missing"]:
+        lines.append("Missing: " + ", ".join(res["missing"]) + ".")
+    return lines
+
+
+def fiche_page(f, snap, ctx) -> str:
+    """The plan in the Journal: its reference outcome, then your trade, apart."""
+    coin, res = f["instrument"], f["result"]
+    value, cls = _result_value(res)
+    plus = _plus_2r_event(f)
+    etat = {"active": "FOLLOWED", "closed": "ENDED"}[f["status"]]
+    body = ['<a class="back sec" href="journal.html">‹ Back</a>',
+            f'<div class="state"><b>{etat}</b><span class="sec">{h(coin)} LONG · '
+            f'Momentum Breakout · {RULES_VERSION}</span></div>',
+            f'<div class="hero" style="padding-top:8px"><div class="big {cls}">{h(value)}</div>'
+            f'<div class="sec" style="font-size:16px;margin-top:10px">Plan\'s reference outcome · '
+            f'{h(res["state"])}</div></div>']
+    body += [f'<p class="note">{h(x)}</p>' for x in _outcome_lines(res)]
+    body += [kv("Entry · stop", f'{f["entry"]["price"]} · {f["initial_stop"]}'),
+             kv("Risk at stop", risk_line(f)),
+             kv("+2R", f'{f["activation_2r_price"]} · '
+                       + (f'reached {at(plus["at"])}' if plus else "not reached")),
+             f'<p class="note">{_link("plan-" + f["plan_id"] + ".html", "Plan detail ›")}</p>',
+             '<div class="state" style="margin-top:14px"><b>YOUR TRADE</b></div>']
+    choice, ex = f["decision"]["choice"], f["execution"]
+    if choice == "pending":
+        body.append(kv("Decision", "decide in Telegram"))
+    elif choice == "rejected":
+        body.append(kv("Decision", "rejected in Telegram " + at(f["decision"]["at"])))
+    elif choice == "expired":
+        body.append(kv("Decision", "expired without a decision"))
+    elif ex["state"] == "not entered":
+        body.append(kv("Decision", f'approved {at(f["decision"]["at"])}'))
+        body.append(kv("Execution", '<span class="warn">Approved · execution not entered</span>',
+                       raw=True))
+        body.append(f'<p class="note">'
+                    f'{_link(ADMIN_URL + "/momentum/" + f["plan_id"] + "/declare", "Declare execution ›")}'
+                    f'</p>')
+    else:
+        d = ex["declared"]
+        body.append(kv("Execution declared", f'{at(d["at"])} · {d["entry_price"]} · '
+                                             f'{d["size"]} {coin}'))
+        body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]} % of reference capital · '
+                                             f'${_d(ex["risk_taken_usd"]):,.2f}'))
+        tv, tcls = _result_value(f["trade_result"])
+        body.append(kv("Result", f'<span class="{tcls}">{h(tv)}</span>', raw=True))
+        body += [f'<p class="note">{h(x)}</p>' for x in _outcome_lines(f["trade_result"])]
+    body.append('<div class="tail"></div>')
+    return dashboard.shell(f"{coin} · Momentum Breakout", "Journal", "".join(body), snap, ctx)
