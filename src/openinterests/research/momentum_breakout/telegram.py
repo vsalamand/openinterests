@@ -14,7 +14,8 @@ WHAT IS THE PRODUCTION'S, rebuilt here only because it names BTC: the
 production `confirmation`, `decided` and `ended` print `MARKET` ("BTC-PERP")
 on their market line. The versions below keep their exact shape — header,
 one bullet « Loss at stop » (no target line, since a plan has none),
-« ⏰ Confirm by », « Nothing is followed for #n yet. »; the result line,
+« ⏰ Confirm by », « No decision is recorded for #n yet. » (the plan's reference
+follow already runs, so « Nothing is followed » would be false); the result line,
 « pending — fee rate or funding not recorded yet » while a component is
 missing — with the plan's own instrument.
 
@@ -206,7 +207,7 @@ def confirmation_view(v: dict, number: int, *, until_ts) -> str:
         esc(f"• Loss at stop: {fmt_usd(-Decimal(v['risk_ref_usd']))} (1 R), "
             f"before fees, funding and gaps"), "",
         f"⏰ Confirm by {_b(local_time(until_ts, seconds=True))}.",
-        esc(f"Nothing is followed for {n} yet.")])
+        esc(f"No decision is recorded for {n} yet.")])
 
 
 def decided_view(v: dict, number: int, *, approved: bool, durable: bool,

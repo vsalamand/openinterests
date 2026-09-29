@@ -122,7 +122,7 @@ def test_the_card_is_the_momentum_card_on_its_instrument():
 def test_the_confirmation_keeps_the_production_shape():
     text = REND.texte_confirmation(proposee(), confirmer_avant=ENTRY_S + 80)
     assert text.startswith("<b>TO CONFIRM · #7</b>\nCOINA-PERP · LONG\n\n• Loss at stop: ")
-    assert "before fees, funding and gaps" in text and "Nothing is followed for #7 yet." in text
+    assert "before fees, funding and gaps" in text and "No decision is recorded for #7 yet." in text
     assert "BTC" not in text and not FORBIDDEN.search(text)
 
 
