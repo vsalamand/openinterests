@@ -1,0 +1,169 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Momentum Breakout UX Review</title>
+<style>
+:root{--ground:#f6f5f2;--surface:#ffffff;--ink:#1d1d1b;--muted:#6b6860;--line:#e3e1db;--tg:#eef4fb;--tgink:#1d1d1b;
+--accent:#1d1d1b;--onaccent:#ffffff;--warn:#8a5a00;--warnbg:#fff4dc;--ok:#2e6b3a;--no:#a3261d;--mark:#fff3c4}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--ground:#151513;--surface:#1f1e1b;--ink:#eceae4;--muted:#a29f96;--line:#34322d;--tg:#1c2733;--tgink:#e6edf5;
+--accent:#eceae4;--onaccent:#151513;--warn:#e7b85a;--warnbg:#2c2416;--ok:#86c795;--no:#ef8a80;--mark:#3a3218}}
+:root[data-theme="dark"]{color-scheme:dark;--ground:#151513;--surface:#1f1e1b;--ink:#eceae4;--muted:#a29f96;--line:#34322d;--tg:#1c2733;--tgink:#e6edf5;
+--accent:#eceae4;--onaccent:#151513;--warn:#e7b85a;--warnbg:#2c2416;--ok:#86c795;--no:#ef8a80;--mark:#3a3218}
+body{background:var(--ground);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:780px;margin:0 auto;padding-inline:16px;padding-block:24px 56px;display:flex;flex-direction:column;gap:22px}
+h1{font-size:24px;margin:0;text-wrap:balance}h2{font-size:19px;margin:0;text-wrap:balance}h3{font-size:15px;margin:0}
+p{margin:0;max-width:66ch}.muted{color:var(--muted)}.small{font-size:13px}
+.flag{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:14px}
+.path{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.path span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--surface)}
+.path i{color:var(--muted);font-style:normal}
+section{display:flex;flex-direction:column;gap:12px}
+.eyebrow{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.surface-label{font-size:12px;color:var(--muted);margin-bottom:4px}
+.tg{background:var(--tg);color:var(--tgink);border-radius:12px;padding:12px 14px;white-space:pre-wrap;font-size:14.5px;line-height:1.45;font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.btns span{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap}
+.admin{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:13px}
+.num{text-align:right}
+.ok{color:var(--ok)}.no{color:var(--no)}
+.calc{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:4px;font-size:14px;font-variant-numeric:tabular-nums}
+.calc b{font-weight:600}
+.timeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.step .tag{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.conflicts li{margin-bottom:6px}
+ol.q{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px}
+mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:3px}
+hr{border:none;border-top:1px solid var(--line);margin:4px 0}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <div class="eyebrow">Momentum Breakout Swing · revue UX unique · avant tout code d'interface</div>
+    <h1>Le parcours court, et où tu veux le lire</h1>
+    <p>Un spécialiste, un chemin : <b>scan → candidat ou raison d'exclusion → plan → issue de référence</b>. Cette revue te montre ses trois moments et te pose quatre questions de surface. Elle ne change aucune règle du mandat.</p>
+    <div class="path"><span>Scan</span><i>→</i><span>Candidat · ou raison d'exclusion</span><i>→</i><span>Plan</span><i>→</i><span>Issue de référence</span></div>
+    <p class="flag">Chiffres d'exemple, pas un scan réel : la collecte n'a pas commencé. Les noms « Coin A » et « Coin B » sont fictifs. Les calculs, eux, suivent exactement le mandat.</p>
+  </header>
+
+  <section>
+    <div class="eyebrow">Moment 1</div>
+    <h2>Un scan sans candidat, et pourquoi</h2>
+    <p>Zéro est un résultat valable. Tu vois combien d'instruments ont été lus, et, pour chacun, le premier filtre qui l'a écarté ; le détail complet reste consultable.</p>
+    <div class="two">
+      <div><div class="surface-label">Telegram (option)</div>
+        <div class="tg">Momentum Breakout Swing · scan 12:00 UTC
+No candidate: 229 perpetuals read, none passed every filter.</div>
+        <div class="btns"><span>Why · open the scan</span><span>/scan</span></div></div>
+      <div><div class="surface-label">Page admin · le scan</div>
+        <div class="admin"><b>Scan 12:00 UTC · 0 candidates · 229 read</b>
+          <div class="tw"><table><tr><th>First filter failed</th><th class="num">Instruments</th></tr>
+          <tr><td>24 h volume ≤ $5 M</td><td class="num">138</td></tr>
+          <tr><td>24 h change out of band</td><td class="num">71</td></tr>
+          <tr><td>Market cap ≤ $50 M</td><td class="num">9</td></tr>
+          <tr><td>7-day change out of band</td><td class="num">4</td></tr>
+          <tr><td>Market cap not found</td><td class="num">3</td></tr>
+          <tr><td>No breakout</td><td class="num">3</td></tr>
+          <tr><td>Identity ambiguous</td><td class="num">1</td></tr>
+          <tr><td><b>Total</b></td><td class="num"><b>229</b></td></tr></table></div>
+          <p class="muted small">Each instrument opens to every filter: value, rule, source, read instant.</p></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="eyebrow">Moment 2</div>
+    <h2>Un candidat classé, son plan en dix secondes, ses sources</h2>
+    <div class="two">
+      <div><div class="surface-label">Telegram (option) · nouveaux setups</div>
+        <div class="tg">Momentum Breakout Swing · scan 16:00 UTC
+2 new setups
+
+Coin A · score 82 · stop −9.14 % · +2R at 4.140
+Coin B · score 74 · stop −8.39 % · +2R at 14.48</div>
+        <div class="btns"><span>Coin A</span><span>Coin B</span><span>/scan</span></div></div>
+      <div><div class="surface-label">Telegram (option) · la carte de Coin A</div>
+        <div class="tg">Coin A · Momentum Breakout · rank 1 · score 82/100
+
+Entry (confirmed)   3.500
+Stop                3.180   −9.14 %
++2R                 4.140   trailing starts here
+Trailing            max(10 EMA 4h, low of last 3 × 4h)
+Time limit          14 days
+Risk                $75 = 0.75 % of reference capital
+Size                234.37 Coin A
+
+Why: clean 20-day breakout, volume 2.3× its 20-day average,
+beats BTC over 24 h and 7 days, Hyperliquid OI up since D−3,
+funding +0.004 %/h.
+Signal expires in 48 h.</div>
+        <div class="btns"><span>Sources</span><span>Back</span></div></div>
+    </div>
+    <div class="calc">
+      <div class="eyebrow">Le calcul de l'exemple</div>
+      <div>Distance au stop = entrée effective − stop = 3,500 − 3,180 = <b>0,320</b>, soit <b>9,14 %</b> du prix (sous 10 % : plan admis).</div>
+      <div>Prix de +2R = entrée + 2 × 0,320 = <b>4,140</b> (+18,29 %). C'est le seuil qui active le stop suiveur, pas une prise de profit.</div>
+      <div>Risque maximal = 0,75 % × capital de référence d'exemple 10 000 $ = <b>75 $</b>. Taille = 75 / 0,320 = <b>234,37</b> unités (≈ 820 $ de notionnel).</div>
+      <div class="muted small">La distance au stop (9,14 % du prix) et le risque (0,75 % du capital) sont deux nombres différents. Le capital de référence et l'écart exact « sous le plus bas » (ici 0,005 sous 3,185) restent à décider.</div>
+      <hr>
+      <div>Coin B : entrée 12,40, stop 11,36 → distance 1,04 soit 8,39 %, +2R = 12,40 + 2,08 = <b>14,48</b>.</div>
+    </div>
+    <div><div class="surface-label">Page admin · « Sources » de Coin A</div>
+      <div class="admin"><div class="tw"><table>
+        <tr><th>Filter</th><th>Value</th><th>Rule</th><th>Source · read</th></tr>
+        <tr><td>24 h volume</td><td>$41.2 M</td><td>&gt; $5 M</td><td>Hyperliquid · 16:00:04</td></tr>
+        <tr><td>Market cap</td><td>$612 M</td><td>&gt; $50 M</td><td>CoinGecko, id coin-a · 15:58</td></tr>
+        <tr><td>24 h / 7-day change</td><td>+12.4 % / +27.9 %</td><td>+8–30 % / +15–60 %</td><td>Hyperliquid daily</td></tr>
+        <tr><td>Breakout · volume</td><td>close &gt; 20-day high · 2.3×</td><td>strict · ≥ 1.8×</td><td>Hyperliquid daily, quote volume</td></tr>
+        <tr><td>Cleanliness</td><td>body 71 %, upper wick 12 %</td><td>≥ 60 %, ≤ 30 %</td><td>breakout candle</td></tr>
+        <tr><td>50 EMA · RSI · ADX</td><td>above · 66 · 29</td><td>above · 55–75 · &gt; 22</td><td>Hyperliquid daily</td></tr>
+        <tr><td>Open interest</td><td>+6.1 % vs D−3</td><td>up</td><td>Hyperliquid, captured</td></tr>
+        <tr><td>Funding</td><td>+0.004 %/h</td><td>&lt; +0.01 %</td><td>Hyperliquid · 16:00:04</td></tr>
+      </table></div></div></div>
+  </section>
+
+  <section>
+    <div class="eyebrow">Moment 3</div>
+    <h2>Un plan suivi : émission, ta décision, issue de référence</h2>
+    <p>Trois choses distinctes, jamais additionnées. Le plan est suivi jusqu'à son issue de référence même si tu le laisses passer.</p>
+    <div class="timeline">
+      <div class="step"><div class="tag">Émis</div><div>2 Oct, 16:00 UTC · Coin A · entry 3.500 · stop 3.180 · +2R 4.140</div><div class="muted small">Ce que le spécialiste a proposé, figé.</div></div>
+      <div class="step"><div class="tag">Ta décision</div><div>Taken, 2 Oct 16:07 UTC<br><span class="muted">ou : Passed · ou : no answer before expiry</span></div><div class="muted small">Ce que toi tu as fait. Aucun ordre réel.</div></div>
+      <div class="step"><div class="tag">Issue de référence</div><div>+2R reached 5 Oct 12:00 → trailing active.<br>Trailing stop hit 8 Oct 04:00 at 4.020.<br><b>Final reference R: +1.625</b> ((4.020 − 3.500) / 0.320)</div><div class="muted small">Selon les conventions de suivi, sans promesse d'un prix d'exécution réel. Ici avant frais et funding.</div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="eyebrow">Une option de surface, non choisie</div>
+    <h2>Telegram limité, back-office limité</h2>
+    <div class="two">
+      <div class="admin"><h3>Telegram</h3><p>Les nouveaux setups, leur carte, et <b>/scan</b> pour forcer un scan. Rien d'autre.</p></div>
+      <div class="admin"><h3>Back-office (page admin)</h3><p>Les scans, les exclusions et leurs raisons, les sources, les envois Telegram, les issues de référence.</p></div>
+    </div>
+    <p class="muted small">Exclus de cette option comme du mandat : créer ou éditer librement des stratégies, un tableau de performance, un backtest.</p>
+    <div class="admin"><h3>Là où la proposition reçue diverge du mandat</h3>
+      <ul class="conflicts">
+        <li><b>Pas de bouton de décision</b> sur Telegram : le mandat veut que tu décides chaque plan et que ta décision soit distinguée de l'issue. Il faut donc un endroit où la décision est enregistrée (question 2).</li>
+        <li><b>« Risque 7,8 % »</b> confond la distance au stop avec le risque. Le risque est 0,75 % du capital de référence ; la distance au stop est un autre nombre.</li>
+        <li><b>Entrée en fourchette</b> (« 312,40 – 314,80 ») : le +2R se calcule depuis <mark>une entrée effective</mark>, un seul prix.</li>
+        <li><b>+2R incohérent</b> dans l'exemple reçu : avec une entrée vers 313,60 et un stop à 289,15, 1R ≈ 24,45 et +2R ≈ 362,50, pas 338,50.</li>
+        <li><b>Performance, backtest, édition de stratégies</b> au back-office : hors mandat.</li>
+      </ul></div>
+  </section>
+
+  <section>
+    <div class="eyebrow">Ce que tu choisis dans cette revue</div>
+    <h2>Quatre questions de surface</h2>
+    <ol class="q">
+      <li><b>Les nouveaux plans</b> t'arrivent-ils sur Telegram, sur la page admin, ou les deux ?</li>
+      <li><b>Ta décision</b> (pris / passé) s'enregistre-t-elle par des boutons sur la carte, ou sur la page admin ?</li>
+      <li><b>Un scan à zéro candidat</b> envoie-t-il un message, ou apparaît-il seulement sur la page admin ?</li>
+      <li><b>L'issue de référence</b> se lit-elle sur la page admin seulement, ou aussi par un message à la clôture ?</li>
+    </ol>
+    <p class="muted small">Restent aussi ouverts dans le mandat (§6), hors de cette revue : le capital de référence, les barèmes du score, la confirmation du retest, les conventions de suivi, l'heure d'ouverture américaine, et la surperformance contre le même BTC ou ETH sur les deux horizons.</p>
+  </section>
+</div>
+
+</body></html>
