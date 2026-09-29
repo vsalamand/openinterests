@@ -1,0 +1,189 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Dossier de revue MVP 2</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Code+Pro:wght@400;600&display=swap">
+<style>
+:root{--ground:#eef1f3;--paper:#ffffff;--ink:#16202a;--mute:#5b6874;--line:#d3dbe1;--accent:#2a6f97;--tagbg:#dceaf3;
+--tg:#effdde;--tgink:#0f1a10;--btn:#e8eef3;--pop:#fff4d6;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ground:#0f1519;--paper:#172027;--ink:#e6edf2;--mute:#9db0bd;--line:#2a3843;
+--accent:#7fbfe3;--tagbg:#1f3a4d;--tg:#233a24;--tgink:#e9f5e7;--btn:#223039;--pop:#3a3016;color-scheme:dark}}
+:root[data-theme="dark"]{--ground:#0f1519;--paper:#172027;--ink:#e6edf2;--mute:#9db0bd;--line:#2a3843;--accent:#7fbfe3;--tagbg:#1f3a4d;
+--tg:#233a24;--tgink:#e9f5e7;--btn:#223039;--pop:#3a3016;color-scheme:dark}
+body{background:var(--ground);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding-inline:16px;padding-block:28px 64px}
+h1{font-size:clamp(26px,4vw,36px);margin:4px 0 8px;text-wrap:balance} h2{font-size:22px;margin:36px 0 6px;text-wrap:balance}
+.lead{color:var(--mute);max-width:72ch} p{max-width:72ch}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px}
+.consigne{white-space:pre-wrap;font:13.5px/1.5 "Source Code Pro",ui-monospace,monospace;max-height:520px;overflow:auto;margin:0}
+button.copy{font:600 14px "Source Sans 3",sans-serif;border:1px solid var(--accent);color:var(--accent);background:transparent;border-radius:6px;padding:7px 12px;cursor:pointer}
+button.copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px;margin-top:14px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:22px;margin-top:14px}
+@media (max-width:480px){.shots{grid-template-columns:1fr}}
+figure{margin:0} figcaption{font-size:14px;color:var(--mute);margin-bottom:8px}
+.tag{display:inline-block;font:600 12px "Source Code Pro",monospace;background:var(--tagbg);color:var(--accent);border-radius:4px;padding:2px 6px;margin-right:4px}
+.frame{border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:620px;background:#fff} .frame img{display:block;width:100%}
+.bubble{background:var(--tg);color:var(--tgink);border-radius:12px 12px 12px 3px;padding:10px 12px;white-space:pre-wrap;font:14.5px/1.45 system-ui,-apple-system,sans-serif;max-width:360px}
+.bubble pre{margin:4px 0;font:13px/1.4 "Source Code Pro",ui-monospace,monospace;white-space:pre;overflow-x:auto}
+.btns{display:flex;gap:6px;max-width:360px;margin-top:6px} .btn{flex:1;text-align:center;background:var(--btn);border-radius:8px;padding:7px;font-size:14px}
+.pop{max-width:360px;margin-top:6px;background:var(--pop);border-radius:8px;padding:7px 10px;font-size:13.5px}
+.note{font-size:14px;color:var(--mute)}
+</style>
+<div class="wrap">
+<p class="note" style="margin:0">OpenInterests · 28 septembre 2026 · code de <span class="tag">b58a5ad3</span>, celui du VPS · aucun écran n'est validé ici</p>
+<h1>Dossier de revue MVP 2</h1>
+<p class="lead">Le parcours « créer et faire évoluer un spécialiste », tel que le code le produit, pour une revue par ChatGPT. Les écrans admin sont ceux du vrai serveur admin, sur les vraies bougies Hyperliquid, avec des agents de test qui ne touchent pas la production. Les messages Telegram sont les textes exacts du vrai pilote et du vrai service d'approbation, rendus en bulles : ce ne sont pas des captures de l'application Telegram.</p>
+
+<h2>La consigne à donner à ChatGPT</h2>
+<p class="note">À coller telle quelle, avec le lien de cette page ou les images ci-dessous. Chaque objection doit citer un écran et un critère.</p>
+<div class="panel"><div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="copy" id="copier" type="button">Copier la consigne</button></div>
+<pre class="consigne" id="consigne">Tu es relecteur indépendant, en lecture seule, du parcours « créer et faire évoluer un spécialiste » d&#x27;OpenInterests (MVP 2, tranche 2). Tu n&#x27;as pas construit ces écrans. Tu juges ce qu&#x27;un utilisateur comprend, pas le code ni la stratégie.
+
+Le produit : un « spécialiste » surveille BTC sur Hyperliquid, envoie une carte dans Telegram quand il voit un setup, et l&#x27;utilisateur décide en deux appuis (Approve trade, puis Confirm). Le banc d&#x27;essai actuel ne passe aucun ordre : il suit le plan depuis un prix de référence. Un outil admin interne sert à créer et régler les spécialistes. Tous les textes de l&#x27;interface sont en anglais ; les heures sont celles de Paris.
+
+Faits utiles, sans jugement :
+- 1 R = 10 $ de perte prévue au stop ; « ≈ » signale que frais et glissement s&#x27;ajoutent.
+- « Entry ≈ » inclut 0,04 % de glissement défavorable ; la bande de validité de la carte porte sur le prix de marché.
+- Une carte vaut 15 minutes ; après « Approve trade », « Confirm » doit venir dans les 60 secondes.
+- La démonstration (DEMO) rejoue un setup réel du 18 juin 2026 ; les boutons suivent l&#x27;horloge réelle, le trade suit la chronologie historique.
+
+CRITÈRES — cite pour chaque objection l&#x27;écran (A1…A7, T1…T9, D1…D4) et le critère.
+
+Admin (utilisateur : l&#x27;administrateur, sans commande ni explication technique)
+A-1 Choisir la famille de stratégie et voir ses réglages.
+A-2 Créer un agent.
+A-3 Changer un réglage et comprendre son effet AVANT d&#x27;enregistrer.
+A-4 Retrouver la version 1 et la version 2.
+A-5 Lire le rejeu de deux versions sans y voir de classement, et retrouver ses données et hypothèses.
+A-6 Lancer la démonstration en sachant ce qui sera envoyé.
+A-7 Chaque réglage montre sa plage, sa valeur par défaut et une ligne sur ce qu&#x27;il fait.
+
+Carte Telegram (utilisateur : un trader sur iPhone, en dix secondes environ)
+C-1 Pourquoi ce setup est proposé maintenant.
+C-2 Quel risque il prend.
+C-3 Quand la carte expire.
+C-4 Ce que produit chacun de ses deux choix.
+C-5 La validité de la carte, l&#x27;invalidation du trade et le stop restent trois choses distinctes.
+C-6 La carte et le plan suivi (T4, T5) racontent la même histoire.
+C-7 Aucune phrase n&#x27;explique la simulation, aucune métadonnée technique.
+C-8 Les états sont clairs : In progress, Ended, Expired, Invalidated, Refused ; « Opened » n&#x27;apparaît jamais.
+
+Démonstration
+D-1 DEMO se voit dès la première ligne, et la date du setup historique est dite à part de l&#x27;heure du message.
+D-2 « Scenario in progress » puis « Scenario ended » se lisent sans ambiguïté sur ce qui est historique et ce qui est actuel.
+
+HORS PÉRIMÈTRE : le catalogue et le tableau de bord ; la performance ou l&#x27;intérêt de la stratégie ; le code ; le choix des paramètres ; la famille Value Pullback.
+
+FORMAT DE RÉPONSE (convention du projet)
+- Un seul message consolidé. Tu ne proposes aucun correctif ni aucune reformulation : tu décris ce qui gêne.
+- Une ligne « Dans le périmètre / Hors périmètre ».
+- Chaque objection : écran et critère, ce qui a été mal compris ou lu de travers, sévérité BLOCKER (empêche d&#x27;agir ou fait agir de travers), IMPORTANT (ralentit ou trompe, sans empêcher d&#x27;agir) ou MINOR.
+- Des « à vérifier » formulés en conditions testables.
+- Un verdict final et la prochaine action autorisée.</pre></div>
+
+<h2>Outil admin</h2>
+<p class="note">Largeur d'écran de Mac. Les pages longues défilent dans leur cadre.</p>
+<div class="shots"><figure id="A1" class="shot"><figcaption><span class="tag">A1</span> Admin home, no specialist yet</figcaption><div class="frame"><img src="shots/A1.png" alt="A1 · Admin home, no specialist yet" loading="lazy"></div></figure><figure id="A2" class="shot"><figcaption><span class="tag">A2</span> New specialist, default family (Value Pullback) shown first</figcaption><div class="frame"><img src="shots/A2.png" alt="A2 · New specialist, default family (Value Pullback) shown first" loading="lazy"></div></figure><figure id="A3" class="shot"><figcaption><span class="tag">A3</span> New specialist, Range reclaim chosen</figcaption><div class="frame"><img src="shots/A3.png" alt="A3 · New specialist, Range reclaim chosen" loading="lazy"></div></figure><figure id="A4" class="shot"><figcaption><span class="tag">A4</span> Range Reclaim · BTC, version 1 just created</figcaption><div class="frame"><img src="shots/A4.png" alt="A4 · Range Reclaim · BTC, version 1 just created" loading="lazy"></div></figure><figure id="A5" class="shot"><figcaption><span class="tag">A5</span> Preview these settings: min ratio 1.5 → 2, before saving</figcaption><div class="frame"><img src="shots/A5.png" alt="A5 · Preview these settings: min ratio 1.5 → 2, before saving" loading="lazy"></div></figure><figure id="A6" class="shot"><figcaption><span class="tag">A6</span> Admin home, two Range Reclaim agents</figcaption><div class="frame"><img src="shots/A6.png" alt="A6 · Admin home, two Range Reclaim agents" loading="lazy"></div></figure><figure id="A7" class="shot"><figcaption><span class="tag">A7</span> Version 2 after « Replay versions » v1 vs v2 (real Hyperliquid data), with the demonstration block</figcaption><div class="frame"><img src="shots/A7.png" alt="A7 · Version 2 after « Replay versions » v1 vs v2 (real Hyperliquid data), with the demonstration block" loading="lazy"></div></figure></div>
+
+<h2>Telegram, chemin produit</h2>
+<p class="note">Ce qu'un utilisateur reçoit pour un vrai setup, du signal à la fin du trade, puis les fins sans trade. Les « pop-up » sont les réponses courtes que Telegram affiche après un appui.</p>
+<div class="grid"><figure id="T1" class="msg"><figcaption><span class="tag">T1</span> Card as a user receives it (product path)</figcaption><div class="bubble"><b>TO APPROVE · #1</b>
+BTC-PERP · LONG · Range Reclaim · BTC
+
+<b>Why now</b>
+• BTC traded below yesterday's low (63 878) down to 63 655, and the 4-hour candle closed back above it at 64 476.
+• The move back into yesterday's range can continue up to yesterday's high, 66 429.
+• Invalidated after entry by an hourly close back below 63 878.
+
+<pre>Entry   ≈ 64 502
+Stop      63 562   ≈ −$10.00
+Target    66 429   +$20.51
+Ratio     2.05
+Size      0.01064 BTC ≈ $686</pre>
+
+<i>Card valid until 10:15 while BTC stays between 63 878 and 64 492.</i></div><div class="btns"><span class="btn">Approve trade</span><span class="btn">Reject</span></div></figure><figure id="T2" class="msg"><figcaption><span class="tag">T2</span> After « Approve trade »: the confirmation screen</figcaption><div class="bubble"><b>TO CONFIRM · #1</b>
+BTC-PERP · LONG
+
+• Loss at stop: −$10.00 (1 R)
+• Gain at target: +$20.51 (2.05 R)
+
+⏰ Confirm by <b>10:04:10</b>.
+Nothing is followed for #1 yet.</div><div class="btns"><span class="btn">Confirm</span><span class="btn">Reject</span></div><div class="pop">Pop-up answer: Approve received — nothing decided yet. Confirm before 10:04:10.</div></figure><figure id="T3" class="msg"><figcaption><span class="tag">T3</span> After « Confirm »</figcaption><div class="bubble"><b>APPROVED · #1 · 10:03:10</b>
+BTC-PERP · LONG
+
+Decided. In progress within a minute if the price is still in the entry zone.</div><div class="pop">Pop-up answer: Received — recording your decision…</div></figure><figure id="T4" class="msg"><figcaption><span class="tag">T4</span> In progress (sent within a minute)</figcaption><div class="bubble"><b>IN PROGRESS · #1 · 10:04</b>
+BTC-PERP · LONG · Range Reclaim · BTC
+
+<pre>Entry   ≈ 64 502
+Stop      63 562   ≈ −$10.00
+Target    66 429   +$20.51
+Ratio     2.05
+Size      0.01064 BTC ≈ $686</pre></div></figure><figure id="T5" class="msg"><figcaption><span class="tag">T5</span> Ended (the stop, seven hours later)</figcaption><div class="bubble"><b>ENDED · Stop · #1</b>
+BTC-PERP · LONG · Range Reclaim · BTC
+
+Result: −$11.28 (−1.13 R)
+Stop at 63 499 · 17:00:00 · held 7 h</div></figure><figure id="T6" class="msg"><figcaption><span class="tag">T6</span> A card nobody answered, 15 minutes later</figcaption><div class="bubble"><b>EXPIRED · #1 · 10:15</b>
+BTC-PERP · LONG · Range Reclaim · BTC</div></figure><figure id="T7" class="msg"><figcaption><span class="tag">T7</span> A card whose price fell back below yesterday&#x27;s low before any decision</figcaption><div class="bubble"><b>INVALIDATED · #1 · 10:04</b>
+BTC-PERP · LONG · Range Reclaim · BTC
+
+Price back below yesterday's low.</div></figure><figure id="T8" class="msg"><figcaption><span class="tag">T8</span> Approved, but the price left the entry zone before the plan could start</figcaption><div class="bubble"><b>REFUSED · #1 · 10:03</b>
+BTC-PERP · LONG · Range Reclaim · BTC
+
+Price left the entry zone. Nothing followed.</div></figure><figure id="T9" class="msg"><figcaption><span class="tag">T9</span> « Confirm » pressed after the 60-second window</figcaption><div class="bubble"><b>TO APPROVE · #1</b>
+BTC-PERP · LONG · Range Reclaim · BTC
+
+<b>Why now</b>
+• BTC traded below yesterday's low (63 878) down to 63 655, and the 4-hour candle closed back above it at 64 476.
+• The move back into yesterday's range can continue up to yesterday's high, 66 429.
+• Invalidated after entry by an hourly close back below 63 878.
+
+<pre>Entry   ≈ 64 502
+Stop      63 562   ≈ −$10.00
+Target    66 429   +$20.51
+Ratio     2.05
+Size      0.01064 BTC ≈ $686</pre>
+
+<i>Card valid until 10:15 while BTC stays between 63 878 and 64 492.</i></div><div class="btns"><span class="btn">Approve trade</span><span class="btn">Reject</span></div><div class="pop">Pop-up answer: The 60 s confirmation window closed. Nothing was decided; the card is back — press Approve again.</div></figure></div>
+
+<h2>Telegram, démonstration</h2>
+<p class="note">La version 2 jouée sur le scénario fixe du 18 juin 2026. Les boutons suivent l'horloge réelle ; le trade suit la chronologie historique.</p>
+<div class="grid"><figure id="D1" class="msg"><figcaption><span class="tag">D1</span> Demonstration card (v2 on the 18 June 2026 scenario)</figcaption><div class="bubble"><b>DEMO · TO APPROVE · #1</b>
+BTC-PERP · LONG · Range Reclaim · BTC · v2
+Setup of 2026-06-18 10:00
+
+<b>Why now</b>
+• BTC traded below yesterday's low (63 878) down to 63 655, and the 4-hour candle closed back above it at 64 476.
+• The move back into yesterday's range can continue up to yesterday's high, 66 429.
+• Invalidated after entry by an hourly close back below 63 878.
+
+<pre>Entry   ≈ 64 502
+Stop      63 562   ≈ −$10.00
+Target    66 429   +$20.51
+Ratio     2.05
+Size      0.01064 BTC ≈ $686</pre>
+
+<i>Card valid until 10:25 while BTC stays between 63 878 and 64 492.</i></div><div class="btns"><span class="btn">Approve trade</span><span class="btn">Reject</span></div></figure><figure id="D2" class="msg"><figcaption><span class="tag">D2</span> After Approve then Confirm</figcaption><div class="bubble"><b>DEMO · APPROVED · #1 · 10:11:10</b>
+BTC-PERP · LONG
+
+Decided. The demonstration starts from its setup close within a minute.</div><div class="pop">Pop-up answer: Received — recording your decision…</div></figure><figure id="D3" class="msg"><figcaption><span class="tag">D3</span> Scenario in progress</figcaption><div class="bubble"><b>DEMO · SCENARIO IN PROGRESS · #1 · 10:12</b>
+BTC-PERP · LONG · Range Reclaim · BTC
+Setup of 2026-06-18 10:00
+
+<pre>Entry   ≈ 64 502
+Stop      63 562   ≈ −$10.00
+Target    66 429   +$20.51
+Ratio     2.05
+Size      0.01064 BTC ≈ $686</pre></div></figure><figure id="D4" class="msg"><figcaption><span class="tag">D4</span> Scenario ended</figcaption><div class="bubble"><b>DEMO · SCENARIO ENDED · Stop · #1</b>
+BTC-PERP · LONG · Range Reclaim · BTC
+Setup of 2026-06-18 10:00
+
+Result: −$11.28 (−1.13 R)
+Stop at 63 499 · 17:00:00 · held 7 h</div></figure></div>
+</div>
+<script>
+(function(){var b=document.getElementById('copier'),t=document.getElementById('consigne');
+b.addEventListener('click',function(){var s=t.textContent;
+ function sel(){var r=document.createRange();r.selectNodeContents(t);var w=getSelection();w.removeAllRanges();w.addRange(r);b.textContent='Texte sélectionné — ⌘C';}
+ try{navigator.clipboard.writeText(s).then(function(){b.textContent='Consigne copiée';},sel);}catch(x){sel();}});})();
+</script>
+
+</body></html>
