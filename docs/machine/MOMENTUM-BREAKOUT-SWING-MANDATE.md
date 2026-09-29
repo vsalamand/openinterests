@@ -271,9 +271,9 @@ there is a problem, as the existing interruption banner. On a desktop, a
 short sortable table; on a phone, rows. An opened plan shows first: entry,
 stop, risk at the stop (percent of the reference capital and 1 R in
 dollars; the stop distance in percent is never displayed), the +2 R price
-and the trailing state; then the chart; then, collapsed, the criteria
-against their thresholds, the sources with their read times, the size, the
-time limit and the signal expiry. Previous scans are reachable; the table's
+the trailing state and the signal's expiry in one line, "Valid until …";
+then the chart; then, collapsed, the criteria against their thresholds, the
+sources with their read times, the size and the time limit. Previous scans are reachable; the table's
 controls explore results, they never change the strategy's rules.
 
 **Chart — the official TradingView widget, never a chart built by
@@ -281,18 +281,19 @@ OpenInterests.** No in-house chart and no chart library fed by our data.
 The widget shows the exact Hyperliquid perpetual, symbol
 `HYPERLIQUID:<COIN>USDC.P` (coin in capitals: kPEPE is `KPEPEUSDC.P`), in
 Daily and 4-hour. Verified on 2026-09-29: all 178 active Hyperliquid
-perpetuals have their exact contract on TradingView, and the widget renders
-them in both intervals; an unknown symbol shows TradingView's own "This
-symbol doesn't exist" and nothing else. Entry, stop and +2 R stay in the
-plan's lines; they are not drawn on the widget, no drawing capability
-having been verified. When the widget cannot show a contract that exists on
-TradingView, the plan links to its exact TradingView chart; when the
-contract does not exist there, or its availability is unknown, the plan has
-no chart and says why. Never a spot market or another exchange's contract
-in its place. Choosing how availability is checked belongs to the interface
-code: the only machine check found is TradingView's symbol search, which is
-not a documented API. This choice changes neither the calculation sources
-nor the strategy's rules.
+perpetuals have their exact contract on TradingView, and the widget
+renders them in both intervals; an unknown symbol shows TradingView's own
+"This symbol doesn't exist" and nothing else. Entry, stop and +2 R stay in
+the plan's lines; they are not drawn on the widget, no drawing capability
+having been verified. The symbol is built from the coin, never looked up:
+the product depends on no symbol-search API, documented or not. Under
+every chart, a link to the exact TradingView chart. A contract TradingView
+lacks is shown by the widget itself as "This symbol doesn't exist", with
+nothing substituted; a contract found absent at a real-screen check is
+added to a versioned list, and its plan then has no chart and says why
+("No TradingView chart for this contract"). Never a spot market or another
+exchange's contract in its place. This choice changes neither the
+calculation sources nor the strategy's rules.
 
 **View strategy — a read-only rules page**, linked from the Screener and
 from every plan at the rules version that produced it (the production
@@ -311,9 +312,10 @@ results and missing data are flagged.
 
 **Declared execution, in the Journal fiche.** Time, entry price and size
 are **suggestions** prefilled from the plan and correctable; they become a
-declared execution only on an explicit confirmation. Before it, the fiche
-shows "execution not entered", no result of the taken trade, and the plan
-does not count as traded. After it, the **risk actually taken at the stop**
+declared execution only on an explicit confirmation. Between the Telegram
+confirmation and that one, the plan's state is **"Approved · execution not
+entered"**: it stays followed as a proposal (its reference outcome), does
+not count as traded, and has no R of a taken trade. After it, the **risk actually taken at the stop**
 is computed from the declared entry and size, `(declared entry − stop) ×
 declared size`, in dollars and percent of the reference capital, never
 assumed equal to the plan's 0.75 %; the taken trade's R is measured on it.
