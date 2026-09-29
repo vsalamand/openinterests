@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""ONE RUN OF THE MOMENTUM BREAKOUT NOTIFIER — plans in the existing Telegram
+approval flow (mandate §7, §11).
+
+    OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout \\
+    OI_APPROVAL_DIR=… OI_TG_TOKEN_AGENT=… OI_TG_CHAT_AGENT=… \\
+        python scripts/machine/momentum_notify.py
+
+Run every minute by a timer, apart from the pilot's second. Proposes the
+plans the reference follow has taken, reads back the decisions, closes the
+intentions, notifies a taken trade's +2R and outcome. It places no order and
+refuses to run next to anything that names a key. Exit 0 on a run (even one
+that found the registry busy: the next run retries), 2 when refused.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
+from openinterests.research.momentum_breakout.notify import Notifier  # noqa: E402
+from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
+
+NAMES = ("OI_MOMENTUM_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT")
+
+
+def main(environ=None, *, transport=None, clock=None) -> int:
+    environ = os.environ if environ is None else environ
+    try:
+        refuse_keys(dict(environ))
+        missing = [n for n in NAMES if not environ.get(n)]
+        if missing:
+            raise PilotRefusal(f"missing {missing}")
+        try:
+            chat = int(environ["OI_TG_CHAT_AGENT"])
+        except ValueError:
+            raise PilotRefusal("OI_TG_CHAT_AGENT is not a chat id") from None
+    except PilotRefusal as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    kwargs = {} if clock is None else {"clock": clock}
+    notifier = Notifier(root=environ["OI_MOMENTUM_DIR"], approval_dir=environ["OI_APPROVAL_DIR"],
+                        transport=transport or TransportTelegram(),
+                        jeton=environ["OI_TG_TOKEN_AGENT"], chat=chat,
+                        dashboard_url=environ.get("OI_DASHBOARD_URL") or None, **kwargs)
+    out = notifier.run()
+    print("momentum notify: " + ", ".join(
+        f"{k} {len(v)}" for k, v in out.items() if isinstance(v, list))
+        + (f"; registry busy, retried next run" if out["busy"] else ""), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

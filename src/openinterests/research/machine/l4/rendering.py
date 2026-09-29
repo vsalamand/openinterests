@@ -39,6 +39,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from ....notify.telegram import _MAX as LIMITE_MESSAGE
+from ...momentum_breakout import telegram as momentum
 from ...paper import telegram_text as papier
 from ...paper.model import parse_utc
 from ..execution import ExecutionRefusal
@@ -183,6 +184,17 @@ def _verifiee(proposee) -> dict:
     return montre
 
 
+def _vue(proposee) -> dict:
+    """What a Momentum Breakout text needs, read from the VERIFIED proposal,
+    or a refusal: a card whose fields cannot be read is not shown."""
+    try:
+        return momentum.view(proposee)
+    except (KeyError, ValueError, ArithmeticError) as exc:
+        raise ExecutionRefusal(
+            f"proposition Momentum Breakout illisible ({exc}) — rien n'est "
+            f"affiché") from None
+
+
 def _entete(montre: dict, maintenant=None) -> str:
     """Les deux lignes qui ne bougent jamais de place.
 
@@ -208,6 +220,8 @@ def texte_initial(proposee, *, maintenant=None) -> str:
     aligner sans le dire ferait lire une exactitude qui n'existe pas.
     """
     m = _verifiee(proposee)
+    if _papier(proposee) and momentum.is_momentum(proposee):
+        return _borne(momentum.card_view(_vue(proposee), momentum.number_of(proposee)))
     if _papier(proposee):
         return _borne(papier.card(proposee))
     return _borne(
@@ -260,6 +274,9 @@ def texte_confirmation(proposee, *, confirmer_avant=None) -> str:
     et une échéance qu'un humain court se dit à la seconde.
     """
     m = _verifiee(proposee)
+    if _papier(proposee) and momentum.is_momentum(proposee):
+        return _borne(momentum.confirmation_view(
+            _vue(proposee), momentum.number_of(proposee), until_ts=confirmer_avant))
     if _papier(proposee):
         return _borne(papier.confirmation(proposee, until_ts=confirmer_avant))
     return _borne(
@@ -321,6 +338,11 @@ def texte_final(proposee, decision, publication, *, instant=None) -> str:
         return etat
     _verifiee(proposee)
     quand = None if instant is None else parse_utc(_instant("instant", instant))
+    if momentum.is_momentum(proposee):
+        return _borne(momentum.decided_view(
+            _vue(proposee), momentum.number_of(proposee),
+            approved=decision["event"] == APPROUVEE,
+            durable=publication is not None, at_ts=quand))
     return _borne(papier.decided(
         proposee, approved=decision["event"] == APPROUVEE,
         durable=publication is not None, at_ts=quand))
