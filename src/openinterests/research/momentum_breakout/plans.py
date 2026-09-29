@@ -1,0 +1,180 @@
+"""PLANS ISSUED FROM A SCAN — Momentum Breakout Swing, mandate §2, §3, §5.
+
+`issue` turns the six best candidates of a recorded scan into plan fiches
+(`record.py`), saved in the store, and says why any is withheld:
+
+- no reference capital entered → no priced plan (`no reference capital`);
+- a plan already active on the instrument, or a stop hit within the 14
+  days before → not proposed again;
+- the ENTRY is the confirmed entry after the breakout: the Hyperliquid mark
+  read by the scan at its decision instant;
+- the STOP is one price step below the breakout candle's low, the step being
+  Hyperliquid's price grid (five significant figures, at most 6 − size
+  decimals); the plan is rejected when it lies more than 10 % below the
+  entry (`stop beyond 10 %`), and the stop is never moved closer;
+- the SIZE is 0.75 % of the reference capital divided by the entry-to-stop
+  distance, rounded DOWN to the asset's size decimals, so the risk at the
+  stop never exceeds 0.75 %;
+- +2 R is entry + 2 × (entry − stop); the signal expires 48 hours after the
+  breakout candle's close; the time limit is 14 days after entry.
+
+Issuing a plan sends nothing: diffusion belongs to step 4, once the
+reference follow works.
+"""
+from __future__ import annotations
+
+import math
+from decimal import ROUND_DOWN, Decimal
+
+from . import record as rec
+
+D = Decimal
+RISK_FRACTION = D("0.0075")
+MAX_STOP_DISTANCE = D("0.10")
+DAY_MS = rec.DAY_MS
+EXPIRY_MS = 48 * 3600 * 1000
+TIME_LIMIT_MS = 14 * DAY_MS
+NO_REPEAT_AFTER_STOP_MS = 14 * DAY_MS
+STOP_REASONS = ("initial stop", "trailing stop", "stop crossed during interruption")
+CONVENTIONS = {"trigger_price": "Hyperliquid mark price", "trailing": "closed 4-hour candles",
+               "gap": "first observable price", "missing": "outcome incomplete",
+               "fees": "Hyperliquid taker 0.045 % at entry and at exit",
+               "funding": "size × oracle price × hourly rate"}
+
+
+def price_step(price: Decimal, sz_decimals: int) -> Decimal:
+    """Hyperliquid's price grid near `price`: five significant figures, and
+    no more than 6 − size decimals."""
+    exponent = math.floor(price.log10()) - 4
+    return max(D(10) ** exponent, D(10) ** -(6 - sz_decimals))
+
+
+def _blocked(coin: str, fiches: list, at_ms: int) -> "str | None":
+    for f in fiches:
+        if f["instrument"] != coin:
+            continue
+        if f["status"] == "active":
+            return "plan already active"
+        exit_ = f["result"]["exit"]
+        if exit_ and exit_["reason"] in STOP_REASONS \
+                and at_ms - rec.ms(exit_["at"]) < NO_REPEAT_AFTER_STOP_MS:
+            return "stopped within 14 days"
+    return None
+
+
+def _filters(c: dict, at: str) -> list:
+    d = c["daily"]
+    lo, hi = c["volume_bounds"]
+    rows = [
+        ("24 h volume", c["day_notional"], "> 5000000", "Hyperliquid dayNtlVlm"),
+        ("market cap", c["market_cap"], "> 50000000", f"CoinGecko {c['asset_id']}"),
+        ("24 h change", d["change_24h"], "0.08 to 0.30", "Hyperliquid Daily candles"),
+        ("7-day change", d["change_7d"], "0.15 to 0.60", "Hyperliquid Daily candles"),
+        ("breakout", f"close {d['close']} > 20-day high {d['high_20']}", "strictly above",
+         "Hyperliquid Daily candles"),
+        ("breakout volume", f"{lo} to {hi}", ">= 1.8 on the lower bound",
+         "Hyperliquid 1-minute and 15-minute candles"),
+        ("cleanliness", f"body {d['body']}, upper wick {d['upper_wick']}",
+         "body >= 0.60, wick <= 0.30", "the breakout candle"),
+        ("trend", f"close {d['close']} > EMA 50 {d['ema_50']}", "above", "Hyperliquid Daily"),
+        ("RSI", d["rsi_14"], "55 to 75", "Hyperliquid Daily"),
+        ("ADX", d["adx_14"], "> 22", "Hyperliquid Daily"),
+        ("relative strength", f"beats {c['score']['comparator']}", "24 h and 7 days",
+         "Hyperliquid Daily"),
+        ("open interest", f"{c['oi_now']} vs {c['oi_d3']} at {rec.iso(c['oi_d3_at_ms'])}",
+         "higher than at t − 72 h", "Hyperliquid, captured"),
+        ("funding", c["funding"], "< 0.0001 per hour", "Hyperliquid asset context"),
+    ]
+    return [{"name": n, "value": str(v), "rule": r, "source": s, "read_at": at}
+            for n, v, r, s in rows]
+
+
+def _fiche(record: dict, c: dict, capital: dict, sz: int) -> "dict | str":
+    entry = D(str(c["mark"]))
+    low = D(str(c["daily"]["low"]))
+    step = price_step(low, sz)
+    stop = (low - step).quantize(step)
+    distance = entry - stop
+    if distance <= 0 or distance / entry > MAX_STOP_DISTANCE:
+        return "stop beyond 10 %"
+    cap = D(capital["reference_usd"])
+    size_step = D(10) ** -sz
+    size = (cap * RISK_FRACTION / distance).quantize(size_step, rounding=ROUND_DOWN)
+    if size <= 0:
+        return "size below the asset's minimum step"
+    risk = size * distance
+    at_ms = record["decision_ms"]
+    at = rec.iso(at_ms)
+    s = c["score"]
+    fiche = {
+        "schema": rec.SCHEMA, "plan_id": f"mbs-{record['scan_id']}-{c['coin']}",
+        "specialist": rec.SPECIALIST, "version": rec.RULES_VERSION,
+        "instrument": c["coin"],
+        "identity": {"hyperliquid": c["coin"], "market_cap_source": "CoinGecko",
+                     "asset_id": c["asset_id"]},
+        "scan_id": record["scan_id"], "scan_at": at,
+        "breakout_day": rec.iso(c["daily"]["breakout_day_ms"]), "rank": c["rank"],
+        "filters": _filters(c, at),
+        "score": {"total": str(s["total"]), "total_unrounded": str(s["total_unrounded"]),
+                  "comparator": s["comparator"],
+                  "factors": {k: str(v) for k, v in s["factors"].items()},
+                  "relative_volume_estimate": {
+                      k: str(v) for k, v in s["relative_volume_estimate"].items()}},
+        "reference_capital_usd": str(cap), "reference_capital_set_at": capital["set_at"],
+        "entry": {"mode": "confirmed", "price": str(c["mark"]), "at": at, "recomputed": False},
+        "signal_expires_at": rec.iso(c["daily"]["breakout_day_ms"] + DAY_MS + EXPIRY_MS),
+        "initial_stop": str(stop),
+        "risk_pct": str((risk / cap * 100).quantize(D("0.01"))),
+        "risk_ref_usd": str(risk), "size_ref": str(size),
+        "stop_distance_pct": str((distance / entry * 100).quantize(D("0.01"))),
+        "activation_2r_price": str((entry + 2 * distance).quantize(step)),
+        "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)",
+                     "active": False, "level": None, "updated_at": None},
+        "time_limit_at": rec.iso(at_ms + TIME_LIMIT_MS),
+        "conventions": dict(CONVENTIONS),
+        "status": "active",
+        "decision": {"by": "Vincent", "via": "existing Telegram approval flow",
+                     "choice": "pending", "at": None},
+        "execution": {"state": "not entered",
+                      "suggested": {"at": at, "entry_price": str(c["mark"]), "size": str(size)},
+                      "declared": None, "risk_taken_usd": None, "risk_taken_pct": None},
+        "follow": {"observations": 0, "median_interval_s": None, "max_interval_s": None,
+                   "interruptions": []},
+        "events": [{"kind": "issued", "at": at,
+                    "detail": f"rank {c['rank']} of the {record['scan_id']} scan"}],
+        "result": {"state": "open", "exit": None, "gross_r": None, "fees_usd": None,
+                   "funding_usd": None, "net_usd": None, "final_r_net": None, "missing": [],
+                   "incomplete_from": None, "incomplete_reason": None},
+        "trade_result": None,
+    }
+    return fiche
+
+
+def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals: dict) -> dict:
+    """{"issued": [fiche, …], "withheld": {coin: reason}} for this scan."""
+    issued, withheld = [], {}
+    existing = store.all()
+    known = {f["plan_id"] for f in existing}
+    for c in record["candidates"]:
+        if c.get("state") != "plan":
+            continue
+        if f"mbs-{record['scan_id']}-{c['coin']}" in known:
+            continue
+        if capital is None:
+            withheld[c["coin"]] = "no reference capital"
+            continue
+        reason = _blocked(c["coin"], existing, record["decision_ms"])
+        if reason is None and c["coin"] not in sz_decimals:
+            reason = "size decimals unknown"
+        if reason:
+            withheld[c["coin"]] = reason
+            continue
+        built = _fiche(record, c, capital, sz_decimals[c["coin"]])
+        if isinstance(built, str):
+            withheld[c["coin"]] = built
+            continue
+        fiche = built
+        store.save(fiche)
+        existing.append(fiche)
+        issued.append(fiche)
+    return {"issued": issued, "withheld": withheld}

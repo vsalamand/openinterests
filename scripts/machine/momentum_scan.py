@@ -49,8 +49,11 @@ def main(argv=None, environ=None, **seams) -> int:
     except PilotRefusal as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
+    #: PLANS ARE ISSUED ONLY WHEN SWITCHED ON (mandate §11): off until the
+    #: reference follow runs; the deployed unit does not set it.
+    issue = environ.get("OI_MOMENTUM_ISSUE_PLANS") == "1"
     record = run.run_scan(argv[0], root=environ["OI_MOMENTUM_DIR"],
-                          key=environ[mc.KEY_VARIABLE], **seams)
+                          key=environ[mc.KEY_VARIABLE], issue_plans=issue, **seams)
     top = ", ".join(f"{r} {n}" for r, n in list(record["counts"].items())[:3])
     print(f"{record['label']}: {len(record['candidates'])} candidate(s) of "
           f"{record['universe']}; excluded: {top}; weight {record['reads']['weight_spent']}",
