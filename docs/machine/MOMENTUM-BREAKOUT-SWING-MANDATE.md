@@ -47,22 +47,22 @@ valid result.**
 | filter | rule | source · availability | when missing or failed |
 |---|---|---|---|
 | universe | tradable perpetual on Hyperliquid | Hyperliquid perpetuals list, at the scan | `not tradable on Hyperliquid` |
-| liquidity | 24 h notional volume **strictly above $5 M** | Hyperliquid asset context `dayNtlVlm`, at the scan | `24 h volume ≤ $5 M` |
+| liquidity | 24 h notional volume **strictly above $5 M** | Hyperliquid asset context `dayNtlVlm`, Hyperliquid's own notional volume over its rolling 24 hours, read in the scan (§3bis) | `24 h volume ≤ $5 M` |
 | market cap | **strictly above $50 M** | CoinGecko, Binance or another suitable source, through an identity mapping perpetual → asset shown with the figure | this instrument only is excluded: `market cap not found` or `identity ambiguous` |
 | 24 h change | daily close-to-close change **from +8 % to +30 %** | Hyperliquid daily candles, closed | `24 h change out of band` |
 | 7-day change | daily close-to-close change over seven days **from +15 % to +60 %** | idem | `7-day change out of band` |
 | breakout | daily close **strictly above the highest high of the 20 previous daily candles** | idem | `no breakout` |
-| breakout volume | **quote volume** of the breakout candle **≥ 1.8 ×** the simple average of the 20 previous candles' quote volume | Hyperliquid daily candles (base volume × close, the project's convention for Hyperliquid candles); another named source (§0) if Hyperliquid's figure is insufficient | `volume below 1.8×` |
+| breakout volume | **quote volume** of the breakout candle **≥ 1.8 ×** the simple average of the 20 previous candles' quote volume | exact bounds of each UTC day's quote volume from Hyperliquid intraday candles: 1-minute for the breakout day, 15-minute for the 20 previous days (§3bis); never base volume × close | `volume below 1.8×`; bounds straddling 1.8× or a day's candles incomplete: `quote volume undetermined` |
 | breakout cleanliness | body **≥ 60 %** of the candle's total range **and** upper wick **≤ 30 %** of it | the breakout candle | `breakout not clean` |
 | trend | daily close **above the Daily 50 EMA** | Hyperliquid daily candles | `below the 50 EMA` |
 | RSI | Daily RSI 14 **between 55 and 75** | idem | `RSI out of band` |
 | ADX | Daily ADX 14 **above 22** | idem | `ADX ≤ 22` |
 | relative strength | outperforms **the same asset, BTC or ETH, over 24 h and over seven days**; BTC is compared with ETH only, ETH with BTC only | idem, with the BTC and ETH daily candles | `no outperformance` |
-| open interest | **Hyperliquid** open interest of the day **above that of D−3** | Hyperliquid asset context `openInterest`, captured by the product | `open interest not rising`; history missing: `Hyperliquid open-interest history missing` |
+| open interest | **Hyperliquid** open interest of the day **above that of D−3** | Hyperliquid asset context `openInterest`, in contracts: the scan's own read at instant t against the product's capture closest to t − 72 h, within ±10 minutes (§3bis) | `open interest not rising`; no capture in that window: `Hyperliquid open-interest history missing` |
 | funding | Hyperliquid hourly funding **strictly below +0.01 %** | Hyperliquid asset context `funding`, at the scan | from +0.01 % to below +0.015 %: `funding above threshold`; **+0.015 % and above**: `funding extreme`; unreadable: `funding unknown` |
 
-**Open-interest capture starts during construction**, so the history the
-filter needs exists before the first real scan. If the required
+**Open-interest capture starts during construction**, at least 72 hours
+before the first real scan, so the history the filter needs exists. If the required
 Hyperliquid history is missing for an instrument, that instrument is
 excluded with its reason. **No transitional substitute from Binance open
 interest.**
@@ -148,6 +148,102 @@ its **final R net of fees and of the funding observed**, under visible
 calculation conventions. When a needed component is missing, the result is
 shown as **provisional** and never called "final net R".
 
+## 3bis · Data and follow contract — measures, instants, freshness
+
+This section fixes how the rules above are measured. It changes no
+threshold, score, scan time or exit rule. Measurements quoted were made on
+Hyperliquid's public API on 2026-09-29.
+
+**Quote volume of a day.** A day's quote volume is the sum of price ×
+size of its trades, over the UTC day of the Daily candle. Hyperliquid
+serves no quote volume per candle: its candles carry `v` in base units.
+Base volume × close is only an estimate: on the UTC day of 2026-09-28,
+across eleven perpetuals from BTC to the $5 M liquidity floor, it differed
+from the 1-minute reconstruction by −3.5 % to +6.7 %. On a breakout day,
+whose close lies far above the day's average traded price, it overstates
+the very candle the filter tests. It is not used. Every trade inside a
+candle traded between that candle's low and high, so over a day's candles
+**Σ v × low ≤ quote volume ≤ Σ v × high**, an exact bound. The breakout
+day is bounded from its 1 440 one-minute candles, which Hyperliquid serves
+about 3.5 days back, so they always cover the breakout day at a scan. Each
+of the 20 previous days is bounded from its 96 fifteen-minute candles,
+served about 52 days back. Measured bound widths: 0.09–0.89 % of the day's
+volume at one minute, 0.42–2.2 % at fifteen minutes. **A day counts only
+if its intraday base volumes add up to its Daily candle's base volume**:
+this proves no candle is missing, and it held exactly on 2026-09-28,
+including for the three thinnest perpetuals. The ratio's lower bound is
+the breakout day's lower bound over the average of the previous days'
+upper bounds, and its upper bound the reverse. The filter passes when the
+lower bound is ≥ 1.8. It fails with `volume below 1.8×` when the upper
+bound is below 1.8. Otherwise, or when a day is incomplete, the instrument
+is excluded with `quote volume undetermined`. The score's relative volume
+is the midpoint of the ratio's bounds, which are shown beside it. The 24 h
+liquidity filter uses Hyperliquid's own `dayNtlVlm`, its notional volume
+over its rolling 24 hours at the read instant, as served. That window is
+Hyperliquid's and is not documented; a 1-minute reconstruction differs
+from it by 0.25–0.54 %. It is labelled "Hyperliquid 24 h notional volume".
+
+**Open interest at consistent instants.** The value is `openInterest` as
+Hyperliquid serves it, in contracts, not dollars, so a price move alone
+does not raise it. Every 5 minutes on the UTC grid (:00, :05, …) the
+product captures the asset contexts of every perpetual (`openInterest`,
+`markPx`, `oraclePx`, `funding`, `dayNtlVlm`) with their read instant. OI
+of the day is the value in the scan's own read, at instant t. OI of D−3 is
+the captured value whose read instant is closest to **t − 72 hours**,
+admitted only **within ±10 minutes** of it; otherwise the instrument is
+excluded with `Hyperliquid open-interest history missing`. The rise, for
+the filter and the score, is OI(t) ÷ OI(t − 72 h) − 1.
+
+**Freshness of mandatory data**, judged at the decision instant t. Data
+too old or absent gives the named exclusion, never a default:
+
+| data | admitted | too old or absent |
+|---|---|---|
+| universe, `dayNtlVlm`, `funding`, `openInterest` | one read of the asset contexts, at most 60 s before t | re-read once; still unreadable: the filter's reason (`funding unknown`, …) or, for the universe, a failed scan named as such |
+| Daily candles | the candle closing at the latest 00:00 UTC before t, served closed, history contiguous; the Asia scan waits for it up to 15 minutes after 00:00 UTC | `daily candle not served`; fewer than 50 closed Daily candles: `daily history too short` (no 50 EMA); BTC or ETH candle missing: `comparator candle not served` |
+| intraday candles for quote volume | read in the scan, complete as above | `quote volume undetermined` |
+| market cap | the source's own update instant at most 60 minutes before t | `market cap stale` |
+| open interest at D−3 | a capture within ±10 minutes of t − 72 h | `Hyperliquid open-interest history missing` |
+| 4-hour candles (retest, trailing) | the candle closing at the latest 4-hour boundary, served closed | the evaluation waits; when the candle is served, the follow is replayed in chronological order from the recorded observations; nothing is skipped |
+
+A retest's touch is a closed 4-hour candle whose low is at or below the
+breakout level; its confirmation, a later 4-hour close strictly above it.
+
+**The follow between scans.** While a plan is active, from its issue to
+its outcome, the follow reads Hyperliquid's asset contexts **every 2
+seconds** and records each mark and oracle price with its read instant.
+Measured on 2026-09-29, Hyperliquid publishes a new mark price about every
+3 seconds (12 changes in 40 seconds), with a median read latency of 0.5
+seconds. A 2-second read therefore sees essentially every published mark;
+an excursion shorter than one publication is invisible to any observer.
+Each read weighs 20 of Hyperliquid's 1 200 per minute per IP address, so 600
+per minute. Every outcome records its number of observations, its median
+and maximum interval, and its interruptions.
+
+- An interval of **up to 10 seconds** between two successful reads is
+  normal. A level found crossed at a read is taken at that read's mark:
+  the decided "first observable price".
+- An interval **longer than 10 seconds** is an interruption, from a (last
+  read) to b (first read after). The stop active at a can only have risen
+  during it, so a mark at b below that stop proves the exit: it is taken
+  at b's mark, the first observable price. Whether the initial or the
+  trailing stop ended the trade, and when, is unknown and said. In every
+  other case a level may have been crossed unseen, and the order of events
+  is unknown. The reference outcome becomes **incomplete from a**, with
+  the reason "interruption a → b, order of events unknown". The follow
+  keeps observing and showing the path, but that outcome never becomes
+  final. No mark-price history is reconstructed from trade candles.
+- **Funding**, paid hourly, is valued as Hyperliquid does: size × oracle
+  price × hourly rate, a long paying a positive rate. The rate is read from
+  `fundingHistory`, which Hyperliquid serves historically, so a late read
+  recovers it. The oracle price is the follow's read nearest the funding
+  instant, admitted within ±10 seconds. A missing rate or oracle price
+  leaves that hour missing: the result stays **provisional**, with the
+  missing hours listed, and is never estimated.
+
+These rules apply identically to the reference outcome and to a taken
+trade's follow from its declared execution.
+
 ## 4 · The score — six factors, Vincent's weights
 
 The score ranks **only the candidates that passed every filter**; it never
@@ -218,7 +314,9 @@ Its fields, at least:
                 "declared": {"at": null, "entry_price": null, "size": null, "confirmed_at": null},
                 "risk_taken_usd": "(declared entry − stop) × declared size; null before confirmation",
                 "risk_taken_pct": "that amount in percent of the reference capital"},
-  "exit": {"reason": "initial stop | trailing stop | 14-day limit", "at": null, "price": null},
+  "exit": {"reason": "initial stop | trailing stop | stop crossed during interruption | 14-day limit", "at": null, "price": null},
+  "follow": {"observations": 0, "median_interval_s": null, "max_interval_s": null,
+             "interruptions": [{"from": "…", "to": "…", "effect": "none | exit at first observable price | incomplete"}]},
   "result": {"final_r_net": null, "fees_usd": null, "funding_usd": null,
              "state": "provisional | final", "missing": []}
 }
@@ -331,7 +429,9 @@ waits for Vincent's ratification of the review.
 
 | item | reuse | new |
 |---|---|---|
-| Hyperliquid open-interest capture | `scripts/archive_hl.py snapshot` (reads meta, asset contexts, funding) | periodic capture, rolling history file |
+| Hyperliquid asset-context capture (open interest, mark, oracle, funding, 24 h notional) | `scripts/archive_hl.py snapshot` (reads meta, asset contexts, funding) | capture every 5 minutes on the UTC grid, rolling history file |
+| quote-volume bounds | Hyperliquid 1-minute and 15-minute candles | exact bounds, completeness check against the Daily candle |
+| mark-price follow | — | a read of the asset contexts every 2 seconds while a plan is active, recorded; interruption handling |
 | market-cap connector and identity map | — | CoinGecko or other source, the map as a versioned file |
 | daily and 4-hour indicators (changes, 20-day high, quote volume, cleanliness, 50 EMA, RSI 14, ADX 14, relative strength, 4-hour 10 EMA) | daily candles served and archived | pure functions |
 | the specialist: filters, score, ranking, plans, text and JSON | family contract, availability at T, named silences | new |
@@ -380,6 +480,17 @@ $0, no model call.
   crossed between two observations taken at the first observable price;
   an incomplete outcome when a price is missing; a provisional result when
   fees or funding are missing; the two records kept apart.
+- **The data contract (§3bis)**, on hand-derived fixtures: a breakout
+  that base volume × close would pass but the quote-volume bounds fail; a
+  ratio whose bounds straddle 1.8 and a day whose intraday volumes do not
+  add up, both `quote volume undetermined`; open interest at D−3 inside
+  and outside ±10 minutes of t − 72 h; each freshness row, too old and
+  absent, giving its named exclusion; a late 4-hour candle giving, once
+  served, the same outcome as an on-time one; an interruption with the
+  mark below the stop at b (exit at b's mark) and one without (incomplete
+  from a); a funding hour without rate or oracle read (provisional); the
+  observation counts and intervals recorded. At the first control after
+  deployment, the recorded median and maximum intervals of a real follow.
 - **The JSON**: every plan validates against the schema; the schema has
   no TP1, no partial exit, no fixed target, no forecast ratio.
 - **Availability at T**: a row published after the read instant is absent
@@ -394,13 +505,14 @@ $0, no model call.
 
 Real orders; automatic activation; testnet or mainnet operation; backtest,
 replay, proof of edge; parameter search; reopening K1; the short side;
-partial sales, TP1 or fixed TP2; a reward-to-risk filter or forecast ratio;
-an exit on a daily close below the breakout level (not decided); moving
-the stop closer to fit the 10 % bound; any substitute for Hyperliquid open
-interest; any automatic scan other than the three openings; a generic strategy
-builder; free creation or editing of
-strategies; a performance table; any rule not written in Vincent's brief
-or decisions.
+partial sales, TP1 or fixed TP2; a reward-to-risk filter or forecast
+ratio; an exit on a daily close below the breakout level (not decided);
+moving the stop closer to fit the 10 % bound; any substitute for
+Hyperliquid open interest; a quote volume estimated as base volume ×
+close; a mark-price history reconstructed from trade candles; any
+automatic scan other than the three openings; a generic strategy builder;
+free creation or editing of strategies; a performance table; any rule not
+written in Vincent's brief or decisions.
 
 ## 11 · Start, autonomy, checkpoints
 
