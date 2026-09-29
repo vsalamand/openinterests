@@ -7,7 +7,9 @@
 - a plan already active on the instrument, or a stop hit within the 14
   days before → not proposed again;
 - the ENTRY is the confirmed entry after the breakout: the Hyperliquid mark
-  read by the scan at its decision instant;
+  read AGAIN when the fiche is written (`entries`), because the follow
+  counts the entry as its first observation and a scan takes about a
+  minute; without that read, the scan's own mark (tests only);
 - the STOP is one price step below the breakout candle's low, the step being
   Hyperliquid's price grid (five significant figures, at most 6 − size
   decimals); the plan is rejected when it lies more than 10 % below the
@@ -89,8 +91,9 @@ def _filters(c: dict, at: str) -> list:
             for n, v, r, s in rows]
 
 
-def _fiche(record: dict, c: dict, capital: dict, sz: int) -> "dict | str":
-    entry = D(str(c["mark"]))
+def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple) -> "dict | str":
+    entry_text, at_ms = str(entry_at[0]), int(entry_at[1])
+    entry = D(entry_text)
     low = D(str(c["daily"]["low"]))
     step = price_step(low, sz)
     stop = (low - step).quantize(step)
@@ -103,8 +106,8 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int) -> "dict | str":
     if size <= 0:
         return "size below the asset's minimum step"
     risk = size * distance
-    at_ms = record["decision_ms"]
     at = rec.iso(at_ms)
+    scan_at = rec.iso(record["decision_ms"])
     s = c["score"]
     fiche = {
         "schema": rec.SCHEMA, "plan_id": f"mbs-{record['scan_id']}-{c['coin']}",
@@ -112,16 +115,16 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int) -> "dict | str":
         "instrument": c["coin"],
         "identity": {"hyperliquid": c["coin"], "market_cap_source": "CoinGecko",
                      "asset_id": c["asset_id"]},
-        "scan_id": record["scan_id"], "scan_at": at,
+        "scan_id": record["scan_id"], "scan_at": scan_at,
         "breakout_day": rec.iso(c["daily"]["breakout_day_ms"]), "rank": c["rank"],
-        "filters": _filters(c, at),
+        "filters": _filters(c, scan_at),
         "score": {"total": str(s["total"]), "total_unrounded": str(s["total_unrounded"]),
                   "comparator": s["comparator"],
                   "factors": {k: str(v) for k, v in s["factors"].items()},
                   "relative_volume_estimate": {
                       k: str(v) for k, v in s["relative_volume_estimate"].items()}},
         "reference_capital_usd": str(cap), "reference_capital_set_at": capital["set_at"],
-        "entry": {"mode": "confirmed", "price": str(c["mark"]), "at": at, "recomputed": False},
+        "entry": {"mode": "confirmed", "price": entry_text, "at": at, "recomputed": False},
         "signal_expires_at": rec.iso(c["daily"]["breakout_day_ms"] + DAY_MS + EXPIRY_MS),
         "initial_stop": str(stop),
         "risk_pct": str((risk / cap * 100).quantize(D("0.01"))),
@@ -136,7 +139,7 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int) -> "dict | str":
         "decision": {"by": "Vincent", "via": "existing Telegram approval flow",
                      "choice": "pending", "at": None},
         "execution": {"state": "not entered",
-                      "suggested": {"at": at, "entry_price": str(c["mark"]), "size": str(size)},
+                      "suggested": {"at": at, "entry_price": entry_text, "size": str(size)},
                       "declared": None, "risk_taken_usd": None, "risk_taken_pct": None},
         "follow": {"observations": 0, "median_interval_s": None, "max_interval_s": None,
                    "interruptions": []},
@@ -150,7 +153,8 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int) -> "dict | str":
     return fiche
 
 
-def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals: dict) -> dict:
+def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals: dict,
+          entries: "dict | None" = None) -> dict:
     """{"issued": [fiche, …], "withheld": {coin: reason}} for this scan."""
     issued, withheld = [], {}
     existing = store.all()
@@ -166,10 +170,14 @@ def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals
         reason = _blocked(c["coin"], existing, record["decision_ms"])
         if reason is None and c["coin"] not in sz_decimals:
             reason = "size decimals unknown"
+        if reason is None and entries is not None and c["coin"] not in entries:
+            reason = "no mark at issuance"
         if reason:
             withheld[c["coin"]] = reason
             continue
-        built = _fiche(record, c, capital, sz_decimals[c["coin"]])
+        entry_at = entries[c["coin"]] if entries is not None \
+            else (c["mark"], record["decision_ms"])
+        built = _fiche(record, c, capital, sz_decimals[c["coin"]], entry_at)
         if isinstance(built, str):
             withheld[c["coin"]] = built
             continue
