@@ -27,7 +27,8 @@ from pathlib import Path
 from openinterests.research.paper.market import Unavailable, post_json
 
 from . import candles as cd
-from . import capture, indicators, market_cap as mc, plans, record, scan, sessions, volume
+from . import capture, indicators, market_cap as mc, plans, scan, sessions, volume
+from . import record as fiches
 
 DAY_MS = cd.INTERVAL_MS["1d"]
 WAIT_DAILY_S = 15 * 60
@@ -165,7 +166,12 @@ def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
                   "market_caps": caps_error or "read", "weight_spent": pacer.total},
         "plans_issued": 0, "plans": [], "withheld": {},
     }
-    if issue_plans:
+    guard = fiches.follow_running(root, now_ms=t_ms) if issue_plans else None
+    if issue_plans and guard:
+        #: NO PLAN WITHOUT ITS FOLLOW (mandate §11): every plan is withheld,
+        #: with the reason, while the reference follow does not run.
+        record["withheld"] = {c["coin"]: guard for c in ranked if c["state"] == "plan"}
+    elif issue_plans:
         meta = post({"type": "meta"})
         sz = {u["name"]: u["szDecimals"] for u in meta.get("universe", [])
               if isinstance(u, dict) and isinstance(u.get("szDecimals"), int)}
@@ -178,12 +184,12 @@ def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
     return record
 
 
-def record_store(root) -> "record.Store":
-    return record.Store(root)
+def record_store(root) -> "fiches.Store":
+    return fiches.Store(root)
 
 
 def record_capital(root):
-    return record.read_capital(root)
+    return fiches.read_capital(root)
 
 
 def save(root, record: dict) -> Path:
