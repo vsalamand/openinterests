@@ -211,7 +211,10 @@ Its fields, at least:
   "conventions": {"trigger_price": "Hyperliquid mark price", "trailing": "closed 4-hour candles",
                   "gap": "first observable price", "missing": "outcome incomplete"},
   "status": "issued | approved | declined | expired | active | closed",
-  "decision": {"by": "Vincent", "choice": "taken | passed | none", "at": null},
+  "decision": {"by": "Vincent", "via": "existing Telegram approval flow",
+               "choice": "approved | rejected | expired", "at": null},
+  "execution": {"declared": false, "at": null, "entry_price": null, "size": null,
+                "prefilled_from_plan": true},
   "exit": {"reason": "initial stop | trailing stop | 14-day limit", "at": null, "price": null},
   "result": {"final_r_net": null, "fees_usd": null, "funding_usd": null,
              "state": "provisional | final", "missing": []}
@@ -228,31 +231,58 @@ the scan schedule and the empty scan (§2), the two result records (§3), the
 score scales, comparator and ties (§4), and the benchmark rule (§1: the
 same asset, BTC or ETH, beaten over 24 hours and over seven days; BTC
 against ETH only, ETH against BTC only) are decided. **Nothing in the
-rules remains open.** Only the surfaces of §7 remain Vincent's choice.
+rules remains open.** The surfaces are decided in §7; the interface complements are chosen at
+its early review.
 
-## 7 · Early UX checkpoint — before any interface code
+## 7 · Surfaces — decided by Vincent (2026-09-29) — and the early UX review
 
-**Before the interface is coded**, the builder presents Vincent, in **one
-review**, a short path through the specialist — scan → candidate or reason
-for exclusion → plan → reference outcome — covering three moments:
+**Telegram: the decision flow already in production, reused as it is.**
+New plans are announced on Telegram and decided on their card with the
+existing two-press flow (Approve trade, then Confirm; or Reject). No new
+decision mechanism is designed and no button sends a real order. Telegram
+notifies the decisive events of **taken trades** only. A scan with no
+candidate sends no message; `/scan` shows the latest dated result.
 
-1. **A scan with no candidate**, and the reasons each instrument was
-   excluded.
-2. **A ranked candidate** with a plan **readable in ten seconds**, and its
-   sources consultable.
-3. **A followed plan**, keeping apart its **issuance**, the **human
-   decision** and the **reference outcome**.
+**Declared execution.** For a taken trade, the time, entry price and size
+actually executed are recorded, prefilled from the plan and correctable.
+Without this declaration the plan remains a proposal and no taken trade
+exists.
 
-Worked figures in that review are coherent with §3: the +2 R price is
-computed from the effective entry and the exact stop; the risk is shown as
-the percentage of the reference capital lost at the stop and its amount in
-reference dollars (1 R); the distance to the stop is not shown. The surfaces (Telegram, the admin web page, or both) are
-**Vincent's choice at that review**; this mandate does not fix them.
+**The dashboard already in production, completed** — conventions of a
+familiar screener (reference: Orion Screener): a searchable, sortable
+table, the score in descending order by default, short readable columns,
+details opened from a row. Two areas kept apart:
 
-**Data collection and the engine** — open-interest capture, market-cap
-sources, indicators, filters, score, plans, reference follow — **may
-advance after this mandate's ratification**, before the review. The
-session on the real screens (§11) remains the final proof.
+- **Screener** — the dated result of one scan, never shown as a live
+  market signal: its session (Asia, London, United States), time, state,
+  and the counts examined / eligible / plans issued; three views, **Plans**,
+  **Other candidates**, **Excluded**; a scan with no candidate says why at
+  once; errors and unavailable data are named. Default columns:
+  instrument, score, state, price at the scan, 24-hour and seven-day
+  change, relative volume, open-interest rise, funding. An opened row
+  shows the Daily and 4-hour charts annotated with the plan's levels, the
+  checklist of values against thresholds, the readable plan (stop as a
+  price, risk at the stop in percent of the reference capital and 1 R in
+  dollars, the +2 R price, the trailing state) and the sources with their
+  read instants.
+- **Follow** — two linked records: **all plans proposed** with their
+  reference outcome, and **the trades taken** with their own follow. For a
+  taken trade, its result and the plan's reference outcome are shown
+  distinctly; provisional results and missing data are flagged. Also: the
+  reference capital, and the health of sources and sends.
+
+The table's controls explore results; they never change the strategy's
+versioned rules. No generic builder, no backtest, no performance table.
+
+**Early UX review, before any interface code**: three concrete screens on
+the existing dashboard completed — **a scan with no candidate**, **a
+candidate with its plan**, **a followed plan** keeping apart proposal,
+human decision, declared execution and reference outcome. Vincent chooses
+the interface complements on that basis. **Data collection and the
+engine may advance after this mandate's ratification**, before the review.
+The session on the real screens (§11) remains the final proof, and it
+checks that screens and messages always keep proposal, human decision,
+declared execution and reference outcome apart.
 
 ## 8 · What is built, on existing bricks
 
@@ -333,8 +363,8 @@ or decisions.
 
 **Start**: this mandate merged after Vincent's explicit ratification;
 `docs/PILOTAGE.md` pointing here; the builder model switched by Vincent.
-The surfaces of §7 are chosen at the UX review, before any interface
-code.
+The interface complements of §7 are chosen at its early review, before any
+interface code.
 
 **Autonomy**: the builder delivers under `docs/LIVRAISON.md`; comes back
 only for a change of scope, risk, authority or source of truth; a
