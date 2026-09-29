@@ -149,6 +149,7 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple) -> "d
                    "funding_usd": None, "net_usd": None, "final_r_net": None, "missing": [],
                    "incomplete_from": None, "incomplete_reason": None},
         "trade_result": None,
+        "approval": None,
     }
     return fiche
 

@@ -42,5 +42,6 @@
  "events": [{"kind": "issued", "at": "2026-10-02T00:00:31.000Z", "detail": "rank 1 of the Asia scan"}],
  "result": {"state": "open", "exit": null, "gross_r": null, "fees_usd": null, "funding_usd": null,
   "net_usd": null, "final_r_net": null, "missing": [], "incomplete_from": null, "incomplete_reason": null},
- "trade_result": null
+ "trade_result": null,
+ "approval": null
 }
