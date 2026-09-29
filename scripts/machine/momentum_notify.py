@@ -27,6 +27,12 @@ from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa
 NAMES = ("OI_MOMENTUM_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT")
 
 
+def dashboard_url(environ) -> "str | None":
+    """The Journal's address for the messages' link: OI_DASHBOARD_URL, else
+    the pilot's own (paper.env), else none."""
+    return environ.get("OI_DASHBOARD_URL") or environ.get("OI_PAPER_DASHBOARD_URL") or None
+
+
 def main(environ=None, *, transport=None, clock=None) -> int:
     environ = os.environ if environ is None else environ
     try:
@@ -45,7 +51,7 @@ def main(environ=None, *, transport=None, clock=None) -> int:
     notifier = Notifier(root=environ["OI_MOMENTUM_DIR"], approval_dir=environ["OI_APPROVAL_DIR"],
                         transport=transport or TransportTelegram(),
                         jeton=environ["OI_TG_TOKEN_AGENT"], chat=chat,
-                        dashboard_url=environ.get("OI_DASHBOARD_URL") or None, **kwargs)
+                        dashboard_url=dashboard_url(environ), **kwargs)
     out = notifier.run()
     print("momentum notify: " + ", ".join(
         f"{k} {len(v)}" for k, v in out.items() if isinstance(v, list))
