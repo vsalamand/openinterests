@@ -1,0 +1,16 @@
+[Unit]
+# MOMENTUM BREAKOUT SWING — one capture of Hyperliquid's asset contexts
+# (open interest, mark, oracle, funding, 24 h notional), then it stops; the
+# timer runs it every 5 minutes on the UTC grid. Mandate §3bis. Public reads
+# only, no key, no message; day files roll after seven days.
+Description=OpenInterests - Momentum Breakout Swing asset-context capture (one run)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_capture.py
+TimeoutStartSec=60
+MemoryMax=150M
