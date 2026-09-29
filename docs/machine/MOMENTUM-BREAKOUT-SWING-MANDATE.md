@@ -17,6 +17,13 @@ every issued plan to its reference outcome. Target holding time: 3 to 14
 days. The user always decides; there is no real order and no automatic
 activation.
 
+**The first case of a new approach.** A screener provides, for every
+instrument, identified and dated data; a **strategy is a versioned set of
+rules** that filters those instruments, ranks them and defines entry, stop,
+exit and risk management. Momentum Breakout Swing is the first strategy
+delivered end to end on that approach. Reproducing it for other strategies
+comes later: **no generic strategy builder is built now**.
+
 **Not a research machine.** No backtest, no replay, no demonstration of
 edge is asked or produced. No edge is presumed: the frozen V5.2 protocol
 already returned K1 on Hyperliquid trend and momentum families, and that
@@ -168,11 +175,39 @@ exclusions are recorded per instrument with their reason.
    the treatment of gaps through a stop.
 5. **The reading of "opening of the US session"** (for instance 09:30
    New York time, converted each day).
+6. **The benchmark of the outperformance**: must the 24-hour and the
+   seven-day outperformance be against the **same** asset (both against
+   BTC, or both against ETH), or may one horizon be met against BTC and
+   the other against ETH?
 
 Construction may start before these answers; none of them changes the
 architecture. They are settled before the first real plans.
 
-## 7 · What is built, on existing bricks
+## 7 · Early UX checkpoint — before any interface code
+
+**Before the interface is coded**, the builder presents Vincent, in **one
+review**, a short path through the specialist — scan → candidate or reason
+for exclusion → plan → reference outcome — covering three moments:
+
+1. **A scan with no candidate**, and the reasons each instrument was
+   excluded.
+2. **A ranked candidate** with a plan **readable in ten seconds**, and its
+   sources consultable.
+3. **A followed plan**, keeping apart its **issuance**, the **human
+   decision** and the **reference outcome**.
+
+Worked figures in that review are coherent with §3: the +2 R price is
+computed from the effective entry and the exact stop, and the distance to
+the stop is shown apart from the maximum risk of 0.75 % of the reference
+capital. The surfaces (Telegram, the admin web page, or both) are
+**Vincent's choice at that review**; this mandate does not fix them.
+
+**Data collection and the engine** — open-interest capture, market-cap
+sources, indicators, filters, score, plans, reference follow — **may
+advance after this mandate's ratification**, before the review. The
+session on the real screens (§11) remains the final proof.
+
+## 8 · What is built, on existing bricks
 
 | item | reuse | new |
 |---|---|---|
@@ -194,7 +229,7 @@ the demo isolation. External costs: a CoinGecko key if needed ($0 demo
 tier, provisioned by Vincent outside any pull request), Binance public
 $0, no model call.
 
-## 8 · Proofs the builder owes — no performance verdict
+## 9 · Proofs the builder owes — no performance verdict
 
 - **Deterministic cases derived from the rules**, expected answers written
   before the code: one synthetic instrument passing every filter; a scan
@@ -223,16 +258,18 @@ $0, no model call.
 - No line in the product journal from a demonstration; the existing
   suites green.
 
-## 9 · Exclusions
+## 10 · Exclusions
 
 Real orders; automatic activation; testnet or mainnet operation; backtest,
 replay, proof of edge; parameter search; reopening K1; the short side;
 partial sales, TP1 or fixed TP2; a reward-to-risk filter or forecast ratio;
 an exit on a daily close below the breakout level (not decided); moving
 the stop closer to fit the 10 % bound; any substitute for Hyperliquid open
-interest; any rule not written in Vincent's brief or decisions.
+interest; a generic strategy builder; free creation or editing of
+strategies; a performance table; any rule not written in Vincent's brief
+or decisions.
 
-## 10 · Start, autonomy, checkpoint
+## 11 · Start, autonomy, checkpoints
 
 **Start**: this mandate merged after Vincent's explicit ratification;
 `docs/PILOTAGE.md` pointing here; the builder model switched by Vincent.
@@ -241,9 +278,11 @@ construction.
 
 **Autonomy**: the builder delivers under `docs/LIVRAISON.md`; comes back
 only for a change of scope, risk, authority or source of truth; a
-`deploy/` pull request; the deployment; any key; §6.
+`deploy/` pull request; the deployment; any key; §6; the UX review of §7.
 
-**Checkpoint**: after the integrated delivery and enough open-interest
+**Early checkpoint**: the UX review of §7, before any interface code.
+
+**Final checkpoint**: after the integrated delivery and enough open-interest
 capture, one session on the real screens at the next scan, judged by
 Vincent: why each candidate is there or absent, a plan read in ten
 seconds, each filter with its source found under the hood. Then his
