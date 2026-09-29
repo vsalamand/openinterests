@@ -213,8 +213,11 @@ Its fields, at least:
   "status": "issued | approved | declined | expired | active | closed",
   "decision": {"by": "Vincent", "via": "existing Telegram approval flow",
                "choice": "approved | rejected | expired", "at": null},
-  "execution": {"declared": false, "at": null, "entry_price": null, "size": null,
-                "prefilled_from_plan": true},
+  "execution": {"state": "not entered | declared",
+                "suggested": {"at": "…", "entry_price": "…", "size": "…"},
+                "declared": {"at": null, "entry_price": null, "size": null, "confirmed_at": null},
+                "risk_taken_usd": "(declared entry − stop) × declared size; null before confirmation",
+                "risk_taken_pct": "that amount in percent of the reference capital"},
   "exit": {"reason": "initial stop | trailing stop | 14-day limit", "at": null, "price": null},
   "result": {"final_r_net": null, "fees_usd": null, "funding_usd": null,
              "state": "provisional | final", "missing": []}
@@ -231,58 +234,96 @@ the scan schedule and the empty scan (§2), the two result records (§3), the
 score scales, comparator and ties (§4), and the benchmark rule (§1: the
 same asset, BTC or ETH, beaten over 24 hours and over seven days; BTC
 against ETH only, ETH against BTC only) are decided. **Nothing in the
-rules remains open.** The surfaces are decided in §7; the interface complements are chosen at
-its early review.
+rules remains open.** The surfaces are fixed in §7 by its early UX review,
+ratified by Vincent before any interface code.
 
 ## 7 · Surfaces — decided by Vincent (2026-09-29) — and the early UX review
 
+The early UX review (stripped version, 2026-09-29) fixes the surfaces
+below. One new dashboard page, one read-only rules page; the follow lives in
+the production Journal and the decision in the production Telegram flow.
+Criterion: in ten seconds, which plan to look at, its risk at the stop in
+capital, and the state of its follow.
+
 **Telegram: the decision flow already in production, reused as it is.**
-New plans are announced on Telegram and decided on their card with the
-existing two-press flow (Approve trade, then Confirm; or Reject). No new
-decision mechanism is designed and no button sends a real order. Telegram
-notifies the decisive events of **taken trades** only. A scan with no
-candidate sends no message; `/scan` shows the latest dated result.
+Buttons and confirmation are unchanged (Approve trade, then Confirm; or
+Reject); the confirmation already shows only the loss at stop when a plan
+has no target. Specialist-specific content only: a short announcement of
+new plans; the card with entry, stop, risk at stop in capital (percent of
+the reference capital and 1 R in dollars), the +2 R price, the trailing
+rule and the approval deadline, **no target and no forecast
+reward-to-risk**; for taken trades, the +2 R activation and the end of the
+trade (the production end message, "pending" while a fee or funding
+component is missing), **no message on each trailing raise**. A scan with
+no candidate sends nothing; `/scan` shows the latest dated result. No
+button sends a real order.
 
-**Declared execution.** For a taken trade, the time, entry price and size
-actually executed are recorded, prefilled from the plan and correctable.
-Without this declaration the plan remains a proposal and no taken trade
-exists.
+**Times.** A scan is labelled with its market's local time, then the Paris
+time the production dashboard uses: "London open · 08:00 London (09:00
+Paris)". Every other time on the dashboard is in Paris time.
 
-**The dashboard already in production, completed** — conventions of a
-familiar screener (reference: Orion Screener): a searchable, sortable
-table, the score in descending order by default, short readable columns,
-details opened from a row. Two areas kept apart:
+**Screener — the one new page.** The dated result of the latest scan,
+never shown as a live signal: its session and time, then the plans ranked
+by score and a short list of the other candidates with the reason each is
+not a plan. A scan with no candidate is **one sentence** saying so and why;
+the exclusions per filter are on demand. Data health takes space only when
+there is a problem, as the existing interruption banner. On a desktop, a
+short sortable table; on a phone, rows. An opened plan shows first: entry,
+stop, risk at the stop (percent of the reference capital and 1 R in
+dollars; the stop distance in percent is never displayed), the +2 R price
+and the trailing state; then the chart; then, collapsed, the criteria
+against their thresholds, the sources with their read times, the size, the
+time limit and the signal expiry. Previous scans are reachable; the table's
+controls explore results, they never change the strategy's rules.
 
-- **Screener** — the dated result of one scan, never shown as a live
-  market signal: its session (Asia, London, United States), time, state,
-  and the counts examined / eligible / plans issued; three views, **Plans**,
-  **Other candidates**, **Excluded**; a scan with no candidate says why at
-  once; errors and unavailable data are named. Default columns:
-  instrument, score, state, price at the scan, 24-hour and seven-day
-  change, relative volume, open-interest rise, funding. An opened row
-  shows the Daily and 4-hour charts annotated with the plan's levels, the
-  checklist of values against thresholds, the readable plan (stop as a
-  price, risk at the stop in percent of the reference capital and 1 R in
-  dollars, the +2 R price, the trailing state) and the sources with their
-  read instants.
-- **Follow** — two linked records: **all plans proposed** with their
-  reference outcome, and **the trades taken** with their own follow. For a
-  taken trade, its result and the plan's reference outcome are shown
-  distinctly; provisional results and missing data are flagged. Also: the
-  reference capital, and the health of sources and sends.
+**Chart — the official TradingView widget, never a chart built by
+OpenInterests.** No in-house chart and no chart library fed by our data.
+The widget shows the exact Hyperliquid perpetual, symbol
+`HYPERLIQUID:<COIN>USDC.P` (coin in capitals: kPEPE is `KPEPEUSDC.P`), in
+Daily and 4-hour. Verified on 2026-09-29: all 178 active Hyperliquid
+perpetuals have their exact contract on TradingView, and the widget renders
+them in both intervals; an unknown symbol shows TradingView's own "This
+symbol doesn't exist" and nothing else. Entry, stop and +2 R stay in the
+plan's lines; they are not drawn on the widget, no drawing capability
+having been verified. When the widget cannot show a contract that exists on
+TradingView, the plan links to its exact TradingView chart; when the
+contract does not exist there, or its availability is unknown, the plan has
+no chart and says why. Never a spot market or another exchange's contract
+in its place. Choosing how availability is checked belongs to the interface
+code: the only machine check found is TradingView's symbol search, which is
+not a documented API. This choice changes neither the calculation sources
+nor the strategy's rules.
 
-The table's controls explore results; they never change the strategy's
-versioned rules. No generic builder, no backtest, no performance table.
+**View strategy — a read-only rules page**, linked from the Screener and
+from every plan at the rules version that produced it (the production
+"Specialists" page shows no rules). Short collapsible sections: the active
+version, the scan times, the Hyperliquid universe, criteria and thresholds,
+the score and "the score ranks setups; it is not a probability", entry,
+stop, trailing and exit, the risk at stop (0.75 % of the reference capital,
+its amount and date), the sources and the exclusions for missing data. No
+editor, no threshold editing.
 
-**Early UX review, before any interface code**: three concrete screens on
-the existing dashboard completed — **a scan with no candidate**, **a
-candidate with its plan**, **a followed plan** keeping apart proposal,
-human decision, declared execution and reference outcome. Vincent chooses
-the interface complements on that basis. **Data collection and the
-engine may advance after this mandate's ratification**, before the review.
+**Journal — the production page, carrying both outcomes.** Its filters
+stay All, Traded and Skipped; each line names its specialist; no new
+Follow page, no specialist filter. A plan's fiche shows its reference
+outcome and, when taken, the trade's own result, kept apart; provisional
+results and missing data are flagged.
+
+**Declared execution, in the Journal fiche.** Time, entry price and size
+are **suggestions** prefilled from the plan and correctable; they become a
+declared execution only on an explicit confirmation. Before it, the fiche
+shows "execution not entered", no result of the taken trade, and the plan
+does not count as traded. After it, the **risk actually taken at the stop**
+is computed from the declared entry and size, `(declared entry − stop) ×
+declared size`, in dollars and percent of the reference capital, never
+assumed equal to the plan's 0.75 %; the taken trade's R is measured on it.
+No final R of the taken trade before its data is complete.
+
 The session on the real screens (§11) remains the final proof, and it
 checks that screens and messages always keep proposal, human decision,
-declared execution and reference outcome apart.
+declared execution and reference outcome apart. **Data collection and the
+engine may advance after this mandate's ratification**; interface code
+waits for Vincent's ratification of the review.
 
 ## 8 · What is built, on existing bricks
 
@@ -294,7 +335,7 @@ declared execution and reference outcome apart.
 | the specialist: filters, score, ranking, plans, text and JSON | family contract, availability at T, named silences | new |
 | reference follow: +2 R activation, trailing stop, 14-day limit | outcome engine | the trailing exit; the family contract's "no recomputed exit" rule is revised for this engine-computed exit, documented |
 | multi-instrument pilot, every plan followed, no repeat | pilot, approval service, cards, journal, dashboard | new |
-| scan line and candidates on the dashboard | dashboard pages | new |
+| Screener page, read-only rules page, execution declared in the Journal fiche, the TradingView widget | dashboard pages, Journal, the official TradingView widget | new |
 | tests and fixtures | conformance test, demo isolation | new |
 
 **Budget.** 2 500 – 3 500 lines; 8 – 14 builder days at the observed pace
@@ -363,8 +404,8 @@ or decisions.
 
 **Start**: this mandate merged after Vincent's explicit ratification;
 `docs/PILOTAGE.md` pointing here; the builder model switched by Vincent.
-The interface complements of §7 are chosen at its early review, before any
-interface code.
+The surfaces of §7 are those of its early UX review, ratified by Vincent
+before any interface code.
 
 **Autonomy**: the builder delivers under `docs/LIVRAISON.md`; comes back
 only for a change of scope, risk, authority or source of truth; a
