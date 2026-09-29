@@ -365,3 +365,11 @@ def test_the_entry_point_runs_and_refuses_next_to_a_key(tmp_path, capsys):
     assert script.main({**env(tmp_path), "HL_PRIVATE_KEY": "x"}, transport=double) == 2
     assert script.main({k: v for k, v in env(tmp_path).items() if k != "OI_APPROVAL_DIR"},
                        transport=double) == 2
+
+
+def test_the_dashboard_address_is_the_pilots_when_no_other_is_set():
+    """On the VPS the address lives in paper.env as OI_PAPER_DASHBOARD_URL."""
+    assert script.dashboard_url({"OI_PAPER_DASHBOARD_URL": "http://x"}) == "http://x"
+    assert script.dashboard_url({"OI_DASHBOARD_URL": "http://y",
+                                 "OI_PAPER_DASHBOARD_URL": "http://x"}) == "http://y"
+    assert script.dashboard_url({}) is None
