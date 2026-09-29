@@ -106,7 +106,7 @@ consult/, exemplars/…) restent dans `docs/` : jamais décisionnelles.
 | **Campagnes de mutations** | Jamais sur le Mac : machine de développement éphémère → [`docs/DEVBOX.md`](docs/DEVBOX.md). Lancées aux gates de capital seulement ; la suite rapide, elle, tourne partout |
 | **GitHub Actions** | `tests.yml` se déclenche sur la PR, trois voies (documents, rapide, historique) ; un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
 | **Frais HL** (vérifiés 2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
-| **Bougies HL** | `v` = unités de base (vérifié : `v × close ≡ dayNtlVlm`) |
+| **Bougies HL** | `v` = unités de base ; `v × close` n'est qu'une estimation du volume en dollars (écart mesuré −3,5 % à +6,7 % sur un jour, 2026-09-29) : bornes exactes par bougies intrajournalières → mandat Momentum Breakout Swing §3bis |
 
 ---
 

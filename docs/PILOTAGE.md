@@ -6,7 +6,7 @@ qui agit. Il POINTE vers les sources, il ne les duplique pas. **Il se
 réécrit, il ne s'empile pas** (mandat Vincent 2026-09-18) : le récit des
 phases précédentes se lit par `git log -p docs/PILOTAGE.md`.*
 
-## 1 · Cap (révisé le 2026-09-24, lecture ajoutée le 2026-09-28)
+## 1 · Cap (révisé le 2026-09-24, lectures du 2026-09-28 et du 2026-09-29)
 
 **Déléguer la veille du marché, jamais la décision.** OpenInterests permet
 à un utilisateur de recruter des spécialistes : chacun surveille un univers
@@ -56,94 +56,55 @@ construit, rejoué et prévisualisé — jamais une preuve d'edge, jamais une
 admission, jamais une activation. L'admission au catalogue reste un
 jugement de Vincent, sans seuil ni période de validation.
 
-## 2 · Position actuelle (2026-09-28)
+**Lecture du 2026-09-29 (Vincent).** La création conversationnelle est
+abandonnée comme inutilisable ; le builder reste un concept, repris par
+une autre approche : screener et stratégie comme jeu de règles versionné
+(§2). Les graphiques du produit sont ceux de TradingView, jamais un
+graphique construit par OpenInterests.
 
-**MVP 1 paper clos sur son résultat** : boucle Telegram → décision → journal
-→ tableau de bord validée par Vincent le 2026-09-24 (`main cb3b8e17`,
-contrat `docs/machine/MVP1-PAPER-CONTRACT.md` §0 et §6bis). Canary mainnet
-PASS le 2026-09-22 ; gate de capital GO sous bornes. Le driver EMA v2 tourne
-encore sur le VPS jusqu'à l'activation d'un premier spécialiste, qui le
-suspend.
+## 2 · Position actuelle (2026-09-29)
 
-**MVP 2 en cours, non terminé.** Ses composants sont construits et
-déployés ; aucune expérience utilisateur n'est validée, aucun spécialiste
-n'est admis ni activé.
+**Nouveau cap de construction : Momentum Breakout Swing.** La création
+conversationnelle (tranche 3, déployée le 2026-09-28) est abandonnée par
+Vincent comme inutilisable. Le concept de builder est gardé, par une autre
+approche : un screener fournit des données identifiées et datées par
+instrument, et une **stratégie est un jeu de règles versionné** (filtre,
+classement, entrée, stop, sortie, risque). Momentum Breakout Swing est le
+premier cas livré de bout en bout ; aucun builder générique maintenant.
 
 | composant | état exact |
 |---|---|
-| Tranche 1 (2026-09-24, #609–#613, #615, #616) : famille Value Pullback, magasin d'agents, pilote suivant un plan en niveaux, aperçu et démonstration isolée, page admin et catalogue | construite, déployée le 2026-09-24 |
-| Tranche 2 (2026-09-25, #624–#628, #630) : contrat minimal des familles, famille Range Reclaim, aperçu avant sauvegarde, rejeu de deux versions en un passage, démonstration sur le scénario du 18 juin 2026 | construite ; **déployée sur le VPS à `b58a5ad3`** (services admin et approbation redémarrés le 2026-09-25 16:48 UTC, vérifié en lecture seule le 2026-09-28) |
-| Value Pullback · BTC v1 | **non activée** (décision Vincent 2026-09-25, simulation historique −28,9 R sur 179 trades) ; famille en brouillon |
-| Range Reclaim · BTC v1 et v2 | construites, rejouées (14 trades −10,44 R ; 11 trades −10,16 R, ce n'est pas une performance) ; **aucun verdict UX utilisateur** : la vérification sur les vrais écrans n'a pas eu lieu |
-| formulaire de création de la tranche 2 | **rejeté par Vincent comme UX cible de création** (2026-09-28) ; il reste une fondation, pas une expérience à valider ni à activer |
-| Tranche 3 (depuis le 2026-09-28) : création conversationnelle | construite hors ligne et mergée (#633–#637, `main` 4dc83734), déployée le 2026-09-28 (`main` 972855e5), clé déposée ; aucun spécialiste activé |
-| magasin d'agents sur le VPS | vide (0 agent) ; le pilote suit toujours le driver EMA |
+| mandat `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md` | **ratifié par Vincent le 2026-09-29** (#646) : règles, conventions §6, contrat de données et de suivi §3bis (suivi WebSocket, coupure > 10 s non tranchable = issue incomplète), surfaces §7 issues de la revue UX épurée |
+| revue UX épurée (Screener, Journal, page des règles, messages Telegram, widget TradingView) | avis favorable SOL6 ; surfaces écrites au §7 du mandat ; copie pour ChatGPT dans `openinterests-reviews/04` |
+| MVP 1 paper, tranches 1 à 3 du MVP 2 | déployées, conservées comme fondations ; aucun spécialiste admis ni activé ; le pilote suit toujours le driver EMA |
 | premier spécialiste admis au catalogue | **aucun** |
 
-**Contraintes actives.** `B_acc ≤ 50 $`, contrat de capital inchangé ;
-1 R = 10 $ ; les exclusions de merge autonome de `docs/LIVRAISON.md`
-(dont `deploy/`, ratification mécanique de Vincent). Throttle §5 de
-Machine V2 sans objet pour un spécialiste : ce n'est pas un candidat de
-recherche.
+**Contraintes actives.** Aucun ordre réel, aucune activation automatique,
+aucun testnet ni mainnet ; `B_acc ≤ 50 $`, contrat de capital inchangé ;
+les exclusions de merge autonome de `docs/LIVRAISON.md` (dont `deploy/`,
+ratifiée par Vincent) ; aucun achat ni second VPS sans décision explicite.
 
 ## 3 · Pourquoi cette étape
 
-La machine sait proposer, faire décider, journaliser et exécuter ; les
-tranches 1 et 2 du MVP 2 lui ont donné un contrat de famille, un magasin
-versionné, un rejeu, un aperçu et une démonstration isolée. Ce qui manque
-n'est pas la capacité de construire : c'est un spécialiste au métier
-utile, et un parcours de création que l'admin conduit lui-même, sans
-builder et sans passer d'un outil à l'autre. Les deux familles construites
-prouvent une capacité de construction, pas une valeur économique. La
-tranche 3 est donc la **création conversationnelle des spécialistes**,
-sur les fondations des tranches 1 et 2, réutilisées sans être tenues pour
-validées.
+Les familles construites prouvaient une capacité de construction, pas un
+métier utile, et aucun parcours de création n'a été jugé utilisable. Un
+spécialiste déterministe, dont chaque règle est écrite par Vincent, livré
+de la donnée au suivi, teste la nouvelle approche sur un cas réel : un
+scan daté, des plans lisibles en dix secondes, deux relevés honnêtes. Aucun
+edge n'est présumé ; aucun backtest n'est demandé.
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**MVP 2 · tranche 3 — création conversationnelle des spécialistes.**
-Mandat : `docs/machine/MVP2-T3-CONVERSATIONAL-CREATION-MANDATE.md`,
-ratifié par sa fusion (#631, `ca9eb8a1`) et le lancement de Vincent le
-2026-09-28. **En construction depuis le 2026-09-28 (jour 1 ; ligne
-d'arrêt au jour 12). Construite hors ligne le jour 1.** Le bac à sable
-tient ses plafonds à côté des services du VPS
-(`docs/machine/MVP2-T3-SANDBOX-FEASIBILITY.md`, #633) ; un filtre unique
-de disponibilité à l'instant T sert toutes les décisions et le funding
-atteint les familles (#634) ; chaque trade d'un rejeu se revérifie au
-centime depuis les données (#635) ; les familles brouillons s'écrivent note
-et scènes d'oracle d'abord et ne tournent que dans le bac à sable (#636,
-essayé sur le VPS : 5 000 heures rejouées en 0,34 s de CPU) ; l'assistant,
-ses sept outils, son registre et l'onglet Assistant existent (#637). Code
-et tests : environ 3 900 lignes, au-delà de l'estimation haute du mandat
-(2 800). Aucun déploiement, aucune clé, aucune activation.
+**Construire Momentum Breakout Swing** selon son mandat. D'abord la
+capture des contextes d'actifs Hyperliquid (open interest), qui doit
+tourner au moins 72 heures avant le premier scan réel, puis les
+indicateurs, le spécialiste, le suivi WebSocket, les surfaces du §7.
+Budget 2 500 à 3 500 lignes, ligne d'arrêt au jour 16.
 
-La CI, arrêtée par la facturation GitHub de 11:53 UTC à la hausse du budget par Vincent, a rejugé #635 à #637 : vertes et mergées le 2026-09-28 (`main` 4dc83734).
-
-**Ce que le mandat livre** : un onglet « Assistant » dans la page admin,
-deux entrées ; trois résultats observables séparés — création sur un cas
-fixé avant la séance (funding BTC), discernement sur une série manquante,
-recherche bornée ou « rien de fondé » ; un contrat commun de disponibilité
-des données à l'instant de décision ; des scènes d'oracle écrites depuis
-la règle avant lecture du code généré ; l'isolation exigée du code généré,
-hors de portée de la ligne d'arrêt ; un contrat UX bref, jugé une fois sur
-les vrais écrans. Résultat promis : **un brouillon construit, rejoué et
-prévisualisé sur données récentes** ; pas « prêt à surveiller » tant que
-la promotion Git et le chargement par le pilote sont exclus. Budget
-1 750 à 2 800 lignes, 5 à 10 jours, arrêt au jour 12 ; première livraison
-de la tranche : la faisabilité du bac à sable à côté des services du VPS.
-
-**La prochaine vérification UX porte sur ce parcours intégré**, pas sur
-le formulaire de la tranche 2. Vincent n'a ni à valider ni à activer
-l'ancien formulaire pour avancer.
-
-**Déployée le 2026-09-28** (`main` 972855e5, admin redémarré, rejeu du
-journal identique, aucun spécialiste actif) ; la clé API est déposée par
-Vincent dans `/etc/openinterests/admin.env` (600, root), chargée par
-l'admin seul et acceptée par l'API (modèle `claude-opus-5` servi).
-
-**Ce qui revient à Vincent, et rien d'autre**, dans l'ordre : la séance
-(R3, puis R1 et R2 sur le cas fixé) ; le verdict UX ; le jugement
-d'admission d'un candidat ; toute activation.
+**Ce qui revient à Vincent, et rien d'autre** : la ratification de toute
+PR `deploy/` ; la séance sur les vrais écrans au prochain scan (point de
+contrôle final du mandat §11) ; le jugement d'admission ; toute
+activation.
 
 ### La métrique qui manquait
 
@@ -155,18 +116,16 @@ d'admission d'un candidat ; toute activation.
 | MVP 1 paper : l'expérience de décision | 2026-09-22 | 2026-09-24 (UX validée sur le parcours réel) | 2 |
 | MVP 2 tranche 1 : construire un spécialiste dans l'admin | 2026-09-24 | 2026-09-25 (capacité prouvée ; v1 non activée sur son historique — **pas un spécialiste au catalogue**) | 1 |
 | MVP 2 tranche 2 : créer et faire évoluer un spécialiste | 2026-09-25 | — (déployée à `b58a5ad3` ; verdict UX utilisateur jamais rendu ; formulaire rejeté comme UX cible le 2026-09-28) | **non testée** |
-| MVP 2 tranche 3 : création conversationnelle | 2026-09-28 (mandat ratifié, construction lancée) | — | — |
+| MVP 2 tranche 3 : création conversationnelle | 2026-09-28 (mandat ratifié, construction lancée) | 2026-09-28 (jugée inutilisable par Vincent, abandonnée) | 0 |
+| Momentum Breakout Swing : un spécialiste déterministe de bout en bout | 2026-09-29 (mandat ratifié) | — | — |
 
 ## 5 · Qui agit
 
-**Vincent** : la ratification du mandat de la tranche 3, puis les
-décisions nommées au §4. **Claude, concepteur adverse (Fable)** a produit
-le cadrage et le mandat ; il revient seulement sur un changement matériel
-de périmètre, de risque ou de source de vérité, ou pour la revue d'une
-tranche suivante. **Claude, builder (Opus)** construit la tranche 3 dans
-les bornes de `docs/LIVRAISON.md` et du mandat, après ratification et
-bascule de modèle par Vincent, sans revenir pour un choix ordinaire.
-**ChatGPT (Astra)** : revue en lecture seule sur demande de Vincent.
+**Vincent** : les décisions nommées au §4. **Claude, builder (Opus)**
+construit Momentum Breakout Swing dans les bornes de `docs/LIVRAISON.md`
+et du mandat, sans revenir pour un choix ordinaire. **Fable** sort de
+cette boucle. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
+demande de Vincent, à partir des artefacts de `openinterests-reviews`.
 
 **Choix du modèle — bascule Fable (règle Vincent, 2026-09-01).** Claude ne
 peut pas changer son propre modèle : `/model` est une commande de Vincent.
@@ -184,12 +143,10 @@ contradiction + preuve ; UNCERTAIN → escalade) ; sévérités BLOCKER /
 IMPORTANT / MINOR ; verdict et prochaine action autorisée.
 
 ---
-*Sources : mandat de la tranche 3
-`docs/machine/MVP2-T3-CONVERSATIONAL-CREATION-MANDATE.md` · mandats des
-tranches 1 et 2 `docs/machine/MVP2-SPECIALIST-CONTRACT.md`,
-`MVP2-SPECIALIST-CONTRACT-ADDENDUM-1.md`, `MVP2-T2-MANDATE.md` · ce qui est
-conservé `docs/machine/MVP1-PAPER-CONTRACT.md` · contrat de livraison
+*Sources : mandat en cours `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md`
+· fondations conservées `docs/machine/MVP2-SPECIALIST-CONTRACT.md`,
+`MVP2-T2-MANDATE.md`, `MVP2-T3-CONVERSATIONAL-CREATION-MANDATE.md`,
+`docs/machine/MVP1-PAPER-CONTRACT.md` · contrat de livraison
 `docs/LIVRAISON.md` · contrat de capital `docs/CONTRAT-CAPITAL.md` ·
 architecture `docs/MACHINE-V2.md` · dossiers de preuve sous `docs/machine/`
-(canary, gate de capital, porte pré-live) · photographie historique
-`docs/ETAT.md` (2026-08-31, non tenue à jour).*
+· photographie historique `docs/ETAT.md` (2026-08-31, non tenue à jour).*
