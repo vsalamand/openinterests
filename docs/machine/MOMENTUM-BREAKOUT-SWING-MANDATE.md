@@ -146,7 +146,8 @@ Every issued plan is followed to its reference outcome, approved or not.
 proposed**, and **the trades taken after Vincent's decision**. Each shows
 its **final R net of fees and of the funding observed**, under visible
 calculation conventions. When a needed component is missing, the result is
-shown as **provisional** and never called "final net R".
+shown as **provisional** and never called "final net R". Each record
+shows how many of its outcomes are **incomplete** (§3bis).
 
 ## 3bis · Data and follow contract — measures, instants, freshness
 
@@ -249,13 +250,13 @@ its median and maximum interval, and its interruptions.
 These rules apply identically to the reference outcome and to a taken
 trade's follow from its declared execution.
 
-**Product trade-off — for Vincent's explicit ratification.** On the one
-inexpensive VPS that runs production, a cut longer than 10 seconds during
-an active plan that the rule above cannot resolve leaves that plan's
-reference outcome **incomplete for good**, rather than completed with an
-invented R. SOL6 and Opus recommend this prudence. Its frequency is
-measured (§9, measured budget) before any additional infrastructure is
-proposed; no purchase and no second VPS is implied.
+**Product trade-off — decided by Vincent (2026-09-29) for the first
+version.** When an interruption of the follow exceeds 10 seconds and the
+data cannot tell whether the mark crossed the stop or +2 R, the reference
+outcome stays **incomplete**; no final R is invented. The number of plans
+whose outcome is incomplete is displayed with the records (§3, §7). The
+WebSocket follow and the retention windows below are retained. No purchase
+and no second VPS is implied.
 
 **Retention.** Raw data live in rolling windows; decision values, follow
 events and their proofs are kept for good.
@@ -359,9 +360,9 @@ score scales, comparator and ties (§4), and the benchmark rule (§1: the
 same asset, BTC or ETH, beaten over 24 hours and over seven days; BTC
 against ETH only, ETH against BTC only) are decided. **Nothing in the
 rules remains open.** The surfaces are fixed in §7 by its early UX review,
-ratified by Vincent before any interface code. One product consequence
-awaits Vincent's explicit ratification: an unresolvable cut longer than
-10 seconds leaves a reference outcome incomplete for good (§3bis).
+ratified by Vincent before any interface code. An unresolvable cut longer
+than 10 seconds leaves a reference outcome incomplete; no final R is
+invented (§3bis, Vincent, 2026-09-29).
 
 ## 7 · Surfaces — decided by Vincent (2026-09-29) — and the early UX review
 
@@ -434,7 +435,8 @@ editor, no threshold editing.
 stay All, Traded and Skipped; each line names its specialist; no new
 Follow page, no specialist filter. A plan's fiche shows its reference
 outcome and, when taken, the trade's own result, kept apart; provisional
-results and missing data are flagged.
+results and missing data are flagged, and the number of plans whose
+reference outcome is incomplete is shown.
 
 **Declared execution, in the Journal fiche.** Time, entry price and size
 are **suggestions** prefilled from the plan and correctable; they become a
@@ -519,13 +521,16 @@ $0, no model call.
   from a); a funding hour without rate or oracle read (provisional); the
   observation counts and intervals recorded. At the first control after
   deployment, the recorded median and maximum intervals of a real follow.
-- **A measured budget, at the delivery control**, on the VPS, with no
-  architecture imposed beyond §3bis: free disk space at the start; the
+- **A measured budget, at the delivery control** (Vincent, 2026-09-29),
+  on the VPS, at a representative load and **across a restart of the
+  follow service**, with no architecture imposed beyond §3bis: free disk
+  space at the start; the
   daily volume of asset-context captures and of candle reads; the follow's
   storage per active plan; the Hyperliquid REST weight actually consumed
   during a scan and during the follow, with every refused request counted;
-  the WebSocket interruptions and the number of incomplete outcomes; the
-  CPU and memory of the follow at the real number of active plans; the
+  the WebSocket interruptions and the number of plans whose outcome is
+  incomplete, displayed; the CPU, memory and disk of the follow at the
+  real number of active plans; the
   estimated monthly CoinGecko calls; and a projection to 14 days.
   **Six plans per scan is not a cap on active plans**: up to three scans a
   day each issue up to six, a plan stays active up to 16 days (48-hour
