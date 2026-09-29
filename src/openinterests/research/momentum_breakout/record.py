@@ -6,6 +6,11 @@ plan builder, the follow, the pages and the Telegram texts import them and
 never redefine a field. A change of format is a change here, with its
 schema regenerated and its tests.
 
+SEVERAL WRITERS, ONE FICHE. The follow, the admin (declared execution,
+reference capital) and the decision flow all write fiches: every change
+goes through `Store.update`, a read-modify-write under an exclusive lock
+per plan, never a blind overwrite.
+
 ONE FICHE PER ISSUED PLAN, kept for good (mandate §3bis, retention): its
 decision values, its follow events, its declared execution and its two
 outcomes — the plan's reference outcome and, when taken, the trade's own.
@@ -20,6 +25,7 @@ reward-to-risk: the schema forbids them by construction (`FORBIDDEN`).
 """
 from __future__ import annotations
 
+import fcntl
 import gzip
 import json
 import os
@@ -255,6 +261,18 @@ class Store:
         os.replace(tmp, path)
         return path
 
+    def update(self, plan_id: str, change) -> dict:
+        """Apply `change(fiche) -> fiche` under the plan's exclusive lock."""
+        path = self.path(plan_id)
+        with open(path.with_name(path.name + ".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                fiche = change(self.load(plan_id))
+                self.save(fiche)
+                return fiche
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
     def load(self, plan_id: str) -> dict:
         return json.loads(self.path(plan_id).read_text())
 
@@ -297,3 +315,24 @@ class Store:
                 path.unlink()
                 removed.append(f"{fiche['plan_id']}/{path.name}")
         return removed
+
+
+# -- the reference capital (mandate §3): entered in the admin, no default ---------
+
+def write_capital(root, amount: str, *, at_ms: int) -> dict:
+    value = Decimal(amount)
+    if not value.is_finite() or value <= 0:
+        raise ValueError("the reference capital is a positive amount in dollars")
+    doc = {"reference_usd": str(value), "set_at": iso(at_ms)}
+    path = Path(root) / "capital.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name("capital.json.tmp")
+    tmp.write_text(json.dumps(doc) + "\n")
+    os.replace(tmp, path)
+    return doc
+
+
+def read_capital(root) -> "dict | None":
+    """The capital as entered, or None: without it no priced plan is issued."""
+    path = Path(root) / "capital.json"
+    return json.loads(path.read_text()) if path.exists() else None

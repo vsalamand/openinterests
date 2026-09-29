@@ -107,3 +107,27 @@ def test_an_active_plan_keeps_its_raw_data(tmp_path):
     store.save(fiche())
     store.append_stream("mbs-asia-2026-10-02-COINA", [{"t": 1}], day="2026-10-02")
     assert store.prune_follow(now_ms=rec.ms("2026-12-01T00:00:00.000Z")) == []
+
+
+def test_update_is_a_locked_read_modify_write(tmp_path):
+    store = rec.Store(tmp_path)
+    store.save(fiche())
+
+    def approve(f):
+        f["decision"] = dict(f["decision"], choice="approved", at="2026-10-02T00:07:10.000Z")
+        return f
+    store.update("mbs-asia-2026-10-02-COINA", approve)
+    assert store.load("mbs-asia-2026-10-02-COINA")["decision"]["choice"] == "approved"
+    with pytest.raises(rec.InvalidFiche):
+        store.update("mbs-asia-2026-10-02-COINA", lambda f: dict(f, status="gone"))
+    assert store.load("mbs-asia-2026-10-02-COINA")["status"] == "active"
+
+
+def test_the_reference_capital_has_no_default(tmp_path):
+    assert rec.read_capital(tmp_path) is None
+    rec.write_capital(tmp_path, "10000", at_ms=rec.ms("2026-10-01T12:00:00.000Z"))
+    assert rec.read_capital(tmp_path) == {"reference_usd": "10000",
+                                          "set_at": "2026-10-01T12:00:00.000Z"}
+    for bad in ("0", "-5", "NaN", "abc"):
+        with pytest.raises(Exception):
+            rec.write_capital(tmp_path, bad, at_ms=0)
