@@ -35,6 +35,9 @@ from . import candles as cd
 from . import follow, record, ws
 
 PING_S, SILENT_S = 5, 15
+#: The heartbeat the scan reads before issuing any plan (`record.follow_running`):
+#: written every 2 s; "connected" means messages (prices or pongs) within 10 s.
+HEARTBEAT_S, FLOWING_S = 2, 10
 #: A new plan is picked up within 2 s: its entry is its first observation, so the
 #: time between the entry and the follow's first message counts as a silence.
 FLUSH_MS, RELOAD_MS, CANDLE_POLL_MS = 10_000, 2_000, 30_000
@@ -327,9 +330,16 @@ class FollowService:
             self.conn.unsubscribe(coin)
         self.subscribed = wanted
 
+    def heartbeat(self, *, connected: bool) -> None:
+        record.write_heartbeat(self.store.root, at_ms=self.now_ms(), connected=connected,
+                               followed=sum(1 for t in self.tracked.values()
+                                           if t.coin in self.subscribed))
+        self.last_heartbeat = self.clock()
+
     def run(self, *, stop=lambda: False) -> None:
         self.reload(self.now_ms())
         last_message = last_ping = self.clock()
+        self.last_heartbeat = 0.0
         while not stop():
             if self.conn is None:
                 try:
@@ -337,6 +347,7 @@ class FollowService:
                 except ws.Dropped:
                     self.conn = None
                     self.tick(self.now_ms())
+                    self.heartbeat(connected=False)
                     if self.clock is time.time:
                         time.sleep(1)
                     continue
@@ -351,12 +362,18 @@ class FollowService:
                 if message is not None:
                     last_message = self.clock()
                     self.handle(message, self.now_ms())
-                elif self.subscribed and self.clock() - last_message > SILENT_S:
+                elif self.clock() - last_message > SILENT_S:
+                    # Pongs answer the 5-second pings even when nothing is followed.
                     raise ws.Dropped("silent")
             except ws.Dropped:
                 self.dropped(self.now_ms())
                 if self.conn is not None:
                     self.conn.close()
                 self.conn = None
+                self.heartbeat(connected=False)
             self.tick(self.now_ms())
+            if self.clock() - self.last_heartbeat >= HEARTBEAT_S:
+                self.heartbeat(connected=self.conn is not None
+                               and self.clock() - last_message <= FLOWING_S)
         self.flush(self.now_ms(), force=True)
+        self.heartbeat(connected=False)

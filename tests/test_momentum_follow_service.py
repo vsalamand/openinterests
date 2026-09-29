@@ -333,3 +333,28 @@ def test_the_entry_point_runs_the_service_it_is_given(tmp_path):
             seen["ran"] = True
     assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, service=Fake) == 0
     assert seen == {"root": str(tmp_path), "ran": True}
+
+
+# The heartbeat the scan reads before issuing any plan (record.follow_running).
+
+def test_the_loop_writes_a_heartbeat_connected_then_disconnected_after_a_drop(tmp_path):
+    svc, clock, store = service(tmp_path)
+    beats = []
+    first = FakeConnection([(E + i * S, message("COINA", 3.5)) for i in range(1, 8)]
+                           + [(E + 8 * S, "drop")], clock)
+    conns = [first]
+    svc.connect = lambda: conns.pop(0) if conns else (_ for _ in ()).throw(ws.Dropped("no"))
+    original = record.write_heartbeat
+
+    def spy(root, **kw):
+        beats.append(kw)
+        original(root, **kw)
+    record.write_heartbeat, restore = spy, original
+    try:
+        svc.run(stop=lambda: len(beats) >= 1 and not beats[-1]["connected"]
+                and not first.script)
+    finally:
+        record.write_heartbeat = restore
+    assert any(b["connected"] and b["followed"] == 1 for b in beats)
+    assert beats[-1]["connected"] is False
+    assert record.follow_running(tmp_path, now_ms=clock.ms) == "reference follow disconnected"
