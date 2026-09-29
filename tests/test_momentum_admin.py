@@ -161,3 +161,21 @@ def test_without_momentum_data_the_section_says_so(tmp_path):
     a = Admin(agents_dir=tmp_path / "agents", paper_dir=tmp_path / "paper", market=None,
               clock=lambda: NOW, momentum_root=None)
     assert "not installed" in a.get("/momentum", {})[1]
+
+
+def test_an_execution_in_the_plans_own_minute_can_be_declared():
+    """Found by the end-to-end demonstration (2026-09-29): the form reads the
+    time to the minute, so a trade taken within the minute the plan was issued
+    (issued 00:00:31 UTC, declared « 02:00 » Paris) was refused as « before
+    the plan was issued »."""
+    from openinterests.specialists import momentum_admin as MA
+    values = MA.parse_declaration(copy.deepcopy(EXAMPLE), "2026-10-02 02:00", "3.512", "250",
+                                  now_ms=int(NOW * 1000))
+    assert values["at_ms"] == record.ms("2026-10-02T00:00:00.000Z")
+
+
+def test_an_execution_in_the_minute_before_the_plan_is_still_refused():
+    from openinterests.specialists import momentum_admin as MA
+    with pytest.raises(MA.Refused):
+        MA.parse_declaration(copy.deepcopy(EXAMPLE), "2026-10-02 01:59", "3.512", "250",
+                             now_ms=int(NOW * 1000))
