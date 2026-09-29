@@ -127,6 +127,6 @@ def test_daily_facts_name_every_value_the_filters_read():
     cs = [candle(i, 10 + i * D("0.1"), 11 + i * D("0.1"), 9 + i * D("0.1"), 10 + i * D("0.1"))
           for i in range(80)]
     facts = ind.daily_facts(cs)
-    assert set(facts) == {"close", "change_24h", "change_7d", "high_20", "breakout",
+    assert set(facts) == {"breakout_day_ms", "open", "high", "low", "close", "change_24h", "change_7d", "high_20", "breakout",
                           "body", "upper_wick", "ema_50", "rsi_14", "adx_14"}
     assert facts["close"] == cs[-1]["c"]

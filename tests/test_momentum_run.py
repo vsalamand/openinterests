@@ -61,6 +61,9 @@ class World:
         self.markets_up = over.get("markets_up", True)
 
     def post(self, body):
+        if body["type"] == "meta":
+            self.reads.append(("meta",))
+            return {"universe": [dict(u, szDecimals=2) for u, _ in self.rows]}
         if body["type"] == "metaAndAssetCtxs":
             return [{"universe": [u for u, _ in self.rows]}, [c for _, c in self.rows]]
         req = body["req"]
@@ -97,7 +100,7 @@ def clock_at(t_ms):
     return lambda: t_ms / 1000
 
 
-def scan_in(tmp_path, world, *, d3=True, session="london"):
+def scan_in(tmp_path, world, *, d3=True, session="london", issue_plans=False):
     if d3:
         reply = [{"universe": [{"name": "COINA"}]},
                  [{"openInterest": "1000", "markPx": "2", "oraclePx": "2", "funding": "0",
@@ -106,7 +109,7 @@ def scan_in(tmp_path, world, *, d3=True, session="london"):
                                               clock=clock_at(T0 - 3 * DAY + 60_000)))
     return run.run_scan(session, root=tmp_path, key="k", identity=IDENTITY,
                         post=world.post, get=world.get, clock=clock_at(T0),
-                        sleep=lambda s: None, wait_daily_s=0)
+                        sleep=lambda s: None, wait_daily_s=0, issue_plans=issue_plans)
 
 
 def test_the_series_passes_every_daily_filter_and_coina_is_ranked_first(tmp_path):
@@ -221,3 +224,75 @@ def test_render_only_needs_no_key_and_reads_nothing(tmp_path):
     env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_PAPER_SITE": str(site)}
     assert script.main(["--render"], env, clock=clock_at(T0)) == 0
     assert "No scan yet" in (site / "screener.html").read_text()
+
+
+
+# Plans, only when switched on (mandate §11: none before the follow works).
+
+def last_close(coin):
+    return str(SERIES[coin][max(SERIES[coin])][3])
+
+
+def near_low(coin):
+    """A mark 5 % above the breakout candle's low: the stop fits within 10 %.
+    (At the close of a +12 % candle it would not: the plan is rejected.)"""
+    return str((SERIES[coin][max(SERIES[coin])][2] * D("1.05")).quantize(D("0.0001")))
+
+
+def test_no_plan_is_issued_unless_switched_on(tmp_path):
+    from openinterests.research.momentum_breakout import record as rec
+    rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
+    record = scan_in(tmp_path, World())
+    assert record["plans_issued"] == 0 and rec.Store(tmp_path).all() == []
+
+
+def follow_alive(tmp_path):
+    from openinterests.research.momentum_breakout import record as rec
+    rec.write_heartbeat(tmp_path, at_ms=T0 - 2_000, connected=True, followed=0)
+
+
+def test_switched_on_without_a_running_follow_no_plan_can_be_issued(tmp_path):
+    from openinterests.research.momentum_breakout import record as rec
+    rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
+    world = World()
+    world.rows[0][1]["markPx"] = near_low("COINA")
+    record = scan_in(tmp_path, world, issue_plans=True)
+    assert record["withheld"] == {"COINA": "reference follow not running"}
+    assert record["plans_issued"] == 0 and rec.Store(tmp_path).all() == []
+    assert not [r for r in world.reads if r == ("meta",)]
+
+
+def test_switched_on_the_best_candidate_becomes_a_conforming_fiche(tmp_path):
+    from openinterests.research.momentum_breakout import record as rec
+    rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
+    follow_alive(tmp_path)
+    world = World()
+    world.rows[0][1]["markPx"] = near_low("COINA")
+    capture.append(tmp_path, capture.read(post=lambda _b: [
+        {"universe": [{"name": "COINA"}]},
+        [{"openInterest": "1000", "markPx": "2", "oraclePx": "2", "funding": "0",
+          "dayNtlVlm": "1"}]], clock=clock_at(T0 - 3 * DAY + 60_000)))
+    record = run.run_scan("london", root=tmp_path, key="k", identity=IDENTITY,
+                          post=world.post, get=world.get, clock=clock_at(T0),
+                          sleep=lambda s: None, wait_daily_s=0, issue_plans=True)
+    [fiche] = rec.Store(tmp_path).all()
+    assert record["plans"] == [fiche["plan_id"]] and rec.validate(fiche) == []
+    assert fiche["entry"]["price"] == near_low("COINA")
+
+
+def test_at_the_close_of_a_twelve_percent_candle_the_stop_is_beyond_ten_percent(tmp_path):
+    from openinterests.research.momentum_breakout import record as rec
+    rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
+    follow_alive(tmp_path)
+    world = World()
+    world.rows[0][1]["markPx"] = last_close("COINA")
+    record = scan_in(tmp_path, world, issue_plans=True)
+    assert record["withheld"] == {"COINA": "stop beyond 10 %"}
+
+
+def test_switched_on_without_capital_the_plan_is_withheld_with_its_reason(tmp_path):
+    follow_alive(tmp_path)
+    world = World()
+    world.rows[0][1]["markPx"] = near_low("COINA")
+    record = scan_in(tmp_path, world, issue_plans=True)
+    assert record["withheld"] == {"COINA": "no reference capital"}

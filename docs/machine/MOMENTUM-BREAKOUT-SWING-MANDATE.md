@@ -140,6 +140,15 @@ interest.**
   capital. **Without an amount, no priced plan is issued**, and the reason
   is visible.
 
+**Conventions as built** (2026-09-29, `plans.py`): the confirmed entry is
+the Hyperliquid mark read by the scan at its decision instant; "below the
+low" is one step of Hyperliquid's price grid below it (five significant
+figures, at most 6 − size decimals); the size is rounded down to the
+asset's size decimals; the fiche's `risk_ref_usd` is the exact risk at the
+stop, never above 0.75 % of the reference capital. Plans are issued only
+when the scan is switched on (`OI_MOMENTUM_ISSUE_PLANS=1`), which waits for
+the reference follow to run.
+
 Every issued plan is followed to its reference outcome, approved or not.
 
 **Results, in two separate records** (Vincent, 2026-09-29): **all plans

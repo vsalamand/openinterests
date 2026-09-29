@@ -122,8 +122,10 @@ def daily_facts(candles: list) -> dict:
     candles = candles[-WINDOW:]
     _need(candles, MIN_CANDLES, "Daily history")
     clean = cleanliness(candles[-1])
+    last = candles[-1]
     return {
-        "close": candles[-1]["c"],
+        "breakout_day_ms": last["t"], "open": last["o"], "high": last["h"], "low": last["l"],
+        "close": last["c"],
         "change_24h": change(candles, 1),
         "change_7d": change(candles, 7),
         "high_20": high_before(candles, 20),
