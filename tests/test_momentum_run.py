@@ -205,3 +205,19 @@ def test_the_entry_point_records_a_scan_and_never_prints_the_key(tmp_path, capsy
     assert rc == 0 and "candidate(s) of 4" in out.out
     assert "secret-demo-key" not in out.out + out.err
     assert list((tmp_path / "scans").glob("scan-london-*.json"))
+
+
+def test_after_a_scan_the_pages_are_rendered_into_the_site(tmp_path):
+    world, site = World(), tmp_path / "site"
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "COINGECKO_API_KEY": "k", "OI_PAPER_SITE": str(site)}
+    assert script.main(["london"], env, identity=IDENTITY, post=world.post, get=world.get,
+                       clock=clock_at(T0), sleep=lambda s: None) == 0
+    assert "COINA" in (site / "screener.html").read_text()
+    assert (site / "strategy.html").exists()
+
+
+def test_render_only_needs_no_key_and_reads_nothing(tmp_path):
+    site = tmp_path / "site"
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_PAPER_SITE": str(site)}
+    assert script.main(["--render"], env, clock=clock_at(T0)) == 0
+    assert "No scan yet" in (site / "screener.html").read_text()

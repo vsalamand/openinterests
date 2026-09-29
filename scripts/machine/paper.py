@@ -81,9 +81,11 @@ def pilote(config, *, transport=None, market=None, render=None, demo=False) -> P
 def render_live(snap, paper_dir) -> None:
     """The pilot's render: the five pages of the live snapshot, now."""
     brut = driver_path().read_bytes()
+    site = Path(paper_dir) / "site"
     ctx = dashboard.context(rendered=time.time(),
-                            driver_sha=hashlib.sha256(brut).hexdigest())
-    dashboard.write_site(dashboard.render(snap, ctx), Path(paper_dir) / "site")
+                            driver_sha=hashlib.sha256(brut).hexdigest(),
+                            screener=(site / "screener.html").exists())
+    dashboard.write_site(dashboard.render(snap, ctx), site)
 
 
 def build_test_site(paper_dir) -> None:
