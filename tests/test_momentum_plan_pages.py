@@ -269,3 +269,16 @@ def test_the_pilot_render_reads_fiches_and_survives_a_broken_one(tmp_path, monke
     monkeypatch.setenv("OI_MOMENTUM_DIR", str(tmp_path / "absent"))
     monkeypatch.setattr(pages, "DEFAULT_ROOT", tmp_path / "absent")
     assert paper.momentum_fiches() == []
+
+
+
+def test_the_risk_at_stop_is_said_to_be_before_fees_funding_and_gaps():
+    from openinterests.research.momentum_breakout import pages as pg
+    import copy as _copy
+    import json as _json
+    from pathlib import Path as _Path
+    f = _json.loads((_Path(__file__).parent / "fixtures" / "momentum" / "plan_example.json").read_text())
+    html = pg.render_plan(_copy.deepcopy(f), rendered_ms=1_790_899_300_000)
+    assert "before fees, funding and gaps" in html
+    strategy = pg.render([], rendered_ms=1_790_899_300_000)["strategy.html"]
+    assert "not a maximum net loss" in strategy

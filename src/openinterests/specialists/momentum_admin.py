@@ -163,7 +163,8 @@ class MomentumSection:
                  f'{h(values["entry_price"])} × {h(values["size"])} '
                  f'{h(fiche["instrument"])}</p>'
                  f'<p>Risk taken at stop: <b>{h(values["risk_taken_pct"])} % of reference '
-                 f'capital · ${Decimal(values["risk_taken_usd"]):,.2f}</b> '
+                 f'capital · ${Decimal(values["risk_taken_usd"]):,.2f}</b>, before fees, '
+                 f'funding and gaps '
                  f'<span class="muted">(plan: {h(fiche["risk_pct"])} % · '
                  f'${Decimal(fiche["risk_ref_usd"]):,.2f})</span></p>'
                  + a.form(f"/momentum/{fiche['plan_id']}/confirm", hidden, "Confirm execution")
