@@ -81,190 +81,306 @@ def _banner(record) -> str:
             + " ".join(h(p) for p in problems) + "</span></div>")
 
 
-SORT_JS = """<script>(function(){var t=document.getElementById('cands');if(!t)return;
-t.querySelectorAll('th').forEach(function(th,i){th.style.cursor='pointer';
-th.addEventListener('click',function(){var rows=[].slice.call(t.querySelectorAll('tr')).slice(1),
-up=th.dataset.up!=='1';th.dataset.up=up?'1':'0';rows.sort(function(a,b){
-var x=a.children[i].dataset.v||a.children[i].textContent,y=b.children[i].dataset.v||b.children[i].textContent,
-nx=parseFloat(x),ny=parseFloat(y);var c=isNaN(nx)||isNaN(ny)?x.localeCompare(y):nx-ny;
-return up?c:-c;});rows.forEach(function(r){t.appendChild(r);});});});})();</script>"""
+#: THE SCREENER BEHAVES LIKE AN APP, NOT A DOCUMENT (Vincent, 2026-09-29: « ça
+#: ressemble à un pdf »). The production dashboard's own components: rows
+#: with a chevron that open a page, big figures, chips that filter, the plan
+#: drawn on one axis. No paragraph at the first level, no underlined link.
+UI = """<style>
+.sub{padding:0 20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#9A9A96;font-size:15px}
+.pill{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+ padding:3px 8px;border-radius:4px;background:#1B1B1F;color:#C8C8C4;white-space:nowrap}
+.pill.go{background:#13241A;color:#4ADE80}.pill.warn{background:#2A2214;color:#F0A93B}
+.pill.off{background:#1B1B1F;color:#8C8C88}
+.kpis{display:flex;gap:28px;padding:18px 20px 6px}.kpis div{display:flex;flex-direction:column}
+.kpis b{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+.kpis span{font-size:13px;color:#9A9A96}
+.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#8C8C88}
+.ok{color:#4ADE80;font-weight:600;margin-right:8px}
+details.fold{border-top:1px solid rgba(255,255,255,.09)}
+details.fold>summary{list-style:none;cursor:pointer;padding:18px 20px;display:flex;align-items:center;gap:10px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary .t{font-size:17px}
+details.fold>summary svg.chev{transition:transform .15s}
+details.fold[open]>summary svg.chev{transform:rotate(90deg)}
+.item .name small{font-size:14px;font-weight:400;color:#9A9A96;margin-left:6px}
+.right .sec{display:block}
+.empty{padding:26px 20px 8px}.empty b{display:block;font-size:22px;font-weight:600}
+.empty span{display:block;margin-top:6px;color:#9A9A96;font-size:15px}
+</style>"""
 
 
-def _candidate_detail(c) -> str:
+def _when(record) -> str:
+    """« London open » and « Fri 2 Oct · 08:00 London · 09:00 Paris », from the
+    session and the decision instant; a record without a known session keeps
+    its label."""
+    s = sessions.SESSIONS.get(record.get("session"))
+    if not s:
+        return f'<span>{h(record["label"])}</span>'
+    name, city, zone = s[0], s[1], s[2]
+    from datetime import timezone as _tz
+    t = datetime.fromtimestamp(record["decision_ms"] / 1000, _tz.utc)
+    local, fr = t.astimezone(zone), t.astimezone(PARIS)
+    day = f"{fr:%a} {fr.day} {fr:%b}"
+    return (f'<span class="pill">{h(name)}</span><span>{h(day)} · {local:%H:%M} {h(city)} · '
+            f'{fr:%H:%M} Paris</span>')
+
+
+def _row(href, left, right="", sub="", *, kind=None, hidden=False, extra="") -> str:
+    attrs = f' data-kind="{kind}"' if kind else ""
+    cls = "item hide" if hidden else "item"
+    return (f'<a class="{cls}" href="{h(href)}"{attrs}><div class="row"><span>{left}'
+            + (f'<span class="sec" style="display:block;margin-top:3px">{sub}</span>' if sub else "")
+            + f'</span><span class="grow"></span><span class="right">{right}</span>'
+            f'{dashboard.CHEVRON}</div>{extra}</a>')
+
+
+def _fold(title, right, inner, *, kind=None, hidden=False, open_=False) -> str:
+    attrs = f' data-kind="{kind}"' if kind else ""
+    cls = "fold hide" if hidden else "fold"
+    return (f'<details class="{cls}"{attrs}{" open" if open_ else ""}><summary>'
+            f'<span class="t">{title}</span><span class="grow"></span>'
+            f'<span class="sec">{right}</span>{dashboard.CHEVRON}</summary>{inner}</details>')
+
+
+def levels(stop, entry, plus2r) -> str:
+    """The plan drawn on one axis, from the stop to +2 R, the entry marked."""
+    s, e, p = _d(stop), _d(entry), _d(plus2r)
+    where = float((e - s) / (p - s)) if p > s else 0.0
+    return (f'<div class="bar"><i style="left:0;right:{1 - where:.1%};background:#3A2A30"></i>'
+            f'<i style="left:{where:.1%};right:0;background:#1F3A2A"></i>'
+            f'<u style="left:{where:.1%}"></u></div>'
+            f'<div class="legend"><div>{h(stop)}<span>stop</span></div>'
+            f'<div class="m">{h(entry)}<span>entry</span></div>'
+            f'<div class="e">{h(plus2r)}<span>+2R · trailing</span></div></div>')
+
+
+def _state_pill(f) -> str:
+    choice = f["decision"]["choice"]
+    if f["status"] == "closed":
+        return '<span class="pill off">Ended</span>'
+    if choice == "pending":
+        return '<span class="pill warn">To approve</span>'
+    if choice == "approved":
+        return ('<span class="pill go">Traded</span>' if f["execution"]["state"] == "declared"
+                else '<span class="pill go">Approved</span>')
+    return f'<span class="pill off">{h(choice.capitalize())}</span>'
+
+
+def _plan_row(f, *, hidden) -> str:
+    sub = f'#{f["rank"]} · score {h(f["score"]["total"])} · 1R {usd(f["risk_ref_usd"])}'
+    return _row(f'plan-{f["plan_id"]}.html',
+                f'<span class="name">{h(f["instrument"])}<small>LONG</small></span>',
+                _state_pill(f), sub, kind="plan", hidden=hidden,
+                extra=levels(f["initial_stop"], f["entry"]["price"], f["activation_2r_price"]))
+
+
+def _candidate_row(record, c, *, hidden) -> str:
+    d = c["daily"]
+    why = (record.get("withheld") or {}).get(c["coin"])
+    sub = (f'#{c["rank"]} · {pct(d["change_24h"])} 24 h · {pct(d["change_7d"])} 7 d'
+           + (f' · <span class="warn">not a plan: {h(why)}</span>' if why else ""))
+    return _row(candidate_page(record, c), f'<span class="name">{h(c["coin"])}</span>',
+                f'<span class="v small n">{h(c["score"]["total"])}</span>'
+                f'<span class="sec">score</span>', sub, kind="candidate", hidden=hidden)
+
+
+def candidate_page(record, c) -> str:
+    return f'candidate-{record["scan_id"]}-{c["coin"]}.html'
+
+
+def _excluded_rows(record, *, hidden) -> str:
+    by_reason = {}
+    for coin, reason in record["excluded"].items():
+        by_reason.setdefault(reason, []).append(coin)
+    rows = []
+    for reason, count in record["counts"].items():
+        coins = ", ".join(h(c) for c in sorted(by_reason.get(reason, [])))
+        rows.append(_fold(h(reason), f'<b class="n" style="color:#F2F2F0">{count}</b>',
+                          f'<p class="note">{coins}</p>', kind="excluded", hidden=hidden))
+    return "".join(rows)
+
+
+def _next_scan(after_ms: int) -> str:
+    """The next opening after `after_ms`, as « US open · today 15:30 Paris »."""
+    from datetime import date as _date, timedelta as _td, timezone as _tz
+    start = datetime.fromtimestamp(after_ms / 1000, _tz.utc).date()
+    best = None
+    for k in range(8):
+        day = start + _td(days=k)
+        for name in sessions.SESSIONS:
+            if sessions.runs_on(name, day):
+                t = sessions.scan_instant(name, day)
+                if t > after_ms and (best is None or t < best[0]):
+                    best = (t, name)
+        if best:
+            break
+    if not best:
+        return ""
+    fr = datetime.fromtimestamp(best[0] / 1000, PARIS)
+    return f"{sessions.SESSIONS[best[1]][0]} · {fr:%a} {fr.day} {fr:%b}, {fr:%H:%M} Paris"
+
+
+def scan_body(record, *, latest: bool, plans=None, fiches_by_id=None) -> str:
+    """The latest (or a previous) dated scan, as an app screen."""
+    plans = plans or {}
+    fiches_by_id = fiches_by_id or {}
+    issued = [fiches_by_id[p] for p in plans.values() if p in fiches_by_id]
+    cands = [c for c in record["candidates"] if c["coin"] not in plans]
+    n_plan, n_cand, n_excl = len(issued), len(cands), len(record["excluded"])
+    body = [UI, f'<div class="hero" style="padding-bottom:8px"><h1>{"Screener" if latest else "Scan"}</h1></div>',
+            f'<div class="sub">{_when(record)}</div>', _banner(record)]
+    if not (n_plan or n_cand):
+        nxt = _next_scan(record["decision_ms"])
+        body.append(f'<div class="empty"><b>No candidate</b><span>None of {record["universe"]} '
+                    f'perpetuals passed every filter.'
+                    + (f' Next scan: {h(nxt)}.' if nxt and latest else "") + '</span></div>')
+    body.append(f'<div class="kpis"><div><b>{n_plan}</b><span>plan{"s" if n_plan != 1 else ""}</span></div>'
+                f'<div><b>{n_cand}</b><span>candidate{"s" if n_cand != 1 else ""}</span></div>'
+                f'<div><b>{n_excl}</b><span>excluded</span></div></div>')
+    first = "plan" if n_plan else "candidate" if n_cand else "excluded"
+    chips = "".join(f'<button type="button" data-filter="{k}"{" class=\"on\"" if k == first else ""}>'
+                    f'{label}</button>' for k, label, n in (("plan", "Plans", n_plan),
+                                                            ("candidate", "Candidates", n_cand),
+                                                            ("excluded", "Excluded", n_excl)) if n)
+    if chips:
+        body.append(f'<div class="chips" style="padding-top:4px">{chips}</div>')
+    body += [_plan_row(f, hidden=first != "plan") for f in sorted(issued, key=lambda x: x["rank"])]
+    body += [_candidate_row(record, c, hidden=first != "candidate") for c in cands]
+    body.append(_excluded_rows(record, hidden=first != "excluded"))
+    body.append('<div class="group">More</div>')
+    body.append(_row("strategy.html", f'<span class="name">Strategy</span>',
+                     f'<span class="sec">{RULES_VERSION}</span>', "Momentum Breakout Swing · read-only"))
+    body.append(_row("scans.html", '<span class="name">Previous scans</span>', "",
+                     "the last 30 days"))
+    body.append('<div class="tail"></div>')
+    return "".join(body)
+
+
+def _checks(c) -> str:
     d, s = c["daily"], c["score"]
     lo, hi = c["volume_bounds"]
-    body = [
-        kv("24 h volume", f"{usd_m(c['day_notional'])} (> $5 M)"),
-        kv("Market cap", f"{usd_m(c['market_cap'])} (> $50 M) · CoinGecko {c['asset_id']}"),
-        kv("24 h · 7 days", f"{pct(d['change_24h'])} · {pct(d['change_7d'])}"),
-        kv("Breakout", f"close {d['close']} above the 20-day high {d['high_20']}"),
-        kv("Quote volume", f"{_d(lo):.2f}× – {_d(hi):.2f}× the 20-day average "
-                           f"(≥ 1.8×; score on the estimate "
-                           f"{_d(s['relative_volume_estimate']['value']):.2f}×)"),
-        kv("Candle", f"body {pct(d['body'], False)}, upper wick {pct(d['upper_wick'], False)}"),
-        kv("Trend", f"above the 50 EMA {_d(d['ema_50']):.4g} · RSI {_d(d['rsi_14']):.0f} · "
-                    f"ADX {_d(d['adx_14']):.0f}"),
-        kv("Outperformance", f"against {s['comparator']}"),
-        kv("Open interest", f"{pct(_d(c['oi_now']) / _d(c['oi_d3']) - 1)} since "
-                            f"{paris(c['oi_d3_at_ms'])} (Hyperliquid)"),
-        kv("Funding", f"{_d(c['funding']) * 100:+.4f} %/h"),
+    rows = [
+        ("24 h volume", f"{usd_m(c['day_notional'])}", "> $5 M"),
+        ("Market cap", f"{usd_m(c['market_cap'])}", "> $50 M"),
+        ("24 h change", pct(d["change_24h"]), "+8 to +30 %"),
+        ("7-day change", pct(d["change_7d"]), "+15 to +60 %"),
+        ("Breakout", f"close {d['close']}", f"> {d['high_20']}"),
+        ("Breakout volume", f"{_d(lo):.2f}–{_d(hi):.2f}×", "≥ 1.8×"),
+        ("Body", f"{_d(d['body']) * 100:.0f} %", "≥ 60 %"),
+        ("Upper wick", f"{_d(d['upper_wick']) * 100:.0f} %", "≤ 30 %"),
+        ("Trend", f"above EMA 50 {_d(d['ema_50']):.4g}", ""),
+        ("RSI 14", f"{_d(d['rsi_14']):.0f}", "55–75"),
+        ("ADX 14", f"{_d(d['adx_14']):.0f}", "> 22"),
+        ("Outperformance", f"beats {s['comparator']}", "24 h and 7 d"),
+        ("Open interest", pct(_d(c["oi_now"]) / _d(c["oi_d3"]) - 1), "vs 72 h ago"),
+        ("Funding", f"{_d(c['funding']) * 100:+.4f} %/h", "< +0.01 %"),
     ]
+    return "".join(
+        f'<div class="kv"><span class="k"><span class="ok">✓</span>{h(k)}</span>'
+        f'<span class="grow"></span><span class="v">{h(v)}'
+        + (f' <span class="sec">{h(rule)}</span>' if rule else "") + '</span></div>'
+        for k, v, rule in rows)
+
+
+def _score_rows(s) -> str:
     f = s["factors"]
-    score = (f"volume {_d(f['relative_volume']):.1f} · cleanliness {_d(f['cleanliness']):.1f} · "
-             f"outperformance {_d(f['outperformance']):.1f} · ADX {_d(f['adx']):.1f} · "
-             f"open interest {_d(f['open_interest']):.1f} · funding {_d(f['funding']):.1f}")
-    return (f'<details id="c-{h(c["coin"])}"><summary class="note">'
-            f'<span class="dk">{h(c["coin"])} · </span>'
-            f'Criteria, score and sources</summary>'
-            + "".join(body) + kv("Score", score)
-            + f'<p class="note">The score ranks setups; it is not a probability. '
-              f'<a style="display:inline;text-decoration:underline" href="{chart_url(c["coin"])}">'
-              f'Open on TradingView ›</a></p></details>')
+    rows = [("Relative volume", f["relative_volume"], 25), ("Cleanliness", f["cleanliness"], 20),
+            ("Outperformance", f["outperformance"], 20), ("ADX", f["adx"], 15),
+            ("Open-interest rise", f["open_interest"], 10), ("Funding", f["funding"], 10)]
+    return "".join(kv(name, f"{_d(v):.1f} / {w}") for name, v, w in rows)
 
 
-#: Phone rows, desktop table: the row's heading is the table's line.
-LAYOUT = ("<style>.dk{display:none}@media(min-width:900px){.dk{display:inline}.mb{display:none}}"
-          "#cands td,#cands th{padding:8px 10px 8px 0;text-align:left}"
-          "#cands tr+tr{border-top:1px solid rgba(255,255,255,.09)}</style>")
-
-
-def _candidates(record, plans=None) -> str:
-    """`plans` maps an instrument of this scan to its issued plan's id."""
-    plans = plans or {}
-    rows, table = [], []
-    for c in record["candidates"]:
-        d = c["daily"]
-        pid = plans.get(c["coin"])
-        if pid:
-            state = (f'<a style="display:inline" href="plan-{h(pid)}.html">'
-                     f'<b class="pos">Plan</b> ›</a>')
-            cell = f'<a style="display:inline" href="plan-{h(pid)}.html">Plan ›</a>'
-        else:
-            state = cell = '<span class="sec">Candidate</span>'
-        rows.append(f'<div class="item"><div class="mb"><div class="row"><span class="name">'
-                    f'{h(c["coin"])}</span><span class="grow"></span><span class="right">'
-                    f'<span class="v small n">{h(c["score"]["total"])}</span></span></div>'
-                    f'<div class="sec">#{c["rank"]} · {state} · {pct(d["change_24h"])} 24 h · '
-                    f'{pct(d["change_7d"])} 7 days</div></div>{_candidate_detail(c)}</div>')
-        table.append(
-            f'<tr><td data-v="{c["rank"]}">{c["rank"]}</td>'
-            f'<td><a style="display:inline" href="#c-{h(c["coin"])}"><b>{h(c["coin"])}</b></a></td>'
-            f'<td>{cell}</td>'
-            f'<td data-v="{h(c["score"]["total_unrounded"])}">{h(c["score"]["total"])}</td>'
-            f'<td data-v="{h(d["close"])}">{h(d["close"])}</td>'
-            f'<td data-v="{h(d["change_24h"])}">{pct(d["change_24h"])}</td>'
-            f'<td data-v="{h(d["change_7d"])}">{pct(d["change_7d"])}</td>'
-            f'<td data-v="{h(c["day_notional"])}">{usd_m(c["day_notional"])}</td></tr>')
-    desk = ('<div class="desk" style="padding:0 20px 14px;overflow-x:auto"><table id="cands" '
-            'class="n" style="width:100%;border-collapse:collapse;color:#F2F2F0;font-size:15px">'
-            '<tr class="sec"><th>#</th><th>Instrument</th><th>State</th><th>Score ▾</th><th>Close</th>'
-            '<th>24 h</th><th>7 days</th><th>24 h volume</th></tr>'
-            + "".join(table) + "</table></div>")
-    return LAYOUT + desk + "".join(rows) + SORT_JS
-
-
-def _exclusions(record) -> str:
-    n = len(record["excluded"])
-    if not n:
-        return ""
-    counts = "".join(kv(reason, count) for reason, count in record["counts"].items())
-    each = ", ".join(f"{h(c)}: {h(r)}" for c, r in record["excluded"].items())
-    return (f'<details><summary class="note">Why each instrument was excluded ({n})</summary>'
-            f'{counts}<p class="note">{each}</p></details>')
-
-
-def scan_body(record, *, latest: bool, plans=None) -> str:
-    n = len(record["candidates"])
-    head = [f'<div class="hero"><h1>{"Screener" if latest else "Scan"}</h1></div>']
-    if n:
-        lead = (f'{h(record["label"])} · <b>{n} candidate{"s" if n > 1 else ""}</b>, '
-                f'{len(record["excluded"])} excluded.')
-    else:
-        lead = (f'{h(record["label"])} · <b>no candidate.</b> Of {record["universe"]} '
-                f'perpetuals, none passed every filter.')
-    head.append(f'<p class="note" style="color:#C8C8C4;font-size:16px">{lead}</p>')
-    head.append('<p class="note"><a style="display:inline;text-decoration:underline" '
-                'href="strategy.html">View strategy</a> · <a style="display:inline;'
-                'text-decoration:underline" href="scans.html">Previous scans</a></p>')
-    return "".join(head) + _banner(record) + (_candidates(record, plans) if n else "") \
-        + _exclusions(record) + '<div class="tail"></div>'
+def page_candidate(record, c, rendered_ms) -> str:
+    s = c["score"]
+    why = (record.get("withheld") or {}).get(c["coin"])
+    body = [UI, '<a class="back sec" href="screener.html">‹ Screener</a>',
+            f'<div class="state"><b>CANDIDATE · #{c["rank"]}</b></div>',
+            f'<div class="hero" style="padding-bottom:6px"><h1>{h(c["coin"])}</h1></div>',
+            f'<div class="sub">{_when(record)}</div>',
+            f'<div class="kpis"><div><b>{h(s["total"])}</b><span>score / 100</span></div>'
+            f'<div><b>{_d(c["daily"]["change_24h"]) * 100:+.1f}%</b><span>24 h</span></div>'
+            f'<div><b>{_d(c["daily"]["change_7d"]) * 100:+.1f}%</b><span>7 days</span></div></div>']
+    if why:
+        body.append(f'<div class="banner"><b>Not a plan</b><span class="sec">{h(why)}</span></div>')
+    body += ['<div class="group">Criteria · all 13 passed</div>', _checks(c),
+             '<div class="group">Score</div>', _score_rows(s),
+             '<p class="note">The score ranks setups; it is not a probability. The volume '
+             'factor uses the midpoint of exact bounds, an estimate.</p>',
+             _row(chart_url(c["coin"]), '<span class="name">Chart on TradingView</span>', "",
+                  f"HYPERLIQUID:{h(c['coin'].upper())}USDC.P"),
+             '<div class="tail"></div>']
+    return shell(f"{c['coin']} candidate", "".join(body), rendered_ms)
 
 
 def page_scans(scans, rendered_ms) -> str:
-    rows = "".join(
-        f'<a class="item" href="scan-{h(r["scan_id"])}.html"><div class="row">'
-        f'<span>{h(r["label"])}</span><span class="grow"></span>'
-        f'<span class="sec">{len(r["candidates"]) or "no"} candidate'
-        f'{"" if len(r["candidates"]) == 1 else "s"}</span>{dashboard.CHEVRON}</div></a>'
-        for r in scans)
-    body = ('<a class="back sec" href="screener.html">‹ Screener</a>'
+    rows = []
+    for r in scans:
+        n = len(r["candidates"])
+        right = (f'<span class="v small n">{n}</span><span class="sec">candidate{"s" if n > 1 else ""}</span>'
+                 if n else '<span class="sec">no candidate</span>')
+        rows.append(_row(f'scan-{r["scan_id"]}.html', f'<span class="sub" style="padding:0">{_when(r)}</span>',
+                         right))
+    body = (UI + '<a class="back sec" href="screener.html">‹ Screener</a>'
             '<div class="hero"><h1>Previous scans</h1></div>'
-            + (rows or '<p class="note">No scan yet.</p>') + '<div class="tail"></div>')
+            + ("".join(rows) or '<div class="empty"><b>No scan yet</b></div>')
+            + '<div class="tail"></div>')
     return shell("Previous scans", body, rendered_ms)
 
 
-def _section(title, lines, open_=False) -> str:
-    items = "".join(f"<li>{h(x)}</li>" for x in lines)
-    return (f'<details{" open" if open_ else ""}><summary class="note" style="color:#C8C8C4">'
-            f'{h(title)}</summary><ul class="note" style="margin:0;padding-left:38px">'
-            f'{items}</ul></details>')
+def _rules(title, rows, *, open_=False, note="") -> str:
+    inner = "".join(kv(k, v) for k, v in rows) + (f'<p class="note">{h(note)}</p>' if note else "")
+    return _fold(h(title), "", inner, open_=open_)
 
 
-def page_strategy(rendered_ms) -> str:
+def page_strategy(rendered_ms, capital=None) -> str:
     s = sessions.SESSIONS
+    cap = (f'{usd(capital["reference_usd"])} · set {at(capital["set_at"])}' if capital
+           else "not entered: no priced plan")
     body = [
-        '<a class="back sec" href="screener.html">‹ Screener</a>',
-        '<div class="hero"><h1>Momentum Breakout Swing</h1></div>',
-        f'<p class="note">{RULES_VERSION} · read-only. Proposes long plans on Hyperliquid '
-        f'perpetuals that break out cleanly; you decide each one.</p>',
-        _section("When it scans", [
-            f"Asia open, {s['asia'][3]:%H:%M} Tokyo, Monday to Friday",
-            f"London open, {s['london'][3]:%H:%M} London, Monday to Friday",
-            f"US open, {s['us'][3]:%H:%M} New York, every day",
-            "Local time zones and their clock changes apply; nothing else scans."], True),
-        _section("Which instruments", [
-            "Every tradable Hyperliquid perpetual.",
-            "Each maps to its CoinGecko asset through CoinGecko's own Hyperliquid listing; "
-            "a perpetual without an established identity is excluded."]),
-        _section("Criteria and thresholds", [
-            "24 h notional volume strictly above $5 M (Hyperliquid)",
-            "Market cap strictly above $50 M (CoinGecko, updated within the hour)",
-            "Daily close-to-close change over 24 h from +8 % to +30 %",
-            "Over seven days from +15 % to +60 %",
-            "Daily close strictly above the highest high of the 20 previous days",
-            "Quote volume of the breakout day at least 1.8× the 20-day average, "
-            "on exact bounds",
-            "Body at least 60 % of the range, upper wick at most 30 %",
-            "Close above the Daily 50 EMA; RSI 14 from 55 to 75; ADX 14 above 22",
-            "Beats the same asset, BTC or ETH, over 24 h and over seven days",
-            "Hyperliquid open interest above its value 72 hours earlier",
-            "Hyperliquid hourly funding strictly below +0.01 % (+0.015 % and above: extreme)"]),
-        _section("How the score ranks", [
-            "Relative volume 25 · cleanliness 20 · outperformance 20 · ADX 15 · "
-            "open-interest rise 10 · funding 10, out of 100.",
-            "The volume factor uses the midpoint of exact bounds, an estimate.",
-            "Ties: the unrounded score, then 24 h volume, then the symbol. "
-            "The six best become plans.",
-            "The score ranks setups; it is not a probability."]),
-        _section("Entry, stop, trailing, exit", [
-            "Entry confirmed after the breakout, or a retest within 48 hours "
-            "(a 4-hour close strictly above the breakout level).",
-            "Stop below the low of the breakout candle; the plan is rejected when it lies "
-            "more than 10 % from the entry. The stop is never moved closer.",
-            "From +2 R, a trailing stop on the whole position: the more protective of the "
-            "4-hour 10 EMA and the lowest low of the last three 4-hour candles; it never "
-            "goes down.",
-            "Exit at the stop, or at the latest 14 days after entry. No target."]),
-        _section("Risk", [
-            "0.75 % of the reference capital at the stop (1 R), the size rounded down.",
-            "That is the risk at the stop before fees, funding and a price gap through "
-            "the stop; it is not a maximum net loss.",
-            "Without a reference capital, no priced plan is issued."]),
-        _section("Sources and missing data", [
-            "Hyperliquid: candles, asset contexts, funding, open interest captured every "
-            "5 minutes. CoinGecko: market caps and identities.",
-            "Data too old or absent excludes the instrument with its reason; "
-            "nothing is replaced by a default."]),
+        UI, '<a class="back sec" href="screener.html">‹ Screener</a>',
+        '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
+        f'<div class="sub"><span class="pill">{RULES_VERSION}</span><span>read-only · long plans, '
+        f'you decide each one</span></div>',
+        '<div class="kpis"><div><b>3</b><span>scans a day</span></div>'
+        '<div><b>13</b><span>criteria</span></div><div><b>0.75 %</b><span>risk at stop</span></div></div>',
+        _rules("When it scans", [
+            ("Asia open", f"{s['asia'][3]:%H:%M} Tokyo · Mon–Fri"),
+            ("London open", f"{s['london'][3]:%H:%M} London · Mon–Fri"),
+            ("US open", f"{s['us'][3]:%H:%M} New York · every day")],
+            note="Local time zones and their clock changes apply; nothing else scans.",
+            open_=True),
+        _rules("Which instruments", [
+            ("Universe", "every tradable Hyperliquid perpetual"),
+            ("Identity", "CoinGecko's own Hyperliquid listing")],
+            note="A perpetual without an established identity is excluded."),
+        _rules("Criteria", [
+            ("24 h volume", "> $5 M"), ("Market cap", "> $50 M, within the hour"),
+            ("24 h change", "+8 % to +30 %"), ("7-day change", "+15 % to +60 %"),
+            ("Breakout", "close > 20-day high"), ("Breakout volume", "≥ 1.8× 20-day average"),
+            ("Body · upper wick", "≥ 60 % · ≤ 30 %"), ("Trend", "close above EMA 50"),
+            ("RSI 14", "55 to 75"), ("ADX 14", "> 22"),
+            ("Outperformance", "beats BTC or ETH, 24 h and 7 d"),
+            ("Open interest", "up vs 72 hours earlier"),
+            ("Funding", "< +0.01 %/h (+0.015 %: extreme)")]),
+        _rules("Score", [
+            ("Relative volume", "25"), ("Cleanliness", "20"), ("Outperformance", "20"),
+            ("ADX", "15"), ("Open-interest rise", "10"), ("Funding", "10"),
+            ("Plans", "the six best")],
+            note="The score ranks setups; it is not a probability."),
+        _rules("Entry, stop, exit", [
+            ("Entry", "confirmed after the breakout"), ("Retest", "within 48 hours"),
+            ("Stop", "below the breakout low, ≤ 10 %"),
+            ("Trailing", "from +2R: max(4h EMA 10, low of last 3)"),
+            ("Exit", "the stop, or 14 days · no target")]),
+        _rules("Risk", [
+            ("At the stop", "0.75 % of reference capital · 1R"),
+            ("Reference capital", cap)],
+            note="That is the risk at the stop before fees, funding and gaps; "
+                 "it is not a maximum net loss."),
+        _rules("Sources", [
+            ("Hyperliquid", "candles, contexts, funding, OI every 5 min"),
+            ("CoinGecko", "market caps, identities"),
+            ("Missing data", "instrument excluded, never a default")]),
         '<div class="tail"></div>',
     ]
     return shell("Strategy", "".join(body), rendered_ms)
@@ -278,24 +394,30 @@ def _plans_of(fiches) -> dict:
     return out
 
 
-def render(scans: list, *, rendered_ms: int, fiches=()) -> dict:
+def render(scans: list, *, rendered_ms: int, fiches=(), capital=None) -> dict:
     scans = sorted(scans, key=lambda r: r["decision_ms"], reverse=True)
     plans = _plans_of(fiches)
-    files = {"strategy.html": page_strategy(rendered_ms),
+    by_id = {f["plan_id"]: f for f in fiches}
+    files = {"strategy.html": page_strategy(rendered_ms, capital),
              "scans.html": page_scans(scans, rendered_ms)}
     for r in scans:
         body = '<a class="back sec" href="scans.html">‹ Previous scans</a>' \
-            + scan_body(r, latest=False, plans=plans.get(r["scan_id"]))
+            + scan_body(r, latest=False, plans=plans.get(r["scan_id"]), fiches_by_id=by_id)
         files[f"scan-{r['scan_id']}.html"] = shell("Scan", body, rendered_ms)
+        for c in r["candidates"]:
+            if c["coin"] not in (plans.get(r["scan_id"]) or {}):
+                files[candidate_page(r, c)] = page_candidate(r, c, rendered_ms)
     if scans:
         files["screener.html"] = shell("Screener", scan_body(
-            scans[0], latest=True, plans=plans.get(scans[0]["scan_id"])), rendered_ms)
+            scans[0], latest=True, plans=plans.get(scans[0]["scan_id"]), fiches_by_id=by_id),
+            rendered_ms)
     else:
-        files["screener.html"] = shell("Screener", '<div class="hero"><h1>Screener</h1></div>'
-                                       '<p class="note">No scan yet. The first runs at the next '
-                                       'opening.</p><p class="note"><a style="display:inline;'
-                                       'text-decoration:underline" href="strategy.html">'
-                                       'View strategy</a></p>', rendered_ms)
+        files["screener.html"] = shell("Screener", UI + '<div class="hero"><h1>Screener</h1></div>'
+                                       '<div class="empty"><b>No scan yet</b><span>The first runs at '
+                                       'the next opening.</span></div>'
+                                       + _row("strategy.html", '<span class="name">Strategy</span>',
+                                              f'<span class="sec">{RULES_VERSION}</span>')
+                                       + '<div class="tail"></div>', rendered_ms)
     for f in fiches:
         files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms)
     return files
@@ -311,7 +433,9 @@ def load_scans(root) -> list:
 def write(root, site_dir, *, rendered_ms: int) -> list:
     """Render every page from the kept scans and the issued plans into the
     dashboard's site; the scan pages of scans that rolled out are removed."""
-    files = render(load_scans(root), rendered_ms=rendered_ms, fiches=load_fiches(root))
+    from . import record
+    files = render(load_scans(root), rendered_ms=rendered_ms, fiches=load_fiches(root),
+                   capital=record.read_capital(root))
     dashboard.write_site(files, site_dir)
     for old in Path(site_dir).glob("scan-*.html"):
         if old.name not in files:
@@ -409,34 +533,41 @@ backgroundColor:"#0A0A0B"}});box.appendChild(s);}}
 document.querySelectorAll('[data-iv]').forEach(function(b){{b.addEventListener('click',function(){{
 document.querySelectorAll('[data-iv]').forEach(function(x){{x.classList.remove('on')}});
 b.classList.add('on');show(b.dataset.iv);}});}});show("D");}})();</script>
-<p class="note">Entry, stop and +2R are in the plan above; they are not drawn on the chart.
-{_link(chart_url(coin), "Open on TradingView ›")}</p>"""
+<p class="note">Entry, stop and +2R are in the plan above; they are not drawn on the chart.</p>
+{_row(chart_url(coin), '<span class="name">Open on TradingView</span>', "", "HYPERLIQUID:" + coin.upper() + "USDC.P")}"""
 
 
 def render_plan(f, *, rendered_ms: int) -> str:
-    """The plan's detail, reached from the Screener (mandate §7)."""
+    """The plan's detail, reached from the Screener (mandate §7): its state,
+    the plan drawn on one axis, its levels, the official chart, then the
+    criteria and the size one touch away."""
     coin = f["instrument"]
     trailing = f["trailing"]
     plus = _plus_2r_event(f)
     body = [
-        '<a class="back sec" href="screener.html">‹ Screener</a>',
-        f'<div class="state"><b>{h(coin)} · PLAN</b><span class="sec">rank {f["rank"]} · '
-        f'score {h(f["score"]["total"])} · {RULES_VERSION}</span></div>',
+        UI, '<a class="back sec" href="screener.html">‹ Screener</a>',
+        f'<div class="state"><b>PLAN · #{f["rank"]}</b>{_state_pill(f)}</div>',
+        f'<div class="hero" style="padding-bottom:4px"><h1>{h(coin)} <span class="sec" '
+        f'style="font-size:18px">LONG</span></h1></div>',
+        f'<div style="padding:0 20px 18px">{levels(f["initial_stop"], f["entry"]["price"], f["activation_2r_price"])}</div>',
         kv("Entry", f["entry"]["price"]),
         kv("Stop", f["initial_stop"]),
-        kv("Risk at stop", risk_line(f)),
+        kv("Risk at stop", f'{f["risk_pct"]} % of reference capital · 1R {usd(f["risk_ref_usd"])}'),
+        f'<p class="note" style="padding-top:0">The risk at the stop is {BEFORE_FEES}: not a maximum '
+        f'net loss.</p>',
         kv("+2R", f'{f["activation_2r_price"]} · '
                   + (f'reached {at(plus["at"])}' if plus else "trailing starts there")),
         kv("Trailing", f'active · {trailing["level"]}' if trailing["active"] else "not active"),
         kv("Valid until", at(f["signal_expires_at"])),
+        '<div class="group">Chart</div>',
         _widget(coin),
-        '<details><summary class="note">Criteria and sources</summary>'
-        + "".join(kv(x["name"], f'{x["value"]} ({x["rule"]}) · {x["source"]} · '
-                               f'{at(x["read_at"])}') for x in f["filters"]) + '</details>',
-        '<details><summary class="note">Size and time limit</summary>'
-        + kv("Size", f'{f["size_ref"]} {coin}') + kv("Time limit", at(f["time_limit_at"]))
-        + '</details>',
-        f'<p class="note">{_link("fiche-" + f["plan_id"] + ".html", "Outcome in the Journal ›")}</p>',
+        _fold("Criteria and sources", f'{len(f["filters"])} ✓', "".join(
+            kv(x["name"], f'{x["value"]} · {x["rule"]}') for x in f["filters"])
+            + f'<p class="note">Read at {h(at(f["scan_at"]))} from Hyperliquid and CoinGecko.</p>'),
+        _fold("Size and time limit", h(f'{f["size_ref"]} {coin}'),
+              kv("Size", f'{f["size_ref"]} {coin}') + kv("Time limit", at(f["time_limit_at"]))),
+        _row("fiche-" + f["plan_id"] + ".html", '<span class="name">Outcome in the Journal</span>',
+             "", "the plan's reference outcome and your trade"),
         '<div class="tail"></div>']
     return shell(f"{coin} plan", "".join(body), rendered_ms)
 
