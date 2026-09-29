@@ -257,6 +257,8 @@ def page_strategy(rendered_ms) -> str:
             "Exit at the stop, or at the latest 14 days after entry. No target."]),
         _section("Risk", [
             "0.75 % of the reference capital at the stop (1 R), the size rounded down.",
+            "That is the risk at the stop before fees, funding and a price gap through "
+            "the stop; it is not a maximum net loss.",
             "Without a reference capital, no priced plan is issued."]),
         _section("Sources and missing data", [
             "Hyperliquid: candles, asset contexts, funding, open interest captured every "
@@ -369,8 +371,13 @@ def r_text(x) -> str:
     return f"{_d(x):+.2f} R"
 
 
+#: THE RISK AT THE STOP IS NOT A MAXIMUM NET LOSS (Vincent, 2026-09-29): fees,
+#: funding and a price gap through the stop come on top of it.
+BEFORE_FEES = "before fees, funding and gaps"
+
+
 def risk_line(f) -> str:
-    return f"{f['risk_pct']} % of reference capital · 1R {usd(f['risk_ref_usd'])}"
+    return f"{f['risk_pct']} % of reference capital · 1R {usd(f['risk_ref_usd'])}, {BEFORE_FEES}"
 
 
 def _plus_2r_event(f):
@@ -541,7 +548,7 @@ def fiche_page(f, snap, ctx) -> str:
         body.append(kv("Execution declared", f'{at(d["at"])} · {d["entry_price"]} · '
                                              f'{d["size"]} {coin}'))
         body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]} % of reference capital · '
-                                             f'${_d(ex["risk_taken_usd"]):,.2f}'))
+                                             f'${_d(ex["risk_taken_usd"]):,.2f}, {BEFORE_FEES}'))
         tv, tcls = _result_value(f["trade_result"])
         body.append(kv("Result", f'<span class="{tcls}">{h(tv)}</span>', raw=True))
         body += [f'<p class="note">{h(x)}</p>' for x in _outcome_lines(f["trade_result"])]

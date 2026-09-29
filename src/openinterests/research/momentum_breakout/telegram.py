@@ -96,6 +96,7 @@ def card(fiche: dict, number: int, *, approve_by_ts=None) -> str:
         f"Entry        ≈ {fiche['entry']['price']}",
         f"Stop           {fiche['initial_stop']}",
         f"Risk at stop   {fiche['risk_pct']} % · 1R {_dollars(fiche['risk_ref_usd'])}",
+        "               before fees and gaps",
         f"+2R            {fiche['activation_2r_price']}  trailing starts",
         f"Size           {fiche['size_ref']}"])
     lines = [
@@ -117,7 +118,8 @@ def confirmation(fiche: dict, number: int, *, until_ts) -> str:
     n = label(number)
     return "\n".join([
         _b(f"{A_CONFIRMER} · {n}"), _market(fiche), "",
-        esc(f"• Loss at stop: {fmt_usd(-Decimal(fiche['risk_ref_usd']))} (1 R)"), "",
+        esc(f"• Loss at stop: {fmt_usd(-Decimal(fiche['risk_ref_usd']))} (1 R), "
+            f"before fees, funding and gaps"), "",
         f"⏰ Confirm by {_b(local_time(until_ts, seconds=True))}.",
         esc(f"Nothing is followed for {n} yet.")])
 

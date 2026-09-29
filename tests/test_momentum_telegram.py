@@ -90,6 +90,7 @@ COINA-PERP · LONG · Momentum Breakout
 <pre>Entry        ≈ 3.500
 Stop           3.180
 Risk at stop   0.75 % · 1R $75
+               before fees and gaps
 +2R            4.140  trailing starts
 Size           234.37</pre>
 Trailing from +2R: the higher of the 4h 10 EMA and the lowest low of the last three 4h candles; it never goes down.
@@ -120,7 +121,7 @@ def test_the_comparator_is_the_fiches():
 
 def test_the_confirmation_shows_only_the_loss_at_stop():
     assert tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY) == (
-        "<b>TO CONFIRM · #21</b>\nCOINA-PERP · LONG\n\n• Loss at stop: −$75.00 (1 R)\n\n"
+        "<b>TO CONFIRM · #21</b>\nCOINA-PERP · LONG\n\n• Loss at stop: −$75.00 (1 R), before fees, funding and gaps\n\n"
         "⏰ Confirm by <b>02:08:10</b>.\nNothing is followed for #21 yet.")
 
 
@@ -217,3 +218,11 @@ def test_instrument_names_are_escaped():
 
 def test_the_example_fiche_still_conforms():
     assert rec.validate(fiche()) == []
+
+
+
+def test_the_risk_is_never_presented_as_a_maximum_net_loss():
+    """Vincent, 2026-09-29: 0.75 % is the risk at the stop before fees,
+    funding and gaps, not a maximum net loss."""
+    assert "before fees and gaps" in tg.card(fiche(), 21)
+    assert "before fees, funding and gaps" in tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY)
