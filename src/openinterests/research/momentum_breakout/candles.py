@@ -1,0 +1,119 @@
+"""HYPERLIQUID CANDLES FOR MOMENTUM BREAKOUT SWING — read, checked, paced.
+
+Mandate §3bis. `read` returns the CLOSED candles of one instrument and
+interval as `{t, o, h, l, c, v}` Decimals, oldest first; a candle is closed
+when its close stamp `T` is before the read instant. An answer that is not
+understood is `Unavailable`, never a partial list.
+
+`require_last_daily` and `require_contiguous` turn the freshness rules
+into named failures (`NotServed`, `Gap`) that the scan maps to its
+exclusions.
+
+THE QUOTA. `candleSnapshot` weighs 20 plus 1 per 60 items returned, out of
+1 200 per minute per IP address. `Pacer` holds a rolling minute under its
+budget (900 by default, leaving room for anything else on the VPS); the
+follow uses the WebSocket feed and spends none of it.
+"""
+from __future__ import annotations
+
+import math
+import time
+from collections import deque
+from decimal import Decimal, InvalidOperation
+
+from openinterests.research.paper.market import Unavailable, post_json
+
+INTERVAL_MS = {"1m": 60_000, "15m": 900_000, "4h": 14_400_000, "1d": 86_400_000}
+BASE_WEIGHT = 20
+DEFAULT_BUDGET = 900
+
+
+class NotServed(Exception):
+    """The candle a rule needs is not served closed yet."""
+
+
+class Gap(Exception):
+    """A candle is missing inside the history."""
+
+
+def weight(items: int) -> int:
+    return BASE_WEIGHT + math.ceil(items / 60)
+
+
+class Pacer:
+    """Waits so that the weight spent over any rolling minute stays under budget."""
+
+    def __init__(self, budget_per_min: int = DEFAULT_BUDGET, *, clock=time.time,
+                 sleep=time.sleep):
+        self.budget, self.clock, self.sleep = budget_per_min, clock, sleep
+        self.spends = deque()
+        self.total = 0
+
+    def spent_in_last_minute(self) -> int:
+        now = self.clock()
+        while self.spends and self.spends[0][0] <= now - 60:
+            self.spends.popleft()
+        return sum(w for _, w in self.spends)
+
+    def spend(self, w: int) -> None:
+        while self.spends and self.spent_in_last_minute() + w > self.budget:
+            self.sleep(max(self.spends[0][0] + 60 - self.clock(), 0.05))
+        self.spends.append((self.clock(), w))
+        self.total += w
+
+
+def _num(text, what):
+    try:
+        value = Decimal(text)
+    except (InvalidOperation, TypeError):
+        raise Unavailable(f"candleSnapshot: {what} unreadable {text!r}") from None
+    if not value.is_finite():
+        raise Unavailable(f"candleSnapshot: {what} non-finite")
+    return value
+
+
+def read(coin: str, interval: str, start_ms: int, now_ms: int, *, post=post_json,
+         pacer: "Pacer | None" = None) -> list:
+    step = INTERVAL_MS[interval]
+    if pacer is not None:
+        pacer.spend(weight(max(0, (now_ms - start_ms) // step + 1)))
+    try:
+        answer = post({"type": "candleSnapshot", "req": {
+            "coin": coin, "interval": interval, "startTime": start_ms, "endTime": now_ms}})
+    except Unavailable:
+        raise
+    except Exception as exc:                            # noqa: BLE001
+        raise Unavailable(f"candleSnapshot: {type(exc).__name__}") from None
+    if not isinstance(answer, list):
+        raise Unavailable("candleSnapshot: answer is not a list")
+    closed = []
+    for k in answer:
+        if not isinstance(k, dict) or k.get("s") != coin or k.get("i") != interval:
+            raise Unavailable(f"candleSnapshot: unexpected candle for {coin} {interval}")
+        t, end = k.get("t"), k.get("T")
+        if not isinstance(t, int) or isinstance(t, bool) or t % step:
+            raise Unavailable(f"candleSnapshot: opening {t!r} off the {interval} grid")
+        if end != t + step - 1:
+            raise Unavailable(f"candleSnapshot: close stamp {end!r} for opening {t}")
+        o, h, l, c, v = (_num(k.get(f), f) for f in "ohlcv")
+        if not (l <= min(o, c) and max(o, c) <= h) or v < 0:
+            raise Unavailable(f"candleSnapshot: candle {t} is not a candle")
+        if end < now_ms:
+            closed.append({"t": t, "o": o, "h": h, "l": l, "c": c, "v": v})
+    closed.sort(key=lambda k: k["t"])
+    return closed
+
+
+def require_last_daily(candles: list, *, now_ms: int) -> None:
+    """The Daily candle closing at the latest 00:00 UTC before `now_ms` is served."""
+    day = INTERVAL_MS["1d"]
+    expected = now_ms // day * day - day
+    if not candles or candles[-1]["t"] != expected:
+        raise NotServed(f"Daily candle opening {expected} not served closed")
+
+
+def require_contiguous(candles: list, interval: str) -> None:
+    step = INTERVAL_MS[interval]
+    for a, b in zip(candles, candles[1:]):
+        if b["t"] - a["t"] != step:
+            raise Gap(f"{interval} gap between {a['t']} and {b['t']}")
