@@ -308,7 +308,12 @@ def trade_leg(fiche: dict) -> "Leg | None":
     entry = D(d["entry_price"])
     stop = D(fiche["initial_stop"])
     at = record.ms(d["at"])
-    return Leg(entry_price=entry, entry_ms=at, stop=stop, size=d["size"],
+    #: THE DECLARATION READS THE MINUTE: an execution declared in the plan's
+    #: own minute may precede the plan's entry, the first observation. Nothing
+    #: is observed before the plan exists, so the trade is followed from that
+    #: entry at the latest; its 14-day limit still counts from the declared time.
+    start = max(at, record.ms(fiche["entry"]["at"]))
+    return Leg(entry_price=entry, entry_ms=start, stop=stop, size=d["size"],
                risk_usd=ex["risk_taken_usd"], activation=plus_2r(entry, stop),
                time_limit_ms=at + (record.ms(fiche["time_limit_at"])
                                    - record.ms(fiche["entry"]["at"])))

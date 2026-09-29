@@ -306,3 +306,39 @@ def test_the_trade_leg_is_measured_on_the_risk_actually_taken():
 def test_an_open_leg_has_no_result_yet():
     r = leg().result({})
     assert r["state"] == "open" and r["exit"] is None and r["net_usd"] is None
+
+
+def test_a_trade_declared_in_the_plans_own_minute_starts_at_the_plans_entry():
+    """Found by the end-to-end demonstration (2026-09-29): the declaration
+    reads the minute (18:03:00) while the plan's entry, its first observation,
+    was 18:03:14. Nothing can be observed before the plan exists; starting
+    the trade at 18:03:00 made a 14-second silence and an incomplete trade."""
+    import copy
+    import json
+    from pathlib import Path
+    from openinterests.research.momentum_breakout import follow as fo, record as rec
+    f = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
+                    "plan_example.json").read_text())
+    f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],
+                      "declared": {"at": "2026-10-02T00:00:00.000Z", "entry_price": "3.512",
+                                   "size": "250", "confirmed_at": "2026-10-02T00:01:00.000Z"},
+                      "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
+    trade = fo.trade_leg(copy.deepcopy(f))
+    assert trade.entry_ms == rec.ms(f["entry"]["at"])          # 00:00:31, not 00:00:00
+    assert trade.entry_price == D("3.512")
+    # its 14-day limit still counts from the declared time
+    assert trade.limit_ms == rec.ms("2026-10-02T00:00:00.000Z") + 14 * 86_400_000
+
+
+def test_a_trade_declared_after_the_plans_entry_starts_at_its_declared_time():
+    import copy
+    import json
+    from pathlib import Path
+    from openinterests.research.momentum_breakout import follow as fo, record as rec
+    f = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
+                    "plan_example.json").read_text())
+    f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],
+                      "declared": {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
+                                   "size": "250", "confirmed_at": "2026-10-02T00:31:00.000Z"},
+                      "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
+    assert fo.trade_leg(copy.deepcopy(f)).entry_ms == rec.ms("2026-10-02T00:09:00.000Z")
