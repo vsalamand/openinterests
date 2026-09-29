@@ -57,7 +57,7 @@ valid result.**
 | trend | daily close **above the Daily 50 EMA** | Hyperliquid daily candles | `below the 50 EMA` |
 | RSI | Daily RSI 14 **between 55 and 75** | idem | `RSI out of band` |
 | ADX | Daily ADX 14 **above 22** | idem | `ADX ≤ 22` |
-| relative strength | outperforms **BTC or ETH** over 24 h **and** over seven days | idem, with the BTC and ETH daily candles | `no outperformance` |
+| relative strength | outperforms **the same asset, BTC or ETH, over 24 h and over seven days**; BTC is compared with ETH only, ETH with BTC only | idem, with the BTC and ETH daily candles | `no outperformance` |
 | open interest | **Hyperliquid** open interest of the day **above that of D−3** | Hyperliquid asset context `openInterest`, captured by the product | `open interest not rising`; history missing: `Hyperliquid open-interest history missing` |
 | funding | Hyperliquid hourly funding **strictly below +0.01 %** | Hyperliquid asset context `funding`, at the scan | from +0.01 % to below +0.015 %: `funding above threshold`; **+0.015 % and above**: `funding extreme`; unreadable: `funding unknown` |
 
@@ -69,16 +69,32 @@ interest.**
 
 ## 2 · Scans, entry, expiry
 
-- **Scans**: at least **every four hours** and **at the opening of the US
-  session**. Every scan is complete: universe, sources, filters, score,
-  plans. The US-open scan is part of this delivery.
+- **Scans, automatic, only at three openings** (Vincent, 2026-09-29):
+  **Asia at 09:00 Tokyo time, Monday to Friday**; **London at 08:00 London
+  time, Monday to Friday**; **the United States at 09:30 New York time,
+  every day**, Saturday, Sunday and US holidays included. Local time zones
+  and their daylight-saving changes apply. There is no other automatic
+  scan. Every scan is complete: universe, sources, filters, score, plans.
+  The follow of active plans continues between scans.
+- **A scan with no candidate** sends **no automatic Telegram message**. The
+  admin page shows the scan's time, "zero candidates" and the reasons for
+  exclusion. In this first delivery, **`/scan` shows the latest dated
+  result**; it does not start a new scan.
 - **Decision instant** = the scan's read instant, recorded as read, never
-  backdated. The daily candle must be served closed. Only data available
+  backdated. The daily candle must be served closed: the Asia scan, at
+  09:00 Tokyo time, falls on the 00:00 UTC daily close and reads that
+  candle once Hyperliquid serves it closed. Only data available
   at that instant enter the decision.
+- **Signal**: the initial Daily breakout is the signal; no second Daily
+  breakout is required.
 - **Entry**: the **confirmed entry after the breakout** is preferred. A
-  **retest** of the breakout level remains possible within **48 hours**.
-  The plan names which of the two it uses. How a retest is confirmed is a
-  proposal (§6), not a ratified rule.
+  **retest** remains possible **within 48 hours of the signal**: the price
+  touches the breakout level, then **a 4-hour candle closes strictly above
+  it**, which confirms the retest. The plan names which of the two it uses.
+- **At the effective entry**, the stop, the risk, the size and the +2 R
+  price are **recomputed**; the plan is rejected if the logical stop lies
+  more than 10 % away. An entry higher than planned imposes the same full
+  recomputation.
 - **Expiry**: the signal expires **48 hours** after the breakout; no plan
   is acted on after it.
 - **No repeat**: an instrument is **not proposed again while a plan on it
@@ -100,9 +116,13 @@ interest.**
   14 days** after entry. No other exit rule is decided.
 - **Order of events**, shown on the plan: the stop wins; then the 14-day
   limit. Within one candle, the stop wins over everything.
-- **Gaps and mark price** are handled as **named conventions of the
-  reference follow** (§6), recorded with every outcome. A reference outcome
-  never promises a real execution price.
+- **Reference follow conventions** (Vincent, 2026-09-29), recorded with
+  every outcome: the **Hyperliquid mark price** triggers the stop and the
+  +2 R threshold; the trailing stop uses the **closed 4-hour candles** of
+  the rule above; if the stop is crossed between two observations, the
+  outcome takes **the first observable price**, even when less favourable;
+  if a needed price is missing, the outcome stays **incomplete**. A
+  reference outcome never promises a real execution price.
 - **No reward-to-risk filter and no forecast ratio**: without a fixed sale
   target they cannot be computed for the whole plan. Every plan shows the
   stop **as a price**; the **risk at the stop as a percentage of the
@@ -113,11 +133,20 @@ interest.**
   to the stop, in price or percent, is **never displayed**: it is used
   only inside the computation (the size, the +2 R price) and by the filter
   that rejects a plan beyond 10 % (Vincent, 2026-09-29).
-- **Recommended maximum risk: 0.75 % of the reference capital per plan**,
-  with the corresponding size. The amount of reference capital is a
-  proposal (§6).
+- **Recommended maximum risk: 0.75 % of the reference capital per plan**.
+  The **reference capital** is an amount in dollars **entered in the admin,
+  with no default**, and **frozen on each plan**. The size is **rounded
+  down** so that the risk computed at the stop never exceeds 0.75 % of that
+  capital. **Without an amount, no priced plan is issued**, and the reason
+  is visible.
 
 Every issued plan is followed to its reference outcome, approved or not.
+
+**Results, in two separate records** (Vincent, 2026-09-29): **all plans
+proposed**, and **the trades taken after Vincent's decision**. Each shows
+its **final R net of fees and of the funding observed**, under visible
+calculation conventions. When a needed component is missing, the result is
+shown as **provisional** and never called "final net R".
 
 ## 4 · The score — six factors, Vincent's weights
 
@@ -133,10 +162,24 @@ compensates a failed filter. The six factors and their weights are fixed:
 | open-interest rise | **10** |
 | funding | **10** |
 
-Total 100. No other factor is added and these weights do not change. The
-functions converting each factor into points are proposals (§6). The
-score, its six factors and their values are shown for every candidate; the
-six best become plans.
+Total 100. No other factor is added and these weights do not change.
+**Scales** (Vincent, 2026-09-29), linear and bounded:
+
+| factor | points |
+|---|---|
+| relative volume | 1.8× → 0, 3.0× and above → 25 |
+| cleanliness | 10 for the body (60 % of the range → 0, 100 % → 10) + 10 for the upper wick (30 % → 0, 0 % → 10) |
+| outperformance | 10 for the 24 h gap (0 point → 0, +10 points → 10) + 10 for the seven-day gap (0 → 0, +20 points → 10), against the comparator |
+| ADX | 22 → 0, 40 and above → 15 |
+| open-interest rise | D−3 to D: 0 % → 0, +20 % and above → 10 |
+| funding | hourly +0.01 % → 0, 0 % or below → 10 |
+
+When BTC and ETH both qualify an instrument as outperformed, the
+**comparator giving the better sub-score** is used and shown. **Ties** are
+broken by the unrounded score, then the 24-hour volume, then the symbol.
+The score **ranks** setups; **it is not a probability**. The score, its six
+factors and their values are shown for every candidate; the six best
+become plans.
 
 ## 5 · What each plan is — readable text and strict JSON
 
@@ -151,9 +194,11 @@ Its fields, at least:
   "instrument": "…", "identity": {"hyperliquid": "…", "market_cap_source": "…", "asset_id": "…"},
   "scan_at": "…", "breakout_day": "…",
   "filters": [{"name": "…", "value": "…", "rule": "…", "source": "…", "read_at": "…"}],
-  "score": {"total": 0, "factors": {"relative_volume": 0, "cleanliness": 0, "outperformance": 0,
+  "score": {"total": 0, "total_unrounded": 0, "comparator": "BTC | ETH",
+            "factors": {"relative_volume": 0, "cleanliness": 0, "outperformance": 0,
             "adx": 0, "open_interest": 0, "funding": 0}},
-  "entry": {"mode": "confirmed | retest", "price": "…", "at": "…"},
+  "reference_capital_usd": "entered in the admin, frozen on the plan",
+  "entry": {"mode": "confirmed | retest", "price": "…", "at": "…", "recomputed": true},
   "signal_expires_at": "…",
   "initial_stop": "…",
   "risk_pct": "percent of the reference capital lost if the initial stop is hit (1 R), e.g. 0.75",
@@ -163,35 +208,27 @@ Its fields, at least:
   "activation_2r_price": "…",
   "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)", "active": false, "level": null},
   "time_limit_at": "…",
-  "conventions": {"price_series": "…", "gaps": "…"},
+  "conventions": {"trigger_price": "Hyperliquid mark price", "trailing": "closed 4-hour candles",
+                  "gap": "first observable price", "missing": "outcome incomplete"},
   "status": "issued | approved | declined | expired | active | closed",
+  "decision": {"by": "Vincent", "choice": "taken | passed | none", "at": null},
   "exit": {"reason": "initial stop | trailing stop | 14-day limit", "at": null, "price": null},
-  "final_r_ref": null
+  "result": {"final_r_net": null, "fees_usd": null, "funding_usd": null,
+             "state": "provisional | final", "missing": []}
 }
 ```
 
 The builder writes the schema file and validates every plan against it;
 exclusions are recorded per instrument with their reason.
 
-## 6 · Still proposed to Vincent — nothing else is open
+## 6 · Conventions decided by Vincent on 2026-09-29
 
-1. **The reference-capital amount** from which the 0.75 % risk and the size
-   are computed.
-2. **The internal scales of the score**: the function turning each of the
-   six factors into points (and how ties are broken).
-3. **The retest confirmation**: what confirms a retest of the breakout
-   level within the 48 hours.
-4. **The follow conventions**: the price series used (mark or last) and
-   the treatment of gaps through a stop.
-5. **The reading of "opening of the US session"** (for instance 09:30
-   New York time, converted each day).
-6. **The benchmark of the outperformance**: must the 24-hour and the
-   seven-day outperformance be against the **same** asset (both against
-   BTC, or both against ETH), or may one horizon be met against BTC and
-   the other against ETH?
-
-Construction may start before these answers; none of them changes the
-architecture. They are settled before the first real plans.
+The reference capital (§3), the retest (§2), the follow conventions (§3),
+the scan schedule and the empty scan (§2), the two result records (§3), the
+score scales, comparator and ties (§4), and the benchmark rule (§1: the
+same asset, BTC or ETH, beaten over 24 hours and over seven days; BTC
+against ETH only, ETH against BTC only) are decided. **Nothing in the
+rules remains open.** Only the surfaces of §7 remain Vincent's choice.
 
 ## 7 · Early UX checkpoint — before any interface code
 
@@ -232,7 +269,7 @@ session on the real screens (§11) remains the final proof.
 
 **Budget.** 2 500 – 3 500 lines; 8 – 14 builder days at the observed pace
 then 1.5–2× slip; **stop line day 16**. May cut: the dashboard to one
-block. May never cut: the US-open scan, availability at T, the named
+block. May never cut: the three opening scans, availability at T, the named
 exclusion per filter, the never-closer stop, the trailing stop that never
 goes down, following every issued plan, the text and JSON of every plan,
 the demo isolation. External costs: a CoinGecko key if needed ($0 demo
@@ -256,8 +293,20 @@ $0, no model call.
   lower; the 14-day limit; the stop winning inside a candle; the final
   reference R.
 - **The score**: exactly six factors with weights 25, 20, 20, 15, 10, 10;
-  computed only for candidates; seven candidates give six plans in score
-  order.
+  each scale at its bounds; the comparator giving the better sub-score;
+  ties by unrounded score, 24-hour volume, symbol; computed only for
+  candidates; seven candidates give six plans in score order.
+- **The scans**: the three openings in their local time, across a
+  daylight-saving change, weekdays only for Asia and London, every day for
+  the United States; no other automatic scan; an empty scan sends no
+  message; `/scan` returns the latest dated result.
+- **The plan's money**: no priced plan without a reference capital; the
+  size rounded down so the risk at the stop never exceeds 0.75 %; the full
+  recomputation at a retest or a higher entry, with the 10 % rejection.
+- **The follow**: the mark price triggering the stop and +2 R; a stop
+  crossed between two observations taken at the first observable price;
+  an incomplete outcome when a price is missing; a provisional result when
+  fees or funding are missing; the two records kept apart.
 - **The JSON**: every plan validates against the schema; the schema has
   no TP1, no partial exit, no fixed target, no forecast ratio.
 - **Availability at T**: a row published after the read instant is absent
@@ -275,7 +324,8 @@ replay, proof of edge; parameter search; reopening K1; the short side;
 partial sales, TP1 or fixed TP2; a reward-to-risk filter or forecast ratio;
 an exit on a daily close below the breakout level (not decided); moving
 the stop closer to fit the 10 % bound; any substitute for Hyperliquid open
-interest; a generic strategy builder; free creation or editing of
+interest; any automatic scan other than the three openings; a generic strategy
+builder; free creation or editing of
 strategies; a performance table; any rule not written in Vincent's brief
 or decisions.
 
@@ -283,12 +333,12 @@ or decisions.
 
 **Start**: this mandate merged after Vincent's explicit ratification;
 `docs/PILOTAGE.md` pointing here; the builder model switched by Vincent.
-The answers to §6 are due before the first real plans, not before
-construction.
+The surfaces of §7 are chosen at the UX review, before any interface
+code.
 
 **Autonomy**: the builder delivers under `docs/LIVRAISON.md`; comes back
 only for a change of scope, risk, authority or source of truth; a
-`deploy/` pull request; the deployment; any key; §6; the UX review of §7.
+`deploy/` pull request; the deployment; any key; the UX review of §7.
 
 **Early checkpoint**: the UX review of §7, before any interface code.
 
