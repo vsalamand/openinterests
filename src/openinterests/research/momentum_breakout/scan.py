@@ -51,6 +51,20 @@ def _beaten(inst: dict) -> dict:
 
 
 def judge(inst: dict) -> "str | None":
+    return judge_before_volume(inst) or volume_reason(inst["volume"])
+
+
+def volume_reason(ratio) -> "str | None":
+    verdict = volume.verdict(ratio)
+    if verdict == "fail":
+        return "volume below 1.8×"
+    if verdict == "undetermined":
+        return "quote volume undetermined"
+    return None
+
+
+def judge_before_volume(inst: dict) -> "str | None":
+    """Every filter but the breakout volume, whose intraday reads are costly."""
     if inst["day_notional"] <= LIQUIDITY_FLOOR:
         return "24 h volume ≤ $5 M"
     for reason in (inst["identity"][1], inst["market_cap"][1]):
@@ -90,11 +104,6 @@ def judge(inst: dict) -> "str | None":
         return "funding extreme"
     if f >= FUNDING_LIMIT:
         return "funding above threshold"
-    verdict = volume.verdict(inst["volume"])
-    if verdict == "fail":
-        return "volume below 1.8×"
-    if verdict == "undetermined":
-        return "quote volume undetermined"
     return None
 
 

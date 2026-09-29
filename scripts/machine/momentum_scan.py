@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""ONE SCAN OF MOMENTUM BREAKOUT SWING, at one of the three openings.
+
+    OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout \\
+    COINGECKO_API_KEY=… python scripts/machine/momentum_scan.py london
+
+Mandate §1–§4, §3bis. Reads Hyperliquid and CoinGecko, judges every
+perpetual, ranks the candidates and records the dated scan under
+`$OI_MOMENTUM_DIR/scans/`. It issues no plan and sends no message. The
+only key it may run next to is the CoinGecko Demo key, which it sends in
+its header and never prints. Exit 0 on a recorded scan, 2 when refused.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from openinterests.research.momentum_breakout import market_cap as mc  # noqa: E402
+from openinterests.research.momentum_breakout import run, sessions  # noqa: E402
+from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
+
+
+def main(argv=None, environ=None, **seams) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    environ = os.environ if environ is None else environ
+    try:
+        if len(argv) != 1 or argv[0] not in sessions.SESSIONS:
+            raise PilotRefusal(f"session must be one of {sorted(sessions.SESSIONS)}")
+        refuse_keys({k: v for k, v in environ.items() if k != mc.KEY_VARIABLE})
+        missing = [n for n in ("OI_MOMENTUM_DIR", mc.KEY_VARIABLE) if not environ.get(n)]
+        if missing:
+            raise PilotRefusal(f"missing {missing}")
+    except PilotRefusal as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    record = run.run_scan(argv[0], root=environ["OI_MOMENTUM_DIR"],
+                          key=environ[mc.KEY_VARIABLE], **seams)
+    top = ", ".join(f"{r} {n}" for r, n in list(record["counts"].items())[:3])
+    print(f"{record['label']}: {len(record['candidates'])} candidate(s) of "
+          f"{record['universe']}; excluded: {top}; weight {record['reads']['weight_spent']}",
+          flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
