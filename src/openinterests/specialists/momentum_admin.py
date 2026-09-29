@@ -55,7 +55,9 @@ def parse_declaration(fiche, at_text: str, price_text: str, size_text: str, *,
     at_ms = int(local.timestamp() * 1000)
     if at_ms > now_ms:
         raise Refused("The time is in the future.")
-    if at_ms < record.ms(fiche["scan_at"]):
+    #: THE FORM READS THE MINUTE: an execution in the plan's own minute is
+    #: declared as that minute, which begins before the issuance instant.
+    if at_ms < record.ms(fiche["scan_at"]) // 60_000 * 60_000:
         raise Refused("The time is before the plan was issued.")
     try:
         price, size = Decimal(price_text.strip()), Decimal(size_text.strip())
