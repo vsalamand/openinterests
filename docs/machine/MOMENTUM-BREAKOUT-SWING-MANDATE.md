@@ -1,212 +1,250 @@
-# Momentum breakout · swing — the specialist's mandate
+# Momentum Breakout Swing — the specialist's mandate
 
-*Vincent's brief of 2026-09-29, reviewed once by Fable, corrected after
-Astra's reviews and Vincent's consolidated decisions of the same day (no
-partial take-profit; trailing stop on the whole position from +2 R; no
-reward-to-risk filter and no forecast ratio; mandatory market cap; score
-0–100 and reference capital proposed for validation). This is the
-builder's mandate for one deterministic screener specialist on Hyperliquid
+*Vincent's brief and consolidated decisions of 2026-09-29, drafted by Fable,
+corrected in one pass by Opus to match those decisions. This is the
+builder's mandate for one deterministic specialist on Hyperliquid
 perpetuals. **One explicit ratification by Vincent is the condition of
-merging the pull request that adds it.** It places no real order,
-activates nothing automatically, and authorises no testnet or mainnet
-operation. Every user-facing text is in English.*
+merging the pull request that adds it**, and of any code. It places no real
+order, activates nothing automatically, and authorises no testnet or
+mainnet operation. Every user-facing text is in English.*
 
 ## 0 · What it is, and what it is not
 
-**The job.** Every scan, read the Hyperliquid perpetuals that pass the
-brief's criteria, rank them by a documented score, issue at most six
-plans, wait for the human decision, and follow every issued plan to its
-reference outcome, with no real order.
+**The job.** At every scan, read the tradable Hyperliquid perpetuals,
+keep the instruments that pass every filter of §1, rank them by the score
+of §4, issue **zero to six plans**, let the user decide each one, and follow
+every issued plan to its reference outcome. Target holding time: 3 to 14
+days. The user always decides; there is no real order and no automatic
+activation.
 
-**Not a research machine.** No backtest, no historical replay, no proof
-of edge is asked or produced. The frozen V5.2 protocol tested trend and
-momentum families on Hyperliquid net of friction and returned K1: none
-carried a positive net return with a Sharpe above 0.3. That verdict is
-closed and is not reopened here; it is the one economic fact known about
-this family, and it is negative. No edge is presumed. The specialist's
-record is kept in two readings never summed: plans issued (reference
-outcome) and trades executed after decision.
+**Not a research machine.** No backtest, no replay, no demonstration of
+edge is asked or produced. No edge is presumed: the frozen V5.2 protocol
+already returned K1 on Hyperliquid trend and momentum families, and that
+verdict is not reopened here. The specialist's record keeps two readings,
+never summed: plans issued (reference outcome) and trades executed after
+the user's decision.
 
-**Venues and sources.** Hyperliquid is the trading venue and the first
-data source when its data fits. CoinGecko, Binance and other sources may
-supply named, timestamped observations for what Hyperliquid does not
-publish. Every observation carries its source, the asset identity it was
-read for, its read instant and the freshness admitted. A venue's figure is
-that venue's: Binance open interest is Binance's, never Hyperliquid's.
+**Data and sources.** Hyperliquid first. For what Hyperliquid does not
+provide, or not well enough, the builder may also use CoinGecko, Binance or
+another suitable source. Every observation shows the **asset identity** it
+was read for, its **source**, its **read instant** and the **freshness**
+admitted. A venue's figure is that venue's: a Binance measure is never
+called "Hyperliquid open interest".
 
-## 1 · Criteria — Vincent's, unchanged
+## 1 · Filters — all mandatory, Vincent's rules
 
-All criteria are mandatory. A candidate is an instrument that passes every
-one at the scan; the score (§4) ranks candidates and never compensates a
-failed criterion.
+A candidate is an instrument that passes every filter at the scan. Every
+exclusion carries its visible reason. **A scan with zero candidates is a
+valid result.**
 
-| criterion | rule | source · asset identity | available at | freshness admitted | when missing or out of range |
-|---|---|---|---|---|---|
-| universe | perpetual listed on Hyperliquid, 24 h notional volume > $5 M | Hyperliquid asset context `dayNtlVlm`, by perpetual name | read instant | ≤ 4 h | excluded: `out of universe` |
-| market cap | > $50 M | CoinGecko, through a maintained mapping perpetual → CoinGecko id, revised at every listing | daily read | ≤ 24 h | **excluded individually, reason visible**: `market cap not found` or `identity ambiguous` |
-| breakout | daily close above the highest high of the previous 20 daily candles, with the day's volume ≥ 1.8 × the 20-day average volume | Hyperliquid daily candles, closed | served after 00:00 UTC | the day's candle | `no breakout` / `volume below 1.8×` |
-| 24 h change | between +8 % and +30 % | Hyperliquid daily candles | idem | idem | `24 h change out of band` |
-| 7-day change | between +15 % and +60 % | idem | idem | idem | `7-day change out of band` |
-| trend | daily close above EMA 50 | idem | idem | idem | `below EMA 50` |
-| RSI 14 | between 55 and 75 | idem | idem | idem | `RSI out of band` |
-| ADX 14 | above 22 | idem | idem | idem | `ADX too low` |
-| relative strength | outperformance against BTC **or** ETH over 24 h **and** over 7 days | idem, BTC and ETH candles | idem | idem | `no outperformance` |
-| open interest | Hyperliquid open interest rising over 3 days | Hyperliquid asset context `openInterest`, captured by the product every 4 h into a rolling 30-day file | read instant | ≤ 4 h; three days of capture required | `open interest unknown` until three days exist; `open interest not rising` |
-| funding | current hourly rate strictly below +0.005 % | Hyperliquid asset context `funding` (the current rate, not the realised payment) | read instant | ≤ 1 h | +0.005 % ≤ rate < +0.015 %: `funding above threshold`; ≥ +0.015 %: `funding extreme`; unreadable: `funding unknown` |
+| filter | rule | source · availability | when missing or failed |
+|---|---|---|---|
+| universe | tradable perpetual on Hyperliquid | Hyperliquid perpetuals list, at the scan | `not tradable on Hyperliquid` |
+| liquidity | 24 h notional volume **strictly above $5 M** | Hyperliquid asset context `dayNtlVlm`, at the scan | `24 h volume ≤ $5 M` |
+| market cap | **strictly above $50 M** | CoinGecko, Binance or another suitable source, through an identity mapping perpetual → asset shown with the figure | this instrument only is excluded: `market cap not found` or `identity ambiguous` |
+| 24 h change | daily close-to-close change **from +8 % to +30 %** | Hyperliquid daily candles, closed | `24 h change out of band` |
+| 7-day change | daily close-to-close change over seven days **from +15 % to +60 %** | idem | `7-day change out of band` |
+| breakout | daily close **strictly above the highest high of the 20 previous daily candles** | idem | `no breakout` |
+| breakout volume | **quote volume** of the breakout candle **≥ 1.8 ×** the simple average of the 20 previous candles' quote volume | Hyperliquid daily candles (base volume × close, the project's convention for Hyperliquid candles); another named source (§0) if Hyperliquid's figure is insufficient | `volume below 1.8×` |
+| breakout cleanliness | body **≥ 60 %** of the candle's total range **and** upper wick **≤ 30 %** of it | the breakout candle | `breakout not clean` |
+| trend | daily close **above the Daily 50 EMA** | Hyperliquid daily candles | `below the 50 EMA` |
+| RSI | Daily RSI 14 **between 55 and 75** | idem | `RSI out of band` |
+| ADX | Daily ADX 14 **above 22** | idem | `ADX ≤ 22` |
+| relative strength | outperforms **BTC or ETH** over 24 h **and** over seven days | idem, with the BTC and ETH daily candles | `no outperformance` |
+| open interest | **Hyperliquid** open interest of the day **above that of D−3** | Hyperliquid asset context `openInterest`, captured by the product | `open interest not rising`; history missing: `Hyperliquid open-interest history missing` |
+| funding | Hyperliquid hourly funding **strictly below +0.01 %** | Hyperliquid asset context `funding`, at the scan | from +0.01 % to below +0.015 %: `funding above threshold`; **+0.015 % and above**: `funding extreme`; unreadable: `funding unknown` |
 
-**Open interest capture starts during construction**, so three days exist
-before the first session. No transitional use of another venue's open
-interest: if an external open-interest source is ever retained, its
-identity, universe and duration of use belong to an explicit version of
-the specialist, ratified as such.
+**Open-interest capture starts during construction**, so the history the
+filter needs exists before the first real scan. If the required
+Hyperliquid history is missing for an instrument, that instrument is
+excluded with its reason. **No transitional substitute from Binance open
+interest.**
 
-## 2 · Scans, decision instant, entry
+## 2 · Scans, entry, expiry
 
-- **Scans**: at least every four hours (00:00, 04:00, 08:00, 12:00, 16:00,
-  20:00 UTC) **plus one at the US equity open** (09:30 New York time,
-  converted each day). Every scan is complete: universe, sources, criteria,
-  score, plans.
+- **Scans**: at least **every four hours** and **at the opening of the US
+  session**. Every scan is complete: universe, sources, filters, score,
+  plans. The US-open scan is part of this delivery.
 - **Decision instant** = the scan's read instant, recorded as read, never
-  backdated to 00:00. The daily candle must be served closed. A breakout
-  read late by a later scan is still that day's breakout; one plan per
-  instrument per breakout day.
-- **Entry**: the confirmed entry is preferred — the first scan after the
-  breakout close, at the price then read; a **retest** of the breakout
-  level within **48 hours** of the breakout close, confirmed by a 4-hour
-  close back above it, is possible when the confirmed entry was not taken.
-  The plan names which of the two it uses.
-- The card lives 15 minutes with the existing two-press flow.
+  backdated. The daily candle must be served closed. Only data available
+  at that instant enter the decision.
+- **Entry**: the **confirmed entry after the breakout** is preferred. A
+  **retest** of the breakout level remains possible within **48 hours**.
+  The plan names which of the two it uses. How a retest is confirmed is a
+  proposal (§6), not a ratified rule.
+- **Expiry**: the signal expires **48 hours** after the breakout; no plan
+  is acted on after it.
+- **No repeat**: an instrument is **not proposed again while a plan on it
+  is active, nor during the 14 days following a stop**.
 
-## 3 · The plan — Vincent's consolidated decisions
+## 3 · The plan and its reference follow — Vincent's decisions
 
-- **Initial stop**: below the low of the breakout candle, at most 10 % from
-  the entry. **Never loosened.**
-- **No partial take-profit, no partial sale.**
-- **Trailing stop on 100 % of the position, activated at +2 R** measured
-  from the effective entry and the initial stop. Once activated, the stop
-  only rises. The trailing method is an implementation proposal for
-  Vincent's validation (§5), not ratified here.
-- **Thesis invalidation before activation**: a daily close back below the
-  breakout level → exit at the next open.
-- **Time limit**: the position is closed 14 days after entry, at the next
-  open, if still open.
-- **Priority, written on the card**: stop (initial or trailing), then
-  invalidation at the daily close, then the trailing update at the daily
-  close, then the time limit. Within one hourly candle, the stop wins over
-  everything, as in the engine today.
-- **No reward-to-risk filter and no forecast ratio.** The card shows the
-  **initial risk** (stop distance in % and in reference dollars), the
-  **+2 R activation level** in price, and nothing about expected gain.
-  After the plan closes, the record shows the **final reference R**.
+- **Initial stop**: below the low of the Daily breakout candle. If its
+  distance from the effective entry **exceeds 10 %, the plan is rejected**
+  (`stop beyond 10 %`). The stop is **never moved closer artificially**.
+- **No TP1, no partial sale, no fixed TP2.**
+- **Trailing stop from +2 R.** When the price reaches +2 R, measured from
+  the effective entry and the initial stop, a trailing stop is activated on
+  **the whole position**. Its level is the **more protective** of the
+  **4-hour 10 EMA** and the **lowest low of the last three 4-hour candles**.
+  It is updated as 4-hour candles close and **never goes down**. +2 R is an
+  activation threshold, **not a profit-taking**.
+- **Reference exit**: at the stop (initial or trailing), or **at the latest
+  14 days** after entry. No other exit rule is decided.
+- **Order of events**, shown on the plan: the stop wins; then the 14-day
+  limit. Within one candle, the stop wins over everything.
+- **Gaps and mark price** are handled as **named conventions of the
+  reference follow** (§6), recorded with every outcome. A reference outcome
+  never promises a real execution price.
+- **No reward-to-risk filter and no forecast ratio**: without a fixed sale
+  target they cannot be computed for the whole plan. Every plan shows the
+  **initial risk in percent and in reference dollars**, the **price of
+  +2 R**, and, once closed, the **final reference R**.
+- **Recommended maximum risk: 0.75 % of the reference capital per plan**,
+  with the corresponding size. The amount of reference capital is a
+  proposal (§6).
 
 Every issued plan is followed to its reference outcome, approved or not.
-Any cap on simultaneously executed positions belongs to the capital
-contract, not to this specialist.
 
-## 4 · The score 0–100 — deterministic, documented, proposed for validation
+## 4 · The score — six factors, Vincent's weights
 
-Computed only for instruments that pass every criterion; it ranks, it
-never rescues. Weights are an implementation choice **to be validated by
-Vincent before the first plans**; the proposal:
+The score ranks **only the candidates that passed every filter**; it never
+compensates a failed filter. The six factors and their weights are fixed:
 
-| factor (from the brief) | sub-score 0–100 | weight |
-|---|---|---|
-| 7-day change, position inside its band +15 % → +60 % | linear from 0 at +15 % to 100 at +60 % | 20 |
-| 24 h change, position inside +8 % → +30 % | linear | 10 |
-| breakout volume ratio | 0 at 1.8×, 100 at 3.0× and above | 20 |
-| relative strength, 7-day outperformance against the stronger of BTC and ETH | 0 at 0 pt, 100 at +20 pt and above | 15 |
-| ADX 14 | 0 at 22, 100 at 40 and above | 10 |
-| RSI 14, distance from 75 | 100 at 55, 0 at 75 | 5 |
-| open interest, 3-day change | 0 at 0 %, 100 at +20 % and above | 10 |
-| funding, distance below +0.005 % | 100 at ≤ 0, 0 at +0.005 % | 10 |
+| factor | weight |
+|---|---|
+| relative volume strength | **25** |
+| breakout cleanliness | **20** |
+| outperformance against BTC / ETH | **20** |
+| ADX | **15** |
+| open-interest rise | **10** |
+| funding | **10** |
 
-Total 100. Ties broken by 24 h notional volume. The score, its factors
-and their values are shown on the specialist's page for every candidate;
-the card shows the rank and the score.
+Total 100. No other factor is added and these weights do not change. The
+functions converting each factor into points are proposals (§6). The
+score, its six factors and their values are shown for every candidate; the
+six best become plans.
 
-## 5 · Proposed for Vincent's validation before the first plans
+## 5 · What each plan is — readable text and strict JSON
 
-1. **The trailing method**, once +2 R is reached: the stop is placed under
-   the lowest low of the last three closed daily candles, updated at each
-   daily close, never lowered; on activation day it is at least the entry
-   price. Alternatives Vincent may prefer: a multiple of ATR(14) daily, or
-   the previous daily low.
-2. **Reference capital input**: the admin enters a reference capital
-   (proposal: $1 000) and a risk per plan in percent (proposal: 1 %, i.e.
-   $10 = 1 R, the pilot's current unit). Every card shows the risk in
-   reference dollars; the reference capital is a setting of the account,
-   visible once, never on a card as "your money".
-3. **The score weights** of §4.
-4. **The retest confirmation** (a 4-hour close back above the breakout
-   level) and the reading of "US equity open" (09:30 New York).
+Every plan exists as **readable text** for the user and as **strict JSON**
+for the follow. The schema reflects the decisions above: it has **no TP1,
+no partial exits, no fixed target and no forecast reward-to-risk field**.
+Its fields, at least:
 
-## 6 · What is built, on existing bricks
+```json
+{
+  "plan_id": "…", "specialist": "momentum-breakout-swing", "version": 1,
+  "instrument": "…", "identity": {"hyperliquid": "…", "market_cap_source": "…", "asset_id": "…"},
+  "scan_at": "…", "breakout_day": "…",
+  "filters": [{"name": "…", "value": "…", "rule": "…", "source": "…", "read_at": "…"}],
+  "score": {"total": 0, "factors": {"relative_volume": 0, "cleanliness": 0, "outperformance": 0,
+            "adx": 0, "open_interest": 0, "funding": 0}},
+  "entry": {"mode": "confirmed | retest", "price": "…", "at": "…"},
+  "signal_expires_at": "…",
+  "initial_stop": "…", "risk_pct": "…", "risk_ref_usd": "…", "size_ref": "…",
+  "activation_2r_price": "…",
+  "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)", "active": false, "level": null},
+  "time_limit_at": "…",
+  "conventions": {"price_series": "…", "gaps": "…"},
+  "status": "issued | approved | declined | expired | active | closed",
+  "exit": {"reason": "initial stop | trailing stop | 14-day limit", "at": null, "price": null},
+  "final_r_ref": null
+}
+```
+
+The builder writes the schema file and validates every plan against it;
+exclusions are recorded per instrument with their reason.
+
+## 6 · Still proposed to Vincent — nothing else is open
+
+1. **The reference-capital amount** from which the 0.75 % risk and the size
+   are computed.
+2. **The internal scales of the score**: the function turning each of the
+   six factors into points (and how ties are broken).
+3. **The retest confirmation**: what confirms a retest of the breakout
+   level within the 48 hours.
+4. **The follow conventions**: the price series used (mark or last) and
+   the treatment of gaps through a stop.
+5. **The reading of "opening of the US session"** (for instance 09:30
+   New York time, converted each day).
+
+Construction may start before these answers; none of them changes the
+architecture. They are settled before the first real plans.
+
+## 7 · What is built, on existing bricks
 
 | item | reuse | new |
 |---|---|---|
-| open interest capture | `scripts/archive_hl.py snapshot` (already reads meta, asset contexts, funding) | 4-hour cron, rolling 30-day file, 100–150 lines |
-| CoinGecko connector and identity map | — | 150–250 lines, the map as a versioned file |
-| daily indicators (EMA 50, RSI 14, ADX 14, changes, relative strength) | daily candles served and archived | 150–250 lines, pure functions |
-| family `momentum-breakout`, eleven criteria, score, ranking | family contract, availability at T, named silences | 500–700 lines |
-| engine: trailing exit with activation threshold, time limit | outcome engine | 250–350 lines; the family contract's "no recomputed exit" rule is revised for this engine-computed exit, documented |
-| multi-instrument reader and pilot, every plan followed | pilot, approval service, cards, journal, dashboard | 600–900 lines |
-| scan line and candidates on the dashboard | dashboard pages | 150–250 lines |
-| tests and fixtures | conformance test, demo isolation | 600–800 lines |
+| Hyperliquid open-interest capture | `scripts/archive_hl.py snapshot` (reads meta, asset contexts, funding) | periodic capture, rolling history file |
+| market-cap connector and identity map | — | CoinGecko or other source, the map as a versioned file |
+| daily and 4-hour indicators (changes, 20-day high, quote volume, cleanliness, 50 EMA, RSI 14, ADX 14, relative strength, 4-hour 10 EMA) | daily candles served and archived | pure functions |
+| the specialist: filters, score, ranking, plans, text and JSON | family contract, availability at T, named silences | new |
+| reference follow: +2 R activation, trailing stop, 14-day limit | outcome engine | the trailing exit; the family contract's "no recomputed exit" rule is revised for this engine-computed exit, documented |
+| multi-instrument pilot, every plan followed, no repeat | pilot, approval service, cards, journal, dashboard | new |
+| scan line and candidates on the dashboard | dashboard pages | new |
+| tests and fixtures | conformance test, demo isolation | new |
 
 **Budget.** 2 500 – 3 500 lines; 8 – 14 builder days at the observed pace
 then 1.5–2× slip; **stop line day 16**. May cut: the dashboard to one
-block, the US-open scan to a later delivery. May never cut: availability at
-T, named exclusions per criterion, the never-loosened stop, following
-every issued plan, the demo isolation. External costs: CoinGecko demo key
-$0 (a dependency of the wiring, provisioned outside any pull request,
-like the admin key), Binance public $0, no model call. VPS load: about 234
-daily candle reads once a day and one asset-context snapshot every four
-hours.
+block. May never cut: the US-open scan, availability at T, the named
+exclusion per filter, the never-closer stop, the trailing stop that never
+goes down, following every issued plan, the text and JSON of every plan,
+the demo isolation. External costs: a CoinGecko key if needed ($0 demo
+tier, provisioned by Vincent outside any pull request), Binance public
+$0, no model call.
 
-## 7 · Proofs the builder owes — no performance verdict
+## 8 · Proofs the builder owes — no performance verdict
 
 - **Deterministic cases derived from the rules**, expected answers written
-  before the code: one synthetic instrument passing all eleven criteria;
-  one scan with zero candidates; one case per criterion failing alone, with
-  its named exclusion; the three funding bands; market cap not found and
-  identity ambiguous; open interest with fewer than three days of capture;
-  a breakout read by a later scan; a retest inside and outside 48 hours.
-- **The engine**: on hand-derived fixtures, the initial stop, the
-  invalidation at the daily close, the +2 R activation, the trailing stop
-  that only rises, the time limit, and the priority written on the card.
+  before the code: one synthetic instrument passing every filter; a scan
+  with zero candidates; one case per filter failing alone, with its named
+  exclusion; the three funding bands (below +0.01 %, from +0.01 % to below
+  +0.015 %, +0.015 % and above); market cap not found and identity
+  ambiguous; Hyperliquid open-interest history missing; the cleanliness
+  bounds; a stop beyond 10 % rejected; a retest inside and outside 48 hours;
+  an instrument not proposed again while active and during 14 days after
+  a stop.
+- **The reference follow**, on hand-derived fixtures: the initial stop;
+  the +2 R activation on the whole position; the trailing level as the
+  more protective of the 4-hour 10 EMA and the three-candle low, never
+  lower; the 14-day limit; the stop winning inside a candle; the final
+  reference R.
+- **The score**: exactly six factors with weights 25, 20, 20, 15, 10, 10;
+  computed only for candidates; seven candidates give six plans in score
+  order.
+- **The JSON**: every plan validates against the schema; the schema has
+  no TP1, no partial exit, no fixed target, no forecast ratio.
 - **Availability at T**: a row published after the read instant is absent
-  from the decision; the decision instant equals the read instant.
-- **Ranking**: seven candidates give six plans in score order, every plan
-  followed to its reference outcome.
-- **A real scan** on the VPS at the first control after deployment,
-  producing the scan line with, per instrument, source, read instant and
-  reason. **It may legitimately return zero candidates**; that is a
-  delivered result, not a failure.
-- No line in the product journal from the demonstration; MVP 1 and MVP 2
+  from the decision.
+- **A real scan** on the VPS at the first control after deployment, with,
+  per instrument, source, read instant and reason. It may legitimately
+  return zero candidates.
+- No line in the product journal from a demonstration; the existing
   suites green.
 
-## 8 · Exclusions
+## 9 · Exclusions
 
 Real orders; automatic activation; testnet or mainnet operation; backtest,
-historical replay, price-only illustration, proof of edge; parameter
-search; reopening K1; the short side; buying the Hyperliquid S3 archive;
-transitional use of another venue's open interest; any rule not written
-in the brief or in Vincent's decisions.
+replay, proof of edge; parameter search; reopening K1; the short side;
+partial sales, TP1 or fixed TP2; a reward-to-risk filter or forecast ratio;
+an exit on a daily close below the breakout level (not decided); moving
+the stop closer to fit the 10 % bound; any substitute for Hyperliquid open
+interest; any rule not written in Vincent's brief or decisions.
 
-## 9 · Start, autonomy, checkpoint
+## 10 · Start, autonomy, checkpoint
 
-**Start**: this mandate merged after Vincent's ratification; his
-validation of §5 before the first plans (construction may start before
-it: §5 items are settings and one exit method, not architecture);
+**Start**: this mandate merged after Vincent's explicit ratification;
 `docs/PILOTAGE.md` pointing here; the builder model switched by Vincent.
+The answers to §6 are due before the first real plans, not before
+construction.
 
 **Autonomy**: the builder delivers under `docs/LIVRAISON.md`; comes back
-only for a change of scope, risk, authority or source of truth; the
-`deploy/` pull request for the capture cron; the deployment; the
-CoinGecko key; §5.
+only for a change of scope, risk, authority or source of truth; a
+`deploy/` pull request; the deployment; any key; §6.
 
-**Checkpoint**: after the integrated delivery and three days of capture,
-one session on the real screens at the next scan, judged on three
-readings by Vincent: why each candidate is there or absent, the card and
-its priority read in ten seconds, each criterion with its source found
-under the hood. Then his admission judgement. No activation.
+**Checkpoint**: after the integrated delivery and enough open-interest
+capture, one session on the real screens at the next scan, judged by
+Vincent: why each candidate is there or absent, a plan read in ten
+seconds, each filter with its source found under the hood. Then his
+admission judgement. No activation.
