@@ -122,7 +122,7 @@ def test_the_comparator_is_the_fiches():
 def test_the_confirmation_shows_only_the_loss_at_stop():
     assert tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY) == (
         "<b>TO CONFIRM · #21</b>\nCOINA-PERP · LONG\n\n• Loss at stop: −$75.00 (1 R), before fees, funding and gaps\n\n"
-        "⏰ Confirm by <b>02:08:10</b>.\nNothing is followed for #21 yet.")
+        "⏰ Confirm by <b>02:08:10</b>.\nNo decision is recorded for #21 yet.")
 
 
 # +2R reached, for a taken trade.
