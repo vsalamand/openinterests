@@ -1,0 +1,23 @@
+[Unit]
+# MOMENTUM BREAKOUT SWING — the reference follow (mandate §3bis): follows every
+# active plan fiche on Hyperliquid's public activeAssetCtx WebSocket feed,
+# writes its follow and outcome into the fiche, and a heartbeat without which
+# the scans issue no plan. Public reads only: no key, no message, no order.
+# A stop longer than 10 seconds during an active plan leaves that plan's
+# reference outcome incomplete (Vincent, 2026-09-29): restart quickly.
+Description=OpenInterests - Momentum Breakout Swing reference follow
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_follow.py
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

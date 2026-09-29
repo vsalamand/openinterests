@@ -5,8 +5,8 @@
 #     bash deploy/install-momentum.sh
 #
 # WHAT IT DOES: creates the data directory outside any git tree, copies the
-# versioned units, enables the capture timer and the three opening scan
-# timers, renders the Screener and rules pages once (no read, no key), and
+# versioned units, enables the capture timer, the three opening scan
+# timers and the reference follow service, renders the Screener and rules pages once (no read, no key), and
 # runs one capture to check it. The scans need
 # /etc/openinterests/coingecko.env (600), deposited by Vincent; the script
 # refuses to enable them without it and never reads the key. Idempotent.
@@ -20,14 +20,19 @@ KEYFILE=/etc/openinterests/coingecko.env
 [ "$(stat -c %a "$KEYFILE")" = "600" ] || { echo "install-momentum: refused — $KEYFILE is not 600"; exit 1; }
 SCAN_TIMERS="openinterests-momentum-scan-asia.timer openinterests-momentum-scan-london.timer openinterests-momentum-scan-us.timer"
 for unit in openinterests-momentum-capture.service openinterests-momentum-capture.timer \
-            openinterests-momentum-scan@.service $SCAN_TIMERS; do
+            openinterests-momentum-scan@.service $SCAN_TIMERS \
+            openinterests-momentum-follow.service; do
   install -m 644 "$OI_HOME/deploy/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
 systemctl enable --now openinterests-momentum-capture.timer $SCAN_TIMERS
+systemctl enable openinterests-momentum-follow.service
+systemctl restart openinterests-momentum-follow.service
 OI_MOMENTUM_DIR="$DIR" OI_PAPER_SITE=/var/lib/openinterests/paper/site \
   "$OI_HOME/.venv/bin/python" "$OI_HOME/scripts/machine/momentum_scan.py" --render
 systemctl start openinterests-momentum-capture.service
 systemctl --no-pager --lines=3 status openinterests-momentum-capture.service || true
 ls -l "$DIR"
 systemctl list-timers 'openinterests-momentum-*' --no-pager
+systemctl --no-pager --lines=3 status openinterests-momentum-follow.service || true
+sleep 5; cat "$DIR/follow/heartbeat.json" 2>/dev/null || echo "install-momentum: no heartbeat yet"
