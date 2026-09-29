@@ -23,8 +23,11 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from openinterests.research.momentum_breakout import pages as mb_pages
+
 from . import families, preview, replay, scenario, store
 from .availability import decide
+from .momentum_admin import MomentumSection
 from .family import DOSSIER_LABELS as KIND_LABELS
 from .family import REPLAY, example_candles, example_funding, exit_text
 from .replay import ReplayFailed, funding_since
@@ -79,16 +82,25 @@ def form_token(agents_dir: Path) -> str:
     return chemin.read_text().strip()
 
 
+_FROM_ENVIRONMENT = object()
+
+
 class Admin:
     """The pages, without HTTP: `get(path, query)` and `post(path, form)`
     return `(status, html or redirect)`. Market and clock are injected."""
 
-    def __init__(self, *, agents_dir, paper_dir, market, clock=time.time):
+    def __init__(self, *, agents_dir, paper_dir, market, clock=time.time,
+                 momentum_root=_FROM_ENVIRONMENT):
         self.agents, self.paper = Path(agents_dir), paper_dir
         self.market, self.clock = market, clock
         self.token = form_token(self.agents)
         #: THE ASSISTANT TAB (mandate MVP 2 T3 §3.8), set by the launcher.
         self.assistant = None
+        #: MOMENTUM BREAKOUT (its mandate §3, §7): the reference capital and
+        #: the declared executions, in its directory when it exists here.
+        if momentum_root is _FROM_ENVIRONMENT:
+            momentum_root = mb_pages.momentum_root(os.environ)
+        self.momentum = MomentumSection(self, momentum_root)
 
     # -- shell -------------------------------------------------------------
 
@@ -102,7 +114,8 @@ class Admin:
                 f'<meta name="viewport" content="width=device-width,initial-scale=1">'
                 f'<title>{h(titre)} · Specialists admin</title><style>{CSS}</style></head>'
                 f'<body><main><p class="muted"><a href="/">Specialists admin</a> · '
-                f'<a href="/assistant">Assistant</a> · internal</p><h1>{h(titre)}</h1>'
+                f'<a href="/assistant">Assistant</a> · <a href="/momentum">Momentum Breakout'
+                f'</a> · internal</p><h1>{h(titre)}</h1>'
                 f'{bandeau}{corps}</main></body></html>')
 
     def form(self, action, champs, bouton, classe="") -> str:
@@ -448,6 +461,8 @@ class Admin:
             return self.assistant.get(path, query)
         if path == "/":
             return 200, self.home()
+        if path == "/momentum" or path.startswith("/momentum/"):
+            return self.momentum.get(path)
         if path == "/new":
             return 200, self.new(family=query.get("family", [None])[0])
         if path.startswith("/agent/"):
@@ -462,6 +477,8 @@ class Admin:
         maintenant = int(self.clock())
         if self.assistant and path.startswith("/assistant/"):
             return self.assistant.post(path, {**query, **form}, maintenant)
+        if path.startswith("/momentum/"):
+            return self.momentum.post(path, form, int(self.clock() * 1000))
         parts = path.strip("/").split("/")
         valeurs = {k[2:]: x[0] for k, x in form.items() if k.startswith("p_")}
         univers = form.get("u", [])
