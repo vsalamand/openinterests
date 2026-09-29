@@ -105,8 +105,14 @@ interest.**
   never promises a real execution price.
 - **No reward-to-risk filter and no forecast ratio**: without a fixed sale
   target they cannot be computed for the whole plan. Every plan shows the
-  **initial risk in percent and in reference dollars**, the **price of
-  +2 R**, and, once closed, the **final reference R**.
+  stop **as a price**; the **risk at the stop as a percentage of the
+  reference capital**, which is 1 R given the position size, **with its
+  amount in reference dollars** (for example "Risk at stop: 0.75 % of
+  reference capital; 1 R = $75"), then the size; the **price of +2 R**;
+  and, once closed, the **final reference R**. The distance from the entry
+  to the stop, in price or percent, is **never displayed**: it is used
+  only inside the computation (the size, the +2 R price) and by the filter
+  that rejects a plan beyond 10 % (Vincent, 2026-09-29).
 - **Recommended maximum risk: 0.75 % of the reference capital per plan**,
   with the corresponding size. The amount of reference capital is a
   proposal (§6).
@@ -149,7 +155,11 @@ Its fields, at least:
             "adx": 0, "open_interest": 0, "funding": 0}},
   "entry": {"mode": "confirmed | retest", "price": "…", "at": "…"},
   "signal_expires_at": "…",
-  "initial_stop": "…", "risk_pct": "…", "risk_ref_usd": "…", "size_ref": "…",
+  "initial_stop": "…",
+  "risk_pct": "percent of the reference capital lost if the initial stop is hit (1 R), e.g. 0.75",
+  "risk_ref_usd": "that loss in reference dollars (1 R), e.g. 75",
+  "size_ref": "…",
+  "stop_distance_pct": "internal: entry-to-stop distance in percent of the entry, for the 10 % filter; never displayed",
   "activation_2r_price": "…",
   "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)", "active": false, "level": null},
   "time_limit_at": "…",
@@ -197,9 +207,9 @@ for exclusion → plan → reference outcome — covering three moments:
    decision** and the **reference outcome**.
 
 Worked figures in that review are coherent with §3: the +2 R price is
-computed from the effective entry and the exact stop, and the distance to
-the stop is shown apart from the maximum risk of 0.75 % of the reference
-capital. The surfaces (Telegram, the admin web page, or both) are
+computed from the effective entry and the exact stop; the risk is shown as
+the percentage of the reference capital lost at the stop and its amount in
+reference dollars (1 R); the distance to the stop is not shown. The surfaces (Telegram, the admin web page, or both) are
 **Vincent's choice at that review**; this mandate does not fix them.
 
 **Data collection and the engine** — open-interest capture, market-cap
