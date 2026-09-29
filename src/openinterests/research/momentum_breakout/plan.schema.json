@@ -36,7 +36,8 @@
   "follow",
   "events",
   "result",
-  "trade_result"
+  "trade_result",
+  "approval"
  ],
  "properties": {
   "schema": {
@@ -608,7 +609,10 @@
        "incomplete",
        "decision",
        "execution_declared",
-       "outcome"
+       "outcome",
+       "sent",
+       "not_sent",
+       "notified"
       ]
      },
      "at": {
@@ -904,6 +908,43 @@
          "type": "null"
         }
        ]
+      }
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "approval": {
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "number",
+      "intention_id",
+      "sent_at",
+      "not_after",
+      "message_id"
+     ],
+     "properties": {
+      "number": {
+       "type": "integer"
+      },
+      "intention_id": {
+       "type": "string"
+      },
+      "sent_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "not_after": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "message_id": {
+       "type": "integer"
       }
      }
     },

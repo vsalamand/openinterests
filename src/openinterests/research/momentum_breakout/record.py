@@ -52,7 +52,8 @@ EXIT_REASONS = ("initial stop", "trailing stop", "stop crossed during interrupti
 RESULT_STATES = ("open", "provisional", "final", "incomplete")
 INTERRUPTION_EFFECTS = ("none", "exit at first observable price", "incomplete")
 EVENT_KINDS = ("issued", "plus_2r", "trailing_update", "interruption", "exit",
-               "incomplete", "decision", "execution_declared", "outcome")
+               "incomplete", "decision", "execution_declared", "outcome", "sent",
+               "not_sent", "notified")
 
 # -- the specification: one source for the validator and the JSON Schema -----
 
@@ -121,6 +122,11 @@ FICHE = {
     "events": listof({"kind": enum(*EVENT_KINDS), "at": TIME, "detail": STR}),
     "result": RESULT,
     "trade_result": opt(RESULT),
+    #: THE PROPOSAL IN THE EXISTING TELEGRAM FLOW (step 4), null until sent:
+    #: the card's number, the L4 intention it became, when it was sent and
+    #: until when it can be approved, and the scan announcement it followed.
+    "approval": opt({"number": INT, "intention_id": STR, "sent_at": TIME,
+                     "not_after": TIME, "message_id": INT}),
 }
 
 # -- instants -------------------------------------------------------------------
