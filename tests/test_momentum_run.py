@@ -209,15 +209,14 @@ def test_the_entry_point_refuses_an_unknown_session(tmp_path):
     assert script.main(["tokyo"], env) == 2
 
 
-def test_the_entry_point_needs_no_key_and_refuses_any_key_but_the_unused_one(tmp_path):
-    env = {"OI_MOMENTUM_DIR": str(tmp_path), "HL_PRIVATE_KEY": "x"}
-    assert script.main(["london"], env) == 2
-    assert script.TOLERATED_UNUSED == "COINGECKO_API_KEY"
+def test_the_entry_point_needs_no_key_and_runs_next_to_none(tmp_path):
+    for key in ("HL_PRIVATE_KEY", "COINGECKO_API_KEY"):
+        assert script.main(["london"], {"OI_MOMENTUM_DIR": str(tmp_path), key: "x"}) == 2
 
 
 def test_the_entry_point_records_a_scan_and_never_prints_the_key(tmp_path, capsys):
     world = World()
-    env = {"OI_MOMENTUM_DIR": str(tmp_path), "COINGECKO_API_KEY": "secret-demo-key"}
+    env = {"OI_MOMENTUM_DIR": str(tmp_path)}
     rc = script.main(["london"], env, post=world.post,
                      clock=clock_at(T0), sleep=lambda s: None)
     out = capsys.readouterr()

@@ -26,9 +26,6 @@ from openinterests.research.momentum_breakout import pages, run, sessions  # noq
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
 
-TOLERATED_UNUSED = "COINGECKO_API_KEY"
-
-
 def main(argv=None, environ=None, **seams) -> int:
     argv = sys.argv[1:] if argv is None else argv
     environ = os.environ if environ is None else environ
@@ -44,9 +41,7 @@ def main(argv=None, environ=None, **seams) -> int:
     try:
         if len(argv) != 1 or argv[0] not in sessions.SESSIONS:
             raise PilotRefusal(f"session must be one of {sorted(sessions.SESSIONS)}")
-        #: THE COINGECKO KEY IS NO LONGER USED (rules v2). Tolerated, never
-        #: read, while the deployed unit still loads its file; removed with it.
-        refuse_keys({k: v for k, v in environ.items() if k != TOLERATED_UNUSED})
+        refuse_keys(dict(environ))
         missing = [n for n in ("OI_MOMENTUM_DIR",) if not environ.get(n)]
         if missing:
             raise PilotRefusal(f"missing {missing}")
