@@ -96,9 +96,6 @@ def held(seconds: int) -> str:
 # -- the view: what a card needs, from a plan fiche or from an L4 proposal ------
 
 BY_QUALITY = "by setup quality"
-#: SAID ONCE ON EVERY LIST (Vincent, 2026-09-30): the ranking is the setup's
-#: quality under the rules, not a forecast of the result.
-NOT_A_FORECAST = "Rank = setup quality under the rules, not expected R."
 
 
 def view_from_fiche(fiche: dict, explained=None, rules_url=None) -> dict:
@@ -179,12 +176,12 @@ def _score(score) -> str:
 #: approval service answers it (`machine/l4/cards.py`).
 OPEN = "o"
 BEYOND = "beyond the 6 plans of a scan"
-#: A plan's state on the list, an emoji first. « Approved » never reads as
-#: « traded »: it always says that no order was sent.
-STATES = {"to decide": "⏳ to decide", "approved": "👍 approved, no order sent",
-          "rejected": "✋ rejected", "expired": "⌛ expired"}
-#: The recorded reasons, short enough for one line of candidates.
-SHORT = {"stop beyond 10 %": "stop > 10 %", "plan already active": "plan active",
+#: A plan's state on the list, in words. The folded card, not the list, says
+#: that no order was sent: the state is not repeated in two messages.
+STATES = {"to decide": "to decide", "approved": "approved", "rejected": "rejected",
+          "expired": "expired"}
+#: The recorded reasons, short enough for one line each.
+SHORT = {"stop beyond 10 %": "stop > 10 %", "plan already active": "plan already active",
          BEYOND: "beyond the top 6",
          "not sent: the reference follow did not take it": "follow not started",
          "not sent: the signal expired first": "signal expired"}
@@ -199,34 +196,44 @@ def _opening(label_: str) -> str:
 
 def scan_list(scan: dict, rows: list, *, url=None) -> str:
     """Every instrument that passed the filters, for choosing what to open:
-    how many plans, how many still to decide and until when, then one short
-    block per plan by setup quality — rank, coin, score, ONE fact, state —
-    then the candidates with no plan on one line. `rows` are in rank order:
-    `coin`, `score`, `number` (None for a candidate), `state`, `reason`,
-    `expires_ms`, and for a plan `rank`, `of`, `facts`."""
+    how many plans and how many still to decide, the plans ranked by setup
+    quality — rank, coin, score, ONE fact, state — then the candidates with
+    no plan, one per line with the recorded reason.
+
+    ONE DEADLINE, NAMED ONCE when the plans still to decide share it (the
+    same scan's plans do): each plan can be approved until its signal
+    expires. Should they differ, each plan says its own, and the head none.
+    `rows` are in rank order: `coin`, `score`, `number` (None for a
+    candidate), `state`, `reason`, `expires_ms`, and for a plan `rank`,
+    `of`, `facts`."""
     plans = sorted((r for r in rows if r["number"] is not None), key=lambda r: r["rank"])
     others = [r for r in rows if r["number"] is None]
     open_ = [r for r in plans if r["state"] == "to decide"]
-    lines = [_b(f"🚀 {NAME}"), esc(_opening(scan["label"])), ""]
+    shared = len({r["expires_ms"] for r in open_}) == 1
+    lines = [_b(NAME), esc(_opening(scan["label"])), ""]
     if open_:
-        until = min(r["expires_ms"] for r in open_)
-        lines.append(f"📋 {esc(_plans(len(plans)))} · {len(open_)} to decide by "
-                     f"{_b(_deadline(until, scan['decision_ms']))}")
+        head = f"{_plans(len(plans))} · {len(open_)} to decide"
+        lines.append(esc(head) + (
+            f" · ⏰ by {_b(_deadline(open_[0]['expires_ms'], scan['decision_ms']))}"
+            if shared else ""))
     elif plans:
-        lines.append(f"📋 {esc(_plans(len(plans)))} · all decided")
+        lines.append(esc(f"{_plans(len(plans))} · all decided"))
     else:
-        lines.append(f"📋 no plan · {len(others)} candidate{'' if len(others) == 1 else 's'}")
-    for r in plans:
-        lines += ["", _b(f"{r['rank']} · {r['coin']}") + esc(f" · {_score(r['score'])}"),
-                  esc(" · ".join([*r["facts"][:1], STATES[r["state"]]]))]
-    if others:
-        lines += ["", esc("🚫 No plan: " + " · ".join(
-            f"{r['coin']} ({SHORT.get(r['reason'], r['reason'])})" for r in others))]
+        lines.append(esc(f"No plan · {len(others)} candidate{'' if len(others) == 1 else 's'}"))
     if plans:
-        lines += ["", f"<i>{esc(NOT_A_FORECAST)}</i>"]
+        lines += ["", _b(f"Plans, ranked {BY_QUALITY}")]
+    for r in plans:
+        state = STATES[r["state"]]
+        if r["state"] == "to decide" and not shared:
+            state += f" by {_deadline(r['expires_ms'], scan['decision_ms'])}"
+        lines += ["", _b(f"{r['rank']} · {r['coin']}") + esc(f" · {_score(r['score'])}"),
+                  esc(" · ".join([*r["facts"][:1], state]))]
+    if others:
+        lines += ["", _b("No plan")]
+        lines += [esc(f"{r['coin']} · {SHORT.get(r['reason'], r['reason'])}") for r in others]
     if url:
-        lines += [f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
-                  f"Screener ›</a>"]
+        lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
+                      f"Screener ›</a>"]
     return "\n".join(lines)
 
 
@@ -235,11 +242,12 @@ def _plans(n: int) -> str:
 
 
 def list_keyboard(rows: list) -> "dict | None":
-    """One button per plan still to decide, in rank order, two per line."""
+    """One button per plan still to decide, in rank order, two per line. The
+    coin names it: the plan's number is on its card, where it is decided."""
     plans = sorted((r for r in rows if r["number"] is not None and r["state"] == "to decide"),
                    key=lambda r: r["rank"])
-    boutons = [{"text": f"Open #{r['number']} {r['coin']}",
-                "callback_data": f"{OPEN}:{r['nonce']}"} for r in plans]
+    boutons = [{"text": f"Open {r['coin']}", "callback_data": f"{OPEN}:{r['nonce']}"}
+               for r in plans]
     if not boutons:
         return None
     return {"inline_keyboard": [boutons[i:i + 2] for i in range(0, len(boutons), 2)]}
@@ -253,22 +261,23 @@ def _capital(amount: str) -> str:
 
 def _card(v: dict, number: int) -> str:
     """Three questions, in order — at what price, for what risk, what next —
-    then the deadline right above the buttons. The detailed trailing rule
-    lives on the strategy page the card links to."""
-    head = esc(f"🏅 Rank {v['rank']}/{v['of']} · {_score(v['score'])}") if v["rank"] \
-        else esc(f"🏅 {_score(v['score'])}")
+    then the deadline right above the buttons: the same one the list names,
+    the signal's expiry. The detailed trailing rule lives on the strategy
+    page the card links to."""
+    head = f"Rank {v['rank']}/{v['of']} · {_score(v['score'])}" if v["rank"] \
+        else _score(v["score"])
     if v["facts"]:
-        head += esc(f" · {v['facts'][0]}")
+        head += f" · {v['facts'][0]}"
     deadline = f"⏰ Decide by {_b(_deadline(v['expires_ms'], v['ref_ms']))}"
     if v.get("rules_url"):
         deadline += f' · <a href="{esc(v["rules_url"])}">Trailing rule ›</a>'
     return "\n".join([
-        _b(f"{label(number)} {v['instrument']} · LONG"), head, "",
-        esc(f"🎯 Ref. entry {v['entry']} · 🛑 Stop {v['stop']}"),
-        esc(f"⚖️ Risk {_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of "
+        _b(f"{label(number)} {v['instrument']} · LONG"), esc(head), "",
+        esc(f"Ref. entry {v['entry']} · Stop {v['stop']}"),
+        esc(f"Risk {_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of "
             f"{_capital(v['capital'])}"),
         f"<i>{esc('before fees and gaps')}</i>", "",
-        esc(f"🚀 +2R {v['plus_2r']} → trailing stop on, nothing sold"), "",
+        esc(f"+2R {v['plus_2r']}: trailing stop starts, nothing sold"), "",
         deadline])
 
 
@@ -283,37 +292,39 @@ def card_view(v: dict, number: int) -> str:
 
 
 def confirmation(fiche: dict, number: int, *, until_ts) -> str:
-    """The second screen: the loss at the stop and the 60-second deadline."""
+    """The second screen: the loss at the stop and the 60-second window."""
     return confirmation_view(view_from_fiche(fiche), number, until_ts=until_ts)
 
 
 def confirmation_view(v: dict, number: int, *, until_ts) -> str:
+    """ITS OWN WINDOW, NAMED AS SUCH: 60 seconds from Approve, not the
+    signal's expiry the card and the list name."""
     n = label(number)
     return "\n".join([
         _b(f"Confirm {n} {v['instrument']}?"),
-        esc(f"⚖️ Loss at stop {fmt_usd(-Decimal(v['risk_ref_usd']))} (1R), "
+        esc(f"Loss at stop {fmt_usd(-Decimal(v['risk_ref_usd']))} (1R), "
             f"before fees, funding and gaps"),
-        f"⏰ Confirm by {_b(local_time(until_ts, seconds=True))}",
+        f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}",
         esc(f"No decision is recorded for {n} yet.")])
 
 
 def decided_view(v: dict, number: int, *, approved: bool, durable: bool,
                  at_ts=None) -> str:
     """The card folded to its decision: an approval is a decision, never a
-    trade — no order is sent, and the trade is declared in the Journal."""
+    trade — it says that no order was sent."""
     n = label(number)
     quand = local_time(at_ts, seconds=True) if at_ts is not None else ""
     if not durable:
         return _tete("NOT RECORDED", n, quand) + "\n" + esc(NOT_DURABLE)
     if approved:
-        return "\n".join([_b(f"{n} {v['instrument']} · 👍 approved") + esc(" · no order sent"),
-                          esc("Once traded, declare it in the Journal.")])
-    return _b(f"{n} {v['instrument']} · ✋ rejected") + esc(" · no position")
+        return "\n".join([_b(f"{n} {v['instrument']} · approved"),
+                          esc("No order sent. Once traded, declare it in the Journal.")])
+    return _b(f"{n} {v['instrument']} · rejected") + esc(" · no position")
 
 
 def expired_view(v: dict, number: int, *, at_ts) -> str:
     """The card folded once its window closed without a decision."""
-    return (_b(f"{label(number)} {v['instrument']} · ⌛ expired "
+    return (_b(f"{label(number)} {v['instrument']} · expired "
                f"{_deadline(at_ts * 1000, at_ts * 1000)}") + esc(" · no position"))
 
 

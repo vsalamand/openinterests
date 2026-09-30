@@ -41,20 +41,20 @@ C = plan("COINC", "40.0", {"relative_volume": 4, "cleanliness": 10, "outperforma
 
 def test_the_first_plan_shows_its_largest_lead():
     got = why.explain([C, A, B])
-    assert got["p-COINA"] == {"rank": 1, "of": 3, "facts": ["📊 volume 2.9×"]}
+    assert got["p-COINA"] == {"rank": 1, "of": 3, "facts": ["volume 2.9×"]}
 
 
 def test_another_plan_shows_its_lead_or_else_its_gap():
     got = why.explain([A, B, C])
-    assert got["p-COINB"] == {"rank": 2, "of": 3, "facts": ["📈 trend ADX 38"]}
+    assert got["p-COINB"] == {"rank": 2, "of": 3, "facts": ["trend ADX 38"]}
     # COINC's one lead over the others is its open-interest rise
-    assert got["p-COINC"]["facts"] == ["🧲 open interest +6 % in 3 d"]
+    assert got["p-COINC"]["facts"] == ["open interest +6 % in 3 d"]
 
 
 def test_a_plan_that_leads_on_nothing_shows_its_largest_gap():
     d = plan("COIND", "30.0", {"relative_volume": 2, "cleanliness": 10, "outperformance": 10,
                                "adx": 6, "open_interest": 3, "funding": 5}, volume="1.9")
-    assert why.explain([A, B, d])["p-COIND"]["facts"] == ["📊 volume 1.9×"]
+    assert why.explain([A, B, d])["p-COIND"]["facts"] == ["volume 1.9×"]
 
 
 def test_the_facts_are_not_the_same_on_every_plan():
@@ -64,15 +64,15 @@ def test_the_facts_are_not_the_same_on_every_plan():
 
 def test_a_plan_alone_shows_its_strongest_factor():
     got = why.explain([A])["p-COINA"]
-    assert got == {"rank": 1, "of": 1, "facts": ["📊 volume 2.9×"]}
+    assert got == {"rank": 1, "of": 1, "facts": ["volume 2.9×"]}
 
 
 def test_every_factor_reads_its_recorded_value_never_its_points():
     f = EXAMPLE
-    assert why.fact(f, "relative_volume") == "📊 volume 2.3×"
-    assert why.fact(f, "cleanliness") == "🕯️ clean candle, wick 15 %"
-    assert why.fact(f, "outperformance") == "🏁 beats BTC, +31 % in 7 d"
-    assert why.fact(f, "adx") == "📈 trend ADX 29"
-    assert why.fact(f, "open_interest") == "🧲 open interest +6 % in 3 d"
-    assert why.fact(f, "funding") == "💸 funding 0.004 %/h"
+    assert why.fact(f, "relative_volume") == "volume 2.3×"
+    assert why.fact(f, "cleanliness") == "clean candle, wick 15 %"
+    assert why.fact(f, "outperformance") == "beats BTC, +31 % in 7 d"
+    assert why.fact(f, "adx") == "trend ADX 29"
+    assert why.fact(f, "open_interest") == "open interest +6 % in 3 d"
+    assert why.fact(f, "funding") == "funding 0.004 %/h"
     assert not any(re.search(r"\d+/\d+|pts", why.fact(f, k)) for k in why.MAX)

@@ -150,10 +150,10 @@ def test_the_view_read_from_the_proposal_is_the_plans():
 
 def test_the_card_is_the_short_momentum_card_on_its_instrument():
     card = REND.texte_initial(proposee())
-    assert card.startswith("<b>#7 COINA · LONG</b>\n🏅 Rank 1/1 · 54/100 · ")
-    assert "🎯 Ref. entry 3.500 · 🛑 Stop 3.180" in card
-    assert "⚖️ Risk $75 · 0.75 % of $10,000\n<i>before fees and gaps</i>" in card
-    assert "🚀 +2R 4.140 → trailing stop on, nothing sold" in card
+    assert card.startswith("<b>#7 COINA · LONG</b>\nRank 1/1 · 54/100 · ")
+    assert "Ref. entry 3.500 · Stop 3.180" in card
+    assert "Risk $75 · 0.75 % of $10,000\n<i>before fees and gaps</i>" in card
+    assert "+2R 4.140: trailing stop starts, nothing sold" in card
     assert card.endswith("⏰ Decide by <b>Sun 4 Oct, 02:00</b>")
     assert "<pre>" not in card and "234.37" not in card
     assert "BTC-PERP" not in card and not FORBIDDEN.search(card)
@@ -161,7 +161,7 @@ def test_the_card_is_the_short_momentum_card_on_its_instrument():
 
 def test_the_confirmation_keeps_the_production_shape():
     text = REND.texte_confirmation(proposee(), confirmer_avant=ENTRY_S + 80)
-    assert text.startswith("<b>Confirm #7 COINA?</b>\n⚖️ Loss at stop −$75.00 (1R)")
+    assert text.startswith("<b>Confirm #7 COINA?</b>\nLoss at stop −$75.00 (1R)")
     assert "before fees, funding and gaps" in text and "No decision is recorded for #7 yet." in text
     assert "BTC" not in text and not FORBIDDEN.search(text)
 
@@ -172,10 +172,10 @@ def test_the_final_screens_name_the_instrument_never_btc():
     no = {"event": "refusée", "intention_id": p["intention_id"], "sha": "x"}
     pub = {"event": "publiée"}
     approved = REND.texte_final(p, ok, pub, instant=utc(ENTRY_S + 90))
-    assert approved.startswith("<b>#7 COINA · 👍 approved</b> · no order sent")
+    assert approved.startswith("<b>#7 COINA · approved</b>\nNo order sent.")
     assert "declare it in the Journal" in approved
     rejected = REND.texte_final(p, no, pub)
-    assert rejected == "<b>#7 COINA · ✋ rejected</b> · no position"
+    assert rejected == "<b>#7 COINA · rejected</b> · no position"
     assert "BTC" not in approved + rejected
 
 
@@ -197,7 +197,7 @@ def test_not_taken_within_sixty_seconds_it_is_never_sent(tmp_path):
     assert f["events"][-1]["kind"] == "not_sent"
     assert "reference follow did not take it" in f["events"][-1]["detail"]
     [liste] = scene.texts()
-    assert "🚫 No plan: COINA (follow not started)" in liste
+    assert "<b>No plan</b>\nCOINA · follow not started" in liste
 
 
 def test_a_followed_plan_is_listed_and_proposed_on_the_list_no_card_pushed(tmp_path):
@@ -205,14 +205,14 @@ def test_a_followed_plan_is_listed_and_proposed_on_the_list_no_card_pushed(tmp_p
     out = scene.run()
     assert out["proposed"] == [EXAMPLE["plan_id"]]
     [liste] = scene.texts()
-    assert liste.startswith("<b>🚀 Momentum Breakout</b>\nAsia open · 02:00 Paris")
+    assert liste.startswith("<b>Momentum Breakout</b>\nAsia open · 02:00 Paris")
     assert "<b>1 · COINA</b> · 54/100" in liste and "Ref. entry" not in liste
     f = scene.fiche()
     assert f["approval"]["number"] == 1 and f["events"][-1]["kind"] == "sent"
     p = scene.proposal()
     assert p["strategy_id"] == tg.STRATEGY_ID and p["message_id"] == f["approval"]["message_id"]
     boutons = scene.double.envoyes[p["message_id"]]["reply_markup"]["inline_keyboard"]
-    assert boutons == [[{"text": "Open #1 COINA", "callback_data": f"o:{p['nonce']}"}]]
+    assert boutons == [[{"text": "Open COINA", "callback_data": f"o:{p['nonce']}"}]]
     scene.t += 60
     assert scene.run()["proposed"] == [] and len(scene.texts()) == 1
 
@@ -227,10 +227,10 @@ def test_plans_and_candidates_are_one_list_by_score(tmp_path):
     scene.run()
     [liste] = scene.texts()
     assert liste.index("1 · COINA") < liste.index("2 · COINB") < liste.index("COINC")
-    assert "📋 2 plans · 2 to decide by <b>Sun 4 Oct, 02:00</b>" in liste
-    assert "🚫 No plan: COINC (stop &gt; 10 %) · COIND (beyond the top 6)" in liste
+    assert "2 plans · 2 to decide · ⏰ by <b>Sun 4 Oct, 02:00</b>" in liste
+    assert "<b>No plan</b>\nCOINC · stop &gt; 10 %\nCOIND · beyond the top 6" in liste
     keys = scene.double.envoyes[scene.proposal()["message_id"]]["reply_markup"]
-    assert [b["text"] for b in keys["inline_keyboard"][0]] == ["Open #1 COINA", "Open #2 COINB"]
+    assert [b["text"] for b in keys["inline_keyboard"][0]] == ["Open COINA", "Open COINB"]
 
 
 def test_a_scan_with_candidates_and_no_plan_sends_its_list_without_buttons(tmp_path):
@@ -238,7 +238,7 @@ def test_a_scan_with_candidates_and_no_plan_sends_its_list_without_buttons(tmp_p
                   withheld={"COINC": "stop beyond 10 %"})
     scene.run()
     [liste] = scene.texts()
-    assert "📋 no plan · 1 candidate" in liste
+    assert "No plan · 1 candidate" in liste
     assert all(not m["reply_markup"] for m in scene.double.envoyes.values())
 
 
@@ -282,7 +282,7 @@ def test_the_button_opens_the_card_once(tmp_path):
     first = scene.open()
     assert first["reponse"] == "Card #1 opened below."
     card = scene.double.envoyes[scene.card()]
-    assert card["text"].startswith("<b>#1 COINA · LONG</b>\n🏅 Rank 1/1 · 54/100")
+    assert card["text"].startswith("<b>#1 COINA · LONG</b>\nRank 1/1 · 54/100")
     assert [b["text"] for b in card["reply_markup"]["inline_keyboard"][0]] == [
         "Approve trade", "Reject"]
     sent = len(scene.double.envoyes)
@@ -309,8 +309,8 @@ def test_the_list_says_each_decision_and_drops_its_button(tmp_path):
     scene.t += 30
     scene.run()
     liste = scene.double.envoyes[scene.proposal()["message_id"]]
-    assert "· 👍 approved, no order sent" in liste["text"]
-    assert "📋 1 plan · all decided" in liste["text"]
+    assert " · approved\n" in liste["text"] + "\n"
+    assert "1 plan · all decided" in liste["text"]
     assert liste["reply_markup"] == {"inline_keyboard": []}
     assert scene.open()["reponse"] == "Already approved."
 
@@ -336,7 +336,7 @@ def test_approve_then_confirm_approves_the_plan_and_closes_the_intention(tmp_pat
     scene.t += 20
     scene.press("c")
     shown = scene.double.envoyes[scene.card()]["text"]
-    assert "#1 COINA · 👍 approved" in shown and "BTC-PERP" not in shown
+    assert "#1 COINA · approved" in shown and "BTC-PERP" not in shown
     scene.t += 30
     scene.run()
     f = scene.fiche()
@@ -377,10 +377,10 @@ def test_past_its_deadline_without_a_decision_the_proposal_expires(tmp_path):
     assert fin_locale(registry.read(scene.approval / "intentions.jsonl"),
                       f["approval"]["intention_id"])["fin"] != VIVANTE
     card = scene.double.envoyes[scene.card()]
-    assert card["text"] == "<b>#1 COINA · ⌛ expired 02:00</b> · no position"
+    assert card["text"] == "<b>#1 COINA · expired 02:00</b> · no position"
     assert card["reply_markup"] == {"inline_keyboard": []}
     liste = scene.double.envoyes[f["approval"]["message_id"]]
-    assert "· ⌛ expired" in liste["text"]
+    assert " · expired" in liste["text"]
     assert liste["reply_markup"] == {"inline_keyboard": []}
 
 
@@ -390,7 +390,7 @@ def test_a_plan_never_opened_expires_on_its_list_alone(tmp_path):
     scene.t = EXPIRES_S + 30
     scene.run()
     assert len(scene.texts()) == 1
-    assert "· ⌛ expired" in scene.texts()[0]
+    assert " · expired" in scene.texts()[0]
 
 
 # -- a taken trade: +2R and the outcome, once; nothing for a plan not taken -------
@@ -558,7 +558,7 @@ def test_a_restart_shows_the_decision_on_the_card(tmp_path):
     scene.double.envoyes[scene.card()]["text"] = "stale"
     compte = restarted(scene)
     assert compte["affichées"] == [scene.proposal()["intention_id"]]
-    assert "#1 COINA · ✋ rejected" in scene.double.envoyes[scene.card()]["text"]
+    assert "#1 COINA · rejected" in scene.double.envoyes[scene.card()]["text"]
 
 
 def test_a_late_confirmation_puts_the_card_back_on_the_card(tmp_path):
@@ -596,5 +596,20 @@ def test_the_opened_card_carries_its_rank_its_facts_and_the_rules_link(tmp_path)
     scene.run()
     scene.open("mbs-asia-2026-10-02-COINB")
     text = scene.double.envoyes[scene.card("mbs-asia-2026-10-02-COINB")]["text"]
-    assert "<b>#2 COINB · LONG</b>\n🏅 Rank 2/2 · 49/100 · 📈 trend ADX 29" in text
+    assert "<b>#2 COINB · LONG</b>\nRank 2/2 · 49/100 · trend ADX 29" in text
     assert text.endswith('<a href="http://h:8787/strategy.html">Trailing rule ›</a>')
+
+
+def test_the_list_and_the_card_name_the_same_deadline(tmp_path):
+    """ChatGPT's review, 2026-09-30: a list saying 18:08 above a card saying
+    18:18 is one rule shown twice with two values. Both name the signal's
+    expiry; the 60-second confirmation names its own window."""
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    scene.open()
+    liste = scene.double.envoyes[scene.proposal()["message_id"]]["text"]
+    card = scene.double.envoyes[scene.card()]["text"]
+    assert "⏰ by <b>Sun 4 Oct, 02:00</b>" in liste
+    assert "⏰ Decide by <b>Sun 4 Oct, 02:00</b>" in card
+    scene.press("a")
+    assert "⏰ Confirm within 60 s, by " in scene.double.envoyes[scene.card()]["text"]

@@ -12,7 +12,7 @@ of the other plans' points on that factor. The first plan shows its
 largest lead; every other plan its largest lead when it has one, else its
 largest gap. A plan alone shows its strongest factor, as a share of its
 maximum. The fact reads the plan's own recorded value (`filters`,
-`score`): « 📊 volume 2.8× ».
+`score`): « volume 2.8× ».
 """
 from __future__ import annotations
 
@@ -23,9 +23,6 @@ D = Decimal
 #: The six factors of mandate §4 and their maximum points (`scan.score`).
 MAX = {"relative_volume": 25, "cleanliness": 20, "outperformance": 20,
        "adx": 15, "open_interest": 10, "funding": 10}
-#: One emoji per factor, so a fact is recognised before it is read.
-EMOJI = {"relative_volume": "📊", "cleanliness": "🕯️", "outperformance": "🏁",
-         "adx": "📈", "open_interest": "🧲", "funding": "💸"}
 _OI = re.compile(r"^(\S+) vs (\S+) at ")
 _CLEAN = re.compile(r"^body (\S+), upper wick (\S+)$")
 
@@ -62,7 +59,7 @@ def label(fiche: dict, name: str) -> str:
 
 
 def fact(fiche: dict, name: str) -> str:
-    return f"{EMOJI[name]} {label(fiche, name)}"
+    return label(fiche, name)
 
 
 def ranked(fiches: list) -> list:

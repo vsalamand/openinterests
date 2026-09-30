@@ -70,26 +70,28 @@ def row(coin, score, number=None, state=None, reason=None, nonce=None, rank=None
 
 
 ROWS = [row("COINA", "54.1", 21, "to decide", nonce="n1", rank=1, of=2,
-            facts=["📊 volume 2.9×"]),
+            facts=["volume 2.9×"]),
         row("COINB", "49.0", 22, "to decide", nonce="n2", rank=2, of=2,
-            facts=["📈 trend ADX 38"]),
+            facts=["trend ADX 38"]),
         row("COINC", "41.0", reason="stop beyond 10 %"),
         row("COIND", "30.2", reason=tg.BEYOND)]
 
-LIST = """<b>🚀 Momentum Breakout</b>
+LIST = """<b>Momentum Breakout</b>
 Asia open · 02:00 Paris
 
-📋 2 plans · 2 to decide by <b>Sun 4 Oct, 02:00</b>
+2 plans · 2 to decide · ⏰ by <b>Sun 4 Oct, 02:00</b>
+
+<b>Plans, ranked by setup quality</b>
 
 <b>1 · COINA</b> · 54/100
-📊 volume 2.9× · ⏳ to decide
+volume 2.9× · to decide
 
 <b>2 · COINB</b> · 49/100
-📈 trend ADX 38 · ⏳ to decide
+trend ADX 38 · to decide
 
-🚫 No plan: COINC (stop &gt; 10 %) · COIND (beyond the top 6)
-
-<i>Rank = setup quality under the rules, not expected R.</i>"""
+<b>No plan</b>
+COINC · stop &gt; 10 %
+COIND · beyond the top 6"""
 
 
 def test_the_list_is_for_choosing_what_to_open():
@@ -98,21 +100,29 @@ def test_the_list_is_for_choosing_what_to_open():
 
 def test_the_list_never_says_best_nor_shows_points():
     text = tg.scan_list(scan(), ROWS)
-    assert "best" not in text.lower() and "pts" not in text
+    assert "best" not in text.lower() and "pts" not in text and "expected R" not in text
+
+
+def test_plans_with_different_deadlines_each_say_their_own():
+    rows = [ROWS[0], dict(ROWS[1], expires_ms=ROWS[1]["expires_ms"] - 600_000)]
+    text = tg.scan_list(scan(), rows)
+    assert "2 plans · 2 to decide\n" in text and "⏰" not in text
+    assert "volume 2.9× · to decide by Sun 4 Oct, 02:00" in text
+    assert "trend ADX 38 · to decide by Sun 4 Oct, 01:50" in text
 
 
 def test_the_list_has_one_open_button_per_plan_to_decide_in_rank_order():
     assert tg.list_keyboard(list(reversed(ROWS))) == {"inline_keyboard": [[
-        {"text": "Open #21 COINA", "callback_data": "o:n1"},
-        {"text": "Open #22 COINB", "callback_data": "o:n2"}]]}
+        {"text": "Open COINA", "callback_data": "o:n1"},
+        {"text": "Open COINB", "callback_data": "o:n2"}]]}
 
 
 def test_a_decided_plan_says_so_and_loses_its_button():
     rows = [dict(ROWS[0], state="approved"), dict(ROWS[1], state="expired")]
     text = tg.scan_list(scan(), rows)
-    assert "📊 volume 2.9× · 👍 approved, no order sent" in text
-    assert "📈 trend ADX 38 · ⌛ expired" in text
-    assert "📋 2 plans · all decided" in text
+    assert "volume 2.9× · approved\n" in text and "no order" not in text
+    assert "trend ADX 38 · expired" in text
+    assert "2 plans · all decided" in text
     assert tg.list_keyboard(rows) is None
 
 
@@ -129,16 +139,16 @@ def test_the_list_links_the_screener_page_of_its_scan():
 
 # The card: at what price, for what risk, what next — then the deadline.
 
-EXPLAINED = {"rank": 1, "of": 2, "facts": ["📊 volume 2.9×"]}
+EXPLAINED = {"rank": 1, "of": 2, "facts": ["volume 2.9×"]}
 
 CARD = """<b>#21 COINA · LONG</b>
-🏅 Rank 1/2 · 54/100 · 📊 volume 2.9×
+Rank 1/2 · 54/100 · volume 2.9×
 
-🎯 Ref. entry 3.500 · 🛑 Stop 3.180
-⚖️ Risk $75 · 0.75 % of $10,000
+Ref. entry 3.500 · Stop 3.180
+Risk $75 · 0.75 % of $10,000
 <i>before fees and gaps</i>
 
-🚀 +2R 4.140 → trailing stop on, nothing sold
++2R 4.140: trailing stop starts, nothing sold
 
 ⏰ Decide by <b>Sun 4 Oct, 02:00</b> · <a href="http://h:8787/strategy.html">Trailing rule ›</a>"""
 
@@ -152,7 +162,7 @@ def test_the_card_shows_the_plans_own_risk_after_the_size_was_rounded():
     risk, from its rounded size, against the reference capital."""
     text = tg.card(fiche(risk_ref_usd="3.52", risk_pct="0.70",
                          reference_capital_usd="500"), 21, EXPLAINED)
-    assert "⚖️ Risk $3.52 · 0.70 % of $500\n<i>before fees and gaps</i>" in text
+    assert "Risk $3.52 · 0.70 % of $500\n<i>before fees and gaps</i>" in text
 
 
 def test_the_card_never_shows_the_size_the_rule_in_full_or_a_fixed_width_block():
@@ -164,20 +174,20 @@ def test_the_card_never_shows_the_size_the_rule_in_full_or_a_fixed_width_block()
 def test_decided_and_expired_cards_fold_to_one_line():
     v = tg.view_from_fiche(fiche())
     assert tg.decided_view(v, 21, approved=True, durable=True) == (
-        "<b>#21 COINA · 👍 approved</b> · no order sent\n"
-        "Once traded, declare it in the Journal.")
+        "<b>#21 COINA · approved</b>\n"
+        "No order sent. Once traded, declare it in the Journal.")
     assert tg.decided_view(v, 21, approved=False, durable=True) == (
-        "<b>#21 COINA · ✋ rejected</b> · no position")
+        "<b>#21 COINA · rejected</b> · no position")
     assert tg.expired_view(v, 21, at_ts=1_790_900_100) == (
-        "<b>#21 COINA · ⌛ expired 02:15</b> · no position")
+        "<b>#21 COINA · expired 02:15</b> · no position")
 
 
 # The confirmation: the production screen's content, on this instrument.
 
 def test_the_confirmation_shows_only_the_loss_at_stop():
     assert tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY) == (
-        "<b>Confirm #21 COINA?</b>\n⚖️ Loss at stop −$75.00 (1R), before fees, funding and gaps\n"
-        "⏰ Confirm by <b>02:08:10</b>\nNo decision is recorded for #21 yet.")
+        "<b>Confirm #21 COINA?</b>\nLoss at stop −$75.00 (1R), before fees, funding and gaps\n"
+        "⏰ Confirm within 60 s, by <b>02:08:10</b>\nNo decision is recorded for #21 yet.")
 
 
 # +2R reached, for a taken trade.
