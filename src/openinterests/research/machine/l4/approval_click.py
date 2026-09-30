@@ -60,11 +60,13 @@ def _refus(condition: str, reponse: str) -> dict:
 
 
 def juger_appui(appui, *, admis, intentions, decisions, maintenant,
-                premiers_appuis) -> dict:
+                premiers_appuis, cartes=None) -> dict:
     """Le verdict d'un appui ; jamais d'écriture.
 
     `admis` = `{"from_id", "chat_id"}`, FOURNI, jamais inventé ;
-    `premiers_appuis` = ensemble en mémoire de `(nonce, from_id)`.
+    `premiers_appuis` = ensemble en mémoire de `(nonce, from_id)` ;
+    `cartes` = `{intention_id: message_id}` des cartes ouvertes à la
+    demande (`cards.py`), lu par l'appelant.
     """
     appui = appui if isinstance(appui, dict) else {}
     message = appui.get("message") if isinstance(appui.get("message"), dict) else {}
@@ -104,9 +106,11 @@ def juger_appui(appui, *, admis, intentions, decisions, maintenant,
     if fin_locale(intentions, ident)["fin"] != VIVANTE:
         return _refus("intention", "This intention is no longer open.")
 
-    #: (iv) · LE MESSAGE ENREGISTRÉ À LA PROPOSITION.
-    if not (_entier(proposition.get("message_id"))
-            and message.get("message_id") == proposition["message_id"]):
+    #: (iv) · LE MESSAGE ENREGISTRÉ À LA PROPOSITION — ou, pour une carte
+    #: ouverte à la demande, LA CARTE ENREGISTRÉE, et elle seule : la liste
+    #: qui la porte ne décide rien (Vincent, 2026-09-30).
+    attendu = (cartes or {}).get(ident, proposition.get("message_id"))
+    if not (_entier(attendu) and message.get("message_id") == attendu):
         return _refus("message", "This message no longer matches the intention.")
     #: (v) · LA FENÊTRE DE LA PROPOSITION, bornes incluses.
     if not dans_la_fenetre(proposition, maintenant):

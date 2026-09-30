@@ -44,8 +44,22 @@ def plan(followed=True, **over):
     return f
 
 
+def scan_record(plans, *, others=(), withheld=None):
+    """The scan record `run.py` writes, for these plans and candidates."""
+    rows = [{"coin": p["instrument"], "score": {"total": p["score"]["total"]},
+             "rank": p["rank"], "state": "plan"} for p in plans]
+    rows += [{"coin": c, "score": {"total": sc}, "rank": len(rows) + i + 1, "state": st}
+             for i, (c, sc, st) in enumerate(others)]
+    return {"scan_id": EXAMPLE["scan_id"], "session": "asia",
+            "label": "Asia open · Fri 2 Oct, 09:00 Tokyo (02:00 Paris)",
+            "decision_ms": rec.ms(EXAMPLE["scan_at"]), "universe": 178,
+            "candidates": rows, "excluded": {}, "counts": {}, "reads": {},
+            "plans_issued": len(plans), "plans": [p["plan_id"] for p in plans],
+            "withheld": withheld or {}}
+
+
 class Scene:
-    def __init__(self, tmp_path, *plans, url=None):
+    def __init__(self, tmp_path, *plans, url=None, others=(), withheld=None):
         self.t = ENTRY_S + 20
         self.root = tmp_path / "momentum"
         self.approval = tmp_path / "approval"
@@ -54,6 +68,10 @@ class Scene:
         self.store = rec.Store(self.root)
         for p in plans:
             self.store.save(p)
+        if plans or others:
+            (self.root / "scans").mkdir(parents=True, exist_ok=True)
+            (self.root / "scans" / f"scan-{EXAMPLE['scan_id']}.json").write_text(
+                json.dumps(scan_record(plans, others=others, withheld=withheld)))
         self.service = S.Service({"jeton": JETON, "chat": CHAT, "approbateur": CHAT,
                                   "repertoire": str(self.approval)},
                                  transport=self.double, now=lambda: utc(self.t))
@@ -79,13 +97,31 @@ class Scene:
         return next(l for l in self.lines("intentions.jsonl")
                     if l.get("event") == "proposée" and l["intention_id"] == ident)
 
-    def press(self, geste, plan_id=EXAMPLE["plan_id"]):
-        p = self.proposal(plan_id)
+    def card(self, plan_id=EXAMPLE["plan_id"]):
+        """The message of the card opened from the list, or None."""
+        ident = self.fiche(plan_id)["approval"]["intention_id"]
+        return next((l["message_id"] for l in self.lines("cartes.jsonl")
+                     if l["intention_id"] == ident), None)
+
+    def _tap(self, geste, message_id, nonce):
         self._appui += 1
         appui = {"id": f"appui-{self._appui}", "from": {"id": CHAT},
-                 "message": {"message_id": p["message_id"], "chat": {"id": CHAT}},
-                 "data": f"{geste}:{p['nonce']}"}
+                 "message": {"message_id": message_id, "chat": {"id": CHAT}},
+                 "data": f"{geste}:{nonce}"}
         return self.service.traiter({"update_id": self._appui, "callback_query": appui})
+
+    def open(self, plan_id=EXAMPLE["plan_id"]):
+        """The plan's button on the list."""
+        p = self.proposal(plan_id)
+        return self._tap("o", p["message_id"], p["nonce"])
+
+    def press(self, geste, plan_id=EXAMPLE["plan_id"], *, on_list=False):
+        """A button on the plan's card — opened first if it is not yet."""
+        p = self.proposal(plan_id)
+        if not on_list and self.card(plan_id) is None:
+            self.open(plan_id)
+        target = p["message_id"] if on_list else self.card(plan_id)
+        return self._tap(geste, target, p["nonce"])
 
     def texts(self):
         return [m["text"] for m in self.double.envoyes.values()]
@@ -110,12 +146,14 @@ def test_the_view_read_from_the_proposal_is_the_plans():
     assert {k: v[k] for k in w} == w
 
 
-def test_the_card_is_the_momentum_card_on_its_instrument():
+def test_the_card_is_the_short_momentum_card_on_its_instrument():
     card = REND.texte_initial(proposee())
-    assert card.startswith("<b>TO APPROVE · #7</b>\nCOINA-PERP · LONG · Momentum Breakout")
-    assert "Risk at stop   0.75 % · 1R $75" in card
-    assert "before fees and gaps" in card and "+2R            4.140" in card
-    assert "Approve before Sun 4 Oct, 02:00 Paris, when the signal expires." in card
+    assert card.startswith("<b>TO APPROVE · #7</b>\nCOINA-PERP · LONG · score 54.1\n")
+    assert "Reference entry ≈ 3.500 · Stop 3.180" in card
+    assert "Risk at stop: 0.75 % of the $10,000 reference capital · 1R $75" in card
+    assert "before fees and gaps" in card and "+2R 4.140 starts the trailing stop" in card
+    assert "⏰ Approve before <b>Sun 4 Oct, 02:00</b> Paris." in card
+    assert "<pre>" not in card and "234.37" not in card
     assert "BTC-PERP" not in card and not FORBIDDEN.search(card)
 
 
@@ -139,7 +177,7 @@ def test_the_final_screens_name_the_instrument_never_btc():
     assert "BTC" not in approved + rejected
 
 
-# -- propose: only a plan the follow took, the announcement once -----------------
+# -- propose: only a plan the follow took, one list, no card pushed ----------------
 
 def test_a_plan_the_follow_has_not_taken_is_not_sent(tmp_path):
     scene = Scene(tmp_path, plan(followed=False))
@@ -156,24 +194,52 @@ def test_not_taken_within_sixty_seconds_it_is_never_sent(tmp_path):
     assert f["decision"]["choice"] == "expired" and f["approval"] is None
     assert f["events"][-1]["kind"] == "not_sent"
     assert "reference follow did not take it" in f["events"][-1]["detail"]
-    assert scene.texts() == []
+    [liste] = scene.texts()
+    assert "Candidates, no plan" in liste and "not sent: the reference follow" in liste
 
 
-def test_a_followed_plan_is_announced_then_proposed_once(tmp_path):
+def test_a_followed_plan_is_listed_and_proposed_on_the_list_no_card_pushed(tmp_path):
     scene = Scene(tmp_path, plan())
     out = scene.run()
     assert out["proposed"] == [EXAMPLE["plan_id"]]
-    texts = scene.texts()
-    assert len(texts) == 2
-    assert texts[0].startswith("<b>Momentum Breakout · ") and "1 new plan: COINA" in texts[0]
-    assert texts[1].startswith("<b>TO APPROVE · #1</b>")
+    [liste] = scene.texts()
+    assert liste.startswith("<b>Momentum Breakout · Asia open")
+    assert "• #1 COINA · score 54.1" in liste and "TO APPROVE" not in liste
     f = scene.fiche()
     assert f["approval"]["number"] == 1 and f["events"][-1]["kind"] == "sent"
     p = scene.proposal()
     assert p["strategy_id"] == tg.STRATEGY_ID and p["message_id"] == f["approval"]["message_id"]
-    assert scene.double.envoyes[p["message_id"]]["reply_markup"]["inline_keyboard"]
+    boutons = scene.double.envoyes[p["message_id"]]["reply_markup"]["inline_keyboard"]
+    assert boutons == [[{"text": "#1 COINA ›", "callback_data": f"o:{p['nonce']}"}]]
     scene.t += 60
-    assert scene.run()["proposed"] == [] and len(scene.texts()) == 2
+    assert scene.run()["proposed"] == [] and len(scene.texts()) == 1
+
+
+def test_plans_and_candidates_are_one_list_by_score(tmp_path):
+    b = plan(plan_id="mbs-asia-2026-10-02-COINB", instrument="COINB", rank=2,
+             identity={"market": "first", "contract": "COINB"})
+    b["score"] = dict(b["score"], total="49.0")
+    scene = Scene(tmp_path, plan(), b,
+                  others=[("COINC", "41.0", "plan"), ("COIND", "30.2", "candidate")],
+                  withheld={"COINC": "stop beyond 10 %"})
+    scene.run()
+    [liste] = scene.texts()
+    assert liste.index("#1 COINA") < liste.index("#2 COINB") < liste.index("COINC")
+    assert "4 instruments pass the filters · 2 plans to decide" in liste
+    assert "• COINC · score 41.0 · stop beyond 10 %" in liste
+    assert "• COIND · score 30.2 · beyond the 6 plans of a scan" in liste
+    assert "Plans valid until Sun 4 Oct, 02:00 Paris." in liste
+    keys = scene.double.envoyes[scene.proposal()["message_id"]]["reply_markup"]
+    assert [b["text"] for b in keys["inline_keyboard"][0]] == ["#1 COINA ›", "#2 COINB ›"]
+
+
+def test_a_scan_with_candidates_and_no_plan_sends_its_list_without_buttons(tmp_path):
+    scene = Scene(tmp_path, others=[("COINC", "41.0", "plan")],
+                  withheld={"COINC": "stop beyond 10 %"})
+    scene.run()
+    [liste] = scene.texts()
+    assert "1 instrument passes the filters · no plan" in liste
+    assert all(not m["reply_markup"] for m in scene.double.envoyes.values())
 
 
 def test_an_empty_scan_sends_nothing(tmp_path):
@@ -182,7 +248,14 @@ def test_an_empty_scan_sends_nothing(tmp_path):
     assert scene.texts() == []
 
 
-def test_an_interrupted_run_adopts_its_proposal_and_sends_no_second_card(tmp_path, monkeypatch):
+def test_an_old_scan_is_never_listed(tmp_path):
+    scene = Scene(tmp_path, others=[("COINC", "41.0", "plan")])
+    scene.t = ENTRY_S + 3 * 3600
+    scene.run()
+    assert scene.texts() == []
+
+
+def test_an_interrupted_run_adopts_its_proposal_and_sends_no_second_list(tmp_path, monkeypatch):
     scene = Scene(tmp_path, plan())
     real = notify.Notifier._note_sent
 
@@ -196,9 +269,50 @@ def test_an_interrupted_run_adopts_its_proposal_and_sends_no_second_card(tmp_pat
     monkeypatch.setattr(notify.Notifier, "_note_sent", real)
     scene.t += 60
     scene.run()
-    cards = [t for t in scene.texts() if t.startswith("<b>TO APPROVE")]
-    assert len(cards) == 1
+    assert len(scene.texts()) == 1
     assert "adopted" in scene.fiche()["events"][-1]["detail"]
+    assert len([l for l in scene.lines("intentions.jsonl") if l["event"] == "proposée"]) == 1
+
+
+# -- the card, opened on demand from the list ---------------------------------------
+
+def test_the_button_opens_the_card_once(tmp_path):
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    first = scene.open()
+    assert first["reponse"] == "Card #1 opened below."
+    card = scene.double.envoyes[scene.card()]
+    assert card["text"].startswith("<b>TO APPROVE · #1</b>\nCOINA-PERP · LONG · score 54.1")
+    assert [b["text"] for b in card["reply_markup"]["inline_keyboard"][0]] == [
+        "Approve trade", "Reject"]
+    sent = len(scene.double.envoyes)
+    again = scene.open()
+    assert again["reponse"] == "Card #1 is already open below."
+    assert len(scene.double.envoyes) == sent and len(scene.lines("cartes.jsonl")) == 1
+
+
+def test_a_decision_is_taken_on_the_card_never_on_the_list(tmp_path):
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    scene.open()
+    assert scene.press("a", on_list=True)["condition"] == "message"
+    assert scene.press("r", on_list=True)["condition"] == "message"
+    assert not scene.lines("decisions.jsonl")
+
+
+def test_the_list_says_each_decision_and_drops_its_button(tmp_path):
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    scene.press("a")
+    scene.t += 20
+    scene.press("c")
+    scene.t += 30
+    scene.run()
+    liste = scene.double.envoyes[scene.proposal()["message_id"]]
+    assert "• #1 COINA · score 54.1 · approved" in liste["text"]
+    assert "no plan left to decide" in liste["text"]
+    assert liste["reply_markup"] == {"inline_keyboard": []}
+    assert scene.open()["reponse"] == "Already approved."
 
 
 def test_a_held_registry_lock_defers_to_the_next_run_and_loses_nothing(tmp_path):
@@ -217,11 +331,11 @@ def test_approve_then_confirm_approves_the_plan_and_closes_the_intention(tmp_pat
     scene = Scene(tmp_path, plan())
     scene.run()
     scene.press("a")
-    shown = scene.double.envoyes[scene.proposal()["message_id"]]["text"]
+    shown = scene.double.envoyes[scene.card()]["text"]
     assert shown.startswith("<b>TO CONFIRM · #1</b>\nCOINA-PERP")
     scene.t += 20
     scene.press("c")
-    shown = scene.double.envoyes[scene.proposal()["message_id"]]["text"]
+    shown = scene.double.envoyes[scene.card()]["text"]
     assert "APPROVED · #1" in shown and "BTC" not in shown
     scene.t += 30
     scene.run()
@@ -255,15 +369,28 @@ def test_reject_rejects_the_plan(tmp_path):
 def test_past_its_deadline_without_a_decision_the_proposal_expires(tmp_path):
     scene = Scene(tmp_path, plan())
     scene.run()
+    scene.open()
     scene.t = EXPIRES_S + 30
     scene.run()
     f = scene.fiche()
     assert f["decision"]["choice"] == "expired"
     assert fin_locale(registry.read(scene.approval / "intentions.jsonl"),
                       f["approval"]["intention_id"])["fin"] != VIVANTE
-    card = scene.double.envoyes[f["approval"]["message_id"]]
+    card = scene.double.envoyes[scene.card()]
     assert "NOT TAKEN · #1" in card["text"] and "expired" in card["text"]
     assert card["reply_markup"] == {"inline_keyboard": []}
+    liste = scene.double.envoyes[f["approval"]["message_id"]]
+    assert "• #1 COINA · score 54.1 · expired" in liste["text"]
+    assert liste["reply_markup"] == {"inline_keyboard": []}
+
+
+def test_a_plan_never_opened_expires_on_its_list_alone(tmp_path):
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    scene.t = EXPIRES_S + 30
+    scene.run()
+    assert len(scene.texts()) == 1
+    assert "· expired" in scene.texts()[0]
 
 
 # -- a taken trade: +2R and the outcome, once; nothing for a plan not taken -------
@@ -390,3 +517,71 @@ def test_a_testnet_trade_gets_no_trade_message(tmp_path):
     out = scene.run()
     assert out["notified"] == [] and len(scene.double.envoyes) == sent_before
     assert not [t for t in scene.texts() if t.startswith(("<b>+2R REACHED", "<b>ENDED"))]
+
+
+# -- the approval service's restart and the 60-second window, on an opened card ------
+
+def restarted(scene):
+    scene.service.fermer()
+    scene.service = S.Service({"jeton": JETON, "chat": CHAT, "approbateur": CHAT,
+                               "repertoire": str(scene.approval)},
+                              transport=scene.double, now=lambda: utc(scene.t))
+    return scene.service.reprendre()
+
+
+def test_a_restart_rearms_the_opened_card_and_leaves_the_list(tmp_path):
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    liste = dict(scene.double.envoyes[scene.proposal()["message_id"]])
+    scene.press("a")                                    # the card shows TO CONFIRM
+    compte = restarted(scene)
+    assert compte["réarmées"] == [scene.proposal()["intention_id"]] and not compte["échecs"]
+    card = scene.double.envoyes[scene.card()]
+    assert card["text"].startswith("<b>TO APPROVE · #1</b>")
+    assert card["reply_markup"]["inline_keyboard"][0][0]["text"] == "Approve trade"
+    assert scene.double.envoyes[scene.proposal()["message_id"]] == liste
+
+
+def test_a_restart_does_not_touch_the_list_of_a_plan_never_opened(tmp_path):
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    liste = dict(scene.double.envoyes[scene.proposal()["message_id"]])
+    compte = restarted(scene)
+    assert compte["réarmées"] == [] and not compte["échecs"]
+    assert scene.double.envoyes[scene.proposal()["message_id"]] == liste
+
+
+def test_a_restart_shows_the_decision_on_the_card(tmp_path):
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    scene.press("r")
+    scene.double.envoyes[scene.card()]["text"] = "stale"
+    compte = restarted(scene)
+    assert compte["affichées"] == [scene.proposal()["intention_id"]]
+    assert "NOT TAKEN · #1" in scene.double.envoyes[scene.card()]["text"]
+
+
+def test_a_late_confirmation_puts_the_card_back_on_the_card(tmp_path):
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    scene.press("a")
+    scene.t += 61
+    scene.press("c")
+    card = scene.double.envoyes[scene.card()]
+    assert card["text"].startswith("<b>TO APPROVE · #1</b>")
+    assert card["reply_markup"]["inline_keyboard"][0][0]["text"] == "Approve trade"
+    assert not scene.lines("decisions.jsonl")
+
+
+def test_the_card_writer_never_records_a_second_card(tmp_path):
+    from openinterests.research.machine.execution import ExecutionRefusal
+    from openinterests.research.machine.l4.cards import CarteWriter
+    w = CarteWriter(tmp_path / "cartes.jsonl")
+    w.enregistrer("i-1", "n", 5)
+    try:
+        w.enregistrer("i-1", "n", 6)
+        raise AssertionError("a second card was recorded")
+    except ExecutionRefusal:
+        pass
+    finally:
+        w.close()

@@ -91,6 +91,13 @@ def est_papier(proposee) -> bool:
 _papier = est_papier
 
 
+def carte_a_la_demande(proposee) -> bool:
+    """A proposal whose card is opened from a list, never pushed: its
+    proposal message is the list, and its screens live on the card
+    (`cards.py`). Momentum Breakout only (Vincent, 2026-09-30)."""
+    return _papier(proposee) and momentum.is_momentum(proposee)
+
+
 def _valeur(champ: str, brute) -> str:
     """La valeur du champ, NUE : ni unité, ni arrondi, ni troncature.
 

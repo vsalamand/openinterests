@@ -6,9 +6,12 @@ here reads, sends or decides. The two-press flow stays the production one:
 the buttons « Approve trade » / « Reject » then « Confirm » / « Reject », the
 60-second window and the decision records are the approval service's.
 
-WHAT IS NEW: the short announcement of new plans, the card's content, the
-+2R message of a taken trade, and the /scan reply. An empty scan sends
-nothing (`announcement` returns None); a trailing raise sends nothing.
+WHAT IS NEW: the scan list — ONE message per scan with candidates, every
+instrument that passed the filters by score, the plans proposed apart from
+the candidates with no plan, and one button per plan still to decide — the
+short card a button opens, the +2R message of a taken trade, and the /scan
+reply. An empty scan sends nothing; a trailing raise sends nothing
+(Vincent, 2026-09-30: the overview first, a card only when chosen).
 
 WHAT IS THE PRODUCTION'S, rebuilt here only because it names BTC: the
 production `confirmation`, `decided` and `ended` print `MARKET` ("BTC-PERP")
@@ -52,8 +55,6 @@ NAME = "Momentum Breakout"
 STRATEGY_ID = "paper:momentum-breakout-swing"
 INTENTION_PREFIX = "paper-momentum-breakout-swing"
 PLUS_2R = "+2R REACHED"
-TRAILING_RULE = ("Trailing from +2R: the higher of the 4h 10 EMA and the lowest low of the "
-                 "last three 4h candles; it never goes down.")
 PENDING = "Result: pending — fee rate or funding not recorded yet"
 DECIDED = ("Decided. Nothing is traded for you: once you have traded, declare "
            "your execution in the Journal.")
@@ -102,9 +103,11 @@ def view_from_fiche(fiche: dict) -> dict:
     s = fiche["score"]
     volume = Decimal(s["relative_volume_estimate"]["value"]).normalize()
     return {
-        "instrument": fiche["instrument"], "entry": fiche["entry"]["price"],
+        "instrument": fiche["instrument"], "score": s["total"],
+        "entry": fiche["entry"]["price"],
         "stop": fiche["initial_stop"], "risk_pct": fiche["risk_pct"],
-        "risk_ref_usd": fiche["risk_ref_usd"], "plus_2r": fiche["activation_2r_price"],
+        "risk_ref_usd": fiche["risk_ref_usd"], "capital": fiche["reference_capital_usd"],
+        "plus_2r": fiche["activation_2r_price"],
         "size": fiche["size_ref"], "expires_ms": rec.ms(fiche["signal_expires_at"]),
         "why": [f"Clean close above its 20-day high, volume ≈{volume}× average",
                 f"Beats {s['comparator']} over 24 h and 7 days; Hyperliquid OI up since D−3"],
@@ -113,6 +116,8 @@ def view_from_fiche(fiche: dict) -> dict:
 
 _PLUS_2R_RE = re.compile(r"\+2R (\S+) starts a trailing stop")
 _UNTIL_RE = re.compile(r"valid until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)")
+_SCORE_RE = re.compile(r" · score (\S+)$")
+_VOLUME_RE = re.compile(r"^Clean close above its 20-day high, volume ≈(\S+)× average$")
 
 
 def view(proposee: dict) -> dict:
@@ -125,14 +130,17 @@ def view(proposee: dict) -> dict:
         raise ValueError("objective does not carry +2R and its validity")
     risk = Decimal(str(proposee["risk_to_stop"]))
     capital = Decimal(str(proposee["funded_capital"]))
-    why = [x[2:] for x in str(proposee["reason"]).split("\n")[1:] if x.startswith("• ")]
-    if len(why) != 2 or capital <= 0:
+    lines = str(proposee["reason"]).split("\n")
+    score = _SCORE_RE.search(lines[0])
+    why = [x[2:] for x in lines[1:] if x.startswith("• ")]
+    if len(why) != 2 or capital <= 0 or not score:
         raise ValueError("reason or funded capital unreadable")
     return {
-        "instrument": proposee["coin"], "entry": str(proposee["limit_px"]),
+        "instrument": proposee["coin"], "score": score.group(1),
+        "entry": str(proposee["limit_px"]),
         "stop": str(proposee["stop_rule"]).split(" · ")[0],
         "risk_pct": str((risk / capital * 100).quantize(Decimal("0.01"))),
-        "risk_ref_usd": str(risk), "plus_2r": plus.group(1),
+        "risk_ref_usd": str(risk), "capital": str(capital), "plus_2r": plus.group(1),
         "size": str(proposee["quantity"]),
         "expires_ms": parse_utc(until.group(1)) * 1000, "why": why,
     }
@@ -146,53 +154,102 @@ def number_of(proposee: dict) -> int:
     return signal_number(proposee["intention_id"])
 
 
-# -- new plans ------------------------------------------------------------------
+# -- the scan list: one message per scan with candidates -------------------------
 
-def announcement(scan: dict, fiches: list) -> "str | None":
-    """The short announcement of a scan's new plans; None when there are none."""
-    if not fiches:
-        return None
-    ordered = sorted(fiches, key=lambda f: f["rank"])
-    names = ", ".join(f"{f['instrument']} (score {f['score']['total']})" for f in ordered)
-    n = len(ordered)
-    return (_b(f"{NAME} · {scan['label']}") + "\n"
-            + esc(f"{n} new plan{'s' if n > 1 else ''}: {names}. "
-                  f"The card{'s follow' if n > 1 else ' follows'}."))
+#: THE GESTURE THAT OPENS A PLAN'S CARD from its button on the list; the
+#: approval service answers it (`machine/l4/cards.py`).
+OPEN = "o"
+BEYOND = "beyond the 6 plans of a scan"
+STATES = {"to decide": "", "approved": " · approved", "rejected": " · rejected",
+          "expired": " · expired"}
 
 
-def _card(v: dict, number: int, validity: str, approve_by_ts=None) -> str:
-    plan = "\n".join([
-        f"Entry        ≈ {v['entry']}",
-        f"Stop           {v['stop']}",
-        f"Risk at stop   {v['risk_pct']} % · 1R {_dollars(v['risk_ref_usd'])}",
-        "               before fees and gaps",
-        f"+2R            {v['plus_2r']}  trailing starts",
-        f"Size           {v['size']}"])
-    lines = [
-        _b(f"{A_APPROUVER} · {label(number)}"),
-        _market(v, name=True), "",
-        *[esc(f"• {w}") for w in v["why"]],
-        f"<pre>{esc(plan)}</pre>",
-        esc(TRAILING_RULE),
-        f"<i>{esc(validity)}</i>",
-    ]
-    if approve_by_ts is not None:
-        lines += ["", f"⏰ Approve by {_b(local_time(approve_by_ts))}."]
+def _plans(n: int) -> str:
+    return f"{n} plan{'' if n == 1 else 's'}"
+
+
+def scan_list(scan: dict, rows: list, *, url=None) -> str:
+    """Every instrument that passed the filters, by score: the plans proposed,
+    with their number and state, then the candidates with no plan and the
+    recorded reason. `rows` are in rank order: `coin`, `score`, `number`
+    (None for a candidate), `state`, `reason`, `expires_ms`."""
+    plans = [r for r in rows if r["number"] is not None]
+    others = [r for r in rows if r["number"] is None]
+    open_ = [r for r in plans if r["state"] == "to decide"]
+    n = len(rows)
+    count = (f"{n} instrument{'s pass' if n > 1 else ' passes'} the filters · "
+             + (f"{_plans(len(open_))} to decide" if open_ else
+                "no plan left to decide" if plans else "no plan"))
+    lines = [_b(f"{NAME} · {scan['label']}"), esc(count)]
+    if plans:
+        lines += ["", _b("Plans proposed")]
+        lines += [esc(f"• #{r['number']} {r['coin']} · score {r['score']}"
+                      f"{STATES[r['state']]}") for r in plans]
+    if others:
+        lines += ["", _b("Candidates, no plan")]
+        lines += [esc(f"• {r['coin']} · score {r['score']} · {r['reason']}") for r in others]
+    if open_:
+        until = min(r["expires_ms"] for r in open_)
+        lines += ["", esc(f"Plans valid until {_paris_ms(until)} Paris.")]
+    if url:
+        lines += [f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
+                  f"Details in the Screener ›</a>"]
     return "\n".join(lines)
 
 
-def card(fiche: dict, number: int, *, approve_by_ts=None) -> str:
-    """The plan to approve: why, the plan block, the trailing rule, its validity."""
-    return _card(view_from_fiche(fiche), number,
-                 f"Valid until {_paris(fiche['signal_expires_at'])} Paris.", approve_by_ts)
+def list_keyboard(rows: list) -> "dict | None":
+    """One button per plan still to decide, two per line; None when none."""
+    boutons = [{"text": f"#{r['number']} {r['coin']} ›",
+                "callback_data": f"{OPEN}:{r['nonce']}"}
+               for r in rows if r["number"] is not None and r["state"] == "to decide"]
+    if not boutons:
+        return None
+    return {"inline_keyboard": [boutons[i:i + 2] for i in range(0, len(boutons), 2)]}
+
+
+# -- the card, opened on demand ----------------------------------------------------
+
+TRAILING = ("Trailing: from +2R, the stop is the higher of the 4h 10 EMA and the lowest "
+            "low of the last three closed 4h candles; it is never lowered.")
+
+
+def _capital(amount: str) -> str:
+    return f"${Decimal(amount).quantize(Decimal('1')):,}"
+
+
+def _why(v: dict) -> str:
+    volume = _VOLUME_RE.match(v["why"][0])
+    if not volume:
+        raise ValueError("the breakout reason is unreadable")
+    beats = v["why"][1]
+    return (f"Why: close above its 20-day high on ≈{volume.group(1)}× average volume; "
+            f"{beats[0].lower()}{beats[1:]}.")
+
+
+def _card(v: dict, number: int) -> str:
+    """A few lines: the plan of reference, its effective risk once the size
+    was rounded, the trailing rule exactly, one short why, the deadline. The
+    size and the detailed sources live on the dashboard."""
+    return "\n".join([
+        _b(f"{A_APPROUVER} · {label(number)}"),
+        esc(f"{v['instrument']}-PERP · LONG · score {v['score']}"), "",
+        esc(f"Reference entry ≈ {v['entry']} · Stop {v['stop']}"),
+        esc(f"Risk at stop: {v['risk_pct']} % of the {_capital(v['capital'])} reference "
+            f"capital · 1R {_dollars(v['risk_ref_usd'])}, before fees and gaps"),
+        esc(f"+2R {v['plus_2r']} starts the trailing stop"),
+        esc(TRAILING),
+        esc(_why(v)), "",
+        f"⏰ Approve before {_b(_paris_ms(v['expires_ms']))} Paris."])
+
+
+def card(fiche: dict, number: int) -> str:
+    """The card of a plan fiche — the same text the approval service shows."""
+    return _card(view_from_fiche(fiche), number)
 
 
 def card_view(v: dict, number: int) -> str:
-    """The card the approval service shows: approving is possible until the
-    signal expires, which is the proposal's own deadline (a date, since it
-    is up to two days away)."""
-    return _card(v, number, f"Approve before {_paris_ms(v['expires_ms'])} Paris, "
-                            f"when the signal expires.")
+    """The card the approval service sends when its button is pressed."""
+    return _card(v, number)
 
 
 def confirmation(fiche: dict, number: int, *, until_ts) -> str:

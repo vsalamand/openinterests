@@ -3118,12 +3118,12 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": A,
      "what": "un message ancien est accepté",
-     "old": "            and message.get(\"message_id\") == proposition[\"message_id\"]):",
-     "new": "            or True):"},
+     "old": " and message.get(\"message_id\") == attendu):",
+     "new": " or True):"},
 
     {"property": "L4", "file": A,
      "what": "une proposition sans message enregistré s'approuve",
-     "old": "    if not (_entier(proposition.get(\"message_id\"))",
+     "old": "    if not (_entier(attendu)",
      "new": "    if not (True"},
 
     {"property": "L4", "file": A,
@@ -3770,17 +3770,17 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": RC,
      "what": 'la reprise ne rattrape plus les écrans des décisions publiées',
-     "old": '                self._afficher(proposition["message_id"],\n                               texte_final(proposition, ligne, publication),\n                               html=est_papier(proposition))',
+     "old": '                self._afficher(self._message(proposition, cartes),\n                               texte_final(proposition, ligne, publication),\n                               html=est_papier(proposition))',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,
      "what": "la reprise ne restaure plus l'écran initial",
-     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, proposition["message_id"],\n                    texte_initial(proposition),\n                    html=est_papier(proposition))',
+     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, message_id,\n                    texte_initial(proposition),\n                    html=est_papier(proposition))',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,
      "what": 'la reprise ne repose plus le clavier',
-     "old": '                self._emetteur.armer(proposition)',
+     "old": '                self._emetteur.armer({**proposition, "message_id": message_id})',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,

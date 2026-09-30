@@ -60,61 +60,92 @@ def closed(result_state="final", **result):
     return f
 
 
-# The announcement: short, and nothing for an empty scan.
+# The list: every instrument that passed the filters, by score, once.
 
-def test_one_new_plan_is_announced_in_one_line():
-    assert tg.announcement(scan(), [fiche()]) == (
-        f"<b>Momentum Breakout · {ASIA}</b>\n"
-        "1 new plan: COINA (score 54.1). The card follows.")
-
-
-def test_several_plans_are_listed_in_rank_order():
-    second = fiche(plan_id="mbs-asia-2026-10-02-COINB", instrument="COINB", rank=2)
-    second["score"] = dict(second["score"], total="49.0")
-    text = tg.announcement(scan(), [second, fiche()])
-    assert text.endswith("2 new plans: COINA (score 54.1), COINB (score 49.0). "
-                         "The cards follow.")
+def row(coin, score, number=None, state=None, reason=None, nonce=None):
+    return {"coin": coin, "score": score, "number": number, "state": state,
+            "reason": reason, "nonce": nonce, "expires_ms": rec.ms(EXAMPLE["signal_expires_at"])}
 
 
-def test_an_empty_scan_sends_nothing():
-    assert tg.announcement(scan(), []) is None
+ROWS = [row("COINA", "54.1", 21, "to decide", nonce="n1"),
+        row("COINB", "49.0", 22, "to decide", nonce="n2"),
+        row("COINC", "41.0", reason="stop beyond 10 %"),
+        row("COIND", "30.2", reason=tg.BEYOND)]
+
+LIST = """<b>Momentum Breakout · Asia open · Fri 2 Oct, 09:00 Tokyo (02:00 Paris)</b>
+4 instruments pass the filters · 2 plans to decide
+
+<b>Plans proposed</b>
+• #21 COINA · score 54.1
+• #22 COINB · score 49.0
+
+<b>Candidates, no plan</b>
+• COINC · score 41.0 · stop beyond 10 %
+• COIND · score 30.2 · beyond the 6 plans of a scan
+
+Plans valid until Sun 4 Oct, 02:00 Paris."""
 
 
-# The card: the plan, no target, no ratio, never the stop distance.
+def test_the_list_of_a_scan_by_score():
+    assert tg.scan_list(scan(), ROWS) == LIST
+
+
+def test_the_list_has_one_button_per_plan_to_decide():
+    assert tg.list_keyboard(ROWS) == {"inline_keyboard": [[
+        {"text": "#21 COINA ›", "callback_data": "o:n1"},
+        {"text": "#22 COINB ›", "callback_data": "o:n2"}]]}
+
+
+def test_a_decided_plan_says_so_and_loses_its_button():
+    rows = [row("COINA", "54.1", 21, "approved", nonce="n1"),
+            row("COINB", "49.0", 22, "expired", nonce="n2")]
+    text = tg.scan_list(scan(), rows)
+    assert "• #21 COINA · score 54.1 · approved" in text
+    assert "• #22 COINB · score 49.0 · expired" in text
+    assert "no plan left to decide" in text and "valid until" not in text
+    assert tg.list_keyboard(rows) is None
+
+
+def test_the_list_links_the_screener_page_of_its_scan():
+    assert tg.scan_list(scan(), ROWS, url="http://h:8787/").endswith(
+        '<a href="http://h:8787/scan-asia-2026-10-02.html">Details in the Screener ›</a>')
+
+
+# The card: a few lines, the plan of reference, never a target or a ratio.
 
 CARD = """<b>TO APPROVE · #21</b>
-COINA-PERP · LONG · Momentum Breakout
+COINA-PERP · LONG · score 54.1
 
-• Clean close above its 20-day high, volume ≈2.3× average
-• Beats BTC over 24 h and 7 days; Hyperliquid OI up since D−3
-<pre>Entry        ≈ 3.500
-Stop           3.180
-Risk at stop   0.75 % · 1R $75
-               before fees and gaps
-+2R            4.140  trailing starts
-Size           234.37</pre>
-Trailing from +2R: the higher of the 4h 10 EMA and the lowest low of the last three 4h candles; it never goes down.
-<i>Valid until Sun 4 Oct, 02:00 Paris.</i>
+Reference entry ≈ 3.500 · Stop 3.180
+Risk at stop: 0.75 % of the $10,000 reference capital · 1R $75, before fees and gaps
++2R 4.140 starts the trailing stop
+Trailing: from +2R, the stop is the higher of the 4h 10 EMA and the lowest low of the last three closed 4h candles; it is never lowered.
+Why: close above its 20-day high on ≈2.3× average volume; beats BTC over 24 h and 7 days; Hyperliquid OI up since D−3.
 
-⏰ Approve by <b>02:15</b>."""
+⏰ Approve before <b>Sun 4 Oct, 02:00</b> Paris."""
 
 
 def test_the_card_on_the_reviews_example():
-    assert tg.card(fiche(), 21, approve_by_ts=APPROVE_BY) == CARD
+    assert tg.card(fiche(), 21) == CARD
 
 
-def test_the_card_without_a_deadline_has_no_approve_line():
-    assert "Approve by" not in tg.card(fiche(), 21)
+def test_the_card_shows_the_effective_risk_after_the_size_was_rounded():
+    """Vincent, 2026-09-30: 0.75 % is a ceiling; the card says the plan's own
+    risk, from its rounded size, against the reference capital."""
+    text = tg.card(fiche(risk_ref_usd="3.7472", risk_pct="0.74",
+                         reference_capital_usd="500"), 21)
+    assert "Risk at stop: 0.74 % of the $500 reference capital · 1R $3.75" in text
 
 
-def test_a_dollar_risk_with_cents_keeps_its_cents():
-    assert "1R $74.70" in tg.card(fiche(risk_ref_usd="74.70"), 21)
+def test_the_card_never_shows_the_size_nor_a_fixed_width_block():
+    text = tg.card(fiche(), 21)
+    assert "<pre>" not in text and EXAMPLE["size_ref"] not in text
 
 
 def test_the_comparator_is_the_fiches():
     f = fiche()
     f["score"] = dict(f["score"], comparator="ETH")
-    assert "Beats ETH over 24 h" in tg.card(f, 21)
+    assert "beats ETH over 24 h" in tg.card(f, 21)
 
 
 # The confirmation: the production screen's content, on this instrument.
@@ -197,7 +228,7 @@ def all_texts():
     f2 = fiche()
     f2["trailing"] = dict(f2["trailing"], active=True, level="3.980",
                           updated_at="2026-10-05T12:00:00.000Z")
-    return [tg.announcement(scan(), [fiche()]), tg.card(fiche(), 21, approve_by_ts=APPROVE_BY),
+    return [tg.scan_list(scan(), ROWS), tg.card(fiche(), 21),
             tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY), tg.plus_2r(f2, 21),
             tg.ended(closed("final", net_usd="125.40", final_r_net="1.51"), 21),
             tg.scan_reply(scan())]
@@ -211,7 +242,8 @@ def test_no_text_names_a_target_a_ratio_or_the_stop_distance():
 
 def test_instrument_names_are_escaped():
     evil = fiche(instrument="<b>X</b>")
-    for text in (tg.card(evil, 1), tg.announcement(scan(), [evil]), tg.plus_2r(evil, 1),
+    for text in (tg.card(evil, 1), tg.scan_list(scan(), [row("<b>X</b>", "1", 1, "to decide")]),
+                 tg.plus_2r(evil, 1),
                  tg.confirmation(evil, 1, until_ts=CONFIRM_BY)):
         assert "<b>X</b>" not in text and "&lt;b&gt;X&lt;/b&gt;" in text
 

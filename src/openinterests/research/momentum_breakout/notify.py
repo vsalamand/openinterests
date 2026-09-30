@@ -13,14 +13,20 @@ ONE RUN, IN ORDER
 1. PROPOSE. An active plan still pending and never sent is proposed only
    once the reference follow has actually taken it (`record.followed`):
    no plan is diffused before its follow works. A plan the follow has not
-   taken 60 seconds after its entry is never sent (`not_sent`). The scan's
-   short announcement goes once, before its first card. A proposal already
-   in the registry for a plan (an interrupted run) is adopted, never sent
-   twice.
+   taken 60 seconds after its entry is never sent (`not_sent`). A scan
+   with candidates sends ONE list — every instrument that passed the
+   filters, by score, its plans apart from its candidates with no plan —
+   once none of its plans still waits for the follow; its plans are
+   proposed ON that list, whose buttons open each card on demand (the
+   approval service sends it, `machine/l4/cards.py`). No card is pushed.
+   A proposal already in the registry for a plan (an interrupted run) is
+   adopted, never sent twice.
 2. DECIDE. `approuvée` / `refusée` in `decisions.jsonl` become the plan's
    decision; an approved intention is closed like the pilot's (consumed,
    then `non_envoyée`: no order transport exists); a proposal past its
-   deadline without a decision expires, and its card says so.
+   deadline without a decision expires, and its card, if opened, says so.
+   Each recent list is then edited to say its plans' states, with a button
+   only for a plan still to decide.
 3. NOTIFY A TAKEN TRADE. For a plan whose execution was declared, +2R and
    the outcome are sent once each; a trailing raise sends nothing; a plan
    not taken sends nothing.
@@ -30,6 +36,7 @@ writes nothing and the next run retries — nothing is lost.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -38,9 +45,9 @@ from pathlib import Path
 
 from ..machine.execution import ExecutionRefusal
 from ..machine.l4 import registry
+from ..machine.l4.cards import CARTES, cartes_ouvertes
 from ..machine.l4.consumable import juger
 from ..machine.l4.consumption import Consumer
-from ..machine.l4.emission import Emetteur
 from ..machine.l4.expiry import Expirer
 from ..machine.l4.lifecycle import VIVANTE, fin_locale
 from ..machine.l4.local_issue import IssueWriter
@@ -58,6 +65,11 @@ EXECUTION = "execution-paper.jsonl"
 STATE = "notify-state.json"
 NO_ORDER = "paper — a Momentum Breakout plan, no order transport exists"
 PICKUP_MS = 60_000
+#: A SCAN WITH CANDIDATES IS LISTED within two hours of its decision: never a
+#: scan older than that, so a deployment sends nothing about the past.
+LIST_WINDOW_MS = 2 * 3600 * 1000
+#: A list is kept up to date while one of its plans can still be decided.
+KEEP_LIST_MS = 3 * 24 * 3600 * 1000
 PROPOSEE, APPROUVEE, REFUSEE = "proposée", "approuvée", "refusée"
 TRADE = "taken trade:"
 
@@ -79,6 +91,10 @@ class Ecrivain(Consumer, Proposer, Expirer):
         self._decisions = decisions_path
         self._journal = Path(execution_path)
         self._now = now
+
+
+def _sha(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
 def _event(kind: str, at_ms: int, detail: str) -> dict:
@@ -120,11 +136,11 @@ class Notifier:
                 raise Busy(str(exc)) from None
         return self._writer
 
-    # -- the notifier's memory: which scans were announced ----------------------------
+    # -- the notifier's memory: each scan's list, and what it shows -------------------
 
     def _state(self) -> dict:
         path = self.root / STATE
-        return json.loads(path.read_text()) if path.exists() else {"announced": []}
+        return json.loads(path.read_text()) if path.exists() else {"lists": {}}
 
     def _save_state(self, state: dict) -> None:
         path = self.root / STATE
@@ -156,10 +172,11 @@ class Notifier:
             if self._writer is not None:
                 self._writer.close()
                 self._writer = None
+        self._refresh_lists()
         self._notify(out)
         return out
 
-    # 1 · propose ---------------------------------------------------------------------
+    # 1 · propose: one list per scan, the cards opened from it -------------------------
 
     def _ours(self, intentions) -> list:
         return [l for l in intentions["lines"] if l.get("event") == PROPOSEE
@@ -167,16 +184,16 @@ class Notifier:
 
     def _propose(self, out) -> None:
         fiches = self.store.all()
+        state = self._state()
+        lists = state.setdefault("lists", {})
         pending = sorted((f for f in fiches if f["status"] == "active"
                           and f["decision"]["choice"] == "pending" and f["approval"] is None),
                          key=lambda f: (f["scan_at"], f["rank"]))
-        if not pending:
-            return
-        ours = self._ours(self._read(INTENTIONS))
+        ours = self._ours(self._read(INTENTIONS)) if pending else []
         by_plan = {l4.plan_id_of(l): l for l in ours}
         numbers = [f["approval"]["number"] for f in fiches if f["approval"]] \
             + [signal_number(l["intention_id"]) or 0 for l in ours]
-        to_send = []
+        ready, waiting = {}, set()
         for f in pending:
             line = by_plan.get(f["plan_id"])
             if line is not None:
@@ -187,44 +204,129 @@ class Notifier:
             if self.now_ms >= rec.ms(f["signal_expires_at"]):
                 self._not_sent(f, "not sent: the signal expired first", out)
             elif rec.followed(f):
-                to_send.append(f)
+                ready.setdefault(f["scan_id"], []).append(f)
             elif self.now_ms - rec.ms(f["entry"]["at"]) > PICKUP_MS:
                 self._not_sent(f, "not sent: the reference follow did not take it", out)
-        if not to_send:
-            return
-        ecrivain = self.writer()                 # Busy here: nothing is sent this run
-        state = self._state()
-        for scan_id in sorted({f["scan_id"] for f in to_send}):
-            if scan_id in state["announced"]:
-                continue
-            text = tg.announcement(self._scan(scan_id),
-                                   [f for f in to_send if f["scan_id"] == scan_id])
-            #: NOTED BEFORE IT IS SENT: a crash between loses one announcement
-            #: rather than sending it twice.
-            state["announced"] = (state["announced"] + [scan_id])[-200:]
-            self._save_state(state)
-            if text:
-                self._send(text)
-        n = max(numbers, default=0)
-        emetteur = Emetteur(self.transport, ecrivain, jeton=self.jeton, chat=self.chat)
-        for f in to_send:
-            n += 1
-            try:
-                proposee = emetteur.proposer(l4.fiche_for(f, n, self.now_s), boundary=n,
-                                             strategy_id=tg.STRATEGY_ID)
-            except Exception as exc:                        # noqa: BLE001
-                #: THE EMITTER VOIDED ANY MESSAGE IT SENT: the plan stays pending
-                #: and the next run tries again; the others are not held back.
-                log.error("proposal of %s failed: %s", f["plan_id"], exc)
-                out.setdefault("errors", []).append((f["plan_id"], str(exc)[:200]))
-                continue
-            self.sent.append(f"card #{n}")
-            self._note_sent(f, proposee)
-            out["proposed"].append(f["plan_id"])
+            else:
+                waiting.add(f["scan_id"])
+        fresh = {s["scan_id"] for s in self._recent_scans()
+                 if s["candidates"] and s["scan_id"] not in lists}
+        for scan_id in sorted((set(ready) | fresh) - waiting):
+            scan = self._scan(scan_id)
+            if scan is None:
+                continue                          # the record is not written yet
+            plans = ready.get(scan_id, [])
+            if plans:
+                ecrivain = self.writer()          # Busy here: nothing is sent this run
+            n = max(numbers, default=0)
+            planned = {}
+            for f in plans:
+                n += 1
+                planned[f["plan_id"]] = n
+            numbers.append(n)
+            if scan_id not in lists:
+                text = tg.scan_list(scan, self._rows(scan, planned=planned), url=self.url)
+                #: NOTED AS SOON AS IT IS SENT: its plans are proposed on it, and
+                #: an interrupted run proposes the rest on the same list.
+                rendu = self.transport.send_message(self.jeton, self.chat, text, html=True)
+                self.sent.append(text)
+                lists[scan_id] = {"message_id": rendu["message_id"], "text": _sha(text),
+                                  "keys": _sha(None), "at": self.now_ms}
+                self._save_state(state)
+            for f in plans:
+                try:
+                    line = ecrivain.propose(l4.fiche_for(f, planned[f["plan_id"]], self.now_s),
+                                            boundary=planned[f["plan_id"]],
+                                            message_id=lists[scan_id]["message_id"])
+                except Exception as exc:                    # noqa: BLE001
+                    #: THE PLAN STAYS PENDING: the next run proposes it on the
+                    #: same list; the others are not held back.
+                    log.error("proposal of %s failed: %s", f["plan_id"], exc)
+                    out.setdefault("errors", []).append((f["plan_id"], str(exc)[:200]))
+                    continue
+                self._note_sent(f, line)
+                out["proposed"].append(f["plan_id"])
 
-    def _scan(self, scan_id: str) -> dict:
+    def _recent_scans(self) -> list:
+        folder = self.root / "scans"
+        found = []
+        for path in sorted(folder.glob("scan-*.json")) if folder.exists() else ():
+            scan = json.loads(path.read_text())
+            if self.now_ms - int(scan.get("decision_ms", 0)) <= LIST_WINDOW_MS:
+                found.append(scan)
+        return found
+
+    def _scan(self, scan_id: str) -> "dict | None":
         path = self.root / "scans" / f"scan-{scan_id}.json"
-        return json.loads(path.read_text()) if path.exists() else {"label": scan_id}
+        return json.loads(path.read_text()) if path.exists() else None
+
+    def _rows(self, scan: dict, *, planned=None, nonces=None) -> list:
+        """The list's rows in rank order: each candidate, its plan's number
+        and state when one was proposed, else the recorded reason."""
+        planned, nonces = planned or {}, nonces or {}
+        fiches = {f["instrument"]: f for f in self.store.all() if f["scan_id"] == scan["scan_id"]}
+        withheld = scan.get("withheld") or {}
+        rows = []
+        for c in scan["candidates"]:
+            f = fiches.get(c["coin"])
+            row = {"coin": c["coin"], "score": str(c["score"]["total"]), "number": None,
+                   "state": None, "reason": None, "nonce": None, "expires_ms": None}
+            if f is not None and (f["approval"] or f["plan_id"] in planned):
+                choice = f["decision"]["choice"]
+                row.update(number=(f["approval"] or {}).get("number") or planned[f["plan_id"]],
+                           state="to decide" if choice == "pending" else choice,
+                           expires_ms=rec.ms(f["signal_expires_at"]),
+                           nonce=nonces.get(f["plan_id"]))
+            elif f is not None:
+                sent = [e["detail"] for e in f["events"] if e["kind"] == "not_sent"]
+                row["reason"] = sent[-1] if sent else "plan not proposed yet"
+            else:
+                row["reason"] = withheld.get(c["coin"]) or (
+                    tg.BEYOND if c.get("state") == "candidate" else "no plan")
+            rows.append(row)
+        return rows
+
+    def _refresh_lists(self) -> None:
+        """Each recent list says the state of its plans, and keeps a button
+        only for a plan still to decide. Edited only when it changed."""
+        state = self._state()
+        lists = state.get("lists", {})
+        if not lists:
+            return
+        intentions = self._read(INTENTIONS)
+        nonces = {l4.plan_id_of(l): l["nonce"] for l in self._ours(intentions)}
+        changed = False
+        for scan_id, shown in lists.items():
+            if self.now_ms - shown["at"] > KEEP_LIST_MS:
+                continue
+            scan = self._scan(scan_id)
+            if scan is None:
+                continue
+            rows = self._rows(scan, nonces=nonces)
+            if any(r["state"] == "to decide" and r["nonce"] is None for r in rows):
+                continue                          # a proposal is being written
+            text = tg.scan_list(scan, rows, url=self.url)
+            keyboard = tg.list_keyboard(rows)
+            if _sha(text) == shown["text"] and _sha(keyboard) == shown["keys"]:
+                continue
+            try:
+                if _sha(text) != shown["text"]:
+                    #: EDITING THE TEXT DROPS THE BUTTONS in Telegram: they
+                    #: are always set again right after.
+                    self.transport.edit_message_text(self.jeton, self.chat,
+                                                     shown["message_id"], text, html=True)
+                    shown["text"], shown["keys"] = _sha(text), None
+                    changed = True
+                if _sha(keyboard) != shown["keys"]:
+                    self.transport.edit_message_reply_markup(
+                        self.jeton, self.chat, shown["message_id"],
+                        reply_markup=keyboard or {"inline_keyboard": []})
+                    shown["keys"] = _sha(keyboard)
+                    changed = True
+            except Exception as exc:                        # noqa: BLE001
+                log.error("list %s not updated: %s", scan_id, exc)
+        if changed:
+            self._save_state(state)
 
     def _note_sent(self, f, line, *, adopted=False) -> None:
         approval = {"number": signal_number(line["intention_id"]),
@@ -281,14 +383,18 @@ class Notifier:
         self._update(f["plan_id"], change)
 
     def _edit_expired(self, f) -> None:
+        """The card opened from the list, if any, says it expired; the list
+        itself is updated by `_refresh_lists`."""
+        card = cartes_ouvertes(registry.read(self.approval / CARTES)).get(
+            f["approval"]["intention_id"])
+        if card is None:
+            return
         text = tg.expired_view(tg.view_from_fiche(f), f["approval"]["number"],
                                at_ts=self.now_s)
         try:
-            self.transport.edit_message_text(self.jeton, self.chat,
-                                             f["approval"]["message_id"], text, html=True)
+            self.transport.edit_message_text(self.jeton, self.chat, card, text, html=True)
             self.transport.edit_message_reply_markup(
-                self.jeton, self.chat, f["approval"]["message_id"],
-                reply_markup={"inline_keyboard": []})
+                self.jeton, self.chat, card, reply_markup={"inline_keyboard": []})
         except Exception as exc:                            # noqa: BLE001
             log.error("expired card %s not edited: %s", f["plan_id"], exc)
 

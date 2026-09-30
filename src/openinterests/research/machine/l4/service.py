@@ -59,6 +59,7 @@ from ..execution import ExecutionRefusal
 from . import registry
 from .deciding import Decideur
 from .emission import Emetteur
+from .cards import CARTES, CarteWriter
 from .motif import MOTIFS, MotifWriter
 from .rendering import FORMAT_UTC
 from .reponse import Repondeur
@@ -155,6 +156,9 @@ class Service:
         #: L'ÉCRIVAIN UNIQUE DES MOTIFS DE REFUS PAPER (contrat MVP 1) : un
         #: fichier à part, jamais `decisions.jsonl`.
         self._motifs = MotifWriter(repertoire / MOTIFS)
+        #: L'ÉCRIVAIN UNIQUE DES CARTES OUVERTES À LA DEMANDE (Momentum
+        #: Breakout, `cards.py`) : un fichier à part, le sien.
+        self._cartes = CarteWriter(repertoire / CARTES)
         #: RÉARMEMENT SEUL : le service ne propose jamais, donc aucun
         #: écrivain d'`intentions.jsonl` — le runner en est l'unique.
         emetteur = Emetteur(transport, None, jeton=self._jeton,
@@ -164,16 +168,17 @@ class Service:
             chat=self._chat,
             admis={"from_id": config["approbateur"], "chat_id": self._chat},
             intentions_path=repertoire / INTENTIONS, now=now,
-            motifs=self._motifs)
+            motifs=self._motifs, cartes=self._cartes)
         self._arret = False
         self.offset = None
 
     def fermer(self) -> None:
         self._decideur.close()
         self._motifs.close()
+        self._cartes.close()
 
     def _brise(self):
-        return self._decideur.broken or self._motifs.broken
+        return self._decideur.broken or self._motifs.broken or self._cartes.broken
 
     def demander_l_arret(self, *_a) -> None:
         """Le signal d'arrêt : la boucle finit sa lecture en cours, puis
