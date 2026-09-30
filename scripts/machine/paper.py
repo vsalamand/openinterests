@@ -76,7 +76,8 @@ def pilote(config, *, transport=None, market=None, render=None, demo=False) -> P
                  jeton=config["jeton"], chat=config["chat"],
                  address=config["address"], render=render,
                  dashboard_url=config.get("dashboard_url"),
-                 agents_dir=config.get("agents_dir"), demo=demo)
+                 agents_dir=config.get("agents_dir"), demo=demo,
+                 retire_ema=not demo)
 
 
 def render_live(snap, paper_dir) -> None:
