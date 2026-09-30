@@ -56,38 +56,52 @@ def render(*scans):
     return pages.render(list(scans), rendered_ms=T + 300_000)
 
 
-def test_an_empty_scan_is_one_sentence_with_its_local_and_paris_time():
+def test_an_empty_scan_says_no_candidate_with_its_local_and_paris_time():
     html = render(scan())["screener.html"]
-    assert "London open · Fri 2 Oct, 08:00 London (09:00 Paris)" in html
-    assert "no candidate" in html
-    assert "<table" not in html
+    assert ">London open<" in html and "08:00 London · 09:00 Paris" in html
+    assert "No candidate" in html and "None of 2 perpetuals passed every filter." in html
+    assert "<table" not in html and "<ul" not in html
 
 
-def test_exclusions_are_counted_and_collapsed():
+def test_exclusions_are_counted_by_reason_behind_their_tab():
     html = render(scan())["screener.html"]
-    assert "<details" in html and "Why each instrument was excluded (2)" in html
+    assert 'data-filter="excluded"' in html and 'data-kind="excluded"' in html
     assert "24 h volume ≤ $5 M" in html and "identity not established" in html
+    assert "LOWV" in html and "ADA" in html
 
 
-def test_candidates_are_ranked_with_their_score_and_no_plan_is_claimed():
-    html = render(scan([candidate("COINA", 1), candidate("COINB", 2)]))["screener.html"]
+def test_candidates_are_ranked_rows_that_open_their_page_and_no_plan_is_claimed():
+    files = render(scan([candidate("COINA", 1), candidate("COINB", 2)]))
+    html = files["screener.html"]
     assert html.index("COINA") < html.index("COINB")
-    assert "54.1" in html
-    assert "2 candidates" in html
-    # No plan is issued at this step: no risk, no stop, no "plan" state shown.
-    for word in ("Risk at stop", "Stop", ">Plan<", "Approve"):
+    assert "54.1" in html and "<b>2</b><span>candidates</span>" in html
+    assert 'href="candidate-london-2026-10-02-COINA.html"' in html
+    assert "candidate-london-2026-10-02-COINB.html" in files
+    # No plan is issued at this step: no risk, no stop, no plan state shown.
+    for word in ("Risk at stop", "Stop", "To approve", "Approve"):
         assert word not in html
+    assert "<b>0</b><span>plans</span>" in html
 
 
-def test_a_candidate_shows_its_values_against_the_thresholds_on_demand():
-    html = render(scan([candidate()]))["screener.html"]
+def test_a_candidate_page_checks_every_criterion_against_its_threshold():
+    html = render(scan([candidate()]))["candidate-london-2026-10-02-COINA.html"]
+    assert "all 13 passed" in html and html.count("✓") >= 13
     assert "+12.4 %" in html and "+27.9 %" in html
-    assert "2.20× – 2.40×" in html and "estimate" in html
-    assert "RSI 66" in html and "ADX 29" in html
+    assert "2.20–2.40×" in html and "≥ 1.8×" in html and "estimate" in html
+    assert "66" in html and "55–75" in html and "29" in html and "&gt; 22" in html
+    assert "10.4 / 25" in html and "not a probability" in html
+
+
+def test_a_withheld_candidate_says_why_it_is_not_a_plan():
+    r = scan([candidate()])
+    r["withheld"] = {"COINA": "stop beyond 10 %"}
+    files = render(r)
+    assert "not a plan: stop beyond 10 %" in files["screener.html"]
+    assert "Not a plan" in files["candidate-london-2026-10-02-COINA.html"]
 
 
 def test_the_chart_link_is_the_exact_hyperliquid_perpetual_on_tradingview():
-    html = render(scan([candidate()]))["screener.html"]
+    html = render(scan([candidate()]))["candidate-london-2026-10-02-COINA.html"]
     assert "https://www.tradingview.com/chart/?symbol=HYPERLIQUID:COINAUSDC.P" in html
     assert "BINANCE" not in html
 
@@ -99,8 +113,7 @@ def test_a_problem_shows_a_banner_and_only_then():
 
 
 def test_previous_scans_are_listed_and_each_has_its_page():
-    old = dict(scan(), scan_id="us-2026-10-01", label="US open · Thu 1 Oct, 09:30 New York (15:30 Paris)",
-               decision_ms=T - 86_400_000)
+    old = dict(scan(), scan_id="us-2026-10-01", session="us", decision_ms=T - 86_400_000)
     files = render(old, scan())
     assert "scan-london-2026-10-02.html" in files and "scan-us-2026-10-01.html" in files
     listing = files["scans.html"]
@@ -116,9 +129,9 @@ def test_no_scan_yet_says_so():
 def test_the_rules_page_is_read_only_and_complete():
     html = render(scan())["strategy.html"]
     for text in ("Rules v1", "09:00 Tokyo", "08:00 London", "09:30 New York",
-                 "strictly above $5 M", "strictly above $50 M", "+8 % to +30 %",
-                 "+15 % to +60 %", "1.8×", "The score ranks setups; it is not a probability",
-                 "0.75 %", "+2 R", "14 days", "CoinGecko", "Hyperliquid"):
+                 "&gt; $5 M", "&gt; $50 M", "+8 % to +30 %", "+15 % to +60 %", "1.8×",
+                 "The score ranks setups; it is not a probability", "0.75 %", "+2R",
+                 "14 days", "CoinGecko", "Hyperliquid", "not a maximum net loss"):
         assert text in html, text
     assert "<form" not in html and "<input" not in html
 

@@ -96,7 +96,7 @@ def test_a_contract_on_the_exclusion_list_shows_no_widget_but_why(monkeypatch):
 def test_criteria_sources_size_and_time_limit_are_collapsed():
     html = plan_page()
     rest = html[html.index("<details"):]
-    assert "24 h volume" in rest and "Hyperliquid dayNtlVlm" in rest
+    assert "Criteria and sources" in rest and "24 h volume" in rest
     assert "234.37" in rest and "Fri 16 Oct, 02:00" in rest
 
 
@@ -117,9 +117,9 @@ def scan_record():
 def test_the_screener_marks_an_issued_plan_and_links_its_page():
     html = pages.render([scan_record()], rendered_ms=T, fiches=[fiche()])["screener.html"]
     assert f'href="plan-{PID}.html"' in html
-    assert ">Plan<" in html
-    assert html.count(">Plan<") == 1                   # COINB stays a candidate
-    assert "Candidate" in html
+    assert "To approve" in html and "<b>1</b><span>plan</span>" in html
+    assert 'href="candidate-asia-2026-10-02-COINB.html"' in html      # COINB stays a candidate
+    assert 'href="candidate-asia-2026-10-02-COINA.html"' not in html
 
 
 def test_render_writes_one_page_per_plan():
