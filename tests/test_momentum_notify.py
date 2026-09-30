@@ -149,7 +149,7 @@ def test_the_view_read_from_the_proposal_is_the_plans():
 def test_the_card_is_the_short_momentum_card_on_its_instrument():
     card = REND.texte_initial(proposee())
     assert card.startswith("<b>#7 COINA · LONG</b>\n⏰ Valid until <b>Sun 4 Oct, 02:00</b>\n")
-    assert "Entry ≈ <b>3.500</b>\nSL <b>3.180</b> (−9.14 %) · Loss $75\nTP N/A\n" in card
+    assert "Entry ≈ <b>3.500</b>\nSL <b>3.180</b> (−9.14 %)\nRisk −$75 · 0.75 % of capital\nTP N/A\n" in card
     assert "<pre>" not in card and "234.37" not in card
     assert "BTC-PERP" not in card and not FORBIDDEN.search(card.replace("TP N/A", ""))
 
@@ -631,3 +631,20 @@ def test_a_declared_execution_turns_the_card_into_its_position_once(tmp_path):
         f'<a href="http://h:8787/fiche-{EXAMPLE["plan_id"]}.html">View position ›</a>')
     scene.t += 60
     assert "positions" not in scene.run()
+
+
+def test_the_opened_card_shows_the_follows_latest_mark(tmp_path):
+    """Vincent, 2026-09-30: the current price on the card — the reference
+    follow's latest mark, read from its heartbeat when the card opens."""
+    import os
+    scene = Scene(tmp_path, plan())
+    rec.write_heartbeat(scene.root, at_ms=scene.t * 1000, connected=True, followed=1,
+                        pid=os.getpid(), marks={"COINA": ("3.6205", scene.t * 1000 - 2000)})
+    scene.service.fermer()
+    scene.service = S.Service({"jeton": JETON, "chat": CHAT, "approbateur": CHAT,
+                               "repertoire": str(scene.approval), "momentum": str(scene.root)},
+                              transport=scene.double, now=lambda: utc(scene.t))
+    scene.run()
+    scene.open()
+    text = scene.double.envoyes[scene.card()]["text"]
+    assert "Price <b>3.6205</b> at " in text and "· +3.44 % vs entry" in text

@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 import pytest
+from decimal import Decimal
 
 from openinterests.research.momentum_breakout import record as rec
 from openinterests.research.momentum_breakout import telegram as tg
@@ -130,8 +131,10 @@ def test_the_list_links_the_screener_page_of_its_scan():
 CARD = """<b>#21 COINA · LONG</b>
 ⏰ Valid until <b>Sun 4 Oct, 02:00</b>
 
+Price <b>3.6205</b> at 02:01:40 · +3.44 % vs entry
 Entry ≈ <b>3.500</b>
-SL <b>3.180</b> (−9.14 %) · Loss $75
+SL <b>3.180</b> (−9.14 %)
+Risk −$75 · 0.75 % of capital
 TP N/A
 
 Close above its 20-day high on 2.3× average volume
@@ -141,7 +144,12 @@ Trend ADX 29 · open interest +6 % in 3 days
 
 
 def test_the_card_on_the_reviews_example():
-    assert tg.card(fiche(), 21, "http://h:8787/plan-mbs-asia-2026-10-02-COINA.html") == CARD
+    assert tg.card(fiche(), 21, "http://h:8787/plan-mbs-asia-2026-10-02-COINA.html",
+                   price=(Decimal("3.6205"), 1_790_899_300_000)) == CARD
+
+
+def test_without_a_fresh_price_the_card_says_so():
+    assert "\nPrice unavailable\nEntry ≈" in tg.card(fiche(), 21)
 
 
 def test_the_target_is_not_available_never_plus_2r_under_that_name():
@@ -152,7 +160,7 @@ def test_the_target_is_not_available_never_plus_2r_under_that_name():
 
 def test_the_card_shows_the_plans_own_risk_after_the_size_was_rounded():
     text = tg.card(fiche(risk_ref_usd="3.52", risk_pct="0.70", reference_capital_usd="500"), 21)
-    assert "SL <b>3.180</b> (−9.14 %) · Loss $3.52" in text
+    assert "SL <b>3.180</b> (−9.14 %)\nRisk −$3.52 · 0.70 % of capital" in text
 
 
 def test_the_card_never_shows_the_size_a_score_or_a_fixed_width_block():
@@ -295,5 +303,5 @@ def test_the_risk_is_never_presented_as_a_maximum_net_loss():
     gaps, not a maximum net loss. 2026-09-30: the card says « Loss » as
     trading platforms do, without the caveat; the confirmation — where the
     decision is taken — keeps it."""
-    assert "Loss $75" in tg.card(fiche(), 21)
+    assert "Risk −$75 · 0.75 % of capital" in tg.card(fiche(), 21)
     assert "before fees, funding and gaps" in tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY)

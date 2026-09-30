@@ -240,15 +240,34 @@ def _stop_distance(v: dict) -> str:
     return f"−{((entry - stop) / entry * 100).quantize(Decimal('0.01'))} %"
 
 
-def _card(v: dict, number: int) -> str:
+def _signed(x: Decimal) -> str:
+    return f"{'+' if x >= 0 else '−'}{abs(x).quantize(Decimal('0.01'))} %"
+
+
+def _price(v: dict, price) -> str:
+    """The current price when the card is opened — the reference follow's
+    latest mark, at most 10 s old — with its time and its gap to the entry;
+    otherwise said unavailable, never an older price shown as current."""
+    if price is None:
+        return esc("Price unavailable")
+    mark, at_ms = price
+    gap = (Decimal(mark) - Decimal(v["entry"])) / Decimal(v["entry"]) * 100
+    return (f"Price {_b(esc(str(mark)))} "
+            + esc(f"at {local_time(at_ms // 1000, seconds=True)} · {_signed(gap)} vs entry"))
+
+
+def _card(v: dict, number: int, price=None) -> str:
     """What a trader decides on, in the trading platforms' own terms: the
-    instrument, its side and validity; the entry, the SL with its distance
-    and the loss there, the TP; two facts of the signal; the plan's page."""
+    instrument, its side and validity; the current price, the entry, the SL
+    with its distance and the capital risked there, the TP; two facts of the
+    signal; the plan's page."""
     lines = [
         _b(f"{label(number)} {v['instrument']} · LONG"),
         f"⏰ Valid until {_b(_deadline(v['expires_ms'], v['ref_ms']))}", "",
+        _price(v, price),
         f"Entry ≈ {_b(esc(v['entry']))}",
-        f"SL {_b(esc(v['stop']))} " + esc(f"({_stop_distance(v)}) · Loss {_dollars(v['risk_ref_usd'])}"),
+        f"SL {_b(esc(v['stop']))} " + esc(f"({_stop_distance(v)})"),
+        esc(f"Risk −{_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of capital"),
         f"TP {esc(TARGET)}", "",
         *[esc(x) for x in v["facts"]]]
     if v.get("page_url"):
@@ -256,14 +275,15 @@ def _card(v: dict, number: int) -> str:
     return "\n".join(lines)
 
 
-def card(fiche: dict, number: int, page_url=None) -> str:
+def card(fiche: dict, number: int, page_url=None, price=None) -> str:
     """The card of a plan fiche — the same text the approval service shows."""
-    return _card(view_from_fiche(fiche, page_url), number)
+    return _card(view_from_fiche(fiche, page_url), number, price)
 
 
-def card_view(v: dict, number: int) -> str:
-    """The card the approval service sends when its button is pressed."""
-    return _card(v, number)
+def card_view(v: dict, number: int, price=None) -> str:
+    """The card the approval service sends when its button is pressed;
+    `price` is `(mark, at_ms)` read then, or None."""
+    return _card(v, number, price)
 
 
 def confirmation(fiche: dict, number: int, *, until_ts) -> str:

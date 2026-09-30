@@ -370,11 +370,14 @@ HEARTBEAT_FRESH_MS = 5_000
 
 
 def write_heartbeat(root, *, at_ms: int, connected: bool, followed: int,
-                    pid: "int | None" = None) -> None:
+                    pid: "int | None" = None, marks: "dict | None" = None) -> None:
     """Written by the follow service every few seconds while it runs, with its
-    process id, so that a heartbeat left by a stopped service does not count."""
+    process id, so that a heartbeat left by a stopped service does not count,
+    and the latest mark it received for each followed coin (`{coin: [price,
+    at_ms]}`), which the card of a plan shows when it is opened."""
     doc = {"at": iso(at_ms), "connected": bool(connected), "followed": int(followed),
-           "pid": int(os.getpid() if pid is None else pid)}
+           "pid": int(os.getpid() if pid is None else pid),
+           "marks": {c: [str(p), int(t)] for c, (p, t) in sorted((marks or {}).items())}}
     path = Path(root) / "follow" / "heartbeat.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name("heartbeat.json.tmp")
@@ -412,6 +415,26 @@ def follow_running(root, *, now_ms: int) -> "str | None":
     if not doc.get("connected"):
         return "reference follow disconnected"
     return None
+
+
+#: A mark older than this is no current price: the card says it is unavailable.
+MARK_FRESH_MS = 10_000
+
+
+def current_mark(root, coin: str, *, now_ms: int) -> "tuple | None":
+    """`(price, at_ms)`: the latest mark the reference follow received for
+    this coin, if it is at most 10 s old and the follow is alive; else None —
+    never an old price shown as the current one. Reads a local file only."""
+    path = Path(root) / "follow" / "heartbeat.json"
+    try:
+        doc = json.loads(path.read_text())
+        price, at = doc["marks"][coin]
+        price, at = Decimal(price), int(at)
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError):
+        return None
+    if not _alive(doc.get("pid")) or not 0 <= now_ms - at <= MARK_FRESH_MS:
+        return None
+    return price, at
 
 
 def followed(fiche: dict) -> bool:

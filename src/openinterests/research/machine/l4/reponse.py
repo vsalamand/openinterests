@@ -89,7 +89,7 @@ class Repondeur:
     """
 
     def __init__(self, transport, decideur, emetteur, *, jeton, chat, admis,
-                 intentions_path, now, motifs=None, cartes=None):
+                 intentions_path, now, motifs=None, cartes=None, prix=None):
         if transport is None or decideur is None or emetteur is None:
             raise ExecutionRefusal(
                 "répondeur sans transport, décideur ou émetteur — il n'ouvre "
@@ -118,6 +118,9 @@ class Repondeur:
         #: `None` : sans lui, un bouton de liste reçoit une réponse et
         #: n'ouvre rien.
         self._cartes = cartes
+        #: LE DERNIER PRIX D'UN INSTRUMENT, lu dans un fichier local au moment
+        #: d'ouvrir une carte (`coin → (mark, at_ms)` ou None), ou None.
+        self._prix = prix
 
     def _lire(self) -> tuple:
         return (registry.read(self._intentions),
@@ -126,6 +129,14 @@ class Repondeur:
     def _cartes_lues(self) -> dict:
         return ({} if self._cartes is None
                 else cartes_ouvertes(registry.read(self._cartes.path)))
+
+    def _prix_de(self, proposition):
+        if self._prix is None or not carte_a_la_demande(proposition):
+            return None
+        try:
+            return self._prix(proposition.get("coin"))
+        except Exception:                               # noqa: BLE001
+            return None                                 # a price never blocks a card
 
     @staticmethod
     def _message(proposition, cartes):
@@ -263,7 +274,8 @@ class Repondeur:
         message_id = proposition["message_id"] if message_id is None else message_id
         self._transport.edit_message_text(
             self._jeton, self._chat, message_id,
-            texte_initial(proposition) + (f"\n\n{note}" if note else ""),
+            texte_initial(proposition, prix=self._prix_de(proposition))
+            + (f"\n\n{note}" if note else ""),
             html=est_papier(proposition))
         self._emetteur.armer({**proposition, "message_id": message_id})
 
@@ -289,7 +301,7 @@ class Repondeur:
             reponse = f"Card {numero} is already open below."
             self._transport.answer_callback_query(self._jeton, appui_id, reponse)
             return {**verdict, "reponse": reponse}
-        texte = texte_initial(proposition)
+        texte = texte_initial(proposition, prix=self._prix_de(proposition))
         rendu = self._transport.send_message(self._jeton, self._chat, texte,
                                              reply_markup=None, html=True)
         message_id = _identifiant(rendu)
@@ -389,7 +401,7 @@ class Repondeur:
                 message_id = self._message(proposition, cartes)
                 self._transport.edit_message_text(
                     self._jeton, self._chat, message_id,
-                    texte_initial(proposition),
+                    texte_initial(proposition, prix=self._prix_de(proposition)),
                     html=est_papier(proposition))
                 self._emetteur.armer({**proposition, "message_id": message_id})
                 rearmees.append(ident)

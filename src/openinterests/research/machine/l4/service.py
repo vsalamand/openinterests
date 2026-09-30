@@ -151,6 +151,7 @@ class Service:
         self._approbateur = config["approbateur"]
         self._momentum = config.get("momentum", MOMENTUM_DEFAUT)
         self._transport, self._pause = transport, pause
+        self._now = now
         repertoire = Path(config["repertoire"])
         self._decideur = Decideur(repertoire / DECISIONS, now=now)
         #: L'ÉCRIVAIN UNIQUE DES MOTIFS DE REFUS PAPER (contrat MVP 1) : un
@@ -168,9 +169,17 @@ class Service:
             chat=self._chat,
             admis={"from_id": config["approbateur"], "chat_id": self._chat},
             intentions_path=repertoire / INTENTIONS, now=now,
-            motifs=self._motifs, cartes=self._cartes)
+            motifs=self._motifs, cartes=self._cartes, prix=self._prix)
         self._arret = False
         self.offset = None
+
+    def _prix(self, coin):
+        """The Momentum reference follow's latest mark for this coin, from its
+        heartbeat file — a local read, no market call — or None."""
+        from ...momentum_breakout import record as mb_record
+        from ...paper.model import parse_utc
+        return mb_record.current_mark(self._momentum, coin,
+                                      now_ms=parse_utc(self._now()) * 1000)
 
     def fermer(self) -> None:
         self._decideur.close()
