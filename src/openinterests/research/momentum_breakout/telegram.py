@@ -99,25 +99,32 @@ def held(seconds: int) -> str:
 
 # -- the view: what a card needs, from a plan fiche or from an L4 proposal ------
 
-def view_from_fiche(fiche: dict) -> dict:
-    s = fiche["score"]
-    volume = Decimal(s["relative_volume_estimate"]["value"]).normalize()
+BY_QUALITY = "by setup quality"
+#: SAID ONCE ON EVERY LIST (Vincent, 2026-09-30): the ranking is the setup's
+#: quality under the rules, not a forecast of the result.
+NOT_A_FORECAST = "Ranked by setup quality under the rules; this does not forecast the final R."
+
+
+def view_from_fiche(fiche: dict, explained=None, rules_url=None) -> dict:
+    """The view of a plan fiche; `explained` is its `facts.explain` entry."""
     return {
-        "instrument": fiche["instrument"], "score": s["total"],
+        "instrument": fiche["instrument"], "score": fiche["score"]["total"],
+        "rank": explained["rank"] if explained else None,
+        "of": explained["of"] if explained else None,
+        "facts": list(explained["facts"]) if explained else [],
         "entry": fiche["entry"]["price"],
         "stop": fiche["initial_stop"], "risk_pct": fiche["risk_pct"],
         "risk_ref_usd": fiche["risk_ref_usd"], "capital": fiche["reference_capital_usd"],
         "plus_2r": fiche["activation_2r_price"],
         "size": fiche["size_ref"], "expires_ms": rec.ms(fiche["signal_expires_at"]),
-        "why": [f"Clean close above its 20-day high, volume ≈{volume}× average",
-                f"Beats {s['comparator']} over 24 h and 7 days; Hyperliquid OI up since D−3"],
+        "ref_ms": rec.ms(fiche["entry"]["at"]), "rules_url": rules_url,
     }
 
 
 _PLUS_2R_RE = re.compile(r"\+2R (\S+) starts a trailing stop")
 _UNTIL_RE = re.compile(r"valid until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)")
-_SCORE_RE = re.compile(r" · score (\S+)$")
-_VOLUME_RE = re.compile(r"^Clean close above its 20-day high, volume ≈(\S+)× average$")
+_RULES_RE = re.compile(r" · rules (\S+) · plan ")
+_HEAD_RE = re.compile(r" · rank (\d+)/(\d+) " + BY_QUALITY + r" · score (\S+)$")
 
 
 def view(proposee: dict) -> dict:
@@ -128,21 +135,25 @@ def view(proposee: dict) -> dict:
     until = _UNTIL_RE.search(str(proposee["objective"]))
     if not plus or not until:
         raise ValueError("objective does not carry +2R and its validity")
+    rules = _RULES_RE.search(str(proposee["objective"]))
     risk = Decimal(str(proposee["risk_to_stop"]))
     capital = Decimal(str(proposee["funded_capital"]))
     lines = str(proposee["reason"]).split("\n")
-    score = _SCORE_RE.search(lines[0])
-    why = [x[2:] for x in lines[1:] if x.startswith("• ")]
-    if len(why) != 2 or capital <= 0 or not score:
+    head = _HEAD_RE.search(lines[0])
+    facts = [x[2:] for x in lines[1:] if x.startswith("• ")]
+    if not head or not 1 <= len(facts) <= 2 or capital <= 0:
         raise ValueError("reason or funded capital unreadable")
     return {
-        "instrument": proposee["coin"], "score": score.group(1),
+        "instrument": proposee["coin"], "score": head.group(3),
+        "rank": int(head.group(1)), "of": int(head.group(2)), "facts": facts,
         "entry": str(proposee["limit_px"]),
         "stop": str(proposee["stop_rule"]).split(" · ")[0],
         "risk_pct": str((risk / capital * 100).quantize(Decimal("0.01"))),
         "risk_ref_usd": str(risk), "capital": str(capital), "plus_2r": plus.group(1),
         "size": str(proposee["quantity"]),
-        "expires_ms": parse_utc(until.group(1)) * 1000, "why": why,
+        "expires_ms": parse_utc(until.group(1)) * 1000,
+        "ref_ms": parse_utc(proposee["not_before"]) * 1000,
+        "rules_url": rules.group(1) if rules else None,
     }
 
 
@@ -152,6 +163,17 @@ def is_momentum(proposee) -> bool:
 
 def number_of(proposee: dict) -> int:
     return signal_number(proposee["intention_id"])
+
+
+def _deadline(t_ms: int, ref_ms: int) -> str:
+    """An hour alone on the day it is read, the day with it otherwise."""
+    day = datetime.fromtimestamp(ref_ms / 1000, timezone.utc).astimezone(PARIS).date()
+    at = datetime.fromtimestamp(t_ms / 1000, timezone.utc).astimezone(PARIS)
+    return at.strftime("%H:%M") if at.date() == day else at.strftime("%a %-d %b, %H:%M")
+
+
+def _out_of_100(score) -> str:
+    return f"{score}/100"
 
 
 # -- the scan list: one message per scan with candidates -------------------------
@@ -169,11 +191,12 @@ def _plans(n: int) -> str:
 
 
 def scan_list(scan: dict, rows: list, *, url=None) -> str:
-    """Every instrument that passed the filters, by score: the plans proposed,
-    with their number and state, then the candidates with no plan and the
-    recorded reason. `rows` are in rank order: `coin`, `score`, `number`
-    (None for a candidate), `state`, `reason`, `expires_ms`."""
-    plans = [r for r in rows if r["number"] is not None]
+    """Every instrument that passed the filters: the plans by setup quality —
+    rank, score, the facts that explain it, state — then the candidates with
+    no plan and the recorded reason. `rows` are in rank order: `coin`,
+    `score`, `number` (None for a candidate), `state`, `reason`,
+    `expires_ms`, and for a plan `rank`, `of`, `facts`."""
+    plans = sorted((r for r in rows if r["number"] is not None), key=lambda r: r["rank"])
     others = [r for r in rows if r["number"] is None]
     open_ = [r for r in plans if r["state"] == "to decide"]
     n = len(rows)
@@ -182,15 +205,19 @@ def scan_list(scan: dict, rows: list, *, url=None) -> str:
                 "no plan left to decide" if plans else "no plan"))
     lines = [_b(f"{NAME} · {scan['label']}"), esc(count)]
     if plans:
-        lines += ["", _b("Plans proposed")]
-        lines += [esc(f"• #{r['number']} {r['coin']} · score {r['score']}"
-                      f"{STATES[r['state']]}") for r in plans]
+        lines += ["", _b(f"Plans, {BY_QUALITY}")]
+        for r in plans:
+            lines.append(_b(f"{r['rank']}/{r['of']} · #{r['number']} {r['coin']}")
+                         + esc(f" · {_out_of_100(r['score'])}{STATES[r['state']]}"))
+            lines += [esc(x) for x in r["facts"]]
+        lines.append(f"<i>{esc(NOT_A_FORECAST)}</i>")
     if others:
         lines += ["", _b("Candidates, no plan")]
-        lines += [esc(f"• {r['coin']} · score {r['score']} · {r['reason']}") for r in others]
+        lines += [esc(f"• {r['coin']} · {_out_of_100(r['score'])} · {r['reason']}")
+                  for r in others]
     if open_:
         until = min(r["expires_ms"] for r in open_)
-        lines += ["", esc(f"Plans valid until {_paris_ms(until)} Paris.")]
+        lines += ["", f"⏰ Decide by {_b(_deadline(until, scan['decision_ms']))} Paris"]
     if url:
         lines += [f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
                   f"Details in the Screener ›</a>"]
@@ -198,10 +225,11 @@ def scan_list(scan: dict, rows: list, *, url=None) -> str:
 
 
 def list_keyboard(rows: list) -> "dict | None":
-    """One button per plan still to decide, two per line; None when none."""
+    """One button per plan still to decide, in rank order, two per line."""
+    plans = sorted((r for r in rows if r["number"] is not None and r["state"] == "to decide"),
+                   key=lambda r: r["rank"])
     boutons = [{"text": f"#{r['number']} {r['coin']} ›",
-                "callback_data": f"{OPEN}:{r['nonce']}"}
-               for r in rows if r["number"] is not None and r["state"] == "to decide"]
+                "callback_data": f"{OPEN}:{r['nonce']}"} for r in plans]
     if not boutons:
         return None
     return {"inline_keyboard": [boutons[i:i + 2] for i in range(0, len(boutons), 2)]}
@@ -209,42 +237,33 @@ def list_keyboard(rows: list) -> "dict | None":
 
 # -- the card, opened on demand ----------------------------------------------------
 
-TRAILING = ("Trailing: from +2R, the stop is the higher of the 4h 10 EMA and the lowest "
-            "low of the last three closed 4h candles; it is never lowered.")
-
-
 def _capital(amount: str) -> str:
     return f"${Decimal(amount).quantize(Decimal('1')):,}"
 
 
-def _why(v: dict) -> str:
-    volume = _VOLUME_RE.match(v["why"][0])
-    if not volume:
-        raise ValueError("the breakout reason is unreadable")
-    beats = v["why"][1]
-    return (f"Why: close above its 20-day high on ≈{volume.group(1)}× average volume; "
-            f"{beats[0].lower()}{beats[1:]}.")
-
-
 def _card(v: dict, number: int) -> str:
-    """A few lines: the plan of reference, its effective risk once the size
-    was rounded, the trailing rule exactly, one short why, the deadline. The
-    size and the detailed sources live on the dashboard."""
-    return "\n".join([
-        _b(f"{A_APPROUVER} · {label(number)}"),
-        esc(f"{v['instrument']}-PERP · LONG · score {v['score']}"), "",
-        esc(f"Reference entry ≈ {v['entry']} · Stop {v['stop']}"),
-        esc(f"Risk at stop: {v['risk_pct']} % of the {_capital(v['capital'])} reference "
-            f"capital · 1R {_dollars(v['risk_ref_usd'])}, before fees and gaps"),
-        esc(f"+2R {v['plus_2r']} starts the trailing stop"),
-        esc(TRAILING),
-        esc(_why(v)), "",
-        f"⏰ Approve before {_b(_paris_ms(v['expires_ms']))} Paris."])
+    """Read at a glance: why it ranks there, then entry, stop, the plan's own
+    risk at the stop, what +2R does, the deadline. The detailed trailing rule
+    lives on the strategy page the card links to."""
+    head = esc(f"{v['instrument']}-PERP · LONG · {_out_of_100(v['score'])}")
+    if v["rank"] is not None:
+        head += esc(f" · rank {v['rank']}/{v['of']}")
+    lines = [_b(f"{A_APPROUVER} · {label(number)}"), head,
+             *[esc(x) for x in v["facts"]], "",
+             f"<b>Entry</b> ≈ {esc(v['entry'])} {esc('(reference plan)')}",
+             f"<b>Stop</b> {esc(v['stop'])}",
+             f"<b>Risk at stop</b> {esc(_dollars(v['risk_ref_usd']))} · "
+             f"{esc(v['risk_pct'])} % of {esc(_capital(v['capital']))}, before fees and gaps",
+             f"<b>+2R</b> {esc(v['plus_2r'])}: trailing stop starts, nothing is sold",
+             f"⏰ Approve by {_b(_deadline(v['expires_ms'], v['ref_ms']))} Paris"]
+    if v.get("rules_url"):
+        lines += ["", f'<a href="{esc(v["rules_url"])}">Trailing rule ›</a>']
+    return "\n".join(lines)
 
 
-def card(fiche: dict, number: int) -> str:
+def card(fiche: dict, number: int, explained=None, rules_url=None) -> str:
     """The card of a plan fiche — the same text the approval service shows."""
-    return _card(view_from_fiche(fiche), number)
+    return _card(view_from_fiche(fiche, explained, rules_url), number)
 
 
 def card_view(v: dict, number: int) -> str:

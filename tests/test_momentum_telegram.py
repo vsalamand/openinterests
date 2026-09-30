@@ -60,50 +60,68 @@ def closed(result_state="final", **result):
     return f
 
 
-# The list: every instrument that passed the filters, by score, once.
+# The list: every instrument that passed the filters; the plans by setup quality.
 
-def row(coin, score, number=None, state=None, reason=None, nonce=None):
+def row(coin, score, number=None, state=None, reason=None, nonce=None, rank=None, of=None,
+        facts=()):
     return {"coin": coin, "score": score, "number": number, "state": state,
-            "reason": reason, "nonce": nonce, "expires_ms": rec.ms(EXAMPLE["signal_expires_at"])}
+            "reason": reason, "nonce": nonce, "rank": rank, "of": of, "facts": list(facts),
+            "expires_ms": rec.ms(EXAMPLE["signal_expires_at"])}
 
 
-ROWS = [row("COINA", "54.1", 21, "to decide", nonce="n1"),
-        row("COINB", "49.0", 22, "to decide", nonce="n2"),
+ROWS = [row("COINA", "54.1", 21, "to decide", nonce="n1", rank=1, of=2,
+            facts=["▲ breakout volume 2.9× · 23/25 pts", "▲ beats BTC, up 31 % in 7 d · 16/20 pts"]),
+        row("COINB", "49.0", 22, "to decide", nonce="n2", rank=2, of=2,
+            facts=["▲ trend ADX 38 · 13/15 pts", "▼ breakout volume 2.2× · 8/25 pts"]),
         row("COINC", "41.0", reason="stop beyond 10 %"),
         row("COIND", "30.2", reason=tg.BEYOND)]
 
 LIST = """<b>Momentum Breakout · Asia open · Fri 2 Oct, 09:00 Tokyo (02:00 Paris)</b>
 4 instruments pass the filters · 2 plans to decide
 
-<b>Plans proposed</b>
-• #21 COINA · score 54.1
-• #22 COINB · score 49.0
+<b>Plans, by setup quality</b>
+<b>1/2 · #21 COINA</b> · 54.1/100
+▲ breakout volume 2.9× · 23/25 pts
+▲ beats BTC, up 31 % in 7 d · 16/20 pts
+<b>2/2 · #22 COINB</b> · 49.0/100
+▲ trend ADX 38 · 13/15 pts
+▼ breakout volume 2.2× · 8/25 pts
+<i>Ranked by setup quality under the rules; this does not forecast the final R.</i>
 
 <b>Candidates, no plan</b>
-• COINC · score 41.0 · stop beyond 10 %
-• COIND · score 30.2 · beyond the 6 plans of a scan
+• COINC · 41.0/100 · stop beyond 10 %
+• COIND · 30.2/100 · beyond the 6 plans of a scan
 
-Plans valid until Sun 4 Oct, 02:00 Paris."""
+⏰ Decide by <b>Sun 4 Oct, 02:00</b> Paris"""
 
 
-def test_the_list_of_a_scan_by_score():
+def test_the_list_ranks_the_plans_by_setup_quality():
     assert tg.scan_list(scan(), ROWS) == LIST
 
 
-def test_the_list_has_one_button_per_plan_to_decide():
-    assert tg.list_keyboard(ROWS) == {"inline_keyboard": [[
+def test_the_list_never_says_best():
+    assert "best" not in tg.scan_list(scan(), ROWS).lower()
+
+
+def test_the_list_has_one_button_per_plan_to_decide_in_rank_order():
+    assert tg.list_keyboard(list(reversed(ROWS))) == {"inline_keyboard": [[
         {"text": "#21 COINA ›", "callback_data": "o:n1"},
         {"text": "#22 COINB ›", "callback_data": "o:n2"}]]}
 
 
 def test_a_decided_plan_says_so_and_loses_its_button():
-    rows = [row("COINA", "54.1", 21, "approved", nonce="n1"),
-            row("COINB", "49.0", 22, "expired", nonce="n2")]
+    rows = [dict(ROWS[0], state="approved"), dict(ROWS[1], state="expired")]
     text = tg.scan_list(scan(), rows)
-    assert "• #21 COINA · score 54.1 · approved" in text
-    assert "• #22 COINB · score 49.0 · expired" in text
-    assert "no plan left to decide" in text and "valid until" not in text
+    assert "<b>1/2 · #21 COINA</b> · 54.1/100 · approved" in text
+    assert "<b>2/2 · #22 COINB</b> · 49.0/100 · expired" in text
+    assert "no plan left to decide" in text and "Decide by" not in text
     assert tg.list_keyboard(rows) is None
+
+
+def test_the_deadline_is_an_hour_alone_on_the_day_it_is_read():
+    # 2026-10-02 00:15 UTC = 02:15 Paris, read on the same Paris day
+    assert tg._deadline(1_790_900_100_000, 1_790_899_231_000) == "02:15"
+    assert tg._deadline(1_790_900_100_000, 1_790_899_231_000 - 86_400_000) == "Fri 2 Oct, 02:15"
 
 
 def test_the_list_links_the_screener_page_of_its_scan():
@@ -111,41 +129,41 @@ def test_the_list_links_the_screener_page_of_its_scan():
         '<a href="http://h:8787/scan-asia-2026-10-02.html">Details in the Screener ›</a>')
 
 
-# The card: a few lines, the plan of reference, never a target or a ratio.
+# The card: read at a glance, never a target or a ratio.
+
+EXPLAINED = {"rank": 1, "of": 2, "facts": ["▲ breakout volume 2.9× · 23/25 pts",
+                                           "▲ beats BTC, up 31 % in 7 d · 16/20 pts"]}
 
 CARD = """<b>TO APPROVE · #21</b>
-COINA-PERP · LONG · score 54.1
+COINA-PERP · LONG · 54.1/100 · rank 1/2
+▲ breakout volume 2.9× · 23/25 pts
+▲ beats BTC, up 31 % in 7 d · 16/20 pts
 
-Reference entry ≈ 3.500 · Stop 3.180
-Risk at stop: 0.75 % of the $10,000 reference capital · 1R $75, before fees and gaps
-+2R 4.140 starts the trailing stop
-Trailing: from +2R, the stop is the higher of the 4h 10 EMA and the lowest low of the last three closed 4h candles; it is never lowered.
-Why: close above its 20-day high on ≈2.3× average volume; beats BTC over 24 h and 7 days; Hyperliquid OI up since D−3.
+<b>Entry</b> ≈ 3.500 (reference plan)
+<b>Stop</b> 3.180
+<b>Risk at stop</b> $75 · 0.75 % of $10,000, before fees and gaps
+<b>+2R</b> 4.140: trailing stop starts, nothing is sold
+⏰ Approve by <b>Sun 4 Oct, 02:00</b> Paris
 
-⏰ Approve before <b>Sun 4 Oct, 02:00</b> Paris."""
+<a href="http://h:8787/strategy.html">Trailing rule ›</a>"""
 
 
 def test_the_card_on_the_reviews_example():
-    assert tg.card(fiche(), 21) == CARD
+    assert tg.card(fiche(), 21, EXPLAINED, "http://h:8787/strategy.html") == CARD
 
 
-def test_the_card_shows_the_effective_risk_after_the_size_was_rounded():
+def test_the_card_shows_the_plans_own_risk_after_the_size_was_rounded():
     """Vincent, 2026-09-30: 0.75 % is a ceiling; the card says the plan's own
     risk, from its rounded size, against the reference capital."""
-    text = tg.card(fiche(risk_ref_usd="3.7472", risk_pct="0.74",
-                         reference_capital_usd="500"), 21)
-    assert "Risk at stop: 0.74 % of the $500 reference capital · 1R $3.75" in text
+    text = tg.card(fiche(risk_ref_usd="3.52", risk_pct="0.70",
+                         reference_capital_usd="500"), 21, EXPLAINED)
+    assert "<b>Risk at stop</b> $3.52 · 0.70 % of $500, before fees and gaps" in text
 
 
-def test_the_card_never_shows_the_size_nor_a_fixed_width_block():
-    text = tg.card(fiche(), 21)
+def test_the_card_never_shows_the_size_the_rule_in_full_or_a_fixed_width_block():
+    text = tg.card(fiche(), 21, EXPLAINED)
     assert "<pre>" not in text and EXAMPLE["size_ref"] not in text
-
-
-def test_the_comparator_is_the_fiches():
-    f = fiche()
-    f["score"] = dict(f["score"], comparator="ETH")
-    assert "beats ETH over 24 h" in tg.card(f, 21)
+    assert "EMA" not in text and "Trailing rule" not in text      # no address, no link
 
 
 # The confirmation: the production screen's content, on this instrument.
@@ -228,7 +246,7 @@ def all_texts():
     f2 = fiche()
     f2["trailing"] = dict(f2["trailing"], active=True, level="3.980",
                           updated_at="2026-10-05T12:00:00.000Z")
-    return [tg.scan_list(scan(), ROWS), tg.card(fiche(), 21),
+    return [tg.scan_list(scan(), ROWS), tg.card(fiche(), 21, EXPLAINED),
             tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY), tg.plus_2r(f2, 21),
             tg.ended(closed("final", net_usd="125.40", final_r_net="1.51"), 21),
             tg.scan_reply(scan())]
@@ -242,7 +260,8 @@ def test_no_text_names_a_target_a_ratio_or_the_stop_distance():
 
 def test_instrument_names_are_escaped():
     evil = fiche(instrument="<b>X</b>")
-    for text in (tg.card(evil, 1), tg.scan_list(scan(), [row("<b>X</b>", "1", 1, "to decide")]),
+    for text in (tg.card(evil, 1), tg.scan_list(scan(), [row("<b>X</b>", "1", 1, "to decide",
+                                                             rank=1, of=1)]),
                  tg.plus_2r(evil, 1),
                  tg.confirmation(evil, 1, until_ts=CONFIRM_BY)):
         assert "<b>X</b>" not in text and "&lt;b&gt;X&lt;/b&gt;" in text
@@ -256,5 +275,5 @@ def test_the_example_fiche_still_conforms():
 def test_the_risk_is_never_presented_as_a_maximum_net_loss():
     """Vincent, 2026-09-29: 0.75 % is the risk at the stop before fees,
     funding and gaps, not a maximum net loss."""
-    assert "before fees and gaps" in tg.card(fiche(), 21)
+    assert "before fees and gaps" in tg.card(fiche(), 21, EXPLAINED)
     assert "before fees, funding and gaps" in tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY)

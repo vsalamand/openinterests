@@ -27,6 +27,7 @@ from openinterests.research.machine.execution import client_id
 from openinterests.research.machine.l4.intention import sealed
 from openinterests.research.paper.model import intention_id, utc
 
+from . import facts as why
 from . import record as rec
 from . import telegram as tg
 
@@ -39,8 +40,12 @@ def cloid_for(coin: str, number: int) -> str:
     return client_id(tg.STRATEGY_ID, coin, int(number), "open")
 
 
-def fiche_for(plan: dict, number: int, now_ts: int) -> dict:
-    v = tg.view_from_fiche(plan)
+def fiche_for(plan: dict, number: int, now_ts: int, *, explained=None,
+              rules_url=None) -> dict:
+    """`explained` is this plan's `facts.explain` entry among the plans of
+    its list (the plan alone by default); `rules_url` the strategy page the
+    card links to, when the dashboard address is known."""
+    explained = explained or why.explain([plan])[plan["plan_id"]]
     coin = plan["instrument"]
     expires_s = rec.ms(plan["signal_expires_at"]) // 1000
     entry, size = Decimal(plan["entry"]["price"]), Decimal(plan["size_ref"])
@@ -60,11 +65,14 @@ def fiche_for(plan: dict, number: int, now_ts: int) -> dict:
         "not_after": utc(expires_s), "not_before": utc(now_ts),
         "notional_estimate": str(entry * size),
         "objective": (f"no fixed exit price · +2R {plan['activation_2r_price']} starts a "
-                      f"trailing stop · valid until {utc(expires_s)} · plan {plan['plan_id']}"),
+                      f"trailing stop · valid until {utc(expires_s)}"
+                      + (f" · rules {rules_url}" if rules_url else "")
+                      + f" · plan {plan['plan_id']}"),
         "order_type": f"none — {NETWORK}, no order is sent",
         "quantity": plan["size_ref"],
-        "reason": "\n".join([f"{tg.NAME} · rank {plan['rank']} · score "
-                             f"{plan['score']['total']}", *[f"• {w}" for w in v["why"]]]),
+        "reason": "\n".join([f"{tg.NAME} · rank {explained['rank']}/{explained['of']} "
+                             f"{tg.BY_QUALITY} · score {plan['score']['total']}",
+                             *[f"• {w}" for w in explained["facts"]]]),
         "risk_to_stop": plan["risk_ref_usd"], "side": "buy",
         "stop_rule": f"{plan['initial_stop']} · below the breakout candle's low, never moved",
         "unbounded_residual": f"none — {NETWORK}",

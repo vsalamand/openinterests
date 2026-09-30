@@ -54,6 +54,7 @@ from ..machine.l4.local_issue import IssueWriter
 from ..machine.l4.proposal import Proposer, _nonce
 from ..machine.l4.recording import HaltingWriter
 from ..paper.model import parse_utc, signal_number, utc
+from . import facts as why
 from . import intention as l4
 from . import record as rec
 from . import telegram as tg
@@ -233,9 +234,12 @@ class Notifier:
                 lists[scan_id] = {"message_id": rendu["message_id"], "text": _sha(text),
                                   "keys": _sha(None), "at": self.now_ms}
                 self._save_state(state)
+            explained = why.explain(self._listed(scan_id, planned))
             for f in plans:
                 try:
-                    line = ecrivain.propose(l4.fiche_for(f, planned[f["plan_id"]], self.now_s),
+                    line = ecrivain.propose(l4.fiche_for(
+                        f, planned[f["plan_id"]], self.now_s,
+                        explained=explained[f["plan_id"]], rules_url=self._rules_url()),
                                             boundary=planned[f["plan_id"]],
                                             message_id=lists[scan_id]["message_id"])
                 except Exception as exc:                    # noqa: BLE001
@@ -260,11 +264,21 @@ class Notifier:
         path = self.root / "scans" / f"scan-{scan_id}.json"
         return json.loads(path.read_text()) if path.exists() else None
 
+    def _rules_url(self) -> "str | None":
+        return f"{str(self.url).rstrip('/')}/strategy.html" if self.url else None
+
+    def _listed(self, scan_id: str, planned: dict) -> list:
+        """The plans a list shows: proposed, or being proposed on it now."""
+        return [f for f in self.store.all() if f["scan_id"] == scan_id
+                and (f["approval"] or f["plan_id"] in planned)]
+
     def _rows(self, scan: dict, *, planned=None, nonces=None) -> list:
-        """The list's rows in rank order: each candidate, its plan's number
-        and state when one was proposed, else the recorded reason."""
+        """The list's rows in rank order: each candidate, its plan's number,
+        rank by setup quality, facts and state when one was proposed, else
+        the recorded reason."""
         planned, nonces = planned or {}, nonces or {}
         fiches = {f["instrument"]: f for f in self.store.all() if f["scan_id"] == scan["scan_id"]}
+        explained = why.explain(self._listed(scan["scan_id"], planned))
         withheld = scan.get("withheld") or {}
         rows = []
         for c in scan["candidates"]:
@@ -276,7 +290,7 @@ class Notifier:
                 row.update(number=(f["approval"] or {}).get("number") or planned[f["plan_id"]],
                            state="to decide" if choice == "pending" else choice,
                            expires_ms=rec.ms(f["signal_expires_at"]),
-                           nonce=nonces.get(f["plan_id"]))
+                           nonce=nonces.get(f["plan_id"]), **explained[f["plan_id"]])
             elif f is not None:
                 sent = [e["detail"] for e in f["events"] if e["kind"] == "not_sent"]
                 row["reason"] = sent[-1] if sent else "plan not proposed yet"

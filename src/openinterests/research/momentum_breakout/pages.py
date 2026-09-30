@@ -385,7 +385,10 @@ def page_strategy(rendered_ms, capital=None) -> str:
         _rules("Entry, stop, exit", [
             ("Entry", "confirmed after the breakout"), ("Retest", "within 48 hours"),
             ("Stop", "below the breakout low, ≤ 10 %"),
-            ("Trailing", "from +2R: max(4h EMA 10, low of last 3)"),
+            ("+2R", "activates the trailing stop; nothing is sold"),
+            ("Trailing", "from +2R, the stop is the higher of the 4h 10 EMA and the "
+                         "lowest low of the last three closed 4h candles; it is never "
+                         "lowered"),
             ("Exit", "the stop, or 14 days · no target")]),
         _rules("Risk", [
             ("At the stop", "0.75 % of reference capital · 1R"),
