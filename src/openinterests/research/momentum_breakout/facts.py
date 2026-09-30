@@ -1,9 +1,10 @@
 """THE FACTS A TRADER COMPARES — a plan's recorded values, pure.
 
 Vincent, 2026-09-30, after four phone tests: the list shows only the plans
-one can act on, each with the SAME comparable indicators — relative volume
-of the breakout, ADX, change of open interest over three days — and no
-score; the card states the signal in two facts. Every value is the plan's
+one can act on, each with the SAME comparable indicators and no score —
+the three criteria that weigh most in the score (breakout volume 25 points,
+candle cleanliness 20, outperformance 20) — and the card states the signal
+in two facts, ADX and open interest among them. Every value is the plan's
 own recorded one (`filters`, `score`); nothing here computes a forecast.
 """
 from __future__ import annotations
@@ -13,6 +14,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 D = Decimal
 _OI = re.compile(r"^(\S+) vs (\S+) at ")
+_CLEAN = re.compile(r"^body (\S+), upper wick (\S+)$")
 
 
 def _filter(fiche: dict, name: str) -> str:
@@ -39,9 +41,25 @@ def open_interest(fiche: dict) -> str:
     return f"{'+' if change >= 0 else '−'}{_pct(abs(change))}"
 
 
+def body(fiche: dict) -> str:
+    """The breakout candle's body over its range: the cleanliness criterion."""
+    return _pct(D(_CLEAN.match(_filter(fiche, "cleanliness")).group(1)))
+
+
+def week(fiche: dict) -> str:
+    """The seven-day change the outperformance criterion rests on."""
+    change = D(_filter(fiche, "7-day change"))
+    return f"{'+' if change >= 0 else '−'}{_pct(abs(change))}"
+
+
+#: THE LIST'S LEGEND, said once under its lines.
+LEGEND = "vol: breakout volume vs 20-day avg · body: candle body / range · 7d: change"
+
+
 def metrics(fiche: dict) -> str:
-    """One line, the same three indicators for every plan of a list."""
-    return f"vol {volume(fiche)} · ADX {adx(fiche)} · OI {open_interest(fiche)}"
+    """One line, the same three indicators for every plan of a list: the
+    three heaviest criteria of the score."""
+    return f"vol {volume(fiche)} · body {body(fiche)} · 7d {week(fiche)}"
 
 
 def signal(fiche: dict) -> list:

@@ -149,10 +149,9 @@ def test_the_view_read_from_the_proposal_is_the_plans():
 def test_the_card_is_the_short_momentum_card_on_its_instrument():
     card = REND.texte_initial(proposee())
     assert card.startswith("<b>#7 COINA · LONG</b>\n⏰ Valid until <b>Sun 4 Oct, 02:00</b>\n")
-    assert "Entry ≈ <b>3.500</b>\nStop Loss <b>3.180</b>\nTarget N/A\n" in card
-    assert "Risk $75 · 0.75 % of $10,000 <i>before fees and gaps</i>" in card
+    assert "Entry ≈ <b>3.500</b>\nSL <b>3.180</b> (−9.14 %) · Loss $75\nTP N/A\n" in card
     assert "<pre>" not in card and "234.37" not in card
-    assert "BTC-PERP" not in card and not FORBIDDEN.search(card.replace("Target N/A", ""))
+    assert "BTC-PERP" not in card and not FORBIDDEN.search(card.replace("TP N/A", ""))
 
 
 def test_the_confirmation_keeps_the_production_shape():
@@ -201,7 +200,7 @@ def test_a_followed_plan_is_listed_and_proposed_on_the_list_no_card_pushed(tmp_p
     assert out["proposed"] == [EXAMPLE["plan_id"]]
     [liste] = scene.texts()
     assert liste.startswith("<b>Momentum Breakout · Asia open · 02:00 Paris</b>")
-    assert "<b>COINA</b> · vol 2.3× · ADX 29 · OI +6 %" in liste and "Entry" not in liste
+    assert "<b>COINA</b> · vol 2.3× · body 75 % · 7d +31 %" in liste and "Entry" not in liste
     f = scene.fiche()
     assert f["approval"]["number"] == 1 and f["events"][-1]["kind"] == "sent"
     p = scene.proposal()
@@ -222,7 +221,7 @@ def test_plans_and_candidates_are_one_list_by_score(tmp_path):
     scene.run()
     [liste] = scene.texts()
     assert liste.index("<b>COINA</b>") < liste.index("<b>COINB</b>")
-    assert "2 plans to decide · ⏰ by <b>Sun 4 Oct, 02:00</b>" in liste
+    assert "⏰ Valid until <b>Sun 4 Oct, 02:00</b>" in liste
     assert "COINC" not in liste and "COIND" not in liste       # they stay on the Screener
     keys = scene.double.envoyes[scene.proposal()["message_id"]]["reply_markup"]
     assert [b["text"] for b in keys["inline_keyboard"][0]] == ["Open COINA", "Open COINB"]
@@ -304,7 +303,7 @@ def test_the_list_says_each_decision_and_drops_its_button(tmp_path):
     scene.run()
     liste = scene.double.envoyes[scene.proposal()["message_id"]]
     assert " · approved\n" in liste["text"] + "\n"
-    assert "1 plan · all decided" in liste["text"]
+    assert "All decided" in liste["text"]
     assert liste["reply_markup"] == {"inline_keyboard": []}
     assert scene.open()["reponse"] == "Already approved."
 
@@ -592,7 +591,7 @@ def test_the_opened_card_links_its_plan_page_on_the_dashboard(tmp_path):
     text = scene.double.envoyes[scene.card("mbs-asia-2026-10-02-COINB")]["text"]
     assert text.startswith("<b>#2 COINB · LONG</b>")
     assert text.endswith('<a href="http://h:8787/plan-mbs-asia-2026-10-02-COINB.html">'
-                         'Plan in the dashboard ›</a>')
+                         'Plan ›</a>')
 
 
 def test_the_list_and_the_card_name_the_same_deadline(tmp_path):
@@ -604,7 +603,31 @@ def test_the_list_and_the_card_name_the_same_deadline(tmp_path):
     scene.open()
     liste = scene.double.envoyes[scene.proposal()["message_id"]]["text"]
     card = scene.double.envoyes[scene.card()]["text"]
-    assert "⏰ by <b>Sun 4 Oct, 02:00</b>" in liste
+    assert "⏰ Valid until <b>Sun 4 Oct, 02:00</b>" in liste
     assert "⏰ Valid until <b>Sun 4 Oct, 02:00</b>" in card
     scene.press("a")
     assert "⏰ Confirm within 60 s, by " in scene.double.envoyes[scene.card()]["text"]
+
+
+def test_a_declared_execution_turns_the_card_into_its_position_once(tmp_path):
+    """Vincent, 2026-09-30: a link to the position once the trade is taken —
+    never before: an approval alone is no position."""
+    scene = Scene(tmp_path, plan(), url="http://h:8787")
+    scene.run()
+    scene.press("a")
+    scene.t += 10
+    scene.press("c")
+    scene.t += 30
+    scene.run()
+    approved = scene.double.envoyes[scene.card()]["text"]
+    assert "position" not in approved and "Declare it once traded ›" in approved
+    declared(scene)
+    scene.t += 60
+    out = scene.run()
+    assert out["positions"] == [EXAMPLE["plan_id"]]
+    card = scene.double.envoyes[scene.card()]
+    assert card["text"].startswith("<b>#1 COINA · position</b>\nEntry 3.512 · size 250.00")
+    assert card["text"].endswith(
+        f'<a href="http://h:8787/fiche-{EXAMPLE["plan_id"]}.html">View position ›</a>')
+    scene.t += 60
+    assert "positions" not in scene.run()

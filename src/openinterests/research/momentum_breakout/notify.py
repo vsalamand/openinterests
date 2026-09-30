@@ -176,6 +176,7 @@ class Notifier:
                 self._writer = None
         self._refresh_lists()
         self._notify(out)
+        self._positions(out)
         return out
 
     # 1 · propose: one list per scan, the cards opened from it -------------------------
@@ -426,7 +427,38 @@ class Notifier:
                 self.writer().expire_fenetre(ident, utc(self.now_s))
                 out["closed"].append((ident, "expired"))
 
-    # 3 · a taken trade ----------------------------------------------------------------
+    # 3 · a taken trade: its card becomes the position, then +2R and the end ------
+
+    def _positions(self, out) -> None:
+        """Once an execution is declared, the plan's card says so and links
+        its position in the Journal — once. An approval alone is no position."""
+        state = self._state()
+        done = set(state.get("positions", []))
+        cards = None
+        for f in self.store.all():
+            if f["execution"]["state"] != "declared" or not f["approval"] \
+                    or f["plan_id"] in done:
+                continue
+            if cards is None:
+                cards = cartes_ouvertes(registry.read(self.approval / CARTES))
+            card = cards.get(f["approval"]["intention_id"])
+            if card is None:
+                continue
+            journal = (f"{str(self.url).rstrip('/')}/fiche-{f['plan_id']}.html"
+                       if self.url else None)
+            #: NOTED BEFORE IT IS EDITED: a crash loses one edit, never repeats it.
+            state["positions"] = (state.get("positions", []) + [f["plan_id"]])[-200:]
+            self._save_state(state)
+            try:
+                self.transport.edit_message_text(
+                    self.jeton, self.chat, card,
+                    tg.position_view(f, f["approval"]["number"], journal_url=journal), html=True)
+                self.transport.edit_message_reply_markup(
+                    self.jeton, self.chat, card, reply_markup={"inline_keyboard": []})
+            except Exception as exc:                        # noqa: BLE001
+                log.error("position card %s not edited: %s", f["plan_id"], exc)
+            out.setdefault("positions", []).append(f["plan_id"])
+
 
     def _notify(self, out) -> None:
         for f in self.store.all():

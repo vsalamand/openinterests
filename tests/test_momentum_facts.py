@@ -17,8 +17,10 @@ EXAMPLE = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
                       "plan_example.json").read_text())
 
 
-def test_the_three_comparable_indicators_are_the_plans_recorded_values():
-    assert why.metrics(EXAMPLE) == "vol 2.3× · ADX 29 · OI +6 %"
+def test_the_list_compares_the_three_heaviest_criteria_of_the_score():
+    """Volume 25 points, cleanliness 20, outperformance 20 — ADX (15) and
+    open interest (10) go to the card."""
+    assert why.metrics(EXAMPLE) == "vol 2.3× · body 75 % · 7d +31 %"
 
 
 def test_the_signal_is_stated_in_two_facts():

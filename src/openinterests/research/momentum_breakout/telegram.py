@@ -22,9 +22,10 @@ follow already runs, so « Nothing is followed » would be false); the result li
 « pending — fee rate or funding not recorded yet » while a component is
 missing — with the plan's own instrument.
 
-NEVER IN A TEXT: a target price, a partial exit, a forecast reward-to-risk,
-the entry-to-stop distance (`stop_distance_pct` stays internal). The card
-says « Target N/A » until a target rule exists (Vincent, 2026-09-30).
+NEVER IN A TEXT: a target price, a partial exit, a forecast reward-to-risk.
+The card says « TP N/A » until a target rule exists, and states the SL as
+trading platforms do — its price, its distance from the entry, the loss
+there (Vincent, 2026-09-30).
 
 WIRED THROUGH A VIEW (step 4). The approval service renders a proposal from
 its 23-field L4 fiche only, never from the plan store: `view(proposee)`
@@ -107,7 +108,14 @@ def view_from_fiche(fiche: dict, page_url=None) -> dict:
         "plus_2r": fiche["activation_2r_price"],
         "size": fiche["size_ref"], "expires_ms": rec.ms(fiche["signal_expires_at"]),
         "ref_ms": rec.ms(fiche["entry"]["at"]), "page_url": page_url,
+        "journal_url": _journal(page_url),
     }
+
+
+def _journal(page_url):
+    """The plan's page in the Journal, next to its plan page: where its
+    execution is declared, then its position followed."""
+    return page_url.replace("/plan-", "/fiche-") if page_url else None
 
 
 _PLUS_2R_RE = re.compile(r"\+2R (\S+) starts a trailing stop")
@@ -139,6 +147,7 @@ def view(proposee: dict) -> dict:
         "expires_ms": parse_utc(until.group(1)) * 1000,
         "ref_ms": parse_utc(proposee["not_before"]) * 1000,
         "page_url": page.group(1) if page else None,
+        "journal_url": _journal(page.group(1)) if page else None,
     }
 
 
@@ -163,9 +172,8 @@ def _deadline(t_ms: int, ref_ms: int) -> str:
 #: approval service answers it (`machine/l4/cards.py`).
 OPEN = "o"
 #: A decided plan's state on the list, in words; a plan still to decide has
-#: none — the list says how many there are, once.
+#: none.
 STATES = {"approved": "approved", "rejected": "rejected", "expired": "expired"}
-LEGEND = "vol: breakout day vs 20-day average · OI: change over 3 days"
 _OPENING = re.compile(r"^(.*?) · .*\((\d\d:\d\d) Paris\)$")
 
 
@@ -175,36 +183,30 @@ def _opening(label_: str) -> str:
     return f"{m.group(1)} · {m.group(2)} Paris" if m else label_
 
 
-def _plans(n: int) -> str:
-    return f"{n} plan{'' if n == 1 else 's'}"
-
-
 def scan_list(scan: dict, rows: list, *, url=None) -> str:
     """The plans one can act on, to compare and open: one line each, in the
     scan's order, with the same three indicators; no score, no candidate
     without a plan (the Screener keeps them and their reasons).
 
-    ONE DEADLINE, NAMED ONCE when the plans still to decide share it (the
-    same scan's plans do); should they differ, each says its own.
-    `rows` are in the scan's order: `coin`, `number` (None for a candidate),
-    `state`, `expires_ms`, `metrics`."""
+    THE VALIDITY READS AS ON THE CARD, once when the plans still to decide
+    share it (the same scan's plans do); should they differ, each says its
+    own. `rows` are in the scan's order: `coin`, `number` (None for a
+    candidate), `state`, `expires_ms`, `metrics`."""
     plans = [r for r in rows if r["number"] is not None]
     open_ = [r for r in plans if r["state"] == "to decide"]
     shared = len({r["expires_ms"] for r in open_}) == 1
-    if open_:
-        head = esc(f"{_plans(len(plans))} · {len(open_)} to decide") if len(open_) < len(plans) \
-            else esc(f"{_plans(len(plans))} to decide")
-        if shared:
-            head += f" · ⏰ by {_b(_deadline(open_[0]['expires_ms'], scan['decision_ms']))}"
-    else:
-        head = esc(f"{_plans(len(plans))} · all decided")
-    lines = [_b(f"{NAME} · {_opening(scan['label'])}"), head, ""]
+    lines = [_b(f"{NAME} · {_opening(scan['label'])}")]
+    if open_ and shared:
+        lines.append(f"⏰ Valid until {_b(_deadline(open_[0]['expires_ms'], scan['decision_ms']))}")
+    elif not open_:
+        lines.append(esc("All decided"))
+    lines.append("")
     for r in plans:
         state = STATES.get(r["state"], "")
         if r["state"] == "to decide" and not shared:
-            state = f"by {_deadline(r['expires_ms'], scan['decision_ms'])}"
+            state = f"until {_deadline(r['expires_ms'], scan['decision_ms'])}"
         lines.append(_b(r["coin"]) + esc(f" · {r['metrics']}" + (f" · {state}" if state else "")))
-    lines += ["", f"<i>{esc(LEGEND)}</i>"]
+    lines += ["", f"<i>{esc(why.LEGEND)}</i>"]
     if url:
         lines.append(f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
                      f"Screener ›</a>")
@@ -233,21 +235,24 @@ def _capital(amount: str) -> str:
     return f"${Decimal(amount).quantize(Decimal('1')):,}"
 
 
+def _stop_distance(v: dict) -> str:
+    entry, stop = Decimal(v["entry"]), Decimal(v["stop"])
+    return f"−{((entry - stop) / entry * 100).quantize(Decimal('0.01'))} %"
+
+
 def _card(v: dict, number: int) -> str:
-    """What a trader decides on: the instrument, its side and validity; the
-    entry, the stop loss, the target, the risk at the stop; two facts of the
-    signal; the plan's page on the dashboard."""
+    """What a trader decides on, in the trading platforms' own terms: the
+    instrument, its side and validity; the entry, the SL with its distance
+    and the loss there, the TP; two facts of the signal; the plan's page."""
     lines = [
         _b(f"{label(number)} {v['instrument']} · LONG"),
         f"⏰ Valid until {_b(_deadline(v['expires_ms'], v['ref_ms']))}", "",
         f"Entry ≈ {_b(esc(v['entry']))}",
-        f"Stop Loss {_b(esc(v['stop']))}",
-        f"Target {esc(TARGET)}",
-        esc(f"Risk {_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of "
-            f"{_capital(v['capital'])}") + " <i>before fees and gaps</i>", "",
+        f"SL {_b(esc(v['stop']))} " + esc(f"({_stop_distance(v)}) · Loss {_dollars(v['risk_ref_usd'])}"),
+        f"TP {esc(TARGET)}", "",
         *[esc(x) for x in v["facts"]]]
     if v.get("page_url"):
-        lines += ["", f'<a href="{esc(v["page_url"])}">Plan in the dashboard ›</a>']
+        lines += ["", f'<a href="{esc(v["page_url"])}">Plan ›</a>']
     return "\n".join(lines)
 
 
@@ -287,8 +292,10 @@ def decided_view(v: dict, number: int, *, approved: bool, durable: bool,
     if not durable:
         return _tete("NOT RECORDED", n, quand) + "\n" + esc(NOT_DURABLE)
     if approved:
+        declare = (f'<a href="{esc(v["journal_url"])}">Declare it once traded ›</a>'
+                   if v.get("journal_url") else esc("Once traded, declare it in the Journal."))
         return "\n".join([_b(f"{n} {v['instrument']} · approved"),
-                          esc("No order sent. Once traded, declare it in the Journal.")])
+                          esc("No order sent. ") + declare])
     return _b(f"{n} {v['instrument']} · rejected") + esc(" · no position")
 
 
@@ -296,6 +303,17 @@ def expired_view(v: dict, number: int, *, at_ts) -> str:
     """The card folded once its window closed without a decision."""
     return (_b(f"{label(number)} {v['instrument']} · expired "
                f"{_deadline(at_ts * 1000, at_ts * 1000)}") + esc(" · no position"))
+
+
+def position_view(fiche: dict, number: int, *, journal_url=None) -> str:
+    """The card once its execution is declared: a position now exists, the
+    one the trader declared — never before (an approval is not a trade)."""
+    d = fiche["execution"]["declared"]
+    lines = [_b(f"{label(number)} {fiche['instrument']} · position"),
+             esc(f"Entry {d['entry_price']} · size {d['size']} · {d['venue']}")]
+    if journal_url:
+        lines.append(f'<a href="{esc(journal_url)}">View position ›</a>')
+    return "\n".join(lines)
 
 
 # -- a taken trade ----------------------------------------------------------------

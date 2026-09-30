@@ -62,23 +62,23 @@ def closed(result_state="final", **result):
 
 # The list: the plans one can act on, to compare and open.
 
-def row(coin, number=None, state=None, nonce=None, metrics="vol 2.3× · ADX 29 · OI +6 %"):
+def row(coin, number=None, state=None, nonce=None, metrics="vol 2.3× · body 75 % · 7d +31 %"):
     return {"coin": coin, "number": number, "state": state, "nonce": nonce,
             "metrics": metrics, "reason": None,
             "expires_ms": rec.ms(EXAMPLE["signal_expires_at"])}
 
 
-ROWS = [row("COINA", 21, "to decide", "n1", "vol 2.9× · ADX 31 · OI +12 %"),
-        row("COINB", 22, "to decide", "n2", "vol 2.1× · ADX 38 · OI +4 %"),
+ROWS = [row("COINA", 21, "to decide", "n1", "vol 2.9× · body 78 % · 7d +34 %"),
+        row("COINB", 22, "to decide", "n2", "vol 2.1× · body 88 % · 7d +22 %"),
         row("COINC")]
 
 LIST = """<b>Momentum Breakout · Asia open · 02:00 Paris</b>
-2 plans to decide · ⏰ by <b>Sun 4 Oct, 02:00</b>
+⏰ Valid until <b>Sun 4 Oct, 02:00</b>
 
-<b>COINA</b> · vol 2.9× · ADX 31 · OI +12 %
-<b>COINB</b> · vol 2.1× · ADX 38 · OI +4 %
+<b>COINA</b> · vol 2.9× · body 78 % · 7d +34 %
+<b>COINB</b> · vol 2.1× · body 88 % · 7d +22 %
 
-<i>vol: breakout day vs 20-day average · OI: change over 3 days</i>"""
+<i>vol: breakout volume vs 20-day avg · body: candle body / range · 7d: change</i>"""
 
 
 def test_the_list_compares_the_plans_on_the_same_indicators():
@@ -87,14 +87,14 @@ def test_the_list_compares_the_plans_on_the_same_indicators():
 
 def test_the_list_shows_no_score_no_candidate_and_no_repeated_state():
     text = tg.scan_list(scan(), ROWS)
-    assert "/100" not in text and "COINC" not in text and text.count("to decide") == 1
+    assert "/100" not in text and "COINC" not in text and "to decide" not in text
 
 
 def test_plans_with_different_deadlines_each_say_their_own():
     rows = [ROWS[0], dict(ROWS[1], expires_ms=ROWS[1]["expires_ms"] - 600_000)]
     text = tg.scan_list(scan(), rows)
-    assert "2 plans to decide\n" in text and "⏰" not in text
-    assert "OI +12 % · by Sun 4 Oct, 02:00" in text and "OI +4 % · by Sun 4 Oct, 01:50" in text
+    assert "⏰" not in text
+    assert "7d +34 % · until Sun 4 Oct, 02:00" in text and "7d +22 % · until Sun 4 Oct, 01:50" in text
 
 
 def test_the_list_has_one_open_button_per_plan_to_decide():
@@ -106,12 +106,12 @@ def test_the_list_has_one_open_button_per_plan_to_decide():
 def test_a_decided_plan_says_so_and_loses_its_button():
     rows = [dict(ROWS[0], state="approved"), ROWS[1]]
     text = tg.scan_list(scan(), rows)
-    assert "2 plans · 1 to decide · ⏰ by" in text
-    assert "<b>COINA</b> · vol 2.9× · ADX 31 · OI +12 % · approved" in text
+    assert "⏰ Valid until" in text
+    assert "<b>COINA</b> · vol 2.9× · body 78 % · 7d +34 % · approved" in text
     assert tg.list_keyboard(rows)["inline_keyboard"] == [[
         {"text": "Open COINB", "callback_data": "o:n2"}]]
     done = tg.scan_list(scan(), [dict(ROWS[0], state="approved"), dict(ROWS[1], state="expired")])
-    assert "2 plans · all decided" in done
+    assert "All decided" in done
 
 
 def test_the_deadline_is_an_hour_alone_on_the_day_it_is_read():
@@ -131,14 +131,13 @@ CARD = """<b>#21 COINA · LONG</b>
 ⏰ Valid until <b>Sun 4 Oct, 02:00</b>
 
 Entry ≈ <b>3.500</b>
-Stop Loss <b>3.180</b>
-Target N/A
-Risk $75 · 0.75 % of $10,000 <i>before fees and gaps</i>
+SL <b>3.180</b> (−9.14 %) · Loss $75
+TP N/A
 
 Close above its 20-day high on 2.3× average volume
 Trend ADX 29 · open interest +6 % in 3 days
 
-<a href="http://h:8787/plan-mbs-asia-2026-10-02-COINA.html">Plan in the dashboard ›</a>"""
+<a href="http://h:8787/plan-mbs-asia-2026-10-02-COINA.html">Plan ›</a>"""
 
 
 def test_the_card_on_the_reviews_example():
@@ -148,18 +147,26 @@ def test_the_card_on_the_reviews_example():
 def test_the_target_is_not_available_never_plus_2r_under_that_name():
     """Vincent, 2026-09-30: no target is computed yet; +2R sells nothing."""
     text = tg.card(fiche(), 21)
-    assert "Target N/A" in text and "4.140" not in text
+    assert "TP N/A" in text and "4.140" not in text
 
 
 def test_the_card_shows_the_plans_own_risk_after_the_size_was_rounded():
     text = tg.card(fiche(risk_ref_usd="3.52", risk_pct="0.70", reference_capital_usd="500"), 21)
-    assert "Risk $3.52 · 0.70 % of $500 <i>before fees and gaps</i>" in text
+    assert "SL <b>3.180</b> (−9.14 %) · Loss $3.52" in text
 
 
 def test_the_card_never_shows_the_size_a_score_or_a_fixed_width_block():
     text = tg.card(fiche(), 21)
     assert "<pre>" not in text and EXAMPLE["size_ref"] not in text and "/100" not in text
-    assert "Plan in the dashboard" not in text          # no address, no link
+    assert "Plan ›" not in text                         # no address, no link
+
+
+def test_a_declared_execution_turns_the_card_into_its_position():
+    f = closed()
+    assert tg.position_view(f, 21, journal_url="http://h/fiche-p.html") == (
+        "<b>#21 COINA · position</b>\n"
+        "Entry 3.512 · size 250.00 · Hyperliquid Mainnet\n"
+        '<a href="http://h/fiche-p.html">View position ›</a>')
 
 
 def test_decided_and_expired_cards_fold_to_one_line():
@@ -167,6 +174,9 @@ def test_decided_and_expired_cards_fold_to_one_line():
     assert tg.decided_view(v, 21, approved=True, durable=True) == (
         "<b>#21 COINA · approved</b>\n"
         "No order sent. Once traded, declare it in the Journal.")
+    linked = dict(v, journal_url="http://h/fiche-p.html")
+    assert tg.decided_view(linked, 21, approved=True, durable=True).endswith(
+        'No order sent. <a href="http://h/fiche-p.html">Declare it once traded ›</a>')
     assert tg.decided_view(v, 21, approved=False, durable=True) == (
         "<b>#21 COINA · rejected</b> · no position")
     assert tg.expired_view(v, 21, at_ts=1_790_900_100) == (
@@ -260,11 +270,11 @@ def all_texts():
 
 
 def test_no_text_names_a_target_a_ratio_or_the_stop_distance():
-    """The card names the target only as « Target N/A » (Vincent, 2026-09-30):
-    no target price exists until a target rule is added."""
+    """The card names the target only as « TP N/A » (Vincent, 2026-09-30):
+    no target price exists until a target rule is added. The SL's distance
+    is now shown, as trading platforms show it."""
     for text in all_texts():
-        assert not FORBIDDEN.search(text.replace("Target N/A", "")), text
-        assert EXAMPLE["stop_distance_pct"] not in text
+        assert not FORBIDDEN.search(text.replace("TP N/A", "")), text
 
 
 def test_instrument_names_are_escaped():
@@ -281,7 +291,9 @@ def test_the_example_fiche_still_conforms():
 
 
 def test_the_risk_is_never_presented_as_a_maximum_net_loss():
-    """Vincent, 2026-09-29: 0.75 % is the risk at the stop before fees,
-    funding and gaps, not a maximum net loss."""
-    assert "before fees and gaps" in tg.card(fiche(), 21)
+    """Vincent, 2026-09-29: the loss at the stop is before fees, funding and
+    gaps, not a maximum net loss. 2026-09-30: the card says « Loss » as
+    trading platforms do, without the caveat; the confirmation — where the
+    decision is taken — keeps it."""
+    assert "Loss $75" in tg.card(fiche(), 21)
     assert "before fees, funding and gaps" in tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY)
