@@ -149,9 +149,10 @@ def test_the_view_read_from_the_proposal_is_the_plans():
 def test_the_card_is_the_short_momentum_card_on_its_instrument():
     card = REND.texte_initial(proposee())
     assert card.startswith("<b>#7 COINA · LONG</b>\n⏰ Valid until <b>Sun 4 Oct, 02:00</b>\n")
-    assert "Entry ≈ <b>3.500</b>\nSL <b>3.180</b> (−9.14 %)\nRisk −$75 · 0.75 % of capital\nTP N/A\n" in card
+    assert ("Entry ≈ <b>3.500</b>\nSL <b>3.180</b> (−9.14 %)\nRisk −$75 · 0.75 % of capital\n"
+            "+2R <b>4.140</b>: trailing stop starts, nothing sold") in card
     assert "<pre>" not in card and "234.37" not in card
-    assert "BTC-PERP" not in card and not FORBIDDEN.search(card.replace("TP N/A", ""))
+    assert "BTC-PERP" not in card and not FORBIDDEN.search(card)
 
 
 def test_the_confirmation_keeps_the_production_shape():

@@ -22,10 +22,10 @@ follow already runs, so « Nothing is followed » would be false); the result li
 « pending — fee rate or funding not recorded yet » while a component is
 missing — with the plan's own instrument.
 
-NEVER IN A TEXT: a target price, a partial exit, a forecast reward-to-risk.
-The card says « TP N/A » until a target rule exists, and states the SL as
-trading platforms do — its price, its distance from the entry, the loss
-there (Vincent, 2026-09-30).
+NEVER IN A TEXT: a target, a partial exit, a forecast reward-to-risk. The
+card states the SL as trading platforms do — its price, its distance from
+the entry, the capital risked there — and the +2R price with its exact
+effect (Vincent, 2026-09-30).
 
 WIRED THROUGH A VIEW (step 4). The approval service renders a proposal from
 its 23-field L4 fiche only, never from the plan store: `view(proposee)`
@@ -225,10 +225,11 @@ def list_keyboard(rows: list) -> "dict | None":
 
 # -- the card, opened on demand ----------------------------------------------------
 
-#: NO TARGET IS COMPUTED YET (Vincent, 2026-09-30): a minimum take-profit set
-#: from a level on the chart is a feature to add. Until then the card says
-#: N/A — never +2R under that name, since nothing is sold there.
-TARGET = "N/A"
+#: THE EXIT AS DECIDED (mandate): +2R starts the trailing stop and sells
+#: nothing; the trade ends at the stop or after 14 days. No target exists
+#: (Vincent, 2026-09-30: a target from the contract's key levels is a
+#: separate chantier), so the card names none — and never +2R as one.
+PLUS_2R_EFFECT = "trailing stop starts, nothing sold · exit at the stop or after 14 days"
 
 
 def _capital(amount: str) -> str:
@@ -259,8 +260,8 @@ def _price(v: dict, price) -> str:
 def _card(v: dict, number: int, price=None) -> str:
     """What a trader decides on, in the trading platforms' own terms: the
     instrument, its side and validity; the current price, the entry, the SL
-    with its distance and the capital risked there, the TP; two facts of the
-    signal; the plan's page."""
+    with its distance and the capital risked there, the +2R price and what
+    it does; two facts of the signal; the plan's page."""
     lines = [
         _b(f"{label(number)} {v['instrument']} · LONG"),
         f"⏰ Valid until {_b(_deadline(v['expires_ms'], v['ref_ms']))}", "",
@@ -268,7 +269,7 @@ def _card(v: dict, number: int, price=None) -> str:
         f"Entry ≈ {_b(esc(v['entry']))}",
         f"SL {_b(esc(v['stop']))} " + esc(f"({_stop_distance(v)})"),
         esc(f"Risk −{_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of capital"),
-        f"TP {esc(TARGET)}", "",
+        f"+2R {_b(esc(v['plus_2r']))}: " + esc(PLUS_2R_EFFECT), "",
         *[esc(x) for x in v["facts"]]]
     if v.get("page_url"):
         lines += ["", f'<a href="{esc(v["page_url"])}">Plan ›</a>']

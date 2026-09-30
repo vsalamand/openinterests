@@ -135,7 +135,7 @@ Price <b>3.6205</b> at 02:01:40 · +3.44 % vs entry
 Entry ≈ <b>3.500</b>
 SL <b>3.180</b> (−9.14 %)
 Risk −$75 · 0.75 % of capital
-TP N/A
++2R <b>4.140</b>: trailing stop starts, nothing sold · exit at the stop or after 14 days
 
 Close above its 20-day high on 2.3× average volume
 Trend ADX 29 · open interest +6 % in 3 days
@@ -152,10 +152,12 @@ def test_without_a_fresh_price_the_card_says_so():
     assert "\nPrice unavailable\nEntry ≈" in tg.card(fiche(), 21)
 
 
-def test_the_target_is_not_available_never_plus_2r_under_that_name():
-    """Vincent, 2026-09-30: no target is computed yet; +2R sells nothing."""
+def test_the_card_names_no_target_and_states_what_plus_2r_does():
+    """Vincent, 2026-09-30: the target is a separate chantier; the exit stays
+    as decided — +2R starts the trailing stop and sells nothing."""
     text = tg.card(fiche(), 21)
-    assert "TP N/A" in text and "4.140" not in text
+    assert "TP" not in text and "Target" not in text
+    assert "+2R <b>4.140</b>: trailing stop starts, nothing sold" in text
 
 
 def test_the_card_shows_the_plans_own_risk_after_the_size_was_rounded():
@@ -278,11 +280,10 @@ def all_texts():
 
 
 def test_no_text_names_a_target_a_ratio_or_the_stop_distance():
-    """The card names the target only as « TP N/A » (Vincent, 2026-09-30):
-    no target price exists until a target rule is added. The SL's distance
-    is now shown, as trading platforms show it."""
+    """No target in any text (Vincent, 2026-09-30); the SL's distance is
+    shown, as trading platforms show it."""
     for text in all_texts():
-        assert not FORBIDDEN.search(text.replace("TP N/A", "")), text
+        assert not FORBIDDEN.search(text), text
 
 
 def test_instrument_names_are_escaped():
