@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 import pytest
+from decimal import Decimal
 
 from openinterests.research.momentum_breakout import record as rec
 from openinterests.research.momentum_breakout import telegram as tg
@@ -60,69 +61,144 @@ def closed(result_state="final", **result):
     return f
 
 
-# The announcement: short, and nothing for an empty scan.
+# The list: the plans one can act on, to compare and open.
 
-def test_one_new_plan_is_announced_in_one_line():
-    assert tg.announcement(scan(), [fiche()]) == (
-        f"<b>Momentum Breakout · {ASIA}</b>\n"
-        "1 new plan: COINA (score 54.1). The card follows.")
-
-
-def test_several_plans_are_listed_in_rank_order():
-    second = fiche(plan_id="mbs-asia-2026-10-02-COINB", instrument="COINB", rank=2)
-    second["score"] = dict(second["score"], total="49.0")
-    text = tg.announcement(scan(), [second, fiche()])
-    assert text.endswith("2 new plans: COINA (score 54.1), COINB (score 49.0). "
-                         "The cards follow.")
+def row(coin, number=None, state=None, nonce=None, metrics="vol 2.3× · body 75 % · 7d +31 %"):
+    return {"coin": coin, "number": number, "state": state, "nonce": nonce,
+            "metrics": metrics, "reason": None,
+            "expires_ms": rec.ms(EXAMPLE["signal_expires_at"])}
 
 
-def test_an_empty_scan_sends_nothing():
-    assert tg.announcement(scan(), []) is None
+ROWS = [row("COINA", 21, "to decide", "n1", "vol 2.9× · body 78 % · 7d +34 %"),
+        row("COINB", 22, "to decide", "n2", "vol 2.1× · body 88 % · 7d +22 %"),
+        row("COINC")]
+
+LIST = """<b>Momentum Breakout · Asia open · 02:00 Paris</b>
+⏰ Valid until <b>Sun 4 Oct, 02:00</b>
+
+<b>COINA</b> · vol 2.9× · body 78 % · 7d +34 %
+<b>COINB</b> · vol 2.1× · body 88 % · 7d +22 %
+
+<i>vol: breakout volume vs 20-day avg · body: candle body / range · 7d: change</i>"""
 
 
-# The card: the plan, no target, no ratio, never the stop distance.
+def test_the_list_compares_the_plans_on_the_same_indicators():
+    assert tg.scan_list(scan(), ROWS) == LIST
 
-CARD = """<b>TO APPROVE · #21</b>
-COINA-PERP · LONG · Momentum Breakout
 
-• Clean close above its 20-day high, volume ≈2.3× average
-• Beats BTC over 24 h and 7 days; Hyperliquid OI up since D−3
-<pre>Entry        ≈ 3.500
-Stop           3.180
-Risk at stop   0.75 % · 1R $75
-               before fees and gaps
-+2R            4.140  trailing starts
-Size           234.37</pre>
-Trailing from +2R: the higher of the 4h 10 EMA and the lowest low of the last three 4h candles; it never goes down.
-<i>Valid until Sun 4 Oct, 02:00 Paris.</i>
+def test_the_list_shows_no_score_no_candidate_and_no_repeated_state():
+    text = tg.scan_list(scan(), ROWS)
+    assert "/100" not in text and "COINC" not in text and "to decide" not in text
 
-⏰ Approve by <b>02:15</b>."""
+
+def test_plans_with_different_deadlines_each_say_their_own():
+    rows = [ROWS[0], dict(ROWS[1], expires_ms=ROWS[1]["expires_ms"] - 600_000)]
+    text = tg.scan_list(scan(), rows)
+    assert "⏰" not in text
+    assert "7d +34 % · until Sun 4 Oct, 02:00" in text and "7d +22 % · until Sun 4 Oct, 01:50" in text
+
+
+def test_the_list_has_one_open_button_per_plan_to_decide():
+    assert tg.list_keyboard(ROWS) == {"inline_keyboard": [[
+        {"text": "Open COINA", "callback_data": "o:n1"},
+        {"text": "Open COINB", "callback_data": "o:n2"}]]}
+
+
+def test_a_decided_plan_says_so_and_loses_its_button():
+    rows = [dict(ROWS[0], state="approved"), ROWS[1]]
+    text = tg.scan_list(scan(), rows)
+    assert "⏰ Valid until" in text
+    assert "<b>COINA</b> · vol 2.9× · body 78 % · 7d +34 % · approved" in text
+    assert tg.list_keyboard(rows)["inline_keyboard"] == [[
+        {"text": "Open COINB", "callback_data": "o:n2"}]]
+    done = tg.scan_list(scan(), [dict(ROWS[0], state="approved"), dict(ROWS[1], state="expired")])
+    assert "All decided" in done
+
+
+def test_the_deadline_is_an_hour_alone_on_the_day_it_is_read():
+    # 2026-10-02 00:15 UTC = 02:15 Paris, read on the same Paris day
+    assert tg._deadline(1_790_900_100_000, 1_790_899_231_000) == "02:15"
+    assert tg._deadline(1_790_900_100_000, 1_790_899_231_000 - 86_400_000) == "Fri 2 Oct, 02:15"
+
+
+def test_the_list_links_the_screener_page_of_its_scan():
+    assert tg.scan_list(scan(), ROWS, url="http://h:8787/").endswith(
+        '<a href="http://h:8787/scan-asia-2026-10-02.html">Screener ›</a>')
+
+
+# The card: entry, stop loss, target, risk — then the signal and the plan's page.
+
+CARD = """<b>#21 COINA · LONG</b>
+⏰ Valid until <b>Sun 4 Oct, 02:00</b>
+
+Price <b>3.6205</b> at 02:01:40 · +3.44 % vs entry
+Entry ≈ <b>3.500</b>
+SL <b>3.180</b> (−9.14 %)
+Risk −$75 · 0.75 % of capital
++2R <b>4.140</b>: trailing stop starts, nothing sold · exit at the stop or after 14 days
+
+Close above its 20-day high on 2.3× average volume
+Trend ADX 29 · open interest +6 % in 3 days
+
+<a href="http://h:8787/plan-mbs-asia-2026-10-02-COINA.html">Plan ›</a>"""
 
 
 def test_the_card_on_the_reviews_example():
-    assert tg.card(fiche(), 21, approve_by_ts=APPROVE_BY) == CARD
+    assert tg.card(fiche(), 21, "http://h:8787/plan-mbs-asia-2026-10-02-COINA.html",
+                   price=(Decimal("3.6205"), 1_790_899_300_000)) == CARD
 
 
-def test_the_card_without_a_deadline_has_no_approve_line():
-    assert "Approve by" not in tg.card(fiche(), 21)
+def test_without_a_fresh_price_the_card_says_so():
+    assert "\nPrice unavailable\nEntry ≈" in tg.card(fiche(), 21)
 
 
-def test_a_dollar_risk_with_cents_keeps_its_cents():
-    assert "1R $74.70" in tg.card(fiche(risk_ref_usd="74.70"), 21)
+def test_the_card_names_no_target_and_states_what_plus_2r_does():
+    """Vincent, 2026-09-30: the target is a separate chantier; the exit stays
+    as decided — +2R starts the trailing stop and sells nothing."""
+    text = tg.card(fiche(), 21)
+    assert "TP" not in text and "Target" not in text
+    assert "+2R <b>4.140</b>: trailing stop starts, nothing sold" in text
 
 
-def test_the_comparator_is_the_fiches():
-    f = fiche()
-    f["score"] = dict(f["score"], comparator="ETH")
-    assert "Beats ETH over 24 h" in tg.card(f, 21)
+def test_the_card_shows_the_plans_own_risk_after_the_size_was_rounded():
+    text = tg.card(fiche(risk_ref_usd="3.52", risk_pct="0.70", reference_capital_usd="500"), 21)
+    assert "SL <b>3.180</b> (−9.14 %)\nRisk −$3.52 · 0.70 % of capital" in text
+
+
+def test_the_card_never_shows_the_size_a_score_or_a_fixed_width_block():
+    text = tg.card(fiche(), 21)
+    assert "<pre>" not in text and EXAMPLE["size_ref"] not in text and "/100" not in text
+    assert "Plan ›" not in text                         # no address, no link
+
+
+def test_a_declared_execution_turns_the_card_into_its_position():
+    f = closed()
+    assert tg.position_view(f, 21, journal_url="http://h/fiche-p.html") == (
+        "<b>#21 COINA · position</b>\n"
+        "Entry 3.512 · size 250.00 · Hyperliquid Mainnet\n"
+        '<a href="http://h/fiche-p.html">View position ›</a>')
+
+
+def test_decided_and_expired_cards_fold_to_one_line():
+    v = tg.view_from_fiche(fiche())
+    assert tg.decided_view(v, 21, approved=True, durable=True) == (
+        "<b>#21 COINA · approved</b>\n"
+        "No order sent. Once traded, declare it in the Journal.")
+    linked = dict(v, journal_url="http://h/fiche-p.html")
+    assert tg.decided_view(linked, 21, approved=True, durable=True).endswith(
+        'No order sent. <a href="http://h/fiche-p.html">Declare it once traded ›</a>')
+    assert tg.decided_view(v, 21, approved=False, durable=True) == (
+        "<b>#21 COINA · rejected</b> · no position")
+    assert tg.expired_view(v, 21, at_ts=1_790_900_100) == (
+        "<b>#21 COINA · expired 02:15</b> · no position")
 
 
 # The confirmation: the production screen's content, on this instrument.
 
 def test_the_confirmation_shows_only_the_loss_at_stop():
     assert tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY) == (
-        "<b>TO CONFIRM · #21</b>\nCOINA-PERP · LONG\n\n• Loss at stop: −$75.00 (1 R), before fees, funding and gaps\n\n"
-        "⏰ Confirm by <b>02:08:10</b>.\nNo decision is recorded for #21 yet.")
+        "<b>Confirm #21 COINA?</b>\nLoss at stop −$75.00 (1R), before fees, funding and gaps\n"
+        "⏰ Confirm within 60 s, by <b>02:08:10</b>\nNo decision is recorded for #21 yet.")
 
 
 # +2R reached, for a taken trade.
@@ -197,21 +273,23 @@ def all_texts():
     f2 = fiche()
     f2["trailing"] = dict(f2["trailing"], active=True, level="3.980",
                           updated_at="2026-10-05T12:00:00.000Z")
-    return [tg.announcement(scan(), [fiche()]), tg.card(fiche(), 21, approve_by_ts=APPROVE_BY),
+    return [tg.scan_list(scan(), ROWS), tg.card(fiche(), 21),
             tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY), tg.plus_2r(f2, 21),
             tg.ended(closed("final", net_usd="125.40", final_r_net="1.51"), 21),
             tg.scan_reply(scan())]
 
 
 def test_no_text_names_a_target_a_ratio_or_the_stop_distance():
+    """No target in any text (Vincent, 2026-09-30); the SL's distance is
+    shown, as trading platforms show it."""
     for text in all_texts():
         assert not FORBIDDEN.search(text), text
-        assert EXAMPLE["stop_distance_pct"] not in text
 
 
 def test_instrument_names_are_escaped():
     evil = fiche(instrument="<b>X</b>")
-    for text in (tg.card(evil, 1), tg.announcement(scan(), [evil]), tg.plus_2r(evil, 1),
+    for text in (tg.card(evil, 1), tg.scan_list(scan(), [row("<b>X</b>", 1, "to decide")]),
+                 tg.plus_2r(evil, 1),
                  tg.confirmation(evil, 1, until_ts=CONFIRM_BY)):
         assert "<b>X</b>" not in text and "&lt;b&gt;X&lt;/b&gt;" in text
 
@@ -222,7 +300,9 @@ def test_the_example_fiche_still_conforms():
 
 
 def test_the_risk_is_never_presented_as_a_maximum_net_loss():
-    """Vincent, 2026-09-29: 0.75 % is the risk at the stop before fees,
-    funding and gaps, not a maximum net loss."""
-    assert "before fees and gaps" in tg.card(fiche(), 21)
+    """Vincent, 2026-09-29: the loss at the stop is before fees, funding and
+    gaps, not a maximum net loss. 2026-09-30: the card says « Loss » as
+    trading platforms do, without the caveat; the confirmation — where the
+    decision is taken — keeps it."""
+    assert "Risk −$75 · 0.75 % of capital" in tg.card(fiche(), 21)
     assert "before fees, funding and gaps" in tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY)

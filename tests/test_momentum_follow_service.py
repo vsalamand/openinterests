@@ -356,5 +356,7 @@ def test_the_loop_writes_a_heartbeat_connected_then_disconnected_after_a_drop(tm
     finally:
         record.write_heartbeat = restore
     assert any(b["connected"] and b["followed"] == 1 for b in beats)
+    # the latest mark of the followed coin rides with the heartbeat (the card shows it)
+    assert any(str(b["marks"].get("COINA", ("",))[0]) == "3.5" for b in beats)
     assert beats[-1]["connected"] is False
     assert record.follow_running(tmp_path, now_ms=clock.ms) == "reference follow disconnected"

@@ -53,12 +53,15 @@ from . import registry
 from .approval_click import (CONFIRMATION_DEMANDEE, CONFIRMER,
                              DECISION_APPROUVEE, REFUSE, REFUSER,
                              callback_data, juger_appui)
+from .cards import (DEJA_OUVERTE, cartes_ouvertes, est_une_ouverture,
+                    juger_ouverture)
 from .deciding import DECIDEES
+from .emission import VOID, _identifiant
 from .lifecycle import PROPOSEE, VIVANTE, fin_locale
 from .motif import est_un_motif, juger_motif
 from .publication import publication_concordante
-from .rendering import (est_papier, texte_alerte, texte_confirmation,
-                        texte_final, texte_initial)
+from .rendering import (carte_a_la_demande, est_papier, texte_alerte,
+                        texte_confirmation, texte_final, texte_initial)
 
 #: CE QU'UNE REPRISE NOMME AU LIEU DE LEVER : une panne du service — dont
 #: `TelegramError` est la définition unique, tenue par le module d'envoi —
@@ -86,7 +89,7 @@ class Repondeur:
     """
 
     def __init__(self, transport, decideur, emetteur, *, jeton, chat, admis,
-                 intentions_path, now, motifs=None):
+                 intentions_path, now, motifs=None, cartes=None, prix=None):
         if transport is None or decideur is None or emetteur is None:
             raise ExecutionRefusal(
                 "répondeur sans transport, décideur ou émetteur — il n'ouvre "
@@ -111,10 +114,35 @@ class Repondeur:
         #: L'écrivain des motifs de refus paper, ou `None` : sans lui, un
         #: appui de motif reçoit une réponse et n'écrit rien.
         self._motifs = motifs
+        #: L'écrivain des cartes ouvertes à la demande (`cards.py`), ou
+        #: `None` : sans lui, un bouton de liste reçoit une réponse et
+        #: n'ouvre rien.
+        self._cartes = cartes
+        #: LE DERNIER PRIX D'UN INSTRUMENT, lu dans un fichier local au moment
+        #: d'ouvrir une carte (`coin → (mark, at_ms)` ou None), ou None.
+        self._prix = prix
 
     def _lire(self) -> tuple:
         return (registry.read(self._intentions),
                 registry.read(self._decideur.path))
+
+    def _cartes_lues(self) -> dict:
+        return ({} if self._cartes is None
+                else cartes_ouvertes(registry.read(self._cartes.path)))
+
+    def _prix_de(self, proposition):
+        if self._prix is None or not carte_a_la_demande(proposition):
+            return None
+        try:
+            return self._prix(proposition.get("coin"))
+        except Exception:                               # noqa: BLE001
+            return None                                 # a price never blocks a card
+
+    @staticmethod
+    def _message(proposition, cartes):
+        """Le message où vivent les écrans d'une proposition : sa carte
+        ouverte à la demande, sinon le message qu'elle nomme."""
+        return cartes.get(proposition["intention_id"], proposition["message_id"])
 
     def _afficher(self, message_id, texte, *, html=False) -> None:
         """L'écran final : texte, puis clavier retiré."""
@@ -131,11 +159,15 @@ class Repondeur:
                 "appui sans identifiant — on ne sait pas à qui répondre")
         if est_un_motif(appui):
             return self._motif(appui, appui_id)
+        if est_une_ouverture(appui):
+            return self._ouvrir(appui, appui_id)
         self._oublier_les_premiers_appuis_papier_perimes()
         intentions, decisions = self._lire()
+        cartes = self._cartes_lues()
         verdict = juger_appui(appui, admis=self._admis, intentions=intentions,
                               decisions=decisions, maintenant=self._now(),
-                              premiers_appuis=frozenset(self._premiers))
+                              premiers_appuis=frozenset(self._premiers),
+                              cartes=cartes)
 
         #: REFUS : une réponse explicative, aucune ligne, aucune édition —
         #: sauf la fenêtre de confirmation paper fermée, qui REMET la fiche
@@ -146,11 +178,12 @@ class Repondeur:
                 self._jeton, appui_id,
                 papier.WINDOW_CLOSED if tardif else verdict["reponse"])
             if tardif:
-                self._rearmer(verdict["proposition"])
+                self._rearmer(verdict["proposition"],
+                              message_id=self._message(verdict["proposition"], cartes))
             return verdict
 
         proposition, nonce = verdict["proposition"], verdict["nonce"]
-        message_id = proposition["message_id"]
+        message_id = self._message(proposition, cartes)
         auteur = appui["from"]["id"]
         papiere = est_papier(proposition)
 
@@ -188,7 +221,7 @@ class Repondeur:
             resultat = self._decideur.enregistrer(verdict)
         except Exception:
             if papiere:
-                self._rearmer(proposition, papier.NOT_WRITTEN)
+                self._rearmer(proposition, papier.NOT_WRITTEN, message_id=message_id)
             raise
         self._premiers.discard((nonce, auteur))
         self._premiers_papier.pop((nonce, auteur), None)
@@ -231,18 +264,62 @@ class Repondeur:
         return (verdict.get("nonce"),
                 appui.get("from", {}).get("id")) in self._perimes
 
-    def _rearmer(self, proposition, note="") -> None:
+    def _rearmer(self, proposition, note="", *, message_id=None) -> None:
         """La fiche et son bouton « Approve », remis sur le même message.
 
         Un écran qui refuse sans rendre son bouton laisse l'approbateur
         devant une fiche morte : la fenêtre fermée et l'écriture manquée
         rendent toutes deux le geste possible, en le disant.
         """
+        message_id = proposition["message_id"] if message_id is None else message_id
         self._transport.edit_message_text(
-            self._jeton, self._chat, proposition["message_id"],
-            texte_initial(proposition) + (f"\n\n{note}" if note else ""),
+            self._jeton, self._chat, message_id,
+            texte_initial(proposition, prix=self._prix_de(proposition))
+            + (f"\n\n{note}" if note else ""),
             html=est_papier(proposition))
-        self._emetteur.armer(proposition)
+        self._emetteur.armer({**proposition, "message_id": message_id})
+
+    def _ouvrir(self, appui, appui_id) -> dict:
+        """Un bouton de liste : la carte de ce plan, une seule fois.
+
+        Jugée comme un premier « Approve » sur la liste, la carte part SANS
+        clavier, s'enregistre, puis reçoit ses boutons : aucun bouton
+        n'existe avant que la carte soit la sienne. Une carte déjà ouverte
+        reste la seule — le second appui n'envoie rien.
+        """
+        intentions, decisions = self._lire()
+        verdict = juger_ouverture(appui, admis=self._admis, intentions=intentions,
+                                  decisions=decisions, cartes=self._cartes_lues(),
+                                  maintenant=self._now())
+        if verdict["verdict"] == REFUSE or self._cartes is None:
+            reponse = verdict["reponse"] if verdict["verdict"] == REFUSE else "Not opened."
+            self._transport.answer_callback_query(self._jeton, appui_id, reponse)
+            return {**verdict, "reponse": reponse}
+        proposition = verdict["proposition"]
+        numero = label(signal_number(proposition["intention_id"]))
+        if verdict["verdict"] == DEJA_OUVERTE:
+            reponse = f"Card {numero} is already open below."
+            self._transport.answer_callback_query(self._jeton, appui_id, reponse)
+            return {**verdict, "reponse": reponse}
+        texte = texte_initial(proposition, prix=self._prix_de(proposition))
+        rendu = self._transport.send_message(self._jeton, self._chat, texte,
+                                             reply_markup=None, html=True)
+        message_id = _identifiant(rendu)
+        try:
+            self._cartes.enregistrer(proposition["intention_id"], verdict["nonce"],
+                                     message_id)
+        except Exception:                               # noqa: BLE001
+            #: UN MESSAGE SANS LIGNE NE VAUT RIEN : il est marqué, sans bouton.
+            try:
+                self._transport.edit_message_text(self._jeton, self._chat,
+                                                  message_id, VOID)
+            except Exception:                           # noqa: BLE001
+                pass
+            raise
+        self._emetteur.armer({**proposition, "message_id": message_id})
+        reponse = f"Card {numero} opened below."
+        self._transport.answer_callback_query(self._jeton, appui_id, reponse)
+        return {**verdict, "reponse": reponse, "message_id": message_id}
 
     def _motif(self, appui, appui_id) -> dict:
         """Le motif optionnel d'un refus paper : jugé, écrit par le seul
@@ -294,6 +371,7 @@ class Repondeur:
                     f"rattrapé sur une chaîne qu'on ne sait pas suivre")
         propositions = {l.get("intention_id"): l for l in intentions["lines"]
                         if l.get("event") == PROPOSEE}
+        cartes = self._cartes_lues()
         affichees, rearmees, echecs, decidees = [], [], [], set()
         for ligne in decisions["lines"]:
             if ligne.get("event") not in DECIDEES:
@@ -303,8 +381,11 @@ class Repondeur:
             proposition = propositions.get(ligne.get("intention_id"))
             if publication is None or proposition is None:
                 continue
+            if carte_a_la_demande(proposition) and ligne["intention_id"] not in cartes:
+                #: LA LISTE N'EST PAS UN ÉCRAN DE DÉCISION : son auteur la tient.
+                continue
             try:
-                self._afficher(proposition["message_id"],
+                self._afficher(self._message(proposition, cartes),
                                texte_final(proposition, ligne, publication),
                                html=est_papier(proposition))
                 affichees.append(ligne["intention_id"])
@@ -314,12 +395,15 @@ class Repondeur:
         for ident, proposition in propositions.items():
             if ident in decidees or fin_locale(intentions, ident)["fin"] != VIVANTE:
                 continue
+            if carte_a_la_demande(proposition) and ident not in cartes:
+                continue
             try:
+                message_id = self._message(proposition, cartes)
                 self._transport.edit_message_text(
-                    self._jeton, self._chat, proposition["message_id"],
-                    texte_initial(proposition),
+                    self._jeton, self._chat, message_id,
+                    texte_initial(proposition, prix=self._prix_de(proposition)),
                     html=est_papier(proposition))
-                self._emetteur.armer(proposition)
+                self._emetteur.armer({**proposition, "message_id": message_id})
                 rearmees.append(ident)
             except RATTRAPABLES as exc:
                 echecs.append({"intention_id": ident,

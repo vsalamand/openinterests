@@ -11,7 +11,17 @@
  "rank": 1,
  "filters": [
   {"name": "24 h volume", "value": "41200000", "rule": "> 5000000", "source": "Hyperliquid dayNtlVlm", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "24 h change", "value": "0.124", "rule": "0.08 to 0.30", "source": "Hyperliquid Daily candles", "read_at": "2026-10-02T00:00:31.000Z"}
+  {"name": "24 h change", "value": "0.124", "rule": "0.08 to 0.30", "source": "Hyperliquid Daily candles", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "7-day change", "value": "0.31", "rule": "0.15 to 0.60", "source": "Hyperliquid Daily candles", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "breakout", "value": "close 3.52 > 20-day high 3.41", "rule": "strictly above", "source": "Hyperliquid Daily candles", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "breakout volume", "value": "2.2 to 2.4", "rule": ">= 1.8 on the lower bound", "source": "Hyperliquid 1-minute and 15-minute candles", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "cleanliness", "value": "body 0.75, upper wick 0.15", "rule": "body >= 0.60, wick <= 0.30", "source": "the breakout candle", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "trend", "value": "close 3.52 > EMA 50 3.02", "rule": "above", "source": "Hyperliquid Daily", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "RSI", "value": "66.4", "rule": "55 to 75", "source": "Hyperliquid Daily", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "ADX", "value": "29.0", "rule": "> 22", "source": "Hyperliquid Daily", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "relative strength", "value": "beats BTC", "rule": "24 h and 7 days", "source": "Hyperliquid Daily", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "open interest", "value": "1061000 vs 1000000 at 2026-09-29T00:00:31.000Z", "rule": "higher than at t − 72 h", "source": "Hyperliquid, captured", "read_at": "2026-10-02T00:00:31.000Z"},
+  {"name": "funding", "value": "0.00004", "rule": "< 0.0001 per hour", "source": "Hyperliquid asset context", "read_at": "2026-10-02T00:00:31.000Z"}
  ],
  "score": {"total": "54.1", "total_unrounded": "54.05", "comparator": "BTC",
   "factors": {"relative_volume": "10.4167", "cleanliness": "8.75", "outperformance": "20",

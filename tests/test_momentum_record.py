@@ -181,3 +181,25 @@ def test_a_heartbeat_without_its_process_does_not_count(tmp_path):
     (tmp_path / "follow" / "heartbeat.json").write_text(
         json.dumps({"at": rec.iso(now), "connected": True, "followed": 0}))
     assert rec.follow_running(tmp_path, now_ms=now) == "reference follow not running"
+
+
+# -- the latest mark, for the card of a plan (Vincent, 2026-09-30) ---------------
+
+def test_a_fresh_mark_of_a_live_follow_is_the_current_price(tmp_path):
+    import os
+    from decimal import Decimal
+    rec.write_heartbeat(tmp_path, at_ms=10_000, connected=True, followed=1, pid=os.getpid(),
+                        marks={"COINA": ("3.62", 9_000)})
+    assert rec.current_mark(tmp_path, "COINA", now_ms=12_000) == (Decimal("3.62"), 9_000)
+    assert rec.current_mark(tmp_path, "COINB", now_ms=12_000) is None
+
+
+def test_an_old_mark_or_a_dead_follow_is_no_current_price(tmp_path):
+    import os
+    rec.write_heartbeat(tmp_path, at_ms=10_000, connected=True, followed=1, pid=os.getpid(),
+                        marks={"COINA": ("3.62", 9_000)})
+    assert rec.current_mark(tmp_path, "COINA", now_ms=9_000 + 10_001) is None
+    rec.write_heartbeat(tmp_path, at_ms=10_000, connected=True, followed=1, pid=999_999_999,
+                        marks={"COINA": ("3.62", 9_000)})
+    assert rec.current_mark(tmp_path, "COINA", now_ms=12_000) is None
+    assert rec.current_mark(tmp_path / "absent", "COINA", now_ms=12_000) is None

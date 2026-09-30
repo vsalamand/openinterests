@@ -90,6 +90,7 @@ class FollowService:
         self.candles = {}                       # coin → {opening: candle}
         self.rates = {}                         # coin → {hour: rate}
         self.watch = {}                         # provisional plan_id → Tracked
+        self.marks = {}                         # coin → (latest mark, at_ms)
         self.last_flush = self.last_reload = self.last_candles = self.last_prune = 0
         self.last_funding = {}
         self.conn = None
@@ -213,6 +214,8 @@ class FollowService:
             mark, oracle = follow.D(str(ctx["markPx"])), follow.D(str(ctx["oraclePx"]))
         except (KeyError, ArithmeticError, ValueError):
             return
+        #: THE LATEST MARK PER COIN, for the heartbeat: a plan's card shows it.
+        self.marks[coin] = (mark, t_ms)
         for t in self.tracked.values():
             if t.coin != coin:
                 continue
@@ -331,9 +334,11 @@ class FollowService:
         self.subscribed = wanted
 
     def heartbeat(self, *, connected: bool) -> None:
+        followed = {t.coin for t in self.tracked.values() if t.coin in self.subscribed}
         record.write_heartbeat(self.store.root, at_ms=self.now_ms(), connected=connected,
                                followed=sum(1 for t in self.tracked.values()
-                                           if t.coin in self.subscribed))
+                                           if t.coin in self.subscribed),
+                               marks={c: m for c, m in self.marks.items() if c in followed})
         self.last_heartbeat = self.clock()
 
     def run(self, *, stop=lambda: False) -> None:
