@@ -530,9 +530,12 @@ def expired(sig: dict) -> str:
 
 
 def invalidated(sig: dict) -> str:
+    raison = sig.get("invalid_reason")
+    corps = (f"{raison[0].upper()}{raison[1:]}." if raison
+             else "The opposite cross came first.")
     return "\n".join([
         _tete(NON_PRIS, sig["label"], "invalidated"),
-        esc(f"The opposite cross came first. {NO_POSITION}")])
+        esc(f"{corps} {NO_POSITION}")])
 
 
 def status_unknown(*, streak: int, positions: list, next_attempt_ts: int) -> str:

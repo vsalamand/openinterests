@@ -53,6 +53,11 @@ def canonical(obj) -> bytes:
                       separators=(",", ":")).encode("utf-8")
 
 
+#: THE EMA DRIVER IS RETIRED (Vincent, 2026-09-30): the reason its pending
+#: card carries, on the card, in the message and in the L4 registry.
+EMA_RETIRED_REASON = "the EMA strategy was retired"
+
+
 def sha(obj) -> str:
     return hashlib.sha256(canonical(obj)).hexdigest()
 
@@ -79,6 +84,9 @@ class State:
         self.events = []
         #: THE SCENARIO a demonstration journal plays, if any.
         self.scenario = None
+        #: THE INSTANT THE EMA DRIVER WAS RETIRED, if it was: from then on no
+        #: EMA signal is derived, whatever its candles say.
+        self.ema_retired = None
 
     # -- helpers ---------------------------------------------------------
 
@@ -236,6 +244,20 @@ def _watch_zone(st: State, mid: dict):
             st.event(mid["t_read"], f"invalidated · {raison}", sig["label"])
 
 
+def _retire(st: State, line):
+    """The EMA driver retired: its pending cards are invalidated at that
+    instant, and no EMA signal is derived after it. Nothing before it is
+    touched — its trades keep their rules and their outcomes."""
+    st.ema_retired = line["t"]
+    st.event(line["t"], f"strategy retired · {line['strategy']}")
+    for sig in st.pending():
+        if "plan" in sig or sig["expires"] < line["t"]:
+            continue
+        sig.update(decision=INVALIDATED, decided_at=line["t"],
+                   invalid_reason=EMA_RETIRED_REASON)
+        st.event(line["t"], f"invalidated · {EMA_RETIRED_REASON}", sig["label"])
+
+
 def _tick(st: State, line):
     H, at = line["t"], line["at"]
     st.last_tick = H if st.last_tick is None else max(st.last_tick, H)
@@ -244,6 +266,9 @@ def _tick(st: State, line):
         return
     if is_agent(st.driver):
         _tick_agent(st, H, at)
+        return
+    if st.ema_retired is not None:
+        st.ticks.append({"t": H, "status": "retired"})
         return
     connues = {t: c for t, c in st.candles.items() if t + HOUR_S <= H}
     verdict = strategy_ema.decide(connues, H)
@@ -347,6 +372,8 @@ def apply(st: State, line: dict) -> None:
             st.event(line["t"], f"strategy version · {st.driver['strategy']}"
                                 + (f" · take profit {st.driver['target_r']} R"
                                    if st.driver["target_r"] else " · no take profit"))
+    elif ev == "driver_retired":
+        _retire(st, line)
     elif ev == "l4_closed":
         st.by_n(line["n"])["l4_closed"] = True
     elif ev == "l4_state":

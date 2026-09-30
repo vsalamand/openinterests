@@ -37,6 +37,7 @@ from ..machine.l4.emission import Emetteur
 from ..machine.l4.expiry import Expirer
 from ..machine.l4.intention import sealed
 from ..machine.l4.lifecycle import VIVANTE, fin_locale
+from ..machine.l4.lifecycle import INVALIDEE
 from ..machine.l4.local_issue import IssueWriter
 from ..machine.l4.motif import MOTIFS
 from ..machine.l4.proposal import Proposer, _nonce
@@ -46,7 +47,7 @@ from . import derive as dv
 from .market import Unavailable
 from .model import (APPROVED, EXPIRED, HOUR_S, INVALIDATED, L4_STRATEGY,
                     PENDING, REJECTED, agent_identity, driver, driver_path,
-                    floor_hour, utc)
+                    floor_hour, is_agent, utc)
 
 JOURNAL = "paper.jsonl"
 EXECUTION = "execution-paper.jsonl"
@@ -83,11 +84,20 @@ class EcrivainPapier(Consumer, Proposer, Expirer):
         self._journal = Path(execution_path)
         self._now = now
 
+    def invalider(self, intention_id: str, raison: str) -> dict:
+        """Close a live intention whose strategy was retired: after this
+        line, no press can approve it and no restart re-arms its card."""
+        self._refuse_si_brise()
+        self._vivante(intention_id)
+        return self._ecrire({"event": INVALIDEE, "intention_id": intention_id,
+                             "raison": raison})
+
 
 class Pilot:
     def __init__(self, *, paper_dir, approval_dir, market, transport, jeton,
                  chat, address, clock=time.time, render=None,
-                 dashboard_url=None, agents_dir=None, demo=False):
+                 dashboard_url=None, agents_dir=None, demo=False,
+                 retire_ema=False):
         self.paper_dir = Path(paper_dir)
         self.approval_dir = Path(approval_dir)
         self._market, self._transport = market, transport
@@ -106,6 +116,9 @@ class Pilot:
         #: `demo` network and key, signals from the admin's request only,
         #: never from the hour, and a trade followed from its setup close.
         self._demo = demo
+        #: THE EMA DRIVER IS RETIRED (Vincent, 2026-09-30): the pilot keeps
+        #: rendering the dashboard every minute, and proposes no EMA card.
+        self._retire_ema = retire_ema
 
     # -- the journal ---------------------------------------------------------
 
@@ -169,6 +182,7 @@ class Pilot:
                 self._demo_request()
             else:
                 self._segment()
+                self._retire()
             ecrivain = self._observe()
             #: A SCENARIO'S CHRONOLOGY IS ITS OWN: the demonstration pilot
             #: reads no market while it plays one (mandate MVP 2 T2 §5).
@@ -231,6 +245,20 @@ class Pilot:
             self._record({"event": "driver", "driver": actif, "t": self._now})
             log.info("driver segment: %s (%s)", actif["strategy"],
                      actif["model_version"][:10])
+
+    def _ema_retired(self) -> bool:
+        return (self._state.ema_retired is not None
+                and not is_agent(self._state.driver))
+
+    def _retire(self):
+        """Write the retirement once, while the journal runs under the EMA
+        driver; its pending card is invalidated by the same line."""
+        if (self._retire_ema and self._state.ema_retired is None
+                and not is_agent(self._state.driver)):
+            self._record({"event": "driver_retired",
+                          "strategy": self._state.driver["strategy"],
+                          "t": self._now})
+            log.info("driver retired: %s", self._state.driver["strategy"])
 
     # -- 1 · observe the approval registries -------------------------------------
 
@@ -401,6 +429,10 @@ class Pilot:
         if self._now < H + 60 or (self._state.last_tick is not None
                                   and self._state.last_tick >= H):
             return
+        if self._ema_retired():
+            #: NOTHING TO DECIDE: no market read, the hour is recorded retired.
+            self._record({"event": "tick", "t": H, "at": self._now})
+            return
         try:
             lu = self._market.candles(self._now)
             nouvelles = [b for b in lu["closed"] if b[0] not in self._state.candles]
@@ -462,6 +494,8 @@ class Pilot:
             raise PilotRefusal(f"side {side!r} is neither long nor short")
         if self._state.paused_since is not None:
             raise PilotRefusal("system paused — nothing is injected")
+        if self._ema_retired():
+            raise PilotRefusal("the EMA strategy is retired — nothing is injected")
         snap = dv.snapshot(self._state)
         if any(s["decision"] == PENDING for s in snap["signals"]):
             raise PilotRefusal("a signal is already awaiting a decision")
@@ -543,6 +577,9 @@ class Pilot:
                     ecrivain = self._ecrivain(ecrivain)
                     ecrivain.consume(ident)
                     ecrivain.constater_non_envoi(ident, NO_ORDER)
+                elif sig.get("invalid_reason") == dv.EMA_RETIRED_REASON:
+                    ecrivain = self._ecrivain(ecrivain)
+                    ecrivain.invalider(ident, dv.EMA_RETIRED_REASON)
                 elif self._now > sig["expires"]:
                     ecrivain = self._ecrivain(ecrivain)
                     ecrivain.expire_fenetre(ident, utc(self._now))
