@@ -22,8 +22,9 @@ follow already runs, so « Nothing is followed » would be false); the result li
 « pending — fee rate or funding not recorded yet » while a component is
 missing — with the plan's own instrument.
 
-NEVER IN A TEXT: a target, a partial exit, a forecast reward-to-risk, the
-entry-to-stop distance (`stop_distance_pct` stays internal).
+NEVER IN A TEXT: a target price, a partial exit, a forecast reward-to-risk,
+the entry-to-stop distance (`stop_distance_pct` stays internal). The card
+says « Target N/A » until a target rule exists (Vincent, 2026-09-30).
 
 WIRED THROUGH A VIEW (step 4). The approval service renders a proposal from
 its 23-field L4 fiche only, never from the plan store: `view(proposee)`
@@ -37,13 +38,14 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from openinterests.research.paper.model import (fmt_r, fmt_usd, label, local_time,
                                                 parse_utc, signal_number)
 from openinterests.research.paper.telegram_text import NOT_DURABLE, TERMINE, _b, _tete, esc
 
+from . import facts as why
 from . import record as rec
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -95,29 +97,22 @@ def held(seconds: int) -> str:
 
 # -- the view: what a card needs, from a plan fiche or from an L4 proposal ------
 
-BY_QUALITY = "by setup quality"
-
-
-def view_from_fiche(fiche: dict, explained=None, rules_url=None) -> dict:
-    """The view of a plan fiche; `explained` is its `facts.explain` entry."""
+def view_from_fiche(fiche: dict, page_url=None) -> dict:
+    """The view of a plan fiche; `page_url` its page on the dashboard."""
     return {
-        "instrument": fiche["instrument"], "score": fiche["score"]["total"],
-        "rank": explained["rank"] if explained else None,
-        "of": explained["of"] if explained else None,
-        "facts": list(explained["facts"]) if explained else [],
+        "instrument": fiche["instrument"], "facts": why.signal(fiche),
         "entry": fiche["entry"]["price"],
         "stop": fiche["initial_stop"], "risk_pct": fiche["risk_pct"],
         "risk_ref_usd": fiche["risk_ref_usd"], "capital": fiche["reference_capital_usd"],
         "plus_2r": fiche["activation_2r_price"],
         "size": fiche["size_ref"], "expires_ms": rec.ms(fiche["signal_expires_at"]),
-        "ref_ms": rec.ms(fiche["entry"]["at"]), "rules_url": rules_url,
+        "ref_ms": rec.ms(fiche["entry"]["at"]), "page_url": page_url,
     }
 
 
 _PLUS_2R_RE = re.compile(r"\+2R (\S+) starts a trailing stop")
 _UNTIL_RE = re.compile(r"valid until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)")
-_RULES_RE = re.compile(r" · rules (\S+) · plan ")
-_HEAD_RE = re.compile(r" · rank (\d+)/(\d+) " + BY_QUALITY + r" · score (\S+)$")
+_PAGE_RE = re.compile(r" · page (\S+) · plan ")
 
 
 def view(proposee: dict) -> dict:
@@ -128,17 +123,14 @@ def view(proposee: dict) -> dict:
     until = _UNTIL_RE.search(str(proposee["objective"]))
     if not plus or not until:
         raise ValueError("objective does not carry +2R and its validity")
-    rules = _RULES_RE.search(str(proposee["objective"]))
+    page = _PAGE_RE.search(str(proposee["objective"]))
     risk = Decimal(str(proposee["risk_to_stop"]))
     capital = Decimal(str(proposee["funded_capital"]))
-    lines = str(proposee["reason"]).split("\n")
-    head = _HEAD_RE.search(lines[0])
-    facts = [x[2:] for x in lines[1:] if x.startswith("• ")]
-    if not head or not 1 <= len(facts) <= 2 or capital <= 0:
+    facts = [x[2:] for x in str(proposee["reason"]).split("\n")[1:] if x.startswith("• ")]
+    if len(facts) != 2 or capital <= 0:
         raise ValueError("reason or funded capital unreadable")
     return {
-        "instrument": proposee["coin"], "score": head.group(3),
-        "rank": int(head.group(1)), "of": int(head.group(2)), "facts": facts,
+        "instrument": proposee["coin"], "facts": facts,
         "entry": str(proposee["limit_px"]),
         "stop": str(proposee["stop_rule"]).split(" · ")[0],
         "risk_pct": str((risk / capital * 100).quantize(Decimal("0.01"))),
@@ -146,7 +138,7 @@ def view(proposee: dict) -> dict:
         "size": str(proposee["quantity"]),
         "expires_ms": parse_utc(until.group(1)) * 1000,
         "ref_ms": parse_utc(proposee["not_before"]) * 1000,
-        "rules_url": rules.group(1) if rules else None,
+        "page_url": page.group(1) if page else None,
     }
 
 
@@ -165,26 +157,15 @@ def _deadline(t_ms: int, ref_ms: int) -> str:
     return at.strftime("%H:%M") if at.date() == day else at.strftime("%a %-d %b, %H:%M")
 
 
-def _score(score) -> str:
-    """The score as a whole number out of 100: a decimal is noise to choose."""
-    return f"{Decimal(str(score)).quantize(Decimal('1'), rounding=ROUND_HALF_UP)}/100"
-
-
-# -- the scan list: one message per scan with candidates -------------------------
+# -- the scan list: one message per scan with a plan to act on -------------------
 
 #: THE GESTURE THAT OPENS A PLAN'S CARD from its button on the list; the
 #: approval service answers it (`machine/l4/cards.py`).
 OPEN = "o"
-BEYOND = "beyond the 6 plans of a scan"
-#: A plan's state on the list, in words. The folded card, not the list, says
-#: that no order was sent: the state is not repeated in two messages.
-STATES = {"to decide": "to decide", "approved": "approved", "rejected": "rejected",
-          "expired": "expired"}
-#: The recorded reasons, short enough for one line each.
-SHORT = {"stop beyond 10 %": "stop > 10 %", "plan already active": "plan already active",
-         BEYOND: "beyond the top 6",
-         "not sent: the reference follow did not take it": "follow not started",
-         "not sent: the signal expired first": "signal expired"}
+#: A decided plan's state on the list, in words; a plan still to decide has
+#: none — the list says how many there are, once.
+STATES = {"approved": "approved", "rejected": "rejected", "expired": "expired"}
+LEGEND = "vol: breakout day vs 20-day average · OI: change over 3 days"
 _OPENING = re.compile(r"^(.*?) · .*\((\d\d:\d\d) Paris\)$")
 
 
@@ -194,60 +175,47 @@ def _opening(label_: str) -> str:
     return f"{m.group(1)} · {m.group(2)} Paris" if m else label_
 
 
-def scan_list(scan: dict, rows: list, *, url=None) -> str:
-    """Every instrument that passed the filters, for choosing what to open:
-    how many plans and how many still to decide, the plans ranked by setup
-    quality — rank, coin, score, ONE fact, state — then the candidates with
-    no plan, one per line with the recorded reason.
-
-    ONE DEADLINE, NAMED ONCE when the plans still to decide share it (the
-    same scan's plans do): each plan can be approved until its signal
-    expires. Should they differ, each plan says its own, and the head none.
-    `rows` are in rank order: `coin`, `score`, `number` (None for a
-    candidate), `state`, `reason`, `expires_ms`, and for a plan `rank`,
-    `of`, `facts`."""
-    plans = sorted((r for r in rows if r["number"] is not None), key=lambda r: r["rank"])
-    others = [r for r in rows if r["number"] is None]
-    open_ = [r for r in plans if r["state"] == "to decide"]
-    shared = len({r["expires_ms"] for r in open_}) == 1
-    lines = [_b(NAME), esc(_opening(scan["label"])), ""]
-    if open_:
-        head = f"{_plans(len(plans))} · {len(open_)} to decide"
-        lines.append(esc(head) + (
-            f" · ⏰ by {_b(_deadline(open_[0]['expires_ms'], scan['decision_ms']))}"
-            if shared else ""))
-    elif plans:
-        lines.append(esc(f"{_plans(len(plans))} · all decided"))
-    else:
-        lines.append(esc(f"No plan · {len(others)} candidate{'' if len(others) == 1 else 's'}"))
-    if plans:
-        lines += ["", _b(f"Plans, ranked {BY_QUALITY}")]
-    for r in plans:
-        state = STATES[r["state"]]
-        if r["state"] == "to decide" and not shared:
-            state += f" by {_deadline(r['expires_ms'], scan['decision_ms'])}"
-        lines += ["", _b(f"{r['rank']} · {r['coin']}") + esc(f" · {_score(r['score'])}"),
-                  esc(" · ".join([*r["facts"][:1], state]))]
-    if others:
-        lines += ["", _b("No plan")]
-        lines += [esc(f"{r['coin']} · {SHORT.get(r['reason'], r['reason'])}") for r in others]
-    if url:
-        lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
-                      f"Screener ›</a>"]
-    return "\n".join(lines)
-
-
 def _plans(n: int) -> str:
     return f"{n} plan{'' if n == 1 else 's'}"
 
 
+def scan_list(scan: dict, rows: list, *, url=None) -> str:
+    """The plans one can act on, to compare and open: one line each, in the
+    scan's order, with the same three indicators; no score, no candidate
+    without a plan (the Screener keeps them and their reasons).
+
+    ONE DEADLINE, NAMED ONCE when the plans still to decide share it (the
+    same scan's plans do); should they differ, each says its own.
+    `rows` are in the scan's order: `coin`, `number` (None for a candidate),
+    `state`, `expires_ms`, `metrics`."""
+    plans = [r for r in rows if r["number"] is not None]
+    open_ = [r for r in plans if r["state"] == "to decide"]
+    shared = len({r["expires_ms"] for r in open_}) == 1
+    if open_:
+        head = esc(f"{_plans(len(plans))} · {len(open_)} to decide") if len(open_) < len(plans) \
+            else esc(f"{_plans(len(plans))} to decide")
+        if shared:
+            head += f" · ⏰ by {_b(_deadline(open_[0]['expires_ms'], scan['decision_ms']))}"
+    else:
+        head = esc(f"{_plans(len(plans))} · all decided")
+    lines = [_b(f"{NAME} · {_opening(scan['label'])}"), head, ""]
+    for r in plans:
+        state = STATES.get(r["state"], "")
+        if r["state"] == "to decide" and not shared:
+            state = f"by {_deadline(r['expires_ms'], scan['decision_ms'])}"
+        lines.append(_b(r["coin"]) + esc(f" · {r['metrics']}" + (f" · {state}" if state else "")))
+    lines += ["", f"<i>{esc(LEGEND)}</i>"]
+    if url:
+        lines.append(f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
+                     f"Screener ›</a>")
+    return "\n".join(lines)
+
+
 def list_keyboard(rows: list) -> "dict | None":
-    """One button per plan still to decide, in rank order, two per line. The
-    coin names it: the plan's number is on its card, where it is decided."""
-    plans = sorted((r for r in rows if r["number"] is not None and r["state"] == "to decide"),
-                   key=lambda r: r["rank"])
+    """One button per plan still to decide, in the scan's order, two per line.
+    The coin names it: the plan's number is on its card, where it is decided."""
     boutons = [{"text": f"Open {r['coin']}", "callback_data": f"{OPEN}:{r['nonce']}"}
-               for r in plans]
+               for r in rows if r["number"] is not None and r["state"] == "to decide"]
     if not boutons:
         return None
     return {"inline_keyboard": [boutons[i:i + 2] for i in range(0, len(boutons), 2)]}
@@ -255,35 +223,37 @@ def list_keyboard(rows: list) -> "dict | None":
 
 # -- the card, opened on demand ----------------------------------------------------
 
+#: NO TARGET IS COMPUTED YET (Vincent, 2026-09-30): a minimum take-profit set
+#: from a level on the chart is a feature to add. Until then the card says
+#: N/A — never +2R under that name, since nothing is sold there.
+TARGET = "N/A"
+
+
 def _capital(amount: str) -> str:
     return f"${Decimal(amount).quantize(Decimal('1')):,}"
 
 
 def _card(v: dict, number: int) -> str:
-    """Three questions, in order — at what price, for what risk, what next —
-    then the deadline right above the buttons: the same one the list names,
-    the signal's expiry. The detailed trailing rule lives on the strategy
-    page the card links to."""
-    head = f"Rank {v['rank']}/{v['of']} · {_score(v['score'])}" if v["rank"] \
-        else _score(v["score"])
-    if v["facts"]:
-        head += f" · {v['facts'][0]}"
-    deadline = f"⏰ Decide by {_b(_deadline(v['expires_ms'], v['ref_ms']))}"
-    if v.get("rules_url"):
-        deadline += f' · <a href="{esc(v["rules_url"])}">Trailing rule ›</a>'
-    return "\n".join([
-        _b(f"{label(number)} {v['instrument']} · LONG"), esc(head), "",
-        esc(f"Ref. entry {v['entry']} · Stop {v['stop']}"),
+    """What a trader decides on: the instrument, its side and validity; the
+    entry, the stop loss, the target, the risk at the stop; two facts of the
+    signal; the plan's page on the dashboard."""
+    lines = [
+        _b(f"{label(number)} {v['instrument']} · LONG"),
+        f"⏰ Valid until {_b(_deadline(v['expires_ms'], v['ref_ms']))}", "",
+        f"Entry ≈ {_b(esc(v['entry']))}",
+        f"Stop Loss {_b(esc(v['stop']))}",
+        f"Target {esc(TARGET)}",
         esc(f"Risk {_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of "
-            f"{_capital(v['capital'])}"),
-        f"<i>{esc('before fees and gaps')}</i>", "",
-        esc(f"+2R {v['plus_2r']}: trailing stop starts, nothing sold"), "",
-        deadline])
+            f"{_capital(v['capital'])}") + " <i>before fees and gaps</i>", "",
+        *[esc(x) for x in v["facts"]]]
+    if v.get("page_url"):
+        lines += ["", f'<a href="{esc(v["page_url"])}">Plan in the dashboard ›</a>']
+    return "\n".join(lines)
 
 
-def card(fiche: dict, number: int, explained=None, rules_url=None) -> str:
+def card(fiche: dict, number: int, page_url=None) -> str:
     """The card of a plan fiche — the same text the approval service shows."""
-    return _card(view_from_fiche(fiche, explained, rules_url), number)
+    return _card(view_from_fiche(fiche, page_url), number)
 
 
 def card_view(v: dict, number: int) -> str:

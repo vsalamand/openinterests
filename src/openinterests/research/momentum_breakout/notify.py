@@ -14,9 +14,10 @@ ONE RUN, IN ORDER
    once the reference follow has actually taken it (`record.followed`):
    no plan is diffused before its follow works. A plan the follow has not
    taken 60 seconds after its entry is never sent (`not_sent`). A scan
-   with candidates sends ONE list — every instrument that passed the
-   filters, by score, its plans apart from its candidates with no plan —
-   once none of its plans still waits for the follow; its plans are
+   with plans sends ONE list — the plans one can act on, each with the same
+   comparable indicators and no score — once none of its plans still waits
+   for the follow; a scan without a plan sends nothing, its candidates stay
+   on the Screener. Its plans are
    proposed ON that list, whose buttons open each card on demand (the
    approval service sends it, `machine/l4/cards.py`). No card is pushed.
    A proposal already in the registry for a plan (an interrupted run) is
@@ -210,9 +211,9 @@ class Notifier:
                 self._not_sent(f, "not sent: the reference follow did not take it", out)
             else:
                 waiting.add(f["scan_id"])
-        fresh = {s["scan_id"] for s in self._recent_scans()
-                 if s["candidates"] and s["scan_id"] not in lists}
-        for scan_id in sorted((set(ready) | fresh) - waiting):
+        #: ONLY PLANS ONE CAN ACT ON reach Telegram (Vincent, 2026-09-30): a
+        #: scan without a plan sends nothing; the Screener keeps its candidates.
+        for scan_id in sorted(set(ready) - waiting):
             scan = self._scan(scan_id)
             if scan is None:
                 continue                          # the record is not written yet
@@ -234,12 +235,10 @@ class Notifier:
                 lists[scan_id] = {"message_id": rendu["message_id"], "text": _sha(text),
                                   "keys": _sha(None), "at": self.now_ms}
                 self._save_state(state)
-            explained = why.explain(self._listed(scan_id, planned))
             for f in plans:
                 try:
                     line = ecrivain.propose(l4.fiche_for(
-                        f, planned[f["plan_id"]], self.now_s,
-                        explained=explained[f["plan_id"]], rules_url=self._rules_url()),
+                        f, planned[f["plan_id"]], self.now_s, page_url=self._page_url(f)),
                                             boundary=planned[f["plan_id"]],
                                             message_id=lists[scan_id]["message_id"])
                 except Exception as exc:                    # noqa: BLE001
@@ -264,39 +263,33 @@ class Notifier:
         path = self.root / "scans" / f"scan-{scan_id}.json"
         return json.loads(path.read_text()) if path.exists() else None
 
-    def _rules_url(self) -> "str | None":
-        return f"{str(self.url).rstrip('/')}/strategy.html" if self.url else None
-
-    def _listed(self, scan_id: str, planned: dict) -> list:
-        """The plans a list shows: proposed, or being proposed on it now."""
-        return [f for f in self.store.all() if f["scan_id"] == scan_id
-                and (f["approval"] or f["plan_id"] in planned)]
+    def _page_url(self, f) -> "str | None":
+        """The plan's page on the dashboard (`pages.render_plan`)."""
+        return f"{str(self.url).rstrip('/')}/plan-{f['plan_id']}.html" if self.url else None
 
     def _rows(self, scan: dict, *, planned=None, nonces=None) -> list:
-        """The list's rows in rank order: each candidate, its plan's number,
-        rank by setup quality, facts and state when one was proposed, else
-        the recorded reason."""
+        """The list's rows in the scan's order: each candidate, and for a
+        plan proposed its number, state and comparable indicators."""
         planned, nonces = planned or {}, nonces or {}
         fiches = {f["instrument"]: f for f in self.store.all() if f["scan_id"] == scan["scan_id"]}
-        explained = why.explain(self._listed(scan["scan_id"], planned))
         withheld = scan.get("withheld") or {}
         rows = []
         for c in scan["candidates"]:
             f = fiches.get(c["coin"])
-            row = {"coin": c["coin"], "score": str(c["score"]["total"]), "number": None,
-                   "state": None, "reason": None, "nonce": None, "expires_ms": None}
+            row = {"coin": c["coin"], "number": None, "state": None, "reason": None,
+                   "nonce": None, "expires_ms": None, "metrics": None}
             if f is not None and (f["approval"] or f["plan_id"] in planned):
                 choice = f["decision"]["choice"]
                 row.update(number=(f["approval"] or {}).get("number") or planned[f["plan_id"]],
                            state="to decide" if choice == "pending" else choice,
                            expires_ms=rec.ms(f["signal_expires_at"]),
-                           nonce=nonces.get(f["plan_id"]), **explained[f["plan_id"]])
+                           nonce=nonces.get(f["plan_id"]), metrics=why.metrics(f))
             elif f is not None:
                 sent = [e["detail"] for e in f["events"] if e["kind"] == "not_sent"]
                 row["reason"] = sent[-1] if sent else "plan not proposed yet"
             else:
                 row["reason"] = withheld.get(c["coin"]) or (
-                    tg.BEYOND if c.get("state") == "candidate" else "no plan")
+                    "beyond the 6 plans of a scan" if c.get("state") == "candidate" else "no plan")
             rows.append(row)
         return rows
 

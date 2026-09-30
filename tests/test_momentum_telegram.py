@@ -60,70 +60,58 @@ def closed(result_state="final", **result):
     return f
 
 
-# The list: every instrument that passed the filters; the plans by setup quality.
+# The list: the plans one can act on, to compare and open.
 
-def row(coin, score, number=None, state=None, reason=None, nonce=None, rank=None, of=None,
-        facts=()):
-    return {"coin": coin, "score": score, "number": number, "state": state,
-            "reason": reason, "nonce": nonce, "rank": rank, "of": of, "facts": list(facts),
+def row(coin, number=None, state=None, nonce=None, metrics="vol 2.3× · ADX 29 · OI +6 %"):
+    return {"coin": coin, "number": number, "state": state, "nonce": nonce,
+            "metrics": metrics, "reason": None,
             "expires_ms": rec.ms(EXAMPLE["signal_expires_at"])}
 
 
-ROWS = [row("COINA", "54.1", 21, "to decide", nonce="n1", rank=1, of=2,
-            facts=["volume 2.9×"]),
-        row("COINB", "49.0", 22, "to decide", nonce="n2", rank=2, of=2,
-            facts=["trend ADX 38"]),
-        row("COINC", "41.0", reason="stop beyond 10 %"),
-        row("COIND", "30.2", reason=tg.BEYOND)]
+ROWS = [row("COINA", 21, "to decide", "n1", "vol 2.9× · ADX 31 · OI +12 %"),
+        row("COINB", 22, "to decide", "n2", "vol 2.1× · ADX 38 · OI +4 %"),
+        row("COINC")]
 
-LIST = """<b>Momentum Breakout</b>
-Asia open · 02:00 Paris
+LIST = """<b>Momentum Breakout · Asia open · 02:00 Paris</b>
+2 plans to decide · ⏰ by <b>Sun 4 Oct, 02:00</b>
 
-2 plans · 2 to decide · ⏰ by <b>Sun 4 Oct, 02:00</b>
+<b>COINA</b> · vol 2.9× · ADX 31 · OI +12 %
+<b>COINB</b> · vol 2.1× · ADX 38 · OI +4 %
 
-<b>Plans, ranked by setup quality</b>
-
-<b>1 · COINA</b> · 54/100
-volume 2.9× · to decide
-
-<b>2 · COINB</b> · 49/100
-trend ADX 38 · to decide
-
-<b>No plan</b>
-COINC · stop &gt; 10 %
-COIND · beyond the top 6"""
+<i>vol: breakout day vs 20-day average · OI: change over 3 days</i>"""
 
 
-def test_the_list_is_for_choosing_what_to_open():
+def test_the_list_compares_the_plans_on_the_same_indicators():
     assert tg.scan_list(scan(), ROWS) == LIST
 
 
-def test_the_list_never_says_best_nor_shows_points():
+def test_the_list_shows_no_score_no_candidate_and_no_repeated_state():
     text = tg.scan_list(scan(), ROWS)
-    assert "best" not in text.lower() and "pts" not in text and "expected R" not in text
+    assert "/100" not in text and "COINC" not in text and text.count("to decide") == 1
 
 
 def test_plans_with_different_deadlines_each_say_their_own():
     rows = [ROWS[0], dict(ROWS[1], expires_ms=ROWS[1]["expires_ms"] - 600_000)]
     text = tg.scan_list(scan(), rows)
-    assert "2 plans · 2 to decide\n" in text and "⏰" not in text
-    assert "volume 2.9× · to decide by Sun 4 Oct, 02:00" in text
-    assert "trend ADX 38 · to decide by Sun 4 Oct, 01:50" in text
+    assert "2 plans to decide\n" in text and "⏰" not in text
+    assert "OI +12 % · by Sun 4 Oct, 02:00" in text and "OI +4 % · by Sun 4 Oct, 01:50" in text
 
 
-def test_the_list_has_one_open_button_per_plan_to_decide_in_rank_order():
-    assert tg.list_keyboard(list(reversed(ROWS))) == {"inline_keyboard": [[
+def test_the_list_has_one_open_button_per_plan_to_decide():
+    assert tg.list_keyboard(ROWS) == {"inline_keyboard": [[
         {"text": "Open COINA", "callback_data": "o:n1"},
         {"text": "Open COINB", "callback_data": "o:n2"}]]}
 
 
 def test_a_decided_plan_says_so_and_loses_its_button():
-    rows = [dict(ROWS[0], state="approved"), dict(ROWS[1], state="expired")]
+    rows = [dict(ROWS[0], state="approved"), ROWS[1]]
     text = tg.scan_list(scan(), rows)
-    assert "volume 2.9× · approved\n" in text and "no order" not in text
-    assert "trend ADX 38 · expired" in text
-    assert "2 plans · all decided" in text
-    assert tg.list_keyboard(rows) is None
+    assert "2 plans · 1 to decide · ⏰ by" in text
+    assert "<b>COINA</b> · vol 2.9× · ADX 31 · OI +12 % · approved" in text
+    assert tg.list_keyboard(rows)["inline_keyboard"] == [[
+        {"text": "Open COINB", "callback_data": "o:n2"}]]
+    done = tg.scan_list(scan(), [dict(ROWS[0], state="approved"), dict(ROWS[1], state="expired")])
+    assert "2 plans · all decided" in done
 
 
 def test_the_deadline_is_an_hour_alone_on_the_day_it_is_read():
@@ -137,38 +125,41 @@ def test_the_list_links_the_screener_page_of_its_scan():
         '<a href="http://h:8787/scan-asia-2026-10-02.html">Screener ›</a>')
 
 
-# The card: at what price, for what risk, what next — then the deadline.
-
-EXPLAINED = {"rank": 1, "of": 2, "facts": ["volume 2.9×"]}
+# The card: entry, stop loss, target, risk — then the signal and the plan's page.
 
 CARD = """<b>#21 COINA · LONG</b>
-Rank 1/2 · 54/100 · volume 2.9×
+⏰ Valid until <b>Sun 4 Oct, 02:00</b>
 
-Ref. entry 3.500 · Stop 3.180
-Risk $75 · 0.75 % of $10,000
-<i>before fees and gaps</i>
+Entry ≈ <b>3.500</b>
+Stop Loss <b>3.180</b>
+Target N/A
+Risk $75 · 0.75 % of $10,000 <i>before fees and gaps</i>
 
-+2R 4.140: trailing stop starts, nothing sold
+Close above its 20-day high on 2.3× average volume
+Trend ADX 29 · open interest +6 % in 3 days
 
-⏰ Decide by <b>Sun 4 Oct, 02:00</b> · <a href="http://h:8787/strategy.html">Trailing rule ›</a>"""
+<a href="http://h:8787/plan-mbs-asia-2026-10-02-COINA.html">Plan in the dashboard ›</a>"""
 
 
 def test_the_card_on_the_reviews_example():
-    assert tg.card(fiche(), 21, EXPLAINED, "http://h:8787/strategy.html") == CARD
+    assert tg.card(fiche(), 21, "http://h:8787/plan-mbs-asia-2026-10-02-COINA.html") == CARD
+
+
+def test_the_target_is_not_available_never_plus_2r_under_that_name():
+    """Vincent, 2026-09-30: no target is computed yet; +2R sells nothing."""
+    text = tg.card(fiche(), 21)
+    assert "Target N/A" in text and "4.140" not in text
 
 
 def test_the_card_shows_the_plans_own_risk_after_the_size_was_rounded():
-    """Vincent, 2026-09-30: 0.75 % is a ceiling; the card says the plan's own
-    risk, from its rounded size, against the reference capital."""
-    text = tg.card(fiche(risk_ref_usd="3.52", risk_pct="0.70",
-                         reference_capital_usd="500"), 21, EXPLAINED)
-    assert "Risk $3.52 · 0.70 % of $500\n<i>before fees and gaps</i>" in text
+    text = tg.card(fiche(risk_ref_usd="3.52", risk_pct="0.70", reference_capital_usd="500"), 21)
+    assert "Risk $3.52 · 0.70 % of $500 <i>before fees and gaps</i>" in text
 
 
-def test_the_card_never_shows_the_size_the_rule_in_full_or_a_fixed_width_block():
-    text = tg.card(fiche(), 21, EXPLAINED)
-    assert "<pre>" not in text and EXAMPLE["size_ref"] not in text
-    assert "EMA" not in text and "Trailing rule" not in text      # no address, no link
+def test_the_card_never_shows_the_size_a_score_or_a_fixed_width_block():
+    text = tg.card(fiche(), 21)
+    assert "<pre>" not in text and EXAMPLE["size_ref"] not in text and "/100" not in text
+    assert "Plan in the dashboard" not in text          # no address, no link
 
 
 def test_decided_and_expired_cards_fold_to_one_line():
@@ -262,22 +253,23 @@ def all_texts():
     f2 = fiche()
     f2["trailing"] = dict(f2["trailing"], active=True, level="3.980",
                           updated_at="2026-10-05T12:00:00.000Z")
-    return [tg.scan_list(scan(), ROWS), tg.card(fiche(), 21, EXPLAINED),
+    return [tg.scan_list(scan(), ROWS), tg.card(fiche(), 21),
             tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY), tg.plus_2r(f2, 21),
             tg.ended(closed("final", net_usd="125.40", final_r_net="1.51"), 21),
             tg.scan_reply(scan())]
 
 
 def test_no_text_names_a_target_a_ratio_or_the_stop_distance():
+    """The card names the target only as « Target N/A » (Vincent, 2026-09-30):
+    no target price exists until a target rule is added."""
     for text in all_texts():
-        assert not FORBIDDEN.search(text), text
+        assert not FORBIDDEN.search(text.replace("Target N/A", "")), text
         assert EXAMPLE["stop_distance_pct"] not in text
 
 
 def test_instrument_names_are_escaped():
     evil = fiche(instrument="<b>X</b>")
-    for text in (tg.card(evil, 1), tg.scan_list(scan(), [row("<b>X</b>", "1", 1, "to decide",
-                                                             rank=1, of=1)]),
+    for text in (tg.card(evil, 1), tg.scan_list(scan(), [row("<b>X</b>", 1, "to decide")]),
                  tg.plus_2r(evil, 1),
                  tg.confirmation(evil, 1, until_ts=CONFIRM_BY)):
         assert "<b>X</b>" not in text and "&lt;b&gt;X&lt;/b&gt;" in text
@@ -291,5 +283,5 @@ def test_the_example_fiche_still_conforms():
 def test_the_risk_is_never_presented_as_a_maximum_net_loss():
     """Vincent, 2026-09-29: 0.75 % is the risk at the stop before fees,
     funding and gaps, not a maximum net loss."""
-    assert "before fees and gaps" in tg.card(fiche(), 21, EXPLAINED)
+    assert "before fees and gaps" in tg.card(fiche(), 21)
     assert "before fees, funding and gaps" in tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY)
