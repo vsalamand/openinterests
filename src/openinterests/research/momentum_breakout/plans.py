@@ -28,7 +28,7 @@ from __future__ import annotations
 import math
 from decimal import ROUND_DOWN, Decimal
 
-from . import capture
+from . import capture, fees
 from . import record as rec
 
 D = Decimal
@@ -41,7 +41,7 @@ NO_REPEAT_AFTER_STOP_MS = 14 * DAY_MS
 STOP_REASONS = ("initial stop", "trailing stop", "stop crossed during interruption")
 CONVENTIONS = {"trigger_price": "Hyperliquid mark price", "trailing": "closed 4-hour candles",
                "gap": "first observable price", "missing": "outcome incomplete",
-               "fees": "Hyperliquid taker 0.045 % at entry and at exit",
+               "fees": "Hyperliquid taker at entry and at exit (reference_fee)",
                "funding": "size × oracle price × hourly rate"}
 
 
@@ -91,7 +91,8 @@ def _filters(c: dict, at: str) -> list:
             for n, v, r, s in rows]
 
 
-def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple) -> "dict | str":
+def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
+           fee_params: dict) -> "dict | str":
     entry_text, at_ms = str(entry_at[0]), int(entry_at[1])
     entry = D(entry_text)
     low = D(str(c["daily"]["low"]))
@@ -134,6 +135,7 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple) -> "d
         "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)",
                      "active": False, "level": None, "updated_at": None},
         "time_limit_at": rec.iso(at_ms + TIME_LIMIT_MS),
+        "reference_fee": fees.reference_fee(c["coin"], fee_params),
         "conventions": dict(CONVENTIONS),
         "status": "active",
         "decision": {"by": "Vincent", "via": "existing Telegram approval flow",
@@ -155,7 +157,7 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple) -> "d
 
 
 def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals: dict,
-          entries: "dict | None" = None) -> dict:
+          entries: "dict | None" = None, fee_params: "dict | None" = None) -> dict:
     """{"issued": [fiche, …], "withheld": {coin: reason}} for this scan."""
     issued, withheld = [], {}
     existing = store.all()
@@ -178,7 +180,8 @@ def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals
             continue
         entry_at = entries[c["coin"]] if entries is not None \
             else (c["mark"], record["decision_ms"])
-        built = _fiche(record, c, capital, sz_decimals[c["coin"]], entry_at)
+        built = _fiche(record, c, capital, sz_decimals[c["coin"]], entry_at,
+                       (fee_params or {}).get(c["coin"], {}))
         if isinstance(built, str):
             withheld[c["coin"]] = built
             continue

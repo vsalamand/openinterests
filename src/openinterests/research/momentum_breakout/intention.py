@@ -50,7 +50,8 @@ def fiche_for(plan: dict, number: int, now_ts: int) -> dict:
         "exposure_after": "none",
         "expected_return": "none planned — no fixed exit price; a trailing stop "
                            "follows the position from +2R",
-        "fees": "Hyperliquid taker 0.045 % at entry and at exit, in the reference outcome",
+        "fees": f"reference outcome: {plan['reference_fee']['basis']}, at entry and at exit"
+                + ("" if plan["reference_fee"]["confirmed"] else " (not confirmed)"),
         "funded_capital": plan["reference_capital_usd"],
         "funding": "hourly fundingHistory rates × oracle price, recorded",
         "hash": "",
