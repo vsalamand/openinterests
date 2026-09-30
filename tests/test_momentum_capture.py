@@ -201,7 +201,8 @@ def test_an_unavailable_answer_writes_nothing(tmp_path):
 # Rules v2 (Vincent, 2026-09-30): every Hyperliquid market.
 
 def xyz_answer():
-    return [{"universe": [{"name": "xyz:TSLA", "szDecimals": 3},
+    return [{"universe": [{"name": "xyz:TSLA", "szDecimals": 3, "deployerFeeScale": "1.0",
+                           "growthMode": "enabled"},
                           {"name": "xyz:OLD", "isDelisted": True}]},
             [{"openInterest": "4471.2", "markPx": "353.24", "oraclePx": "353.02",
               "funding": "0.0000125", "dayNtlVlm": "16097130.42"}, {}]]
@@ -225,6 +226,8 @@ def test_a_capture_reads_every_market_and_keeps_its_contracts_names():
     assert sorted(c["ctx"]) == ["BTC", "ETH", "JUP", "xyz:TSLA"]
     assert c["ctx"]["xyz:TSLA"][4] == "16097130.42"
     assert c["sizes"]["xyz:TSLA"] == 3
+    assert c["fees"]["xyz:TSLA"] == {"deployer_fee_scale": "1.0", "growth_mode": True}
+    assert c["fees"]["BTC"] == {"deployer_fee_scale": None, "growth_mode": False}
     assert cap.market_of("xyz:TSLA") == "xyz" and cap.market_of("BTC") == "first"
 
 

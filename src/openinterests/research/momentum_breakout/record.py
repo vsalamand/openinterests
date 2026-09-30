@@ -116,11 +116,15 @@ FICHE = {
     "trailing": {"basis": enum("max(EMA10 4h, lowest low of last 3 4h candles)"),
                  "active": BOOL, "level": opt(DEC), "updated_at": opt(TIME)},
     "time_limit_at": TIME,
+    #: THE REFERENCE TAKER RATE, frozen at issuance (Vincent, 2026-09-30): the
+    #: first market's 0.045 % convention, or a deployed contract's rate by
+    #: Hyperliquid's formula, then not confirmed (`fees.py`).
+    "reference_fee": {"taker_rate": DEC, "basis": STR, "confirmed": BOOL},
     "conventions": {"trigger_price": enum("Hyperliquid mark price"),
                     "trailing": enum("closed 4-hour candles"),
                     "gap": enum("first observable price"),
                     "missing": enum("outcome incomplete"),
-                    "fees": enum("Hyperliquid taker 0.045 % at entry and at exit"),
+                    "fees": enum("Hyperliquid taker at entry and at exit (reference_fee)"),
                     "funding": enum("size × oracle price × hourly rate")},
     "status": enum(*STATUS),
     "decision": {"by": enum("Vincent"), "via": enum("existing Telegram approval flow"),

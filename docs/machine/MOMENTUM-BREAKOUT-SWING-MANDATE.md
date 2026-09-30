@@ -160,6 +160,22 @@ stop, never above 0.75 % of the reference capital. Plans are issued only
 when the scan is switched on (`OI_MOMENTUM_ISSUE_PLANS=1`), which waits for
 the reference follow to run.
 
+**Reference fees** (Vincent, 2026-09-30). The reference plan is entered
+and exited once each at the TAKER rate, never a maker rate and never an
+account's personal discounts. The first market keeps the convention of
+0.045 %. A deployed contract whose fees differ gets the rate of
+Hyperliquid's official formula (docs, trading/fees) from its public
+`deployerFeeScale` and `growthMode`: × (scale + 1) below a scale of 1, else
+× (2 × scale); × 0.1 in growth mode. The rate is frozen on the plan
+(`reference_fee`). The official formula also depends on whether the
+market's collateral is an « aligned quote token », which Hyperliquid's
+public API does not publish (`alignedQuoteTokenInfo` answers 422, `spotMeta`
+carries no flag): a deployed contract's reference fee is therefore not
+confirmed and its R is shown **provisional**, never « final net ». The
+fees really paid on an executed trade are another measure, read from its
+fills. Example on 2026-09-30: `xyz:TSLA`, scale 1.0 in growth mode, taker
+0.045 % × 2 × 0.1 = 0.009 %.
+
 Every issued plan is followed to its reference outcome, approved or not.
 
 **Results, in two separate records** (Vincent, 2026-09-29): **all plans
@@ -234,10 +250,8 @@ the deployer sets the market's oracle prices and leverage limits, and may
 settle a contract with `haltTrading` (orders cancelled, positions settled at
 the mark); each contract has a streaming open-interest cap and its own
 funding multiplier; the deployer may add a fee share of 0–300 % on top of
-Hyperliquid's fees. Consequences for this specialist: the reference fee
-convention (taker 0.045 %) may understate a deployed market's fees, which
-would flatter its reference R — an open question for Vincent; a settled or
-silent market makes an active plan's outcome incomplete by the §3bis rule,
+Hyperliquid's fees. Consequences for this specialist: fees are corrected by the
+reference-fee rule of §3 (Vincent, 2026-09-30); a settled or silent market makes an active plan's outcome incomplete by the §3bis rule,
 never invented.
 
 **Freshness of mandatory data**, judged at the decision instant t. Data
@@ -376,6 +390,7 @@ Its fields, at least:
   "activation_2r_price": "…",
   "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)", "active": false, "level": null},
   "time_limit_at": "…",
+  "reference_fee": {"taker_rate": "0.00045 | deployed contract's rate", "basis": "…", "confirmed": "true | false"},
   "conventions": {"trigger_price": "Hyperliquid mark price", "trailing": "closed 4-hour candles",
                   "gap": "first observable price", "missing": "outcome incomplete"},
   "status": "issued | approved | declined | expired | active | closed",

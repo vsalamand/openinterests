@@ -105,7 +105,7 @@ def _market(post, market: str) -> tuple:
     if len(universe) != len(contexts):
         raise Unavailable(f"{SOURCE} {market}: {len(universe)} perpetuals, "
                           f"{len(contexts)} contexts")
-    ctx, invalid, sizes = {}, [], {}
+    ctx, invalid, sizes, fees = {}, [], {}, {}
     for listing, context in zip(universe, contexts):
         name = listing.get("name") if isinstance(listing, dict) else None
         if not isinstance(name, str) or not name:
@@ -122,7 +122,9 @@ def _market(post, market: str) -> tuple:
             ctx[name] = values
             if isinstance(listing.get("szDecimals"), int):
                 sizes[name] = listing["szDecimals"]
-    return ctx, invalid, sizes
+            fees[name] = {"deployer_fee_scale": listing.get("deployerFeeScale"),
+                          "growth_mode": listing.get("growthMode") == "enabled"}
+    return ctx, invalid, sizes, fees
 
 
 def market_of(contract: str) -> str:
@@ -135,16 +137,17 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False) -> dict:
     when none reads is the capture `Unavailable`. With `sizes`, each listed
     contract's size decimals come along (for a plan's size)."""
     names = markets(post)
-    ctx, invalid, unread, size = {}, [], [], {}
+    ctx, invalid, unread, size, fee = {}, [], [], {}, {}
     for m in names:
         try:
-            c, inv, sz = _market(post, m)
+            c, inv, sz, fe = _market(post, m)
         except Unavailable:
             unread.append(m)
             continue
         ctx.update(c)
         invalid += inv
         size.update(sz)
+        fee.update(fe)
     if len(unread) == len(names):
         raise Unavailable(f"{SOURCE}: no market could be read")
     t_ms = int(clock() * 1000)
@@ -152,6 +155,7 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False) -> dict:
            "markets": names, "unread": unread}
     if sizes:
         out["sizes"] = size
+        out["fees"] = fee
     return out
 
 

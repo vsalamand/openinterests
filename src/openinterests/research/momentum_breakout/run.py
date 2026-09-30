@@ -161,7 +161,7 @@ def run_scan(session: str, *, root, post=post_json, clock=time.time, sleep=time.
         entries = {coin: (vals[1], fresh["t_ms"]) for coin, vals in fresh["ctx"].items()}
         out = plans.issue(_plain(record), store=record_store(root),
                           capital=record_capital(root), sz_decimals=fresh["sizes"],
-                          entries=entries)
+                          entries=entries, fee_params=fresh["fees"])
         record["plans_issued"] = len(out["issued"])
         record["plans"] = [f["plan_id"] for f in out["issued"]]
         record["withheld"] = out["withheld"]

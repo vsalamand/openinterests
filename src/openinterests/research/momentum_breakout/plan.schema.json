@@ -29,6 +29,7 @@
   "activation_2r_price",
   "trailing",
   "time_limit_at",
+  "reference_fee",
   "conventions",
   "status",
   "decision",
@@ -326,6 +327,27 @@
    "type": "string",
    "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
   },
+  "reference_fee": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "taker_rate",
+    "basis",
+    "confirmed"
+   ],
+   "properties": {
+    "taker_rate": {
+     "type": "string",
+     "pattern": "^-?\\d+(\\.\\d+)?$"
+    },
+    "basis": {
+     "type": "string"
+    },
+    "confirmed": {
+     "type": "boolean"
+    }
+   }
+  },
   "conventions": {
    "type": "object",
    "additionalProperties": false,
@@ -360,7 +382,7 @@
     },
     "fees": {
      "enum": [
-      "Hyperliquid taker 0.045 % at entry and at exit"
+      "Hyperliquid taker at entry and at exit (reference_fee)"
      ]
     },
     "funding": {

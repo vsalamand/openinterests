@@ -205,3 +205,17 @@ def test_a_plan_keeps_its_exact_contract_and_its_rules_version(tmp_path):
     g = plans.issue(scan(c), store=rec.Store(tmp_path / "x"), capital=CAPITAL,
                     sz_decimals={"xyz:COINA": 2})["issued"][0]
     assert g["identity"] == {"market": "xyz", "contract": "xyz:COINA"}
+
+
+def test_each_plan_freezes_its_reference_fee(tmp_path):
+    f = issue(tmp_path, scan(candidate()))["issued"][0]
+    assert f["reference_fee"] == {"taker_rate": "0.00045", "basis": "first market: taker 0.045 %",
+                                  "confirmed": True}
+    c = candidate(coin="xyz:COINA")
+    c["market"] = "xyz"
+    g = plans.issue(scan(c), store=rec.Store(tmp_path / "x"), capital=CAPITAL,
+                    sz_decimals={"xyz:COINA": 2},
+                    fee_params={"xyz:COINA": {"deployer_fee_scale": "1.0",
+                                              "growth_mode": True}})["issued"][0]
+    assert D(g["reference_fee"]["taker_rate"]) == D("0.00009")
+    assert g["reference_fee"]["confirmed"] is False
