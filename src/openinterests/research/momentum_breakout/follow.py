@@ -44,6 +44,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 
 from openinterests.research.paper.strategy_ema import ema
 
+from . import fees as _fees
 from . import record
 
 D = Decimal
@@ -67,10 +68,13 @@ class Leg:
     """One long position followed on mark prices; see the module's rules."""
 
     def __init__(self, *, entry_price, entry_ms, stop, size, risk_usd, activation,
-                 time_limit_ms):
+                 time_limit_ms, taker=TAKER, fee_confirmed=True):
         self.entry_price, self.entry_ms = D(entry_price), int(entry_ms)
         self.initial_stop, self.size, self.risk_usd = D(stop), D(size), D(risk_usd)
         self.activation, self.limit_ms = D(activation), int(time_limit_ms)
+        #: THE REFERENCE TAKER RATE frozen on the plan (fees.py); a deployed
+        #: contract's rate is not confirmed and keeps the result provisional.
+        self.taker, self.fee_confirmed = D(taker), bool(fee_confirmed)
         self.level = self.initial_stop          # the active stop
         self.trailing_active = False
         self.trailing_updated_ms = None
@@ -265,7 +269,7 @@ class Leg:
             return r
         price = self.exit["price"]
         gross = (price - self.entry_price) * self.size
-        fees = TAKER * self.size * (self.entry_price + price)
+        fees = self.taker * self.size * (self.entry_price + price)
         funding, missing = D(0), []
         for h in self.funding_hours():
             rate = rates.get(h)
@@ -276,13 +280,18 @@ class Leg:
                 missing.append(f"funding rate {record.iso(h)}")
             else:
                 funding += self.size * read[2] * D(rate)
-        net = gross - fees - (funding if not missing else D(0))
+        funding_complete = not missing
+        net = gross - fees - (funding if funding_complete else D(0))
+        if not self.fee_confirmed:
+            missing.append(_fees.UNCONFIRMED)
         r.update(gross_r=_q((price - self.entry_price) / (self.entry_price - self.initial_stop),
                             R_UNIT),
                  fees_usd=_q(fees, USD), missing=missing)
         if missing:
-            # Provisional: net of fees, before any funding, the missing hours named.
+            # Provisional: the missing hours or the unconfirmed fee named; net of
+            # fees, and of funding only when every hour was read.
             r.update(state="provisional", net_usd=_q(net, USD),
+                     funding_usd=_q(funding, USD) if funding_complete else None,
                      final_r_net=_q(net / self.risk_usd, R_UNIT))
         else:
             r.update(state="final", funding_usd=_q(funding, USD), net_usd=_q(net, USD),
@@ -292,11 +301,16 @@ class Leg:
 
 # -- the fiche -------------------------------------------------------------------------
 
+def _fee(fiche: dict) -> dict:
+    ref = fiche["reference_fee"]
+    return {"taker": ref["taker_rate"], "fee_confirmed": ref["confirmed"]}
+
+
 def reference_leg(fiche: dict) -> Leg:
     return Leg(entry_price=fiche["entry"]["price"], entry_ms=record.ms(fiche["entry"]["at"]),
                stop=fiche["initial_stop"], size=fiche["size_ref"],
                risk_usd=fiche["risk_ref_usd"], activation=fiche["activation_2r_price"],
-               time_limit_ms=record.ms(fiche["time_limit_at"]))
+               time_limit_ms=record.ms(fiche["time_limit_at"]), **_fee(fiche))
 
 
 def trade_leg(fiche: dict) -> "Leg | None":
@@ -316,7 +330,7 @@ def trade_leg(fiche: dict) -> "Leg | None":
     #: is observed before the plan exists, so the trade is followed from that
     #: entry at the latest; its 14-day limit still counts from the declared time.
     start = max(at, record.ms(fiche["entry"]["at"]))
-    return Leg(entry_price=entry, entry_ms=start, stop=stop, size=d["size"],
+    return Leg(**_fee(fiche), entry_price=entry, entry_ms=start, stop=stop, size=d["size"],
                risk_usd=ex["risk_taken_usd"], activation=plus_2r(entry, stop),
                time_limit_ms=at + (record.ms(fiche["time_limit_at"])
                                    - record.ms(fiche["entry"]["at"])))
