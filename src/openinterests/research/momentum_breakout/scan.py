@@ -1,10 +1,11 @@
 """THE SCAN'S VERDICTS AND RANKING — Momentum Breakout Swing, pure.
 
-Mandate §1 (filters, all mandatory) and §4 (score). `judge` returns the
+Mandate §1 (filters, all mandatory) and §4 (score), rules v2 (Vincent,
+2026-09-30: no market-cap criterion). `judge` returns the
 named exclusion of the FIRST filter an instrument fails, or None when it
 passes them all, in this order:
 
-    liquidity · identity and market cap · Daily data · 24 h change ·
+    liquidity · Daily data · 24 h change ·
     7-day change · breakout · cleanliness · 50 EMA · RSI · ADX ·
     relative strength · open interest · funding · breakout volume
 
@@ -25,7 +26,6 @@ from . import indicators, volume
 
 D = Decimal
 LIQUIDITY_FLOOR = D("5000000")
-MARKET_CAP_FLOOR = D("50000000")
 CHANGE_24H = (D("0.08"), D("0.30"))
 CHANGE_7D = (D("0.15"), D("0.60"))
 BODY_MIN, WICK_MAX = D("0.60"), D("0.30")
@@ -67,11 +67,6 @@ def judge_before_volume(inst: dict) -> "str | None":
     """Every filter but the breakout volume, whose intraday reads are costly."""
     if inst["day_notional"] <= LIQUIDITY_FLOOR:
         return "24 h volume ≤ $5 M"
-    for reason in (inst["identity"][1], inst["market_cap"][1]):
-        if reason:
-            return reason
-    if inst["market_cap"][0] <= MARKET_CAP_FLOOR:
-        return "market cap ≤ $50 M"
     if inst["daily_error"]:
         return inst["daily_error"]
     d = inst["daily"]

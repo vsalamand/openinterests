@@ -28,7 +28,22 @@ from openinterests.research.paper import dashboard
 from . import sessions
 
 PARIS = ZoneInfo("Europe/Paris")
-RULES_VERSION = "Rules v1"
+from .record import RULES_VERSION as _RULES_V
+
+#: The version of the rules in force; each scan and plan names its own.
+RULES_VERSION = f"Rules v{_RULES_V}"
+
+
+def version_of(record_or_fiche) -> str:
+    """« Rules vN » of a scan (`rules_version`) or a plan (`version`); a scan
+    recorded before versions were written is v1."""
+    return f"Rules v{record_or_fiche.get('rules_version') or record_or_fiche.get('version') or 1}"
+
+
+def on_tradingview(coin: str) -> bool:
+    """TradingView lists Hyperliquid's first-market perpetuals only; a
+    deployer's contract (`xyz:TSLA`) has no chart there."""
+    return ":" not in coin
 
 
 def h(text) -> str:
@@ -68,17 +83,12 @@ def kv(k, v, *, raw=False) -> str:
 
 
 def _banner(record) -> str:
-    problems = []
-    if record["reads"].get("market_caps") != "read":
-        problems.append("Market caps could not be read; the instruments that needed "
-                        "them are excluded.")
-    if not record["reads"].get("identity_rechecked", True):
-        problems.append("CoinGecko's Hyperliquid listing could not be read again; "
-                        "identities come from the versioned map.")
-    if not problems:
+    unread = record["reads"].get("unread_markets") or []
+    if not unread:
         return ""
     return ('<div class="banner"><b>Data problem at this scan</b><span class="sec">'
-            + " ".join(h(p) for p in problems) + "</span></div>")
+            f'These Hyperliquid markets could not be read; their contracts were not judged: '
+            f'{h(", ".join(unread))}.</span></div>')
 
 
 #: THE SCREENER BEHAVES LIKE AN APP, NOT A DOCUMENT (Vincent, 2026-09-29: « ça
@@ -228,7 +238,8 @@ def scan_body(record, *, latest: bool, plans=None, fiches_by_id=None) -> str:
     cands = [c for c in record["candidates"] if c["coin"] not in plans]
     n_plan, n_cand, n_excl = len(issued), len(cands), len(record["excluded"])
     body = [UI, f'<div class="hero" style="padding-bottom:8px"><h1>{"Screener" if latest else "Scan"}</h1></div>',
-            f'<div class="sub">{_when(record)}</div>', _banner(record)]
+            f'<div class="sub">{_when(record)}<span>· {h(version_of(record))}</span></div>',
+            _banner(record)]
     if not (n_plan or n_cand):
         nxt = _next_scan(record["decision_ms"])
         body.append(f'<div class="empty"><b>No candidate</b><span>None of {record["universe"]} '
@@ -261,7 +272,6 @@ def _checks(c) -> str:
     lo, hi = c["volume_bounds"]
     rows = [
         ("24 h volume", f"{usd_m(c['day_notional'])}", "> $5 M"),
-        ("Market cap", f"{usd_m(c['market_cap'])}", "> $50 M"),
         ("24 h change", pct(d["change_24h"]), "+8 to +30 %"),
         ("7-day change", pct(d["change_7d"]), "+15 to +60 %"),
         ("Breakout", f"close {d['close']}", f"> {d['high_20']}"),
@@ -302,12 +312,14 @@ def page_candidate(record, c, rendered_ms) -> str:
             f'<div><b>{_d(c["daily"]["change_7d"]) * 100:+.1f}%</b><span>7 days</span></div></div>']
     if why:
         body.append(f'<div class="banner"><b>Not a plan</b><span class="sec">{h(why)}</span></div>')
-    body += ['<div class="group">Criteria · all 13 passed</div>', _checks(c),
+    body += ['<div class="group">Criteria · all 12 passed</div>', _checks(c),
              '<div class="group">Score</div>', _score_rows(s),
              '<p class="note">The score ranks setups; it is not a probability. The volume '
              'factor uses the midpoint of exact bounds, an estimate.</p>',
-             _row(chart_url(c["coin"]), '<span class="name">Chart on TradingView</span>', "",
-                  f"HYPERLIQUID:{h(c['coin'].upper())}USDC.P"),
+             (_row(chart_url(c["coin"]), '<span class="name">Chart on TradingView</span>', "",
+                   f"HYPERLIQUID:{h(c['coin'].upper())}USDC.P") if on_tradingview(c["coin"])
+              else '<p class="note">No TradingView chart for this contract: TradingView lists '
+                   'no contract of this Hyperliquid market.</p>'),
              '<div class="tail"></div>']
     return shell(f"{c['coin']} candidate", "".join(body), rendered_ms)
 
@@ -341,8 +353,10 @@ def page_strategy(rendered_ms, capital=None) -> str:
         '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
         f'<div class="sub"><span class="pill">{RULES_VERSION}</span><span>read-only · long plans, '
         f'you decide each one</span></div>',
+        '<p class="note">v2 since 30 Sep 2026: no market-cap criterion, every Hyperliquid '
+        'market scanned. Each scan and plan names the version that produced it.</p>',
         '<div class="kpis"><div><b>3</b><span>scans a day</span></div>'
-        '<div><b>13</b><span>criteria</span></div><div><b>0.75 %</b><span>risk at stop</span></div></div>',
+        '<div><b>12</b><span>criteria</span></div><div><b>0.75 %</b><span>risk at stop</span></div></div>',
         _rules("When it scans", [
             ("Asia open", f"{s['asia'][3]:%H:%M} Tokyo · Mon–Fri"),
             ("London open", f"{s['london'][3]:%H:%M} London · Mon–Fri"),
@@ -350,11 +364,12 @@ def page_strategy(rendered_ms, capital=None) -> str:
             note="Local time zones and their clock changes apply; nothing else scans.",
             open_=True),
         _rules("Which instruments", [
-            ("Universe", "every tradable Hyperliquid perpetual"),
-            ("Identity", "CoinGecko's own Hyperliquid listing")],
-            note="A perpetual without an established identity is excluded."),
+            ("Universe", "every tradable perpetual, every Hyperliquid market"),
+            ("Identity", "the market and the contract, as Hyperliquid names them")],
+            note="A market deployed by a third party is not selected by Hyperliquid: "
+                 "being listed is no guarantee of quality."),
         _rules("Criteria", [
-            ("24 h volume", "> $5 M"), ("Market cap", "> $50 M, within the hour"),
+            ("24 h volume", "> $5 M on the Hyperliquid contract"),
             ("24 h change", "+8 % to +30 %"), ("7-day change", "+15 % to +60 %"),
             ("Breakout", "close > 20-day high"), ("Breakout volume", "≥ 1.8× 20-day average"),
             ("Body · upper wick", "≥ 60 % · ≤ 30 %"), ("Trend", "close above EMA 50"),
@@ -378,8 +393,7 @@ def page_strategy(rendered_ms, capital=None) -> str:
             note="That is the risk at the stop before fees, funding and gaps; "
                  "it is not a maximum net loss."),
         _rules("Sources", [
-            ("Hyperliquid", "candles, contexts, funding, OI every 5 min"),
-            ("CoinGecko", "market caps, identities"),
+            ("Hyperliquid", "every market: candles, contexts, funding, OI every 5 min"),
             ("Missing data", "instrument excluded, never a default")]),
         '<div class="tail"></div>',
     ]
@@ -516,6 +530,9 @@ def _link(href, text) -> str:
 def _widget(coin: str) -> str:
     """The OFFICIAL TradingView widget on the exact Hyperliquid perpetual; the
     plan's levels are not drawn on it (no capability verified)."""
+    if not on_tradingview(coin):
+        return ('<p class="note">No TradingView chart for this contract: TradingView lists '
+                'no contract of this Hyperliquid market.</p>')
     if coin in NO_TRADINGVIEW:
         return (f'<p class="note">No TradingView chart for this contract · '
                 f'{h(NO_TRADINGVIEW[coin])}.</p>')
@@ -563,7 +580,7 @@ def render_plan(f, *, rendered_ms: int) -> str:
         _widget(coin),
         _fold("Criteria and sources", f'{len(f["filters"])} ✓', "".join(
             kv(x["name"], f'{x["value"]} · {x["rule"]}') for x in f["filters"])
-            + f'<p class="note">Read at {h(at(f["scan_at"]))} from Hyperliquid and CoinGecko.</p>'),
+            + f'<p class="note">Read at {h(at(f["scan_at"]))} from Hyperliquid · {h(version_of(f))}.</p>'),
         _fold("Size and time limit", h(f'{f["size_ref"]} {coin}'),
               kv("Size", f'{f["size_ref"]} {coin}') + kv("Time limit", at(f["time_limit_at"]))),
         _row("fiche-" + f["plan_id"] + ".html", '<span class="name">Outcome in the Journal</span>',
@@ -659,7 +676,7 @@ def fiche_page(f, snap, ctx) -> str:
     etat = {"active": "FOLLOWED", "closed": "ENDED"}[f["status"]]
     body = ['<a class="back sec" href="journal.html">‹ Back</a>',
             f'<div class="state"><b>{etat}</b><span class="sec">{h(coin)} LONG · '
-            f'Momentum Breakout · {RULES_VERSION}</span></div>',
+            f'Momentum Breakout · {version_of(f)}</span></div>',
             f'<div class="hero" style="padding-top:8px"><div class="big {cls}">{h(value)}</div>'
             f'<div class="sec" style="font-size:16px;margin-top:10px">Plan\'s reference outcome · '
             f'{h(res["state"])}</div></div>']

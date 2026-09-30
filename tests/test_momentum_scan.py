@@ -29,7 +29,6 @@ def passing(**over):
     base = {
         "coin": "COINA",
         "day_notional": D("41200000"), "funding": D("0.00004"),
-        "identity": ("coin-a", None), "market_cap": (D("612000000"), None),
         "daily": {"close": D("3.49"), "change_24h": D("0.124"), "change_7d": D("0.279"),
                   "high_20": D("3.36"), "breakout": True, "body": D("0.71"),
                   "upper_wick": D("0.12"), "ema_50": D("2.9"), "rsi_14": D("66"),
@@ -55,9 +54,6 @@ def test_the_passing_instrument_passes():
 
 @pytest.mark.parametrize("over,reason", [
     ({"day_notional": D("5000000")}, "24 h volume ≤ $5 M"),
-    ({"identity": (None, "identity not established")}, "identity not established"),
-    ({"market_cap": (None, "market cap stale")}, "market cap stale"),
-    ({"market_cap": (D("50000000"), None)}, "market cap ≤ $50 M"),
     ({"daily_error": "daily candle not served"}, "daily candle not served"),
     ({"daily": daily(change_24h=D("0.0799"))}, "24 h change out of band"),
     ({"daily": daily(change_24h=D("0.3001"))}, "24 h change out of band"),
@@ -150,3 +146,15 @@ def test_ranking_orders_by_unrounded_score_then_volume_then_symbol_and_keeps_six
                       cand("G", "20", "1")])
     assert [c["coin"] for c in ranked] == ["B", "A", "C", "E", "D", "F", "G"]
     assert [c["state"] for c in ranked] == ["plan"] * 6 + ["candidate"]
+
+
+
+def test_rules_v2_no_market_cap_is_read_or_required():
+    """Vincent, 2026-09-30: a missing, ambiguous, stale or small market cap
+    excludes nothing; it is not in the score either."""
+    for extra in ({}, {"market_cap": (None, "market cap stale")},
+                  {"market_cap": (D("1"), None)}, {"identity": (None, "identity not established")}):
+        assert sc.judge(passing(**extra)) is None
+    assert set(sc.score(passing())["factors"]) == {"relative_volume", "cleanliness",
+                                                   "outperformance", "adx",
+                                                   "open_interest", "funding"}

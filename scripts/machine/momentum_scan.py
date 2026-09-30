@@ -2,13 +2,13 @@
 """ONE SCAN OF MOMENTUM BREAKOUT SWING, at one of the three openings.
 
     OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout \\
-    COINGECKO_API_KEY=… python scripts/machine/momentum_scan.py london
+    python scripts/machine/momentum_scan.py london
 
-Mandate §1–§4, §3bis. Reads Hyperliquid and CoinGecko, judges every
-perpetual, ranks the candidates and records the dated scan under
-`$OI_MOMENTUM_DIR/scans/`. It issues no plan and sends no message. The
-only key it may run next to is the CoinGecko Demo key, which it sends in
-its header and never prints. With `OI_PAPER_SITE`, it then renders the
+Mandate §1–§4, §3bis, rules v2. Reads Hyperliquid only, judges every
+perpetual of every Hyperliquid market, ranks the candidates and records the
+dated scan under `$OI_MOMENTUM_DIR/scans/`; with OI_MOMENTUM_ISSUE_PLANS=1
+and a running follow, the six best become plans. It sends no message and
+runs next to no key. With `OI_PAPER_SITE`, it then renders the
 Screener, the previous scans and the rules page into the dashboard's site;
 `--render` does only that, with no read and no key. Exit 0 on a recorded
 scan, 2 when refused.
@@ -22,9 +22,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.momentum_breakout import market_cap as mc  # noqa: E402
 from openinterests.research.momentum_breakout import pages, run, sessions  # noqa: E402
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
+
+
+TOLERATED_UNUSED = "COINGECKO_API_KEY"
 
 
 def main(argv=None, environ=None, **seams) -> int:
@@ -42,8 +44,10 @@ def main(argv=None, environ=None, **seams) -> int:
     try:
         if len(argv) != 1 or argv[0] not in sessions.SESSIONS:
             raise PilotRefusal(f"session must be one of {sorted(sessions.SESSIONS)}")
-        refuse_keys({k: v for k, v in environ.items() if k != mc.KEY_VARIABLE})
-        missing = [n for n in ("OI_MOMENTUM_DIR", mc.KEY_VARIABLE) if not environ.get(n)]
+        #: THE COINGECKO KEY IS NO LONGER USED (rules v2). Tolerated, never
+        #: read, while the deployed unit still loads its file; removed with it.
+        refuse_keys({k: v for k, v in environ.items() if k != TOLERATED_UNUSED})
+        missing = [n for n in ("OI_MOMENTUM_DIR",) if not environ.get(n)]
         if missing:
             raise PilotRefusal(f"missing {missing}")
     except PilotRefusal as exc:
@@ -53,7 +57,7 @@ def main(argv=None, environ=None, **seams) -> int:
     #: reference follow runs; the deployed unit does not set it.
     issue = environ.get("OI_MOMENTUM_ISSUE_PLANS") == "1"
     record = run.run_scan(argv[0], root=environ["OI_MOMENTUM_DIR"],
-                          key=environ[mc.KEY_VARIABLE], issue_plans=issue, **seams)
+                          issue_plans=issue, **seams)
     top = ", ".join(f"{r} {n}" for r, n in list(record["counts"].items())[:3])
     print(f"{record['label']}: {len(record['candidates'])} candidate(s) of "
           f"{record['universe']}; excluded: {top}; weight {record['reads']['weight_spent']}",

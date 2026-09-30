@@ -33,9 +33,12 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-SCHEMA = "momentum-breakout-plan/1"
+SCHEMA = "momentum-breakout-plan/2"
 SPECIALIST = "momentum-breakout-swing"
-RULES_VERSION = 1
+#: RULES v2 (Vincent, 2026-09-30): the market-cap criterion is removed, and
+#: every tradable perpetual on every Hyperliquid market is scanned. Each plan
+#: keeps the version that produced it (`version`).
+RULES_VERSION = 2
 SCHEMA_PATH = Path(__file__).with_name("plan.schema.json")
 DAY_MS = 86_400_000
 STREAM_KEPT_MS = 7 * DAY_MS
@@ -91,7 +94,10 @@ FICHE = {
     "schema": enum(SCHEMA),
     "plan_id": STR, "specialist": enum(SPECIALIST), "version": INT,
     "instrument": STR,
-    "identity": {"hyperliquid": STR, "market_cap_source": enum("CoinGecko"), "asset_id": STR},
+    #: THE HYPERLIQUID CONTRACT, EXACTLY: its market (`first` for Hyperliquid's
+    #: own, else the deployer's name, e.g. `xyz`) and its symbol as Hyperliquid
+    #: names it (`BTC`, `xyz:TSLA`).
+    "identity": {"market": STR, "contract": STR},
     "scan_id": STR, "scan_at": TIME, "breakout_day": TIME,
     "rank": INT,
     "filters": listof({"name": STR, "value": STR, "rule": STR, "source": STR, "read_at": TIME}),

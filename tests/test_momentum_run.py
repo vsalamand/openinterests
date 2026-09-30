@@ -52,25 +52,35 @@ def ctx_row(name, ntl, oi="1061", funding="0.00004"):
 
 
 class World:
-    def __init__(self, **over):
-        self.rows = [ctx_row("COINA", "41200000", **over.get("coina", {})),
-                     ctx_row("LOWV", "4000000"),
-                     ctx_row("BTC", "2000000000"), ctx_row("ETH", "900000000")]
+    """Hyperliquid with its first market and, when asked, a deployer's market
+    `xyz`. Rules v2: no market cap, no CoinGecko."""
+
+    def __init__(self, *, xyz=False, unreadable=(), **over):
+        self.rows = {"first": [ctx_row("COINA", "41200000", **over.get("coina", {})),
+                               ctx_row("LOWV", "4000000"),
+                               ctx_row("BTC", "2000000000"), ctx_row("ETH", "900000000")]}
+        if xyz:
+            self.rows["xyz"] = [ctx_row("xyz:COINA", "16000000"), ctx_row("xyz:THIN", "900000")]
+        self.unreadable = set(unreadable)
         self.series = dict(SERIES)
         self.reads = []
-        self.markets_up = over.get("markets_up", True)
 
     def post(self, body):
-        if body["type"] == "meta":
-            self.reads.append(("meta",))
-            return {"universe": [dict(u, szDecimals=2) for u, _ in self.rows]}
+        if body["type"] == "perpDexs":
+            return [None] + [{"name": m} for m in self.rows if m != "first"]
         if body["type"] == "metaAndAssetCtxs":
-            return [{"universe": [u for u, _ in self.rows]}, [c for _, c in self.rows]]
+            market = body.get("dex", "first")
+            self.reads.append(("contexts", market))
+            if market in self.unreadable:
+                raise OSError("down")
+            rows = self.rows[market]
+            return [{"universe": [dict(u, szDecimals=2) for u, _ in rows]}, [c for _, c in rows]]
         req = body["req"]
         self.reads.append((req["coin"], req["interval"]))
         step = {"1d": DAY, "15m": 900_000, "1m": 60_000}[req["interval"]]
         out = []
-        for day, (o, h, l, c, v) in self.series.get(req["coin"], {}).items():
+        base = req["coin"].split(":")[-1]
+        for day, (o, h, l, c, v) in self.series.get(base, {}).items():
             if req["interval"] == "1d":
                 spans = [(day, o, h, l, c, v)]
             else:                                       # two intraday candles at the close
@@ -82,19 +92,6 @@ class World:
                                 "v": str(v2), "n": 1})
         return out
 
-    def get(self, url, headers):
-        if "derivatives" in url:
-            return {"tickers": [{"contract_type": "perpetual", "coin_id": cid,
-                                 "trade_url": f"https://app.hyperliquid.xyz/trade/{c}"}
-                                for c, cid in IDENTITY["map"].items()]}
-        if not self.markets_up:
-            raise OSError("down")
-        return [{"id": cid, "current_price": 3.0, "market_cap": 612_000_000,
-                 "last_updated": "1970-10-28T00:00:00.000Z"} for cid in IDENTITY["map"].values()]
-
-
-IDENTITY = {"map": {"COINA": "coin-a", "BTC": "bitcoin", "ETH": "ethereum"}, "manual": {}}
-
 
 def clock_at(t_ms):
     return lambda: t_ms / 1000
@@ -102,14 +99,23 @@ def clock_at(t_ms):
 
 def scan_in(tmp_path, world, *, d3=True, session="london", issue_plans=False):
     if d3:
-        reply = [{"universe": [{"name": "COINA"}]},
-                 [{"openInterest": "1000", "markPx": "2", "oraclePx": "2", "funding": "0",
-                   "dayNtlVlm": "1"}]]
-        capture.append(tmp_path, capture.read(post=lambda _b: reply,
-                                              clock=clock_at(T0 - 3 * DAY + 60_000)))
-    return run.run_scan(session, root=tmp_path, key="k", identity=IDENTITY,
-                        post=world.post, get=world.get, clock=clock_at(T0),
+        d3_capture(tmp_path)
+    return run.run_scan(session, root=tmp_path, post=world.post, clock=clock_at(T0),
                         sleep=lambda s: None, wait_daily_s=0, issue_plans=issue_plans)
+
+
+def d3_capture(tmp_path):
+    """The product's capture at t − 72 h: COINA's open interest was 1 000,
+    on both markets."""
+    row = {"openInterest": "1000", "markPx": "2", "oraclePx": "2", "funding": "0",
+           "dayNtlVlm": "1"}
+
+    def post(body):
+        if body["type"] == "perpDexs":
+            return [None, {"name": "xyz"}]
+        name = "xyz:COINA" if body.get("dex") == "xyz" else "COINA"
+        return [{"universe": [{"name": name}]}, [dict(row)]]
+    capture.append(tmp_path, capture.read(post=post, clock=clock_at(T0 - 3 * DAY + 60_000)))
 
 
 def test_the_series_passes_every_daily_filter_and_coina_is_ranked_first(tmp_path):
@@ -148,16 +154,29 @@ def test_without_a_capture_at_t_minus_72h_the_history_is_missing(tmp_path):
     assert record["excluded"]["COINA"] == "Hyperliquid open-interest history missing"
 
 
-def test_a_market_cap_source_down_excludes_with_its_reason(tmp_path):
-    record = scan_in(tmp_path, World(markets_up=False))
-    assert record["excluded"]["COINA"] == "market cap source unavailable"
+def test_a_contract_of_another_market_is_judged_like_any_other(tmp_path):
+    """Rules v2: every Hyperliquid market; the identity keeps its market."""
+    record = scan_in(tmp_path, World(xyz=True))
+    coins = {c["coin"]: c for c in record["candidates"]}
+    assert "xyz:COINA" in coins and coins["xyz:COINA"]["market"] == "xyz"
+    assert coins["COINA"]["market"] == "first"
+    assert record["excluded"]["xyz:THIN"] == "24 h volume ≤ $5 M"
+    assert record["reads"]["markets"] == ["first", "xyz"]
 
 
-def test_an_unmapped_perpetual_is_not_established(tmp_path):
+def test_no_market_cap_is_read_and_none_excludes(tmp_path):
     world = World()
-    world.rows.append(ctx_row("NEWC", "9000000"))
     record = scan_in(tmp_path, world)
-    assert record["excluded"]["NEWC"] == "identity not established"
+    assert "COINA" in {c["coin"] for c in record["candidates"]}
+    assert not any("market cap" in r or "identity" in r for r in record["excluded"].values())
+    assert record["rules_version"] == 2
+
+
+def test_an_unreadable_market_is_named_and_its_contracts_not_judged(tmp_path):
+    record = scan_in(tmp_path, World(xyz=True, unreadable=("xyz",)))
+    assert record["reads"]["unread_markets"] == ["xyz"]
+    assert "xyz:COINA" not in record["excluded"] and "xyz:COINA" not in {
+        c["coin"] for c in record["candidates"]}
 
 
 def test_funding_extreme_is_named(tmp_path):
@@ -186,23 +205,20 @@ _SPEC.loader.exec_module(script)
 
 
 def test_the_entry_point_refuses_an_unknown_session(tmp_path):
-    env = {"OI_MOMENTUM_DIR": str(tmp_path), "COINGECKO_API_KEY": "k"}
+    env = {"OI_MOMENTUM_DIR": str(tmp_path)}
     assert script.main(["tokyo"], env) == 2
 
 
-def test_the_entry_point_needs_the_coingecko_key(tmp_path):
-    assert script.main(["london"], {"OI_MOMENTUM_DIR": str(tmp_path)}) == 2
-
-
-def test_the_coingecko_key_is_the_only_key_admitted(tmp_path):
-    env = {"OI_MOMENTUM_DIR": str(tmp_path), "COINGECKO_API_KEY": "k", "HL_PRIVATE_KEY": "x"}
+def test_the_entry_point_needs_no_key_and_refuses_any_key_but_the_unused_one(tmp_path):
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "HL_PRIVATE_KEY": "x"}
     assert script.main(["london"], env) == 2
+    assert script.TOLERATED_UNUSED == "COINGECKO_API_KEY"
 
 
 def test_the_entry_point_records_a_scan_and_never_prints_the_key(tmp_path, capsys):
     world = World()
     env = {"OI_MOMENTUM_DIR": str(tmp_path), "COINGECKO_API_KEY": "secret-demo-key"}
-    rc = script.main(["london"], env, identity=IDENTITY, post=world.post, get=world.get,
+    rc = script.main(["london"], env, post=world.post,
                      clock=clock_at(T0), sleep=lambda s: None)
     out = capsys.readouterr()
     assert rc == 0 and "candidate(s) of 4" in out.out
@@ -212,8 +228,8 @@ def test_the_entry_point_records_a_scan_and_never_prints_the_key(tmp_path, capsy
 
 def test_after_a_scan_the_pages_are_rendered_into_the_site(tmp_path):
     world, site = World(), tmp_path / "site"
-    env = {"OI_MOMENTUM_DIR": str(tmp_path), "COINGECKO_API_KEY": "k", "OI_PAPER_SITE": str(site)}
-    assert script.main(["london"], env, identity=IDENTITY, post=world.post, get=world.get,
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_PAPER_SITE": str(site)}
+    assert script.main(["london"], env, post=world.post,
                        clock=clock_at(T0), sleep=lambda s: None) == 0
     assert "COINA" in (site / "screener.html").read_text()
     assert (site / "strategy.html").exists()
@@ -255,7 +271,7 @@ def test_switched_on_without_a_running_follow_no_plan_can_be_issued(tmp_path):
     from openinterests.research.momentum_breakout import record as rec
     rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
     world = World()
-    world.rows[0][1]["markPx"] = near_low("COINA")
+    world.rows["first"][0][1]["markPx"] = near_low("COINA")
     record = scan_in(tmp_path, world, issue_plans=True)
     assert record["withheld"] == {"COINA": "reference follow not running"}
     assert record["plans_issued"] == 0 and rec.Store(tmp_path).all() == []
@@ -267,17 +283,16 @@ def test_switched_on_the_best_candidate_becomes_a_conforming_fiche(tmp_path):
     rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
     follow_alive(tmp_path)
     world = World()
-    world.rows[0][1]["markPx"] = near_low("COINA")
-    capture.append(tmp_path, capture.read(post=lambda _b: [
-        {"universe": [{"name": "COINA"}]},
-        [{"openInterest": "1000", "markPx": "2", "oraclePx": "2", "funding": "0",
-          "dayNtlVlm": "1"}]], clock=clock_at(T0 - 3 * DAY + 60_000)))
-    record = run.run_scan("london", root=tmp_path, key="k", identity=IDENTITY,
-                          post=world.post, get=world.get, clock=clock_at(T0),
+    world.rows["first"][0][1]["markPx"] = near_low("COINA")
+    d3_capture(tmp_path)
+    record = run.run_scan("london", root=tmp_path,
+                          post=world.post, clock=clock_at(T0),
                           sleep=lambda s: None, wait_daily_s=0, issue_plans=True)
     [fiche] = rec.Store(tmp_path).all()
     assert record["plans"] == [fiche["plan_id"]] and rec.validate(fiche) == []
     assert fiche["entry"]["price"] == near_low("COINA")
+    assert fiche["identity"] == {"market": "first", "contract": "COINA"}
+    assert fiche["version"] == 2
 
 
 def test_at_the_close_of_a_twelve_percent_candle_the_stop_is_beyond_ten_percent(tmp_path):
@@ -285,7 +300,7 @@ def test_at_the_close_of_a_twelve_percent_candle_the_stop_is_beyond_ten_percent(
     rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
     follow_alive(tmp_path)
     world = World()
-    world.rows[0][1]["markPx"] = last_close("COINA")
+    world.rows["first"][0][1]["markPx"] = last_close("COINA")
     record = scan_in(tmp_path, world, issue_plans=True)
     assert record["withheld"] == {"COINA": "stop beyond 10 %"}
 
@@ -293,6 +308,6 @@ def test_at_the_close_of_a_twelve_percent_candle_the_stop_is_beyond_ten_percent(
 def test_switched_on_without_capital_the_plan_is_withheld_with_its_reason(tmp_path):
     follow_alive(tmp_path)
     world = World()
-    world.rows[0][1]["markPx"] = near_low("COINA")
+    world.rows["first"][0][1]["markPx"] = near_low("COINA")
     record = scan_in(tmp_path, world, issue_plans=True)
     assert record["withheld"] == {"COINA": "no reference capital"}

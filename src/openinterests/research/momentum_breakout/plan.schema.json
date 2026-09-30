@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "momentum-breakout-plan/1",
+ "$id": "momentum-breakout-plan/2",
  "title": "Momentum Breakout Swing plan fiche",
  "type": "object",
  "additionalProperties": false,
@@ -42,7 +42,7 @@
  "properties": {
   "schema": {
    "enum": [
-    "momentum-breakout-plan/1"
+    "momentum-breakout-plan/2"
    ]
   },
   "plan_id": {
@@ -63,20 +63,14 @@
    "type": "object",
    "additionalProperties": false,
    "required": [
-    "hyperliquid",
-    "market_cap_source",
-    "asset_id"
+    "market",
+    "contract"
    ],
    "properties": {
-    "hyperliquid": {
+    "market": {
      "type": "string"
     },
-    "market_cap_source": {
-     "enum": [
-      "CoinGecko"
-     ]
-    },
-    "asset_id": {
+    "contract": {
      "type": "string"
     }
    }

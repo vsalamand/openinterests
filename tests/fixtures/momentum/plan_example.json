@@ -1,17 +1,17 @@
 {
- "schema": "momentum-breakout-plan/1",
+ "schema": "momentum-breakout-plan/2",
  "plan_id": "mbs-asia-2026-10-02-COINA",
  "specialist": "momentum-breakout-swing",
- "version": 1,
+ "version": 2,
  "instrument": "COINA",
- "identity": {"hyperliquid": "COINA", "market_cap_source": "CoinGecko", "asset_id": "coin-a"},
+ "identity": {"market": "first", "contract": "COINA"},
  "scan_id": "asia-2026-10-02",
  "scan_at": "2026-10-02T00:00:31.000Z",
  "breakout_day": "2026-10-01T00:00:00.000Z",
  "rank": 1,
  "filters": [
   {"name": "24 h volume", "value": "41200000", "rule": "> 5000000", "source": "Hyperliquid dayNtlVlm", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "market cap", "value": "612000000", "rule": "> 50000000", "source": "CoinGecko coin-a", "read_at": "2026-10-02T00:00:33.000Z"}
+  {"name": "24 h change", "value": "0.124", "rule": "0.08 to 0.30", "source": "Hyperliquid Daily candles", "read_at": "2026-10-02T00:00:31.000Z"}
  ],
  "score": {"total": "54.1", "total_unrounded": "54.05", "comparator": "BTC",
   "factors": {"relative_volume": "10.4167", "cleanliness": "8.75", "outperformance": "20",
