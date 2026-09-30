@@ -4,11 +4,13 @@ The I/O around the pure verdicts of `scan.py`:
 
 1. For the Asia scan, which falls on the 00:00 UTC Daily close, wait (up
    to 15 minutes) until Hyperliquid serves the BTC Daily candle closed.
-2. Read the asset contexts: that read's instant is the DECISION INSTANT t.
-3. Instruments at or under the liquidity floor are excluded at once; the
-   others get their identity and market cap (one CoinGecko call), their
-   Daily candles and facts (paced), BTC and ETH as comparators, and their
-   open interest of t − 72 h from the product's captures.
+2. Read the asset contexts of EVERY Hyperliquid market (rules v2): that
+   read's instant is the DECISION INSTANT t. A market that cannot be read
+   is named; its contracts are not judged.
+3. Contracts at or under the liquidity floor are excluded at once; the
+   others get their Daily candles and facts (paced), BTC and ETH of the
+   first market as comparators, and their open interest of t − 72 h from
+   the product's captures. No market cap is read (rules v2).
 4. The breakout volume's intraday reads are made only for instruments that
    passed every other filter.
 5. Candidates are scored and ranked; the scan is recorded as a dated JSON
@@ -27,7 +29,7 @@ from pathlib import Path
 from openinterests.research.paper.market import Unavailable, post_json
 
 from . import candles as cd
-from . import capture, indicators, market_cap as mc, plans, scan, sessions, volume
+from . import capture, indicators, plans, scan, sessions, volume
 from . import record as fiches
 
 DAY_MS = cd.INTERVAL_MS["1d"]
@@ -89,11 +91,9 @@ def _plain(value):
     return value
 
 
-def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
-             get=mc.get_json, clock=time.time, sleep=time.sleep, pacer=None,
-             wait_daily_s: int = WAIT_DAILY_S, issue_plans: bool = False) -> dict:
+def run_scan(session: str, *, root, post=post_json, clock=time.time, sleep=time.sleep,
+             pacer=None, wait_daily_s: int = WAIT_DAILY_S, issue_plans: bool = False) -> dict:
     pacer = pacer or cd.Pacer(clock=clock, sleep=sleep)
-    identity = identity if identity is not None else mc.load_identity()
     if session == "asia":
         _wait_for_daily(post, clock, sleep, pacer, wait_daily_s)
     ctx = capture.read(post=post, clock=clock)
@@ -106,17 +106,6 @@ def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
         else:
             liquid.append(coin)
 
-    try:
-        live = mc.identity_from_listing(mc.read_listing(get), liquid)
-    except Unavailable:
-        live = None
-    ids = {c: mc.asset_id(c, identity, live=live) for c in liquid}
-    try:
-        caps = mc.read_caps(sorted({cid for cid, _ in ids.values() if cid}), key=key, get=get)
-        caps_error = None
-    except Unavailable:
-        caps, caps_error = {}, "market cap source unavailable"
-
     daily = {c: _daily(c, t_ms, post, pacer) for c in sorted(set(liquid) | {"BTC", "ETH"})}
     comps = {name: (daily[name][0]["change_24h"], daily[name][0]["change_7d"])
              for name in ("BTC", "ETH") if daily[name][0] is not None}
@@ -124,17 +113,10 @@ def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
     candidates = []
     for coin in sorted(liquid):
         oi, mark, _oracle, funding, ntl = ctx["ctx"][coin]
-        cid, id_reason = ids[coin]
-        if id_reason:
-            cap = (None, None)
-        elif caps_error:
-            cap = (None, caps_error)
-        else:
-            cap = mc.market_cap_for(cid, caps, t_ms=t_ms)
         facts, cs, daily_error = daily[coin]
         d3 = capture.open_interest_at(root, coin, t_ms - capture.D_MINUS_3_MS)
         inst = {"coin": coin, "day_notional": Decimal(ntl), "funding": Decimal(funding),
-                "identity": (cid, id_reason), "market_cap": cap, "daily": facts,
+                "daily": facts,
                 "daily_error": daily_error, "comparators": comps,
                 "oi_now": Decimal(oi), "oi_d3": None if d3 is None else d3[0], "volume": None}
         reason = scan.judge_before_volume(inst)
@@ -145,8 +127,7 @@ def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
             excluded[coin] = reason
             continue
         candidates.append({
-            "coin": coin, "day_notional": inst["day_notional"], "asset_id": cid,
-            "market_cap": cap[0], "price_gap": mc.price_gap(cid, caps, mark=Decimal(mark)),
+            "coin": coin, "market": capture.market_of(coin), "day_notional": inst["day_notional"],
             "mark": Decimal(mark), "funding": inst["funding"], "daily": facts,
             "oi_now": inst["oi_now"], "oi_d3": d3[0], "oi_d3_at_ms": d3[1],
             "volume_bounds": inst["volume"], "score": scan.score(inst)})
@@ -158,12 +139,13 @@ def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
     day = datetime.fromtimestamp(t_ms / 1000, timezone.utc).strftime("%Y-%m-%d")
     record = {
         "scan_id": f"{session}-{day}", "session": session,
+        "rules_version": fiches.RULES_VERSION,
         "label": sessions.label(session, t_ms), "decision_ms": t_ms,
         "universe": len(ctx["ctx"]) + len(ctx["invalid"]),
         "candidates": ranked, "excluded": dict(sorted(excluded.items())),
         "counts": dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))),
-        "reads": {"asset_contexts_ms": t_ms, "identity_rechecked": live is not None,
-                  "market_caps": caps_error or "read", "weight_spent": pacer.total},
+        "reads": {"asset_contexts_ms": t_ms, "markets": ctx["markets"],
+                  "unread_markets": ctx["unread"], "weight_spent": pacer.total},
         "plans_issued": 0, "plans": [], "withheld": {},
     }
     guard = fiches.follow_running(root, now_ms=t_ms) if issue_plans else None
@@ -172,15 +154,14 @@ def run_scan(session: str, *, root, key: str, identity=None, post=post_json,
         #: with the reason, while the reference follow does not run.
         record["withheld"] = {c["coin"]: guard for c in ranked if c["state"] == "plan"}
     elif issue_plans:
-        meta = post({"type": "meta"})
-        sz = {u["name"]: u["szDecimals"] for u in meta.get("universe", [])
-              if isinstance(u, dict) and isinstance(u.get("szDecimals"), int)}
         #: THE ENTRY IS READ AGAIN NOW, when the fiches are written: the
-        #: follow counts it as its first observation (mandate §3bis).
-        fresh = capture.read(post=post, clock=clock)
+        #: follow counts it as its first observation (mandate §3bis); the same
+        #: read gives each contract's size decimals.
+        fresh = capture.read(post=post, clock=clock, sizes=True)
         entries = {coin: (vals[1], fresh["t_ms"]) for coin, vals in fresh["ctx"].items()}
         out = plans.issue(_plain(record), store=record_store(root),
-                          capital=record_capital(root), sz_decimals=sz, entries=entries)
+                          capital=record_capital(root), sz_decimals=fresh["sizes"],
+                          entries=entries)
         record["plans_issued"] = len(out["issued"])
         record["plans"] = [f["plan_id"] for f in out["issued"]]
         record["withheld"] = out["withheld"]

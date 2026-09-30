@@ -30,9 +30,17 @@ def answer():
     return json.loads(FIXTURE.read_text())
 
 
+def first_market_only(reply=None):
+    """A Hyperliquid that lists only its first market, answering `reply`."""
+    def post(body):
+        if body["type"] == "perpDexs":
+            return [None]
+        return reply if reply is not None else answer()
+    return post
+
+
 def read_at(t_ms, reply=None):
-    return cap.read(post=lambda _body: reply if reply is not None else answer(),
-                    clock=lambda: t_ms / 1000)
+    return cap.read(post=first_market_only(reply), clock=lambda: t_ms / 1000)
 
 
 def test_a_capture_keeps_the_five_fields_of_every_listed_perpetual():
@@ -166,7 +174,7 @@ _SPEC.loader.exec_module(script)
 
 def test_the_entry_point_captures_and_rolls(tmp_path, capsys):
     rc = script.main({"OI_MOMENTUM_DIR": str(tmp_path)},
-                     post=lambda _b: answer(), clock=lambda: NOON_MS / 1000)
+                     post=first_market_only(), clock=lambda: NOON_MS / 1000)
     assert rc == 0
     assert (tmp_path / "asset-ctx-2026-09-29.jsonl.gz").exists()
     assert "3 perpetuals, 0 unreadable" in capsys.readouterr().out
@@ -187,3 +195,53 @@ def test_an_unavailable_answer_writes_nothing(tmp_path):
                      clock=lambda: NOON_MS / 1000)
     assert rc == 1
     assert not any(tmp_path.iterdir())
+
+
+
+# Rules v2 (Vincent, 2026-09-30): every Hyperliquid market.
+
+def xyz_answer():
+    return [{"universe": [{"name": "xyz:TSLA", "szDecimals": 3},
+                          {"name": "xyz:OLD", "isDelisted": True}]},
+            [{"openInterest": "4471.2", "markPx": "353.24", "oraclePx": "353.02",
+              "funding": "0.0000125", "dayNtlVlm": "16097130.42"}, {}]]
+
+
+def all_markets(fail=()):
+    def post(body):
+        if body["type"] == "perpDexs":
+            return [None, {"name": "xyz"}, {"name": "flx"}]
+        market = body.get("dex", "first")
+        if market in fail:
+            raise OSError("down")
+        return {"first": answer(), "xyz": xyz_answer(),
+                "flx": [{"universe": []}, []]}[market]
+    return post
+
+
+def test_a_capture_reads_every_market_and_keeps_its_contracts_names():
+    c = cap.read(post=all_markets(), clock=lambda: NOON_MS / 1000, sizes=True)
+    assert c["markets"] == ["first", "xyz", "flx"] and c["unread"] == []
+    assert sorted(c["ctx"]) == ["BTC", "ETH", "JUP", "xyz:TSLA"]
+    assert c["ctx"]["xyz:TSLA"][4] == "16097130.42"
+    assert c["sizes"]["xyz:TSLA"] == 3
+    assert cap.market_of("xyz:TSLA") == "xyz" and cap.market_of("BTC") == "first"
+
+
+def test_a_market_that_cannot_be_read_is_named_and_the_others_kept():
+    c = cap.read(post=all_markets(fail=("xyz",)), clock=lambda: NOON_MS / 1000)
+    assert c["unread"] == ["xyz"] and "BTC" in c["ctx"] and "xyz:TSLA" not in c["ctx"]
+
+
+def test_no_market_readable_is_unavailable():
+    with pytest.raises(Unavailable):
+        cap.read(post=all_markets(fail=("first", "xyz", "flx")), clock=lambda: NOON_MS / 1000)
+
+
+def test_a_name_that_is_not_of_its_market_is_refused():
+    def post(body):
+        if body["type"] == "perpDexs":
+            return [None]
+        return [{"universe": [{"name": "xyz:TSLA"}]}, [{}]]
+    with pytest.raises(Unavailable):
+        cap.read(post=post, clock=lambda: NOON_MS / 1000)

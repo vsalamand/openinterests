@@ -28,6 +28,7 @@ from __future__ import annotations
 import math
 from decimal import ROUND_DOWN, Decimal
 
+from . import capture
 from . import record as rec
 
 D = Decimal
@@ -69,7 +70,6 @@ def _filters(c: dict, at: str) -> list:
     lo, hi = c["volume_bounds"]
     rows = [
         ("24 h volume", c["day_notional"], "> 5000000", "Hyperliquid dayNtlVlm"),
-        ("market cap", c["market_cap"], "> 50000000", f"CoinGecko {c['asset_id']}"),
         ("24 h change", d["change_24h"], "0.08 to 0.30", "Hyperliquid Daily candles"),
         ("7-day change", d["change_7d"], "0.15 to 0.60", "Hyperliquid Daily candles"),
         ("breakout", f"close {d['close']} > 20-day high {d['high_20']}", "strictly above",
@@ -113,8 +113,8 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple) -> "d
         "schema": rec.SCHEMA, "plan_id": f"mbs-{record['scan_id']}-{c['coin']}",
         "specialist": rec.SPECIALIST, "version": rec.RULES_VERSION,
         "instrument": c["coin"],
-        "identity": {"hyperliquid": c["coin"], "market_cap_source": "CoinGecko",
-                     "asset_id": c["asset_id"]},
+        "identity": {"market": c.get("market") or capture.market_of(c["coin"]),
+                     "contract": c["coin"]},
         "scan_id": record["scan_id"], "scan_at": scan_at,
         "breakout_day": rec.iso(c["daily"]["breakout_day_ms"]), "rank": c["rank"],
         "filters": _filters(c, scan_at),

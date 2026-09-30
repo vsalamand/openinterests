@@ -85,7 +85,8 @@ def test_candidates_are_ranked_rows_that_open_their_page_and_no_plan_is_claimed(
 
 def test_a_candidate_page_checks_every_criterion_against_its_threshold():
     html = render(scan([candidate()]))["candidate-london-2026-10-02-COINA.html"]
-    assert "all 13 passed" in html and html.count("✓") >= 13
+    assert "all 12 passed" in html and html.count("✓") >= 12
+    assert "Market cap" not in html
     assert "+12.4 %" in html and "+27.9 %" in html
     assert "2.20–2.40×" in html and "≥ 1.8×" in html and "estimate" in html
     assert "66" in html and "55–75" in html and "29" in html and "&gt; 22" in html
@@ -108,8 +109,8 @@ def test_the_chart_link_is_the_exact_hyperliquid_perpetual_on_tradingview():
 
 def test_a_problem_shows_a_banner_and_only_then():
     assert 'class="banner' not in render(scan())["screener.html"]
-    html = render(scan(market_caps="market cap source unavailable"))["screener.html"]
-    assert 'class="banner' in html and "Market caps" in html
+    html = render(scan(unread_markets=["xyz"]))["screener.html"]
+    assert 'class="banner' in html and "could not be read" in html and "xyz" in html
 
 
 def test_previous_scans_are_listed_and_each_has_its_page():
@@ -128,11 +129,13 @@ def test_no_scan_yet_says_so():
 
 def test_the_rules_page_is_read_only_and_complete():
     html = render(scan())["strategy.html"]
-    for text in ("Rules v1", "09:00 Tokyo", "08:00 London", "09:30 New York",
-                 "&gt; $5 M", "&gt; $50 M", "+8 % to +30 %", "+15 % to +60 %", "1.8×",
+    for text in ("Rules v2", "09:00 Tokyo", "08:00 London", "09:30 New York",
+                 "&gt; $5 M", "+8 % to +30 %", "+15 % to +60 %", "1.8×",
+                 "every Hyperliquid market", "no guarantee of quality",
                  "The score ranks setups; it is not a probability", "0.75 %", "+2R",
-                 "14 days", "CoinGecko", "Hyperliquid", "not a maximum net loss"):
+                 "14 days", "Hyperliquid", "not a maximum net loss"):
         assert text in html, text
+    assert "&gt; $50 M" not in html and "CoinGecko" not in html
     assert "<form" not in html and "<input" not in html
 
 
@@ -165,3 +168,19 @@ def test_write_renders_the_kept_scans_and_removes_rolled_out_scan_pages(tmp_path
     assert "screener.html" in names and (site / "scan-london-2026-10-02.html").exists()
     assert not (site / "scan-asia-2026-08-01.html").exists()
     assert (site / "index.html").read_text() == "pilot page, untouched"
+
+
+
+def test_each_scan_names_the_rules_version_that_produced_it():
+    old = dict(scan(), scan_id="us-2026-09-29", session="us", decision_ms=T - 2 * 86_400_000)
+    new = dict(scan(), rules_version=2)
+    files = render(old, new)
+    assert "Rules v2" in files["screener.html"]
+    assert "Rules v1" in files["scan-us-2026-09-29.html"]      # recorded before v2
+
+
+def test_a_contract_of_another_market_has_no_tradingview_chart():
+    c = candidate("xyz:TSLA", 1)
+    html = render(scan([c]))["candidate-london-2026-10-02-xyz:TSLA.html"]
+    assert "No TradingView chart for this contract" in html
+    assert "tradingview.com/chart" not in html

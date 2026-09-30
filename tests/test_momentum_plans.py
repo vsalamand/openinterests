@@ -165,7 +165,8 @@ def test_issuing_the_same_scan_twice_issues_nothing_new(tmp_path):
 def test_the_fiche_records_its_filters_with_sources_and_read_times(tmp_path):
     f = issue(tmp_path, scan(candidate()))["issued"][0]
     names = [x["name"] for x in f["filters"]]
-    assert names[:3] == ["24 h volume", "market cap", "24 h change"]
+    assert names[:3] == ["24 h volume", "24 h change", "7-day change"]
+    assert "market cap" not in names
     assert all(x["read_at"] == "2026-10-02T00:00:31.000Z" or x["name"] == "open interest"
                for x in f["filters"])
 
@@ -192,3 +193,15 @@ def test_without_a_fresh_mark_the_plan_is_withheld(tmp_path):
     out = plans.issue(scan(candidate()), store=rec.Store(tmp_path), capital=CAPITAL,
                       sz_decimals=SZ, entries={})
     assert out["withheld"] == {"COINA": "no mark at issuance"}
+
+
+
+def test_a_plan_keeps_its_exact_contract_and_its_rules_version(tmp_path):
+    f = issue(tmp_path, scan(candidate()))["issued"][0]
+    assert f["identity"] == {"market": "first", "contract": "COINA"}
+    assert f["version"] == 2 and f["schema"] == "momentum-breakout-plan/2"
+    c = candidate(coin="xyz:COINA")
+    c["market"] = "xyz"
+    g = plans.issue(scan(c), store=rec.Store(tmp_path / "x"), capital=CAPITAL,
+                    sz_decimals={"xyz:COINA": 2})["issued"][0]
+    assert g["identity"] == {"market": "xyz", "contract": "xyz:COINA"}

@@ -8,6 +8,17 @@ merging the pull request that adds it**, and of any code. It places no real
 order, activates nothing automatically, and authorises no testnet or
 mainnet operation. Every user-facing text is in English.*
 
+> **Rules v2 — in force since 2026-09-30 (Vincent).** The market-cap
+> criterion is removed for every underlying: an absent, ambiguous or stale
+> market cap no longer excludes a contract, and it is not in the score.
+> The universe is every tradable perpetual on **every Hyperliquid market**
+> (Hyperliquid's own and the markets deployed by third parties), each
+> identified by its market and its contract as Hyperliquid names them. No
+> market-cap source, CoinGecko included, is read by a scan. Every other
+> criterion is unchanged, notably the 24 h volume strictly above $5 M on the
+> Hyperliquid contract. Each scan and each plan records the rules version
+> that produced it; scans recorded before are v1.
+
 ## 0 · What it is, and what it is not
 
 **The job.** At every scan, read the tradable Hyperliquid perpetuals,
@@ -31,11 +42,10 @@ verdict is not reopened here. The specialist's record keeps two readings,
 never summed: plans issued (reference outcome) and trades executed after
 the user's decision.
 
-**Data and sources.** Hyperliquid first. For what Hyperliquid does not
-provide, or not well enough, the builder may also use CoinGecko, Binance or
-another suitable source. Every observation shows the **asset identity** it
-was read for, its **source**, its **read instant** and the **freshness**
-admitted. A venue's figure is that venue's: a Binance measure is never
+**Data and sources.** Hyperliquid only for the rules (v2): every datum a
+rule reads comes from Hyperliquid and shows the **contract identity** it
+was read for (market and contract), its **source**, its **read instant**
+and the **freshness** admitted. A source that serves no rule is not read. A venue's figure is that venue's: a Binance measure is never
 called "Hyperliquid open interest".
 
 ## 1 · Filters — all mandatory, Vincent's rules
@@ -46,9 +56,8 @@ valid result.**
 
 | filter | rule | source · availability | when missing or failed |
 |---|---|---|---|
-| universe | tradable perpetual on Hyperliquid | Hyperliquid perpetuals list, at the scan | `not tradable on Hyperliquid` |
+| universe | tradable perpetual on **any Hyperliquid market** (v2) | `perpDexs` and each market's asset contexts, at the scan; identity = market + contract (`BTC`, `xyz:TSLA`) | a delisted contract is not listed; an unreadable market is named on the scan and its contracts are not judged |
 | liquidity | 24 h notional volume **strictly above $5 M** | Hyperliquid asset context `dayNtlVlm`, Hyperliquid's own notional volume over its rolling 24 hours, read in the scan (§3bis) | `24 h volume ≤ $5 M` |
-| market cap | **strictly above $50 M** | CoinGecko Demo `coins/markets`, updated at most 60 minutes before the decision; identity from the versioned map of §3bis, shown with the figure | this instrument only is excluded: `identity not established`, `identity changed at the source`, `market cap not found` or `market cap stale` |
 | 24 h change | daily close-to-close change **from +8 % to +30 %** | Hyperliquid daily candles, closed | `24 h change out of band` |
 | 7-day change | daily close-to-close change over seven days **from +15 % to +60 %** | idem | `7-day change out of band` |
 | breakout | daily close **strictly above the highest high of the 20 previous daily candles** | idem | `no breakout` |
@@ -207,29 +216,29 @@ admitted only **within ±10 minutes** of it; otherwise the instrument is
 excluded with `Hyperliquid open-interest history missing`. The rise, for
 the filter and the score, is OI(t) ÷ OI(t − 72 h) − 1.
 
-**Identity and market cap** (Vincent, 2026-09-29). Each Hyperliquid
-perpetual maps to its CoinGecko asset id explicitly: CoinGecko's own
-Hyperliquid listing gives, for each ticker, the link of its Hyperliquid
-trading page and the asset's `coin_id`; the map keeps the one id given for
-each main perpetual (`https://app.hyperliquid.xyz/trade/<COIN>`, never a
-builder-deployed `DEX:COIN` market) and is a versioned file,
-`src/openinterests/research/momentum_breakout/identity.json`, regenerated
-by `scripts/machine/momentum_identity.py` and reviewed in its pull
-request. On 2026-09-29 the source establishes 171 of 178 perpetuals; ADA
-(listed without an id) and the six thousand-unit perpetuals (kPEPE, kSHIB,
-kBONK, kLUNC, kFLOKI, kNEIRO, not listed) are not established and are
-excluded with that reason until Vincent adds an explicit entry. At each
-scan the listing is read again: an id that changed at the source excludes
-the instrument. No identity is inferred from a symbol or a price, and no
-identity threshold is added without Vincent: the gap between CoinGecko's
-price and the Hyperliquid mark is recorded as an anomaly signal only. The
-market cap comes from CoinGecko Demo, one call for every mapped asset
-(170 ids answered in one call on 2026-09-29); its key lives in
-`/etc/openinterests/coingecko.env` (600), variable `COINGECKO_API_KEY`,
-deposited by Vincent, sent only in the `x-cg-demo-api-key` header, never
-written to a log, an error or a pull request. No paid plan is implied;
-before any commercial release, the Demo plan's usage rights are verified
-and reported to Vincent.
+**Identity and markets** (rules v2, Vincent 2026-09-30). A contract is
+identified by its Hyperliquid market — `first` for Hyperliquid's own, else
+the deployer's name from `perpDexs` (`xyz`, `para`, …) — and its contract
+as Hyperliquid names it (`BTC`, `xyz:TSLA`). On 2026-09-30, 329 contracts
+are active across five markets (first 178, xyz 109, para 29, io 8, mkts
+5); six other markets list only delisted contracts. A market deployed by a
+third party is not selected by Hyperliquid: being listed is no guarantee
+of quality, and no quality filter is added without Vincent. TradingView
+lists only the first market's perpetuals: a deployer's contract has no
+chart, and its page says so. No market cap is read (the criterion and its
+CoinGecko source, identity map and key were removed in v2).
+
+**Deployed markets — known differences, reported to Vincent, no filter
+added** (Hyperliquid documentation and `perpDexs`, read 2026-09-30):
+the deployer sets the market's oracle prices and leverage limits, and may
+settle a contract with `haltTrading` (orders cancelled, positions settled at
+the mark); each contract has a streaming open-interest cap and its own
+funding multiplier; the deployer may add a fee share of 0–300 % on top of
+Hyperliquid's fees. Consequences for this specialist: the reference fee
+convention (taker 0.045 %) may understate a deployed market's fees, which
+would flatter its reference R — an open question for Vincent; a settled or
+silent market makes an active plan's outcome incomplete by the §3bis rule,
+never invented.
 
 **Freshness of mandatory data**, judged at the decision instant t. Data
 too old or absent gives the named exclusion, never a default:
@@ -239,7 +248,6 @@ too old or absent gives the named exclusion, never a default:
 | universe, `dayNtlVlm`, `funding`, `openInterest` | one read of the asset contexts, at most 60 s before t | re-read once; still unreadable: the filter's reason (`funding unknown`, …) or, for the universe, a failed scan named as such |
 | Daily candles | the candle closing at the latest 00:00 UTC before t, served closed, history contiguous; the Asia scan waits for it up to 15 minutes after 00:00 UTC | `daily candle not served`; fewer than 50 closed Daily candles: `daily history too short` (no 50 EMA); BTC or ETH candle missing: `comparator candle not served` |
 | intraday candles for quote volume | read in the scan, complete as above | `quote volume undetermined` |
-| market cap | the source's own update instant at most 60 minutes before t | `market cap stale` |
 | open interest at D−3 | a capture within ±10 minutes of t − 72 h | `Hyperliquid open-interest history missing` |
 | 4-hour candles (retest, trailing) | the candle closing at the latest 4-hour boundary, served closed | the evaluation waits; when the candle is served, the follow is replayed in chronological order from the recorded observations; nothing is skipped |
 
@@ -351,7 +359,7 @@ Its fields, at least:
 ```json
 {
   "plan_id": "…", "specialist": "momentum-breakout-swing", "version": 1,
-  "instrument": "…", "identity": {"hyperliquid": "…", "market_cap_source": "…", "asset_id": "…"},
+  "instrument": "…", "identity": {"market": "first | xyz | …", "contract": "BTC | xyz:TSLA"},
   "scan_at": "…", "breakout_day": "…",
   "filters": [{"name": "…", "value": "…", "rule": "…", "source": "…", "read_at": "…"}],
   "score": {"total": 0, "total_unrounded": 0, "comparator": "BTC | ETH",
@@ -521,7 +529,6 @@ waits for Vincent's ratification of the review.
 | Hyperliquid asset-context capture (open interest, mark, oracle, funding, 24 h notional) | `scripts/archive_hl.py snapshot` (reads meta, asset contexts, funding) | capture every 5 minutes on the UTC grid, rolling history file |
 | quote-volume bounds | Hyperliquid 1-minute and 15-minute candles | exact bounds, completeness check against the Daily candle |
 | mark-price follow | — | Hyperliquid's `activeAssetCtx` WebSocket feed while a plan is active, recorded; interruption handling; rolling raw stream, durable summaries |
-| market-cap connector and identity map | — | CoinGecko or other source, the map as a versioned file |
 | daily and 4-hour indicators (changes, 20-day high, quote volume, cleanliness, 50 EMA, RSI 14, ADX 14, relative strength, 4-hour 10 EMA) | daily candles served and archived | pure functions |
 | the specialist: filters, score, ranking, plans, text and JSON | family contract, availability at T, named silences | new |
 | reference follow: +2 R activation, trailing stop, 14-day limit | outcome engine | the trailing exit; the family contract's "no recomputed exit" rule is revised for this engine-computed exit, documented |
@@ -534,9 +541,8 @@ then 1.5–2× slip; **stop line day 16**. May cut: the dashboard to one
 block. May never cut: the three opening scans, availability at T, the named
 exclusion per filter, the never-closer stop, the trailing stop that never
 goes down, following every issued plan, the text and JSON of every plan,
-the demo isolation. External costs: a CoinGecko key if needed ($0 demo
-tier, provisioned by Vincent outside any pull request), Binance public
-$0, no model call.
+the demo isolation. External costs: none (Hyperliquid public data only
+since v2), no model call.
 
 ## 9 · Proofs the builder owes — no performance verdict
 
@@ -544,8 +550,10 @@ $0, no model call.
   before the code: one synthetic instrument passing every filter; a scan
   with zero candidates; one case per filter failing alone, with its named
   exclusion; the three funding bands (below +0.01 %, from +0.01 % to below
-  +0.015 %, +0.015 % and above); market cap not found and identity
-  ambiguous; Hyperliquid open-interest history missing; the cleanliness
+  +0.015 %, +0.015 % and above); no market cap, however absent or small,
+  excluding anything (v2); a contract of another market judged like any
+  other; an unreadable market named; Hyperliquid open-interest history
+  missing; the cleanliness
   bounds; a stop beyond 10 % rejected; a retest inside and outside 48 hours;
   an instrument not proposed again while active and during 14 days after
   a stop.
@@ -589,8 +597,7 @@ $0, no model call.
   during a scan and during the follow, with every refused request counted;
   the WebSocket interruptions and the number of plans whose outcome is
   incomplete, displayed; the CPU, memory and disk of the follow at the
-  real number of active plans; the
-  estimated monthly CoinGecko calls; and a projection to 14 days.
+  real number of active plans; and a projection to 14 days.
   **Six plans per scan is not a cap on active plans**: up to three scans a
   day each issue up to six, a plan stays active up to 16 days (48-hour
   entry window, 14-day limit), and only "one plan per instrument" bounds
@@ -607,7 +614,8 @@ $0, no model call.
   | follow storage | raw per-second stream 0.40–0.51 MB a day per plan, compressed; per-minute summary about 15 kB a day, both rolling | 14 days: 6 plans 42 MB, 18 plans 126 MB, 45 plans 315 MB, 178 plans 1.25 GB raw, before the rolling window frees it |
   | asset-context capture | 178 perpetuals, 5.3 kB a capture compressed, at most 1.5 MB a day | 7-day window: about 11 MB |
   | candles | 5–53 kB compressed per window read (Daily 200, 15-minute 21 days, 1-minute 1 day) | rolling cache, a few MB |
-  | CoinGecko | one market-data call per scan for the instruments above the liquidity floor, one identity-map refresh a day | about 105 calls a month of the Demo plan's 10 000 |
+  | CoinGecko | none since v2 | 0 |
+  | all markets (v2), estimated 2026-09-30 | 329 active contracts on five markets, about 90 above $5 M | a scan ≈ 2 350–2 500 weight (12 context reads + about 90 Daily histories), ≈ 2 min 40 paced under 900 per minute; the 5-minute capture 12 reads = 240 weight (48 per minute); captures ≈ 2.8 MB a day, ≈ 20 MB on 7 days; measured at the first scans after deployment |
 
   The CPU and memory of the follow were not measured at scale: the VPS has
   1 vCPU and 961 MB (478 MB available on 2026-09-29), and the delivery
@@ -632,8 +640,9 @@ moving the stop closer to fit the 10 % bound; any substitute for
 Hyperliquid open interest; a quote volume estimated as base volume ×
 close; a mark-price history reconstructed from trade candles; any
 automatic scan other than the three openings; a generic strategy builder;
-free creation or editing of strategies; a performance table; any rule not
-written in Vincent's brief or decisions.
+free creation or editing of strategies; a performance table; a market-cap criterion or source (removed in v2); a quality filter on markets
+without Vincent's decision; any rule not written in Vincent's brief or
+decisions.
 
 ## 11 · Start, autonomy, checkpoints
 
@@ -648,7 +657,8 @@ checked before the next depends on it; independent work runs in parallel.
 
 1. Data: the asset-context capture (running on the VPS since 2026-09-29
    13:36 UTC, 72 hours reached on 2026-10-02), the Daily candles and
-   indicators, the quote-volume bounds, the market cap and identity map.
+   indicators, the quote-volume bounds (the market cap and identity map of
+   v1 were removed in v2).
 2. The scan engine (filters, named exclusions, score, the three openings),
    then the Screener page and the read-only rules page, on real dated
    scans that issue no plan.

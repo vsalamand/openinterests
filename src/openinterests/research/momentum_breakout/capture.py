@@ -3,7 +3,8 @@ Swing, mandate §3bis (`docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md`).
 
 WHAT ONE CAPTURE HOLDS
 ----------------------
-One `metaAndAssetCtxs` read: for every listed perpetual, `openInterest`
+One `metaAndAssetCtxs` read per Hyperliquid market (rules v2: all of them):
+for every listed perpetual, `openInterest`
 (in contracts, not dollars), `markPx`, `oraclePx`, `funding` (hourly) and
 `dayNtlVlm`, as Hyperliquid serves them, with the read instant. A delisted
 perpetual is not captured. A perpetual whose value cannot be read is left
@@ -59,27 +60,58 @@ def _value(field: str, text) -> "str | None":
     return text
 
 
-def read(*, post=post_json, clock=time.time) -> dict:
-    """One capture, or `Unavailable` when the answer is not understood."""
+#: HYPERLIQUID'S OWN MARKET; the others are named by their deployer (`xyz`…).
+FIRST = "first"
+
+
+def markets(post=post_json) -> list:
+    """Every Hyperliquid perpetual market: `first`, then the deployed ones, as
+    `perpDexs` lists them. Listed is not vetted: a deployer's market is not
+    selected by Hyperliquid (rules v2, Vincent 2026-09-30)."""
     try:
-        answer = post({"type": SOURCE})
+        answer = post({"type": "perpDexs"})
     except Unavailable:
         raise
     except Exception as exc:                            # noqa: BLE001
-        raise Unavailable(f"{SOURCE}: {type(exc).__name__}") from None
-    t_ms = int(clock() * 1000)
+        raise Unavailable(f"perpDexs: {type(exc).__name__}") from None
+    if not isinstance(answer, list):
+        raise Unavailable("perpDexs: answer not understood")
+    names = [FIRST]
+    for d in answer:
+        if d is None:
+            continue
+        name = d.get("name") if isinstance(d, dict) else None
+        if not isinstance(name, str) or not name or ":" in name:
+            raise Unavailable(f"perpDexs: a market without a usable name {d!r}")
+        names.append(name)
+    return names
+
+
+def _market(post, market: str) -> tuple:
+    """(ctx, invalid, size decimals) of one market; `Unavailable` when its
+    answer is not understood."""
+    body = {"type": SOURCE} if market == FIRST else {"type": SOURCE, "dex": market}
+    try:
+        answer = post(body)
+    except Unavailable:
+        raise
+    except Exception as exc:                            # noqa: BLE001
+        raise Unavailable(f"{SOURCE} {market}: {type(exc).__name__}") from None
     if not (isinstance(answer, list) and len(answer) == 2
             and isinstance(answer[0], dict) and isinstance(answer[1], list)
             and isinstance(answer[0].get("universe"), list)):
-        raise Unavailable(f"{SOURCE}: answer not understood")
+        raise Unavailable(f"{SOURCE} {market}: answer not understood")
     universe, contexts = answer[0]["universe"], answer[1]
-    if len(universe) != len(contexts) or not universe:
-        raise Unavailable(f"{SOURCE}: {len(universe)} perpetuals, {len(contexts)} contexts")
-    ctx, invalid = {}, []
+    if len(universe) != len(contexts):
+        raise Unavailable(f"{SOURCE} {market}: {len(universe)} perpetuals, "
+                          f"{len(contexts)} contexts")
+    ctx, invalid, sizes = {}, [], {}
     for listing, context in zip(universe, contexts):
         name = listing.get("name") if isinstance(listing, dict) else None
         if not isinstance(name, str) or not name:
-            raise Unavailable(f"{SOURCE}: a perpetual without a name")
+            raise Unavailable(f"{SOURCE} {market}: a perpetual without a name")
+        if (market == FIRST) == (":" in name):
+            raise Unavailable(f"{SOURCE} {market}: {name!r} is not a name of this market")
         if listing.get("isDelisted"):
             continue
         values = [_value(f, context.get(f)) if isinstance(context, dict) else None
@@ -88,7 +120,39 @@ def read(*, post=post_json, clock=time.time) -> dict:
             invalid.append(name)
         else:
             ctx[name] = values
-    return {"t_ms": t_ms, "source": SOURCE, "ctx": ctx, "invalid": sorted(invalid)}
+            if isinstance(listing.get("szDecimals"), int):
+                sizes[name] = listing["szDecimals"]
+    return ctx, invalid, sizes
+
+
+def market_of(contract: str) -> str:
+    return contract.split(":", 1)[0] if ":" in contract else FIRST
+
+
+def read(*, post=post_json, clock=time.time, sizes: bool = False) -> dict:
+    """One capture of EVERY Hyperliquid perpetual market. A market whose
+    answer is not understood is named in `unread`, the others are kept; only
+    when none reads is the capture `Unavailable`. With `sizes`, each listed
+    contract's size decimals come along (for a plan's size)."""
+    names = markets(post)
+    ctx, invalid, unread, size = {}, [], [], {}
+    for m in names:
+        try:
+            c, inv, sz = _market(post, m)
+        except Unavailable:
+            unread.append(m)
+            continue
+        ctx.update(c)
+        invalid += inv
+        size.update(sz)
+    if len(unread) == len(names):
+        raise Unavailable(f"{SOURCE}: no market could be read")
+    t_ms = int(clock() * 1000)
+    out = {"t_ms": t_ms, "source": SOURCE, "ctx": ctx, "invalid": sorted(invalid),
+           "markets": names, "unread": unread}
+    if sizes:
+        out["sizes"] = size
+    return out
 
 
 def _day(t_ms: int) -> str:
