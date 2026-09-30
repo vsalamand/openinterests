@@ -304,6 +304,9 @@ def trade_leg(fiche: dict) -> "Leg | None":
     ex = fiche["execution"]
     if ex["state"] != "declared" or not ex["declared"] or not ex["risk_taken_usd"]:
         return None
+    #: A TESTNET EXECUTION IS NOT MEASURED on Mainnet prices (Vincent, 2026-09-30).
+    if not record.measured(fiche):
+        return None
     d = ex["declared"]
     entry = D(d["entry_price"])
     stop = D(fiche["initial_stop"])

@@ -319,6 +319,10 @@ class Notifier:
         for f in self.store.all():
             if f["execution"]["state"] != "declared" or not f["approval"]:
                 continue
+            #: A TESTNET TRADE GETS NO TRADE MESSAGE: +2R and its end would be read
+            #: on Mainnet prices, not on the trade (Vincent, 2026-09-30).
+            if not rec.measured(f):
+                continue
             done = {e["detail"] for e in f["events"] if e["kind"] == "notified"}
             for e in list(f["events"]):
                 if e["kind"] not in ("plus_2r", "outcome") \

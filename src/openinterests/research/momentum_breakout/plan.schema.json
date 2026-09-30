@@ -472,7 +472,8 @@
         "at",
         "entry_price",
         "size",
-        "confirmed_at"
+        "confirmed_at",
+        "venue"
        ],
        "properties": {
         "at": {
@@ -490,6 +491,12 @@
         "confirmed_at": {
          "type": "string",
          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        "venue": {
+         "enum": [
+          "Hyperliquid Testnet",
+          "Hyperliquid Mainnet"
+         ]
         }
        }
       },

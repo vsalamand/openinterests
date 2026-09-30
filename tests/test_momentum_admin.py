@@ -122,10 +122,12 @@ def test_confirmation_declares_and_computes_the_risk_actually_taken(tmp_path):
     ex = f["execution"]
     assert ex["state"] == "declared"
     assert ex["declared"] == {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
-                              "size": "250", "confirmed_at": "2026-10-02T00:30:00.000Z"}
+                              "size": "250", "confirmed_at": "2026-10-02T00:30:00.000Z",
+                              "venue": "Hyperliquid Testnet"}
     assert ex["risk_taken_usd"] == "83.00" and ex["risk_taken_pct"] == "0.83"
     assert f["events"][-1]["kind"] == "execution_declared"
-    assert f["trade_result"]["state"] == "open"
+    #: A Testnet execution is never measured: no trade result is opened.
+    assert f["trade_result"] is None
     assert record.validate(f) == []
 
 
@@ -179,3 +181,11 @@ def test_an_execution_in_the_minute_before_the_plan_is_still_refused():
     with pytest.raises(MA.Refused):
         MA.parse_declaration(copy.deepcopy(EXAMPLE), "2026-10-02 01:59", "3.512", "250",
                              now_ms=int(NOW * 1000))
+
+
+
+def test_the_review_names_the_venue_frozen_on_the_declaration(tmp_path):
+    a, store, _r = admin(tmp_path, approved())
+    page = a.post(f"/momentum/{PID}/review", {}, form(
+        a, at="2026-10-02 02:09", entry_price="3.512", size="250"))[1]
+    assert "Hyperliquid Testnet" in page

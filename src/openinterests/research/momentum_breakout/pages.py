@@ -594,9 +594,19 @@ def _result_value(res) -> tuple:
     return r_text(v), "pos" if v > 0 else "neg" if v < 0 else "neu"
 
 
+#: A TESTNET TRADE HAS NO MEASURED RESULT (Vincent, 2026-09-30): the follow
+#: reads Mainnet prices; no R is shown for it, not even as an estimate.
+NOT_MEASURED = "Testnet result not measured"
+
+
 def journal_row(f) -> str:
+    from . import record
     kind = journal_kind(f)
-    if kind == "taken":
+    if kind == "taken" and not record.measured(f):
+        value, cls = "—", "neu"
+        state = "Traded · " + f["execution"]["declared"]["venue"]
+        below = NOT_MEASURED
+    elif kind == "taken":
         value, cls = _result_value(f["trade_result"])
         state = "Traded · " + (f["trade_result"]["state"] if f["trade_result"] else "open")
         below = "your trade"
@@ -678,10 +688,17 @@ def fiche_page(f, snap, ctx) -> str:
         d = ex["declared"]
         body.append(kv("Execution declared", f'{at(d["at"])} · {d["entry_price"]} · '
                                              f'{d["size"]} {coin}'))
+        body.append(kv("Venue", d["venue"]))
         body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]} % of reference capital · '
                                              f'${_d(ex["risk_taken_usd"]):,.2f}, {BEFORE_FEES}'))
-        tv, tcls = _result_value(f["trade_result"])
-        body.append(kv("Result", f'<span class="{tcls}">{h(tv)}</span>', raw=True))
-        body += [f'<p class="note">{h(x)}</p>' for x in _outcome_lines(f["trade_result"])]
+        from . import record
+        if not record.measured(f):
+            body.append(kv("Result", NOT_MEASURED))
+            body.append('<p class="note">The follow reads Mainnet prices; a Testnet trade has '
+                        'no result it can measure, and none enters any performance figure.</p>')
+        else:
+            tv, tcls = _result_value(f["trade_result"])
+            body.append(kv("Result", f'<span class="{tcls}">{h(tv)}</span>', raw=True))
+            body += [f'<p class="note">{h(x)}</p>' for x in _outcome_lines(f["trade_result"])]
     body.append('<div class="tail"></div>')
     return dashboard.shell(f"{coin} · Momentum Breakout", "Journal", "".join(body), snap, ctx)

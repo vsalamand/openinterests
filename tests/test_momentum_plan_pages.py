@@ -153,7 +153,7 @@ def declared(trade_state="provisional", net_r="1.51", missing=("funding 2026-10-
     f = decided("approved")
     f["execution"] = dict(f["execution"], state="declared",
                           declared={"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
-                                    "size": "250.00", "confirmed_at": "2026-10-02T00:31:00.000Z"},
+                                    "size": "250.00", "confirmed_at": "2026-10-02T00:31:00.000Z", "venue": "Hyperliquid Mainnet"},
                           risk_taken_usd="83.00", risk_taken_pct="0.83")
     f["trade_result"] = dict(f["result"], state=trade_state,
                              final_r_net=net_r if trade_state == "final" else None,

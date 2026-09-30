@@ -83,12 +83,12 @@ def declare(store, plan_id: str, values: dict, *, now_ms: int) -> dict:
         fiche["execution"] = dict(
             fiche["execution"], state="declared",
             declared={"at": at, "entry_price": values["entry_price"], "size": values["size"],
-                      "confirmed_at": record.iso(now_ms)},
+                      "confirmed_at": record.iso(now_ms), "venue": record.EXECUTION_VENUE},
             risk_taken_usd=values["risk_taken_usd"], risk_taken_pct=values["risk_taken_pct"])
         fiche["events"] = fiche["events"] + [{
             "kind": "execution_declared", "at": record.iso(now_ms),
             "detail": f"{values['entry_price']} × {values['size']} at {at}"}]
-        if fiche["trade_result"] is None:
+        if fiche["trade_result"] is None and record.measured(fiche):
             fiche["trade_result"] = {
                 "state": "open", "exit": None, "gross_r": None, "fees_usd": None,
                 "funding_usd": None, "net_usd": None, "final_r_net": None, "missing": [],
@@ -161,7 +161,8 @@ class MomentumSection:
         a = self.admin
         hidden = "".join(f'<input type="hidden" name="{k}" value="{h(raw[k])}">'
                          for k in ("at", "entry_price", "size"))
-        corps = (f'<div class="card"><p>Executed {h(paris_text(values["at_ms"]))} · '
+        corps = (f'<div class="card"><p>Executed on <b>{h(record.EXECUTION_VENUE)}</b>, '
+                 f'{h(paris_text(values["at_ms"]))} · '
                  f'{h(values["entry_price"])} × {h(values["size"])} '
                  f'{h(fiche["instrument"])}</p>'
                  f'<p>Risk taken at stop: <b>{h(values["risk_taken_pct"])} % of reference '

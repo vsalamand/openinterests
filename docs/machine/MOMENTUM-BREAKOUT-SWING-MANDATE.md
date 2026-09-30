@@ -497,6 +497,17 @@ declared size`, in dollars and percent of the reference capital, never
 assumed equal to the plan's 0.75 %; the taken trade's R is measured on it.
 No final R of the taken trade before its data is complete.
 
+**Trades executed on Hyperliquid Testnet** (Vincent, 2026-09-30). The
+follow reads Mainnet mark prices, so an R it would compute for a Testnet
+execution is not that trade's result. Every declared execution carries its
+venue, frozen at the declaration (`Hyperliquid Testnet` today), so that its
+status stays exact after any move to Mainnet. A Testnet execution is
+recorded and shown (decision, time, price, size, venue) and counts in
+« Traded » with « Testnet result not measured »; no R is shown for it, not
+even labelled as an estimate, no +2R or end message is sent for it, and it
+enters no performance figure or R counter. The plan's Mainnet reference R
+stays.
+
 The session on the real screens (§11) remains the final proof, and it
 checks that screens and messages always keep proposal, human decision,
 declared execution and reference outcome apart. **Data collection and the
