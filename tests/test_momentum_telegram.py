@@ -47,7 +47,7 @@ def closed(result_state="final", **result):
     f["execution"] = {"state": "declared",
                       "suggested": f["execution"]["suggested"],
                       "declared": {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
-                                   "size": "250.00", "confirmed_at": "2026-10-02T00:31:00.000Z"},
+                                   "size": "250.00", "confirmed_at": "2026-10-02T00:31:00.000Z", "venue": "Hyperliquid Mainnet"},
                       "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
     base = {"state": result_state,
             "exit": {"reason": "trailing stop", "at": "2026-10-08T04:00:00.000Z",

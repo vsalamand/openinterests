@@ -274,7 +274,7 @@ def declared(scene):
         x["execution"] = {"state": "declared", "suggested": x["execution"]["suggested"],
                           "declared": {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
                                        "size": "250.00",
-                                       "confirmed_at": "2026-10-02T00:31:00.000Z"},
+                                       "confirmed_at": "2026-10-02T00:31:00.000Z", "venue": "Hyperliquid Mainnet"},
                           "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
         return x
     scene.store.update(EXAMPLE["plan_id"], change)
@@ -373,3 +373,20 @@ def test_the_dashboard_address_is_the_pilots_when_no_other_is_set():
     assert script.dashboard_url({"OI_DASHBOARD_URL": "http://y",
                                  "OI_PAPER_DASHBOARD_URL": "http://x"}) == "http://y"
     assert script.dashboard_url({}) is None
+
+
+
+def test_a_testnet_trade_gets_no_trade_message(tmp_path):
+    """Vincent, 2026-09-30: +2R and the end would be read on Mainnet prices,
+    not on the Testnet trade."""
+    scene = Scene(tmp_path, plan(), url="http://127.0.0.1:8787")
+    scene.run()
+    declared(scene)
+    scene.store.update(EXAMPLE["plan_id"], lambda x: (x["execution"]["declared"].update(
+        venue="Hyperliquid Testnet") or x))
+    trade_events(scene, outcome=True)
+    sent_before = len(scene.double.envoyes)
+    scene.t += 60
+    out = scene.run()
+    assert out["notified"] == [] and len(scene.double.envoyes) == sent_before
+    assert not [t for t in scene.texts() if t.startswith(("<b>+2R REACHED", "<b>ENDED"))]

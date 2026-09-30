@@ -321,7 +321,7 @@ def test_a_trade_declared_in_the_plans_own_minute_starts_at_the_plans_entry():
                     "plan_example.json").read_text())
     f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],
                       "declared": {"at": "2026-10-02T00:00:00.000Z", "entry_price": "3.512",
-                                   "size": "250", "confirmed_at": "2026-10-02T00:01:00.000Z"},
+                                   "size": "250", "confirmed_at": "2026-10-02T00:01:00.000Z", "venue": "Hyperliquid Mainnet"},
                       "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
     trade = fo.trade_leg(copy.deepcopy(f))
     assert trade.entry_ms == rec.ms(f["entry"]["at"])          # 00:00:31, not 00:00:00
@@ -339,6 +339,6 @@ def test_a_trade_declared_after_the_plans_entry_starts_at_its_declared_time():
                     "plan_example.json").read_text())
     f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],
                       "declared": {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
-                                   "size": "250", "confirmed_at": "2026-10-02T00:31:00.000Z"},
+                                   "size": "250", "confirmed_at": "2026-10-02T00:31:00.000Z", "venue": "Hyperliquid Mainnet"},
                       "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
     assert fo.trade_leg(copy.deepcopy(f)).entry_ms == rec.ms("2026-10-02T00:09:00.000Z")

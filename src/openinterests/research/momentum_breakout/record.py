@@ -45,6 +45,14 @@ MINUTES_KEPT_MS = 30 * DAY_MS
 FORBIDDEN = ("target", "tp1", "tp2", "take_profit", "partial", "reward", "ratio")
 
 STATUS = ("active", "closed")
+#: WHERE A DECLARED EXECUTION TOOK PLACE, frozen on the declaration (Vincent,
+#: 2026-09-30), so that its status stays exact after any move to Mainnet.
+VENUES = ("Hyperliquid Testnet", "Hyperliquid Mainnet")
+#: Executions are declared on Testnet today.
+EXECUTION_VENUE = "Hyperliquid Testnet"
+#: The follow reads Mainnet mark prices: only a trade executed there has a
+#: result it can measure. A Testnet trade's R is never computed nor shown.
+PRICE_VENUE = "Hyperliquid Mainnet"
 CHOICES = ("pending", "approved", "rejected", "expired")
 EXECUTION_STATES = ("not entered", "declared")
 EXIT_REASONS = ("initial stop", "trailing stop", "stop crossed during interruption",
@@ -114,7 +122,7 @@ FICHE = {
     "execution": {"state": enum(*EXECUTION_STATES),
                   "suggested": {"at": TIME, "entry_price": DEC, "size": DEC},
                   "declared": opt({"at": TIME, "entry_price": DEC, "size": DEC,
-                                   "confirmed_at": TIME}),
+                                   "confirmed_at": TIME, "venue": enum(*VENUES)}),
                   "risk_taken_usd": opt(DEC), "risk_taken_pct": opt(DEC)},
     "follow": {"observations": INT, "median_interval_s": opt(DEC), "max_interval_s": opt(DEC),
                "interruptions": listof({"from": TIME, "to": TIME,
@@ -402,3 +410,11 @@ def followed(fiche: dict) -> bool:
     plan is sent (step 4)."""
     return (fiche["follow"]["observations"] >= 1 and not fiche["follow"]["interruptions"]
             and fiche["result"]["state"] != "incomplete")
+
+
+def measured(fiche: dict) -> bool:
+    """Whether the taken trade's result can be measured: executed where the
+    follow reads its prices (Hyperliquid Mainnet). A Testnet execution is
+    recorded and shown, never measured (Vincent, 2026-09-30)."""
+    d = fiche["execution"]["declared"]
+    return fiche["execution"]["state"] == "declared" and bool(d) and d["venue"] == PRICE_VENUE
