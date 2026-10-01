@@ -106,10 +106,12 @@ un niveau indicatif d'une sortie.
    l'entrée, distance en R, source ; premier niveau projeté en découverte
    de prix). Un « niveau principal » n'est pas validé (cadrage §10) ; le
    FRVP est reporté (§9). Aucune vente, aucun changement de règle.
-2. **Une Target qui déclenche une sortie** : décision distincte, plus
-   tard, si voulue (règles v3, suivi et calcul du R modifiés). Jusque-là
-   la sortie reste : +2R active le suiveur sans vendre ; sortie au stop ou
-   à 14 jours.
+2. **Une Target qui déclenche une sortie** : cadrée dans
+   `docs/machine/MOMENTUM-TARGET-EXIT-FRAMING.md` (Target, vente partielle,
+   suiveur EMA, illustrations sur onze cassures passées) ; cinq décisions
+   à prendre avant toute implémentation (règles v3, suivi et calcul du R
+   d'une position fractionnée). Jusque-là la sortie reste : +2R active le
+   suiveur sans vendre ; sortie au stop ou à 14 jours.
 3. **La limitation des propositions par scan** : la question reste
    ouverte (le plafond de six est celui du mandat).
 4. La ratification de toute PR `deploy/` ; le jugement d'admission ;
