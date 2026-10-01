@@ -287,6 +287,16 @@ three do not show.
 
 ## 10 · Which level matters for this trade
 
+> **Not validated (Vincent, 2026-10-01).** ATR14 × √14 is not a reliable
+> reach of a 14-day trade, and the 0.5 R and 0.5 % thresholds and the 1–3
+> weights do not show which level matters most. No level is called « main »
+> or « best » without further grounds. **What the plan page shows
+> instead, factually:** the next level observed above the entry, its
+> distance in R, its source, and « very close to the entry » under 0.5 R (a
+> display convention); in price discovery, apart, the first projected level
+> ahead of the entry or its absence; every other level in the detail. To
+> be checked on the first real plan. The study below is kept as a record.
+
 **The question.** Among every level available, which one is the most
 relevant to this plan, and why — or none.
 

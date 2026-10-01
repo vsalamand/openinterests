@@ -306,9 +306,14 @@ def test_the_plan_page_shows_indicative_levels_nearest_the_entry_first():
         {"low": "2.900", "low_at": "2026-09-10T00:00:00.000Z", "high": "3.410",
          "high_at": "2026-09-30T00:00:00.000Z", "x1": "3.920", "x1618": "4.235"}))
     assert "Technical levels — indicative, nothing is sold there" in html
-    assert html.index("Previous month high") < html.index("Hyperliquid all-time high")
-    assert "3.620 · 2 Sep 2026 · above" in html and "3.300 · 29 Sep 2026 · below" in html
-    assert "3.920 (× 1.0) · 4.235 (× 1.618)" in html
+    # the next level observed above the entry (3.500; 1R = 0.32), its R and source
+    assert ("3.620 · previous month high · 2 Sep 2026 · Hyperliquid · +0.4 R"
+            " · very close to the entry") in html
+    # the others in the detail, nearest first, in R
+    detail = html.split("All technical levels")[1]
+    assert detail.index("Previous month high") < detail.index("Hyperliquid all-time high")
+    assert "3.910 · 11 Jun 2026 · +1.3 R" in detail and "3.300 · 29 Sep 2026 · −0.6 R" in detail
+    assert "3.920 (× 1.0) · 4.235 (× 1.618)" in detail
     assert "no rule, exit or sale depends on these levels" in html
     assert "Projected ahead · 20-day base" in html
 
@@ -317,7 +322,25 @@ def test_no_level_above_the_entry_reads_price_discovery_with_its_history():
     html = plan_page(with_levels([level("3.300", "previous week low", "2026-09-29")]))
     assert ("none — price discovery on Hyperliquid (666 days of history since 5 Dec 2024)"
             in html)
-    assert "no reliable technical objective" in html
+    assert "First projected level ahead" in html
+    assert "none — no reliable technical objective" in html
+
+
+def test_in_price_discovery_the_first_projected_level_ahead_is_shown_apart():
+    html = plan_page(with_levels([], projection("3.300", "3.624")))
+    top = html.split("All technical levels")[0]
+    assert "3.624 · 20-day base × 1.618 · +0.4 R" in top
+    html = plan_page(with_levels([], projection("3.300", "3.424")))
+    assert "none — both 20-day-base extensions are under the entry" in html
+
+
+def test_a_level_further_than_half_a_r_is_not_called_close_and_none_is_called_best():
+    html = plan_page(with_levels([level("3.910", "Hyperliquid all-time high", "2026-06-11")]))
+    assert "3.910 · Hyperliquid all-time high · 11 Jun 2026 · Hyperliquid · +1.3 R" in html
+    assert "very close" not in html
+    for word in ("main", "best", "principal"):
+        assert not re.search(rf"\b{word}\b", html.split("Technical levels")[1].split("Chart")[0],
+                             re.I), word
 
 
 def test_without_a_readable_history_the_levels_are_said_unavailable():

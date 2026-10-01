@@ -579,37 +579,71 @@ def _projected_row(p, entry) -> str:
     return kv("Projected ahead · 20-day base", text)
 
 
+#: A level this close to the entry is said to be « very close » (a display
+#: convention, not a selection: Vincent, 2026-10-01).
+VERY_CLOSE_R = Decimal("0.5")
+
+
+def _in_r(price, f) -> Decimal:
+    entry, stop = _d(f["entry"]["price"]), _d(f["initial_stop"])
+    return (_d(price) - entry) / (entry - stop)
+
+
+def _r_text(price, f) -> str:
+    r = _in_r(price, f)
+    return f'{"+" if r >= 0 else "−"}{abs(r).quantize(Decimal("0.1"))} R'
+
+
+def _first_projected_ahead(p, f) -> str:
+    if not p:
+        return kv("First projected level ahead", "none — no reliable technical objective")
+    for key, m in (("x1", "1.0"), ("x1618", "1.618")):
+        if _d(p[key]) > _d(f["entry"]["price"]):
+            return kv("First projected level ahead",
+                      f'{p[key]} · 20-day base × {m} · {_r_text(p[key], f)}')
+    return kv("First projected level ahead", "none — both 20-day-base extensions are under the entry")
+
+
 def _technical_levels(f) -> str:
-    """Indicative levels (Vincent's GO, 2026-10-01): observed on the contract's
-    Hyperliquid Daily candles, nearest to the entry first, and the 20-day
-    base extended at 1.0 and 1.618 when above the entry — nothing is sold at
-    any of them."""
+    """Indicative levels, read factually (Vincent, 2026-10-01): the next level
+    observed above the entry, its distance in R and its source, « very close »
+    when under 0.5 R; in price discovery, apart, the first projected level
+    ahead or its absence; every other level in the detail. None of them is
+    called the best or the main one, and nothing is sold at any of them."""
     title = '<div class="group">Technical levels — indicative, nothing is sold there</div>'
     lv = f.get("levels")
     if not lv:
         return title + kv("Technical levels", "not available — the Daily history could not be read")
     above, below = plan_levels.around(lv, f["entry"]["price"])
+    p = lv["projected"]
     rows = [title]
     if above:
-        rows += [kv(x["kind"][:1].upper() + x["kind"][1:], f'{x["price"]} · {_on_day(x["at"])} · above')
-                 for x in above]
+        nxt = above[0]
+        text = (f'{nxt["price"]} · {nxt["kind"]} · {_on_day(nxt["at"])} · Hyperliquid · '
+                f'{_r_text(nxt["price"], f)}')
+        if _in_r(nxt["price"], f) < VERY_CLOSE_R:
+            text += " · very close to the entry"
+        rows.append(kv("Next observed level above", text))
     else:
-        rows.append(kv("Above the entry", f'none — price discovery on Hyperliquid '
-                                          f'({lv["history_days"]} days of history since '
-                                          f'{_on_day(lv["history_from"])})'))
-    rows += [kv(x["kind"][:1].upper() + x["kind"][1:], f'{x["price"]} · {_on_day(x["at"])} · below')
-             for x in below]
-    p = lv["projected"]
-    rows.append(_projected_row(p, f["entry"]["price"]))
+        rows.append(kv("Next observed level above",
+                       f'none — price discovery on Hyperliquid ({lv["history_days"]} days of '
+                       f'history since {_on_day(lv["history_from"])})'))
+        rows.append(_first_projected_ahead(p, f))
+    detail = [kv(x["kind"][:1].upper() + x["kind"][1:],
+                 f'{x["price"]} · {_on_day(x["at"])} · {_r_text(x["price"], f)}')
+              for x in above + below]
+    detail.append(_projected_row(p, f["entry"]["price"]))
     note = (f'Observed on the Hyperliquid contract\'s Daily candles ({lv["history_days"]} days'
             f' since {_on_day(lv["history_from"])}): ISO weeks from Monday 00:00 UTC, '
             f'calendar months UTC; a weekly swing is a week\'s high or low beyond the two '
-            f'weeks before and after it, confirmed two weeks later.')
+            f'weeks before and after it, confirmed two weeks later. Distances in R from the '
+            f'entry to the plan\'s stop.')
     if p:
         note += (f' The projection extends the 20-day base before the breakout, '
                  f'{p["low"]} ({_on_day(p["low_at"])}) to {p["high"]} ({_on_day(p["high_at"])}).')
     note += ' Indicative only: no rule, exit or sale depends on these levels.'
-    rows.append(f'<p class="note">{h(note)}</p>')
+    detail.append(f'<p class="note">{h(note)}</p>')
+    rows.append(_fold("All technical levels", f"{len(above) + len(below)}", "".join(detail)))
     return "".join(rows)
 
 
