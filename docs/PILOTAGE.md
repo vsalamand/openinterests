@@ -118,6 +118,13 @@ un niveau indicatif d'une sortie.
    l'annonce ; à trancher (E1 aligner les documents, E2 construire le
    retest), avec la limite de temps (T1 14 jours, T2 prolongée tant que le
    suiveur est actif, T3 fixe plus longue).
+   **Contrat de règles révisé, brouillon v3**
+   (`docs/machine/MOMENTUM-RULES-V3-DRAFT.md`) : sans sortie forcée à
+   14 jours, plusieurs plans indépendants par instrument (un plan par
+   contrat et jour de cassure), plafonds de risque à décider avant de lever
+   le blocage (1,5 % par instrument, 3 % pour le portefeuille proposés),
+   blocage de 14 jours après un stop conservé, décision explicite sur
+   l'entrée (EN1, EN2, EN3). Production en règles v2 jusqu'à l'arbitrage.
 3. **La limitation des propositions par scan** : la question reste
    ouverte (le plafond de six est celui du mandat).
 4. La ratification de toute PR `deploy/` ; le jugement d'admission ;
