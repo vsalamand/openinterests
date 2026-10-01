@@ -69,7 +69,7 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, page_url=None) -> dict:
         "quantity": plan["size_ref"],
         "reason": "\n".join([f"{tg.NAME} · rank {plan['rank']} · score "
                              f"{plan['score']['total']}",
-                             *[f"• {w}" for w in why.signal(plan)]]),
+                             *[f"• {w}" for w in why.criteria(plan)]]),
         "risk_to_stop": plan["risk_ref_usd"], "side": "buy",
         "stop_rule": f"{plan['initial_stop']} · below the breakout candle's low, never moved",
         "unbounded_residual": f"none — {NETWORK}",

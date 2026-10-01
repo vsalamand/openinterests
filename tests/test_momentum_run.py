@@ -310,3 +310,33 @@ def test_switched_on_without_capital_the_plan_is_withheld_with_its_reason(tmp_pa
     world.rows["first"][0][1]["markPx"] = near_low("COINA")
     record = scan_in(tmp_path, world, issue_plans=True)
     assert record["withheld"] == {"COINA": "no reference capital"}
+
+
+def d1_capture(tmp_path, *, oi="1200"):
+    """The product's capture at t − 24 h: COINA's open interest then."""
+    row = {"openInterest": oi, "markPx": "2", "oraclePx": "2", "funding": "0",
+           "dayNtlVlm": "1"}
+
+    def post(body):
+        if body["type"] == "perpDexs":
+            return [None]
+        return [{"universe": [{"name": "COINA"}]}, [dict(row)]]
+    capture.append(tmp_path, capture.read(post=post, clock=clock_at(T0 - DAY + 60_000)))
+
+
+def test_the_24_hour_open_interest_is_recorded_for_display_only(tmp_path):
+    """Vincent, 2026-10-01: Δ OI 24 h read from the captures, recorded on each
+    candidate; the score and the ranking do not see it."""
+    without = scan_in(tmp_path / "a", World())["candidates"][0]
+    assert without["oi_d1"] is None
+    d1_capture(tmp_path / "b")
+    top = scan_in(tmp_path / "b", World())["candidates"][0]
+    assert top["oi_d1"] == D("1200")
+    assert top["oi_d1_at_ms"] == T0 - DAY + 60_000
+    assert top["score"] == without["score"] and top["rank"] == without["rank"]
+
+
+def test_the_outperformance_gaps_over_the_retained_comparator_are_recorded(tmp_path):
+    top = scan_in(tmp_path, World())["candidates"][0]
+    g24, g7 = top["outperformance"]
+    assert g24 > 0 and g7 > 0

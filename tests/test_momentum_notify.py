@@ -46,8 +46,9 @@ def plan(followed=True, **over):
 
 def scan_record(plans, *, others=(), withheld=None):
     """The scan record `run.py` writes, for these plans and candidates."""
-    rows = [{"coin": p["instrument"], "score": {"total": p["score"]["total"]},
-             "rank": p["rank"], "state": "plan"} for p in plans]
+    rows = [{"coin": p["instrument"], "score": p["score"], "rank": p["rank"],
+             "state": "plan", "oi_now": "1061000", "oi_d1": "980000",
+             "outperformance": ["0.081", "0.21"]} for p in plans]
     rows += [{"coin": c, "score": {"total": sc}, "rank": len(rows) + i + 1, "state": st}
              for i, (c, sc, st) in enumerate(others)]
     return {"scan_id": EXAMPLE["scan_id"], "session": "asia",
@@ -201,7 +202,8 @@ def test_a_followed_plan_is_listed_and_proposed_on_the_list_no_card_pushed(tmp_p
     assert out["proposed"] == [EXAMPLE["plan_id"]]
     [liste] = scene.texts()
     assert liste.startswith("<b>Momentum Breakout · Asia open · 02:00 Paris</b>")
-    assert "<b>COINA</b> · vol 2.3× · body 75 % · 7d +31 %" in liste and "Entry" not in liste
+    assert "<b>COINA</b> · breakout vol 2.3× · vs BTC +21 pts/7d · ΔOI 24h +8 %" in liste
+    assert "Entry" not in liste
     f = scene.fiche()
     assert f["approval"]["number"] == 1 and f["events"][-1]["kind"] == "sent"
     p = scene.proposal()
@@ -591,8 +593,9 @@ def test_the_opened_card_links_its_plan_page_on_the_dashboard(tmp_path):
     scene.open("mbs-asia-2026-10-02-COINB")
     text = scene.double.envoyes[scene.card("mbs-asia-2026-10-02-COINB")]["text"]
     assert text.startswith("<b>#2 COINB · LONG</b>")
-    assert text.endswith('<a href="http://h:8787/plan-mbs-asia-2026-10-02-COINB.html">'
-                         'Plan ›</a>')
+    assert ('nothing sold · exit at the stop or after 14 days\n'
+            '<a href="http://h:8787/plan-mbs-asia-2026-10-02-COINB.html">Plan ›</a>\n\n'
+            '<b>Market</b>') in text
 
 
 def test_the_list_and_the_card_name_the_same_deadline(tmp_path):

@@ -101,7 +101,7 @@ def held(seconds: int) -> str:
 def view_from_fiche(fiche: dict, page_url=None) -> dict:
     """The view of a plan fiche; `page_url` its page on the dashboard."""
     return {
-        "instrument": fiche["instrument"], "facts": why.signal(fiche),
+        "instrument": fiche["instrument"], "facts": why.criteria(fiche),
         "entry": fiche["entry"]["price"],
         "stop": fiche["initial_stop"], "risk_pct": fiche["risk_pct"],
         "risk_ref_usd": fiche["risk_ref_usd"], "capital": fiche["reference_capital_usd"],
@@ -135,7 +135,7 @@ def view(proposee: dict) -> dict:
     risk = Decimal(str(proposee["risk_to_stop"]))
     capital = Decimal(str(proposee["funded_capital"]))
     facts = [x[2:] for x in str(proposee["reason"]).split("\n")[1:] if x.startswith("• ")]
-    if len(facts) != 2 or capital <= 0:
+    if not facts or capital <= 0:
         raise ValueError("reason or funded capital unreadable")
     return {
         "instrument": proposee["coin"], "facts": facts,
@@ -257,11 +257,22 @@ def _price(v: dict, price) -> str:
             + esc(f"at {local_time(at_ms // 1000, seconds=True)} · {_signed(gap)} vs entry"))
 
 
+def _criteria(lines: list) -> list:
+    """« Group: values » → the group in bold above its values."""
+    out = []
+    for line in lines:
+        group, _, values = line.partition(": ")
+        out += ["", _b(group), esc(values[:1].upper() + values[1:])] if values \
+            else ["", esc(line)]
+    return out
+
+
 def _card(v: dict, number: int, price=None) -> str:
     """What a trader decides on, in the trading platforms' own terms: the
     instrument, its side and validity; the current price, the entry, the SL
     with its distance and the capital risked there, the +2R price and what
-    it does; two facts of the signal; the plan's page."""
+    it does; the plan's page; then every criterion of the signal with its
+    value, in the Screener's four groups."""
     lines = [
         _b(f"{label(number)} {v['instrument']} · LONG"),
         f"⏰ Valid until {_b(_deadline(v['expires_ms'], v['ref_ms']))}", "",
@@ -269,11 +280,10 @@ def _card(v: dict, number: int, price=None) -> str:
         f"Entry ≈ {_b(esc(v['entry']))}",
         f"SL {_b(esc(v['stop']))} " + esc(f"({_stop_distance(v)})"),
         esc(f"Risk −{_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of capital"),
-        f"+2R {_b(esc(v['plus_2r']))}: " + esc(PLUS_2R_EFFECT), "",
-        *[esc(x) for x in v["facts"]]]
+        f"+2R {_b(esc(v['plus_2r']))}: " + esc(PLUS_2R_EFFECT)]
     if v.get("page_url"):
-        lines += ["", f'<a href="{esc(v["page_url"])}">Plan ›</a>']
-    return "\n".join(lines)
+        lines.append(f'<a href="{esc(v["page_url"])}">Plan ›</a>')
+    return "\n".join(lines + _criteria(v["facts"]))
 
 
 def card(fiche: dict, number: int, page_url=None, price=None) -> str:

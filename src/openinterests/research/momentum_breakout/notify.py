@@ -284,7 +284,7 @@ class Notifier:
                 row.update(number=(f["approval"] or {}).get("number") or planned[f["plan_id"]],
                            state="to decide" if choice == "pending" else choice,
                            expires_ms=rec.ms(f["signal_expires_at"]),
-                           nonce=nonces.get(f["plan_id"]), metrics=why.metrics(f))
+                           nonce=nonces.get(f["plan_id"]), metrics=why.deltas(c))
             elif f is not None:
                 sent = [e["detail"] for e in f["events"] if e["kind"] == "not_sent"]
                 row["reason"] = sent[-1] if sent else "plan not proposed yet"

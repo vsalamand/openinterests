@@ -50,6 +50,12 @@ def _beaten(inst: dict) -> dict:
     return out
 
 
+def outperformance(inst: dict, comparator: str) -> "tuple | None":
+    """(gap 24 h, gap 7 days) over the comparator the score retained, for the
+    card (display only); None when it is not beaten on both horizons."""
+    return _beaten(inst).get(comparator)
+
+
 def judge(inst: dict) -> "str | None":
     return judge_before_volume(inst) or volume_reason(inst["volume"])
 
