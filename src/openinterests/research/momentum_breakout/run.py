@@ -126,11 +126,22 @@ def run_scan(session: str, *, root, post=post_json, clock=time.time, sleep=time.
         if reason:
             excluded[coin] = reason
             continue
+        score = scan.score(inst)
+        #: DISPLAY ONLY (Vincent, 2026-10-01): the list's Δ volume and Δ OI over
+        #: 24 hours, read from the captures; a missing capture stays None —
+        #: shown as unavailable, never made up, never a filter.
+        oi_d1 = capture.open_interest_at(root, coin, t_ms - capture.D_MINUS_1_MS)
+        ntl_d1 = capture.day_notional_at(root, coin, t_ms - capture.D_MINUS_1_MS)
         candidates.append({
             "coin": coin, "market": capture.market_of(coin), "day_notional": inst["day_notional"],
             "mark": Decimal(mark), "funding": inst["funding"], "daily": facts,
             "oi_now": inst["oi_now"], "oi_d3": d3[0], "oi_d3_at_ms": d3[1],
-            "volume_bounds": inst["volume"], "score": scan.score(inst)})
+            "oi_d1": None if oi_d1 is None else oi_d1[0],
+            "oi_d1_at_ms": None if oi_d1 is None else oi_d1[1],
+            "day_notional_d1": None if ntl_d1 is None else ntl_d1[0],
+            "day_notional_d1_at_ms": None if ntl_d1 is None else ntl_d1[1],
+            "outperformance": scan.outperformance(inst, score["comparator"]),
+            "volume_bounds": inst["volume"], "score": score})
 
     ranked = scan.rank(candidates)
     counts = {}

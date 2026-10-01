@@ -65,6 +65,15 @@ def _blocked(coin: str, fiches: list, at_ms: int) -> "str | None":
     return None
 
 
+def _beats(c: dict) -> str:
+    """« beats BTC by 0.081 over 24 h and 0.21 over 7 days » when the scan
+    recorded the gaps (fractions, like the changes), else « beats BTC »."""
+    name, gaps = c["score"]["comparator"], c.get("outperformance")
+    if not gaps:
+        return f"beats {name}"
+    return f"beats {name} by {gaps[0]} over 24 h and {gaps[1]} over 7 days"
+
+
 def _filters(c: dict, at: str) -> list:
     d = c["daily"]
     lo, hi = c["volume_bounds"]
@@ -81,7 +90,7 @@ def _filters(c: dict, at: str) -> list:
         ("trend", f"close {d['close']} > EMA 50 {d['ema_50']}", "above", "Hyperliquid Daily"),
         ("RSI", d["rsi_14"], "55 to 75", "Hyperliquid Daily"),
         ("ADX", d["adx_14"], "> 22", "Hyperliquid Daily"),
-        ("relative strength", f"beats {c['score']['comparator']}", "24 h and 7 days",
+        ("relative strength", _beats(c), "24 h and 7 days",
          "Hyperliquid Daily"),
         ("open interest", f"{c['oi_now']} vs {c['oi_d3']} at {rec.iso(c['oi_d3_at_ms'])}",
          "higher than at t − 72 h", "Hyperliquid, captured"),

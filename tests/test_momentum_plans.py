@@ -172,6 +172,17 @@ def test_the_fiche_records_its_filters_with_sources_and_read_times(tmp_path):
 
 
 
+def test_the_relative_strength_row_records_the_gaps_when_the_scan_has_them(tmp_path):
+    """Vincent, 2026-10-01: the card shows the outperformance over 24 h and
+    7 days; a scan recorded before has the comparator alone."""
+    rows = {x["name"]: x["value"] for x in issue(tmp_path / "a", scan(dict(
+        candidate(), outperformance=["0.081", "0.21"])))["issued"][0]["filters"]}
+    assert rows["relative strength"] == "beats BTC by 0.081 over 24 h and 0.21 over 7 days"
+    rows = {x["name"]: x["value"] for x in issue(tmp_path / "b", scan(candidate()))[
+        "issued"][0]["filters"]}
+    assert rows["relative strength"] == "beats BTC"
+
+
 def test_the_entry_is_the_mark_read_when_the_fiche_is_written(tmp_path):
     """The follow counts the entry as its first observation: an entry dated at
     the scan's read, 70 seconds before the fiche exists, would open with a

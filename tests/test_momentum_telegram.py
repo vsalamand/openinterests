@@ -63,23 +63,23 @@ def closed(result_state="final", **result):
 
 # The list: the plans one can act on, to compare and open.
 
-def row(coin, number=None, state=None, nonce=None, metrics="vol 2.3× · body 75 % · 7d +31 %"):
+def row(coin, number=None, state=None, nonce=None, metrics="Δvol +35 % · ΔOI +8 % · RSI 66"):
     return {"coin": coin, "number": number, "state": state, "nonce": nonce,
             "metrics": metrics, "reason": None,
             "expires_ms": rec.ms(EXAMPLE["signal_expires_at"])}
 
 
-ROWS = [row("COINA", 21, "to decide", "n1", "vol 2.9× · body 78 % · 7d +34 %"),
-        row("COINB", 22, "to decide", "n2", "vol 2.1× · body 88 % · 7d +22 %"),
+ROWS = [row("COINA", 21, "to decide", "n1", "Δvol +35 % · ΔOI +8 % · RSI 66"),
+        row("COINB", 22, "to decide", "n2", "Δvol +12 % · ΔOI n/a · RSI 71"),
         row("COINC")]
 
 LIST = """<b>Momentum Breakout · Asia open · 02:00 Paris</b>
 ⏰ Valid until <b>Sun 4 Oct, 02:00</b>
 
-<b>COINA</b> · vol 2.9× · body 78 % · 7d +34 %
-<b>COINB</b> · vol 2.1× · body 88 % · 7d +22 %
+<b>COINA</b> · Δvol +35 % · ΔOI +8 % · RSI 66
+<b>COINB</b> · Δvol +12 % · ΔOI n/a · RSI 71
 
-<i>vol: breakout volume vs 20-day avg · body: candle body / range · 7d: change</i>"""
+<i>Δ over 24 h · vol: last 24 h vs the 24 h before · RSI 14, daily close</i>"""
 
 
 def test_the_list_compares_the_plans_on_the_same_indicators():
@@ -95,7 +95,7 @@ def test_plans_with_different_deadlines_each_say_their_own():
     rows = [ROWS[0], dict(ROWS[1], expires_ms=ROWS[1]["expires_ms"] - 600_000)]
     text = tg.scan_list(scan(), rows)
     assert "⏰" not in text
-    assert "7d +34 % · until Sun 4 Oct, 02:00" in text and "7d +22 % · until Sun 4 Oct, 01:50" in text
+    assert "RSI 66 · until Sun 4 Oct, 02:00" in text and "RSI 71 · until Sun 4 Oct, 01:50" in text
 
 
 def test_the_list_has_one_open_button_per_plan_to_decide():
@@ -108,7 +108,7 @@ def test_a_decided_plan_says_so_and_loses_its_button():
     rows = [dict(ROWS[0], state="approved"), ROWS[1]]
     text = tg.scan_list(scan(), rows)
     assert "⏰ Valid until" in text
-    assert "<b>COINA</b> · vol 2.9× · body 78 % · 7d +34 % · approved" in text
+    assert "<b>COINA</b> · Δvol +35 % · ΔOI +8 % · RSI 66 · approved" in text
     assert tg.list_keyboard(rows)["inline_keyboard"] == [[
         {"text": "Open COINB", "callback_data": "o:n2"}]]
     done = tg.scan_list(scan(), [dict(ROWS[0], state="approved"), dict(ROWS[1], state="expired")])
@@ -136,11 +136,19 @@ Entry ≈ <b>3.500</b>
 SL <b>3.180</b> (−9.14 %)
 Risk −$75 · 0.75 % of capital
 +2R <b>4.140</b>: trailing stop starts, nothing sold · exit at the stop or after 14 days
+<a href="http://h:8787/plan-mbs-asia-2026-10-02-COINA.html">Plan ›</a>
 
-Close above its 20-day high on 2.3× average volume
-Trend ADX 29 · open interest +6 % in 3 days
+<b>Market</b>
+Vol 24 h $41.2M · price 24 h +12 % · 7 d +31 %
 
-<a href="http://h:8787/plan-mbs-asia-2026-10-02-COINA.html">Plan ›</a>"""
+<b>Breakout</b>
+Close 3.52 &gt; 20-day high 3.41 · volume 2.3× · body 75 % · upper wick 15 %
+
+<b>Trend</b>
+Close &gt; EMA 50 (3.02) · RSI 66 · ADX 29 · beats BTC by +8.1 pts 24 h, +21.0 pts 7 d
+
+<b>Perpetual</b>
+OI 72 h +6 % (filter: rising) · funding 0.004 %/h"""
 
 
 def test_the_card_on_the_reviews_example():

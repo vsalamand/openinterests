@@ -199,10 +199,16 @@ def _captures(root, first_ms: int, last_ms: int):
                     yield capture
 
 
-def open_interest_at(root, coin: str, target_ms: int) -> "tuple | None":
-    """(open interest, read instant) of the capture closest to `target_ms`,
-    admitted within ±10 minutes; the earlier one at equal distance; None
-    when no capture of `coin` is admitted."""
+#: The fields of a captured context, in the order they are written.
+OI, MARK, ORACLE, FUNDING, DAY_NOTIONAL = range(5)
+#: 24 hours, for the list's Δ volume and Δ OI (display only, never a filter).
+D_MINUS_1_MS = 24 * 3600 * 1000
+
+
+def value_at(root, coin: str, target_ms: int, field: int) -> "tuple | None":
+    """(value, read instant) of `field` in the capture closest to
+    `target_ms`, admitted within ±10 minutes; the earlier one at equal
+    distance; None when no capture of `coin` is admitted."""
     best = None
     for capture in _captures(root, target_ms - ADMITTED_MS, target_ms + ADMITTED_MS):
         values = capture["ctx"].get(coin)
@@ -210,5 +216,16 @@ def open_interest_at(root, coin: str, target_ms: int) -> "tuple | None":
             continue
         key = (abs(capture["t_ms"] - target_ms), capture["t_ms"])
         if best is None or key < best[0]:
-            best = (key, Decimal(values[0]), capture["t_ms"])
+            best = (key, Decimal(values[field]), capture["t_ms"])
     return None if best is None else (best[1], best[2])
+
+
+def open_interest_at(root, coin: str, target_ms: int) -> "tuple | None":
+    """(open interest, read instant) of the capture closest to `target_ms`."""
+    return value_at(root, coin, target_ms, OI)
+
+
+def day_notional_at(root, coin: str, target_ms: int) -> "tuple | None":
+    """(24-hour notional volume, read instant) of the capture closest to
+    `target_ms`: Hyperliquid's rolling `dayNtlVlm` at that instant."""
+    return value_at(root, coin, target_ms, DAY_NOTIONAL)
