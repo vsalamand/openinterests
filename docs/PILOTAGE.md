@@ -125,12 +125,15 @@ un niveau indicatif d'une sortie.
    le blocage (1,5 % par instrument, 3 % pour le portefeuille proposés),
    blocage de 14 jours après un stop conservé, décision explicite sur
    l'entrée (EN1, EN2, EN3). Production en règles v2 jusqu'à l'arbitrage.
-   **Signal et entrée, avant v3** (`docs/machine/MOMENTUM-SIGNAL-ENTRY-FRAMING.md`) :
-   le prix du plan est une référence, pas un ordre ; règle des quatre
-   instants (détection après chaque clôture Daily 7 j/7, prix du plan,
-   approbation bornée par P_max et le niveau cassé, exécution recalculée) ;
-   retest comme méthode séparée comptée en entier ; setup B (pivot haut
-   confirmé) face au setup A (plus haut 20 jours). Six décisions.
+   **Signal et entrée, avant v3** (`docs/machine/MOMENTUM-SIGNAL-ENTRY-FRAMING.md`,
+   révision 2) : signal envoyé dès sa détection, premier prix décidable
+   montré à part, ouvertures en données fraîches seulement ; entrée
+   immédiate close définitivement au retour sous le niveau cassé ; +0,5 R
+   plafond d'essai Testnet sous la limite du stop à 10 % ; toute exécution
+   déclarable, marquée hors plan ; retest méthode séparée ; trois setups
+   comparés en entier (A plus haut 20 jours Daily, B pivot Daily, C clôture
+   4h au-dessus d'un pivot Daily) — aucune conclusion sur le R net. Six
+   décisions.
 3. **La limitation des propositions par scan** : la question reste
    ouverte (le plafond de six est celui du mandat).
 4. La ratification de toute PR `deploy/` ; le jugement d'admission ;
