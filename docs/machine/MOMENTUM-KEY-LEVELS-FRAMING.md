@@ -223,7 +223,7 @@ perp.
 | family | SOL | ZEC | xyz:XYZ100 | precision | cost on demand, per plan | distinct interest on a plan's page |
 |---|---|---|---|---|---|---|
 | rolling VWAP 7 / 30 / 90 / 365 d | Binance **exact** (Σ quote ÷ Σ base volume, to the hour from 1h klines); Hyperliquid estimate | same; 365 d on Binance, Hyperliquid estimate from 4h | Hyperliquid estimate only, ≤ 354 d | exact on Binance's own market; estimate on Hyperliquid (no quote volume per candle) | 1d klines: 1 request for 365 d; 1h: 9 requests (≈ 20 weight) | the mean price paid and how far the entry stretches above it; usually **below** a breakout entry: context, not a level ahead |
-| FRVP POC / VAH / VAL 7 / 30 / 90 / 365 d | exact only from Binance trades — 7 d ≈ 25–30 MB, 365 d ≈ 1.3–1.6 GB: not on demand; **estimate** from Binance 1m klines (90 d: 130 requests, ≈ 260 weight, about 1 min; 365 d: 526 requests, ≈ 1 050 weight, 3–5 min) or Hyperliquid 15m / 1h / 4h | same; 30 d exact would be ≈ 0.9 GB of ZEC perp trades | Hyperliquid estimate only | estimate in every on-demand form; finer with Binance 1m than Hyperliquid 1h | as stated | **high**: volume nodes **above** the entry are the overhead supply where a breakout may stall — the most decision-relevant level after the observed highs |
+| FRVP POC / VAH / VAL 7 / 30 / 90 / 365 d | exact only from Binance trades — 7 d ≈ 25–30 MB, 365 d ≈ 1.3–1.6 GB: not on demand; **estimate** from Binance 1m klines (90 d: 130 requests, ≈ 260 weight, about 1 min; 365 d: 526 requests, ≈ 1 050 weight, 3–5 min) or Hyperliquid 15m / 1h / 4h | same; 30 d exact would be ≈ 0.9 GB of ZEC perp trades | Hyperliquid estimate only | estimate in every on-demand form; finer with Binance 1m than Hyperliquid 1h | as stated | **expected high, measured low** (§9): a zone above the entry where much volume traded may act as supply, never certainly; the trial found few such zones on breakout plans |
 | TPO profiles and naked POCs, D / W / M | from 30m H/L: Hyperliquid 3 months, Binance years (spot since 2020) | Binance years | Hyperliquid 3 months | reproducible under its convention, never « exact » (row above) | 30m klines: 3 months ≈ 5 requests; a year ≈ 18 | **moderate**: an untouched POC above the entry as a magnet; convention-heavy, needs explaining |
 | EMA Weekly 21 / 50 / 200 / 800 | 200 W from either venue; 800 W nowhere (15 years) | 200 W only from Binance (394 weeks) | 21 W only | exact from closes, per venue | 1 request | **low**: below a breakout's price; a regime context (« above its 200-week EMA »), never a level ahead |
 
@@ -235,14 +235,101 @@ Binance equivalent shows Hyperliquid's own data, or « not available ».
 
 **Recommendation, in order.**
 
-1. **Next delivery: volume nodes above the entry (FRVP 90 d and 365 d,
-   POC and high-volume nodes), estimated.** From Hyperliquid 1h / 4h for
-   every contract; from Binance 1m klines when a reliable equivalent
-   exists, named Binance. Labelled « estimated from candles ».
-2. **Then, possibly: naked TPO POCs above the entry** (weekly, monthly):
+1. **Volume nodes above the entry (FRVP 90 d and 365 d), estimated** —
+   held pending the trial of §9, which found them absent or weak on the
+   plans studied.
+2. **Possibly: naked TPO POCs above the entry** (weekly, monthly):
    magnets, but a convention to explain; Binance for depth.
 3. **Context only, not as levels ahead**: rolling VWAP (exact on Binance)
    to say how stretched the entry is; Weekly EMAs as a regime line. They
    help little to decide a breakout long.
 4. **Not worth it**: an exact FRVP from Binance trades — hundreds of MB
    to over a GB per plan for a precision a decision does not need.
+
+## 9 · FRVP trial on three contracts (bounded, read-only, 2026-10-01)
+
+Volume profiles over 90 and 365 days ending at a plan-like instant (the
+last closed Daily as the breakout day, its low as the stop, so distances
+read in R; an illustration, not a plan the filters would issue). Each
+candle's quote volume — Hyperliquid: base volume × typical price, an
+estimate; Binance: its own quote volume — spread evenly over its low–high,
+rows 0.5 % of the entry wide; a node is a local peak at ≥ 1.5 × the
+median row.
+
+| case | displayed levels above the entry | nodes above the entry, by granularity | POC |
+|---|---|---|---|
+| **ZEC** 2026-09-30 (historical resistance; entry 1 438.6, 1R 48.4) | 1 443.7 previous week low (+0.1 R), 1 695.0 all-time high (+5.3 R) | 90 d: Hyperliquid 1d none; 4h 1 485, 1 529 (+1.0, +1.9 R); 1h 1 478, 1 521, 1 550 (+0.8, +1.7, +2.3 R); Binance 1h same rows as Hyperliquid 1h; Binance 1m 1 471, 1 514, 1 550. Each node holds 1.2–1.4 % of the window's volume (0.3–0.5 % over 365 d) | far under the entry: Hyperliquid ≈ 816–838, Binance 507 (−43 % to −65 %) |
+| **HYPE** as of 2026-09-22 (price discovery; entry 97.274, 1R 5.112) | 97.816, the breakout day's own high (+0.1 R) | **none**, at every granularity and window, on both venues | 81–82 (90 d), 39–41 (365 d) |
+| **xyz:XYZ100** 2026-09-30 (no Binance equivalent; entry 30 555, 1R 305) | 30 771 weekly swing high, 30 786 all-time high (+0.7, +0.8 R) | **none** (Hyperliquid 1d, 4h, 1h; 365 d covers its 353 days) | 29 410–29 560 (−3 %) |
+
+**Cost measured.** Hyperliquid: one request per window and granularity,
+21–56 weight, 0.3–1.2 s. Binance USDⓈ-M: 1h, 3–7 requests (≈ 15–35
+weight, ≤ 2.5 s); **1m over 90 days, 88 requests, ≈ 440 weight, 31–35 s**
+per plan.
+
+**What the trial shows.**
+- A breakout of a 20-day high usually stands at or above the recent
+  trading range: on two cases of three, no node exists above the entry at
+  all; on ZEC the nodes are thin (≈ 1.4 % of the volume a row), close to
+  the entry (+0.7 to +2.3 R), and move by one row (0.5 %) with the
+  granularity — the Daily candle sees none.
+- They duplicate nothing displayed, but add little to it: the levels that
+  matter on these cases are the exact observed highs (ZEC 1 695, XYZ100
+  30 786).
+- The venue changes the profile: ZEC's POC differs by 40 % between
+  Hyperliquid's estimate and Binance's quote volume.
+
+**Recommendation: no FRVP delivery now.** Reconsider only for a
+breakout under an older, heavily traded range (a recovery), a case these
+three do not show.
+
+## 10 · Which level matters for this trade
+
+**The question.** Among every level available, which one is the most
+relevant to this plan, and why — or none.
+
+**What enters.** Observed Hyperliquid levels above the entry (§5);
+the 20-day-base extensions above the entry, as projections; an external
+level (Binance) only to corroborate a Hyperliquid level, never alone.
+
+**The selection, explainable, frozen at issuance** (the scan's data and
+choice are written on the plan; nothing after the scan is read):
+
+1. **Already crossed is out.** A high above the entry that a later Daily
+   high exceeded before the scan; a former support above the entry that
+   price broke and then rose back above.
+2. **Distance in R** from the plan's own stop: a level under 0.5 R is
+   friction at the entry, said apart, never the main level.
+3. **Within the plan's reach.** The plan lives 14 days: reach = ATR14
+   (Daily) × √14, a typical 14-day excursion. A level beyond it stays
+   consultable, not main.
+4. **Close levels reinforce.** Levels within 0.5 % form one zone; its
+   weight sums its distinct formations — a day's extreme counts once
+   under its strongest name: all-time high 3, weekly swing high 3, weekly
+   swing low (former support) 2, previous month high 2, previous week high
+   or low 1, projection 1.
+5. **Main level**: the heaviest zone between 0.5 R and the reach, weight
+   ≥ 2; ties go to the nearer. Neither the nearest nor the highest R
+   decides by itself. Otherwise: **« no reliable main level »**, with
+   why.
+
+On the page: the main level and one short reason — « all-time high on
+Hyperliquid, +5.3 R, unbroken, within the 14-day reach (≈ 11 R) » — the
+others consultable below it. Nothing is sold there.
+
+**Illustrations** (the last closed Daily as the breakout day, its low as
+the stop; not plans the filters issued):
+
+| contract | entry · 1R · reach | main level | why the others are not |
+|---|---|---|---|
+| ZEC 2026-09-30 | 1 438.6 · 48.4 · ≈ 11 R | **1 695.0, +5.3 R** — all-time high (also last week's and month's high) | 1 443.7 previous week low: +0.1 R, friction at the entry; projections +18.7 R and +27 R: beyond reach |
+| HYPE as of 2026-09-22 | 97.274 · 5.112 · ≈ 3.7 R | **none — price discovery**: the only observed level is the breakout day's own high | 97.816 at +0.1 R: friction; projections 117.16 (+3.9 R), 130.14 (+6.4 R): beyond reach |
+| HYPE 2026-09-30 | 90.945 · 6.399 · ≈ 3 R | **97.999, +1.1 R** — all-time high, before +2R | projections +4.7 R and +6.9 R: beyond reach |
+| xyz:XYZ100 2026-09-30 | 30 555 · 305 · ≈ 4.5 R | **30 786, +0.8 R** — all-time high, before +2R | 30 771 weekly swing high: already crossed |
+| BTC 2026-09-30 | 83 607 · 693 · ≈ 13 R | **87 471, +5.6 R** — last week's and month's high | the heaviest zone, 97 949–98 120 (weight 5), lies at +20.7 R, beyond reach |
+| SOL 2026-09-30 | 118.05 · 1.05 · ≈ 21 R | **124.95, +6.6 R** — last week's and month's high | sixteen weekly swing highs above the entry already crossed; 148.60 swing high (+29 R) beyond reach |
+| LIT 2026-09-30 | 3.9548 · 0.3048 · ≈ 5.8 R | **5.5858, +5.4 R** — all-time high | projections beyond reach |
+
+**Decisions for Vincent.** Show this main level, with its reason, on the
+plan's page (display only, frozen at issuance) — yes or no. A main level
+is not a Target: no sale, no score change, the exit unchanged.
