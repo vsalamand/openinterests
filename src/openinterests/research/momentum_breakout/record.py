@@ -463,6 +463,10 @@ def follow_running(root, *, now_ms: int) -> "str | None":
 
 #: A mark older than this is no current price: the card says it is unavailable.
 MARK_FRESH_MS = 10_000
+#: THE APPROVAL SERVICE READS THE TIME TO THE SECOND, the follow stamps marks
+#: to the millisecond: a mark from within the current second is up to one
+#: second « ahead » of that clock, and still the current price.
+CLOCK_TO_THE_SECOND_MS = 1_000
 
 
 def current_mark(root, coin: str, *, now_ms: int) -> "tuple | None":
@@ -476,7 +480,7 @@ def current_mark(root, coin: str, *, now_ms: int) -> "tuple | None":
         price, at = Decimal(price), int(at)
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError):
         return None
-    if not _alive(doc.get("pid")) or not 0 <= now_ms - at <= MARK_FRESH_MS:
+    if not _alive(doc.get("pid")) or not -CLOCK_TO_THE_SECOND_MS < now_ms - at <= MARK_FRESH_MS:
         return None
     return price, at
 
