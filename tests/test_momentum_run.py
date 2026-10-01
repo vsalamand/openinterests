@@ -312,11 +312,10 @@ def test_switched_on_without_capital_the_plan_is_withheld_with_its_reason(tmp_pa
     assert record["withheld"] == {"COINA": "no reference capital"}
 
 
-def d1_capture(tmp_path, *, oi="1200", notional="20000000"):
-    """The product's capture at t − 24 h: COINA's open interest and its rolling
-    24-hour notional volume then."""
+def d1_capture(tmp_path, *, oi="1200"):
+    """The product's capture at t − 24 h: COINA's open interest then."""
     row = {"openInterest": oi, "markPx": "2", "oraclePx": "2", "funding": "0",
-           "dayNtlVlm": notional}
+           "dayNtlVlm": "1"}
 
     def post(body):
         if body["type"] == "perpDexs":
@@ -325,14 +324,14 @@ def d1_capture(tmp_path, *, oi="1200", notional="20000000"):
     capture.append(tmp_path, capture.read(post=post, clock=clock_at(T0 - DAY + 60_000)))
 
 
-def test_the_24_hour_deltas_are_recorded_for_display_only(tmp_path):
-    """Vincent, 2026-10-01: Δ volume 24 h and Δ OI 24 h read from the captures,
-    recorded on each candidate; the score and the ranking do not see them."""
+def test_the_24_hour_open_interest_is_recorded_for_display_only(tmp_path):
+    """Vincent, 2026-10-01: Δ OI 24 h read from the captures, recorded on each
+    candidate; the score and the ranking do not see it."""
     without = scan_in(tmp_path / "a", World())["candidates"][0]
-    assert without["oi_d1"] is None and without["day_notional_d1"] is None
+    assert without["oi_d1"] is None
     d1_capture(tmp_path / "b")
     top = scan_in(tmp_path / "b", World())["candidates"][0]
-    assert top["oi_d1"] == D("1200") and top["day_notional_d1"] == D("20000000")
+    assert top["oi_d1"] == D("1200")
     assert top["oi_d1_at_ms"] == T0 - DAY + 60_000
     assert top["score"] == without["score"] and top["rank"] == without["rank"]
 

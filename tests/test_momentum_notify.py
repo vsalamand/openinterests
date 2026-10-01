@@ -46,10 +46,9 @@ def plan(followed=True, **over):
 
 def scan_record(plans, *, others=(), withheld=None):
     """The scan record `run.py` writes, for these plans and candidates."""
-    rows = [{"coin": p["instrument"], "score": {"total": p["score"]["total"]},
-             "rank": p["rank"], "state": "plan", "day_notional": "41200000",
-             "day_notional_d1": "30500000", "oi_now": "1061000", "oi_d1": "980000",
-             "daily": {"rsi_14": "66.4"}} for p in plans]
+    rows = [{"coin": p["instrument"], "score": p["score"], "rank": p["rank"],
+             "state": "plan", "oi_now": "1061000", "oi_d1": "980000",
+             "outperformance": ["0.081", "0.21"]} for p in plans]
     rows += [{"coin": c, "score": {"total": sc}, "rank": len(rows) + i + 1, "state": st}
              for i, (c, sc, st) in enumerate(others)]
     return {"scan_id": EXAMPLE["scan_id"], "session": "asia",
@@ -203,7 +202,8 @@ def test_a_followed_plan_is_listed_and_proposed_on_the_list_no_card_pushed(tmp_p
     assert out["proposed"] == [EXAMPLE["plan_id"]]
     [liste] = scene.texts()
     assert liste.startswith("<b>Momentum Breakout · Asia open · 02:00 Paris</b>")
-    assert "<b>COINA</b> · Δvol +35 % · ΔOI +8 % · RSI 66" in liste and "Entry" not in liste
+    assert "<b>COINA</b> · breakout vol 2.3× · vs BTC +21 pts/7d · ΔOI 24h +8 %" in liste
+    assert "Entry" not in liste
     f = scene.fiche()
     assert f["approval"]["number"] == 1 and f["events"][-1]["kind"] == "sent"
     p = scene.proposal()

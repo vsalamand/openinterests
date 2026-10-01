@@ -2,13 +2,13 @@
 
 Vincent, 2026-10-01:
 
-- THE LIST compares every plan on the same three indicators: Δ volume
-  24 h (the contract's last 24 hours against the 24 before: Hyperliquid's
-  rolling `dayNtlVlm` at the scan against its capture closest to t − 24 h),
-  Δ OI 24 h (open interest at the scan against its capture closest to
-  t − 24 h) and the RSI 14 of the last closed Daily candle. A capture
-  missing reads « n/a »: never made up, never a filter. The strategy's open-
-  interest FILTER stays its comparison with t − 72 h.
+- THE LIST compares every plan on the same three indicators: the breakout
+  candle's volume over the average of the 20 previous Daily candles (the
+  scan's estimate), the outperformance over seven days in points against
+  the comparator the score retained (BTC or ETH), and Δ OI 24 h (open
+  interest at the scan against its capture closest to t − 24 h). A value
+  missing reads « n/a »: never made up, never a filter. The strategy's
+  open-interest FILTER stays its comparison with t − 72 h.
 - THE CARD states every criterion of the Screener's Criteria section, with
   the plan's real values, in four groups: Market, Breakout, Trend,
   Perpetual.
@@ -23,7 +23,8 @@ from decimal import ROUND_HALF_UP, Decimal
 D = Decimal
 NA = "n/a"
 #: THE LIST'S LEGEND, said once under its lines.
-LEGEND = "Δ over 24 h · vol: last 24 h vs the 24 h before · RSI 14, daily close"
+LEGEND = ("breakout vol: breakout candle vs 20-day average · pts/7d: 7-day "
+          "outperformance · ΔOI: open interest vs 24 h ago")
 _OI = re.compile(r"^(\S+) vs (\S+) at ")
 _CLEAN = re.compile(r"^body (\S+), upper wick (\S+)$")
 _BREAKOUT = re.compile(r"^close (\S+) > 20-day high (\S+)$")
@@ -55,13 +56,22 @@ def _usd(x: Decimal) -> str:
 
 # -- the list ------------------------------------------------------------------------
 
+def _pts(gap) -> str:
+    """A gap in fractions as signed percentage points: 0.19 → +19 pts."""
+    g = D(str(gap))
+    return f"{'+' if g >= 0 else '−'}{_q(abs(g) * 100)} pts"
+
+
 def deltas(candidate: dict) -> str:
     """One line, the same three indicators for every plan of a list, from the
     scan's record of the candidate."""
-    rsi = candidate.get("daily", {}).get("rsi_14")
-    return (f"Δvol {_change(candidate.get('day_notional'), candidate.get('day_notional_d1'))}"
-            f" · ΔOI {_change(candidate.get('oi_now'), candidate.get('oi_d1'))}"
-            f" · RSI {NA if rsi is None else _q(D(str(rsi)))}")
+    score = candidate.get("score") or {}
+    estimate = (score.get("relative_volume_estimate") or {}).get("value")
+    gaps = candidate.get("outperformance")
+    return (f"breakout vol {NA if estimate is None else str(_q(D(str(estimate)), '0.1')) + '×'}"
+            f" · vs {score.get('comparator') or NA} "
+            f"{NA if not gaps else _pts(gaps[1]) + '/7d'}"
+            f" · ΔOI 24h {_change(candidate.get('oi_now'), candidate.get('oi_d1'))}")
 
 
 # -- the card ------------------------------------------------------------------------

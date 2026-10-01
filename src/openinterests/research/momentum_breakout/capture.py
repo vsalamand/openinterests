@@ -201,7 +201,7 @@ def _captures(root, first_ms: int, last_ms: int):
 
 #: The fields of a captured context, in the order they are written.
 OI, MARK, ORACLE, FUNDING, DAY_NOTIONAL = range(5)
-#: 24 hours, for the list's Δ volume and Δ OI (display only, never a filter).
+#: 24 hours, for the list's Δ OI (display only, never a filter).
 D_MINUS_1_MS = 24 * 3600 * 1000
 
 
@@ -224,8 +224,3 @@ def open_interest_at(root, coin: str, target_ms: int) -> "tuple | None":
     """(open interest, read instant) of the capture closest to `target_ms`."""
     return value_at(root, coin, target_ms, OI)
 
-
-def day_notional_at(root, coin: str, target_ms: int) -> "tuple | None":
-    """(24-hour notional volume, read instant) of the capture closest to
-    `target_ms`: Hyperliquid's rolling `dayNtlVlm` at that instant."""
-    return value_at(root, coin, target_ms, DAY_NOTIONAL)

@@ -248,15 +248,3 @@ def test_a_name_that_is_not_of_its_market_is_refused():
         return [{"universe": [{"name": "xyz:TSLA"}]}, [{}]]
     with pytest.raises(Unavailable):
         cap.read(post=post, clock=lambda: NOON_MS / 1000)
-
-
-def test_the_24_hour_notional_is_read_from_the_capture_closest_to_its_instant(tmp_path):
-    """Display only (Vincent, 2026-10-01): the list's Δ volume 24 h compares
-    the rolling dayNtlVlm at the scan with its capture closest to t − 24 h."""
-    for offset in (-15, 3):
-        reply = answer()
-        reply[1][0]["dayNtlVlm"] = str(5_000_000 + offset)
-        cap.append(tmp_path, read_at(NOON_MS - DAY_MS + offset * MIN_MS, reply))
-    assert cap.day_notional_at(tmp_path, "BTC", NOON_MS - DAY_MS) == (
-        Decimal("5000003"), NOON_MS - DAY_MS + 3 * MIN_MS)
-    assert cap.day_notional_at(tmp_path, "DOGE", NOON_MS - DAY_MS) is None

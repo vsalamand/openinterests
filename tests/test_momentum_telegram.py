@@ -63,23 +63,24 @@ def closed(result_state="final", **result):
 
 # The list: the plans one can act on, to compare and open.
 
-def row(coin, number=None, state=None, nonce=None, metrics="Δvol +35 % · ΔOI +8 % · RSI 66"):
+def row(coin, number=None, state=None, nonce=None,
+        metrics="breakout vol 2.3× · vs BTC +21 pts/7d · ΔOI 24h +8 %"):
     return {"coin": coin, "number": number, "state": state, "nonce": nonce,
             "metrics": metrics, "reason": None,
             "expires_ms": rec.ms(EXAMPLE["signal_expires_at"])}
 
 
-ROWS = [row("COINA", 21, "to decide", "n1", "Δvol +35 % · ΔOI +8 % · RSI 66"),
-        row("COINB", 22, "to decide", "n2", "Δvol +12 % · ΔOI n/a · RSI 71"),
+ROWS = [row("COINA", 21, "to decide", "n1", "breakout vol 2.8× · vs BTC +27 pts/7d · ΔOI 24h +8 %"),
+        row("COINB", 22, "to decide", "n2", "breakout vol 2.1× · vs ETH +19 pts/7d · ΔOI 24h n/a"),
         row("COINC")]
 
 LIST = """<b>Momentum Breakout · Asia open · 02:00 Paris</b>
 ⏰ Valid until <b>Sun 4 Oct, 02:00</b>
 
-<b>COINA</b> · Δvol +35 % · ΔOI +8 % · RSI 66
-<b>COINB</b> · Δvol +12 % · ΔOI n/a · RSI 71
+<b>COINA</b> · breakout vol 2.8× · vs BTC +27 pts/7d · ΔOI 24h +8 %
+<b>COINB</b> · breakout vol 2.1× · vs ETH +19 pts/7d · ΔOI 24h n/a
 
-<i>Δ over 24 h · vol: last 24 h vs the 24 h before · RSI 14, daily close</i>"""
+<i>breakout vol: breakout candle vs 20-day average · pts/7d: 7-day outperformance · ΔOI: open interest vs 24 h ago</i>"""
 
 
 def test_the_list_compares_the_plans_on_the_same_indicators():
@@ -95,7 +96,8 @@ def test_plans_with_different_deadlines_each_say_their_own():
     rows = [ROWS[0], dict(ROWS[1], expires_ms=ROWS[1]["expires_ms"] - 600_000)]
     text = tg.scan_list(scan(), rows)
     assert "⏰" not in text
-    assert "RSI 66 · until Sun 4 Oct, 02:00" in text and "RSI 71 · until Sun 4 Oct, 01:50" in text
+    assert "ΔOI 24h +8 % · until Sun 4 Oct, 02:00" in text
+    assert "ΔOI 24h n/a · until Sun 4 Oct, 01:50" in text
 
 
 def test_the_list_has_one_open_button_per_plan_to_decide():
@@ -108,7 +110,7 @@ def test_a_decided_plan_says_so_and_loses_its_button():
     rows = [dict(ROWS[0], state="approved"), ROWS[1]]
     text = tg.scan_list(scan(), rows)
     assert "⏰ Valid until" in text
-    assert "<b>COINA</b> · Δvol +35 % · ΔOI +8 % · RSI 66 · approved" in text
+    assert "<b>COINA</b> · breakout vol 2.8× · vs BTC +27 pts/7d · ΔOI 24h +8 % · approved" in text
     assert tg.list_keyboard(rows)["inline_keyboard"] == [[
         {"text": "Open COINB", "callback_data": "o:n2"}]]
     done = tg.scan_list(scan(), [dict(ROWS[0], state="approved"), dict(ROWS[1], state="expired")])
