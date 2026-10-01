@@ -72,7 +72,7 @@ with every new candle.*
 | EMA Daily 21 / 50 / 200 / 800 | trend supports below the entry, rarely above a breakout | EMA seeded by the SMA of its first N closes, Daily closes | 21/50 always for a plan (the scan needs 50 candles); 200 needs 200 d (HYPE yes, io:SNDK no); 800 only for the oldest (BTC) | none beyond a full Daily read | exact, evolving |
 | EMA Weekly 21 / 50 / 200 / 800 | long-term trend | ISO-week closes from Daily | 21: ≥ 21 weeks; 50: about one year; 200: 4 years — none except BTC's served history; 800: none | none | exact, evolving |
 | FRVP POC / VAH / VAL, 7 / 30 / 90 / 365 days | high-volume nodes as magnets or barriers | each candle's volume spread evenly over its low–high into fixed-width rows; value area 70 % | 15m for 7/30 d, 1h for 90 d, 4h for 365 d | 54–103 weight per window | **estimate only** — never "exact" from candles |
-| TPO POC / VAH / VAL, Daily / Weekly / Monthly, naked POC | auction value areas; an untouched (naked) POC as a magnet | 30-minute brackets from 30m candles, each marking every row between its low and high; UTC sessions; row width fixed; naked = not revisited by any later candle | 30m covers about 104 days: Daily and Weekly profiles for 3 months, Monthly for 3 at most; older naked POCs not computable | 30m read 54–103 weight | exact **under its convention** (row width, UTC session), not equal to another platform's; fixed once the session closes |
+| TPO POC / VAH / VAL, Daily / Weekly / Monthly, naked POC | auction value areas; an untouched (naked) POC as a magnet | 30-minute brackets from 30m candles, each marking every row between its low and high (the standard Market Profile marking); UTC sessions; row width fixed; naked = not revisited by any later candle | 30m covers about 104 days on Hyperliquid: Daily and Weekly profiles for 3 months, Monthly for 3 at most; older naked POCs need another venue (§8) | 30m read 54–103 weight | **reproducible from 30-minute highs and lows, never « exact »**: a bracket's range is marked whole, whether or not every price inside traded; differs from another platform's under another row width or session; fixed once the session closes |
 | trendlines | dynamic resistance or support | through two confirmed swing points, projected to the scan instant | needs two confirmed pivots on the chosen period | none beyond the Daily read | exact under its convention, but **evolving** and ambiguous in its choice of points |
 
 **Measured sample (2026-10-01)**, Daily candles served and what they
@@ -150,9 +150,11 @@ six plans ≤ 350 weight, against a scan of about 2 400):
 2. **One projected level**, labelled projected: the 20-day-base extension
    at 1.0 and 1.618, or « no reliable technical objective ».
 
-Not in the first delivery: VWAP, FRVP and TPO (estimates or windows of
-three months at most, 50–100 weight each), Weekly EMAs (unavailable for
-nearly every contract), trendlines (evolving, ambiguous).
+Not in the first delivery: VWAP, FRVP, TPO and Weekly EMAs — not because
+the data are out of reach (another venue may serve them, §8), but because
+they are estimates, conventions or context rather than levels a trader
+reads at once; trendlines (evolving, ambiguous). §8 orders what deserves a
+next delivery.
 
 Shown on the plan's dashboard page under « Technical levels —
 indicative, nothing is sold there ». No filter, score, follow, +2R or
@@ -196,3 +198,51 @@ candle.
 
 Nothing else needs a decision: conventions above are the builder's, and
 are stated on the page.
+
+## 8 · Other venues: what Binance adds (bounded check, 2026-10-01)
+
+Hyperliquid's limits are not the data's limits: Binance serves longer
+histories, and per-candle **quote volume**. A bounded, read-only check on
+three representative contracts — no collection, no archive:
+
+| contract | Hyperliquid Daily history | Binance equivalent | price gap at the check |
+|---|---|---|---|
+| SOL (liquid, on both) | 2 209 days from 2020-09-14 — the very day Binance listed its SOL USDⓈ-M perpetual: Hyperliquid's early history looks imported, origin unverified | spot SOLUSDT weekly from 2020-08-10 (321 weeks); USDⓈ-M from 2020-09-14 | spot +0.047 %, perp +0.013 % against Hyperliquid's mid |
+| ZEC (short on Hyperliquid) | 1 364 days from 2023-01-07 (194 weeks) | spot ZECUSDT weekly from 2019-03-18 (394 weeks); USDⓈ-M from 2020-02-03 | spot +0.119 %, perp +0.035 % |
+| xyz:XYZ100 (deployed, index) | 354 days from 2025-10-13 | **none reliable** | — |
+
+**What Binance serves.** Klines carry the quote volume (Σ price × size,
+exact) and the trade count: spot 1 000 candles a request (about 2 weight
+of 6 000 a minute, 0.3 s), USDⓈ-M 1 500 (about 6 weight of 2 400). Its
+public bulk files hold every aggregated trade: one day of 2026-09-29 is
+3.5 MB zipped for SOLUSDT spot, 4.3 MB perp, 8.5 MB ZECUSDT spot, 30.8 MB
+perp.
+
+**Family by family, per contract:**
+
+| family | SOL | ZEC | xyz:XYZ100 | precision | cost on demand, per plan | distinct interest on a plan's page |
+|---|---|---|---|---|---|---|
+| rolling VWAP 7 / 30 / 90 / 365 d | Binance **exact** (Σ quote ÷ Σ base volume, to the hour from 1h klines); Hyperliquid estimate | same; 365 d on Binance, Hyperliquid estimate from 4h | Hyperliquid estimate only, ≤ 354 d | exact on Binance's own market; estimate on Hyperliquid (no quote volume per candle) | 1d klines: 1 request for 365 d; 1h: 9 requests (≈ 20 weight) | the mean price paid and how far the entry stretches above it; usually **below** a breakout entry: context, not a level ahead |
+| FRVP POC / VAH / VAL 7 / 30 / 90 / 365 d | exact only from Binance trades — 7 d ≈ 25–30 MB, 365 d ≈ 1.3–1.6 GB: not on demand; **estimate** from Binance 1m klines (90 d: 130 requests, ≈ 260 weight, about 1 min; 365 d: 526 requests, ≈ 1 050 weight, 3–5 min) or Hyperliquid 15m / 1h / 4h | same; 30 d exact would be ≈ 0.9 GB of ZEC perp trades | Hyperliquid estimate only | estimate in every on-demand form; finer with Binance 1m than Hyperliquid 1h | as stated | **high**: volume nodes **above** the entry are the overhead supply where a breakout may stall — the most decision-relevant level after the observed highs |
+| TPO profiles and naked POCs, D / W / M | from 30m H/L: Hyperliquid 3 months, Binance years (spot since 2020) | Binance years | Hyperliquid 3 months | reproducible under its convention, never « exact » (row above) | 30m klines: 3 months ≈ 5 requests; a year ≈ 18 | **moderate**: an untouched POC above the entry as a magnet; convention-heavy, needs explaining |
+| EMA Weekly 21 / 50 / 200 / 800 | 200 W from either venue; 800 W nowhere (15 years) | 200 W only from Binance (394 weeks) | 21 W only | exact from closes, per venue | 1 request | **low**: below a breakout's price; a regime context (« above its 200-week EMA »), never a level ahead |
+
+**Naming.** A level computed on Binance is always named for its venue and
+market — « Binance spot SOLUSDT » or « Binance USDⓈ-M SOLUSDT » — and
+never shown as a level observed on the Hyperliquid contract; the page
+states the price gap at the read. A deployed contract with no reliable
+Binance equivalent shows Hyperliquid's own data, or « not available ».
+
+**Recommendation, in order.**
+
+1. **Next delivery: volume nodes above the entry (FRVP 90 d and 365 d,
+   POC and high-volume nodes), estimated.** From Hyperliquid 1h / 4h for
+   every contract; from Binance 1m klines when a reliable equivalent
+   exists, named Binance. Labelled « estimated from candles ».
+2. **Then, possibly: naked TPO POCs above the entry** (weekly, monthly):
+   magnets, but a convention to explain; Binance for depth.
+3. **Context only, not as levels ahead**: rolling VWAP (exact on Binance)
+   to say how stretched the entry is; Weekly EMAs as a regime line. They
+   help little to decide a breakout long.
+4. **Not worth it**: an exact FRVP from Binance trades — hundreds of MB
+   to over a GB per plan for a precision a decision does not need.
