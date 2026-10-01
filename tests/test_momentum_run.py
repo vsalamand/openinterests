@@ -292,6 +292,10 @@ def test_switched_on_the_best_candidate_becomes_a_conforming_fiche(tmp_path):
     assert fiche["entry"]["price"] == near_low("COINA")
     assert fiche["identity"] == {"market": "first", "contract": "COINA"}
     assert fiche["version"] == 2
+    # indicative levels from the contract's whole Daily history (Vincent, 2026-10-01)
+    levels = fiche["levels"]
+    assert levels["source"] == "Hyperliquid Daily candles" and levels["history_days"] > 50
+    assert any(x["kind"] == "Hyperliquid all-time high" for x in levels["observed"])
 
 
 def test_at_the_close_of_a_twelve_percent_candle_the_stop_is_beyond_ten_percent(tmp_path):

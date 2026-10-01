@@ -38,7 +38,8 @@
   "events",
   "result",
   "trade_result",
-  "approval"
+  "approval",
+  "levels"
  ],
  "properties": {
   "schema": {
@@ -968,6 +969,134 @@
       },
       "message_id": {
        "type": "integer"
+      }
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "levels": {
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "source",
+      "history_days",
+      "history_from",
+      "observed",
+      "projected",
+      "projected_why"
+     ],
+     "properties": {
+      "source": {
+       "enum": [
+        "Hyperliquid Daily candles"
+       ]
+      },
+      "history_days": {
+       "type": "integer"
+      },
+      "history_from": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "observed": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "price",
+         "kind",
+         "at"
+        ],
+        "properties": {
+         "price": {
+          "type": "string",
+          "pattern": "^-?\\d+(\\.\\d+)?$"
+         },
+         "kind": {
+          "enum": [
+           "previous week high",
+           "previous week low",
+           "previous month high",
+           "previous month low",
+           "weekly swing high",
+           "weekly swing low",
+           "Hyperliquid all-time high"
+          ]
+         },
+         "at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+         }
+        }
+       }
+      },
+      "projected": {
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "low",
+          "low_at",
+          "high",
+          "high_at",
+          "x1",
+          "x1618"
+         ],
+         "properties": {
+          "low": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "low_at": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+          },
+          "high": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "high_at": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+          },
+          "x1": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "x1618": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          }
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "projected_why": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
       }
      }
     },

@@ -161,13 +161,16 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
                    "incomplete_from": None, "incomplete_reason": None},
         "trade_result": None,
         "approval": None,
+        "levels": None,
     }
     return fiche
 
 
 def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals: dict,
-          entries: "dict | None" = None, fee_params: "dict | None" = None) -> dict:
-    """{"issued": [fiche, …], "withheld": {coin: reason}} for this scan."""
+          entries: "dict | None" = None, fee_params: "dict | None" = None,
+          levels: "dict | None" = None) -> dict:
+    """{"issued": [fiche, …], "withheld": {coin: reason}} for this scan;
+    `levels` maps a coin to its indicative levels (`levels.compute`)."""
     issued, withheld = [], {}
     existing = store.all()
     known = {f["plan_id"] for f in existing}
@@ -195,6 +198,7 @@ def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals
             withheld[c["coin"]] = built
             continue
         fiche = built
+        fiche["levels"] = (levels or {}).get(c["coin"])
         store.save(fiche)
         existing.append(fiche)
         issued.append(fiche)

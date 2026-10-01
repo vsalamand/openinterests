@@ -145,6 +145,20 @@ FICHE = {
     #: until when it can be approved, and the scan announcement it followed.
     "approval": opt({"number": INT, "intention_id": STR, "sent_at": TIME,
                      "not_after": TIME, "message_id": INT}),
+    #: INDICATIVE TECHNICAL LEVELS (Vincent's GO, 2026-10-01, `levels.py`):
+    #: observed on the Hyperliquid contract's Daily candles, and one projected;
+    #: nothing is sold there. Null when the history could not be read.
+    "levels": opt({"source": enum("Hyperliquid Daily candles"), "history_days": INT,
+                   "history_from": opt(TIME),
+                   "observed": listof({"price": DEC,
+                                       "kind": enum("previous week high", "previous week low",
+                                                    "previous month high", "previous month low",
+                                                    "weekly swing high", "weekly swing low",
+                                                    "Hyperliquid all-time high"),
+                                       "at": TIME}),
+                   "projected": opt({"low": DEC, "low_at": TIME, "high": DEC, "high_at": TIME,
+                                     "x1": DEC, "x1618": DEC}),
+                   "projected_why": opt(STR)}),
 }
 
 # -- instants -------------------------------------------------------------------

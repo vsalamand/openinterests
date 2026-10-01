@@ -282,3 +282,48 @@ def test_the_risk_at_stop_is_said_to_be_before_fees_funding_and_gaps():
     assert "before fees, funding and gaps" in html
     strategy = pg.render([], rendered_ms=1_790_899_300_000)["strategy.html"]
     assert "not a maximum net loss" in strategy
+
+
+# -- indicative technical levels (Vincent's GO, 2026-10-01) ------------------------
+
+def with_levels(observed, projected=None, days=666, since="2024-12-05T00:00:00.000Z"):
+    return fiche(levels={"source": "Hyperliquid Daily candles", "history_days": days,
+                         "history_from": since, "observed": observed,
+                         "projected": projected,
+                         "projected_why": None if projected else "no reliable technical objective"})
+
+
+def level(price, kind, day):
+    return {"price": price, "kind": kind, "at": f"{day}T00:00:00.000Z"}
+
+
+def test_the_plan_page_shows_indicative_levels_nearest_the_entry_first():
+    html = plan_page(with_levels(
+        [level("3.910", "Hyperliquid all-time high", "2026-06-11"),
+         level("3.620", "previous month high", "2026-09-02"),
+         level("3.300", "previous week low", "2026-09-29"),
+         level("3.050", "weekly swing low", "2026-08-17")],
+        {"low": "2.900", "low_at": "2026-09-10T00:00:00.000Z", "high": "3.410",
+         "high_at": "2026-09-30T00:00:00.000Z", "x1": "3.920", "x1618": "4.235"}))
+    assert "Technical levels — indicative, nothing is sold there" in html
+    assert html.index("Previous month high") < html.index("Hyperliquid all-time high")
+    assert "3.620 · 2 Sep 2026 · above" in html and "3.300 · 29 Sep 2026 · below" in html
+    assert "3.920 (× 1.0) · 4.235 (× 1.618)" in html
+    assert "no rule, exit or sale depends on these levels" in html
+
+
+def test_no_level_above_the_entry_reads_price_discovery_with_its_history():
+    html = plan_page(with_levels([level("3.300", "previous week low", "2026-09-29")]))
+    assert ("none — price discovery on Hyperliquid (666 days of history since 5 Dec 2024)"
+            in html)
+    assert "no reliable technical objective" in html
+
+
+def test_without_a_readable_history_the_levels_are_said_unavailable():
+    assert "not available — the Daily history could not be read" in plan_page(fiche(levels=None))
+
+
+def test_the_levels_section_names_no_target():
+    html = plan_page(with_levels([level("3.910", "Hyperliquid all-time high", "2026-06-11")]))
+    for word in ("Target", "target", "Take profit"):
+        assert not re.search(rf"\b{re.escape(word)}\b", html), word
