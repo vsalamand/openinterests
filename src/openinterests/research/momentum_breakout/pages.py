@@ -562,10 +562,28 @@ def _on_day(iso_text) -> str:
     return datetime.strptime(iso_text[:10], "%Y-%m-%d").strftime("%-d %b %Y")
 
 
+def _projected_row(p, entry) -> str:
+    """The two extensions of the 20-day base, shown as levels to come only
+    when they lie above the entry (Vincent, 2026-10-01)."""
+    if not p:
+        return kv("Projected", "no reliable technical objective")
+    names = (("x1", "1.0"), ("x1618", "1.618"))
+    ahead = [f'{p[k]} (× {m})' for k, m in names if _d(p[k]) > _d(entry)]
+    under = [f'{p[k]} (× {m})' for k, m in names if _d(p[k]) <= _d(entry)]
+    if not ahead:
+        return kv("Projected", f'none ahead — the 20-day-base extensions {under[0]} and '
+                               f'{under[1]} are already under the entry')
+    text = " · ".join(ahead)
+    if under:
+        text += f' — {under[0]} is already under the entry'
+    return kv("Projected ahead · 20-day base", text)
+
+
 def _technical_levels(f) -> str:
     """Indicative levels (Vincent's GO, 2026-10-01): observed on the contract's
-    Hyperliquid Daily candles, nearest to the entry first, and one projected
-    level — nothing is sold at any of them."""
+    Hyperliquid Daily candles, nearest to the entry first, and the 20-day
+    base extended at 1.0 and 1.618 when above the entry — nothing is sold at
+    any of them."""
     title = '<div class="group">Technical levels — indicative, nothing is sold there</div>'
     lv = f.get("levels")
     if not lv:
@@ -582,8 +600,7 @@ def _technical_levels(f) -> str:
     rows += [kv(x["kind"][:1].upper() + x["kind"][1:], f'{x["price"]} · {_on_day(x["at"])} · below')
              for x in below]
     p = lv["projected"]
-    rows.append(kv("Projected · 20-day base", f'{p["x1"]} (× 1.0) · {p["x1618"]} (× 1.618)')
-                if p else kv("Projected", "no reliable technical objective"))
+    rows.append(_projected_row(p, f["entry"]["price"]))
     note = (f'Observed on the Hyperliquid contract\'s Daily candles ({lv["history_days"]} days'
             f' since {_on_day(lv["history_from"])}): ISO weeks from Monday 00:00 UTC, '
             f'calendar months UTC; a weekly swing is a week\'s high or low beyond the two '
