@@ -178,14 +178,28 @@ def _state_pill(f) -> str:
 
 
 def _plan_row(f, *, hidden) -> str:
-    sub = f'#{f["rank"]} · score {h(f["score"]["total"])} · 1R {usd(f["risk_ref_usd"])}'
+    what = ("4h pivot breakout" if f["score"] is None else f'score {h(f["score"]["total"])}')
+    sub = f'#{f["rank"]} · {what} · 1R {usd(f["risk_ref_usd"])}'
     return _row(f'plan-{f["plan_id"]}.html',
                 f'<span class="name">{h(f["instrument"])}<small>LONG</small></span>',
                 _state_pill(f), sub, kind="plan", hidden=hidden,
                 extra=levels(f["initial_stop"], f["entry"]["price"], f["activation_2r_price"]))
 
 
+def _signal_row(record, c, *, hidden) -> str:
+    """Rules v3: a signal of the detection that is not a plan, with why."""
+    s = c["signal"]
+    why = (record.get("withheld") or {}).get(c["coin"]) or (
+        "beyond the six plans of a detection" if c.get("state") == "candidate" else None)
+    sub = (f'#{c["rank"]} · 4h close {h(s["close"])} > pivot {h(s["level"])}'
+           + (f' · <span class="warn">not a plan: {h(why)}</span>' if why else ""))
+    return _row(f'scan-{record["scan_id"]}.html', f'<span class="name">{h(c["coin"])}</span>',
+                '<span class="sec">signal</span>', sub, kind="candidate", hidden=hidden)
+
+
 def _candidate_row(record, c, *, hidden) -> str:
+    if "signal" in c:
+        return _signal_row(record, c, hidden=hidden)
     d = c["daily"]
     why = (record.get("withheld") or {}).get(c["coin"])
     sub = (f'#{c["rank"]} · {pct(d["change_24h"])} 24 h · {pct(d["change_7d"])} 7 d'
@@ -231,6 +245,18 @@ def _next_scan(after_ms: int) -> str:
     return f"{sessions.SESSIONS[best[1]][0]} · {fr:%a} {fr.day} {fr:%b}, {fr:%H:%M} Paris"
 
 
+def _next_detection(after_ms: int) -> str:
+    """The next 4h close after `after_ms`, as « 4h close · Fri 2 Oct, 06:00 Paris »."""
+    four = 14_400_000
+    fr = datetime.fromtimestamp((after_ms // four + 1) * four / 1000, PARIS)
+    return f"4h close · {fr:%a} {fr.day} {fr:%b}, {fr:%H:%M} Paris"
+
+
+def rules_in_force(scans) -> int:
+    """The rules the dashboard presents: 3 once a 4h detection is recorded."""
+    return 3 if any(r.get("rules_version") == 3 for r in scans) else _RULES_V
+
+
 def scan_body(record, *, latest: bool, plans=None, fiches_by_id=None) -> str:
     """The latest (or a previous) dated scan, as an app screen."""
     plans = plans or {}
@@ -242,7 +268,8 @@ def scan_body(record, *, latest: bool, plans=None, fiches_by_id=None) -> str:
             f'<div class="sub">{_when(record)}<span>· {h(version_of(record))}</span></div>',
             _banner(record)]
     if not (n_plan or n_cand):
-        nxt = _next_scan(record["decision_ms"])
+        nxt = (_next_detection(record["decision_ms"]) if record.get("rules_version") == 3
+               else _next_scan(record["decision_ms"]))
         body.append(f'<div class="empty"><b>No candidate</b><span>None of {record["universe"]} '
                     f'perpetuals passed every filter.'
                     + (f' Next scan: {h(nxt)}.' if nxt and latest else "") + '</span></div>')
@@ -261,7 +288,8 @@ def scan_body(record, *, latest: bool, plans=None, fiches_by_id=None) -> str:
     body.append(_excluded_rows(record, hidden=first != "excluded"))
     body.append('<div class="group">More</div>')
     body.append(_row("strategy.html", f'<span class="name">Strategy</span>',
-                     f'<span class="sec">{RULES_VERSION}</span>', "Momentum Breakout Swing · read-only"))
+                     f'<span class="sec">{h(version_of(record))}</span>',
+                     "Momentum Breakout Swing · read-only"))
     body.append(_row("scans.html", '<span class="name">Previous scans</span>', "",
                      "the last 30 days"))
     body.append('<div class="tail"></div>')
@@ -404,6 +432,73 @@ def page_strategy(rendered_ms, capital=None) -> str:
     return shell("Strategy", "".join(body), rendered_ms)
 
 
+def page_strategy_v3(rendered_ms, capital=None) -> str:
+    """The rules in force once rules v3 run (Vincent, 2026-10-01), with what
+    changed from v2 said plainly."""
+    cap = (f'{usd(capital["reference_usd"])} · set {at(capital["set_at"])}' if capital
+           else "not entered: no priced plan")
+    body = [
+        UI, '<a class="back sec" href="screener.html">‹ Screener</a>',
+        '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
+        '<div class="sub"><span class="pill">Rules v3</span><span>read-only · long plans, '
+        'you decide each one</span></div>',
+        '<p class="note">v3 since 2026: the signal is a 4h close above a confirmed 4h pivot '
+        'high, in a Daily context, sent as soon as it is detected. It gives more plans, an '
+        'earlier entry and closer stops than v2; it is not shown to be more profitable. '
+        'Each detection and plan names the version that produced it.</p>',
+        '<div class="kpis"><div><b>6</b><span>detections a day</span></div>'
+        '<div><b>0.75 %</b><span>risk at stop</span></div><div><b>none</b><span>time limit'
+        '</span></div></div>',
+        _rules("When it detects", [
+            ("After each 4h close", "00, 04, 08, 12, 16, 20 UTC · every day"),
+            ("Sent", "at once, when the reference follow has taken the plan")], open_=True),
+        _rules("Daily context (last Daily close before the 4h candle)", [
+            ("Trend", "close above EMA 50"), ("RSI 14", "55 to 75"), ("ADX 14", "> 22"),
+            ("Outperformance", "beats BTC or ETH over 7 days")]),
+        _rules("Signal (the 4h candle)", [
+            ("Level", "the most recent confirmed 4h pivot high — above the two 4h candles "
+                      "before and the two after, known before the signal candle opens, "
+                      "never closed above since"),
+            ("Signal", "the first 4h close strictly above it"),
+            ("Volume", "≥ 1.8× the 20 previous 4h candles, exact bounds"),
+            ("Body · upper wick", "≥ 60 % · ≤ 30 %"),
+            ("24 h · 7-day change", "at most +30 % · +60 %"),
+            ("24 h volume", "> $5 M on the Hyperliquid contract"),
+            ("Open interest", "up vs 72 hours earlier"),
+            ("Funding", "< +0.01 %/h (+0.015 %: extreme)")]),
+        _rules("Entry", [
+            ("Plan price", "the mark read when the plan is written — not your execution price"),
+            ("Valid up to", "the lower of plan price + 0.5R and the price where the stop "
+                            "would lie 10 % away — a convention, not an optimum"),
+            ("Pivot", "the first mark at or under it closes the immediate entry for good; "
+                      "a retest needs its own confirmation"),
+            ("Approve", "refused at the press outside these bounds or without a current price"),
+            ("Your execution", "declared in the Journal: it sets your risk, size and +2R; a "
+                               "fill outside the plan is recorded, marked off-plan")]),
+        _rules("Stop and exit", [
+            ("Stop", "one tick below the 4h signal candle's low; no plan beyond 10 %"),
+            ("+2R", "activates the trailing stop; nothing is sold"),
+            ("Trailing", "from +2R, the higher of the 4h 10 EMA and the lowest low of the "
+                         "last three closed 4h candles; never lowered"),
+            ("Exit", "the stop or the trailing stop · no time limit · no target"),
+            ("Shown while it runs", "time held and funding paid so far")]),
+        _rules("Risk", [
+            ("At the stop", "0.75 % of reference capital · 1R"),
+            ("Reference capital", cap)],
+            note="That is the risk at the stop before fees, funding and gaps; "
+                 "it is not a maximum net loss."),
+        _rules("No longer in v3", [
+            ("Close > 20-day high", "replaced by the 4h pivot"),
+            ("24 h ≥ +8 % · 7 d ≥ +15 %", "lower bounds dropped; upper bounds kept"),
+            ("Daily breakout volume and candle", "replaced by the 4h candle's"),
+            ("24 h outperformance", "dropped; 7-day kept"),
+            ("Score", "none; more than six signals at one close: the highest volume first"),
+            ("14-day exit", "dropped")]),
+        '<div class="tail"></div>',
+    ]
+    return shell("Strategy", "".join(body), rendered_ms)
+
+
 def _plans_of(fiches) -> dict:
     """{scan_id: {instrument: plan_id}} for the issued plans."""
     out = {}
@@ -416,18 +511,24 @@ def render(scans: list, *, rendered_ms: int, fiches=(), capital=None) -> dict:
     scans = sorted(scans, key=lambda r: r["decision_ms"], reverse=True)
     plans = _plans_of(fiches)
     by_id = {f["plan_id"]: f for f in fiches}
-    files = {"strategy.html": page_strategy(rendered_ms, capital),
+    files = {"strategy.html": (page_strategy_v3(rendered_ms, capital)
+                               if rules_in_force(scans) == 3
+                               else page_strategy(rendered_ms, capital)),
              "scans.html": page_scans(scans, rendered_ms)}
     for r in scans:
         body = '<a class="back sec" href="scans.html">‹ Previous scans</a>' \
             + scan_body(r, latest=False, plans=plans.get(r["scan_id"]), fiches_by_id=by_id)
         files[f"scan-{r['scan_id']}.html"] = shell("Scan", body, rendered_ms)
         for c in r["candidates"]:
-            if c["coin"] not in (plans.get(r["scan_id"]) or {}):
+            if "signal" not in c and c["coin"] not in (plans.get(r["scan_id"]) or {}):
                 files[candidate_page(r, c)] = page_candidate(r, c, rendered_ms)
-    if scans:
+    #: THE SCREENER SHOWS THE LATEST RESULT OF THE RULES IN FORCE: the latest 4h
+    #: detection once rules v3 run, the latest opening scan before.
+    force = rules_in_force(scans)
+    current = [r for r in scans if (r.get("rules_version") == 3) == (force == 3)]
+    if current:
         files["screener.html"] = shell("Screener", scan_body(
-            scans[0], latest=True, plans=plans.get(scans[0]["scan_id"]), fiches_by_id=by_id),
+            current[0], latest=True, plans=plans.get(current[0]["scan_id"]), fiches_by_id=by_id),
             rendered_ms)
     else:
         files["screener.html"] = shell("Screener", UI + '<div class="hero"><h1>Screener</h1></div>'
@@ -647,6 +748,33 @@ def _technical_levels(f) -> str:
     return "".join(rows)
 
 
+def _entry_rows(f) -> list:
+    """Rules v3: the signal, the plan price (never an execution price), the
+    maximum price as a convention, and the pivot with the entry's state."""
+    s, w = f["signal"], f["entry_window"]
+    state = (f'closed {at(w["closed_at"])} at {w["closed_price"]} — a retest needs its own '
+             f'confirmation' if w["state"] == "closed" else "open")
+    return [kv("Signal", f'4h close {s["close"]} > pivot {s["level"]} · {at(s["close_at"])}'),
+            kv("Plan price", f'{f["entry"]["price"]} · read {at(f["entry"]["at"])} · '
+                             f'not an execution price'),
+            kv("Valid up to", f'{w["max_price"]} · convention: the lower of plan price + 0.5R '
+                              f'and the 10 % stop limit (here: {w["max_basis"]})'),
+            kv("Pivot", f'{w["level"]} · immediate entry {state}')]
+
+
+def _running_rows(f, which: str, label: str) -> list:
+    run = (f.get("running") or {}).get(which)
+    if not run:
+        return []
+    days, rest = divmod(run["held_s"], 86400)
+    held = f"{days} d {rest // 3600} h" if days else f"{rest // 3600} h {rest % 3600 // 60} min"
+    funding = f'{usd(run["funding_usd"])} over {run["funding_hours"]} h'
+    if run["missing_hours"]:
+        funding += f' · {run["missing_hours"]} h not read yet'
+    return [kv(f"{label} held", f'{held} · as of {at(run["as_of"])}'),
+            kv(f"{label} funding so far", funding)]
+
+
 def render_plan(f, *, rendered_ms: int) -> str:
     """The plan's detail, reached from the Screener (mandate §7): its state,
     the plan drawn on one axis, its levels, the official chart, then the
@@ -660,7 +788,7 @@ def render_plan(f, *, rendered_ms: int) -> str:
         f'<div class="hero" style="padding-bottom:4px"><h1>{h(coin)} <span class="sec" '
         f'style="font-size:18px">LONG</span></h1></div>',
         f'<div style="padding:0 20px 18px">{levels(f["initial_stop"], f["entry"]["price"], f["activation_2r_price"])}</div>',
-        kv("Entry", f["entry"]["price"]),
+        *(_entry_rows(f) if f.get("entry_window") else [kv("Entry", f["entry"]["price"])]),
         kv("Stop", f["initial_stop"]),
         kv("Risk at stop", f'{f["risk_pct"]} % of reference capital · 1R {usd(f["risk_ref_usd"])}'),
         f'<p class="note" style="padding-top:0">The risk at the stop is {BEFORE_FEES}: not a maximum '
@@ -676,7 +804,9 @@ def render_plan(f, *, rendered_ms: int) -> str:
             kv(x["name"], f'{x["value"]} · {x["rule"]}') for x in f["filters"])
             + f'<p class="note">Read at {h(at(f["scan_at"]))} from Hyperliquid · {h(version_of(f))}.</p>'),
         _fold("Size and time limit", h(f'{f["size_ref"]} {coin}'),
-              kv("Size", f'{f["size_ref"]} {coin}') + kv("Time limit", at(f["time_limit_at"]))),
+              kv("Size", f'{f["size_ref"]} {coin}')
+              + kv("Time limit", at(f["time_limit_at"]) if f["time_limit_at"]
+                   else "none — the stop or the trailing stop ends it")),
         _row("fiche-" + f["plan_id"] + ".html", '<span class="name">Outcome in the Journal</span>',
              "", "the plan's reference outcome and your trade"),
         '<div class="tail"></div>']
@@ -779,10 +909,22 @@ def fiche_page(f, snap, ctx) -> str:
              kv("Risk at stop", risk_line(f)),
              kv("+2R", f'{f["activation_2r_price"]} · '
                        + (f'reached {at(plus["at"])}' if plus else "not reached")),
+             *(_entry_rows(f)[-1:] if f.get("entry_window") else []),
+             *_running_rows(f, "plan", "Plan"),
              f'<p class="note">{_link("plan-" + f["plan_id"] + ".html", "Plan detail ›")}</p>',
              '<div class="state" style="margin-top:14px"><b>YOUR TRADE</b></div>']
     choice, ex = f["decision"]["choice"], f["execution"]
-    if choice == "pending":
+    declare = (f'<p class="note">'
+               f'{_link(ADMIN_URL + "/momentum/" + f["plan_id"] + "/declare", "Declare execution ›")}'
+               f'</p>')
+    if choice != "approved" and ex["state"] == "not entered" and f.get("entry_window"):
+        #: RULES v3: a trade actually made is always recordable, off-plan if need be.
+        body.append(kv("Decision", {"pending": "decide in Telegram",
+                                    "rejected": "rejected in Telegram",
+                                    "expired": "expired without a decision"}[choice]))
+        body.append(f'<p class="note">Traded anyway? It stays recordable, marked off-plan. '
+                    f'{_link(ADMIN_URL + "/momentum/" + f["plan_id"] + "/declare", "Declare execution ›")}</p>')
+    elif choice == "pending":
         body.append(kv("Decision", "decide in Telegram"))
     elif choice == "rejected":
         body.append(kv("Decision", "rejected in Telegram " + at(f["decision"]["at"])))
@@ -802,6 +944,13 @@ def fiche_page(f, snap, ctx) -> str:
         body.append(kv("Venue", d["venue"]))
         body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]} % of reference capital · '
                                              f'${_d(ex["risk_taken_usd"]):,.2f}, {BEFORE_FEES}'))
+        stop = _d(f["initial_stop"])
+        fill = _d(d["entry_price"])
+        body.append(kv("Your +2R", f'{fill + 2 * (fill - stop)} · trailing starts there'))
+        if d.get("off_plan"):
+            body.append(kv("Off-plan", '<span class="warn">' + h("; ".join(d["off_plan"]))
+                           + '</span>', raw=True))
+        body += _running_rows(f, "trade", "Trade")
         from . import record
         if not record.measured(f):
             body.append(kv("Result", NOT_MEASURED))

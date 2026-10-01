@@ -99,6 +99,12 @@ def _sha(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
+def _entry_closed(f: dict) -> bool:
+    """Rules v3: the immediate entry closed at the pivot, for good."""
+    w = f.get("entry_window")
+    return w is not None and w["state"] == "closed"
+
+
 def _event(kind: str, at_ms: int, detail: str) -> dict:
     return {"kind": kind, "at": rec.iso(at_ms), "detail": detail}
 
@@ -175,6 +181,7 @@ class Notifier:
                 self._writer.close()
                 self._writer = None
         self._refresh_lists()
+        self._closed_entries(out)
         self._notify(out)
         self._positions(out)
         return out
@@ -281,8 +288,11 @@ class Notifier:
                    "nonce": None, "expires_ms": None, "metrics": None}
             if f is not None and (f["approval"] or f["plan_id"] in planned):
                 choice = f["decision"]["choice"]
+                state = "to decide" if choice == "pending" else choice
+                if state == "to decide" and _entry_closed(f):
+                    state = "entry closed"
                 row.update(number=(f["approval"] or {}).get("number") or planned[f["plan_id"]],
-                           state="to decide" if choice == "pending" else choice,
+                           state=state,
                            expires_ms=rec.ms(f["signal_expires_at"]),
                            nonce=nonces.get(f["plan_id"]), metrics=why.deltas(c))
             elif f is not None:
@@ -405,6 +415,35 @@ class Notifier:
                 self.jeton, self.chat, card, reply_markup={"inline_keyboard": []})
         except Exception as exc:                            # noqa: BLE001
             log.error("expired card %s not edited: %s", f["plan_id"], exc)
+
+    def _closed_entries(self, out) -> None:
+        """Rules v3: a card opened on a plan whose immediate entry closed at
+        the pivot says so, without its buttons — once. The approval service
+        already refuses Approve there; this keeps the card honest."""
+        state = self._state()
+        done = set(state.get("closed_cards", []))
+        cards = None
+        for f in self.store.all():
+            if not f["approval"] or f["plan_id"] in done or not _entry_closed(f) \
+                    or f["decision"]["choice"] != "pending":
+                continue
+            if cards is None:
+                cards = cartes_ouvertes(registry.read(self.approval / CARTES))
+            card = cards.get(f["approval"]["intention_id"])
+            if card is None:
+                continue
+            state["closed_cards"] = (state.get("closed_cards", []) + [f["plan_id"]])[-200:]
+            self._save_state(state)
+            try:
+                self.transport.edit_message_text(
+                    self.jeton, self.chat, card,
+                    tg.closed_view(tg.view_from_fiche(f), f["approval"]["number"],
+                                   at_ms=rec.ms(f["entry_window"]["closed_at"])), html=True)
+                self.transport.edit_message_reply_markup(
+                    self.jeton, self.chat, card, reply_markup={"inline_keyboard": []})
+            except Exception as exc:                        # noqa: BLE001
+                log.error("closed card %s not edited: %s", f["plan_id"], exc)
+            out.setdefault("closed_entries", []).append(f["plan_id"])
 
     def _close(self, out, decisions) -> None:
         """Close each live intention as the pilot does: consumed when approved

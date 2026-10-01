@@ -169,7 +169,8 @@ class Service:
             chat=self._chat,
             admis={"from_id": config["approbateur"], "chat_id": self._chat},
             intentions_path=repertoire / INTENTIONS, now=now,
-            motifs=self._motifs, cartes=self._cartes, prix=self._prix)
+            motifs=self._motifs, cartes=self._cartes, prix=self._prix,
+            fenetre=self._fenetre)
         self._arret = False
         self.offset = None
 
@@ -180,6 +181,19 @@ class Service:
         from ...paper.model import parse_utc
         return mb_record.current_mark(self._momentum, coin,
                                       now_ms=parse_utc(self._now()) * 1000)
+
+    def _fenetre(self, proposition):
+        """The Momentum plan's entry window (rules v3), read from its fiche —
+        a local file — or None (rules v2, or the fiche unreadable)."""
+        from ...momentum_breakout import intention as mb_intention
+        from ...momentum_breakout import record as mb_record
+        plan_id = mb_intention.plan_id_of(proposition)
+        if plan_id is None:
+            return None
+        try:
+            return mb_record.Store(self._momentum).load(plan_id).get("entry_window")
+        except (OSError, ValueError):
+            return None
 
     def fermer(self) -> None:
         self._decideur.close()

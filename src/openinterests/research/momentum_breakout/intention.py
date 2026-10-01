@@ -63,18 +63,32 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, page_url=None) -> dict:
         "notional_estimate": str(entry * size),
         "objective": (f"no fixed exit price · +2R {plan['activation_2r_price']} starts a "
                       f"trailing stop · valid until {utc(expires_s)}"
+                      + _window(plan)
                       + (f" · page {page_url}" if page_url else "")
                       + f" · plan {plan['plan_id']}"),
         "order_type": f"none — {NETWORK}, no order is sent",
         "quantity": plan["size_ref"],
-        "reason": "\n".join([f"{tg.NAME} · rank {plan['rank']} · score "
-                             f"{plan['score']['total']}",
-                             *[f"• {w}" for w in why.criteria(plan)]]),
+        "reason": "\n".join([_headline(plan), *[f"• {w}" for w in why.criteria(plan)]]),
         "risk_to_stop": plan["risk_ref_usd"], "side": "buy",
         "stop_rule": f"{plan['initial_stop']} · below the breakout candle's low, never moved",
         "unbounded_residual": f"none — {NETWORK}",
     }
     return sealed(fiche)
+
+
+def _headline(plan: dict) -> str:
+    if plan["score"] is None:
+        return f"{tg.NAME} · 4h pivot breakout · rank {plan['rank']}"
+    return f"{tg.NAME} · rank {plan['rank']} · score {plan['score']['total']}"
+
+
+def _window(plan: dict) -> str:
+    """Rules v3: the pivot, the maximum price and its basis, for the card."""
+    w = plan.get("entry_window")
+    if w is None:
+        return ""
+    return (f" · pivot {w['level']} · max {w['max_price']} ({w['max_basis']})"
+            f" · plan price at {plan['entry']['at']}")
 
 
 def plan_id_of(proposee: dict) -> "str | None":

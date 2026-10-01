@@ -3775,7 +3775,7 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": RC,
      "what": "la reprise ne restaure plus l'écran initial",
-     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, message_id,\n                    texte_initial(proposition, prix=self._prix_de(proposition)),\n                    html=est_papier(proposition))',
+     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, message_id,\n                    self._ecran_initial(proposition), html=est_papier(proposition))',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,

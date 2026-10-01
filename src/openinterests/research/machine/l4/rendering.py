@@ -218,12 +218,13 @@ def _entete(montre: dict, maintenant=None) -> str:
             f"{horloge}")
 
 
-def texte_initial(proposee, *, maintenant=None, prix=None) -> str:
+def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
     """L'écran de demande d'approbation, en entier.
 
     `prix` : pour une carte Momentum ouverte à la demande, le dernier prix
     lu à l'ouverture, `(mark, at_ms)`, ou None — la carte dit alors qu'il
-    n'est pas disponible.
+    n'est pas disponible. `fenetre` : la fenêtre d'entrée du plan (règles
+    v3) telle que sa fiche la porte, ou None.
 
     LA QUANTITÉ DEMANDÉE EST NOMMÉE COMME TELLE, et les grandeurs estimées
     vivent dans leur propre bloc : un notionnel, un risque et des frais
@@ -233,7 +234,7 @@ def texte_initial(proposee, *, maintenant=None, prix=None) -> str:
     m = _verifiee(proposee)
     if _papier(proposee) and momentum.is_momentum(proposee):
         return _borne(momentum.card_view(_vue(proposee), momentum.number_of(proposee),
-                                         price=prix))
+                                         price=prix, window=fenetre))
     if _papier(proposee):
         return _borne(papier.card(proposee))
     return _borne(
@@ -271,6 +272,15 @@ def texte_initial(proposee, *, maintenant=None, prix=None) -> str:
         f"  intention        {m['intention_id']}\n"
         f"  intention hash   {m['hash']}\n"
         f"  cloid            {m['cloid']}\n")
+
+
+def refus_d_entree(proposee, *, prix=None, fenetre=None) -> "str | None":
+    """Pourquoi « Approve » est refusé MAINTENANT sur une carte Momentum des
+    règles v3 (entrée close au pivot, prix absent, au pivot ou au-dessus du
+    prix maximal), ou None. Toute autre proposition : None."""
+    if not (_papier(proposee) and momentum.is_momentum(proposee)):
+        return None
+    return momentum.entry_state(_vue(proposee), prix, fenetre)
 
 
 def texte_confirmation(proposee, *, confirmer_avant=None) -> str:
