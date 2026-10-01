@@ -337,7 +337,7 @@ class Repondeur:
         message_id = _identifiant(rendu)
         try:
             self._cartes.enregistrer(proposition["intention_id"], verdict["nonce"],
-                                     message_id)
+                                     message_id, instant=self._now())
         except Exception:                               # noqa: BLE001
             #: UN MESSAGE SANS LIGNE NE VAUT RIEN : il est marqué, sans bouton.
             try:

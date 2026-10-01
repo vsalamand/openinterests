@@ -68,13 +68,19 @@ def juger_ouverture(appui, *, admis, intentions, decisions, cartes, maintenant) 
 class CarteWriter(HaltingWriter):
     """The writer of `cartes.jsonl`: one line per card, never a second one."""
 
-    def enregistrer(self, intention_id: str, nonce: str, message_id: int) -> dict:
+    def enregistrer(self, intention_id: str, nonce: str, message_id: int,
+                    instant: "str | None" = None) -> dict:
+        """`instant`: when the card was opened (UTC text) — the first moment
+        Vincent is known to have seen the plan, for the delay record."""
         self._refuse_si_brise()
         if intention_id in cartes_ouvertes(registry.read(self.path)):
             raise ExecutionRefusal(f"{intention_id} already has its card")
+        ligne = {"event": CARTE, "intention_id": intention_id, "nonce": nonce,
+                 "message_id": message_id}
+        if instant is not None:
+            ligne["at"] = instant
         try:
-            return self._writer.append({"event": CARTE, "intention_id": intention_id,
-                                        "nonce": nonce, "message_id": message_id})
+            return self._writer.append(ligne)
         except Exception as exc:                        # noqa: BLE001
             self._brise = f"écriture de la carte levée ({exc})"
             raise
