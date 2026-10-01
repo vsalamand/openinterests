@@ -146,7 +146,8 @@ FICHE = {
     "approval": opt({"number": INT, "intention_id": STR, "sent_at": TIME,
                      "not_after": TIME, "message_id": INT}),
     #: INDICATIVE TECHNICAL LEVELS (Vincent's GO, 2026-10-01, `levels.py`):
-    #: observed on the Hyperliquid contract's Daily candles, and one projected;
+    #: observed on the Hyperliquid contract's Daily candles, and the 20-day
+    #: base extended at 1.0 and 1.618 (shown only above the entry);
     #: nothing is sold there. Null when the history could not be read.
     "levels": opt({"source": enum("Hyperliquid Daily candles"), "history_days": INT,
                    "history_from": opt(TIME),

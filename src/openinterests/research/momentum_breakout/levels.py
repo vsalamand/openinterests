@@ -2,7 +2,7 @@
 
 Vincent's GO, 2026-10-01 (`docs/machine/MOMENTUM-KEY-LEVELS-FRAMING.md`
 §5): the plan's dashboard page shows levels observed on the Hyperliquid
-contract and one projected level. They are INDICATIVE: nothing is sold
+contract and the projected levels of one base. They are INDICATIVE: nothing is sold
 there, and no filter, score, follow, +2R or 14-day exit depends on them.
 
 From the contract's closed Daily candles up to the scan, all of them
