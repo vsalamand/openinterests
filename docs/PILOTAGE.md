@@ -112,6 +112,12 @@ un niveau indicatif d'une sortie.
    à prendre avant toute implémentation (règles v3, suivi et calcul du R
    d'une position fractionnée). Jusque-là la sortie reste : +2R active le
    suiveur sans vendre ; sortie au stop ou à 14 jours.
+   **Entrée et durée** (`docs/machine/MOMENTUM-ENTRY-DURATION-EXIT-FRAMING.md`) :
+   le retest du mandat n'est réalisé par aucun code (entrée toujours
+   « confirmed » au mark de l'émission) alors que la page des règles
+   l'annonce ; à trancher (E1 aligner les documents, E2 construire le
+   retest), avec la limite de temps (T1 14 jours, T2 prolongée tant que le
+   suiveur est actif, T3 fixe plus longue).
 3. **La limitation des propositions par scan** : la question reste
    ouverte (le plafond de six est celui du mandat).
 4. La ratification de toute PR `deploy/` ; le jugement d'admission ;
