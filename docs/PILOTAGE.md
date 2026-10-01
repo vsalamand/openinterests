@@ -101,12 +101,11 @@ un niveau indicatif d'une sortie.
 
 **Ce qui revient à Vincent, et rien d'autre :**
 
-1. **Niveaux techniques indicatifs** (cadrage §5, §7) : oui ou non à une
-   première livraison sur la fiche du plan — niveaux historiques observés
-   (précédents hauts et bas de semaine et de mois, pivots hebdomadaires
-   confirmés, plus haut Hyperliquid du contrat) et un niveau projeté
-   (extension de la base de 20 jours), ou « aucun objectif technique
-   fiable ». Aucune vente, aucun changement de règle.
+1. **Niveaux techniques indicatifs** : livrés sur la fiche du plan
+   (#686, #687), lus factuellement (prochain niveau observé au-dessus de
+   l'entrée, distance en R, source ; premier niveau projeté en découverte
+   de prix). Un « niveau principal » n'est pas validé (cadrage §10) ; le
+   FRVP est reporté (§9). Aucune vente, aucun changement de règle.
 2. **Une Target qui déclenche une sortie** : décision distincte, plus
    tard, si voulue (règles v3, suivi et calcul du R modifiés). Jusque-là
    la sortie reste : +2R active le suiveur sans vendre ; sortie au stop ou
