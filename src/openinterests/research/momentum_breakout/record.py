@@ -189,7 +189,7 @@ FICHE["entry_window"] = opt({"max_price": DEC, "max_basis": enum(*MAX_BASES), "l
 #: paid so far (hours read; hours still missing named by their count).
 RUNNING = {"as_of": TIME, "held_s": INT, "funding_usd": DEC, "funding_hours": INT,
            "missing_hours": INT}
-FICHE["running"] = opt({"plan": RUNNING, "trade": opt(RUNNING)})
+FICHE["running"] = opt({"plan": opt(RUNNING), "trade": opt(RUNNING)})
 
 # -- instants -------------------------------------------------------------------
 

@@ -64,6 +64,8 @@ class Tracked:
         self.plan_id, self.coin = fiche["plan_id"], fiche["instrument"]
         self.ref = follow.reference_leg(fiche)
         self.trade = follow.trade_leg(fiche)
+        #: RULES v3: the immediate entry's window, closed for good at the pivot.
+        self.window = follow.entry_window(fiche)
         self.declared_at = None if self.trade is None else fiche["execution"]["declared"]["at"]
         self.events = []                        # not yet written to the fiche
         self.rows = []                          # raw stream rows not yet appended
@@ -174,6 +176,10 @@ class FollowService:
         rows = self._stream(t.plan_id, t.ref.entry_ms)
         # Replayed events were written before the restart: they are not added twice.
         self._replay(t.ref, t.coin, rows)
+        if t.window is not None:
+            for r in rows:
+                if not r.get("drop"):
+                    t.window.observe(r["t"], r["m"])
         if t.trade is not None:
             events = self._replay(t.trade, t.coin,
                                   [r for r in rows if r["t"] >= t.trade.entry_ms])
@@ -229,6 +235,13 @@ class FollowService:
                 t.events += _labelled(t, leg, events)
                 if events:
                     t.changed = True
+            if t.window is not None:
+                closed = t.window.observe(t_ms, mark)
+                if closed:
+                    t.events += closed
+                    #: WRITTEN AT ONCE: the approval reads the closure from the fiche.
+                    t.changed = True
+                    t.written_ms = 0
             t.last_t = t_ms
 
     def dropped(self, t_ms: int) -> None:
@@ -268,6 +281,12 @@ class FollowService:
                         events = leg.resume(self.candles.get(t.coin, {}))
                         t.events += _labelled(t, leg, events)
                         t.changed = True
+        for t in self.tracked.values():
+            #: WHILE A POSITION RUNS, its funding so far: the rates read hourly.
+            if not t.done() and now_ms - self.last_funding.get(t.plan_id, 0) >= HOUR_MS:
+                self.read_rates(t.coin, t.ref.entry_ms - HOUR_MS)
+                self.last_funding[t.plan_id] = now_ms
+                t.changed = True
         for t in list(self.tracked.values()) + list(self.watch.values()):
             if t.done():
                 last = self.last_funding.get(t.plan_id, 0)
@@ -285,7 +304,7 @@ class FollowService:
         events = t.events
 
         def change(fiche):
-            return follow.apply(fiche, t.ref, t.trade, rates, events)
+            return follow.apply(fiche, t.ref, t.trade, rates, events, t.window)
         fiche = self.store.update(t.plan_id, change)
         t.events = []
         t.changed = False

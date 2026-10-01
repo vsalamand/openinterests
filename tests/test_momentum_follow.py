@@ -342,3 +342,60 @@ def test_a_trade_declared_after_the_plans_entry_starts_at_its_declared_time():
                                    "size": "250", "confirmed_at": "2026-10-02T00:31:00.000Z", "venue": "Hyperliquid Mainnet"},
                       "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
     assert fo.trade_leg(copy.deepcopy(f)).entry_ms == rec.ms("2026-10-02T00:09:00.000Z")
+
+
+# -- rules v3 (Vincent, 2026-10-01) -------------------------------------------------
+
+def test_rules_v3_have_no_forced_exit_after_14_days():
+    lg = leg(time_limit_ms=None)
+    events = feed(lg, [(E + i * 10 * S, 3.5) for i in range(1, 4)]
+                  + [(LIMIT + 10 * S * i, 3.6) for i in range(0, 2)])
+    assert "exit" not in kinds(events) and lg.exit is None
+    assert kinds(feed(lg, [(LIMIT + 30 * S, 3.18)])) == ["interruption", "exit"]
+
+
+def window(**over):
+    w = {"max_price": "3.6600", "max_basis": "plan price + 0.5 R", "level": "3.400",
+         "state": "open", "closed_at": None, "closed_price": None, "first_above_max_at": None}
+    return fw.EntryWindow({**w, **over}, E)
+
+
+def test_the_first_mark_at_the_pivot_closes_the_immediate_entry_for_good():
+    w = window()
+    assert w.observe(E + 5 * S, D("3.45")) == []
+    [closed] = w.observe(E + 9 * S, D("3.400"))
+    assert closed["kind"] == "entry_closed" and closed["at_ms"] == E + 9 * S
+    #: A price back above the pivot is a retest's business: the entry stays closed.
+    assert w.observe(E + 20 * S, D("3.55")) == []
+    state = w.state({"max_price": "3.6600", "max_basis": "plan price + 0.5 R",
+                     "level": "3.400", "state": "open", "closed_at": None,
+                     "closed_price": None, "first_above_max_at": None})
+    assert (state["state"], state["closed_price"]) == ("closed", "3.400")
+
+
+def test_a_mark_above_the_maximum_price_is_noted_once_and_does_not_close():
+    w = window()
+    w.observe(E + 5 * S, D("3.70"))
+    w.observe(E + 15 * S, D("3.80"))
+    w.observe(E + 25 * S, D("3.50"))
+    s = w.state({"max_price": "3.6600", "max_basis": "plan price + 0.5 R", "level": "3.400",
+                 "state": "open", "closed_at": None, "closed_price": None,
+                 "first_above_max_at": None})
+    assert s["state"] == "open" and s["first_above_max_at"] == fw.record.iso(E + 5 * S)
+
+
+def test_marks_before_the_entry_never_close_the_window():
+    assert window().observe(E - S, D("3.0")) == []
+
+
+def test_a_running_position_shows_how_long_it_is_held_and_its_funding_so_far():
+    lg = leg(time_limit_ms=None)
+    first_hour = B0 + H
+    feed(lg, [(t, 3.6) for t in range(E + 10 * S, first_hour + 2 * H + 1, 10 * S)])
+    run = lg.running({first_hour: D("0.0001")})
+    assert run["held_s"] == (lg.last_ms - E) // 1000
+    #: two hours passed: one read (234.37 × 3.6 × 0.0001), the other missing, never estimated.
+    assert (run["funding_usd"], run["funding_hours"], run["missing_hours"]) == \
+        ("0.084373", 1, 1)
+    feed(lg, [(lg.last_ms + 5 * S, 3.0)])
+    assert lg.running({}) is None
