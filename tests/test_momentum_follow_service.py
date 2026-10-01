@@ -154,7 +154,7 @@ def test_a_declared_execution_is_followed_from_its_instant(tmp_path):
         f["execution"] = {"state": "declared",
                           "suggested": f["execution"]["suggested"],
                           "declared": {"at": record.iso(E + 10 * S), "entry_price": "3.512",
-                                       "size": "250.00", "confirmed_at": record.iso(t), "venue": "Hyperliquid Mainnet"},
+                                       "size": "250.00", "confirmed_at": record.iso(t), "venue": "Hyperliquid Mainnet", "off_plan": []},
                           "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
         return f
     store.update(PID, declare)
@@ -360,3 +360,36 @@ def test_the_loop_writes_a_heartbeat_connected_then_disconnected_after_a_drop(tm
     assert any(str(b["marks"].get("COINA", ("",))[0]) == "3.5" for b in beats)
     assert beats[-1]["connected"] is False
     assert record.follow_running(tmp_path, now_ms=clock.ms) == "reference follow disconnected"
+
+
+# -- rules v3: the immediate entry's window, written by the follow --------------------
+
+from tests.momentum_v3_example import v3_fiche  # noqa: E402
+
+V3 = v3_fiche()
+
+
+def test_the_follow_closes_the_entry_at_the_pivot_and_a_restart_keeps_it_closed(tmp_path):
+    svc, clock, store = service(tmp_path, fiche=copy.deepcopy(V3))
+    end = stream(svc, clock, [3.45, 3.41, 3.40, 3.46, 3.50], start=E + S)
+    svc.flush(end, force=True)
+    f = store.load(V3["plan_id"])
+    assert record.validate(f) == []
+    w = f["entry_window"]
+    assert (w["state"], w["closed_price"], w["closed_at"]) == ("closed", "3.4",
+                                                                record.iso(E + 3 * S))
+    assert [e["kind"] for e in f["events"]].count("entry_closed") == 1
+    #: The reference plan goes on: the entry's closure is not its exit.
+    assert f["status"] == "active" and f["result"]["exit"] is None
+    again, clock2, _ = service(tmp_path, fiche=f, at=end)
+    stream(again, clock2, [3.52], start=end + S)
+    again.flush(end + 2 * S, force=True)
+    assert store.load(V3["plan_id"])["entry_window"]["state"] == "closed"
+
+
+def test_a_running_v3_plan_shows_its_duration_and_has_no_14_day_exit(tmp_path):
+    svc, clock, store = service(tmp_path, fiche=copy.deepcopy(V3), rates={})
+    end = stream(svc, clock, [3.5] * 5, start=E + S)
+    svc.flush(end, force=True)
+    run = store.load(V3["plan_id"])["running"]
+    assert run["plan"]["held_s"] == 5 and run["trade"] is None

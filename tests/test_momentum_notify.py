@@ -397,7 +397,7 @@ def declared(scene):
         x["execution"] = {"state": "declared", "suggested": x["execution"]["suggested"],
                           "declared": {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
                                        "size": "250.00",
-                                       "confirmed_at": "2026-10-02T00:31:00.000Z", "venue": "Hyperliquid Mainnet"},
+                                       "confirmed_at": "2026-10-02T00:31:00.000Z", "venue": "Hyperliquid Mainnet", "off_plan": []},
                           "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
         return x
     scene.store.update(EXAMPLE["plan_id"], change)

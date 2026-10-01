@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
+from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
 from openinterests.research.momentum_breakout import pages, run, sessions  # noqa: E402
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
@@ -51,6 +52,9 @@ def main(argv=None, environ=None, **seams) -> int:
     #: PLANS ARE ISSUED ONLY WHEN SWITCHED ON (mandate §11): off until the
     #: reference follow runs; the deployed unit does not set it.
     issue = environ.get("OI_MOMENTUM_ISSUE_PLANS") == "1"
+    #: THE VPS'S ONE READ BUDGET, shared with the detection, captures and follow.
+    seams.setdefault("pacer", cd.pacer_for(environ["OI_MOMENTUM_DIR"], "scan", clock=clock,
+                                           sleep=seams.get("sleep", time.sleep)))
     record = run.run_scan(argv[0], root=environ["OI_MOMENTUM_DIR"],
                           issue_plans=issue, **seams)
     top = ", ".join(f"{r} {n}" for r, n in list(record["counts"].items())[:3])

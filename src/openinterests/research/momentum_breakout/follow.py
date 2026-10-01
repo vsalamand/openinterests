@@ -25,7 +25,8 @@ THE RULES, in the order an observation is judged:
 3. A mark at or below the active stop exits at that mark (initial stop, or
    trailing stop once active): the first observable price.
 4. The first mark at or after the 14-day limit exits at that mark; the stop
-   wins over it.
+   wins over it. Rules v3 have no such limit (`time_limit_at` null): the
+   stop or the trailing stop ends the position.
 5. A mark at or above +2 R activates the trailing stop on the whole
    position; it is not an exit.
 
@@ -71,7 +72,8 @@ class Leg:
                  time_limit_ms, taker=TAKER, fee_confirmed=True):
         self.entry_price, self.entry_ms = D(entry_price), int(entry_ms)
         self.initial_stop, self.size, self.risk_usd = D(stop), D(size), D(risk_usd)
-        self.activation, self.limit_ms = D(activation), int(time_limit_ms)
+        self.activation = D(activation)
+        self.limit_ms = None if time_limit_ms is None else int(time_limit_ms)
         #: THE REFERENCE TAKER RATE frozen on the plan (fees.py); a deployed
         #: contract's rate is not confirmed and keeps the result provisional.
         self.taker, self.fee_confirmed = D(taker), bool(fee_confirmed)
@@ -207,7 +209,7 @@ class Leg:
             reason = "trailing stop" if self.trailing_active else "initial stop"
             events.append(self._exit(reason, t, mark))
             return events
-        if t >= self.limit_ms:
+        if self.limit_ms is not None and t >= self.limit_ms:
             events.append(self._exit("14-day limit", t, mark))
             return events
         if not self.trailing_active and mark >= self.activation:
@@ -252,6 +254,25 @@ class Leg:
             return []
         first = self.entry_ms // HOUR_MS * HOUR_MS + HOUR_MS
         return [h for h in range(first, self.exit["at_ms"], HOUR_MS)]
+
+    def running(self, rates: dict) -> "dict | None":
+        """While the position is open: how long it has been held (to the last
+        observation) and the funding paid so far over the hours whose rate
+        and oracle price were read — the others counted as missing, never
+        estimated. None once it has exited."""
+        if self.exit is not None:
+            return None
+        first = self.entry_ms // HOUR_MS * HOUR_MS + HOUR_MS
+        paid, read, missing = D(0), 0, 0
+        for h in range(first, self.last_ms + 1, HOUR_MS):
+            rate, oracle = rates.get(h), self.oracle_at_hour.get(h)
+            if rate is None or oracle is None:
+                missing += 1
+            else:
+                paid += self.size * oracle[2] * D(rate)
+                read += 1
+        return {"as_of": record.iso(self.last_ms), "held_s": (self.last_ms - self.entry_ms) // 1000,
+                "funding_usd": _q(paid, USD), "funding_hours": read, "missing_hours": missing}
 
     def result(self, rates: dict) -> dict:
         """The outcome in the fiche's `result` format; `rates`: hour → rate."""
@@ -299,6 +320,48 @@ class Leg:
         return r
 
 
+# -- the immediate entry's window (rules v3) ----------------------------------------------
+
+class EntryWindow:
+    """Fed with the marks after the plan's entry: the first one at or under
+    the pivot closes the immediate entry FOR GOOD — a price back above it is
+    a retest, which needs its own confirmation; the first one above the
+    maximum price is noted (approval is refused while the mark is there).
+    Only observed marks count: an interruption is in the fiche's follow."""
+
+    def __init__(self, window: dict, entry_ms: int):
+        self.level, self.max_price = D(window["level"]), D(window["max_price"])
+        self.entry_ms = int(entry_ms)
+        self.closed = None if window["state"] == "open" else (
+            record.ms(window["closed_at"]), D(window["closed_price"]))
+        self.above = (None if window["first_above_max_at"] is None
+                      else record.ms(window["first_above_max_at"]))
+
+    def observe(self, t_ms: int, mark) -> list:
+        mark = D(mark)
+        if self.closed is not None or t_ms < self.entry_ms:
+            return []
+        if mark <= self.level:
+            self.closed = (int(t_ms), mark)
+            return [{"kind": "entry_closed", "at_ms": int(t_ms),
+                     "detail": f"price {mark} back at the pivot {self.level}: "
+                               f"immediate entry closed"}]
+        if self.above is None and mark > self.max_price:
+            self.above = int(t_ms)
+        return []
+
+    def state(self, window: dict) -> dict:
+        return dict(window, state="open" if self.closed is None else "closed",
+                    closed_at=None if self.closed is None else record.iso(self.closed[0]),
+                    closed_price=None if self.closed is None else str(self.closed[1]),
+                    first_above_max_at=None if self.above is None else record.iso(self.above))
+
+
+def entry_window(fiche: dict) -> "EntryWindow | None":
+    w = fiche.get("entry_window")
+    return None if w is None else EntryWindow(w, record.ms(fiche["entry"]["at"]))
+
+
 # -- the fiche -------------------------------------------------------------------------
 
 def _fee(fiche: dict) -> dict:
@@ -310,7 +373,8 @@ def reference_leg(fiche: dict) -> Leg:
     return Leg(entry_price=fiche["entry"]["price"], entry_ms=record.ms(fiche["entry"]["at"]),
                stop=fiche["initial_stop"], size=fiche["size_ref"],
                risk_usd=fiche["risk_ref_usd"], activation=fiche["activation_2r_price"],
-               time_limit_ms=record.ms(fiche["time_limit_at"]), **_fee(fiche))
+               time_limit_ms=None if fiche["time_limit_at"] is None
+               else record.ms(fiche["time_limit_at"]), **_fee(fiche))
 
 
 def trade_leg(fiche: dict) -> "Leg | None":
@@ -332,13 +396,20 @@ def trade_leg(fiche: dict) -> "Leg | None":
     start = max(at, record.ms(fiche["entry"]["at"]))
     return Leg(**_fee(fiche), entry_price=entry, entry_ms=start, stop=stop, size=d["size"],
                risk_usd=ex["risk_taken_usd"], activation=plus_2r(entry, stop),
-               time_limit_ms=at + (record.ms(fiche["time_limit_at"])
-                                   - record.ms(fiche["entry"]["at"])))
+               time_limit_ms=None if fiche["time_limit_at"] is None
+               else at + (record.ms(fiche["time_limit_at"]) - record.ms(fiche["entry"]["at"])))
 
 
-def apply(fiche: dict, ref: Leg, trade: "Leg | None", rates: dict, events: list) -> dict:
+def apply(fiche: dict, ref: Leg, trade: "Leg | None", rates: dict, events: list,
+          window: "EntryWindow | None" = None) -> dict:
     """The fiche with the legs' state written in; `events` are appended."""
     f = dict(fiche)
+    if window is not None and fiche.get("entry_window") is not None:
+        f["entry_window"] = window.state(fiche["entry_window"])
+    plan_run = ref.running(rates)
+    trade_run = None if trade is None else trade.running(rates)
+    f["running"] = None if plan_run is None and trade_run is None else {
+        "plan": plan_run, "trade": trade_run}
     f["trailing"] = {"basis": fiche["trailing"]["basis"], "active": ref.trailing_active,
                      "level": str(ref.level) if ref.trailing_active else None,
                      "updated_at": None if ref.trailing_updated_ms is None or not

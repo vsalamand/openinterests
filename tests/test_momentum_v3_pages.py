@@ -1,0 +1,89 @@
+"""Rules v3 on the dashboard and in the admin: the plan page names the
+signal, the plan price (never an execution price), the maximum price as a
+convention and the pivot; the Journal shows the time held and the funding
+so far; a fill outside the plan is declared and marked off-plan."""
+from __future__ import annotations
+
+from decimal import Decimal
+
+from openinterests.research.momentum_breakout import pages, record
+from openinterests.specialists import momentum_admin as ma
+from tests.momentum_v3_example import v3_fiche
+from tests.test_momentum_admin import admin, form
+from tests.test_momentum_plan_pages import T, journal_with
+
+PID = "mbs-h4-2026-10-02T00-COINA"
+
+
+def test_the_plan_page_names_signal_plan_price_maximum_and_pivot():
+    html = pages.render_plan(v3_fiche(), rendered_ms=T)
+    for text in ("4h close 3.480 &gt; pivot 3.400", "Plan price", "not an execution price",
+                 "Valid up to", "3.5333", "convention: the lower of plan price + 0.5R",
+                 "here: 10 % stop limit", "immediate entry open",
+                 "none — the stop or the trailing stop ends it", "PLAN · #1"):
+        assert text in html, text
+    assert "score" not in html.lower().split("criteria")[0]
+
+
+def test_a_closed_entry_is_said_on_the_plan_page():
+    f = v3_fiche()
+    f["entry_window"] = dict(f["entry_window"], state="closed",
+                             closed_at="2026-10-02T03:12:00.000Z", closed_price="3.39")
+    assert "immediate entry closed Fri 2 Oct, 05:12 at 3.39 — a retest needs its own " \
+           "confirmation" in pages.render_plan(f, rendered_ms=T)
+
+
+def test_the_journal_shows_time_held_and_funding_so_far():
+    f = v3_fiche(running={"plan": {"as_of": "2026-10-03T06:00:31.000Z", "held_s": 108000,
+                                   "funding_usd": "0.42", "funding_hours": 29,
+                                   "missing_hours": 1}, "trade": None})
+    _snap, files = journal_with(f)
+    page = files[f"fiche-{PID}.html"]
+    assert "Plan held" in page and "1 d 6 h" in page
+    assert "$0.42 over 29 h · 1 h not read yet" in page
+
+
+def test_the_rules_page_follows_the_rules_in_force():
+    v3 = pages.render([{"scan_id": "h4-2026-10-02T00", "session": "4h", "rules_version": 3,
+                        "label": "4h close · Fri 2 Oct, 00:00 UTC (02:00 Paris)",
+                        "decision_ms": T, "universe": 330, "candidates": [], "excluded": {},
+                        "counts": {}, "reads": {}, "plans_issued": 0, "plans": [],
+                        "withheld": {}}], rendered_ms=T)
+    assert "Rules v3" in v3["strategy.html"] and "No longer in v3" in v3["strategy.html"]
+    assert "not shown to be more profitable" in v3["strategy.html"]
+    assert "Next scan: 4h close" in v3["screener.html"]
+    assert "Rules v2" in pages.render([], rendered_ms=T)["strategy.html"]
+
+
+def test_a_fill_outside_the_plan_is_declared_and_marked_off_plan(tmp_path):
+    a, store, _r = admin(tmp_path, v3_fiche())
+    #: Never approved, 3.60 above the maximum 3.5333: recorded, off-plan, risk at the fill.
+    status, page = a.post(f"/momentum/{PID}/review", {}, form(
+        a, at="2026-10-02 02:09", entry_price="3.60", size="200"))
+    assert status == 200
+    assert "Off-plan" in page and "above the plan&#x27;s maximum price" in page
+    assert "Your +2R: <b>4.440</b>" in page
+    status, _ = a.post(f"/momentum/{PID}/confirm", {}, form(
+        a, at="2026-10-02 02:09", entry_price="3.60", size="200"))
+    assert status == 303
+    f = store.load(PID)
+    assert f["execution"]["declared"]["off_plan"] == ["above the plan's maximum price",
+                                                      "stop more than 10 % below the fill",
+                                                      "not approved"]
+    assert f["execution"]["risk_taken_usd"] == "84.00" and record.validate(f) == []
+
+
+def test_a_fill_inside_the_plan_is_not_off_plan(tmp_path):
+    f = v3_fiche()
+    f["decision"] = dict(f["decision"], choice="approved", at="2026-10-02T00:05:00.000Z")
+    assert ma.off_plan(f, Decimal("3.52"), record.ms(f["entry"]["at"])) == []
+
+
+def test_a_fill_after_the_entry_closed_says_so():
+    f = v3_fiche()
+    f["decision"] = dict(f["decision"], choice="approved", at="2026-10-02T00:05:00.000Z")
+    f["entry_window"] = dict(f["entry_window"], state="closed",
+                             closed_at="2026-10-02T00:20:00.000Z", closed_price="3.40")
+    assert ma.off_plan(f, Decimal("3.45"), record.ms("2026-10-02T00:30:00.000Z")) == [
+        "entry closed at the pivot before the fill"]
+    assert ma.off_plan(f, Decimal("3.45"), record.ms("2026-10-02T00:10:00.000Z")) == []

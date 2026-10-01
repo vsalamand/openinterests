@@ -29,7 +29,7 @@ def testnet_trade(**result):
     f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],
                       "declared": {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
                                    "size": "250", "confirmed_at": "2026-10-02T00:31:00.000Z",
-                                   "venue": "Hyperliquid Testnet"},
+                                   "venue": "Hyperliquid Testnet", "off_plan": []},
                       "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
     f["status"] = "closed"
     f["result"] = dict(f["result"], state="final", final_r_net="1.6012", net_usd="120.09",

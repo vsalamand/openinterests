@@ -64,10 +64,16 @@ def _value(field: str, text) -> "str | None":
 FIRST = "first"
 
 
-def markets(post=post_json) -> list:
+#: `perpDexs` and `metaAndAssetCtxs` weigh 20 each (Hyperliquid's info weights).
+INFO_WEIGHT = 20
+
+
+def markets(post=post_json, pacer=None) -> list:
     """Every Hyperliquid perpetual market: `first`, then the deployed ones, as
     `perpDexs` lists them. Listed is not vetted: a deployer's market is not
     selected by Hyperliquid (rules v2, Vincent 2026-09-30)."""
+    if pacer is not None:
+        pacer.spend(INFO_WEIGHT)
     try:
         answer = post({"type": "perpDexs"})
     except Unavailable:
@@ -131,14 +137,17 @@ def market_of(contract: str) -> str:
     return contract.split(":", 1)[0] if ":" in contract else FIRST
 
 
-def read(*, post=post_json, clock=time.time, sizes: bool = False) -> dict:
+def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None) -> dict:
     """One capture of EVERY Hyperliquid perpetual market. A market whose
     answer is not understood is named in `unread`, the others are kept; only
     when none reads is the capture `Unavailable`. With `sizes`, each listed
-    contract's size decimals come along (for a plan's size)."""
-    names = markets(post)
+    contract's size decimals come along (for a plan's size). With `pacer`,
+    each request spends its weight first."""
+    names = markets(post, pacer)
     ctx, invalid, unread, size, fee = {}, [], [], {}, {}
     for m in names:
+        if pacer is not None:
+            pacer.spend(INFO_WEIGHT)
         try:
             c, inv, sz, fe = _market(post, m)
         except Unavailable:

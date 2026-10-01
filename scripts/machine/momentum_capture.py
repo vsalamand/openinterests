@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
+from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
 from openinterests.research.momentum_breakout import capture as cap  # noqa: E402
 from openinterests.research.paper.market import Unavailable, post_json  # noqa: E402
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
@@ -35,7 +36,8 @@ def main(environ=None, *, post=post_json, clock=time.time) -> int:
         return 2
     root = environ["OI_MOMENTUM_DIR"]
     try:
-        capture = cap.read(post=post, clock=clock)
+        capture = cap.read(post=post, clock=clock,
+                           pacer=cd.pacer_for(root, "capture", clock=clock))
     except Unavailable as exc:
         print(f"capture unavailable: {exc}", file=sys.stderr)
         return 1
