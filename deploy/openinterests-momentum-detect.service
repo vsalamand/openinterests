@@ -1,0 +1,18 @@
+[Unit]
+Description=OpenInterests - Momentum Breakout Swing rules v3, detection after a 4h close
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+Environment=OI_PAPER_SITE=/var/lib/openinterests/paper/site
+Environment=OI_MOMENTUM_ISSUE_V3=1
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_detect.py
+# SENT AT ONCE: the notifier runs as soon as the follow has had time to take
+# the new plans (it reloads every 2 s and writes the fiche within 10 s),
+# instead of waiting for its next minute.
+ExecStartPost=/bin/sh -c 'sleep 12; systemctl start --no-block openinterests-momentum-notify.service'
+TimeoutStartSec=900
+MemoryMax=200M
