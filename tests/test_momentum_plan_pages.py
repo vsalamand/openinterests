@@ -310,6 +310,7 @@ def test_the_plan_page_shows_indicative_levels_nearest_the_entry_first():
     assert "3.620 · 2 Sep 2026 · above" in html and "3.300 · 29 Sep 2026 · below" in html
     assert "3.920 (× 1.0) · 4.235 (× 1.618)" in html
     assert "no rule, exit or sale depends on these levels" in html
+    assert "Projected ahead · 20-day base" in html
 
 
 def test_no_level_above_the_entry_reads_price_discovery_with_its_history():
@@ -327,3 +328,25 @@ def test_the_levels_section_names_no_target():
     html = plan_page(with_levels([level("3.910", "Hyperliquid all-time high", "2026-06-11")]))
     for word in ("Target", "target", "Take profit"):
         assert not re.search(rf"\b{re.escape(word)}\b", html), word
+
+
+def projection(x1, x1618):
+    return {"low": "2.900", "low_at": "2026-09-10T00:00:00.000Z", "high": "3.100",
+            "high_at": "2026-09-30T00:00:00.000Z", "x1": x1, "x1618": x1618}
+
+
+def test_a_projection_already_under_the_entry_is_never_shown_as_ahead():
+    """Vincent, 2026-10-01: an extension at or under the entry (3.500) is not
+    a level to come."""
+    html = plan_page(with_levels([], projection("3.300", "3.424")))
+    assert "Projected ahead" not in html
+    assert ("none ahead — the 20-day-base extensions 3.300 (× 1.0) and 3.424 (× 1.618) "
+            "are already under the entry") in html
+    html = plan_page(with_levels([], projection("3.300", "3.624")))
+    assert "Projected ahead · 20-day base" in html and "3.624 (× 1.618)" in html
+    assert "3.300 (× 1.0) is already under the entry" in html
+
+
+def test_both_extensions_ahead_read_as_two_projected_levels():
+    html = plan_page(with_levels([], projection("3.920", "4.235")))
+    assert "Projected ahead · 20-day base" in html and "3.920 (× 1.0) · 4.235 (× 1.618)" in html

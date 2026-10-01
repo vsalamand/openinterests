@@ -147,8 +147,10 @@ six plans ≤ 350 weight, against a scan of about 2 400):
    lows; the contract's Hyperliquid all-time high. Each with its source and
    date. Above the entry with none: « price discovery on Hyperliquid (N days
    of history) ».
-2. **One projected level**, labelled projected: the 20-day-base extension
-   at 1.0 and 1.618, or « no reliable technical objective ».
+2. **Two projected levels from one base**, labelled projected: the
+   20-day base extended at 1.0 and 1.618, each shown as a level ahead only
+   when it lies above the entry; « none ahead » when both are already
+   under it; « no reliable technical objective » for a degenerate base.
 
 Not in the first delivery: VWAP, FRVP, TPO and Weekly EMAs — not because
 the data are out of reach (another venue may serve them, §8), but because
