@@ -77,6 +77,7 @@ Le mandat `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md` (ratifié le
 | Telegram : une liste par scan avec plans, carte ouverte à la demande, position seulement après exécution déclarée | en service depuis le 2026-10-01 (#682, #683) ; validé sur téléphone en démonstrations isolées |
 | premier plan réel | **aucun** : les scans US du 2026-09-30, Asie et Londres du 2026-10-01 n'ont eu aucun candidat ; le premier message réel sera vérifié par relecture (contrat, comparateur, ΔOI 24h « n/a » seulement sans capture, texte envoyé = texte recalculé) |
 | driver EMA du pilote paper | **retiré** le 2026-09-30 (#681) : plus aucune proposition EMA, la n° 16 invalidée ; le pilote reconstruit toujours le dashboard |
+| règles v3 (cassure de pivot 4h) | code sur `main` (#695), détections réelles en lecture seule vérifiées sur le VPS ; mise en service = PR `deploy/` #696, à ratifier |
 | premier spécialiste admis au catalogue | **aucun** |
 
 **Contraintes actives.** Aucun ordre réel, aucune activation automatique,
@@ -106,34 +107,19 @@ un niveau indicatif d'une sortie.
    l'entrée, distance en R, source ; premier niveau projeté en découverte
    de prix). Un « niveau principal » n'est pas validé (cadrage §10) ; le
    FRVP est reporté (§9). Aucune vente, aucun changement de règle.
-2. **Une Target qui déclenche une sortie** : cadrée dans
-   `docs/machine/MOMENTUM-TARGET-EXIT-FRAMING.md` (Target, vente partielle,
-   suiveur EMA, illustrations sur onze cassures passées) ; cinq décisions
-   à prendre avant toute implémentation (règles v3, suivi et calcul du R
-   d'une position fractionnée). Jusque-là la sortie reste : +2R active le
-   suiveur sans vendre ; sortie au stop ou à 14 jours.
-   **Entrée et durée** (`docs/machine/MOMENTUM-ENTRY-DURATION-EXIT-FRAMING.md`) :
-   le retest du mandat n'est réalisé par aucun code (entrée toujours
-   « confirmed » au mark de l'émission) alors que la page des règles
-   l'annonce ; à trancher (E1 aligner les documents, E2 construire le
-   retest), avec la limite de temps (T1 14 jours, T2 prolongée tant que le
-   suiveur est actif, T3 fixe plus longue).
-   **Contrat de règles révisé, brouillon v3**
-   (`docs/machine/MOMENTUM-RULES-V3-DRAFT.md`) : sans sortie forcée à
-   14 jours, plusieurs plans indépendants par instrument (un plan par
-   contrat et jour de cassure), plafonds de risque à décider avant de lever
-   le blocage (1,5 % par instrument, 3 % pour le portefeuille proposés),
-   blocage de 14 jours après un stop conservé, décision explicite sur
-   l'entrée (EN1, EN2, EN3). Production en règles v2 jusqu'à l'arbitrage.
-   **Signal et entrée, avant v3** (`docs/machine/MOMENTUM-SIGNAL-ENTRY-FRAMING.md`,
-   révision 2) : signal envoyé dès sa détection, premier prix décidable
-   montré à part, ouvertures en données fraîches seulement ; entrée
-   immédiate close définitivement au retour sous le niveau cassé ; +0,5 R
-   plafond d'essai Testnet sous la limite du stop à 10 % ; toute exécution
-   déclarable, marquée hors plan ; retest méthode séparée ; trois setups
-   comparés en entier (A plus haut 20 jours Daily, B pivot Daily, C clôture
-   4h au-dessus d'un pivot Daily) — aucune conclusion sur le R net. Six
-   décisions.
+2. **Mise en service des règles v3** (`docs/machine/MOMENTUM-RULES-V3.md`) :
+   cassure d'un pivot 4h confirmé dans un contexte Daily, alerte dès la
+   clôture 4h, entrée immédiate bornée (prix maximal en convention, fermée
+   pour de bon au pivot), exécution manuelle déclarable même hors plan,
+   stop sous la bougie 4h, sortie au stop ou au suiveur dès +2R sans vente
+   ni limite de 14 jours, durée et funding visibles. Code sur `main`
+   (#695), inerte ; la mise en service est la PR `deploy/` #696, à
+   ratifier — avec le choix de couper l'émission des scans v2. Plus de
+   plans, entrée plus tôt, stops plus proches ; **aucun gain de R
+   démontré**. **Une Target** (premier niveau majeur ≥ +2R, vente d'un
+   tiers) est confrontée aux plans 4h au §6 : proposition, pas une règle ;
+   la rendre obligatoire serait un nouveau filtre, présenté et non
+   appliqué.
 3. **La limitation des propositions par scan** : la question reste
    ouverte (le plafond de six est celui du mandat).
 4. La ratification de toute PR `deploy/` ; le jugement d'admission ;
