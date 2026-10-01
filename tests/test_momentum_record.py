@@ -194,6 +194,21 @@ def test_a_fresh_mark_of_a_live_follow_is_the_current_price(tmp_path):
     assert rec.current_mark(tmp_path, "COINB", now_ms=12_000) is None
 
 
+def test_a_mark_from_within_the_current_second_is_the_current_price(tmp_path):
+    """Found on the VPS rehearsal (2026-10-01): the approval service reads
+    the time to the second, the follow stamps marks to the millisecond. A
+    mark received 700 ms into the current second looked 700 ms in the
+    future and was refused — « Price unavailable », and in rules v3 an
+    Approve refused for want of a price."""
+    import os
+    from decimal import Decimal
+    rec.write_heartbeat(tmp_path, at_ms=12_700, connected=True, followed=1, pid=os.getpid(),
+                        marks={"COINA": ("3.62", 12_700)})
+    assert rec.current_mark(tmp_path, "COINA", now_ms=12_000) == (Decimal("3.62"), 12_700)
+    #: More than a second ahead is not a clock read to the second: refused.
+    assert rec.current_mark(tmp_path, "COINA", now_ms=11_000) is None
+
+
 def test_an_old_mark_or_a_dead_follow_is_no_current_price(tmp_path):
     import os
     rec.write_heartbeat(tmp_path, at_ms=10_000, connected=True, followed=1, pid=os.getpid(),
