@@ -62,49 +62,62 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-09-29)
+## 2 · Position actuelle (2026-10-01)
 
-**Nouveau cap de construction : Momentum Breakout Swing.** La création
-conversationnelle (tranche 3, déployée le 2026-09-28) est abandonnée par
-Vincent comme inutilisable. Le concept de builder est gardé, par une autre
-approche : un screener fournit des données identifiées et datées par
-instrument, et une **stratégie est un jeu de règles versionné** (filtre,
-classement, entrée, stop, sortie, risque). Momentum Breakout Swing est le
-premier cas livré de bout en bout ; aucun builder générique maintenant.
+**Momentum Breakout Swing est en production, sans plan réel encore émis.**
+Le mandat `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md` (ratifié le
+2026-09-29, #646) est livré de la donnée au message, sans ordre :
 
 | composant | état exact |
 |---|---|
-| mandat `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md` | **ratifié par Vincent le 2026-09-29** (#646) : règles, conventions §6, contrat de données et de suivi §3bis (suivi WebSocket, coupure > 10 s non tranchable = issue incomplète), surfaces §7 issues de la revue UX épurée |
-| revue UX épurée (Screener, Journal, page des règles, messages Telegram, widget TradingView) | avis favorable SOL6 ; surfaces écrites au §7 du mandat ; copie pour ChatGPT dans `openinterests-reviews/04` |
-| MVP 1 paper, tranches 1 à 3 du MVP 2 | déployées, conservées comme fondations ; aucun spécialiste admis ni activé ; le pilote suit toujours le driver EMA |
+| capture des contextes d'actifs (OI, mark, oracle, funding, volume 24 h), tous marchés | en service depuis le 2026-09-29 13:36 UTC (#648–#650) ; comparaison OI à 72 h possible à partir du 2026-10-02 13:36 UTC |
+| scans Asie, Londres, US ; règles v2 (tous marchés, sans capitalisation) | en service (#651–#656, #677) ; frais de référence au taker (#679) |
+| émission de plans, suivi de référence WebSocket, garde du suivi | en service depuis la mise en service v2 du 2026-09-30 (#657–#665, #678) |
+| Journal, Screener, exécutions déclarées (dont Testnet, non mesurées) | en service (#662, #670, #671, #675, #676) |
+| Telegram : une liste par scan avec plans, carte ouverte à la demande, position seulement après exécution déclarée | en service depuis le 2026-10-01 (#682, #683) ; validé sur téléphone en démonstrations isolées |
+| premier plan réel | **aucun** : les scans US du 2026-09-30, Asie et Londres du 2026-10-01 n'ont eu aucun candidat ; le premier message réel sera vérifié par relecture (contrat, comparateur, ΔOI 24h « n/a » seulement sans capture, texte envoyé = texte recalculé) |
+| driver EMA du pilote paper | **retiré** le 2026-09-30 (#681) : plus aucune proposition EMA, la n° 16 invalidée ; le pilote reconstruit toujours le dashboard |
 | premier spécialiste admis au catalogue | **aucun** |
 
 **Contraintes actives.** Aucun ordre réel, aucune activation automatique,
 aucun testnet ni mainnet ; `B_acc ≤ 50 $`, contrat de capital inchangé ;
 les exclusions de merge autonome de `docs/LIVRAISON.md` (dont `deploy/`,
 ratifiée par Vincent) ; aucun achat ni second VPS sans décision explicite.
+Aucun filtre, score, horaire de scan ou règle de sortie ne change sans
+Vincent ; six plans au plus par scan reste le plafond du mandat actuel,
+pas une réponse revalidée à sa question sur la limitation des propositions.
 
 ## 3 · Pourquoi cette étape
 
-Les familles construites prouvaient une capacité de construction, pas un
-métier utile, et aucun parcours de création n'a été jugé utilisable. Un
-spécialiste déterministe, dont chaque règle est écrite par Vincent, livré
-de la donnée au suivi, teste la nouvelle approche sur un cas réel : un
-scan daté, des plans lisibles en dix secondes, deux relevés honnêtes. Aucun
-edge n'est présumé ; aucun backtest n'est demandé.
+Un spécialiste déterministe, dont chaque règle est écrite par Vincent,
+livré de la donnée au suivi, teste l'approche « stratégie = jeu de règles
+versionné » sur un cas réel. Reste à le voir émettre un plan sur le marché
+réel. En parallèle, Vincent a ouvert le **cadrage des niveaux clés et d'une
+éventuelle Target** (`docs/machine/MOMENTUM-KEY-LEVELS-FRAMING.md`) : quels
+niveaux sont fiables, à quel coût, sur quels contrats, et ce qui distingue
+un niveau indicatif d'une sortie.
 
-## 4 · Prochaine décision, et le livrable qui la permet
+## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Construire Momentum Breakout Swing** selon son mandat. D'abord la
-capture des contextes d'actifs Hyperliquid (open interest), qui doit
-tourner au moins 72 heures avant le premier scan réel, puis les
-indicateurs, le spécialiste, le suivi WebSocket, les surfaces du §7.
-Budget 2 500 à 3 500 lignes, ligne d'arrêt au jour 16.
+**Ce qui revient à Vincent, et rien d'autre :**
 
-**Ce qui revient à Vincent, et rien d'autre** : la ratification de toute
-PR `deploy/` ; la séance sur les vrais écrans au prochain scan (point de
-contrôle final du mandat §11) ; le jugement d'admission ; toute
-activation.
+1. **Niveaux techniques indicatifs** (cadrage §5, §7) : oui ou non à une
+   première livraison sur la fiche du plan — niveaux historiques observés
+   (précédents hauts et bas de semaine et de mois, pivots hebdomadaires
+   confirmés, plus haut Hyperliquid du contrat) et un niveau projeté
+   (extension de la base de 20 jours), ou « aucun objectif technique
+   fiable ». Aucune vente, aucun changement de règle.
+2. **Une Target qui déclenche une sortie** : décision distincte, plus
+   tard, si voulue (règles v3, suivi et calcul du R modifiés). Jusque-là
+   la sortie reste : +2R active le suiveur sans vendre ; sortie au stop ou
+   à 14 jours.
+3. **La limitation des propositions par scan** : la question reste
+   ouverte (le plafond de six est celui du mandat).
+4. La ratification de toute PR `deploy/` ; le jugement d'admission ;
+   toute activation.
+
+**Ce qui revient à Claude sans revenir vers Vincent** : vérifier le premier
+message de scan réel dès qu'un scan émet un plan, et rapporter.
 
 ### La métrique qui manquait
 
@@ -114,16 +127,18 @@ activation.
 |---|---|---|---|
 | premier aller-retour réel (MVP 0) | 2026-09-03 | 2026-09-22 (canary mainnet PASS, #567) | 19 |
 | MVP 1 paper : l'expérience de décision | 2026-09-22 | 2026-09-24 (UX validée sur le parcours réel) | 2 |
-| MVP 2 tranche 1 : construire un spécialiste dans l'admin | 2026-09-24 | 2026-09-25 (capacité prouvée ; v1 non activée sur son historique — **pas un spécialiste au catalogue**) | 1 |
-| MVP 2 tranche 2 : créer et faire évoluer un spécialiste | 2026-09-25 | — (déployée à `b58a5ad3` ; verdict UX utilisateur jamais rendu ; formulaire rejeté comme UX cible le 2026-09-28) | **non testée** |
-| MVP 2 tranche 3 : création conversationnelle | 2026-09-28 (mandat ratifié, construction lancée) | 2026-09-28 (jugée inutilisable par Vincent, abandonnée) | 0 |
-| Momentum Breakout Swing : un spécialiste déterministe de bout en bout | 2026-09-29 (mandat ratifié) | — | — |
+| MVP 2 tranche 1 : construire un spécialiste dans l'admin | 2026-09-24 | 2026-09-25 (capacité prouvée ; v1 non activée — **pas un spécialiste au catalogue**) | 1 |
+| MVP 2 tranche 2 : créer et faire évoluer un spécialiste | 2026-09-25 | — (formulaire rejeté comme UX cible le 2026-09-28) | **non testée** |
+| MVP 2 tranche 3 : création conversationnelle | 2026-09-28 | 2026-09-28 (jugée inutilisable, abandonnée) | 0 |
+| Momentum Breakout Swing : un spécialiste déterministe de bout en bout | 2026-09-29 (mandat ratifié) | — (en production depuis le 2026-09-30 ; aucun plan réel encore émis) | **en attente du marché** |
+| parcours Telegram liste + carte à la demande | 2026-09-30 | 2026-09-30 (démonstrations isolées sur téléphone) ; premier scan réel en attente | 0 (démo) |
 
 ## 5 · Qui agit
 
 **Vincent** : les décisions nommées au §4. **Claude, builder (Opus)**
-construit Momentum Breakout Swing dans les bornes de `docs/LIVRAISON.md`
-et du mandat, sans revenir pour un choix ordinaire. **Fable** sort de
+tient Momentum Breakout Swing en production et mène le cadrage des niveaux
+clés dans les bornes de `docs/LIVRAISON.md` et du mandat, sans revenir pour
+un choix ordinaire. **Fable** sort de
 cette boucle. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
 demande de Vincent, à partir des artefacts de `openinterests-reviews`.
 
@@ -144,6 +159,7 @@ IMPORTANT / MINOR ; verdict et prochaine action autorisée.
 
 ---
 *Sources : mandat en cours `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md`
+· cadrage des niveaux clés `docs/machine/MOMENTUM-KEY-LEVELS-FRAMING.md`
 · fondations conservées `docs/machine/MVP2-SPECIALIST-CONTRACT.md`,
 `MVP2-T2-MANDATE.md`, `MVP2-T3-CONVERSATIONAL-CREATION-MANDATE.md`,
 `docs/machine/MVP1-PAPER-CONTRACT.md` · contrat de livraison

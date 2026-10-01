@@ -232,6 +232,18 @@ admitted only **within ±10 minutes** of it; otherwise the instrument is
 excluded with `Hyperliquid open-interest history missing`. The rise, for
 the filter and the score, is OI(t) ÷ OI(t − 72 h) − 1.
 
+**Where each value comes from — served or collected** (verified
+2026-10-01, `docs/machine/MOMENTUM-KEY-LEVELS-FRAMING.md` §1). Served by
+Hyperliquid on demand, no prior collection: every Daily value the filters
+read — the 24-hour and the **7-day change (close-to-close over seven Daily
+candles of `candleSnapshot 1d`, 300-day window)**, the 20-day high, the
+EMA 50, the RSI, the ADX, the comparators' changes — the breakout volume
+(1-minute and 15-minute candles), funding (`fundingHistory`) and the
+scan's own asset-context read. Needs the product's prior collection: the
+open interest at t − 72 h (the filter) and at t − 24 h (the list's ΔOI
+24h, display only), since Hyperliquid serves no open-interest history; a
+missing capture gives the named exclusion, or « n/a » on the list.
+
 **Identity and markets** (rules v2, Vincent 2026-09-30). A contract is
 identified by its Hyperliquid market — `first` for Hyperliquid's own, else
 the deployer's name from `perpDexs` (`xyz`, `para`, …) — and its contract
