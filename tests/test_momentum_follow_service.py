@@ -154,7 +154,7 @@ def test_a_declared_execution_is_followed_from_its_instant(tmp_path):
         f["execution"] = {"state": "declared",
                           "suggested": f["execution"]["suggested"],
                           "declared": {"at": record.iso(E + 10 * S), "entry_price": "3.512",
-                                       "size": "250.00", "confirmed_at": record.iso(t), "venue": "Hyperliquid Mainnet"},
+                                       "size": "250.00", "confirmed_at": record.iso(t), "venue": "Hyperliquid Mainnet", "off_plan": []},
                           "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
         return f
     store.update(PID, declare)

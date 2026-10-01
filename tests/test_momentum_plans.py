@@ -210,7 +210,7 @@ def test_without_a_fresh_mark_the_plan_is_withheld(tmp_path):
 def test_a_plan_keeps_its_exact_contract_and_its_rules_version(tmp_path):
     f = issue(tmp_path, scan(candidate()))["issued"][0]
     assert f["identity"] == {"market": "first", "contract": "COINA"}
-    assert f["version"] == 2 and f["schema"] == "momentum-breakout-plan/2"
+    assert f["version"] == 2 and f["schema"] == "momentum-breakout-plan/3"
     c = candidate(coin="xyz:COINA")
     c["market"] = "xyz"
     g = plans.issue(scan(c), store=rec.Store(tmp_path / "x"), capital=CAPITAL,

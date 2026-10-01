@@ -33,12 +33,15 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-SCHEMA = "momentum-breakout-plan/2"
+SCHEMA = "momentum-breakout-plan/3"
 SPECIALIST = "momentum-breakout-swing"
 #: RULES v2 (Vincent, 2026-09-30): the market-cap criterion is removed, and
 #: every tradable perpetual on every Hyperliquid market is scanned. Each plan
 #: keeps the version that produced it (`version`).
 RULES_VERSION = 2
+#: RULES v3 (Vincent, 2026-10-01): the 4h close above a confirmed pivot high,
+#: in a Daily context (`pivot4h.py`, `docs/machine/MOMENTUM-RULES-V3.md`).
+RULES_V3 = 3
 SCHEMA_PATH = Path(__file__).with_name("plan.schema.json")
 DAY_MS = 86_400_000
 STREAM_KEPT_MS = 7 * DAY_MS
@@ -64,7 +67,11 @@ RESULT_STATES = ("open", "provisional", "final", "incomplete")
 INTERRUPTION_EFFECTS = ("none", "exit at first observable price", "incomplete")
 EVENT_KINDS = ("issued", "plus_2r", "trailing_update", "interruption", "exit",
                "incomplete", "decision", "execution_declared", "outcome", "sent",
-               "not_sent", "notified")
+               "not_sent", "notified", "entry_closed")
+#: WHY A DECLARED EXECUTION IS OFF-PLAN (rules v3): recorded, never refused.
+OFF_PLAN = ("above the plan's maximum price", "stop more than 10 % below the fill",
+            "entry closed at the pivot before the fill", "not approved")
+MAX_BASES = ("plan price + 0.5 R", "10 % stop limit")
 
 # -- the specification: one source for the validator and the JSON Schema -----
 
@@ -101,11 +108,11 @@ FICHE = {
     "scan_id": STR, "scan_at": TIME, "breakout_day": TIME,
     "rank": INT,
     "filters": listof({"name": STR, "value": STR, "rule": STR, "source": STR, "read_at": TIME}),
-    "score": {"total": DEC, "total_unrounded": DEC, "comparator": enum("BTC", "ETH"),
+    "score": opt({"total": DEC, "total_unrounded": DEC, "comparator": enum("BTC", "ETH"),
               "factors": {"relative_volume": DEC, "cleanliness": DEC, "outperformance": DEC,
                           "adx": DEC, "open_interest": DEC, "funding": DEC},
               "relative_volume_estimate": {"value": DEC, "kind": enum("estimate"),
-                                           "low": DEC, "high": DEC}},
+                                           "low": DEC, "high": DEC}}),
     "reference_capital_usd": DEC, "reference_capital_set_at": TIME,
     "entry": {"mode": enum("confirmed", "retest"), "price": DEC, "at": TIME, "recomputed": BOOL},
     "signal_expires_at": TIME,
@@ -115,7 +122,8 @@ FICHE = {
     "activation_2r_price": DEC,
     "trailing": {"basis": enum("max(EMA10 4h, lowest low of last 3 4h candles)"),
                  "active": BOOL, "level": opt(DEC), "updated_at": opt(TIME)},
-    "time_limit_at": TIME,
+    #: Null for rules v3: no forced exit after 14 days (Vincent, 2026-10-01).
+    "time_limit_at": opt(TIME),
     #: THE REFERENCE TAKER RATE, frozen at issuance (Vincent, 2026-09-30): the
     #: first market's 0.045 % convention, or a deployed contract's rate by
     #: Hyperliquid's formula, then not confirmed (`fees.py`).
@@ -132,7 +140,8 @@ FICHE = {
     "execution": {"state": enum(*EXECUTION_STATES),
                   "suggested": {"at": TIME, "entry_price": DEC, "size": DEC},
                   "declared": opt({"at": TIME, "entry_price": DEC, "size": DEC,
-                                   "confirmed_at": TIME, "venue": enum(*VENUES)}),
+                                   "confirmed_at": TIME, "venue": enum(*VENUES),
+                                   "off_plan": listof(enum(*OFF_PLAN))}),
                   "risk_taken_usd": opt(DEC), "risk_taken_pct": opt(DEC)},
     "follow": {"observations": INT, "median_interval_s": opt(DEC), "max_interval_s": opt(DEC),
                "interruptions": listof({"from": TIME, "to": TIME,
@@ -161,6 +170,26 @@ FICHE = {
                                      "x1": DEC, "x1618": DEC}),
                    "projected_why": opt(STR)}),
 }
+
+#: THE RULES-v3 SIGNAL (null for v2): the 4h candle that closed strictly above
+#: the confirmed pivot high, known before it opened.
+FICHE["signal"] = opt({"timeframe": enum("4h"), "level": DEC,
+                       "level_kind": enum("confirmed 4h pivot high"), "pivot_at": TIME,
+                       "candle_at": TIME, "close_at": TIME, "close": DEC, "low": DEC,
+                       "detected_at": TIME})
+#: THE IMMEDIATE ENTRY'S VALIDITY (rules v3, null for v2): approvable while the
+#: mark stays at or below `max_price` — the lower of the plan price + 0.5 R
+#: and the price where the stop would lie 10 % away, a convention — and the
+#: pivot was never touched; the first mark at or under it closes the entry for
+#: good (`state`), recorded by the reference follow.
+FICHE["entry_window"] = opt({"max_price": DEC, "max_basis": enum(*MAX_BASES), "level": DEC,
+                             "state": enum("open", "closed"), "closed_at": opt(TIME),
+                             "closed_price": opt(DEC), "first_above_max_at": opt(TIME)})
+#: WHILE A POSITION RUNS: how long it has been held and the funding it has
+#: paid so far (hours read; hours still missing named by their count).
+RUNNING = {"as_of": TIME, "held_s": INT, "funding_usd": DEC, "funding_hours": INT,
+           "missing_hours": INT}
+FICHE["running"] = opt({"plan": RUNNING, "trade": opt(RUNNING)})
 
 # -- instants -------------------------------------------------------------------
 

@@ -85,7 +85,9 @@ class FollowService:
                  pacer=None):
         self.store = record.Store(root)
         self.connect, self.post, self.clock = connect, post, clock
-        self.pacer = pacer or cd.Pacer(clock=clock)
+        #: THE VPS'S ONE READ BUDGET, shared with the scans, the detection and
+        #: the captures (`candles.SharedPacer`).
+        self.pacer = pacer or cd.pacer_for(root, "follow", clock=clock)
         self.tracked = {}                       # plan_id → Tracked
         self.candles = {}                       # coin → {opening: candle}
         self.rates = {}                         # coin → {hour: rate}

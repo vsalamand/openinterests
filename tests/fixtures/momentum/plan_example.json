@@ -1,35 +1,130 @@
 {
- "schema": "momentum-breakout-plan/2",
+ "schema": "momentum-breakout-plan/3",
  "plan_id": "mbs-asia-2026-10-02-COINA",
  "specialist": "momentum-breakout-swing",
  "version": 2,
  "instrument": "COINA",
- "identity": {"market": "first", "contract": "COINA"},
+ "identity": {
+  "market": "first",
+  "contract": "COINA"
+ },
  "scan_id": "asia-2026-10-02",
  "scan_at": "2026-10-02T00:00:31.000Z",
  "breakout_day": "2026-10-01T00:00:00.000Z",
  "rank": 1,
  "filters": [
-  {"name": "24 h volume", "value": "41200000", "rule": "> 5000000", "source": "Hyperliquid dayNtlVlm", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "24 h change", "value": "0.124", "rule": "0.08 to 0.30", "source": "Hyperliquid Daily candles", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "7-day change", "value": "0.31", "rule": "0.15 to 0.60", "source": "Hyperliquid Daily candles", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "breakout", "value": "close 3.52 > 20-day high 3.41", "rule": "strictly above", "source": "Hyperliquid Daily candles", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "breakout volume", "value": "2.2 to 2.4", "rule": ">= 1.8 on the lower bound", "source": "Hyperliquid 1-minute and 15-minute candles", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "cleanliness", "value": "body 0.75, upper wick 0.15", "rule": "body >= 0.60, wick <= 0.30", "source": "the breakout candle", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "trend", "value": "close 3.52 > EMA 50 3.02", "rule": "above", "source": "Hyperliquid Daily", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "RSI", "value": "66.4", "rule": "55 to 75", "source": "Hyperliquid Daily", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "ADX", "value": "29.0", "rule": "> 22", "source": "Hyperliquid Daily", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "relative strength", "value": "beats BTC by 0.081 over 24 h and 0.21 over 7 days", "rule": "24 h and 7 days", "source": "Hyperliquid Daily", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "open interest", "value": "1061000 vs 1000000 at 2026-09-29T00:00:31.000Z", "rule": "higher than at t − 72 h", "source": "Hyperliquid, captured", "read_at": "2026-10-02T00:00:31.000Z"},
-  {"name": "funding", "value": "0.00004", "rule": "< 0.0001 per hour", "source": "Hyperliquid asset context", "read_at": "2026-10-02T00:00:31.000Z"}
+  {
+   "name": "24 h volume",
+   "value": "41200000",
+   "rule": "> 5000000",
+   "source": "Hyperliquid dayNtlVlm",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "24 h change",
+   "value": "0.124",
+   "rule": "0.08 to 0.30",
+   "source": "Hyperliquid Daily candles",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "7-day change",
+   "value": "0.31",
+   "rule": "0.15 to 0.60",
+   "source": "Hyperliquid Daily candles",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "breakout",
+   "value": "close 3.52 > 20-day high 3.41",
+   "rule": "strictly above",
+   "source": "Hyperliquid Daily candles",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "breakout volume",
+   "value": "2.2 to 2.4",
+   "rule": ">= 1.8 on the lower bound",
+   "source": "Hyperliquid 1-minute and 15-minute candles",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "cleanliness",
+   "value": "body 0.75, upper wick 0.15",
+   "rule": "body >= 0.60, wick <= 0.30",
+   "source": "the breakout candle",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "trend",
+   "value": "close 3.52 > EMA 50 3.02",
+   "rule": "above",
+   "source": "Hyperliquid Daily",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "RSI",
+   "value": "66.4",
+   "rule": "55 to 75",
+   "source": "Hyperliquid Daily",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "ADX",
+   "value": "29.0",
+   "rule": "> 22",
+   "source": "Hyperliquid Daily",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "relative strength",
+   "value": "beats BTC by 0.081 over 24 h and 0.21 over 7 days",
+   "rule": "24 h and 7 days",
+   "source": "Hyperliquid Daily",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "open interest",
+   "value": "1061000 vs 1000000 at 2026-09-29T00:00:31.000Z",
+   "rule": "higher than at t − 72 h",
+   "source": "Hyperliquid, captured",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  },
+  {
+   "name": "funding",
+   "value": "0.00004",
+   "rule": "< 0.0001 per hour",
+   "source": "Hyperliquid asset context",
+   "read_at": "2026-10-02T00:00:31.000Z"
+  }
  ],
- "score": {"total": "54.1", "total_unrounded": "54.05", "comparator": "BTC",
-  "factors": {"relative_volume": "10.4167", "cleanliness": "8.75", "outperformance": "20",
-              "adx": "5.8333", "open_interest": "3.05", "funding": "6"},
-  "relative_volume_estimate": {"value": "2.3", "kind": "estimate", "low": "2.2", "high": "2.4"}},
+ "score": {
+  "total": "54.1",
+  "total_unrounded": "54.05",
+  "comparator": "BTC",
+  "factors": {
+   "relative_volume": "10.4167",
+   "cleanliness": "8.75",
+   "outperformance": "20",
+   "adx": "5.8333",
+   "open_interest": "3.05",
+   "funding": "6"
+  },
+  "relative_volume_estimate": {
+   "value": "2.3",
+   "kind": "estimate",
+   "low": "2.2",
+   "high": "2.4"
+  }
+ },
  "reference_capital_usd": "10000",
  "reference_capital_set_at": "2026-10-01T12:00:00.000Z",
- "entry": {"mode": "confirmed", "price": "3.500", "at": "2026-10-02T00:00:31.000Z", "recomputed": false},
+ "entry": {
+  "mode": "confirmed",
+  "price": "3.500",
+  "at": "2026-10-02T00:00:31.000Z",
+  "recomputed": false
+ },
  "signal_expires_at": "2026-10-04T00:00:00.000Z",
  "initial_stop": "3.180",
  "risk_pct": "0.75",
@@ -37,23 +132,73 @@
  "size_ref": "234.37",
  "stop_distance_pct": "9.14",
  "activation_2r_price": "4.140",
- "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)", "active": false, "level": null, "updated_at": null},
+ "trailing": {
+  "basis": "max(EMA10 4h, lowest low of last 3 4h candles)",
+  "active": false,
+  "level": null,
+  "updated_at": null
+ },
  "time_limit_at": "2026-10-16T00:00:31.000Z",
- "reference_fee": {"taker_rate": "0.00045", "basis": "first market: taker 0.045 %", "confirmed": true},
- "conventions": {"trigger_price": "Hyperliquid mark price", "trailing": "closed 4-hour candles",
-  "gap": "first observable price", "missing": "outcome incomplete",
+ "reference_fee": {
+  "taker_rate": "0.00045",
+  "basis": "first market: taker 0.045 %",
+  "confirmed": true
+ },
+ "conventions": {
+  "trigger_price": "Hyperliquid mark price",
+  "trailing": "closed 4-hour candles",
+  "gap": "first observable price",
+  "missing": "outcome incomplete",
   "fees": "Hyperliquid taker at entry and at exit (reference_fee)",
-  "funding": "size × oracle price × hourly rate"},
+  "funding": "size × oracle price × hourly rate"
+ },
  "status": "active",
- "decision": {"by": "Vincent", "via": "existing Telegram approval flow", "choice": "pending", "at": null},
- "execution": {"state": "not entered",
-  "suggested": {"at": "2026-10-02T00:00:31.000Z", "entry_price": "3.500", "size": "234.37"},
-  "declared": null, "risk_taken_usd": null, "risk_taken_pct": null},
- "follow": {"observations": 0, "median_interval_s": null, "max_interval_s": null, "interruptions": []},
- "events": [{"kind": "issued", "at": "2026-10-02T00:00:31.000Z", "detail": "rank 1 of the Asia scan"}],
- "result": {"state": "open", "exit": null, "gross_r": null, "fees_usd": null, "funding_usd": null,
-  "net_usd": null, "final_r_net": null, "missing": [], "incomplete_from": null, "incomplete_reason": null},
+ "decision": {
+  "by": "Vincent",
+  "via": "existing Telegram approval flow",
+  "choice": "pending",
+  "at": null
+ },
+ "execution": {
+  "state": "not entered",
+  "suggested": {
+   "at": "2026-10-02T00:00:31.000Z",
+   "entry_price": "3.500",
+   "size": "234.37"
+  },
+  "declared": null,
+  "risk_taken_usd": null,
+  "risk_taken_pct": null
+ },
+ "follow": {
+  "observations": 0,
+  "median_interval_s": null,
+  "max_interval_s": null,
+  "interruptions": []
+ },
+ "events": [
+  {
+   "kind": "issued",
+   "at": "2026-10-02T00:00:31.000Z",
+   "detail": "rank 1 of the Asia scan"
+  }
+ ],
+ "result": {
+  "state": "open",
+  "exit": null,
+  "gross_r": null,
+  "fees_usd": null,
+  "funding_usd": null,
+  "net_usd": null,
+  "final_r_net": null,
+  "missing": [],
+  "incomplete_from": null,
+  "incomplete_reason": null
+ },
  "trade_result": null,
  "approval": null,
- "levels": null
+ "levels": null,
+ "signal": null,
+ "entry_window": null,
+ "running": null
 }

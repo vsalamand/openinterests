@@ -123,7 +123,7 @@ def test_confirmation_declares_and_computes_the_risk_actually_taken(tmp_path):
     assert ex["state"] == "declared"
     assert ex["declared"] == {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
                               "size": "250", "confirmed_at": "2026-10-02T00:30:00.000Z",
-                              "venue": "Hyperliquid Testnet"}
+                              "venue": "Hyperliquid Testnet", "off_plan": []}
     assert ex["risk_taken_usd"] == "83.00" and ex["risk_taken_pct"] == "0.83"
     assert f["events"][-1]["kind"] == "execution_declared"
     #: A Testnet execution is never measured: no trade result is opened.

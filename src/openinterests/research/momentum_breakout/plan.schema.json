@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "momentum-breakout-plan/2",
+ "$id": "momentum-breakout-plan/3",
  "title": "Momentum Breakout Swing plan fiche",
  "type": "object",
  "additionalProperties": false,
@@ -39,12 +39,15 @@
   "result",
   "trade_result",
   "approval",
-  "levels"
+  "levels",
+  "signal",
+  "entry_window",
+  "running"
  ],
  "properties": {
   "schema": {
    "enum": [
-    "momentum-breakout-plan/2"
+    "momentum-breakout-plan/3"
    ]
   },
   "plan_id": {
@@ -124,98 +127,105 @@
    }
   },
   "score": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "total",
-    "total_unrounded",
-    "comparator",
-    "factors",
-    "relative_volume_estimate"
-   ],
-   "properties": {
-    "total": {
-     "type": "string",
-     "pattern": "^-?\\d+(\\.\\d+)?$"
-    },
-    "total_unrounded": {
-     "type": "string",
-     "pattern": "^-?\\d+(\\.\\d+)?$"
-    },
-    "comparator": {
-     "enum": [
-      "BTC",
-      "ETH"
-     ]
-    },
-    "factors": {
+   "anyOf": [
+    {
      "type": "object",
      "additionalProperties": false,
      "required": [
-      "relative_volume",
-      "cleanliness",
-      "outperformance",
-      "adx",
-      "open_interest",
-      "funding"
+      "total",
+      "total_unrounded",
+      "comparator",
+      "factors",
+      "relative_volume_estimate"
      ],
      "properties": {
-      "relative_volume": {
+      "total": {
        "type": "string",
        "pattern": "^-?\\d+(\\.\\d+)?$"
       },
-      "cleanliness": {
+      "total_unrounded": {
        "type": "string",
        "pattern": "^-?\\d+(\\.\\d+)?$"
       },
-      "outperformance": {
-       "type": "string",
-       "pattern": "^-?\\d+(\\.\\d+)?$"
-      },
-      "adx": {
-       "type": "string",
-       "pattern": "^-?\\d+(\\.\\d+)?$"
-      },
-      "open_interest": {
-       "type": "string",
-       "pattern": "^-?\\d+(\\.\\d+)?$"
-      },
-      "funding": {
-       "type": "string",
-       "pattern": "^-?\\d+(\\.\\d+)?$"
-      }
-     }
-    },
-    "relative_volume_estimate": {
-     "type": "object",
-     "additionalProperties": false,
-     "required": [
-      "value",
-      "kind",
-      "low",
-      "high"
-     ],
-     "properties": {
-      "value": {
-       "type": "string",
-       "pattern": "^-?\\d+(\\.\\d+)?$"
-      },
-      "kind": {
+      "comparator": {
        "enum": [
-        "estimate"
+        "BTC",
+        "ETH"
        ]
       },
-      "low": {
-       "type": "string",
-       "pattern": "^-?\\d+(\\.\\d+)?$"
+      "factors": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "relative_volume",
+        "cleanliness",
+        "outperformance",
+        "adx",
+        "open_interest",
+        "funding"
+       ],
+       "properties": {
+        "relative_volume": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "cleanliness": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "outperformance": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "adx": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "open_interest": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "funding": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        }
+       }
       },
-      "high": {
-       "type": "string",
-       "pattern": "^-?\\d+(\\.\\d+)?$"
+      "relative_volume_estimate": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "value",
+        "kind",
+        "low",
+        "high"
+       ],
+       "properties": {
+        "value": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "kind": {
+         "enum": [
+          "estimate"
+         ]
+        },
+        "low": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "high": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        }
+       }
       }
      }
+    },
+    {
+     "type": "null"
     }
-   }
+   ]
   },
   "reference_capital_usd": {
    "type": "string",
@@ -325,8 +335,15 @@
    }
   },
   "time_limit_at": {
-   "type": "string",
-   "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+    },
+    {
+     "type": "null"
+    }
+   ]
   },
   "reference_fee": {
    "type": "object",
@@ -490,7 +507,8 @@
         "entry_price",
         "size",
         "confirmed_at",
-        "venue"
+        "venue",
+        "off_plan"
        ],
        "properties": {
         "at": {
@@ -514,6 +532,17 @@
           "Hyperliquid Testnet",
           "Hyperliquid Mainnet"
          ]
+        },
+        "off_plan": {
+         "type": "array",
+         "items": {
+          "enum": [
+           "above the plan's maximum price",
+           "stop more than 10 % below the fill",
+           "entry closed at the pivot before the fill",
+           "not approved"
+          ]
+         }
         }
        }
       },
@@ -636,7 +665,8 @@
        "outcome",
        "sent",
        "not_sent",
-       "notified"
+       "notified",
+       "entry_closed"
       ]
      },
      "at": {
@@ -1092,6 +1122,227 @@
        "anyOf": [
         {
          "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "signal": {
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "timeframe",
+      "level",
+      "level_kind",
+      "pivot_at",
+      "candle_at",
+      "close_at",
+      "close",
+      "low",
+      "detected_at"
+     ],
+     "properties": {
+      "timeframe": {
+       "enum": [
+        "4h"
+       ]
+      },
+      "level": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "level_kind": {
+       "enum": [
+        "confirmed 4h pivot high"
+       ]
+      },
+      "pivot_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "candle_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "close_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "close": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "low": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "detected_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      }
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "entry_window": {
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "max_price",
+      "max_basis",
+      "level",
+      "state",
+      "closed_at",
+      "closed_price",
+      "first_above_max_at"
+     ],
+     "properties": {
+      "max_price": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "max_basis": {
+       "enum": [
+        "plan price + 0.5 R",
+        "10 % stop limit"
+       ]
+      },
+      "level": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "state": {
+       "enum": [
+        "open",
+        "closed"
+       ]
+      },
+      "closed_at": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "closed_price": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "first_above_max_at": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "running": {
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "plan",
+      "trade"
+     ],
+     "properties": {
+      "plan": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "as_of",
+        "held_s",
+        "funding_usd",
+        "funding_hours",
+        "missing_hours"
+       ],
+       "properties": {
+        "as_of": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        "held_s": {
+         "type": "integer"
+        },
+        "funding_usd": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "funding_hours": {
+         "type": "integer"
+        },
+        "missing_hours": {
+         "type": "integer"
+        }
+       }
+      },
+      "trade": {
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "as_of",
+          "held_s",
+          "funding_usd",
+          "funding_hours",
+          "missing_hours"
+         ],
+         "properties": {
+          "as_of": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+          },
+          "held_s": {
+           "type": "integer"
+          },
+          "funding_usd": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "funding_hours": {
+           "type": "integer"
+          },
+          "missing_hours": {
+           "type": "integer"
+          }
+         }
         },
         {
          "type": "null"

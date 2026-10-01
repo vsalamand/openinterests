@@ -41,8 +41,31 @@ class Refused(ValueError):
 
 
 def awaiting(fiche) -> bool:
-    return (fiche["decision"]["choice"] == "approved"
-            and fiche["execution"]["state"] == "not entered")
+    """A plan whose execution can be declared: approved (rules v2), or any
+    plan of rules v3 not entered yet — a trade actually made is always
+    recordable, marked off-plan when it left the plan (Vincent, 2026-10-01)."""
+    if fiche["execution"]["state"] != "not entered":
+        return False
+    return fiche["decision"]["choice"] == "approved" or fiche["version"] >= record.RULES_V3
+
+
+def off_plan(fiche, price: Decimal, at_ms: int) -> list:
+    """Why a fill left the plan (rules v3), in `record.OFF_PLAN`'s words;
+    empty for a fill inside it, and always for a rules-v2 plan."""
+    window = fiche.get("entry_window")
+    if window is None:
+        return []
+    stop = Decimal(fiche["initial_stop"])
+    why = []
+    if price > Decimal(window["max_price"]):
+        why.append(record.OFF_PLAN[0])
+    if (price - stop) / price > Decimal("0.10"):
+        why.append(record.OFF_PLAN[1])
+    if window["state"] == "closed" and record.ms(window["closed_at"]) <= at_ms + 59_999:
+        why.append(record.OFF_PLAN[2])
+    if fiche["decision"]["choice"] != "approved":
+        why.append(record.OFF_PLAN[3])
+    return why
 
 
 def parse_declaration(fiche, at_text: str, price_text: str, size_text: str, *,
@@ -71,7 +94,9 @@ def parse_declaration(fiche, at_text: str, price_text: str, size_text: str, *,
     risk = ((price - stop) * size).quantize(CENT)
     pct = (risk / Decimal(fiche["reference_capital_usd"]) * 100).quantize(CENT)
     return {"at_ms": at_ms, "entry_price": str(price), "size": str(size),
-            "risk_taken_usd": str(risk), "risk_taken_pct": str(pct)}
+            "risk_taken_usd": str(risk), "risk_taken_pct": str(pct),
+            "plus_2r": str(price + 2 * (price - stop)),
+            "off_plan": off_plan(fiche, price, at_ms)}
 
 
 def declare(store, plan_id: str, values: dict, *, now_ms: int) -> dict:
@@ -83,11 +108,14 @@ def declare(store, plan_id: str, values: dict, *, now_ms: int) -> dict:
         fiche["execution"] = dict(
             fiche["execution"], state="declared",
             declared={"at": at, "entry_price": values["entry_price"], "size": values["size"],
-                      "confirmed_at": record.iso(now_ms), "venue": record.EXECUTION_VENUE},
+                      "confirmed_at": record.iso(now_ms), "venue": record.EXECUTION_VENUE,
+                      "off_plan": list(values["off_plan"])},
             risk_taken_usd=values["risk_taken_usd"], risk_taken_pct=values["risk_taken_pct"])
         fiche["events"] = fiche["events"] + [{
             "kind": "execution_declared", "at": record.iso(now_ms),
-            "detail": f"{values['entry_price']} × {values['size']} at {at}"}]
+            "detail": f"{values['entry_price']} × {values['size']} at {at}"
+                      + (f" · off-plan: {', '.join(values['off_plan'])}"
+                         if values["off_plan"] else "")}]
         if fiche["trade_result"] is None and record.measured(fiche):
             fiche["trade_result"] = {
                 "state": "open", "exit": None, "gross_r": None, "fees_usd": None,
@@ -95,6 +123,12 @@ def declare(store, plan_id: str, values: dict, *, now_ms: int) -> dict:
                 "incomplete_from": None, "incomplete_reason": None}
         return fiche
     return store.update(plan_id, change)
+
+
+def _decided(f) -> str:
+    d = f["decision"]
+    return (f'{d["choice"]} {paris_text(record.ms(d["at"]))}' if d["at"]
+            else f'issued {paris_text(record.ms(f["entry"]["at"]))}, not decided')
 
 
 class MomentumSection:
@@ -124,14 +158,16 @@ class MomentumSection:
                       '<label for="capital">Reference capital (US dollars)</label>'
                       '<input id="capital" name="capital" value="" inputmode="decimal">',
                       "Save the reference capital")
-        waiting = [f for f in self.store.all() if awaiting(f)]
+        #: LISTED: approved plans, and rules-v3 plans still followed; any other
+        #: rules-v3 plan stays declarable from its Journal fiche's link.
+        waiting = [f for f in self.store.all() if awaiting(f) and (
+            f["decision"]["choice"] == "approved" or f["status"] == "active")]
         rows = "".join(
-            f'<tr><td>{h(f["instrument"])}</td><td>approved '
-            f'{h(paris_text(record.ms(f["decision"]["at"])))}</td>'
+            f'<tr><td>{h(f["instrument"])}</td><td>{h(_decided(f))}</td>'
             f'<td><a href="/momentum/{h(f["plan_id"])}/declare">Declare execution ›</a></td></tr>'
             for f in waiting)
         plans = (f'<table>{rows}</table>' if rows
-                 else '<p class="muted">No approved plan waits for its execution.</p>')
+                 else '<p class="muted">No plan waits for its execution.</p>')
         return a.page("Momentum Breakout",
                       f'<h2>Reference capital</h2><div class="card">{current}{form}</div>'
                       f'<h2>Executions to declare</h2><div class="card">{plans}</div>',
@@ -152,8 +188,8 @@ class MomentumSection:
                   f'<label for="size">Size ({h(fiche["instrument"])})</label>'
                   f'<input id="size" name="size" value="{h(v["size"])}" inputmode="decimal">')
         corps = (f'<div class="card"><p>{h(fiche["instrument"])} LONG · entry '
-                 f'{h(fiche["entry"]["price"])} · stop {h(fiche["initial_stop"])} · approved '
-                 f'{h(paris_text(record.ms(fiche["decision"]["at"])))}</p>'
+                 f'{h(fiche["entry"]["price"])} · stop {h(fiche["initial_stop"])} · '
+                 f'{h(_decided(fiche))}</p>'
                  + a.form(f"/momentum/{fiche['plan_id']}/review", champs, "Review") + "</div>")
         return a.page(f"Declare execution · {fiche['instrument']}", corps, erreur=erreur)
 
@@ -170,6 +206,10 @@ class MomentumSection:
                  f'funding and gaps '
                  f'<span class="muted">(plan: {h(fiche["risk_pct"])} % · '
                  f'${Decimal(fiche["risk_ref_usd"]):,.2f})</span></p>'
+                 f'<p>Your +2R: <b>{h(values["plus_2r"])}</b> — the trailing stop starts there, '
+                 f'nothing is sold.</p>'
+                 + (f'<p><b>Off-plan</b>: {h("; ".join(values["off_plan"]))}. It is recorded '
+                    f'as such.</p>' if values["off_plan"] else "")
                  + a.form(f"/momentum/{fiche['plan_id']}/confirm", hidden, "Confirm execution")
                  + f'<p><a href="/momentum/{h(fiche["plan_id"])}/declare">Change</a></p></div>')
         return a.page(f"Confirm execution · {fiche['instrument']}", corps)

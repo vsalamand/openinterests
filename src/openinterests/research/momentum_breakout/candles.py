@@ -16,9 +16,13 @@ follow uses the WebSocket feed and spends none of it.
 """
 from __future__ import annotations
 
+import fcntl
+import json
 import math
+import os
 import time
 from collections import deque
+from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
 from openinterests.research.paper.market import Unavailable, post_json
@@ -60,6 +64,72 @@ class Pacer:
             self.sleep(max(self.spends[0][0] + 60 - self.clock(), 0.05))
         self.spends.append((self.clock(), w))
         self.total += w
+
+
+class SharedPacer(Pacer):
+    """THE VPS'S ONE READ BUDGET (rules v3, 2026-10-01): every Momentum reader —
+    the scans, the 4h detection, the captures, the follow — spends from the
+    same rolling minute, kept in a file under an exclusive lock, so that their
+    sum stays under `budget` whatever runs at the same time. Each spend is
+    also appended to the day's ledger (`reads-YYYY-MM-DD.jsonl`: instant,
+    weight, reader), from which the per-minute load is measured; seven days
+    of ledger are kept."""
+
+    LEDGER_DAYS = 7
+
+    def __init__(self, folder, who: str, budget_per_min: int = DEFAULT_BUDGET, *,
+                 clock=time.time, sleep=time.sleep):
+        super().__init__(budget_per_min, clock=clock, sleep=sleep)
+        self.folder, self.who = Path(folder), who
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.window = self.folder / "window.json"
+
+    def _try(self, w: int) -> "float | None":
+        """Spend `w` now if the shared minute allows it; else the seconds to wait."""
+        with open(self.folder / "window.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                now = self.clock()
+                try:
+                    spends = [s for s in json.loads(self.window.read_text())
+                              if s[0] > now - 60]
+                except (OSError, ValueError):
+                    spends = []
+                if spends and sum(s[1] for s in spends) + w > self.budget:
+                    return max(spends[0][0] + 60 - now, 0.05)
+                spends.append([now, w])
+                tmp = self.window.with_name("window.json.tmp")
+                tmp.write_text(json.dumps(spends))
+                os.replace(tmp, self.window)
+                day = time.strftime("%Y-%m-%d", time.gmtime(now))
+                with open(self.folder / f"reads-{day}.jsonl", "a") as ledger:
+                    ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who})
+                                 + "\n")
+                return None
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def spend(self, w: int) -> None:
+        while True:
+            wait = self._try(w)
+            if wait is None:
+                self.total += w
+                return
+            self.sleep(wait)
+
+    def prune(self) -> list:
+        oldest = time.strftime("%Y-%m-%d", time.gmtime(self.clock() - self.LEDGER_DAYS * 86400))
+        removed = []
+        for path in sorted(self.folder.glob("reads-*.jsonl")):
+            if path.stem[len("reads-"):] < oldest:
+                path.unlink()
+                removed.append(path.name)
+        return removed
+
+
+def pacer_for(root, who: str, **kwargs) -> Pacer:
+    """The shared pacer of a Momentum data folder (`<root>/reads/`)."""
+    return SharedPacer(Path(root) / "reads", who, **kwargs)
 
 
 def _num(text, what):

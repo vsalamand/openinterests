@@ -194,7 +194,9 @@ def test_an_unavailable_answer_writes_nothing(tmp_path):
     rc = script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=lambda _b: {"bad": 1},
                      clock=lambda: NOON_MS / 1000)
     assert rc == 1
-    assert not any(tmp_path.iterdir())
+    #: No capture is written; only the shared read budget's ledger says a read was spent.
+    assert [p.name for p in tmp_path.iterdir()] == ["reads"]
+    assert not list(tmp_path.glob("asset-ctx-*"))
 
 
 
