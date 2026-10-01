@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo
 
 from openinterests.research.paper import dashboard
 
+from . import levels as plan_levels
 from . import sessions
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -557,6 +558,44 @@ b.classList.add('on');show(b.dataset.iv);}});}});show("D");}})();</script>
 {_row(chart_url(coin), '<span class="name">Open on TradingView</span>', "", "HYPERLIQUID:" + coin.upper() + "USDC.P")}"""
 
 
+def _on_day(iso_text) -> str:
+    return datetime.strptime(iso_text[:10], "%Y-%m-%d").strftime("%-d %b %Y")
+
+
+def _technical_levels(f) -> str:
+    """Indicative levels (Vincent's GO, 2026-10-01): observed on the contract's
+    Hyperliquid Daily candles, nearest to the entry first, and one projected
+    level — nothing is sold at any of them."""
+    title = '<div class="group">Technical levels — indicative, nothing is sold there</div>'
+    lv = f.get("levels")
+    if not lv:
+        return title + kv("Technical levels", "not available — the Daily history could not be read")
+    above, below = plan_levels.around(lv, f["entry"]["price"])
+    rows = [title]
+    if above:
+        rows += [kv(x["kind"][:1].upper() + x["kind"][1:], f'{x["price"]} · {_on_day(x["at"])} · above')
+                 for x in above]
+    else:
+        rows.append(kv("Above the entry", f'none — price discovery on Hyperliquid '
+                                          f'({lv["history_days"]} days of history since '
+                                          f'{_on_day(lv["history_from"])})'))
+    rows += [kv(x["kind"][:1].upper() + x["kind"][1:], f'{x["price"]} · {_on_day(x["at"])} · below')
+             for x in below]
+    p = lv["projected"]
+    rows.append(kv("Projected · 20-day base", f'{p["x1"]} (× 1.0) · {p["x1618"]} (× 1.618)')
+                if p else kv("Projected", "no reliable technical objective"))
+    note = (f'Observed on the Hyperliquid contract\'s Daily candles ({lv["history_days"]} days'
+            f' since {_on_day(lv["history_from"])}): ISO weeks from Monday 00:00 UTC, '
+            f'calendar months UTC; a weekly swing is a week\'s high or low beyond the two '
+            f'weeks before and after it, confirmed two weeks later.')
+    if p:
+        note += (f' The projection extends the 20-day base before the breakout, '
+                 f'{p["low"]} ({_on_day(p["low_at"])}) to {p["high"]} ({_on_day(p["high_at"])}).')
+    note += ' Indicative only: no rule, exit or sale depends on these levels.'
+    rows.append(f'<p class="note">{h(note)}</p>')
+    return "".join(rows)
+
+
 def render_plan(f, *, rendered_ms: int) -> str:
     """The plan's detail, reached from the Screener (mandate §7): its state,
     the plan drawn on one axis, its levels, the official chart, then the
@@ -579,6 +618,7 @@ def render_plan(f, *, rendered_ms: int) -> str:
                   + (f'reached {at(plus["at"])}' if plus else "trailing starts there")),
         kv("Trailing", f'active · {trailing["level"]}' if trailing["active"] else "not active"),
         kv("Valid until", at(f["signal_expires_at"])),
+        _technical_levels(f),
         '<div class="group">Chart</div>',
         _widget(coin),
         _fold("Criteria and sources", f'{len(f["filters"])} ✓', "".join(

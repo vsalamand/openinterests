@@ -29,7 +29,7 @@ from pathlib import Path
 from openinterests.research.paper.market import Unavailable, post_json
 
 from . import candles as cd
-from . import capture, indicators, plans, scan, sessions, volume
+from . import capture, indicators, levels, plans, scan, sessions, volume
 from . import record as fiches
 
 DAY_MS = cd.INTERVAL_MS["1d"]
@@ -66,6 +66,27 @@ def _daily(coin, t_ms, post, pacer):
         return None, None, "daily history too short"
     except Unavailable:
         return None, None, "daily candle not served"
+
+
+#: The whole Daily history a level may use: longer than any served on Hyperliquid.
+LEVELS_HISTORY_DAYS = 3000
+
+
+def _levels(ranked, t_ms, post, pacer) -> dict:
+    """{coin: indicative levels} for the candidates that may become plans,
+    from their whole Hyperliquid Daily history; a history not served gives
+    no levels (null on the fiche), never a stand-in (Vincent, 2026-10-01)."""
+    out = {}
+    for c in ranked:
+        if c["state"] != "plan":
+            continue
+        try:
+            cs = cd.read(c["coin"], "1d", t_ms - LEVELS_HISTORY_DAYS * DAY_MS, t_ms,
+                         post=post, pacer=pacer)
+        except Unavailable:
+            continue
+        out[c["coin"]] = levels.compute(cs, decision_ms=t_ms)
+    return out
 
 
 def _volume(coin, candles_1d, t_ms, post, pacer):
@@ -169,7 +190,8 @@ def run_scan(session: str, *, root, post=post_json, clock=time.time, sleep=time.
         entries = {coin: (vals[1], fresh["t_ms"]) for coin, vals in fresh["ctx"].items()}
         out = plans.issue(_plain(record), store=record_store(root),
                           capital=record_capital(root), sz_decimals=fresh["sizes"],
-                          entries=entries, fee_params=fresh["fees"])
+                          entries=entries, fee_params=fresh["fees"],
+                          levels=_levels(ranked, t_ms, post, pacer))
         record["plans_issued"] = len(out["issued"])
         record["plans"] = [f["plan_id"] for f in out["issued"]]
         record["withheld"] = out["withheld"]
