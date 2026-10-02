@@ -23,18 +23,10 @@ for unit in openinterests-momentum-capture.service openinterests-momentum-captur
             openinterests-momentum-follow.service \
             openinterests-momentum-notify.service openinterests-momentum-notify.timer \
             openinterests-momentum-detect.service openinterests-momentum-detect.timer \
-            openinterests-approval.service openinterests-momentum-trader.service; do
+            openinterests-approval.service; do
   install -m 644 "$OI_HOME/deploy/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
-#: THE TESTNET TRADER IS INSTALLED, NEVER ENABLED NOR STARTED HERE: starting
-#: it is the activation, by hand after Vincent's GO at the checkpoint. Its own
-#: venv holds the pinned SDK closure only (the one authorized source,
-#: deploy/probe-requirements.txt, --no-deps), apart from the production venv.
-if [ ! -x "$OI_HOME/.venv-trader/bin/python" ]; then
-  python3 -m venv "$OI_HOME/.venv-trader"
-fi
-"$OI_HOME/.venv-trader/bin/pip" install --quiet --no-deps -r "$OI_HOME/deploy/probe-requirements.txt"
 systemctl enable --now openinterests-momentum-capture.timer $SCAN_TIMERS
 systemctl enable openinterests-momentum-follow.service
 systemctl restart openinterests-momentum-follow.service

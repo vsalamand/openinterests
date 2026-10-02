@@ -32,7 +32,7 @@ from openinterests.research.momentum_breakout import risk
 from openinterests.research.momentum_breakout import telegram as tg
 from openinterests.research.momentum_breakout import trader as T
 from openinterests.research.paper.model import utc
-from tests.momentum_testnet_double import ACCOUNT, Book, Mainnet
+from tests.momentum_testnet_double import ACCOUNT, AGENT, Book, Mainnet
 from tests.momentum_v3_example import PID, v3_fiche
 from tests.test_momentum_notify import CHAT, JETON, Scene
 from tests.test_momentum_v3_flow import detection
@@ -90,6 +90,7 @@ class TN:
                                testnet_info=self.book.http)
         self.sent = []
         self.crash_next = False
+        self.agent = AGENT
         self.p = T.paths(sc.root)
         self.p["dir"].mkdir(parents=True, exist_ok=True)
         Journal(self.p["journal"]).append({"event": "block", "candidate": tg.STRATEGY_ID,
@@ -122,7 +123,7 @@ class TN:
         ex = Executor(Journal(self.p["journal"]), tx, candidate=tg.STRATEGY_ID)
         return T.Trader(root=self.sc.root, approval_dir=self.sc.approval, executor=ex,
                         send=self._send, clock=lambda: self.sc.t, gate=self.gate,
-                        mainnet_post=self.main)
+                        mainnet_post=self.main, agent_address=lambda: self.agent)
 
     def restart(self):
         self.trader.close()
@@ -727,3 +728,81 @@ def test_a_confirmation_during_the_detection_s_priority_is_sent_without_waiting(
     ledger = [json.loads(l) for p in (tmp_path / "shared" / "reads").glob("reads-*.jsonl")
               for l in p.read_text().splitlines()]
     assert any(l["who"] == "trader" and l["w"] == 2 for l in ledger)
+
+
+# -- a reboot of the VPS: the key is gone from /run, the trader stays stopped -----------
+
+from openinterests.research.momentum_breakout import watch as W  # noqa: E402
+
+
+def look(tn, said):
+    return W.run(tn.sc.root, read=tn.book.http, send=said.append,
+                 now_ms=tn.sc.t * 1000)
+
+
+def test_the_watch_is_silent_while_the_trader_never_ran_or_runs(tmp_path, sdk_types):
+    said = []
+    assert W.run(tmp_path / "nothing", read=None, send=said.append, now_ms=0) is None
+    tn = opened(tmp_path)
+    assert look(tn, said) is None and said == []
+
+
+def test_after_a_reboot_the_stop_is_seen_on_testnet_the_operator_alerted_then_resumed(
+        tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    tn.trader.close()                                  # the VPS reboots: no key, no trader
+    tn.sc.t += 180
+    said = []
+    look(tn, said)
+    [alert] = said
+    assert "Testnet trader stopped" in alert
+    assert "COINA 212 held — protected: stop at 3.18 for 212 · Target sale at 3.62 for 70" \
+        in alert
+    assert "put the Testnet key back in /run, then start the trader" in alert
+    tn.sc.t += 60
+    look(tn, said)
+    assert len(said) == 1                              # once per stop of the trader
+    [stop_oid] = tn.stops()                            # the stop disappears meanwhile
+    tn.book.cancel("COINA", tn.book.resting[stop_oid]["cloid"])
+    tn.sc.t += 60
+    look(tn, said)
+    assert "⚠️ NOT protected: no stop resting" in said[-1]
+    #: THE KEY PUT BACK, the trader started: the same GO, the operator's
+    #: disarming still in the journal — it checks its agent, reconciles and
+    #: protects again, and the watch says it runs.
+    tn.trader = tn.new_trader()
+    assert tn.trader.open_campaign()["open"] is True
+    tn.cycle()
+    [stop] = tn.stops().values()
+    assert stop["sz"] == 212 == tn.held()
+    look(tn, said)
+    assert "Testnet trader running again" in said[-1]
+
+
+def test_a_key_put_back_that_is_not_the_accounts_agent_opens_nothing(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    tn.trader.close()
+    tn.agent = "0x" + "b8" * 20
+    tn.trader = tn.new_trader()
+    opening = tn.trader.open_campaign()
+    assert opening == {"open": False,
+                       "why": "the key is not an agent of the Testnet account named by the GO"}
+
+
+def test_the_watch_holds_no_key_and_refuses_one(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "watch_script", ROOT / "scripts" / "machine" / "momentum_trader_watch.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1",
+           "HL_AGENT_KEY": "x"}
+    assert module.main(["--dry-run"], env) == 2
+
+
+def test_the_key_script_never_prints_a_value():
+    script = (ROOT / "scripts" / "machine" / "momentum_testnet_key.sh").read_text()
+    shell = script.split("<<'PY'")[0] + script.split("\nPY\n")[-1]
+    assert "set -x" not in script and "echo $" not in shell
+    assert 'print(f"{name}={value}")' in script        # into the ssh pipe only
+    assert "| ssh -o BatchMode=yes" in script
+    assert 'echo "written: 2 lines, mode' in script

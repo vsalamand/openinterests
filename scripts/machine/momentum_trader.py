@@ -63,7 +63,7 @@ def build(environ, *, telegram=None, signer=None, http=None, clock=time.time):
 
     return T.Trader(root=root, approval_dir=environ["OI_APPROVAL_DIR"], executor=executor,
                     send=send, clock=clock, gate=wiring.gate,
-                    pacer=cd.pacer_for(root, "trader"))
+                    pacer=cd.pacer_for(root, "trader"), agent_address=wiring.agent_address)
 
 
 def main(environ=None) -> int:

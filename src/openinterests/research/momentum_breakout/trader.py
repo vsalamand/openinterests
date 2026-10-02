@@ -113,7 +113,8 @@ def read_state(root, now_ms: int) -> "dict | None":
 
 class Trader:
     def __init__(self, *, root, approval_dir, executor, send, clock=time.time,
-                 runner_factory=None, gate=None, mainnet_post=None, pacer=None):
+                 runner_factory=None, gate=None, mainnet_post=None, pacer=None,
+                 agent_address=None):
         self.root, self.approval = Path(root), Path(approval_dir)
         self.p = paths(root)
         self.p["dir"].mkdir(parents=True, exist_ok=True)
@@ -123,6 +124,10 @@ class Trader:
         self.store = rec.Store(root)
         self.send, self.clock = send, clock
         self.gate = gate
+        #: THE AGENT THE KEY SIGNS AS (`Wiring.agent_address`), checked at start
+        #: against the account on Testnet: a key put back after a reboot must
+        #: be the campaign's agent.
+        self._agent_address = agent_address
         #: MAINNET'S PUBLIC INFO, the recommendation's own source (no key),
         #: under the Momentum read budget when a pacer is given.
         from . import candles as cd
@@ -246,6 +251,9 @@ class Trader:
         ok, why = campaign.disarmed_for(self.ex.journal.read(), self.go["campaign"])
         if not ok:
             return self._close_campaign(why)
+        why = self._agent_is_the_accounts()
+        if why:
+            return self._close_campaign(why)
         if self.gate is None:
             return self._close_campaign("no withdrawal gate to replay — nothing is opened")
         issue = self.gate.withdrawal_is_refused()
@@ -258,6 +266,24 @@ class Trader:
         self.opened, self.why_closed = True, ""
         self._note("campaign_open", campaign=self.go["campaign"])
         return {"open": True}
+
+    def _agent_is_the_accounts(self) -> "str | None":
+        """The key signs as an agent of THIS account, on Testnet (public
+        `userRole`); otherwise why not. Nothing is signed to learn it."""
+        try:
+            agent = self._agent_address() if self._agent_address else None
+        except Exception as exc:                            # noqa: BLE001
+            return f"the key's agent could not be read ({type(exc).__name__})"
+        if not agent:
+            return "the key's agent address is unknown"
+        try:
+            role = self.tx._info({"type": "userRole", "user": agent})
+        except Exception as exc:                            # noqa: BLE001
+            return f"the agent's role could not be read on Testnet ({type(exc).__name__})"
+        user = (role.get("data") or {}).get("user", "") if isinstance(role, dict) else ""
+        if role.get("role") != "agent" or user.lower() != self.account.lower():
+            return "the key is not an agent of the Testnet account named by the GO"
+        return None
 
     def _close_campaign(self, why: str) -> dict:
         self.opened, self.why_closed = False, why

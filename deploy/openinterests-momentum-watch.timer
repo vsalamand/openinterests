@@ -1,0 +1,10 @@
+[Unit]
+Description=OpenInterests - Momentum Testnet trader watch, every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:40 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -25,6 +25,7 @@ from decimal import ROUND_FLOOR, Decimal
 
 D = Decimal
 ACCOUNT = "0x" + "c3" * 20
+AGENT = "0x" + "a7" * 20
 NO_MATCH = "Order could not immediately match against any resting orders. asset=1"
 
 
@@ -47,6 +48,8 @@ class Book:
         #: Resting limit orders the price reached without filling them (the
         #: queue ahead was not consumed): a Target touched is not a sale.
         self.queued: set = set()
+        #: The account's agents, as `userRole` answers them publicly.
+        self.agents = {AGENT: ACCOUNT}
         self.signer = StrictSigner(self)
 
     # -- the market moves --------------------------------------------------------------
@@ -153,6 +156,17 @@ class Book:
             return [{"coin": o["coin"], "limitPx": str(o["limit"]), "oid": oid,
                      "side": o["side"], "sz": str(o["sz"]), "timestamp": self.t}
                     for oid, o in sorted(self.resting.items())]
+        if kind == "frontendOpenOrders":
+            return [{"coin": o["coin"], "side": o["side"], "limitPx": str(o["limit"]),
+                     "sz": str(o["sz"]), "oid": oid, "timestamp": self.t,
+                     "isTrigger": o["trigger"] is not None,
+                     "triggerPx": str(o["trigger"] or "0.0"), "reduceOnly": o["reduce_only"],
+                     "orderType": "Stop Market" if o["trigger"] is not None else "Limit"}
+                    for oid, o in sorted(self.resting.items())]
+        if kind == "userRole":
+            if body["user"] in self.agents:
+                return {"role": "agent", "data": {"user": self.agents[body["user"]]}}
+            return {"role": "user" if body["user"] == ACCOUNT else "missing"}
         if kind == "clearinghouseState":
             return {"assetPositions": [{"position": {"coin": c, "szi": str(n)}}
                                        for c, n in sorted(self.positions.items()) if n],
