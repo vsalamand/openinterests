@@ -697,3 +697,33 @@ def test_the_plan_page_shows_what_testnet_did_apart_from_the_mainnet_levels(tmp_
     page = pages.render_plan(f, rendered_ms=tn.sc.t * 1000)
     assert "Testnet trade" in page and "the levels above are computed on Mainnet" in page
     assert "212 at 3.45" in page and "Messages</" in page and "all delivered" in page
+
+
+# -- the read budget shared with the detection never delays an order -----------------------
+
+class NoSleep(BaseException):
+    """A wait on the budget — outside `Exception`, so no handler swallows it."""
+
+
+def test_a_confirmation_during_the_detection_s_priority_is_sent_without_waiting(
+        tmp_path, sdk_types):
+    """The 4h detection holds the shared read budget's priority (up to two
+    minutes); the trader's few Mainnet reads are COUNTED in that budget but
+    never wait on it: an order confirmed then leaves at once, and the open
+    trades stay managed."""
+    from openinterests.research.momentum_breakout import candles as cd
+
+    def no_sleep(_s):
+        raise NoSleep()
+
+    detection = cd.pacer_for(tmp_path / "shared", "detect", priority=True)
+    detection.hold()
+    tn = TN(tmp_path)
+    tn.trader._pacer = cd.pacer_for(tmp_path / "shared", "trader", sleep=no_sleep)
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    assert len(tn.orders(buy=True)) == 1 and tn.held() == 212
+    ledger = [json.loads(l) for p in (tmp_path / "shared" / "reads").glob("reads-*.jsonl")
+              for l in p.read_text().splitlines()]
+    assert any(l["who"] == "trader" and l["w"] == 2 for l in ledger)

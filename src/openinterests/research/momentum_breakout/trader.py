@@ -214,7 +214,7 @@ class Trader:
         """Mainnet's mid price of the contract now, or None."""
         try:
             if self._pacer is not None:
-                self._pacer.spend(2)
+                self._pacer.count(2)
             mids = self._mainnet_post({"type": "allMids"})
             return D(str(mids[coin])) if coin in mids else None
         except Exception as exc:                            # noqa: BLE001
@@ -229,7 +229,7 @@ class Trader:
         source, never Testnet's."""
         from . import candles as cd
         rows = cd.read(coin, "4h", end_ms - 60 * FOUR_HOURS_MS, end_ms,
-                       post=self._mainnet_post, pacer=self._pacer)
+                       post=self._mainnet_post, pacer=_Counted(self._pacer))
         return {k["t"]: {"c": k["c"], "l": k["l"]} for k in rows}
 
     # -- the campaign ----------------------------------------------------------------------
@@ -759,6 +759,17 @@ class Trader:
 
     def close(self) -> None:
         self.log.close()
+
+
+class _Counted:
+    """A pacer whose spends are counted, never waited for (`SharedPacer.count`)."""
+
+    def __init__(self, pacer):
+        self.pacer = pacer
+
+    def spend(self, w: int) -> None:
+        if self.pacer is not None:
+            self.pacer.count(w)
 
 
 def journal_for(root) -> Journal:
