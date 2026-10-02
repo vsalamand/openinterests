@@ -22,7 +22,8 @@ for unit in openinterests-momentum-capture.service openinterests-momentum-captur
             openinterests-momentum-scan@.service $SCAN_TIMERS \
             openinterests-momentum-follow.service \
             openinterests-momentum-notify.service openinterests-momentum-notify.timer \
-            openinterests-momentum-detect.service openinterests-momentum-detect.timer; do
+            openinterests-momentum-detect.service openinterests-momentum-detect.timer \
+            openinterests-approval.service; do
   install -m 644 "$OI_HOME/deploy/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload

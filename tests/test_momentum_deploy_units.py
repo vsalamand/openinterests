@@ -23,3 +23,15 @@ def test_the_installer_installs_and_enables_the_detection():
     script = (DEPLOY / "install-momentum.sh").read_text()
     assert "openinterests-momentum-detect.timer" in script
     assert "systemctl enable --now openinterests-momentum-detect.timer" in script
+
+
+def test_captures_run_off_the_4h_closes():
+    timer = (DEPLOY / "openinterests-momentum-capture.timer").read_text()
+    assert "OnCalendar=*-*-* *:02/5:00 UTC" in timer
+
+
+def test_the_approval_service_enforces_the_proposed_risk_caps():
+    assert "Environment=OI_MOMENTUM_RISK_CAPS=enforce" in \
+        (DEPLOY / "openinterests-approval.service").read_text()
+    #: installed with the Momentum units, then restarted by the same script
+    assert "openinterests-approval.service; do" in (DEPLOY / "install-momentum.sh").read_text()

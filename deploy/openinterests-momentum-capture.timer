@@ -1,12 +1,15 @@
 [Unit]
-# Every 5 minutes on the UTC grid (:00, :05, …): the open-interest filter
+# Every 5 minutes, two minutes past the UTC grid (:02, :07, …) — off the 4h
+# closes, where the rules-v3 detection reads first (measured on the VPS on
+# 2026-10-02 08:00 UTC: a capture at the close's second held the alert 42 s
+# behind the shared read budget). The open-interest filter
 # compares the scan's read at t with the capture closest to t − 72 h, admitted
 # within ±10 minutes (mandate §3bis). It must run at least 72 hours before the
 # first real scan.
 Description=OpenInterests - Momentum Breakout Swing capture, every 5 minutes
 
 [Timer]
-OnCalendar=*-*-* *:00/5:00 UTC
+OnCalendar=*-*-* *:02/5:00 UTC
 AccuracySec=1s
 Persistent=false
 
