@@ -77,7 +77,7 @@ Le mandat `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md` (ratifié le
 | Telegram : une liste par scan avec plans, carte ouverte à la demande, position seulement après exécution déclarée | en service depuis le 2026-10-01 (#682, #683) ; validé sur téléphone en démonstrations isolées |
 | premier plan réel | **aucun** : les scans US du 2026-09-30, Asie et Londres du 2026-10-01 n'ont eu aucun candidat ; le premier message réel sera vérifié par relecture (contrat, comparateur, ΔOI 24h « n/a » seulement sans capture, texte envoyé = texte recalculé) |
 | driver EMA du pilote paper | **retiré** le 2026-09-30 (#681) : plus aucune proposition EMA, la n° 16 invalidée ; le pilote reconstruit toujours le dashboard |
-| règles v3 (cassure de pivot 4h) | code sur `main` (#695), détections réelles en lecture seule vérifiées sur le VPS ; mise en service = PR `deploy/` #696, à ratifier |
+| règles v3 (plan anticipé sur structure 4h, Target) | code sur `main` (#695, #698–#703), parcours vérifié sur le VPS sans message réel ; mise en service = PR `deploy/` #696, à ratifier |
 | premier spécialiste admis au catalogue | **aucun** |
 
 **Contraintes actives.** Aucun ordre réel, aucune activation automatique,
@@ -108,18 +108,15 @@ un niveau indicatif d'une sortie.
    de prix). Un « niveau principal » n'est pas validé (cadrage §10) ; le
    FRVP est reporté (§9). Aucune vente, aucun changement de règle.
 2. **Mise en service des règles v3** (`docs/machine/MOMENTUM-RULES-V3.md`) :
-   cassure d'un pivot 4h confirmé dans un contexte Daily, alerte dès la
-   clôture 4h, entrée immédiate bornée (prix maximal en convention, fermée
-   pour de bon au pivot), exécution manuelle déclarable même hors plan,
-   stop sous la bougie 4h, sortie au stop ou au suiveur dès +2R sans vente
-   ni limite de 14 jours, durée et funding visibles. Code sur `main`
-   (#695), inerte ; la mise en service est la PR `deploy/` #696, à
-   ratifier — avec le choix de couper l'émission des scans v2. Plus de
-   plans, entrée plus tôt, stops plus proches ; **aucun gain de R
-   démontré**. **Une Target** (premier niveau majeur ≥ +2R, vente d'un
-   tiers) est confrontée aux plans 4h au §6 : proposition, pas une règle ;
-   la rendre obligatoire serait un nouveau filtre, présenté et non
-   appliqué.
+   plan anticipé sur une structure 4h déjà confirmée (entrée conditionnelle
+   au-dessus du pivot haut, stop sous le creux plus haut), Target
+   défendable (résistance crédible au-dessus de la zone, sinon projection
+   de la structure ; sinon candidat sans plan), un tiers vendu à la Target,
+   suiveur dès +2R sur le reste, sans limite de 14 jours ; plusieurs plans
+   par contrat, risque cumulé affiché ; ventes partielles déclarables. Code
+   sur `main` (#695, #698–#703), vérifié de bout en bout sur le VPS sans
+   message réel ; mise en service = PR `deploy/` #696, à ratifier avec trois
+   décisions : seuil minimal de R, vente à la Target, plafonds cumulés.
 3. **La limitation des propositions par scan** : la question reste
    ouverte (le plafond de six est celui du mandat).
 4. La ratification de toute PR `deploy/` ; le jugement d'admission ;
