@@ -288,7 +288,10 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
         "plans_issued": 0, "plans": [], "withheld": {}, "planned_before": planned_before,
         "daily_qualified": qualified, "without_structure": no_structure,
     }
-    guard = fiches.follow_running(root, now_ms=t_ms) if issue_plans else None
+    #: THE FOLLOW IS JUDGED WHEN THE PLANS ARE ISSUED, not at the detection's
+    #: first instant: a detection that read for 140 s withheld its plans as
+    #: « reference follow not running » (VPS, 2026-10-02 14:22 UTC).
+    guard = fiches.follow_running(root, now_ms=int(clock() * 1000)) if issue_plans else None
     if issue_plans and guard:
         record["withheld"] = {c["coin"]: guard for c in ranked if c["state"] == "plan"}
     elif issue_plans and any(c["state"] == "plan" for c in ranked):

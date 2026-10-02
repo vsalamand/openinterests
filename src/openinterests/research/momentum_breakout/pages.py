@@ -186,9 +186,16 @@ def _plan_row(f, *, hidden) -> str:
                 extra=levels(f["initial_stop"], f["entry"]["price"], f["activation_2r_price"]))
 
 
+def _is_v3(record, c) -> bool:
+    """A rules-v3 signal (the 4h structure, or the former pivot signal): never
+    drawn as a v2 candidate, which has a Daily change and a score."""
+    return "signal" in c or record.get("rules_version") == 3
+
+
 def _signal_row(record, c, *, hidden) -> str:
     """Rules v3: a signal of the detection that is not a plan, with why."""
-    s = c["signal"]
+    s = c.get("signal") or {"close": c["facts"]["close"],
+                            "level": c["facts"]["structure"]["entry"]}
     why = (record.get("withheld") or {}).get(c["coin"]) or (
         "beyond the six plans of a detection" if c.get("state") == "candidate" else None)
     sub = (f'#{c["rank"]} · 4h close {h(s["close"])} > pivot {h(s["level"])}'
@@ -198,7 +205,7 @@ def _signal_row(record, c, *, hidden) -> str:
 
 
 def _candidate_row(record, c, *, hidden) -> str:
-    if "signal" in c:
+    if _is_v3(record, c):
         return _signal_row(record, c, hidden=hidden)
     d = c["daily"]
     why = (record.get("withheld") or {}).get(c["coin"])
@@ -541,7 +548,7 @@ def render(scans: list, *, rendered_ms: int, fiches=(), capital=None) -> dict:
             + scan_body(r, latest=False, plans=plans.get(r["scan_id"]), fiches_by_id=by_id)
         files[f"scan-{r['scan_id']}.html"] = shell("Scan", body, rendered_ms)
         for c in r["candidates"]:
-            if "signal" not in c and c["coin"] not in (plans.get(r["scan_id"]) or {}):
+            if not _is_v3(r, c) and c["coin"] not in (plans.get(r["scan_id"]) or {}):
                 files[candidate_page(r, c)] = page_candidate(r, c, rendered_ms)
     #: THE SCREENER SHOWS THE LATEST RESULT OF THE RULES IN FORCE: the latest 4h
     #: detection once rules v3 run, the latest opening scan before.

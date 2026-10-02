@@ -177,7 +177,8 @@ def run_scan(session: str, *, root, post=post_json, clock=time.time, sleep=time.
                   "unread_markets": ctx["unread"], "weight_spent": pacer.total},
         "plans_issued": 0, "plans": [], "withheld": {},
     }
-    guard = fiches.follow_running(root, now_ms=t_ms) if issue_plans else None
+    #: JUDGED WHEN THE PLANS ARE ISSUED, as the detection's (2026-10-02).
+    guard = fiches.follow_running(root, now_ms=int(clock() * 1000)) if issue_plans else None
     if issue_plans and guard:
         #: NO PLAN WITHOUT ITS FOLLOW (mandate §11): every plan is withheld,
         #: with the reason, while the reference follow does not run.
