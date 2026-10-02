@@ -4,7 +4,7 @@
 not an edge-research machine waiting for statistical proof before each
 improvement. Every proposed plan carries **an entry, an invalidation and a
 numeric Target**, and is sent **before the move**. v3 is never presented as
-more profitable than v2. Code on `main` (#695, #698–#703), inert until the
+more profitable than v2. Code on `main` (#695, #698–#706), inert until the
 deploy PR #696 is ratified; production stays on rules v2 until then.*
 
 ## 1 · Signal — a structure already confirmed, in a Daily context
@@ -64,7 +64,10 @@ perpetual is judged in this order, the first failure named:
 ## 3 · Execution — manual, declared
 
 The declared fill sets the effective risk (size × (fill − stop)), the size
-and the trade's own +2R. **Any execution actually made is declarable**,
+and the trade's own +2R. **Its venue is chosen** in the declaration —
+Hyperliquid Testnet (the default) or Mainnet: a Mainnet trade is measured
+on the follow's prices and counted in the Mainnet risk; a Testnet one is
+recorded, never measured, never counted. **Any execution actually made is declarable**,
 marked **off-plan** with its reasons (above the zone; stop more than 10 %
 below the fill; plan closed before the fill; not approved; fill under the
 entry level). **A partial sale actually made** is declared too (time,
