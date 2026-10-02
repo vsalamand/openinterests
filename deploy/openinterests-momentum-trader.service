@@ -28,7 +28,9 @@ EnvironmentFile=/etc/openinterests/approval.env
 # the existing Testnet source without any value shown, and gone at a reboot.
 # Absent, the unit does not start — it never runs without its key.
 EnvironmentFile=/run/openinterests-momentum/testnet.env
-ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_trader.py
+# ITS OWN PYTHON: the pinned SDK closure (deploy/probe-requirements.txt) and
+# nothing else, apart from the production venv the other services run on.
+ExecStart=/root/openinterests/.venv-trader/bin/python /root/openinterests/scripts/machine/momentum_trader.py
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30

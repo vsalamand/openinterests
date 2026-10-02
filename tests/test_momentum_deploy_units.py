@@ -56,3 +56,11 @@ def test_the_testnet_trader_unit_names_no_network_and_holds_no_key():
     assert "/etc/openinterests/momentum-testnet.env" not in unit
     assert "mainnet" not in unit.lower().replace("never the master key", "")
     assert "OI_NETWORK" not in unit and "0x" not in unit
+
+
+def test_the_trader_runs_on_its_own_venv_of_the_pinned_sdk_closure():
+    unit = (DEPLOY / "openinterests-momentum-trader.service").read_text()
+    assert "ExecStart=/root/openinterests/.venv-trader/bin/python" in unit
+    script = (DEPLOY / "install-momentum.sh").read_text()
+    assert ('.venv-trader/bin/pip" install --quiet --no-deps -r '
+            '"$OI_HOME/deploy/probe-requirements.txt"') in script
