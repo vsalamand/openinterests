@@ -19,17 +19,13 @@ def card(mark):
     return tg.plan_card(v3_fiche(), 1, price=(D(mark), record.ms("2026-10-02T00:00:49.000Z")))
 
 
-def test_under_the_entry_level_no_current_r_only_at_the_entry_and_the_zone_s_top():
-    text = card("3.450")
-    #: entry 3.500 → Target 3.620: +0.38R; zone top 3.5333 (stop 3.180): +0.25R
-    assert "R to the Target: +0.38R at the entry 3.500 · +0.25R at the zone's top 3.5333" in text
-    assert "at the price now" not in text
-    assert "fees ≈ 0.01R at the entry" in text
-
-
-def test_inside_the_zone_the_current_r_is_shown():
-    #: (3.620 − 3.52) / (3.52 − 3.180) = 0.29 R
-    assert "+0.29R at the price now 3.52" in card("3.52")
+def test_the_r_to_the_target_is_shown_now_and_at_the_max_price():
+    """Entry at Confirm, no crossing of the pivot (Vincent, 2026-10-02): the R
+    now is shown under the pivot too — the order fills at the price then."""
+    #: (3.620 − 3.450) / (3.450 − 3.180) = 0.63 → +0.6; at the max 3.5333: +0.2
+    assert "R to the Target ≈ +0.6 now · +0.2 at the max price" in card("3.450")
+    #: (3.620 − 3.52) / (3.52 − 3.180) = 0.29 → +0.3
+    assert "R to the Target ≈ +0.3 now · +0.2 at the max price" in card("3.52")
 
 
 # 2 · a credible resistance inside the entry zone --------------------------------------

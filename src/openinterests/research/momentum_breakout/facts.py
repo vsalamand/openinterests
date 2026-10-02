@@ -31,14 +31,23 @@ _BREAKOUT = re.compile(r"^close (\S+) > 20-day high (\S+)$")
 _TREND = re.compile(r"^close (\S+) > EMA 50 (\S+)$")
 _BEATS = re.compile(r"^beats (\S+) by (\S+) over 24 h and (\S+) over 7 days$")
 #: RULES v3: the list's three indicators and the card's groups.
-LEGEND_V3 = ("to entry: how far the price is under the entry level · Target: its distance "
-             "in R from the entry · ΔOI: open interest vs 24 h ago")
+LEGEND_V3 = ("Target: its distance in R if bought at the plan's max price · "
+             "ΔOI: open interest vs 24 h ago")
 _STRUCTURE = re.compile(r"^pivot high (\S+) then higher low (\S+) > (\S+), close (\S+) between$")
 _BEATS_7D = re.compile(r"^beats (\S+) by (\S+) over 7 days$")
 
 
 def _q(x: Decimal, step: str = "1") -> Decimal:
     return x.quantize(D(step), rounding=ROUND_HALF_UP)
+
+
+def _sig(text, n: int = 5) -> str:
+    """A level read to `n` significant digits: 0.0842087986… → 0.084209."""
+    x = D(str(text))
+    if not x:
+        return "0"
+    return format(x.quantize(D(1).scaleb(x.adjusted() - n + 1), rounding=ROUND_HALF_UP)
+                  .normalize(), "f")
 
 
 def _pct(x: Decimal) -> str:
@@ -82,14 +91,16 @@ def deltas(candidate: dict, fiche: "dict | None" = None) -> str:
 
 
 def deltas_v3(c: dict, fiche: "dict | None" = None) -> str:
-    """Rules v3: how far the last close is under the entry level · the
-    Target's distance in R from the entry (from the plan) · Δ OI 24 h."""
-    st = c["facts"]["structure"]
-    gap = _q((D(str(st["entry"])) / D(str(c["facts"]["close"])) - 1) * 100, "0.1")
-    target = (f"Target +{fiche['target']['r_from_plan']}R"
-              if fiche and fiche.get("target") else f"Target {NA}")
-    return (f"to entry +{gap} % · {target}"
-            f" · ΔOI 24h {_change(c.get('oi_now'), c.get('oi_d1'))}")
+    """Rules v3 (entry at Confirm, Vincent 2026-10-02): the Target's distance
+    in R if bought at the plan's max price — the order's limit, the worst
+    case — · Δ OI 24 h. No distance to the pivot: no crossing is required."""
+    from . import targets
+    if fiche and fiche.get("target"):
+        target = (f"Target {targets.r_shown(fiche['target'], fiche['entry_window']['max_price'], fiche['initial_stop'])}"
+                  f"R at max price")
+    else:
+        target = f"Target {NA}"
+    return f"{target} · ΔOI 24h {_change(c.get('oi_now'), c.get('oi_d1'))}"
 
 
 # -- the card ------------------------------------------------------------------------
@@ -117,7 +128,7 @@ def criteria_v3(fiche: dict) -> list:
     return [
         f"Structure (4h): pivot high {b} · higher low {c} above the leg's low {a} · "
         f"last close {close}, under the entry",
-        f"Context (Daily): close > EMA 50 ({ema}) · RSI {_q(D(_filter(fiche, 'RSI')))} · "
+        f"Context (Daily): close > EMA 50 ({_sig(ema)}) · RSI {_q(D(_filter(fiche, 'RSI')))} · "
         f"ADX {_q(D(_filter(fiche, 'ADX')))} · beats {name} by "
         f"{'+' if gap >= 0 else '−'}{_q(abs(gap) * 100, '0.1')} pts 7 d",
         f"Market: vol 24 h {_usd(D(_filter(fiche, '24 h volume')))} · "

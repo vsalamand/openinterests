@@ -230,8 +230,8 @@ def _head(number: int, coin: str, what: str) -> str:
 
 def sent(number: int, coin: str, *, qty, limit_px) -> str:
     return "\n".join([_head(number, coin, "order sent"),
-                      esc(f"Buy up to {qty_text(qty)} at {limit_px} at most, limit order executed at "
-                          f"once; any quantity not filled is cancelled.")])
+                      esc(f"Buy {qty_text(qty)} at ≤ {limit_px}, at once; the rest is "
+                          f"cancelled. The fill follows here.")])
 
 
 def filled(number: int, coin: str, *, qty, requested, avg, stop, at_ms) -> str:
@@ -246,15 +246,17 @@ def filled(number: int, coin: str, *, qty, requested, avg, stop, at_ms) -> str:
         esc(f"Risk taken at the stop {stop}: {fmt_usd(-risk)}.")])
 
 
-def not_filled(number: int, coin: str, *, limit_px, why_text: str) -> str:
+def not_filled(number: int, coin: str, *, limit_px, why_text: str = "") -> str:
+    """Nothing matched at the limit (`why_text`, Testnet's words, is kept in
+    the trader's log, not shown)."""
     return "\n".join([_head(number, coin, "not executed"),
-                      esc(f"No Testnet price at or under {limit_px} at once ({why_text}). "
-                          f"Nothing is held.")])
+                      esc(f"No Testnet price at or under {limit_px} at once. Nothing is held.")])
 
 
 def rejected(number: int, coin: str, *, why_text: str) -> str:
     return "\n".join([_head(number, coin, "order rejected"),
-                      esc(f"Testnet refused the order: {why_text}. Nothing is held.")])
+                      esc(f"Testnet refused the order: {why_text.rstrip('. ')}. Nothing is "
+                          f"held.")])
 
 
 def no_trade(number: int, coin: str, *, why_text: str) -> str:
@@ -286,7 +288,7 @@ def target_sold(number: int, coin: str, *, qty, avg) -> str:
 
 
 def exited(number: int, coin: str, *, reason: str, res: dict) -> str:
-    r = f" ({'+' if res['r'] >= 0 else '−'}{abs(res['r'])}R)" if res["r"] is not None else ""
+    r = f" ({tg._r1(res['r'])}R)" if res["r"] is not None else ""
     return "\n".join([
         _head(number, coin, f"exit · {EXIT_WORDS.get(reason, reason)}"),
         esc(f"Result {fmt_usd(res['pnl_usd'])}{r}, Testnet fees included "
@@ -332,32 +334,35 @@ def summary(lines: list) -> dict:
 # -- the confirmation card ---------------------------------------------------------------
 
 def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts) -> str:
-    """The second screen of a Testnet order: what Confirm sends, now. The
-    current Testnet price with its time, the maximum price, the stop, the
-    Target and the R to the Target at the price now — indicative: only the
-    fill sets the entry, the size and the risk."""
+    """The second screen of a Testnet order, the card's own lines: what
+    Confirm sends, now — the Testnet price with its time, the order and its
+    limit, the stop, the Target, the risk and the R to the Target
+    (indicative: only the fill sets the entry, the size and the risk)."""
     from . import targets
-    coin, t = fiche["instrument"], fiche.get("target")
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order")]
+    t, stop = fiche["target"], D(fiche["initial_stop"])
+    lines = [_b(f"Confirm {label(number)} {fiche['instrument']}?") + esc(" · Testnet order")]
     if price is None:
         lines.append(esc("Testnet price unavailable"))
     else:
-        mark, at_ms = price
-        lines.append(f"Testnet price {_b(esc(str(mark)))} "
-                     + esc(f"at {local_time(at_ms // 1000, seconds=True)}"))
+        lines.append(f"Price now {_b(esc(str(price[0])))} "
+                     + esc(f"· {local_time(price[1] // 1000, seconds=True)} · Testnet"))
     lines += [
-        esc(f"Confirm sends: buy up to {qty_text(proposee['quantity'])} at {proposee['limit_px']} at "
-            f"most (the plan's maximum price), executed at once; the rest is cancelled."),
-        esc(f"SL {fiche['initial_stop']} · Target {t['price'] if t else 'none'}"
-            + (f" · R to the Target ≈ {tg._r_signed(targets.r_from(t, price[0], fiche['initial_stop']))} "
-               f"at the Testnet price now (indicative)"
-               if t and price is not None and D(str(price[0])) > D(fiche['initial_stop']) else "")),
-        esc(f"Loss at the stop at most {fmt_usd(-D(proposee['risk_to_stop']))} (1 % at the "
-            f"maximum price), before fees and gaps; the fill sets the real risk."),
-        f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}" if until_ts
-        else "",
-        esc(f"No order is sent for {label(number)} before Confirm.")]
-    return "\n".join(l for l in lines if l)
+        esc("Confirm sends: buy ") + _b(esc(qty_text(proposee["quantity"]))) + esc(" at ")
+        + _b(esc(f"≤ {tg.limit_text(proposee, fiche)}")) + esc(", at once; the rest is cancelled"),
+        f"SL {_b(esc(fiche['initial_stop']))} · Target {_b(esc(t['price']))}"
+        + esc(", a third sold there"),
+        esc(f"Risk ≤ {fmt_usd(-D(proposee['risk_to_stop']))} at the max price · the fill "
+            f"sets the real risk")]
+    rs = []
+    if price is not None and stop < D(str(price[0])) < D(t["price"]):
+        rs.append(f"{targets.r_shown(t, price[0], stop)} now")
+    rs.append(f"{targets.r_shown(t, fiche['entry_window']['max_price'], stop)} at the max "
+              f"price")
+    lines.append(esc("R to the Target ≈ " + " · ".join(rs) + " (indicative)"))
+    if until_ts:
+        lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")
+    lines.append(esc(f"No order is sent for {label(number)} before Confirm."))
+    return "\n".join(lines)
 
 
 def decided(proposee: dict, number: int, *, approved: bool) -> str:
@@ -368,19 +373,3 @@ def decided(proposee: dict, number: int, *, approved: bool) -> str:
         return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(" · Testnet"),
                           esc("The order is being sent; its outcome follows here.")])
     return _b(f"{label(number)} {coin} · rejected") + esc(" · no order")
-
-
-def active_note(reason: str) -> str:
-    return _b("⛔ " + esc(f"Not executable now: {reason}."))
-
-
-def card_lines(fiche: dict, proposee: dict, price) -> list:
-    """What a Testnet card adds under the plan's card: the order Confirm
-    sends and the Testnet price it would meet."""
-    lines = [esc(f"Testnet order at Confirm: buy up to {qty_text(proposee['quantity'])} at "
-                 f"{proposee['limit_px']} at most, executed at once, the rest cancelled.")]
-    if price is not None:
-        lines.append(esc(f"Testnet price {price[0]} at "
-                         f"{local_time(price[1] // 1000, seconds=True)}."))
-    return lines
-

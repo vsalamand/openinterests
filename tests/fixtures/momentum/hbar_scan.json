@@ -1,0 +1,30 @@
+{
+ "scan_id": "h4-2026-10-02T12",
+ "label": "4h close · Fri 2 Oct, 12:00 UTC (14:00 Paris)",
+ "decision_ms": 1790951769223,
+ "rules_version": 3,
+ "candidates": [
+  {
+   "coin": "HBAR",
+   "rank": 2,
+   "state": "plan",
+   "facts": {
+    "candle_ms": 1790928000000,
+    "close": "0.10595",
+    "structure": {
+     "entry": "0.11021",
+     "entry_at": 1790769600000,
+     "low": "0.10162",
+     "low_at": 1790884800000,
+     "origin": "0.10128",
+     "origin_at": 1790726400000,
+     "confirmed_at": 1790928000000
+    },
+    "change_24h": "0.011842230923503008308662019",
+    "change_7d": "0.108205637780450813241985252"
+   },
+   "oi_now": "169038042.0",
+   "oi_d1": "153533206.0"
+  }
+ ]
+}

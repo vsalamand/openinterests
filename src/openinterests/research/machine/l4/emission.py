@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from ..execution import ExecutionRefusal
 from .approval_click import APPROUVER, REFUSER, callback_data
-from .rendering import _papier, texte_initial
+from .rendering import _papier, recommandation_seule, texte_initial
 
 #: Ce qu'affiche un message qu'aucune ligne durable ne relie à une
 #: intention. En anglais, comme toute l'interface, et sans ambiguïté : il
@@ -195,6 +195,9 @@ class Emetteur:
             raise ExecutionRefusal(
                 f"proposition sans message_id exploitable ({message_id!r}) — "
                 f"le clavier n'a pas de message où se poser")
+        #: A RECOMMENDATION WITHOUT ANY ORDER POSSIBLE GETS NO BUTTON (Vincent,
+        #: 2026-10-02, the HBAR card): « Approve trade » would make one wait
+        #: for an order that cannot be sent.
         return self._transport.edit_message_reply_markup(
             self._jeton, self._chat, message_id,
-            reply_markup=_clavier(nonce))
+            reply_markup=None if recommandation_seule(proposee) else _clavier(nonce))
