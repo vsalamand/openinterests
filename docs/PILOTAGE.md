@@ -62,85 +62,46 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-01)
+## 2 · Position actuelle (2026-10-02)
 
-**Momentum Breakout Swing est en production, sans plan réel encore émis.**
-Le mandat `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md` (ratifié le
-2026-09-29, #646) est livré de la donnée au message, sans ordre :
+**Momentum Breakout Swing, règles v3, recommande en production ; sa
+campagne d'ordres Testnet est ouverte** (checkpoint du 2026-10-02, GO
+Vincent, commit `31a20aa1`).
 
 | composant | état exact |
 |---|---|
-| capture des contextes d'actifs (OI, mark, oracle, funding, volume 24 h), tous marchés | en service depuis le 2026-09-29 13:36 UTC (#648–#650) ; comparaison OI à 72 h possible à partir du 2026-10-02 13:36 UTC |
-| scans Asie, Londres, US ; règles v2 (tous marchés, sans capitalisation) | en service (#651–#656, #677) ; frais de référence au taker (#679) |
-| émission de plans, suivi de référence WebSocket, garde du suivi | en service depuis la mise en service v2 du 2026-09-30 (#657–#665, #678) |
-| Journal, Screener, exécutions déclarées (dont Testnet, non mesurées) | en service (#662, #670, #671, #675, #676) |
-| Telegram : une liste par scan avec plans, carte ouverte à la demande, position seulement après exécution déclarée | en service depuis le 2026-10-01 (#682, #683) ; validé sur téléphone en démonstrations isolées |
-| premier plan réel | **aucun** : les scans US du 2026-09-30, Asie et Londres du 2026-10-01 n'ont eu aucun candidat ; le premier message réel sera vérifié par relecture (contrat, comparateur, ΔOI 24h « n/a » seulement sans capture, texte envoyé = texte recalculé) |
-| driver EMA du pilote paper | **retiré** le 2026-09-30 (#681) : plus aucune proposition EMA, la n° 16 invalidée ; le pilote reconstruit toujours le dashboard |
-| premier spécialiste admis au catalogue | **aucun** |
+| détection v3 après chaque clôture 4h | en service depuis le 2026-10-02 13:23 UTC (#696) ; premier plan réel HBAR (14:36 UTC) ; défauts du premier cycle corrigés (#710, #712) |
+| parcours Telegram (liste, carte, confirmation, messages) | contrat mobile unique en production, GO Vincent (#711, `docs/machine/MOMENTUM-TELEGRAM-UX.md`) |
+| exécution Testnet | négociant démarré le 2026-10-02 16:54 UTC (#708, #709 ; `docs/machine/MOMENTUM-TESTNET.md`) : un ordre IOC à Confirm, un trade par contrat, risque 1 % du capital de référence (500 $) au stop ; compte public `0x2e50…6ba7`, agent « oi-bot-testnet » ; porte de retrait `refused_permission` ; GO jusqu'au 2026-10-09 18:00 UTC |
+| reprise après redémarrage du VPS | la clé vit dans `/run` : le négociant reste arrêté, le veilleur sans clé alerte ; reprise par `scripts/machine/momentum_testnet_key.sh` puis démarrage |
+| premier trade Testnet | **aucun** à 16:56 UTC ; à son premier ordre, vérifier les champs du stop relus par le veilleur |
 
-**Contraintes actives.** Aucun ordre réel, aucune activation automatique,
-aucun testnet ni mainnet ; `B_acc ≤ 50 $`, contrat de capital inchangé ;
-les exclusions de merge autonome de `docs/LIVRAISON.md` (dont `deploy/`,
-ratifiée par Vincent) ; aucun achat ni second VPS sans décision explicite.
-Aucun filtre, score, horaire de scan ou règle de sortie ne change sans
-Vincent ; six plans au plus par scan reste le plafond du mandat actuel,
-pas une réponse revalidée à sa question sur la limitation des propositions.
+**Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
+le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
+capital inchangé ; `deploy/` ratifié par Vincent ; aucun achat ni second VPS
+sans décision explicite.
 
 ## 3 · Pourquoi cette étape
 
-Un spécialiste déterministe, dont chaque règle est écrite par Vincent,
-livré de la donnée au suivi, teste l'approche « stratégie = jeu de règles
-versionné » sur un cas réel. Reste à le voir émettre un plan sur le marché
-réel. En parallèle, Vincent a ouvert le **cadrage des niveaux clés et d'une
-éventuelle Target** (`docs/machine/MOMENTUM-KEY-LEVELS-FRAMING.md`) : quels
-niveaux sont fiables, à quel coût, sur quels contrats, et ce qui distingue
-un niveau indicatif d'une sortie.
+Le spécialiste passe de la recommandation à l'exécution sur le réseau de
+test : le même plan, approuvé dans Telegram, devient un ordre réel sur
+Testnet, protégé et suivi jusqu'à sa sortie, avec un résultat lu sur les
+fills. C'est le dernier test avant toute décision sur le Mainnet.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
 **Ce qui revient à Vincent, et rien d'autre :**
 
-1. **Niveaux techniques indicatifs** : livrés sur la fiche du plan
-   (#686, #687), lus factuellement (prochain niveau observé au-dessus de
-   l'entrée, distance en R, source ; premier niveau projeté en découverte
-   de prix). Un « niveau principal » n'est pas validé (cadrage §10) ; le
-   FRVP est reporté (§9). Aucune vente, aucun changement de règle.
-2. **Une Target qui déclenche une sortie** : cadrée dans
-   `docs/machine/MOMENTUM-TARGET-EXIT-FRAMING.md` (Target, vente partielle,
-   suiveur EMA, illustrations sur onze cassures passées) ; cinq décisions
-   à prendre avant toute implémentation (règles v3, suivi et calcul du R
-   d'une position fractionnée). Jusque-là la sortie reste : +2R active le
-   suiveur sans vendre ; sortie au stop ou à 14 jours.
-   **Entrée et durée** (`docs/machine/MOMENTUM-ENTRY-DURATION-EXIT-FRAMING.md`) :
-   le retest du mandat n'est réalisé par aucun code (entrée toujours
-   « confirmed » au mark de l'émission) alors que la page des règles
-   l'annonce ; à trancher (E1 aligner les documents, E2 construire le
-   retest), avec la limite de temps (T1 14 jours, T2 prolongée tant que le
-   suiveur est actif, T3 fixe plus longue).
-   **Contrat de règles révisé, brouillon v3**
-   (`docs/machine/MOMENTUM-RULES-V3-DRAFT.md`) : sans sortie forcée à
-   14 jours, plusieurs plans indépendants par instrument (un plan par
-   contrat et jour de cassure), plafonds de risque à décider avant de lever
-   le blocage (1,5 % par instrument, 3 % pour le portefeuille proposés),
-   blocage de 14 jours après un stop conservé, décision explicite sur
-   l'entrée (EN1, EN2, EN3). Production en règles v2 jusqu'à l'arbitrage.
-   **Signal et entrée, avant v3** (`docs/machine/MOMENTUM-SIGNAL-ENTRY-FRAMING.md`,
-   révision 2) : signal envoyé dès sa détection, premier prix décidable
-   montré à part, ouvertures en données fraîches seulement ; entrée
-   immédiate close définitivement au retour sous le niveau cassé ; +0,5 R
-   plafond d'essai Testnet sous la limite du stop à 10 % ; toute exécution
-   déclarable, marquée hors plan ; retest méthode séparée ; trois setups
-   comparés en entier (A plus haut 20 jours Daily, B pivot Daily, C clôture
-   4h au-dessus d'un pivot Daily) — aucune conclusion sur le R net. Six
-   décisions.
-3. **La limitation des propositions par scan** : la question reste
-   ouverte (le plafond de six est celui du mandat).
-4. La ratification de toute PR `deploy/` ; le jugement d'admission ;
-   toute activation.
+1. Au fil des trades Testnet, ou au 2026-10-09 : prolonger, arrêter ou
+   ajuster la campagne, sur le bilan de ses trades.
+2. Le Mainnet : une décision distincte, jamais une bascule.
+3. Une alerte (ou une reprise) quand une détection échoue : aujourd'hui elle
+   ne réessaie pas et ne prévient personne — une PR `deploy/` à ratifier.
+4. La limitation des propositions par détection (plafond de six du mandat,
+   non revalidé).
 
-**Ce qui revient à Claude sans revenir vers Vincent** : vérifier le premier
-message de scan réel dès qu'un scan émet un plan, et rapporter.
+**Ce qui revient à Claude sans revenir vers Vincent** : suivre les trades
+Testnet, vérifier le premier ordre (champs du stop compris) et rapporter.
 
 ### La métrique qui manquait
 
@@ -154,7 +115,8 @@ message de scan réel dès qu'un scan émet un plan, et rapporter.
 | MVP 2 tranche 2 : créer et faire évoluer un spécialiste | 2026-09-25 | — (formulaire rejeté comme UX cible le 2026-09-28) | **non testée** |
 | MVP 2 tranche 3 : création conversationnelle | 2026-09-28 | 2026-09-28 (jugée inutilisable, abandonnée) | 0 |
 | Momentum Breakout Swing : un spécialiste déterministe de bout en bout | 2026-09-29 (mandat ratifié) | — (en production depuis le 2026-09-30 ; aucun plan réel encore émis) | **en attente du marché** |
-| parcours Telegram liste + carte à la demande | 2026-09-30 | 2026-09-30 (démonstrations isolées sur téléphone) ; premier scan réel en attente | 0 (démo) |
+| parcours Telegram liste + carte à la demande | 2026-09-30 | 2026-10-02 (premier plan réel HBAR ; contrat mobile #711) | 2 |
+| exécution Testnet à Confirm | 2026-10-02 | — (campagne ouverte le 2026-10-02 16:54 UTC ; premier trade en attente d'un plan) | **en attente du marché** |
 
 ## 5 · Qui agit
 
