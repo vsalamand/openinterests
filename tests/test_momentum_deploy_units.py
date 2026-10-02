@@ -33,4 +33,23 @@ def test_captures_run_off_the_4h_closes():
 def test_no_risk_cap_is_ever_enforced_the_benchmarks_only_alert():
     assert "OI_MOMENTUM_RISK_CAPS" not in (DEPLOY / "openinterests-approval.service").read_text()
     #: installed with the Momentum units, then restarted by the same script
-    assert "openinterests-approval.service; do" in (DEPLOY / "install-momentum.sh").read_text()
+    assert "openinterests-approval.service openinterests-momentum-trader.service; do" in (
+        DEPLOY / "install-momentum.sh").read_text()
+
+
+def test_the_testnet_trader_is_installed_but_never_started_by_the_installer():
+    """Vincent, 2026-10-02: any Testnet order waits for his GO at the
+    checkpoint — the installer copies the unit and never enables it."""
+    script = (DEPLOY / "install-momentum.sh").read_text()
+    assert "openinterests-momentum-trader.service" in script
+    for verb in ("enable", "start", "restart"):
+        assert f"{verb} openinterests-momentum-trader" not in script
+        assert f"{verb} --now openinterests-momentum-trader" not in script
+
+
+def test_the_testnet_trader_unit_names_no_network_and_holds_no_key():
+    unit = (DEPLOY / "openinterests-momentum-trader.service").read_text()
+    assert "scripts/machine/momentum_trader.py" in unit
+    assert "EnvironmentFile=/etc/openinterests/momentum-testnet.env" in unit
+    assert "mainnet" not in unit.lower().replace("never the master key", "")
+    assert "OI_NETWORK" not in unit and "0x" not in unit
