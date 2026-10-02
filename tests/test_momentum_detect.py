@@ -357,3 +357,26 @@ def test_daily_qualified_instruments_are_told_apart_from_the_plans(tmp_path):
     from openinterests.research.momentum_breakout import pages
     html = pages.scan_body(rec | {"candidates": []}, latest=True)
     assert "had no confirmed 4h structure, so no entry and no stop: no plan" in html
+
+
+def test_a_long_detection_judges_the_follow_when_it_issues_not_when_it_started(tmp_path):
+    """Measured on the VPS on 2026-10-02 at 14:22 UTC: the detection read the
+    Daily context on the alert's path, ran 140 s, and withheld its two plans
+    as « reference follow not running » — the follow's fresh heartbeat was
+    compared with the detection's FIRST instant, not with the moment the
+    plans are issued."""
+    ready(tmp_path)
+    now = [T0]
+    world = World()
+
+    def post(body):
+        if body["type"] == "candleSnapshot" and body["req"]["coin"] == "COINA" \
+                and body["req"]["interval"] == "4h":
+            now[0] = T0 + 140_000                     # the reads take their time
+        return world.post(body)
+
+    record.write_heartbeat(tmp_path, at_ms=T0 + 140_000, connected=True, followed=0,
+                           pid=os.getpid())
+    rec = detect.run_detection(root=tmp_path, post=post, clock=lambda: now[0] / 1000,
+                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+    assert rec["withheld"] == {} and rec["plans_issued"] == 1

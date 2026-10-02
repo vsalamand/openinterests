@@ -344,3 +344,25 @@ def test_the_outperformance_gaps_over_the_retained_comparator_are_recorded(tmp_p
     top = scan_in(tmp_path, World())["candidates"][0]
     g24, g7 = top["outperformance"]
     assert g24 > 0 and g7 > 0
+
+
+def test_a_long_scan_judges_the_follow_when_it_issues_not_when_it_started(tmp_path):
+    """The detection's defect of 2026-10-02 (VPS, 14:22 UTC), in the scan: the
+    follow is judged when the plans are issued, not at the first read."""
+    from openinterests.research.momentum_breakout import record as rec
+    rec.write_capital(tmp_path, "10000", at_ms=T0 - DAY)
+    now = [T0]
+    world = World()
+    world.rows["first"][0][1]["markPx"] = near_low("COINA")
+    post0 = world.post
+
+    def post(body):
+        if body["type"] == "candleSnapshot":
+            now[0] = T0 + 140_000
+        return post0(body)
+
+    d3_capture(tmp_path)
+    rec.write_heartbeat(tmp_path, at_ms=T0 + 140_000, connected=True, followed=0)
+    record = run.run_scan("london", root=tmp_path, post=post, clock=lambda: now[0] / 1000,
+                          sleep=lambda s: None, wait_daily_s=0, issue_plans=True)
+    assert record["withheld"] == {} and record["plans_issued"] == 1

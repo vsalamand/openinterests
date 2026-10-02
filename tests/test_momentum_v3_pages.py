@@ -113,3 +113,21 @@ def test_the_review_gives_the_target_from_the_fill(tmp_path):
         a, at="2026-10-02 02:09", entry_price="3.52", size="200"))
     #: (3.620 − 3.52) / (3.52 − 3.180) = 0.29 R — under +2R from this fill
     assert "Target <b>3.620</b>: 0.29R from your fill" in page
+
+
+def test_a_detection_whose_signals_were_withheld_renders_without_a_v2_candidate_page():
+    """Measured on the VPS on 2026-10-02 at 14:25 UTC: the detection's two
+    signals were withheld, and rendering the Screener raised KeyError
+    'daily' — a rules-v3 signal was drawn as a v2 candidate."""
+    from openinterests.research.momentum_breakout import pages as P
+    from tests.test_momentum_v3_flow import detection
+    from tests.momentum_v3_example import v3_fiche
+    r = detection(v3_fiche())
+    r.update(plans=[], plans_issued=0, rules_version=3,
+             withheld={"COINA": "reference follow not running"},
+             daily_qualified=["COINA"], without_structure=[])
+    files = P.render([r], rendered_ms=r["decision_ms"] + 1000, fiches=())
+    assert not any(name.startswith("candidate-") for name in files)
+    screen = files["screener.html"]
+    assert "COINA" in screen and "not a plan: reference follow not running" in screen
+    assert "pivot 3.500" in screen
