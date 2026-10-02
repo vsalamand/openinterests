@@ -205,3 +205,36 @@ def test_the_entry_point_records_a_detection_and_spends_from_the_shared_budget(t
     assert (tmp_path / "scans" / "scan-h4-1970-10-28T08.json").exists()
     assert list((tmp_path / "plans").glob("mbs-h4-1970-10-28T08-COINA.json"))
     assert list((tmp_path / "reads").glob("reads-*.jsonl"))
+
+
+def test_the_midnight_detection_prepares_the_next_context_after_its_own_record(tmp_path):
+    """Measured on the VPS (2026-10-02 04:00 UTC): the day's Daily context,
+    read at the 04:00 close, put 2 158 of weight on the alert's path (192 s
+    to finish). The 00:00 detection now prepares it once its own detection
+    is recorded; the 04:00 detection reads no Daily candle."""
+    d3_capture(tmp_path)
+    midnight = 300 * DAY + 30_000                 # judges the 20:00–24:00 candle of day 299
+    world = World()
+    world.four["COINA"] = coina4h(end=300 * DAY - H4)
+    rec = detect_in(tmp_path, world, at=midnight)
+    assert rec["reads"]["next_context_weight"] > 0
+    later = World()
+    detect_in(tmp_path, later, at=300 * DAY + H4 + 30_000)
+    assert not [r for r in later.reads if r[1] == "1d"]
+
+
+def test_a_daily_candle_not_served_yet_is_read_again_at_the_next_detection(tmp_path):
+    d3_capture(tmp_path)
+    world = World()
+    saved = dict(SERIES["COINA"])
+    del SERIES["COINA"][max(saved)]               # the context's Daily not served yet
+    try:
+        rec = detect_in(tmp_path, world)
+        assert rec["excluded"]["COINA"] == "daily candle not served"
+    finally:
+        SERIES["COINA"].clear()
+        SERIES["COINA"].update(saved)
+    again = World()
+    rec = detect_in(tmp_path, again, at=T0 + H4)
+    assert ("COINA", "1d") in again.reads
+    assert rec["excluded"].get("COINA") != "daily candle not served"
