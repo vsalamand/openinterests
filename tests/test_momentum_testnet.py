@@ -89,7 +89,7 @@ def test_even_a_stray_trade_result_is_never_shown_for_testnet():
     f = testnet_trade(trade_result={"state": "final", "exit": None, "gross_r": "1.5",
                                     "fees_usd": "1", "funding_usd": "0", "net_usd": "124",
                                     "final_r_net": "1.4940", "missing": [],
-                                    "incomplete_from": None, "incomplete_reason": None})
+                                    "incomplete_from": None, "incomplete_reason": None, "target_sale": None})
     html = pages.fiche_page(f, snap(), ctx([f])) + pages.journal_row(f)
     assert "1.49" not in html and NOT_MEASURED in html
 

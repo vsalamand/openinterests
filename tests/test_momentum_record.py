@@ -29,11 +29,19 @@ def test_the_example_conforms():
     assert rec.validate(fiche()) == []
 
 
-@pytest.mark.parametrize("key", ["target_price", "tp1", "reward_to_risk", "partial_exit"])
-def test_no_target_partial_exit_or_forecast_ratio_can_enter_a_fiche(key):
+@pytest.mark.parametrize("key", ["tp1", "reward_to_risk", "take_profit_1", "rr_ratio"])
+def test_no_forecast_ratio_or_take_profit_ladder_can_enter_a_fiche(key):
     f = fiche()
     f["execution"][key] = "1"
     assert any("forbidden" in e for e in rec.validate(f))
+
+
+def test_a_target_enters_a_fiche_only_as_the_rules_v3_field():
+    """Vincent, 2026-10-02: every rules-v3 plan carries a numeric Target. It
+    lives in its one field; any other target-like key stays refused."""
+    f = fiche()
+    f["execution"]["target_price"] = "1"
+    assert any("unknown field" in e for e in rec.validate(f))
 
 
 def test_an_unknown_or_missing_field_is_named():

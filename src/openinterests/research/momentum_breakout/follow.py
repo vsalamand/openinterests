@@ -27,8 +27,11 @@ THE RULES, in the order an observation is judged:
 4. The first mark at or after the 14-day limit exits at that mark; the stop
    wins over it. Rules v3 have no such limit (`time_limit_at` null): the
    stop or the trailing stop ends the position.
-5. A mark at or above +2 R activates the trailing stop on the whole
-   position; it is not an exit.
+5. Rules v3: the first mark at or above the TARGET sells one third, at
+   that mark (the first observable price); the stop wins over it, and the
+   rest goes on with the same stop and trailing stop. No Target on rules v2.
+6. A mark at or above +2 R activates the trailing stop on the whole
+   (remaining) position; it is not an exit.
 
 THE RESULT: gross R = (exit − entry) / (entry − initial stop); fees are the
 Hyperliquid taker rate, 0.045 %, of the notional at entry and at exit;
@@ -55,6 +58,8 @@ ORACLE_WINDOW_MS = 10_000
 TAKER = D("0.00045")
 EMA_N, EMA_WINDOW, LOW_N = 10, 50, 3
 USD, R_UNIT = D("0.000001"), D("0.0001")
+#: THE SHARE SOLD AT THE TARGET, recommended (Vincent, 2026-10-02).
+TARGET_SHARE = D(1) / D(3)
 
 
 def plus_2r(entry: Decimal, stop: Decimal) -> Decimal:
@@ -69,7 +74,7 @@ class Leg:
     """One long position followed on mark prices; see the module's rules."""
 
     def __init__(self, *, entry_price, entry_ms, stop, size, risk_usd, activation,
-                 time_limit_ms, taker=TAKER, fee_confirmed=True):
+                 time_limit_ms, taker=TAKER, fee_confirmed=True, target=None):
         self.entry_price, self.entry_ms = D(entry_price), int(entry_ms)
         self.initial_stop, self.size, self.risk_usd = D(stop), D(size), D(risk_usd)
         self.activation = D(activation)
@@ -77,6 +82,8 @@ class Leg:
         #: THE REFERENCE TAKER RATE frozen on the plan (fees.py); a deployed
         #: contract's rate is not confirmed and keeps the result provisional.
         self.taker, self.fee_confirmed = D(taker), bool(fee_confirmed)
+        self.target = None if target is None else D(target)
+        self.sale = None                        # (t, price) of the third sold at the Target
         self.level = self.initial_stop          # the active stop
         self.trailing_active = False
         self.trailing_updated_ms = None
@@ -212,6 +219,10 @@ class Leg:
         if self.limit_ms is not None and t >= self.limit_ms:
             events.append(self._exit("14-day limit", t, mark))
             return events
+        if self.target is not None and self.sale is None and mark >= self.target:
+            self.sale = (t, mark)
+            events.append(self._event("target_reached", t, f"Target {self.target} reached at "
+                                      f"{mark}: a third sold"))
         if not self.trailing_active and mark >= self.activation:
             self.trailing_active = True
             events.append(self._event("plus_2r", t, f"+2 R reached at {mark}"))
@@ -255,6 +266,12 @@ class Leg:
         first = self.entry_ms // HOUR_MS * HOUR_MS + HOUR_MS
         return [h for h in range(first, self.exit["at_ms"], HOUR_MS)]
 
+    def _held(self, at_ms: int) -> Decimal:
+        """The size still held at `at_ms`: two thirds after the Target's sale."""
+        if self.sale is not None and at_ms >= self.sale[0]:
+            return self.size * (1 - TARGET_SHARE)
+        return self.size
+
     def running(self, rates: dict) -> "dict | None":
         """While the position is open: how long it has been held (to the last
         observation) and the funding paid so far over the hours whose rate
@@ -269,7 +286,7 @@ class Leg:
             if rate is None or oracle is None:
                 missing += 1
             else:
-                paid += self.size * oracle[2] * D(rate)
+                paid += self._held(h) * oracle[2] * D(rate)
                 read += 1
         return {"as_of": record.iso(self.last_ms), "held_s": (self.last_ms - self.entry_ms) // 1000,
                 "funding_usd": _q(paid, USD), "funding_hours": read, "missing_hours": missing}
@@ -278,10 +295,13 @@ class Leg:
         """The outcome in the fiche's `result` format; `rates`: hour → rate."""
         r = {"state": "open", "exit": None, "gross_r": None, "fees_usd": None,
              "funding_usd": None, "net_usd": None, "final_r_net": None, "missing": [],
-             "incomplete_from": None, "incomplete_reason": None}
+             "incomplete_from": None, "incomplete_reason": None, "target_sale": None}
         if self.exit is not None:
             r["exit"] = {"reason": self.exit["reason"], "at": record.iso(self.exit["at_ms"]),
                          "price": str(self.exit["price"])}
+        if self.sale is not None:
+            r["target_sale"] = {"at": record.iso(self.sale[0]), "price": str(self.sale[1]),
+                                "share": _q(TARGET_SHARE, R_UNIT)}
         if self.incomplete is not None:
             r.update(state="incomplete", incomplete_from=record.iso(self.incomplete["from_ms"]),
                      incomplete_reason=self.incomplete["reason"])
@@ -289,8 +309,12 @@ class Leg:
         if self.exit is None:
             return r
         price = self.exit["price"]
-        gross = (price - self.entry_price) * self.size
-        fees = self.taker * self.size * (self.entry_price + price)
+        sold = TARGET_SHARE if self.sale is not None else D(0)
+        sale_price = self.sale[1] if self.sale is not None else D(0)
+        gross = ((sale_price - self.entry_price) * sold
+                 + (price - self.entry_price) * (1 - sold)) * self.size
+        fees = self.taker * self.size * (self.entry_price + sold * sale_price
+                                         + (1 - sold) * price)
         funding, missing = D(0), []
         for h in self.funding_hours():
             rate = rates.get(h)
@@ -300,13 +324,12 @@ class Leg:
             elif rate is None:
                 missing.append(f"funding rate {record.iso(h)}")
             else:
-                funding += self.size * read[2] * D(rate)
+                funding += self._held(h) * read[2] * D(rate)
         funding_complete = not missing
         net = gross - fees - (funding if funding_complete else D(0))
         if not self.fee_confirmed:
             missing.append(_fees.UNCONFIRMED)
-        r.update(gross_r=_q((price - self.entry_price) / (self.entry_price - self.initial_stop),
-                            R_UNIT),
+        r.update(gross_r=_q(gross / self.size / (self.entry_price - self.initial_stop), R_UNIT),
                  fees_usd=_q(fees, USD), missing=missing)
         if missing:
             # Provisional: the missing hours or the unconfirmed fee named; net of
@@ -374,7 +397,8 @@ def reference_leg(fiche: dict) -> Leg:
                stop=fiche["initial_stop"], size=fiche["size_ref"],
                risk_usd=fiche["risk_ref_usd"], activation=fiche["activation_2r_price"],
                time_limit_ms=None if fiche["time_limit_at"] is None
-               else record.ms(fiche["time_limit_at"]), **_fee(fiche))
+               else record.ms(fiche["time_limit_at"]), **_fee(fiche),
+               target=(fiche.get("target") or {}).get("price"))
 
 
 def trade_leg(fiche: dict) -> "Leg | None":

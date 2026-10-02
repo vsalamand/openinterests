@@ -399,3 +399,42 @@ def test_a_running_position_shows_how_long_it_is_held_and_its_funding_so_far():
         ("0.084373", 1, 1)
     feed(lg, [(lg.last_ms + 5 * S, 3.0)])
     assert lg.running({}) is None
+
+
+# -- the Target's third (rules v3, Vincent 2026-10-02) ---------------------------------
+
+def test_a_third_is_sold_at_the_first_mark_at_or_above_the_target_the_rest_runs():
+    lg = leg(time_limit_ms=None, target=D("3.70"))
+    events = feed(lg, [(E + 5 * S, 3.6), (E + 10 * S, 3.71), (E + 15 * S, 3.75)])
+    assert kinds(events) == ["target_reached"] and lg.sale == (E + 10 * S, D("3.71"))
+    assert lg.exit is None                                  # the rest goes on
+    feed(lg, [(E + 20 * S, 3.18)])
+    r = lg.result({})
+    #: per unit: (3.71 − 3.5) / 3 + (3.18 − 3.5) × 2 / 3 = −0.143333… → −0.4479 R
+    assert r["gross_r"] == "-0.4479"
+    assert r["target_sale"] == {"at": fw.record.iso(E + 10 * S), "price": "3.71",
+                                "share": "0.3333"}
+    fees = D("0.00045") * D("234.37") * (D("3.5") + D("3.71") / 3 + D("3.18") * 2 / 3)
+    assert r["fees_usd"] == str(fees.quantize(D("0.000001"), rounding=ROUND_HALF_EVEN))
+
+
+def test_the_stop_wins_over_the_target_on_the_same_mark():
+    lg = leg(time_limit_ms=None, target=D("3.70"))
+    feed(lg, [(E + 5 * S, 3.0)])
+    assert lg.sale is None and lg.exit["reason"] == "initial stop"
+
+
+def test_after_the_target_two_thirds_pay_the_funding():
+    lg = leg(time_limit_ms=None, target=D("3.55"))
+    feed(lg, [(t, 3.6) for t in range(E + 10 * S, B0 + 2 * H + 1, 10 * S)])
+    run = lg.running({B0 + H: D("0.0001")})
+    #: sold at 00:00:41, before the 01:00 hour: 234.37 × 2/3 × 3.6 × 0.0001
+    assert run["funding_usd"] == str((D("234.37") * (1 - fw.TARGET_SHARE) * D("3.6")
+                                      * D("0.0001")).quantize(D("0.000001"),
+                                                              rounding=ROUND_HALF_EVEN))
+
+
+def test_without_a_target_nothing_is_sold_before_the_stop():
+    lg = leg(time_limit_ms=None)
+    feed(lg, [(E + 5 * S, 9.0), (E + 10 * S, 3.0)])
+    assert lg.sale is None and lg.result({})["target_sale"] is None

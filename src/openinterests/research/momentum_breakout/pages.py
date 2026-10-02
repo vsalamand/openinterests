@@ -477,10 +477,16 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
                                "fill outside the plan is recorded, marked off-plan")]),
         _rules("Stop and exit", [
             ("Stop", "one tick below the 4h signal candle's low; no plan beyond 10 %"),
+            ("Target", "the nearest level met above the 4h signal candle's high (previous week "
+                       "or month high or low, weekly swing, Hyperliquid all-time high); in price "
+                       "discovery a Fibonacci extension on confirmed anchors; none: no plan"),
+            ("At the Target", "sell a third (recommended); the rest keeps the stop and the "
+                              "trailing stop"),
             ("+2R", "activates the trailing stop; nothing is sold"),
             ("Trailing", "from +2R, the higher of the 4h 10 EMA and the lowest low of the "
                          "last three closed 4h candles; never lowered"),
-            ("Exit", "the stop or the trailing stop · no time limit · no target"),
+            ("Exit", "a third at the Target, the rest at the stop or the trailing stop · "
+                     "no time limit"),
             ("Shown while it runs", "time held and funding paid so far")]),
         _rules("Risk", [
             ("At the stop", "0.75 % of reference capital · 1R"),
@@ -493,7 +499,8 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("Daily breakout volume and candle", "replaced by the 4h candle's"),
             ("24 h outperformance", "dropped; 7-day kept"),
             ("Score", "none; more than six signals at one close: the highest volume first"),
-            ("14-day exit", "dropped")]),
+            ("14-day exit", "dropped"),
+            ("Target", "new: a third at the nearest level met above the breakout")]),
         '<div class="tail"></div>',
     ]
     return shell("Strategy", "".join(body), rendered_ms)
@@ -762,6 +769,29 @@ def _entry_rows(f) -> list:
             kv("Pivot", f'{w["level"]} · immediate entry {state}')]
 
 
+def _target_rows(f, fill=None) -> list:
+    """Rules v3: the Target — price, the level it is, its date, its distance
+    in R from the plan price (and from a declared fill); a third is sold
+    there, recommended. Its sale once it happened."""
+    t = f.get("target")
+    if not t:
+        return []
+    from . import targets
+    what = f'{t["price"]} · {t["kind"]}, {_on_day(t["level_at"])} · +{t["r_from_plan"]}R from the plan price'
+    if fill is not None:
+        what += f' · {targets.r_from(t, fill, f["initial_stop"])}R from your fill'
+    rows = [kv("Target", what + " · sell a third there (recommended)")]
+    if t["anchors"]:
+        a = t["anchors"]
+        rows.append(kv("Fibonacci anchors", f'A {a["a"]} ({_on_day(a["a_at"])}) · B {a["b"]} '
+                                            f'({_on_day(a["b_at"])}) · C {a["c"]} ({_on_day(a["c_at"])})'))
+    sale = f["result"].get("target_sale")
+    if sale:
+        rows.append(kv("Target reached", f'{at(sale["at"])} at {sale["price"]} · a third sold '
+                                         f'in the reference outcome'))
+    return rows
+
+
 def _running_rows(f, which: str, label: str) -> list:
     run = (f.get("running") or {}).get(which)
     if not run:
@@ -793,6 +823,7 @@ def render_plan(f, *, rendered_ms: int) -> str:
         kv("Risk at stop", f'{f["risk_pct"]} % of reference capital · 1R {usd(f["risk_ref_usd"])}'),
         f'<p class="note" style="padding-top:0">The risk at the stop is {BEFORE_FEES}: not a maximum '
         f'net loss.</p>',
+        *_target_rows(f),
         kv("+2R", f'{f["activation_2r_price"]} · '
                   + (f'reached {at(plus["at"])}' if plus else "trailing starts there")),
         kv("Trailing", f'active · {trailing["level"]}' if trailing["active"] else "not active"),
@@ -910,6 +941,7 @@ def fiche_page(f, snap, ctx) -> str:
              kv("+2R", f'{f["activation_2r_price"]} · '
                        + (f'reached {at(plus["at"])}' if plus else "not reached")),
              *(_entry_rows(f)[-1:] if f.get("entry_window") else []),
+             *_target_rows(f),
              *_running_rows(f, "plan", "Plan"),
              f'<p class="note">{_link("plan-" + f["plan_id"] + ".html", "Plan detail ›")}</p>',
              '<div class="state" style="margin-top:14px"><b>YOUR TRADE</b></div>']
@@ -947,6 +979,11 @@ def fiche_page(f, snap, ctx) -> str:
         stop = _d(f["initial_stop"])
         fill = _d(d["entry_price"])
         body.append(kv("Your +2R", f'{fill + 2 * (fill - stop)} · trailing starts there'))
+        if f.get("target"):
+            from . import targets
+            body.append(kv("Target from your fill",
+                           f'{f["target"]["price"]} · {targets.r_from(f["target"], fill, stop)}R · '
+                           f'sell a third there (recommended); not recorded for your trade'))
         if d.get("off_plan"):
             body.append(kv("Off-plan", '<span class="warn">' + h("; ".join(d["off_plan"]))
                            + '</span>', raw=True))

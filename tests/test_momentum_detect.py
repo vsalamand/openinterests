@@ -60,6 +60,8 @@ class World:
         out = []
         if iv == "1d":
             spans = [(t, *k, DAY) for t, k in SERIES.get(coin, {}).items()]
+            if coin == "COINA":                  # an old all-time high: the Target's level
+                spans.append((-10 * DAY, D("3.30"), D("3.40"), D("3.20"), D("3.25"), D(100), DAY))
         elif iv == "4h":
             spans = [(t, *k, H4) for t, k in self.four.get(coin, {}).items()]
         else:                                    # 15 minutes: each 4h candle in sixteen
@@ -150,6 +152,27 @@ def test_a_signal_becomes_a_rules_v3_plan_at_once(tmp_path):
     assert (w["max_price"], w["max_basis"], w["state"]) == ("3.0800", "plan price + 0.5 R", "open")
     assert D(f["risk_ref_usd"]) <= D("3.75")
     assert "plans_written_ms" in rec["reads"]
+    #: The nearest level above the 4h candle's high 3.02: the old high 3.40,
+    #: (3.40 − 3.0) / 0.1601 = 2.50 R from the plan price; a third sold there.
+    t = f["target"]
+    assert (t["price"], t["kind"], t["r_from_plan"], t["share"]) == \
+        ("3.40", "Hyperliquid all-time high", "2.50", "1/3")
+
+
+def test_a_signal_without_a_defensible_target_stays_a_candidate(tmp_path, monkeypatch):
+    ready(tmp_path)
+    world = World()
+    real = world.post
+
+    def no_old_high(body):
+        out = real(body)
+        return [k for k in out if k["t"] >= 0] if body.get("req", {}).get("interval") == "1d" \
+            else out
+    rec = detect.run_detection(root=tmp_path, post=no_old_high, clock=lambda: T0 / 1000,
+                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+    assert rec["plans_issued"] == 0
+    assert rec["withheld"]["COINA"].startswith("no defensible Target")
+    assert [c["coin"] for c in rec["candidates"]] == ["COINA"]
 
 
 def test_a_price_back_at_the_pivot_at_detection_gives_no_plan(tmp_path):
@@ -238,3 +261,39 @@ def test_a_daily_candle_not_served_yet_is_read_again_at_the_next_detection(tmp_p
     rec = detect_in(tmp_path, again, at=T0 + H4)
     assert ("COINA", "1d") in again.reads
     assert rec["excluded"].get("COINA") != "daily candle not served"
+
+
+def test_the_detection_has_priority_until_its_alert_then_releases_it(tmp_path):
+    """Measured on the VPS on 2026-10-02 00:00 UTC: next to the Asia scan, the
+    detection finished 127.5 s after the close. While it holds the priority,
+    the other readers wait, and it may spend up to 1 050 a minute."""
+    now = [1000.0]
+    slept = []
+
+    def sleep(s):
+        slept.append(s)
+        now[0] += s
+    clock = lambda: now[0]
+    detect_ = cd.SharedPacer(tmp_path, "detect", clock=clock, sleep=sleep, priority=True)
+    scan = cd.SharedPacer(tmp_path, "scan", clock=clock, sleep=sleep)
+    scan.spend(500)                               # the Asia scan, already reading
+    detect_.hold()
+    detect_.spend(540)                            # 1 040 in the minute: allowed to the priority
+    assert not slept
+    detect_.release()
+    scan.spend(10)                                # back to 900: waits for the minute to turn
+    assert slept and now[0] >= 1060
+
+
+def test_a_reader_waits_while_the_priority_is_held(tmp_path):
+    now = [1000.0]
+    holder = cd.SharedPacer(tmp_path, "detect", clock=lambda: now[0], priority=True)
+    holder.hold()
+
+    def sleep(s):
+        now[0] += s
+        if now[0] >= 1030:
+            holder.release()
+    other = cd.SharedPacer(tmp_path, "capture", clock=lambda: now[0], sleep=sleep)
+    other.spend(20)
+    assert now[0] >= 1030                         # it waited for the release

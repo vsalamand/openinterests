@@ -76,13 +76,50 @@ class SharedPacer(Pacer):
     of ledger are kept."""
 
     LEDGER_DAYS = 7
+    #: THE ALERT'S PRIORITY (measured 2026-10-02 00:00 UTC: next to the Asia
+    #: scan, the detection finished 127.5 s after the close). While a priority
+    #: reader holds it, the others wait (at most YIELD_S), and it may spend up
+    #: to PRIORITY_BUDGET a minute — under Hyperliquid's 1 200, with room for
+    #: the paper pilot's reads (about 80 a minute), which are outside.
+    PRIORITY_BUDGET = 1050
+    HOLD_S = 120
+    YIELD_S = 300
 
     def __init__(self, folder, who: str, budget_per_min: int = DEFAULT_BUDGET, *,
-                 clock=time.time, sleep=time.sleep):
+                 clock=time.time, sleep=time.sleep, priority: bool = False):
         super().__init__(budget_per_min, clock=clock, sleep=sleep)
         self.folder, self.who = Path(folder), who
         self.folder.mkdir(parents=True, exist_ok=True)
         self.window = self.folder / "window.json"
+        self.priority = priority
+        self.flag = self.folder / "priority.json"
+        self.holding = False
+        self.yielded = 0.0
+
+    def hold(self) -> None:
+        """Take the priority until `release` (or HOLD_S after the last spend)."""
+        self.holding = True
+        self._mark()
+
+    def release(self) -> None:
+        self.holding = False
+        try:
+            self.flag.unlink()
+        except FileNotFoundError:
+            pass
+
+    def _mark(self) -> None:
+        tmp = self.flag.with_name("priority.json.tmp")
+        tmp.write_text(json.dumps({"who": self.who, "until": self.clock() + self.HOLD_S}))
+        os.replace(tmp, self.flag)
+
+    def _held_by_another(self) -> bool:
+        if self.holding:
+            return False
+        try:
+            return json.loads(self.flag.read_text())["until"] > self.clock()
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
 
     def _try(self, w: int) -> "float | None":
         """Spend `w` now if the shared minute allows it; else the seconds to wait."""
@@ -95,7 +132,10 @@ class SharedPacer(Pacer):
                               if s[0] > now - 60]
                 except (OSError, ValueError):
                     spends = []
-                if spends and sum(s[1] for s in spends) + w > self.budget:
+                if self._held_by_another() and self.yielded < self.YIELD_S:
+                    return 1.0
+                budget = self.PRIORITY_BUDGET if self.holding else self.budget
+                if spends and sum(s[1] for s in spends) + w > budget:
                     return max(spends[0][0] + 60 - now, 0.05)
                 spends.append([now, w])
                 tmp = self.window.with_name("window.json.tmp")
@@ -114,7 +154,11 @@ class SharedPacer(Pacer):
             wait = self._try(w)
             if wait is None:
                 self.total += w
+                self.yielded = 0.0
+                if self.holding:
+                    self._mark()
                 return
+            self.yielded += wait
             self.sleep(wait)
 
     def prune(self) -> list:

@@ -96,6 +96,9 @@ def parse_declaration(fiche, at_text: str, price_text: str, size_text: str, *,
     return {"at_ms": at_ms, "entry_price": str(price), "size": str(size),
             "risk_taken_usd": str(risk), "risk_taken_pct": str(pct),
             "plus_2r": str(price + 2 * (price - stop)),
+            "target_r": (None if not fiche.get("target") else
+                         str(((Decimal(fiche["target"]["price"]) - price) / (price - stop))
+                             .quantize(CENT))),
             "off_plan": off_plan(fiche, price, at_ms)}
 
 
@@ -120,7 +123,7 @@ def declare(store, plan_id: str, values: dict, *, now_ms: int) -> dict:
             fiche["trade_result"] = {
                 "state": "open", "exit": None, "gross_r": None, "fees_usd": None,
                 "funding_usd": None, "net_usd": None, "final_r_net": None, "missing": [],
-                "incomplete_from": None, "incomplete_reason": None}
+                "incomplete_from": None, "incomplete_reason": None, "target_sale": None}
         return fiche
     return store.update(plan_id, change)
 
@@ -208,6 +211,9 @@ class MomentumSection:
                  f'${Decimal(fiche["risk_ref_usd"]):,.2f})</span></p>'
                  f'<p>Your +2R: <b>{h(values["plus_2r"])}</b> — the trailing stop starts there, '
                  f'nothing is sold.</p>'
+                 + (f'<p>Target <b>{h(fiche["target"]["price"])}</b>: {h(values["target_r"])}R from '
+                    f'your fill — sell a third there (recommended).</p>' if values["target_r"]
+                    else "")
                  + (f'<p><b>Off-plan</b>: {h("; ".join(values["off_plan"]))}. It is recorded '
                     f'as such.</p>' if values["off_plan"] else "")
                  + a.form(f"/momentum/{fiche['plan_id']}/confirm", hidden, "Confirm execution")

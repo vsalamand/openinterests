@@ -116,8 +116,11 @@ def _window_of_fiche(fiche: dict) -> dict:
     w = fiche.get("entry_window")
     if w is None:
         return {}
+    t = fiche.get("target")
     return {"pivot": w["level"], "max_price": w["max_price"], "max_basis": w["max_basis"],
-            "plan_at_ms": rec.ms(fiche["entry"]["at"])}
+            "plan_at_ms": rec.ms(fiche["entry"]["at"]),
+            **({"target": t["price"], "target_kind": t["kind"],
+                "target_day": t["level_at"][:10], "target_r": t["r_from_plan"]} if t else {})}
 
 
 def _journal(page_url):
@@ -130,6 +133,7 @@ _PLUS_2R_RE = re.compile(r"\+2R (\S+) starts a trailing stop")
 _UNTIL_RE = re.compile(r"valid until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)")
 _PAGE_RE = re.compile(r" · page (\S+) · plan ")
 _WINDOW_RE = re.compile(r" · pivot (\S+) · max (\S+) \(([^)]+)\) · plan price at (\S+)")
+_TARGET_RE = re.compile(r" · target (\S+) \(([^,]+), (\d{4}-\d\d-\d\d)\) (\S+)R")
 
 
 def view(proposee: dict) -> dict:
@@ -167,8 +171,13 @@ def _window_of_objective(objective: str) -> dict:
     m = _WINDOW_RE.search(objective)
     if not m:
         return {}
-    return {"pivot": m.group(1), "max_price": m.group(2), "max_basis": m.group(3),
-            "plan_at_ms": rec.ms(m.group(4))}
+    out = {"pivot": m.group(1), "max_price": m.group(2), "max_basis": m.group(3),
+           "plan_at_ms": rec.ms(m.group(4))}
+    t = _TARGET_RE.search(objective)
+    if t:
+        out.update(target=t.group(1), target_kind=t.group(2), target_day=t.group(3),
+                   target_r=t.group(4))
+    return out
 
 
 def is_momentum(proposee) -> bool:
@@ -292,6 +301,8 @@ def _criteria(lines: list) -> list:
 
 #: RULES v3 (Vincent, 2026-10-01): no forced exit after 14 days.
 PLUS_2R_EFFECT_V3 = "trailing stop starts, nothing sold · exit at the stop, no time limit"
+PLUS_2R_EFFECT_TARGET = ("trailing stop starts on the rest, nothing sold there · exit at "
+                         "the stop, no time limit")
 ENTRY_CLOSED = "Entry closed: the price came back to the pivot. A retest needs its own confirmation."
 
 
@@ -311,6 +322,9 @@ def entry_state(v: dict, price, window) -> "str | None":
     if mark > Decimal(v["max_price"]):
         return (f"Price {mark} is above the maximum {v['max_price']}: Approve is refused "
                 f"while it stays there.")
+    if v.get("target") and mark >= Decimal(v["target"]):
+        return (f"Target {v['target']} already reached (price {mark}): the plan's sale is "
+                f"behind; Approve is refused while the price is there.")
     return None
 
 
@@ -332,6 +346,15 @@ def _window_lines(v: dict, price, window) -> list:
     return lines
 
 
+def _day(iso_day: str) -> str:
+    return datetime.strptime(iso_day, "%Y-%m-%d").strftime("%-d %b %Y")
+
+
+def _r_signed(r: str) -> str:
+    x = Decimal(r)
+    return f"{'+' if x >= 0 else '−'}{abs(x)}R"
+
+
 def _card(v: dict, number: int, price=None, window=None) -> str:
     """What a trader decides on, in the trading platforms' own terms: the
     instrument, its side and validity; the current price, the entry, the SL
@@ -346,8 +369,15 @@ def _card(v: dict, number: int, price=None, window=None) -> str:
     lines += _window_lines(v, price, window) if v3 else [f"Entry ≈ {_b(esc(v['entry']))}"]
     lines += [
         f"SL {_b(esc(v['stop']))} " + esc(f"({_stop_distance(v)})"),
-        esc(f"Risk −{_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of capital"),
-        f"+2R {_b(esc(v['plus_2r']))}: " + esc(PLUS_2R_EFFECT_V3 if v3 else PLUS_2R_EFFECT)]
+        esc(f"Risk −{_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of capital")]
+    if v.get("target"):
+        lines.append(f"🎯 Target {_b(esc(v['target']))} "
+                     + esc(f"· {v['target_kind']}, {_day(v['target_day'])} · "
+                           f"{_r_signed(v['target_r'])} from plan price · sell a third there "
+                           f"(recommended)"))
+    effect = (PLUS_2R_EFFECT_TARGET if v.get("target") else PLUS_2R_EFFECT_V3) if v3 \
+        else PLUS_2R_EFFECT
+    lines.append(f"+2R {_b(esc(v['plus_2r']))}: " + esc(effect))
     if v.get("page_url"):
         lines.append(f'<a href="{esc(v["page_url"])}">Plan ›</a>')
     return "\n".join(lines + _criteria(v["facts"]))

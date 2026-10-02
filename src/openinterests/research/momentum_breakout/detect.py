@@ -39,7 +39,7 @@ from pathlib import Path
 from openinterests.research.paper.market import Unavailable, post_json
 
 from . import candles as cd
-from . import capture, indicators, pivot4h, plans, run, scan, sessions, volume
+from . import capture, indicators, levels, pivot4h, plans, run, scan, sessions, volume
 from . import record as fiches
 
 H4 = pivot4h.FOUR_HOURS_MS
@@ -172,9 +172,50 @@ def _volume(coin, cs, candle_ms, post, pacer):
         return None
 
 
+def _daily_history(ranked, candle_ms, post, pacer) -> tuple:
+    """({coin: Daily candles closed before the signal candle opened, whole
+    Hyperliquid history}, {coin: indicative levels}) for the signals that may
+    become plans: the Target and the levels read the same candles."""
+    daily, lv = {}, {}
+    for c in ranked:
+        if c["state"] != "plan":
+            continue
+        try:
+            cs = cd.read(c["coin"], "1d", candle_ms - run.LEVELS_HISTORY_DAYS * DAY_MS,
+                         candle_ms, post=post, pacer=pacer)
+        except Unavailable:
+            continue
+        cs = [k for k in cs if k["t"] + DAY_MS <= candle_ms]
+        if cs:
+            daily[c["coin"]] = cs
+            lv[c["coin"]] = levels.compute(cs, decision_ms=candle_ms)
+    return daily, lv
+
+
 def run_detection(*, root, post=post_json, clock=time.time, sleep=time.sleep, pacer=None,
                   wait_s: int = WAIT_4H_S, issue_plans: bool = False) -> dict:
     pacer = pacer or cd.Pacer(clock=clock, sleep=sleep)
+    #: THE ALERT FIRST: the other readers wait until the plans are written.
+    hold, release = getattr(pacer, "hold", None), getattr(pacer, "release", None)
+    if hold:
+        hold()
+    try:
+        record, liquid, candle_ms = _detect(root, post, clock, sleep, pacer, wait_s, issue_plans)
+    finally:
+        if release:
+            release()
+    #: THE NEXT CONTEXT, prepared once the alert is out: the 4h candle that
+    #: opens now reads the Daily closed today at 00:00.
+    next_candle = candle_ms + H4
+    if next_candle // DAY_MS != candle_ms // DAY_MS:
+        _known, weight = context_for(root, set(liquid) | {"BTC", "ETH"}, next_candle,
+                                     post, pacer)
+        record["reads"]["next_context_weight"] = weight
+        run.save(root, record)
+    return record
+
+
+def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
     started_ms = int(clock() * 1000)
     candle_ms = signal_candle_ms(started_ms)
     served_ms = _wait_for_candle(candle_ms, post, clock, sleep, pacer, wait_s)
@@ -252,10 +293,10 @@ def run_detection(*, root, post=post_json, clock=time.time, sleep=time.sleep, pa
     elif issue_plans and any(c["state"] == "plan" for c in ranked):
         fresh = capture.read(post=post, clock=clock, sizes=True, pacer=pacer)
         entries = {coin: (vals[1], fresh["t_ms"]) for coin, vals in fresh["ctx"].items()}
+        daily, lv = _daily_history(ranked, candle_ms, post, pacer)
         out = plans.issue_v3(_plain(record), store=fiches.Store(root),
                              capital=fiches.read_capital(root), sz_decimals=fresh["sizes"],
-                             entries=entries, fee_params=fresh["fees"],
-                             levels=run._levels(ranked, t_ms, post, pacer))
+                             entries=entries, fee_params=fresh["fees"], levels=lv, daily=daily)
         record["plans_issued"] = len(out["issued"])
         record["plans"] = [f["plan_id"] for f in out["issued"]]
         record["withheld"] = out["withheld"]
@@ -263,12 +304,4 @@ def run_detection(*, root, post=post_json, clock=time.time, sleep=time.sleep, pa
     record["reads"]["weight_spent"] = pacer.total
     record["reads"]["finished_ms"] = int(clock() * 1000)
     run.save(root, record)
-    #: THE NEXT CONTEXT, prepared once the alert is out: the 4h candle that
-    #: opens now reads the Daily closed today at 00:00.
-    next_candle = candle_ms + H4
-    if next_candle // DAY_MS != candle_ms // DAY_MS:
-        _known, weight = context_for(root, set(liquid) | {"BTC", "ETH"}, next_candle,
-                                     post, pacer)
-        record["reads"]["next_context_weight"] = weight
-        run.save(root, record)
-    return record
+    return record, liquid, candle_ms

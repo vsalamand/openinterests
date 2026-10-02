@@ -418,7 +418,7 @@ def trade_events(scene, *, outcome=False):
                                  "gross_r": "1.53", "fees_usd": "0.85",
                                  "funding_usd": "0.72", "net_usd": "125.43",
                                  "final_r_net": "1.5112", "missing": [],
-                                 "incomplete_from": None, "incomplete_reason": None}
+                                 "incomplete_from": None, "incomplete_reason": None, "target_sale": None}
             x["events"].append({"kind": "outcome", "at": "2026-10-08T04:00:00.000Z",
                                 "detail": "taken trade: final, 1.5112 R"})
         return x
