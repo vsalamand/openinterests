@@ -52,17 +52,20 @@ def test_the_alert_tells_positions_apart_from_plans_waiting_and_never_refuses():
     assert "refusal" not in x
 
 
-def test_approve_and_confirm_go_on_above_the_benchmarks_with_the_alert_shown(tmp_path):
+def test_the_card_shows_the_mainnet_alert_only_when_a_benchmark_is_gone_over(tmp_path):
+    """The benchmarks alert, never refuse (Vincent, 2026-10-02); on the short
+    card the alert is one line, and only when it applies."""
     sc = scene(tmp_path, mark="3.450")
     for pid in ("mbs-COINA-a", "mbs-COINA-b"):
         sc.store.save(approved(pid))
     sc.run()
     sc.open(PID)
     text = sc.double.envoyes[sc.card(PID)]["text"]
-    assert "⚠️ Alert: COINA 2.25 % over the 1.5 % per-instrument benchmark" in text
-    assert "an estimate at the stops, not a maximum loss" in text
-    assert sc.press("a", PID)["verdict"] == "confirmation_demandee"
-    assert sc.press("c", PID)["verdict"] == "approuvée"
+    assert "⚠️ Mainnet risk alert: COINA 2.25 % over the 1.5 % per-instrument benchmark" in text
+    sc2 = scene(tmp_path / "quiet", mark="3.450")
+    sc2.run()
+    sc2.open(PID)
+    assert "Mainnet risk" not in sc2.double.envoyes[sc2.card(PID)]["text"]
 
 
 def test_no_configuration_can_turn_the_benchmarks_into_a_refusal():

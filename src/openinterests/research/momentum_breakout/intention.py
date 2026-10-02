@@ -40,7 +40,8 @@ def cloid_for(coin: str, number: int) -> str:
     return client_id(tg.STRATEGY_ID, coin, int(number), "open")
 
 
-def fiche_for(plan: dict, number: int, now_ts: int, *, page_url=None) -> dict:
+def fiche_for(plan: dict, number: int, now_ts: int, *, page_url=None,
+              no_order: "str | None" = None) -> dict:
     """`page_url` is the plan's page on the dashboard the card links to,
     when the dashboard address is known."""
     coin = plan["instrument"]
@@ -66,7 +67,8 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, page_url=None) -> dict:
                       + _window(plan)
                       + (f" · page {page_url}" if page_url else "")
                       + f" · plan {plan['plan_id']}"),
-        "order_type": f"none — {NETWORK}, no order is sent",
+        #: WHY NO ORDER CAN BE SENT, said on the card (Vincent, 2026-10-02).
+        "order_type": f"none — {no_order}" if no_order else f"none — {NETWORK}, no order is sent",
         "quantity": plan["size_ref"],
         "reason": "\n".join([_headline(plan), *[f"• {w}" for w in why.criteria(plan)]]),
         "risk_to_stop": plan["risk_ref_usd"], "side": "buy",

@@ -846,6 +846,17 @@ def _running_rows(f, which: str, label: str) -> list:
             kv(f"{label} funding so far", funding)]
 
 
+def _criteria_rows(f) -> str:
+    """Rules v3: the criteria in their four groups, with useful rounded
+    numbers (Vincent, 2026-10-02: the card decides, the plan's page holds the
+    detail); rules v2: each filter against its rule, as before."""
+    if f.get("entry_window") is None:
+        return "".join(kv(x["name"], f'{x["value"]} · {x["rule"]}') for x in f["filters"])
+    from . import facts
+    return "".join(kv(group, values) for group, _, values in
+                   (line.partition(": ") for line in facts.criteria(f)))
+
+
 def render_plan(f, *, rendered_ms: int) -> str:
     """The plan's detail, reached from the Screener (mandate §7): its state,
     the plan drawn on one axis, its levels, the official chart, then the
@@ -873,8 +884,7 @@ def render_plan(f, *, rendered_ms: int) -> str:
         _technical_levels(f),
         '<div class="group">Chart</div>',
         _widget(coin),
-        _fold("Criteria and sources", f'{len(f["filters"])} ✓', "".join(
-            kv(x["name"], f'{x["value"]} · {x["rule"]}') for x in f["filters"])
+        _fold("Criteria and sources", f'{len(f["filters"])} ✓', _criteria_rows(f)
             + f'<p class="note">Read at {h(at(f["scan_at"]))} from Hyperliquid · {h(version_of(f))}.</p>'),
         _fold("Size and time limit", h(f'{f["size_ref"]} {coin}'),
               kv("Size", f'{f["size_ref"]} {coin}')

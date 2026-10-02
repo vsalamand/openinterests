@@ -50,84 +50,45 @@ def price(sc, mark):
                         marks={"COINA": (mark, sc.t * 1000 - 2000)})
 
 
-def test_the_detection_sends_one_list_with_its_three_indicators(tmp_path):
+def test_the_detection_sends_one_list_that_says_no_order_can_be_sent(tmp_path):
+    """No Testnet trader runs here: the list is a list of recommendations,
+    and says so before any action (Vincent, 2026-10-02, the HBAR card)."""
     sc = scene(tmp_path)
     sc.run()
     [text] = sc.texts()
     assert text.startswith("<b>Momentum Breakout · 4h close · 02:00 Paris</b>")
-    assert "<b>COINA</b> · to entry +2.3 % · Target +0.38R · ΔOI 24h +8 %" in text
+    assert "⛔ Recommendations only: no order can be sent (Testnet orders are off)." in text
+    #: (3.620 − 3.5333) / (3.5333 − 3.180): the Target in R at the max price, no legend
+    assert "<b>COINA</b> · Target +0.2R · ΔOI 24h +8 %" in text
+    assert "<i>" not in text
 
 
-CARD = """<b>#1 COINA · LONG · conditional entry</b>
+CARD = """<b>#1 COINA · LONG</b> · recommendation
 ⏰ Valid until <b>Sun 4 Oct, 02:00</b>
+<b>⛔ No order can be sent: Testnet orders are off.</b>
 
-Price now <b>3.450</b> at 02:00:49 · 1.43 % under the entry
-Entry above <b>3.500</b> · the 4h pivot high of Wed 30 Sep, 22:00 · valid up to 3.5333 (convention: lower of the entry + 0.5R and the 10 % stop limit; here 10 % stop limit)
-SL <b>3.180</b> · under the higher low 3.1801 of Thu 1 Oct, 10:00 (−9.14 % from the entry)
-Risk −$75 · 0.75 % of capital
-🎯 Target <b>3.620</b> · weekly swing high, 9 Sep 2026 · sell a third there (recommended)
-R to the Target: +0.38R at the entry 3.500 · +0.25R at the zone's top 3.5333 · fees ≈ 0.01R at the entry
-Before it: 3.550 previous week low (a former support, not a resistance)
-+2R <b>4.140</b>: trailing stop starts on the rest, nothing sold there · exit at the stop, no time limit
-No order is placed: approving records your decision; you enter by hand above 3.500 and declare your fill.
-Mainnet risk if approved — an estimate at the stops, not a maximum loss: positions 0.00 % · approved plans waiting 0.75 % (this one included) · COINA 0.75 % · all 0.75 %
-Alert benchmarks 1.5 % per instrument, 3 % overall: not reached.
-
-<b>Structure (4h)</b>
-Pivot high 3.500 · higher low 3.1801 above the leg's low 3.050 · last close 3.420, under the entry
-
-<b>Context (Daily)</b>
-Close &gt; EMA 50 (3.02) · RSI 64 · ADX 28 · beats BTC by +19.0 pts 7 d
-
-<b>Market</b>
-Vol 24 h $41.2M · price 24 h +6 % · 7 d +21 %
-
-<b>Perpetual</b>
-OI 72 h +6 % (filter: rising) · funding 0.004 %/h"""
+Price now <b>3.450</b> · 02:00:49 · Mainnet
+Max price <b>3.5333</b>
+SL <b>3.180</b> · Target <b>3.620</b> (+0.2R), a third sold there
+Risk −$75 at the stop · 0.75 % of capital"""
 
 
-def test_the_card_is_built_from_the_plan_s_fiche(tmp_path):
+def test_a_recommendation_s_card_is_short_and_has_no_button(tmp_path):
     sc = scene(tmp_path, mark="3.450")
     sc.run()
     sc.open(PID)
-    assert sc.double.envoyes[sc.card(PID)]["text"] == CARD
+    card = sc.double.envoyes[sc.card(PID)]
+    assert card["text"] == CARD
+    assert card["reply_markup"] is None              # no « Approve trade » without an order
 
 
-def test_approve_before_the_cross_asks_for_confirmation_and_is_recorded(tmp_path):
+def test_approving_a_recommendation_is_refused_and_writes_nothing(tmp_path):
     sc = scene(tmp_path, mark="3.450")
-    sc.run()
-    assert sc.press("a", PID)["verdict"] == "confirmation_demandee"
-    assert sc.press("c", PID)["verdict"] == "approuvée"
-
-
-def test_approve_is_refused_above_the_entry_zone(tmp_path):
-    sc = scene(tmp_path, mark="3.60")
     sc.run()
     out = sc.press("a", PID)
-    assert out["condition"] == "entree" and "above the entry zone's top 3.5333" in out["reponse"]
+    assert out["reponse"] == ("Recommendation only: no order can be sent "
+                              "(Testnet orders are off).")
     assert not sc.lines("decisions.jsonl")
-
-
-def test_approve_is_refused_at_the_target(tmp_path):
-    sc = scene(tmp_path, mark="3.625")
-    sc.run()
-    assert sc.press("a", PID)["reponse"].startswith("Target 3.620 reached")
-
-
-def test_confirm_is_refused_if_the_price_reached_the_stop_after_approve(tmp_path):
-    sc = scene(tmp_path, mark="3.450")
-    sc.run()
-    sc.press("a", PID)
-    price(sc, "3.17")
-    out = sc.press("c", PID)
-    assert out["condition"] == "entree" and "at or under the stop" in out["reponse"]
-    assert not sc.lines("decisions.jsonl")
-
-
-def test_approve_is_refused_without_a_current_price(tmp_path):
-    sc = scene(tmp_path)
-    sc.run()
-    assert sc.press("a", PID)["reponse"].startswith("No current price")
 
 
 def test_once_the_target_was_reached_the_plan_stays_closed_and_its_card_folds(tmp_path):
@@ -137,9 +98,6 @@ def test_once_the_target_was_reached_the_plan_stays_closed_and_its_card_folds(tm
     sc.store.update(PID, lambda f: {**f, "entry_window": {
         **f["entry_window"], "state": "target reached", "closed_at": "2026-10-02T00:00:45.000Z",
         "closed_price": "3.62", "target_reached_at": "2026-10-02T00:00:45.000Z"}})
-    #: back under the Target: still closed for good
-    assert sc.press("a", PID)["reponse"] == \
-        "Closed: the Target was reached: the occasion is closed for good."
     sc.t += 60
     out = sc.run()
     assert out["closed_entries"] == [PID]

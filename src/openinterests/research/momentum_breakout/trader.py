@@ -406,7 +406,7 @@ class Trader:
         self._note("sent", intention_id=ident, coin=coin, plan_id=plan_id, number=number,
                    issue=issue.get("issue"))
         self._say(f"{ident}:sent", tn.sent(number, coin, qty=prop["quantity"],
-                                           limit_px=prop["limit_px"]))
+                                           limit_px=tg.limit_text(prop, plan)))
 
     def _runner(self) -> ApprovedOrderRunner:
         return ApprovedOrderRunner(self.approval / INTENTIONS,
@@ -478,7 +478,7 @@ class Trader:
                 "contract until it is")), alert=True)
             return
         if entry["filled"] <= _EPS:
-            return self._without_fill(t, entry)
+            return self._without_fill(t, entry, plan)
         entry_fill = self._entry(t, entry, plan)
         if abs(net) > _EPS:
             level = self._level(t, plan)
@@ -509,7 +509,7 @@ class Trader:
         elif gap <= ALERT_DIVERGENCE and apart:
             self._note("converged", intention_id=t["ident"], gap=str(gap))
 
-    def _without_fill(self, t, entry) -> None:
+    def _without_fill(self, t, entry, plan) -> None:
         """No quantity filled: either Testnet said why (rejected, or nothing
         matched at the limit) and the trade ends, or its outcome is still to
         be read."""
@@ -519,8 +519,7 @@ class Trader:
                              if l.get("cloid") == entry["cloid"] and l.get("event") == "closed"),
                             "")
             if not why_line or "match" in why_line.lower():
-                text = tn.not_filled(number, coin, limit_px=t["prop"]["limit_px"],
-                                     why_text=why_line or "nothing filled")
+                text = tn.not_filled(number, coin, limit_px=tg.limit_text(t["prop"], plan))
             else:
                 text = tn.rejected(number, coin, why_text=why_line)
             self._say(f"{ident}:not_filled", text)

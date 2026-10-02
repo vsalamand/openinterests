@@ -105,6 +105,13 @@ def est_testnet(proposee) -> bool:
     return carte_momentum(proposee) and proposee.get("network") == TESTNET
 
 
+def recommandation_seule(proposee) -> bool:
+    """A Momentum rules-v3 card through which no order can be sent (a paper
+    fiche, while Testnet orders are off): shown, never decided — no button."""
+    return carte_momentum(proposee) and not est_testnet(proposee) \
+        and " · pivot " in str(proposee.get("objective", ""))
+
+
 def ux_papier(proposee) -> bool:
     """The paper flow's screens — HTML, the 60-second confirmation, no
     blocking alert — for a paper fiche and for a Momentum card, Testnet
@@ -259,7 +266,8 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
             return _borne(momentum.plan_card(
                 fenetre, momentum.number_of(proposee), page_url=_vue(proposee)["page_url"],
                 price=prix, testnet={"proposee": proposee, "busy": fenetre.get("testnet_busy")}
-                if est_testnet(proposee) else None))
+                if est_testnet(proposee) else None,
+                off=None if est_testnet(proposee) else momentum.no_order_reason(proposee)))
         return _borne(momentum.card_view(_vue(proposee), momentum.number_of(proposee),
                                          price=prix))
     if _papier(proposee):
@@ -309,6 +317,9 @@ def refus_d_entree(proposee, *, prix=None, fenetre=None) -> "str | None":
     autre proposition : None."""
     if not carte_momentum(proposee):
         return None
+    if recommandation_seule(proposee):
+        return (f"Recommendation only: no order can be sent "
+                f"({momentum.no_order_reason(proposee)}).")
     if fenetre is None:
         return ("Plan unreadable: Approve is refused." if " · pivot " in
                 str(proposee.get("objective", "")) or est_testnet(proposee) else None)

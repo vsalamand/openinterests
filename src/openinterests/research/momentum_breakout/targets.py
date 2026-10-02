@@ -125,6 +125,17 @@ def select(daily: list, *, decision_ms: int, entry, zone_top, stop,
     return f"{NO_LEVEL}: every projection of the structure lies inside the entry zone"
 
 
+def r_shown(target, price, stop) -> str:
+    """THE R TO THE TARGET AS EVERY SCREEN SHOWS IT: from the exact prices,
+    rounded once to a tenth, half up, signed (« +1.6 »). One definition for
+    the list, the card and the confirmation (2026-10-02)."""
+    from decimal import ROUND_HALF_UP
+    p, st = Decimal(str(price)), Decimal(str(stop))
+    r = ((Decimal(str(target["price"])) - p) / (p - st)).quantize(Decimal("0.1"),
+                                                                  rounding=ROUND_HALF_UP)
+    return f"{'+' if r >= 0 else '−'}{abs(r)}"
+
+
 def r_from(target: dict, price, stop) -> str:
     """The Target's distance in R from another price (current, or a fill)."""
     return _r(D(target["price"]), D(str(price)), D(str(stop)))

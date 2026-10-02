@@ -183,17 +183,37 @@ def test_the_card_names_the_testnet_order_and_its_price(tmp_path, sdk_types):
     assert (p["network"], p["account"]) == ("testnet", ACCOUNT)
     assert (p["limit_px"], p["quantity"]) == (3.5333, 212.0)
     tn.sc.open(PID)
-    card = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
-    assert "Testnet price now <b>3.45</b>" in card
-    assert "Testnet order at Confirm: buy up to 212 at 3.5333 at most" in card
-    assert "this Testnet order not counted" in card
+    card = tn.sc.double.envoyes[tn.sc.card(PID)]
+    assert "Price now <b>3.45</b>" in card["text"] and "· Testnet" in card["text"]
+    assert "At Confirm: buy <b>212</b> at <b>≤ 3.5333</b>" in card["text"]
+    assert card["reply_markup"] is not None                # Approve trade / Reject
     tn.sc.press("a", PID)
     screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
-    assert "Testnet price <b>3.45</b>" in screen
-    assert "buy up to 212 at 3.5333 at most (the plan's maximum price)" in screen
-    assert "SL 3.180 · Target 3.620 · R to the Target ≈ +0.63R" in screen
-    assert "Loss at the stop at most −$74.90" in screen
+    assert "Confirm sends: buy <b>212</b> at <b>≤ 3.5333</b>" in screen
+    assert "SL <b>3.180</b> · Target <b>3.620</b> (+0.2R)" in screen
+    assert "Risk −$74.90 at the stop" in screen and "≤ −" not in screen
     assert tn.book.calls == []                       # nothing before Confirm
+
+
+@pytest.mark.parametrize("mark,why", [("3.54", "above the max price 3.5333"),
+                                      ("3.625", "Target 3.620 reached")],
+                         ids=["above-max", "target"])
+def test_approve_is_refused_at_the_press_outside_the_plan(tmp_path, sdk_types, mark, why):
+    tn = TN(tmp_path, mark=mark)
+    tn.notify()
+    out = tn.sc.press("a", PID)
+    assert out["condition"] == "entree" and why in out["reponse"]
+    assert not tn.lines("decisions.jsonl")
+
+
+def test_confirm_is_refused_if_the_price_reached_the_stop_after_approve(tmp_path, sdk_types):
+    tn = TN(tmp_path)
+    tn.notify()
+    tn.sc.press("a", PID)
+    tn.book.marks["COINA"] = D("3.17")
+    out = tn.sc.press("c", PID)
+    assert out["condition"] == "entree" and "at or under the stop" in out["reponse"]
+    assert not tn.lines("decisions.jsonl")
 
 
 def test_confirm_sends_one_ioc_at_the_maximum_price_then_protects_the_fill(tmp_path,

@@ -97,6 +97,13 @@ class Ecrivain(Consumer, Proposer, Expirer):
         self._now = now
 
 
+def _no_order(fiche: dict) -> "str | None":
+    """Why no order can be sent through this proposal, or None (a Testnet
+    order)."""
+    return None if tn.is_testnet({**fiche, "strategy_id": tg.STRATEGY_ID}) \
+        else tg.no_order_reason(fiche)
+
+
 def _sha(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
@@ -240,8 +247,13 @@ class Notifier:
                 n += 1
                 planned[f["plan_id"]] = n
             numbers.append(n)
+            #: EACH FICHE IS BUILT BEFORE THE LIST: the list says, as the cards,
+            #: whether an order can be sent through them.
+            built = {f["plan_id"]: self._fiche(f, planned[f["plan_id"]], out) for f in plans}
+            kinds = {pid: _no_order(fi) for pid, fi in built.items()}
             if scan_id not in lists:
-                text = tg.scan_list(scan, self._rows(scan, planned=planned), url=self.url)
+                text = tg.scan_list(scan, self._rows(scan, planned=planned, kinds=kinds),
+                                    url=self.url)
                 #: NOTED AS SOON AS IT IS SENT: its plans are proposed on it, and
                 #: an interrupted run proposes the rest on the same list.
                 rendu = self.transport.send_message(self.jeton, self.chat, text, html=True)
@@ -251,7 +263,7 @@ class Notifier:
                 self._save_state(state)
             for f in plans:
                 try:
-                    line = ecrivain.propose(self._fiche(f, planned[f["plan_id"]], out),
+                    line = ecrivain.propose(built[f["plan_id"]],
                                             boundary=planned[f["plan_id"]],
                                             message_id=lists[scan_id]["message_id"])
                 except Exception as exc:                    # noqa: BLE001
@@ -266,27 +278,30 @@ class Notifier:
     def _fiche(self, f, number: int, out) -> dict:
         """THE FICHE PROPOSED: a Testnet order while the Testnet trader runs
         with its campaign open and the contract is listed there (Vincent,
-        2026-10-02); otherwise the paper fiche — a recommendation, no order."""
-        paper = l4.fiche_for(f, number, self.now_s, page_url=self._page_url(f))
+        2026-10-02); otherwise a recommendation — no order, and the paper
+        fiche says why, for its card."""
+        def paper(why_not):
+            if f.get("entry_window") is not None:
+                out.setdefault("paper_only", []).append((f["plan_id"], why_not))
+                return l4.fiche_for(f, number, self.now_s, page_url=self._page_url(f),
+                                    no_order=why_not)
+            return l4.fiche_for(f, number, self.now_s, page_url=self._page_url(f))
         if f.get("entry_window") is None:
-            return paper
+            return paper(None)
         state = trader.read_state(self.root, self.now_ms)
-        if not state or not state.get("open"):
-            return paper
+        if not state:
+            return paper("Testnet orders are off")
+        if not state.get("open"):
+            return paper("the Testnet campaign is not open")
         try:
             szd = self._testnet_sizes().get(f["instrument"])
-        except Exception as exc:                            # noqa: BLE001
-            out.setdefault("paper_only", []).append((f["plan_id"], f"Testnet unreadable: {exc}"))
-            return paper
+        except Exception:                                   # noqa: BLE001
+            return paper("Testnet could not be read")
         if szd is None:
-            out.setdefault("paper_only", []).append((f["plan_id"], "not listed on Testnet"))
-            return paper
+            return paper(f"{f['instrument']} is not listed on Testnet")
         fiche, why_not = tn.fiche_for(f, number, self.now_s, account=state["account"],
                                       sz_decimals=szd, page_url=self._page_url(f))
-        if fiche is None:
-            out.setdefault("paper_only", []).append((f["plan_id"], why_not))
-            return paper
-        return fiche
+        return fiche if fiche is not None else paper(why_not)
 
     def _testnet_sizes(self) -> dict:
         if self._testnet_info is None:
@@ -312,17 +327,19 @@ class Notifier:
         """The plan's page on the dashboard (`pages.render_plan`)."""
         return f"{str(self.url).rstrip('/')}/plan-{f['plan_id']}.html" if self.url else None
 
-    def _rows(self, scan: dict, *, planned=None, nonces=None) -> list:
+    def _rows(self, scan: dict, *, planned=None, nonces=None, kinds=None) -> list:
         """The list's rows in the scan's order: each candidate, and for a
-        plan proposed its number, state and comparable indicators."""
-        planned, nonces = planned or {}, nonces or {}
+        plan proposed its number, state and comparable indicators; `kinds`:
+        per plan, why no order can be sent through it (None: one can)."""
+        planned, nonces, kinds = planned or {}, nonces or {}, kinds or {}
         fiches = {f["instrument"]: f for f in self.store.all() if f["scan_id"] == scan["scan_id"]}
         withheld = scan.get("withheld") or {}
         rows = []
         for c in scan["candidates"]:
             f = fiches.get(c["coin"])
             row = {"coin": c["coin"], "number": None, "state": None, "reason": None,
-                   "nonce": None, "expires_ms": None, "metrics": None}
+                   "nonce": None, "expires_ms": None, "metrics": None,
+                   "no_order": kinds.get(f["plan_id"]) if f is not None else None}
             if f is not None and (f["approval"] or f["plan_id"] in planned):
                 choice = f["decision"]["choice"]
                 state = "to decide" if choice == "pending" else choice
@@ -350,6 +367,7 @@ class Notifier:
             return
         intentions = self._read(INTENTIONS)
         nonces = {l4.plan_id_of(l): l["nonce"] for l in self._ours(intentions)}
+        kinds = {l4.plan_id_of(l): _no_order(l) for l in self._ours(intentions)}
         changed = False
         for scan_id, shown in lists.items():
             if self.now_ms - shown["at"] > KEEP_LIST_MS:
@@ -357,7 +375,7 @@ class Notifier:
             scan = self._scan(scan_id)
             if scan is None:
                 continue
-            rows = self._rows(scan, nonces=nonces)
+            rows = self._rows(scan, nonces=nonces, kinds=kinds)
             if any(r["state"] == "to decide" and r["nonce"] is None for r in rows):
                 continue                          # a proposal is being written
             text = tg.scan_list(scan, rows, url=self.url)

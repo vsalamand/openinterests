@@ -230,14 +230,20 @@ def scan_list(scan: dict, rows: list, *, url=None) -> str:
         lines.append(f"⏰ Valid until {_b(_deadline(open_[0]['expires_ms'], scan['decision_ms']))}")
     elif not open_:
         lines.append(esc("All decided"))
+    off = {r.get("no_order") for r in plans}
+    if plans and None not in off:
+        #: NO ORDER POSSIBLE, said before any action (Vincent, 2026-10-02).
+        lines.append(_b("⛔ " + esc("Recommendations only: no order can be sent ("
+                                    + "; ".join(sorted(off)) + ").")))
     lines.append("")
     for r in plans:
         state = STATES.get(r["state"], "")
         if r["state"] == "to decide" and not shared:
             state = f"until {_deadline(r['expires_ms'], scan['decision_ms'])}"
         lines.append(_b(r["coin"]) + esc(f" · {r['metrics']}" + (f" · {state}" if state else "")))
-    legend = why.LEGEND_V3 if scan.get("rules_version") == 3 else why.LEGEND
-    lines += ["", f"<i>{esc(legend)}</i>"]
+    #: RULES v3: NO LEGEND — the line reads by itself (Vincent, 2026-10-02).
+    if scan.get("rules_version") != 3:
+        lines += ["", f"<i>{esc(why.LEGEND)}</i>"]
     if url:
         lines.append(f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
                      f"Screener ›</a>")
@@ -329,8 +335,8 @@ def approval_refusal(fiche: dict, price) -> "str | None":
     if t and mark >= Decimal(t["price"]):
         return f"Target {t['price']} reached (price {mark}): the occasion is closed."
     if mark > Decimal(w["max_price"]):
-        return (f"Price {mark} is above the entry zone's top {w['max_price']}: Approve is "
-                f"refused while it stays there.")
+        return (f"Price {mark} is above the max price {w['max_price']}: Approve is refused "
+                f"while it stays there.")
     #: THE MAINNET RISK BENCHMARKS ALERT, NEVER REFUSE (Vincent, 2026-10-02).
     return None
 
@@ -386,89 +392,86 @@ def _r_to(target, price, stop) -> "str | None":
     return _r_signed(str(((Decimal(target) - p) / (p - st)).quantize(Decimal("0.01"))))
 
 
-def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=None) -> str:
-    """THE RULES-v3 CARD, from the plan's fiche — the same source as the
-    dashboard: a conditional entry sent before the move, its invalidation,
-    its Target and the R available to it at the entry, now and (once
-    declared) at your fill; what is still possible now; the criteria.
+#: THE CARD'S CONTRACT (Vincent, 2026-10-02, the HBAR card): decide fast on a
+#: phone. What the trader authorizes and its numbers only — the price now
+#: with its time and network, the order Confirm sends (or why none can be),
+#: the stop, the Target, the risk, the validity, the plan's page. The
+#: criteria, the levels before the Target and +2R live on the plan's page.
+#: Reference: docs/machine/MOMENTUM-TELEGRAM-UX.md; protected by
+#: tests/test_momentum_ux_contract.py.
+NO_ORDER_DEFAULT = "Testnet orders are off"
 
-    `testnet`: for a Testnet order card, `{"proposee", "busy"}` — the price
-    is then Testnet's, and the card says the order Confirm sends and why it
-    cannot be sent now, if so (Vincent, 2026-10-02)."""
+
+def _r1(r) -> str:
+    x = Decimal(str(r)).quantize(Decimal("0.1"))
+    return f"{'+' if x >= 0 else '−'}{abs(x)}"
+
+
+def limit_text(proposee: dict, fiche: dict) -> str:
+    """The order's limit, written at the plan's precision when it is the
+    plan's max price (0.1129 is shown 0.11290, as on the plan)."""
+    limit, top = proposee["limit_px"], fiche["entry_window"]["max_price"]
+    return top if Decimal(str(limit)) == Decimal(top) else str(limit)
+
+
+def no_order_reason(proposee: dict) -> str:
+    """Why a recommendation's proposal sends no order: the notifier's words in
+    its sealed order type (« none — <why> »), else the default."""
+    text = str(proposee.get("order_type", ""))
+    head, sep, why_ = text.partition(" — ")
+    if head == "none" and sep and why_ and not why_.startswith("paper"):
+        return why_
+    return NO_ORDER_DEFAULT
+
+
+def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=None,
+              off=None) -> str:
+    """THE RULES-v3 CARD, short. `price` is `(mark, at_ms)`: Testnet's for a
+    Testnet order (`testnet = {"proposee", "busy"}`), else Mainnet's;
+    `off` says why no order can be sent (a recommendation, no button)."""
     from . import targets
-    from . import testnet as tn
-    w, s, t = fiche["entry_window"], fiche["signal"], fiche["target"]
-    entry, stop = Decimal(w["level"]), Decimal(fiche["initial_stop"])
-    basis = ("lower of the entry + 0.5R and the 10 % stop limit; here "
-             + w["max_basis"].replace("plan price + 0.5 R", "entry + 0.5R"))
-    lines = [_b(f"{label(number)} {fiche['instrument']} · LONG · conditional entry"),
-             f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}",
-             ""]
-    if price is None:
-        lines.append(esc("Price unavailable"))
-    else:
-        mark, at_ms = price
-        gap = (Decimal(mark) - entry) / entry * 100
-        where = "under" if gap < 0 else "above"
-        lines.append(f"{'Testnet price' if testnet else 'Price'} now {_b(esc(str(mark)))} "
-                     + esc(f"at {local_time(at_ms // 1000, seconds=True)} · "
-                           f"{abs(gap).quantize(Decimal('0.01'))} % {where} the entry"))
-    lines += [
-        f"Entry above {_b(esc(w['level']))} "
-        + esc(f"· the 4h pivot high of {_paris(s['entry_at'])} · valid up to {w['max_price']} "
-              f"(convention: {basis})"),
-        f"SL {_b(esc(fiche['initial_stop']))} "
-        + esc(f"· under the higher low {s['low']} of {_paris(s['low_at'])} "
-              f"(−{((entry - stop) / entry * 100).quantize(Decimal('0.01'))} % from the entry)"),
-        esc(f"Risk −{_dollars(fiche['risk_ref_usd'])} · {fiche['risk_pct']} % of capital"),
-        f"🎯 Target {_b(esc(t['price']))} "
-        + esc(f"· {t['kind']}, {_day(t['level_at'][:10])} · sell a third there (recommended)")]
-    #: THE R AVAILABLE where the entry is allowed only (Vincent, 2026-10-02):
-    #: at the entry level, at the zone's top, and at the price now only when
-    #: it lies inside the zone — under B the plan cannot be executed.
-    top = Decimal(w["max_price"])
-    r_line = (f"R to the Target: {_r_signed(targets.r_from(t, entry, stop))} at the entry "
-              f"{w['level']} · {_r_signed(targets.r_from(t, top, stop))} at the zone's top "
-              f"{w['max_price']}")
-    if price is not None and entry <= Decimal(price[0]) <= top:
-        r_line += (f" · {_r_signed(targets.r_from(t, price[0], stop))} at the price now "
-                   f"{price[0]}")
-    r_line += (f" · fees ≈ {targets.fees_r(t, entry, stop, fiche['reference_fee']['taker_rate'])}R"
-               f" at the entry")
-    lines.append(esc(r_line))
-    before = [o for o in t["obstacles"] if o["price"] != t["price"]]
-    if before:
-        lines.append(esc("Before it: " + " · ".join(
-            f"{o['price']} {o['kind']} ({'credible' if o['credible'] else o['why'].split(':')[0]})"
-            for o in before[:3])))
-    lines.append(f"+2R {_b(esc(fiche['activation_2r_price']))}: " + esc(PLUS_2R_EFFECT_TARGET))
-    if testnet:
-        lines += tn.card_lines(fiche, testnet["proposee"], None)
-    else:
-        lines.append(esc(f"No order is placed: approving records your decision; you enter by "
-                         f"hand above {w['level']} and declare your fill."))
-    x = fiche.get("exposure_at_press")
-    if x:
-        included = ("this one included" if x.get("counted", True)
-                    else "this Testnet order not counted")
-        lines.append(esc(f"Mainnet risk if approved — an estimate at the stops, not a maximum "
-                         f"loss: positions {x['positions_pct']} % · approved plans waiting "
-                         f"{x['waiting_pct']} % ({included}) · {fiche['instrument']} "
-                         f"{x['instrument_pct']} % · all {x['portfolio_pct']} %"))
-        if x["over"]:
-            lines.append(_b("⚠️ Alert: " + esc(" · ".join(x["over"])))
-                         + esc(" — Approve stays possible; the decision is yours."))
-        else:
-            lines.append(esc(f"Alert benchmarks {x['instrument_alert']} % per instrument, "
-                             f"{x['portfolio_alert']} % overall: not reached."))
+    from .testnet import qty_text
+    w, t = fiche["entry_window"], fiche["target"]
+    stop, top = Decimal(fiche["initial_stop"]), Decimal(w["max_price"])
+    head = "Testnet order" if testnet else "recommendation"
+    lines = [_b(f"{label(number)} {fiche['instrument']} · LONG") + esc(f" · {head}"),
+             f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}"]
     state = approval_refusal(fiche, price)
-    if state:
-        lines.append(_b(("⛔ " if state.startswith("Closed") else "⚠️ ") + state))
-    elif testnet and testnet.get("busy"):
-        lines.append(tn.active_note(testnet["busy"]))
+    if state and state.startswith("Closed"):
+        lines.append(_b("⛔ " + esc(state)))
+    elif not testnet:
+        lines.append(_b("⛔ " + esc(f"No order can be sent: {off or NO_ORDER_DEFAULT}.")))
+    elif testnet.get("busy"):
+        lines.append(_b("⛔ " + esc(f"Not executable now: {testnet['busy']}.")))
+    elif state:
+        lines.append(_b("⚠️ " + esc(state)))
+    lines.append("")
+    network = "Testnet" if testnet else "Mainnet"
+    if price is None:
+        lines.append(esc(f"{network} price unavailable"))
+    else:
+        lines.append(f"Price now {_b(esc(str(price[0])))} "
+                     + esc(f"· {local_time(price[1] // 1000, seconds=True)} · {network}"))
+    if testnet:
+        p = testnet["proposee"]
+        lines.append(esc("At Confirm: buy ") + _b(esc(qty_text(p["quantity"])))
+                     + esc(" at ") + _b(esc(f"≤ {limit_text(p, fiche)}"))
+                     + esc(", at once; the rest is cancelled"))
+    else:
+        lines.append(f"Max price {_b(esc(w['max_price']))}")
+    #: ONE R, THE PRUDENT ONE: at the order's limit, the plan's max price.
+    lines.append(f"SL {_b(esc(fiche['initial_stop']))} · Target {_b(esc(t['price']))} "
+                 + esc(f"({targets.r_shown(t, top, stop)}R), a third sold there"))
+    risk = testnet["proposee"]["risk_to_stop"] if testnet else fiche["risk_ref_usd"]
+    lines.append(esc(f"Risk −{_dollars(risk)} at the stop · "
+                     f"{qty_text(fiche['risk_pct'])} % of capital"))
+    x = fiche.get("exposure_at_press")
+    if x and x["over"]:
+        #: THE MAINNET BENCHMARKS ALERT, NEVER REFUSE — shown only when gone over.
+        lines.append(_b("⚠️ Mainnet risk alert: " + esc(" · ".join(x["over"]))))
     if page_url:
         lines.append(f'<a href="{esc(page_url)}">Plan ›</a>')
-    return "\n".join(lines + _criteria(why.criteria(fiche)))
+    return "\n".join(lines)
 
 
 def confirmation(fiche: dict, number: int, *, until_ts) -> str:
