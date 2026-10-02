@@ -4,7 +4,7 @@
 not an edge-research machine waiting for statistical proof before each
 improvement. Every proposed plan carries **an entry, an invalidation and a
 numeric Target**, and is sent **before the move**. v3 is never presented as
-more profitable than v2. Code on `main` (#695, #698–#706), inert until the
+more profitable than v2. Code on `main` (#695, #698–#707), inert until the
 deploy PR #696 is ratified; production stays on rules v2 until then.*
 
 ## 1 · Signal — a structure already confirmed, in a Daily context
@@ -79,7 +79,10 @@ Target under the trade's own +2R, the Journal says so.
 ## 4 · Stop
 
 One price step under **C**; no plan when it lies more than 10 % under B.
-Size = 0.75 % of the reference capital ÷ (B − stop), rounded down.
+**Size = 1 % of the reference capital ÷ (B − stop), rounded down** (Vincent,
+2026-10-02: $5 at the stop on $500); the card and the dashboard show the
+risk left after the rounding. Plans issued before keep their own (0.75 %
+for rules v2); a manual trade's risk comes from its declared fill and size.
 
 ## 5 · Target and exit — the sale rule
 
@@ -106,24 +109,27 @@ Size = 0.75 % of the reference capital ÷ (B − stop), rounded down.
   (`time_limit_at` is null in v3); the time held and the funding so far are
   shown.
 
-## 6 · Several plans, the Mainnet risk at approval
+## 6 · Several plans, the Mainnet risk alert at approval
 
-**The counter is Mainnet risk**: the recommendations approved for Mainnet
-and the positions actually executed there. An approved plan still open
-counts its planned risk (0.75 %) until a Mainnet execution is declared;
-that execution then counts the size still held × (fill − the stop
-protecting it now: its own active stop, else the plan's trailing stop once
-active, else the initial stop). **A Testnet declaration never changes it**
-(Testnet stops are not followed). The card shows what approving would leave
-open, per instrument and in total.
+**No cap blocks an approval** (Vincent, 2026-10-02): **1.5 % per instrument
+and 3 % overall are alert benchmarks**; going over them blocks neither
+Approve nor Confirm — the decision is Vincent's. With 1 % per plan they are
+reached at the second plan on one instrument and the fourth overall.
 
-**The caps — 1.5 % per instrument, 3 % for the portfolio — are proposals,
-not ratified rules**: two and four plans of 0.75 % still exposed, not the
-result of any optimisation. They are shown, not enforced, until Vincent
-ratifies them (`OI_MOMENTUM_RISK_CAPS=enforce`, deploy PR #696). **The
-check at Approve does not bound a manual fill**: a larger Mainnet fill is
-recorded as declared, and the declaration says it goes over the proposed
-caps.
+The card shows what approving would leave at risk **on Mainnet**, an
+**estimate at the stops, never a maximum loss** (gaps and fees come on
+top), in two parts never mixed:
+- **positions**: the trades declared on Mainnet, still open — the size
+  still held × (fill − the stop protecting it now: its own active stop,
+  else the plan's trailing stop once active, else the initial stop);
+- **plans waiting**: the approved plans still open and not executed on
+  Mainnet, at their planned risk — this one included;
+
+then the instrument's total and the overall total, and « ⚠️ Alert: … —
+Approve stays possible » when a benchmark is crossed. **A Testnet
+declaration adds to neither.** Nothing bounds a manual fill: a larger
+Mainnet fill is recorded as declared, and the declaration says which
+benchmark it crosses.
 
 ## 7 · Exactly what changes from v2
 
@@ -141,7 +147,8 @@ caps.
 | Target | none | nearest credible resistance above the zone, else the structure's projection; none → no plan |
 | exit | stop, trailing from +2R, 14 days | a third at the Target, the rest at the stop or trailing from +2R, no trade duration limit |
 | execution | approved plans only | any real fill, off-plan marked; partial sales declared |
-| risk at approval | 0.75 % per plan | the same, with the cumulated residual risk shown (caps proposed) |
+| risk per plan | 0.75 % | **1 %** of the reference capital, new plans |
+| risk at approval | — | the Mainnet risk shown — positions and plans waiting apart — with alert benchmarks 1.5 % / 3 %, never a refusal |
 
 ## 8 · Measured, verified, uncertain
 
@@ -194,13 +201,16 @@ descriptive, no profitability test).*
    the 656 plans whose entry was crossed, 247 reached the Target and sold a
    third; the rest then ended 137 times on the trailing stop and 109 times
    at the initial stop. 409 never reached it (339 at the initial stop).
-3. **The Mainnet risk caps, 1.5 % / 3 %** — if every plan were approved
-   when sent, the 3 % portfolio cap would refuse 786 of 1 413 approvals and
-   the 1.5 % instrument cap 27: an approved plan counts while it waits for
-   its entry (up to 48 hours). With selective approvals, fewer.
+3. **Decided — the Mainnet risk benchmarks alert, never refuse** (Vincent,
+   2026-10-02). If every plan were approved when sent, an alert would show
+   on 1 138 of 1 413 approvals at 1 % per plan (995 at 0.75 %): the overall
+   3 % on 1 102, the 1.5 % per instrument on 412 (95 at 0.75 %) — an
+   approved plan counts while it waits for its entry, up to 48 hours.
 4. **Approve refused once the Target has been touched** (the occasion closed
    for good, even if the price comes back under): 205 of 1 413 plans had
    their Target touched while still approvable — before the entry or after
    it within the 48 hours; from that moment no approval.
 5. **Going live** (#696): the detection, the captures off the closes, the
-   opening scans without issuance; the caps line only if 3 is ratified.
+   opening scans without issuance.
+
+*Also decided on 2026-10-02: 1 % of the reference capital per new plan.*
