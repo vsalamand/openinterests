@@ -38,7 +38,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from ..execution import (UNDETERMINED, ExecutionRefusal, Journal, _EPS,
+from ..execution import (RECONCILED, UNDETERMINED, ExecutionRefusal, Journal, _EPS,
                          exposure, rebuild)
 from . import registry
 from .consumable import juger
@@ -98,8 +98,11 @@ class Consumer(HaltingWriter):
             raise ExecutionRefusal(
                 f"position non nulle sur {coin} ({position}) — la "
                 f"consommation exige une position nulle")
+        #: UN ORDRE RAPPROCHÉ NE VIT PLUS (Momentum Testnet, Vincent
+        #: 2026-10-02 : un nouveau trade est possible une fois la sortie et
+        #: les ordres confirmés) ; un ordre en vol, lui, bloque toujours.
         if any(o["coin"] == coin and o["closed"] is None
-               for o in ordres.values()):
+               and o["phase"] != RECONCILED for o in ordres.values()):
             raise ExecutionRefusal(
                 f"ordre non clos sur {coin} — la consommation exige qu'aucun "
                 f"ordre ne vive sur ce coin")

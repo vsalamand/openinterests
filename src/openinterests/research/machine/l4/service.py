@@ -137,6 +137,22 @@ def configuration(environ) -> dict:
             "momentum": environ.get(MOMENTUM) or MOMENTUM_DEFAUT}
 
 
+def testnet_reader():
+    """`body → json` against Hyperliquid Testnet's public `info`: no key."""
+    import json
+    import urllib.request
+
+    from ..hl_transport import ENDPOINTS
+
+    def read(body):
+        request = urllib.request.Request(
+            ENDPOINTS["testnet"] + "/info", data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            return json.load(answer)
+    return read
+
+
 class Service:
     """Le récepteur assemblé sur un transport FOURNI.
 
@@ -145,9 +161,12 @@ class Service:
     """
 
     def __init__(self, config, *, transport, now=maintenant_utc,
-                 pause=None):
+                 pause=None, testnet_info=None):
         from pathlib import Path
         self._jeton, self._chat = config["jeton"], config["chat"]
+        #: LA LECTURE PUBLIQUE DE HYPERLIQUID TESTNET (aucune clé) : le prix
+        #: d'une carte d'ordre Testnet, lu à l'appui.
+        self._testnet_info = testnet_info or testnet_reader()
         self._approbateur = config["approbateur"]
         self._momentum = config.get("momentum", MOMENTUM_DEFAUT)
         self._transport, self._pause = transport, pause
@@ -170,7 +189,7 @@ class Service:
             admis={"from_id": config["approbateur"], "chat_id": self._chat},
             intentions_path=repertoire / INTENTIONS, now=now,
             motifs=self._motifs, cartes=self._cartes, prix=self._prix,
-            fenetre=self._fenetre)
+            fenetre=self._fenetre, prix_testnet=self._prix_testnet)
         self._arret = False
         self.offset = None
 
@@ -181,6 +200,38 @@ class Service:
         from ...paper.model import parse_utc
         return mb_record.current_mark(self._momentum, coin,
                                       now_ms=parse_utc(self._now()) * 1000)
+
+    def _prix_testnet(self, coin):
+        """The Testnet mark of this coin, read now from Hyperliquid Testnet's
+        public info — `(mark, at_ms)` — or None."""
+        from ...paper.model import parse_utc
+        meta, ctxs = self._testnet_info({"type": "metaAndAssetCtxs"})
+        for asset, ctx in zip(meta["universe"], ctxs):
+            if asset["name"] == coin and ctx.get("markPx") is not None:
+                return ctx["markPx"], parse_utc(self._now()) * 1000
+        return None
+
+    def _testnet_plans(self) -> frozenset:
+        """The plans approved as a Testnet order, from the approval registry:
+        they add no Mainnet risk (Vincent, 2026-10-02)."""
+        from ...momentum_breakout import intention as mb_intention
+        from ...momentum_breakout import testnet as mb_testnet
+        from . import registry as reg
+        etat = reg.read(self.repondeur._intentions)
+        return frozenset(mb_intention.plan_id_of(l) for l in etat.get("lines", ())
+                         if l.get("event") == "proposée" and mb_testnet.is_testnet(l))
+
+    def _testnet_busy(self, proposition) -> "str | None":
+        """Why a Testnet order cannot be sent now on this contract, from the
+        trader's state (one active trade per contract and account), or None."""
+        from ...momentum_breakout import trader as mb_trader
+        from ...paper.model import parse_utc
+        state = mb_trader.read_state(self._momentum, parse_utc(self._now()) * 1000)
+        if state is None:
+            return "the Testnet trader is not running"
+        if not state.get("open"):
+            return f"the Testnet campaign is not open ({state.get('why') or 'no GO'})"
+        return state.get("busy", {}).get(proposition.get("coin"))
 
     def _fenetre(self, proposition):
         """The Momentum plan's fiche (rules v3: its entry, Target and state),
@@ -200,7 +251,11 @@ class Service:
             return fiche
         #: WHAT APPROVING IT WOULD LEAVE AT RISK ON MAINNET, every plan read at
         #: the press — an alert, never a refusal; in memory, never written.
-        return {**fiche, "exposure_at_press": mb_risk.exposure(store.all(), fiche)}
+        out = {**fiche, "exposure_at_press": mb_risk.exposure(
+            store.all(), fiche, self._testnet_plans())}
+        if proposition.get("network") == "testnet":
+            out["testnet_busy"] = self._testnet_busy(proposition)
+        return out
 
     def fermer(self) -> None:
         self._decideur.close()

@@ -70,6 +70,17 @@ def _q(x: Decimal, unit: Decimal) -> str:
     return str(x.quantize(unit, rounding=ROUND_HALF_EVEN))
 
 
+def trail_level(candles: dict, closed: list, level: Decimal) -> Decimal:
+    """THE TRAILING RULE, one definition for every position that trails: the
+    more protective of the 4-hour EMA 10 (seeded by the SMA of its first 10
+    closes, over the last 50 closed candles) and the lowest low of the last
+    three, never lower than `level`. `closed` are the openings of the closed
+    candles used, in order (at least 10)."""
+    ema10 = ema([candles[t]["c"] for t in closed], EMA_N)[-1]
+    low3 = min(candles[t]["l"] for t in closed[-LOW_N:])
+    return max(level, ema10, low3)
+
+
 class Leg:
     """One long position followed on mark prices; see the module's rules."""
 
@@ -172,9 +183,7 @@ class Leg:
                                    "4-hour history too short for the trailing stop"}
                 return self._event("incomplete", boundary, self.incomplete["reason"])
             return None
-        ema10 = ema([candles[t]["c"] for t in closed], EMA_N)[-1]
-        low3 = min(candles[t]["l"] for t in closed[-LOW_N:])
-        new = max(self.level, ema10, low3)
+        new = trail_level(candles, closed, self.level)
         if new > self.level or self.trailing_updated_ms is None:
             self.level = max(new, self.initial_stop)
             self.trailing_updated_ms = boundary

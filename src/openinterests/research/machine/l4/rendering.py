@@ -40,6 +40,7 @@ from decimal import Decimal
 
 from ....notify.telegram import _MAX as LIMITE_MESSAGE
 from ...momentum_breakout import telegram as momentum
+from ...momentum_breakout import testnet
 from ...paper import telegram_text as papier
 from ...paper.model import parse_utc
 from ..execution import ExecutionRefusal
@@ -81,6 +82,8 @@ PAPIER = "paper"
 #: réel refuse nommément (`approved_order`).
 DEMO = "demo"
 PAPIERS = (PAPIER, DEMO)
+#: A Momentum Breakout Testnet order (Vincent, 2026-10-02).
+TESTNET = "testnet"
 
 
 def est_papier(proposee) -> bool:
@@ -91,11 +94,29 @@ def est_papier(proposee) -> bool:
 _papier = est_papier
 
 
+def carte_momentum(proposee) -> bool:
+    """A Momentum Breakout card: a paper plan, or a Testnet order (Vincent,
+    2026-10-02: the MVP executes on Testnet)."""
+    return isinstance(proposee, dict) and momentum.is_momentum(proposee) \
+        and proposee.get("network") in (*PAPIERS, TESTNET)
+
+
+def est_testnet(proposee) -> bool:
+    return carte_momentum(proposee) and proposee.get("network") == TESTNET
+
+
+def ux_papier(proposee) -> bool:
+    """The paper flow's screens — HTML, the 60-second confirmation, no
+    blocking alert — for a paper fiche and for a Momentum card, Testnet
+    order included; the canary keeps its own."""
+    return est_papier(proposee) or carte_momentum(proposee)
+
+
 def carte_a_la_demande(proposee) -> bool:
     """A proposal whose card is opened from a list, never pushed: its
     proposal message is the list, and its screens live on the card
     (`cards.py`). Momentum Breakout only (Vincent, 2026-09-30)."""
-    return _papier(proposee) and momentum.is_momentum(proposee)
+    return carte_momentum(proposee)
 
 
 def _valeur(champ: str, brute) -> str:
@@ -232,11 +253,13 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
     aligner sans le dire ferait lire une exactitude qui n'existe pas.
     """
     m = _verifiee(proposee)
-    if _papier(proposee) and momentum.is_momentum(proposee):
+    if carte_momentum(proposee):
         #: RULES v3: the card from the plan's fiche, the dashboard's source.
         if fenetre is not None and fenetre.get("entry_window") is not None:
-            return _borne(momentum.plan_card(fenetre, momentum.number_of(proposee),
-                                             page_url=_vue(proposee)["page_url"], price=prix))
+            return _borne(momentum.plan_card(
+                fenetre, momentum.number_of(proposee), page_url=_vue(proposee)["page_url"],
+                price=prix, testnet={"proposee": proposee, "busy": fenetre.get("testnet_busy")}
+                if est_testnet(proposee) else None))
         return _borne(momentum.card_view(_vue(proposee), momentum.number_of(proposee),
                                          price=prix))
     if _papier(proposee):
@@ -284,17 +307,21 @@ def refus_d_entree(proposee, *, prix=None, fenetre=None) -> "str | None":
     au-dessus de la zone d'entrée), ou None. `fenetre` : la fiche du plan.
     Une proposition v3 dont la fiche ne se lit pas est refusée ; toute
     autre proposition : None."""
-    if not (_papier(proposee) and momentum.is_momentum(proposee)):
+    if not carte_momentum(proposee):
         return None
     if fenetre is None:
         return ("Plan unreadable: Approve is refused." if " · pivot " in
-                str(proposee.get("objective", "")) else None)
+                str(proposee.get("objective", "")) or est_testnet(proposee) else None)
     if fenetre.get("entry_window") is None:
-        return None
-    return momentum.approval_refusal(fenetre, prix)
+        return "Plan unreadable: Approve is refused." if est_testnet(proposee) else None
+    refus = momentum.approval_refusal(fenetre, prix)
+    if refus is None and est_testnet(proposee) and fenetre.get("testnet_busy"):
+        #: ONE ACTIVE TRADE PER CONTRACT AND ACCOUNT (Vincent, 2026-10-02).
+        return f"Not executable now: {fenetre['testnet_busy']}."
+    return refus
 
 
-def texte_confirmation(proposee, *, confirmer_avant=None) -> str:
+def texte_confirmation(proposee, *, confirmer_avant=None, prix=None, fenetre=None) -> str:
     """Le second écran, RECONSTRUIT depuis la proposition durable.
 
     Jamais depuis le message affiché : un jeton de bot détenu ailleurs
@@ -307,7 +334,11 @@ def texte_confirmation(proposee, *, confirmer_avant=None) -> str:
     et une échéance qu'un humain court se dit à la seconde.
     """
     m = _verifiee(proposee)
-    if _papier(proposee) and momentum.is_momentum(proposee):
+    if est_testnet(proposee) and fenetre is not None and fenetre.get("entry_window"):
+        #: THE ORDER CONFIRM SENDS, at the Testnet price read now.
+        return _borne(testnet.confirmation(fenetre, proposee, momentum.number_of(proposee),
+                                           price=prix, until_ts=confirmer_avant))
+    if carte_momentum(proposee):
         return _borne(momentum.confirmation_view(
             _vue(proposee), momentum.number_of(proposee), until_ts=confirmer_avant))
     if _papier(proposee):
@@ -367,10 +398,13 @@ def texte_final(proposee, decision, publication, *, instant=None) -> str:
     n'affiche rien.
     """
     etat = texte_etat(decision, publication)
-    if not _papier(proposee):
+    if not ux_papier(proposee):
         return etat
     _verifiee(proposee)
     quand = None if instant is None else parse_utc(_instant("instant", instant))
+    if est_testnet(proposee) and publication is not None:
+        return _borne(testnet.decided(proposee, momentum.number_of(proposee),
+                                      approved=decision["event"] == APPROUVEE))
     if momentum.is_momentum(proposee):
         return _borne(momentum.decided_view(
             _vue(proposee), momentum.number_of(proposee),

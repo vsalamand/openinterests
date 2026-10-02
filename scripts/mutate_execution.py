@@ -502,8 +502,44 @@ MUTATIONS = [
      "what": "un stop déclenché compte encore comme protection",
      "old": """    protected &= {o["coin"] for o in orders.values()
                   if is_a_stop(o) and not o["closed"]
-                  and not o["undetermined"]}""",
+                  and not o["undetermined"] and o["phase"] != RECONCILED}""",
      "new": """    protected = set(protected)"""},
+
+    {"property": "L1", "file": E,
+     "what": "un stop remplacé, annulé et rapproché protège encore",
+     "old": """                  and not o["undetermined"] and o["phase"] != RECONCILED}""",
+     "new": """                  and not o["undetermined"]}"""},
+
+    {"property": "L1", "file": E,
+     "what": "une vente partielle à la Target compte comme un stop",
+     "old": """        if kind == STOP:
+            self.journal.append({"event": "stop", "cloid": cloid,""",
+     "new": """        if kind:
+            self.journal.append({"event": "stop", "cloid": cloid,"""},
+
+    {"property": "L1", "file": E,
+     "what": "une vente partielle dépasse la position",
+     "old": """        if size > abs(net) + _EPS:""",
+     "new": """        if False:"""},
+
+    {"property": "L1", "file": E,
+     "what": "une vente partielle se dimensionne sur un coin indéterminé",
+     "old": """        if net is UNDETERMINED:
+            raise ExecutionRefusal(
+                f"{coin} est INDÉTERMINÉ — une vente partielle se""",
+     "new": """        if False:
+            raise ExecutionRefusal(
+                f"{coin} est INDÉTERMINÉ — une vente partielle se"""},
+
+    {"property": "L1", "file": T,
+     "what": "la vente à la Target part au marché",
+     "old": """            elif order.get("kind") == TAKE_PROFIT:""",
+     "new": """            elif False:"""},
+
+    {"property": "L1", "file": T,
+     "what": "la vente à la Target n'est plus reduce-only",
+     "old": """                    {"limit": {"tif": "Gtc"}}, reduce_only=True,""",
+     "new": """                    {"limit": {"tif": "Gtc"}}, reduce_only=False,"""},
 
     {"property": "L2", "file": E,
      "what": "le prédicat « est un stop » se dédouble",
@@ -3483,6 +3519,16 @@ def _departures(tree) -> list:"""},
      "new": '        if False and any(o["coin"] == coin and o["closed"] is None'},
 
     {"property": "L4", "file": U,
+     "what": 'un ordre rapproché bloque encore le trade suivant du contrat',
+     "old": '               and o["phase"] != RECONCILED for o in ordres.values()):',
+     "new": '               for o in ordres.values()):'},
+
+    {"property": "L4", "file": U,
+     "what": 'un ordre en vol ne bloque plus la consommation',
+     "old": '               and o["phase"] != RECONCILED for o in ordres.values()):',
+     "new": '               and o["phase"] == "SUBMITTED" for o in ordres.values()):'},
+
+    {"property": "L4", "file": U,
      "what": 'les ordres de tout le compte bloquent la consommation',
      "old": 'o["coin"] == coin and o["closed"] is None',
      "new": 'o["closed"] is None'},
@@ -3586,8 +3632,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": M,
      "what": 'la confirmation ne vérifie plus la proposition',
-     "old": '    m = _verifiee(proposee)\n    if _papier(proposee) and momentum.is_momentum(proposee):\n        return _borne(momentum.confirmation_view(',
-     "new": '    m = {c: v for c, v in proposee.items() if c in FIELDS}\n    if _papier(proposee) and momentum.is_momentum(proposee):\n        return _borne(momentum.confirmation_view('},
+     "old": '    m = _verifiee(proposee)\n    if est_testnet(proposee) and fenetre is not None and fenetre.get("entry_window"):',
+     "new": '    m = {c: v for c, v in proposee.items() if c in FIELDS}\n    if est_testnet(proposee) and fenetre is not None and fenetre.get("entry_window"):'},
 
     {"property": "L4", "file": M,
      "what": "le second écran n'annonce plus qu'aucune décision n'existe",
@@ -3740,8 +3786,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": RC,
      "what": "l'écran de confirmation vient du message affiché",
-     "old": '            ecran = texte_confirmation(proposition, confirmer_avant=limite)',
-     "new": '            ecran = self._transport.envoyes[message_id]["text"]'},
+     "old": '            ecran = texte_confirmation(proposition, confirmer_avant=limite,',
+     "new": '            ecran = self._transport.envoyes[message_id]["text"] or texte_confirmation(proposition, confirmer_avant=limite,'},
 
     {"property": "L4", "file": RC,
      "what": 'le second écran perd Reject',
@@ -3770,12 +3816,12 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": RC,
      "what": 'la reprise ne rattrape plus les écrans des décisions publiées',
-     "old": '                self._afficher(self._message(proposition, cartes),\n                               texte_final(proposition, ligne, publication),\n                               html=est_papier(proposition))',
+     "old": '                self._afficher(self._message(proposition, cartes),\n                               texte_final(proposition, ligne, publication),\n                               html=ux_papier(proposition))',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,
      "what": "la reprise ne restaure plus l'écran initial",
-     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, message_id,\n                    self._ecran_initial(proposition), html=est_papier(proposition))',
+     "old": '                self._transport.edit_message_text(\n                    self._jeton, self._chat, message_id,\n                    self._ecran_initial(proposition), html=ux_papier(proposition))',
      "new": '                pass'},
 
     {"property": "L4", "file": RC,
