@@ -114,3 +114,45 @@ the process stopped between the note and the send.
   reduce-only.
 - **No Mainnet risk:** a plan executed on Testnet, or approved as a Testnet order, adds
   nothing to the Mainnet risk counter.
+
+## 7 · A reboot of the VPS
+
+The Testnet agent key lives in `/run/openinterests-momentum/testnet.env`, in memory, for a
+campaign. It is put there by `scripts/machine/momentum_testnet_key.sh` from the key and
+account the Testnet campaigns already use, and no value is ever printed. A reboot erases it:
+
+1. **The trader stays stopped, visibly.** It is started by hand and never enabled at boot, and
+   its unit does not start without the file.
+2. **The protection stays on Testnet.** The stop and the Target sale are resting orders. What
+   waits for the trader: the trailing stop, the reconciliation and the messages.
+3. **The operator is alerted.** The watch runs every minute and holds no key. Once per stop
+   of the trader, it reads the Testnet account publicly and says in Telegram:
+   - what is held;
+   - whether a stop covers it (protected, partly protected, or NOT protected);
+   - the Target sale.
+
+   It says it again if what it reads changes, and once more when the trader runs again.
+4. **Resume.** The key is put back with the same script, then the trader is started:
+   - the same GO and the operator's disarming in the journal still hold;
+   - the key must sign as an agent of the GO's account on Testnet (public `userRole`);
+   - the withdrawal gate is replayed;
+   - the trader reconciles, protects again what is not, takes up the messages left
+     unknown, and goes on.
+
+## 8 · Two installers, two acts
+
+- `deploy/install-momentum.sh` is **the v3 recommendations' go-live** (#696). It:
+  - installs and enables the detection after each 4h close;
+  - stops plan issuance by the opening scans;
+  - moves the captures to 2 minutes past the 5-minute grid;
+  - restarts the reference follow and the approval service;
+  - renders the pages;
+  - runs one capture.
+
+  Telegram then receives the v3 plan lists.
+- `deploy/install-momentum-trader.sh` **only prepares the trader**. It:
+  - copies its unit and the watch's units;
+  - builds `.venv-trader` from the pinned SDK closure;
+  - enables the watch timer, which stays silent until the trader has run.
+
+  It restarts no service, changes no recommendation or card, and never starts the trader.
