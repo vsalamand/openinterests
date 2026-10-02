@@ -1,0 +1,74 @@
+"""Vincent, 2026-10-02: no blocking cap at approval — 1.5 % per instrument and
+3 % overall are alert benchmarks; the alert tells the Mainnet positions apart
+from the approved plans still waiting for their entry, never a maximum loss;
+Testnet adds to neither. New v3 plans risk 1 % of the reference capital."""
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+from openinterests.research.momentum_breakout import plans, risk, telegram as tg
+from tests.momentum_v3_example import PID, v3_fiche
+from tests.test_momentum_v3_flow import scene
+
+
+def approved(pid, coin="COINA", **over):
+    f = v3_fiche(plan_id=pid, instrument=coin, **over)
+    f["decision"] = dict(f["decision"], choice="approved", at="2026-10-02T00:05:00.000Z")
+    return f
+
+
+def mainnet(pid, coin="COINA"):
+    f = approved(pid, coin)
+    f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],
+                      "declared": {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
+                                   "size": "250", "confirmed_at": "2026-10-02T00:30:00.000Z",
+                                   "venue": "Hyperliquid Mainnet", "off_plan": []},
+                      "risk_taken_usd": "83.00", "risk_taken_pct": "0.83", "sales": []}
+    f["trade_result"] = {"state": "open", "exit": None}
+    return f
+
+
+def test_new_v3_plans_risk_one_percent():
+    assert plans.RISK_FRACTION_V3 == D("0.01")
+    assert plans.RISK_FRACTION == D("0.0075")                 # rules v2, as issued
+
+
+def test_the_alert_tells_positions_apart_from_plans_waiting_and_never_refuses():
+    others = [mainnet("mbs-COINA-a"), approved("mbs-COINA-b"),
+              approved("mbs-COINB-c", coin="COINB")]
+    testnet = approved("mbs-COINA-t")
+    testnet["execution"] = dict(mainnet("x")["execution"])
+    testnet["execution"]["declared"] = dict(testnet["execution"]["declared"],
+                                           venue="Hyperliquid Testnet")
+    plan = v3_fiche()
+    x = risk.exposure(others + [testnet, plan], plan)
+    #: positions: (3.512 − 3.180) × 250 = $83 → 0.83 %; waiting: b, c, the Testnet-declared t
+    #: (its planned $75 stays: Testnet adds nothing of its own) and this plan, $75 each
+    assert x["positions_pct"] == D("0.83") and x["waiting_pct"] == D("3.00")
+    assert x["instrument_pct"] == D("3.08") and x["portfolio_pct"] == D("3.83")
+    assert x["over"] == ["COINA 3.08 % over the 1.5 % per-instrument benchmark",
+                         "all plans 3.83 % over the 3 % overall benchmark"]
+    assert "refusal" not in x
+
+
+def test_approve_and_confirm_go_on_above_the_benchmarks_with_the_alert_shown(tmp_path):
+    sc = scene(tmp_path, mark="3.450")
+    for pid in ("mbs-COINA-a", "mbs-COINA-b"):
+        sc.store.save(approved(pid))
+    sc.run()
+    sc.open(PID)
+    text = sc.double.envoyes[sc.card(PID)]["text"]
+    assert "⚠️ Alert: COINA 2.25 % over the 1.5 % per-instrument benchmark" in text
+    assert "an estimate at the stops, not a maximum loss" in text
+    assert sc.press("a", PID)["verdict"] == "confirmation_demandee"
+    assert sc.press("c", PID)["verdict"] == "approuvée"
+
+
+def test_no_configuration_can_turn_the_benchmarks_into_a_refusal():
+    from openinterests.research.machine.l4 import service
+    config = service.configuration({"OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1",
+                                    "OI_APPROVAL_DIR": "/tmp/x",
+                                    "OI_MOMENTUM_RISK_CAPS": "enforce"})
+    assert "risk_caps" not in config
+    assert tg.approval_refusal(v3_fiche() | {"exposure_at_press": {"over": ["x"]}},
+                               ("3.45", 0)) is None

@@ -163,7 +163,9 @@ def test_a_structure_becomes_a_conditional_plan_at_once(tmp_path):
     #: the all-time high 3.40, never closed above: (3.40 − 3.00) / 0.2501 = 1.60 R
     assert (t["price"], t["kind"], t["r_from_plan"]) == ("3.40", "Hyperliquid all-time high",
                                                          "1.60")
-    assert D(f["risk_ref_usd"]) <= D("3.75") and f["signal"]["last_close"] == "2.90"
+    #: 1 % of $500 (Vincent, 2026-10-02): at most $5 at the stop after the size is rounded down
+    assert D("4.90") < D(f["risk_ref_usd"]) <= D("5.00") and D(f["risk_pct"]) <= D("1.00")
+    assert f["signal"]["last_close"] == "2.90"
     assert "plans_written_ms" in rec["reads"]
 
 

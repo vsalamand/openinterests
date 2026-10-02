@@ -452,7 +452,7 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
         'It gives more plans, an earlier entry and closer stops than v2; it is not shown to be '
         'more profitable. Each detection and plan names the version that produced it.</p>',
         '<div class="kpis"><div><b>6</b><span>detections a day</span></div>'
-        '<div><b>0.75 %</b><span>risk at stop</span></div><div><b>⅓</b><span>sold at the '
+        '<div><b>1 %</b><span>risk at stop</span></div><div><b>⅓</b><span>sold at the '
         'Target</span></div></div>',
         _rules("When it detects", [
             ("After each 4h close", "00, 04, 08, 12, 16, 20 UTC · every day"),
@@ -499,7 +499,9 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
                      "no time limit: no trade lasts a fixed number of days"),
             ("Shown while it runs", "time held and funding paid so far")]),
         _rules("Risk", [
-            ("At the stop", "0.75 % of reference capital · 1R"),
+            ("At the stop", "1 % of reference capital · 1R, after the size is rounded down"),
+            ("Mainnet risk alerts", "1.5 % per instrument, 3 % overall — benchmarks, never a "
+                                    "refusal; positions and plans waiting shown apart"),
             ("Reference capital", cap)],
             note="That is the risk at the stop before fees, funding and gaps; "
                  "it is not a maximum net loss."),

@@ -1,32 +1,28 @@
-"""THE MAINNET RISK COMMITTED, AT APPROVAL — Momentum Breakout Swing rules v3, pure.
+"""THE MAINNET RISK, AT APPROVAL — Momentum Breakout Swing rules v3, pure.
 
 Vincent, 2026-10-02: several plans may run on one contract; the cumulated
-risk is shown when a plan is approved, the plans staying visible. The caps —
-1.5 % of the reference capital per instrument, 3 % for the portfolio — are
-PROPOSALS, not ratified rules: two and four plans of 0.75 % still exposed,
-not the result of any optimisation. They are enforced only once ratified
-(`enforce`).
+risk is shown when a plan is approved, as an ALERT, never a condition: 1.5 %
+of the reference capital per instrument and 3 % overall are benchmarks —
+going over them blocks neither Approve nor Confirm; the decision is
+Vincent's. With 1 % per new plan, they are reached at the second plan on an
+instrument and the fourth overall.
 
-THE COUNTER IS MAINNET RISK — the risk of the recommendations approved for
-Mainnet and of the positions actually executed there. A Testnet declaration
-never changes it (Testnet stops are not followed). The residual risk of a
-plan, at the stop:
-- a trade declared on Mainnet, still open: the size still held (declared
-  size minus the declared sales) × (fill − the stop protecting it now:
-  `protective_stop`), never below zero;
-- an approved plan still open, not executed on Mainnet: its planned risk
-  (the plan's 0.75 %) — whatever was declared on Testnet;
-- any other plan (pending, rejected, expired, closed): none.
-
-Nothing here reads a file or the network.
+TWO MAINNET RISKS, never mixed, and an estimate at the stops — never a
+maximum loss (gaps and fees come on top):
+- POSITIONS: a trade declared on Mainnet, still open: the size still held ×
+  (fill − the stop protecting it now: `protective_stop`), never below zero;
+- PLANS WAITING: an approved plan still open, not executed on Mainnet: its
+  planned risk (its reference risk) — whatever was declared on Testnet.
+A Testnet declaration adds to neither (Testnet stops are not followed).
 """
 from __future__ import annotations
 
 from decimal import Decimal
 
 D = Decimal
-INSTRUMENT_CAP = D("1.5")          # % of the reference capital, proposed
-PORTFOLIO_CAP = D("3")             # % of the reference capital, proposed
+#: ALERT BENCHMARKS, % of the reference capital: never a refusal.
+INSTRUMENT_ALERT = D("1.5")
+PORTFOLIO_ALERT = D("3")
 
 
 def held(fiche: dict) -> Decimal:
@@ -51,61 +47,72 @@ def protective_stop(fiche: dict) -> Decimal:
     return D(fiche["initial_stop"])
 
 
-def residual(fiche: dict) -> Decimal:
-    """The plan's risk still open at the stop, in dollars."""
+def position(fiche: dict) -> Decimal:
+    """The Mainnet position's risk still open at the stop, or 0."""
     from . import record
     ex = fiche["execution"]
-    trade_open = (fiche["trade_result"] or {}).get("exit") is None
+    if not record.measured(fiche) or (fiche["trade_result"] or {}).get("exit") is not None:
+        return D(0)
+    loss = (D(ex["declared"]["entry_price"]) - protective_stop(fiche)) * held(fiche)
+    return max(loss, D(0))
+
+
+def waiting(fiche: dict) -> Decimal:
+    """The planned risk of an approved plan still open, not executed on Mainnet."""
+    from . import record
     if record.measured(fiche):
-        if not trade_open:
-            return D(0)
-        loss = (D(ex["declared"]["entry_price"]) - protective_stop(fiche)) * held(fiche)
-        return max(loss, D(0))
+        return D(0)
     if fiche["decision"]["choice"] == "approved" and fiche["status"] == "active":
         return D(fiche["risk_ref_usd"])
     return D(0)
 
 
-def exposure(fiches: list, plan: dict, *, enforce: bool = False) -> dict:
-    """What approving `plan` would leave open, in % of its reference capital:
-    on its instrument and in the portfolio, with the proposed caps and, when
-    `enforce`, the refusal."""
+def residual(fiche: dict) -> Decimal:
+    """Both Mainnet risks of a plan, at the stop."""
+    return position(fiche) + waiting(fiche)
+
+
+def _pct(x: Decimal, capital: Decimal) -> Decimal:
+    return (x / capital * 100).quantize(D("0.01"))
+
+
+def _over(coin: str, instrument: Decimal, portfolio: Decimal) -> list:
+    out = []
+    if instrument > INSTRUMENT_ALERT:
+        out.append(f"{coin} {instrument} % over the {INSTRUMENT_ALERT} % per-instrument benchmark")
+    if portfolio > PORTFOLIO_ALERT:
+        out.append(f"all plans {portfolio} % over the {PORTFOLIO_ALERT} % overall benchmark")
+    return out
+
+
+def exposure(fiches: list, plan: dict) -> dict:
+    """What approving `plan` would leave at risk on Mainnet, in % of its
+    reference capital: the positions, the plans waiting (this one included),
+    its instrument and the total, and the benchmarks gone over — an alert."""
     capital = D(plan["reference_capital_usd"])
     others = [f for f in fiches if f["plan_id"] != plan["plan_id"]]
     own = D(plan["risk_ref_usd"])
+    positions = sum((position(f) for f in others), D(0))
+    pending = sum((waiting(f) for f in others), D(0)) + own
     instrument = sum((residual(f) for f in others if f["instrument"] == plan["instrument"]),
                      D(0)) + own
-    portfolio = sum((residual(f) for f in others), D(0)) + own
-    pct = lambda x: (x / capital * 100).quantize(D("0.01"))
-    out = {"instrument_pct": pct(instrument), "portfolio_pct": pct(portfolio),
-           "instrument_cap": INSTRUMENT_CAP, "portfolio_cap": PORTFOLIO_CAP,
-           "enforced": enforce, "refusal": None}
-    if out["instrument_pct"] > INSTRUMENT_CAP:
-        out["over"] = f"{plan['instrument']} would carry {out['instrument_pct']} % (cap {INSTRUMENT_CAP} %)"
-    elif out["portfolio_pct"] > PORTFOLIO_CAP:
-        out["over"] = f"the portfolio would carry {out['portfolio_pct']} % (cap {PORTFOLIO_CAP} %)"
-    else:
-        out["over"] = None
-    if enforce and out["over"]:
-        out["refusal"] = f"Risk cap: {out['over']}; Approve is refused."
+    out = {"positions_pct": _pct(positions, capital), "waiting_pct": _pct(pending, capital),
+           "instrument_pct": _pct(instrument, capital),
+           "portfolio_pct": _pct(positions + pending, capital),
+           "instrument_alert": INSTRUMENT_ALERT, "portfolio_alert": PORTFOLIO_ALERT}
+    out["over"] = _over(plan["instrument"], out["instrument_pct"], out["portfolio_pct"])
     return out
 
 
 def with_fill(fiches: list, plan: dict, risk_usd) -> dict:
-    """The cumulated risk once a declared fill carries `risk_usd`: the cap at
-    approval does not bound a manual fill, which is recorded as declared and
-    only said to be over the proposed caps."""
+    """The Mainnet risk once a declared Mainnet fill carries `risk_usd` in
+    place of the plan's planned risk — said against the benchmarks, never
+    refused: a manual fill is recorded as declared."""
     capital = D(plan["reference_capital_usd"])
     others = [f for f in fiches if f["plan_id"] != plan["plan_id"]]
     own = D(str(risk_usd))
     instrument = sum((residual(f) for f in others if f["instrument"] == plan["instrument"]),
                      D(0)) + own
     portfolio = sum((residual(f) for f in others), D(0)) + own
-    pct = lambda x: (x / capital * 100).quantize(D("0.01"))
-    over = []
-    if pct(instrument) > INSTRUMENT_CAP:
-        over.append(f"{plan['instrument']} {pct(instrument)} %, over the proposed cap of "
-                    f"{INSTRUMENT_CAP} % per instrument")
-    if pct(portfolio) > PORTFOLIO_CAP:
-        over.append(f"all plans {pct(portfolio)} %, over the proposed cap of {PORTFOLIO_CAP} %")
-    return {"instrument_pct": pct(instrument), "portfolio_pct": pct(portfolio), "over": over}
+    i, p = _pct(instrument, capital), _pct(portfolio, capital)
+    return {"instrument_pct": i, "portfolio_pct": p, "over": _over(plan["instrument"], i, p)}

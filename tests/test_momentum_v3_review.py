@@ -106,8 +106,8 @@ def test_a_manual_mainnet_fill_larger_than_planned_is_recorded_and_its_risk_said
     status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields,
                                                              venue="Hyperliquid Mainnet"))
     #: (3.52 − 3.180) × 600 = $204 on a $10 000 reference: 2.04 % > the 1.5 % per instrument
-    assert status == 200 and "over the proposed cap of 1.5 % per instrument" in page
-    assert "not ratified" in page
+    assert status == 200 and "COINA 2.04 % over the 1.5 % per-instrument benchmark" in page
+    assert "not a maximum loss" in page
 
 
 def tmp_path_factory_free():

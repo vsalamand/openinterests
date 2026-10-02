@@ -99,24 +99,22 @@ def approved(pid, coin="COINA", risk_usd="75.00"):
     return f
 
 
-def test_two_plans_on_one_contract_and_the_caps_at_approval():
+def test_two_plans_on_one_contract_alert_over_the_instrument_benchmark():
     first, second = approved("mbs-COINA-a"), approved("mbs-COINA-b")
     third = v3_fiche(plan_id="mbs-COINA-c")
     x = risk.exposure([first, second, third], third)
-    #: 3 × $75 on a $10 000 reference: 2.25 % on COINA, over the proposed 1.5 %
-    assert (x["instrument_pct"], x["portfolio_pct"]) == (D("2.25"), D("2.25"))
-    assert x["over"].startswith("COINA would carry 2.25 %") and x["refusal"] is None
-    assert risk.exposure([first, second, third], third, enforce=True)["refusal"] == \
-        "Risk cap: COINA would carry 2.25 % (cap 1.5 %); Approve is refused."
-    #: one plan alone stays under both caps
-    assert risk.exposure([third], third, enforce=True)["refusal"] is None
+    #: 3 × $75 waiting on a $10 000 reference: 2.25 % on COINA, over the 1.5 % benchmark
+    assert (x["instrument_pct"], x["portfolio_pct"], x["waiting_pct"]) == (
+        D("2.25"), D("2.25"), D("2.25"))
+    assert x["over"] == ["COINA 2.25 % over the 1.5 % per-instrument benchmark"]
+    assert risk.exposure([third], third)["over"] == []
 
 
-def test_the_portfolio_cap():
+def test_the_overall_benchmark():
     others = [approved(f"mbs-C{i}", coin=f"C{i}") for i in range(4)]
     plan = v3_fiche(plan_id="mbs-C9", instrument="C9")
-    x = risk.exposure(others + [plan], plan, enforce=True)
-    assert x["portfolio_pct"] == D("3.75") and "the portfolio would carry 3.75 %" in x["refusal"]
+    x = risk.exposure(others + [plan], plan)
+    assert x["over"] == ["all plans 3.75 % over the 3 % overall benchmark"]
 
 
 def test_a_mainnet_trade_sold_frees_its_risk_a_testnet_one_changes_nothing():
@@ -131,16 +129,3 @@ def test_a_mainnet_trade_sold_frees_its_risk_a_testnet_one_changes_nothing():
     assert risk.residual(declared()) == D("75.00")       # Testnet: the planned risk stays
 
 
-def test_enforced_caps_refuse_approve_at_the_press(tmp_path):
-    sc = scene(tmp_path, mark="3.450")
-    for pid in ("mbs-COINA-a", "mbs-COINA-b"):
-        sc.store.save(approved(pid))
-    from openinterests.research.machine.l4 import service as S
-    from tests.test_momentum_notify import CHAT, JETON
-    sc.service.fermer()
-    sc.service = S.Service({"jeton": JETON, "chat": CHAT, "approbateur": CHAT,
-                            "repertoire": str(sc.approval), "momentum": str(sc.root),
-                            "risk_caps": True}, transport=sc.double, now=lambda: utc(sc.t))
-    sc.run()
-    out = sc.press("a", PID)
-    assert out["condition"] == "entree" and out["reponse"].startswith("Risk cap: COINA would carry")
