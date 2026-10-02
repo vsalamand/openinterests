@@ -78,6 +78,9 @@ class Tracked:
         self.last_t = None
         self.changed = True
         self.written_ms = 0
+        #: NOT YET WRITTEN AS FOLLOWED: its first observation is written at
+        #: once, so that the notifier can send the plan on its next run.
+        self.announced = fiche["follow"]["observations"] >= 1
 
     def legs(self):
         return [leg for leg in (self.ref, self.trade) if leg is not None]
@@ -272,6 +275,10 @@ class FollowService:
                 t.events += events
                 t.changed = True
             t.last_t = t_ms
+            if not t.announced:
+                self._write(t)
+                t.written_ms = t_ms
+                t.announced = True
 
     def dropped(self, t_ms: int) -> None:
         for t in self.tracked.values():
