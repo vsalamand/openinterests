@@ -190,9 +190,8 @@ def test_the_card_names_the_testnet_order_and_its_price(tmp_path, sdk_types):
     tn.sc.press("a", PID)
     screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
     assert "Confirm sends: buy <b>212</b> at <b>≤ 3.5333</b>" in screen
-    assert "SL <b>3.180</b> · Target <b>3.620</b>" in screen
-    assert "R to the Target ≈ +0.6 now · +0.2 at the max price (indicative)" in screen
-    assert "Risk ≤ −$74.90 at the max price" in screen
+    assert "SL <b>3.180</b> · Target <b>3.620</b> (+0.2R)" in screen
+    assert "Risk −$74.90 at the stop" in screen and "≤ −" not in screen
     assert tn.book.calls == []                       # nothing before Confirm
 
 

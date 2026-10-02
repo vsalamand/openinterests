@@ -241,8 +241,9 @@ def scan_list(scan: dict, rows: list, *, url=None) -> str:
         if r["state"] == "to decide" and not shared:
             state = f"until {_deadline(r['expires_ms'], scan['decision_ms'])}"
         lines.append(_b(r["coin"]) + esc(f" · {r['metrics']}" + (f" · {state}" if state else "")))
-    legend = why.LEGEND_V3 if scan.get("rules_version") == 3 else why.LEGEND
-    lines += ["", f"<i>{esc(legend)}</i>"]
+    #: RULES v3: NO LEGEND — the line reads by itself (Vincent, 2026-10-02).
+    if scan.get("rules_version") != 3:
+        lines += ["", f"<i>{esc(why.LEGEND)}</i>"]
     if url:
         lines.append(f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
                      f"Screener ›</a>")
@@ -458,15 +459,12 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=No
                      + esc(", at once; the rest is cancelled"))
     else:
         lines.append(f"Max price {_b(esc(w['max_price']))}")
-    lines.append(f"SL {_b(esc(fiche['initial_stop']))} · Target {_b(esc(t['price']))}"
-                 + esc(", a third sold there"))
-    lines.append(esc(f"Risk ≤ −{_dollars(fiche['risk_ref_usd'])} · "
-                     f"{qty_text(fiche['risk_pct'])} % of capital at the max price"))
-    rs = []
-    if price is not None and stop < Decimal(str(price[0])) < Decimal(t["price"]):
-        rs.append(f"{targets.r_shown(t, price[0], stop)} now")
-    rs.append(f"{targets.r_shown(t, top, stop)} at the max price")
-    lines.append(esc("R to the Target ≈ " + " · ".join(rs)))
+    #: ONE R, THE PRUDENT ONE: at the order's limit, the plan's max price.
+    lines.append(f"SL {_b(esc(fiche['initial_stop']))} · Target {_b(esc(t['price']))} "
+                 + esc(f"({targets.r_shown(t, top, stop)}R), a third sold there"))
+    risk = testnet["proposee"]["risk_to_stop"] if testnet else fiche["risk_ref_usd"]
+    lines.append(esc(f"Risk −{_dollars(risk)} at the stop · "
+                     f"{qty_text(fiche['risk_pct'])} % of capital"))
     x = fiche.get("exposure_at_press")
     if x and x["over"]:
         #: THE MAINNET BENCHMARKS ALERT, NEVER REFUSE — shown only when gone over.

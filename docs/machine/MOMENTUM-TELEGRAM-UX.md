@@ -16,8 +16,9 @@ leaves them untouched.
 | No order possible → said before any action; no button that makes one wait for an order | Vincent 2026-10-02 (HBAR card) | « Approve trade » on a recommendation; « approved · No order sent » | ⛔ line on the list and the card; no button; Approve refused if pressed |
 | The card decides fast: price now with its time, the order and its limit, SL, Target, risk, validity, Plan link | Vincent 2026-10-02 (HBAR card); #682 card top block | about 40 lines: convention, obstacles, +2R, Mainnet risk, four criteria groups | about 10 lines |
 | Criteria and secondary levels on the plan's page, with useful rounded numbers | Vincent 2026-10-02; mandate §7 (Screener fold) | on the card; raw values on the page (EMA 50 0.0842087986…) | the plan's page, four groups, rounded (EMA 50 0.084209, RSI 60) |
-| One list per detection, one line per plan, comparable indicators, ⏰ Valid until, Open button, Screener link | #682, #683 | « to entry +4.0 % » (distance to the pivot) | removed: no crossing is required. « Target +1.6R at max price · ΔOI 24h » |
-| The Target, a third sold there; R to it | Vincent 2026-10-02 (rules v3) | R at the entry B, at the zone's top, and now only inside the zone; 2 decimals | R now and at the max price; one rounding to a tenth for every screen |
+| One list per detection, one line per plan, comparable indicators, ⏰ Valid until, Open button, Screener link | #682, #683 | « to entry +4.0 % » (distance to the pivot); a legend line | « Target +1.6R · ΔOI 24h +10 % »; no legend (Vincent 2026-10-02) |
+| The Target, a third sold there; ONE prudent R, at the order's limit, on the Target line | Vincent 2026-10-02 (rules v3; #711 review) | R at the entry B, at the zone's top, and now; 2 decimals | « Target 0.13096 (+1.6R) »; no R scenarios on the card |
+| The risk, plainly, computed at the stop | Vincent 2026-10-02 (#711 review) | « Risk −$5 · 1.00 % of capital » | « Risk −$4.99 at the stop · 1 % of capital » — never « ≤ », which reads as a guaranteed maximum loss |
 | Mainnet risk benchmarks alert, never refuse; Testnet trades are no Mainnet risk | Vincent 2026-10-02 | a 3-line block on every card | one ⚠️ line, only when a benchmark is gone over |
 | The price's network is named | Vincent 2026-10-02 (two networks) | « Price now » without its source | « · Testnet » on an order card, « · Mainnet » on a recommendation |
 | A click is never a fill; the real cycle in its own messages | Vincent 2026-10-02 (Testnet MVP) | — | « confirmed · the order is being sent » on the card; then sent, filled, protected, Target sale, exit |
@@ -48,8 +49,9 @@ expired card, the position card after a fill (#682: a position only once an exec
 - **The entry is never manual.** No text says « enter above », « by hand », or « declare your
   fill ».
 - **The price shown is dated and names its network.**
-- **The risk is « at most » the plan's 1 % at the max price.** The fill sets the real risk,
-  said in the fill message.
-- **Every R to the Target uses one definition:** exact prices, rounded once to a tenth
-  (`targets.r_shown`).
+- **The risk is the order's risk at the stop.** It is never written « ≤ ». The fill sets the
+  real risk, said in the fill message.
+- **One R per plan on every screen:** the Target's, at the order's limit, from exact prices
+  rounded once to a tenth (`targets.r_shown`). No legend and no R scenarios: conventions and
+  price scenarios live on the plan's page.
 - **The absence of an order is said before any action**, on the list and on the card.

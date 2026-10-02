@@ -152,13 +152,14 @@ def test_no_card_tells_to_enter_by_hand_above_the_pivot():
 def test_the_card_holds_what_one_decides_on_and_nothing_else():
     card = STATES["card-order-possible"]()
     for needed in ("Price now <b>0.10532</b> · 16:39:23 · Testnet", "At Confirm: buy",
-                   "≤ 0.11290", "SL <b>0.10161</b>", "Target <b>0.13096</b>", "Risk ≤ −$5",
+                   "≤ 0.11290", "SL <b>0.10161</b>", "Target <b>0.13096</b> (+1.6R)",
+                   "Risk −$4.99 at the stop",
                    "Valid until", "Plan ›"):
         assert needed in card, needed
     for moved in ("Structure (4h)", "Context (Daily)", "EMA 50", "RSI", "Before it:",
-                  "+2R", "convention", "weekly swing"):
+                  "+2R", "convention", "weekly swing", "R to the Target", "Risk ≤"):
         assert moved not in card, f"{moved} belongs to the plan's page"
-    assert len(card.splitlines()) <= 12
+    assert len(card.splitlines()) <= 10
 
 
 def test_without_any_possible_order_the_absence_is_said_before_any_action():

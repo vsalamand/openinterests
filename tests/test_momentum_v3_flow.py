@@ -58,8 +58,9 @@ def test_the_detection_sends_one_list_that_says_no_order_can_be_sent(tmp_path):
     [text] = sc.texts()
     assert text.startswith("<b>Momentum Breakout · 4h close · 02:00 Paris</b>")
     assert "⛔ Recommendations only: no order can be sent (Testnet orders are off)." in text
-    #: (3.620 − 3.5333) / (3.5333 − 3.180): the Target in R at the max price
-    assert "<b>COINA</b> · Target +0.2R at max price · ΔOI 24h +8 %" in text
+    #: (3.620 − 3.5333) / (3.5333 − 3.180): the Target in R at the max price, no legend
+    assert "<b>COINA</b> · Target +0.2R · ΔOI 24h +8 %" in text
+    assert "<i>" not in text
 
 
 CARD = """<b>#1 COINA · LONG</b> · recommendation
@@ -68,9 +69,8 @@ CARD = """<b>#1 COINA · LONG</b> · recommendation
 
 Price now <b>3.450</b> · 02:00:49 · Mainnet
 Max price <b>3.5333</b>
-SL <b>3.180</b> · Target <b>3.620</b>, a third sold there
-Risk ≤ −$75 · 0.75 % of capital at the max price
-R to the Target ≈ +0.6 now · +0.2 at the max price"""
+SL <b>3.180</b> · Target <b>3.620</b> (+0.2R), a third sold there
+Risk −$75 at the stop · 0.75 % of capital"""
 
 
 def test_a_recommendation_s_card_is_short_and_has_no_button(tmp_path):

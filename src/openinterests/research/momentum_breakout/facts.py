@@ -31,8 +31,6 @@ _BREAKOUT = re.compile(r"^close (\S+) > 20-day high (\S+)$")
 _TREND = re.compile(r"^close (\S+) > EMA 50 (\S+)$")
 _BEATS = re.compile(r"^beats (\S+) by (\S+) over 24 h and (\S+) over 7 days$")
 #: RULES v3: the list's three indicators and the card's groups.
-LEGEND_V3 = ("Target: its distance in R if bought at the plan's max price · "
-             "ΔOI: open interest vs 24 h ago")
 _STRUCTURE = re.compile(r"^pivot high (\S+) then higher low (\S+) > (\S+), close (\S+) between$")
 _BEATS_7D = re.compile(r"^beats (\S+) by (\S+) over 7 days$")
 
@@ -97,7 +95,7 @@ def deltas_v3(c: dict, fiche: "dict | None" = None) -> str:
     from . import targets
     if fiche and fiche.get("target"):
         target = (f"Target {targets.r_shown(fiche['target'], fiche['entry_window']['max_price'], fiche['initial_stop'])}"
-                  f"R at max price")
+                  f"R")
     else:
         target = f"Target {NA}"
     return f"{target} · ΔOI 24h {_change(c.get('oi_now'), c.get('oi_d1'))}"

@@ -349,16 +349,10 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts) -
     lines += [
         esc("Confirm sends: buy ") + _b(esc(qty_text(proposee["quantity"]))) + esc(" at ")
         + _b(esc(f"≤ {tg.limit_text(proposee, fiche)}")) + esc(", at once; the rest is cancelled"),
-        f"SL {_b(esc(fiche['initial_stop']))} · Target {_b(esc(t['price']))}"
-        + esc(", a third sold there"),
-        esc(f"Risk ≤ {fmt_usd(-D(proposee['risk_to_stop']))} at the max price · the fill "
-            f"sets the real risk")]
-    rs = []
-    if price is not None and stop < D(str(price[0])) < D(t["price"]):
-        rs.append(f"{targets.r_shown(t, price[0], stop)} now")
-    rs.append(f"{targets.r_shown(t, fiche['entry_window']['max_price'], stop)} at the max "
-              f"price")
-    lines.append(esc("R to the Target ≈ " + " · ".join(rs) + " (indicative)"))
+        f"SL {_b(esc(fiche['initial_stop']))} · Target {_b(esc(t['price']))} "
+        + esc(f"({targets.r_shown(t, fiche['entry_window']['max_price'], stop)}R), a third "
+              f"sold there"),
+        esc(f"Risk {fmt_usd(-D(proposee['risk_to_stop']))} at the stop")]
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")
     lines.append(esc(f"No order is sent for {label(number)} before Confirm."))

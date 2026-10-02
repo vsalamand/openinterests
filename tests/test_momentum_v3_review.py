@@ -19,13 +19,13 @@ def card(mark):
     return tg.plan_card(v3_fiche(), 1, price=(D(mark), record.ms("2026-10-02T00:00:49.000Z")))
 
 
-def test_the_r_to_the_target_is_shown_now_and_at_the_max_price():
-    """Entry at Confirm, no crossing of the pivot (Vincent, 2026-10-02): the R
-    now is shown under the pivot too — the order fills at the price then."""
-    #: (3.620 − 3.450) / (3.450 − 3.180) = 0.63 → +0.6; at the max 3.5333: +0.2
-    assert "R to the Target ≈ +0.6 now · +0.2 at the max price" in card("3.450")
-    #: (3.620 − 3.52) / (3.52 − 3.180) = 0.29 → +0.3
-    assert "R to the Target ≈ +0.3 now · +0.2 at the max price" in card("3.52")
+def test_one_prudent_r_on_the_target_line_whatever_the_price_now():
+    """Vincent, 2026-10-02: one R, the prudent one, at the order's limit (the
+    plan's max price), on the Target line — no R scenarios on the card."""
+    for now in ("3.450", "3.52"):
+        text = card(now)
+        assert "Target <b>3.620</b> (+0.2R), a third sold there" in text
+        assert "R to the Target" not in text
 
 
 # 2 · a credible resistance inside the entry zone --------------------------------------
