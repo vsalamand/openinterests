@@ -68,6 +68,7 @@ def declared(**running):
 
 def test_the_residual_risk_follows_the_trailing_stop_not_the_initial_one():
     f = declared()
+    f["execution"]["declared"]["venue"] = "Hyperliquid Mainnet"
     assert risk.residual(f) == (D("3.512") - D("3.180")) * 250
     f["trailing"] = dict(f["trailing"], active=True, level="3.450")
     assert risk.residual(f) == (D("3.512") - D("3.450")) * 250
@@ -77,6 +78,7 @@ def test_the_residual_risk_follows_the_trailing_stop_not_the_initial_one():
 
 def test_a_measured_trade_uses_its_own_stop():
     f = declared()
+    f["execution"]["declared"]["venue"] = "Hyperliquid Mainnet"
     f["running"] = {"plan": None, "trade": {"as_of": "2026-10-02T06:00:00.000Z", "held_s": 1,
                                             "funding_usd": "0", "funding_hours": 0,
                                             "missing_hours": 0, "stop": "3.500"}}
@@ -93,17 +95,40 @@ def test_a_stop_on_one_plan_no_longer_blocks_a_new_structure():
     assert plans._blocked_v3("COINA", [stopped], record.ms("2026-10-03T00:00:00.000Z")) is None
 
 
-def test_a_manual_fill_larger_than_planned_is_recorded_and_its_cumulated_risk_said():
+def test_a_manual_mainnet_fill_larger_than_planned_is_recorded_and_its_risk_said(monkeypatch):
     from tests.test_momentum_admin import admin, form
     from tests.momentum_v3_example import PID
     a, _store, _r = admin(tmp_path_factory_free(), v3_fiche())
-    status, page = a.post(f"/momentum/{PID}/review", {}, form(
-        a, at="2026-10-02 02:09", entry_price="3.52", size="600"))
+    fields = dict(at="2026-10-02 02:09", entry_price="3.52", size="600")
+    #: Testnet (today's venue): the Mainnet counter does not move, nothing is said
+    _status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields))
+    assert "Mainnet risk" not in page
+    monkeypatch.setattr(record, "EXECUTION_VENUE", record.PRICE_VENUE)
+    status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields))
     #: (3.52 − 3.180) × 600 = $204 on a $10 000 reference: 2.04 % > the 1.5 % per instrument
     assert status == 200 and "over the proposed cap of 1.5 % per instrument" in page
+    assert "not ratified" in page
 
 
 def tmp_path_factory_free():
     import tempfile
     from pathlib import Path
     return Path(tempfile.mkdtemp())
+
+
+# the counter is Mainnet risk: a Testnet declaration changes nothing (Vincent, 2026-10-02) --
+
+def test_a_testnet_declaration_never_changes_the_mainnet_risk_counter():
+    f = declared()                                      # approved, declared on Testnet, 250 at 3.512
+    #: the plan's planned risk stays committed on Mainnet: $75.00
+    assert risk.residual(f) == D("75.00")
+    f["execution"]["sales"] = [{"at": "2026-10-02T00:20:00.000Z", "price": "3.60",
+                                "size": "250", "confirmed_at": "2026-10-02T00:30:00.000Z"}]
+    assert risk.residual(f) == D("75.00")
+
+
+def test_a_mainnet_trade_replaces_the_planned_risk_by_its_own():
+    f = declared()
+    f["execution"]["declared"]["venue"] = "Hyperliquid Mainnet"
+    f["trade_result"] = {"state": "open", "exit": None}
+    assert risk.residual(f) == (D("3.512") - D("3.180")) * 250

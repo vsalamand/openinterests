@@ -119,12 +119,16 @@ def test_the_portfolio_cap():
     assert x["portfolio_pct"] == D("3.75") and "the portfolio would carry 3.75 %" in x["refusal"]
 
 
-def test_a_closed_or_sold_trade_frees_its_risk():
-    f = declared(sales=[{"at": "2026-10-02T00:20:00.000Z", "price": "3.60", "size": "250",
+def test_a_mainnet_trade_sold_frees_its_risk_a_testnet_one_changes_nothing():
+    f = declared(venue="Hyperliquid Mainnet",
+                 sales=[{"at": "2026-10-02T00:20:00.000Z", "price": "3.60", "size": "250",
                          "confirmed_at": "2026-10-02T00:30:00.000Z"}])
+    f["trade_result"] = {"state": "open", "exit": None}
     assert risk.residual(f) == 0
-    g = declared()
+    g = declared(venue="Hyperliquid Mainnet")
+    g["trade_result"] = {"state": "open", "exit": None}
     assert risk.residual(g) == (D("3.512") - D("3.180")) * 250
+    assert risk.residual(declared()) == D("75.00")       # Testnet: the planned risk stays
 
 
 def test_enforced_caps_refuse_approve_at_the_press(tmp_path):
