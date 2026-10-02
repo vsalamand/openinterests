@@ -440,10 +440,10 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None) -> str:
                      f"above {w['level']} and declare your fill."))
     x = fiche.get("exposure_at_press")
     if x:
-        lines.append(esc(f"Open risk with this plan: {fiche['instrument']} {x['instrument_pct']} % "
-                         f"· all plans {x['portfolio_pct']} % — proposed caps "
+        lines.append(esc(f"Mainnet risk if approved: {fiche['instrument']} {x['instrument_pct']} % "
+                         f"· all plans {x['portfolio_pct']} % — caps proposed, not ratified: "
                          f"{x['instrument_cap']} % / {x['portfolio_cap']} % "
-                         f"({'enforced' if x['enforced'] else 'not enforced yet'})"))
+                         f"({'enforced' if x['enforced'] else 'not enforced'})"))
     state = approval_refusal(fiche, price)
     if state:
         lines.append(_b(("⛔ " if state.startswith("Closed") else "⚠️ ") + state))

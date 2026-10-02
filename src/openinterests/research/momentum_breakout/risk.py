@@ -1,16 +1,21 @@
-"""THE RISK STILL OPEN, AT APPROVAL — Momentum Breakout Swing rules v3, pure.
+"""THE MAINNET RISK COMMITTED, AT APPROVAL — Momentum Breakout Swing rules v3, pure.
 
 Vincent, 2026-10-02: several plans may run on one contract; the cumulated
-risk is checked when a plan is approved, the plans staying visible. The
-caps are PROPOSED — 1.5 % of the reference capital residual per instrument,
-3 % for the portfolio — and enforced only once ratified (`enforce`).
+risk is shown when a plan is approved, the plans staying visible. The caps —
+1.5 % of the reference capital per instrument, 3 % for the portfolio — are
+PROPOSALS, not ratified rules: two and four plans of 0.75 % still exposed,
+not the result of any optimisation. They are enforced only once ratified
+(`enforce`).
 
-The residual risk of a plan, at the stop:
-- a declared trade still open: the size still held (declared size minus the
-  declared sales) × (fill − the stop protecting it now: `protective_stop`),
-  never below zero;
-- an approved plan whose execution is not declared yet, still open: its
-  planned risk (the plan's 0.75 %);
+THE COUNTER IS MAINNET RISK — the risk of the recommendations approved for
+Mainnet and of the positions actually executed there. A Testnet declaration
+never changes it (Testnet stops are not followed). The residual risk of a
+plan, at the stop:
+- a trade declared on Mainnet, still open: the size still held (declared
+  size minus the declared sales) × (fill − the stop protecting it now:
+  `protective_stop`), never below zero;
+- an approved plan still open, not executed on Mainnet: its planned risk
+  (the plan's 0.75 %) — whatever was declared on Testnet;
 - any other plan (pending, rejected, expired, closed): none.
 
 Nothing here reads a file or the network.
@@ -48,9 +53,10 @@ def protective_stop(fiche: dict) -> Decimal:
 
 def residual(fiche: dict) -> Decimal:
     """The plan's risk still open at the stop, in dollars."""
+    from . import record
     ex = fiche["execution"]
     trade_open = (fiche["trade_result"] or {}).get("exit") is None
-    if ex["state"] == "declared" and ex["declared"]:
+    if record.measured(fiche):
         if not trade_open:
             return D(0)
         loss = (D(ex["declared"]["entry_price"]) - protective_stop(fiche)) * held(fiche)

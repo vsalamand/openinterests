@@ -311,15 +311,16 @@ class MomentumSection:
     def _caps_note(self, fiche, values) -> str:
         """The cap at approval does not bound a manual fill: a larger one is
         recorded as declared, and said to be over the proposed caps."""
-        if fiche.get("entry_window") is None:
+        #: THE COUNTER IS MAINNET RISK: a Testnet fill changes nothing in it.
+        if fiche.get("entry_window") is None or record.EXECUTION_VENUE != record.PRICE_VENUE:
             return ""
         from openinterests.research.momentum_breakout import risk
         x = risk.with_fill(self.store.all(), fiche, values["risk_taken_usd"])
         if not x["over"]:
             return ""
-        return (f'<p><b>Cumulated risk</b>: this fill takes {h("; ".join(x["over"]))}. The cap '
-                f'checked at Approve does not bound a manual fill; it is recorded as '
-                f'declared.</p>')
+        return (f'<p><b>Mainnet risk</b>: this fill takes {h("; ".join(x["over"]))} (caps proposed, '
+                f'not ratified). The check at Approve does not bound a manual fill; it is '
+                f'recorded as declared.</p>')
 
     def _fiche(self, plan_id):
         try:
