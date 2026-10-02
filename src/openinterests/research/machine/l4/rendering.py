@@ -223,8 +223,8 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
 
     `prix` : pour une carte Momentum ouverte à la demande, le dernier prix
     lu à l'ouverture, `(mark, at_ms)`, ou None — la carte dit alors qu'il
-    n'est pas disponible. `fenetre` : la fenêtre d'entrée du plan (règles
-    v3) telle que sa fiche la porte, ou None.
+    n'est pas disponible. `fenetre` : la fiche du plan (règles v3), lue au
+    même instant, ou None.
 
     LA QUANTITÉ DEMANDÉE EST NOMMÉE COMME TELLE, et les grandeurs estimées
     vivent dans leur propre bloc : un notionnel, un risque et des frais
@@ -233,8 +233,12 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
     """
     m = _verifiee(proposee)
     if _papier(proposee) and momentum.is_momentum(proposee):
+        #: RULES v3: the card from the plan's fiche, the dashboard's source.
+        if fenetre is not None and fenetre.get("entry_window") is not None:
+            return _borne(momentum.plan_card(fenetre, momentum.number_of(proposee),
+                                             page_url=_vue(proposee)["page_url"], price=prix))
         return _borne(momentum.card_view(_vue(proposee), momentum.number_of(proposee),
-                                         price=prix, window=fenetre))
+                                         price=prix))
     if _papier(proposee):
         return _borne(papier.card(proposee))
     return _borne(
@@ -276,11 +280,18 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
 
 def refus_d_entree(proposee, *, prix=None, fenetre=None) -> "str | None":
     """Pourquoi « Approve » est refusé MAINTENANT sur une carte Momentum des
-    règles v3 (entrée close au pivot, prix absent, au pivot ou au-dessus du
-    prix maximal), ou None. Toute autre proposition : None."""
+    règles v3 (plan clos pour de bon, prix absent, au stop, à la Target ou
+    au-dessus de la zone d'entrée), ou None. `fenetre` : la fiche du plan.
+    Une proposition v3 dont la fiche ne se lit pas est refusée ; toute
+    autre proposition : None."""
     if not (_papier(proposee) and momentum.is_momentum(proposee)):
         return None
-    return momentum.entry_state(_vue(proposee), prix, fenetre)
+    if fenetre is None:
+        return ("Plan unreadable: Approve is refused." if " · pivot " in
+                str(proposee.get("objective", "")) else None)
+    if fenetre.get("entry_window") is None:
+        return None
+    return momentum.approval_refusal(fenetre, prix)
 
 
 def texte_confirmation(proposee, *, confirmer_avant=None) -> str:

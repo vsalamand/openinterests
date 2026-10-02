@@ -62,10 +62,13 @@ class Tracked:
 
     def __init__(self, fiche: dict):
         self.plan_id, self.coin = fiche["plan_id"], fiche["instrument"]
-        self.ref = follow.reference_leg(fiche)
+        self.fiche = fiche
+        #: RULES v3: the conditional entry; the reference leg starts at its
+        #: trigger. Rules v2: the reference leg starts at the plan's entry.
+        self.entry = follow.conditional_entry(fiche)
+        self.ref = None if self.entry is not None else follow.reference_leg(fiche)
+        self.start_ms = record.ms(fiche["entry"]["at"])
         self.trade = follow.trade_leg(fiche)
-        #: RULES v3: the immediate entry's window, closed for good at the pivot.
-        self.window = follow.entry_window(fiche)
         self.declared_at = None if self.trade is None else fiche["execution"]["declared"]["at"]
         self.events = []                        # not yet written to the fiche
         self.rows = []                          # raw stream rows not yet appended
@@ -76,9 +79,32 @@ class Tracked:
         self.written_ms = 0
 
     def legs(self):
-        return [self.ref] + ([self.trade] if self.trade is not None else [])
+        return [leg for leg in (self.ref, self.trade) if leg is not None]
+
+    def feed(self, t_ms, mark, oracle, candles) -> list:
+        """One observation, in order: the conditional entry first (its trigger
+        creates the reference leg, whose entry is this mark), then the legs."""
+        events = []
+        triggered_now = False
+        if self.entry is not None:
+            events += self.entry.observe(t_ms, mark)
+            if self.ref is None and self.entry.triggered is not None:
+                at, price = self.entry.triggered
+                self.ref = follow.reference_leg_at(self.fiche, at, price)
+                triggered_now = True
+        for leg in self.legs():
+            if leg is self.ref and triggered_now:
+                continue                                 # the trigger is its entry
+            events += _labelled(self, leg, leg.observe(t_ms, mark, oracle, candles))
+        return events
 
     def done(self) -> bool:
+        if self.ref is None:
+            return (self.entry is not None and self.entry.state in follow.ConditionalEntry.CLOSED
+                    and (self.trade is None or self.trade.exit is not None))
+        return self._done()
+
+    def _done(self) -> bool:
         return all(leg.exit is not None for leg in self.legs())
 
 
@@ -173,13 +199,22 @@ class FollowService:
         t = Tracked(fiche)
         if t.coin not in self.candles:
             self.read_candles(t.coin, now_ms)
-        rows = self._stream(t.plan_id, t.ref.entry_ms)
+        rows = self._stream(t.plan_id, t.start_ms)
         # Replayed events were written before the restart: they are not added twice.
-        self._replay(t.ref, t.coin, rows)
-        if t.window is not None:
+        if t.entry is not None:
+            #: THE ENTRY AND THE REFERENCE REBUILT FROM THE STREAM; the trade
+            #: is replayed apart, below.
+            trade, t.trade = t.trade, None
             for r in rows:
-                if not r.get("drop"):
-                    t.window.observe(r["t"], r["m"])
+                if r.get("drop"):
+                    for leg in t.legs():
+                        leg.drop(r["t"])
+                else:
+                    t.feed(r["t"], follow.D(r["m"]), follow.D(r["o"]),
+                           self.candles.get(t.coin, {}))
+            t.trade = trade
+        else:
+            self._replay(t.ref, t.coin, rows)
         if t.trade is not None:
             events = self._replay(t.trade, t.coin,
                                   [r for r in rows if r["t"] >= t.trade.entry_ms])
@@ -230,18 +265,10 @@ class FollowService:
             row = {"t": t_ms, "m": str(mark), "o": str(oracle)}
             t.rows.append(row)
             self._summarise(t, t_ms, mark)
-            for leg in t.legs():
-                events = leg.observe(t_ms, mark, oracle, self.candles.get(coin, {}))
-                t.events += _labelled(t, leg, events)
-                if events:
-                    t.changed = True
-            if t.window is not None:
-                closed = t.window.observe(t_ms, mark)
-                if closed:
-                    t.events += closed
-                    #: WRITTEN AT ONCE: the approval reads the closure from the fiche.
-                    t.changed = True
-                    t.written_ms = 0
+            events = t.feed(t_ms, mark, oracle, self.candles.get(coin, {}))
+            if events:
+                t.events += events
+                t.changed = True
             t.last_t = t_ms
 
     def dropped(self, t_ms: int) -> None:
@@ -283,15 +310,17 @@ class FollowService:
                         t.changed = True
         for t in self.tracked.values():
             #: WHILE A POSITION RUNS, its funding so far: the rates read hourly.
-            if not t.done() and now_ms - self.last_funding.get(t.plan_id, 0) >= HOUR_MS:
-                self.read_rates(t.coin, t.ref.entry_ms - HOUR_MS)
+            first = t.ref or t.trade
+            if first is not None and not t.done() \
+                    and now_ms - self.last_funding.get(t.plan_id, 0) >= HOUR_MS:
+                self.read_rates(t.coin, first.entry_ms - HOUR_MS)
                 self.last_funding[t.plan_id] = now_ms
                 t.changed = True
         for t in list(self.tracked.values()) + list(self.watch.values()):
-            if t.done():
+            if t.done() and (t.ref or t.trade) is not None:
                 last = self.last_funding.get(t.plan_id, 0)
                 if now_ms - last >= HOUR_MS or last == 0:
-                    self.read_rates(t.coin, t.ref.entry_ms - HOUR_MS)
+                    self.read_rates(t.coin, (t.ref or t.trade).entry_ms - HOUR_MS)
                     self.last_funding[t.plan_id] = now_ms
                     t.changed = True
         if now_ms - self.last_reload >= RELOAD_MS:
@@ -304,7 +333,7 @@ class FollowService:
         events = t.events
 
         def change(fiche):
-            return follow.apply(fiche, t.ref, t.trade, rates, events, t.window)
+            return follow.apply(fiche, t.ref, t.trade, rates, events, t.entry)
         fiche = self.store.update(t.plan_id, change)
         t.events = []
         t.changed = False

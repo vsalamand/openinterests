@@ -1,36 +1,33 @@
-"""Rules v3 in Telegram: the detection's list, the card with its pivot, its
-current price and its maximum price, Approve refused at the press outside
-those bounds, and the card folded once the entry closed at the pivot.
+"""Rules v3 in Telegram: the conditional plan sent before the move — the
+detection's list, the card built from the plan's fiche (entry level, zone,
+stop under the higher low, Target, R to it at the entry and now), Approve
+possible before the cross and refused at the press outside the bounds,
+and the card folded once the plan closed for good.
 
-The plan is `tests/momentum_v3_example.py`: plan price 3.500 read at
-2026-10-02 00:00:31 UTC (02:00:31 Paris), stop 3.180, pivot 3.400, maximum
-price 3.5333 (the 10 % stop limit)."""
+The plan is `tests/momentum_v3_example.py`: entry above 3.500, zone up to
+3.5333 (the 10 % stop limit), stop 3.180, Target 3.620 (+0.38R)."""
 from __future__ import annotations
 
 import json
 import os
-from decimal import Decimal
 
 from openinterests.research.momentum_breakout import record as rec, telegram as tg
-from openinterests.research.machine.l4 import service as S
+from openinterests.research.machine.l4 import rendering, service as S
 from openinterests.research.paper.model import utc
-from tests.momentum_v3_example import v3_fiche
-from tests.test_momentum_notify import CHAT, JETON, Scene
-
-PID = "mbs-h4-2026-10-02T00-COINA"
+from tests.momentum_v3_example import PID, v3_fiche
+from tests.test_momentum_notify import CHAT, JETON, Scene, proposee
 
 
 def detection(f):
     return {"scan_id": f["scan_id"], "session": "4h", "rules_version": 3,
             "label": "4h close · Fri 2 Oct, 00:00 UTC (02:00 Paris)",
-            "decision_ms": rec.ms(f["scan_at"]), "signal_close_ms": rec.ms(f["signal"]["close_at"]),
+            "decision_ms": rec.ms(f["scan_at"]), "signal_close_ms": rec.ms("2026-10-02T00:00:00.000Z"),
             "universe": 330,
             "candidates": [{"coin": "COINA", "rank": 1, "state": "plan",
-                            "signal": {"close": "3.480", "level": "3.400"},
-                            "volume_bounds": ["2.4", "2.6"], "oi_now": "1061000",
-                            "oi_d1": "980000"}],
+                            "facts": {"close": "3.420", "structure": {"entry": "3.500"}},
+                            "oi_now": "1061000", "oi_d1": "980000"}],
             "excluded": {}, "counts": {}, "reads": {}, "plans_issued": 1, "plans": [PID],
-            "withheld": {}}
+            "withheld": {}, "planned_before": {}}
 
 
 def scene(tmp_path, mark=None, **over):
@@ -58,24 +55,24 @@ def test_the_detection_sends_one_list_with_its_three_indicators(tmp_path):
     sc.run()
     [text] = sc.texts()
     assert text.startswith("<b>Momentum Breakout · 4h close · 02:00 Paris</b>")
-    assert "<b>COINA</b> · 4h vol 2.5× · +2 % above pivot · ΔOI 24h +8 %" in text
-    assert "4h vol: breakout 4h candle vs the 20 before" in text
+    assert "<b>COINA</b> · to entry +2.3 % · Target +0.38R · ΔOI 24h +8 %" in text
 
 
-CARD = """<b>#1 COINA · LONG</b>
+CARD = """<b>#1 COINA · LONG · conditional entry</b>
 ⏰ Valid until <b>Sun 4 Oct, 02:00</b>
 
-Price now <b>3.512</b> at 02:00:49 · +0.34 % vs plan price
-Plan price <b>3.500</b> read at 02:00:31 · not your execution price
-Valid up to <b>3.5333</b> (convention: lower of plan price + 0.5R and the 10 % stop limit; here 10 % stop limit)
-Pivot <b>3.400</b> · a return there closes this entry
-SL <b>3.180</b> (−9.14 %)
+Price now <b>3.450</b> at 02:00:49 · 1.43 % under the entry
+Entry above <b>3.500</b> · the 4h pivot high of Wed 30 Sep, 22:00 · valid up to 3.5333 (convention: lower of the entry + 0.5R and the 10 % stop limit; here 10 % stop limit)
+SL <b>3.180</b> · under the higher low 3.1801 of Thu 1 Oct, 10:00 (−9.14 % from the entry)
 Risk −$75 · 0.75 % of capital
-🎯 Target <b>3.620</b> · weekly swing high, 9 Sep 2026 · +0.38R from plan price · sell a third there (recommended)
+🎯 Target <b>3.620</b> · weekly swing high, 9 Sep 2026 · sell a third there (recommended)
+R to the Target: +0.38R at the entry · +0.63R at the price now · fees ≈ 0.01R
+Before it: 3.550 previous week low (a former support, not a resistance)
 +2R <b>4.140</b>: trailing stop starts on the rest, nothing sold there · exit at the stop, no time limit
+No order is placed: approving records your decision; you enter by hand above 3.500 and declare your fill.
 
-<b>Signal</b>
-4h close 3.480 &gt; pivot 3.400 (+2 %) · volume 2.5× · body 82 % · upper wick 7 %
+<b>Structure (4h)</b>
+Pivot high 3.500 · higher low 3.1801 above the leg's low 3.050 · last close 3.420, under the entry
 
 <b>Context (Daily)</b>
 Close &gt; EMA 50 (3.02) · RSI 64 · ADX 28 · beats BTC by +19.0 pts 7 d
@@ -87,36 +84,41 @@ Vol 24 h $41.2M · price 24 h +6 % · 7 d +21 %
 OI 72 h +6 % (filter: rising) · funding 0.004 %/h"""
 
 
-def test_the_card_shows_the_pivot_the_current_price_and_the_maximum_price(tmp_path):
-    sc = scene(tmp_path, mark="3.512")
+def test_the_card_is_built_from_the_plan_s_fiche(tmp_path):
+    sc = scene(tmp_path, mark="3.450")
     sc.run()
     sc.open(PID)
     assert sc.double.envoyes[sc.card(PID)]["text"] == CARD
 
 
-def test_approve_within_the_bounds_asks_for_confirmation_and_is_recorded(tmp_path):
-    sc = scene(tmp_path, mark="3.512")
+def test_approve_before_the_cross_asks_for_confirmation_and_is_recorded(tmp_path):
+    sc = scene(tmp_path, mark="3.450")
     sc.run()
     assert sc.press("a", PID)["verdict"] == "confirmation_demandee"
     assert sc.press("c", PID)["verdict"] == "approuvée"
 
 
-def test_approve_is_refused_above_the_maximum_price(tmp_path):
+def test_approve_is_refused_above_the_entry_zone(tmp_path):
     sc = scene(tmp_path, mark="3.60")
     sc.run()
     out = sc.press("a", PID)
-    assert out["condition"] == "entree" and "above the maximum 3.5333" in out["reponse"]
+    assert out["condition"] == "entree" and "above the entry zone's top 3.5333" in out["reponse"]
     assert not sc.lines("decisions.jsonl")
-    assert "⚠️ Price 3.60 is above the maximum 3.5333" in sc.double.envoyes[sc.card(PID)]["text"]
 
 
-def test_confirm_is_refused_if_the_price_left_the_bounds_after_approve(tmp_path):
-    sc = scene(tmp_path, mark="3.512")
+def test_approve_is_refused_at_the_target(tmp_path):
+    sc = scene(tmp_path, mark="3.625")
+    sc.run()
+    assert sc.press("a", PID)["reponse"].startswith("Target 3.620 reached")
+
+
+def test_confirm_is_refused_if_the_price_reached_the_stop_after_approve(tmp_path):
+    sc = scene(tmp_path, mark="3.450")
     sc.run()
     sc.press("a", PID)
-    price(sc, "3.40")
+    price(sc, "3.17")
     out = sc.press("c", PID)
-    assert out["condition"] == "entree" and out["reponse"] == tg.ENTRY_CLOSED
+    assert out["condition"] == "entree" and "at or under the stop" in out["reponse"]
     assert not sc.lines("decisions.jsonl")
 
 
@@ -126,37 +128,22 @@ def test_approve_is_refused_without_a_current_price(tmp_path):
     assert sc.press("a", PID)["reponse"].startswith("No current price")
 
 
-def test_a_closed_entry_refuses_approve_even_above_the_pivot_and_folds_the_card(tmp_path):
+def test_once_the_target_was_reached_the_plan_stays_closed_and_its_card_folds(tmp_path):
     sc = scene(tmp_path, mark="3.45")
     sc.run()
     sc.open(PID)
     sc.store.update(PID, lambda f: {**f, "entry_window": {
-        **f["entry_window"], "state": "closed", "closed_at": "2026-10-02T00:00:45.000Z",
-        "closed_price": "3.40"}})
-    assert sc.press("a", PID)["reponse"] == tg.ENTRY_CLOSED
+        **f["entry_window"], "state": "target reached", "closed_at": "2026-10-02T00:00:45.000Z",
+        "closed_price": "3.62", "target_reached_at": "2026-10-02T00:00:45.000Z"}})
+    #: back under the Target: still closed for good
+    assert sc.press("a", PID)["reponse"] == \
+        "Closed: the Target was reached: the occasion is closed for good."
     sc.t += 60
     out = sc.run()
     assert out["closed_entries"] == [PID]
-    card = sc.double.envoyes[sc.card(PID)]
-    assert card["text"].startswith("<b>#1 COINA · entry closed 02:00</b>")
-    assert "· entry closed at the pivot" in sc.double.envoyes[sc.fiche(PID)["approval"]["message_id"]]["text"]
-    #: Rejecting stays possible; nothing is recorded by the closure itself.
-    assert not sc.lines("decisions.jsonl")
+    assert sc.double.envoyes[sc.card(PID)]["text"].startswith("<b>#1 COINA · closed 02:00</b>")
+    assert "· closed" in sc.double.envoyes[sc.fiche(PID)["approval"]["message_id"]]["text"]
 
 
-def test_a_rules_v2_card_is_unchanged_by_the_bounds():
-    from tests.test_momentum_notify import plan
-    assert tg.entry_state(tg.view_from_fiche(plan()), None, None) is None
-
-
-def test_approve_is_refused_once_the_price_has_reached_the_target(tmp_path):
-    """A complete plan has its Target ahead (Vincent, 2026-10-02): at or
-    above it, the plan's sale is behind; the entry is refused like a price
-    above the maximum. Here the Target 3.520 lies under the maximum 3.5333."""
-    sc = scene(tmp_path, mark="3.525", target={
-        "price": "3.520", "kind": "previous week high", "level_at": "2026-09-28T00:00:00.000Z",
-        "source": "Hyperliquid Daily candles", "share": "1/3", "r_from_plan": "0.06",
-        "anchors": None})
-    sc.run()
-    out = sc.press("a", PID)
-    assert out["condition"] == "entree" and "Target 3.520 already reached" in out["reponse"]
+def test_a_rules_v2_proposal_has_no_entry_bounds():
+    assert rendering.refus_d_entree(proposee(), prix=None, fenetre=None) is None

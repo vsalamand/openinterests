@@ -70,16 +70,25 @@ RESULT_STATES = ("open", "provisional", "final", "incomplete")
 INTERRUPTION_EFFECTS = ("none", "exit at first observable price", "incomplete")
 EVENT_KINDS = ("issued", "plus_2r", "trailing_update", "interruption", "exit",
                "incomplete", "decision", "execution_declared", "outcome", "sent",
-               "not_sent", "notified", "entry_closed", "target_reached")
+               "not_sent", "notified", "entry_closed", "target_reached", "triggered",
+               "invalidated", "expired_before_entry", "sale_declared")
 #: THE KINDS OF A TARGET (`targets.py`): an observed level, or a Fibonacci
 #: extension on confirmed anchors in price discovery.
-TARGET_KINDS = ("previous week high", "previous week low", "previous month high",
-                "previous month low", "weekly swing high", "weekly swing low",
-                "Hyperliquid all-time high", "Fibonacci 1.272 extension",
-                "Fibonacci 1.618 extension", "Fibonacci 2.618 extension")
+TARGET_KINDS = ("previous week high", "previous month high", "weekly swing high",
+                "Hyperliquid all-time high", "structure projection 1.0",
+                "Fibonacci 1.272 extension", "Fibonacci 1.618 extension",
+                "Fibonacci 2.618 extension")
+LEVEL_KINDS = ("previous week high", "previous week low", "previous month high",
+               "previous month low", "weekly swing high", "weekly swing low",
+               "Hyperliquid all-time high")
+#: THE ENTRY'S STATES (rules v3, anticipated): waiting for the price to cross
+#: the entry level; triggered (the reference entered); closed for good —
+#: invalidated at the stop, the Target reached, or expired before any entry.
+ENTRY_STATES = ("waiting", "triggered", "invalidated", "target reached",
+                "expired before entry")
 #: WHY A DECLARED EXECUTION IS OFF-PLAN (rules v3): recorded, never refused.
 OFF_PLAN = ("above the plan's maximum price", "stop more than 10 % below the fill",
-            "entry closed at the pivot before the fill", "not approved")
+            "plan closed before the fill", "not approved", "fill under the entry level")
 MAX_BASES = ("plan price + 0.5 R", "10 % stop limit")
 
 # -- the specification: one source for the validator and the JSON Schema -----
@@ -126,7 +135,8 @@ FICHE = {
               "relative_volume_estimate": {"value": DEC, "kind": enum("estimate"),
                                            "low": DEC, "high": DEC}}),
     "reference_capital_usd": DEC, "reference_capital_set_at": TIME,
-    "entry": {"mode": enum("confirmed", "retest"), "price": DEC, "at": TIME, "recomputed": BOOL},
+    "entry": {"mode": enum("confirmed", "retest", "conditional"), "price": DEC, "at": TIME,
+              "recomputed": BOOL},
     "signal_expires_at": TIME,
     "initial_stop": DEC,
     "risk_pct": DEC, "risk_ref_usd": DEC, "size_ref": DEC,
@@ -154,6 +164,8 @@ FICHE = {
                   "declared": opt({"at": TIME, "entry_price": DEC, "size": DEC,
                                    "confirmed_at": TIME, "venue": enum(*VENUES),
                                    "off_plan": listof(enum(*OFF_PLAN))}),
+                  #: PARTIAL SALES ACTUALLY MADE on the manual trade, declared.
+                  "sales": listof({"at": TIME, "price": DEC, "size": DEC, "confirmed_at": TIME}),
                   "risk_taken_usd": opt(DEC), "risk_taken_pct": opt(DEC)},
     "follow": {"observations": INT, "median_interval_s": opt(DEC), "max_interval_s": opt(DEC),
                "interruptions": listof({"from": TIME, "to": TIME,
@@ -183,20 +195,26 @@ FICHE = {
                    "projected_why": opt(STR)}),
 }
 
-#: THE RULES-v3 SIGNAL (null for v2): the 4h candle that closed strictly above
-#: the confirmed pivot high, known before it opened.
-FICHE["signal"] = opt({"timeframe": enum("4h"), "level": DEC,
-                       "level_kind": enum("confirmed 4h pivot high"), "pivot_at": TIME,
-                       "candle_at": TIME, "close_at": TIME, "close": DEC, "low": DEC,
-                       "detected_at": TIME})
-#: THE IMMEDIATE ENTRY'S VALIDITY (rules v3, null for v2): approvable while the
-#: mark stays at or below `max_price` — the lower of the plan price + 0.5 R
-#: and the price where the stop would lie 10 % away, a convention — and the
-#: pivot was never touched; the first mark at or under it closes the entry for
-#: good (`state`), recorded by the reference follow.
-FICHE["entry_window"] = opt({"max_price": DEC, "max_basis": enum(*MAX_BASES), "level": DEC,
-                             "state": enum("open", "closed"), "closed_at": opt(TIME),
-                             "closed_price": opt(DEC), "first_above_max_at": opt(TIME)})
+#: THE RULES-v3 STRUCTURE (null for v2), known when the plan is sent: A the
+#: leg's low, B the pivot high above which the entry is conditional, C the
+#: higher low under which the stop lies (`pivot4h.structure`).
+FICHE["signal"] = opt({"timeframe": enum("4h"),
+                       "kind": enum("pivot high, then a higher low"),
+                       "entry": DEC, "entry_at": TIME, "low": DEC, "low_at": TIME,
+                       "origin": DEC, "origin_at": TIME, "confirmed_at": TIME,
+                       "last_close": DEC, "last_close_at": TIME, "detected_at": TIME})
+#: THE CONDITIONAL ENTRY (rules v3, null for v2): approvable from the entry
+#: level up to `max_price` — the lower of the entry + 0.5 R and the price
+#: where the stop would lie 10 % away, a convention — until it closes for
+#: good: invalidated at the stop, the Target reached once, or expired before
+#: any entry. `triggered_*`: the reference entry, the first mark within the
+#: zone. Written by the reference follow.
+FICHE["entry_window"] = opt({"level": DEC, "max_price": DEC, "max_basis": enum(*MAX_BASES),
+                             "state": enum(*ENTRY_STATES),
+                             "triggered_at": opt(TIME), "triggered_price": opt(DEC),
+                             "closed_at": opt(TIME), "closed_price": opt(DEC),
+                             "target_reached_at": opt(TIME),
+                             "first_above_max_at": opt(TIME)})
 #: WHILE A POSITION RUNS: how long it has been held and the funding it has
 #: paid so far (hours read; hours still missing named by their count).
 RUNNING = {"as_of": TIME, "held_s": INT, "funding_usd": DEC, "funding_hours": INT,
@@ -208,10 +226,14 @@ FICHE["running"] = opt({"plan": opt(RUNNING), "trade": opt(RUNNING)})
 #: stop keeps the rest. Null for rules v2. A rules-v3 signal without one is
 #: no plan.
 FICHE["target"] = opt({"price": DEC, "kind": enum(*TARGET_KINDS), "level_at": TIME,
-                       "source": enum("Hyperliquid Daily candles"), "share": enum("1/3"),
-                       "r_from_plan": DEC,
+                       "source": enum("Hyperliquid Daily candles", "Hyperliquid 4h structure"),
+                       "share": enum("1/3"), "r_from_plan": DEC,
                        "anchors": opt({"a": DEC, "a_at": TIME, "b": DEC, "b_at": TIME,
-                                       "c": DEC, "c_at": TIME})})
+                                       "c": DEC, "c_at": TIME}),
+                       #: EVERY OBSERVED LEVEL between the entry and the Target,
+                       #: credible or not, and why — never hidden.
+                       "obstacles": listof({"price": DEC, "kind": enum(*LEVEL_KINDS), "at": TIME,
+                                            "r_from_plan": DEC, "credible": BOOL, "why": STR})})
 
 # -- instants -------------------------------------------------------------------
 

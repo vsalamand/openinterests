@@ -61,10 +61,12 @@ def off_plan(fiche, price: Decimal, at_ms: int) -> list:
         why.append(record.OFF_PLAN[0])
     if (price - stop) / price > Decimal("0.10"):
         why.append(record.OFF_PLAN[1])
-    if window["state"] == "closed" and record.ms(window["closed_at"]) <= at_ms + 59_999:
+    if window["closed_at"] and record.ms(window["closed_at"]) <= at_ms + 59_999:
         why.append(record.OFF_PLAN[2])
     if fiche["decision"]["choice"] != "approved":
         why.append(record.OFF_PLAN[3])
+    if price < Decimal(window["level"]):
+        why.append(record.OFF_PLAN[4])
     return why
 
 

@@ -1,13 +1,16 @@
-"""The Target of a rules-v3 plan (`targets.py`): the nearest level met above
-the signal candle's high; in price discovery a Fibonacci extension on
-confirmed anchors only; otherwise none — never invented."""
+"""The Target of a rules-v3 plan (`targets.py`), judged against the entry
+zone: every observed obstacle shown with its credibility; the Target the
+nearest credible resistance above the zone's top; else the structure's own
+projection on its confirmed anchors; else none — never invented."""
 from decimal import Decimal as D
 
 from openinterests.research.momentum_breakout import record as rec, targets
 
 DAY = 86_400_000
-#: Monday 2026-08-03 00:00 UTC: ISO weeks start on the candles' days.
-MON = rec.ms("2026-08-03T00:00:00.000Z")
+MON = rec.ms("2026-08-03T00:00:00.000Z")           # a Monday: ISO weeks on the days
+DECISION = MON + 42 * DAY
+STRUCTURE = {"origin": D(90), "origin_at": MON, "entry": D(100), "entry_at": MON + DAY,
+             "low": D(95), "low_at": MON + 2 * DAY}
 
 
 def day(i, h, l=None, c=None):
@@ -16,57 +19,59 @@ def day(i, h, l=None, c=None):
             "c": D(str(c)) if c is not None else h - 1, "v": D(1)}
 
 
-def flat(n, h=100):
-    return [day(i, h) for i in range(n)]
-
-
-def test_the_nearest_level_above_the_candle_high_without_any_R_floor():
-    cs = flat(42)
-    cs[10] = day(10, 130)                       # a weekly swing high (week 2), far
-    cs[37] = day(37, 108)                       # the previous ISO week's high, near
-    t = targets.select(cs, decision_ms=MON + 42 * DAY, candle_high="104", plan_price="103",
-                       stop="99")
-    assert t["price"] == "108" and t["r_from_plan"] == "1.25"
-    assert t["share"] == "1/3" and t["source"] == "Hyperliquid Daily candles"
-    assert t["kind"] in targets.KINDS and t["anchors"] is None
-
-
-def test_a_level_the_breakout_candle_already_reached_is_not_the_target():
-    cs = flat(42)
-    cs[37] = day(37, 103.5)                     # under the 4h candle's high 104
-    cs[10] = day(10, 120)
-    t = targets.select(cs, decision_ms=MON + 42 * DAY, candle_high="104", plan_price="103",
-                       stop="99")
-    assert t["price"] == "120"
-
-
-def discovery():
-    """Rising: A a confirmed low 80 (day 5), B the confirmed high 100 (day
-    12), C the lowest low 90 after B; every close and high stays under 100
-    after B, the breakout lives on 4h above."""
-    cs = [day(i, 95, l=90, c=94) for i in range(20)]
-    cs[5] = day(5, 85, l=80, c=84)
-    cs[12] = day(12, 100, l=95, c=96)
-    for i in range(13, 20):
-        cs[i] = day(i, 97, l=91, c=95)
-    cs[15] = day(15, 96, l=90, c=94)
+def history(**days):
+    cs = [day(i, 98) for i in range(42)]
+    for i, kw in days.items():
+        cs[int(i)] = day(int(i), **kw)
     return cs
 
 
-def test_in_price_discovery_the_first_fibonacci_extension_on_confirmed_anchors():
-    t = targets.select(discovery(), decision_ms=MON + 20 * DAY, candle_high="101",
-                       plan_price="100.5", stop="98")
-    #: C 90 + 1.272 × (100 − 80) = 115.44 — the first above the high 101.
-    assert t["kind"] == "Fibonacci 1.272 extension" and t["price"] == "115"
-    assert t["anchors"]["a"] == "80" and t["anchors"]["b"] == "100" and t["anchors"]["c"] == "90"
+def select(cs, entry="100", top="102", stop="96", structure=STRUCTURE):
+    return targets.select(cs, decision_ms=DECISION, entry=entry, zone_top=top, stop=stop,
+                          structure=structure)
 
 
-def test_without_confirmed_anchors_there_is_no_target():
-    cs = [day(i, 90 + i) for i in range(10)]   # rising every day: no confirmed high
-    out = targets.select(cs, decision_ms=MON + 10 * DAY, candle_high="200", plan_price="199",
-                         stop="190")
-    assert out == "no defensible Target: price discovery, Fibonacci anchors not confirmed"
+def test_the_nearest_credible_resistance_above_the_zone_even_if_near():
+    #: the previous ISO week (days 35–41) made a high of 103, never closed above
+    t = select(history(**{"37": {"h": 103}, "5": {"h": 130, "c": 98}}))
+    assert (t["price"], t["kind"], t["r_from_plan"]) == ("103", "previous week high", "0.75")
+    assert t["source"] == "Hyperliquid Daily candles" and t["anchors"] is None
 
 
-def test_the_distance_from_a_declared_fill():
-    assert targets.r_from({"price": "108"}, "104", "99") == "0.80"
+def test_a_level_inside_the_entry_zone_is_shown_never_the_target():
+    t = select(history(**{"37": {"h": 101.5}, "10": {"h": 120, "c": 98}}))
+    assert t["price"] == "120"
+    assert [o["price"] for o in t["obstacles"]] == ["101.5", "120"]
+
+
+def test_a_former_support_or_a_broken_high_is_shown_with_why_never_chosen():
+    week = {str(i): {"h": 106, "l": 102.5, "c": 104} for i in range(35, 42)}
+    cs = history(**week, **{"21": {"h": 112, "c": 98}, "30": {"h": 113, "c": 112.5}})
+    obs = {o["price"]: (o["credible"], o["why"]) for o in
+           targets.obstacles(cs, decision_ms=DECISION, entry="100", stop="96")}
+    assert obs["102.5"] == (False, "a former support, not a resistance")
+    assert obs["106"][0] is True
+    assert obs["112"] == (False, "closed above on 2026-09-02: no longer a resistance")
+    assert obs["113"][0] is True
+    t = select(cs)
+    assert t["price"] == "106" and [o["price"] for o in t["obstacles"]] == ["102.5", "106"]
+
+
+def test_without_a_credible_level_the_structure_s_own_projection():
+    #: C 95 + 1.0 × (B 100 − A 90) = 105, the first above the zone's top 102
+    t = select(history())
+    assert (t["kind"], t["price"], t["source"]) == ("structure projection 1.0", "105",
+                                                   "Hyperliquid 4h structure")
+    assert t["anchors"]["a"] == "90" and t["anchors"]["c"] == "95"
+
+
+def test_without_a_structure_to_project_there_is_no_target():
+    assert select(history(), structure=None) == \
+        "no defensible Target: no credible level above the entry zone, no structure to project"
+
+
+def test_r_and_fees_from_another_price():
+    t = {"price": "108"}
+    assert targets.r_from(t, "104", "99") == "0.80"
+    #: 0.045 % × (104 + 108) / (104 − 99) = 0.019 R
+    assert targets.fees_r(t, "104", "99", "0.00045") == "0.02"

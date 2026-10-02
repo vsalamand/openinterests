@@ -4,13 +4,14 @@ Vincent, 2026-10-01: once rules v3 run, record in normal operation how long
 each step takes and which plans became impossible to execute. For each
 rules-v3 plan, from what the system already writes:
 
-    signal close (the 4h candle)  → candle served by Hyperliquid (detection
+    the detection's 4h close → candle served by Hyperliquid (detection
     record) → detection read → plan written → sent in Telegram → card
-    opened → decision → execution declared
+    opened → decision → the entry level crossed (the reference's trigger) →
+    execution declared
 
-with, apart, the entry's closure at the pivot and the first mark above the
-maximum price (the follow), and whether the plan was still executable when
-it was decided. The decision instant is the notifier's (within a minute of
+with, apart, the plan's closure for good (invalidated, Target reached,
+expired) and the first mark above the entry zone's top (the follow), and
+whether the plan was still open when it was decided. The decision instant is the notifier's (within a minute of
 the press); an instant not recorded reads None, never estimated.
 
 `reads(ledger_lines)` measures the shared read budget from its ledger: the
@@ -32,7 +33,7 @@ def _s(a, b):
 
 def plan_row(fiche: dict, scan: "dict | None", card_at: "int | None") -> dict:
     s, w = fiche["signal"], fiche["entry_window"]
-    close = _ms(s["close_at"])
+    close = (scan or {}).get("signal_close_ms") or _ms(s["last_close_at"])
     served = (scan or {}).get("reads", {}).get("candle_served_ms")
     detected, written = _ms(fiche["scan_at"]), _ms(fiche["entry"]["at"])
     sent = _ms((fiche["approval"] or {}).get("sent_at"))
@@ -43,7 +44,7 @@ def plan_row(fiche: dict, scan: "dict | None", card_at: "int | None") -> dict:
     if fiche["decision"]["choice"] == "pending":
         at_decision = "not decided"
     elif closed is not None and decided is not None and closed <= decided:
-        at_decision = "entry already closed at the pivot"
+        at_decision = "plan already closed"
     else:
         at_decision = "executable as far as recorded"
     return {
@@ -53,7 +54,9 @@ def plan_row(fiche: dict, scan: "dict | None", card_at: "int | None") -> dict:
         "close_to_written_s": _s(close, written), "close_to_sent_s": _s(close, sent),
         "sent_to_opened_s": _s(sent, card_at), "opened_to_decided_s": _s(card_at, decided),
         "close_to_decided_s": _s(close, decided), "decided_to_filled_s": _s(decided, filled),
+        "triggered_after_s": _s(close, _ms(w["triggered_at"])),
         "entry_closed_after_s": _s(close, closed),
+        "closed_why": w["state"] if closed is not None else None,
         "first_above_max_after_s": _s(close, _ms(w["first_above_max_at"])),
         "at_decision": at_decision,
         "off_plan": (declared or {}).get("off_plan") or [],
@@ -75,7 +78,8 @@ def summary(rows: list) -> dict:
         "never_opened": sum(1 for r in rows if r["sent_to_opened_s"] is None),
         "entry_closed": sum(1 for r in rows if r["entry_closed_after_s"] is not None),
         "decided_after_closure": sum(1 for r in rows
-                                     if r["at_decision"] == "entry already closed at the pivot"),
+                                     if r["at_decision"] == "plan already closed"),
+        "triggered": sum(1 for r in rows if r["triggered_after_s"] is not None),
         "went_above_max": sum(1 for r in rows if r["first_above_max_after_s"] is not None),
         "off_plan_fills": sum(1 for r in rows if r["off_plan"]),
     }
