@@ -50,6 +50,9 @@ def test_the_testnet_trader_is_installed_but_never_started_by_the_installer():
 def test_the_testnet_trader_unit_names_no_network_and_holds_no_key():
     unit = (DEPLOY / "openinterests-momentum-trader.service").read_text()
     assert "scripts/machine/momentum_trader.py" in unit
-    assert "EnvironmentFile=/etc/openinterests/momentum-testnet.env" in unit
+    #: the existing Testnet agent, in memory for the campaign, never a new file on disk
+    assert "EnvironmentFile=/run/openinterests-momentum/testnet.env" in unit
+    assert "EnvironmentFile=-" not in unit                 # absent: the unit does not start
+    assert "/etc/openinterests/momentum-testnet.env" not in unit
     assert "mainnet" not in unit.lower().replace("never the master key", "")
     assert "OI_NETWORK" not in unit and "0x" not in unit

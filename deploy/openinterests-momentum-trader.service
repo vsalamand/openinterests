@@ -20,9 +20,14 @@ WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 # The Telegram bot and the approval registries: the approval service's file.
 EnvironmentFile=/etc/openinterests/approval.env
-# The Testnet agent key and account, deposited by Vincent (600, root):
-# HL_AGENT_KEY, HL_ACCOUNT_ADDRESS. Never the master key.
-EnvironmentFile=/etc/openinterests/momentum-testnet.env
+# THE TESTNET AGENT AND ACCOUNT ALREADY USED BY THE TESTNET CAMPAIGNS (agent
+# « oi-bot-testnet », attached to the Testnet account — public userRole), under
+# the names the transport reads: HL_AGENT_KEY, HL_ACCOUNT_ADDRESS. Never the
+# master key, never on disk: as for the 2026-09-21 campaigns, the file lives
+# in /run (memory, 600, root) for the campaign only, written at the GO from
+# the existing Testnet source without any value shown, and gone at a reboot.
+# Absent, the unit does not start — it never runs without its key.
+EnvironmentFile=/run/openinterests-momentum/testnet.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_trader.py
 Restart=on-failure
 RestartSec=5
