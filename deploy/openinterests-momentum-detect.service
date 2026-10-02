@@ -10,9 +10,11 @@ Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 Environment=OI_PAPER_SITE=/var/lib/openinterests/paper/site
 Environment=OI_MOMENTUM_ISSUE_V3=1
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_detect.py
-# SENT AT ONCE: the notifier runs as soon as the follow has had time to take
-# the new plans (it reloads every 2 s and writes the fiche within 10 s),
-# instead of waiting for its next minute.
-ExecStartPost=/bin/sh -c 'sleep 12; systemctl start --no-block openinterests-momentum-notify.service'
+# SENT AT ONCE: the notifier runs once the follow has taken the new plans —
+# it reloads every 2 s and writes a new plan at its first observation;
+# measured on the VPS on 2026-10-02 from 1.9 s to 14.8 s — at 12 s, then at
+# 30 s, instead of waiting for its next minute.
+ExecStartPost=/bin/sh -c 'sleep 12; systemctl start --no-block openinterests-momentum-notify.service; sleep 18; systemctl start --no-block openinterests-momentum-notify.service'
 TimeoutStartSec=900
+TimeoutStopSec=60
 MemoryMax=200M
