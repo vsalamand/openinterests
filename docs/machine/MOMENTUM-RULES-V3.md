@@ -16,19 +16,29 @@ perpetual is judged in this order, the first failure named:
 |---|---|---|
 | liquidity | 24 h notional > $5 M | the asset context at detection |
 | Daily context | close above the 50 EMA · RSI 14 within 55–75 · ADX 14 above 22 · 7-day change above BTC's or ETH's | the last Daily candle closed (read once a day, prepared at midnight) |
-| structure | **A** the leg's confirmed pivot low · **B** the most recent confirmed 4h pivot high, never closed above — the entry level · **C** the most recent confirmed pivot low after B, higher than A, never closed under — the invalidation · the last close strictly between C and B | closed 4h candles; a pivot is beyond the two candles before and after, confirmed once the second after has closed |
+| structure | **A** the leg's confirmed pivot low · **B** the most recent confirmed 4h pivot high with no 4h close above it between its confirmation and the detection — the entry level · **C** the most recent confirmed pivot low after B, higher than A, not closed under since — the invalidation · the last close strictly between C and B | closed 4h candles; a pivot is beyond the two candles before and after, confirmed once the second after has closed |
 | caps | 24 h change ≤ +30 % · 7-day change ≤ +60 % | 4h candles |
 | open interest | higher than 72 h before | five-minute captures |
 | funding | below +0.01 %/h (+0.015 %: extreme) | the asset context |
 
+- **No 4h close above B is required — the plan is sent before any.**
+  « Not closed above » describes B's history before the plan, not a
+  condition on what follows.
+- **Two states, never one for the other**: an instrument that passes the
+  Daily filters, and a plan one can execute — which needs the structure
+  A–B–C for its entry and its stop. The Daily filters alone never make a
+  trade; a Daily-qualified instrument without a structure gets no plan, and
+  no other entry method is implied. The detection records both
+  (`daily_qualified`, `without_structure`) and the Screener says so.
 - **Nothing from a candle to come**: A, B and C are confirmed by the last
   closed candle. The breakout candle's volume and form criteria are
   **removed** (their value is unknown when the plan is sent).
 - **One plan per structure** (contract, B, C): a structure seen again is
   named, never planned twice. **Several plans per contract** for distinct
   structures, each with its own entry, stop, size, Target, decision,
-  execution and result. The « plan already active » block is removed; the
-  14-day block after a stop is kept.
+  execution and result. The « plan already active » block is removed, and
+  so is the 14-day wait after a stop (Vincent, 2026-10-02): a stop on one
+  plan blocks no new structure.
 - More than six at one close: the most liquid six; at most six proposals
   per detection.
 - **Sent at once**: the follow writes a new plan at its first observation,
@@ -39,7 +49,10 @@ perpetual is judged in this order, the first failure named:
 - **Entry above B**, by hand. Approving records a decision: **neither an
   order nor a fill**.
 - **Entry zone — a convention, not an optimum**: from B up to the lower of
-  B + 0.5R and the price at which the stop would lie 10 % away.
+  B + 0.5R and the price at which the stop would lie 10 % away. **A
+  credible resistance inside the zone bounds it** one price step under that
+  level, which becomes the Target (« under a credible resistance »); one
+  right above B leaves no plan, with that reason.
 - **Closed for good**: at the stop, at the Target reached once (even if the
   price comes back under), or when the signal expires (48 hours) before any
   entry. A price back inside reopens nothing.
@@ -78,19 +91,27 @@ Size = 0.75 % of the reference capital ÷ (B − stop), rounded down.
   confirmed anchors**: C + k × (B − A), the first of k = 1.0, 1.272, 1.618,
   2.618 above the zone. Without either, **no plan**: the instrument stays a
   visible candidate, its reason named.
-- **R available**: to the Target from the entry, at the price now (on the
-  card at decision) and from the declared fill (Journal, review), with the
-  estimated taker fees in and out.
+- **R available**: to the Target at the entry level B and at the zone's
+  top; at the price now **only when it lies inside the zone**, where the
+  entry is allowed (under B a plan sent before the move shows no current
+  R); and from the declared fill (Journal, review). Estimated taker fees
+  in and out, at the entry.
 - **Sale**: one third at the Target (recommended); the rest keeps the
   initial stop, then the **trailing stop from +2R** (the higher of the 4h
   EMA 10 and the lowest low of the last three closed 4h candles, never
-  lowered). Nothing is sold at +2R. **No forced exit after 14 days**; the
-  time held and the funding so far are shown.
+  lowered). Nothing is sold at +2R. **No trade duration limit**
+  (`time_limit_at` is null in v3); the time held and the funding so far are
+  shown.
 
 ## 6 · Several plans, cumulated risk
 
-The residual risk of a plan: the size still held × (fill − stop) for a
-declared trade, the planned risk of an approved plan not executed yet. At
+The residual risk of a plan: the size still held × (fill − the stop
+protecting it now) for a declared trade — a measured trade's own active
+stop, else the plan's trailing stop once active, else the initial stop —
+and the planned risk of an approved plan not executed yet. **The cap at
+Approve does not bound a manual fill**: a larger fill is recorded as
+declared, and the declaration says it takes the cumulated risk over the
+proposed caps. At
 Approve, the card shows what the plan would leave open: **1.5 % per
 instrument, 3 % for the portfolio — proposed caps**, enforced only once
 ratified (`OI_MOMENTUM_RISK_CAPS=enforce`, deploy PR #696). Every plan stays
@@ -106,11 +127,11 @@ visible.
 | outperformance | 24 h and 7 days | 7 days |
 | volume · candle form | Daily breakout candle | **removed** (unknown when sent) |
 | score | six factors, six best | none; six most liquid |
-| plans per contract | one active | one per structure, several |
+| plans per contract | one active, then 14 days after a stop | one per structure, several; no wait after a stop |
 | entry | the mark at issuance | conditional above B, zone up to a convention, closed for good |
 | stop | under the Daily breakout low | under the higher low C |
 | Target | none | nearest credible resistance above the zone, else the structure's projection; none → no plan |
-| exit | stop, trailing from +2R, 14 days | a third at the Target, the rest at the stop or trailing from +2R, no time limit |
+| exit | stop, trailing from +2R, 14 days | a third at the Target, the rest at the stop or trailing from +2R, no trade duration limit |
 | execution | approved plans only | any real fill, off-plan marked; partial sales declared |
 | risk at approval | 0.75 % per plan | the same, with the cumulated residual risk shown (caps proposed) |
 
@@ -134,21 +155,31 @@ to the fiche, the page and the registry, two approvals, the cumulated risk
 **Described on the sample already read** (80 contracts, 680 days; open
 interest and funding not replayed; no profitability test): about 63 plans
 a month; within 48 hours 46 % crossed the entry level, 51 % were
-invalidated before any entry, 3 % expired; Target median +2.16R from the
-entry (343 of 1 415 under 1R); stop median 6.0 %; sent a median 3.0 % under
-the entry.
+invalidated before any entry, 3 % expired; Target median +1.42R from B;
+stop median 6.0 %; sent a median 3.0 % under the entry. **Coverage**: of
+the (instrument, 4h close) pairs passing the Daily filters, 15 % had a
+confirmed structure — the other 85 % got no plan.
 
 **Uncertain on R**: no figure here shows a net edge. The plan's reference
 outcome and your trades are recorded apart, never summed.
 
 ## 9 · Decisions to ratify
 
-1. **A minimum R to the Target** — none today. Bounded comparison on the
-   130 plans described before (Target R from the plan price): no floor keeps
-   128 plans, of which 30 sell a third at a near Target (median +0.35R) then
-   stop the rest — about −0.55R each instead of −1R; a 0.5R floor keeps 88;
-   1R keeps 58 and removes that case; 1.5R keeps 36; 2R keeps 23. Every plan
-   below a floor would stay a visible candidate.
+1. **A minimum R to the Target** — none today. Descriptive, on the
+   anticipated rule as built (sample of §8, 1 413 plans with a Target,
+   zone bounded by a credible resistance in 261 of them):
+
+   | minimum R | plans kept, R at B | R at the zone's top |
+   |---|---|---|
+   | none | 1 413 | 1 413 |
+   | 0.5 | 1 100 | 825 |
+   | 1 | 856 | 615 |
+   | 1.5 | 675 | 485 |
+   | 2 | 575 | 399 |
+
+   A third sold at a Target of +xR, then the rest stopped: x/3 − 2/3 R
+   before fees (−0.5R at +0.5R, −0.33R at +1R, 0 at +2R). Every plan below
+   a floor would stay a visible candidate.
 2. **The sale at the Target**: one third, the trailing unchanged on the rest.
 3. **The cumulated caps**: 1.5 % per instrument, 3 % for the portfolio, enforced at Approve.
 4. **Go-live** (#696): the detection, the captures moved off the closes, the
