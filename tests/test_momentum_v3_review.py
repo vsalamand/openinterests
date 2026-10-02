@@ -103,8 +103,8 @@ def test_a_manual_mainnet_fill_larger_than_planned_is_recorded_and_its_risk_said
     #: Testnet (today's venue): the Mainnet counter does not move, nothing is said
     _status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields))
     assert "Mainnet risk" not in page
-    monkeypatch.setattr(record, "EXECUTION_VENUE", record.PRICE_VENUE)
-    status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields))
+    status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields,
+                                                             venue="Hyperliquid Mainnet"))
     #: (3.52 − 3.180) × 600 = $204 on a $10 000 reference: 2.04 % > the 1.5 % per instrument
     assert status == 200 and "over the proposed cap of 1.5 % per instrument" in page
     assert "not ratified" in page
@@ -132,3 +132,36 @@ def test_a_mainnet_trade_replaces_the_planned_risk_by_its_own():
     f["execution"]["declared"]["venue"] = "Hyperliquid Mainnet"
     f["trade_result"] = {"state": "open", "exit": None}
     assert risk.residual(f) == (D("3.512") - D("3.180")) * 250
+
+
+# the venue of a declared execution is chosen (Vincent's Mainnet path, 2026-10-02) ----------
+
+def test_an_execution_declared_on_mainnet_is_recorded_measured_and_counted(tmp_path):
+    from tests.test_momentum_admin import admin, form
+    from tests.momentum_v3_example import PID
+    f = v3_fiche()
+    f["decision"] = dict(f["decision"], choice="approved", at="2026-10-02T00:05:00.000Z")
+    a, store, _r = admin(tmp_path, f)
+    fields = dict(at="2026-10-02 02:09", entry_price="3.512", size="200",
+                  venue="Hyperliquid Mainnet")
+    status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields))
+    assert status == 200 and "Executed on <b>Hyperliquid Mainnet</b>" in page
+    assert a.post(f"/momentum/{PID}/confirm", {}, form(a, **fields))[0] == 303
+    g = store.load(PID)
+    assert g["execution"]["declared"]["venue"] == "Hyperliquid Mainnet"
+    assert g["trade_result"] is not None and record.measured(g)
+    assert risk.residual(g) == (D("3.512") - D("3.180")) * 200
+
+
+def test_the_venue_defaults_to_testnet_and_an_unknown_one_is_refused(tmp_path):
+    from tests.test_momentum_admin import admin, form
+    from tests.momentum_v3_example import PID
+    f = v3_fiche()
+    f["decision"] = dict(f["decision"], choice="approved", at="2026-10-02T00:05:00.000Z")
+    a, store, _r = admin(tmp_path, f)
+    status, page = a.post(f"/momentum/{PID}/review", {}, form(
+        a, at="2026-10-02 02:09", entry_price="3.512", size="200", venue="Binance"))
+    assert status == 400 and "The venue is Hyperliquid Testnet or Hyperliquid Mainnet." in page
+    assert a.post(f"/momentum/{PID}/confirm", {}, form(
+        a, at="2026-10-02 02:09", entry_price="3.512", size="200"))[0] == 303
+    assert store.load(PID)["execution"]["declared"]["venue"] == "Hyperliquid Testnet"

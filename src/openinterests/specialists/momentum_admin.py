@@ -71,8 +71,13 @@ def off_plan(fiche, price: Decimal, at_ms: int) -> list:
 
 
 def parse_declaration(fiche, at_text: str, price_text: str, size_text: str, *,
-                      now_ms: int) -> dict:
-    """The declared values, checked; `Refused` with the reason otherwise."""
+                      now_ms: int, venue_text: "str | None" = None) -> dict:
+    """The declared values, checked; `Refused` with the reason otherwise.
+    `venue_text`: where it was executed — Hyperliquid Testnet (the default)
+    or Mainnet, chosen in the form (Vincent's Mainnet path, 2026-10-02)."""
+    venue = (venue_text or "").strip() or record.EXECUTION_VENUE
+    if venue not in record.VENUES:
+        raise Refused("The venue is Hyperliquid Testnet or Hyperliquid Mainnet.")
     try:
         local = datetime.strptime(at_text.strip(), "%Y-%m-%d %H:%M").replace(tzinfo=PARIS)
     except ValueError:
@@ -97,7 +102,7 @@ def parse_declaration(fiche, at_text: str, price_text: str, size_text: str, *,
     pct = (risk / Decimal(fiche["reference_capital_usd"]) * 100).quantize(CENT)
     return {"at_ms": at_ms, "entry_price": str(price), "size": str(size),
             "risk_taken_usd": str(risk), "risk_taken_pct": str(pct),
-            "plus_2r": str(price + 2 * (price - stop)),
+            "plus_2r": str(price + 2 * (price - stop)), "venue": venue,
             "target_r": (None if not fiche.get("target") else
                          str(((Decimal(fiche["target"]["price"]) - price) / (price - stop))
                              .quantize(CENT))),
@@ -113,7 +118,7 @@ def declare(store, plan_id: str, values: dict, *, now_ms: int) -> dict:
         fiche["execution"] = dict(
             fiche["execution"], state="declared",
             declared={"at": at, "entry_price": values["entry_price"], "size": values["size"],
-                      "confirmed_at": record.iso(now_ms), "venue": record.EXECUTION_VENUE,
+                      "confirmed_at": record.iso(now_ms), "venue": values["venue"],
                       "off_plan": list(values["off_plan"])},
             risk_taken_usd=values["risk_taken_usd"], risk_taken_pct=values["risk_taken_pct"])
         fiche["events"] = fiche["events"] + [{
@@ -245,7 +250,10 @@ class MomentumSection:
                   f'<input id="entry_price" name="entry_price" value="{h(v["entry_price"])}" '
                   f'inputmode="decimal">'
                   f'<label for="size">Size ({h(fiche["instrument"])})</label>'
-                  f'<input id="size" name="size" value="{h(v["size"])}" inputmode="decimal">')
+                  f'<input id="size" name="size" value="{h(v["size"])}" inputmode="decimal">'
+                  f'<label for="venue">Executed on</label><select id="venue" name="venue">'
+                  + "".join(f'<option{" selected" if x == v.get("venue", record.EXECUTION_VENUE) else ""}>'
+                            f'{h(x)}</option>' for x in record.VENUES) + '</select>')
         corps = (f'<div class="card"><p>{h(fiche["instrument"])} LONG · entry '
                  f'{h(fiche["entry"]["price"])} · stop {h(fiche["initial_stop"])} · '
                  f'{h(_decided(fiche))}</p>'
@@ -255,8 +263,8 @@ class MomentumSection:
     def review(self, fiche, values, raw) -> str:
         a = self.admin
         hidden = "".join(f'<input type="hidden" name="{k}" value="{h(raw[k])}">'
-                         for k in ("at", "entry_price", "size"))
-        corps = (f'<div class="card"><p>Executed on <b>{h(record.EXECUTION_VENUE)}</b>, '
+                         for k in ("at", "entry_price", "size", "venue"))
+        corps = (f'<div class="card"><p>Executed on <b>{h(values["venue"])}</b>, '
                  f'{h(paris_text(values["at_ms"]))} · '
                  f'{h(values["entry_price"])} × {h(values["size"])} '
                  f'{h(fiche["instrument"])}</p>'
@@ -312,7 +320,7 @@ class MomentumSection:
         """The cap at approval does not bound a manual fill: a larger one is
         recorded as declared, and said to be over the proposed caps."""
         #: THE COUNTER IS MAINNET RISK: a Testnet fill changes nothing in it.
-        if fiche.get("entry_window") is None or record.EXECUTION_VENUE != record.PRICE_VENUE:
+        if fiche.get("entry_window") is None or values["venue"] != record.PRICE_VENUE:
             return ""
         from openinterests.research.momentum_breakout import risk
         x = risk.with_fill(self.store.all(), fiche, values["risk_taken_usd"])
@@ -376,10 +384,10 @@ class MomentumSection:
             return 303, "/momentum"
         if not awaiting(fiche):
             return 400, self.home(erreur="This plan has no execution to declare.")
-        raw = {k: form.get(k, [""])[0] for k in ("at", "entry_price", "size")}
+        raw = {k: form.get(k, [""])[0] for k in ("at", "entry_price", "size", "venue")}
         try:
             values = parse_declaration(fiche, raw["at"], raw["entry_price"], raw["size"],
-                                       now_ms=now_ms)
+                                       now_ms=now_ms, venue_text=raw["venue"])
             if parts[2] == "review":
                 return 200, self.review(fiche, values, raw)
             declare(self.store, fiche["plan_id"], values, now_ms=now_ms)
