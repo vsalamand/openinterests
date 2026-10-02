@@ -70,6 +70,7 @@ class Tracked:
         self.start_ms = record.ms(fiche["entry"]["at"])
         self.trade = follow.trade_leg(fiche)
         self.declared_at = None if self.trade is None else fiche["execution"]["declared"]["at"]
+        self.sales = len(fiche["execution"].get("sales", []))
         self.events = []                        # not yet written to the fiche
         self.rows = []                          # raw stream rows not yet appended
         self.minute = None                      # the minute being summarised
@@ -235,7 +236,8 @@ class FollowService:
                     and ex["declared"] else None
                 if tracked is None:
                     self.tracked[pid] = self._track(fiche, now_ms)
-                elif declared_at and tracked.declared_at != declared_at:
+                elif declared_at and (tracked.declared_at != declared_at
+                                      or tracked.sales != len(ex.get("sales", []))):
                     self.flush(now_ms, force=True)
                     self.tracked[pid] = self._track(self.store.load(pid), now_ms,
                                                     fresh_trade=True)

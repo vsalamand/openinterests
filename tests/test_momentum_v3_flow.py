@@ -70,6 +70,7 @@ R to the Target: +0.38R at the entry · +0.63R at the price now · fees ≈ 0.01
 Before it: 3.550 previous week low (a former support, not a resistance)
 +2R <b>4.140</b>: trailing stop starts on the rest, nothing sold there · exit at the stop, no time limit
 No order is placed: approving records your decision; you enter by hand above 3.500 and declare your fill.
+Open risk with this plan: COINA 0.75 % · all plans 0.75 % — proposed caps 1.5 % / 3 % (not enforced yet)
 
 <b>Structure (4h)</b>
 Pivot high 3.500 · higher low 3.1801 above the leg's low 3.050 · last close 3.420, under the entry

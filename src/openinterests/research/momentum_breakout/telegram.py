@@ -331,7 +331,7 @@ def approval_refusal(fiche: dict, price) -> "str | None":
     if mark > Decimal(w["max_price"]):
         return (f"Price {mark} is above the entry zone's top {w['max_price']}: Approve is "
                 f"refused while it stays there.")
-    return None
+    return (fiche.get("exposure_at_press") or {}).get("refusal")
 
 
 def _paris_hm(iso_text: str) -> str:
@@ -429,6 +429,12 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None) -> str:
     lines.append(f"+2R {_b(esc(fiche['activation_2r_price']))}: " + esc(PLUS_2R_EFFECT_TARGET))
     lines.append(esc(f"No order is placed: approving records your decision; you enter by hand "
                      f"above {w['level']} and declare your fill."))
+    x = fiche.get("exposure_at_press")
+    if x:
+        lines.append(esc(f"Open risk with this plan: {fiche['instrument']} {x['instrument_pct']} % "
+                         f"· all plans {x['portfolio_pct']} % — proposed caps "
+                         f"{x['instrument_cap']} % / {x['portfolio_cap']} % "
+                         f"({'enforced' if x['enforced'] else 'not enforced yet'})"))
     state = approval_refusal(fiche, price)
     if state:
         lines.append(_b(("⛔ " if state.startswith("Closed") else "⚠️ ") + state))
