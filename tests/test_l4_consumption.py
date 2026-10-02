@@ -393,3 +393,48 @@ def test_no_clock_is_ever_read():
     source = Path(CS.__file__).read_text(encoding="utf-8")
     for horloge in ("import time", "datetime", "time.time", "time.monotonic"):
         assert horloge not in source, horloge
+
+
+def test_a_reconciled_round_trip_frees_the_coin_for_the_next_trade(tmp_path):
+    """MOMENTUM TESTNET (Vincent, 2026-10-02) : un nouveau trade sur le
+    contrat est possible une fois la sortie et les ordres CONFIRMÉS. Un
+    ordre que la réconciliation a rapproché d'une issue terminale ne vit
+    plus ; seul un ordre encore en vol bloque."""
+    entree = [*_ordre("0xentree", fill=True),
+              {"event": "reconciled", "cloid": "0xentree", "coin": COIN}]
+    sortie = [{"event": "target", "cloid": "0xsortie", "coin": COIN,
+               "side": -1, "qty": 1.0, "boundary": 2, "intent": "close",
+               "reduce_only": True},
+              {"event": "ack", "cloid": "0xsortie", "coin": COIN, "oid": 8},
+              {"event": "fill", "cloid": "0xsortie", "coin": COIN,
+               "qty": 1.0},
+              {"event": "reconciled", "cloid": "0xsortie", "coin": COIN}]
+    _accord(tmp_path, l1=({"event": "unblock"}, *entree, *sortie))
+    consommateur = _consommateur(tmp_path)
+    try:
+        assert consommateur.consume(ID)["event"] == "consommée"
+    finally:
+        consommateur.close()
+
+
+def test_a_live_take_profit_still_blocks_the_coin(tmp_path):
+    """LE CONTRE-TEST : un ordre accusé et non rapproché vit encore."""
+    entree = [*_ordre("0xentree", fill=True),
+              {"event": "reconciled", "cloid": "0xentree", "coin": COIN}]
+    sortie = [{"event": "target", "cloid": "0xsortie", "coin": COIN,
+               "side": -1, "qty": 1.0, "boundary": 2, "intent": "close",
+               "reduce_only": True},
+              {"event": "ack", "cloid": "0xsortie", "coin": COIN, "oid": 8},
+              {"event": "fill", "cloid": "0xsortie", "coin": COIN,
+               "qty": 1.0},
+              {"event": "target", "cloid": "0xtp", "coin": COIN, "side": -1,
+               "qty": 1.0, "boundary": 3, "intent": "take_profit",
+               "reduce_only": True, "kind": "take_profit"},
+              {"event": "ack", "cloid": "0xtp", "coin": COIN, "oid": 9}]
+    _accord(tmp_path, l1=({"event": "unblock"}, *entree, *sortie))
+    consommateur = _consommateur(tmp_path)
+    try:
+        with pytest.raises(ExecutionRefusal, match="ordre non clos"):
+            consommateur.consume(ID)
+    finally:
+        consommateur.close()

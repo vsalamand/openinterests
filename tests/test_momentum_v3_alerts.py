@@ -42,12 +42,13 @@ def test_the_alert_tells_positions_apart_from_plans_waiting_and_never_refuses():
                                            venue="Hyperliquid Testnet")
     plan = v3_fiche()
     x = risk.exposure(others + [testnet, plan], plan)
-    #: positions: (3.512 − 3.180) × 250 = $83 → 0.83 %; waiting: b, c, the Testnet-declared t
-    #: (its planned $75 stays: Testnet adds nothing of its own) and this plan, $75 each
-    assert x["positions_pct"] == D("0.83") and x["waiting_pct"] == D("3.00")
-    assert x["instrument_pct"] == D("3.08") and x["portfolio_pct"] == D("3.83")
-    assert x["over"] == ["COINA 3.08 % over the 1.5 % per-instrument benchmark",
-                         "all plans 3.83 % over the 3 % overall benchmark"]
+    #: positions: (3.512 − 3.180) × 250 = $83 → 0.83 %; waiting: b, c and this plan, $75
+    #: each — the Testnet-executed t counts for nothing (Vincent, 2026-10-02 evening:
+    #: Testnet trades are no Mainnet risk)
+    assert x["positions_pct"] == D("0.83") and x["waiting_pct"] == D("2.25")
+    assert x["instrument_pct"] == D("2.33") and x["portfolio_pct"] == D("3.08")
+    assert x["over"] == ["COINA 2.33 % over the 1.5 % per-instrument benchmark",
+                         "all plans 3.08 % over the 3 % overall benchmark"]
     assert "refusal" not in x
 
 

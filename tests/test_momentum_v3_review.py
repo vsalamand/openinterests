@@ -118,13 +118,21 @@ def tmp_path_factory_free():
 
 # the counter is Mainnet risk: a Testnet declaration changes nothing (Vincent, 2026-10-02) --
 
-def test_a_testnet_declaration_never_changes_the_mainnet_risk_counter():
+def test_a_testnet_trade_is_never_mainnet_risk():
+    """Vincent, 2026-10-02 evening: Testnet trades do not count as Mainnet
+    risk — neither its position nor the plan's planned risk."""
     f = declared()                                      # approved, declared on Testnet, 250 at 3.512
-    #: the plan's planned risk stays committed on Mainnet: $75.00
-    assert risk.residual(f) == D("75.00")
+    assert risk.residual(f) == 0
     f["execution"]["sales"] = [{"at": "2026-10-02T00:20:00.000Z", "price": "3.60",
                                 "size": "250", "confirmed_at": "2026-10-02T00:30:00.000Z"}]
-    assert risk.residual(f) == D("75.00")
+    assert risk.residual(f) == 0
+
+
+def test_a_plan_approved_as_a_testnet_order_is_not_waiting_on_mainnet():
+    f = declared()
+    f["execution"] = dict(f["execution"], state="not entered", declared=None)
+    assert risk.residual(f) == D("75.00")              # a paper approval still waits
+    assert risk.residual(f, frozenset({f["plan_id"]})) == 0
 
 
 def test_a_mainnet_trade_replaces_the_planned_risk_by_its_own():

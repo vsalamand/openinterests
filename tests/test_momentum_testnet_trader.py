@@ -1,0 +1,699 @@
+"""THE MOMENTUM TESTNET PATH, END TO END, ON A STRICT DOUBLE OF THE BOOK.
+
+Vincent, 2026-10-02. The scene is the production path: the real notifier
+proposes a Testnet order fiche into a real `intentions.jsonl`; Vincent's
+presses go through the real approval service on the strict Telegram
+double; the trader sends through the real `ApprovedOrderRunner` and
+`Executor`, the real signed transport wrapping a strict SDK signer, on a
+small Testnet book (`tests/momentum_testnet_double.py`). Mainnet — the
+recommendation's own source — answers its mid price and 4-hour candles.
+
+The plan is `tests/momentum_v3_example.py`: stop 3.180, maximum price
+3.5333, Target 3.620, 1 % of the reference capital = $75 at risk: at the
+maximum price, 75 / (3.5333 − 3.180) = 212.29 → 212 on a whole-unit step.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from openinterests.research.machine.execution import Executor, Journal
+from openinterests.research.machine.l4 import registry
+from openinterests.research.machine.l4 import service as S
+from openinterests.research.machine.prelive import REFUSED_PERMISSION
+from openinterests.research.machine.wiring import _CloidSigner, _SignedTransport
+from openinterests.research.momentum_breakout import campaign, notify
+from openinterests.research.momentum_breakout import record as rec
+from openinterests.research.momentum_breakout import risk
+from openinterests.research.momentum_breakout import telegram as tg
+from openinterests.research.momentum_breakout import trader as T
+from openinterests.research.paper.model import utc
+from tests.momentum_testnet_double import ACCOUNT, Book, Mainnet
+from tests.momentum_v3_example import PID, v3_fiche
+from tests.test_momentum_notify import CHAT, JETON, Scene
+from tests.test_momentum_v3_flow import detection
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+D = Decimal
+ROOT = Path(__file__).resolve().parents[1]
+H4 = 4 * 3600 * 1000
+CAMPAIGN = "momentum-testnet-1"
+
+
+def _unblock():
+    spec = importlib.util.spec_from_file_location(
+        "probe_unblock", ROOT / "scripts" / "machine" / "probe_unblock.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.unblock
+
+
+class Gate:
+    def __init__(self, outcome=REFUSED_PERMISSION):
+        self.outcome = outcome
+
+    def withdrawal_is_refused(self):
+        return {"outcome": self.outcome, "why": "agent wallet cannot withdraw"}
+
+
+class Crash(BaseException):
+    """A stop of the process — outside `Exception`, so no handler swallows it."""
+
+
+class TN:
+    """The whole path on one plan (or several), Testnet and Mainnet doubled."""
+
+    def __init__(self, tmp_path, *plans, mark="3.45", main=None, go=True, gate=None,
+                 szd=0, candles=None):
+        plans = plans or (v3_fiche(),)
+        for f in plans:
+            f["follow"] = dict(f["follow"], observations=3, median_interval_s="1.0",
+                               max_interval_s="1.5")
+        self.sc = Scene(tmp_path, *plans)
+        sc = self.sc
+        (sc.root / "scans").mkdir(parents=True, exist_ok=True)
+        for f in plans:
+            (sc.root / "scans" / f"scan-{f['scan_id']}.json").write_text(
+                json.dumps(dict(detection(f), plans=[p["plan_id"] for p in plans
+                                                     if p["scan_id"] == f["scan_id"]],
+                                plans_issued=len(plans))))
+        self.book = Book(coins={"COINA": (szd, mark)}, now_ms=sc.t * 1000)
+        self.main = Mainnet({"COINA": main or mark}, candles=candles)
+        sc.service.fermer()
+        sc.service = S.Service({"jeton": JETON, "chat": CHAT, "approbateur": CHAT,
+                                "repertoire": str(sc.approval), "momentum": str(sc.root)},
+                               transport=sc.double, now=lambda: utc(sc.t),
+                               testnet_info=self.book.http)
+        self.sent = []
+        self.crash_next = False
+        self.p = T.paths(sc.root)
+        self.p["dir"].mkdir(parents=True, exist_ok=True)
+        Journal(self.p["journal"]).append({"event": "block", "candidate": tg.STRATEGY_ID,
+                                           "why": "armed at install"})
+        if go:
+            self.write_go()
+            _unblock()(journal_path=self.p["journal"], candidate=tg.STRATEGY_ID,
+                       run=CAMPAIGN, why="GO Vincent (test)")
+        self.gate = gate or Gate()
+        self.trader = self.new_trader()
+        self.opening = self.trader.open_campaign()
+        self.trader.cycle()
+
+    def write_go(self, **over):
+        go = {"campaign": CAMPAIGN, "network": "testnet", "account": ACCOUNT,
+              "modules_sha256": campaign.modules_digest(),
+              "not_before": utc(self.sc.t - 60), "not_after": utc(self.sc.t + 7 * 86400)}
+        go.update(over)
+        self.p["go"].write_text(json.dumps(go))
+
+    def _send(self, text):
+        if self.crash_next:
+            self.crash_next = False
+            raise Crash()
+        self.sent.append(text)
+
+    def new_trader(self):
+        tx = _SignedTransport("testnet", account_address=ACCOUNT,
+                              signer=_CloidSigner(self.book.signer), http=self.book.http)
+        ex = Executor(Journal(self.p["journal"]), tx, candidate=tg.STRATEGY_ID)
+        return T.Trader(root=self.sc.root, approval_dir=self.sc.approval, executor=ex,
+                        send=self._send, clock=lambda: self.sc.t, gate=self.gate,
+                        mainnet_post=self.main)
+
+    def restart(self):
+        self.trader.close()
+        self.trader = self.new_trader()
+        self.trader.open_campaign()
+
+    def notify(self):
+        return notify.Notifier(root=self.sc.root, approval_dir=self.sc.approval,
+                               transport=self.sc.double, jeton=JETON, chat=CHAT,
+                               clock=lambda: self.sc.t, testnet_info=self.book.http).run()
+
+    def confirm(self, pid=PID):
+        assert self.sc.press("a", pid)["verdict"] == "confirmation_demandee"
+        return self.sc.press("c", pid)
+
+    def cycle(self, dt=11):
+        self.sc.t += dt
+        self.book.t = max(self.book.t, self.sc.t * 1000)
+        return self.trader.cycle()
+
+    def tick(self, mark, main=None):
+        self.book.tick("COINA", mark)
+        self.main.mids["COINA"] = str(main or mark)
+
+    def orders(self, **match):
+        return [c for c in self.book.calls if c["verb"] == "order"
+                and all(c.get(k) == v for k, v in match.items())]
+
+    def lines(self, name):
+        return registry.read(self.sc.approval / name)["lines"]
+
+    def log(self, event=None):
+        return [l for l in registry.read(self.p["trades"])["lines"]
+                if event is None or l["event"] == event]
+
+    def stops(self):
+        return {oid: o for oid, o in self.book.resting.items() if o["trigger"] is not None}
+
+    def held(self):
+        return self.book.positions.get("COINA", D(0))
+
+
+def opened(tmp_path, **kw):
+    tn = TN(tmp_path, **kw)
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    return tn
+
+
+# -- the order Confirm sends ---------------------------------------------------------------
+
+def test_the_card_names_the_testnet_order_and_its_price(tmp_path, sdk_types):
+    tn = TN(tmp_path)
+    tn.notify()
+    p = next(l for l in tn.lines("intentions.jsonl") if l.get("event") == "proposée")
+    assert (p["network"], p["account"]) == ("testnet", ACCOUNT)
+    assert (p["limit_px"], p["quantity"]) == (3.5333, 212.0)
+    tn.sc.open(PID)
+    card = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
+    assert "Testnet price now <b>3.45</b>" in card
+    assert "Testnet order at Confirm: buy up to 212 at 3.5333 at most" in card
+    assert "this Testnet order not counted" in card
+    tn.sc.press("a", PID)
+    screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
+    assert "Testnet price <b>3.45</b>" in screen
+    assert "buy up to 212 at 3.5333 at most (the plan's maximum price)" in screen
+    assert "SL 3.180 · Target 3.620 · R to the Target ≈ +0.63R" in screen
+    assert "Loss at the stop at most −$74.90" in screen
+    assert tn.book.calls == []                       # nothing before Confirm
+
+
+def test_confirm_sends_one_ioc_at_the_maximum_price_then_protects_the_fill(tmp_path,
+                                                                          sdk_types):
+    tn = opened(tmp_path)
+    entry = tn.orders(buy=True)
+    assert len(entry) == 1
+    assert entry[0]["type"] == {"limit": {"tif": "Ioc"}} and entry[0]["px"] == 3.5333
+    assert entry[0]["sz"] == 212.0 and entry[0]["reduce_only"] is False
+    assert entry[0]["expires_after"] is not None
+    assert tn.held() == 212
+    [stop] = tn.stops().values()
+    assert (stop["trigger"], stop["sz"], stop["reduce_only"]) == (D("3.18"), 212, True)
+    [sale] = [o for o in tn.book.resting.values() if o["trigger"] is None]
+    assert (sale["limit"], sale["sz"], sale["reduce_only"]) == (D("3.62"), 70, True)
+    texts = "\n".join(tn.sent)
+    for what in ("order sent", "filled", "protected", "Target sale placed"):
+        assert what in texts
+    d = tn.sc.store.load(PID)["execution"]["declared"]
+    assert (d["venue"], d["entry_price"], d["size"]) == ("Hyperliquid Testnet", "3.45", "212")
+    assert d["off_plan"] == []
+
+
+def test_a_partial_fill_is_protected_for_exactly_what_the_exchange_holds(tmp_path,
+                                                                        sdk_types):
+    tn = TN(tmp_path)
+    tn.book.ioc_fraction = D("0.5")
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    assert tn.held() == 106
+    [stop] = tn.stops().values()
+    assert stop["sz"] == 106 == tn.held()
+    [sale] = [o for o in tn.book.resting.values() if o["trigger"] is None]
+    assert sale["sz"] == 35                            # a third of what was filled
+    assert any("partly filled" in t and "the 106 not filled is cancelled" in t
+               for t in tn.sent)
+
+
+def test_nothing_filled_within_the_limit_is_no_trade_and_frees_the_contract(tmp_path,
+                                                                           sdk_types):
+    tn = TN(tmp_path)
+    tn.notify()
+    tn.confirm()
+    tn.tick("3.54")                                    # above the maximum after Confirm
+    tn.cycle(dt=2)
+    tn.cycle()
+    assert tn.held() == 0 and tn.stops() == {}
+    assert any("not executed" in t and "Nothing is held" in t for t in tn.sent)
+    assert [l["outcome"] for l in tn.log("closed")] == ["not filled"]
+    assert T.read_state(tn.sc.root, tn.sc.t * 1000)["busy"] == {}
+
+
+# -- one active trade per contract and account ------------------------------------------
+
+OTHER = "mbs-COINA-2026100100-2026100112"
+
+
+def add_second_plan(tn):
+    """A second plan on the same contract, detected later, proposed then."""
+    f = v3_fiche(plan_id=OTHER, scan_id="h4-2026-10-02T04")
+    f["follow"] = dict(f["follow"], observations=3, median_interval_s="1.0",
+                       max_interval_s="1.5")
+    tn.sc.store.save(f)
+    (tn.sc.root / "scans" / f"scan-{f['scan_id']}.json").write_text(
+        json.dumps(dict(detection(f), scan_id=f["scan_id"], plans=[OTHER])))
+    tn.notify()
+
+
+def test_a_second_approval_during_an_active_trade_creates_no_order(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    add_second_plan(tn)
+    calls = len(tn.book.calls)
+    other = OTHER
+    out = tn.sc.press("a", other)
+    assert out["condition"] == "entree"
+    assert "a Testnet trade (#1) is active on COINA" in out["reponse"]
+    #: EVEN A DECISION THAT REACHED THE REGISTRY sends nothing: the trader reads
+    #: the account and the journal again before any order.
+    from openinterests.research.machine.l4 import publication as P
+    tn.sc.service.fermer()                             # the service holds the decisions' lock
+    prop = next(l for l in tn.lines("intentions.jsonl") if l.get("event") == "proposée"
+                and other in l["objective"])
+    publisher = P.Publisher(tn.sc.approval / "decisions.jsonl", now=lambda: utc(tn.sc.t))
+    try:
+        line = publisher.decide({"event": "approuvée", "intention_id": prop["intention_id"],
+                                 "nonce": prop["nonce"], "not_before": prop["not_before"],
+                                 "not_after": prop["not_after"]})
+        publisher.publish({"intention_id": prop["intention_id"], "sha": line["sha"]})
+    finally:
+        publisher.close()
+    tn.cycle(dt=2)
+    assert len(tn.book.calls) == calls
+    assert tn.log("no_trade")[-1]["why"].startswith(
+        "a Testnet position is already open on COINA")
+    assert any("no trade" in t and "one trade at a time" in t for t in tn.sent)
+
+
+def test_an_uncertain_order_outcome_blocks_the_contract(tmp_path, sdk_types):
+    tn = TN(tmp_path)
+    Journal(tn.p["journal"]).append({"event": "undetermined", "coin": "COINA",
+                                     "why": "test: an outcome not read yet"})
+    tn.trader.cycle()
+    tn.notify()
+    out = tn.sc.press("a", PID)
+    assert "is not confirmed yet" in out["reponse"]
+    assert tn.book.calls == []
+
+
+def test_a_new_trade_is_possible_once_the_exit_and_its_orders_are_confirmed(tmp_path,
+                                                                            sdk_types):
+    tn = opened(tmp_path)
+    tn.tick("3.17")                                    # the stop fills on Testnet
+    tn.cycle()
+    tn.cycle()
+    assert tn.held() == 0 and tn.book.resting == {}
+    exit_text = next(t for t in tn.sent if "exit · Stop" in t)
+    assert "Result −$" in exit_text and "−1.0" in exit_text
+    assert [l["intention_id"] for l in tn.log("closed")]
+    tn.tick("3.45")
+    tn.cycle()
+    assert T.read_state(tn.sc.root, tn.sc.t * 1000)["busy"] == {}
+    add_second_plan(tn)
+    assert tn.confirm(OTHER)["verdict"] == "approuvée"
+    tn.cycle(dt=2)
+    assert len(tn.orders(buy=True)) == 2 and tn.held() == 212
+
+
+# -- the remaining quantity stays protected --------------------------------------------
+
+def test_a_target_touched_without_a_fill_is_no_sale(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    [sale_oid] = [oid for oid, o in tn.book.resting.items() if o["trigger"] is None]
+    tn.book.queued.add(sale_oid)
+    tn.tick("3.63")
+    tn.cycle()
+    assert tn.held() == 212
+    assert not any("a third sold" in t for t in tn.sent)
+    assert tn.sc.store.load(PID)["execution"]["sales"] == []
+
+
+def test_the_target_sale_fill_resizes_the_stop_of_the_rest(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    tn.tick("3.62")
+    tn.cycle()
+    assert tn.held() == 142
+    [stop] = tn.stops().values()
+    assert (stop["sz"], stop["trigger"]) == (142, D("3.18"))
+    assert any("a third sold at the Target" in t and "70 sold at 3.62" in t
+               for t in tn.sent)
+    assert tn.sc.store.load(PID)["execution"]["sales"][0]["size"] == "70"
+
+
+def candles_rising(end_ms, n=30, start=D("3.40"), step=D("0.015")):
+    first = end_ms // H4 * H4 - n * H4
+    return {first + i * H4: (start + i * step, start + i * step - D("0.02"))
+            for i in range(n)}
+
+
+def test_after_plus_2r_the_stop_trails_on_mainnet_candles_then_the_target_sale_resizes_it(
+        tmp_path, sdk_types):
+    plan = v3_fiche()
+    plan["target"] = dict(plan["target"], price="4.20")
+    tn = TN(tmp_path, plan)
+    tn.main.candles["COINA"] = candles_rising(tn.sc.t * 1000)
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    tn.tick("4.00")                                    # +2R from the fill 3.45: 3.99
+    tn.cycle()
+    tn.cycle()
+    [stop] = tn.stops().values()
+    level = tn.log("level")[-1]["level"]
+    assert stop["trigger"] == D(level) > D("3.18") and stop["sz"] == 212
+    assert "candleSnapshot" in tn.main.reads          # Mainnet's candles, not Testnet's
+    assert not any("trailing" in t.lower() for t in tn.sent)    # no message per move
+    tn.tick("4.20")
+    tn.cycle()
+    tn.cycle()
+    [stop] = tn.stops().values()
+    assert (stop["sz"], stop["trigger"]) == (142, D(level))
+
+
+def test_a_triggered_stop_stays_uncertain_until_testnet_confirms_its_fill(tmp_path,
+                                                                         sdk_types):
+    tn = opened(tmp_path)
+    tn.book.triggered_reads = 2
+    tn.tick("3.17")
+    tn.cycle()
+    assert any("not confirmed by Testnet" in t for t in tn.sent)
+    assert not any("exit ·" in t for t in tn.sent)
+    for _ in range(3):
+        tn.cycle()
+    assert any("exit · Stop" in t for t in tn.sent)
+
+
+def test_a_stop_removed_at_the_exchange_is_placed_again(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    [stop_oid] = tn.stops()
+    tn.book.cancel("COINA", tn.book.resting[stop_oid]["cloid"])
+    tn.cycle()
+    [stop] = tn.stops().values()
+    assert stop["sz"] == 212 == tn.held()
+
+
+def test_a_rejected_stop_raises_the_unprotected_alert(tmp_path, sdk_types):
+    tn = TN(tmp_path)
+    tn.notify()
+    tn.confirm()
+    original = tn.book.order
+
+    def refuse_triggers(name, is_buy, sz, px, order_type, reduce_only, cloid):
+        if "trigger" in order_type:
+            tn.book.calls.append({"verb": "order", "type": order_type})
+            return {"status": "ok", "response": {"type": "order", "data": {
+                "statuses": [{"error": "Invalid trigger price."}]}}}
+        return original(name, is_buy, sz, px, order_type, reduce_only, cloid)
+
+    tn.book.order = refuse_triggers
+    tn.cycle(dt=2)
+    assert any(t.startswith("⚠️") and "position NOT protected" in t for t in tn.sent)
+
+
+# -- restarts and messages ---------------------------------------------------------------
+
+def test_a_restart_repeats_no_message_and_keeps_the_protection(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    before, calls = list(tn.sent), len(tn.book.calls)
+    tn.restart()
+    tn.cycle()
+    tn.cycle()
+    assert tn.sent == before
+    assert len(tn.book.calls) == calls and len(tn.stops()) == 1
+
+
+def test_an_alert_cut_by_a_stop_is_sent_again_and_marked(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    tn.book.triggered_reads = 9                        # the stop's outcome stays unread
+    tn.tick("3.17")
+    tn.crash_next = True
+    with pytest.raises(Crash):
+        tn.cycle()
+    tn.restart()
+    tn.cycle()
+    [alert] = [t for t in tn.sent if "not confirmed by Testnet" in t]
+    assert alert.startswith(T.REPEAT)
+
+
+def test_a_cycle_message_cut_by_a_stop_is_recorded_unknown_not_repeated(tmp_path,
+                                                                       sdk_types):
+    tn = TN(tmp_path)
+    tn.notify()
+    tn.confirm()
+    tn.crash_next = True
+    with pytest.raises(Crash):
+        tn.cycle(dt=2)                                 # the « order sent » message
+    tn.restart()
+    tn.cycle()
+    states = [l["state"] for l in tn.log("message") if l["key"].endswith(":sent")]
+    assert states == ["sending", "unknown"]
+    assert not any("order sent" in t for t in tn.sent)
+    assert len(tn.stops()) == 1                        # the fill is still protected
+
+
+def test_a_confirmation_made_while_the_trader_was_stopped_sends_nothing(tmp_path,
+                                                                       sdk_types):
+    tn = TN(tmp_path)
+    tn.notify()
+    tn.trader.close()
+    tn.confirm()
+    tn.trader = tn.new_trader()
+    tn.trader.open_campaign()
+    tn.trader.cycle()
+    assert tn.book.calls == []
+    assert any("no trade" in t and "confirm a new card" in t for t in tn.sent)
+
+
+# -- two networks, one contract ------------------------------------------------------------
+
+def test_testnet_and_mainnet_prices_apart_send_nothing(tmp_path, sdk_types):
+    tn = TN(tmp_path, mark="3.45", main="3.40")      # 1.5 % apart
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    assert tn.book.calls == []
+    assert "away from Mainnet's 3.40" in tn.log("no_trade")[-1]["why"]
+
+
+def test_an_open_trade_drifting_from_mainnet_raises_one_alert(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    tn.tick("3.45", main="3.30")
+    tn.cycle()
+    tn.cycle()
+    assert sum("away from Mainnet's 3.30" in t for t in tn.sent) == 1
+
+
+# -- the campaign, and the Mainnet risk -------------------------------------------------------
+
+def test_without_the_go_the_card_is_a_recommendation_and_nothing_is_sent(tmp_path,
+                                                                         sdk_types):
+    tn = TN(tmp_path, go=False)
+    assert tn.opening["open"] is False
+    tn.notify()
+    p = next(l for l in tn.lines("intentions.jsonl") if l.get("event") == "proposée")
+    assert p["network"] == "paper"
+    assert tn.book.calls == []
+
+
+@pytest.mark.parametrize("go", [{"network": "mainnet"}, {"modules_sha256": {}},
+                                {"account": "0x" + "d4" * 20}],
+                         ids=["mainnet", "other-code", "other-account"])
+def test_a_go_for_anything_else_opens_nothing(tmp_path, sdk_types, go):
+    tn = TN(tmp_path)
+    tn.write_go(**go)
+    tn.restart()
+    assert tn.trader.opened is False
+
+
+def test_a_withdrawal_gate_not_refused_arms_the_breaker(tmp_path, sdk_types):
+    tn = TN(tmp_path, gate=Gate("accepted"))
+    assert tn.opening["open"] is False
+    assert Journal(tn.p["journal"]).read()[-1]["event"] == "block"
+
+
+def test_a_testnet_trade_adds_no_mainnet_risk(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    f = tn.sc.store.load(PID)
+    assert risk.residual(f) == 0
+    other = v3_fiche(plan_id="mbs-COINB-x", instrument="COINB")
+    assert risk.exposure([f, other], other)["waiting_pct"] == D("0.75")
+
+
+# -- the rest protected through restarts, on the state read from the exchange -------------
+
+def test_through_restarts_the_rest_stays_protected_partial_sale_and_trailing(tmp_path,
+                                                                           sdk_types):
+    plan = v3_fiche()
+    plan["target"] = dict(plan["target"], price="3.90")       # under +2R (3.99)
+    tn = TN(tmp_path, plan)
+    tn.main.candles["COINA"] = candles_rising(tn.sc.t * 1000)
+    tn.book.ioc_fraction = D("0.5")
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    assert tn.held() == 106 and [o["sz"] for o in tn.stops().values()] == [106]
+    tn.restart()
+    tn.tick("3.90")                                    # the Target sale fills: 35
+    tn.cycle()
+    tn.restart()
+    tn.cycle()
+    assert tn.held() == 71 and [o["sz"] for o in tn.stops().values()] == [71]
+    tn.tick("4.00")                                    # +2R: the rest trails
+    tn.cycle()
+    tn.restart()
+    tn.cycle()
+    [stop] = tn.stops().values()
+    assert stop["sz"] == 71 == tn.held() and stop["trigger"] > D("3.18")
+    sent = list(tn.sent)
+    tn.restart()
+    tn.cycle()
+    assert tn.sent == sent                             # nothing said twice
+
+
+def test_a_stop_between_the_new_stop_and_the_old_ones_cancel_keeps_one_stop(tmp_path,
+                                                                          sdk_types):
+    tn = opened(tmp_path)
+    tn.tick("3.62")                                    # the sale fills: the stop is replaced
+    real = tn.trader._cancel
+
+    def crash(cloid):
+        raise Crash()
+
+    tn.trader._cancel = crash
+    with pytest.raises(Crash):
+        tn.cycle()
+    assert len(tn.stops()) == 2                        # new one accepted, old one still there
+    tn.trader._cancel = real
+    tn.restart()
+    tn.cycle()
+    tn.cycle()
+    [stop] = tn.stops().values()
+    assert stop["sz"] == 142 == tn.held()
+
+
+def test_a_triggered_stop_read_after_a_restart_ends_the_trade_once(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    tn.book.triggered_reads = 1
+    tn.tick("3.17")
+    tn.restart()
+    for _ in range(3):
+        tn.cycle()
+    assert tn.held() == 0
+    assert sum("exit · Stop" in t for t in tn.sent) == 1
+    assert len(tn.log("closed")) == 1
+
+
+# -- each reason to send nothing, alone ---------------------------------------------------
+
+from openinterests.research.momentum_breakout import testnet as TNM  # noqa: E402
+
+QUIET = dict(mark="3.45", positions=[], open_orders=[], undetermined=False, in_flight=[],
+             listed=True, mainnet="3.45", divergence=D("0.01"))
+
+
+@pytest.mark.parametrize("change,why", [
+    ({}, None),
+    ({"positions": [{"coin": "COINA", "net": 5.0}]}, "position is already open"),
+    ({"open_orders": [{"coin": "COINA", "oid": 1, "qty": 1.0}]}, "an order is live"),
+    ({"undetermined": True}, "not confirmed yet"),
+    ({"in_flight": ["0xabc"]}, "not confirmed yet"),
+    ({"listed": False}, "not listed on Testnet"),
+    ({"mark": None}, "no Testnet price"),
+    ({"mark": "3.18"}, "at or under the stop"),
+    ({"mark": "3.62"}, "already reached on Testnet"),
+    ({"mainnet": None}, "no Mainnet price"),
+    ({"mainnet": "3.40"}, "away from Mainnet's"),
+    ({"positions": [{"coin": "COINB", "net": 5.0}]}, None),
+], ids=["sent", "position", "live-order", "undetermined", "in-flight", "unlisted",
+        "no-price", "stop", "target", "no-mainnet", "apart", "other-contract"])
+def test_each_reason_to_send_nothing(change, why):
+    got = TNM.why_no_trade(plan=v3_fiche(), **dict(QUIET, **change))
+    assert (got is None) if why is None else (why in got), got
+
+
+def test_the_size_is_one_percent_at_the_maximum_price():
+    assert TNM.size_for(v3_fiche(), 0) == (D(212), "")
+    assert TNM.size_for(v3_fiche(), 2) == (D("212.28"), "")
+
+
+def test_a_go_window_that_ended_sends_nothing(tmp_path, sdk_types):
+    tn = TN(tmp_path)
+    tn.notify()
+    tn.write_go(not_after=utc(tn.sc.t + 1))
+    tn.restart()
+    tn.sc.t += 5
+    tn.confirm()
+    tn.cycle(dt=2)
+    assert not tn.orders(buy=True)
+
+
+def test_a_consumed_approval_that_reached_no_exchange_is_no_trade(tmp_path, sdk_types):
+    """The runner proved nothing was sent (its window closed, or the breaker
+    refused the order after the consumption): never announced as sent."""
+    tn = TN(tmp_path)
+    tn.notify()
+    tn.confirm()
+
+    class Runner:
+        def envoyer(self, ident, *, boundary):
+            return {"event": "issue", "nature": "locale", "issue": "non_envoyée",
+                    "raison": "fenêtre close"}
+
+        def close(self):
+            pass
+
+    tn.trader._runner_factory = Runner
+    tn.cycle(dt=2)
+    assert not any("order sent" in t for t in tn.sent)
+    assert tn.log("no_trade")[-1]["why"] == "nothing reached Testnet (fenêtre close)"
+
+
+# -- the process: Testnet only ---------------------------------------------------------------
+
+def _script():
+    spec = importlib.util.spec_from_file_location(
+        "momentum_trader", ROOT / "scripts" / "machine" / "momentum_trader.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_process_builds_testnet_only_and_never_reads_a_network(tmp_path, sdk_types):
+    script = _script()
+    book = Book()
+    env = {"OI_MOMENTUM_DIR": str(tmp_path / "m"), "OI_APPROVAL_DIR": str(tmp_path / "a"),
+           "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1", "HL_ACCOUNT_ADDRESS": ACCOUNT,
+           "OI_NETWORK": "mainnet"}
+    trader = script.build(env, telegram=object(), signer=_CloidSigner(book.signer),
+                          http=book.http)
+    try:
+        assert trader.tx.network == "testnet" and trader.account == ACCOUNT
+        assert script.NETWORK == "testnet"            # a constant, not a setting
+    finally:
+        trader.close()
+
+
+def test_the_process_refuses_to_start_without_its_account(tmp_path):
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_APPROVAL_DIR": str(tmp_path),
+           "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1"}
+    assert _script().main(env) == 2
+
+
+def test_the_plan_page_shows_what_testnet_did_apart_from_the_mainnet_levels(tmp_path,
+                                                                          sdk_types):
+    from openinterests.research.momentum_breakout import pages, testnet
+    tn = opened(tmp_path)
+    tn.tick("3.17")
+    tn.cycle()
+    tn.cycle()
+    done = testnet.summary(tn.log())
+    f = dict(tn.sc.store.load(PID), testnet_trade=done[PID])
+    page = pages.render_plan(f, rendered_ms=tn.sc.t * 1000)
+    assert "Testnet trade" in page and "the levels above are computed on Mainnet" in page
+    assert "212 at 3.45" in page and "Messages</" in page and "all delivered" in page

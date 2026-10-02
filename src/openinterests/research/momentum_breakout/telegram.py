@@ -386,12 +386,17 @@ def _r_to(target, price, stop) -> "str | None":
     return _r_signed(str(((Decimal(target) - p) / (p - st)).quantize(Decimal("0.01"))))
 
 
-def plan_card(fiche: dict, number: int, *, page_url=None, price=None) -> str:
+def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=None) -> str:
     """THE RULES-v3 CARD, from the plan's fiche — the same source as the
     dashboard: a conditional entry sent before the move, its invalidation,
     its Target and the R available to it at the entry, now and (once
-    declared) at your fill; what is still possible now; the criteria."""
+    declared) at your fill; what is still possible now; the criteria.
+
+    `testnet`: for a Testnet order card, `{"proposee", "busy"}` — the price
+    is then Testnet's, and the card says the order Confirm sends and why it
+    cannot be sent now, if so (Vincent, 2026-10-02)."""
     from . import targets
+    from . import testnet as tn
     w, s, t = fiche["entry_window"], fiche["signal"], fiche["target"]
     entry, stop = Decimal(w["level"]), Decimal(fiche["initial_stop"])
     basis = ("lower of the entry + 0.5R and the 10 % stop limit; here "
@@ -405,7 +410,7 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None) -> str:
         mark, at_ms = price
         gap = (Decimal(mark) - entry) / entry * 100
         where = "under" if gap < 0 else "above"
-        lines.append(f"Price now {_b(esc(str(mark)))} "
+        lines.append(f"{'Testnet price' if testnet else 'Price'} now {_b(esc(str(mark)))} "
                      + esc(f"at {local_time(at_ms // 1000, seconds=True)} · "
                            f"{abs(gap).quantize(Decimal('0.01'))} % {where} the entry"))
     lines += [
@@ -437,13 +442,18 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None) -> str:
             f"{o['price']} {o['kind']} ({'credible' if o['credible'] else o['why'].split(':')[0]})"
             for o in before[:3])))
     lines.append(f"+2R {_b(esc(fiche['activation_2r_price']))}: " + esc(PLUS_2R_EFFECT_TARGET))
-    lines.append(esc(f"No order is placed: approving records your decision; you enter by hand "
-                     f"above {w['level']} and declare your fill."))
+    if testnet:
+        lines += tn.card_lines(fiche, testnet["proposee"], None)
+    else:
+        lines.append(esc(f"No order is placed: approving records your decision; you enter by "
+                         f"hand above {w['level']} and declare your fill."))
     x = fiche.get("exposure_at_press")
     if x:
+        included = ("this one included" if x.get("counted", True)
+                    else "this Testnet order not counted")
         lines.append(esc(f"Mainnet risk if approved — an estimate at the stops, not a maximum "
                          f"loss: positions {x['positions_pct']} % · approved plans waiting "
-                         f"{x['waiting_pct']} % (this one included) · {fiche['instrument']} "
+                         f"{x['waiting_pct']} % ({included}) · {fiche['instrument']} "
                          f"{x['instrument_pct']} % · all {x['portfolio_pct']} %"))
         if x["over"]:
             lines.append(_b("⚠️ Alert: " + esc(" · ".join(x["over"])))
@@ -454,6 +464,8 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None) -> str:
     state = approval_refusal(fiche, price)
     if state:
         lines.append(_b(("⛔ " if state.startswith("Closed") else "⚠️ ") + state))
+    elif testnet and testnet.get("busy"):
+        lines.append(tn.active_note(testnet["busy"]))
     if page_url:
         lines.append(f'<a href="{esc(page_url)}">Plan ›</a>')
     return "\n".join(lines + _criteria(why.criteria(fiche)))

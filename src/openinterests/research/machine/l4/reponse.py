@@ -60,7 +60,8 @@ from .emission import VOID, _identifiant
 from .lifecycle import PROPOSEE, VIVANTE, fin_locale
 from .motif import est_un_motif, juger_motif
 from .publication import publication_concordante
-from .rendering import (carte_a_la_demande, est_papier, refus_d_entree, texte_alerte,
+from .rendering import (carte_a_la_demande, est_testnet, refus_d_entree, texte_alerte,
+                        ux_papier,
                         texte_confirmation, texte_final, texte_initial)
 
 #: CE QU'UNE REPRISE NOMME AU LIEU DE LEVER : une panne du service — dont
@@ -90,7 +91,7 @@ class Repondeur:
 
     def __init__(self, transport, decideur, emetteur, *, jeton, chat, admis,
                  intentions_path, now, motifs=None, cartes=None, prix=None,
-                 fenetre=None):
+                 fenetre=None, prix_testnet=None):
         if transport is None or decideur is None or emetteur is None:
             raise ExecutionRefusal(
                 "répondeur sans transport, décideur ou émetteur — il n'ouvre "
@@ -122,6 +123,9 @@ class Repondeur:
         #: LE DERNIER PRIX D'UN INSTRUMENT, lu dans un fichier local au moment
         #: d'ouvrir une carte (`coin → (mark, at_ms)` ou None), ou None.
         self._prix = prix
+        #: A MOMENTUM TESTNET ORDER is decided on the Testnet price, read at
+        #: the press (Vincent, 2026-10-02) — never the Mainnet follow's.
+        self._prix_testnet = prix_testnet
         #: LA FICHE D'UN PLAN MOMENTUM (règles v3 : son entrée, sa Target, son
         #: état), lue au moment de l'appui (`proposition → dict` ou None).
         self._fenetre = fenetre
@@ -135,10 +139,11 @@ class Repondeur:
                 else cartes_ouvertes(registry.read(self._cartes.path)))
 
     def _prix_de(self, proposition):
-        if self._prix is None or not carte_a_la_demande(proposition):
+        source = self._prix_testnet if est_testnet(proposition) else self._prix
+        if source is None or not carte_a_la_demande(proposition):
             return None
         try:
-            return self._prix(proposition.get("coin"))
+            return source(proposition.get("coin"))
         except Exception:                               # noqa: BLE001
             return None                                 # a price never blocks a card
 
@@ -201,7 +206,7 @@ class Repondeur:
         proposition, nonce = verdict["proposition"], verdict["nonce"]
         message_id = self._message(proposition, cartes)
         auteur = appui["from"]["id"]
-        papiere = est_papier(proposition)
+        papiere = ux_papier(proposition)
 
         #: RÈGLES v3 : « Approve » et « Confirm » sont refusés, À L'APPUI, quand
         #: l'entrée immédiate est close au pivot, que le prix courant manque, ou
@@ -222,7 +227,9 @@ class Repondeur:
         #: RELUE, jamais du message affiché.
         if verdict["verdict"] == CONFIRMATION_DEMANDEE:
             limite = parse_utc(self._now()) + CONFIRM_S if papiere else None
-            ecran = texte_confirmation(proposition, confirmer_avant=limite)
+            ecran = texte_confirmation(proposition, confirmer_avant=limite,
+                                       prix=self._prix_de(proposition),
+                                       fenetre=self._fenetre_de(proposition))
             self._premiers.add((nonce, auteur))
             if papiere:
                 self._premiers_papier[(nonce, auteur)] = self._now()
@@ -290,7 +297,7 @@ class Repondeur:
         proposition = verdict.get("proposition")
         if (verdict.get("condition") != "confirmation"
                 or not isinstance(proposition, dict)
-                or not est_papier(proposition)):
+                or not ux_papier(proposition)):
             return False
         return (verdict.get("nonce"),
                 appui.get("from", {}).get("id")) in self._perimes
@@ -306,7 +313,7 @@ class Repondeur:
         self._transport.edit_message_text(
             self._jeton, self._chat, message_id,
             self._ecran_initial(proposition) + (f"\n\n{note}" if note else ""),
-            html=est_papier(proposition))
+            html=ux_papier(proposition))
         self._emetteur.armer({**proposition, "message_id": message_id})
 
     def _ouvrir(self, appui, appui_id) -> dict:
@@ -417,7 +424,7 @@ class Repondeur:
             try:
                 self._afficher(self._message(proposition, cartes),
                                texte_final(proposition, ligne, publication),
-                               html=est_papier(proposition))
+                               html=ux_papier(proposition))
                 affichees.append(ligne["intention_id"])
             except RATTRAPABLES as exc:
                 echecs.append({"intention_id": ligne["intention_id"],
@@ -431,7 +438,7 @@ class Repondeur:
                 message_id = self._message(proposition, cartes)
                 self._transport.edit_message_text(
                     self._jeton, self._chat, message_id,
-                    self._ecran_initial(proposition), html=est_papier(proposition))
+                    self._ecran_initial(proposition), html=ux_papier(proposition))
                 self._emetteur.armer({**proposition, "message_id": message_id})
                 rearmees.append(ident)
             except RATTRAPABLES as exc:

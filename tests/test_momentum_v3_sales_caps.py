@@ -126,6 +126,6 @@ def test_a_mainnet_trade_sold_frees_its_risk_a_testnet_one_changes_nothing():
     g = declared(venue="Hyperliquid Mainnet")
     g["trade_result"] = {"state": "open", "exit": None}
     assert risk.residual(g) == (D("3.512") - D("3.180")) * 250
-    assert risk.residual(declared()) == D("75.00")       # Testnet: the planned risk stays
+    assert risk.residual(declared()) == 0                # Testnet: no Mainnet risk at all
 
 

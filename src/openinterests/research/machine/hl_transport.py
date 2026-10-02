@@ -76,7 +76,8 @@ import os
 import urllib.request
 
 from .execution import (ACCEPTED, REJECTED, UNKNOWN, TransportUnavailable,
-                        is_a_stop, read_instant, read_oid, read_quantity)
+                        TAKE_PROFIT, is_a_stop, read_instant, read_oid,
+                        read_quantity)
 
 #: Les deux réseaux, nommés. Aucun défaut : voir l'en-tête.
 ENDPOINTS = {
@@ -365,6 +366,14 @@ class HyperliquidTransport:
                     {"trigger": {"triggerPx": trigger, "isMarket": True,
                                  "tpsl": "sl"}},
                     reduce_only=True, cloid=order["cloid"])
+            elif order.get("kind") == TAKE_PROFIT:
+                # UNE VENTE À SON PRIX : limite `Gtc`, reduce-only, qui
+                # repose dans le carnet jusqu'à son exécution ou son
+                # annulation — jamais au marché.
+                answer = signer.order(
+                    order["coin"], buys, order["qty"], order["limit_px"],
+                    {"limit": {"tif": "Gtc"}}, reduce_only=True,
+                    cloid=order["cloid"])
             else:
                 answer = signer.market_open(
                     order["coin"], buys, order["qty"], None, _SLIPPAGE,

@@ -59,6 +59,8 @@ from . import facts as why
 from . import intention as l4
 from . import record as rec
 from . import telegram as tg
+from . import testnet as tn
+from . import trader
 
 log = logging.getLogger(__name__)
 
@@ -112,7 +114,7 @@ def _event(kind: str, at_ms: int, detail: str) -> dict:
 
 class Notifier:
     def __init__(self, *, root, approval_dir, transport, jeton, chat,
-                 clock=time.time, dashboard_url=None):
+                 clock=time.time, dashboard_url=None, testnet_info=None):
         self.store = rec.Store(root)
         self.root = Path(root)
         self.approval = Path(approval_dir)
@@ -120,6 +122,9 @@ class Notifier:
         self.clock, self.url = clock, dashboard_url
         self._writer = None
         self.sent = []
+        #: HYPERLIQUID TESTNET'S PUBLIC INFO (no key): a contract's size step,
+        #: for a Testnet order fiche (Vincent, 2026-10-02).
+        self._testnet_info = testnet_info
 
     # -- the shared registry --------------------------------------------------------
 
@@ -246,8 +251,7 @@ class Notifier:
                 self._save_state(state)
             for f in plans:
                 try:
-                    line = ecrivain.propose(l4.fiche_for(
-                        f, planned[f["plan_id"]], self.now_s, page_url=self._page_url(f)),
+                    line = ecrivain.propose(self._fiche(f, planned[f["plan_id"]], out),
                                             boundary=planned[f["plan_id"]],
                                             message_id=lists[scan_id]["message_id"])
                 except Exception as exc:                    # noqa: BLE001
@@ -258,6 +262,38 @@ class Notifier:
                     continue
                 self._note_sent(f, line)
                 out["proposed"].append(f["plan_id"])
+
+    def _fiche(self, f, number: int, out) -> dict:
+        """THE FICHE PROPOSED: a Testnet order while the Testnet trader runs
+        with its campaign open and the contract is listed there (Vincent,
+        2026-10-02); otherwise the paper fiche — a recommendation, no order."""
+        paper = l4.fiche_for(f, number, self.now_s, page_url=self._page_url(f))
+        if f.get("entry_window") is None:
+            return paper
+        state = trader.read_state(self.root, self.now_ms)
+        if not state or not state.get("open"):
+            return paper
+        try:
+            szd = self._testnet_sizes().get(f["instrument"])
+        except Exception as exc:                            # noqa: BLE001
+            out.setdefault("paper_only", []).append((f["plan_id"], f"Testnet unreadable: {exc}"))
+            return paper
+        if szd is None:
+            out.setdefault("paper_only", []).append((f["plan_id"], "not listed on Testnet"))
+            return paper
+        fiche, why_not = tn.fiche_for(f, number, self.now_s, account=state["account"],
+                                      sz_decimals=szd, page_url=self._page_url(f))
+        if fiche is None:
+            out.setdefault("paper_only", []).append((f["plan_id"], why_not))
+            return paper
+        return fiche
+
+    def _testnet_sizes(self) -> dict:
+        if self._testnet_info is None:
+            from ..machine.l4.service import testnet_reader
+            self._testnet_info = testnet_reader()
+        meta = self._testnet_info({"type": "meta"})
+        return {a["name"]: int(a["szDecimals"]) for a in meta["universe"]}
 
     def _recent_scans(self) -> list:
         folder = self.root / "scans"
@@ -453,11 +489,15 @@ class Notifier:
             if not f["approval"]:
                 continue
             ident = f["approval"]["intention_id"]
-            if fin_locale(intentions, ident)["fin"] != VIVANTE:
+            fin = fin_locale(intentions, ident)
+            if fin["fin"] != VIVANTE:
                 continue
             choice = f["decision"]["choice"]
-            if choice == "approved" and juger(intentions, decisions, ident,
-                                              utc(self.now_s))["consommable"]:
+            #: A TESTNET ORDER IS THE TRADER'S TO CONSUME AND SEND: never closed
+            #: here as a paper approval; only its deadline expires it.
+            testnet_order = tn.is_testnet(fin.get("proposition"))
+            if choice == "approved" and not testnet_order and juger(
+                    intentions, decisions, ident, utc(self.now_s))["consommable"]:
                 w = self.writer()
                 w.consume(ident)
                 w.constater_non_envoi(ident, NO_ORDER)
