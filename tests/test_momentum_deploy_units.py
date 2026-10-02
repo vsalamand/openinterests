@@ -30,8 +30,9 @@ def test_captures_run_off_the_4h_closes():
     assert "OnCalendar=*-*-* *:02/5:00 UTC" in timer
 
 
-def test_the_approval_service_enforces_the_proposed_risk_caps():
-    assert "Environment=OI_MOMENTUM_RISK_CAPS=enforce" in \
-        (DEPLOY / "openinterests-approval.service").read_text()
+def test_the_proposed_risk_caps_are_not_enforced_until_ratified():
+    unit = (DEPLOY / "openinterests-approval.service").read_text()
+    assert "\nEnvironment=OI_MOMENTUM_RISK_CAPS=enforce" not in unit
+    assert "#   Environment=OI_MOMENTUM_RISK_CAPS=enforce" in unit
     #: installed with the Momentum units, then restarted by the same script
     assert "openinterests-approval.service; do" in (DEPLOY / "install-momentum.sh").read_text()

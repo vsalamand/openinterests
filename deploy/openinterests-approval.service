@@ -26,10 +26,10 @@ WorkingDirectory=/root/openinterests
 # production qui porte les clés vendeurs : OI_TG_TOKEN_AGENT, OI_TG_CHAT_AGENT,
 # OI_TG_APPROVER_ID (facultatif en chat privé), OI_APPROVAL_DIR.
 EnvironmentFile=/etc/openinterests/approval.env
-# MOMENTUM RULES v3 — THE PROPOSED CUMULATED RISK CAPS (1.5 % residual per
-# instrument, 3 % for the portfolio), enforced at Approve. Remove this line
-# to keep them shown on the card but not enforced (Vincent's ratification).
-Environment=OI_MOMENTUM_RISK_CAPS=enforce
+# MOMENTUM RULES v3 — THE CUMULATED MAINNET RISK CAPS (1.5 % per instrument,
+# 3 % for the portfolio) are PROPOSALS, not ratified: shown on every card,
+# not enforced. Ratified, they are enforced by adding here:
+#   Environment=OI_MOMENTUM_RISK_CAPS=enforce
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/approval.py service
 Restart=on-failure
 RestartSec=5
