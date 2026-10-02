@@ -100,9 +100,10 @@ def _sha(value) -> str:
 
 
 def _entry_closed(f: dict) -> bool:
-    """Rules v3: the immediate entry closed at the pivot, for good."""
+    """Rules v3: the plan closed for good (invalidated, Target reached once,
+    or expired before entry)."""
     w = f.get("entry_window")
-    return w is not None and w["state"] == "closed"
+    return w is not None and w["state"] in tg.CLOSED_WHY
 
 
 def _event(kind: str, at_ms: int, detail: str) -> dict:
@@ -294,7 +295,7 @@ class Notifier:
                 row.update(number=(f["approval"] or {}).get("number") or planned[f["plan_id"]],
                            state=state,
                            expires_ms=rec.ms(f["signal_expires_at"]),
-                           nonce=nonces.get(f["plan_id"]), metrics=why.deltas(c))
+                           nonce=nonces.get(f["plan_id"]), metrics=why.deltas(c, f))
             elif f is not None:
                 sent = [e["detail"] for e in f["events"] if e["kind"] == "not_sent"]
                 row["reason"] = sent[-1] if sent else "plan not proposed yet"
@@ -437,8 +438,7 @@ class Notifier:
             try:
                 self.transport.edit_message_text(
                     self.jeton, self.chat, card,
-                    tg.closed_view(tg.view_from_fiche(f), f["approval"]["number"],
-                                   at_ms=rec.ms(f["entry_window"]["closed_at"])), html=True)
+                    tg.closed_view(f, f["approval"]["number"]), html=True)
                 self.transport.edit_message_reply_markup(
                     self.jeton, self.chat, card, reply_markup={"inline_keyboard": []})
             except Exception as exc:                        # noqa: BLE001

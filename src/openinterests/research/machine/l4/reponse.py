@@ -122,8 +122,8 @@ class Repondeur:
         #: LE DERNIER PRIX D'UN INSTRUMENT, lu dans un fichier local au moment
         #: d'ouvrir une carte (`coin → (mark, at_ms)` ou None), ou None.
         self._prix = prix
-        #: LA FENÊTRE D'ENTRÉE D'UN PLAN MOMENTUM (règles v3), lue dans sa
-        #: fiche au moment de l'appui (`proposition → dict` ou None), ou None.
+        #: LA FICHE D'UN PLAN MOMENTUM (règles v3 : son entrée, sa Target, son
+        #: état), lue au moment de l'appui (`proposition → dict` ou None).
         self._fenetre = fenetre
 
     def _lire(self) -> tuple:

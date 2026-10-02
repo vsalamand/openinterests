@@ -343,46 +343,92 @@ class Leg:
         return r
 
 
-# -- the immediate entry's window (rules v3) ----------------------------------------------
+# -- the conditional entry (rules v3) ------------------------------------------------------
 
-class EntryWindow:
-    """Fed with the marks after the plan's entry: the first one at or under
-    the pivot closes the immediate entry FOR GOOD — a price back above it is
-    a retest, which needs its own confirmation; the first one above the
-    maximum price is noted (approval is refused while the mark is there).
-    Only observed marks count: an interruption is in the fiche's follow."""
+class ConditionalEntry:
+    """Rules v3: the plan is sent BEFORE the move, its entry conditional on
+    the price crossing the entry level. Fed with the marks from the plan's
+    issuance, in order:
 
-    def __init__(self, window: dict, entry_ms: int):
-        self.level, self.max_price = D(window["level"]), D(window["max_price"])
-        self.entry_ms = int(entry_ms)
-        self.closed = None if window["state"] == "open" else (
-            record.ms(window["closed_at"]), D(window["closed_price"]))
-        self.above = (None if window["first_above_max_at"] is None
-                      else record.ms(window["first_above_max_at"]))
+    - waiting: the first mark at or under the stop INVALIDATES the plan; the
+      first at or above the Target closes it (the Target reached before any
+      entry); a mark at or after the signal's expiry closes it (expired
+      before entry); the first mark within the entry zone — at or above the
+      entry level, at or under its top — TRIGGERS the reference entry, at
+      that mark. A mark above the zone's top triggers nothing (noted once).
+    - triggered: the Target reached once closes the approval for good (the
+      reference sells its third, `Leg`); the stop reached invalidates it.
+
+    Every closure is for good: a price back inside does not reopen it. Only
+    observed marks count; interruptions are the follow's own record."""
+
+    CLOSED = ("invalidated", "target reached", "expired before entry")
+
+    def __init__(self, fiche: dict):
+        w = fiche["entry_window"]
+        self.level, self.top = D(w["level"]), D(w["max_price"])
+        self.stop = D(fiche["initial_stop"])
+        t = fiche.get("target")
+        self.target = None if t is None else D(t["price"])
+        self.issued_ms = record.ms(fiche["entry"]["at"])
+        self.expires_ms = record.ms(fiche["signal_expires_at"])
+        self.state = "waiting"
+        self.triggered = self.closed = None
+        self.target_at = self.above = None
+        self.observations = 0
+
+    def _close(self, state, t, mark, detail, kind) -> list:
+        self.state, self.closed = state, (int(t), mark)
+        return [{"kind": kind, "at_ms": int(t), "detail": detail}]
 
     def observe(self, t_ms: int, mark) -> list:
         mark = D(mark)
-        if self.closed is not None or t_ms < self.entry_ms:
+        if t_ms < self.issued_ms or self.state in self.CLOSED:
             return []
-        if mark <= self.level:
-            self.closed = (int(t_ms), mark)
-            return [{"kind": "entry_closed", "at_ms": int(t_ms),
-                     "detail": f"price {mark} back at the pivot {self.level}: "
-                               f"immediate entry closed"}]
-        if self.above is None and mark > self.max_price:
+        self.observations += 1
+        if self.target is not None and self.target_at is None and mark >= self.target:
+            self.target_at = int(t_ms)
+            return self._close("target reached", t_ms, mark,
+                               f"Target {self.target} reached at {mark}: the occasion is "
+                               f"closed for good", "entry_closed")
+        if mark <= self.stop:
+            return self._close("invalidated", t_ms, mark,
+                               f"price {mark} at the stop {self.stop}: plan invalidated",
+                               "invalidated")
+        if self.state == "waiting":
+            if t_ms >= self.expires_ms:
+                return self._close("expired before entry", t_ms, mark,
+                                   "the signal expired before any entry",
+                                   "expired_before_entry")
+            if self.level <= mark <= self.top:
+                self.state, self.triggered = "triggered", (int(t_ms), mark)
+                return [{"kind": "triggered", "at_ms": int(t_ms),
+                         "detail": f"price {mark} within the entry zone {self.level}–{self.top}"}]
+        if mark > self.top and self.above is None:
             self.above = int(t_ms)
         return []
 
-    def state(self, window: dict) -> dict:
-        return dict(window, state="open" if self.closed is None else "closed",
-                    closed_at=None if self.closed is None else record.iso(self.closed[0]),
-                    closed_price=None if self.closed is None else str(self.closed[1]),
-                    first_above_max_at=None if self.above is None else record.iso(self.above))
+    def window(self, w: dict) -> dict:
+        iso = lambda x: None if x is None else record.iso(x)
+        return dict(w, state=self.state,
+                    triggered_at=iso(self.triggered and self.triggered[0]),
+                    triggered_price=None if not self.triggered else str(self.triggered[1]),
+                    closed_at=iso(self.closed and self.closed[0]),
+                    closed_price=None if not self.closed else str(self.closed[1]),
+                    target_reached_at=iso(self.target_at),
+                    first_above_max_at=iso(self.above))
 
 
-def entry_window(fiche: dict) -> "EntryWindow | None":
-    w = fiche.get("entry_window")
-    return None if w is None else EntryWindow(w, record.ms(fiche["entry"]["at"]))
+def conditional_entry(fiche: dict) -> "ConditionalEntry | None":
+    return ConditionalEntry(fiche) if fiche["entry"]["mode"] == "conditional" else None
+
+
+def reference_leg_at(fiche: dict, t_ms: int, price) -> Leg:
+    """The reference position of a conditional plan, from its trigger."""
+    return Leg(entry_price=D(price), entry_ms=int(t_ms), stop=fiche["initial_stop"],
+               size=fiche["size_ref"], risk_usd=fiche["risk_ref_usd"],
+               activation=fiche["activation_2r_price"], time_limit_ms=None, **_fee(fiche),
+               target=(fiche.get("target") or {}).get("price"))
 
 
 # -- the fiche -------------------------------------------------------------------------
@@ -424,30 +470,34 @@ def trade_leg(fiche: dict) -> "Leg | None":
                else at + (record.ms(fiche["time_limit_at"]) - record.ms(fiche["entry"]["at"])))
 
 
-def apply(fiche: dict, ref: Leg, trade: "Leg | None", rates: dict, events: list,
-          window: "EntryWindow | None" = None) -> dict:
-    """The fiche with the legs' state written in; `events` are appended."""
+def apply(fiche: dict, ref: "Leg | None", trade: "Leg | None", rates: dict, events: list,
+          entry: "ConditionalEntry | None" = None) -> dict:
+    """The fiche with the legs' state written in; `events` are appended. A
+    conditional plan not triggered yet has no reference leg."""
     f = dict(fiche)
-    if window is not None and fiche.get("entry_window") is not None:
-        f["entry_window"] = window.state(fiche["entry_window"])
-    plan_run = ref.running(rates)
+    if entry is not None:
+        f["entry_window"] = entry.window(fiche["entry_window"])
+    if ref is not None:
+        f["trailing"] = {"basis": fiche["trailing"]["basis"], "active": ref.trailing_active,
+                         "level": str(ref.level) if ref.trailing_active else None,
+                         "updated_at": None if ref.trailing_updated_ms is None or not
+                         ref.trailing_active else record.iso(ref.trailing_updated_ms)}
+        med, mx = ref.median_interval_s(), ref.max_interval_s()
+        f["follow"] = {"observations": ref.observations,
+                       "median_interval_s": None if med is None else str(med),
+                       "max_interval_s": None if mx is None else str(mx),
+                       "interruptions": [{"from": record.iso(i["from_ms"]),
+                                          "to": record.iso(i["to_ms"]), "effect": i["effect"]}
+                                         for i in ref.interruptions]}
+        f["result"] = ref.result(rates)
+    elif entry is not None:
+        f["follow"] = dict(fiche["follow"], observations=entry.observations)
+    plan_run = None if ref is None else ref.running(rates)
     trade_run = None if trade is None else trade.running(rates)
     f["running"] = None if plan_run is None and trade_run is None else {
         "plan": plan_run, "trade": trade_run}
-    f["trailing"] = {"basis": fiche["trailing"]["basis"], "active": ref.trailing_active,
-                     "level": str(ref.level) if ref.trailing_active else None,
-                     "updated_at": None if ref.trailing_updated_ms is None or not
-                     ref.trailing_active else record.iso(ref.trailing_updated_ms)}
-    med, mx = ref.median_interval_s(), ref.max_interval_s()
-    f["follow"] = {"observations": ref.observations,
-                   "median_interval_s": None if med is None else str(med),
-                   "max_interval_s": None if mx is None else str(mx),
-                   "interruptions": [{"from": record.iso(i["from_ms"]),
-                                      "to": record.iso(i["to_ms"]), "effect": i["effect"]}
-                                     for i in ref.interruptions]}
     added = [{"kind": e["kind"], "at": record.iso(e["at_ms"]), "detail": e["detail"]}
              for e in events]
-    f["result"] = ref.result(rates)
     f["trade_result"] = None if trade is None else trade.result(rates)
     # The outcome, once, when the position ends (whatever the result's state).
     for key, label in (("result", "plan"), ("trade_result", "taken trade")):
@@ -460,7 +510,11 @@ def apply(fiche: dict, ref: Leg, trade: "Leg | None", rates: dict, events: list,
             added.append({"kind": "outcome", "at": at, "detail": detail})
     f["events"] = list(fiche["events"]) + added
     open_trade = trade is not None and trade.exit is None
-    f["status"] = "closed" if ref.exit is not None and not open_trade else "active"
+    if ref is not None:
+        ended = ref.exit is not None
+    else:
+        ended = entry is not None and entry.state in ConditionalEntry.CLOSED
+    f["status"] = "closed" if ended and not open_trade else "active"
     return f
 
 

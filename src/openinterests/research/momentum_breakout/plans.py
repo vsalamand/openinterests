@@ -151,7 +151,7 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
                      "choice": "pending", "at": None},
         "execution": {"state": "not entered",
                       "suggested": {"at": at, "entry_price": entry_text, "size": str(size)},
-                      "declared": None, "risk_taken_usd": None, "risk_taken_pct": None},
+                      "declared": None, "risk_taken_usd": None, "risk_taken_pct": None, "sales": []},
         "follow": {"observations": 0, "median_interval_s": None, "max_interval_s": None,
                    "interruptions": []},
         "events": [{"kind": "issued", "at": at,
@@ -206,11 +206,23 @@ def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals
     return {"issued": issued, "withheld": withheld}
 
 
-# -- rules v3: a plan from a 4h detection ----------------------------------------------
+# -- rules v3: a conditional plan on a confirmed 4h structure ----------------------------
+
+def _blocked_v3(coin: str, fiches: list, at_ms: int) -> "str | None":
+    """Rules v3: several plans per contract (one per structure); only a stop
+    within the 14 days before still blocks a new one."""
+    for f in fiches:
+        if f["instrument"] != coin:
+            continue
+        exit_ = f["result"]["exit"]
+        if exit_ and exit_["reason"] in STOP_REASONS \
+                and at_ms - rec.ms(exit_["at"]) < NO_REPEAT_AFTER_STOP_MS:
+            return "stopped within 14 days"
+    return None
+
 
 def _filters_v3(c: dict, at: str) -> list:
-    d, s = c["context"], c["signal"]
-    lo, hi = c["volume_bounds"]
+    d, f, st = c["context"], c["facts"], c["facts"]["structure"]
     rows = [
         ("24 h volume", c["day_notional"], "> 5000000", "Hyperliquid dayNtlVlm"),
         ("trend", f"close {d['close']} > EMA 50 {d['ema_50']}", "above", "Hyperliquid Daily"),
@@ -218,14 +230,11 @@ def _filters_v3(c: dict, at: str) -> list:
         ("ADX", d["adx_14"], "> 22", "Hyperliquid Daily"),
         ("relative strength", f"beats {c['comparator']} by {c['outperformance_7d']} over 7 days",
          "7 days", "Hyperliquid Daily"),
-        ("pivot breakout", f"4h close {s['close']} > pivot {s['level']}", "strictly above",
+        ("structure", f"pivot high {st['entry']} then higher low {st['low']} > {st['origin']}, "
+                      f"close {f['close']} between", "confirmed, unbroken",
          "Hyperliquid 4h candles"),
-        ("24 h change", s["change_24h"], "<= 0.30", "Hyperliquid 4h candles"),
-        ("7-day change", s["change_7d"], "<= 0.60", "Hyperliquid 4h candles"),
-        ("cleanliness", f"body {s['body']}, upper wick {s['upper_wick']}",
-         "body >= 0.60, wick <= 0.30", "the breakout 4h candle"),
-        ("breakout volume", f"{lo} to {hi}", ">= 1.8 on the lower bound",
-         "Hyperliquid 15-minute candles"),
+        ("24 h change", f["change_24h"], "<= 0.30", "Hyperliquid 4h candles"),
+        ("7-day change", f["change_7d"], "<= 0.60", "Hyperliquid 4h candles"),
         ("open interest", f"{c['oi_now']} vs {c['oi_d3']} at {rec.iso(c['oi_d3_at_ms'])}",
          "higher than at t − 72 h", "Hyperliquid, captured"),
         ("funding", c["funding"], "< 0.0001 per hour", "Hyperliquid asset context"),
@@ -234,18 +243,15 @@ def _filters_v3(c: dict, at: str) -> list:
             for n, v, r, s_ in rows]
 
 
-def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
-              fee_params: dict, daily: "list | None" = None) -> "dict | str":
-    entry_text, at_ms = str(entry_at[0]), int(entry_at[1])
-    entry = D(entry_text)
-    s = c["signal"]
-    level = D(str(s["level"]))
-    #: AT OR UNDER THE PIVOT AT DETECTION, the breakout no longer holds: no plan.
-    if entry <= level:
-        return "breakout no longer holds at detection"
-    low = D(str(s["low"]))
-    step = price_step(low, sz)
-    stop = (low - step).quantize(step)
+def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
+              daily: "list | None") -> "dict | str":
+    st = {k: (D(str(v)) if k in ("entry", "low", "origin") else int(v))
+          for k, v in c["facts"]["structure"].items()}
+    entry = st["entry"]
+    #: ENTRY AND STOP FROM THE CONFIRMED STRUCTURE ONLY: the pivot high B and
+    #: one price step under the higher low C — nothing from a candle to come.
+    step = price_step(st["low"], sz)
+    stop = (st["low"] - step).quantize(step)
     distance = entry - stop
     if distance <= 0 or distance / entry > MAX_STOP_DISTANCE:
         return "stop beyond 10 %"
@@ -254,33 +260,30 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
     if size <= 0:
         return "size below the asset's minimum step"
     risk = size * distance
+    top, basis = pivot4h.max_price(entry, stop)
+    top = top.quantize(price_step(entry, sz), rounding=ROUND_DOWN)
     #: AN ENTRY, AN INVALIDATION AND A NUMERIC TARGET, or no plan (Vincent,
-    #: 2026-10-02): the signal stays a candidate, its reason named.
+    #: 2026-10-02): the structure stays a candidate, its reason named.
     if not daily:
         return f"{targets.NO_LEVEL}: the Daily history could not be read"
-    target = targets.select(daily, decision_ms=int(s["candle_ms"]), candle_high=s["high"],
-                            plan_price=entry, stop=stop)
+    target = targets.select(daily, decision_ms=record["decision_ms"], entry=entry, zone_top=top,
+                            stop=stop, structure=st)
     if isinstance(target, str):
         return target
-    at = rec.iso(at_ms)
-    scan_at = rec.iso(record["decision_ms"])
-    entry_step = price_step(entry, sz)
-    top, basis = pivot4h.max_price(entry, stop)
-    #: ROUNDED DOWN to the price grid: the bound is never exceeded by rounding.
-    top = top.quantize(entry_step, rounding=ROUND_DOWN)
-    close_ms = int(s["candle_ms"]) + pivot4h.FOUR_HOURS_MS
+    at = rec.iso(record["decision_ms"])
+    close_ms = int(c["facts"]["candle_ms"]) + pivot4h.FOUR_HOURS_MS
     return {
-        "schema": rec.SCHEMA, "plan_id": f"mbs-{record['scan_id']}-{c['coin']}",
+        "schema": rec.SCHEMA, "plan_id": pivot4h.identity(c["coin"], st),
         "specialist": rec.SPECIALIST, "version": rec.RULES_V3,
         "instrument": c["coin"],
         "identity": {"market": c.get("market") or capture.market_of(c["coin"]),
                      "contract": c["coin"]},
-        "scan_id": record["scan_id"], "scan_at": scan_at,
-        "breakout_day": rec.iso(int(s["candle_ms"])), "rank": c["rank"],
-        "filters": _filters_v3(c, scan_at), "score": None,
+        "scan_id": record["scan_id"], "scan_at": at,
+        "breakout_day": rec.iso(st["entry_at"]), "rank": c["rank"],
+        "filters": _filters_v3(c, at), "score": None,
         "reference_capital_usd": str(cap), "reference_capital_set_at": capital["set_at"],
-        "entry": {"mode": "confirmed", "price": entry_text, "at": at, "recomputed": False},
-        "signal_expires_at": rec.iso(close_ms + EXPIRY_MS),
+        "entry": {"mode": "conditional", "price": str(entry), "at": at, "recomputed": False},
+        "signal_expires_at": rec.iso(record["decision_ms"] + EXPIRY_MS),
         "initial_stop": str(stop),
         "risk_pct": str((risk / cap * 100).quantize(D("0.01"))),
         "risk_ref_usd": str(risk), "size_ref": str(size),
@@ -288,8 +291,7 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
         "activation_2r_price": str((entry + 2 * distance).quantize(step)),
         "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)",
                      "active": False, "level": None, "updated_at": None},
-        #: NO FORCED EXIT AFTER 14 DAYS (Vincent, 2026-10-01): the stop or the
-        #: trailing stop ends the position.
+        #: NO FORCED EXIT AFTER 14 DAYS (Vincent, 2026-10-01).
         "time_limit_at": None,
         "reference_fee": fees.reference_fee(c["coin"], fee_params),
         "conventions": dict(CONVENTIONS),
@@ -297,51 +299,58 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
         "decision": {"by": "Vincent", "via": "existing Telegram approval flow",
                      "choice": "pending", "at": None},
         "execution": {"state": "not entered",
-                      "suggested": {"at": at, "entry_price": entry_text, "size": str(size)},
-                      "declared": None, "risk_taken_usd": None, "risk_taken_pct": None},
+                      "suggested": {"at": at, "entry_price": str(entry), "size": str(size)},
+                      "declared": None, "risk_taken_usd": None, "risk_taken_pct": None,
+                      "sales": []},
         "follow": {"observations": 0, "median_interval_s": None, "max_interval_s": None,
                    "interruptions": []},
         "events": [{"kind": "issued", "at": at,
-                    "detail": f"4h close above the pivot {s['level']}, {record['scan_id']}"}],
+                    "detail": f"conditional above {entry}, stop {stop}, {record['scan_id']}"}],
         "result": {"state": "open", "exit": None, "gross_r": None, "fees_usd": None,
                    "funding_usd": None, "net_usd": None, "final_r_net": None, "missing": [],
                    "incomplete_from": None, "incomplete_reason": None, "target_sale": None},
         "trade_result": None, "approval": None, "levels": None,
-        "signal": {"timeframe": "4h", "level": str(level), "level_kind": pivot4h.LEVEL_KIND,
-                   "pivot_at": rec.iso(int(s["pivot_ms"])), "candle_at": rec.iso(int(s["candle_ms"])),
-                   "close_at": rec.iso(close_ms), "close": str(s["close"]), "low": str(low),
-                   "detected_at": scan_at},
-        "entry_window": {"max_price": str(top), "max_basis": basis, "level": str(level),
-                         "state": "open", "closed_at": None, "closed_price": None,
+        "signal": {"timeframe": "4h", "kind": "pivot high, then a higher low",
+                   "entry": str(entry), "entry_at": rec.iso(st["entry_at"]),
+                   "low": str(st["low"]), "low_at": rec.iso(st["low_at"]),
+                   "origin": str(st["origin"]), "origin_at": rec.iso(st["origin_at"]),
+                   "confirmed_at": rec.iso(st["confirmed_at"]),
+                   "last_close": str(c["facts"]["close"]), "last_close_at": rec.iso(close_ms),
+                   "detected_at": at},
+        "entry_window": {"level": str(entry), "max_price": str(top), "max_basis": basis,
+                         "state": "waiting", "triggered_at": None, "triggered_price": None,
+                         "closed_at": None, "closed_price": None, "target_reached_at": None,
                          "first_above_max_at": None},
         "running": None, "target": target,
     }
 
 
 def issue_v3(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals: dict,
-             entries: dict, fee_params: "dict | None" = None,
-             levels: "dict | None" = None, daily: "dict | None" = None) -> dict:
-    """{"issued": [fiche, …], "withheld": {coin: reason}} for a 4h detection;
-    the same guards as v2 (capital, a plan already active, 14 days after a
-    stop, size decimals, a mark at issuance)."""
+             fee_params: "dict | None" = None, levels: "dict | None" = None,
+             daily: "dict | None" = None) -> dict:
+    """{"issued": [fiche, …], "withheld": {coin: reason}} for a 4h detection.
+    One plan per structure: a structure already planned by an earlier
+    detection is not planned again (`pivot4h.identity`)."""
     issued, withheld = [], {}
     existing = store.all()
     known = {f["plan_id"] for f in existing}
     for c in record["candidates"]:
-        if c.get("state") != "plan" or f"mbs-{record['scan_id']}-{c['coin']}" in known:
+        if c.get("state") != "plan":
+            continue
+        st = {k: (int(v) if k.endswith("_at") else v)
+              for k, v in c["facts"]["structure"].items()}
+        if pivot4h.identity(c["coin"], st) in known:
             continue
         if capital is None:
             withheld[c["coin"]] = "no reference capital"
             continue
-        reason = _blocked(c["coin"], existing, record["decision_ms"])
+        reason = _blocked_v3(c["coin"], existing, record["decision_ms"])
         if reason is None and c["coin"] not in sz_decimals:
             reason = "size decimals unknown"
-        if reason is None and c["coin"] not in entries:
-            reason = "no mark at issuance"
         if reason:
             withheld[c["coin"]] = reason
             continue
-        built = _fiche_v3(record, c, capital, sz_decimals[c["coin"]], entries[c["coin"]],
+        built = _fiche_v3(record, c, capital, sz_decimals[c["coin"]],
                           (fee_params or {}).get(c["coin"], {}), (daily or {}).get(c["coin"]))
         if isinstance(built, str):
             withheld[c["coin"]] = built

@@ -203,7 +203,7 @@ OPEN = "o"
 #: A decided plan's state on the list, in words; a plan still to decide has
 #: none.
 STATES = {"approved": "approved", "rejected": "rejected", "expired": "expired",
-          "entry closed": "entry closed at the pivot"}
+          "entry closed": "closed"}
 _OPENING = re.compile(r"^(.*?) · .*\((\d\d:\d\d) Paris\)$")
 
 
@@ -299,51 +299,43 @@ def _criteria(lines: list) -> list:
     return out
 
 
-#: RULES v3 (Vincent, 2026-10-01): no forced exit after 14 days.
-PLUS_2R_EFFECT_V3 = "trailing stop starts, nothing sold · exit at the stop, no time limit"
+#: RULES v3: no forced exit after 14 days; a third sold at the Target.
 PLUS_2R_EFFECT_TARGET = ("trailing stop starts on the rest, nothing sold there · exit at "
                          "the stop, no time limit")
-ENTRY_CLOSED = "Entry closed: the price came back to the pivot. A retest needs its own confirmation."
+#: WHY A RULES-v3 PLAN IS CLOSED FOR GOOD, by the state of its entry.
+CLOSED_WHY = {
+    "invalidated": "the price reached the stop: the plan is invalidated",
+    "target reached": "the Target was reached: the occasion is closed for good",
+    "expired before entry": "the signal expired before any entry"}
 
 
-def entry_state(v: dict, price, window) -> "str | None":
-    """Why a rules-v3 plan cannot be approved now, or None when it can: the
-    entry closed at the pivot (for good), no current price, the price at or
-    under the pivot, or above the maximum price. Rules v2: always None."""
-    if "pivot" not in v:
-        return None
-    if window is not None and window.get("state") == "closed":
-        return ENTRY_CLOSED
+def approval_refusal(fiche: dict, price) -> "str | None":
+    """Why Approve (or Confirm) is refused NOW on a rules-v3 plan, or None:
+    the plan closed for good (invalidated, Target reached once, expired, or
+    ended), no current price, the price at the stop, at the Target, or above
+    the entry zone's top. Before the entry level is crossed the plan is
+    conditional, and approvable."""
+    w = fiche["entry_window"]
+    if w["state"] in CLOSED_WHY:
+        return f"Closed: {CLOSED_WHY[w['state']]}."
+    if fiche["status"] == "closed":
+        return "Closed: the plan has ended."
     if price is None:
         return "No current price: Approve is refused until one is read."
     mark = Decimal(str(price[0]))
-    if mark <= Decimal(v["pivot"]):
-        return ENTRY_CLOSED
-    if mark > Decimal(v["max_price"]):
-        return (f"Price {mark} is above the maximum {v['max_price']}: Approve is refused "
-                f"while it stays there.")
-    if v.get("target") and mark >= Decimal(v["target"]):
-        return (f"Target {v['target']} already reached (price {mark}): the plan's sale is "
-                f"behind; Approve is refused while the price is there.")
+    if mark <= Decimal(fiche["initial_stop"]):
+        return f"Price {mark} at or under the stop {fiche['initial_stop']}: invalidated."
+    t = fiche.get("target")
+    if t and mark >= Decimal(t["price"]):
+        return f"Target {t['price']} reached (price {mark}): the occasion is closed."
+    if mark > Decimal(w["max_price"]):
+        return (f"Price {mark} is above the entry zone's top {w['max_price']}: Approve is "
+                f"refused while it stays there.")
     return None
 
 
-def _window_lines(v: dict, price, window) -> list:
-    """The plan price, never presented as an execution price; the maximum
-    price, named as a convention; the pivot whose return closes the entry."""
-    basis = ("lower of plan price + 0.5R and the 10 % stop limit; here "
-             + v["max_basis"].replace("plan price + 0.5 R", "plan price + 0.5R"))
-    lines = [
-        f"Plan price {_b(esc(v['entry']))} "
-        + esc(f"read at {local_time(v['plan_at_ms'] // 1000, seconds=True)} · "
-              f"not your execution price"),
-        f"Valid up to {_b(esc(v['max_price']))} " + esc(f"(convention: {basis})"),
-        f"Pivot {_b(esc(v['pivot']))} " + esc("· a return there closes this entry"),
-    ]
-    state = entry_state(v, price, window)
-    if state:
-        lines.append(_b("⛔ " + state if state == ENTRY_CLOSED else "⚠️ " + state))
-    return lines
+def _paris_hm(iso_text: str) -> str:
+    return _paris(iso_text)
 
 
 def _day(iso_day: str) -> str:
@@ -361,23 +353,13 @@ def _card(v: dict, number: int, price=None, window=None) -> str:
     with its distance and the capital risked there, the +2R price and what
     it does; the plan's page; then every criterion of the signal with its
     value, in the Screener's four groups."""
-    v3 = "pivot" in v
     lines = [
         _b(f"{label(number)} {v['instrument']} · LONG"),
         f"⏰ Valid until {_b(_deadline(v['expires_ms'], v['ref_ms']))}", "",
-        _price(v, price)]
-    lines += _window_lines(v, price, window) if v3 else [f"Entry ≈ {_b(esc(v['entry']))}"]
-    lines += [
+        _price(v, price), f"Entry ≈ {_b(esc(v['entry']))}",
         f"SL {_b(esc(v['stop']))} " + esc(f"({_stop_distance(v)})"),
-        esc(f"Risk −{_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of capital")]
-    if v.get("target"):
-        lines.append(f"🎯 Target {_b(esc(v['target']))} "
-                     + esc(f"· {v['target_kind']}, {_day(v['target_day'])} · "
-                           f"{_r_signed(v['target_r'])} from plan price · sell a third there "
-                           f"(recommended)"))
-    effect = (PLUS_2R_EFFECT_TARGET if v.get("target") else PLUS_2R_EFFECT_V3) if v3 \
-        else PLUS_2R_EFFECT
-    lines.append(f"+2R {_b(esc(v['plus_2r']))}: " + esc(effect))
+        esc(f"Risk −{_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of capital"),
+        f"+2R {_b(esc(v['plus_2r']))}: " + esc(PLUS_2R_EFFECT)]
     if v.get("page_url"):
         lines.append(f'<a href="{esc(v["page_url"])}">Plan ›</a>')
     return "\n".join(lines + _criteria(v["facts"]))
@@ -385,14 +367,74 @@ def _card(v: dict, number: int, price=None, window=None) -> str:
 
 def card(fiche: dict, number: int, page_url=None, price=None) -> str:
     """The card of a plan fiche — the same text the approval service shows."""
-    return _card(view_from_fiche(fiche, page_url), number, price, fiche.get("entry_window"))
+    if fiche.get("entry_window") is not None:
+        return plan_card(fiche, number, page_url=page_url, price=price)
+    return _card(view_from_fiche(fiche, page_url), number, price)
 
 
-def card_view(v: dict, number: int, price=None, window=None) -> str:
-    """The card the approval service sends when its button is pressed;
-    `price` is `(mark, at_ms)` read then, or None; `window` the plan's entry
-    window as the fiche holds it (rules v3), or None."""
-    return _card(v, number, price, window)
+def card_view(v: dict, number: int, price=None) -> str:
+    """The card the approval service sends for a rules-v2 plan; `price` is
+    `(mark, at_ms)` read then, or None."""
+    return _card(v, number, price)
+
+
+def _r_to(target, price, stop) -> "str | None":
+    p, st = Decimal(str(price)), Decimal(str(stop))
+    if p <= st:
+        return None
+    return _r_signed(str(((Decimal(target) - p) / (p - st)).quantize(Decimal("0.01"))))
+
+
+def plan_card(fiche: dict, number: int, *, page_url=None, price=None) -> str:
+    """THE RULES-v3 CARD, from the plan's fiche — the same source as the
+    dashboard: a conditional entry sent before the move, its invalidation,
+    its Target and the R available to it at the entry, now and (once
+    declared) at your fill; what is still possible now; the criteria."""
+    from . import targets
+    w, s, t = fiche["entry_window"], fiche["signal"], fiche["target"]
+    entry, stop = Decimal(w["level"]), Decimal(fiche["initial_stop"])
+    basis = ("lower of the entry + 0.5R and the 10 % stop limit; here "
+             + w["max_basis"].replace("plan price + 0.5 R", "entry + 0.5R"))
+    lines = [_b(f"{label(number)} {fiche['instrument']} · LONG · conditional entry"),
+             f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}",
+             ""]
+    if price is None:
+        lines.append(esc("Price unavailable"))
+    else:
+        mark, at_ms = price
+        gap = (Decimal(mark) - entry) / entry * 100
+        where = "under" if gap < 0 else "above"
+        lines.append(f"Price now {_b(esc(str(mark)))} "
+                     + esc(f"at {local_time(at_ms // 1000, seconds=True)} · "
+                           f"{abs(gap).quantize(Decimal('0.01'))} % {where} the entry"))
+    lines += [
+        f"Entry above {_b(esc(w['level']))} "
+        + esc(f"· the 4h pivot high of {_paris(s['entry_at'])} · valid up to {w['max_price']} "
+              f"(convention: {basis})"),
+        f"SL {_b(esc(fiche['initial_stop']))} "
+        + esc(f"· under the higher low {s['low']} of {_paris(s['low_at'])} "
+              f"(−{((entry - stop) / entry * 100).quantize(Decimal('0.01'))} % from the entry)"),
+        esc(f"Risk −{_dollars(fiche['risk_ref_usd'])} · {fiche['risk_pct']} % of capital"),
+        f"🎯 Target {_b(esc(t['price']))} "
+        + esc(f"· {t['kind']}, {_day(t['level_at'][:10])} · sell a third there (recommended)")]
+    now = None if price is None else _r_to(t["price"], price[0], stop)
+    lines.append(esc(f"R to the Target: {_r_signed(t['r_from_plan'])} at the entry"
+                     + (f" · {now} at the price now" if now else "")
+                     + f" · fees ≈ {targets.fees_r(t, entry, stop, fiche['reference_fee']['taker_rate'])}R"))
+    before = [o for o in t["obstacles"] if o["price"] != t["price"]]
+    if before:
+        lines.append(esc("Before it: " + " · ".join(
+            f"{o['price']} {o['kind']} ({'credible' if o['credible'] else o['why'].split(':')[0]})"
+            for o in before[:3])))
+    lines.append(f"+2R {_b(esc(fiche['activation_2r_price']))}: " + esc(PLUS_2R_EFFECT_TARGET))
+    lines.append(esc(f"No order is placed: approving records your decision; you enter by hand "
+                     f"above {w['level']} and declare your fill."))
+    state = approval_refusal(fiche, price)
+    if state:
+        lines.append(_b(("⛔ " if state.startswith("Closed") else "⚠️ ") + state))
+    if page_url:
+        lines.append(f'<a href="{esc(page_url)}">Plan ›</a>')
+    return "\n".join(lines + _criteria(why.criteria(fiche)))
 
 
 def confirmation(fiche: dict, number: int, *, until_ts) -> str:
@@ -428,12 +470,14 @@ def decided_view(v: dict, number: int, *, approved: bool, durable: bool,
     return _b(f"{n} {v['instrument']} · rejected") + esc(" · no position")
 
 
-def closed_view(v: dict, number: int, *, at_ms: int) -> str:
-    """Rules v3: the card once its immediate entry closed at the pivot."""
+def closed_view(fiche: dict, number: int) -> str:
+    """Rules v3: the card once the plan closed for good, and why."""
+    w = fiche["entry_window"]
+    at_ms = rec.ms(w["closed_at"])
     return "\n".join([
-        _b(f"{label(number)} {v['instrument']} · entry closed {_deadline(at_ms, at_ms)}"),
-        esc(f"The price came back to the pivot {v['pivot']}. A retest needs its own "
-            f"confirmation.")])
+        _b(f"{label(number)} {fiche['instrument']} · closed {_deadline(at_ms, at_ms)}"),
+        esc(f"{CLOSED_WHY[w['state']][:1].upper()}{CLOSED_WHY[w['state']][1:]}"
+            f" (price {w['closed_price']}).")])
 
 
 def expired_view(v: dict, number: int, *, at_ts) -> str:

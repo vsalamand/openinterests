@@ -442,47 +442,49 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
         '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
         '<div class="sub"><span class="pill">Rules v3</span><span>read-only · long plans, '
         'you decide each one</span></div>',
-        '<p class="note">v3 since 2026: the signal is a 4h close above a confirmed 4h pivot '
-        'high, in a Daily context, sent as soon as it is detected. It gives more plans, an '
-        'earlier entry and closer stops than v2; it is not shown to be more profitable. '
-        'Each detection and plan names the version that produced it.</p>',
+        '<p class="note">v3: the plan is sent BEFORE the move, on a 4h structure already '
+        'confirmed, in a Daily context — a conditional entry, its invalidation and its Target. '
+        'It gives more plans, an earlier entry and closer stops than v2; it is not shown to be '
+        'more profitable. Each detection and plan names the version that produced it.</p>',
         '<div class="kpis"><div><b>6</b><span>detections a day</span></div>'
-        '<div><b>0.75 %</b><span>risk at stop</span></div><div><b>none</b><span>time limit'
-        '</span></div></div>',
+        '<div><b>0.75 %</b><span>risk at stop</span></div><div><b>⅓</b><span>sold at the '
+        'Target</span></div></div>',
         _rules("When it detects", [
             ("After each 4h close", "00, 04, 08, 12, 16, 20 UTC · every day"),
-            ("Sent", "at once, when the reference follow has taken the plan")], open_=True),
-        _rules("Daily context (last Daily close before the 4h candle)", [
+            ("Sent", "at once, when the reference follow watches the plan")], open_=True),
+        _rules("Daily context (last Daily closed)", [
             ("Trend", "close above EMA 50"), ("RSI 14", "55 to 75"), ("ADX 14", "> 22"),
             ("Outperformance", "beats BTC or ETH over 7 days")]),
-        _rules("Signal (the 4h candle)", [
-            ("Level", "the most recent confirmed 4h pivot high — above the two 4h candles "
-                      "before and the two after, known before the signal candle opens, "
-                      "never closed above since"),
-            ("Signal", "the first 4h close strictly above it"),
-            ("Volume", "≥ 1.8× the 20 previous 4h candles, exact bounds"),
-            ("Body · upper wick", "≥ 60 % · ≤ 30 %"),
+        _rules("Structure (4h, already confirmed)", [
+            ("B — entry level", "the most recent confirmed 4h pivot high, never closed above"),
+            ("C — invalidation", "the most recent confirmed pivot low after B, higher than A, "
+                                 "never closed under"),
+            ("A — leg's low", "the confirmed pivot low before B"),
+            ("Now", "the last close lies between C and B: the move has not happened"),
+            ("Pivot", "beyond the two 4h candles before and the two after, confirmed once the "
+                      "second after has closed"),
+            ("One plan", "per structure (contract, B, C); several per contract"),
             ("24 h · 7-day change", "at most +30 % · +60 %"),
             ("24 h volume", "> $5 M on the Hyperliquid contract"),
             ("Open interest", "up vs 72 hours earlier"),
             ("Funding", "< +0.01 %/h (+0.015 %: extreme)")]),
         _rules("Entry", [
-            ("Plan price", "the mark read when the plan is written — not your execution price"),
-            ("Valid up to", "the lower of plan price + 0.5R and the price where the stop "
-                            "would lie 10 % away — a convention, not an optimum"),
-            ("Pivot", "the first mark at or under it closes the immediate entry for good; "
-                      "a retest needs its own confirmation"),
-            ("Approve", "refused at the press outside these bounds or without a current price"),
+            ("Conditional", "buy above B, by hand; approving places no order"),
+            ("Zone", "from B up to the lower of B + 0.5R and the price where the stop would lie "
+                     "10 % away — a convention, not an optimum"),
+            ("Closed for good", "at the stop, at the Target reached once, or when the signal "
+                                "expires before any entry; a price back inside reopens nothing"),
+            ("Approve", "refused at the press when closed, without a current price, at the "
+                        "stop, at the Target or above the zone"),
             ("Your execution", "declared in the Journal: it sets your risk, size and +2R; a "
                                "fill outside the plan is recorded, marked off-plan")]),
-        _rules("Stop and exit", [
-            ("Stop", "one tick below the 4h signal candle's low; no plan beyond 10 %"),
-            ("Target", "the nearest level met above the 4h signal candle's high (previous week "
-                       "or month high or low, weekly swing, Hyperliquid all-time high); in price "
-                       "discovery a Fibonacci extension on confirmed anchors; none: no plan"),
-            ("At the Target", "sell a third (recommended); the rest keeps the stop and the "
-                              "trailing stop"),
-            ("+2R", "activates the trailing stop; nothing is sold"),
+        _rules("Stop, Target and exit", [
+            ("Stop", "one tick below C; no plan beyond 10 % from B"),
+            ("Target", "the nearest credible resistance above the zone (a high never closed "
+                       "above since it formed); else the structure's projection C + k × (B − A) "
+                       "on its confirmed anchors; none: no plan. Obstacles are always shown"),
+            ("At the Target", "sell a third (recommended); the rest keeps the stop"),
+            ("+2R", "activates the trailing stop on the rest; nothing is sold"),
             ("Trailing", "from +2R, the higher of the 4h 10 EMA and the lowest low of the "
                          "last three closed 4h candles; never lowered"),
             ("Exit", "a third at the Target, the rest at the stop or the trailing stop · "
@@ -494,13 +496,14 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             note="That is the risk at the stop before fees, funding and gaps; "
                  "it is not a maximum net loss."),
         _rules("No longer in v3", [
-            ("Close > 20-day high", "replaced by the 4h pivot"),
+            ("Close > 20-day high", "replaced by the 4h structure, before the move"),
             ("24 h ≥ +8 % · 7 d ≥ +15 %", "lower bounds dropped; upper bounds kept"),
-            ("Daily breakout volume and candle", "replaced by the 4h candle's"),
+            ("Breakout volume and candle", "dropped: unknown when the plan is sent"),
             ("24 h outperformance", "dropped; 7-day kept"),
-            ("Score", "none; more than six signals at one close: the highest volume first"),
+            ("Score", "none; more than six structures at one close: the most liquid first"),
+            ("One plan per contract", "dropped: one per structure"),
             ("14-day exit", "dropped"),
-            ("Target", "new: a third at the nearest level met above the breakout")]),
+            ("Target", "new: a third at the nearest credible resistance above the zone")]),
         '<div class="tail"></div>',
     ]
     return shell("Strategy", "".join(body), rendered_ms)
@@ -756,17 +759,25 @@ def _technical_levels(f) -> str:
 
 
 def _entry_rows(f) -> list:
-    """Rules v3: the signal, the plan price (never an execution price), the
-    maximum price as a convention, and the pivot with the entry's state."""
+    """Rules v3: the structure known before the move, the conditional entry
+    with its zone (a convention) and its state, closed for good or not."""
     s, w = f["signal"], f["entry_window"]
-    state = (f'closed {at(w["closed_at"])} at {w["closed_price"]} — a retest needs its own '
-             f'confirmation' if w["state"] == "closed" else "open")
-    return [kv("Signal", f'4h close {s["close"]} > pivot {s["level"]} · {at(s["close_at"])}'),
-            kv("Plan price", f'{f["entry"]["price"]} · read {at(f["entry"]["at"])} · '
-                             f'not an execution price'),
-            kv("Valid up to", f'{w["max_price"]} · convention: the lower of plan price + 0.5R '
-                              f'and the 10 % stop limit (here: {w["max_basis"]})'),
-            kv("Pivot", f'{w["level"]} · immediate entry {state}')]
+    closed = {"invalidated": "the price reached the stop",
+              "target reached": "the Target was reached",
+              "expired before entry": "expired before any entry"}
+    if w["state"] == "waiting":
+        state = "waiting for the price to cross the entry level"
+    elif w["state"] == "triggered":
+        state = f"crossed {at(w['triggered_at'])} at {w['triggered_price']}"
+    else:
+        state = f"closed for good {at(w['closed_at'])}: {closed[w['state']]}"
+    return [kv("Structure (4h)", f'pivot high {s["entry"]} ({at(s["entry_at"])}) · higher low '
+                                 f'{s["low"]} ({at(s["low_at"])}) · leg low {s["origin"]} '
+                                 f'({at(s["origin_at"])})'),
+            kv("Entry", f'above {w["level"]} · valid up to {w["max_price"]} · convention: the '
+                        f'lower of the entry + 0.5R and the 10 % stop limit (here: '
+                        f'{w["max_basis"]})'),
+            kv("Entry state", state)]
 
 
 def _target_rows(f, fill=None) -> list:
@@ -777,10 +788,17 @@ def _target_rows(f, fill=None) -> list:
     if not t:
         return []
     from . import targets
-    what = f'{t["price"]} · {t["kind"]}, {_on_day(t["level_at"])} · +{t["r_from_plan"]}R from the plan price'
+    what = f'{t["price"]} · {t["kind"]}, {_on_day(t["level_at"])} · +{t["r_from_plan"]}R from the entry'
     if fill is not None:
         what += f' · {targets.r_from(t, fill, f["initial_stop"])}R from your fill'
     rows = [kv("Target", what + " · sell a third there (recommended)")]
+    fees = targets.fees_r(t, f["entry"]["price"], f["initial_stop"],
+                          f["reference_fee"]["taker_rate"])
+    rows.append(kv("Fees to the Target", f"≈ {fees}R (taker in and out, estimated)"))
+    for o in t.get("obstacles", []):
+        rows.append(kv("Obstacle" if o["price"] != t["price"] else "Target level",
+                       f'{o["price"]} · {o["kind"]}, {_on_day(o["at"])} · +{o["r_from_plan"]}R · '
+                       f'{o["why"]}'))
     if t["anchors"]:
         a = t["anchors"]
         rows.append(kv("Fibonacci anchors", f'A {a["a"]} ({_on_day(a["a_at"])}) · B {a["b"]} '

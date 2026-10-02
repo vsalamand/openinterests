@@ -322,7 +322,7 @@ def test_a_trade_declared_in_the_plans_own_minute_starts_at_the_plans_entry():
     f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],
                       "declared": {"at": "2026-10-02T00:00:00.000Z", "entry_price": "3.512",
                                    "size": "250", "confirmed_at": "2026-10-02T00:01:00.000Z", "venue": "Hyperliquid Mainnet"},
-                      "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
+                      "risk_taken_usd": "83.00", "risk_taken_pct": "0.83", "sales": []}
     trade = fo.trade_leg(copy.deepcopy(f))
     assert trade.entry_ms == rec.ms(f["entry"]["at"])          # 00:00:31, not 00:00:00
     assert trade.entry_price == D("3.512")
@@ -340,7 +340,7 @@ def test_a_trade_declared_after_the_plans_entry_starts_at_its_declared_time():
     f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],
                       "declared": {"at": "2026-10-02T00:09:00.000Z", "entry_price": "3.512",
                                    "size": "250", "confirmed_at": "2026-10-02T00:31:00.000Z", "venue": "Hyperliquid Mainnet"},
-                      "risk_taken_usd": "83.00", "risk_taken_pct": "0.83"}
+                      "risk_taken_usd": "83.00", "risk_taken_pct": "0.83", "sales": []}
     assert fo.trade_leg(copy.deepcopy(f)).entry_ms == rec.ms("2026-10-02T00:09:00.000Z")
 
 
@@ -354,38 +354,46 @@ def test_rules_v3_have_no_forced_exit_after_14_days():
     assert kinds(feed(lg, [(LIMIT + 30 * S, 3.18)])) == ["interruption", "exit"]
 
 
-def window(**over):
-    w = {"max_price": "3.6600", "max_basis": "plan price + 0.5 R", "level": "3.400",
-         "state": "open", "closed_at": None, "closed_price": None, "first_above_max_at": None}
-    return fw.EntryWindow({**w, **over}, E)
+from tests.momentum_v3_example import v3_fiche  # noqa: E402
 
 
-def test_the_first_mark_at_the_pivot_closes_the_immediate_entry_for_good():
-    w = window()
-    assert w.observe(E + 5 * S, D("3.45")) == []
-    [closed] = w.observe(E + 9 * S, D("3.400"))
-    assert closed["kind"] == "entry_closed" and closed["at_ms"] == E + 9 * S
-    #: A price back above the pivot is a retest's business: the entry stays closed.
-    assert w.observe(E + 20 * S, D("3.55")) == []
-    state = w.state({"max_price": "3.6600", "max_basis": "plan price + 0.5 R",
-                     "level": "3.400", "state": "open", "closed_at": None,
-                     "closed_price": None, "first_above_max_at": None})
-    assert (state["state"], state["closed_price"]) == ("closed", "3.400")
+def entry(**over):
+    return fw.ConditionalEntry(v3_fiche(**over))
 
 
-def test_a_mark_above_the_maximum_price_is_noted_once_and_does_not_close():
-    w = window()
-    w.observe(E + 5 * S, D("3.70"))
-    w.observe(E + 15 * S, D("3.80"))
-    w.observe(E + 25 * S, D("3.50"))
-    s = w.state({"max_price": "3.6600", "max_basis": "plan price + 0.5 R", "level": "3.400",
-                 "state": "open", "closed_at": None, "closed_price": None,
-                 "first_above_max_at": None})
-    assert s["state"] == "open" and s["first_above_max_at"] == fw.record.iso(E + 5 * S)
+def test_the_reference_enters_at_the_first_mark_within_the_entry_zone():
+    e = entry()
+    assert e.observe(E + 5 * S, D("3.45")) == []          # under the entry level: waits
+    assert e.observe(E + 6 * S, D("3.60")) == []          # above the zone's top: no entry
+    [ev] = e.observe(E + 9 * S, D("3.52"))
+    assert ev["kind"] == "triggered" and e.triggered == (E + 9 * S, D("3.52"))
+    assert e.above == E + 6 * S and e.state == "triggered"
 
 
-def test_marks_before_the_entry_never_close_the_window():
-    assert window().observe(E - S, D("3.0")) == []
+def test_the_stop_reached_before_any_entry_invalidates_the_plan_for_good():
+    e = entry()
+    [ev] = e.observe(E + 5 * S, D("3.18"))
+    assert ev["kind"] == "invalidated" and e.state == "invalidated"
+    assert e.observe(E + 9 * S, D("3.52")) == []          # a later cross reopens nothing
+
+
+def test_the_target_reached_once_closes_the_occasion_even_if_the_price_comes_back():
+    e = entry()
+    e.observe(E + 5 * S, D("3.52"))                       # triggered
+    [ev] = e.observe(E + 9 * S, D("3.63"))
+    assert ev["kind"] == "entry_closed" and e.state == "target reached"
+    assert e.observe(E + 15 * S, D("3.51")) == [] and e.state == "target reached"
+
+
+def test_no_entry_before_the_signal_expires_closes_the_plan():
+    e = entry()
+    expiry = fw.record.ms("2026-10-04T00:00:31.000Z")
+    [ev] = e.observe(expiry, D("3.45"))
+    assert ev["kind"] == "expired_before_entry"
+
+
+def test_marks_before_the_plan_was_sent_count_for_nothing():
+    assert entry().observe(E - 10 * S, D("3.0")) == []
 
 
 def test_a_running_position_shows_how_long_it_is_held_and_its_funding_so_far():

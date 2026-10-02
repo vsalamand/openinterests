@@ -249,7 +249,8 @@
     "mode": {
      "enum": [
       "confirmed",
-      "retest"
+      "retest",
+      "conditional"
      ]
     },
     "price": {
@@ -465,6 +466,7 @@
     "state",
     "suggested",
     "declared",
+    "sales",
     "risk_taken_usd",
     "risk_taken_pct"
    ],
@@ -540,8 +542,9 @@
           "enum": [
            "above the plan's maximum price",
            "stop more than 10 % below the fill",
-           "entry closed at the pivot before the fill",
-           "not approved"
+           "plan closed before the fill",
+           "not approved",
+           "fill under the entry level"
           ]
          }
         }
@@ -551,6 +554,37 @@
        "type": "null"
       }
      ]
+    },
+    "sales": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "at",
+       "price",
+       "size",
+       "confirmed_at"
+      ],
+      "properties": {
+       "at": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+       },
+       "price": {
+        "type": "string",
+        "pattern": "^-?\\d+(\\.\\d+)?$"
+       },
+       "size": {
+        "type": "string",
+        "pattern": "^-?\\d+(\\.\\d+)?$"
+       },
+       "confirmed_at": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+       }
+      }
+     }
     },
     "risk_taken_usd": {
      "anyOf": [
@@ -668,7 +702,11 @@
        "not_sent",
        "notified",
        "entry_closed",
-       "target_reached"
+       "target_reached",
+       "triggered",
+       "invalidated",
+       "expired_before_entry",
+       "sale_declared"
       ]
      },
      "at": {
@@ -1206,13 +1244,16 @@
      "additionalProperties": false,
      "required": [
       "timeframe",
-      "level",
-      "level_kind",
-      "pivot_at",
-      "candle_at",
-      "close_at",
-      "close",
+      "kind",
+      "entry",
+      "entry_at",
       "low",
+      "low_at",
+      "origin",
+      "origin_at",
+      "confirmed_at",
+      "last_close",
+      "last_close_at",
       "detected_at"
      ],
      "properties": {
@@ -1221,34 +1262,46 @@
         "4h"
        ]
       },
-      "level": {
-       "type": "string",
-       "pattern": "^-?\\d+(\\.\\d+)?$"
-      },
-      "level_kind": {
+      "kind": {
        "enum": [
-        "confirmed 4h pivot high"
+        "pivot high, then a higher low"
        ]
       },
-      "pivot_at": {
-       "type": "string",
-       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
-      },
-      "candle_at": {
-       "type": "string",
-       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
-      },
-      "close_at": {
-       "type": "string",
-       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
-      },
-      "close": {
+      "entry": {
        "type": "string",
        "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "entry_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
       },
       "low": {
        "type": "string",
        "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "low_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "origin": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "origin_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "confirmed_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "last_close": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "last_close_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
       },
       "detected_at": {
        "type": "string",
@@ -1267,15 +1320,22 @@
      "type": "object",
      "additionalProperties": false,
      "required": [
+      "level",
       "max_price",
       "max_basis",
-      "level",
       "state",
+      "triggered_at",
+      "triggered_price",
       "closed_at",
       "closed_price",
+      "target_reached_at",
       "first_above_max_at"
      ],
      "properties": {
+      "level": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
       "max_price": {
        "type": "string",
        "pattern": "^-?\\d+(\\.\\d+)?$"
@@ -1286,14 +1346,35 @@
         "10 % stop limit"
        ]
       },
-      "level": {
-       "type": "string",
-       "pattern": "^-?\\d+(\\.\\d+)?$"
-      },
       "state": {
        "enum": [
-        "open",
-        "closed"
+        "waiting",
+        "triggered",
+        "invalidated",
+        "target reached",
+        "expired before entry"
+       ]
+      },
+      "triggered_at": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "triggered_price": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        {
+         "type": "null"
+        }
        ]
       },
       "closed_at": {
@@ -1312,6 +1393,17 @@
         {
          "type": "string",
          "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "target_reached_at": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
         },
         {
          "type": "null"
@@ -1439,7 +1531,8 @@
       "source",
       "share",
       "r_from_plan",
-      "anchors"
+      "anchors",
+      "obstacles"
      ],
      "properties": {
       "price": {
@@ -1449,12 +1542,10 @@
       "kind": {
        "enum": [
         "previous week high",
-        "previous week low",
         "previous month high",
-        "previous month low",
         "weekly swing high",
-        "weekly swing low",
         "Hyperliquid all-time high",
+        "structure projection 1.0",
         "Fibonacci 1.272 extension",
         "Fibonacci 1.618 extension",
         "Fibonacci 2.618 extension"
@@ -1466,7 +1557,8 @@
       },
       "source": {
        "enum": [
-        "Hyperliquid Daily candles"
+        "Hyperliquid Daily candles",
+        "Hyperliquid 4h structure"
        ]
       },
       "share": {
@@ -1522,6 +1614,52 @@
          "type": "null"
         }
        ]
+      },
+      "obstacles": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "price",
+         "kind",
+         "at",
+         "r_from_plan",
+         "credible",
+         "why"
+        ],
+        "properties": {
+         "price": {
+          "type": "string",
+          "pattern": "^-?\\d+(\\.\\d+)?$"
+         },
+         "kind": {
+          "enum": [
+           "previous week high",
+           "previous week low",
+           "previous month high",
+           "previous month low",
+           "weekly swing high",
+           "weekly swing low",
+           "Hyperliquid all-time high"
+          ]
+         },
+         "at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+         },
+         "r_from_plan": {
+          "type": "string",
+          "pattern": "^-?\\d+(\\.\\d+)?$"
+         },
+         "credible": {
+          "type": "boolean"
+         },
+         "why": {
+          "type": "string"
+         }
+        }
+       }
       }
      }
     },

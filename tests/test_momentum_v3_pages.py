@@ -12,25 +12,24 @@ from tests.momentum_v3_example import v3_fiche
 from tests.test_momentum_admin import admin, form
 from tests.test_momentum_plan_pages import T, journal_with
 
-PID = "mbs-h4-2026-10-02T00-COINA"
+from tests.momentum_v3_example import PID  # noqa: E402
 
 
-def test_the_plan_page_names_signal_plan_price_maximum_and_pivot():
+def test_the_plan_page_names_the_structure_the_conditional_entry_and_its_state():
     html = pages.render_plan(v3_fiche(), rendered_ms=T)
-    for text in ("4h close 3.480 &gt; pivot 3.400", "Plan price", "not an execution price",
-                 "Valid up to", "3.5333", "convention: the lower of plan price + 0.5R",
-                 "here: 10 % stop limit", "immediate entry open",
+    for text in ("pivot high 3.500", "higher low 3.1801", "leg low 3.050", "above 3.500",
+                 "valid up to 3.5333", "convention: the lower of the entry + 0.5R",
+                 "waiting for the price to cross the entry level",
                  "none — the stop or the trailing stop ends it", "PLAN · #1"):
         assert text in html, text
-    assert "score" not in html.lower().split("criteria")[0]
 
 
-def test_a_closed_entry_is_said_on_the_plan_page():
+def test_a_plan_closed_for_good_says_why_on_its_page():
     f = v3_fiche()
-    f["entry_window"] = dict(f["entry_window"], state="closed",
-                             closed_at="2026-10-02T03:12:00.000Z", closed_price="3.39")
-    assert "immediate entry closed Fri 2 Oct, 05:12 at 3.39 — a retest needs its own " \
-           "confirmation" in pages.render_plan(f, rendered_ms=T)
+    f["entry_window"] = dict(f["entry_window"], state="invalidated",
+                             closed_at="2026-10-02T03:12:00.000Z", closed_price="3.17")
+    assert "closed for good Fri 2 Oct, 05:12: the price reached the stop" in \
+        pages.render_plan(f, rendered_ms=T)
 
 
 def test_the_journal_shows_time_held_and_funding_so_far():
@@ -70,6 +69,9 @@ def test_a_fill_outside_the_plan_is_declared_and_marked_off_plan(tmp_path):
     assert f["execution"]["declared"]["off_plan"] == ["above the plan's maximum price",
                                                       "stop more than 10 % below the fill",
                                                       "not approved"]
+    #: entering under the conditional level is off-plan too
+    assert ma.off_plan(v3_fiche(), Decimal("3.45"), record.ms(v3_fiche()["entry"]["at"]))[-1] \
+        == "fill under the entry level"
     assert f["execution"]["risk_taken_usd"] == "84.00" and record.validate(f) == []
 
 
@@ -79,20 +81,22 @@ def test_a_fill_inside_the_plan_is_not_off_plan(tmp_path):
     assert ma.off_plan(f, Decimal("3.52"), record.ms(f["entry"]["at"])) == []
 
 
-def test_a_fill_after_the_entry_closed_says_so():
+def test_a_fill_after_the_plan_closed_says_so():
     f = v3_fiche()
     f["decision"] = dict(f["decision"], choice="approved", at="2026-10-02T00:05:00.000Z")
-    f["entry_window"] = dict(f["entry_window"], state="closed",
-                             closed_at="2026-10-02T00:20:00.000Z", closed_price="3.40")
-    assert ma.off_plan(f, Decimal("3.45"), record.ms("2026-10-02T00:30:00.000Z")) == [
-        "entry closed at the pivot before the fill"]
-    assert ma.off_plan(f, Decimal("3.45"), record.ms("2026-10-02T00:10:00.000Z")) == []
+    f["entry_window"] = dict(f["entry_window"], state="target reached",
+                             closed_at="2026-10-02T00:20:00.000Z", closed_price="3.62")
+    assert ma.off_plan(f, Decimal("3.51"), record.ms("2026-10-02T00:30:00.000Z")) == [
+        "plan closed before the fill"]
+    assert ma.off_plan(f, Decimal("3.51"), record.ms("2026-10-02T00:10:00.000Z")) == []
 
 
 def test_the_plan_page_names_the_target_its_level_date_and_distance():
     html = pages.render_plan(v3_fiche(), rendered_ms=T)
-    assert ("3.620 · weekly swing high, 9 Sep 2026 · +0.38R from the plan price · sell a third "
+    assert ("3.620 · weekly swing high, 9 Sep 2026 · +0.38R from the entry · sell a third "
             "there (recommended)") in html
+    assert "3.550 · previous week low, 22 Sep 2026 · +0.16R · a former support" in html
+    assert "Fees to the Target" in html
 
 
 def test_the_journal_says_when_the_target_sold_a_third():
@@ -107,5 +111,5 @@ def test_the_review_gives_the_target_from_the_fill(tmp_path):
     a, _store, _r = admin(tmp_path, v3_fiche())
     _status, page = a.post(f"/momentum/{PID}/review", {}, form(
         a, at="2026-10-02 02:09", entry_price="3.52", size="200"))
-    #: (3.620 − 3.52) / (3.52 − 3.180) = 0.29 R
+    #: (3.620 − 3.52) / (3.52 − 3.180) = 0.29 R — under +2R from this fill
     assert "Target <b>3.620</b>: 0.29R from your fill" in page

@@ -168,7 +168,8 @@
   },
   "declared": null,
   "risk_taken_usd": null,
-  "risk_taken_pct": null
+  "risk_taken_pct": null,
+  "sales": []
  },
  "follow": {
   "observations": 0,

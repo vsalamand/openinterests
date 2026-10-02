@@ -4,7 +4,7 @@ The I/O around the pure verdicts of `pivot4h.py`, run a few seconds after
 each 4h close (00, 04, 08, 12, 16 and 20 UTC):
 
 1. Wait (up to 5 minutes) until Hyperliquid serves BTC's 4h candle that
-   just closed: the SIGNAL CANDLE. Its close is the signal's instant.
+   just closed: the last candle the structure reads.
 2. Read the asset contexts of every Hyperliquid market: that read's instant
    is the DETECTION INSTANT t. Contracts at or under the liquidity floor are
    excluded at once.
@@ -12,18 +12,18 @@ each 4h close (00, 04, 08, 12, 16 and 20 UTC):
    contracts and of BTC and ETH, closed before the signal candle opened,
    kept in `<root>/context/daily-YYYY-MM-DD.json`; a contract that becomes
    liquid later in the day is read then.
-4. Only the contracts that pass the context get their 4h candles (30 days),
-   then their open interest of t − 72 h from the captures; the 15-minute
-   reads of the volume come last, for the contracts that passed everything
-   else.
+4. Only the contracts that pass the context get their 4h candles (30 days):
+   a confirmed structure (`pivot4h.structure`), its caps, then their open
+   interest of t − 72 h from the captures and the funding. A structure
+   already planned is named, never planned again.
 5. AFTER ITS OWN RECORD, a detection whose context day is not today's
    prepares today's (the Daily candle closed at 00:00), so the day's
    context read never sits on an alert's path (measured on the VPS on
    2026-10-02: 2 158 of weight, 192 s at the 04:00 close).
 6. The detection is recorded under `<root>/scans/scan-h4-<day>T<hour>.json`
    like a scan (kept 30 days), with its read instants; with `issue_plans`
-   and a running follow, its signals become plan fiches at once
-   (`plans.issue_v3`), the entry read again then.
+   and a running follow, its structures become conditional plans at once
+   (`plans.issue_v3`), with their Target from the Daily history.
 
 Every read spends from the pacer it is given: on the VPS, the shared one
 (`candles.SharedPacer`).
@@ -39,7 +39,7 @@ from pathlib import Path
 from openinterests.research.paper.market import Unavailable, post_json
 
 from . import candles as cd
-from . import capture, indicators, levels, pivot4h, plans, run, scan, sessions, volume
+from . import capture, indicators, levels, pivot4h, plans, run, sessions
 from . import record as fiches
 
 H4 = pivot4h.FOUR_HOURS_MS
@@ -145,7 +145,7 @@ def context_for(root, coins, candle_ms, post, pacer) -> tuple:
 # -- one detection ---------------------------------------------------------------------
 
 def _four_hours(coin, candle_ms, post, pacer):
-    """(signal facts, 4h candles) or (None, error reason)."""
+    """(structure facts, 4h candles) or (None, error reason)."""
     try:
         cs = cd.read(coin, "4h", candle_ms - (pivot4h.HISTORY_CANDLES - 1) * H4,
                      candle_ms + H4, post=post, pacer=pacer)
@@ -153,7 +153,7 @@ def _four_hours(coin, candle_ms, post, pacer):
         if not cs or cs[-1]["t"] != candle_ms:
             return None, "4h candle not served"
         cd.require_contiguous(cs, "4h")
-        return pivot4h.signal_facts(cs), cs
+        return pivot4h.structure_facts(cs), cs
     except cd.Gap:
         return None, "4h history incomplete"
     except indicators.TooShort:
@@ -162,18 +162,8 @@ def _four_hours(coin, candle_ms, post, pacer):
         return None, "4h candle not served"
 
 
-def _volume(coin, cs, candle_ms, post, pacer):
-    first = cs[-pivot4h.VOLUME_PREVIOUS - 1]["t"]
-    try:
-        fifteen = [k for k in cd.read(coin, "15m", first, candle_ms + H4, post=post, pacer=pacer)
-                   if first <= k["t"] < candle_ms + H4]
-        return pivot4h.volume_ratio(cs, fifteen)
-    except (volume.Incomplete, Unavailable):
-        return None
-
-
 def _daily_history(ranked, candle_ms, post, pacer) -> tuple:
-    """({coin: Daily candles closed before the signal candle opened, whole
+    """({coin: Daily candles closed by the detection's 4h close, whole
     Hyperliquid history}, {coin: indicative levels}) for the signals that may
     become plans: the Target and the levels read the same candles."""
     daily, lv = {}, {}
@@ -185,10 +175,11 @@ def _daily_history(ranked, candle_ms, post, pacer) -> tuple:
                          candle_ms, post=post, pacer=pacer)
         except Unavailable:
             continue
-        cs = [k for k in cs if k["t"] + DAY_MS <= candle_ms]
+        close = candle_ms + H4
+        cs = [k for k in cs if k["t"] + DAY_MS <= close]
         if cs:
             daily[c["coin"]] = cs
-            lv[c["coin"]] = levels.compute(cs, decision_ms=candle_ms)
+            lv[c["coin"]] = levels.compute(cs, decision_ms=close)
     return daily, lv
 
 
@@ -219,7 +210,7 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
     started_ms = int(clock() * 1000)
     candle_ms = signal_candle_ms(started_ms)
     served_ms = _wait_for_candle(candle_ms, post, clock, sleep, pacer, wait_s)
-    ctx = capture.read(post=post, clock=clock, pacer=pacer)
+    ctx = capture.read(post=post, clock=clock, pacer=pacer, sizes=True)
     t_ms = ctx["t_ms"]
     excluded = {c: "Hyperliquid context unreadable" for c in ctx["invalid"]}
     liquid = []
@@ -232,7 +223,8 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
                                           post, pacer)
     comparators = {n: context[n]["change_7d"] for n in ("BTC", "ETH")
                    if isinstance(context.get(n), dict)}
-    signals = []
+    known = {f["plan_id"] for f in fiches.Store(root).all()}
+    signals, planned_before = [], {}
     four_hour_reads = 0
     for coin in sorted(liquid):
         daily = context.get(coin)
@@ -250,14 +242,16 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
             continue
         oi, mark, _oracle, funding, ntl = ctx["ctx"][coin]
         d3 = capture.open_interest_at(root, coin, t_ms - capture.D_MINUS_3_MS)
-        inst = {"signal": facts, "oi_now": Decimal(oi), "oi_d3": None if d3 is None else d3[0],
-                "funding": Decimal(funding)}
-        reason = pivot4h.signal_reason(inst)
-        if reason is None:
-            ratio = _volume(coin, cs, candle_ms, post, pacer)
-            reason = scan.volume_reason(ratio)
+        inst = {"facts": facts, "oi_now": Decimal(oi),
+                "oi_d3": None if d3 is None else d3[0], "funding": Decimal(funding)}
+        reason = pivot4h.structure_reason(inst)
         if reason:
             excluded[coin] = reason
+            continue
+        #: ONE PLAN PER STRUCTURE: one already planned is named, not counted.
+        ident = pivot4h.identity(coin, facts["structure"])
+        if ident in known:
+            planned_before[coin] = ident
             continue
         d1 = capture.value_at(root, coin, t_ms - capture.D_MINUS_1_MS, capture.OI)
         gaps = pivot4h.outperformance_7d(coin, daily, comparators)
@@ -265,11 +259,10 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
         signals.append({
             "coin": coin, "market": capture.market_of(coin), "day_notional": Decimal(ntl),
             "mark": Decimal(mark), "funding": inst["funding"], "context": daily,
-            "signal": facts, "oi_now": inst["oi_now"], "oi_d3": d3[0], "oi_d3_at_ms": d3[1],
+            "facts": facts, "oi_now": inst["oi_now"], "oi_d3": d3[0], "oi_d3_at_ms": d3[1],
             "oi_d1": None if d1 is None else d1[0],
             "oi_d1_at_ms": None if d1 is None else d1[1],
-            "comparator": best, "outperformance_7d": gaps[best],
-            "volume_bounds": ratio})
+            "comparator": best, "outperformance_7d": gaps[best]})
     ranked = pivot4h.rank(signals)
     counts = {}
     for reason in excluded.values():
@@ -285,18 +278,16 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
                   "asset_contexts_ms": t_ms, "markets": ctx["markets"],
                   "unread_markets": ctx["unread"], "context_weight": context_weight,
                   "four_hour_reads": four_hour_reads, "weight_spent": pacer.total},
-        "plans_issued": 0, "plans": [], "withheld": {},
+        "plans_issued": 0, "plans": [], "withheld": {}, "planned_before": planned_before,
     }
     guard = fiches.follow_running(root, now_ms=t_ms) if issue_plans else None
     if issue_plans and guard:
         record["withheld"] = {c["coin"]: guard for c in ranked if c["state"] == "plan"}
     elif issue_plans and any(c["state"] == "plan" for c in ranked):
-        fresh = capture.read(post=post, clock=clock, sizes=True, pacer=pacer)
-        entries = {coin: (vals[1], fresh["t_ms"]) for coin, vals in fresh["ctx"].items()}
         daily, lv = _daily_history(ranked, candle_ms, post, pacer)
         out = plans.issue_v3(_plain(record), store=fiches.Store(root),
-                             capital=fiches.read_capital(root), sz_decimals=fresh["sizes"],
-                             entries=entries, fee_params=fresh["fees"], levels=lv, daily=daily)
+                             capital=fiches.read_capital(root), sz_decimals=ctx["sizes"],
+                             fee_params=ctx["fees"], levels=lv, daily=daily)
         record["plans_issued"] = len(out["issued"])
         record["plans"] = [f["plan_id"] for f in out["issued"]]
         record["withheld"] = out["withheld"]

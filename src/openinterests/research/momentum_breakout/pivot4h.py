@@ -1,26 +1,38 @@
-"""RULES v3 — THE 4H PIVOT BREAKOUT IN A DAILY CONTEXT, pure.
+"""RULES v3 — AN ANTICIPATED ENTRY ON A CONFIRMED 4H STRUCTURE, pure.
 
-Momentum Breakout Swing, rules v3 (Vincent, 2026-10-01;
-`docs/machine/MOMENTUM-RULES-V3.md` is the contract). One detection after
-each 4-hour close judges every liquid perpetual in this order, and names
-the FIRST criterion an instrument fails:
+Momentum Breakout Swing, rules v3 (Vincent, 2026-10-01, revised 2026-10-02;
+`docs/machine/MOMENTUM-RULES-V3.md` is the contract). The plan no longer
+waits for a 4h close above a pivot: the Daily context qualifies the
+instrument, and a structure ALREADY CONFIRMED gives, before the move, a
+conditional entry and its invalidation.
+
+THE STRUCTURE, on closed 4h candles (a pivot is a candle whose high, or
+low, is strictly beyond the two candles before and the two after; it is
+confirmed once the second candle after it has closed):
+
+    A  the most recent confirmed pivot low before B — where the leg started;
+    B  the most recent confirmed pivot high, with no 4h close above it since
+       its confirmation — THE ENTRY LEVEL: a conditional buy above it;
+    C  the most recent confirmed pivot low after B, higher than A (a higher
+       low), with no 4h close below it since its confirmation — THE
+       INVALIDATION: the stop lies one price step under it.
+
+The last close lies between C and B: the move has not happened yet. Every
+point is known at the detection; nothing is read from a candle to come.
+One structure is (contract, B, C): it gives one plan, whatever the number of
+detections that see it; a contract may hold several plans for distinct
+structures.
+
+Judged in this order, the first failure named:
 
     liquidity · Daily data · Daily context (50 EMA · RSI · ADX · 7-day
-    outperformance) · 4h data · confirmed pivot · close above the pivot ·
-    24 h cap · 7-day cap · cleanliness · open interest · funding ·
-    4h volume
+    outperformance) · 4h data · confirmed structure · 24 h cap · 7-day cap ·
+    open interest · funding
 
-The Daily context comes from the last Daily candle CLOSED before the 4h
-signal candle opened; it describes the regime, not the move. The level is
-the most recent confirmed 4h pivot high, known before the signal candle
-opened; the costly 15-minute reads of the volume come last.
-
-Rules v2 criteria NOT kept: the close above the 20-day high, the lower
-bounds of the 24 h (8 %) and 7-day (15 %) changes, the 24 h
-outperformance, and the Daily breakout candle's volume and cleanliness
-(replaced by the 4h candle's). Kept as in v2: liquidity, the 50 EMA, RSI
-and ADX bands, the 7-day outperformance, open interest rising over 72 h,
-the funding thresholds, the upper bounds of the changes.
+Rules v2 and first-v3 criteria NOT kept: the close above the 20-day high
+or above the pivot, the lower bounds of the 24 h (8 %) and 7-day (15 %)
+changes, the 24 h outperformance, and the breakout candle's volume and
+cleanliness — a candle that does not exist yet when the plan is sent.
 
 Nothing here reads a file or the network.
 """
@@ -28,31 +40,25 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from . import indicators, volume
-from .scan import (ADX_FLOOR, BODY_MIN, CHANGE_24H, CHANGE_7D, FUNDING_EXTREME,
-                   FUNDING_LIMIT, LIQUIDITY_FLOOR, RSI_BAND, WICK_MAX)
+from . import indicators
+from .scan import (ADX_FLOOR, CHANGE_24H, CHANGE_7D, FUNDING_EXTREME, FUNDING_LIMIT,
+                   LIQUIDITY_FLOOR, RSI_BAND)
 
 D = Decimal
 RULES_VERSION = 3
 FOUR_HOURS_MS = 14_400_000
-FIFTEEN_MS = 900_000
 DAY_MS = 86_400_000
-#: A PIVOT HIGH: a 4h candle whose high is strictly above the two candles
-#: before it and the two after; confirmed at the close of the second after.
 PIVOT_SIDE = 2
 #: The 24 h and 7-day changes on 4h candles: 6 and 42 candles back.
 BACK_24H, BACK_7D = 6, 42
-#: The 4h candles a detection reads: 30 days, for the 7-day change and a pivot.
+#: The 4h candles a detection reads: 30 days, for the 7-day change and the structure.
 HISTORY_CANDLES = 180
-#: The breakout candle's quote volume against the 20 previous 4h candles.
-VOLUME_PREVIOUS = 20
 PLANS_PER_DETECTION = 6
-#: THE IMMEDIATE ENTRY'S CONVENTION (not an optimum): approvable up to the
-#: lower of the plan price + 0.5 R and the price at which the stop would lie
-#: 10 % away.
+#: THE ENTRY ZONE'S CONVENTION (not an optimum): from the entry level up to
+#: the lower of entry + 0.5 R and the price at which the stop would lie 10 %
+#: away.
 HALF_R = D("0.5")
 MAX_STOP_DISTANCE = D("0.10")
-LEVEL_KIND = "confirmed 4h pivot high"
 
 
 # -- the Daily context ----------------------------------------------------------------
@@ -94,54 +100,74 @@ def context_reason(coin: str, ctx: dict, comparators: dict) -> "str | None":
     return None
 
 
-# -- the 4h signal ----------------------------------------------------------------------
+def liquid(day_notional: Decimal) -> bool:
+    return day_notional > LIQUIDITY_FLOOR
 
-def pivot_level(candles: list) -> "tuple | None":
-    """(level, pivot candle opening) of the most recent pivot high confirmed
-    before the LAST candle opened, if no close has gone above it since its
-    confirmation; None otherwise. `candles` are closed 4h candles, oldest
-    first, contiguous; the last is the candle judged."""
-    last = len(candles) - 1
-    for p in range(last - PIVOT_SIDE - 1, PIVOT_SIDE - 1, -1):
-        high = candles[p]["h"]
+
+# -- the 4h structure ---------------------------------------------------------------------
+
+def _pivots(candles: list, last: int) -> list:
+    """Confirmed pivots (index, price, 'H' | 'L'), confirmed by candle `last`
+    at the latest."""
+    out = []
+    for p in range(PIVOT_SIDE, last - PIVOT_SIDE + 1):
         around = candles[p - PIVOT_SIDE:p] + candles[p + 1:p + PIVOT_SIDE + 1]
-        if all(high > k["h"] for k in around):
-            unbroken = all(k["c"] <= high for k in candles[p + PIVOT_SIDE + 1:last])
-            return (high, candles[p]["t"]) if unbroken else None
-    return None
+        if all(candles[p]["h"] > k["h"] for k in around):
+            out.append((p, candles[p]["h"], "H"))
+        if all(candles[p]["l"] < k["l"] for k in around):
+            out.append((p, candles[p]["l"], "L"))
+    return out
 
 
-def signal_facts(candles: list) -> dict:
-    """What the signal reads on the last 4h candle; `indicators.TooShort`
+def structure(candles: list) -> "dict | None":
+    """A, B, C of the module's docstring from closed 4h candles (the last is
+    the latest closed), or None when the structure is not confirmed."""
+    last = len(candles) - 1
+    piv = _pivots(candles, last)
+    highs = [p for p in piv if p[2] == "H"]
+    if not highs:
+        return None
+    b = highs[-1]
+    if any(k["c"] > b[1] for k in candles[b[0] + PIVOT_SIDE + 1:]):
+        return None                                     # B already broken
+    after = [p for p in piv if p[2] == "L" and p[0] > b[0]]
+    before = [p for p in piv if p[2] == "L" and p[0] < b[0]]
+    if not after or not before:
+        return None
+    c, a = after[-1], before[-1]
+    if not c[1] > a[1]:
+        return None                                     # no higher low
+    if any(k["c"] < c[1] for k in candles[c[0] + PIVOT_SIDE + 1:]):
+        return None                                     # C already broken
+    close = candles[-1]["c"]
+    if not c[1] < close < b[1]:
+        return None
+    t = lambda i: candles[i]["t"]
+    return {"entry": b[1], "entry_at": t(b[0]), "low": c[1], "low_at": t(c[0]),
+            "origin": a[1], "origin_at": t(a[0]),
+            "confirmed_at": t(c[0] + PIVOT_SIDE) + FOUR_HOURS_MS}
+
+
+def structure_facts(candles: list) -> dict:
+    """What the plan reads on the closed 4h candles; `indicators.TooShort`
     when the history is too short for the 7-day change."""
     indicators._need(candles, BACK_7D + 1, "4h history")
     k = candles[-1]
-    pivot = pivot_level(candles)
-    clean = indicators.cleanliness(k)
-    return {"candle_ms": k["t"], "open": k["o"], "high": k["h"], "low": k["l"],
-            "close": k["c"],
-            "level": None if pivot is None else pivot[0],
-            "pivot_ms": None if pivot is None else pivot[1],
+    return {"candle_ms": k["t"], "close": k["c"], "structure": structure(candles),
             "change_24h": indicators.change(candles, BACK_24H),
-            "change_7d": indicators.change(candles, BACK_7D),
-            "body": None if clean is None else clean[0],
-            "upper_wick": None if clean is None else clean[1]}
+            "change_7d": indicators.change(candles, BACK_7D)}
 
 
-def signal_reason(inst: dict) -> "str | None":
-    """Every criterion after the Daily context but the 4h volume, in order.
-    `inst`: `signal` (signal_facts), `oi_now`, `oi_d3`, `funding`."""
-    s = inst["signal"]
-    if s["level"] is None:
-        return "no confirmed 4h pivot high"
-    if not s["close"] > s["level"]:
-        return "no 4h close above the pivot"
+def structure_reason(inst: dict) -> "str | None":
+    """Every criterion after the Daily context, in order. `inst`: `facts`
+    (structure_facts), `oi_now`, `oi_d3`, `funding`."""
+    s = inst["facts"]
+    if s["structure"] is None:
+        return "no confirmed structure (pivot high, then a higher low, price between)"
     if s["change_24h"] > CHANGE_24H[1]:
         return "24 h change above 30 %"
     if s["change_7d"] > CHANGE_7D[1]:
         return "7-day change above 60 %"
-    if s["body"] is None or s["body"] < BODY_MIN or s["upper_wick"] > WICK_MAX:
-        return "breakout not clean"
     if inst["oi_d3"] is None:
         return "Hyperliquid open-interest history missing"
     if not inst["oi_now"] > inst["oi_d3"]:
@@ -156,54 +182,19 @@ def signal_reason(inst: dict) -> "str | None":
     return None
 
 
-def liquid(day_notional: Decimal) -> bool:
-    return day_notional > LIQUIDITY_FLOOR
+def identity(coin: str, st: dict) -> str:
+    """The structure's identity, one plan per (contract, B, C): the plan id."""
+    from . import record as rec
+    stamp = lambda ms: rec.iso(ms)[:13].replace("-", "").replace("T", "")
+    return f"mbs-{coin}-{stamp(st['entry_at'])}-{stamp(st['low_at'])}"
 
 
-# -- the 4h quote volume, bounded exactly from 15-minute candles ---------------------
+# -- ranking and the entry zone ------------------------------------------------------
 
-def _places(values) -> int:
-    return max((-v.as_tuple().exponent for v in values), default=0)
-
-
-def window_bounds(fifteen: list, *, v_4h: Decimal) -> tuple:
-    """Σ v × low ≤ quote volume ≤ Σ v × high over one 4h candle's sixteen
-    15-minute candles; `volume.Incomplete` unless their base volumes add up
-    to the 4h candle's — at the precision they are served with (Hyperliquid
-    serves some 4h volumes with float noise, 2112755.6000000001 for
-    2112755.60: 161 of 168 equal exactly, the other 7 by that noise only,
-    eight contracts, 2026-10-01)."""
-    if len(fifteen) != FOUR_HOURS_MS // FIFTEEN_MS:
-        raise volume.Incomplete(f"{len(fifteen)} fifteen-minute candles in a 4h candle")
-    total = sum((k["v"] for k in fifteen), D(0))
-    places = _places([k["v"] for k in fifteen])
-    if v_4h.quantize(D(10) ** -places) != total:
-        raise volume.Incomplete(f"fifteen-minute volume {total} ≠ 4h volume {v_4h}")
-    return (sum((k["v"] * k["l"] for k in fifteen), D(0)),
-            sum((k["v"] * k["h"] for k in fifteen), D(0)))
-
-
-def volume_ratio(candles_4h: list, fifteen: list) -> "tuple | None":
-    """Bounds of the last 4h candle's quote volume over the average of the
-    20 before it. `candles_4h` ends with the signal candle and holds at
-    least 21; `fifteen` covers their span. `volume.Incomplete` when a
-    window does not add up."""
-    if len(candles_4h) < VOLUME_PREVIOUS + 1:
-        raise volume.Incomplete("fewer than 21 4h candles")
-    bounds = []
-    for k in candles_4h[-VOLUME_PREVIOUS - 1:]:
-        part = [x for x in fifteen if k["t"] <= x["t"] < k["t"] + FOUR_HOURS_MS]
-        bounds.append(window_bounds(part, v_4h=k["v"]))
-    return volume.ratio_bounds(bounds[-1], bounds[:-1])
-
-
-# -- ranking and the immediate entry's bound -------------------------------------------
-
-def rank(signals: list) -> list:
-    """More than six signals at one close (rare): the six with the highest
-    lower volume bound, then the largest 24 h notional, then the symbol."""
-    ordered = sorted(signals, key=lambda c: (-c["volume_bounds"][0], -c["day_notional"],
-                                             c["coin"]))
+def rank(found: list) -> list:
+    """More than six structures at one close: the largest 24 h notional
+    first, then the symbol."""
+    ordered = sorted(found, key=lambda c: (-c["day_notional"], c["coin"]))
     for i, c in enumerate(ordered):
         c["rank"] = i + 1
         c["state"] = "plan" if i < PLANS_PER_DETECTION else "candidate"
@@ -211,8 +202,8 @@ def rank(signals: list) -> list:
 
 
 def max_price(entry: Decimal, stop: Decimal) -> tuple:
-    """(the highest price at which the immediate entry stays valid, which
-    bound gave it): the lower of entry + 0.5 R and stop ÷ 0.90."""
+    """(the top of the entry zone, which bound gave it): the lower of entry
+    + 0.5 R and stop ÷ 0.90."""
     by_r = entry + HALF_R * (entry - stop)
     by_stop = stop / (1 - MAX_STOP_DISTANCE)
     return (by_r, "plan price + 0.5 R") if by_r <= by_stop else (by_stop, "10 % stop limit")

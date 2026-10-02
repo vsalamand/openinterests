@@ -183,15 +183,15 @@ class Service:
                                       now_ms=parse_utc(self._now()) * 1000)
 
     def _fenetre(self, proposition):
-        """The Momentum plan's entry window (rules v3), read from its fiche —
-        a local file — or None (rules v2, or the fiche unreadable)."""
+        """The Momentum plan's fiche (rules v3: its entry, Target and state),
+        read at the press — a local file — or None."""
         from ...momentum_breakout import intention as mb_intention
         from ...momentum_breakout import record as mb_record
         plan_id = mb_intention.plan_id_of(proposition)
         if plan_id is None:
             return None
         try:
-            return mb_record.Store(self._momentum).load(plan_id).get("entry_window")
+            return mb_record.Store(self._momentum).load(plan_id)
         except (OSError, ValueError):
             return None
 

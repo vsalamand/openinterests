@@ -1,10 +1,13 @@
-"""One 4h detection end to end on a synthetic Hyperliquid — rules v3.
+"""One 4h detection end to end on a synthetic Hyperliquid — rules v3, the
+anticipated entry.
 
 COINA's Daily series is the v2 scan test's (`test_momentum_run.SERIES`): its
 last Daily candle passes the context (above the 50 EMA, RSI 74.4, ADX 24.1,
-+16.4 % over seven days against BTC's and ETH's drift). Its 4h candles sit
-flat at 2.80 with one pivot high of 2.90, then the signal candle closes at
-3.00 on three times the volume. The mark at detection is 3.00.
++16.4 % over seven days against BTC's and ETH's drift), and an old high of
+3.40 ten days before the series is its all-time high. Its 4h candles sit
+flat at 2.80 with a structure: A a low of 2.60, B a high of 3.00, C a
+higher low of 2.75; the last close, 2.90, lies between C and B — before the
+move. The mark at detection is 2.90.
 """
 from __future__ import annotations
 
@@ -29,17 +32,20 @@ def flat4h(end, n=180, close="2.80"):
             for i in range(n)}
 
 
-def coina4h(end=CANDLE, **signal):
+def coina4h(end=CANDLE, low="2.75", low_at=5, last_close="2.90"):
+    """The structure: A 2.60 (19 candles before CANDLE), B 3.00 (11 before),
+    C `low` (`low_at` before), the last close `last_close` at `end`."""
     cs = flat4h(end)
-    cs[end - 5 * H4] = (D("2.82"), D("2.90"), D("2.79"), D("2.85"), D(100))   # the pivot
-    o, h, l, c, v = (signal.get(x, d) for x, d in
-                     (("o", "2.85"), ("h", "3.02"), ("l", "2.84"), ("c", "3.00"), ("v", "300")))
-    cs[end] = (D(o), D(h), D(l), D(c), D(v))
+    cs[CANDLE - 19 * H4] = (D("2.80"), D("2.82"), D("2.60"), D("2.80"), D(100))
+    cs[CANDLE - 11 * H4] = (D("2.85"), D("3.00"), D("2.79"), D("2.95"), D(100))
+    cs[CANDLE - low_at * H4] = (D("2.80"), D("2.82"), D(low), D("2.80"), D(100))
+    c = D(last_close)
+    cs[end] = (D("2.80"), c + D("0.02"), D("2.78"), c, D(100))
     return cs
 
 
 class World:
-    def __init__(self, *, coina=None, mark="3.0"):
+    def __init__(self, *, coina=None, mark="2.90"):
         self.rows = [ctx_row("COINA", "41200000"), ctx_row("LOWV", "4000000"),
                      ctx_row("BTC", "2000000000"), ctx_row("ETH", "900000000")]
         self.rows[0][1]["markPx"] = mark
@@ -75,13 +81,13 @@ class World:
         return out
 
 
-def d3_capture(root):
+def d3_capture(root, at=None):
     row = {"openInterest": "1000", "markPx": "2", "oraclePx": "2", "funding": "0",
            "dayNtlVlm": "1"}
     capture.append(root, capture.read(
         post=lambda b: [None] if b["type"] == "perpDexs" else
         [{"universe": [{"name": "COINA"}]}, [dict(row)]],
-        clock=lambda: (T0 - 3 * DAY + 60_000) / 1000))
+        clock=lambda: ((at or T0) - 3 * DAY + 60_000) / 1000))
 
 
 def detect_in(root, world, *, at=T0, issue=False):
@@ -95,27 +101,28 @@ def ready(root):
     record.write_heartbeat(root, at_ms=T0, connected=True, followed=0, pid=os.getpid())
 
 
-def test_a_4h_close_above_the_pivot_in_its_daily_context_is_a_signal(tmp_path):
+def test_a_confirmed_structure_in_its_daily_context_is_found_before_the_move(tmp_path):
     d3_capture(tmp_path)
     rec = detect_in(tmp_path, World())
     assert rec["scan_id"] == "h4-1970-10-28T08" and rec["signal_close_ms"] == CANDLE + H4
     [c] = rec["candidates"]
+    st = c["facts"]["structure"]
     assert c["coin"] == "COINA" and c["state"] == "plan"
-    assert c["signal"]["level"] == D("2.90") and c["signal"]["close"] == D("3.00")
+    assert (st["entry"], st["low"], st["origin"]) == (D("3.00"), D("2.75"), D("2.60"))
+    #: before the move: the last close lies under the entry level
+    assert c["facts"]["close"] == D("2.90") < st["entry"]
+    #: nothing from a candle to come: every point confirmed by the last closed candle
+    assert st["confirmed_at"] <= CANDLE + H4
     assert rec["excluded"]["LOWV"] == "24 h volume ≤ $5 M"
-    assert rec["excluded"]["BTC"] and rec["excluded"]["ETH"]
-    assert c["volume_bounds"][0] >= D("1.8")
 
 
-def test_only_the_contracts_that_pass_the_context_get_4h_reads(tmp_path):
+def test_only_the_contracts_that_pass_the_context_get_4h_reads_and_no_15m_read(tmp_path):
     d3_capture(tmp_path)
     world = World()
-    rec = detect_in(tmp_path, world)
+    detect_in(tmp_path, world)
     four = {coin for coin, iv in world.reads if iv == "4h"}
     assert "LOWV" not in four and four <= {"BTC", "ETH", "COINA"}
-    assert rec["reads"]["four_hour_reads"] == len(
-        [c for c, why in rec["excluded"].items() if why in ("no confirmed 4h pivot high",)]) + 1
-    assert {coin for coin, iv in world.reads if iv == "15m"} == {"COINA"}
+    assert not [r for r in world.reads if r[1] == "15m"]
 
 
 def test_the_daily_context_is_read_once_a_day(tmp_path):
@@ -126,40 +133,67 @@ def test_the_daily_context_is_read_once_a_day(tmp_path):
     assert not [r for r in world.reads if r[1] == "1d"]
 
 
-@pytest.mark.parametrize("signal,why", [
-    ({"c": "2.88", "h": "2.89", "o": "2.81", "l": "2.80"}, "no 4h close above the pivot"),
-    ({"v": "120"}, "volume below 1.8×"),
-    ({"o": "2.95", "h": "3.20", "l": "2.84"}, "breakout not clean"),
+@pytest.mark.parametrize("over,why", [
+    ({"low": "2.55"}, "no confirmed structure (pivot high, then a higher low, price between)"),
+    ({"last_close": "3.01"}, "no confirmed structure (pivot high, then a higher low, price between)"),
+    ({"low_at": 1}, "no confirmed structure (pivot high, then a higher low, price between)"),
 ])
-def test_each_failure_is_named(tmp_path, signal, why):
+def test_each_failure_is_named(tmp_path, over, why):
     d3_capture(tmp_path)
-    rec = detect_in(tmp_path, World(coina=coina4h(**signal)))
+    rec = detect_in(tmp_path, World(coina=coina4h(**over)))
     assert rec["excluded"]["COINA"] == why
 
 
-def test_a_signal_becomes_a_rules_v3_plan_at_once(tmp_path):
+def test_a_structure_becomes_a_conditional_plan_at_once(tmp_path):
     ready(tmp_path)
     rec = detect_in(tmp_path, World(), issue=True)
     assert rec["plans_issued"] == 1, rec["withheld"]
     f = record.Store(tmp_path).load(rec["plans"][0])
     assert record.validate(f) == []
+    assert f["plan_id"] == "mbs-COINA-1970102608-1970102708"
     assert f["version"] == 3 and f["score"] is None and f["time_limit_at"] is None
-    assert f["initial_stop"] == "2.8399"                 # one step under the 4h low 2.84
-    assert f["signal"]["level"] == "2.90" and f["signal"]["close_at"] == record.iso(CANDLE + H4)
-    assert f["signal_expires_at"] == record.iso(CANDLE + H4 + 48 * 3600 * 1000)
+    #: entry and stop from the structure: above B 3.00, one step under C 2.75
+    assert (f["entry"]["mode"], f["entry"]["price"], f["initial_stop"]) == \
+        ("conditional", "3.00", "2.7499")
     w = f["entry_window"]
-    #: entry 3.0, R 0.1601: + 0.5 R = 3.08005; 10 % stop limit 2.8399 / 0.9 = 3.15544…
-    assert (w["max_price"], w["max_basis"], w["state"]) == ("3.0800", "plan price + 0.5 R", "open")
-    assert D(f["risk_ref_usd"]) <= D("3.75")
-    assert "plans_written_ms" in rec["reads"]
-    #: The nearest level above the 4h candle's high 3.02: the old high 3.40,
-    #: (3.40 − 3.0) / 0.1601 = 2.50 R from the plan price; a third sold there.
+    #: 1R 0.2501: + 0.5 R = 3.12505; 10 % stop limit 2.7499 / 0.9 = 3.05544…
+    assert (w["level"], w["max_price"], w["max_basis"], w["state"]) == (
+        "3.00", "3.0554", "10 % stop limit", "waiting")
     t = f["target"]
-    assert (t["price"], t["kind"], t["r_from_plan"], t["share"]) == \
-        ("3.40", "Hyperliquid all-time high", "2.50", "1/3")
+    #: the all-time high 3.40, never closed above: (3.40 − 3.00) / 0.2501 = 1.60 R
+    assert (t["price"], t["kind"], t["r_from_plan"]) == ("3.40", "Hyperliquid all-time high",
+                                                         "1.60")
+    assert D(f["risk_ref_usd"]) <= D("3.75") and f["signal"]["last_close"] == "2.90"
+    assert "plans_written_ms" in rec["reads"]
 
 
-def test_a_signal_without_a_defensible_target_stays_a_candidate(tmp_path, monkeypatch):
+def test_the_same_structure_is_never_planned_twice(tmp_path):
+    ready(tmp_path)
+    first = detect_in(tmp_path, World(), issue=True)
+    d3_capture(tmp_path, at=T0 + H4)
+    record.write_heartbeat(tmp_path, at_ms=T0 + H4, connected=True, followed=1, pid=os.getpid())
+    world = World(coina=coina4h(end=CANDLE + H4))              # the same A, B, C a close later
+    again = detect_in(tmp_path, world, at=T0 + H4, issue=True)
+    assert again["plans_issued"] == 0
+    assert again["planned_before"] == {"COINA": first["plans"][0]}
+
+
+def test_two_distinct_structures_give_two_independent_plans(tmp_path):
+    ready(tmp_path)
+    first = detect_in(tmp_path, World(), issue=True)
+    d3_capture(tmp_path, at=T0 + H4)
+    record.write_heartbeat(tmp_path, at_ms=T0 + H4, connected=True, followed=1, pid=os.getpid())
+    later = coina4h(end=CANDLE + H4, low="2.77", low_at=2)     # a new higher low, after C
+    later[CANDLE - 5 * H4] = (D("2.80"), D("2.82"), D("2.75"), D("2.80"), D(100))
+    second = detect_in(tmp_path, World(coina=later), at=T0 + H4, issue=True)
+    assert second["plans_issued"] == 1, (second["withheld"], second["excluded"].get("COINA"))
+    store = record.Store(tmp_path)
+    plans = [store.load(p) for p in first["plans"] + second["plans"]]
+    assert len({p["plan_id"] for p in plans}) == 2
+    assert all(p["status"] == "active" and p["instrument"] == "COINA" for p in plans)
+
+
+def test_without_a_credible_level_the_target_is_the_structure_s_projection(tmp_path):
     ready(tmp_path)
     world = World()
     real = world.post
@@ -170,16 +204,28 @@ def test_a_signal_without_a_defensible_target_stays_a_candidate(tmp_path, monkey
             else out
     rec = detect.run_detection(root=tmp_path, post=no_old_high, clock=lambda: T0 / 1000,
                                sleep=lambda s: None, wait_s=0, issue_plans=True)
+    f = record.Store(tmp_path).load(rec["plans"][0])
+    t = f["target"]
+    if t["source"] == "Hyperliquid 4h structure":
+        #: C 2.75 + 1.0 × (B 3.00 − A 2.60) = 3.15
+        assert (t["kind"], t["price"]) == ("structure projection 1.0", "3.15")
+    assert all(o["price"] for o in t["obstacles"])
+
+
+def test_without_the_daily_history_no_target_and_no_plan(tmp_path):
+    ready(tmp_path)
+    world = World()
+    real = world.post
+
+    def no_history(body):
+        if body.get("req", {}).get("interval") == "1d" and body["req"]["startTime"] < -100 * DAY:
+            raise OSError("down")
+        return real(body)
+    rec = detect.run_detection(root=tmp_path, post=no_history, clock=lambda: T0 / 1000,
+                               sleep=lambda s: None, wait_s=0, issue_plans=True)
     assert rec["plans_issued"] == 0
     assert rec["withheld"]["COINA"].startswith("no defensible Target")
     assert [c["coin"] for c in rec["candidates"]] == ["COINA"]
-
-
-def test_a_price_back_at_the_pivot_at_detection_gives_no_plan(tmp_path):
-    ready(tmp_path)
-    rec = detect_in(tmp_path, World(mark="2.90"), issue=True)
-    assert rec["plans_issued"] == 0
-    assert rec["withheld"] == {"COINA": "breakout no longer holds at detection"}
 
 
 def test_no_plan_without_the_follow(tmp_path):
@@ -226,7 +272,7 @@ def test_the_entry_point_records_a_detection_and_spends_from_the_shared_budget(t
                      wait_s=0)
     assert rc == 0
     assert (tmp_path / "scans" / "scan-h4-1970-10-28T08.json").exists()
-    assert list((tmp_path / "plans").glob("mbs-h4-1970-10-28T08-COINA.json"))
+    assert list((tmp_path / "plans").glob("mbs-COINA-*.json"))
     assert list((tmp_path / "reads").glob("reads-*.jsonl"))
 
 

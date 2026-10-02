@@ -2,22 +2,25 @@
 
 Vincent, 2026-10-02: every proposed plan carries an entry, an invalidation
 and a numeric Target; one third is recommended for sale there, the current
-trailing stop keeps the rest. The Target starts from the levels actually
-met above the entry, without first imposing a wanted R:
+trailing stop keeps the rest. Revised the same day for the anticipated
+entry: the levels are judged against the ENTRY ZONE (from the entry level
+up to its top), and an observed obstacle, its credibility for this trade
+and the proposed Target are told apart.
 
-- THE NEAREST OBSERVED LEVEL strictly above the signal 4h candle's high — a
-  level the breakout has not reached yet — among the plan's indicative
-  levels (`levels.observed`: previous ISO week and month highs and lows,
-  confirmed weekly swing highs and lows, the Hyperliquid all-time high),
-  from the contract's Daily candles closed before the signal candle opened;
-- IN PRICE DISCOVERY (no observed level above), the first three-point
-  Fibonacci extension above that high — C + k × (B − A), k = 1.272, 1.618,
-  2.618 — only on CONFIRMED anchors: A a Daily fractal low, B the next
-  fractal high after it, both confirmed (two Daily candles closed after
-  them) before the signal; C the lowest low after B, strictly between A and
-  B;
-- otherwise NO TARGET: the instrument stays a candidate without a plan; no
-  Target is ever invented.
+- OBSTACLES: every observed level above the entry (`levels.observed`:
+  previous ISO week and month highs and lows, confirmed weekly swing highs
+  and lows, the Hyperliquid all-time high, from the contract's Daily candles
+  closed before the detection), each shown with its distance and why it is,
+  or is not, a credible resistance — never hidden.
+- CREDIBLE: a high (a week's, a month's, a weekly swing's, the all-time
+  high) with no Daily close above it since it formed. A former support (a
+  low above the price) or a high closed above since is shown, never chosen.
+- THE TARGET: the nearest credible level strictly above the entry zone's
+  top. Without one, the PROJECTION of the structure itself on its confirmed
+  4h anchors — A the leg's low, B the entry pivot high, C the higher low:
+  C + k × (B − A), the first of k = 1.0, 1.272, 1.618, 2.618 above the
+  zone's top. Otherwise NO TARGET: the instrument stays a candidate without
+  a plan; no Target is ever invented.
 
 Nothing here reads a file or the network.
 """
@@ -30,79 +33,89 @@ from . import record as rec
 
 D = Decimal
 SHARE = "1/3"
-SOURCE = "Hyperliquid Daily candles"
-FIB = (("1.272", D("1.272")), ("1.618", D("1.618")), ("2.618", D("2.618")))
+DAILY, STRUCTURE = "Hyperliquid Daily candles", "Hyperliquid 4h structure"
+PROJECTIONS = (("structure projection 1.0", D("1.0")),
+               ("Fibonacci 1.272 extension", D("1.272")),
+               ("Fibonacci 1.618 extension", D("1.618")),
+               ("Fibonacci 2.618 extension", D("2.618")))
 KINDS = rec.TARGET_KINDS
-SIDE = 2
+HIGHS = ("previous week high", "previous month high", "weekly swing high",
+         "Hyperliquid all-time high")
 NO_LEVEL = "no defensible Target"
 
 
-def _pivots(candles: list) -> list:
-    """Confirmed Daily fractal pivots (index, price, 'H' | 'L'): beyond the two
-    candles before and after; all of them closed."""
-    out = []
-    for i in range(SIDE, len(candles) - SIDE):
-        around = candles[i - SIDE:i] + candles[i + 1:i + SIDE + 1]
-        if all(candles[i]["h"] > k["h"] for k in around):
-            out.append((i, candles[i]["h"], "H"))
-        if all(candles[i]["l"] < k["l"] for k in around):
-            out.append((i, candles[i]["l"], "L"))
+def _r(price: Decimal, entry: Decimal, stop: Decimal) -> str:
+    return str(((price - entry) / (entry - stop)).quantize(D("0.01")))
+
+
+def _broken_at(level: dict, daily: list) -> "int | None":
+    """The first Daily close above the level after the day it formed."""
+    price, formed = D(level["price"]), rec.ms(level["at"])
+    return next((k["t"] for k in daily if k["t"] > formed and k["c"] > price), None)
+
+
+def obstacles(daily: list, *, decision_ms: int, entry, stop) -> list:
+    """Every observed level above the entry, nearest first, one per price,
+    each `{price, kind, at, r_from_plan, credible, why}`."""
+    entry, stop = D(str(entry)), D(str(stop))
+    seen, out = set(), []
+    for lv in sorted(levels.observed(daily, decision_ms),
+                     key=lambda x: (D(x["price"]), levels.PRIORITY.index(x["kind"]))):
+        price = D(lv["price"])
+        if price <= entry or price in seen:
+            continue
+        seen.add(price)
+        if lv["kind"] not in HIGHS:
+            credible, why = False, "a former support, not a resistance"
+        else:
+            broken = _broken_at(lv, daily)
+            credible = broken is None
+            why = ("a resistance with no Daily close above it since it formed" if credible
+                   else f"closed above on {rec.iso(broken)[:10]}: no longer a resistance")
+        out.append({"price": lv["price"], "kind": lv["kind"], "at": lv["at"],
+                    "r_from_plan": _r(price, entry, stop), "credible": credible, "why": why})
     return out
 
 
-def anchors(candles: list) -> "dict | None":
-    """A, B, C of the three-point extension from closed Daily candles, or
-    None when an anchor is missing or C is not strictly between A and B."""
-    piv = _pivots(candles)
-    highs = [p for p in piv if p[2] == "H"]
-    if not highs:
-        return None
-    b = highs[-1]
-    lows = [p for p in piv if p[2] == "L" and p[0] < b[0]]
-    after = candles[b[0] + 1:]
-    if not lows or not after:
-        return None
-    a = lows[-1]
-    c_price = min(k["l"] for k in after)
-    c_at = next(k["t"] for k in after if k["l"] == c_price)
-    if not a[1] < c_price < b[1]:
-        return None
-    return {"a": str(a[1]), "a_at": rec.iso(candles[a[0]]["t"]),
-            "b": str(b[1]), "b_at": rec.iso(candles[b[0]]["t"]),
-            "c": str(c_price), "c_at": rec.iso(c_at)}
-
-
-def _r(price: Decimal, plan_price: Decimal, stop: Decimal) -> str:
-    return str(((price - plan_price) / (plan_price - stop)).quantize(D("0.01")))
-
-
-def select(daily: list, *, decision_ms: int, candle_high, plan_price, stop) -> "dict | str":
+def select(daily: list, *, decision_ms: int, entry, zone_top, stop,
+           structure: "dict | None") -> "dict | str":
     """The Target `{price, kind, level_at, source, share, r_from_plan,
-    anchors}`, or the reason there is none. `daily`: the contract's Daily
-    candles closed before the signal candle opened, oldest first, Decimals."""
-    high, entry, stop = D(str(candle_high)), D(str(plan_price)), D(str(stop))
-    ref = max(high, entry)
-    above = [lv for lv in levels.observed(daily, decision_ms) if D(lv["price"]) > ref]
-    if above:
-        lv = min(above, key=lambda x: (D(x["price"]), levels.PRIORITY.index(x["kind"])))
-        return {"price": lv["price"], "kind": lv["kind"], "level_at": lv["at"],
-                "source": SOURCE, "share": SHARE,
-                "r_from_plan": _r(D(lv["price"]), entry, stop), "anchors": None}
-    abc = anchors(daily)
-    if abc is None:
-        return f"{NO_LEVEL}: price discovery, Fibonacci anchors not confirmed"
-    a, b, c = D(abc["a"]), D(abc["b"]), D(abc["c"])
-    for name, k in FIB:
+    anchors, obstacles}`, or the reason there is none. `daily`: the contract's
+    Daily candles closed before the detection, oldest first, Decimals;
+    `structure`: A, B, C (`pivot4h.structure`)."""
+    entry, top, stop = D(str(entry)), D(str(zone_top)), D(str(stop))
+    obs = obstacles(daily, decision_ms=decision_ms, entry=entry, stop=stop)
+    credible = [o for o in obs if o["credible"] and D(o["price"]) > top]
+    if credible:
+        t = credible[0]
+        return {"price": t["price"], "kind": t["kind"], "level_at": t["at"], "source": DAILY,
+                "share": SHARE, "r_from_plan": t["r_from_plan"], "anchors": None,
+                "obstacles": [o for o in obs if D(o["price"]) <= D(t["price"])]}
+    if structure is None:
+        return f"{NO_LEVEL}: no credible level above the entry zone, no structure to project"
+    a, b, c = (D(str(structure[k])) for k in ("origin", "entry", "low"))
+    for kind, k in PROJECTIONS:
         price = c + k * (b - a)
-        if price > ref:
+        if price > top:
             q = D(1).scaleb(min(b.as_tuple().exponent, c.as_tuple().exponent))
             price = price.quantize(q)
-            return {"price": str(price), "kind": f"Fibonacci {name} extension",
-                    "level_at": abc["b_at"], "source": SOURCE, "share": SHARE,
-                    "r_from_plan": _r(price, entry, stop), "anchors": abc}
-    return f"{NO_LEVEL}: price discovery, every Fibonacci extension under the breakout"
+            return {"price": str(price), "kind": kind,
+                    "level_at": rec.iso(structure["entry_at"]), "source": STRUCTURE,
+                    "share": SHARE, "r_from_plan": _r(price, entry, stop),
+                    "anchors": {"a": str(a), "a_at": rec.iso(structure["origin_at"]),
+                                "b": str(b), "b_at": rec.iso(structure["entry_at"]),
+                                "c": str(c), "c_at": rec.iso(structure["low_at"])},
+                    "obstacles": [o for o in obs if D(o["price"]) <= price]}
+    return f"{NO_LEVEL}: every projection of the structure lies inside the entry zone"
 
 
 def r_from(target: dict, price, stop) -> str:
-    """The Target's distance in R from another entry (a declared fill)."""
+    """The Target's distance in R from another price (current, or a fill)."""
     return _r(D(target["price"]), D(str(price)), D(str(stop)))
+
+
+def fees_r(target: dict, price, stop, taker) -> str:
+    """The estimated taker fees, in and out at the Target, in R from `price`."""
+    price, stop = D(str(price)), D(str(stop))
+    return str((D(str(taker)) * (price + D(target["price"])) / (price - stop))
+               .quantize(D("0.01")))
