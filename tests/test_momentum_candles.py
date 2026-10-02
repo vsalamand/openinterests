@@ -105,3 +105,31 @@ def test_a_read_spends_its_weight_through_the_pacer():
     pacer = cd.Pacer(budget_per_min=900, clock=clock, sleep=clock.sleep)
     read(pacer=pacer)
     assert pacer.total == cd.weight(7)
+
+
+def test_two_priority_holders_on_one_folder_never_make_each_other_fail(tmp_path):
+    """Measured on the VPS on 2026-10-02 at 16:00:05 UTC: two detections took
+    the priority of the same read folder in the same second; both wrote the
+    flag through ONE temporary name, and the production detection failed with
+    FileNotFoundError before reading anything. Each writer now has its own
+    temporary file; the flag is still replaced atomically."""
+    import threading
+    from openinterests.research.momentum_breakout import candles as cd
+    a = cd.SharedPacer(tmp_path, "detect", priority=True)
+    b = cd.SharedPacer(tmp_path, "rehearsal", priority=True)
+    errors = []
+
+    def hammer(p):
+        try:
+            for _ in range(300):
+                p.hold()
+                p.release()
+        except Exception as exc:                        # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=hammer, args=(p,)) for p in (a, b)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
