@@ -343,3 +343,15 @@ def test_a_reader_waits_while_the_priority_is_held(tmp_path):
     other = cd.SharedPacer(tmp_path, "capture", clock=lambda: now[0], sleep=sleep)
     other.spend(20)
     assert now[0] >= 1030                         # it waited for the release
+
+
+def test_daily_qualified_instruments_are_told_apart_from_the_plans(tmp_path):
+    """Vincent, 2026-10-02: passing the Daily filters is not a plan — the
+    4h structure A–B–C gives its entry and its stop."""
+    d3_capture(tmp_path)
+    rec = detect_in(tmp_path, World(coina=coina4h(low="2.55")))      # a lower low: no structure
+    assert "COINA" in rec["daily_qualified"] and rec["without_structure"] == ["COINA"]
+    assert rec["candidates"] == []
+    from openinterests.research.momentum_breakout import pages
+    html = pages.scan_body(rec | {"candidates": []}, latest=True)
+    assert "had no confirmed 4h structure, so no entry and no stop: no plan" in html

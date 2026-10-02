@@ -77,6 +77,22 @@ def obstacles(daily: list, *, decision_ms: int, entry, stop) -> list:
     return out
 
 
+def zone(daily: list, *, decision_ms: int, entry, top, stop, step) -> tuple:
+    """(the entry zone's top, why it was bounded or None): a credible
+    resistance inside the zone bounds it one price step under it — buying
+    above it would buy into it — and becomes the Target; one right above the
+    entry leaves no zone: (None, why)."""
+    entry, top, step = D(str(entry)), D(str(top)), D(str(step))
+    for o in obstacles(daily, decision_ms=decision_ms, entry=entry, stop=stop):
+        price = D(o["price"])
+        if o["credible"] and price <= top:
+            bounded = (price - step).quantize(step)
+            if bounded <= entry:
+                return None, "a credible resistance right above the entry"
+            return bounded, "under a credible resistance"
+    return top, None
+
+
 def select(daily: list, *, decision_ms: int, entry, zone_top, stop,
            structure: "dict | None") -> "dict | str":
     """The Target `{price, kind, level_at, source, share, r_from_plan,

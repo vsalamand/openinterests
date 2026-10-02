@@ -1345,7 +1345,8 @@
       "max_basis": {
        "enum": [
         "plan price + 0.5 R",
-        "10 % stop limit"
+        "10 % stop limit",
+        "under a credible resistance"
        ]
       },
       "state": {
@@ -1450,7 +1451,8 @@
           "held_s",
           "funding_usd",
           "funding_hours",
-          "missing_hours"
+          "missing_hours",
+          "stop"
          ],
          "properties": {
           "as_of": {
@@ -1469,6 +1471,10 @@
           },
           "missing_hours": {
            "type": "integer"
+          },
+          "stop": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
           }
          }
         },
@@ -1487,7 +1493,8 @@
           "held_s",
           "funding_usd",
           "funding_hours",
-          "missing_hours"
+          "missing_hours",
+          "stop"
          ],
          "properties": {
           "as_of": {
@@ -1506,6 +1513,10 @@
           },
           "missing_hours": {
            "type": "integer"
+          },
+          "stop": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
           }
          }
         },

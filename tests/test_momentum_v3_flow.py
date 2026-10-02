@@ -66,7 +66,7 @@ Entry above <b>3.500</b> · the 4h pivot high of Wed 30 Sep, 22:00 · valid up t
 SL <b>3.180</b> · under the higher low 3.1801 of Thu 1 Oct, 10:00 (−9.14 % from the entry)
 Risk −$75 · 0.75 % of capital
 🎯 Target <b>3.620</b> · weekly swing high, 9 Sep 2026 · sell a third there (recommended)
-R to the Target: +0.38R at the entry · +0.63R at the price now · fees ≈ 0.01R
+R to the Target: +0.38R at the entry 3.500 · +0.25R at the zone's top 3.5333 · fees ≈ 0.01R at the entry
 Before it: 3.550 previous week low (a former support, not a resistance)
 +2R <b>4.140</b>: trailing stop starts on the rest, nothing sold there · exit at the stop, no time limit
 No order is placed: approving records your decision; you enter by hand above 3.500 and declare your fill.
