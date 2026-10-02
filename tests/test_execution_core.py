@@ -989,3 +989,82 @@ def test_every_canonical_key_resolves_to_a_file_that_exists():
         chemin = machine / nom if not nom.startswith("scripts/") \
             else repo / nom
         assert chemin.is_file(), f"{nom} ne désigne aucun fichier"
+
+
+# ============================== Momentum Testnet · stop remplacé, vente à la Target
+
+def test_a_replaced_stop_once_reconciled_no_longer_protects(tmp_path):
+    """REMPLACER UN STOP : poser le nouveau, obtenir l'accusé, annuler
+    l'ancien (#409). L'ancien, annulé et rapproché, ne couvre plus rien :
+    s'il comptait encore, l'annulation du nouveau laisserait la position
+    nue sous une protection affichée."""
+    x = FakeExchange()
+    e = _in_service(X.Journal(tmp_path / "trail.jsonl"), x)
+    _open_and_fill(e, x, side=1, qty=3.0)
+    first = e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
+    second = e.protect(coin="BTC", boundary=BOUNDARY + 1, trigger_px=52000.0)
+    assert e.cancel_order(first["cloid"])["outcome"] == "accepted"
+    x.says(first["cloid"], "canceled")
+    x.open_rows = [{"oid": x.oids[second["cloid"]], "coin": "BTC",
+                    "qty": 3.0}]
+    e.reconcile()
+    assert e.unprotected() == [], "le stop vivant protège"
+
+    x.open_rows = []
+    x.says(second["cloid"], "canceled")
+    e.reconcile()
+    assert e.unprotected() == ["BTC"], "un stop annulé protège encore"
+
+
+def test_a_take_profit_rests_reduce_only_at_its_price_and_never_protects(
+        tmp_path):
+    """LA VENTE D'UN TIERS À LA TARGET : un ordre limite reduce-only posé
+    au prix de la Target, en sens inverse, à la taille demandée. Ce n'est
+    pas un stop : il ne couvre aucune perte, et ne doit jamais éteindre
+    l'alerte d'une position sans stop."""
+    x = FakeExchange()
+    e = _in_service(X.Journal(tmp_path / "tp.jsonl"), x)
+    _open_and_fill(e, x, side=1, qty=3.0)
+    out = e.take_profit(coin="BTC", boundary=BOUNDARY, qty=1.0,
+                        limit_px=61000.0)
+    assert out["outcome"] == "accepted"
+    sent = x.placed[-1]
+    assert sent == {"cloid": out["cloid"], "coin": "BTC", "side": -1,
+                    "qty": 1.0, "reduce_only": True, "kind": "take_profit",
+                    "limit_px": 61000.0}
+    assert [l["event"] for l in e.journal.read()
+            if l.get("cloid") == out["cloid"]] == ["target", "ack"]
+    assert e.unprotected() == ["BTC"]
+
+
+@pytest.mark.parametrize("qty,net,why", [
+    (4.0, 3.0, "dépasse"), (1.0, 0.0, "aucune exposition"),
+    (0.0, 3.0, "quantité"), (1.0, None, "INDÉTERMINÉ")],
+    ids=["above-net", "flat", "zero", "undetermined"])
+def test_a_take_profit_only_reduces_a_known_position(tmp_path, qty, net, why):
+    x = FakeExchange()
+    e = _in_service(X.Journal(tmp_path / "tp-refus.jsonl"), x)
+    if net:
+        _open_and_fill(e, x, side=1, qty=net)
+    if net is None:
+        e.journal.append({"event": "undetermined", "coin": "BTC",
+                          "why": "test"})
+    with pytest.raises(X.ExecutionRefusal, match=why):
+        e.take_profit(coin="BTC", boundary=BOUNDARY, qty=qty,
+                      limit_px=61000.0)
+    assert [o for o in x.placed if o.get("kind") == "take_profit"] == []
+
+
+def test_a_take_profit_fill_reduces_the_position_by_its_size(tmp_path):
+    x = FakeExchange()
+    e = _in_service(X.Journal(tmp_path / "tp-fill.jsonl"), x)
+    entry = _open_and_fill(e, x, side=1, qty=3.0)
+    tp = e.take_profit(coin="BTC", boundary=BOUNDARY, qty=1.0,
+                       limit_px=61000.0)
+    x.positions = [{"coin": "BTC", "net": 2.0}]
+    x.fills = [{"oid": x.oids[entry], "coin": "BTC", "qty": 3.0},
+               {"oid": x.oids[tp["cloid"]], "coin": "BTC", "qty": 1.0}]
+    x.says(tp["cloid"], "filled")
+    rep = e.reconcile()
+    assert e.exposure()["BTC"] == 2.0
+    assert rep["drift"] == []

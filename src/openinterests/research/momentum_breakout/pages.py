@@ -574,7 +574,12 @@ def write(root, site_dir, *, rendered_ms: int) -> list:
     """Render every page from the kept scans and the issued plans into the
     dashboard's site; the scan pages of scans that rolled out are removed."""
     from . import record
-    files = render(load_scans(root), rendered_ms=rendered_ms, fiches=load_fiches(root),
+    from . import testnet, trader
+    from ..machine.l4 import registry
+    log = registry.read(trader.paths(root)["trades"])
+    done = testnet.summary(list(log["lines"])) if log["verdict"] == registry.INTACT else {}
+    fiches = [dict(f, testnet_trade=done.get(f["plan_id"])) for f in load_fiches(root)]
+    files = render(load_scans(root), rendered_ms=rendered_ms, fiches=fiches,
                    capital=record.read_capital(root))
     dashboard.write_site(files, site_dir)
     for old in Path(site_dir).glob("scan-*.html"):
@@ -857,6 +862,7 @@ def render_plan(f, *, rendered_ms: int) -> str:
                   + (f'reached {at(plus["at"])}' if plus else "trailing starts there")),
         kv("Trailing", f'active · {trailing["level"]}' if trailing["active"] else "not active"),
         kv("Valid until", at(f["signal_expires_at"])),
+        *_testnet_rows(f),
         _technical_levels(f),
         '<div class="group">Chart</div>',
         _widget(coin),
@@ -871,6 +877,33 @@ def render_plan(f, *, rendered_ms: int) -> str:
              "", "the plan's reference outcome and your trade"),
         '<div class="tail"></div>']
     return shell(f"{coin} plan", "".join(body), rendered_ms)
+
+
+def _testnet_rows(f) -> list:
+    """WHAT TESTNET DID for this plan (Vincent, 2026-10-02): the order, its
+    fill, the end and each message's delivery — Testnet prices and fills,
+    apart from the plan's Mainnet levels above."""
+    t = f.get("testnet_trade")
+    if not t:
+        return []
+    rows = ['<div class="group">Testnet trade</div>',
+            '<p class="note">Executed on Hyperliquid Testnet, at Testnet prices; the levels '
+            'above are computed on Mainnet.</p>']
+    if t["no_trade"]:
+        rows.append(kv("Order", "none sent — " + t["no_trade"]))
+    if t["sent_ms"]:
+        rows.append(kv("Order", f"limit IOC sent {paris(t['sent_ms'])}"))
+        e = t["entry"]
+        rows.append(kv("Fill", f"{e['filled']} at {e['avg']} · {paris(e['at_ms'])}" if e
+                       else "none read yet"))
+    if t["closed"]:
+        c = t["closed"]
+        rows.append(kv("End", c["outcome"] + (f" · {usd(c['pnl_usd'])}" if c.get("pnl_usd")
+                                              else "") + (f" · {c['r']}R" if c.get("r") else "")))
+    odd = {k: v for k, v in t["deliveries"].items() if v != "sent"}
+    rows.append(kv("Messages", "all delivered" if not odd else " · ".join(
+        f"{k}: {v}" for k, v in sorted(odd.items()))))
+    return rows
 
 
 # -- the plans in the Journal ----------------------------------------------------------

@@ -54,21 +54,28 @@ CLASS_C = ("repos-annule", "repos-accuse-perdu", "remplissage-clos",
 MACHINE = Path(__file__).resolve().parents[1] / \
     "src/openinterests/research/machine"
 
-#: LES QUATRE FICHIERS GELÉS. Les trois de L1 et L2, plus la politique de
-#: retrait livrée vide par ce lot. Les changer est une décision — une
-#: révision hashée, relue — jamais un effet de bord. `execution.py` et
-#: `hl_transport.py` sont réépinglés sous la révision R9 de la spécification
-#: (`machine-v2-r9-freeze` : la fenêtre des fills d'`oid` inconnu).
+#: LE FICHIER ENCORE ÉPINGLÉ OCTET POUR OCTET : la politique de retrait,
+#: dont la porte pré-live tire la preuve que la clé d'agent n'est jamais la
+#: clé maître (`docs/CONTRAT-CAPITAL.md`) — toute modification reste une
+#: décision de Vincent.
+#:
+#: `execution.py`, `hl_transport.py` et `safety.py` NE LE SONT PLUS (révision
+#: vivante du 2026-10-02, `docs/MACHINE-V2.md`) : « L1 + L2 inchangés
+#: (bytes) » était le critère du lot de la sonde testnet (§2quater.6, L3),
+#: clos le 2026-09-21 ; depuis, `docs/LIVRAISON.md` ne gèle par empreinte que
+#: le contrat de capital et les protocoles, « et rien d'autre ». Une
+#: modification de ces fichiers se prouve selon son niveau de risque : tests
+#: nommés et mutations ciblées tuées pour un usage testnet ; campagne complète
+#: sur le SHA candidat avant tout usage en capital réel.
 FROZEN = {
-    "execution.py":
-        "d5b04c0b229faf31cc805a90fb84f8c14e26d021256d9f6f4b33d22f2554b3ed",
-    "hl_transport.py":
-        "d83ab63f86d16af97f9e26d65266a0deb6f853c4af29bcef0b975a316e7981d7",
-    "safety.py":
-        "5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73",
     "withdrawal_policy.py":
         "0a88047ea9cb05435651c777c1ab103410308812ff775b11853d941d6161cf68",
 }
+
+#: CE QUE L'EMPREINTE RETIRÉE GARANTISSAIT, TENU AUTREMENT : chaque fichier
+#: du noyau d'exécution reste muté par la campagne, donc toute régression de
+#: ses protections fait tomber une mutation catalogue au gate de capital.
+EXECUTION_LAYER = ("execution.py", "hl_transport.py", "safety.py")
 
 
 def _plant(tree, files=(("probe.py", "VERSION = 1\n"),)):
@@ -685,19 +692,26 @@ def test_the_written_paths_are_declared_and_narrow():
 
 @pytest.mark.parametrize("name", sorted(FROZEN))
 def test_the_frozen_files_are_untouched_byte_for_byte(name):
-    """« L1 + L2 inchangés (bytes) » (§2quater.6, ligne L3), et la politique
-    de retrait avec eux (contrat §7.1).
-
-    Le contrôle est une empreinte, pas une intention : une modification
-    involontaire de l'un de ces quatre fichiers fait tomber la suite avant
-    d'atteindre la revue. Une entrée VOULUE dans la politique casse cette
-    empreinte — c'est précisément ce qui force la révision hashée relue.
-    """
+    """La politique de retrait (contrat §7.1) : une entrée VOULUE casse
+    cette empreinte — c'est précisément ce qui force la décision relue."""
     got = hashlib.sha256((MACHINE / name).read_bytes()).hexdigest()
     assert got == FROZEN[name], (
-        f"{name} a changé ({got} != {FROZEN[name]}) — ces quatre fichiers "
-        "sont gelés octet pour octet ; si le changement est voulu, c'est "
-        "une décision à porter, pas un effet de bord")
+        f"{name} a changé ({got} != {FROZEN[name]}) — épinglé octet pour "
+        "octet ; si le changement est voulu, c'est une décision à porter, "
+        "pas un effet de bord")
+
+
+@pytest.mark.parametrize("name", EXECUTION_LAYER)
+def test_the_execution_layer_stays_under_the_mutation_campaign(name):
+    """La preuve qui remplace l'empreinte (`docs/LIVRAISON.md`) : chaque
+    fichier du noyau d'exécution est porté par la campagne de mutations et
+    muté par elle — une modification de ses protections est donc mesurée au
+    gate de capital, sur le SHA candidat, au lieu d'être interdite."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import mutate_execution
+    chemin = f"{mutate_execution.MODULE}/{name}"
+    assert chemin in mutate_execution.CARRIED
+    assert any(m["file"] == chemin for m in mutate_execution.MUTATIONS)
 
 
 # ============================================================================

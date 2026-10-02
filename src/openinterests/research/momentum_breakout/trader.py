@@ -1,0 +1,802 @@
+"""THE MOMENTUM TESTNET TRADER — from a confirmed approval to the exit.
+
+Vincent, 2026-10-02: the MVP executes on Hyperliquid Testnet, through the
+EXISTING execution layer — no second executor:
+
+- the order a confirmation authorizes is sent by `ApprovedOrderRunner`
+  (consume the approval once, then one signed limit IOC at the fiche's
+  maximum price, journal first);
+- the protection, the Target sale, the stop's replacement and the
+  reconciliation are `Executor`'s verbs on the same journal;
+- the campaign opens only by Vincent's GO on this code (`campaign.py`).
+
+A CLICK IS NEVER A FILL. Only the Testnet fills set the entry, the size,
+the risk taken and the result; a Target touched is a sale only once its
+order is filled; a stop is an exit only once Testnet says so.
+
+ONE CYCLE, every two seconds:
+1. SEND what was just confirmed: a Momentum Testnet approval, consumable,
+   seen while this process runs (an approval confirmed while it was stopped
+   or paused sends nothing). Before sending: the campaign is open, and the
+   contract holds no position, no live order and no uncertain order outcome
+   on the Testnet account and in the journal, and the Testnet price is
+   above the stop and under the Target — otherwise nothing is sent, and the
+   reason is said.
+2. MANAGE each open trade (every ten seconds, or at once after a send):
+   reconcile with Testnet; protect any filled quantity — a partial fill
+   included — with a stop sized to the position; place the sale of a third
+   at the Target; raise the stop from +2R by the trailing rule, replacing
+   it (place the new one, then cancel the old); at the exit, cancel what is
+   left, and say the result from the fills once every order is confirmed.
+
+TWO NETWORKS, ONE CONTRACT (Vincent, 2026-10-02): the LEVELS are Mainnet's
+— the plan's stop, Target and maximum price, and the trailing level, by the
+recommendation's own rule on Mainnet's closed 4-hour candles; the ORDERS,
+their crossings and their fills are Testnet's — the stop and the Target
+sale rest on Testnet and execute on its prices, +2R is the Testnet price
+reaching it. The same contract name on both; nothing is sent when Testnet
+does not list it or when the two prices differ by more than 1 %; an open
+trade whose prices drift apart by more than 2 % raises an alert, its
+levels unchanged.
+
+THE MESSAGES are the real cycle. Each is noted before it is sent and its
+delivery recorded: sent, failed (retried), or unknown (a stop between the
+note and the send). A CRITICAL ALERT whose delivery is unknown is sent
+again after a restart, marked as a possible repeat — a duplicate is
+identifiable, a lost alert is not; another message is never repeated, its
+unknown delivery stays recorded. No message for a trailing move.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from decimal import Decimal
+from pathlib import Path
+
+from openinterests.research.machine.execution import (_EPS, RECONCILED, UNDETERMINED,
+                                                      ExecutionRefusal, Journal,
+                                                      is_a_stop)
+from openinterests.research.machine.l4 import registry
+from openinterests.research.machine.l4.approved_order import ApprovedOrderRunner
+from openinterests.research.machine.l4.consumable import juger
+from openinterests.research.machine.l4.lifecycle import PROPOSEE, VIVANTE, fin_locale
+from openinterests.research.paper.model import signal_number, utc
+
+from . import campaign
+from . import follow
+from . import intention as l4
+from . import record as rec
+from . import telegram as tg
+from . import testnet as tn
+
+log = logging.getLogger(__name__)
+
+D = Decimal
+INTENTIONS, DECISIONS = "intentions.jsonl", "decisions.jsonl"
+TESTNET_DIR = "testnet"
+JOURNAL, TRADES, STATE, GO = "journal.jsonl", "trades.jsonl", "state.json", "go.json"
+POLL_S, MANAGE_S = 2, 10
+FOUR_HOURS_MS = 4 * 3600 * 1000
+#: The boundaries of a trade's own orders: entry at `number`, the others at
+#: `number × 1000 + k` — so an order is attributed to its trade by its
+#: journal line, never by a resemblance of coin, size or side.
+PER_TRADE = 1000
+TARGET_K, CLOSE_K = 500, 900
+#: The state file is fresh this long: older, the trader is not running.
+FRESH_MS = 120_000
+#: THE TWO NETWORKS' PRICES MUST MATCH: at the send, within 1 %; an open
+#: trade beyond 2 % raises an alert (Vincent's objection, 2026-10-02).
+SEND_DIVERGENCE, ALERT_DIVERGENCE = Decimal("0.01"), Decimal("0.02")
+REPEAT = "(sent again after a restart — it may repeat an earlier message) "
+
+
+def paths(root) -> dict:
+    base = Path(root) / TESTNET_DIR
+    return {"dir": base, "journal": base / JOURNAL, "trades": base / TRADES,
+            "state": base / STATE, "go": base / GO}
+
+
+def read_state(root, now_ms: int) -> "dict | None":
+    """The trader's latest state, if fresh: who reads it (the notifier, the
+    approval service) learns whether Testnet orders can be sent now and
+    which contracts are busy. None when absent, unreadable or stale."""
+    try:
+        state = json.loads(paths(root)["state"].read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(state, dict) or now_ms - int(state.get("at_ms", 0)) > FRESH_MS:
+        return None
+    return state
+
+
+class Trader:
+    def __init__(self, *, root, approval_dir, executor, send, clock=time.time,
+                 runner_factory=None, gate=None, mainnet_post=None, pacer=None,
+                 agent_address=None):
+        self.root, self.approval = Path(root), Path(approval_dir)
+        self.p = paths(root)
+        self.p["dir"].mkdir(parents=True, exist_ok=True)
+        self.ex = executor
+        self.tx = executor.transport
+        self.account = self.tx.account_address
+        self.store = rec.Store(root)
+        self.send, self.clock = send, clock
+        self.gate = gate
+        #: THE AGENT THE KEY SIGNS AS (`Wiring.agent_address`), checked at start
+        #: against the account on Testnet: a key put back after a reboot must
+        #: be the campaign's agent.
+        self._agent_address = agent_address
+        #: MAINNET'S PUBLIC INFO, the recommendation's own source (no key),
+        #: under the Momentum read budget when a pacer is given.
+        from . import candles as cd
+        self._mainnet_post = mainnet_post or cd.post_json
+        self._pacer = pacer
+        self._runner_factory = runner_factory or self._runner
+        #: THE SINGLE WRITER of the trade log: a second trader does not start.
+        self.log = registry.Writer(self.p["trades"])
+        self._last_poll = None
+        self._last_manage = 0.0
+        self._meta_cache = None
+        self.go = None
+        self.opened = False
+        self.why_closed = "the campaign is not open"
+
+    # -- the trade log ---------------------------------------------------------------
+
+    def _lines(self) -> list:
+        etat = registry.read(self.p["trades"])
+        if etat["verdict"] == registry.ABSENT:
+            return []
+        if etat["verdict"] != registry.INTACT:
+            raise ExecutionRefusal(f"trade log {etat['verdict']}: {etat['why']}")
+        return list(etat["lines"])
+
+    def _note(self, event: str, **fields) -> dict:
+        return self.log.append({"event": event, "at_ms": self._now_ms(), **fields})
+
+    def _done(self, event: str, ident: str) -> bool:
+        return any(l["event"] == event and l.get("intention_id") == ident
+                   for l in self._lines())
+
+    def _say(self, key: str, text: str, *, alert: bool = False) -> bool:
+        """Noted BEFORE it is sent, its delivery recorded after. A send that
+        raised is retried at the next cycle; a note left « sending » (a stop
+        before the answer) is « unknown »: a critical alert is then sent
+        again, marked as a possible repeat; another message is not."""
+        states = [l["state"] for l in self._lines()
+                  if l["event"] == "message" and l.get("key") == key]
+        last = states[-1] if states else None
+        if last in ("sent", "unknown"):
+            return False
+        if last == "sending" and not alert:
+            self._note("message", key=key, state="unknown")
+            return False
+        if last is not None and not text.startswith(REPEAT):
+            text = REPEAT + text
+        self._note("message", key=key, state="sending", alert=alert, text=text)
+        try:
+            self.send(text)
+        except Exception as exc:                            # noqa: BLE001
+            log.error("message %s not sent: %s", key, exc)
+            self._note("message", key=key, state="failed", why=str(exc)[:200])
+            return False
+        self._note("message", key=key, state="sent")
+        return True
+
+    def _recover_messages(self) -> None:
+        """At start: every message left « sending » by a stop of the process.
+        A critical alert is sent again, marked as a possible repeat; another
+        message is recorded « unknown » — never silently dropped."""
+        last = {}
+        for l in self._lines():
+            if l["event"] == "message":
+                last[l["key"]] = l if l["state"] == "sending" else dict(last.get(l["key"], {}),
+                                                                        state=l["state"])
+        for key, l in sorted(last.items()):
+            if l.get("state") == "sending":
+                self._say(key, l["text"], alert=bool(l.get("alert")))
+
+    # -- the clock and the market --------------------------------------------------------
+
+    def _now_ms(self) -> int:
+        return int(self.clock() * 1000)
+
+    def _meta(self) -> dict:
+        """`{coin: (szDecimals, mark)}` on Testnet, read once per cycle."""
+        if self._meta_cache is None:
+            meta, ctxs = self.tx._info({"type": "metaAndAssetCtxs"})
+            out = {}
+            for asset, ctx in zip(meta["universe"], ctxs):
+                mark = ctx.get("markPx")
+                out[asset["name"]] = (int(asset["szDecimals"]),
+                                      None if mark is None else D(str(mark)))
+            self._meta_cache = out
+        return self._meta_cache
+
+    def _mainnet_mid(self, coin: str) -> "Decimal | None":
+        """Mainnet's mid price of the contract now, or None."""
+        try:
+            if self._pacer is not None:
+                self._pacer.count(2)
+            mids = self._mainnet_post({"type": "allMids"})
+            return D(str(mids[coin])) if coin in mids else None
+        except Exception as exc:                            # noqa: BLE001
+            log.error("Mainnet price of %s unreadable: %s", coin, exc)
+            return None
+
+    def _fills(self) -> list:
+        return self.tx._info({"type": "userFills", "user": self.account})
+
+    def _candles(self, coin: str, end_ms: int) -> dict:
+        """MAINNET's closed 4-hour candles — the recommendation's rule and
+        source, never Testnet's."""
+        from . import candles as cd
+        rows = cd.read(coin, "4h", end_ms - 60 * FOUR_HOURS_MS, end_ms,
+                       post=self._mainnet_post, pacer=_Counted(self._pacer))
+        return {k["t"]: {"c": k["c"], "l": k["l"]} for k in rows}
+
+    # -- the campaign ----------------------------------------------------------------------
+
+    def open_campaign(self) -> dict:
+        """At start: the GO, the operator's disarming, then the withdrawal
+        gate replayed. Anything else leaves the campaign closed and the
+        breaker armed; open trades are still managed (reduce-only)."""
+        try:
+            self.go = campaign.read_go(self.p["go"], account=self.account,
+                                       now_s=self.clock())
+        except ExecutionRefusal as exc:
+            return self._close_campaign(str(exc))
+        ok, why = campaign.disarmed_for(self.ex.journal.read(), self.go["campaign"])
+        if not ok:
+            return self._close_campaign(why)
+        why = self._agent_is_the_accounts()
+        if why:
+            return self._close_campaign(why)
+        if self.gate is None:
+            return self._close_campaign("no withdrawal gate to replay — nothing is opened")
+        issue = self.gate.withdrawal_is_refused()
+        self._note("withdrawal_gate", outcome=issue["outcome"], why=str(issue["why"])[:300])
+        from openinterests.research.machine.prelive import REFUSED_PERMISSION
+        if issue["outcome"] != REFUSED_PERMISSION:
+            self.ex.journal.append({"event": "block", "candidate": tg.STRATEGY_ID,
+                                    "why": f"withdrawal gate {issue['outcome']}"})
+            return self._close_campaign(f"withdrawal gate {issue['outcome']}: {issue['why']}")
+        self.opened, self.why_closed = True, ""
+        self._note("campaign_open", campaign=self.go["campaign"])
+        return {"open": True}
+
+    def _agent_is_the_accounts(self) -> "str | None":
+        """The key signs as an agent of THIS account, on Testnet (public
+        `userRole`); otherwise why not. Nothing is signed to learn it."""
+        try:
+            agent = self._agent_address() if self._agent_address else None
+        except Exception as exc:                            # noqa: BLE001
+            return f"the key's agent could not be read ({type(exc).__name__})"
+        if not agent:
+            return "the key's agent address is unknown"
+        try:
+            role = self.tx._info({"type": "userRole", "user": agent})
+        except Exception as exc:                            # noqa: BLE001
+            return f"the agent's role could not be read on Testnet ({type(exc).__name__})"
+        user = (role.get("data") or {}).get("user", "") if isinstance(role, dict) else ""
+        if role.get("role") != "agent" or user.lower() != self.account.lower():
+            return "the key is not an agent of the Testnet account named by the GO"
+        return None
+
+    def _close_campaign(self, why: str) -> dict:
+        self.opened, self.why_closed = False, why
+        return {"open": False, "why": why}
+
+    def _campaign_still_open(self) -> bool:
+        if not self.opened:
+            return False
+        try:
+            campaign.read_go(self.p["go"], account=self.account, now_s=self.clock())
+        except ExecutionRefusal as exc:
+            self.ex.journal.append({"event": "block", "candidate": tg.STRATEGY_ID,
+                                    "why": f"campaign closed: {exc}"})
+            self._close_campaign(str(exc))
+            return False
+        ok, why = campaign.disarmed_for(self.ex.journal.read(), self.go["campaign"])
+        if not ok:
+            self._close_campaign(why)
+        return ok
+
+    # -- one cycle -------------------------------------------------------------------------
+
+    def cycle(self) -> dict:
+        now = self.clock()
+        stalled = self._last_poll is not None and now - self._last_poll > tn.CONFIRM_TO_SEND_S
+        first = self._last_poll is None
+        self._meta_cache = None
+        out = {"sent": [], "no_trade": [], "managed": False}
+        if first:
+            self._recover_messages()
+        self._send_confirmed(out, stale=first or stalled)
+        if out["sent"] or now - self._last_manage >= MANAGE_S:
+            self._manage(out)
+            self._last_manage = now
+        self._last_poll = self.clock()
+        self._write_state()
+        return out
+
+    # 1 · send what was just confirmed ---------------------------------------------------
+
+    def _proposals(self, intentions) -> dict:
+        return {l["intention_id"]: l for l in intentions["lines"]
+                if l.get("event") == PROPOSEE and tn.is_testnet(l)}
+
+    def _send_confirmed(self, out, *, stale: bool) -> None:
+        intentions = registry.read(self.approval / INTENTIONS)
+        decisions = registry.read(self.approval / DECISIONS)
+        if intentions["verdict"] != registry.INTACT or decisions["verdict"] != registry.INTACT:
+            return
+        sent_cloids = {l["cloid"] for l in self.ex.journal.read() if l.get("event") == "target"}
+        for ident, prop in sorted(self._proposals(intentions).items()):
+            if prop["cloid"] in sent_cloids or self._done("no_trade", ident):
+                continue
+            if fin_locale(intentions, ident)["fin"] != VIVANTE:
+                continue
+            if not juger(intentions, decisions, ident, utc(int(self.clock())))["consommable"]:
+                continue
+            number = signal_number(ident)
+            if stale:
+                self._no_trade(prop, "it was confirmed while the Testnet trader was not "
+                                     "running; confirm a new card", out)
+                continue
+            self._send_one(prop, number, out)
+
+    def _no_trade(self, prop, why: str, out) -> None:
+        ident = prop["intention_id"]
+        self._note("no_trade", intention_id=ident, coin=prop["coin"], why=why,
+                   plan_id=l4.plan_id_of(prop))
+        out["no_trade"].append((ident, why))
+        self._say(f"{ident}:no_trade", tn.no_trade(signal_number(ident), prop["coin"],
+                                                   why_text=why))
+
+    def _send_one(self, prop, number: int, out) -> None:
+        ident, coin = prop["intention_id"], prop["coin"]
+        if not self._campaign_still_open():
+            return self._no_trade(prop, f"the Testnet campaign is not open ({self.why_closed})",
+                                  out)
+        plan_id = l4.plan_id_of(prop)
+        try:
+            plan = self.store.load(plan_id)
+            reading = self.ex.reading()
+            orders = self.ex.orders()
+            exposure = self.ex.exposure()
+            listed = coin in self._meta()
+            mark = self._meta().get(coin, (None, None))[1]
+        except Exception as exc:                            # noqa: BLE001
+            return self._no_trade(prop, f"the state could not be read ({type(exc).__name__})",
+                                  out)
+        main = self._mainnet_mid(coin)
+        in_flight = [c for c, o in orders.items() if o["coin"] == coin
+                     and o["closed"] is None and o["phase"] != RECONCILED]
+        why = tn.why_no_trade(plan=plan, mark=mark, positions=reading["positions"],
+                              open_orders=reading["open"],
+                              undetermined=exposure.get(coin) is UNDETERMINED,
+                              in_flight=in_flight, listed=listed, mainnet=main,
+                              divergence=SEND_DIVERGENCE)
+        if why:
+            return self._no_trade(prop, why, out)
+        try:
+            runner = self._runner_factory()
+        except ExecutionRefusal:
+            return                                          # the registry is busy: next cycle
+        try:
+            issue = runner.envoyer(ident, boundary=number)
+        except ExecutionRefusal as exc:
+            if any(l.get("event") == "target" and l.get("cloid") == prop["cloid"]
+                   for l in self.ex.journal.read()):
+                self._say(f"{ident}:uncertain", tn.alert(number, coin, (
+                    "order outcome uncertain — nothing new on this contract until Testnet "
+                    "confirms it")), alert=True)
+                return
+            return self._no_trade(prop, str(exc)[:200], out)
+        finally:
+            runner.close()
+        if issue.get("nature") != "exchange":
+            #: CONSUMED, NOTHING SENT: the runner proved it (the window closed,
+            #: or the breaker refused the order before the network).
+            return self._no_trade(prop, f"nothing reached Testnet ({issue.get('raison') or issue.get('issue')})", out)
+        out["sent"].append(ident)
+        self._note("sent", intention_id=ident, coin=coin, plan_id=plan_id, number=number,
+                   issue=issue.get("issue"))
+        self._say(f"{ident}:sent", tn.sent(number, coin, qty=prop["quantity"],
+                                           limit_px=prop["limit_px"]))
+
+    def _runner(self) -> ApprovedOrderRunner:
+        return ApprovedOrderRunner(self.approval / INTENTIONS,
+                                   decisions_path=self.approval / DECISIONS,
+                                   journal_path=self.ex.journal.path, transport=self.tx,
+                                   now=lambda: utc(int(self.clock())))
+
+    # 2 · manage each open trade -------------------------------------------------------------
+
+    def _trades(self) -> list:
+        """Every trade sent and not closed: its proposal, number, plan, the
+        journal orders that are its own, and its log lines."""
+        intentions = registry.read(self.approval / INTENTIONS)
+        if intentions["verdict"] != registry.INTACT:
+            return []
+        props = self._proposals(intentions)
+        lines = self._lines()
+        closed = {l["intention_id"] for l in lines if l["event"] == "closed"}
+        journal = self.ex.journal.read()
+        targets = {l["cloid"]: l for l in journal if l.get("event") == "target"}
+        out = []
+        for ident, prop in sorted(props.items()):
+            if prop["cloid"] not in targets or ident in closed:
+                continue
+            number = signal_number(ident)
+            own = {c for c, l in targets.items() if l.get("coin") == prop["coin"] and (
+                c == prop["cloid"] or int(l.get("boundary", -1)) // PER_TRADE == number)}
+            out.append({"ident": ident, "number": number, "coin": prop["coin"],
+                        "prop": prop, "plan_id": l4.plan_id_of(prop), "own": own,
+                        "log": [l for l in lines if l.get("intention_id") == ident]})
+        return out
+
+    def _manage(self, out) -> None:
+        trades = self._trades()
+        if not trades:
+            return
+        out["managed"] = True
+        try:
+            self.ex.reconcile()
+        except ExecutionRefusal as exc:
+            log.error("reconciliation refused: %s", exc)
+        for t in trades:
+            try:
+                self._manage_one(t)
+            except Exception as exc:                        # noqa: BLE001
+                log.exception("trade %s: %s", t["ident"], exc)
+                self._say(f"{t['ident']}:error", tn.alert(t["number"], t["coin"], (
+                    f"the trader could not manage this trade ({type(exc).__name__}) — "
+                    f"check the Testnet position")), alert=True)
+
+    def _manage_one(self, t) -> None:
+        ident, number, coin = t["ident"], t["number"], t["coin"]
+        orders = {c: o for c, o in self.ex.orders().items() if c in t["own"]}
+        entry = orders[t["prop"]["cloid"]]
+        net = self.ex.exposure().get(coin, 0.0)
+        plan = self.store.load(t["plan_id"])
+        if coin not in self._meta():
+            self._say(f"{ident}:unlisted", tn.alert(number, coin, (
+                "the contract is not served on Testnet any more — its orders are left as "
+                "they are; check the position")), alert=True)
+            return
+        szd, mark = self._meta()[coin]
+        self._divergence(t, mark)
+        if net is UNDETERMINED:
+            episode = sum(1 for l in self.ex.journal.read() if l.get("event") == "undetermined"
+                          and not l.get("resolved") and l.get("coin") == coin)
+            self._say(f"{ident}:uncertain:{episode}", tn.alert(number, coin, (
+                "an order outcome is not confirmed by Testnet — nothing new on this "
+                "contract until it is")), alert=True)
+            return
+        if entry["filled"] <= _EPS:
+            return self._without_fill(t, entry)
+        entry_fill = self._entry(t, entry, plan)
+        if abs(net) > _EPS:
+            level = self._level(t, plan)
+            if self._protect(t, net, level, szd, mark):
+                self._target_sale(t, orders, entry["filled"], plan, szd)
+                if entry_fill is not None:
+                    self._trail(t, plan, entry_fill, mark)
+            self._target_sold(t, orders, plan)
+            return
+        self._exit(t, orders, plan)
+
+    def _divergence(self, t, mark) -> None:
+        """An open trade whose Testnet price drifts more than 2 % from
+        Mainnet's: one alert per episode, the levels unchanged."""
+        main = self._mainnet_mid(t["coin"])
+        if main is None or mark is None:
+            return
+        gap = abs(mark / main - 1)
+        episodes = [l for l in t["log"] if l["event"] in ("diverged", "converged")]
+        apart = bool(episodes) and episodes[-1]["event"] == "diverged"
+        if gap > ALERT_DIVERGENCE and not apart:
+            self._note("diverged", intention_id=t["ident"], gap=str(gap))
+            n = sum(1 for l in episodes if l["event"] == "diverged") + 1
+            self._say(f"{t['ident']}:diverged:{n}", tn.alert(t["number"], t["coin"], (
+                f"Testnet price {mark} is {(gap * 100).quantize(D('0.1'))} % away from "
+                f"Mainnet's {main}: the plan's levels stay, Testnet executes them on its "
+                f"own prices")), alert=True)
+        elif gap <= ALERT_DIVERGENCE and apart:
+            self._note("converged", intention_id=t["ident"], gap=str(gap))
+
+    def _without_fill(self, t, entry) -> None:
+        """No quantity filled: either Testnet said why (rejected, or nothing
+        matched at the limit) and the trade ends, or its outcome is still to
+        be read."""
+        ident, number, coin = t["ident"], t["number"], t["coin"]
+        if entry["closed"] == "rejected" or entry["phase"] == RECONCILED:
+            why_line = next((l.get("why", "") for l in reversed(self.ex.journal.read())
+                             if l.get("cloid") == entry["cloid"] and l.get("event") == "closed"),
+                            "")
+            if not why_line or "match" in why_line.lower():
+                text = tn.not_filled(number, coin, limit_px=t["prop"]["limit_px"],
+                                     why_text=why_line or "nothing filled")
+            else:
+                text = tn.rejected(number, coin, why_text=why_line)
+            self._say(f"{ident}:not_filled", text)
+            if not self._in_flight(t):
+                self._note("closed", intention_id=ident, outcome="not filled")
+
+    def _entry(self, t, entry, plan) -> "tuple | None":
+        """`(avg, filled, at_ms)` once the entry's fills are read; said and
+        recorded in the plan's fiche once."""
+        known = [l for l in t["log"] if l["event"] == "entry"]
+        if known:
+            e = known[-1]
+            return D(e["avg"]), D(e["filled"]), e["fill_ms"]
+        fills = [f for f in self._fills() if f.get("oid") == entry["oid"]]
+        if not fills:
+            return None
+        size = sum(D(f["sz"]) for f in fills)
+        avg = sum(D(f["px"]) * D(f["sz"]) for f in fills) / size
+        at_ms = min(int(f["time"]) for f in fills)
+        self._note("entry", intention_id=t["ident"], avg=str(avg), filled=str(size),
+                   fill_ms=at_ms)
+        t["log"].append({"event": "entry", "avg": str(avg), "filled": str(size),
+                         "fill_ms": at_ms})
+        self._say(f"{t['ident']}:filled", tn.filled(
+            t["number"], t["coin"], qty=size, requested=D(str(t["prop"]["quantity"])),
+            avg=avg, stop=plan["initial_stop"], at_ms=at_ms))
+        self._once(f"{t['ident']}:declared", lambda: self._declare(t, plan, avg, size, at_ms))
+        return avg, size, at_ms
+
+    def _level(self, t, plan) -> D:
+        levels = [D(l["level"]) for l in t["log"] if l["event"] == "level"]
+        return max([D(plan["initial_stop"]), *levels])
+
+    def _stops(self, t) -> list:
+        """The trade's live stops, with their trigger price."""
+        journal = self.ex.journal.read()
+        trig = {l["cloid"]: l.get("trigger_px") for l in journal if l.get("event") == "stop"}
+        return [dict(o, trigger_px=trig.get(c)) for c, o in self.ex.orders().items()
+                if c in t["own"] and is_a_stop(o) and not o["closed"]
+                and not o["undetermined"] and o["phase"] != RECONCILED]
+
+    def _protect(self, t, net, level, szd, mark) -> bool:
+        """A stop sized to the position at the level, resting on Testnet. A
+        stop that no longer fits (size changed, level raised) is REPLACED:
+        the new one placed and accepted first, then the old one cancelled."""
+        ident, number, coin = t["ident"], t["number"], t["coin"]
+        want = tn.stop_price(level, szd)
+        live = self._stops(t)
+        fits = [o for o in live if abs(o["qty"] - abs(net)) <= _EPS
+                and o["trigger_px"] is not None and o["trigger_px"] >= want]
+        if fits:
+            for o in live:
+                if o["cloid"] != fits[0]["cloid"]:
+                    self._cancel(o["cloid"])
+            return True
+        k = 1 + sum(1 for l in self.ex.journal.read() if l.get("event") == "target"
+                    and l.get("intent") == "protect" and l["cloid"] in t["own"])
+        try:
+            res = self.ex.protect(coin=coin, boundary=number * PER_TRADE + k, trigger_px=want)
+        except ExecutionRefusal as exc:
+            res = {"outcome": "refused", "why": str(exc)}
+        if res["outcome"] == "accepted":
+            self._say(f"{ident}:protected", tn.protected(number, coin, trigger=want,
+                                                          qty=abs(net)))
+            for o in live:
+                self._cancel(o["cloid"])
+            return True
+        if live:
+            self._say(f"{ident}:replace_failed", tn.alert(number, coin, (
+                f"the stop could not be replaced at {want} ({res.get('why') or res['outcome']}); "
+                f"the previous stop stays")), alert=True)
+            return True
+        self._say(f"{ident}:unprotected", tn.alert(number, coin, (
+            f"position NOT protected — the stop at {want} was not accepted "
+            f"({res.get('why') or res['outcome']}); retrying")), alert=True)
+        if mark is not None and mark <= level:
+            #: THE STOP IS THE EXIT: crossed before any protection held, the
+            #: position is closed reduce-only, sized by a fresh reading.
+            n = sum(1 for c in t["own"] if c) + 1
+            try:
+                self.ex.close_position(coin=coin, boundary=number * PER_TRADE + CLOSE_K + n)
+                self._note("close", intention_id=ident, why="stop crossed before protection")
+            except ExecutionRefusal as exc:
+                log.error("close of %s refused: %s", ident, exc)
+        return False
+
+    def _cancel(self, cloid) -> None:
+        """A cancellation is sent once a minute at most per order: its answer
+        proves nothing, the reconciliation reads what became of the order."""
+        sent = [l["at_ms"] for l in self._lines() if l["event"] == "cancel"
+                and l.get("cloid") == cloid]
+        if sent and self._now_ms() - max(sent) < 60_000:
+            return
+        self._note("cancel", cloid=cloid)
+        try:
+            self.ex.cancel_order(cloid)
+        except ExecutionRefusal as exc:
+            log.error("cancel of %s: %s", cloid, exc)
+
+    def _once(self, key: str, record) -> None:
+        """A write to the plan's fiche, done once per key, even across a
+        restart: noted before it is done."""
+        if any(l["event"] == "recorded" and l.get("key") == key for l in self._lines()):
+            return
+        self._note("recorded", key=key)
+        record()
+
+    def _target_sale(self, t, orders, filled, plan, szd) -> None:
+        ident, number, coin = t["ident"], t["number"], t["coin"]
+        if any(o.get("kind") == "take_profit" for o in orders.values()) \
+                or any(l["event"] == "target_sale_skipped" for l in t["log"]):
+            return
+        share, why = tn.target_share(D(str(filled)), plan, szd)
+        if share is None:
+            self._note("target_sale_skipped", intention_id=ident, why=why)
+            self._say(f"{ident}:target_sale", tn.target_sale_skipped(number, coin, why_text=why))
+            return
+        price = tn.target_price(plan, szd)
+        try:
+            res = self.ex.take_profit(coin=coin, boundary=number * PER_TRADE + TARGET_K,
+                                      qty=float(share), limit_px=price)
+        except ExecutionRefusal as exc:
+            res = {"outcome": "refused", "why": str(exc)}
+        if res["outcome"] == "accepted":
+            self._say(f"{ident}:target_sale", tn.target_sale_placed(number, coin, qty=share,
+                                                                     price=price))
+            return
+        self._note("target_sale_skipped", intention_id=ident, why=res.get("why") or "")
+        self._say(f"{ident}:target_sale", tn.alert(number, coin, (
+            f"the planned sale of a third at the Target {price} was NOT placed "
+            f"({res.get('why') or res['outcome']}); the stop still covers the whole "
+            f"position")), alert=True)
+
+    def _target_sold(self, t, orders, plan) -> None:
+        tp = [o for o in orders.values() if o.get("kind") == "take_profit"]
+        if not tp or tp[0]["filled"] < tp[0]["qty"] - _EPS:
+            return
+        fills = [f for f in self._fills() if f.get("oid") == tp[0]["oid"]]
+        if not fills:
+            return
+        size = sum(D(f["sz"]) for f in fills)
+        avg = sum(D(f["px"]) * D(f["sz"]) for f in fills) / size
+        self._say(f"{t['ident']}:target_sold", tn.target_sold(t["number"], t["coin"],
+                                                              qty=size, avg=avg))
+        at = max(int(f["time"]) for f in fills)
+        self._once(f"{t['ident']}:target_sale", lambda: self._declare_sale(t, avg, size, at))
+
+    def _trail(self, t, plan, entry_fill, mark) -> None:
+        """From +2R on the Testnet price, the stop follows the trailing rule
+        on Testnet's closed 4-hour candles; never lower. No message."""
+        avg, _, _ = entry_fill
+        stop0 = D(plan["initial_stop"])
+        active = [l for l in t["log"] if l["event"] == "trailing"]
+        now = self._now_ms()
+        if not active:
+            if mark is None or mark < follow.plus_2r(avg, stop0):
+                return
+            self._note("trailing", intention_id=t["ident"], mark=str(mark))
+            t["log"].append({"event": "trailing"})
+        boundary = now // FOUR_HOURS_MS * FOUR_HOURS_MS
+        done = [l["boundary_ms"] for l in t["log"] if l["event"] == "level"]
+        if done and max(done) >= boundary:
+            return
+        try:
+            candles = self._candles(t["coin"], now)
+        except Exception as exc:                            # noqa: BLE001
+            #: A MAINNET CANDLE NOT SERVED: the level stays where it is — never
+            #: lowered, never guessed — and the next cycle asks again.
+            log.error("Mainnet 4h candles of %s unreadable: %s", t["coin"], exc)
+            return
+        closed = sorted(c for c in candles if c + FOUR_HOURS_MS <= boundary)[-follow.EMA_WINDOW:]
+        if len(closed) < follow.EMA_N:
+            return
+        level = max(follow.trail_level(candles, closed, self._level(t, plan)), stop0)
+        self._note("level", intention_id=t["ident"], level=str(level), boundary_ms=boundary)
+        t["log"].append({"event": "level", "level": str(level), "boundary_ms": boundary})
+
+    def _in_flight(self, t) -> bool:
+        return any(o["closed"] is None and o["phase"] != RECONCILED
+                   for c, o in self.ex.orders().items() if c in t["own"])
+
+    def _exit(self, t, orders, plan) -> None:
+        """The position is flat on Testnet: cancel what is left, and once
+        every order is confirmed, say the result from the fills — once."""
+        for c, o in orders.items():
+            if o["closed"] is None and o["phase"] != RECONCILED and o.get("reduce_only") \
+                    and not o.get("neutralised") and o["oid"] is not None:
+                self._cancel(c)
+        if self._in_flight(t):
+            return
+        oids = {o["oid"] for o in orders.values() if o["oid"] is not None}
+        fills = [f for f in self._fills() if f.get("oid") in oids]
+        res = tn.result(fills, stop=plan["initial_stop"])
+        closers = [o for o in orders.values() if o.get("intent") == "close" and o["filled"]]
+        stops = [o for o in orders.values() if is_a_stop(o) and o["filled"]]
+        reason = ("stop crossed before protection" if closers else
+                  "trailing stop" if self._level(t, plan) > D(plan["initial_stop"]) and stops
+                  else "stop")
+        self._say(f"{t['ident']}:exit", tn.exited(t["number"], t["coin"], reason=reason,
+                                                  res=res))
+        exit_fills = [f for f in fills if f["side"] == "A"
+                      and f.get("oid") not in {o["oid"] for o in orders.values()
+                                               if o.get("kind") == "take_profit"}]
+        if exit_fills:
+            size = sum(D(f["sz"]) for f in exit_fills)
+            avg = sum(D(f["px"]) * D(f["sz"]) for f in exit_fills) / size
+            at = max(int(f["time"]) for f in exit_fills)
+            self._once(f"{t['ident']}:exit_sale", lambda: self._declare_sale(t, avg, size, at))
+        self._note("closed", intention_id=t["ident"], outcome=reason,
+                   pnl_usd=str(res["pnl_usd"]), r=None if res["r"] is None else str(res["r"]))
+
+    # -- the plan's fiche: the execution and its sales, as Testnet filled them -------------
+
+    def _declare(self, t, plan, avg, size, at_ms) -> None:
+        from openinterests.specialists import momentum_admin as admin
+        stop = D(plan["initial_stop"])
+        risk = ((avg - stop) * size).quantize(D("0.01"))
+        #: AT CONFIRM, NO CROSSING OF THE ENTRY LEVEL IS REQUIRED (Vincent,
+        #: 2026-10-02), and the approval exists by construction: neither is
+        #: off-plan for an order this trader sent.
+        off = [w for w in admin.off_plan(plan, avg, at_ms)
+               if w not in (rec.OFF_PLAN[3], rec.OFF_PLAN[4])]
+        values = {"at_ms": at_ms, "entry_price": str(avg.quantize(D("0.00000001")).normalize()),
+                  "size": tn.qty_text(size), "venue": tn.VENUE, "off_plan": off,
+                  "risk_taken_usd": str(risk),
+                  "risk_taken_pct": str((risk / D(plan["reference_capital_usd"]) * 100)
+                                        .quantize(D("0.01")))}
+        try:
+            admin.declare(self.store, t["plan_id"], values, now_ms=self._now_ms())
+        except Exception as exc:                            # noqa: BLE001
+            log.error("declaration of %s not recorded: %s", t["plan_id"], exc)
+
+    def _declare_sale(self, t, avg, size, at_ms) -> None:
+        from openinterests.specialists import momentum_admin as admin
+        try:
+            fiche = self.store.load(t["plan_id"])
+            size = min(size, admin.held(fiche))
+            if size > 0:
+                admin.declare_sale(self.store, t["plan_id"], {
+                    "at_ms": at_ms, "price": str(avg.quantize(D("0.00000001")).normalize()),
+                    "size": tn.qty_text(size)}, now_ms=self._now_ms())
+        except Exception as exc:                            # noqa: BLE001
+            log.error("sale of %s not recorded: %s", t["plan_id"], exc)
+
+    # -- the state others read -------------------------------------------------------------
+
+    def _write_state(self) -> None:
+        busy = {}
+        for t in self._trades():
+            busy[t["coin"]] = f"a Testnet trade (#{t['number']}) is active on {t['coin']}"
+        try:
+            for coin, net in self.ex.exposure().items():
+                if net is UNDETERMINED:
+                    busy[coin] = f"an order outcome on {coin} is not confirmed yet"
+        except ExecutionRefusal:
+            pass
+        state = {"at_ms": self._now_ms(), "open": self.opened, "why": self.why_closed,
+                 "account": self.account, "busy": busy}
+        tmp = self.p["state"].with_name(STATE + ".tmp")
+        tmp.write_text(json.dumps(state, sort_keys=True) + "\n")
+        os.replace(tmp, self.p["state"])
+
+    def close(self) -> None:
+        self.log.close()
+
+
+class _Counted:
+    """A pacer whose spends are counted, never waited for (`SharedPacer.count`)."""
+
+    def __init__(self, pacer):
+        self.pacer = pacer
+
+    def spend(self, w: int) -> None:
+        if self.pacer is not None:
+            self.pacer.count(w)
+
+
+def journal_for(root) -> Journal:
+    return Journal(paths(root)["journal"])

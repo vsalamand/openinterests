@@ -30,6 +30,16 @@
 > les textes d'exécution restent provisoires jusqu'au contrat mainnet, qui
 > dira market ou limit et quels états réels sont montrés. Ni choix
 > market/limit, ni autorisation d'ordre réel, ni modification de l'exécuteur.
+> 2026-10-02 : §2quater.6, le critère « L1 + L2 inchangés (bytes) » vaut pour le
+> lot de la sonde testnet (L3), clos le 2026-09-21 ; depuis, le noyau
+> d'exécution se modifie par PR ordinaire, prouvé selon `docs/LIVRAISON.md`
+> (mutations ciblées pour le testnet, campagne complète avant tout capital
+> réel) — seule la politique de retrait reste épinglée octet pour octet.
+> Ajouts du parcours Momentum Testnet (`docs/machine/MOMENTUM-TESTNET.md`,
+> décision Vincent) : un verbe de vente partielle reduce-only au repos
+> (`take_profit`, jamais compté comme protection) ; un stop rapproché ne
+> protège plus ; un ordre rapproché ne bloque plus la consommation suivante
+> du contrat (§2quinquies.4).
 > Dernier gel de ce fichier entier : R9 (2026-09-21), empreinte conservée dans
 > `FREEZE.json` sous `machine_v2.last_frozen`.
 

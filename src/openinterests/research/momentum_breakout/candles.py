@@ -149,6 +149,32 @@ class SharedPacer(Pacer):
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
+    def count(self, w: int) -> None:
+        """COUNTED, NEVER WAITED FOR: the reads of an order's path (the Testnet
+        trader, a few weight units a minute) are written in the shared minute
+        and the ledger, so every other reader sees them, but never wait on a
+        priority or the budget — an order confirmed during the detection
+        leaves at once (Momentum Testnet, 2026-10-02)."""
+        with open(self.folder / "window.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                now = self.clock()
+                try:
+                    spends = [x for x in json.loads(self.window.read_text()) if x[0] > now - 60]
+                except (OSError, ValueError):
+                    spends = []
+                spends.append([now, w])
+                tmp = self.window.with_name("window.json.tmp")
+                tmp.write_text(json.dumps(spends))
+                os.replace(tmp, self.window)
+                day = time.strftime("%Y-%m-%d", time.gmtime(now))
+                with open(self.folder / f"reads-{day}.jsonl", "a") as ledger:
+                    ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who})
+                                 + "\n")
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+        self.total += w
+
     def spend(self, w: int) -> None:
         while True:
             wait = self._try(w)

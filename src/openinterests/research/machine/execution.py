@@ -112,6 +112,9 @@ EVENTS = ("target", "ack", "fill", "closed", "undetermined", "reconciled",
 #: jour où deux prédicats divergent, un chemin croit protégée une position
 #: que l'autre sait nue.
 STOP = "stop"
+#: Le genre d'un ordre qui VEND À SON PRIX une part de la position (Momentum
+#: Testnet : le tiers vendu à la Target). Il réduit ; il ne protège jamais.
+TAKE_PROFIT = "take_profit"
 
 #: Les trois issues d'un verbe d'exchange, et rien d'autre. Ce qui n'est pas
 #: reconnu vaut « inconnu » : la lecture prudente est la seule sûre.
@@ -694,9 +697,13 @@ def _derive(lines: list) -> dict:
     # order triggered » (§2ter.4.3) : même `oid` ou ordre enfant, exécution
     # ou repos, nul ne sait. Un stop déclenché, clos ou indéterminé qui
     # continuerait de compter comme protection serait une alerte éteinte.
+    #: UN STOP RAPPROCHÉ NE VIT PLUS : la réconciliation ne rapproche que
+    #: ce que l'exchange dit terminal (annulé, exécuté) ; un stop remplacé
+    #: puis annulé qui compterait encore laisserait la position nue sous
+    #: une protection affichée (Momentum Testnet, stop suiveur).
     protected &= {o["coin"] for o in orders.values()
                   if is_a_stop(o) and not o["closed"]
-                  and not o["undetermined"]}
+                  and not o["undetermined"] and o["phase"] != RECONCILED}
 
     book: dict = {c: v for c, v in net.items() if c}
     for order in orders.values():
@@ -831,6 +838,41 @@ class Executor:
                           boundary=boundary, intent="protect",
                           reduce_only=True, kind="stop",
                           trigger_px=trigger_px)
+
+    def take_profit(self, *, coin: str, boundary: int, qty: float,
+                    limit_px: float) -> dict:
+        """Vendre UNE PART de la position à son prix : un ordre limite
+        reduce-only qui repose chez l'exchange (Momentum Testnet, le tiers
+        vendu à la Target).
+
+        Il se dimensionne sur l'exposition CONNUE du journal, jamais
+        au-delà : une part plus grande que la position n'en est pas une.
+        Ce n'est pas une protection — il n'est jamais compté comme stop.
+        """
+        state = _derive(self.journal.read())
+        net = state["exposure"].get(coin, 0.0)
+        if net is UNDETERMINED:
+            raise ExecutionRefusal(
+                f"{coin} est INDÉTERMINÉ — une vente partielle se "
+                "dimensionne sur une exposition connue")
+        if abs(net) <= _EPS:
+            raise ExecutionRefusal(
+                f"aucune exposition sur {coin} — rien à vendre")
+        size = read_quantity(qty)
+        if size is None:
+            raise ExecutionRefusal(
+                f"quantité {qty!r} inexploitable pour une vente partielle")
+        if size > abs(net) + _EPS:
+            raise ExecutionRefusal(
+                f"la part demandée ({size}) dépasse la position de {coin} "
+                f"({abs(net)})")
+        cloid = client_id(self.candidate, coin, boundary, "take_profit")
+        self._refuse_a_known_identifier(state, cloid)
+        return self._send(cloid=cloid, coin=coin,
+                          side=-1 if net > 0 else 1, qty=size,
+                          boundary=boundary, intent="take_profit",
+                          reduce_only=True, kind=TAKE_PROFIT,
+                          limit_px=limit_px)
 
     def close_position(self, *, coin: str, boundary: int) -> dict:
         """La sortie, dimensionnée par une lecture FRAÎCHE de l'exchange.
@@ -1275,7 +1317,8 @@ class Executor:
 
     # -- l'envoi, une seule porte ---------------------------------------
     def _send(self, *, cloid, coin, side, qty, boundary, intent,
-              reduce_only, kind=None, trigger_px=None) -> dict:
+              reduce_only, kind=None, trigger_px=None,
+              limit_px=None) -> dict:
         # §2ter.2.6 (a) : COUPE-CIRCUIT ARMÉ → AUCUNE INTENTION NON
         # REDUCE-ONLY NE PART. Le garde vit à l'unique porte d'envoi, avant
         # que quoi que ce soit soit journalisé : un garde placé plus loin
@@ -1297,17 +1340,23 @@ class Executor:
 
         order = {"cloid": cloid, "coin": coin, "side": side, "qty": qty,
                  "reduce_only": reduce_only}
-        if kind:
+        if kind == STOP:
             order["kind"] = kind
             order["trigger_px"] = trigger_px
+        elif kind:
+            order["kind"] = kind
+            order["limit_px"] = limit_px
         # `TransportUnavailable` traverse : rien n'est écrit sur le sort
         # d'un ordre dont l'exchange n'a jamais entendu parler.
         answer = self.transport.place(order)
 
         outcome = _outcome(answer)
         if outcome == REJECTED:
+            #: LA RAISON DE L'EXCHANGE EST GARDÉE : « non exécuté à son prix »
+            #: et « refusé » ne se disent pas de la même façon à l'humain.
             self.journal.append({"event": "closed", "cloid": cloid,
                                  "coin": coin, "reason": "rejected",
+                                 "why": str(answer.get("why") or "")[:300],
                                  "candidate": self.candidate})
             return {"outcome": REJECTED, "cloid": cloid}
         if outcome != ACCEPTED:
@@ -1338,7 +1387,7 @@ class Executor:
 
         self.journal.append({"event": "ack", "cloid": cloid, "coin": coin,
                              "oid": oid, "candidate": self.candidate})
-        if kind:
+        if kind == STOP:
             self.journal.append({"event": "stop", "cloid": cloid,
                                  "coin": coin, "trigger_px": trigger_px,
                                  "candidate": self.candidate})

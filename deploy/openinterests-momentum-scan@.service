@@ -15,7 +15,8 @@ Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 Environment=OI_PAPER_SITE=/var/lib/openinterests/paper/site
-Environment=OI_MOMENTUM_ISSUE_PLANS=1
+# RULES v3 RECOMMEND (Vincent's go-live decision): the opening scans keep
+# reading for the Screener's v2 reference and issue no plan.
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_scan.py %i
 # The Asia scan waits up to 15 minutes for the Daily close to be served.
 TimeoutStartSec=1500

@@ -63,7 +63,7 @@ class FakeSigner:
     _RESTING = object()
 
     def __init__(self, answer=_RESTING, boom=None):
-        self.calls = []
+        self.calls, self.prices = [], []
         self.answer = OK_RESTING if answer is FakeSigner._RESTING else answer
         self.boom = boom
 
@@ -78,6 +78,7 @@ class FakeSigner:
                          "sz": sz, **kw})
 
     def order(self, coin, is_buy, sz, px, kind, **kw):
+        self.prices.append(px)
         return self._go({"m": "order", "coin": coin, "is_buy": is_buy,
                          "sz": sz, "kind": kind, **kw})
 
@@ -388,6 +389,23 @@ def test_a_stop_reaches_the_sdk_as_a_reducing_trigger_on_the_given_side(
     assert call["reduce_only"] is True
     assert call["kind"]["trigger"]["triggerPx"] == 70000.0
     assert call["kind"]["trigger"]["tpsl"] == "sl"
+
+
+@pytest.mark.parametrize("side,buys", [(-1, False), (1, True)])
+def test_a_take_profit_reaches_the_sdk_as_a_resting_reducing_limit(side, buys):
+    """LA VENTE À LA TARGET REPOSE DANS LE CARNET : un ordre limite `Gtc`
+    au prix de la Target, reduce-only. Ni un ordre au marché, ni un
+    déclencheur : il ne s'exécute qu'à son prix, ou pas du tout."""
+    sdk = FakeSigner()
+    tx = transport(signer=sdk)
+    tx.place({"cloid": "0x7", "coin": "BTC", "side": side, "qty": 1.0,
+              "reduce_only": True, "kind": "take_profit",
+              "limit_px": 61000.0})
+    call = sdk.calls[0]
+    assert call == {"m": "order", "coin": "BTC", "is_buy": buys, "sz": 1.0,
+                    "kind": {"limit": {"tif": "Gtc"}}, "reduce_only": True,
+                    "cloid": "0x7"}
+    assert sdk.prices == [61000.0]
 
 
 # =============================================== le réseau et le secret

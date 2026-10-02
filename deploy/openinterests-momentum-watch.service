@@ -1,0 +1,18 @@
+[Unit]
+# THE TESTNET TRADER'S WATCH — one look, every minute, WITHOUT ANY KEY: when the
+# trader stopped answering (a reboot of the VPS takes its key away from /run),
+# it reads the Testnet account publicly and says in Telegram what is held and
+# whether a stop protects it; once more when the trader runs again. Silent as
+# long as the trader never ran.
+Description=OpenInterests - Momentum Testnet trader watch (one look)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+EnvironmentFile=/etc/openinterests/approval.env
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_trader_watch.py
+TimeoutStartSec=50
+MemoryMax=100M

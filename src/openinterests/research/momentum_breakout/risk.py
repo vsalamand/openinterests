@@ -12,8 +12,10 @@ maximum loss (gaps and fees come on top):
 - POSITIONS: a trade declared on Mainnet, still open: the size still held ×
   (fill − the stop protecting it now: `protective_stop`), never below zero;
 - PLANS WAITING: an approved plan still open, not executed on Mainnet: its
-  planned risk (its reference risk) — whatever was declared on Testnet.
-A Testnet declaration adds to neither (Testnet stops are not followed).
+  planned risk (its reference risk).
+A TESTNET TRADE COUNTS AS NEITHER (Vincent, 2026-10-02): a plan executed on
+Testnet, or approved as a Testnet order (`testnet` — the plan ids the
+caller read in the approval registry), adds no Mainnet risk.
 """
 from __future__ import annotations
 
@@ -57,19 +59,31 @@ def position(fiche: dict) -> Decimal:
     return max(loss, D(0))
 
 
-def waiting(fiche: dict) -> Decimal:
-    """The planned risk of an approved plan still open, not executed on Mainnet."""
+def on_testnet(fiche: dict, testnet=frozenset()) -> bool:
+    """Executed on Testnet, or approved as a Testnet order."""
+    d = fiche["execution"]["declared"]
+    return fiche["plan_id"] in testnet or bool(d and d["venue"] != _price_venue())
+
+
+def _price_venue() -> str:
     from . import record
-    if record.measured(fiche):
+    return record.PRICE_VENUE
+
+
+def waiting(fiche: dict, testnet=frozenset()) -> Decimal:
+    """The planned risk of an approved plan still open, not executed on
+    Mainnet — never a Testnet trade's."""
+    from . import record
+    if record.measured(fiche) or on_testnet(fiche, testnet):
         return D(0)
     if fiche["decision"]["choice"] == "approved" and fiche["status"] == "active":
         return D(fiche["risk_ref_usd"])
     return D(0)
 
 
-def residual(fiche: dict) -> Decimal:
+def residual(fiche: dict, testnet=frozenset()) -> Decimal:
     """Both Mainnet risks of a plan, at the stop."""
-    return position(fiche) + waiting(fiche)
+    return position(fiche) + waiting(fiche, testnet)
 
 
 def _pct(x: Decimal, capital: Decimal) -> Decimal:
@@ -85,21 +99,24 @@ def _over(coin: str, instrument: Decimal, portfolio: Decimal) -> list:
     return out
 
 
-def exposure(fiches: list, plan: dict) -> dict:
+def exposure(fiches: list, plan: dict, testnet=frozenset()) -> dict:
     """What approving `plan` would leave at risk on Mainnet, in % of its
-    reference capital: the positions, the plans waiting (this one included),
-    its instrument and the total, and the benchmarks gone over — an alert."""
+    reference capital: the positions, the plans waiting (this one included,
+    unless it is a Testnet order), its instrument and the total, and the
+    benchmarks gone over — an alert."""
     capital = D(plan["reference_capital_usd"])
     others = [f for f in fiches if f["plan_id"] != plan["plan_id"]]
-    own = D(plan["risk_ref_usd"])
+    counted = not on_testnet(plan, testnet)
+    own = D(plan["risk_ref_usd"]) if counted else D(0)
     positions = sum((position(f) for f in others), D(0))
-    pending = sum((waiting(f) for f in others), D(0)) + own
-    instrument = sum((residual(f) for f in others if f["instrument"] == plan["instrument"]),
-                     D(0)) + own
+    pending = sum((waiting(f, testnet) for f in others), D(0)) + own
+    instrument = sum((residual(f, testnet) for f in others
+                      if f["instrument"] == plan["instrument"]), D(0)) + own
     out = {"positions_pct": _pct(positions, capital), "waiting_pct": _pct(pending, capital),
            "instrument_pct": _pct(instrument, capital),
            "portfolio_pct": _pct(positions + pending, capital),
-           "instrument_alert": INSTRUMENT_ALERT, "portfolio_alert": PORTFOLIO_ALERT}
+           "instrument_alert": INSTRUMENT_ALERT, "portfolio_alert": PORTFOLIO_ALERT,
+           "counted": counted}
     out["over"] = _over(plan["instrument"], out["instrument_pct"], out["portfolio_pct"])
     return out
 

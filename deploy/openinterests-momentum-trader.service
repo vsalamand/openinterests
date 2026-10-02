@@ -1,0 +1,40 @@
+[Unit]
+# MOMENTUM BREAKOUT ON HYPERLIQUID TESTNET — the trader (Vincent, 2026-10-02;
+# contract docs/machine/MOMENTUM-TESTNET.md). It sends the one limit IOC a
+# Telegram « Confirm » authorizes, protects any fill, places the Target sale,
+# trails the stop and says the real cycle. TESTNET ONLY: the network is a
+# constant of the script, never read here. It opens no campaign without
+# Vincent's GO file for this code and the operator's disarming.
+#
+# INSTALLED, NEVER ENABLED BY THE INSTALLER: starting it is the activation,
+# done by hand at the checkpoint after Vincent's GO.
+Description=OpenInterests - Momentum Breakout Testnet trader
+After=network-online.target openinterests-approval.service
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+# The Telegram bot and the approval registries: the approval service's file.
+EnvironmentFile=/etc/openinterests/approval.env
+# THE TESTNET AGENT AND ACCOUNT ALREADY USED BY THE TESTNET CAMPAIGNS (agent
+# « oi-bot-testnet », attached to the Testnet account — public userRole), under
+# the names the transport reads: HL_AGENT_KEY, HL_ACCOUNT_ADDRESS. Never the
+# master key, never on disk: as for the 2026-09-21 campaigns, the file lives
+# in /run (memory, 600, root) for the campaign only, written at the GO from
+# the existing Testnet source without any value shown, and gone at a reboot.
+# Absent, the unit does not start — it never runs without its key.
+EnvironmentFile=/run/openinterests-momentum/testnet.env
+# ITS OWN PYTHON: the pinned SDK closure (deploy/probe-requirements.txt) and
+# nothing else, apart from the production venv the other services run on.
+ExecStart=/root/openinterests/.venv-trader/bin/python /root/openinterests/scripts/machine/momentum_trader.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

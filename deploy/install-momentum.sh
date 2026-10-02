@@ -6,7 +6,8 @@
 #
 # WHAT IT DOES: creates the data directory outside any git tree, copies the
 # versioned units, enables the capture timer, the three opening scan
-# timers, the reference follow service and the notifier timer, restarts
+# timers, the reference follow service, the notifier timer and the rules-v3
+# detection timer (after each 4h close; the opening scans issue no plan), restarts
 # the approval service on the current code, renders the Screener and rules pages once (no read, no key), and
 # runs one capture to check it. Rules v2: no key is needed or read; the
 # former CoinGecko key file, if present, is left untouched (Vincent may
@@ -20,7 +21,9 @@ SCAN_TIMERS="openinterests-momentum-scan-asia.timer openinterests-momentum-scan-
 for unit in openinterests-momentum-capture.service openinterests-momentum-capture.timer \
             openinterests-momentum-scan@.service $SCAN_TIMERS \
             openinterests-momentum-follow.service \
-            openinterests-momentum-notify.service openinterests-momentum-notify.timer; do
+            openinterests-momentum-notify.service openinterests-momentum-notify.timer \
+            openinterests-momentum-detect.service openinterests-momentum-detect.timer \
+            openinterests-approval.service; do
   install -m 644 "$OI_HOME/deploy/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
@@ -31,6 +34,8 @@ systemctl restart openinterests-momentum-follow.service
 #: its current code: restarted so that it runs the code just updated.
 systemctl restart openinterests-approval.service
 systemctl enable --now openinterests-momentum-notify.timer
+#: RULES v3: the detection after each 4h close, which issues the plans.
+systemctl enable --now openinterests-momentum-detect.timer
 OI_MOMENTUM_DIR="$DIR" OI_PAPER_SITE=/var/lib/openinterests/paper/site \
   "$OI_HOME/.venv/bin/python" "$OI_HOME/scripts/machine/momentum_scan.py" --render
 systemctl start openinterests-momentum-capture.service
