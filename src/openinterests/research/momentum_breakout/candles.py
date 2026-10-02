@@ -109,7 +109,10 @@ class SharedPacer(Pacer):
             pass
 
     def _mark(self) -> None:
-        tmp = self.flag.with_name("priority.json.tmp")
+        #: ONE TEMPORARY FILE PER WRITER: two holders of the same folder wrote
+        #: through one name and the second replace failed (VPS, 2026-10-02
+        #: 16:00:05 UTC). The flag itself is still replaced atomically.
+        tmp = self.flag.with_name(f"priority.json.{os.getpid()}.{id(self)}.tmp")
         tmp.write_text(json.dumps({"who": self.who, "until": self.clock() + self.HOLD_S}))
         os.replace(tmp, self.flag)
 
