@@ -331,7 +331,8 @@ def approval_refusal(fiche: dict, price) -> "str | None":
     if mark > Decimal(w["max_price"]):
         return (f"Price {mark} is above the entry zone's top {w['max_price']}: Approve is "
                 f"refused while it stays there.")
-    return (fiche.get("exposure_at_press") or {}).get("refusal")
+    #: THE MAINNET RISK BENCHMARKS ALERT, NEVER REFUSE (Vincent, 2026-10-02).
+    return None
 
 
 def _paris_hm(iso_text: str) -> str:
@@ -440,10 +441,16 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None) -> str:
                      f"above {w['level']} and declare your fill."))
     x = fiche.get("exposure_at_press")
     if x:
-        lines.append(esc(f"Mainnet risk if approved: {fiche['instrument']} {x['instrument_pct']} % "
-                         f"· all plans {x['portfolio_pct']} % — caps proposed, not ratified: "
-                         f"{x['instrument_cap']} % / {x['portfolio_cap']} % "
-                         f"({'enforced' if x['enforced'] else 'not enforced'})"))
+        lines.append(esc(f"Mainnet risk if approved — an estimate at the stops, not a maximum "
+                         f"loss: positions {x['positions_pct']} % · approved plans waiting "
+                         f"{x['waiting_pct']} % (this one included) · {fiche['instrument']} "
+                         f"{x['instrument_pct']} % · all {x['portfolio_pct']} %"))
+        if x["over"]:
+            lines.append(_b("⚠️ Alert: " + esc(" · ".join(x["over"])))
+                         + esc(" — Approve stays possible; the decision is yours."))
+        else:
+            lines.append(esc(f"Alert benchmarks {x['instrument_alert']} % per instrument, "
+                             f"{x['portfolio_alert']} % overall: not reached."))
     state = approval_refusal(fiche, price)
     if state:
         lines.append(_b(("⛔ " if state.startswith("Closed") else "⚠️ ") + state))

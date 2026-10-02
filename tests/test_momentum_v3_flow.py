@@ -70,7 +70,8 @@ R to the Target: +0.38R at the entry 3.500 · +0.25R at the zone's top 3.5333 ·
 Before it: 3.550 previous week low (a former support, not a resistance)
 +2R <b>4.140</b>: trailing stop starts on the rest, nothing sold there · exit at the stop, no time limit
 No order is placed: approving records your decision; you enter by hand above 3.500 and declare your fill.
-Mainnet risk if approved: COINA 0.75 % · all plans 0.75 % — caps proposed, not ratified: 1.5 % / 3 % (not enforced)
+Mainnet risk if approved — an estimate at the stops, not a maximum loss: positions 0.00 % · approved plans waiting 0.75 % (this one included) · COINA 0.75 % · all 0.75 %
+Alert benchmarks 1.5 % per instrument, 3 % overall: not reached.
 
 <b>Structure (4h)</b>
 Pivot high 3.500 · higher low 3.1801 above the leg's low 3.050 · last close 3.420, under the entry

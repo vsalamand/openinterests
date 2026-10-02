@@ -326,9 +326,9 @@ class MomentumSection:
         x = risk.with_fill(self.store.all(), fiche, values["risk_taken_usd"])
         if not x["over"]:
             return ""
-        return (f'<p><b>Mainnet risk</b>: this fill takes {h("; ".join(x["over"]))} (caps proposed, '
-                f'not ratified). The check at Approve does not bound a manual fill; it is '
-                f'recorded as declared.</p>')
+        return (f'<p><b>Mainnet risk alert</b>: {h("; ".join(x["over"]))} — an estimate at the '
+                f'stops, not a maximum loss. Nothing bounds a manual fill; it is recorded as '
+                f'declared.</p>')
 
     def _fiche(self, plan_id):
         try:

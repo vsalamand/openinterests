@@ -33,6 +33,10 @@ from . import record as rec
 
 D = Decimal
 RISK_FRACTION = D("0.0075")
+#: RULES v3 (Vincent, 2026-10-02): 1 % of the reference capital per new plan —
+#: $5 at the stop on $500; the risk shown is the one left after the size is
+#: rounded down. Plans issued before keep their own.
+RISK_FRACTION_V3 = D("0.01")
 MAX_STOP_DISTANCE = D("0.10")
 DAY_MS = rec.DAY_MS
 EXPIRY_MS = 48 * 3600 * 1000
@@ -251,7 +255,7 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
     if distance <= 0 or distance / entry > MAX_STOP_DISTANCE:
         return "stop beyond 10 %"
     cap = D(capital["reference_usd"])
-    size = (cap * RISK_FRACTION / distance).quantize(D(10) ** -sz, rounding=ROUND_DOWN)
+    size = (cap * RISK_FRACTION_V3 / distance).quantize(D(10) ** -sz, rounding=ROUND_DOWN)
     if size <= 0:
         return "size below the asset's minimum step"
     risk = size * distance

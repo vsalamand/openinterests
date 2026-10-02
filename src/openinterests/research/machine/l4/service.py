@@ -134,10 +134,7 @@ def configuration(environ) -> dict:
         raise ExecutionRefusal(f"{REPERTOIRE} absent — aucun registre à tenir")
     return {"jeton": jeton, "chat": chat, "approbateur": approbateur,
             "repertoire": repertoire,
-            "momentum": environ.get(MOMENTUM) or MOMENTUM_DEFAUT,
-            #: THE PROPOSED CUMULATED RISK CAPS (Momentum rules v3): shown on
-            #: every card, enforced only once ratified (`enforce`).
-            "risk_caps": environ.get("OI_MOMENTUM_RISK_CAPS") == "enforce"}
+            "momentum": environ.get(MOMENTUM) or MOMENTUM_DEFAUT}
 
 
 class Service:
@@ -153,7 +150,6 @@ class Service:
         self._jeton, self._chat = config["jeton"], config["chat"]
         self._approbateur = config["approbateur"]
         self._momentum = config.get("momentum", MOMENTUM_DEFAUT)
-        self._risk_caps = bool(config.get("risk_caps"))
         self._transport, self._pause = transport, pause
         self._now = now
         repertoire = Path(config["repertoire"])
@@ -202,10 +198,9 @@ class Service:
             return None
         if fiche.get("entry_window") is None:
             return fiche
-        #: WHAT APPROVING IT WOULD LEAVE OPEN, every plan read at the press —
-        #: an in-memory addition, never written to the fiche.
-        return {**fiche, "exposure_at_press": mb_risk.exposure(store.all(), fiche,
-                                                                enforce=self._risk_caps)}
+        #: WHAT APPROVING IT WOULD LEAVE AT RISK ON MAINNET, every plan read at
+        #: the press — an alert, never a refusal; in memory, never written.
+        return {**fiche, "exposure_at_press": mb_risk.exposure(store.all(), fiche)}
 
     def fermer(self) -> None:
         self._decideur.close()
