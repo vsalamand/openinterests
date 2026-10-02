@@ -16,7 +16,11 @@ each 4h close (00, 04, 08, 12, 16 and 20 UTC):
    then their open interest of t − 72 h from the captures; the 15-minute
    reads of the volume come last, for the contracts that passed everything
    else.
-5. The detection is recorded under `<root>/scans/scan-h4-<day>T<hour>.json`
+5. AFTER ITS OWN RECORD, a detection whose context day is not today's
+   prepares today's (the Daily candle closed at 00:00), so the day's
+   context read never sits on an alert's path (measured on the VPS on
+   2026-10-02: 2 158 of weight, 192 s at the 04:00 close).
+6. The detection is recorded under `<root>/scans/scan-h4-<day>T<hour>.json`
    like a scan (kept 30 days), with its read instants; with `issue_plans`
    and a running follow, its signals become plan fiches at once
    (`plans.issue_v3`), the entry read again then.
@@ -42,6 +46,7 @@ H4 = pivot4h.FOUR_HOURS_MS
 DAY_MS = cd.INTERVAL_MS["1d"]
 WAIT_4H_S = 5 * 60
 SESSION = "4h"
+NOT_SERVED = "daily candle not served"
 
 
 def signal_candle_ms(now_ms: int) -> int:
@@ -116,16 +121,19 @@ def context_for(root, coins, candle_ms, post, pacer) -> tuple:
             cd.require_contiguous(cs, "1d")
             known[coin] = pivot4h.daily_context(cs)
         except cd.NotServed:
-            known[coin] = "daily candle not served"
+            known[coin] = NOT_SERVED
         except cd.Gap:
             known[coin] = "daily history incomplete"
         except indicators.TooShort:
             known[coin] = "daily history too short"
         except Unavailable:
-            known[coin] = "daily candle not served"
+            known[coin] = NOT_SERVED
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(_plain(known)) + "\n")
+    #: A CANDLE NOT SERVED YET is read again at the next detection: only facts
+    #: and lasting failures (history too short or incomplete) are kept.
+    kept = {c: v for c, v in known.items() if v != NOT_SERVED}
+    tmp.write_text(json.dumps(_plain(kept)) + "\n")
     tmp.replace(path)
     oldest = _context_path(root, day_ms - 6 * DAY_MS).name
     for old in path.parent.glob("daily-*.json"):
@@ -255,4 +263,12 @@ def run_detection(*, root, post=post_json, clock=time.time, sleep=time.sleep, pa
     record["reads"]["weight_spent"] = pacer.total
     record["reads"]["finished_ms"] = int(clock() * 1000)
     run.save(root, record)
+    #: THE NEXT CONTEXT, prepared once the alert is out: the 4h candle that
+    #: opens now reads the Daily closed today at 00:00.
+    next_candle = candle_ms + H4
+    if next_candle // DAY_MS != candle_ms // DAY_MS:
+        _known, weight = context_for(root, set(liquid) | {"BTC", "ETH"}, next_candle,
+                                     post, pacer)
+        record["reads"]["next_context_weight"] = weight
+        run.save(root, record)
     return record
