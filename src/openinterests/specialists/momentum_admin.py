@@ -136,6 +136,60 @@ def _decided(f) -> str:
             else f'issued {paris_text(record.ms(f["entry"]["at"]))}, not decided')
 
 
+def held(fiche) -> Decimal:
+    """The declared trade's size still held, after its declared sales."""
+    from openinterests.research.momentum_breakout import risk
+    return risk.held(fiche)
+
+
+def can_sell(fiche) -> bool:
+    return fiche["execution"]["state"] == "declared" and held(fiche) > 0
+
+
+def parse_sale(fiche, at_text: str, price_text: str, size_text: str, *, now_ms: int) -> dict:
+    """A partial sale actually made on the declared trade, checked."""
+    try:
+        local = datetime.strptime(at_text.strip(), "%Y-%m-%d %H:%M").replace(tzinfo=PARIS)
+    except ValueError:
+        raise Refused("The time must read YYYY-MM-DD HH:MM, Paris time.") from None
+    at_ms = int(local.timestamp() * 1000)
+    if at_ms > now_ms:
+        raise Refused("The time is in the future.")
+    if at_ms < record.ms(fiche["execution"]["declared"]["at"]):
+        raise Refused("The sale is before the declared execution.")
+    try:
+        price, size = Decimal(price_text.strip()), Decimal(size_text.strip())
+    except InvalidOperation:
+        raise Refused("The price and the size must be numbers.") from None
+    if not price.is_finite() or price <= 0:
+        raise Refused("The price must be a positive number.")
+    rest = held(fiche)
+    if not size.is_finite() or size <= 0 or size > rest:
+        raise Refused(f"The size must be positive and at most the {rest} still held.")
+    fill = Decimal(fiche["execution"]["declared"]["entry_price"])
+    return {"at_ms": at_ms, "price": str(price), "size": str(size),
+            "realized_usd": str(((price - fill) * size).quantize(CENT)),
+            "left": str(rest - size)}
+
+
+def declare_sale(store, plan_id: str, values: dict, *, now_ms: int) -> dict:
+    """Record the confirmed sale under the fiche's lock."""
+    def change(fiche):
+        if not can_sell(fiche):
+            raise Refused("This trade holds nothing to sell.")
+        if Decimal(values["size"]) > held(fiche):
+            raise Refused("The size is more than what is still held.")
+        at = record.iso(values["at_ms"])
+        fiche["execution"] = dict(fiche["execution"], sales=fiche["execution"]["sales"] + [
+            {"at": at, "price": values["price"], "size": values["size"],
+             "confirmed_at": record.iso(now_ms)}])
+        fiche["events"] = fiche["events"] + [{
+            "kind": "sale_declared", "at": record.iso(now_ms),
+            "detail": f"{values['size']} sold at {values['price']} at {at}"}]
+        return fiche
+    return store.update(plan_id, change)
+
+
 class MomentumSection:
     """GET /momentum, /momentum/<id>/declare; POST /momentum/capital,
     /momentum/<id>/review, /momentum/<id>/confirm."""
@@ -224,6 +278,35 @@ class MomentumSection:
 
     # -- dispatch ------------------------------------------------------------------
 
+    def sell_form(self, fiche, values=None, erreur=None) -> str:
+        a = self.admin
+        d = fiche["execution"]["declared"]
+        v = values or {"at": field_time(record.ms(d["at"])), "price": "", "size": ""}
+        champs = (f'<p class="help">A sale you actually made on this trade. The rest keeps '
+                  f'the plan\'s stop and trailing stop.</p>'
+                  f'<label for="at">Time (Paris)</label>'
+                  f'<input id="at" name="at" value="{h(v["at"])}">'
+                  f'<label for="price">Sale price</label>'
+                  f'<input id="price" name="price" value="{h(v["price"])}" inputmode="decimal">'
+                  f'<label for="size">Size sold ({h(fiche["instrument"])})</label>'
+                  f'<input id="size" name="size" value="{h(v["size"])}" inputmode="decimal">')
+        corps = (f'<div class="card"><p>{h(fiche["instrument"])} LONG · fill '
+                 f'{h(d["entry_price"])} × {h(d["size"])} · still held {h(held(fiche))}</p>'
+                 + a.form(f"/momentum/{fiche['plan_id']}/sell-review", champs, "Review") + "</div>")
+        return a.page(f"Declare a sale · {fiche['instrument']}", corps, erreur=erreur)
+
+    def sell_review(self, fiche, values, raw) -> str:
+        a = self.admin
+        hidden = "".join(f'<input type="hidden" name="{k}" value="{h(raw[k])}">'
+                         for k in ("at", "price", "size"))
+        corps = (f'<div class="card"><p>Sold {h(values["size"])} {h(fiche["instrument"])} at '
+                 f'{h(values["price"])}, {h(paris_text(values["at_ms"]))}</p>'
+                 f'<p>On the part sold: <b>${Decimal(values["realized_usd"]):,.2f}</b> from your '
+                 f'declared prices, before fees · still held after it: {h(values["left"])}</p>'
+                 + a.form(f"/momentum/{fiche['plan_id']}/sell-confirm", hidden, "Confirm the sale")
+                 + "</div>")
+        return a.page(f"Confirm a sale · {fiche['instrument']}", corps)
+
     def _fiche(self, plan_id):
         try:
             return self.store.load(plan_id)
@@ -234,11 +317,15 @@ class MomentumSection:
         if path == "/momentum":
             return 200, self.home()
         parts = path.strip("/").split("/")
-        if self.root is None or len(parts) != 3 or parts[2] != "declare":
+        if self.root is None or len(parts) != 3 or parts[2] not in ("declare", "sell"):
             return 404, self.admin.page("Not found", "")
         fiche = self._fiche(parts[1])
         if fiche is None:
             return 404, self.admin.page("Not found", "")
+        if parts[2] == "sell":
+            if not can_sell(fiche):
+                return 400, self.home(erreur="This trade holds nothing to sell.")
+            return 200, self.sell_form(fiche)
         if not awaiting(fiche):
             return 400, self.home(erreur="This plan has no execution to declare.")
         return 200, self.declare_form(fiche)
@@ -255,11 +342,23 @@ class MomentumSection:
                                              "in US dollars.")
             return 303, "/momentum"
         parts = path.strip("/").split("/")
-        if len(parts) != 3 or parts[2] not in ("review", "confirm"):
+        if len(parts) != 3 or parts[2] not in ("review", "confirm", "sell-review", "sell-confirm"):
             return 404, self.admin.page("Not found", "")
         fiche = self._fiche(parts[1])
         if fiche is None:
             return 404, self.admin.page("Not found", "")
+        if parts[2].startswith("sell-"):
+            if not can_sell(fiche):
+                return 400, self.home(erreur="This trade holds nothing to sell.")
+            raw = {k: form.get(k, [""])[0] for k in ("at", "price", "size")}
+            try:
+                values = parse_sale(fiche, raw["at"], raw["price"], raw["size"], now_ms=now_ms)
+                if parts[2] == "sell-review":
+                    return 200, self.sell_review(fiche, values, raw)
+                declare_sale(self.store, fiche["plan_id"], values, now_ms=now_ms)
+            except Refused as exc:
+                return 400, self.sell_form(fiche, values=raw, erreur=str(exc))
+            return 303, "/momentum"
         if not awaiting(fiche):
             return 400, self.home(erreur="This plan has no execution to declare.")
         raw = {k: form.get(k, [""])[0] for k in ("at", "entry_price", "size")}

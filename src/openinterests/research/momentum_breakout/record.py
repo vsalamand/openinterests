@@ -65,7 +65,7 @@ PRICE_VENUE = "Hyperliquid Mainnet"
 CHOICES = ("pending", "approved", "rejected", "expired")
 EXECUTION_STATES = ("not entered", "declared")
 EXIT_REASONS = ("initial stop", "trailing stop", "stop crossed during interruption",
-                "14-day limit")
+                "14-day limit", "sold by hand")
 RESULT_STATES = ("open", "provisional", "final", "incomplete")
 INTERRUPTION_EFFECTS = ("none", "exit at first observable price", "incomplete")
 EVENT_KINDS = ("issued", "plus_2r", "trailing_update", "interruption", "exit",

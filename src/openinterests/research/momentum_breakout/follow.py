@@ -74,7 +74,7 @@ class Leg:
     """One long position followed on mark prices; see the module's rules."""
 
     def __init__(self, *, entry_price, entry_ms, stop, size, risk_usd, activation,
-                 time_limit_ms, taker=TAKER, fee_confirmed=True, target=None):
+                 time_limit_ms, taker=TAKER, fee_confirmed=True, target=None, sales=()):
         self.entry_price, self.entry_ms = D(entry_price), int(entry_ms)
         self.initial_stop, self.size, self.risk_usd = D(stop), D(size), D(risk_usd)
         self.activation = D(activation)
@@ -84,6 +84,9 @@ class Leg:
         self.taker, self.fee_confirmed = D(taker), bool(fee_confirmed)
         self.target = None if target is None else D(target)
         self.sale = None                        # (t, price) of the third sold at the Target
+        #: SALES ACTUALLY MADE ON A DECLARED TRADE: (t, price, size), in order.
+        self.pending_sales = sorted((int(t), D(p), D(z)) for t, p, z in sales)
+        self.sold = []                          # every sale applied: (t, price, size)
         self.level = self.initial_stop          # the active stop
         self.trailing_active = False
         self.trailing_updated_ms = None
@@ -182,7 +185,7 @@ class Leg:
         if t < self.entry_ms:
             return []
         self._note_oracle(t, oracle)
-        events = []
+        events = self._apply_sales(t)
         gap = t - self.last_ms
         interrupted = gap > SILENCE_MS or self.dropped
         if self._open():
@@ -221,6 +224,7 @@ class Leg:
             return events
         if self.target is not None and self.sale is None and mark >= self.target:
             self.sale = (t, mark)
+            self.sold.append((t, mark, self.size * TARGET_SHARE))
             events.append(self._event("target_reached", t, f"Target {self.target} reached at "
                                       f"{mark}: a third sold"))
         if not self.trailing_active and mark >= self.activation:
@@ -267,10 +271,20 @@ class Leg:
         return [h for h in range(first, self.exit["at_ms"], HOUR_MS)]
 
     def _held(self, at_ms: int) -> Decimal:
-        """The size still held at `at_ms`: two thirds after the Target's sale."""
-        if self.sale is not None and at_ms >= self.sale[0]:
-            return self.size * (1 - TARGET_SHARE)
-        return self.size
+        """The size still held at `at_ms`: after the Target's third, and
+        after every declared sale."""
+        return self.size - sum((z for t, _p, z in self.sold if t <= at_ms), D(0))
+
+    def _apply_sales(self, t_ms: int) -> list:
+        """Apply the declared sales up to `t_ms`; selling all ends the trade."""
+        events = []
+        while self.pending_sales and self.pending_sales[0][0] <= t_ms and self._open():
+            at, price, size = self.pending_sales.pop(0)
+            self.sold.append((at, price, size))
+            events.append(self._event("sale_declared", at, f"{size} sold at {price}"))
+            if self._held(at) <= 0:
+                events.append(self._exit("sold by hand", at, price))
+        return events
 
     def running(self, rates: dict) -> "dict | None":
         """While the position is open: how long it has been held (to the last
@@ -309,12 +323,13 @@ class Leg:
         if self.exit is None:
             return r
         price = self.exit["price"]
-        sold = TARGET_SHARE if self.sale is not None else D(0)
-        sale_price = self.sale[1] if self.sale is not None else D(0)
-        gross = ((sale_price - self.entry_price) * sold
-                 + (price - self.entry_price) * (1 - sold)) * self.size
-        fees = self.taker * self.size * (self.entry_price + sold * sale_price
-                                         + (1 - sold) * price)
+        rest = self._held(self.exit["at_ms"])
+        if self.exit["reason"] == "sold by hand":
+            rest = D(0)
+        gross = (sum(((p - self.entry_price) * z for _t, p, z in self.sold), D(0))
+                 + (price - self.entry_price) * rest)
+        fees = self.taker * (self.size * self.entry_price
+                             + sum((p * z for _t, p, z in self.sold), D(0)) + price * rest)
         funding, missing = D(0), []
         for h in self.funding_hours():
             rate = rates.get(h)
@@ -467,7 +482,8 @@ def trade_leg(fiche: dict) -> "Leg | None":
     return Leg(**_fee(fiche), entry_price=entry, entry_ms=start, stop=stop, size=d["size"],
                risk_usd=ex["risk_taken_usd"], activation=plus_2r(entry, stop),
                time_limit_ms=None if fiche["time_limit_at"] is None
-               else at + (record.ms(fiche["time_limit_at"]) - record.ms(fiche["entry"]["at"])))
+               else at + (record.ms(fiche["time_limit_at"]) - record.ms(fiche["entry"]["at"])),
+               sales=[(record.ms(x["at"]), x["price"], x["size"]) for x in ex.get("sales", [])])
 
 
 def apply(fiche: dict, ref: "Leg | None", trade: "Leg | None", rates: dict, events: list,

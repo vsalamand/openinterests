@@ -999,16 +999,29 @@ def fiche_page(f, snap, ctx) -> str:
         body.append(kv("Your +2R", f'{fill + 2 * (fill - stop)} · trailing starts there'))
         if f.get("target"):
             from . import targets
+            r = _d(targets.r_from(f["target"], fill, stop))
+            note = (" — under your +2R: the Target comes before the trailing stop starts"
+                    if r < 2 else "")
             body.append(kv("Target from your fill",
-                           f'{f["target"]["price"]} · {targets.r_from(f["target"], fill, stop)}R · '
-                           f'sell a third there (recommended); not recorded for your trade'))
+                           f'{f["target"]["price"]} · {r}R · sell a third there '
+                           f'(recommended){note}'))
+        for x in ex.get("sales", []):
+            body.append(kv("Sale declared", f'{at(x["at"])} · {x["size"]} at {x["price"]} · '
+                                            f'${(_d(x["price"]) - fill) * _d(x["size"]):,.2f} on '
+                                            f'that part, from your declared prices, before fees'))
+        if ex.get("sales"):
+            from . import risk
+            body.append(kv("Still held", f'{risk.held(f)} {coin}'))
+        if f.get("entry_window") is not None and f["status"] == "active":
+            body.append(f'<p class="note">{_link(ADMIN_URL + "/momentum/" + f["plan_id"] + "/sell", "Declare a sale ›")}</p>')
         if d.get("off_plan"):
             body.append(kv("Off-plan", '<span class="warn">' + h("; ".join(d["off_plan"]))
                            + '</span>', raw=True))
         body += _running_rows(f, "trade", "Trade")
         from . import record
         if not record.measured(f):
-            body.append(kv("Result", NOT_MEASURED))
+            body.append(kv("Result", NOT_MEASURED + (" for what is still held" if ex.get("sales")
+                                                     else "")))
             body.append('<p class="note">The follow reads Mainnet prices; a Testnet trade has '
                         'no result it can measure, and none enters any performance figure.</p>')
         else:
