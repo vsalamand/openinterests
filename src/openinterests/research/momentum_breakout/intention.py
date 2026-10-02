@@ -87,8 +87,11 @@ def _window(plan: dict) -> str:
     w = plan.get("entry_window")
     if w is None:
         return ""
+    t = plan.get("target")
+    target = (f" · target {t['price']} ({t['kind']}, {t['level_at'][:10]}) {t['r_from_plan']}R"
+              if t else "")
     return (f" · pivot {w['level']} · max {w['max_price']} ({w['max_basis']})"
-            f" · plan price at {plan['entry']['at']}")
+            f" · plan price at {plan['entry']['at']}{target}")
 
 
 def plan_id_of(proposee: dict) -> "str | None":

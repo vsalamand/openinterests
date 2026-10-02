@@ -71,7 +71,8 @@ Valid up to <b>3.5333</b> (convention: lower of plan price + 0.5R and the 10 % s
 Pivot <b>3.400</b> · a return there closes this entry
 SL <b>3.180</b> (−9.14 %)
 Risk −$75 · 0.75 % of capital
-+2R <b>4.140</b>: trailing stop starts, nothing sold · exit at the stop, no time limit
+🎯 Target <b>3.620</b> · weekly swing high, 9 Sep 2026 · +0.38R from plan price · sell a third there (recommended)
++2R <b>4.140</b>: trailing stop starts on the rest, nothing sold there · exit at the stop, no time limit
 
 <b>Signal</b>
 4h close 3.480 &gt; pivot 3.400 (+2 %) · volume 2.5× · body 82 % · upper wick 7 %
@@ -146,3 +147,16 @@ def test_a_closed_entry_refuses_approve_even_above_the_pivot_and_folds_the_card(
 def test_a_rules_v2_card_is_unchanged_by_the_bounds():
     from tests.test_momentum_notify import plan
     assert tg.entry_state(tg.view_from_fiche(plan()), None, None) is None
+
+
+def test_approve_is_refused_once_the_price_has_reached_the_target(tmp_path):
+    """A complete plan has its Target ahead (Vincent, 2026-10-02): at or
+    above it, the plan's sale is behind; the entry is refused like a price
+    above the maximum. Here the Target 3.520 lies under the maximum 3.5333."""
+    sc = scene(tmp_path, mark="3.525", target={
+        "price": "3.520", "kind": "previous week high", "level_at": "2026-09-28T00:00:00.000Z",
+        "source": "Hyperliquid Daily candles", "share": "1/3", "r_from_plan": "0.06",
+        "anchors": None})
+    sc.run()
+    out = sc.press("a", PID)
+    assert out["condition"] == "entree" and "Target 3.520 already reached" in out["reponse"]

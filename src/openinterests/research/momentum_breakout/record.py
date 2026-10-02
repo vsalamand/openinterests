@@ -47,8 +47,11 @@ DAY_MS = 86_400_000
 STREAM_KEPT_MS = 7 * DAY_MS
 MINUTES_KEPT_MS = 30 * DAY_MS
 
-#: Words no key of a fiche may contain (mandate §5, §10).
-FORBIDDEN = ("target", "tp1", "tp2", "take_profit", "partial", "reward", "ratio")
+#: Words no key of a fiche may contain (mandate §5, §10). « target » and the
+#: Target's partial sale are allowed since rules v3 (Vincent, 2026-10-02:
+#: every proposed plan carries an entry, an invalidation and a numeric
+#: Target); a forecast reward-to-risk ratio stays forbidden.
+FORBIDDEN = ("tp1", "tp2", "take_profit", "reward", "ratio")
 
 STATUS = ("active", "closed")
 #: WHERE A DECLARED EXECUTION TOOK PLACE, frozen on the declaration (Vincent,
@@ -67,7 +70,13 @@ RESULT_STATES = ("open", "provisional", "final", "incomplete")
 INTERRUPTION_EFFECTS = ("none", "exit at first observable price", "incomplete")
 EVENT_KINDS = ("issued", "plus_2r", "trailing_update", "interruption", "exit",
                "incomplete", "decision", "execution_declared", "outcome", "sent",
-               "not_sent", "notified", "entry_closed")
+               "not_sent", "notified", "entry_closed", "target_reached")
+#: THE KINDS OF A TARGET (`targets.py`): an observed level, or a Fibonacci
+#: extension on confirmed anchors in price discovery.
+TARGET_KINDS = ("previous week high", "previous week low", "previous month high",
+                "previous month low", "weekly swing high", "weekly swing low",
+                "Hyperliquid all-time high", "Fibonacci 1.272 extension",
+                "Fibonacci 1.618 extension", "Fibonacci 2.618 extension")
 #: WHY A DECLARED EXECUTION IS OFF-PLAN (rules v3): recorded, never refused.
 OFF_PLAN = ("above the plan's maximum price", "stop more than 10 % below the fill",
             "entry closed at the pivot before the fill", "not approved")
@@ -95,7 +104,10 @@ RESULT = {"state": enum(*RESULT_STATES),
           "exit": opt({"reason": enum(*EXIT_REASONS), "at": TIME, "price": DEC}),
           "gross_r": opt(DEC), "fees_usd": opt(DEC), "funding_usd": opt(DEC),
           "net_usd": opt(DEC), "final_r_net": opt(DEC),
-          "missing": listof(STR), "incomplete_from": opt(TIME), "incomplete_reason": opt(STR)}
+          "missing": listof(STR), "incomplete_from": opt(TIME), "incomplete_reason": opt(STR),
+          #: RULES v3: the third sold at the Target, at the first observable
+          #: price at or above it; null until then, and for rules v2.
+          "target_sale": opt({"at": TIME, "price": DEC, "share": DEC})}
 
 FICHE = {
     "schema": enum(SCHEMA),
@@ -190,6 +202,16 @@ FICHE["entry_window"] = opt({"max_price": DEC, "max_basis": enum(*MAX_BASES), "l
 RUNNING = {"as_of": TIME, "held_s": INT, "funding_usd": DEC, "funding_hours": INT,
            "missing_hours": INT}
 FICHE["running"] = opt({"plan": opt(RUNNING), "trade": opt(RUNNING)})
+#: THE TARGET (rules v3, Vincent 2026-10-02): the nearest level met above the
+#: signal candle's high, or a Fibonacci extension on confirmed anchors in
+#: price discovery; one third is recommended for sale there, the trailing
+#: stop keeps the rest. Null for rules v2. A rules-v3 signal without one is
+#: no plan.
+FICHE["target"] = opt({"price": DEC, "kind": enum(*TARGET_KINDS), "level_at": TIME,
+                       "source": enum("Hyperliquid Daily candles"), "share": enum("1/3"),
+                       "r_from_plan": DEC,
+                       "anchors": opt({"a": DEC, "a_at": TIME, "b": DEC, "b_at": TIME,
+                                       "c": DEC, "c_at": TIME})})
 
 # -- instants -------------------------------------------------------------------
 

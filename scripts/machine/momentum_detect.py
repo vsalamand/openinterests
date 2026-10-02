@@ -44,7 +44,7 @@ def main(argv=None, environ=None, **seams) -> int:
     #: PLANS ARE ISSUED ONLY WHEN SWITCHED ON: the deployed unit decides.
     issue = environ.get("OI_MOMENTUM_ISSUE_V3") == "1"
     seams.setdefault("pacer", cd.pacer_for(root, "detect", clock=clock,
-                                           sleep=seams.get("sleep", time.sleep)))
+                                           sleep=seams.get("sleep", time.sleep), priority=True))
     record = detect.run_detection(root=root, issue_plans=issue, **seams)
     r = record["reads"]
     top = ", ".join(f"{n} {why}" for why, n in list(record["counts"].items())[:3])

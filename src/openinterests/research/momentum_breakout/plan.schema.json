@@ -42,7 +42,8 @@
   "levels",
   "signal",
   "entry_window",
-  "running"
+  "running",
+  "target"
  ],
  "properties": {
   "schema": {
@@ -666,7 +667,8 @@
        "sent",
        "not_sent",
        "notified",
-       "entry_closed"
+       "entry_closed",
+       "target_reached"
       ]
      },
      "at": {
@@ -692,7 +694,8 @@
     "final_r_net",
     "missing",
     "incomplete_from",
-    "incomplete_reason"
+    "incomplete_reason",
+    "target_sale"
    ],
    "properties": {
     "state": {
@@ -818,6 +821,36 @@
        "type": "null"
       }
      ]
+    },
+    "target_sale": {
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "at",
+        "price",
+        "share"
+       ],
+       "properties": {
+        "at": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        "price": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        },
+        "share": {
+         "type": "string",
+         "pattern": "^-?\\d+(\\.\\d+)?$"
+        }
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   },
@@ -836,7 +869,8 @@
       "final_r_net",
       "missing",
       "incomplete_from",
-      "incomplete_reason"
+      "incomplete_reason",
+      "target_sale"
      ],
      "properties": {
       "state": {
@@ -957,6 +991,36 @@
        "anyOf": [
         {
          "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "target_sale": {
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "at",
+          "price",
+          "share"
+         ],
+         "properties": {
+          "at": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+          },
+          "price": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "share": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          }
+         }
         },
         {
          "type": "null"
@@ -1348,6 +1412,109 @@
           },
           "missing_hours": {
            "type": "integer"
+          }
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "target": {
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "price",
+      "kind",
+      "level_at",
+      "source",
+      "share",
+      "r_from_plan",
+      "anchors"
+     ],
+     "properties": {
+      "price": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "kind": {
+       "enum": [
+        "previous week high",
+        "previous week low",
+        "previous month high",
+        "previous month low",
+        "weekly swing high",
+        "weekly swing low",
+        "Hyperliquid all-time high",
+        "Fibonacci 1.272 extension",
+        "Fibonacci 1.618 extension",
+        "Fibonacci 2.618 extension"
+       ]
+      },
+      "level_at": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+      },
+      "source": {
+       "enum": [
+        "Hyperliquid Daily candles"
+       ]
+      },
+      "share": {
+       "enum": [
+        "1/3"
+       ]
+      },
+      "r_from_plan": {
+       "type": "string",
+       "pattern": "^-?\\d+(\\.\\d+)?$"
+      },
+      "anchors": {
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "a",
+          "a_at",
+          "b",
+          "b_at",
+          "c",
+          "c_at"
+         ],
+         "properties": {
+          "a": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "a_at": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+          },
+          "b": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "b_at": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+          },
+          "c": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "c_at": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
           }
          }
         },

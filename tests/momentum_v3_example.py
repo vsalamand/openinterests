@@ -49,6 +49,12 @@ def v3_fiche(**over) -> dict:
                          "level": "3.400", "state": "open", "closed_at": None,
                          "closed_price": None, "first_above_max_at": None},
         "running": None,
+        #: The nearest level met above the 4h candle's high: a weekly swing
+        #: high of 3.620, (3.620 − 3.500) / 0.32 = +0.38R from the plan price.
+        "target": {"price": "3.620", "kind": "weekly swing high",
+                   "level_at": "2026-09-09T00:00:00.000Z",
+                   "source": "Hyperliquid Daily candles", "share": "1/3",
+                   "r_from_plan": "0.38", "anchors": None},
     })
     f.update(over)
     return f

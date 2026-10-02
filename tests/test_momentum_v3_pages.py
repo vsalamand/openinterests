@@ -87,3 +87,25 @@ def test_a_fill_after_the_entry_closed_says_so():
     assert ma.off_plan(f, Decimal("3.45"), record.ms("2026-10-02T00:30:00.000Z")) == [
         "entry closed at the pivot before the fill"]
     assert ma.off_plan(f, Decimal("3.45"), record.ms("2026-10-02T00:10:00.000Z")) == []
+
+
+def test_the_plan_page_names_the_target_its_level_date_and_distance():
+    html = pages.render_plan(v3_fiche(), rendered_ms=T)
+    assert ("3.620 · weekly swing high, 9 Sep 2026 · +0.38R from the plan price · sell a third "
+            "there (recommended)") in html
+
+
+def test_the_journal_says_when_the_target_sold_a_third():
+    f = v3_fiche()
+    f["result"] = dict(f["result"], target_sale={"at": "2026-10-02T06:00:00.000Z",
+                                                 "price": "3.624", "share": "0.3333"})
+    _snap, files = journal_with(f)
+    assert "a third sold in the reference outcome" in files[f"fiche-{PID}.html"]
+
+
+def test_the_review_gives_the_target_from_the_fill(tmp_path):
+    a, _store, _r = admin(tmp_path, v3_fiche())
+    _status, page = a.post(f"/momentum/{PID}/review", {}, form(
+        a, at="2026-10-02 02:09", entry_price="3.52", size="200"))
+    #: (3.620 − 3.52) / (3.52 − 3.180) = 0.29 R
+    assert "Target <b>3.620</b>: 0.29R from your fill" in page

@@ -193,12 +193,14 @@
   "final_r_net": null,
   "missing": [],
   "incomplete_from": null,
-  "incomplete_reason": null
+  "incomplete_reason": null,
+  "target_sale": null
  },
  "trade_result": null,
  "approval": null,
  "levels": null,
  "signal": null,
  "entry_window": null,
- "running": null
+ "running": null,
+ "target": null
 }

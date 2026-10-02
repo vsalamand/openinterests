@@ -28,7 +28,7 @@ from __future__ import annotations
 import math
 from decimal import ROUND_DOWN, Decimal
 
-from . import capture, fees, pivot4h
+from . import capture, fees, pivot4h, targets
 from . import record as rec
 
 D = Decimal
@@ -158,11 +158,11 @@ def _fiche(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
                     "detail": f"rank {c['rank']} of the {record['scan_id']} scan"}],
         "result": {"state": "open", "exit": None, "gross_r": None, "fees_usd": None,
                    "funding_usd": None, "net_usd": None, "final_r_net": None, "missing": [],
-                   "incomplete_from": None, "incomplete_reason": None},
+                   "incomplete_from": None, "incomplete_reason": None, "target_sale": None},
         "trade_result": None,
         "approval": None,
         "levels": None,
-        "signal": None, "entry_window": None, "running": None,
+        "signal": None, "entry_window": None, "running": None, "target": None,
     }
     return fiche
 
@@ -235,7 +235,7 @@ def _filters_v3(c: dict, at: str) -> list:
 
 
 def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
-              fee_params: dict) -> "dict | str":
+              fee_params: dict, daily: "list | None" = None) -> "dict | str":
     entry_text, at_ms = str(entry_at[0]), int(entry_at[1])
     entry = D(entry_text)
     s = c["signal"]
@@ -254,6 +254,14 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
     if size <= 0:
         return "size below the asset's minimum step"
     risk = size * distance
+    #: AN ENTRY, AN INVALIDATION AND A NUMERIC TARGET, or no plan (Vincent,
+    #: 2026-10-02): the signal stays a candidate, its reason named.
+    if not daily:
+        return f"{targets.NO_LEVEL}: the Daily history could not be read"
+    target = targets.select(daily, decision_ms=int(s["candle_ms"]), candle_high=s["high"],
+                            plan_price=entry, stop=stop)
+    if isinstance(target, str):
+        return target
     at = rec.iso(at_ms)
     scan_at = rec.iso(record["decision_ms"])
     entry_step = price_step(entry, sz)
@@ -297,7 +305,7 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
                     "detail": f"4h close above the pivot {s['level']}, {record['scan_id']}"}],
         "result": {"state": "open", "exit": None, "gross_r": None, "fees_usd": None,
                    "funding_usd": None, "net_usd": None, "final_r_net": None, "missing": [],
-                   "incomplete_from": None, "incomplete_reason": None},
+                   "incomplete_from": None, "incomplete_reason": None, "target_sale": None},
         "trade_result": None, "approval": None, "levels": None,
         "signal": {"timeframe": "4h", "level": str(level), "level_kind": pivot4h.LEVEL_KIND,
                    "pivot_at": rec.iso(int(s["pivot_ms"])), "candle_at": rec.iso(int(s["candle_ms"])),
@@ -306,13 +314,13 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, entry_at: tuple,
         "entry_window": {"max_price": str(top), "max_basis": basis, "level": str(level),
                          "state": "open", "closed_at": None, "closed_price": None,
                          "first_above_max_at": None},
-        "running": None,
+        "running": None, "target": target,
     }
 
 
 def issue_v3(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals: dict,
              entries: dict, fee_params: "dict | None" = None,
-             levels: "dict | None" = None) -> dict:
+             levels: "dict | None" = None, daily: "dict | None" = None) -> dict:
     """{"issued": [fiche, …], "withheld": {coin: reason}} for a 4h detection;
     the same guards as v2 (capital, a plan already active, 14 days after a
     stop, size decimals, a mark at issuance)."""
@@ -334,7 +342,7 @@ def issue_v3(record: dict, *, store: rec.Store, capital: "dict | None", sz_decim
             withheld[c["coin"]] = reason
             continue
         built = _fiche_v3(record, c, capital, sz_decimals[c["coin"]], entries[c["coin"]],
-                          (fee_params or {}).get(c["coin"], {}))
+                          (fee_params or {}).get(c["coin"], {}), (daily or {}).get(c["coin"]))
         if isinstance(built, str):
             withheld[c["coin"]] = built
             continue

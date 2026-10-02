@@ -55,7 +55,7 @@ def closed(result_state="final", **result):
                      "price": "4.020"},
             "gross_r": None, "fees_usd": None, "funding_usd": None, "net_usd": None,
             "final_r_net": None, "missing": [], "incomplete_from": None,
-            "incomplete_reason": None}
+            "incomplete_reason": None, "target_sale": None}
     base.update(result)
     f["trade_result"] = base
     return f
