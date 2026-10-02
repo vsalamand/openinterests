@@ -272,6 +272,7 @@ class MomentumSection:
                     else "")
                  + (f'<p><b>Off-plan</b>: {h("; ".join(values["off_plan"]))}. It is recorded '
                     f'as such.</p>' if values["off_plan"] else "")
+                 + self._caps_note(fiche, values)
                  + a.form(f"/momentum/{fiche['plan_id']}/confirm", hidden, "Confirm execution")
                  + f'<p><a href="/momentum/{h(fiche["plan_id"])}/declare">Change</a></p></div>')
         return a.page(f"Confirm execution · {fiche['instrument']}", corps)
@@ -306,6 +307,19 @@ class MomentumSection:
                  + a.form(f"/momentum/{fiche['plan_id']}/sell-confirm", hidden, "Confirm the sale")
                  + "</div>")
         return a.page(f"Confirm a sale · {fiche['instrument']}", corps)
+
+    def _caps_note(self, fiche, values) -> str:
+        """The cap at approval does not bound a manual fill: a larger one is
+        recorded as declared, and said to be over the proposed caps."""
+        if fiche.get("entry_window") is None:
+            return ""
+        from openinterests.research.momentum_breakout import risk
+        x = risk.with_fill(self.store.all(), fiche, values["risk_taken_usd"])
+        if not x["over"]:
+            return ""
+        return (f'<p><b>Cumulated risk</b>: this fill takes {h("; ".join(x["over"]))}. The cap '
+                f'checked at Approve does not bound a manual fill; it is recorded as '
+                f'declared.</p>')
 
     def _fiche(self, plan_id):
         try:

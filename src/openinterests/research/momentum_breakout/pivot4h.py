@@ -11,8 +11,11 @@ low, is strictly beyond the two candles before and the two after; it is
 confirmed once the second candle after it has closed):
 
     A  the most recent confirmed pivot low before B — where the leg started;
-    B  the most recent confirmed pivot high, with no 4h close above it since
-       its confirmation — THE ENTRY LEVEL: a conditional buy above it;
+    B  the most recent confirmed pivot high, with no 4h close above it
+       between its confirmation and the detection — THE ENTRY LEVEL: a
+       conditional buy above it. The plan is sent BEFORE any 4h close above
+       B and needs none: « never closed above » is B's history before the
+       plan, not a condition on what follows;
     C  the most recent confirmed pivot low after B, higher than A (a higher
        low), with no 4h close below it since its confirmation — THE
        INVALIDATION: the stop lies one price step under it.

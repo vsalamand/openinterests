@@ -225,6 +225,10 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
                    if isinstance(context.get(n), dict)}
     known = {f["plan_id"] for f in fiches.Store(root).all()}
     signals, planned_before = [], {}
+    #: TWO STATES, NEVER ONE FOR THE OTHER (Vincent, 2026-10-02): an
+    #: instrument that passes the Daily filters, and a plan one can execute —
+    #: which needs the 4h structure A–B–C for its entry and its stop.
+    qualified, no_structure = [], []
     four_hour_reads = 0
     for coin in sorted(liquid):
         daily = context.get(coin)
@@ -235,6 +239,7 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
         if reason:
             excluded[coin] = reason
             continue
+        qualified.append(coin)
         four_hour_reads += 1
         facts, cs = _four_hours(coin, candle_ms, post, pacer)
         if facts is None:
@@ -247,6 +252,8 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
         reason = pivot4h.structure_reason(inst)
         if reason:
             excluded[coin] = reason
+            if facts["structure"] is None:
+                no_structure.append(coin)
             continue
         #: ONE PLAN PER STRUCTURE: one already planned is named, not counted.
         ident = pivot4h.identity(coin, facts["structure"])
@@ -279,6 +286,7 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
                   "unread_markets": ctx["unread"], "context_weight": context_weight,
                   "four_hour_reads": four_hour_reads, "weight_spent": pacer.total},
         "plans_issued": 0, "plans": [], "withheld": {}, "planned_before": planned_before,
+        "daily_qualified": qualified, "without_structure": no_structure,
     }
     guard = fiches.follow_running(root, now_ms=t_ms) if issue_plans else None
     if issue_plans and guard:

@@ -209,15 +209,10 @@ def issue(record: dict, *, store: rec.Store, capital: "dict | None", sz_decimals
 # -- rules v3: a conditional plan on a confirmed 4h structure ----------------------------
 
 def _blocked_v3(coin: str, fiches: list, at_ms: int) -> "str | None":
-    """Rules v3: several plans per contract (one per structure); only a stop
-    within the 14 days before still blocks a new one."""
-    for f in fiches:
-        if f["instrument"] != coin:
-            continue
-        exit_ = f["result"]["exit"]
-        if exit_ and exit_["reason"] in STOP_REASONS \
-                and at_ms - rec.ms(exit_["at"]) < NO_REPEAT_AFTER_STOP_MS:
-            return "stopped within 14 days"
+    """Rules v3: several independent plans per contract, one per structure;
+    a stop on one plan blocks no other (Vincent, 2026-10-02: the 14-day wait
+    after a stop is removed). Duplicates are excluded by the structure's
+    identity, the cumulated risk at approval."""
     return None
 
 
@@ -266,6 +261,14 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
     #: 2026-10-02): the structure stays a candidate, its reason named.
     if not daily:
         return f"{targets.NO_LEVEL}: the Daily history could not be read"
+    #: A CREDIBLE RESISTANCE INSIDE THE ZONE bounds it (Vincent's review,
+    #: 2026-10-02); one right above the entry leaves no plan.
+    bounded, why = targets.zone(daily, decision_ms=record["decision_ms"], entry=entry, top=top,
+                                stop=stop, step=price_step(entry, sz))
+    if bounded is None:
+        return f"no plan: {why}"
+    if why:
+        top, basis = bounded, why
     target = targets.select(daily, decision_ms=record["decision_ms"], entry=entry, zone_top=top,
                             stop=stop, structure=st)
     if isinstance(target, str):

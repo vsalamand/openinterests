@@ -417,10 +417,19 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None) -> str:
         esc(f"Risk −{_dollars(fiche['risk_ref_usd'])} · {fiche['risk_pct']} % of capital"),
         f"🎯 Target {_b(esc(t['price']))} "
         + esc(f"· {t['kind']}, {_day(t['level_at'][:10])} · sell a third there (recommended)")]
-    now = None if price is None else _r_to(t["price"], price[0], stop)
-    lines.append(esc(f"R to the Target: {_r_signed(t['r_from_plan'])} at the entry"
-                     + (f" · {now} at the price now" if now else "")
-                     + f" · fees ≈ {targets.fees_r(t, entry, stop, fiche['reference_fee']['taker_rate'])}R"))
+    #: THE R AVAILABLE where the entry is allowed only (Vincent, 2026-10-02):
+    #: at the entry level, at the zone's top, and at the price now only when
+    #: it lies inside the zone — under B the plan cannot be executed.
+    top = Decimal(w["max_price"])
+    r_line = (f"R to the Target: {_r_signed(targets.r_from(t, entry, stop))} at the entry "
+              f"{w['level']} · {_r_signed(targets.r_from(t, top, stop))} at the zone's top "
+              f"{w['max_price']}")
+    if price is not None and entry <= Decimal(price[0]) <= top:
+        r_line += (f" · {_r_signed(targets.r_from(t, price[0], stop))} at the price now "
+                   f"{price[0]}")
+    r_line += (f" · fees ≈ {targets.fees_r(t, entry, stop, fiche['reference_fee']['taker_rate'])}R"
+               f" at the entry")
+    lines.append(esc(r_line))
     before = [o for o in t["obstacles"] if o["price"] != t["price"]]
     if before:
         lines.append(esc("Before it: " + " · ".join(

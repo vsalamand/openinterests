@@ -303,7 +303,8 @@ class Leg:
                 paid += self._held(h) * oracle[2] * D(rate)
                 read += 1
         return {"as_of": record.iso(self.last_ms), "held_s": (self.last_ms - self.entry_ms) // 1000,
-                "funding_usd": _q(paid, USD), "funding_hours": read, "missing_hours": missing}
+                "funding_usd": _q(paid, USD), "funding_hours": read, "missing_hours": missing,
+                "stop": str(self.level)}
 
     def result(self, rates: dict) -> dict:
         """The outcome in the fiche's `result` format; `rates`: hour → rate."""

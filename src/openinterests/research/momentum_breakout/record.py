@@ -89,7 +89,7 @@ ENTRY_STATES = ("waiting", "triggered", "invalidated", "target reached",
 #: WHY A DECLARED EXECUTION IS OFF-PLAN (rules v3): recorded, never refused.
 OFF_PLAN = ("above the plan's maximum price", "stop more than 10 % below the fill",
             "plan closed before the fill", "not approved", "fill under the entry level")
-MAX_BASES = ("plan price + 0.5 R", "10 % stop limit")
+MAX_BASES = ("plan price + 0.5 R", "10 % stop limit", "under a credible resistance")
 
 # -- the specification: one source for the validator and the JSON Schema -----
 
@@ -218,7 +218,7 @@ FICHE["entry_window"] = opt({"level": DEC, "max_price": DEC, "max_basis": enum(*
 #: WHILE A POSITION RUNS: how long it has been held and the funding it has
 #: paid so far (hours read; hours still missing named by their count).
 RUNNING = {"as_of": TIME, "held_s": INT, "funding_usd": DEC, "funding_hours": INT,
-           "missing_hours": INT}
+           "missing_hours": INT, "stop": DEC}
 FICHE["running"] = opt({"plan": opt(RUNNING), "trade": opt(RUNNING)})
 #: THE TARGET (rules v3, Vincent 2026-10-02): the nearest level met above the
 #: signal candle's high, or a Fibonacci extension on confirmed anchors in

@@ -273,6 +273,11 @@ def scan_body(record, *, latest: bool, plans=None, fiches_by_id=None) -> str:
         body.append(f'<div class="empty"><b>No candidate</b><span>None of {record["universe"]} '
                     f'perpetuals passed every filter.'
                     + (f' Next scan: {h(nxt)}.' if nxt and latest else "") + '</span></div>')
+    if record.get("rules_version") == 3 and "daily_qualified" in record:
+        q, w = len(record["daily_qualified"]), len(record["without_structure"])
+        body.append(f'<p class="note">{q} instrument{"s" if q != 1 else ""} passed the Daily '
+                    f'filters; {w} of them had no confirmed 4h structure, so no entry and no stop: '
+                    f'no plan. The Daily filters alone never make a trade.</p>')
     body.append(f'<div class="kpis"><div><b>{n_plan}</b><span>plan{"s" if n_plan != 1 else ""}</span></div>'
                 f'<div><b>{n_cand}</b><span>candidate{"s" if n_cand != 1 else ""}</span></div>'
                 f'<div><b>{n_excl}</b><span>excluded</span></div></div>')
@@ -456,14 +461,17 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("Trend", "close above EMA 50"), ("RSI 14", "55 to 75"), ("ADX 14", "> 22"),
             ("Outperformance", "beats BTC or ETH over 7 days")]),
         _rules("Structure (4h, already confirmed)", [
-            ("B — entry level", "the most recent confirmed 4h pivot high, never closed above"),
+            ("B — entry level", "the most recent confirmed 4h pivot high, not closed above "
+                                "between its confirmation and the plan — the plan is sent "
+                                "BEFORE any 4h close above it, and needs none"),
             ("C — invalidation", "the most recent confirmed pivot low after B, higher than A, "
                                  "never closed under"),
             ("A — leg's low", "the confirmed pivot low before B"),
             ("Now", "the last close lies between C and B: the move has not happened"),
             ("Pivot", "beyond the two 4h candles before and the two after, confirmed once the "
                       "second after has closed"),
-            ("One plan", "per structure (contract, B, C); several per contract"),
+            ("One plan", "per structure (contract, B, C); several per contract; a stop on "
+                         "one plan blocks no other"),
             ("24 h · 7-day change", "at most +30 % · +60 %"),
             ("24 h volume", "> $5 M on the Hyperliquid contract"),
             ("Open interest", "up vs 72 hours earlier"),
@@ -488,7 +496,7 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("Trailing", "from +2R, the higher of the 4h 10 EMA and the lowest low of the "
                          "last three closed 4h candles; never lowered"),
             ("Exit", "a third at the Target, the rest at the stop or the trailing stop · "
-                     "no time limit"),
+                     "no time limit: no trade lasts a fixed number of days"),
             ("Shown while it runs", "time held and funding paid so far")]),
         _rules("Risk", [
             ("At the stop", "0.75 % of reference capital · 1R"),
@@ -502,7 +510,8 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("24 h outperformance", "dropped; 7-day kept"),
             ("Score", "none; more than six structures at one close: the most liquid first"),
             ("One plan per contract", "dropped: one per structure"),
-            ("14-day exit", "dropped"),
+            ("14-day exit", "dropped — no trade duration limit"),
+            ("14-day wait after a stop", "dropped — a new structure may follow at once"),
             ("Target", "new: a third at the nearest credible resistance above the zone")]),
         '<div class="tail"></div>',
     ]
