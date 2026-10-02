@@ -103,19 +103,24 @@ Size = 0.75 % of the reference capital ÷ (B − stop), rounded down.
   (`time_limit_at` is null in v3); the time held and the funding so far are
   shown.
 
-## 6 · Several plans, cumulated risk
+## 6 · Several plans, the Mainnet risk at approval
 
-The residual risk of a plan: the size still held × (fill − the stop
-protecting it now) for a declared trade — a measured trade's own active
-stop, else the plan's trailing stop once active, else the initial stop —
-and the planned risk of an approved plan not executed yet. **The cap at
-Approve does not bound a manual fill**: a larger fill is recorded as
-declared, and the declaration says it takes the cumulated risk over the
-proposed caps. At
-Approve, the card shows what the plan would leave open: **1.5 % per
-instrument, 3 % for the portfolio — proposed caps**, enforced only once
-ratified (`OI_MOMENTUM_RISK_CAPS=enforce`, deploy PR #696). Every plan stays
-visible.
+**The counter is Mainnet risk**: the recommendations approved for Mainnet
+and the positions actually executed there. An approved plan still open
+counts its planned risk (0.75 %) until a Mainnet execution is declared;
+that execution then counts the size still held × (fill − the stop
+protecting it now: its own active stop, else the plan's trailing stop once
+active, else the initial stop). **A Testnet declaration never changes it**
+(Testnet stops are not followed). The card shows what approving would leave
+open, per instrument and in total.
+
+**The caps — 1.5 % per instrument, 3 % for the portfolio — are proposals,
+not ratified rules**: two and four plans of 0.75 % still exposed, not the
+result of any optimisation. They are shown, not enforced, until Vincent
+ratifies them (`OI_MOMENTUM_RISK_CAPS=enforce`, deploy PR #696). **The
+check at Approve does not bound a manual fill**: a larger Mainnet fill is
+recorded as declared, and the declaration says it goes over the proposed
+caps.
 
 ## 7 · Exactly what changes from v2
 
@@ -163,11 +168,13 @@ confirmed structure — the other 85 % got no plan.
 **Uncertain on R**: no figure here shows a net edge. The plan's reference
 outcome and your trades are recorded apart, never summed.
 
-## 9 · Decisions to ratify
+## 9 · Decisions to ratify, with their effects
 
-1. **A minimum R to the Target** — none today. Descriptive, on the
-   anticipated rule as built (sample of §8, 1 413 plans with a Target,
-   zone bounded by a credible resistance in 261 of them):
+*Effects counted on the anticipated plans of the sample (80 contracts, 680
+days, 1 413 plans with a Target; open interest and funding not replayed;
+descriptive, no profitability test).*
+
+1. **A minimum R to the Target, or none** — none today.
 
    | minimum R | plans kept, R at B | R at the zone's top |
    |---|---|---|
@@ -177,10 +184,20 @@ outcome and your trades are recorded apart, never summed.
    | 1.5 | 675 | 485 |
    | 2 | 575 | 399 |
 
-   A third sold at a Target of +xR, then the rest stopped: x/3 − 2/3 R
-   before fees (−0.5R at +0.5R, −0.33R at +1R, 0 at +2R). Every plan below
-   a floor would stay a visible candidate.
-2. **The sale at the Target**: one third, the trailing unchanged on the rest.
-3. **The cumulated caps**: 1.5 % per instrument, 3 % for the portfolio, enforced at Approve.
-4. **Go-live** (#696): the detection, the captures moved off the closes, the
-   caps line, the opening scans without issuance.
+   A plan under the floor stays a visible candidate, no card. A third sold
+   at a Target of +xR then the rest stopped gives x/3 − 2/3 R before fees
+   (−0.5R at +0.5R, −0.33R at +1R, 0 at +2R).
+2. **One third sold at the Target**, the trailing unchanged on the rest. Of
+   the 656 plans whose entry was crossed, 247 reached the Target and sold a
+   third; the rest then ended 137 times on the trailing stop and 109 times
+   at the initial stop. 409 never reached it (339 at the initial stop).
+3. **The Mainnet risk caps, 1.5 % / 3 %** — if every plan were approved
+   when sent, the 3 % portfolio cap would refuse 786 of 1 413 approvals and
+   the 1.5 % instrument cap 27: an approved plan counts while it waits for
+   its entry (up to 48 hours). With selective approvals, fewer.
+4. **Approve refused once the Target has been touched** (the occasion closed
+   for good, even if the price comes back under): 205 of 1 413 plans had
+   their Target touched while still approvable — before the entry or after
+   it within the 48 hours; from that moment no approval.
+5. **Going live** (#696): the detection, the captures off the closes, the
+   opening scans without issuance; the caps line only if 3 is ratified.
