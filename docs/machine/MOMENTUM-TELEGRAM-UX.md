@@ -44,12 +44,20 @@ What stays without him: internal code that changes no visible text.
      - one step under a credible resistance;
      - **the price that leaves 2R to the Target** (`plans.buy_limit`).
    - A plan is never rejected for its distance from the pivot.
-3. **Two prices, said apart.**
-   - RR and Risk are said at the price now and at the buy limit, the worst price allowed.
-   - Size is the order's size: 1 % of the reference capital at risk at the limit.
-   - The stop distance is measured from the price now.
+3. **One RR per plan (Vincent, 2026-10-03).**
+   - RR = (Target − price) / (price − stop), to a tenth, from one price named on the card:
+     the detection price, or the buy limit when the detection price was above it. It is
+     set once at issuance (`targets.plan_rr`) and is the same on the list, the card and
+     the plan's page.
+   - Once filled, the fill's average price replaces it: the fill message, the position
+     card and the plan's page say the RR from the fill.
+   - The buy limit keeps RR ≥ 2 at any fill at or under it; that minimum is never the RR
+     shown.
+   - Risk is said at the price now and at the buy limit, the worst price allowed. Size is
+     the order's size: 1 % of the reference capital at risk at the limit. The stop
+     distance is measured from the price now.
 4. **The list is stable.**
-   - One line per plan: the instrument, the RR at the detection's mark, then three of the
+   - One line per plan: the instrument, the plan's RR, then three of the
      strategy's own indicators — the 7-day outperformance against its comparator, the
      ADX, and the open interest over 72 h (the filter's window).
    - The list's header gives its time.

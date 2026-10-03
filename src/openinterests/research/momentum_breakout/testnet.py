@@ -237,7 +237,10 @@ def sent(number: int, coin: str, *, qty, limit_px) -> str:
                           f"cancelled. The fill follows here.")])
 
 
-def filled(number: int, coin: str, *, qty, requested, avg, stop, at_ms) -> str:
+def filled(number: int, coin: str, *, qty, requested, avg, stop, at_ms, target=None) -> str:
+    """The fill, its risk at the stop and — the plan's RR replaced by the
+    fill's (Vincent, 2026-10-03) — the RR from the fill to the Target."""
+    from .targets import rr
     part = qty < requested
     risk = (D(qty) * (D(avg) - D(stop))).quantize(D("0.01"))
     return "\n".join([
@@ -246,7 +249,8 @@ def filled(number: int, coin: str, *, qty, requested, avg, stop, at_ms) -> str:
             f"({local_time(at_ms // 1000, seconds=True)})"
             + (f"; the {qty_text(D(str(requested)) - D(str(qty)))} not filled is cancelled."
                if part else ".")),
-        esc(f"Risk taken at the stop {_px(stop)}: {fmt_usd(-risk)}.")])
+        esc(f"Risk taken at the stop {_px(stop)}: {fmt_usd(-risk)}.")]
+        + ([esc(f"RR from the fill: {rr(target, avg, stop)}.")] if target is not None else []))
 
 
 def not_filled(number: int, coin: str, *, limit_px, why_text: str = "") -> str:

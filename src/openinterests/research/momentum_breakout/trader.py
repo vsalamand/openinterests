@@ -545,7 +545,8 @@ class Trader:
                          "fill_ms": at_ms})
         self._say(f"{t['ident']}:filled", tn.filled(
             t["number"], t["coin"], qty=size, requested=D(str(t["prop"]["quantity"])),
-            avg=avg, stop=plan["initial_stop"], at_ms=at_ms))
+            avg=avg, stop=plan["initial_stop"], at_ms=at_ms,
+            target=(plan.get("target") or {}).get("price")))
         self._once(f"{t['ident']}:declared", lambda: self._declare(t, plan, avg, size, at_ms))
         return avg, size, at_ms
 

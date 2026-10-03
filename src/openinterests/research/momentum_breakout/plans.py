@@ -301,9 +301,14 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
     if size <= 0:
         return "size below the asset's minimum step"
     risk = size * distance
-    #: EVERY R OF THE PLAN AT ITS BUY LIMIT, the worst price allowed.
-    target = dict(target, r_from_plan=targets.r_at(target["price"], top, stop),
-                  obstacles=[dict(o, r_from_plan=targets.r_at(o["price"], top, stop))
+    #: THE PLAN'S REFERENCE PRICE (Vincent, 2026-10-03): the price at the
+    #: detection, or the buy limit when the detection price is above it. The
+    #: plan's RR and every R of its record are measured from it
+    #: (`targets.plan_rr`); size and risk stay at the buy limit, the worst price
+    #: allowed, which keeps RR ≥ 2 at any fill under it.
+    ref = now if now < top else top
+    target = dict(target, r_from_plan=targets.r_at(target["price"], ref, stop),
+                  obstacles=[dict(o, r_from_plan=targets.r_at(o["price"], ref, stop))
                              for o in target["obstacles"]])
     at = rec.iso(record["decision_ms"])
     close_ms = int(c["facts"]["candle_ms"]) + pivot4h.FOUR_HOURS_MS
@@ -323,7 +328,7 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
         "risk_pct": str((risk / cap * 100).quantize(D("0.01"))),
         "risk_ref_usd": str(risk), "size_ref": str(size),
         "stop_distance_pct": str((distance / top * 100).quantize(D("0.01"))),
-        "activation_2r_price": str((top + 2 * distance).quantize(pstep)),
+        "activation_2r_price": str((ref + 2 * (ref - stop)).quantize(pstep)),
         "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)",
                      "active": False, "level": None, "updated_at": None},
         #: NO FORCED EXIT AFTER 14 DAYS (Vincent, 2026-10-01).
@@ -334,7 +339,7 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
         "decision": {"by": "Vincent", "via": "existing Telegram approval flow",
                      "choice": "pending", "at": None},
         "execution": {"state": "not entered",
-                      "suggested": {"at": at, "entry_price": str(top), "size": str(size)},
+                      "suggested": {"at": at, "entry_price": str(ref), "size": str(size)},
                       "declared": None, "risk_taken_usd": None, "risk_taken_pct": None,
                       "sales": []},
         "follow": {"observations": 0, "median_interval_s": None, "max_interval_s": None,

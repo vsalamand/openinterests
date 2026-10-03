@@ -487,9 +487,13 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
         _rules("Entry", [
             ("At Confirm", "a limit order executed at once, at the buy limit at most; what does "
                            "not fill is cancelled; no crossing of B is required"),
-            ("Buy limit", "the lowest of B + 0.5R, the price where the stop would lie 10 % away, "
-                          "one step under a credible resistance, and the price that leaves 2R to "
-                          "the Target (Vincent, 2026-10-03)"),
+            ("Buy limit", "the lowest of the price where the stop would lie 10 % away, one "
+                          "step under a credible resistance, and the price that leaves 2R to the "
+                          "Target: any fill at or under it keeps RR ≥ 2 (Vincent, 2026-10-03)"),
+            ("RR", "one per plan, the same on the list, the card and this page: (Target − "
+                   "price) / (price − stop), to a tenth, from the detection price — or from "
+                   "the buy limit when the detection price was above it; once filled, from "
+                   "the fill"),
             ("Size", "1 % of the reference capital at risk at the buy limit; a fill lower "
                      "risks less"),
             ("Reference", "the plan's reference outcome enters at the first price at or under "
@@ -501,7 +505,9 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("Your execution", "declared in the Journal: it sets your risk, size and +2R; a "
                                "fill outside the plan is recorded, marked off-plan")]),
         _rules("Stop, Target and exit", [
-            ("Stop", "one tick below C; no plan beyond 10 % from B"),
+            ("Stop", "one tick below C; the buy limit keeps it within 10 %"),
+            ("B", "recognises the structure A–B–C only: never the Target, never a crossing "
+                  "required, never the base of an R"),
             ("Target", "the nearest credible resistance above the zone (a high never closed "
                        "above since it formed); else the structure's projection C + k × (B − A) "
                        "on its confirmed anchors; none: no plan. Obstacles are always shown"),
@@ -817,25 +823,25 @@ def _px(f, x) -> str:
 
 
 def _target_rows(f, fill=None) -> list:
-    """Rules v3: the Target — price, the level it is, its date, its distance
-    in R from the plan price (and from a declared fill); a third is sold
-    there, recommended. Its sale once it happened."""
+    """Rules v3: the Target — price, the level it is, its date, and the
+    plan's RR (`targets.plan_rr`: from the reference price, or from the fill
+    once there is one); a third is sold there, recommended. Its sale once it
+    happened. The obstacles in R from the same price."""
     t = f.get("target")
     if not t:
         return []
     from . import targets
-    what = (f'{_px(f, t["price"])} · {t["kind"]}, {_on_day(t["level_at"])} · '
-            f'+{t["r_from_plan"]}R at the buy limit')
-    if fill is not None:
-        what += f' · {targets.r_from(t, fill, f["initial_stop"])}R from your fill'
+    rr = targets.plan_rr(f)
+    what = (f'{_px(f, t["price"])} · {t["kind"]}, {_on_day(t["level_at"])} · RR {rr["rr"]} '
+            f'from {targets.RR_FROM[rr["basis"]]} {_px(f, rr["price"])}')
     rows = [kv("Target", what + " · sell a third there (recommended)")]
-    fees = targets.fees_r(t, f["entry"]["price"], f["initial_stop"],
+    fees = targets.fees_r(t, rr["price"], f["initial_stop"],
                           f["reference_fee"]["taker_rate"])
     rows.append(kv("Fees to the Target", f"≈ {fees}R (taker in and out, estimated)"))
     for o in t.get("obstacles", []):
         rows.append(kv("Obstacle" if o["price"] != t["price"] else "Target level",
-                       f'{_px(f, o["price"])} · {o["kind"]}, {_on_day(o["at"])} · +{o["r_from_plan"]}R at the '
-                       f'limit · '
+                       f'{_px(f, o["price"])} · {o["kind"]}, {_on_day(o["at"])} · '
+                       f'+{targets.rr(o["price"], rr["price"], f["initial_stop"])}R · '
                        f'{o["why"]}'))
     if t["anchors"]:
         a = t["anchors"]
@@ -1075,12 +1081,12 @@ def fiche_page(f, snap, ctx) -> str:
         body.append(kv("Your +2R", f'{fill + 2 * (fill - stop)} · trailing starts there'))
         if f.get("target"):
             from . import targets
-            r = _d(targets.r_from(f["target"], fill, stop))
+            r = targets.plan_rr(f)["rr"]
             note = (" — under your +2R: the Target comes before the trailing stop starts"
                     if r < 2 else "")
             body.append(kv("Target from your fill",
-                           f'{f["target"]["price"]} · {r}R · sell a third there '
-                           f'(recommended){note}'))
+                           f'{_px(f, f["target"]["price"]) if f.get("entry_window") else f["target"]["price"]}'
+                           f' · RR {r} · sell a third there (recommended){note}'))
         for x in ex.get("sales", []):
             body.append(kv("Sale declared", f'{at(x["at"])} · {x["size"]} at {x["price"]} · '
                                             f'${(_d(x["price"]) - fill) * _d(x["size"]):,.2f} on '

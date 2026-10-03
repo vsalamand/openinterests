@@ -161,13 +161,17 @@ def test_a_structure_becomes_a_conditional_plan_at_once(tmp_path):
         "3.00", "2.9666", "2R to the Target", "waiting")
     assert (f["entry"]["price"], f["initial_stop"]) == ("2.9666", "2.7499")
     t = f["target"]
-    #: the all-time high 3.40, never closed above: R at the limit (3.40 − 2.9666) / 0.2167
+    #: the all-time high 3.40, never closed above; the plan's R from its reference price,
+    #: the detection price 2.90 (under the limit): (3.40 − 2.90) / 0.1501 — the limit
+    #: keeps 2R at any fill under it, never the R shown (Vincent, 2026-10-03)
     assert (t["price"], t["kind"], t["r_from_plan"]) == ("3.40", "Hyperliquid all-time high",
-                                                         "2.00")
+                                                         "3.33")
+    assert f["execution"]["suggested"]["entry_price"] == "2.90"
+    assert (D("3.40") - D("2.9666")) / (D("2.9666") - D("2.7499")) >= 2
     #: 1 % of $500 at the stop FROM THE LIMIT: size 5 / 0.2167, rounded down
     assert D("4.90") < D(f["risk_ref_usd"]) <= D("5.00") and D(f["risk_pct"]) <= D("1.00")
     assert D(f["size_ref"]) * (D("2.9666") - D("2.7499")) == D(f["risk_ref_usd"])
-    assert (f["stop_distance_pct"], f["activation_2r_price"]) == ("7.30", "3.4000")
+    assert (f["stop_distance_pct"], f["activation_2r_price"]) == ("7.30", "3.2002")
     assert f["signal"]["last_close"] == "2.90"
     assert "plans_written_ms" in rec["reads"]
 

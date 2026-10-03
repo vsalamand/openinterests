@@ -34,10 +34,11 @@ from openinterests.research.momentum_breakout import watch as W
 D = Decimal
 HERE = Path(__file__).parent / "fixtures" / "momentum"
 GOLDEN = HERE / "ux"
-def _under_the_rule(f, step):
-    """The real plan as the 2026-10-03 rule issues it: its buy limit at 2R,
-    and every figure measured at that limit — size and risk (1 %), stop
-    distance, +2R, the Target's and the obstacles' R — never from B."""
+def _under_the_rule(f, step, mark):
+    """The real plan as the 2026-10-03 rule issues it: its buy limit at 2R;
+    size, risk (1 %) and stop distance at that limit; its reference price the
+    detection's `mark` (the limit when the mark is above it), from which the
+    plan's RR, +2R and the obstacles' R are measured — never from B."""
     from decimal import ROUND_DOWN
     from openinterests.research.momentum_breakout import plans, targets
     w = f["entry_window"]
@@ -49,19 +50,29 @@ def _under_the_rule(f, step):
         D(10) ** -szd, rounding=ROUND_DOWN)
     f["entry_window"] = dict(w, max_price=str(top), max_basis=basis)
     f["entry"] = dict(f["entry"], price=str(top))
+    ref = min(D(str(mark)), top)
     f.update(size_ref=str(size), risk_ref_usd=str(size * distance),
              stop_distance_pct=str((distance / top * 100).quantize(D("0.01"))),
-             activation_2r_price=str((top + 2 * distance).quantize(D(step))))
-    f["target"] = dict(f["target"], r_from_plan=targets.r_at(f["target"]["price"], top, stop),
-                       obstacles=[dict(o, r_from_plan=targets.r_at(o["price"], top, stop))
+             activation_2r_price=str((ref + 2 * (ref - stop)).quantize(D(step))))
+    f["execution"] = dict(f["execution"], suggested=dict(f["execution"]["suggested"],
+                                                         entry_price=str(ref), size=str(size)))
+    f["target"] = dict(f["target"], r_from_plan=targets.r_at(f["target"]["price"], ref, stop),
+                       obstacles=[dict(o, r_from_plan=targets.r_at(o["price"], ref, stop))
                                   for o in f["target"]["obstacles"]])
     return f
 
 
-PLAN = _under_the_rule(json.loads((HERE / "hbar_plan.json").read_text()), "0.00001")
 SCAN = json.loads((HERE / "hbar_scan.json").read_text())
-BTC = _under_the_rule(json.loads((HERE / "btc_plan.json").read_text()), "1")
 BTC_SCAN = json.loads((HERE / "btc_scan.json").read_text())
+
+
+def _mark(scan, coin):
+    return next(c["mark"] for c in scan["candidates"] if c["coin"] == coin)
+
+
+PLAN = _under_the_rule(json.loads((HERE / "hbar_plan.json").read_text()), "0.00001",
+                       _mark(SCAN, "HBAR"))
+BTC = _under_the_rule(json.loads((HERE / "btc_plan.json").read_text()), "1", _mark(BTC_SCAN, "BTC"))
 #: The BTC card opened at 10:13:46 Paris on 2026-10-03, as on Vincent's phone.
 BTC_NOW = ("84978.0", rec.ms("2026-10-03T08:13:46.000Z"))
 BTC_PAGE = "http://192.168.1.6:8787/plan-mbs-BTC-2026100212-2026100216.html"
@@ -147,10 +158,12 @@ STATES = {
     # -- the order's real cycle ----------------------------------------------------------------
     "order-sent": lambda: tn.sent(1, "HBAR", qty=442.0, limit_px="0.11290"),
     "filled": lambda: tn.filled(1, "HBAR", qty=D(442), requested=D(442), avg=D("0.10532"),
-                                stop="0.10161", at_ms=OPENED_MS + 140_000),
+                                stop="0.10161", at_ms=OPENED_MS + 140_000,
+                                target=PLAN["target"]["price"]),
     "partly-filled": lambda: tn.filled(1, "HBAR", qty=D(300), requested=D(442),
                                        avg=D("0.10532"), stop="0.10161",
-                                       at_ms=OPENED_MS + 140_000),
+                                       at_ms=OPENED_MS + 140_000,
+                                       target=PLAN["target"]["price"]),
     "not-executed": lambda: tn.not_filled(1, "HBAR", limit_px="0.11290"),
     "rejected": lambda: tn.rejected(1, "HBAR", why_text="Insufficient margin to place order."),
     "no-trade": lambda: tn.no_trade(1, "HBAR", why_text=(
@@ -255,3 +268,49 @@ def test_no_visible_text_changes_without_vincent_s_validation():
     got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest()
            for p in sorted(GOLDEN.glob("*.html"))}
     assert got == manifest["states"], "a visible text changed without Vincent's validation"
+
+
+# -- one RR per plan (Vincent, 2026-10-03) ----------------------------------------------------
+
+def test_one_rr_per_plan_on_the_list_the_card_and_the_plan_page():
+    """The list, the card and the plan's page show the same RR, measured from
+    the same price, named on the card."""
+    from openinterests.research.momentum_breakout import facts, pages, targets
+    rr = targets.plan_rr(BTC)
+    assert (rr["rr"], rr["price"], rr["basis"]) == (D("3.5"), D("84658.0"), "detection")
+    assert facts.deltas_v3(BTC_SCAN["candidates"][0], BTC).startswith("RR 3.5 · ")
+    card = tg.trade_lines(BTC, tg.numbers(BTC, price=BTC_NOW), network=None)
+    assert [x for x in card if x.startswith("RR")] == [
+        "RR <b>3.5</b> · from the detection price 84,658"]
+    assert "RR 3.5 from the detection price 84,658" in "".join(pages._target_rows(BTC))
+
+
+def test_the_buy_limit_keeps_two_r_without_being_the_rr_shown():
+    """At the buy limit, and so at any fill under it, the exact RR is ≥ 2; the
+    RR shown is the plan's, measured elsewhere — 2.0 only when the detection
+    price was above the limit."""
+    from openinterests.research.momentum_breakout import plans, targets
+    for f in (BTC, PLAN):
+        t, s, lim = (D(str(x)) for x in (f["target"]["price"], f["initial_stop"],
+                                         f["entry_window"]["max_price"]))
+        assert (t - lim) / (lim - s) >= 2
+    for target, stop, top, step in ((87471, 83845, 92000, 1), (0.13096, 0.10161, 0.2, 0.00001),
+                                    (101, 99, 100.9, 0.01), (5000, 1, 10000, 1)):
+        lim, _ = plans.buy_limit(D(str(top)), "10 % stop limit", target=target, stop=stop,
+                                 step=D(str(step)))
+        assert (D(str(target)) - lim) / (lim - D(str(stop))) >= plans.MIN_R_AT_LIMIT
+    above = copy.deepcopy(BTC)
+    above["execution"]["suggested"]["entry_price"] = above["entry_window"]["max_price"]
+    assert targets.plan_rr(above)["basis"] == "buy limit"
+    assert targets.plan_rr(above)["rr"] == D("2.0")
+
+
+def test_the_fill_replaces_the_plan_rr():
+    from openinterests.research.momentum_breakout import targets
+    filled = declared(plan())
+    rr = targets.plan_rr(filled)
+    assert rr["basis"] == "fill"
+    assert rr["rr"] == targets.rr(PLAN["target"]["price"],
+                                  filled["execution"]["declared"]["entry_price"],
+                                  PLAN["initial_stop"])
+    assert f"RR {rr['rr']}" in tg.position_view(filled, 1)

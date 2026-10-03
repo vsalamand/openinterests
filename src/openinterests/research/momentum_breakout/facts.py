@@ -92,13 +92,12 @@ def deltas_v3(c: dict, fiche: "dict | None" = None) -> str:
     """Rules v3, one line per plan (Vincent, 2026-10-03): the RR, then three of
     the strategy's own indicators — the 7-day outperformance against its
     comparator, the trend's strength (ADX) and the open interest over 72 h,
-    the filter's own window. Stable: the RR at the detection's mark (at the
-    buy limit when the mark is above it), the indicators as the plan read them."""
-    from . import telegram as tg
+    the filter's own window. Stable: the plan's RR (`targets.plan_rr`), the
+    indicators as the plan read them."""
+    from . import targets
     if not fiche or not fiche.get("target"):
         return f"ΔOI {_change(c.get('oi_now'), c.get('oi_d1'))}"
-    n = tg.numbers(fiche, price=(c.get("mark") or fiche["entry_window"]["max_price"], 0))
-    rr = n["now"]["rr"] if n["now"] else n["rr_limit"]
+    rr = targets.plan_rr(fiche)["rr"]
     name, gap = _BEATS_7D.match(_filter(fiche, "relative strength")).groups()
     gap = D(gap)
     oi_now, oi_before = (D(x) for x in _OI.match(_filter(fiche, "open interest")).groups())

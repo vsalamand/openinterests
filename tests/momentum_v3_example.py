@@ -33,14 +33,14 @@ FILTERS_V3 = [
     ("funding", "0.00004", "< 0.0001 per hour", "Hyperliquid asset context"),
 ]
 TARGET = {"price": "3.620", "kind": "weekly swing high", "level_at": "2026-09-09T00:00:00.000Z",
-          "source": "Hyperliquid Daily candles", "share": "1/3", "r_from_plan": "0.25",
+          "source": "Hyperliquid Daily candles", "share": "1/3", "r_from_plan": "0.63",
           "anchors": None,
           "obstacles": [
               {"price": "3.550", "kind": "previous week low", "at": "2026-09-22T00:00:00.000Z",
-               "r_from_plan": "0.05", "credible": False,
+               "r_from_plan": "0.37", "credible": False,
                "why": "a former support, not a resistance"},
               {"price": "3.620", "kind": "weekly swing high", "at": "2026-09-09T00:00:00.000Z",
-               "r_from_plan": "0.25", "credible": True,
+               "r_from_plan": "0.63", "credible": True,
                "why": "a resistance with no Daily close above it since it formed"}]}
 
 
@@ -66,6 +66,9 @@ def v3_fiche(**over) -> dict:
                          "closed_price": None, "target_reached_at": None,
                          "first_above_max_at": None},
         "running": None, "target": copy.deepcopy(TARGET),
+        #: the plan's reference price: the detection's mark 3.450 (`targets.plan_rr`)
+        "execution": dict(EXAMPLE["execution"], suggested=dict(
+            EXAMPLE["execution"]["suggested"], entry_price="3.450")),
     })
     f.update(over)
     return f

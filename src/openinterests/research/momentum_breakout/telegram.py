@@ -433,15 +433,12 @@ def _size_decimals(fiche: dict) -> int:
     return _decimals(fiche["size_ref"])
 
 
-def _rr(target, price, stop) -> Decimal:
-    p, st = Decimal(str(price)), Decimal(str(stop))
-    return ((Decimal(str(target)) - p) / (p - st)).quantize(Decimal("0.1"))
-
-
 def numbers(fiche: dict, *, price, quantity=None) -> dict:
-    """Every figure a screen shows, from the plan and the price now: at the
-    buy limit (the worst price allowed) and at the price now when it is
-    under the limit. `quantity`: the order's size; else 1 % at the limit."""
+    """Every figure a screen shows, from the plan and the price now: the
+    plan's RR (`targets.plan_rr`), the risk at the buy limit (the worst price
+    allowed) and at the price now when it is under the limit. `quantity`: the
+    order's size; else 1 % at the limit."""
+    from . import targets
     from .testnet import floor_size
     w, t = fiche["entry_window"], fiche["target"]
     stop, limit, target = (Decimal(str(x)) for x in (fiche["initial_stop"], w["max_price"],
@@ -451,13 +448,13 @@ def numbers(fiche: dict, *, price, quantity=None) -> dict:
         quantity = floor_size(risk_at_limit_planned / (limit - stop), _size_decimals(fiche))
     qty = Decimal(str(quantity))
     out = {"limit": limit, "stop": stop, "target": target, "qty": qty,
-           "notional": qty * limit, "rr_limit": _rr(target, limit, stop),
+           "notional": qty * limit, "plan": targets.plan_rr(fiche),
            "risk_limit": qty * (limit - stop), "now": None}
     if price is not None:
         p = Decimal(str(price[0]))
         out["price"], out["at_ms"] = p, price[1]
         if stop < p <= limit:
-            out["now"] = {"rr": _rr(target, p, stop), "risk": qty * (p - stop),
+            out["now"] = {"risk": qty * (p - stop),
                           "stop_pct": ((stop - p) / p * 100).quantize(Decimal("0.1"))}
     return out
 
@@ -487,8 +484,11 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
     kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure"
                         else "")
     out.append(f"Target {_b(price_text(n['target'], d))} " + esc(f"· {kind} · sell ⅓"))
-    out.append(f"RR {_b(esc(str(n['now']['rr'] if n['now'] else n['rr_limit'])))} "
-               + esc(f"now · {n['rr_limit']} at the limit" if n["now"] else "at the limit"))
+    #: ONE RR PER PLAN, named by the price it is measured from (Vincent, 2026-10-03).
+    from .targets import RR_FROM
+    rr = n["plan"]
+    out.append(f"RR {_b(esc(str(rr['rr'])))} "
+               + esc(f"· from {RR_FROM[rr['basis']]} {price_text(rr['price'], d)}"))
     size = f"{qty_text(n['qty'])} {coin}"
     notional = f"${Decimal(str(n['notional'])).quantize(Decimal(1)):,}"
     out.append(f"Size {_b(esc(size))} " + esc(f"· {notional}"))
@@ -610,9 +610,12 @@ def expired_view(v: dict, number: int, *, at_ts) -> str:
 def position_view(fiche: dict, number: int, *, journal_url=None) -> str:
     """The card once its execution is declared: a position now exists, the
     one the trader declared — never before (an approval is not a trade)."""
+    from . import targets
     d = fiche["execution"]["declared"]
+    rr = (f" · RR {targets.plan_rr(fiche)['rr']}"
+          if fiche.get("target") and fiche.get("entry_window") else "")
     lines = [_b(f"{label(number)} {fiche['instrument']} · position"),
-             esc(f"Entry {d['entry_price']} · size {d['size']} · {d['venue']}")]
+             esc(f"Entry {d['entry_price']} · size {d['size']}{rr} · {d['venue']}")]
     if journal_url:
         lines += ["", f'<a href="{esc(journal_url)}">View position ›</a>']
     return "\n".join(lines)
