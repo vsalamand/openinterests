@@ -62,19 +62,23 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-02)
+## 2 · Position actuelle (2026-10-03)
 
 **Momentum Breakout Swing, règles v3, recommande en production ; sa
-campagne d'ordres Testnet est ouverte** (checkpoint du 2026-10-02, GO
-Vincent, commit `31a20aa1`).
+campagne d'ordres Testnet est ouverte** (checkpoint du 2026-10-02 sur
+`31a20aa1`, rouverte au checkpoint du 2026-10-03 13:54 UTC sur `54530e2c`,
+GO Vincent).
 
 | composant | état exact |
 |---|---|
 | détection v3 après chaque clôture 4h | en service depuis le 2026-10-02 13:23 UTC (#696) ; premier plan réel HBAR (14:36 UTC) ; défauts du premier cycle corrigés (#710, #712) |
-| parcours Telegram (liste, carte, confirmation, messages) | contrat mobile unique en production, GO Vincent (#711, `docs/machine/MOMENTUM-TELEGRAM-UX.md`) |
+| règles du 2026-10-03 | en production (#715) : B pour la structure seulement, limite d'achat qui laisse 2R jusqu'à la Target, un seul RR par plan (prix de détection, puis remplissage) ; textes visibles épinglés et validés par Vincent |
+| parcours Telegram (liste, carte, confirmation, messages) | contrat mobile unique en production, GO Vincent (#711, #715, `docs/machine/MOMENTUM-TELEGRAM-UX.md`) |
+| alerte d'échec de détection | installée (#714) : une détection qui échoue est dite dans Telegram |
 | exécution Testnet | négociant démarré le 2026-10-02 16:54 UTC (#708, #709 ; `docs/machine/MOMENTUM-TESTNET.md`) : un ordre IOC à Confirm, un trade par contrat, risque 1 % du capital de référence (500 $) au stop ; compte public `0x2e50…6ba7`, agent « oi-bot-testnet » ; porte de retrait `refused_permission` ; GO jusqu'au 2026-10-09 18:00 UTC |
 | reprise après redémarrage du VPS | la clé vit dans `/run` : le négociant reste arrêté, le veilleur sans clé alerte ; reprise par `scripts/machine/momentum_testnet_key.sh` puis démarrage |
-| premier trade Testnet | **aucun** à 16:56 UTC ; à son premier ordre, vérifier les champs du stop relus par le veilleur |
+| premier trade Testnet | **aucun** au 2026-10-03 13:54 UTC (compte 99,93 USDC, ni position ni ordre) ; à son premier ordre, vérifier les champs du stop relus par le veilleur |
+| BTC #2 (plan émis sous l'ancienne règle) | limite 87 470, référence entrée : à **rejeter** par Vincent dans Telegram, jamais approuver |
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
 le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
@@ -95,8 +99,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 1. Au fil des trades Testnet, ou au 2026-10-09 : prolonger, arrêter ou
    ajuster la campagne, sur le bilan de ses trades.
 2. Le Mainnet : une décision distincte, jamais une bascule.
-3. Une alerte (ou une reprise) quand une détection échoue : aujourd'hui elle
-   ne réessaie pas et ne prévient personne — une PR `deploy/` à ratifier.
+3. Une reprise automatique quand une détection échoue : l'alerte existe
+   (#714), la détection ne réessaie toujours pas.
 4. La limitation des propositions par détection (plafond de six du mandat,
    non revalidé).
 
@@ -116,7 +120,7 @@ Testnet, vérifier le premier ordre (champs du stop compris) et rapporter.
 | MVP 2 tranche 3 : création conversationnelle | 2026-09-28 | 2026-09-28 (jugée inutilisable, abandonnée) | 0 |
 | Momentum Breakout Swing : un spécialiste déterministe de bout en bout | 2026-09-29 (mandat ratifié) | — (en production depuis le 2026-09-30 ; aucun plan réel encore émis) | **en attente du marché** |
 | parcours Telegram liste + carte à la demande | 2026-09-30 | 2026-10-02 (premier plan réel HBAR ; contrat mobile #711) | 2 |
-| exécution Testnet à Confirm | 2026-10-02 | — (campagne ouverte le 2026-10-02 16:54 UTC ; premier trade en attente d'un plan) | **en attente du marché** |
+| exécution Testnet à Confirm | 2026-10-02 | — (campagne ouverte le 2026-10-02 16:54 UTC, rouverte le 2026-10-03 13:54 UTC sur le code #715 ; premier trade en attente d'un plan) | **en attente du marché** |
 
 ## 5 · Qui agit
 
