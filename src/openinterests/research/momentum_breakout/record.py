@@ -85,7 +85,7 @@ LEVEL_KINDS = ("previous week high", "previous week low", "previous month high",
 #: the entry level; triggered (the reference entered); closed for good —
 #: invalidated at the stop, the Target reached, or expired before any entry.
 ENTRY_STATES = ("waiting", "triggered", "invalidated", "target reached",
-                "expired before entry")
+                "expired before entry", "withdrawn")
 #: WHY A DECLARED EXECUTION IS OFF-PLAN (rules v3): recorded, never refused.
 OFF_PLAN = ("above the plan's maximum price", "stop more than 10 % below the fill",
             "plan closed before the fill", "not approved", "fill under the entry level")

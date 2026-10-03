@@ -13,6 +13,7 @@
   "card-order-possible": "5988897abd2dbaf3d5a7b2264b4118b7c69e7d5a49b4bdb6007aea3097137ec4",
   "card-orders-off": "4049ac6b6ad3e7e8c121c2237640a50687fa82bb5f7e194541f3e8a47b33dbef",
   "card-plan-closed": "1494ec89defb7bf45653e7a9dbcb3739372cf3c3db48a56d19e55704ea467495",
+  "card-plan-withdrawn": "87e4f9c8ed4d669f0ac0a9bdd9c6706d400bcc3608c1073e92ae9a7869a972fe",
   "confirmation": "28be9466d9dfbc1bcc650ffe9f0c34ba921f36e16fcff9c636fa690e88abf356",
   "decided-confirmed": "ef2c8ff57da8c044f89ad86d33c21b1cebade80e45e3a1a81af1c128e3879fbd",
   "decided-rejected": "9e5e5841c72c651fabf89743a5bbbf7de395cc2b5e7231c40d3cff7e6c2f6776",
@@ -31,5 +32,11 @@
   "target-sale-placed": "5de299dae5ab3995059e0b123407cc41496f966341b8bd9d456aaf8d6424f132",
   "trader-stopped": "fd5291f9d68c9fe0ca64277d5fc19e0ca190b28ceba68847f1747f0f63a5737c"
  },
- "validated": null
+ "validated": {
+  "by": "Vincent",
+  "at": "2026-10-03",
+  "pr": 715,
+  "words": "« Ok c'est bon pour moi » on the summary sheet and the mock-up, then « Ok go pour tout. Suis tes recommandations »",
+  "note": "card-plan-withdrawn carries the reason Vincent approved in the recommendation (« issued under the superseded B rule »)"
+ }
 }

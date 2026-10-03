@@ -1356,7 +1356,8 @@
         "triggered",
         "invalidated",
         "target reached",
-        "expired before entry"
+        "expired before entry",
+        "withdrawn"
        ]
       },
       "triggered_at": {

@@ -312,7 +312,8 @@ PLUS_2R_EFFECT_TARGET = ("trailing stop starts on the rest, nothing sold there Â
 CLOSED_WHY = {
     "invalidated": "the price reached the stop: the plan is invalidated",
     "target reached": "the Target was reached: the occasion is closed for good",
-    "expired before entry": "the signal expired before any entry"}
+    "expired before entry": "the signal expired before any entry",
+    "withdrawn": "the plan was withdrawn: issued under a superseded rule"}
 
 
 def approval_refusal(fiche: dict, price) -> "str | None":

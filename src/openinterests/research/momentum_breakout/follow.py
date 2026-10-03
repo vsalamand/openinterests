@@ -387,7 +387,7 @@ class ConditionalEntry:
     Every closure is for good: a price back inside does not reopen it. Only
     observed marks count; interruptions are the follow's own record."""
 
-    CLOSED = ("invalidated", "target reached", "expired before entry")
+    CLOSED = ("invalidated", "target reached", "expired before entry", "withdrawn")
 
     def __init__(self, fiche: dict):
         w = fiche["entry_window"]
@@ -401,6 +401,11 @@ class ConditionalEntry:
         self.triggered = self.closed = None
         self.target_at = self.above = None
         self.observations = 0
+        #: A WITHDRAWN PLAN STAYS WITHDRAWN: the operator's act (`withdraw`) is
+        #: not a price event, so no replay of the marks can reopen it.
+        if w["state"] == "withdrawn":
+            self.state = "withdrawn"
+            self.closed = (record.ms(w["closed_at"]), D(w["closed_price"]))
 
     def _close(self, state, t, mark, detail, kind) -> list:
         self.state, self.closed = state, (int(t), mark)
@@ -445,6 +450,22 @@ class ConditionalEntry:
                     closed_price=None if not self.closed else str(self.closed[1]),
                     target_reached_at=iso(self.target_at),
                     first_above_max_at=iso(self.above))
+
+
+def withdraw(fiche: dict, *, at_ms: int, mark, why: str) -> dict:
+    """THE PLAN WITHDRAWN BY THE OPERATOR (Vincent, 2026-10-03): a rules-v3
+    plan still waiting, never approved into a trade, closed for good with its
+    reason — the first use, a plan issued under the superseded rule that
+    measured from B. Raises ValueError on any other plan."""
+    w = fiche.get("entry_window")
+    if not w or w["state"] != "waiting" or fiche["execution"]["state"] != "not entered":
+        raise ValueError("only a waiting plan with no execution can be withdrawn")
+    f = dict(fiche, status="closed",
+             entry_window=dict(w, state="withdrawn", closed_at=record.iso(at_ms),
+                               closed_price=str(mark)))
+    f["events"] = list(fiche["events"]) + [{"kind": "entry_closed", "at": record.iso(at_ms),
+                                            "detail": f"withdrawn: {why}"}]
+    return f
 
 
 def conditional_entry(fiche: dict) -> "ConditionalEntry | None":

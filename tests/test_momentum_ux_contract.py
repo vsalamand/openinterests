@@ -147,6 +147,9 @@ STATES = {
     "card-plan-closed": lambda: tg.closed_view(plan(entry_window=dict(
         PLAN["entry_window"], state="target reached", closed_at="2026-10-03T09:12:00.000Z",
         closed_price="0.13101")), 1),
+    "card-plan-withdrawn": lambda: tg.closed_view(plan(entry_window=dict(
+        PLAN["entry_window"], state="withdrawn", closed_at="2026-10-03T14:00:00.000Z",
+        closed_price="0.10400")), 1),
     # -- the confirmation and the card after a decision -------------------------------------
     "confirmation": lambda: tn.confirmation(plan(), order(), 1, price=NOW,
                                             until_ts=OPENED_MS // 1000 + 60),
@@ -314,3 +317,20 @@ def test_the_fill_replaces_the_plan_rr():
                                   filled["execution"]["declared"]["entry_price"],
                                   PLAN["initial_stop"])
     assert f"RR {rr['rr']}" in tg.position_view(filled, 1)
+
+
+def test_a_withdrawn_plan_stays_closed_and_refuses_approve():
+    """Vincent, 2026-10-03: BTC #2, issued under the rule that measured from B,
+    is withdrawn by hand; no replay of the marks reopens it, Approve is refused."""
+    from openinterests.research.momentum_breakout import follow
+    w = follow.withdraw(copy.deepcopy(BTC), at_ms=rec.ms("2026-10-03T14:00:00.000Z"),
+                        mark="84900", why="issued under the superseded B rule")
+    assert w["status"] == "closed" and w["entry_window"]["state"] == "withdrawn"
+    assert w["events"][-1]["detail"] == "withdrawn: issued under the superseded B rule"
+    assert rec.validate(w) == []
+    entry = follow.ConditionalEntry(w)
+    assert entry.observe(rec.ms("2026-10-03T14:05:00.000Z"), "84800") == []
+    assert entry.window(w["entry_window"])["state"] == "withdrawn"
+    assert tg.approval_refusal(w, ("84800", 0)).startswith("Closed: the plan was withdrawn")
+    with pytest.raises(ValueError):
+        follow.withdraw(w, at_ms=0, mark="1", why="twice")

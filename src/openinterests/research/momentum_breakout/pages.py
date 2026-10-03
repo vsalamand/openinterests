@@ -800,7 +800,8 @@ def _entry_rows(f) -> list:
     s, w = f["signal"], f["entry_window"]
     closed = {"invalidated": "the price reached the stop",
               "target reached": "the Target was reached",
-              "expired before entry": "expired before any entry"}
+              "expired before entry": "expired before any entry",
+              "withdrawn": "withdrawn, issued under a superseded rule"}
     if w["state"] == "waiting":
         state = "waiting for a price at or under the buy limit"
     elif w["state"] == "triggered":
