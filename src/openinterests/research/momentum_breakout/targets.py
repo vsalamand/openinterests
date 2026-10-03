@@ -136,6 +136,11 @@ def r_shown(target, price, stop) -> str:
     return f"{'+' if r >= 0 else '−'}{abs(r)}"
 
 
+def r_at(target_price, price, stop) -> str:
+    """The R from `price` to a level, two decimals (the plan's record)."""
+    return _r(D(str(target_price)), D(str(price)), D(str(stop)))
+
+
 def r_from(target: dict, price, stop) -> str:
     """The Target's distance in R from another price (current, or a fill)."""
     return _r(D(target["price"]), D(str(price)), D(str(stop)))

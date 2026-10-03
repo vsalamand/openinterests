@@ -5,7 +5,7 @@ possible before the cross and refused at the press outside the bounds,
 and the card folded once the plan closed for good.
 
 The plan is `tests/momentum_v3_example.py`: entry above 3.500, zone up to
-3.5333 (the 10 % stop limit), stop 3.180, Target 3.620 (+0.38R)."""
+3.5333 (the 10 % stop limit), stop 3.180, Target 3.620 (+0.25R at that limit)."""
 from __future__ import annotations
 
 import json
@@ -58,8 +58,8 @@ def test_the_detection_sends_one_list_that_says_no_order_can_be_sent(tmp_path):
     [text] = sc.texts()
     assert text.startswith("<b>Momentum Breakout · 4h close · 02:00 Paris</b>")
     assert "⛔ Recommendations only: no order can be sent (Testnet orders are off)." in text
-    #: at the detection's mark 3.450: RR (3.620 − 3.450) / (3.450 − 3.180) = 0.6, stop −7.8 %
-    assert "<b>COINA</b> · RR 0.6 · stop −7.8 % · ΔOI +8 %" in text
+    #: the RR at the detection's mark 3.450, then three of the strategy's indicators
+    assert "<b>COINA</b> · RR 0.6 · vs BTC +19.0 pts · ADX 28 · OI 72h +6 %" in text
     assert "<i>" not in text
 
 
@@ -70,7 +70,7 @@ CARD = """<b>#1 COINA · LONG</b> · recommendation
 Price <b>3.4500</b> · 02:00 · Mainnet
 Entry <b>≤ 3.5333</b>
 Stop loss <b>3.1800</b> · −7.8 %
-Target <b>3.6200</b> · sell ⅓
+Target <b>3.6200</b> · weekly swing high · sell ⅓
 RR <b>0.6</b> now · 0.2 at the limit
 Size <b>212.28 COINA</b> · $750
 Risk <b>−$57.32</b> now · −$75.00 at the limit (0.75 %)"""

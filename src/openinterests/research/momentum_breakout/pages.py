@@ -801,12 +801,19 @@ def _entry_rows(f) -> list:
         state = f"reference entered {at(w['triggered_at'])} at {w['triggered_price']}"
     else:
         state = f"closed for good {at(w['closed_at'])}: {closed[w['state']]}"
-    return [kv("Structure (4h)", f'pivot high {s["entry"]} ({at(s["entry_at"])}) · higher low '
-                                 f'{s["low"]} ({at(s["low_at"])}) · leg low {s["origin"]} '
-                                 f'({at(s["origin_at"])})'),
-            kv("Entry", f'limit order at Confirm, at {w["max_price"]} at most (buy limit: '
-                        f'{w["max_basis"]}) · pivot {w["level"]}, no crossing required'),
+    return [kv("Structure (4h)", f'pivot high {_px(f, s["entry"])} ({at(s["entry_at"])}) · higher '
+                                 f'low {_px(f, s["low"])} ({at(s["low_at"])}) · leg low '
+                                 f'{_px(f, s["origin"])} ({at(s["origin_at"])})'),
+            kv("Entry", f'limit order at Confirm, at {_px(f, w["max_price"])} at most (buy limit: '
+                        f'{w["max_basis"]}) · pivot {_px(f, w["level"])}, no crossing required'),
             kv("Entry state", state)]
+
+
+def _px(f, x) -> str:
+    """A price on a rules-v3 plan's page as on its card: the plan's precision,
+    thousands separated, never « .0 »."""
+    from . import telegram as tg
+    return tg.price_text(x, tg.plan_decimals(f))
 
 
 def _target_rows(f, fill=None) -> list:
@@ -817,7 +824,8 @@ def _target_rows(f, fill=None) -> list:
     if not t:
         return []
     from . import targets
-    what = f'{t["price"]} · {t["kind"]}, {_on_day(t["level_at"])} · +{t["r_from_plan"]}R from the entry'
+    what = (f'{_px(f, t["price"])} · {t["kind"]}, {_on_day(t["level_at"])} · '
+            f'+{t["r_from_plan"]}R at the buy limit')
     if fill is not None:
         what += f' · {targets.r_from(t, fill, f["initial_stop"])}R from your fill'
     rows = [kv("Target", what + " · sell a third there (recommended)")]
@@ -826,7 +834,8 @@ def _target_rows(f, fill=None) -> list:
     rows.append(kv("Fees to the Target", f"≈ {fees}R (taker in and out, estimated)"))
     for o in t.get("obstacles", []):
         rows.append(kv("Obstacle" if o["price"] != t["price"] else "Target level",
-                       f'{o["price"]} · {o["kind"]}, {_on_day(o["at"])} · +{o["r_from_plan"]}R · '
+                       f'{_px(f, o["price"])} · {o["kind"]}, {_on_day(o["at"])} · +{o["r_from_plan"]}R at the '
+                       f'limit · '
                        f'{o["why"]}'))
     if t["anchors"]:
         a = t["anchors"]

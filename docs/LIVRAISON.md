@@ -100,7 +100,10 @@ mécaniquement.
 jsonl` ; `.github/workflows/` (le juge ne se juge pas seul) ; `deploy/`, à
 l'exception de `deploy/run-qa.sh` ; `.claude/skills/checkpoint/` ; ce fichier ;
 `CLAUDE.md` ; tout chemin qui nomme un secret (`.env`, `secret`,
-`credential`, `.pem`, `.key`).
+`credential`, `.pem`, `.key`) ; `tests/fixtures/momentum/ux/` — les textes
+visibles de Telegram validés par Vincent : tout changement visible attend sa
+validation (décision Vincent 2026-10-03, « un changement doit être validé,
+toujours »).
 
 **Une réécriture d'histoire** (`--amend`, `push --force`) se relit : la CI
 rejuge la nouvelle tête sur la PR, et c'est ce verdict-là qui compte.

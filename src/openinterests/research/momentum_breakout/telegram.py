@@ -482,7 +482,11 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
     pct = n["now"]["stop_pct"] if n["now"] else ((n["stop"] - n["limit"]) / n["limit"] * 100
                                                   ).quantize(Decimal("0.1"))
     out.append(f"Stop loss {_b(price_text(n['stop'], d))} " + esc(f"· {_signed_pct(pct)}"))
-    out.append(f"Target {_b(price_text(n['target'], d))} " + esc("· sell ⅓"))
+    #: THE KEY LEVEL NAMED, short (Vincent, 2026-10-03); a projection says it is one.
+    t = fiche["target"]
+    kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure"
+                        else "")
+    out.append(f"Target {_b(price_text(n['target'], d))} " + esc(f"· {kind} · sell ⅓"))
     out.append(f"RR {_b(esc(str(n['now']['rr'] if n['now'] else n['rr_limit'])))} "
                + esc(f"now · {n['rr_limit']} at the limit" if n["now"] else "at the limit"))
     size = f"{qty_text(n['qty'])} {coin}"

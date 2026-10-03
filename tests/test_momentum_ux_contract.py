@@ -35,12 +35,26 @@ D = Decimal
 HERE = Path(__file__).parent / "fixtures" / "momentum"
 GOLDEN = HERE / "ux"
 def _under_the_rule(f, step):
-    """The real plan with its buy limit under the 2R rule (2026-10-03)."""
-    from openinterests.research.momentum_breakout import plans
+    """The real plan as the 2026-10-03 rule issues it: its buy limit at 2R,
+    and every figure measured at that limit — size and risk (1 %), stop
+    distance, +2R, the Target's and the obstacles' R — never from B."""
+    from decimal import ROUND_DOWN
+    from openinterests.research.momentum_breakout import plans, targets
     w = f["entry_window"]
     top, basis = plans.buy_limit(D(w["max_price"]), w["max_basis"], target=f["target"]["price"],
                                  stop=f["initial_stop"], step=D(step))
+    stop, distance = D(f["initial_stop"]), top - D(f["initial_stop"])
+    szd = max(0, -D(f["size_ref"]).normalize().as_tuple().exponent)
+    size = (D(f["reference_capital_usd"]) * D("0.01") / distance).quantize(
+        D(10) ** -szd, rounding=ROUND_DOWN)
     f["entry_window"] = dict(w, max_price=str(top), max_basis=basis)
+    f["entry"] = dict(f["entry"], price=str(top))
+    f.update(size_ref=str(size), risk_ref_usd=str(size * distance),
+             stop_distance_pct=str((distance / top * 100).quantize(D("0.01"))),
+             activation_2r_price=str((top + 2 * distance).quantize(D(step))))
+    f["target"] = dict(f["target"], r_from_plan=targets.r_at(f["target"]["price"], top, stop),
+                       obstacles=[dict(o, r_from_plan=targets.r_at(o["price"], top, stop))
+                                  for o in f["target"]["obstacles"]])
     return f
 
 
@@ -228,3 +242,16 @@ def test_the_plan_page_holds_the_criteria_with_useful_rounded_numbers():
                    "ADX 52", "Target", "+2R"):
         assert needed in page, needed
     assert not re.search(r"\d\.\d{9,}", page), "a raw number reached the plan's page"
+
+
+def test_no_visible_text_changes_without_vincent_s_validation():
+    """Vincent, 2026-10-03: « un changement doit être validé, toujours ». Each
+    reference text is pinned by its sha256 in VALIDATED.json; a visible
+    change — wanted or not — fails here until he validates it and the file is
+    updated with it. docs/LIVRAISON.md keeps that file out of any autonomous
+    merge."""
+    import hashlib
+    manifest = json.loads((GOLDEN / "VALIDATED.json").read_text())
+    got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest()
+           for p in sorted(GOLDEN.glob("*.html"))}
+    assert got == manifest["states"], "a visible text changed without Vincent's validation"

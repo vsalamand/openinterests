@@ -453,9 +453,11 @@ def conditional_entry(fiche: dict) -> "ConditionalEntry | None":
 
 def reference_leg_at(fiche: dict, t_ms: int, price) -> Leg:
     """The reference position of a conditional plan, from its trigger."""
-    return Leg(entry_price=D(price), entry_ms=int(t_ms), stop=fiche["initial_stop"],
-               size=fiche["size_ref"], risk_usd=fiche["risk_ref_usd"],
-               activation=fiche["activation_2r_price"], time_limit_ms=None, **_fee(fiche),
+    #: ITS OWN ENTRY SETS ITS RISK AND ITS +2R — never B (Vincent, 2026-10-03).
+    entry, stop = D(price), D(fiche["initial_stop"])
+    return Leg(entry_price=entry, entry_ms=int(t_ms), stop=stop,
+               size=fiche["size_ref"], risk_usd=D(fiche["size_ref"]) * (entry - stop),
+               activation=plus_2r(entry, stop), time_limit_ms=None, **_fee(fiche),
                target=(fiche.get("target") or {}).get("price"))
 
 

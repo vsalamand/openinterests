@@ -152,20 +152,22 @@ def test_a_structure_becomes_a_conditional_plan_at_once(tmp_path):
     assert record.validate(f) == []
     assert f["plan_id"] == "mbs-COINA-1970102608-1970102708"
     assert f["version"] == 3 and f["score"] is None and f["time_limit_at"] is None
-    #: entry and stop from the structure: above B 3.00, one step under C 2.75
-    assert (f["entry"]["mode"], f["entry"]["price"], f["initial_stop"]) == \
-        ("conditional", "3.00", "2.7499")
+    #: B (3.00) recognises the structure only; the stop is one step under C 2.75; the
+    #: plan's entry is its buy limit (Vincent, 2026-10-03)
     w = f["entry_window"]
-    #: 1R 0.2501: + 0.5 R = 3.12505; 10 % stop limit 2.7499 / 0.9 = 3.05544…; lowered
-    #: to keep 2R to the Target 3.40: (3.40 + 2 × 2.7499) / 3 = 2.9666 (2026-10-03)
+    #: the buy limit: the 10 % stop limit 2.7499 / 0.9 = 3.0554, lowered to keep 2R to the
+    #: Target 3.40: (3.40 + 2 × 2.7499) / 3 = 2.9666 — nothing measured from B
     assert (w["level"], w["max_price"], w["max_basis"], w["state"]) == (
         "3.00", "2.9666", "2R to the Target", "waiting")
+    assert (f["entry"]["price"], f["initial_stop"]) == ("2.9666", "2.7499")
     t = f["target"]
-    #: the all-time high 3.40, never closed above: (3.40 − 3.00) / 0.2501 = 1.60 R
+    #: the all-time high 3.40, never closed above: R at the limit (3.40 − 2.9666) / 0.2167
     assert (t["price"], t["kind"], t["r_from_plan"]) == ("3.40", "Hyperliquid all-time high",
-                                                         "1.60")
-    #: 1 % of $500 (Vincent, 2026-10-02): at most $5 at the stop after the size is rounded down
+                                                         "2.00")
+    #: 1 % of $500 at the stop FROM THE LIMIT: size 5 / 0.2167, rounded down
     assert D("4.90") < D(f["risk_ref_usd"]) <= D("5.00") and D(f["risk_pct"]) <= D("1.00")
+    assert D(f["size_ref"]) * (D("2.9666") - D("2.7499")) == D(f["risk_ref_usd"])
+    assert (f["stop_distance_pct"], f["activation_2r_price"]) == ("7.30", "3.4000")
     assert f["signal"]["last_close"] == "2.90"
     assert "plans_written_ms" in rec["reads"]
 

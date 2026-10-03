@@ -5,7 +5,7 @@ level —, C the higher low 3.1801 (2026-10-01 08:00), stop one step under it,
 3.180; last close 3.420 at 2026-10-02 00:00, detected at 00:00:31 UTC.
 1R = 0.32, size 234.37, 1R $75. Entry zone 3.500 → 3.5333, the lower of
 3.500 + 0.5 × 0.32 = 3.660 and 3.180 ÷ 0.90 = 3.5333…, the 10 % stop limit.
-Target: the weekly swing high 3.620, credible, above the zone; the previous
+Target: the weekly swing high 3.620, credible, above the zone (+0.25R at the buy limit 3.5333); the previous
 week low 3.550 under it is shown, a former support."""
 from __future__ import annotations
 
@@ -33,14 +33,14 @@ FILTERS_V3 = [
     ("funding", "0.00004", "< 0.0001 per hour", "Hyperliquid asset context"),
 ]
 TARGET = {"price": "3.620", "kind": "weekly swing high", "level_at": "2026-09-09T00:00:00.000Z",
-          "source": "Hyperliquid Daily candles", "share": "1/3", "r_from_plan": "0.38",
+          "source": "Hyperliquid Daily candles", "share": "1/3", "r_from_plan": "0.25",
           "anchors": None,
           "obstacles": [
               {"price": "3.550", "kind": "previous week low", "at": "2026-09-22T00:00:00.000Z",
-               "r_from_plan": "0.16", "credible": False,
+               "r_from_plan": "0.05", "credible": False,
                "why": "a former support, not a resistance"},
               {"price": "3.620", "kind": "weekly swing high", "at": "2026-09-09T00:00:00.000Z",
-               "r_from_plan": "0.38", "credible": True,
+               "r_from_plan": "0.25", "credible": True,
                "why": "a resistance with no Daily close above it since it formed"}]}
 
 

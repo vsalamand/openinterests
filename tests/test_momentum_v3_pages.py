@@ -17,7 +17,7 @@ from tests.momentum_v3_example import PID  # noqa: E402
 
 def test_the_plan_page_names_the_structure_the_entry_at_confirm_and_its_state():
     html = pages.render_plan(v3_fiche(), rendered_ms=T)
-    for text in ("pivot high 3.500", "higher low 3.1801", "leg low 3.050",
+    for text in ("pivot high 3.5000", "higher low 3.1801", "leg low 3.0500",
                  "limit order at Confirm, at 3.5333 at most", "no crossing required",
                  "waiting for a price at or under the buy limit",
                  "none — the stop or the trailing stop ends it", "PLAN · #1"):
@@ -93,9 +93,11 @@ def test_a_fill_after_the_plan_closed_says_so():
 
 def test_the_plan_page_names_the_target_its_level_date_and_distance():
     html = pages.render_plan(v3_fiche(), rendered_ms=T)
-    assert ("3.620 · weekly swing high, 9 Sep 2026 · +0.38R from the entry · sell a third "
+    #: every R at the buy limit 3.5333, never from B (Vincent, 2026-10-03)
+    #: prices at the plan's precision (its buy limit 3.5333 has four decimals)
+    assert ("3.6200 · weekly swing high, 9 Sep 2026 · +0.25R at the buy limit · sell a third "
             "there (recommended)") in html
-    assert "3.550 · previous week low, 22 Sep 2026 · +0.16R · a former support" in html
+    assert "3.5500 · previous week low, 22 Sep 2026 · +0.05R at the limit · a former support" in html
     assert "Fees to the Target" in html
 
 

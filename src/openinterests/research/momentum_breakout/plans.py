@@ -263,39 +263,48 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
               daily: "list | None") -> "dict | str":
     st = {k: (D(str(v)) if k in ("entry", "low", "origin") else int(v))
           for k, v in c["facts"]["structure"].items()}
+    #: B RECOGNISES THE STRUCTURE A–B–C, AND NOTHING ELSE (Vincent, 2026-10-03): it is
+    #: neither the Target, nor a crossing required to buy, nor the base of a R. The
+    #: stop is one price step under C; the Target the key level retained; the buy
+    #: limit the lowest of the 10 % stop limit, one step under a credible resistance
+    #: and the price that leaves 2R to the Target; size and risk at that limit; the
+    #: obstacles from the price at the detection.
     entry = st["entry"]
-    #: ENTRY AND STOP FROM THE CONFIRMED STRUCTURE ONLY: the pivot high B and
-    #: one price step under the higher low C — nothing from a candle to come.
     step = price_step(st["low"], sz)
     stop = (st["low"] - step).quantize(step)
-    distance = entry - stop
-    if distance <= 0 or distance / entry > MAX_STOP_DISTANCE:
-        return "stop beyond 10 %"
+    now = D(str(c.get("mark") or c["facts"]["close"]))
+    if now <= stop:
+        return "the price is at or under the stop"
+    pstep = price_step(entry, sz)
+    top = (stop / (1 - MAX_STOP_DISTANCE)).quantize(pstep, rounding=ROUND_DOWN)
+    basis = "10 % stop limit"
+    #: AN ENTRY, AN INVALIDATION AND A NUMERIC TARGET, or no plan (Vincent,
+    #: 2026-10-02): the structure stays a candidate, its reason named.
+    if not daily:
+        return f"{targets.NO_LEVEL}: the Daily history could not be read"
+    #: A CREDIBLE RESISTANCE UNDER THE LIMIT bounds it (buying above it would buy
+    #: into it); one right above the price leaves no plan.
+    bounded, why = targets.zone(daily, decision_ms=record["decision_ms"], entry=now, top=top,
+                                stop=stop, step=pstep)
+    if bounded is None:
+        return f"no plan: {why}"
+    if why:
+        top, basis = bounded, why
+    target = targets.select(daily, decision_ms=record["decision_ms"], entry=now, zone_top=top,
+                            stop=stop, structure=st)
+    if isinstance(target, str):
+        return target
+    top, basis = buy_limit(top, basis, target=target["price"], stop=stop, step=pstep)
+    distance = top - stop
     cap = D(capital["reference_usd"])
     size = (cap * RISK_FRACTION_V3 / distance).quantize(D(10) ** -sz, rounding=ROUND_DOWN)
     if size <= 0:
         return "size below the asset's minimum step"
     risk = size * distance
-    top, basis = pivot4h.max_price(entry, stop)
-    top = top.quantize(price_step(entry, sz), rounding=ROUND_DOWN)
-    #: AN ENTRY, AN INVALIDATION AND A NUMERIC TARGET, or no plan (Vincent,
-    #: 2026-10-02): the structure stays a candidate, its reason named.
-    if not daily:
-        return f"{targets.NO_LEVEL}: the Daily history could not be read"
-    #: A CREDIBLE RESISTANCE INSIDE THE ZONE bounds it (Vincent's review,
-    #: 2026-10-02); one right above the entry leaves no plan.
-    bounded, why = targets.zone(daily, decision_ms=record["decision_ms"], entry=entry, top=top,
-                                stop=stop, step=price_step(entry, sz))
-    if bounded is None:
-        return f"no plan: {why}"
-    if why:
-        top, basis = bounded, why
-    target = targets.select(daily, decision_ms=record["decision_ms"], entry=entry, zone_top=top,
-                            stop=stop, structure=st)
-    if isinstance(target, str):
-        return target
-    top, basis = buy_limit(top, basis, target=target["price"], stop=stop,
-                           step=price_step(entry, sz))
+    #: EVERY R OF THE PLAN AT ITS BUY LIMIT, the worst price allowed.
+    target = dict(target, r_from_plan=targets.r_at(target["price"], top, stop),
+                  obstacles=[dict(o, r_from_plan=targets.r_at(o["price"], top, stop))
+                             for o in target["obstacles"]])
     at = rec.iso(record["decision_ms"])
     close_ms = int(c["facts"]["candle_ms"]) + pivot4h.FOUR_HOURS_MS
     return {
@@ -308,13 +317,13 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
         "breakout_day": rec.iso(st["entry_at"]), "rank": c["rank"],
         "filters": _filters_v3(c, at), "score": None,
         "reference_capital_usd": str(cap), "reference_capital_set_at": capital["set_at"],
-        "entry": {"mode": "conditional", "price": str(entry), "at": at, "recomputed": False},
+        "entry": {"mode": "conditional", "price": str(top), "at": at, "recomputed": False},
         "signal_expires_at": rec.iso(record["decision_ms"] + EXPIRY_MS),
         "initial_stop": str(stop),
         "risk_pct": str((risk / cap * 100).quantize(D("0.01"))),
         "risk_ref_usd": str(risk), "size_ref": str(size),
-        "stop_distance_pct": str((distance / entry * 100).quantize(D("0.01"))),
-        "activation_2r_price": str((entry + 2 * distance).quantize(step)),
+        "stop_distance_pct": str((distance / top * 100).quantize(D("0.01"))),
+        "activation_2r_price": str((top + 2 * distance).quantize(pstep)),
         "trailing": {"basis": "max(EMA10 4h, lowest low of last 3 4h candles)",
                      "active": False, "level": None, "updated_at": None},
         #: NO FORCED EXIT AFTER 14 DAYS (Vincent, 2026-10-01).
@@ -325,13 +334,14 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
         "decision": {"by": "Vincent", "via": "existing Telegram approval flow",
                      "choice": "pending", "at": None},
         "execution": {"state": "not entered",
-                      "suggested": {"at": at, "entry_price": str(entry), "size": str(size)},
+                      "suggested": {"at": at, "entry_price": str(top), "size": str(size)},
                       "declared": None, "risk_taken_usd": None, "risk_taken_pct": None,
                       "sales": []},
         "follow": {"observations": 0, "median_interval_s": None, "max_interval_s": None,
                    "interruptions": []},
         "events": [{"kind": "issued", "at": at,
-                    "detail": f"conditional above {entry}, stop {stop}, {record['scan_id']}"}],
+                    "detail": f"buy at or under {top} at Confirm, stop {stop}, "
+                              f"{record['scan_id']}"}],
         "result": {"state": "open", "exit": None, "gross_r": None, "fees_usd": None,
                    "funding_usd": None, "net_usd": None, "final_r_net": None, "missing": [],
                    "incomplete_from": None, "incomplete_reason": None, "target_sale": None},

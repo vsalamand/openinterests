@@ -9,12 +9,20 @@ One reference for the list, the card, the confirmation and every message after a
 
 ## 1 · Who decides what (Vincent, 2026-10-03)
 
-- **Vincent validates once** the states (§3) and the principles (§2).
-- **Within that frame, Claude corrects on his own**, without a new review: spacing, number
-  formats, wording that repeats itself, and any regression against the grammar.
-  `OI_UX_GOLDENS=write` rewrites the reference files; the pull request says why.
-- **A material change of a rule or of the path goes back to Vincent.** Examples: the minimum
-  R, what a button does, a state added or removed, a slot added or removed.
+**A change of a visible text is validated by Vincent, always.**
+
+1. **The rendered texts are pinned.** Every state's text is pinned by its sha256 in
+   `tests/fixtures/momentum/ux/VALIDATED.json`.
+2. **A change cannot pass unseen.** If a code change alters any visible text, wanted or not,
+   `test_no_visible_text_changes_without_vincent_s_validation` fails.
+3. **Validating means updating the file.** The pull request shows the before and after
+   renderings. Once Vincent validates them, the file is updated, and that update is the
+   record of his validation.
+4. **No autonomous merge.** `docs/LIVRAISON.md` (Merger) keeps
+   `tests/fixtures/momentum/ux/` out of any autonomous merge: such a pull request waits for
+   his ratification.
+
+What stays without him: internal code that changes no visible text.
 
 ## 2 · The principles and the grammar
 
@@ -22,13 +30,16 @@ One reference for the list, the card, the confirmation and every message after a
    - A card holds the action and its numbers: Price, Entry, Stop loss, Target, RR, Size,
      Risk.
    - These are labelled lines, in this order, nothing else.
+   - The Target line names its key level, short (« previous month high »; a projection
+     says « price discovery »).
    - The criteria, the levels before the Target, +2R and the conventions live on the plan's
      page.
 2. **The entry is the order at Confirm.**
    - Entry is « ≤ buy limit »: a limit order executed at once, the rest cancelled. No
      crossing of the pivot is required, and no entry is ever « by hand ».
-   - The buy limit is the lowest of four prices:
-     - B + 0.5R;
+   - B recognises the structure A–B–C and nothing else: never the Target, never a
+     crossing required, never the base of an R.
+   - The buy limit is the lowest of three prices:
      - the price where the stop would lie 10 % away;
      - one step under a credible resistance;
      - **the price that leaves 2R to the Target** (`plans.buy_limit`).
@@ -38,8 +49,9 @@ One reference for the list, the card, the confirmation and every message after a
    - Size is the order's size: 1 % of the reference capital at risk at the limit.
    - The stop distance is measured from the price now.
 4. **The list is stable.**
-   - One line per plan, with the figures at the detection's own mark: « RR · stop ·
-     ΔOI ».
+   - One line per plan: the instrument, the RR at the detection's mark, then three of the
+     strategy's own indicators — the 7-day outperformance against its comparator, the
+     ADX, and the open interest over 72 h (the filter's window).
    - The list's header gives its time.
 5. **Numbers read like a trading app.**
    - Prices are shown at the plan's precision, with thousands separators, never « .0 ».
