@@ -55,8 +55,9 @@ def test_the_failed_detection_names_its_close_and_its_last_error():
                   transport=double) == 0
     [sent] = [x["text"] for x in double.envoyes.values()]
     assert sent.startswith("⚠️ <b>Momentum detection failed</b> · 4h close of 18:00 Paris")
-    assert "No plan comes from this close until the detection is run again." in sent
-    assert "Result: exit-code · FileNotFoundError: [Errno 2]" in sent
+    assert "3 attempts failed: no plan comes from this close." in sent
+    assert "Last error: FileNotFoundError: [Errno 2]" in sent
+    assert sent.endswith("· each failure is logged.")
 
 
 def test_another_unit_is_named_by_its_description():
@@ -90,3 +91,72 @@ def test_a_dry_run_sends_nothing(capsys):
                          transport=double) == 0
     assert double.envoyes == {}
     assert "Momentum detection failed" in capsys.readouterr().out
+
+
+# -- retried by itself, every failure logged (Vincent, 2026-10-03) ----------------------------
+
+def log_script():
+    spec = importlib.util.spec_from_file_location(
+        "momentum_unit_failure_log",
+        ROOT / "scripts" / "machine" / "momentum_unit_failure_log.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_detection_retries_three_times_within_the_hour_and_alerts_only_then():
+    import re
+    detect = (DEPLOY / "openinterests-momentum-detect.service").read_text()
+    unit = dict(re.findall(r"^(\w+)=(.*)$", detect, re.M))
+    assert (unit["Restart"], unit["RestartSec"], unit["RestartMode"]) == (
+        "on-failure", "60", "direct")
+    assert int(unit["StartLimitBurst"]) == script().ATTEMPTS == 3
+    #: three attempts at their timeout, a minute apart, stay inside the window,
+    #: and the window inside the 4h close: every attempt judges the same candle
+    attempts = 3 * int(unit["TimeoutStartSec"]) + 2 * int(unit["RestartSec"])
+    assert attempts <= int(unit["StartLimitIntervalSec"]) < 4 * 3600
+    assert "ExecStopPost=-/root/openinterests/.venv/bin/python " \
+           "/root/openinterests/scripts/machine/momentum_unit_failure_log.py %n" in detect
+
+
+def test_each_failed_attempt_is_logged_with_its_traceback(tmp_path):
+    m = log_script()
+    env = {"OI_MOMENTUM_DIR": str(tmp_path), "SERVICE_RESULT": "exit-code",
+           "EXIT_CODE": "exited", "EXIT_STATUS": "1", "INVOCATION_ID": "abc"}
+    unit = "openinterests-momentum-detect.service"
+    seen = []
+    for at in (1790956805, 1790956870):
+        assert m.main([unit], env, journal=lambda i: seen.append(i) or JOURNAL_1600,
+                      clock=lambda: at) == 0
+    rows = [__import__("json").loads(l)
+            for l in (tmp_path / "failures.jsonl").read_text().splitlines()]
+    assert seen == ["openinterests-momentum-detect.service"] * 2
+    assert [(r["close_s"], r["attempt"]) for r in rows] == [(1790956800, 1), (1790956800, 2)]
+    assert rows[0]["traceback"][0] == "Traceback (most recent call last):"
+    assert rows[0]["traceback"][-1].startswith("FileNotFoundError: [Errno 2]")
+    assert (rows[0]["result"], rows[0]["exit_status"]) == ("exit-code", "1")
+
+
+def test_a_success_logs_nothing_and_the_log_never_fails_the_unit(tmp_path):
+    m = log_script()
+    unit = "openinterests-momentum-detect.service"
+    assert m.main([unit], {"OI_MOMENTUM_DIR": str(tmp_path), "SERVICE_RESULT": "success"}) == 0
+    assert not (tmp_path / "failures.jsonl").exists()
+    #: a log it cannot write is said, never turned into a failure of the unit
+    assert m.main([unit], {"OI_MOMENTUM_DIR": str(tmp_path / "missing"),
+                           "SERVICE_RESULT": "exit-code"}, journal=lambda i: [],
+                  sleep=lambda s: None) == 0
+
+
+def test_the_log_waits_for_journald_to_hold_the_traceback(tmp_path):
+    """On the VPS, two attempts of three read their journal before journald
+    had written it: the log reads again until the traceback is there."""
+    m = log_script()
+    reads = iter([[], ["Starting x"], JOURNAL_1600])
+    assert m.main(["openinterests-momentum-detect.service"],
+                  {"OI_MOMENTUM_DIR": str(tmp_path), "SERVICE_RESULT": "exit-code",
+                   "INVOCATION_ID": "abc"},
+                  journal=lambda i: next(reads), clock=lambda: 1790956805,
+                  sleep=lambda s: None) == 0
+    row = __import__("json").loads((tmp_path / "failures.jsonl").read_text())
+    assert row["traceback"][-1].startswith("FileNotFoundError: [Errno 2]")

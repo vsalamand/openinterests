@@ -6,8 +6,10 @@
 Vincent, 2026-10-02: a failed 4h detection retried nothing and told no one
 (the 16:00 UTC one, that day): the close was lost silently. Started by
 systemd when the unit fails, this says it in Telegram once — which close
-issued no plan, the unit's result and its last error line — so the
-detection can be run again. It reads systemd and the unit's journal only,
+issued no plan, the unit's result and its last error line. Since
+2026-10-03 the detection retries by itself: this runs only once its
+attempts are spent, and every failed attempt is kept by
+`momentum_unit_failure_log.py`. It reads systemd and the unit's journal only,
 refuses to run next to anything that names a key, and sends one message.
 `--dry-run` prints the message instead of sending it (a check on the VPS
 without a false alarm). Exit 0 once sent, 2 when refused.
@@ -30,6 +32,8 @@ from openinterests.research.paper.telegram_text import _b, esc  # noqa: E402
 NAMES = ("OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT")
 DETECT = "openinterests-momentum-detect.service"
 FOUR_HOURS_S = 4 * 3600
+#: THE DETECTION'S ATTEMPTS before it fails (its unit's StartLimitBurst).
+ATTEMPTS = 3
 _ERROR = re.compile(r"(Error|Exception|Refused|refused|Failed|failed)\b")
 
 
@@ -64,10 +68,11 @@ def text(unit: str, info: dict, error: "str | None") -> str:
         close = int(started) // FOUR_HOURS_S * FOUR_HOURS_S
         lines.append("⚠️ " + _b("Momentum detection failed")
                      + esc(f" · 4h close of {local_time(close)} Paris"))
-        lines.append(esc("No plan comes from this close until the detection is run again."))
-    else:
-        name = info.get("Description") or unit
-        lines.append("⚠️ " + _b(esc(f"{name} failed")))
+        lines.append(esc(f"{ATTEMPTS} attempts failed: no plan comes from this close."))
+        lines.append(esc(f"Last error: {error or 'none read'} · each failure is logged."))
+        return "\n".join(lines)
+    name = info.get("Description") or unit
+    lines.append("⚠️ " + _b(esc(f"{name} failed")))
     lines.append(esc(f"Result: {result}" + (f" · {error}" if error else "")))
     return "\n".join(lines)
 
