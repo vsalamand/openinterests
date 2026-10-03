@@ -245,8 +245,8 @@ def scan_list(scan: dict, rows: list, *, url=None) -> str:
     if scan.get("rules_version") != 3:
         lines += ["", f"<i>{esc(why.LEGEND)}</i>"]
     if url:
-        lines.append(f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
-                     f"Screener ›</a>")
+        lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/scan-{esc(scan["scan_id"])}.html">'
+                      f"Screener ›</a>"]
     return "\n".join(lines)
 
 
@@ -312,7 +312,8 @@ PLUS_2R_EFFECT_TARGET = ("trailing stop starts on the rest, nothing sold there �
 CLOSED_WHY = {
     "invalidated": "the price reached the stop: the plan is invalidated",
     "target reached": "the Target was reached: the occasion is closed for good",
-    "expired before entry": "the signal expired before any entry"}
+    "expired before entry": "the signal expired before any entry",
+    "withdrawn": "the plan was withdrawn: issued under a superseded rule"}
 
 
 def approval_refusal(fiche: dict, price) -> "str | None":
@@ -335,7 +336,7 @@ def approval_refusal(fiche: dict, price) -> "str | None":
     if t and mark >= Decimal(t["price"]):
         return f"Target {t['price']} reached (price {mark}): the occasion is closed."
     if mark > Decimal(w["max_price"]):
-        return (f"Price {mark} is above the max price {w['max_price']}: Approve is refused "
+        return (f"Price {mark} is above the buy limit {w['max_price']}: Approve is refused "
                 f"while it stays there.")
     #: THE MAINNET RISK BENCHMARKS ALERT, NEVER REFUSE (Vincent, 2026-10-02).
     return None
@@ -392,26 +393,120 @@ def _r_to(target, price, stop) -> "str | None":
     return _r_signed(str(((Decimal(target) - p) / (p - st)).quantize(Decimal("0.01"))))
 
 
-#: THE CARD'S CONTRACT (Vincent, 2026-10-02, the HBAR card): decide fast on a
-#: phone. What the trader authorizes and its numbers only — the price now
-#: with its time and network, the order Confirm sends (or why none can be),
-#: the stop, the Target, the risk, the validity, the plan's page. The
-#: criteria, the levels before the Target and +2R live on the plan's page.
-#: Reference: docs/machine/MOMENTUM-TELEGRAM-UX.md; protected by
-#: tests/test_momentum_ux_contract.py.
+#: THE MESSAGE GRAMMAR (Vincent, 2026-10-03 — validated states and principles,
+#: docs/machine/MOMENTUM-TELEGRAM-UX.md): labelled lines in a fixed order —
+#: Price, Entry, Stop loss, Target, RR, Size, Risk —, prices at the plan's
+#: precision with thousands separators and never a « .0 », the network named
+#: once, a blank line before every link. Every screen fills these slots; none
+#: writes its own sentences. RR and risk are said at the price now and at the
+#: worst price allowed, the buy limit.
 NO_ORDER_DEFAULT = "Testnet orders are off"
 
 
-def _r1(r) -> str:
-    x = Decimal(str(r)).quantize(Decimal("0.1"))
-    return f"{'+' if x >= 0 else '−'}{abs(x)}"
+def qty_text(x) -> str:
+    """A quantity as a trader reads it: 212, never 212.0 or 2.12E+2."""
+    return format(Decimal(str(x)).normalize(), "f")
 
 
-def limit_text(proposee: dict, fiche: dict) -> str:
-    """The order's limit, written at the plan's precision when it is the
-    plan's max price (0.1129 is shown 0.11290, as on the plan)."""
-    limit, top = proposee["limit_px"], fiche["entry_window"]["max_price"]
-    return top if Decimal(str(limit)) == Decimal(top) else str(limit)
+def _decimals(*values) -> int:
+    """The plan's price precision: the most decimals any of its prices needs."""
+    out = 0
+    for v in values:
+        if v is None:
+            continue
+        exp = Decimal(str(v)).normalize().as_tuple().exponent
+        out = max(out, -exp if exp < 0 else 0)
+    return out
+
+
+def price_text(value, decimals: int) -> str:
+    """84978.0 → 84,978 · 0.1129 at 5 decimals → 0.11290."""
+    q = Decimal(str(value)).quantize(Decimal(1).scaleb(-decimals))
+    return f"{q:,.{decimals}f}"
+
+
+def plan_decimals(fiche: dict) -> int:
+    w, t = fiche["entry_window"], fiche.get("target") or {}
+    return _decimals(w["level"], w["max_price"], fiche["initial_stop"], t.get("price"))
+
+
+def _size_decimals(fiche: dict) -> int:
+    return _decimals(fiche["size_ref"])
+
+
+def numbers(fiche: dict, *, price, quantity=None) -> dict:
+    """Every figure a screen shows, from the plan and the price now: the
+    plan's RR (`targets.plan_rr`), the risk at the buy limit (the worst price
+    allowed) and at the price now when it is under the limit. `quantity`: the
+    order's size; else 1 % at the limit."""
+    from . import targets
+    from .testnet import floor_size
+    w, t = fiche["entry_window"], fiche["target"]
+    stop, limit, target = (Decimal(str(x)) for x in (fiche["initial_stop"], w["max_price"],
+                                                      t["price"]))
+    risk_at_limit_planned = Decimal(fiche["risk_ref_usd"])
+    if quantity is None:
+        quantity = floor_size(risk_at_limit_planned / (limit - stop), _size_decimals(fiche))
+    qty = Decimal(str(quantity))
+    out = {"limit": limit, "stop": stop, "target": target, "qty": qty,
+           "notional": qty * limit, "plan": targets.plan_rr(fiche),
+           "risk_limit": qty * (limit - stop), "now": None}
+    if price is not None:
+        p = Decimal(str(price[0]))
+        out["price"], out["at_ms"] = p, price[1]
+        if stop < p <= limit:
+            out["now"] = {"risk": qty * (p - stop),
+                          "stop_pct": ((stop - p) / p * 100).quantize(Decimal("0.1"))}
+    return out
+
+
+def _money(x: Decimal) -> str:
+    q = Decimal(str(x)).quantize(Decimal("0.01"))
+    return f"${q:,.2f}"
+
+
+def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
+    """The slots, in their order. `network` names the price's source when the
+    header does not already say it."""
+    d, coin = plan_decimals(fiche), fiche["instrument"]
+    out = []
+    if "price" in n:
+        out.append(f"Price {_b(price_text(n['price'], d))} "
+                   + esc(f"· {local_time(n['at_ms'] // 1000)}" + (f" · {network}" if network else "")))
+    else:
+        out.append(esc("Price unavailable"))
+    entry = "≤ " + price_text(n["limit"], d)
+    out.append(f"Entry {_b(esc(entry))}")
+    pct = n["now"]["stop_pct"] if n["now"] else ((n["stop"] - n["limit"]) / n["limit"] * 100
+                                                  ).quantize(Decimal("0.1"))
+    out.append(f"Stop loss {_b(price_text(n['stop'], d))} " + esc(f"· {_signed_pct(pct)}"))
+    #: THE KEY LEVEL NAMED, short (Vincent, 2026-10-03); a projection says it is one.
+    t = fiche["target"]
+    kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure"
+                        else "")
+    out.append(f"Target {_b(price_text(n['target'], d))} " + esc(f"· {kind} · sell ⅓"))
+    #: ONE RR PER PLAN, named by the price it is measured from (Vincent, 2026-10-03).
+    from .targets import RR_FROM
+    rr = n["plan"]
+    out.append(f"RR {_b(esc(str(rr['rr'])))} "
+               + esc(f"· from {RR_FROM[rr['basis']]} {price_text(rr['price'], d)}"))
+    size = f"{qty_text(n['qty'])} {coin}"
+    notional = f"${Decimal(str(n['notional'])).quantize(Decimal(1)):,}"
+    out.append(f"Size {_b(esc(size))} " + esc(f"· {notional}"))
+    risk_pct = qty_text(fiche["risk_pct"])
+    if n["now"]:
+        risk_now = "−" + _money(n["now"]["risk"])
+        out.append(f"Risk {_b(esc(risk_now))} "
+                   + esc(f"now · −{_money(n['risk_limit'])} at the limit ({risk_pct} %)"))
+    else:
+        risk_limit = "−" + _money(n["risk_limit"])
+        out.append(f"Risk {_b(esc(risk_limit))} "
+                   + esc(f"at the limit ({risk_pct} %)"))
+    return out
+
+
+def _signed_pct(x: Decimal) -> str:
+    return f"{'+' if x >= 0 else '−'}{abs(x)} %"
 
 
 def no_order_reason(proposee: dict) -> str:
@@ -426,13 +521,9 @@ def no_order_reason(proposee: dict) -> str:
 
 def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=None,
               off=None) -> str:
-    """THE RULES-v3 CARD, short. `price` is `(mark, at_ms)`: Testnet's for a
-    Testnet order (`testnet = {"proposee", "busy"}`), else Mainnet's;
-    `off` says why no order can be sent (a recommendation, no button)."""
-    from . import targets
-    from .testnet import qty_text
-    w, t = fiche["entry_window"], fiche["target"]
-    stop, top = Decimal(fiche["initial_stop"]), Decimal(w["max_price"])
+    """THE RULES-v3 CARD, in the message grammar. `price` is `(mark, at_ms)`:
+    Testnet's for a Testnet order (`testnet = {"proposee", "busy"}`), else
+    Mainnet's; `off` says why no order can be sent (no button then)."""
     head = "Testnet order" if testnet else "recommendation"
     lines = [_b(f"{label(number)} {fiche['instrument']} · LONG") + esc(f" · {head}"),
              f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}"]
@@ -446,32 +537,26 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=No
     elif state:
         lines.append(_b("⚠️ " + esc(state)))
     lines.append("")
-    network = "Testnet" if testnet else "Mainnet"
-    if price is None:
-        lines.append(esc(f"{network} price unavailable"))
-    else:
-        lines.append(f"Price now {_b(esc(str(price[0])))} "
-                     + esc(f"· {local_time(price[1] // 1000, seconds=True)} · {network}"))
-    if testnet:
-        p = testnet["proposee"]
-        lines.append(esc("At Confirm: buy ") + _b(esc(qty_text(p["quantity"])))
-                     + esc(" at ") + _b(esc(f"≤ {limit_text(p, fiche)}"))
-                     + esc(", at once; the rest is cancelled"))
-    else:
-        lines.append(f"Max price {_b(esc(w['max_price']))}")
-    #: ONE R, THE PRUDENT ONE: at the order's limit, the plan's max price.
-    lines.append(f"SL {_b(esc(fiche['initial_stop']))} · Target {_b(esc(t['price']))} "
-                 + esc(f"({targets.r_shown(t, top, stop)}R), a third sold there"))
-    risk = testnet["proposee"]["risk_to_stop"] if testnet else fiche["risk_ref_usd"]
-    lines.append(esc(f"Risk −{_dollars(risk)} at the stop · "
-                     f"{qty_text(fiche['risk_pct'])} % of capital"))
+    n = numbers(fiche, price=price,
+                quantity=testnet["proposee"]["quantity"] if testnet else None)
+    lines += trade_lines(fiche, n, network=None if testnet else "Mainnet")
     x = fiche.get("exposure_at_press")
     if x and x["over"]:
         #: THE MAINNET BENCHMARKS ALERT, NEVER REFUSE — shown only when gone over.
         lines.append(_b("⚠️ Mainnet risk alert: " + esc(" · ".join(x["over"]))))
     if page_url:
-        lines.append(f'<a href="{esc(page_url)}">Plan ›</a>')
+        lines += ["", f'<a href="{esc(page_url)}">Plan ›</a>']
     return "\n".join(lines)
+
+
+def _r1(r) -> str:
+    x = Decimal(str(r)).quantize(Decimal("0.1"))
+    return f"{'+' if x >= 0 else '−'}{abs(x)}"
+
+
+def limit_text(proposee: dict, fiche: dict) -> str:
+    """The order's limit at the plan's precision (0.1129 → 0.11290)."""
+    return price_text(proposee["limit_px"], plan_decimals(fiche))
 
 
 def confirmation(fiche: dict, number: int, *, until_ts) -> str:
@@ -526,11 +611,14 @@ def expired_view(v: dict, number: int, *, at_ts) -> str:
 def position_view(fiche: dict, number: int, *, journal_url=None) -> str:
     """The card once its execution is declared: a position now exists, the
     one the trader declared — never before (an approval is not a trade)."""
+    from . import targets
     d = fiche["execution"]["declared"]
+    rr = (f" · RR {targets.plan_rr(fiche)['rr']}"
+          if fiche.get("target") and fiche.get("entry_window") else "")
     lines = [_b(f"{label(number)} {fiche['instrument']} · position"),
-             esc(f"Entry {d['entry_price']} · size {d['size']} · {d['venue']}")]
+             esc(f"Entry {d['entry_price']} · size {d['size']}{rr} · {d['venue']}")]
     if journal_url:
-        lines.append(f'<a href="{esc(journal_url)}">View position ›</a>')
+        lines += ["", f'<a href="{esc(journal_url)}">View position ›</a>']
     return "\n".join(lines)
 
 

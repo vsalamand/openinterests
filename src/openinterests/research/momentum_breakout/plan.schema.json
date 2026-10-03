@@ -1346,7 +1346,8 @@
        "enum": [
         "plan price + 0.5 R",
         "10 % stop limit",
-        "under a credible resistance"
+        "under a credible resistance",
+        "2R to the Target"
        ]
       },
       "state": {
@@ -1355,7 +1356,8 @@
         "triggered",
         "invalidated",
         "target reached",
-        "expired before entry"
+        "expired before entry",
+        "withdrawn"
        ]
       },
       "triggered_at": {

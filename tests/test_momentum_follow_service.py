@@ -369,7 +369,9 @@ from tests.momentum_v3_example import v3_fiche  # noqa: E402
 V3 = v3_fiche()
 
 
-def test_the_follow_triggers_the_reference_in_the_zone_and_a_restart_rebuilds_it(tmp_path):
+def test_the_follow_triggers_the_reference_under_the_limit_and_a_restart_rebuilds_it(tmp_path):
+    """The order at Confirm: the first mark at or under the buy limit 3.5333
+    enters, under the pivot 3.500 too (Vincent, 2026-10-02/03)."""
     svc, clock, store = service(tmp_path, fiche=copy.deepcopy(V3))
     end = stream(svc, clock, [3.42, 3.45, 3.60, 3.52, 3.55], start=E + S)
     svc.flush(end, force=True)
@@ -377,7 +379,7 @@ def test_the_follow_triggers_the_reference_in_the_zone_and_a_restart_rebuilds_it
     assert record.validate(f) == []
     w = f["entry_window"]
     assert (w["state"], w["triggered_price"], w["triggered_at"]) == (
-        "triggered", "3.52", record.iso(E + 4 * S))
+        "triggered", "3.42", record.iso(E + S))
     assert w["first_above_max_at"] == record.iso(E + 3 * S)
     assert f["result"]["state"] == "open" and f["status"] == "active"
     assert [e["kind"] for e in f["events"]].count("triggered") == 1
@@ -385,13 +387,14 @@ def test_the_follow_triggers_the_reference_in_the_zone_and_a_restart_rebuilds_it
     stream(again, clock2, [3.56], start=end + S)
     again.flush(end + 2 * S, force=True)
     f2 = store.load(V3["plan_id"])
-    assert f2["entry_window"]["triggered_price"] == "3.52"
+    assert f2["entry_window"]["triggered_price"] == "3.42"
     assert [e["kind"] for e in f2["events"]].count("triggered") == 1
 
 
 def test_a_plan_invalidated_before_entry_closes_without_a_reference_trade(tmp_path):
+    """Above the buy limit, then at the stop: never entered, invalidated."""
     svc, clock, store = service(tmp_path, fiche=copy.deepcopy(V3))
-    end = stream(svc, clock, [3.40, 3.20, 3.17], start=E + S)
+    end = stream(svc, clock, [3.60, 3.58, 3.17], start=E + S)
     svc.flush(end, force=True)
     f = store.load(V3["plan_id"])
     assert f["entry_window"]["state"] == "invalidated" and f["status"] == "closed"

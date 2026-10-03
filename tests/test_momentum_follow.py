@@ -361,12 +361,14 @@ def entry(**over):
     return fw.ConditionalEntry(v3_fiche(**over))
 
 
-def test_the_reference_enters_at_the_first_mark_within_the_entry_zone():
+def test_the_reference_enters_at_the_first_mark_under_the_buy_limit():
+    """Aligned on the order at Confirm (Vincent, 2026-10-02/03): no crossing of
+    the pivot is required — the reference buys at the first mark at or under
+    the buy limit, as a limit order sent then would."""
     e = entry()
-    assert e.observe(E + 5 * S, D("3.45")) == []          # under the entry level: waits
-    assert e.observe(E + 6 * S, D("3.60")) == []          # above the zone's top: no entry
-    [ev] = e.observe(E + 9 * S, D("3.52"))
-    assert ev["kind"] == "triggered" and e.triggered == (E + 9 * S, D("3.52"))
+    assert e.observe(E + 6 * S, D("3.60")) == []          # above the buy limit: no entry
+    [ev] = e.observe(E + 9 * S, D("3.45"))                # under the pivot 3.500: enters
+    assert ev["kind"] == "triggered" and e.triggered == (E + 9 * S, D("3.45"))
     assert e.above == E + 6 * S and e.state == "triggered"
 
 
@@ -446,3 +448,13 @@ def test_without_a_target_nothing_is_sold_before_the_stop():
     lg = leg(time_limit_ms=None)
     feed(lg, [(E + 5 * S, 9.0), (E + 10 * S, 3.0)])
     assert lg.sale is None and lg.result({})["target_sale"] is None
+
+
+def test_the_reference_s_risk_and_plus_2r_come_from_its_own_entry_never_from_b():
+    """Vincent, 2026-10-03: B recognises the structure only; the R is measured
+    on the real entry. Entered at 3.45 with the stop 3.180: risk = size ×
+    0.27, +2R at 3.45 + 2 × 0.27 = 3.99."""
+    f = v3_fiche()
+    leg = fw.reference_leg_at(f, E, "3.45")
+    assert leg.activation == D("3.99")
+    assert leg.risk_usd == D(f["size_ref"]) * D("0.27")

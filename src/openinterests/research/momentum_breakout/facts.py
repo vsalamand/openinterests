@@ -89,16 +89,20 @@ def deltas(candidate: dict, fiche: "dict | None" = None) -> str:
 
 
 def deltas_v3(c: dict, fiche: "dict | None" = None) -> str:
-    """Rules v3 (entry at Confirm, Vincent 2026-10-02): the Target's distance
-    in R if bought at the plan's max price — the order's limit, the worst
-    case — · Δ OI 24 h. No distance to the pivot: no crossing is required."""
+    """Rules v3, one line per plan (Vincent, 2026-10-03): the RR, then three of
+    the strategy's own indicators — the 7-day outperformance against its
+    comparator, the trend's strength (ADX) and the open interest over 72 h,
+    the filter's own window. Stable: the plan's RR (`targets.plan_rr`), the
+    indicators as the plan read them."""
     from . import targets
-    if fiche and fiche.get("target"):
-        target = (f"Target {targets.r_shown(fiche['target'], fiche['entry_window']['max_price'], fiche['initial_stop'])}"
-                  f"R")
-    else:
-        target = f"Target {NA}"
-    return f"{target} · ΔOI 24h {_change(c.get('oi_now'), c.get('oi_d1'))}"
+    if not fiche or not fiche.get("target"):
+        return f"ΔOI {_change(c.get('oi_now'), c.get('oi_d1'))}"
+    rr = targets.plan_rr(fiche)["rr"]
+    name, gap = _BEATS_7D.match(_filter(fiche, "relative strength")).groups()
+    gap = D(gap)
+    oi_now, oi_before = (D(x) for x in _OI.match(_filter(fiche, "open interest")).groups())
+    return (f"RR {rr} · vs {name} {'+' if gap >= 0 else '−'}{_q(abs(gap) * 100, '0.1')} pts"
+            f" · ADX {_q(D(_filter(fiche, 'ADX')))} · OI 72h {_pct(oi_now / oi_before - 1)}")
 
 
 # -- the card ------------------------------------------------------------------------

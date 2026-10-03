@@ -85,11 +85,12 @@ LEVEL_KINDS = ("previous week high", "previous week low", "previous month high",
 #: the entry level; triggered (the reference entered); closed for good —
 #: invalidated at the stop, the Target reached, or expired before any entry.
 ENTRY_STATES = ("waiting", "triggered", "invalidated", "target reached",
-                "expired before entry")
+                "expired before entry", "withdrawn")
 #: WHY A DECLARED EXECUTION IS OFF-PLAN (rules v3): recorded, never refused.
 OFF_PLAN = ("above the plan's maximum price", "stop more than 10 % below the fill",
             "plan closed before the fill", "not approved", "fill under the entry level")
-MAX_BASES = ("plan price + 0.5 R", "10 % stop limit", "under a credible resistance")
+MAX_BASES = ("plan price + 0.5 R", "10 % stop limit", "under a credible resistance",
+             "2R to the Target")
 
 # -- the specification: one source for the validator and the JSON Schema -----
 
@@ -204,8 +205,9 @@ FICHE["signal"] = opt({"timeframe": enum("4h"),
                        "origin": DEC, "origin_at": TIME, "confirmed_at": TIME,
                        "last_close": DEC, "last_close_at": TIME, "detected_at": TIME})
 #: THE CONDITIONAL ENTRY (rules v3, null for v2): approvable from the entry
-#: level up to `max_price` — the lower of the entry + 0.5 R and the price
-#: where the stop would lie 10 % away, a convention — until it closes for
+#: level up to `max_price` — the buy limit, the lowest of the price where the
+#: stop would lie 10 % away, one step under a credible resistance and the
+#: price that leaves 2R to the Target (`plans.buy_limit`) — until it closes for
 #: good: invalidated at the stop, the Target reached once, or expired before
 #: any entry. `triggered_*`: the reference entry, the first mark within the
 #: zone. Written by the reference follow.

@@ -387,7 +387,7 @@ class ConditionalEntry:
     Every closure is for good: a price back inside does not reopen it. Only
     observed marks count; interruptions are the follow's own record."""
 
-    CLOSED = ("invalidated", "target reached", "expired before entry")
+    CLOSED = ("invalidated", "target reached", "expired before entry", "withdrawn")
 
     def __init__(self, fiche: dict):
         w = fiche["entry_window"]
@@ -401,6 +401,11 @@ class ConditionalEntry:
         self.triggered = self.closed = None
         self.target_at = self.above = None
         self.observations = 0
+        #: A WITHDRAWN PLAN STAYS WITHDRAWN: the operator's act (`withdraw`) is
+        #: not a price event, so no replay of the marks can reopen it.
+        if w["state"] == "withdrawn":
+            self.state = "withdrawn"
+            self.closed = (record.ms(w["closed_at"]), D(w["closed_price"]))
 
     def _close(self, state, t, mark, detail, kind) -> list:
         self.state, self.closed = state, (int(t), mark)
@@ -425,10 +430,13 @@ class ConditionalEntry:
                 return self._close("expired before entry", t_ms, mark,
                                    "the signal expired before any entry",
                                    "expired_before_entry")
-            if self.level <= mark <= self.top:
+            #: THE ORDER AT CONFIRM, NO CROSSING OF THE PIVOT (Vincent,
+            #: 2026-10-02/03): the reference buys at the first mark at or
+            #: under the buy limit.
+            if mark <= self.top:
                 self.state, self.triggered = "triggered", (int(t_ms), mark)
                 return [{"kind": "triggered", "at_ms": int(t_ms),
-                         "detail": f"price {mark} within the entry zone {self.level}–{self.top}"}]
+                         "detail": f"price {mark} at or under the buy limit {self.top}"}]
         if mark > self.top and self.above is None:
             self.above = int(t_ms)
         return []
@@ -444,15 +452,33 @@ class ConditionalEntry:
                     first_above_max_at=iso(self.above))
 
 
+def withdraw(fiche: dict, *, at_ms: int, mark, why: str) -> dict:
+    """THE PLAN WITHDRAWN BY THE OPERATOR (Vincent, 2026-10-03): a rules-v3
+    plan still waiting, never approved into a trade, closed for good with its
+    reason — the first use, a plan issued under the superseded rule that
+    measured from B. Raises ValueError on any other plan."""
+    w = fiche.get("entry_window")
+    if not w or w["state"] != "waiting" or fiche["execution"]["state"] != "not entered":
+        raise ValueError("only a waiting plan with no execution can be withdrawn")
+    f = dict(fiche, status="closed",
+             entry_window=dict(w, state="withdrawn", closed_at=record.iso(at_ms),
+                               closed_price=str(mark)))
+    f["events"] = list(fiche["events"]) + [{"kind": "entry_closed", "at": record.iso(at_ms),
+                                            "detail": f"withdrawn: {why}"}]
+    return f
+
+
 def conditional_entry(fiche: dict) -> "ConditionalEntry | None":
     return ConditionalEntry(fiche) if fiche["entry"]["mode"] == "conditional" else None
 
 
 def reference_leg_at(fiche: dict, t_ms: int, price) -> Leg:
     """The reference position of a conditional plan, from its trigger."""
-    return Leg(entry_price=D(price), entry_ms=int(t_ms), stop=fiche["initial_stop"],
-               size=fiche["size_ref"], risk_usd=fiche["risk_ref_usd"],
-               activation=fiche["activation_2r_price"], time_limit_ms=None, **_fee(fiche),
+    #: ITS OWN ENTRY SETS ITS RISK AND ITS +2R — never B (Vincent, 2026-10-03).
+    entry, stop = D(price), D(fiche["initial_stop"])
+    return Leg(entry_price=entry, entry_ms=int(t_ms), stop=stop,
+               size=fiche["size_ref"], risk_usd=D(fiche["size_ref"]) * (entry - stop),
+               activation=plus_2r(entry, stop), time_limit_ms=None, **_fee(fiche),
                target=(fiche.get("target") or {}).get("price"))
 
 
@@ -509,7 +535,10 @@ def apply(fiche: dict, ref: "Leg | None", trade: "Leg | None", rates: dict, even
                          "updated_at": None if ref.trailing_updated_ms is None or not
                          ref.trailing_active else record.iso(ref.trailing_updated_ms)}
         med, mx = ref.median_interval_s(), ref.max_interval_s()
-        f["follow"] = {"observations": ref.observations,
+        #: THE ENTRY'S OWN MARKS COUNT: a reference entered at its first mark
+        #: (the order at Confirm) is followed from that mark on.
+        f["follow"] = {"observations": max(ref.observations,
+                                           entry.observations if entry is not None else 0),
                        "median_interval_s": None if med is None else str(med),
                        "max_interval_s": None if mx is None else str(mx),
                        "interruptions": [{"from": record.iso(i["from_ms"]),

@@ -88,8 +88,8 @@ def test_a_testnet_journal_never_shows_a_mainnet_result_as_realised():
 
 def test_a_target_under_your_plus_2r_is_said_so():
     _snap, files = journal_with(declared())
-    #: (3.620 − 3.512) / (3.512 − 3.180) = 0.33 R
-    assert "0.33R · sell a third there (recommended) — under your +2R" in \
+    #: (3.620 − 3.512) / (3.512 − 3.180) = 0.33: the fill's RR replaces the plan's
+    assert "RR 0.3 · sell a third there (recommended) — under your +2R" in \
         files[f"fiche-{PID}.html"]
 
 

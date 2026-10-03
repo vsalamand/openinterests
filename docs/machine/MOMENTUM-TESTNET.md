@@ -8,7 +8,10 @@ The tests that prove each point are in `tests/test_momentum_testnet_trader.py`.
 ## 1 · Entry at Confirm
 
 - « Approve » prepares the decision; « Confirm » authorizes **one** order.
-- The order is a limit IOC (executed at once) at the plan's **maximum price**, on Testnet.
+- The order is a limit IOC (executed at once) at the plan's **buy limit**, on Testnet. The
+  buy limit leaves at least **2R to the Target** (Vincent, 2026-10-03): it is the lowest of
+  B + 0.5R, the 10 % stop limit, one step under a credible resistance, and
+  (Target + 2 × stop) / 3. The reference outcome enters at the first price at or under it.
   Any quantity not filled at once is cancelled. No crossing of the entry level is required.
 - The confirmation screen shows:
   - the Testnet price with its time;

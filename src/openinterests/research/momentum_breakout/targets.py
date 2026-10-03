@@ -136,6 +136,43 @@ def r_shown(target, price, stop) -> str:
     return f"{'+' if r >= 0 else '−'}{abs(r)}"
 
 
+def rr(target_price, price, stop) -> Decimal:
+    """(Target − price) / (price − stop), rounded once to a tenth, half up."""
+    from decimal import ROUND_HALF_UP
+    p, st = Decimal(str(price)), Decimal(str(stop))
+    return ((Decimal(str(target_price)) - p) / (p - st)).quantize(Decimal("0.1"),
+                                                                  rounding=ROUND_HALF_UP)
+
+
+#: WHICH PRICE THE PLAN'S RR IS MEASURED FROM, as every screen names it.
+RR_FROM = {"detection": "the detection price", "buy limit": "the buy limit",
+           "fill": "the fill"}
+
+
+def plan_rr(fiche: dict) -> dict:
+    """THE PLAN'S RR (Vincent, 2026-10-03): ONE number per plan, the same on the
+    list, the card and the plan's page. Before any fill it is measured from the
+    plan's reference price, set once at issuance (`execution.suggested`): the
+    price at the detection, or the buy limit when the detection price was above
+    it. Once a fill exists, the fill's average price replaces it. The buy limit
+    is what keeps RR ≥ 2 at any fill under it; it is never the RR shown.
+    `{"rr", "price", "basis"}`, basis in RR_FROM."""
+    declared = fiche["execution"].get("declared")
+    if declared:
+        price, basis = Decimal(str(declared["entry_price"])), "fill"
+    else:
+        price = Decimal(str(fiche["execution"]["suggested"]["entry_price"]))
+        basis = ("buy limit" if price >= Decimal(fiche["entry_window"]["max_price"])
+                 else "detection")
+    return {"rr": rr(fiche["target"]["price"], price, fiche["initial_stop"]),
+            "price": price, "basis": basis}
+
+
+def r_at(target_price, price, stop) -> str:
+    """The R from `price` to a level, two decimals (the plan's record)."""
+    return _r(D(str(target_price)), D(str(price)), D(str(stop)))
+
+
 def r_from(target: dict, price, stop) -> str:
     """The Target's distance in R from another price (current, or a fill)."""
     return _r(D(target["price"]), D(str(price)), D(str(stop)))

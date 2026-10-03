@@ -34,8 +34,48 @@ from openinterests.research.momentum_breakout import watch as W
 D = Decimal
 HERE = Path(__file__).parent / "fixtures" / "momentum"
 GOLDEN = HERE / "ux"
-PLAN = json.loads((HERE / "hbar_plan.json").read_text())
+def _under_the_rule(f, step, mark):
+    """The real plan as the 2026-10-03 rule issues it: its buy limit at 2R;
+    size, risk (1 %) and stop distance at that limit; its reference price the
+    detection's `mark` (the limit when the mark is above it), from which the
+    plan's RR, +2R and the obstacles' R are measured — never from B."""
+    from decimal import ROUND_DOWN
+    from openinterests.research.momentum_breakout import plans, targets
+    w = f["entry_window"]
+    top, basis = plans.buy_limit(D(w["max_price"]), w["max_basis"], target=f["target"]["price"],
+                                 stop=f["initial_stop"], step=D(step))
+    stop, distance = D(f["initial_stop"]), top - D(f["initial_stop"])
+    szd = max(0, -D(f["size_ref"]).normalize().as_tuple().exponent)
+    size = (D(f["reference_capital_usd"]) * D("0.01") / distance).quantize(
+        D(10) ** -szd, rounding=ROUND_DOWN)
+    f["entry_window"] = dict(w, max_price=str(top), max_basis=basis)
+    f["entry"] = dict(f["entry"], price=str(top))
+    ref = min(D(str(mark)), top)
+    f.update(size_ref=str(size), risk_ref_usd=str(size * distance),
+             stop_distance_pct=str((distance / top * 100).quantize(D("0.01"))),
+             activation_2r_price=str((ref + 2 * (ref - stop)).quantize(D(step))))
+    f["execution"] = dict(f["execution"], suggested=dict(f["execution"]["suggested"],
+                                                         entry_price=str(ref), size=str(size)))
+    f["target"] = dict(f["target"], r_from_plan=targets.r_at(f["target"]["price"], ref, stop),
+                       obstacles=[dict(o, r_from_plan=targets.r_at(o["price"], ref, stop))
+                                  for o in f["target"]["obstacles"]])
+    return f
+
+
 SCAN = json.loads((HERE / "hbar_scan.json").read_text())
+BTC_SCAN = json.loads((HERE / "btc_scan.json").read_text())
+
+
+def _mark(scan, coin):
+    return next(c["mark"] for c in scan["candidates"] if c["coin"] == coin)
+
+
+PLAN = _under_the_rule(json.loads((HERE / "hbar_plan.json").read_text()), "0.00001",
+                       _mark(SCAN, "HBAR"))
+BTC = _under_the_rule(json.loads((HERE / "btc_plan.json").read_text()), "1", _mark(BTC_SCAN, "BTC"))
+#: The BTC card opened at 10:13:46 Paris on 2026-10-03, as on Vincent's phone.
+BTC_NOW = ("84978.0", rec.ms("2026-10-03T08:13:46.000Z"))
+BTC_PAGE = "http://192.168.1.6:8787/plan-mbs-BTC-2026100212-2026100216.html"
 ACCOUNT = "0x" + "c3" * 20
 PAGE = "http://192.168.1.6:8787/plan-mbs-HBAR-2026093012-2026100120.html"
 #: The card opened at 16:39:23 Paris (14:39:23 UTC), as on Vincent's phone.
@@ -49,18 +89,23 @@ def plan(**over):
     return f
 
 
-def order():
-    fiche, why_not = tn.fiche_for(plan(), 1, OPENED_MS // 1000 - 160, account=ACCOUNT,
-                                  sz_decimals=0, page_url=PAGE)
+def order(f=None, number=1, szd=0):
+    fiche, why_not = tn.fiche_for(f or plan(), number, OPENED_MS // 1000 - 160,
+                                  account=ACCOUNT, sz_decimals=szd, page_url=PAGE)
     assert fiche is not None, why_not
     return fiche
 
 
-def rows(no_order):
-    c = SCAN["candidates"][0]
-    return [{"coin": "HBAR", "number": 1, "state": "to decide", "reason": None, "nonce": "n",
-             "expires_ms": rec.ms(PLAN["signal_expires_at"]), "no_order": no_order,
-             "metrics": why.deltas_v3(c, plan())}]
+def btc():
+    return copy.deepcopy(BTC)
+
+
+def rows(no_order, scan=None, f=None, number=1):
+    scan, f = scan or SCAN, f or plan()
+    c = scan["candidates"][0]
+    return [{"coin": f["instrument"], "number": number, "state": "to decide", "reason": None,
+             "nonce": "n", "expires_ms": rec.ms(f["signal_expires_at"]), "no_order": no_order,
+             "metrics": why.deltas_v3(c, f)}]
 
 
 def declared(f):
@@ -72,6 +117,16 @@ def declared(f):
 
 
 STATES = {
+    # -- BTC, 2026-10-03: a Target close above the pivot, the limit at 2R ----------------
+    "btc-list-orders-on": lambda: tg.scan_list(BTC_SCAN, rows(None, BTC_SCAN, btc(), 2),
+                                               url="http://192.168.1.6:8787"),
+    "btc-card-order-possible": lambda: tg.plan_card(
+        btc(), 2, page_url=BTC_PAGE, price=BTC_NOW,
+        testnet={"proposee": order(btc(), 2, szd=5), "busy": None}),
+    "btc-card-orders-off": lambda: tg.plan_card(btc(), 2, page_url=BTC_PAGE, price=BTC_NOW,
+                                                off="Testnet orders are off"),
+    "btc-confirmation": lambda: tn.confirmation(btc(), order(btc(), 2, szd=5), 2, price=BTC_NOW,
+                                                until_ts=BTC_NOW[1] // 1000 + 60),
     # -- the list --------------------------------------------------------------------------
     "list-orders-off": lambda: tg.scan_list(SCAN, rows("Testnet orders are off"),
                                             url="http://192.168.1.6:8787"),
@@ -83,7 +138,7 @@ STATES = {
         plan(), 1, page_url=PAGE, price=NOW, testnet={"proposee": order(), "busy": None}),
     "card-contract-busy": lambda: tg.plan_card(
         plan(), 1, page_url=PAGE, price=NOW,
-        testnet={"proposee": order(), "busy": "a Testnet trade (#1) is active on HBAR"}),
+        testnet={"proposee": order(), "busy": "a trade (#1) is active on HBAR"}),
     "card-above-max-price": lambda: tg.plan_card(
         plan(), 1, page_url=PAGE, price=("0.11312", OPENED_MS),
         testnet={"proposee": order(), "busy": None}),
@@ -92,6 +147,9 @@ STATES = {
     "card-plan-closed": lambda: tg.closed_view(plan(entry_window=dict(
         PLAN["entry_window"], state="target reached", closed_at="2026-10-03T09:12:00.000Z",
         closed_price="0.13101")), 1),
+    "card-plan-withdrawn": lambda: tg.closed_view(plan(entry_window=dict(
+        PLAN["entry_window"], state="withdrawn", closed_at="2026-10-03T14:00:00.000Z",
+        closed_price="0.10400")), 1),
     # -- the confirmation and the card after a decision -------------------------------------
     "confirmation": lambda: tn.confirmation(plan(), order(), 1, price=NOW,
                                             until_ts=OPENED_MS // 1000 + 60),
@@ -103,14 +161,16 @@ STATES = {
     # -- the order's real cycle ----------------------------------------------------------------
     "order-sent": lambda: tn.sent(1, "HBAR", qty=442.0, limit_px="0.11290"),
     "filled": lambda: tn.filled(1, "HBAR", qty=D(442), requested=D(442), avg=D("0.10532"),
-                                stop="0.10161", at_ms=OPENED_MS + 140_000),
+                                stop="0.10161", at_ms=OPENED_MS + 140_000,
+                                target=PLAN["target"]["price"]),
     "partly-filled": lambda: tn.filled(1, "HBAR", qty=D(300), requested=D(442),
                                        avg=D("0.10532"), stop="0.10161",
-                                       at_ms=OPENED_MS + 140_000),
+                                       at_ms=OPENED_MS + 140_000,
+                                       target=PLAN["target"]["price"]),
     "not-executed": lambda: tn.not_filled(1, "HBAR", limit_px="0.11290"),
     "rejected": lambda: tn.rejected(1, "HBAR", why_text="Insufficient margin to place order."),
     "no-trade": lambda: tn.no_trade(1, "HBAR", why_text=(
-        "a Testnet position is already open on HBAR: one trade at a time")),
+        "a position is already open on HBAR: one trade at a time")),
     "protected": lambda: tn.protected(1, "HBAR", trigger=0.10161, qty=442.0),
     "target-sale-placed": lambda: tn.target_sale_placed(1, "HBAR", qty=D(147),
                                                         price=0.13096),
@@ -149,17 +209,36 @@ def test_no_card_tells_to_enter_by_hand_above_the_pivot():
         assert "declare your fill" not in text, state
 
 
-def test_the_card_holds_what_one_decides_on_and_nothing_else():
-    card = STATES["card-order-possible"]()
-    for needed in ("Price now <b>0.10532</b> · 16:39:23 · Testnet", "At Confirm: buy",
-                   "≤ 0.11290", "SL <b>0.10161</b>", "Target <b>0.13096</b> (+1.6R)",
-                   "Risk −$4.99 at the stop",
-                   "Valid until", "Plan ›"):
-        assert needed in card, needed
+def test_the_card_holds_the_seven_slots_in_their_order_and_nothing_else():
+    card = STATES["btc-card-order-possible"]()
+    slots = [l.split(" ")[0] for l in card.splitlines()[3:10]]
+    assert slots == ["Price", "Entry", "Stop", "Target", "RR", "Size", "Risk"]
     for moved in ("Structure (4h)", "Context (Daily)", "EMA 50", "RSI", "Before it:",
                   "+2R", "convention", "weekly swing", "R to the Target", "Risk ≤"):
         assert moved not in card, f"{moved} belongs to the plan's page"
-    assert len(card.splitlines()) <= 10
+
+
+#: THE GRAMMAR, checked on every message the bot sends (Vincent, 2026-10-03).
+GRAMMAR = [
+    (r"\d{3,}\.0(?!\d)", "a « .0 » after a price"),
+    (r"(?<![\d,.])\d{5,}(?![\d])", "a large number without its thousands separator"),
+    (r"RR <b>(−|-|0\.0)", "an RR of zero or less"),
+]
+
+
+@pytest.mark.parametrize("state", sorted(STATES))
+def test_every_message_keeps_the_grammar(state):
+    import re
+    text = STATES[state]()
+    shown = re.sub(r'href="[^"]*"', "", text)            # what the reader sees
+    for pattern, what in GRAMMAR:
+        assert not re.search(pattern, shown), f"{state}: {what}"
+    lines = text.splitlines()
+    for k, line in enumerate(lines):
+        if line.startswith("<a href") and k > 0:
+            assert lines[k - 1] == "", f"{state}: a link right under text"
+    assert shown.count("Testnet") <= 1, f"{state}: « Testnet » said twice"
+    assert len(lines) <= 14, f"{state}: {len(lines)} lines"
 
 
 def test_without_any_possible_order_the_absence_is_said_before_any_action():
@@ -179,3 +258,79 @@ def test_the_plan_page_holds_the_criteria_with_useful_rounded_numbers():
                    "ADX 52", "Target", "+2R"):
         assert needed in page, needed
     assert not re.search(r"\d\.\d{9,}", page), "a raw number reached the plan's page"
+
+
+def test_no_visible_text_changes_without_vincent_s_validation():
+    """Vincent, 2026-10-03: « un changement doit être validé, toujours ». Each
+    reference text is pinned by its sha256 in VALIDATED.json; a visible
+    change — wanted or not — fails here until he validates it and the file is
+    updated with it. docs/LIVRAISON.md keeps that file out of any autonomous
+    merge."""
+    import hashlib
+    manifest = json.loads((GOLDEN / "VALIDATED.json").read_text())
+    got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest()
+           for p in sorted(GOLDEN.glob("*.html"))}
+    assert got == manifest["states"], "a visible text changed without Vincent's validation"
+
+
+# -- one RR per plan (Vincent, 2026-10-03) ----------------------------------------------------
+
+def test_one_rr_per_plan_on_the_list_the_card_and_the_plan_page():
+    """The list, the card and the plan's page show the same RR, measured from
+    the same price, named on the card."""
+    from openinterests.research.momentum_breakout import facts, pages, targets
+    rr = targets.plan_rr(BTC)
+    assert (rr["rr"], rr["price"], rr["basis"]) == (D("3.5"), D("84658.0"), "detection")
+    assert facts.deltas_v3(BTC_SCAN["candidates"][0], BTC).startswith("RR 3.5 · ")
+    card = tg.trade_lines(BTC, tg.numbers(BTC, price=BTC_NOW), network=None)
+    assert [x for x in card if x.startswith("RR")] == [
+        "RR <b>3.5</b> · from the detection price 84,658"]
+    assert "RR 3.5 from the detection price 84,658" in "".join(pages._target_rows(BTC))
+
+
+def test_the_buy_limit_keeps_two_r_without_being_the_rr_shown():
+    """At the buy limit, and so at any fill under it, the exact RR is ≥ 2; the
+    RR shown is the plan's, measured elsewhere — 2.0 only when the detection
+    price was above the limit."""
+    from openinterests.research.momentum_breakout import plans, targets
+    for f in (BTC, PLAN):
+        t, s, lim = (D(str(x)) for x in (f["target"]["price"], f["initial_stop"],
+                                         f["entry_window"]["max_price"]))
+        assert (t - lim) / (lim - s) >= 2
+    for target, stop, top, step in ((87471, 83845, 92000, 1), (0.13096, 0.10161, 0.2, 0.00001),
+                                    (101, 99, 100.9, 0.01), (5000, 1, 10000, 1)):
+        lim, _ = plans.buy_limit(D(str(top)), "10 % stop limit", target=target, stop=stop,
+                                 step=D(str(step)))
+        assert (D(str(target)) - lim) / (lim - D(str(stop))) >= plans.MIN_R_AT_LIMIT
+    above = copy.deepcopy(BTC)
+    above["execution"]["suggested"]["entry_price"] = above["entry_window"]["max_price"]
+    assert targets.plan_rr(above)["basis"] == "buy limit"
+    assert targets.plan_rr(above)["rr"] == D("2.0")
+
+
+def test_the_fill_replaces_the_plan_rr():
+    from openinterests.research.momentum_breakout import targets
+    filled = declared(plan())
+    rr = targets.plan_rr(filled)
+    assert rr["basis"] == "fill"
+    assert rr["rr"] == targets.rr(PLAN["target"]["price"],
+                                  filled["execution"]["declared"]["entry_price"],
+                                  PLAN["initial_stop"])
+    assert f"RR {rr['rr']}" in tg.position_view(filled, 1)
+
+
+def test_a_withdrawn_plan_stays_closed_and_refuses_approve():
+    """Vincent, 2026-10-03: BTC #2, issued under the rule that measured from B,
+    is withdrawn by hand; no replay of the marks reopens it, Approve is refused."""
+    from openinterests.research.momentum_breakout import follow
+    w = follow.withdraw(copy.deepcopy(BTC), at_ms=rec.ms("2026-10-03T14:00:00.000Z"),
+                        mark="84900", why="issued under the superseded B rule")
+    assert w["status"] == "closed" and w["entry_window"]["state"] == "withdrawn"
+    assert w["events"][-1]["detail"] == "withdrawn: issued under the superseded B rule"
+    assert rec.validate(w) == []
+    entry = follow.ConditionalEntry(w)
+    assert entry.observe(rec.ms("2026-10-03T14:05:00.000Z"), "84800") == []
+    assert entry.window(w["entry_window"])["state"] == "withdrawn"
+    assert tg.approval_refusal(w, ("84800", 0)).startswith("Closed: the plan was withdrawn")
+    with pytest.raises(ValueError):
+        follow.withdraw(w, at_ms=0, mark="1", why="twice")

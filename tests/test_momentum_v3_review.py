@@ -19,13 +19,12 @@ def card(mark):
     return tg.plan_card(v3_fiche(), 1, price=(D(mark), record.ms("2026-10-02T00:00:49.000Z")))
 
 
-def test_one_prudent_r_on_the_target_line_whatever_the_price_now():
-    """Vincent, 2026-10-02: one R, the prudent one, at the order's limit (the
-    plan's max price), on the Target line — no R scenarios on the card."""
-    for now in ("3.450", "3.52"):
-        text = card(now)
-        assert "Target <b>3.620</b> (+0.2R), a third sold there" in text
-        assert "R to the Target" not in text
+def test_one_rr_per_plan_whatever_the_price_now():
+    """Vincent, 2026-10-03: one RR per plan, from the price it names — the
+    detection price 3.450 — whatever the price now; no R scenarios."""
+    assert "RR <b>0.6</b> · from the detection price 3.4500" in card("3.450")
+    assert "RR <b>0.6</b> · from the detection price 3.4500" in card("3.52")
+    assert "R to the Target" not in card("3.450")
 
 
 # 2 · a credible resistance inside the entry zone --------------------------------------

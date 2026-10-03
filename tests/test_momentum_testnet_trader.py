@@ -184,18 +184,18 @@ def test_the_card_names_the_testnet_order_and_its_price(tmp_path, sdk_types):
     assert (p["limit_px"], p["quantity"]) == (3.5333, 212.0)
     tn.sc.open(PID)
     card = tn.sc.double.envoyes[tn.sc.card(PID)]
-    assert "Price now <b>3.45</b>" in card["text"] and "· Testnet" in card["text"]
-    assert "At Confirm: buy <b>212</b> at <b>≤ 3.5333</b>" in card["text"]
+    assert "Price <b>3.4500</b>" in card["text"] and card["text"].count("Testnet") == 1
+    assert "Entry <b>≤ 3.5333</b>" in card["text"] and "Size <b>212 COINA</b>" in card["text"]
     assert card["reply_markup"] is not None                # Approve trade / Reject
     tn.sc.press("a", PID)
     screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
-    assert "Confirm sends: buy <b>212</b> at <b>≤ 3.5333</b>" in screen
-    assert "SL <b>3.180</b> · Target <b>3.620</b> (+0.2R)" in screen
-    assert "Risk −$74.90 at the stop" in screen and "≤ −" not in screen
+    assert "Entry <b>≤ 3.5333</b>" in screen and "Size <b>212 COINA</b>" in screen
+    assert "Stop loss <b>3.1800</b>" in screen and "Target <b>3.6200</b>" in screen
+    assert "Risk <b>−$57.24</b> now · −$74.90 at the limit" in screen
     assert tn.book.calls == []                       # nothing before Confirm
 
 
-@pytest.mark.parametrize("mark,why", [("3.54", "above the max price 3.5333"),
+@pytest.mark.parametrize("mark,why", [("3.54", "above the buy limit 3.5333"),
                                       ("3.625", "Target 3.620 reached")],
                          ids=["above-max", "target"])
 def test_approve_is_refused_at_the_press_outside_the_plan(tmp_path, sdk_types, mark, why):
@@ -290,7 +290,7 @@ def test_a_second_approval_during_an_active_trade_creates_no_order(tmp_path, sdk
     other = OTHER
     out = tn.sc.press("a", other)
     assert out["condition"] == "entree"
-    assert "a Testnet trade (#1) is active on COINA" in out["reponse"]
+    assert "a trade (#1) is active on COINA" in out["reponse"]
     #: EVEN A DECISION THAT REACHED THE REGISTRY sends nothing: the trader reads
     #: the account and the journal again before any order.
     from openinterests.research.machine.l4 import publication as P
@@ -308,7 +308,7 @@ def test_a_second_approval_during_an_active_trade_creates_no_order(tmp_path, sdk
     tn.cycle(dt=2)
     assert len(tn.book.calls) == calls
     assert tn.log("no_trade")[-1]["why"].startswith(
-        "a Testnet position is already open on COINA")
+        "a position is already open on COINA")
     assert any("no trade" in t and "one trade at a time" in t for t in tn.sent)
 
 
@@ -625,9 +625,9 @@ QUIET = dict(mark="3.45", positions=[], open_orders=[], undetermined=False, in_f
     ({"undetermined": True}, "not confirmed yet"),
     ({"in_flight": ["0xabc"]}, "not confirmed yet"),
     ({"listed": False}, "not listed on Testnet"),
-    ({"mark": None}, "no Testnet price"),
+    ({"mark": None}, "no price could be read"),
     ({"mark": "3.18"}, "at or under the stop"),
-    ({"mark": "3.62"}, "already reached on Testnet"),
+    ({"mark": "3.62"}, "is already reached"),
     ({"mainnet": None}, "no Mainnet price"),
     ({"mainnet": "3.40"}, "away from Mainnet's"),
     ({"positions": [{"coin": "COINB", "net": 5.0}]}, None),
@@ -778,7 +778,7 @@ def test_after_a_reboot_the_stop_is_seen_on_testnet_the_operator_alerted_then_re
     assert "Testnet trader stopped" in alert
     assert "COINA 212 held — protected: stop at 3.18 for 212 · Target sale at 3.62 for 70" \
         in alert
-    assert "put the Testnet key back in /run, then start the trader" in alert
+    assert "put the key back in /run, then start the trader" in alert
     tn.sc.t += 60
     look(tn, said)
     assert len(said) == 1                              # once per stop of the trader

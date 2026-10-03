@@ -152,19 +152,26 @@ def test_a_structure_becomes_a_conditional_plan_at_once(tmp_path):
     assert record.validate(f) == []
     assert f["plan_id"] == "mbs-COINA-1970102608-1970102708"
     assert f["version"] == 3 and f["score"] is None and f["time_limit_at"] is None
-    #: entry and stop from the structure: above B 3.00, one step under C 2.75
-    assert (f["entry"]["mode"], f["entry"]["price"], f["initial_stop"]) == \
-        ("conditional", "3.00", "2.7499")
+    #: B (3.00) recognises the structure only; the stop is one step under C 2.75; the
+    #: plan's entry is its buy limit (Vincent, 2026-10-03)
     w = f["entry_window"]
-    #: 1R 0.2501: + 0.5 R = 3.12505; 10 % stop limit 2.7499 / 0.9 = 3.05544…
+    #: the buy limit: the 10 % stop limit 2.7499 / 0.9 = 3.0554, lowered to keep 2R to the
+    #: Target 3.40: (3.40 + 2 × 2.7499) / 3 = 2.9666 — nothing measured from B
     assert (w["level"], w["max_price"], w["max_basis"], w["state"]) == (
-        "3.00", "3.0554", "10 % stop limit", "waiting")
+        "3.00", "2.9666", "2R to the Target", "waiting")
+    assert (f["entry"]["price"], f["initial_stop"]) == ("2.9666", "2.7499")
     t = f["target"]
-    #: the all-time high 3.40, never closed above: (3.40 − 3.00) / 0.2501 = 1.60 R
+    #: the all-time high 3.40, never closed above; the plan's R from its reference price,
+    #: the detection price 2.90 (under the limit): (3.40 − 2.90) / 0.1501 — the limit
+    #: keeps 2R at any fill under it, never the R shown (Vincent, 2026-10-03)
     assert (t["price"], t["kind"], t["r_from_plan"]) == ("3.40", "Hyperliquid all-time high",
-                                                         "1.60")
-    #: 1 % of $500 (Vincent, 2026-10-02): at most $5 at the stop after the size is rounded down
+                                                         "3.33")
+    assert f["execution"]["suggested"]["entry_price"] == "2.90"
+    assert (D("3.40") - D("2.9666")) / (D("2.9666") - D("2.7499")) >= 2
+    #: 1 % of $500 at the stop FROM THE LIMIT: size 5 / 0.2167, rounded down
     assert D("4.90") < D(f["risk_ref_usd"]) <= D("5.00") and D(f["risk_pct"]) <= D("1.00")
+    assert D(f["size_ref"]) * (D("2.9666") - D("2.7499")) == D(f["risk_ref_usd"])
+    assert (f["stop_distance_pct"], f["activation_2r_price"]) == ("7.30", "3.2002")
     assert f["signal"]["last_close"] == "2.90"
     assert "plans_written_ms" in rec["reads"]
 
@@ -380,3 +387,28 @@ def test_a_long_detection_judges_the_follow_when_it_issues_not_when_it_started(t
     rec = detect.run_detection(root=tmp_path, post=post, clock=lambda: now[0] / 1000,
                                sleep=lambda s: None, wait_s=0, issue_plans=True)
     assert rec["withheld"] == {} and rec["plans_issued"] == 1
+
+
+def test_the_buy_limit_keeps_at_least_2r_to_the_target(tmp_path):
+    """Vincent, 2026-10-03 (the BTC card: Target +0.0R at the limit): the
+    entry is the order at Confirm, so the worst price allowed must leave the
+    plan's minimum R — 2 — to the Target. The limit is the lower of the
+    zone's top and (Target + 2 × stop) / 3, rounded down to the price step;
+    the plan is never rejected for its distance from the pivot."""
+    ready(tmp_path)
+    rec = detect_in(tmp_path, World(), issue=True)
+    f = record.Store(tmp_path).load(rec["plans"][0])
+    w = f["entry_window"]
+    #: (3.40 + 2 × 2.7499) / 3 = 2.96660 → 2.9666, under the 10 % stop limit 3.0554
+    assert (w["max_price"], w["max_basis"]) == ("2.9666", "2R to the Target")
+    assert record.validate(f) == []
+
+
+def test_the_buy_limit_rule_alone():
+    from decimal import Decimal as D
+    from openinterests.research.momentum_breakout import plans
+    assert plans.buy_limit(D("3.0554"), "10 % stop limit", target=D("3.40"), stop=D("2.7499"),
+                           step=D("0.0001")) == (D("2.9666"), "2R to the Target")
+    #: a Target far enough: the zone's own bound stays
+    assert plans.buy_limit(D("3.0554"), "10 % stop limit", target=D("4.00"), stop=D("2.7499"),
+                           step=D("0.0001")) == (D("3.0554"), "10 % stop limit")

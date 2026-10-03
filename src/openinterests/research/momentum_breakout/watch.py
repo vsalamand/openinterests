@@ -64,14 +64,14 @@ def stopped_text(since_ms: int, held: "list | None") -> str:
     lines = ["⚠️ " + _b("Testnet trader stopped")
              + esc(f" · since {local_time(since_ms // 1000, seconds=True)}")]
     if held is None:
-        lines.append(esc("Testnet unreadable: the protection could not be checked."))
+        lines.append(esc("The exchange could not be read: the protection is not checked."))
     elif not held:
-        lines.append(esc("Testnet: no position held."))
+        lines.append(esc("No position held."))
     else:
         lines += [esc(_line(p)) for p in held]
-        lines.append(esc("The stops and the Target sale stay on Testnet; the trailing stop "
+        lines.append(esc("The stops and the Target sale stay on the exchange; the trailing stop "
                          "and the messages wait for the trader."))
-    lines.append(esc("To resume: put the Testnet key back in /run, then start the trader."))
+    lines.append(esc("To resume: put the key back in /run, then start the trader."))
     return "\n".join(lines)
 
 

@@ -1,57 +1,108 @@
 # Momentum Breakout in Telegram — the mobile UX contract
 
 One reference for the list, the card, the confirmation and every message after a decision.
-Each state's exact text is a file in `tests/fixtures/momentum/ux/`, rendered from the real
-HBAR plan of 2026-10-02 by `tests/test_momentum_ux_contract.py`.
 
-**A visible change of this contract is Vincent's decision.** The files change only with it;
-`OI_UX_GOLDENS=write` rewrites them, and the diff is what he validates. An internal correction
-leaves them untouched.
+- **Where each text lives:** every state's exact text is a file in
+  `tests/fixtures/momentum/ux/`. The files are rendered from two real plans, HBAR of
+  2026-10-02 and BTC of 2026-10-03, by `tests/test_momentum_ux_contract.py`.
+- **What the tests check:** every message the bot sends is held to the grammar of §2.
 
-## 1 · Decisions, their source, and what changed (2026-10-02)
+## 1 · Who decides what (Vincent, 2026-10-03)
 
-| Decision | Source | Before (the HBAR card) | Now |
+**A change of a visible text is validated by Vincent, always.**
+
+1. **The rendered texts are pinned.** Every state's text is pinned by its sha256 in
+   `tests/fixtures/momentum/ux/VALIDATED.json`.
+2. **A change cannot pass unseen.** If a code change alters any visible text, wanted or not,
+   `test_no_visible_text_changes_without_vincent_s_validation` fails.
+3. **Validating means updating the file.** The pull request shows the before and after
+   renderings. Once Vincent validates them, the file is updated, and that update is the
+   record of his validation.
+4. **No autonomous merge.** `docs/LIVRAISON.md` (Merger) keeps
+   `tests/fixtures/momentum/ux/` out of any autonomous merge: such a pull request waits for
+   his ratification.
+
+What stays without him: internal code that changes no visible text.
+
+## 2 · The principles and the grammar
+
+1. **Decide in seconds.**
+   - A card holds the action and its numbers: Price, Entry, Stop loss, Target, RR, Size,
+     Risk.
+   - These are labelled lines, in this order, nothing else.
+   - The Target line names its key level, short (« previous month high »; a projection
+     says « price discovery »).
+   - The criteria, the levels before the Target, +2R and the conventions live on the plan's
+     page.
+2. **The entry is the order at Confirm.**
+   - Entry is « ≤ buy limit »: a limit order executed at once, the rest cancelled. No
+     crossing of the pivot is required, and no entry is ever « by hand ».
+   - B recognises the structure A–B–C and nothing else: never the Target, never a
+     crossing required, never the base of an R.
+   - The buy limit is the lowest of three prices:
+     - the price where the stop would lie 10 % away;
+     - one step under a credible resistance;
+     - **the price that leaves 2R to the Target** (`plans.buy_limit`).
+   - A plan is never rejected for its distance from the pivot.
+3. **One RR per plan (Vincent, 2026-10-03).**
+   - RR = (Target − price) / (price − stop), to a tenth, from one price named on the card:
+     the detection price, or the buy limit when the detection price was above it. It is
+     set once at issuance (`targets.plan_rr`) and is the same on the list, the card and
+     the plan's page.
+   - Once filled, the fill's average price replaces it: the fill message, the position
+     card and the plan's page say the RR from the fill.
+   - The buy limit keeps RR ≥ 2 at any fill at or under it; that minimum is never the RR
+     shown.
+   - Risk is said at the price now and at the buy limit, the worst price allowed. Size is
+     the order's size: 1 % of the reference capital at risk at the limit. The stop
+     distance is measured from the price now.
+4. **The list is stable.**
+   - One line per plan: the instrument, the plan's RR, then three of the
+     strategy's own indicators — the 7-day outperformance against its comparator, the
+     ADX, and the open interest over 72 h (the filter's window).
+   - The list's header gives its time.
+5. **Numbers read like a trading app.**
+   - Prices are shown at the plan's precision, with thousands separators, never « .0 ».
+   - Money is shown in dollars, sizes without trailing zeros, the RR to a tenth.
+6. **Said once.**
+   - The network is named once per message: in the header of an order card, on the price of
+     a recommendation.
+   - No word repeats what the header says.
+7. **Links breathe.** A blank line before every link (Plan ›, Screener ›, View position ›).
+8. **No order possible, said first.** The list and the card say it before any action. The
+   card then has no button, and an approval is refused.
+9. **A click is never a fill.** The real cycle has its own messages: order sent, filled,
+   protected, Target sale, exit.
+
+## 3 · The states, what is visible, the buttons, the effect
+
+| State | Reference files | Buttons | Effect of a press |
 |---|---|---|---|
-| The entry is the order at Confirm: a limit IOC at the plan's max price, no crossing of the pivot | Vincent 2026-10-02 (Testnet MVP) | « Entry above 0.11021 … you enter by hand above it and declare your fill » | « At Confirm: buy 442 at ≤ 0.11290, at once; the rest is cancelled » |
-| No order possible → said before any action; no button that makes one wait for an order | Vincent 2026-10-02 (HBAR card) | « Approve trade » on a recommendation; « approved · No order sent » | ⛔ line on the list and the card; no button; Approve refused if pressed |
-| The card decides fast: price now with its time, the order and its limit, SL, Target, risk, validity, Plan link | Vincent 2026-10-02 (HBAR card); #682 card top block | about 40 lines: convention, obstacles, +2R, Mainnet risk, four criteria groups | about 10 lines |
-| Criteria and secondary levels on the plan's page, with useful rounded numbers | Vincent 2026-10-02; mandate §7 (Screener fold) | on the card; raw values on the page (EMA 50 0.0842087986…) | the plan's page, four groups, rounded (EMA 50 0.084209, RSI 60) |
-| One list per detection, one line per plan, comparable indicators, ⏰ Valid until, Open button, Screener link | #682, #683 | « to entry +4.0 % » (distance to the pivot); a legend line | « Target +1.6R · ΔOI 24h +10 % »; no legend (Vincent 2026-10-02) |
-| The Target, a third sold there; ONE prudent R, at the order's limit, on the Target line | Vincent 2026-10-02 (rules v3; #711 review) | R at the entry B, at the zone's top, and now; 2 decimals | « Target 0.13096 (+1.6R) »; no R scenarios on the card |
-| The risk, plainly, computed at the stop | Vincent 2026-10-02 (#711 review) | « Risk −$5 · 1.00 % of capital » | « Risk −$4.99 at the stop · 1 % of capital » — never « ≤ », which reads as a guaranteed maximum loss |
-| Mainnet risk benchmarks alert, never refuse; Testnet trades are no Mainnet risk | Vincent 2026-10-02 | a 3-line block on every card | one ⚠️ line, only when a benchmark is gone over |
-| The price's network is named | Vincent 2026-10-02 (two networks) | « Price now » without its source | « · Testnet » on an order card, « · Mainnet » on a recommendation |
-| A click is never a fill; the real cycle in its own messages | Vincent 2026-10-02 (Testnet MVP) | — | « confirmed · the order is being sent » on the card; then sent, filled, protected, Target sale, exit |
-| English; Approve trade → Confirm / Reject; 60 s confirmation; one card per plan opened on demand | ux arbitrages 2026-09-16; #682 | unchanged | unchanged |
-
-Kept from before, unchanged: the closed card (« closed … The Target was reached »), the
-expired card, the position card after a fill (#682: a position only once an execution exists).
-
-## 2 · The states, what is visible, the buttons, the real effect
-
-| State | Visible (reference file) | Buttons | Effect of a press |
-|---|---|---|---|
-| List, no order possible | `list-orders-off` | Open <coin> | opens the card |
-| List, Testnet orders open | `list-orders-on` | Open <coin> | opens the card |
-| Card, no order possible (trader stopped, campaign closed, contract not listed, size under $10) | `card-orders-off` | none | — (an old button press is refused: « Recommendation only ») |
-| Card, order possible | `card-order-possible` | Approve trade · Reject | Approve → confirmation; Reject → `decided-rejected` |
-| Card, contract busy | `card-contract-busy` | Approve trade · Reject | Approve refused with the reason |
-| Card, price above the max price / no price | `card-above-max-price`, `card-no-price` | Approve trade · Reject | Approve refused while it lasts |
+| List, no order possible / Testnet orders open | `list-orders-off`, `list-orders-on`, `btc-list-orders-on` | Open <coin> | opens the card |
+| Card, no order possible | `card-orders-off`, `btc-card-orders-off` | none | an old button press is refused: « Recommendation only » |
+| Card, order possible | `card-order-possible`, `btc-card-order-possible` | Approve trade · Reject | Approve → confirmation; Reject → `decided-rejected` |
+| Card, contract busy / price above the buy limit / no price | `card-contract-busy`, `card-above-max-price`, `card-no-price` | Approve trade · Reject | Approve refused while it lasts |
 | Card, plan closed for good | `card-plan-closed` | none | — |
-| Confirmation (60 s) | `confirmation` | Confirm · Reject | Confirm → the trader sends ONE limit IOC; the card becomes `decided-confirmed` |
+| Confirmation (60 s) | `confirmation`, `btc-confirmation` | Confirm · Reject | Confirm → the trader sends ONE limit order; the card becomes `decided-confirmed` |
 | After the decision | `decided-confirmed`, `decided-rejected`, `expired` | none | — |
 | The order's cycle | `order-sent`, `filled`, `partly-filled`, `not-executed`, `rejected`, `no-trade`, `protected`, `target-sale-placed`, `a-third-sold`, `exit` | none | — |
-| Position open | `position-open` (the card, edited) | none | link to the plan's page |
+| Position open (the card, edited) | `position-open` | none | link to the plan's page |
 | Alerts | `alert-not-protected`, `trader-stopped` | none | — |
 
-## 3 · Rules every state keeps
+## 4 · Why the regressions came back, and what holds now
 
-- **The entry is never manual.** No text says « enter above », « by hand », or « declare your
-  fill ».
-- **The price shown is dated and names its network.**
-- **The risk is the order's risk at the stop.** It is never written « ≤ ». The fill sets the
-  real risk, said in the fill message.
-- **One R per plan on every screen:** the Target's, at the order's limit, from exact prices
-  rounded once to a tenth (`targets.r_shown`). No legend and no R scenarios: conventions and
-  price scenarios live on the plan's page.
-- **The absence of an order is said before any action**, on the list and on the card.
+**Before:** each review rewrote the texts, and the reference files followed whatever was last
+written, good or bad.
+
+**Now:**
+
+- **One renderer.** `telegram.trade_lines` fills the same slots for the card and the
+  confirmation; the list uses `facts.deltas_v3`.
+- **The grammar is tested on every state:**
+  - no « .0 » after a price;
+  - no large number without separators;
+  - no RR at zero or less;
+  - a blank line before every link;
+  - « Testnet » once at most;
+  - 14 lines at most.
+- **The reference files change only within the frame of §1.**
