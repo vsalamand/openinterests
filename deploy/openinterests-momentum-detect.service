@@ -2,6 +2,9 @@
 Description=OpenInterests - Momentum Breakout Swing rules v3, detection after a 4h close
 After=network-online.target
 Wants=network-online.target
+# A FAILED DETECTION IS SAID IN TELEGRAM (Vincent, 2026-10-02): the close it
+# missed and its last error, so that it can be run again.
+OnFailure=openinterests-momentum-alert@%n.service
 
 [Service]
 Type=oneshot

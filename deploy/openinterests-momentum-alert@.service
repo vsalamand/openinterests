@@ -1,0 +1,16 @@
+[Unit]
+# THE ALERT WHEN A MOMENTUM UNIT FAILS (Vincent, 2026-10-02): started by
+# systemd `OnFailure=` with the failed unit's name; says in Telegram which 4h
+# close issued no plan and the unit's last error line. WITHOUT ANY KEY: the
+# bot's token and chat only.
+Description=OpenInterests - Momentum alert: %i failed
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+EnvironmentFile=/etc/openinterests/approval.env
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_unit_alert.py %i
+TimeoutStartSec=60
+MemoryMax=100M
