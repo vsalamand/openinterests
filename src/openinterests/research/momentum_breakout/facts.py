@@ -89,16 +89,17 @@ def deltas(candidate: dict, fiche: "dict | None" = None) -> str:
 
 
 def deltas_v3(c: dict, fiche: "dict | None" = None) -> str:
-    """Rules v3 (entry at Confirm, Vincent 2026-10-02): the Target's distance
-    in R if bought at the plan's max price — the order's limit, the worst
-    case — · Δ OI 24 h. No distance to the pivot: no crossing is required."""
-    from . import targets
-    if fiche and fiche.get("target"):
-        target = (f"Target {targets.r_shown(fiche['target'], fiche['entry_window']['max_price'], fiche['initial_stop'])}"
-                  f"R")
-    else:
-        target = f"Target {NA}"
-    return f"{target} · ΔOI 24h {_change(c.get('oi_now'), c.get('oi_d1'))}"
+    """Rules v3, one line per plan (Vincent, 2026-10-03): the RR and the stop
+    distance at the detection's mark — stable, the list's own time — and the
+    Δ OI 24 h. At a mark above the buy limit, the RR at the limit."""
+    from . import telegram as tg
+    oi = f"ΔOI {_change(c.get('oi_now'), c.get('oi_d1'))}"
+    if not fiche or not fiche.get("target") or c.get("mark") is None:
+        return oi
+    n = tg.numbers(fiche, price=(c["mark"], 0))
+    if n["now"]:
+        return f"RR {n['now']['rr']} · stop {tg._signed_pct(n['now']['stop_pct'])} · {oi}"
+    return f"RR {n['rr_limit']} at the limit · {oi}"
 
 
 # -- the card ------------------------------------------------------------------------

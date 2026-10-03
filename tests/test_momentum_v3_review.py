@@ -22,10 +22,10 @@ def card(mark):
 def test_one_prudent_r_on_the_target_line_whatever_the_price_now():
     """Vincent, 2026-10-02: one R, the prudent one, at the order's limit (the
     plan's max price), on the Target line — no R scenarios on the card."""
-    for now in ("3.450", "3.52"):
-        text = card(now)
-        assert "Target <b>3.620</b> (+0.2R), a third sold there" in text
-        assert "R to the Target" not in text
+    #: RR now and at the worst price allowed, the buy limit 3.5333 (Vincent, 2026-10-03)
+    assert "RR <b>0.6</b> now · 0.2 at the limit" in card("3.450")
+    assert "RR <b>0.3</b> now · 0.2 at the limit" in card("3.52")
+    assert "R to the Target" not in card("3.450")
 
 
 # 2 · a credible resistance inside the entry zone --------------------------------------

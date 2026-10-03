@@ -185,7 +185,7 @@ def test_a_declared_execution_turns_the_card_into_its_position():
     f = closed()
     assert tg.position_view(f, 21, journal_url="http://h/fiche-p.html") == (
         "<b>#21 COINA · position</b>\n"
-        "Entry 3.512 · size 250.00 · Hyperliquid Mainnet\n"
+        "Entry 3.512 · size 250.00 · Hyperliquid Mainnet\n\n"
         '<a href="http://h/fiche-p.html">View position ›</a>')
 
 

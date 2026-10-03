@@ -425,10 +425,13 @@ class ConditionalEntry:
                 return self._close("expired before entry", t_ms, mark,
                                    "the signal expired before any entry",
                                    "expired_before_entry")
-            if self.level <= mark <= self.top:
+            #: THE ORDER AT CONFIRM, NO CROSSING OF THE PIVOT (Vincent,
+            #: 2026-10-02/03): the reference buys at the first mark at or
+            #: under the buy limit.
+            if mark <= self.top:
                 self.state, self.triggered = "triggered", (int(t_ms), mark)
                 return [{"kind": "triggered", "at_ms": int(t_ms),
-                         "detail": f"price {mark} within the entry zone {self.level}–{self.top}"}]
+                         "detail": f"price {mark} at or under the buy limit {self.top}"}]
         if mark > self.top and self.above is None:
             self.above = int(t_ms)
         return []
@@ -509,7 +512,10 @@ def apply(fiche: dict, ref: "Leg | None", trade: "Leg | None", rates: dict, even
                          "updated_at": None if ref.trailing_updated_ms is None or not
                          ref.trailing_active else record.iso(ref.trailing_updated_ms)}
         med, mx = ref.median_interval_s(), ref.max_interval_s()
-        f["follow"] = {"observations": ref.observations,
+        #: THE ENTRY'S OWN MARKS COUNT: a reference entered at its first mark
+        #: (the order at Confirm) is followed from that mark on.
+        f["follow"] = {"observations": max(ref.observations,
+                                           entry.observations if entry is not None else 0),
                        "median_interval_s": None if med is None else str(med),
                        "max_interval_s": None if mx is None else str(mx),
                        "interruptions": [{"from": record.iso(i["from_ms"]),

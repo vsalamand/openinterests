@@ -169,28 +169,28 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
     if plan["status"] == "closed":
         return "the plan has ended"
     if any(p["coin"] == coin and p["net"] for p in positions):
-        return f"a Testnet position is already open on {coin}: one trade at a time"
+        return f"a position is already open on {coin}: one trade at a time"
     if any(o.get("coin") == coin for o in open_orders):
-        return f"an order is live on {coin} on the Testnet account: one trade at a time"
+        return f"an order is live on {coin}: one trade at a time"
     if undetermined or in_flight:
         return (f"an order on {coin} has an outcome not confirmed yet: nothing is sent "
                 f"until it is")
     if not listed:
         return f"{coin} is not listed on Testnet"
     if mark is None:
-        return "no Testnet price could be read"
+        return "no price could be read"
     m = D(str(mark))
     if m <= D(plan["initial_stop"]):
-        return f"the Testnet price {m} is at or under the stop {plan['initial_stop']}"
+        return f"the price {m} is at or under the stop {plan['initial_stop']}"
     t = plan.get("target")
     if t and m >= D(t["price"]):
-        return f"the Target {t['price']} is already reached on Testnet (price {m})"
+        return f"the Target {t['price']} is already reached (price {m})"
     if divergence is not None:
         if mainnet is None:
             return "no Mainnet price could be read: the plan's levels cannot be matched"
         gap = abs(m / D(str(mainnet)) - 1)
         if gap > divergence:
-            return (f"the Testnet price {m} is {(gap * 100).quantize(D('0.1'))} % away from "
+            return (f"the price {m} is {(gap * 100).quantize(D('0.1'))} % away from "
                     f"Mainnet's {mainnet}: the plan's levels do not apply to it")
     return None
 
@@ -219,9 +219,12 @@ def result(fills: list, *, stop) -> dict:
 
 # -- the messages: the real cycle, each sent once ------------------------------------------
 
-def qty_text(x) -> str:
-    """A quantity as a trader reads it: 212, never 212.0 or 2.12E+2."""
-    return format(D(str(x)).normalize(), "f")
+qty_text = tg.qty_text
+
+
+def _px(x) -> str:
+    """A price as the messages show it: thousands separated, never « .0 »."""
+    return format(D(str(x)).normalize(), ",f")
 
 
 def _head(number: int, coin: str, what: str) -> str:
@@ -239,23 +242,23 @@ def filled(number: int, coin: str, *, qty, requested, avg, stop, at_ms) -> str:
     risk = (D(qty) * (D(avg) - D(stop))).quantize(D("0.01"))
     return "\n".join([
         _head(number, coin, "partly filled" if part else "filled"),
-        esc(f"{qty_text(qty)} bought at {qty_text(avg.quantize(D('0.000001')))} on average "
+        esc(f"{qty_text(qty)} bought at {_px(avg.quantize(D('0.000001')))} on average "
             f"({local_time(at_ms // 1000, seconds=True)})"
             + (f"; the {qty_text(D(str(requested)) - D(str(qty)))} not filled is cancelled."
                if part else ".")),
-        esc(f"Risk taken at the stop {stop}: {fmt_usd(-risk)}.")])
+        esc(f"Risk taken at the stop {_px(stop)}: {fmt_usd(-risk)}.")])
 
 
 def not_filled(number: int, coin: str, *, limit_px, why_text: str = "") -> str:
     """Nothing matched at the limit (`why_text`, Testnet's words, is kept in
     the trader's log, not shown)."""
     return "\n".join([_head(number, coin, "not executed"),
-                      esc(f"No Testnet price at or under {limit_px} at once. Nothing is held.")])
+                      esc(f"No price at or under {limit_px} at once. Nothing is held.")])
 
 
 def rejected(number: int, coin: str, *, why_text: str) -> str:
     return "\n".join([_head(number, coin, "order rejected"),
-                      esc(f"Testnet refused the order: {why_text.rstrip('. ')}. Nothing is "
+                      esc(f"Refused by the exchange: {why_text.rstrip('. ')}. Nothing is "
                           f"held.")])
 
 
@@ -266,12 +269,12 @@ def no_trade(number: int, coin: str, *, why_text: str) -> str:
 
 def protected(number: int, coin: str, *, trigger, qty) -> str:
     return "\n".join([_head(number, coin, "protected"),
-                      esc(f"Stop order at {trigger} for {qty_text(qty)}, resting on Testnet.")])
+                      esc(f"Stop order at {_px(trigger)} for {qty_text(qty)}, resting on the exchange.")])
 
 
 def target_sale_placed(number: int, coin: str, *, qty, price) -> str:
     return "\n".join([_head(number, coin, "Target sale placed"),
-                      esc(f"Sell {qty_text(qty)} (a third) at {price}, resting on Testnet; it is a "
+                      esc(f"Sell {qty_text(qty)} (a third) at {_px(price)}, resting on the exchange; it is a "
                           f"sale only once filled.")])
 
 
@@ -283,17 +286,17 @@ def target_sale_skipped(number: int, coin: str, *, why_text: str) -> str:
 
 def target_sold(number: int, coin: str, *, qty, avg) -> str:
     return "\n".join([_head(number, coin, "a third sold at the Target"),
-                      esc(f"{qty_text(qty)} sold at {qty_text(avg.quantize(D('0.000001')))} — filled "
-                          f"on Testnet. The stop now covers the rest.")])
+                      esc(f"{qty_text(qty)} sold at {_px(avg.quantize(D('0.000001')))} — filled. "
+                          f"The stop now covers the rest.")])
 
 
 def exited(number: int, coin: str, *, reason: str, res: dict) -> str:
     r = f" ({tg._r1(res['r'])}R)" if res["r"] is not None else ""
     return "\n".join([
         _head(number, coin, f"exit · {EXIT_WORDS.get(reason, reason)}"),
-        esc(f"Result {fmt_usd(res['pnl_usd'])}{r}, Testnet fees included "
+        esc(f"Result {fmt_usd(res['pnl_usd'])}{r}, fees included "
             f"({fmt_usd(-res['fees_usd'])}); funding not counted."),
-        esc(f"Bought {qty_text(res['bought'])} at {qty_text(res['avg_entry'].quantize(D('0.000001')))} "
+        esc(f"Bought {qty_text(res['bought'])} at {_px(res['avg_entry'].quantize(D('0.000001')))} "
             f"on average, sold {qty_text(res['sold'])}.")])
 
 
@@ -334,28 +337,15 @@ def summary(lines: list) -> dict:
 # -- the confirmation card ---------------------------------------------------------------
 
 def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts) -> str:
-    """The second screen of a Testnet order, the card's own lines: what
-    Confirm sends, now — the Testnet price with its time, the order and its
-    limit, the stop, the Target, the risk and the R to the Target
-    (indicative: only the fill sets the entry, the size and the risk)."""
-    from . import targets
-    t, stop = fiche["target"], D(fiche["initial_stop"])
-    lines = [_b(f"Confirm {label(number)} {fiche['instrument']}?") + esc(" · Testnet order")]
-    if price is None:
-        lines.append(esc("Testnet price unavailable"))
-    else:
-        lines.append(f"Price now {_b(esc(str(price[0])))} "
-                     + esc(f"· {local_time(price[1] // 1000, seconds=True)} · Testnet"))
-    lines += [
-        esc("Confirm sends: buy ") + _b(esc(qty_text(proposee["quantity"]))) + esc(" at ")
-        + _b(esc(f"≤ {tg.limit_text(proposee, fiche)}")) + esc(", at once; the rest is cancelled"),
-        f"SL {_b(esc(fiche['initial_stop']))} · Target {_b(esc(t['price']))} "
-        + esc(f"({targets.r_shown(t, fiche['entry_window']['max_price'], stop)}R), a third "
-              f"sold there"),
-        esc(f"Risk {fmt_usd(-D(proposee['risk_to_stop']))} at the stop")]
+    """The second screen of a Testnet order: the card's own slots, at the
+    Testnet price read now, and what Confirm sends."""
+    lines = [_b(f"Confirm {label(number)} {fiche['instrument']}?") + esc(" · Testnet order"), ""]
+    lines += tg.trade_lines(fiche, tg.numbers(fiche, price=price,
+                                              quantity=proposee["quantity"]), network=None)
+    lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")
-    lines.append(esc(f"No order is sent for {label(number)} before Confirm."))
+    lines.append(esc("Confirm sends a limit order at once; what does not fill is cancelled."))
     return "\n".join(lines)
 
 

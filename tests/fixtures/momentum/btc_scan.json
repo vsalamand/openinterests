@@ -1,0 +1,30 @@
+{
+ "scan_id": "h4-2026-10-03T04",
+ "label": "4h close · Sat 3 Oct, 04:00 UTC (06:00 Paris)",
+ "decision_ms": 1791000009773,
+ "rules_version": 3,
+ "candidates": [
+  {
+   "coin": "BTC",
+   "rank": 1,
+   "state": "plan",
+   "facts": {
+    "candle_ms": 1790985600000,
+    "close": "84657.0",
+    "structure": {
+     "entry": "87235.0",
+     "entry_at": 1790942400000,
+     "low": "83846.0",
+     "low_at": 1790956800000,
+     "origin": "83133.0",
+     "origin_at": 1790841600000,
+     "confirmed_at": 1791000000000
+    },
+    "change_24h": "-0.0096395690270352475988816228",
+    "change_7d": "0.008962517132471247243906799"
+   },
+   "oi_now": "36860.4034",
+   "oi_d1": "35048.8226800001"
+  }
+ ]
+}

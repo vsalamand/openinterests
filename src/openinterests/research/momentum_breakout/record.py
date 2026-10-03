@@ -89,7 +89,8 @@ ENTRY_STATES = ("waiting", "triggered", "invalidated", "target reached",
 #: WHY A DECLARED EXECUTION IS OFF-PLAN (rules v3): recorded, never refused.
 OFF_PLAN = ("above the plan's maximum price", "stop more than 10 % below the fill",
             "plan closed before the fill", "not approved", "fill under the entry level")
-MAX_BASES = ("plan price + 0.5 R", "10 % stop limit", "under a credible resistance")
+MAX_BASES = ("plan price + 0.5 R", "10 % stop limit", "under a credible resistance",
+             "2R to the Target")
 
 # -- the specification: one source for the validator and the JSON Schema -----
 

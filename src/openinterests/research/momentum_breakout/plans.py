@@ -242,6 +242,23 @@ def _filters_v3(c: dict, at: str) -> list:
             for n, v, r, s_ in rows]
 
 
+#: THE PLAN'S MINIMUM R TO ITS TARGET AT THE WORST PRICE ALLOWED (Vincent,
+#: 2026-10-03): the entry is the order at Confirm, so the buy limit itself
+#: must leave it.
+MIN_R_AT_LIMIT = D(2)
+MIN_R_BASIS = "2R to the Target"
+
+
+def buy_limit(top, basis: str, *, target, stop, step) -> tuple:
+    """(the buy limit, which bound gave it): the zone's top, lowered to the
+    price that leaves MIN_R_AT_LIMIT to the Target — (Target + R × stop) /
+    (1 + R) — rounded down to the price step. Never a rejection: a lower
+    limit can make the plan valid (Vincent, 2026-10-03)."""
+    by_r = ((D(str(target)) + MIN_R_AT_LIMIT * D(str(stop))) / (1 + MIN_R_AT_LIMIT)).quantize(
+        D(str(step)), rounding=ROUND_DOWN)
+    return (by_r, MIN_R_BASIS) if by_r < D(str(top)) else (D(str(top)), basis)
+
+
 def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
               daily: "list | None") -> "dict | str":
     st = {k: (D(str(v)) if k in ("entry", "low", "origin") else int(v))
@@ -277,6 +294,8 @@ def _fiche_v3(record: dict, c: dict, capital: dict, sz: int, fee_params: dict,
                             stop=stop, structure=st)
     if isinstance(target, str):
         return target
+    top, basis = buy_limit(top, basis, target=target["price"], stop=stop,
+                           step=price_step(entry, sz))
     at = rec.iso(record["decision_ms"])
     close_ms = int(c["facts"]["candle_ms"]) + pivot4h.FOUR_HOURS_MS
     return {

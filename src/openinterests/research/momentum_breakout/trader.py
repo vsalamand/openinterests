@@ -769,7 +769,7 @@ class Trader:
     def _write_state(self) -> None:
         busy = {}
         for t in self._trades():
-            busy[t["coin"]] = f"a Testnet trade (#{t['number']}) is active on {t['coin']}"
+            busy[t["coin"]] = f"a trade (#{t['number']}) is active on {t['coin']}"
         try:
             for coin, net in self.ex.exposure().items():
                 if net is UNDETERMINED:

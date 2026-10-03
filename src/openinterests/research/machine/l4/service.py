@@ -228,9 +228,9 @@ class Service:
         from ...paper.model import parse_utc
         state = mb_trader.read_state(self._momentum, parse_utc(self._now()) * 1000)
         if state is None:
-            return "the Testnet trader is not running"
+            return "the trader is not running"
         if not state.get("open"):
-            return f"the Testnet campaign is not open ({state.get('why') or 'no GO'})"
+            return f"the campaign is not open ({state.get('why') or 'no GO'})"
         return state.get("busy", {}).get(proposition.get("coin"))
 
     def _fenetre(self, proposition):

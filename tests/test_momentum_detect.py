@@ -156,9 +156,10 @@ def test_a_structure_becomes_a_conditional_plan_at_once(tmp_path):
     assert (f["entry"]["mode"], f["entry"]["price"], f["initial_stop"]) == \
         ("conditional", "3.00", "2.7499")
     w = f["entry_window"]
-    #: 1R 0.2501: + 0.5 R = 3.12505; 10 % stop limit 2.7499 / 0.9 = 3.05544…
+    #: 1R 0.2501: + 0.5 R = 3.12505; 10 % stop limit 2.7499 / 0.9 = 3.05544…; lowered
+    #: to keep 2R to the Target 3.40: (3.40 + 2 × 2.7499) / 3 = 2.9666 (2026-10-03)
     assert (w["level"], w["max_price"], w["max_basis"], w["state"]) == (
-        "3.00", "3.0554", "10 % stop limit", "waiting")
+        "3.00", "2.9666", "2R to the Target", "waiting")
     t = f["target"]
     #: the all-time high 3.40, never closed above: (3.40 − 3.00) / 0.2501 = 1.60 R
     assert (t["price"], t["kind"], t["r_from_plan"]) == ("3.40", "Hyperliquid all-time high",
@@ -380,3 +381,28 @@ def test_a_long_detection_judges_the_follow_when_it_issues_not_when_it_started(t
     rec = detect.run_detection(root=tmp_path, post=post, clock=lambda: now[0] / 1000,
                                sleep=lambda s: None, wait_s=0, issue_plans=True)
     assert rec["withheld"] == {} and rec["plans_issued"] == 1
+
+
+def test_the_buy_limit_keeps_at_least_2r_to_the_target(tmp_path):
+    """Vincent, 2026-10-03 (the BTC card: Target +0.0R at the limit): the
+    entry is the order at Confirm, so the worst price allowed must leave the
+    plan's minimum R — 2 — to the Target. The limit is the lower of the
+    zone's top and (Target + 2 × stop) / 3, rounded down to the price step;
+    the plan is never rejected for its distance from the pivot."""
+    ready(tmp_path)
+    rec = detect_in(tmp_path, World(), issue=True)
+    f = record.Store(tmp_path).load(rec["plans"][0])
+    w = f["entry_window"]
+    #: (3.40 + 2 × 2.7499) / 3 = 2.96660 → 2.9666, under the 10 % stop limit 3.0554
+    assert (w["max_price"], w["max_basis"]) == ("2.9666", "2R to the Target")
+    assert record.validate(f) == []
+
+
+def test_the_buy_limit_rule_alone():
+    from decimal import Decimal as D
+    from openinterests.research.momentum_breakout import plans
+    assert plans.buy_limit(D("3.0554"), "10 % stop limit", target=D("3.40"), stop=D("2.7499"),
+                           step=D("0.0001")) == (D("2.9666"), "2R to the Target")
+    #: a Target far enough: the zone's own bound stays
+    assert plans.buy_limit(D("3.0554"), "10 % stop limit", target=D("4.00"), stop=D("2.7499"),
+                           step=D("0.0001")) == (D("3.0554"), "10 % stop limit")

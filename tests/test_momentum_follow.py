@@ -361,12 +361,14 @@ def entry(**over):
     return fw.ConditionalEntry(v3_fiche(**over))
 
 
-def test_the_reference_enters_at_the_first_mark_within_the_entry_zone():
+def test_the_reference_enters_at_the_first_mark_under_the_buy_limit():
+    """Aligned on the order at Confirm (Vincent, 2026-10-02/03): no crossing of
+    the pivot is required — the reference buys at the first mark at or under
+    the buy limit, as a limit order sent then would."""
     e = entry()
-    assert e.observe(E + 5 * S, D("3.45")) == []          # under the entry level: waits
-    assert e.observe(E + 6 * S, D("3.60")) == []          # above the zone's top: no entry
-    [ev] = e.observe(E + 9 * S, D("3.52"))
-    assert ev["kind"] == "triggered" and e.triggered == (E + 9 * S, D("3.52"))
+    assert e.observe(E + 6 * S, D("3.60")) == []          # above the buy limit: no entry
+    [ev] = e.observe(E + 9 * S, D("3.45"))                # under the pivot 3.500: enters
+    assert ev["kind"] == "triggered" and e.triggered == (E + 9 * S, D("3.45"))
     assert e.above == E + 6 * S and e.state == "triggered"
 
 
