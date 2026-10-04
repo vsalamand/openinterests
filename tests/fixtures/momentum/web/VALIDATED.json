@@ -4,13 +4,14 @@
   "by": "Vincent",
   "at": "2026-10-04",
   "from": "the consolidated AAVE journey mock-up (reviews 1dda0be), validated as the product direction",
-  "words": "« Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet jusqu'à livraison et vérification, sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »"
+  "words": "« Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet jusqu'à livraison et vérification, sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
+  "note": "plan-before-the-trade re-rendered with the size rule's estimate (« Size ≈ … set at Confirm », « Risk … at the price (1 %) »), as on the validated mock-up"
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
   "performance": "380385e94dd91094c28580d5b09f0ad5c00a5958c263eab6d8d1860037397ece",
   "plan-after-the-fill": "19566ff6bbdddac06628b1c693078c7a51adcc7b3e3406192bb8467a4210d8b0",
-  "plan-before-the-trade": "ba538568ec3ca131c52864fbda5e38c26274381e1f2b3b323d944b392e1f710d",
+  "plan-before-the-trade": "01905a156b6b42f3530b481cc7e779af873b478449c3577918a6d1424847fa03",
   "positions": "699e2f13b403ebfb320049097b0f2995723d1c233ec23c9bcac3015be175565b",
   "scan-0600": "94814df08cae57866513b5c1e11d0ad971d9d530c277a322a04b401a0fda5138",
   "screener": "fb085f2141d664a8d3701daa7a46b4096f4568e1969b016f04991c9679f307f9"
