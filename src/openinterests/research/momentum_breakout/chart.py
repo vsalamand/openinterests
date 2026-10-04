@@ -98,7 +98,7 @@ def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = N
         entry, entry_label = float(fiche["execution"]["suggested"]["entry_price"]), "Plan price"
         start = bars[-1]["time"] * 1000 if bars else _ms(fiche["entry"]["at"])
     return {
-        "coin": fiche["instrument"], "mode": mode, "bars": bars,
+        "coin": fiche["instrument"], "mode": mode, "bars": bars, "tf": "4H", "tf_s": 14400,
         "stop": float(fiche["initial_stop"]), "target": float(t["price"]),
         "target_kind": t["kind"], "entry": entry, "entry_label": entry_label,
         "limit": float(fiche["entry_window"]["max_price"]) if mode == "pre" else None,
@@ -132,7 +132,8 @@ function oiDrawChart(el, p, o) {
   Box.prototype.attached = function (a) { this.a = a; };
   Box.prototype.paneViews = function () { var me = this; return [{zOrder: function () { return "bottom"; },
     renderer: function () { return {draw: function (t) {
-      var x0 = me.a.chart.timeScale().timeToCoordinate(p.from), y0 = me.a.series.priceToCoordinate(me.p0),
+      var x0 = me.a.chart.timeScale().timeToCoordinate(Math.floor(p.from / (p.tf_s || H4)) * (p.tf_s || H4)),
+          y0 = me.a.series.priceToCoordinate(me.p0),
           y1 = me.a.series.priceToCoordinate(me.p1);
       if (x0 === null || y0 === null || y1 === null) return;
       t.useBitmapCoordinateSpace(function (sc) { var g = sc.context;
@@ -140,19 +141,54 @@ function oiDrawChart(el, p, o) {
           sc.bitmapSize.width - x0 * sc.horizontalPixelRatio, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
   s.attachPrimitive(new Box(p.entry, p.target, "rgba(38,166,154,.16)"));
   s.attachPrimitive(new Box(p.stop, p.entry, "rgba(239,83,80,.2)"));
-  function line(price, color, title, style, w) { s.createPriceLine({price: price, color: color, lineWidth: w,
-    lineStyle: style, axisLabelVisible: !small, title: small ? "" : title}); }
-  line(p.target, "#26a69a", "Target", 0, 2); line(p.entry, "#58a6ff", p.entry_label, 0, 2);
-  line(p.stop, "#ef5350", "Stop", 0, 2);
-  if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1);
-  if (!small) p.levels.forEach(function (v) { line(v, "#3d4652", "", 1, 1); });
-  if (!small) L.createSeriesMarkers(s, p.abc.map(function (m) { return {time: m.time,
+  //: NO LINE DOUBLES THE POSITION (Vincent, 2026-10-04): the entry, the stop,
+  //: the Target and the buy limit are read on the box and named on the axis;
+  //: only the key levels keep their horizontal line.
+  function line(price, color, title, style, w, drawn) { s.createPriceLine({price: price, color: color,
+    lineWidth: w, lineStyle: style, lineVisible: !!drawn, axisLabelVisible: !small, title: small ? "" : title}); }
+  line(p.target, "#26a69a", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
+  line(p.stop, "#ef5350", "Stop", 0, 2, false);
+  if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
+  if (!small) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
+  //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
+  if (!small && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
+    lines: [{text: p.coin.split(":").pop() + " · " + (p.tf || "4H"), color: "rgba(200,200,196,.55)", fontSize: 13}]});
+  var tfs = p.tf_s || H4;
+  //: A·B·C are the 4h structure's pivots: named up to 4H, never on a wider timeframe.
+  if (!small && tfs <= H4) L.createSeriesMarkers(s, p.abc.map(function (m) { return {time: Math.floor(m.time / tfs) * tfs,
     position: m.name === "B" ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name}; }));
   var n = p.bars.length;
   c.timeScale().setVisibleLogicalRange({from: n - (small ? 30 : %(framed)d), to: n + (small ? 4 : 10)});
   return c;
 }
 """.replace("%(framed)d", str(FRAMED))
+
+
+#: THE TIMEFRAMES OF THE WEB CHART (Vincent, 2026-10-04): 4H by default, from
+#: the detection's candles; the others read by the browser itself from
+#: Hyperliquid's public info (it allows any origin) — no read from the VPS.
+TIMEFRAMES = (("1H", "1h", 3600), ("4H", "4h", 14400), ("1D", "1d", 86400), ("1W", "1w", 604800))
+SWITCH_JS = r"""
+function oiTimeframes(el, bar, p) {
+  var chart = null, base = p.bars;
+  function draw(q) { if (chart) chart.remove(); chart = oiDrawChart(el, q); }
+  draw(p);
+  bar.querySelectorAll("button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
+      var tf = b.dataset.tf, sec = +b.dataset.s;
+      if (tf === "4h") { draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
+      var end = Date.now(), start = end - sec * 1000 * 160;
+      fetch("https://api.hyperliquid.xyz/info", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: start, endTime: end}})})
+        .then(function (r) { return r.json(); })
+        .then(function (cs) { draw(Object.assign({}, p, {tf: b.textContent, tf_s: sec, bars: cs.map(function (k) {
+          return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c}; })})); })
+        .catch(function () { b.classList.add("off"); });
+    });
+  });
+}
+"""
 
 
 def _json(p: dict) -> str:
@@ -164,6 +200,20 @@ def script(element_id: str, p: dict, *, then: str = "") -> str:
     library inlined (no external host), then the drawing, then `then`."""
     return ("<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS
             + f'oiDrawChart(document.getElementById("{element_id}"),{_json(p)});{then}</script>')
+
+
+def web_script(element_id: str, bar_id: str, p: dict) -> str:
+    """The plan page's chart with its timeframe switch (`TIMEFRAMES`)."""
+    return ("<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS + SWITCH_JS
+            + f'oiTimeframes(document.getElementById("{element_id}"),'
+              f'document.getElementById("{bar_id}"),{_json(p)});</script>')
+
+
+def switch_bar(bar_id: str) -> str:
+    return (f'<div class="tfbar" id="{bar_id}">'
+            + "".join(f'<button type="button" data-tf="{tf}" data-s="{sec}"'
+                      f'{" class=\"on\"" if tf == "4h" else ""}>{label}</button>'
+                      for label, tf, sec in TIMEFRAMES) + "</div>")
 
 
 def standalone_html(p: dict) -> str:

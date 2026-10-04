@@ -26,6 +26,10 @@ WorkingDirectory=/root/openinterests
 # production qui porte les clés vendeurs : OI_TG_TOKEN_AGENT, OI_TG_CHAT_AGENT,
 # OI_TG_APPROVER_ID (facultatif en chat privé), OI_APPROVAL_DIR.
 EnvironmentFile=/etc/openinterests/approval.env
+# THE DASHBOARD'S ADDRESS, for the pairing link of /web (Vincent, 2026-10-04).
+EnvironmentFile=-/etc/openinterests/paper.env
+# THE WEB DESK on 127.0.0.1 only; the dashboard's server forwards /api/ to it.
+Environment=OI_WEB_PORT=8789
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/approval.py service
 Restart=on-failure
 RestartSec=5

@@ -199,7 +199,7 @@ class TransportTelegram:
                         payload, message_id)
 
     def send_photo(self, jeton, chat, chemin, legende, *, reply_markup=None,
-                   html=False) -> dict:
+                   html=False, silent=False) -> dict:
         """Une photo (un PNG local) avec sa légende et, s'il y en a, ses
         boutons. La légende est bornée par l'API : au-delà, refus avant
         l'envoi — l'appelant envoie alors le texte seul."""
@@ -212,6 +212,8 @@ class TransportTelegram:
             champs["parse_mode"] = "HTML"
         if reply_markup is not None:
             champs["reply_markup"] = _json.dumps(reply_markup)
+        if silent:
+            champs["disable_notification"] = "true"
         contenu = Path(chemin).read_bytes()
         return _resultat(self._televerseur(self._url(jeton, "sendPhoto"), champs,
                                            ("photo", Path(chemin).name, contenu, "image/png")))

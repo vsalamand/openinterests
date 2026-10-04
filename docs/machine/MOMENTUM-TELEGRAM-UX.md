@@ -31,6 +31,9 @@ rendered from the real AAVE, BTC and HBAR plans of 2026-10-03/04 and pinned the 
 `tests/fixtures/momentum/web/VALIDATED.json`, checked by `tests/test_momentum_web_contract.py`,
 kept out of any autonomous merge by `docs/LIVRAISON.md`.
 
+**Deciding on the dashboard (Vincent, 2026-10-04).** Approve, Confirm and Reject on the plan's
+page are the same decision as the Telegram card: `docs/machine/MOMENTUM-WEB-DECIDE.md`.
+
 ## 2 · The principles and the grammar
 
 1. **Decide in seconds.**

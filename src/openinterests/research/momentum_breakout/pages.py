@@ -683,8 +683,10 @@ def write(root, site_dir, *, rendered_ms: int, marks=None) -> list:
 def render_live(root, fiches, *, rendered_ms: int, marks=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the
-    marks included (they were lost every minute before, 2026-10-04)."""
-    files = {}
+    marks included (they were lost every minute before, 2026-10-04) — and
+    the page that pairs a phone for decisions."""
+    from . import web
+    files = {"pair.html": web.pair_page(rendered_ms)}
     for f in fiches:
         files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms, root=root,
                                                          marks=marks)

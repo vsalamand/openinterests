@@ -416,7 +416,8 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts) -
     kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure" else "")
     lines.append(f"Target {_b(tg.price_text(n['target'], d))} " + esc(f"· {kind} · sell ⅓"))
     lines.append(f"RR {_b(esc(str(rr_of(n['target'], n['basis'], n['stop']))))} " + esc(f"at {at}"))
-    lines.append(f"Risk {_b(esc('−' + tg._money(n['risk'])))} " + esc(f"at {at} (1 %)"))
+    lines.append(f"Risk {_b(esc('−' + tg._money(n['risk'])))} "
+                 + esc(f"at {at} ({tg.risk_pct_text(fiche, n['risk'])} %)"))
     lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")

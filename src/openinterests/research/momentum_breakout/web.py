@@ -140,6 +140,9 @@ def spark(f, candles) -> str:
 CSS = """<style>
 .chartbox{height:300px;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
 .chartnote{padding:6px 20px 0;font-size:12.5px;color:#8C8C88}
+.tfbar{display:flex;gap:6px;padding:0 20px 10px}
+.tfbar button{font:600 12px 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.04em;color:#9A9A96;background:#141417;border:1px solid rgba(255,255,255,.09);border-radius:6px;padding:5px 10px}
+.tfbar button.on{color:#0A0A0B;background:#F2F2F0;border-color:#F2F2F0}.tfbar button.off{opacity:.4}
 .lines{padding:12px 20px 4px;display:flex;flex-direction:column;gap:6px;font-size:16px;font-variant-numeric:tabular-nums}
 .lines b{font-weight:600}
 .trio{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
@@ -153,6 +156,13 @@ CSS = """<style>
 .prow .t b{font-size:18px;font-weight:600}.prow .s{font-size:14px;color:#9A9A96;font-variant-numeric:tabular-nums}
 .chips2{display:flex;flex-wrap:wrap;gap:8px;padding:4px 20px 14px}
 .chips2 span{font-size:13px;font-weight:500;padding:4px 9px;border-radius:6px;background:#1B1B1F;color:#C8C8C4}
+.decide{margin:14px 20px 6px;padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#111114}
+.decide h3{margin:0 0 6px;font-size:16px;font-weight:600}.decide p{margin:6px 0;font-size:14.5px;color:#C8C8C4}
+.decide .why{color:#F0A93B}.decide .ok{color:#4ADE80}.decide .muted{color:#8C8C88;font-size:13px}
+.decide .row2{display:flex;gap:10px;margin-top:12px}.decide button{flex:1;font:600 16px 'IBM Plex Sans',system-ui,sans-serif;padding:13px 10px;border-radius:10px;border:0}
+.decide .go{background:#F2F2F0;color:#0A0A0B}.decide .no{background:#1B1B1F;color:#F2F2F0;border:1px solid rgba(255,255,255,.14)}
+.decide button:disabled{opacity:.35}.decide.busy{opacity:.6;pointer-events:none}
+.decide .lines{padding:6px 0 0;font-size:15px}
 .group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#8C8C88}
 .track{position:relative;height:6px;border-radius:3px;margin:6px 20px 4px}
 .track i{position:absolute;top:-4px;width:2px;height:14px}
@@ -169,10 +179,10 @@ def _chart_block(f, candles, *, now_ms) -> str:
     p = chart.payload(f, candles, mode=mode, until_ms=now_ms if mode == "pre" else None)
     last = p["bars"][-1]["time"] * 1000 + chart.H4_MS if p["bars"] else None
     from .pages import paris
-    note = (f'4h · Hyperliquid candles closed by {h(paris(last))} · TradingView Lightweight Charts'
+    note = (f'4H · Hyperliquid candles closed by {h(paris(last))} · other timeframes read live · TradingView Lightweight Charts'
             if last else "4h · Hyperliquid candles · TradingView Lightweight Charts")
-    return ('<div class="chartbox" id="oichart"></div>' + chart.script("oichart", p)
-            + f'<p class="chartnote">{note}</p>')
+    return (chart.switch_bar("oitf") + '<div class="chartbox" id="oichart"></div>'
+            + chart.web_script("oichart", "oitf", p) + f'<p class="chartnote">{note}</p>')
 
 
 def _decision_lines(f, mark, now_ms) -> list:
@@ -208,6 +218,96 @@ def _trade_block(f, p) -> list:
     return lines
 
 
+#: THE DECISION PANEL (Vincent, 2026-10-04): Approve, Confirm and Reject on the
+#: page, the same decision as the Telegram card. Every state answers the
+#: questions one asks before pressing: can I decide here, what will it send,
+#: what do I risk, is the price still right, did it work, did I already decide
+#: on Telegram, why not, can I undo.
+DECIDE_JS = r"""
+(function () {
+  var el = document.getElementById("oidecide"); if (!el) return;
+  var plan = el.dataset.plan, polls = 0;
+  function esc(t) { var d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; }
+  function buttons(a, b) {
+    return '<div class="row2">' + (a ? '<button class="go" data-g="' + a[0] + '"' + (a[2] ? " disabled" : "") + '>' + a[1] + '</button>' : "")
+      + (b ? '<button class="no" data-g="' + b[0] + '">' + b[1] + '</button>' : "") + "</div>";
+  }
+  function draw(s, say, bad) {
+    var html = "";
+    if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
+    else if (s.panel === "filled" || s.panel === "none") { el.hidden = true; return; }
+    else if (s.panel === "to_decide" || s.panel === "confirming") {
+      var lines = s.preview ? '<div class="lines">' + s.preview.lines.map(function (l) { return "<div>" + l + "</div>"; }).join("") + "</div>" : "";
+      if (s.panel === "to_decide") {
+        html = "<h3>Decide this Testnet order</h3>"
+          + (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : '<p>Approve shows the order to confirm. Nothing is sent before Confirm.</p>')
+          + (s.signed_in ? buttons(["approve", "Approve trade", !!s.refusal], ["reject", "Reject"])
+             : '<p class="muted">This phone cannot decide yet: send /web to the bot in Telegram, then open its link here, once.</p>');
+      } else {
+        html = "<h3>Confirm the order</h3>" + lines
+          + '<p class="muted">Confirm buys at once at the Testnet ask, at most the buy limit; what does not fill is cancelled. The size is set then, 1 % at risk. Reject sends nothing.</p>'
+          + (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
+          + (s.signed_in ? buttons(["confirm", "Confirm", !!s.refusal], ["reject", "Reject"]) : "");
+      }
+    } else if (s.panel === "approved") {
+      html = '<h3 class="ok">Confirmed</h3><p>The order is sent by the trader within seconds; its fill, its stop and its Target sale appear here and in Telegram. It cannot be undone; the stop protects the position.</p>';
+      if (polls++ < 24) setTimeout(load, 5000);
+    } else if (s.panel === "rejected") { html = "<h3>Rejected</h3><p>No order. Decided here or on Telegram — the plan is closed to decisions.</p>"; }
+    else if (s.panel === "recommendation") { html = "<h3>No order can be sent</h3><p>" + esc(s.say) + "</p>" + (s.testnet ? '<p class="why">Testnet would refuse it too: ' + esc(s.testnet) + "</p>" : ""); }
+    else { html = "<h3>No decision here</h3><p>" + esc(s.say) + "</p>"; }
+    if (say) html += '<p class="' + (bad ? "why" : "muted") + '">' + esc(say) + "</p>";
+    el.innerHTML = html;
+    el.querySelectorAll("button[data-g]").forEach(function (b) { b.addEventListener("click", function () { press(b.dataset.g); }); });
+  }
+  function load() {
+    fetch("/api/state?plan=" + encodeURIComponent(plan), {credentials: "same-origin"})
+      .then(function (r) { return r.json(); }).then(function (s) { draw(s); })
+      .catch(function () { draw(null, "Decisions here are unavailable now — Telegram still works."); });
+  }
+  function press(g) {
+    el.classList.add("busy");
+    fetch("/api/" + g, {method: "POST", credentials: "same-origin",
+      headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan})})
+      .then(function (r) { return r.json(); })
+      .then(function (j) { el.classList.remove("busy"); if (j.state) draw(Object.assign({signed_in: true}, j.state), j.say, !j.ok); else draw(null, j.say, true); })
+      .catch(function () { el.classList.remove("busy"); draw(null, "Unreachable — nothing was decided. Telegram still works."); });
+  }
+  load();
+})();
+"""
+
+
+def decision_panel(f) -> str:
+    """The panel's place on the page; its state is read live from the desk."""
+    return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
+            f'<p class="muted">Reading the decision…</p></div><script>{DECIDE_JS}</script>')
+
+
+PAIR_JS = r"""
+(function () {
+  var out = document.getElementById("pair"), code = location.hash.slice(1);
+  history.replaceState(null, "", location.pathname);
+  if (!code) { out.textContent = "This link carries no code: send /web to the bot again."; return; }
+  fetch("/api/pair", {method: "POST", credentials: "same-origin",
+    headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({code: code})})
+    .then(function (r) { return r.json(); }).then(function (j) { out.textContent = j.say; })
+    .catch(function () { out.textContent = "The dashboard could not be reached: nothing changed."; });
+})();
+"""
+
+
+def pair_page(rendered_ms: int) -> str:
+    """The page the /web link opens: it pairs this phone, once."""
+    from . import pages
+    body = (pages.UI + '<div class="hero"><h1>Decide on the dashboard</h1></div>'
+            '<p class="note" id="pair">Signing this phone in…</p>'
+            '<p class="note">Only the phone that opens the link from your own Telegram chat can '
+            'decide here, for 30 days. Testnet orders only: Mainnet is never decided here.</p>'
+            '<a class="back sec" href="index.html">Positions ›</a>'
+            f'<script>{PAIR_JS}</script><div class="tail"></div>')
+    return pages.shell("Sign in", body, rendered_ms)
+
+
 def plan_page(f, *, rendered_ms: int, candles=(), mark=None) -> str:
     """The rules-v3 plan's page, chart first (Vincent, 2026-10-04)."""
     from . import pages
@@ -223,6 +323,7 @@ def plan_page(f, *, rendered_ms: int, candles=(), mark=None) -> str:
     else:
         body += ['<div class="lines">'] + [f'<div>{x}</div>' for x in
                                            _decision_lines(f, mark, rendered_ms)] + ['</div>']
+        body.append(decision_panel(f))
         body.append(pages.kv("Valid until", pages.at(f["signal_expires_at"])))
     body.append(pages._fold("Why this plan", f'{len(f["filters"])} ✓',
                             "".join(pages._entry_rows(f)) + pages._criteria_rows(f)

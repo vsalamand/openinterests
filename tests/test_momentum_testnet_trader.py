@@ -207,7 +207,7 @@ def test_the_card_names_the_testnet_order_and_its_price(tmp_path, sdk_types):
 
 
 @pytest.mark.parametrize("mark,why", [("3.54", "above the buy limit 3.5333"),
-                                      ("3.625", "Target 3.620 reached")],
+                                      ("3.625", "at or over the Target 3.620")],
                          ids=["above-max", "target"])
 def test_approve_is_refused_at_the_press_outside_the_plan(tmp_path, sdk_types, mark, why):
     tn = TN(tmp_path, mark=mark)
@@ -223,7 +223,8 @@ def test_confirm_is_refused_if_the_price_reached_the_stop_after_approve(tmp_path
     tn.sc.press("a", PID)
     tn.book.marks["COINA"] = D("3.17")
     out = tn.sc.press("c", PID)
-    assert out["condition"] == "entree" and "at or under the stop" in out["reponse"]
+    #: Testnet's price under the plan's stop: Testnet refuses, the plan is not called over
+    assert out["condition"] == "entree" and "at or under the plan's stop 3.180" in out["reponse"]
     assert not tn.lines("decisions.jsonl")
 
 
@@ -907,3 +908,27 @@ def test_without_its_picture_the_card_is_its_text(tmp_path, sdk_types):
     tn.notify()
     tn.sc.open(PID)
     assert "photo" not in tn.sc.double.envoyes[tn.sc.card(PID)]
+
+
+# -- a passing failure of Testnet is no alert (Vincent, 2026-10-04) -----------------------------
+
+def test_a_single_502_raises_no_alert_a_lasting_failure_raises_one(tmp_path, sdk_types):
+    import urllib.error
+    tn = opened(tmp_path)
+    real = tn.book.http
+    failing = {"on": True}
+
+    def flaky(body):
+        if failing["on"]:                               # Testnet answers 502 to every read
+            raise urllib.error.HTTPError("https://testnet", 502, "Bad Gateway", {}, None)
+        return real(body)
+    tn.book.http = flaky
+    tn.restart()                                        # the trader reads through it
+    tn.cycle()                                          # one failure: no alert
+    assert not any("has not managed" in t for t in tn.sent)
+    for _ in range(20):                                  # three minutes and more
+        tn.cycle()
+    assert sum("has not managed this trade" in t for t in tn.sent) == 1
+    failing["on"] = False
+    tn.cycle()
+    assert tn.trader._failing == {}

@@ -3,17 +3,23 @@
  "validated": {
   "by": "Vincent",
   "at": "2026-10-04",
-  "from": "the consolidated AAVE journey mock-up (reviews 1dda0be), validated as the product direction",
-  "words": "« Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet jusqu'à livraison et vérification, sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
-  "note": "plan-before-the-trade re-rendered with the size rule's estimate (« Size ≈ … set at Confirm », « Risk … at the price (1 %) »), as on the validated mock-up"
+  "words": "« je veux Approve, Confirm et Reject directement sur le web … Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux clés, afficher et changer le timeframe avec 4H par défaut … Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'exécution. Choisis l'implémentation »",
+  "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+  "previous": {
+   "by": "Vincent",
+   "at": "2026-10-04",
+   "from": "the consolidated AAVE journey mock-up (reviews 1dda0be), validated as the product direction",
+   "words": "« Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet jusqu'à livraison et vérification, sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
+   "note": "plan-before-the-trade re-rendered with the size rule's estimate (« Size ≈ … set at Confirm », « Risk … at the price (1 %) »), as on the validated mock-up"
+  }
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
-  "performance": "380385e94dd91094c28580d5b09f0ad5c00a5958c263eab6d8d1860037397ece",
-  "plan-after-the-fill": "19566ff6bbdddac06628b1c693078c7a51adcc7b3e3406192bb8467a4210d8b0",
-  "plan-before-the-trade": "7e5646002e68115cc4e6170ef260b134391501c3e01b1584b2f9b6da1aa3478a",
-  "positions": "699e2f13b403ebfb320049097b0f2995723d1c233ec23c9bcac3015be175565b",
-  "scan-0600": "94814df08cae57866513b5c1e11d0ad971d9d530c277a322a04b401a0fda5138",
-  "screener": "fb085f2141d664a8d3701daa7a46b4096f4568e1969b016f04991c9679f307f9"
+  "performance": "169a1ba3cbc602b5544fbdeade0fb234266157bcc5e9807f665d0cbf083a7ae8",
+  "plan-after-the-fill": "153ea793df61244892364ebb32ddea46c3b4faa659be42ae5ff2fe0ac63d2123",
+  "plan-before-the-trade": "df12717ea047ac5e4ddfca5180f31f8b3019538ac151f688c4f4cd5f8ab7b4ce",
+  "positions": "927ada38d6c82b41c57065458b0ea3a42919cf2961c2c92d8848cc7420985280",
+  "scan-0600": "6bc0960036f6b136f8433063c2a4bf43c2c861bf69d51e387b95b7282a489873",
+  "screener": "3e2f5a8370efb9c3a01ce684350bbf17b8f66791b668f2a57feee3bc202e07af"
  }
 }

@@ -8,7 +8,10 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 -m http.server 8787 --bind 127.0.0.1 --directory /var/lib/openinterests/paper/site
+# THE PAGES, AND /api/ FORWARDED to the approval service's web desk on
+# 127.0.0.1:8789 (Vincent, 2026-10-04: decide on the plan's page). Still
+# 127.0.0.1 only, still no secret: the desk checks the phone's session.
+ExecStart=/usr/bin/python3 /root/openinterests/scripts/machine/dashboard_server.py --directory /var/lib/openinterests/paper/site --port 8787 --api 8789
 Restart=on-failure
 RestartSec=5
 MemoryMax=80M

@@ -78,6 +78,10 @@ INTENTIONS, DECISIONS = "intentions.jsonl", "decisions.jsonl"
 TESTNET_DIR = "testnet"
 JOURNAL, TRADES, STATE, GO = "journal.jsonl", "trades.jsonl", "state.json", "go.json"
 POLL_S, MANAGE_S = 2, 10
+#: A TRADE THE TRADER CANNOT MANAGE is said once it has failed this long
+#: without a success (Vincent, 2026-10-04: a 502 of Testnet's at 12:05 UTC
+#: raised an alert for nothing — the next cycle managed the trade again).
+ERROR_ALERT_S = 180
 FOUR_HOURS_MS = 4 * 3600 * 1000
 #: The boundaries of a trade's own orders: entry at `number`, the others at
 #: `number × 1000 + k` — so an order is attributed to its trade by its
@@ -125,6 +129,8 @@ class Trader:
         #: `send(text)` returns the message's id; `edit(id, text)` rewrites it —
         #: the trade's one message after Confirm (`_cycle`).
         self.send, self.edit, self.clock = send, edit, clock
+        #: {trade: when its management first failed, without a success since}
+        self._failing = {}
         self.gate = gate
         #: THE AGENT THE KEY SIGNS AS (`Wiring.agent_address`), checked at start
         #: against the account on Testnet: a key put back after a reboot must
@@ -516,11 +522,15 @@ class Trader:
         for t in trades:
             try:
                 self._manage_one(t)
+                self._failing.pop(t["ident"], None)
             except Exception as exc:                        # noqa: BLE001
                 log.exception("trade %s: %s", t["ident"], exc)
-                self._say(f"{t['ident']}:error", tn.alert(t["number"], t["coin"], (
-                    f"the trader could not manage this trade ({type(exc).__name__}) — "
-                    f"check the Testnet position")), alert=True)
+                first = self._failing.setdefault(t["ident"], self.clock())
+                if self.clock() - first < ERROR_ALERT_S:
+                    continue                                # a passing failure: said only if it lasts
+                self._say(f"{t['ident']}:error:{int(first)}", tn.alert(t["number"], t["coin"], (
+                    f"the trader has not managed this trade for {int(self.clock() - first) // 60} "
+                    f"min ({type(exc).__name__}) — check the Testnet position")), alert=True)
 
     def _manage_one(self, t) -> None:
         ident, number, coin = t["ident"], t["number"], t["coin"]

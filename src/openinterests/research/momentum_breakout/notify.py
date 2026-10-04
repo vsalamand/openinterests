@@ -186,6 +186,7 @@ class Notifier:
                "notified": [], "busy": None}
         try:
             self._propose(out)
+            self._upgrade(out)
             self._decide(out)
         except Busy as exc:
             out["busy"] = str(exc)
@@ -401,6 +402,59 @@ class Notifier:
         if changed:
             self._save_state(state)
 
+    #: WHY A RECOMMENDATION WAS ONLY THAT, while it lasted: once Testnet orders are
+    #: possible again, the plan is proposed anew as a Testnet order.
+    TRANSIENT = ("Testnet orders are off", "the Testnet campaign is not open",
+                 "Testnet could not be read")
+
+    def _upgrade(self, out) -> None:
+        """A RECOMMENDATION BECOMES AN ORDER AGAIN (Vincent, 2026-10-04: BRENTOIL
+        was proposed while the campaign was closed, and its card stayed without
+        a button once it reopened). A plan still to decide, proposed as a
+        recommendation for a passing reason, is proposed anew as a Testnet
+        order — a new number on the same list, whose button now opens it; its
+        former card says so. The former proposal sends nothing (no order goes
+        through a recommendation) and is expired at its own deadline."""
+        from ..machine.l4 import registry as reg
+        from ..machine.l4.cards import CARTES, cartes_ouvertes
+        fiches = [f for f in self.store.all() if f["status"] == "active" and f.get("entry_window")
+                  and f["decision"]["choice"] == "pending" and f["approval"]]
+        if not fiches:
+            return
+        intentions = self._read(INTENTIONS)
+        ours = {l["intention_id"]: l for l in self._ours(intentions)}
+        for f in fiches:
+            old = ours.get(f["approval"]["intention_id"])
+            if old is None or _no_order(old) not in self.TRANSIENT:
+                continue
+            if fin_locale(intentions, old["intention_id"])["fin"] != VIVANTE:
+                continue
+            if self.now_ms >= rec.ms(f["signal_expires_at"]):
+                continue
+            number = max([signal_number(i) or 0 for i in ours]
+                         + [x["approval"]["number"] for x in self.store.all() if x["approval"]],
+                         default=0) + 1
+            fiche = self._fiche(f, number, out)
+            if _no_order(fiche) is not None:
+                continue
+            line = self.writer().propose(fiche, boundary=number,
+                                         message_id=f["approval"]["message_id"])
+            ours[line["intention_id"]] = line
+            state = self._state()
+            state.setdefault("superseded", {})[old["intention_id"]] = old["not_after"]
+            self._save_state(state)
+            self._note_sent(f, line)
+            card = cartes_ouvertes(reg.read(self.approval / CARTES)).get(old["intention_id"])
+            if card is not None:
+                text = tg.replaced_view(f, f["approval"]["number"], number)
+                try:
+                    self.transport.edit_message_text(self.jeton, self.chat, card, text, html=True)
+                    self.transport.edit_message_reply_markup(self.jeton, self.chat, card,
+                                                             reply_markup=None)
+                except Exception as exc:                    # noqa: BLE001
+                    log.error("replaced card %s not edited: %s", f["plan_id"], exc)
+            out.setdefault("upgraded", []).append((f["plan_id"], f["approval"]["number"], number))
+
     def _note_sent(self, f, line, *, adopted=False) -> None:
         approval = {"number": signal_number(line["intention_id"]),
                     "intention_id": line["intention_id"],
@@ -501,8 +555,18 @@ class Notifier:
 
     def _close(self, out, decisions) -> None:
         """Close each live intention as the pilot does: consumed when approved
-        (no order exists), expired once past its deadline otherwise."""
+        (no order exists), expired once past its deadline otherwise — a
+        recommendation proposed anew as an order included (`_upgrade`)."""
         intentions = self._read(INTENTIONS)
+        state = self._state()
+        for ident, not_after in sorted(state.get("superseded", {}).items()):
+            if fin_locale(intentions, ident)["fin"] != VIVANTE:
+                state["superseded"].pop(ident)
+            elif self.now_s > parse_utc(not_after):
+                self.writer().expire_fenetre(ident, utc(self.now_s))
+                state["superseded"].pop(ident)
+                out["closed"].append((ident, "expired"))
+        self._save_state(state)
         for f in self.store.all():
             if not f["approval"]:
                 continue
