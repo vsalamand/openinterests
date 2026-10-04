@@ -264,10 +264,60 @@ def rules_in_force(scans) -> int:
     return 3 if any(r.get("rules_version") == 3 for r in scans) else _RULES_V
 
 
-def scan_body(record, *, latest: bool, plans=None, fiches_by_id=None) -> str:
+def scan_body_v3(record, *, latest: bool, issued, cands, root=None, marks=None,
+                 earlier=()) -> str:
+    """Rules v3 (the AAVE journey, Vincent 2026-10-04): the plans first, each
+    with its small chart and its live state; the instruments in a Daily trend
+    without a pause yet; the excluded folded."""
+    from . import chart, web
+    n = len(issued)
+    body = [UI, web.CSS,
+            f'<div class="hero" style="padding-bottom:8px"><h1>{"Screener" if latest else "Scan"}</h1></div>',
+            f'<div class="sub">{_when(record)}<span>· {h(version_of(record))}</span></div>',
+            _banner(record)]
+    if issued:
+        body.append(f'<div class="group">{n} plan{"s" if n != 1 else ""}</div>')
+        body += [web.scan_plan_row(f, chart.load_candles(root, f["instrument"]) if root else (),
+                                   (marks or {}).get(f["instrument"]))
+                 for f in sorted(issued, key=lambda x: x["rank"])]
+    else:
+        nxt = _next_detection(record["decision_ms"])
+        body.append('<div class="empty"><b>No plan</b><span>No structure passed every filter.'
+                    + (f' Next detection: {h(nxt)}.' if nxt and latest else "") + '</span></div>')
+    #: A PLAN STAYS ONE TOUCH AWAY while it can be decided or is held, whatever
+    #: close issued it: the Screener shows the latest close's plans first,
+    #: then those still open from earlier closes.
+    if latest and earlier:
+        body.append(f'<div class="group">Earlier plans still open · {len(earlier)}</div>')
+        body += [web.scan_plan_row(f, chart.load_candles(root, f["instrument"]) if root else (),
+                                   (marks or {}).get(f["instrument"]))
+                 for f in sorted(earlier, key=lambda x: x["scan_at"], reverse=True)]
+    if cands:
+        body.append(f'<div class="group">Candidates beyond the six plans · {len(cands)}</div>')
+        body += [_candidate_row(record, c, hidden=False) for c in cands]
+    body.append(web.watchlist(record))
+    body.append(_fold("Excluded", str(len(record["excluded"])),
+                      _excluded_rows(record, hidden=False)))
+    body.append('<div class="group">More</div>')
+    body.append(_row("strategy.html", '<span class="name">Strategy</span>',
+                     f'<span class="sec">{h(version_of(record))}</span>',
+                     "Momentum Breakout Swing · read-only"))
+    body.append(_row("scans.html", '<span class="name">Previous scans</span>', "",
+                     "the last 30 days"))
+    body.append('<div class="tail"></div>')
+    return "".join(body)
+
+
+def scan_body(record, *, latest: bool, plans=None, fiches_by_id=None, root=None,
+              marks=None, earlier=()) -> str:
     """The latest (or a previous) dated scan, as an app screen."""
     plans = plans or {}
     fiches_by_id = fiches_by_id or {}
+    if record.get("rules_version") == 3 and "daily_qualified" in record:
+        return scan_body_v3(record, latest=latest,
+                            issued=[fiches_by_id[p] for p in plans.values() if p in fiches_by_id],
+                            cands=[c for c in record["candidates"] if c["coin"] not in plans],
+                            root=root, marks=marks, earlier=earlier)
     issued = [fiches_by_id[p] for p in plans.values() if p in fiches_by_id]
     cands = [c for c in record["candidates"] if c["coin"] not in plans]
     n_plan, n_cand, n_excl = len(issued), len(cands), len(record["excluded"])
@@ -548,7 +598,17 @@ def _plans_of(fiches) -> dict:
     return out
 
 
-def render(scans: list, *, rendered_ms: int, fiches=(), capital=None) -> dict:
+def still_open(fiches, record) -> list:
+    """The rules-v3 plans of earlier closes that can still be decided or are
+    held: active, issued by another detection than `record`."""
+    from .web import open_trade
+    return [f for f in fiches if f.get("entry_window") and f.get("target")
+            and f["status"] == "active" and f["scan_id"] != record["scan_id"]
+            and (open_trade(f) or f["decision"]["choice"] == "pending")]
+
+
+def render(scans: list, *, rendered_ms: int, fiches=(), capital=None, root=None,
+           marks=None) -> dict:
     scans = sorted(scans, key=lambda r: r["decision_ms"], reverse=True)
     plans = _plans_of(fiches)
     by_id = {f["plan_id"]: f for f in fiches}
@@ -558,7 +618,8 @@ def render(scans: list, *, rendered_ms: int, fiches=(), capital=None) -> dict:
              "scans.html": page_scans(scans, rendered_ms)}
     for r in scans:
         body = '<a class="back sec" href="scans.html">‹ Previous scans</a>' \
-            + scan_body(r, latest=False, plans=plans.get(r["scan_id"]), fiches_by_id=by_id)
+            + scan_body(r, latest=False, plans=plans.get(r["scan_id"]), fiches_by_id=by_id,
+                        root=root, marks=marks)
         files[f"scan-{r['scan_id']}.html"] = shell("Scan", body, rendered_ms)
         for c in r["candidates"]:
             if not _is_v3(r, c) and c["coin"] not in (plans.get(r["scan_id"]) or {}):
@@ -569,8 +630,8 @@ def render(scans: list, *, rendered_ms: int, fiches=(), capital=None) -> dict:
     current = [r for r in scans if (r.get("rules_version") == 3) == (force == 3)]
     if current:
         files["screener.html"] = shell("Screener", scan_body(
-            current[0], latest=True, plans=plans.get(current[0]["scan_id"]), fiches_by_id=by_id),
-            rendered_ms)
+            current[0], latest=True, plans=plans.get(current[0]["scan_id"]), fiches_by_id=by_id,
+            root=root, marks=marks, earlier=still_open(fiches, current[0])), rendered_ms)
     else:
         files["screener.html"] = shell("Screener", UI + '<div class="hero"><h1>Screener</h1></div>'
                                        '<div class="empty"><b>No scan yet</b><span>The first runs at '
@@ -579,7 +640,8 @@ def render(scans: list, *, rendered_ms: int, fiches=(), capital=None) -> dict:
                                               f'<span class="sec">{RULES_VERSION}</span>')
                                        + '<div class="tail"></div>', rendered_ms)
     for f in fiches:
-        files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms)
+        files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms, root=root,
+                                                         marks=marks)
     return files
 
 
@@ -590,22 +652,54 @@ def load_scans(root) -> list:
     return [json.loads(p.read_text()) for p in sorted((Path(root) / "scans").glob("scan-*.json"))]
 
 
-def write(root, site_dir, *, rendered_ms: int) -> list:
-    """Render every page from the kept scans and the issued plans into the
-    dashboard's site; the scan pages of scans that rolled out are removed."""
-    from . import record
+def testnet_done(root) -> dict:
+    """What Testnet did per plan, from the trader's log ({} when unreadable)."""
     from . import testnet, trader
     from ..machine.l4 import registry
     log = registry.read(trader.paths(root)["trades"])
-    done = testnet.summary(list(log["lines"])) if log["verdict"] == registry.INTACT else {}
-    fiches = [dict(f, testnet_trade=done.get(f["plan_id"])) for f in load_fiches(root)]
+    return testnet.summary(list(log["lines"])) if log["verdict"] == registry.INTACT else {}
+
+
+def with_testnet(root, fiches=None) -> list:
+    done = testnet_done(root)
+    return [dict(f, testnet_trade=done.get(f["plan_id"]))
+            for f in (load_fiches(root) if fiches is None else fiches)]
+
+
+def write(root, site_dir, *, rendered_ms: int, marks=None) -> list:
+    """Render every page from the kept scans and the issued plans into the
+    dashboard's site; the scan pages of scans that rolled out are removed."""
+    from . import record
+    fiches = with_testnet(root)
     files = render(load_scans(root), rendered_ms=rendered_ms, fiches=fiches,
-                   capital=record.read_capital(root))
+                   capital=record.read_capital(root), root=root, marks=marks)
     dashboard.write_site(files, site_dir)
     for old in Path(site_dir).glob("scan-*.html"):
         if old.name not in files:
             old.unlink()
     return sorted(files)
+
+
+def render_live(root, fiches, *, rendered_ms: int, marks=None) -> dict:
+    """Every minute, the pages whose state moves: the plans' pages, the
+    Screener and the latest detection's page — the Testnet trades and the
+    marks included (they were lost every minute before, 2026-10-04)."""
+    files = {}
+    for f in fiches:
+        files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms, root=root,
+                                                         marks=marks)
+    scans = [r for r in load_scans(root) if r.get("rules_version") == 3]
+    if scans:
+        r = max(scans, key=lambda x: x["decision_ms"])
+        plans = _plans_of(fiches).get(r["scan_id"])
+        by_id = {f["plan_id"]: f for f in fiches}
+        files["screener.html"] = shell("Screener", scan_body(
+            r, latest=True, plans=plans, fiches_by_id=by_id, root=root, marks=marks,
+            earlier=still_open(fiches, r)), rendered_ms)
+        files[f"scan-{r['scan_id']}.html"] = shell("Scan", '<a class="back sec" href="scans.html">'
+                                                   '‹ Previous scans</a>' + scan_body(
+            r, latest=False, plans=plans, fiches_by_id=by_id, root=root, marks=marks), rendered_ms)
+    return files
 
 
 # -- the plans (mandate §3, §5, §7) --------------------------------------------------
@@ -879,11 +973,17 @@ def _criteria_rows(f) -> str:
                    (line.partition(": ") for line in facts.criteria(f)))
 
 
-def render_plan(f, *, rendered_ms: int) -> str:
-    """The plan's detail, reached from the Screener (mandate §7): its state,
-    the plan drawn on one axis, its levels, the official chart, then the
-    criteria and the size one touch away."""
+def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
+    """The plan's detail, reached from the Screener (mandate §7). Rules v3:
+    the chart-first page of the AAVE journey (`web.plan_page`, Vincent
+    2026-10-04); rules v2: its state, the plan on one axis, its levels, the
+    official chart, then the criteria and the size one touch away."""
     coin = f["instrument"]
+    if f.get("entry_window") and f.get("target"):
+        from . import chart, web
+        return web.plan_page(f, rendered_ms=rendered_ms,
+                             candles=chart.load_candles(root, coin) if root else (),
+                             mark=(marks or {}).get(coin))
     trailing = f["trailing"]
     plus = _plus_2r_event(f)
     body = [

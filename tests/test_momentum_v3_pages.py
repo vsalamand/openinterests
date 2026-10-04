@@ -20,7 +20,7 @@ def test_the_plan_page_names_the_structure_the_entry_at_confirm_and_its_state():
     for text in ("pivot high 3.5000", "higher low 3.1801", "leg low 3.0500",
                  "limit order at Confirm, at 3.5333 at most", "no crossing required",
                  "waiting for a price at or under the buy limit",
-                 "none — the stop or the trailing stop ends it", "PLAN · #1"):
+                 "PLAN · #1"):
         assert text in html, text
 
 

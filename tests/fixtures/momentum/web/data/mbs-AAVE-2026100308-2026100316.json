@@ -1,0 +1,793 @@
+{
+ "schema": "momentum-breakout-plan/3",
+ "plan_id": "mbs-AAVE-2026100308-2026100316",
+ "specialist": "momentum-breakout-swing",
+ "version": 3,
+ "instrument": "AAVE",
+ "identity": {
+  "market": "first",
+  "contract": "AAVE"
+ },
+ "scan_id": "h4-2026-10-04T04",
+ "scan_at": "2026-10-04T04:00:09.444Z",
+ "breakout_day": "2026-10-03T08:00:00.000Z",
+ "rank": 1,
+ "filters": [
+  {
+   "name": "24 h volume",
+   "value": "11829645.9760000054",
+   "rule": "> 5000000",
+   "source": "Hyperliquid dayNtlVlm",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  },
+  {
+   "name": "trend",
+   "value": "close 181.5 > EMA 50 134.7305423421880089836980097",
+   "rule": "above",
+   "source": "Hyperliquid Daily",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  },
+  {
+   "name": "RSI",
+   "value": "72.61856110822215130226268889",
+   "rule": "55 to 75",
+   "source": "Hyperliquid Daily",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  },
+  {
+   "name": "ADX",
+   "value": "40.82821098805051661006462786",
+   "rule": "> 22",
+   "source": "Hyperliquid Daily",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  },
+  {
+   "name": "relative strength",
+   "value": "beats ETH by 0.1689243329553624180274536036 over 7 days",
+   "rule": "7 days",
+   "source": "Hyperliquid Daily",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  },
+  {
+   "name": "structure",
+   "value": "pivot high 183.5 then higher low 177.92 > 176.17, close 182.21 between",
+   "rule": "confirmed, unbroken",
+   "source": "Hyperliquid 4h candles",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  },
+  {
+   "name": "24 h change",
+   "value": "0.015493507217299225324639135",
+   "rule": "<= 0.30",
+   "source": "Hyperliquid 4h candles",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  },
+  {
+   "name": "7-day change",
+   "value": "0.175169300225733634311512415",
+   "rule": "<= 0.60",
+   "source": "Hyperliquid 4h candles",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  },
+  {
+   "name": "open interest",
+   "value": "476481.34 vs 473163.24 at 2026-10-01T04:00:04.455Z",
+   "rule": "higher than at t − 72 h",
+   "source": "Hyperliquid, captured",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  },
+  {
+   "name": "funding",
+   "value": "0.0000125",
+   "rule": "< 0.0001 per hour",
+   "source": "Hyperliquid asset context",
+   "read_at": "2026-10-04T04:00:09.444Z"
+  }
+ ],
+ "score": null,
+ "reference_capital_usd": "500",
+ "reference_capital_set_at": "2026-09-29T18:51:36.375Z",
+ "entry": {
+  "mode": "conditional",
+  "price": "187.86",
+  "at": "2026-10-04T04:00:09.444Z",
+  "recomputed": false
+ },
+ "signal_expires_at": "2026-10-06T04:00:09.444Z",
+ "initial_stop": "177.91",
+ "risk_pct": "1.00",
+ "risk_ref_usd": "4.9750",
+ "size_ref": "0.50",
+ "stop_distance_pct": "5.30",
+ "activation_2r_price": "190.86",
+ "trailing": {
+  "basis": "max(EMA10 4h, lowest low of last 3 4h candles)",
+  "active": false,
+  "level": null,
+  "updated_at": null
+ },
+ "time_limit_at": null,
+ "reference_fee": {
+  "taker_rate": "0.00045",
+  "basis": "first market: taker 0.045 %",
+  "confirmed": true
+ },
+ "conventions": {
+  "trigger_price": "Hyperliquid mark price",
+  "trailing": "closed 4-hour candles",
+  "gap": "first observable price",
+  "missing": "outcome incomplete",
+  "fees": "Hyperliquid taker at entry and at exit (reference_fee)",
+  "funding": "size × oracle price × hourly rate"
+ },
+ "status": "active",
+ "decision": {
+  "by": "Vincent",
+  "via": "existing Telegram approval flow",
+  "choice": "approved",
+  "at": "2026-10-04T06:04:40.000Z"
+ },
+ "execution": {
+  "state": "declared",
+  "suggested": {
+   "at": "2026-10-04T04:00:09.444Z",
+   "entry_price": "182.2258",
+   "size": "0.50"
+  },
+  "declared": {
+   "at": "2026-10-04T06:04:38.468Z",
+   "entry_price": "181.57",
+   "size": "0.5",
+   "confirmed_at": "2026-10-04T06:04:40.687Z",
+   "venue": "Hyperliquid Testnet",
+   "off_plan": []
+  },
+  "risk_taken_usd": "1.83",
+  "risk_taken_pct": "0.37",
+  "sales": []
+ },
+ "follow": {
+  "observations": 14109,
+  "median_interval_s": "1.016",
+  "max_interval_s": "2.286",
+  "interruptions": [
+   {
+    "from": "2026-10-04T06:53:45.183Z",
+    "to": "2026-10-04T06:53:46.614Z",
+    "effect": "incomplete"
+   }
+  ]
+ },
+ "events": [
+  {
+   "kind": "issued",
+   "at": "2026-10-04T04:00:09.444Z",
+   "detail": "buy at or under 187.86 at Confirm, stop 177.91, h4-2026-10-04T04"
+  },
+  {
+   "kind": "triggered",
+   "at": "2026-10-04T04:00:20.498Z",
+   "detail": "price 182.23 at or under the buy limit 187.86"
+  },
+  {
+   "kind": "sent",
+   "at": "2026-10-04T04:00:30.000Z",
+   "detail": "card #3 in Telegram"
+  },
+  {
+   "kind": "decision",
+   "at": "2026-10-04T06:04:40.000Z",
+   "detail": "approved in Telegram"
+  },
+  {
+   "kind": "execution_declared",
+   "at": "2026-10-04T06:04:40.687Z",
+   "detail": "181.57 × 0.5 at 2026-10-04T06:04:38.468Z"
+  },
+  {
+   "kind": "interruption",
+   "at": "2026-10-04T06:53:46.614Z",
+   "detail": "interruption 2026-10-04T06:53:45.183Z → 2026-10-04T06:53:46.614Z"
+  },
+  {
+   "kind": "incomplete",
+   "at": "2026-10-04T06:53:46.614Z",
+   "detail": "interruption 2026-10-04T06:53:45.183Z → 2026-10-04T06:53:46.614Z, order of events unknown"
+  }
+ ],
+ "result": {
+  "state": "incomplete",
+  "exit": null,
+  "gross_r": null,
+  "fees_usd": null,
+  "funding_usd": null,
+  "net_usd": null,
+  "final_r_net": null,
+  "missing": [],
+  "incomplete_from": "2026-10-04T06:53:45.183Z",
+  "incomplete_reason": "interruption 2026-10-04T06:53:45.183Z → 2026-10-04T06:53:46.614Z, order of events unknown",
+  "target_sale": null
+ },
+ "trade_result": null,
+ "approval": {
+  "number": 3,
+  "intention_id": "paper-momentum-breakout-swing-3-20261004T0400Z",
+  "sent_at": "2026-10-04T04:00:30.000Z",
+  "not_after": "2026-10-06T04:00:09.000Z",
+  "message_id": 159
+ },
+ "levels": {
+  "source": "Hyperliquid Daily candles",
+  "history_days": 2174,
+  "history_from": "2020-10-21T00:00:00.000Z",
+  "observed": [
+   {
+    "price": "157.57",
+    "kind": "previous week high",
+    "at": "2026-09-27T00:00:00.000Z"
+   },
+   {
+    "price": "134.88",
+    "kind": "previous week low",
+    "at": "2026-09-24T00:00:00.000Z"
+   },
+   {
+    "price": "176.23",
+    "kind": "previous month high",
+    "at": "2026-09-29T00:00:00.000Z"
+   },
+   {
+    "price": "113.12",
+    "kind": "previous month low",
+    "at": "2026-09-16T00:00:00.000Z"
+   },
+   {
+    "price": "47.343",
+    "kind": "weekly swing low",
+    "at": "2020-11-26T00:00:00.000Z"
+   },
+   {
+    "price": "96.463",
+    "kind": "weekly swing high",
+    "at": "2020-12-19T00:00:00.000Z"
+   },
+   {
+    "price": "62.748",
+    "kind": "weekly swing low",
+    "at": "2020-12-23T00:00:00.000Z"
+   },
+   {
+    "price": "584.832",
+    "kind": "weekly swing high",
+    "at": "2021-02-10T00:00:00.000Z"
+   },
+   {
+    "price": "280.0",
+    "kind": "weekly swing low",
+    "at": "2021-02-23T00:00:00.000Z"
+   },
+   {
+    "price": "460.425",
+    "kind": "weekly swing high",
+    "at": "2021-03-10T00:00:00.000Z"
+   },
+   {
+    "price": "292.555",
+    "kind": "weekly swing low",
+    "at": "2021-03-24T00:00:00.000Z"
+   },
+   {
+    "price": "227.699",
+    "kind": "weekly swing low",
+    "at": "2021-04-18T00:00:00.000Z"
+   },
+   {
+    "price": "666.8",
+    "kind": "weekly swing high",
+    "at": "2021-05-18T00:00:00.000Z"
+   },
+   {
+    "price": "207.15",
+    "kind": "weekly swing low",
+    "at": "2021-05-23T00:00:00.000Z"
+   },
+   {
+    "price": "169.29",
+    "kind": "weekly swing low",
+    "at": "2021-06-22T00:00:00.000Z"
+   },
+   {
+    "price": "348.03",
+    "kind": "weekly swing high",
+    "at": "2021-07-06T00:00:00.000Z"
+   },
+   {
+    "price": "212.09",
+    "kind": "weekly swing low",
+    "at": "2021-07-20T00:00:00.000Z"
+   },
+   {
+    "price": "448.99",
+    "kind": "weekly swing high",
+    "at": "2021-08-17T00:00:00.000Z"
+   },
+   {
+    "price": "426.5",
+    "kind": "weekly swing high",
+    "at": "2021-09-06T00:00:00.000Z"
+   },
+   {
+    "price": "251.84",
+    "kind": "weekly swing low",
+    "at": "2021-09-26T00:00:00.000Z"
+   },
+   {
+    "price": "460.0",
+    "kind": "weekly swing high",
+    "at": "2021-10-27T00:00:00.000Z"
+   },
+   {
+    "price": "157.03",
+    "kind": "weekly swing low",
+    "at": "2021-12-04T00:00:00.000Z"
+   },
+   {
+    "price": "296.86",
+    "kind": "weekly swing high",
+    "at": "2021-12-28T00:00:00.000Z"
+   },
+   {
+    "price": "130.95",
+    "kind": "weekly swing low",
+    "at": "2022-01-24T00:00:00.000Z"
+   },
+   {
+    "price": "192.59",
+    "kind": "weekly swing high",
+    "at": "2022-02-08T00:00:00.000Z"
+   },
+   {
+    "price": "112.27",
+    "kind": "weekly swing low",
+    "at": "2022-02-24T00:00:00.000Z"
+   },
+   {
+    "price": "261.43",
+    "kind": "weekly swing high",
+    "at": "2022-04-01T00:00:00.000Z"
+   },
+   {
+    "price": "64.47",
+    "kind": "weekly swing low",
+    "at": "2022-05-12T00:00:00.000Z"
+   },
+   {
+    "price": "124.03",
+    "kind": "weekly swing high",
+    "at": "2022-05-31T00:00:00.000Z"
+   },
+   {
+    "price": "45.58",
+    "kind": "weekly swing low",
+    "at": "2022-06-18T00:00:00.000Z"
+   },
+   {
+    "price": "115.94",
+    "kind": "weekly swing high",
+    "at": "2022-08-12T00:00:00.000Z"
+   },
+   {
+    "price": "96.97",
+    "kind": "weekly swing high",
+    "at": "2022-09-12T00:00:00.000Z"
+   },
+   {
+    "price": "70.2",
+    "kind": "weekly swing low",
+    "at": "2022-09-18T00:00:00.000Z"
+   },
+   {
+    "price": "64.71",
+    "kind": "weekly swing low",
+    "at": "2022-10-13T00:00:00.000Z"
+   },
+   {
+    "price": "98.2",
+    "kind": "weekly swing high",
+    "at": "2022-11-05T00:00:00.000Z"
+   },
+   {
+    "price": "50.0",
+    "kind": "weekly swing low",
+    "at": "2022-11-22T00:00:00.000Z"
+   },
+   {
+    "price": "67.3",
+    "kind": "weekly swing high",
+    "at": "2022-12-05T00:00:00.000Z"
+   },
+   {
+    "price": "51.05",
+    "kind": "weekly swing low",
+    "at": "2023-01-01T00:00:00.000Z"
+   },
+   {
+    "price": "95.51",
+    "kind": "weekly swing high",
+    "at": "2023-02-19T00:00:00.000Z"
+   },
+   {
+    "price": "63.74",
+    "kind": "weekly swing low",
+    "at": "2023-03-11T00:00:00.000Z"
+   },
+   {
+    "price": "68.0",
+    "kind": "weekly swing low",
+    "at": "2023-03-27T00:00:00.000Z"
+   },
+   {
+    "price": "84.62",
+    "kind": "weekly swing high",
+    "at": "2023-04-17T00:00:00.000Z"
+   },
+   {
+    "price": "60.05",
+    "kind": "weekly swing low",
+    "at": "2023-05-12T00:00:00.000Z"
+   },
+   {
+    "price": "69.53",
+    "kind": "weekly swing high",
+    "at": "2023-05-28T00:00:00.000Z"
+   },
+   {
+    "price": "46.36",
+    "kind": "weekly swing low",
+    "at": "2023-06-10T00:00:00.000Z"
+   },
+   {
+    "price": "88.13",
+    "kind": "weekly swing high",
+    "at": "2023-07-14T00:00:00.000Z"
+   },
+   {
+    "price": "49.712",
+    "kind": "weekly swing low",
+    "at": "2023-08-17T00:00:00.000Z"
+   },
+   {
+    "price": "51.327",
+    "kind": "weekly swing low",
+    "at": "2023-09-11T00:00:00.000Z"
+   },
+   {
+    "price": "72.366",
+    "kind": "weekly swing high",
+    "at": "2023-10-01T00:00:00.000Z"
+   },
+   {
+    "price": "61.117",
+    "kind": "weekly swing low",
+    "at": "2023-10-17T00:00:00.000Z"
+   },
+   {
+    "price": "109.89",
+    "kind": "weekly swing high",
+    "at": "2023-11-09T00:00:00.000Z"
+   },
+   {
+    "price": "86.355",
+    "kind": "weekly swing low",
+    "at": "2023-12-11T00:00:00.000Z"
+   },
+   {
+    "price": "130.11",
+    "kind": "weekly swing high",
+    "at": "2023-12-28T00:00:00.000Z"
+   },
+   {
+    "price": "80.551",
+    "kind": "weekly swing low",
+    "at": "2024-02-13T00:00:00.000Z"
+   },
+   {
+    "price": "153.84",
+    "kind": "weekly swing high",
+    "at": "2024-03-13T00:00:00.000Z"
+   },
+   {
+    "price": "134.13",
+    "kind": "weekly swing high",
+    "at": "2024-04-09T00:00:00.000Z"
+   },
+   {
+    "price": "66.979",
+    "kind": "weekly swing low",
+    "at": "2024-04-13T00:00:00.000Z"
+   },
+   {
+    "price": "78.541",
+    "kind": "weekly swing low",
+    "at": "2024-05-01T00:00:00.000Z"
+   },
+   {
+    "price": "114.64",
+    "kind": "weekly swing high",
+    "at": "2024-05-27T00:00:00.000Z"
+   },
+   {
+    "price": "71.429",
+    "kind": "weekly swing low",
+    "at": "2024-07-05T00:00:00.000Z"
+   },
+   {
+    "price": "118.12",
+    "kind": "weekly swing high",
+    "at": "2024-08-02T00:00:00.000Z"
+   },
+   {
+    "price": "76.462",
+    "kind": "weekly swing low",
+    "at": "2024-08-05T00:00:00.000Z"
+   },
+   {
+    "price": "149.0",
+    "kind": "weekly swing high",
+    "at": "2024-08-23T00:00:00.000Z"
+   },
+   {
+    "price": "178.48",
+    "kind": "weekly swing high",
+    "at": "2024-09-23T00:00:00.000Z"
+   },
+   {
+    "price": "166.08",
+    "kind": "weekly swing high",
+    "at": "2024-10-15T00:00:00.000Z"
+   },
+   {
+    "price": "199.6",
+    "kind": "weekly swing high",
+    "at": "2024-11-09T00:00:00.000Z"
+   },
+   {
+    "price": "125.67",
+    "kind": "weekly swing low",
+    "at": "2024-11-04T00:00:00.000Z"
+   },
+   {
+    "price": "400.48",
+    "kind": "weekly swing high",
+    "at": "2024-12-16T00:00:00.000Z"
+   },
+   {
+    "price": "378.5",
+    "kind": "weekly swing high",
+    "at": "2025-01-21T00:00:00.000Z"
+   },
+   {
+    "price": "192.16",
+    "kind": "weekly swing low",
+    "at": "2025-02-03T00:00:00.000Z"
+   },
+   {
+    "price": "160.1",
+    "kind": "weekly swing low",
+    "at": "2025-03-13T00:00:00.000Z"
+   },
+   {
+    "price": "114.15",
+    "kind": "weekly swing low",
+    "at": "2025-04-07T00:00:00.000Z"
+   },
+   {
+    "price": "324.86",
+    "kind": "weekly swing high",
+    "at": "2025-06-11T00:00:00.000Z"
+   },
+   {
+    "price": "212.92",
+    "kind": "weekly swing low",
+    "at": "2025-06-22T00:00:00.000Z"
+   },
+   {
+    "price": "338.08",
+    "kind": "weekly swing high",
+    "at": "2025-07-18T00:00:00.000Z"
+   },
+   {
+    "price": "245.0",
+    "kind": "weekly swing low",
+    "at": "2025-08-02T00:00:00.000Z"
+   },
+   {
+    "price": "386.38",
+    "kind": "weekly swing high",
+    "at": "2025-08-23T00:00:00.000Z"
+   },
+   {
+    "price": "302.1",
+    "kind": "weekly swing high",
+    "at": "2025-10-06T00:00:00.000Z"
+   },
+   {
+    "price": "86.193",
+    "kind": "weekly swing low",
+    "at": "2025-10-10T00:00:00.000Z"
+   },
+   {
+    "price": "145.19",
+    "kind": "weekly swing low",
+    "at": "2025-11-21T00:00:00.000Z"
+   },
+   {
+    "price": "207.77",
+    "kind": "weekly swing high",
+    "at": "2025-12-10T00:00:00.000Z"
+   },
+   {
+    "price": "143.68",
+    "kind": "weekly swing low",
+    "at": "2025-12-31T00:00:00.000Z"
+   },
+   {
+    "price": "180.27",
+    "kind": "weekly swing high",
+    "at": "2026-01-14T00:00:00.000Z"
+   },
+   {
+    "price": "92.468",
+    "kind": "weekly swing low",
+    "at": "2026-02-06T00:00:00.000Z"
+   },
+   {
+    "price": "103.72",
+    "kind": "weekly swing low",
+    "at": "2026-03-08T00:00:00.000Z"
+   },
+   {
+    "price": "85.728",
+    "kind": "weekly swing low",
+    "at": "2026-04-07T00:00:00.000Z"
+   },
+   {
+    "price": "118.93",
+    "kind": "weekly swing high",
+    "at": "2026-04-17T00:00:00.000Z"
+   },
+   {
+    "price": "103.65",
+    "kind": "weekly swing high",
+    "at": "2026-05-10T00:00:00.000Z"
+   },
+   {
+    "price": "57.743",
+    "kind": "weekly swing low",
+    "at": "2026-06-06T00:00:00.000Z"
+   },
+   {
+    "price": "102.16",
+    "kind": "weekly swing high",
+    "at": "2026-07-11T00:00:00.000Z"
+   },
+   {
+    "price": "102.56",
+    "kind": "weekly swing high",
+    "at": "2026-07-27T00:00:00.000Z"
+   },
+   {
+    "price": "85.033",
+    "kind": "weekly swing low",
+    "at": "2026-08-14T00:00:00.000Z"
+   },
+   {
+    "price": "145.33",
+    "kind": "weekly swing high",
+    "at": "2026-08-23T00:00:00.000Z"
+   },
+   {
+    "price": "666.8",
+    "kind": "Hyperliquid all-time high",
+    "at": "2021-05-18T00:00:00.000Z"
+   }
+  ],
+  "projected": {
+   "low": "113.12",
+   "low_at": "2026-09-16T00:00:00.000Z",
+   "high": "187.73",
+   "high_at": "2026-10-02T00:00:00.000Z",
+   "x1": "262.34",
+   "x1618": "308.45"
+  },
+  "projected_why": null
+ },
+ "signal": {
+  "timeframe": "4h",
+  "kind": "pivot high, then a higher low",
+  "entry": "183.5",
+  "entry_at": "2026-10-03T08:00:00.000Z",
+  "low": "177.92",
+  "low_at": "2026-10-03T16:00:00.000Z",
+  "origin": "176.17",
+  "origin_at": "2026-10-03T04:00:00.000Z",
+  "confirmed_at": "2026-10-04T04:00:00.000Z",
+  "last_close": "182.21",
+  "last_close_at": "2026-10-04T04:00:00.000Z",
+  "detected_at": "2026-10-04T04:00:09.444Z"
+ },
+ "entry_window": {
+  "level": "183.5",
+  "max_price": "187.86",
+  "max_basis": "2R to the Target",
+  "state": "triggered",
+  "triggered_at": "2026-10-04T04:00:20.498Z",
+  "triggered_price": "182.23",
+  "closed_at": null,
+  "closed_price": null,
+  "target_reached_at": null,
+  "first_above_max_at": null
+ },
+ "running": {
+  "plan": {
+   "as_of": "2026-10-04T08:00:09.760Z",
+   "held_s": 14389,
+   "funding_usd": "-0.001280",
+   "funding_hours": 3,
+   "missing_hours": 1,
+   "stop": "177.91"
+  },
+  "trade": null
+ },
+ "target": {
+  "price": "207.77",
+  "kind": "weekly swing high",
+  "level_at": "2025-12-10T00:00:00.000Z",
+  "source": "Hyperliquid Daily candles",
+  "share": "1/3",
+  "r_from_plan": "5.92",
+  "anchors": null,
+  "obstacles": [
+   {
+    "price": "192.16",
+    "kind": "weekly swing low",
+    "at": "2025-02-03T00:00:00.000Z",
+    "r_from_plan": "2.30",
+    "credible": false,
+    "why": "a former support, not a resistance"
+   },
+   {
+    "price": "192.59",
+    "kind": "weekly swing high",
+    "at": "2022-02-08T00:00:00.000Z",
+    "r_from_plan": "2.40",
+    "credible": false,
+    "why": "closed above on 2022-03-29: no longer a resistance"
+   },
+   {
+    "price": "199.6",
+    "kind": "weekly swing high",
+    "at": "2024-11-09T00:00:00.000Z",
+    "r_from_plan": "4.03",
+    "credible": false,
+    "why": "closed above on 2024-11-27: no longer a resistance"
+   },
+   {
+    "price": "207.15",
+    "kind": "weekly swing low",
+    "at": "2021-05-23T00:00:00.000Z",
+    "r_from_plan": "5.78",
+    "credible": false,
+    "why": "a former support, not a resistance"
+   },
+   {
+    "price": "207.77",
+    "kind": "weekly swing high",
+    "at": "2025-12-10T00:00:00.000Z",
+    "r_from_plan": "5.92",
+    "credible": true,
+    "why": "a resistance with no Daily close above it since it formed"
+   }
+  ]
+ }
+}

@@ -24,6 +24,13 @@ One reference for the list, the card, the confirmation and every message after a
 
 What stays without him: internal code that changes no visible text.
 
+**The dashboard likewise (Vincent, 2026-10-04).** The Momentum journey's pages — the plan
+before its trade and after its fill, the Screener, a scan, Positions and Performance — are
+rendered from the real AAVE, BTC and HBAR plans of 2026-10-03/04 and pinned the same way:
+`tests/fixtures/momentum/web/*.html`, their sha256 and the chart library's in
+`tests/fixtures/momentum/web/VALIDATED.json`, checked by `tests/test_momentum_web_contract.py`,
+kept out of any autonomous merge by `docs/LIVRAISON.md`.
+
 ## 2 · The principles and the grammar
 
 1. **Decide in seconds.**

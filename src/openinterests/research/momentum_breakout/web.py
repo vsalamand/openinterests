@@ -1,0 +1,343 @@
+"""THE MOMENTUM DASHBOARD — the AAVE journey validated by Vincent (2026-10-04).
+
+One rule per screen: the chart first wherever a decision is taken, the trade
+replacing the plan once filled, the same numbers as the Telegram card.
+
+- The plan's page (`plan_page`): the 4h chart at the top; before the trade,
+  the card's own lines (price, entry ≤ the buy limit, stop, Target, the
+  plan's RR, size, risk); once filled, the price now, the result in R and $,
+  the fill's RR, then entry, stop, Target, risk and the next step (+2R).
+  Structure, criteria, levels, the order and the reference are folded.
+- The Scan (`scan_plan_row`, `watchlist`): each plan with a small chart and
+  its live state; the instruments in a Daily trend without a pause yet.
+- Positions and Performance (`positions_body`, `performance_body`): the
+  Momentum positions held on Testnet, live; the trades taken and the plans'
+  reference outcomes, side by side, never summed.
+
+Testnet positions are priced at Testnet's own mark (`testnet_marks`, one
+public read per render); a plan not yet traded at the price its card shows.
+"""
+from __future__ import annotations
+
+import json
+import urllib.request
+from decimal import ROUND_HALF_UP, Decimal
+
+from openinterests.research.paper import dashboard
+
+from . import chart, targets
+from . import telegram as tg
+
+D = Decimal
+TESTNET_INFO = "https://api.hyperliquid-testnet.xyz/info"
+#: The small chart of a row: about five days of 4h closes.
+SPARK = 30
+
+
+def h(x) -> str:
+    return dashboard.h(str(x))
+
+
+def testnet_marks(*, timeout=5) -> dict:
+    """{coin: mark} from Testnet's public mids, or {} when unreadable — a
+    position then shows « price unavailable », never an old price."""
+    try:
+        req = urllib.request.Request(TESTNET_INFO, data=json.dumps({"type": "allMids"}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return {k: D(v) for k, v in json.loads(r.read()).items()}
+    except Exception:                                   # noqa: BLE001
+        return {}
+
+
+# -- one position -----------------------------------------------------------------------
+
+def number_of(f) -> int:
+    """The plan's number, as Telegram says it (#3); the rank before any proposal."""
+    return (f.get("approval") or {}).get("number") or f["rank"]
+
+
+def position(f, mark=None) -> "dict | None":
+    """A filled Momentum trade: its fill, size, stop, Target, the risk taken,
+    the fill's RR and +2R, and — given the mark — its result now."""
+    d = f["execution"].get("declared")
+    if not d or not f.get("target"):
+        return None
+    entry, size, stop = D(d["entry_price"]), D(d["size"]), D(f["initial_stop"])
+    risk = size * (entry - stop)
+    out = {"entry": entry, "size": size, "stop": stop, "target": D(f["target"]["price"]),
+           "risk": risk, "rr": targets.plan_rr(f)["rr"], "plus_2r": entry + 2 * (entry - stop),
+           "at": d["at"], "mark": mark, "pnl": None, "r": None}
+    if mark is not None and risk > 0:
+        out["pnl"] = (D(mark) - entry) * size
+        out["r"] = (out["pnl"] / risk).quantize(D("0.1"), rounding=ROUND_HALF_UP)
+    return out
+
+
+def _money(x) -> str:
+    x = D(x).quantize(D("0.01"), rounding=ROUND_HALF_UP)
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}${abs(x):,.2f}'
+
+
+def _r(x) -> str:
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)}R'
+
+
+def _pct(x) -> str:
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)} %'
+
+
+def _cls(x) -> str:
+    return "pos" if x is not None and x > 0 else "neg" if x is not None and x < 0 else "neu"
+
+
+def open_trade(f) -> bool:
+    return f["status"] == "active" and f["execution"]["state"] == "declared"
+
+
+def state(f) -> tuple:
+    """(pill class, words) of a plan, as every screen names it."""
+    w = f.get("entry_window") or {}
+    if open_trade(f):
+        return "go", "In position"
+    if f["status"] == "closed":
+        return "off", ("Withdrawn" if w.get("state") == "withdrawn" else "Ended")
+    choice = f["decision"]["choice"]
+    if choice == "pending":
+        return "warn", "To approve"
+    return "off", choice.capitalize()
+
+
+def pill(f) -> str:
+    kind, words = state(f)
+    return f'<span class="pill {kind}">{h(words)}</span>'
+
+
+# -- the small chart of a row --------------------------------------------------------------
+
+def spark(f, candles) -> str:
+    """Five days of 4h closes as a line, with the stop, the entry and the
+    Target — no axis, no label: the shape at a glance."""
+    closes = [D(k["c"]) for k in candles[-SPARK:]]
+    if len(closes) < 2:
+        return '<div class="spark"></div>'
+    p = position(f)
+    entry = p["entry"] if p else D(f["execution"]["suggested"]["entry_price"])
+    stop, target = D(f["initial_stop"]), D(f["target"]["price"])
+    lo, hi = min(closes + [stop]), max(closes + [target])
+    w, ht = 120.0, 56.0
+
+    def y(v):
+        return round(ht - 3 - float((v - lo) / (hi - lo)) * (ht - 6), 1) if hi > lo else ht / 2
+    step = w / (len(closes) - 1)
+    pts = " ".join(f"{round(i * step, 1)},{y(v)}" for i, v in enumerate(closes))
+    line = lambda v, c: f'<line x1="0" x2="{w:g}" y1="{y(v)}" y2="{y(v)}" stroke="{c}" stroke-width="1"/>'
+    return (f'<svg class="spark" viewBox="0 0 {w:g} {ht:g}" preserveAspectRatio="none" aria-hidden="true">'
+            + line(target, "#26a69a") + line(entry, "#58a6ff") + line(stop, "#ef5350")
+            + f'<polyline points="{pts}" fill="none" stroke="#C8C8C4" stroke-width="1.3"/></svg>')
+
+
+CSS = """<style>
+.chartbox{height:300px;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
+.chartnote{padding:6px 20px 0;font-size:12.5px;color:#8C8C88}
+.lines{padding:12px 20px 4px;display:flex;flex-direction:column;gap:6px;font-size:16px;font-variant-numeric:tabular-nums}
+.lines b{font-weight:600}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
+.trio div{padding:12px 20px;border-right:1px solid rgba(255,255,255,.09)}.trio div:last-child{border-right:0}
+.trio b{display:block;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.trio span{font-size:13px;color:#9A9A96}
+.next{margin:14px 20px;padding:12px 14px;border:1px solid rgba(255,255,255,.12);border-radius:10px;font-size:15px}
+.spark{width:120px;height:56px;flex:none;border-radius:6px;background:#141417}
+.prow{display:flex;gap:14px;align-items:center;padding:14px 20px;border-top:1px solid rgba(255,255,255,.09)}
+.prow .w{flex:1;min-width:0}.prow .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.prow .t b{font-size:18px;font-weight:600}.prow .s{font-size:14px;color:#9A9A96;font-variant-numeric:tabular-nums}
+.chips2{display:flex;flex-wrap:wrap;gap:8px;padding:4px 20px 14px}
+.chips2 span{font-size:13px;font-weight:500;padding:4px 9px;border-radius:6px;background:#1B1B1F;color:#C8C8C4}
+.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#8C8C88}
+.track{position:relative;height:6px;border-radius:3px;margin:6px 20px 4px}
+.track i{position:absolute;top:-4px;width:2px;height:14px}
+.tl{display:flex;justify-content:space-between;padding:0 20px 14px;font-size:13px;color:#9A9A96;font-variant-numeric:tabular-nums}
+</style>"""
+
+
+# -- the plan's page ---------------------------------------------------------------------
+
+def _chart_block(f, candles, *, now_ms) -> str:
+    if not candles:
+        return '<p class="note">The 4h chart appears with the next detection.</p>'
+    mode = "post" if f["execution"].get("declared") else "pre"
+    p = chart.payload(f, candles, mode=mode, until_ms=now_ms if mode == "pre" else None)
+    last = p["bars"][-1]["time"] * 1000 + chart.H4_MS if p["bars"] else None
+    from .pages import paris
+    note = (f'4h · Hyperliquid candles closed by {h(paris(last))} · TradingView Lightweight Charts'
+            if last else "4h · Hyperliquid candles · TradingView Lightweight Charts")
+    return ('<div class="chartbox" id="oichart"></div>' + chart.script("oichart", p)
+            + f'<p class="chartnote">{note}</p>')
+
+
+def _decision_lines(f, mark, now_ms) -> list:
+    """Before the trade: the card's own lines."""
+    n = tg.numbers(f, price=None if mark is None else (mark, now_ms))
+    return tg.trade_lines(f, n, network=None)
+
+
+def _trade_block(f, p) -> list:
+    from .pages import _px, at, paris
+    coin = f["instrument"]
+    price = "unavailable" if p["mark"] is None else _px(f, p["mark"])
+    trio = (f'<div class="trio"><div><b>{h(price)}</b><span>Testnet price</span></div>'
+            f'<div><b class="{_cls(p["r"])}">{h(_r(p["r"]) if p["r"] is not None else "—")}</b>'
+            f'<span>{h(_money(p["pnl"]) if p["pnl"] is not None else "result unavailable")}</span></div>'
+            f'<div><b>{h(p["rr"])}</b><span>RR from the fill</span></div></div>')
+    stop_pct = _pct(((p["stop"] - p["entry"]) / p["entry"] * 100).quantize(D("0.1")))
+    t = f["target"]
+    lines = [trio, '<div class="lines">',
+             f'<div>Entry <b>{h(_px(f, p["entry"]))}</b> · filled {h(at(p["at"]))} · '
+             f'{h(tg.qty_text(p["size"]))} {h(coin)} · ${(p["entry"] * p["size"]).quantize(D(1)):,}</div>',
+             f'<div>Stop loss <b>{h(_px(f, p["stop"]))}</b> · {stop_pct} · resting on the exchange</div>',
+             f'<div>Target <b>{h(_px(f, p["target"]))}</b> · {h(t["kind"])} · sell ⅓</div>',
+             f'<div>Risk <b>{h(_money(-p["risk"]))}</b> · '
+             f'{(p["risk"] / D(f["reference_capital_usd"]) * 100).quantize(D("0.01"))} % of '
+             f'${D(f["reference_capital_usd"]):,.0f} at the stop</div>', '</div>']
+    if f["trailing"]["active"]:
+        lines.append(f'<div class="next">Trailing stop active, now <b>{h(f["trailing"]["level"])}</b>; '
+                     f'it only moves up.</div>')
+    else:
+        lines.append(f'<div class="next">Next: at +2R, <b>{h(_px(f, p["plus_2r"]))}</b>, the '
+                     f'trailing stop starts on the rest.</div>')
+    return lines
+
+
+def plan_page(f, *, rendered_ms: int, candles=(), mark=None) -> str:
+    """The rules-v3 plan's page, chart first (Vincent, 2026-10-04)."""
+    from . import pages
+    coin = f["instrument"]
+    p = position(f, mark) if open_trade(f) or f["execution"].get("declared") else None
+    body = [pages.UI, CSS, '<a class="back sec" href="screener.html">‹ Screener</a>',
+            f'<div class="state"><b>PLAN · #{number_of(f)}</b>{pill(f)}</div>',
+            f'<div class="hero" style="padding-bottom:10px"><h1>{h(coin)} <span class="sec" '
+            f'style="font-size:18px">LONG</span></h1></div>',
+            _chart_block(f, list(candles), now_ms=rendered_ms)]
+    if p is not None:
+        body += _trade_block(f, p)
+    else:
+        body += ['<div class="lines">'] + [f'<div>{x}</div>' for x in
+                                           _decision_lines(f, mark, rendered_ms)] + ['</div>']
+        body.append(pages.kv("Valid until", pages.at(f["signal_expires_at"])))
+    body.append(pages._fold("Why this plan", f'{len(f["filters"])} ✓',
+                            "".join(pages._entry_rows(f)) + pages._criteria_rows(f)
+                            + f'<p class="note">Read at {h(pages.at(f["scan_at"]))} from Hyperliquid · '
+                              f'{h(pages.version_of(f))}.</p>'))
+    body.append(pages._fold("Levels to the Target", "", "".join(pages._target_rows(f))
+                            + pages._technical_levels(f)))
+    if f.get("testnet_trade"):
+        body.append(pages._fold("The order", "Testnet", "".join(pages._testnet_rows(f))))
+    body.append(pages._row("fiche-" + f["plan_id"] + ".html",
+                           '<span class="name">Plan\'s reference outcome</span>', "",
+                           "followed apart, never added to your trade"))
+    body.append('<div class="tail"></div>')
+    return pages.shell(f"{coin} plan", "".join(body), rendered_ms)
+
+
+# -- the Scan ------------------------------------------------------------------------------
+
+def scan_plan_row(f, candles, mark=None) -> str:
+    from .pages import _px
+    p = position(f, mark) if f["execution"].get("declared") else None
+    if p is not None:
+        sub = f'RR {p["rr"]} from the fill' + (f' · {_r(p["r"])} now' if p["r"] is not None else "")
+    else:
+        rr = targets.plan_rr(f)["rr"]
+        stop_pct = ((D(f["initial_stop"]) - D(f["execution"]["suggested"]["entry_price"]))
+                    / D(f["execution"]["suggested"]["entry_price"]) * 100).quantize(D("0.1"))
+        sub = f'RR {rr} · stop {_pct(stop_pct)}'
+    sub2 = f'stop {_px(f, f["initial_stop"])} · Target {_px(f, f["target"]["price"])}'
+    return (f'<a class="prow" href="plan-{h(f["plan_id"])}.html">{spark(f, list(candles))}'
+            f'<div class="w"><div class="t"><b>{h(f["instrument"])}</b>{pill(f)}</div>'
+            f'<div class="s">{h(sub)}</div><div class="s">{h(sub2)}</div></div></a>')
+
+
+def watchlist(record) -> str:
+    coins = record.get("without_structure") or []
+    if not coins:
+        return ""
+    names = "".join(f'<span>{h(c.split(":")[-1])}</span>' for c in coins)
+    return (f'<div class="group">Watchlist · in Daily trend, no pause yet · {len(coins)}</div>'
+            f'<div class="chips2">{names}</div>')
+
+
+# -- Positions and Performance -----------------------------------------------------------
+
+def positions_body(fiches, *, marks, candles_of) -> str:
+    held = [f for f in fiches if open_trade(f)]
+    head = (f'<div class="hero"><h1>{"Nothing open" if not held else "Positions"}</h1>'
+            + (f'<div class="kpi"><span class="k">{len(held)} open · Testnet</span></div>'
+               if held else "") + '</div>')
+    rows = []
+    for f in sorted(held, key=lambda x: x["execution"]["declared"]["at"]):
+        p = position(f, marks.get(f["instrument"]))
+        rows.append(f'<a class="prow" href="plan-{h(f["plan_id"])}.html">{spark(f, candles_of(f))}'
+                    f'<div class="w"><div class="t"><b>{h(f["instrument"])}</b>'
+                    f'<b class="{_cls(p["r"])}">{h(_r(p["r"]) if p["r"] is not None else "—")}</b></div>'
+                    f'<div class="s">{h(tg.qty_text(p["size"]))} at {h(p["entry"])}'
+                    + (f' · {h(_money(p["pnl"]))}' if p["pnl"] is not None else " · price unavailable")
+                    + f'</div><div class="s">RR {h(p["rr"])} · risk {h(_money(-p["risk"]))}</div>'
+                    f'</div></a>')
+        lo, hi = p["stop"], p["target"]
+        where = lambda v: max(0.0, min(1.0, float((D(v) - lo) / (hi - lo))))
+        marks_html = f'<i style="left:{where(p["entry"]):.1%};background:#58a6ff"></i>'
+        if p["mark"] is not None:
+            marks_html += f'<i style="left:{where(p["mark"]):.1%};background:#F2F2F0"></i>'
+        cut = where(p["entry"])
+        rows.append(f'<div class="track" style="background:linear-gradient(90deg,#4a2427 0 {cut:.1%},'
+                    f'#1f3d39 {cut:.1%} 100%)">{marks_html}</div>'
+                    f'<div class="tl"><span class="neg">stop {h(p["stop"])}</span>'
+                    f'<span>entry {h(p["entry"])}</span><span class="pos">Target {h(p["target"])}</span></div>')
+    if not held:
+        rows.append('<p class="note">A Momentum position appears here once its order is filled.</p>')
+    return head + "".join(rows)
+
+
+REFERENCE_WORDS = {"invalidated": "invalidated before entry", "expired before entry":
+                   "expired before entry", "target reached": "Target reached before entry",
+                   "withdrawn": "withdrawn"}
+
+
+def performance_body(fiches, summary) -> str:
+    """Momentum only: the trades taken on Testnet, then the plans' reference
+    outcomes — two readings, never summed."""
+    momentum = [f for f in fiches if f.get("entry_window")]
+    closed = [s["closed"] for s in summary.values() if s.get("closed")]
+    held = [f for f in momentum if open_trade(f)]
+    net = sum((D(str(c["pnl_usd"])) for c in closed if c.get("pnl_usd") is not None), D(0))
+    cum = sum((D(str(c["r"])) for c in closed if c.get("r") is not None), D(0))
+    out = ['<div class="group">Your trades · Hyperliquid Testnet</div>',
+           f'<div class="trio" style="margin-top:0"><div><b>{len(held)}</b><span>open</span></div>'
+           f'<div><b>{len(closed)}</b><span>closed</span></div>'
+           f'<div><b class="{_cls(net if closed else None)}">'
+           f'{h(_money(net) if closed else "—")}</b><span>'
+           f'{h(_r(cum) if closed else "no result yet")}</span></div></div>']
+    for f in sorted(momentum, key=lambda x: x["scan_at"], reverse=True):
+        s = summary.get(f["plan_id"]) or {}
+        if open_trade(f):
+            out.append(dashboard.kv(f'{f["instrument"]} #{number_of(f)}', "open"))
+        elif s.get("closed"):
+            c = s["closed"]
+            out.append(dashboard.kv(f'{f["instrument"]} #{number_of(f)}',
+                                    h(f'{c["outcome"]} · {_money(c["pnl_usd"]) if c.get("pnl_usd") else ""}'
+                                      + (f' · {c["r"]}R' if c.get("r") else ""))))
+    out.append('<div class="group">Plans\' reference · never added to your trades</div>')
+    for f in sorted(momentum, key=lambda x: x["scan_at"], reverse=True):
+        w = f["entry_window"]
+        if f["decision"]["choice"] == "rejected":
+            words = "rejected by you"
+        elif w["state"] in REFERENCE_WORDS:
+            words = REFERENCE_WORDS[w["state"]]
+        elif w["state"] == "triggered":
+            res = f["result"]
+            words = ("running" if res["state"] in ("open", "incomplete") and not res.get("exit")
+                     else f'{res["state"]}' + (f' · {res["final_r_net"]}R' if res.get("final_r_net") else ""))
+        else:
+            words = "waiting for its entry"
+        out.append(dashboard.kv(f'{f["instrument"]} #{number_of(f)}', h(words)))
+    return "".join(out)

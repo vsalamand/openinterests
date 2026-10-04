@@ -430,7 +430,21 @@ def pending_row(sig, ctx) -> str:
 {CHEVRON}</div></a>'''
 
 
+def _momentum_home(snap, ctx) -> str:
+    from ..momentum_breakout import chart, web
+    live = ctx["momentum_live"]
+    corps = web.CSS + web.positions_body(
+        live["fiches"], marks=live["marks"],
+        candles_of=lambda f: chart.load_candles(live["root"], f["instrument"]))
+    return shell("Positions", "Positions", state_banner(snap) + corps + '<div class="tail"></div>',
+                 snap, ctx)
+
+
 def page_home(snap, ctx) -> str:
+    #: MOMENTUM'S POSITIONS once the EMA pilot is retired (Vincent, 2026-10-04:
+    #: the page said « Nothing open » while AAVE was held on Testnet).
+    if ctx.get("momentum_live") and not views(snap)["open"] and not views(snap)["pending"]:
+        return _momentum_home(snap, ctx)
     v = views(snap)
     ouvertes, attente = v["open"], v["pending"]
     risque = sum((D(s["recorded"]["stop_loss_gross"]) for s in ouvertes), D(0))
@@ -590,6 +604,20 @@ def _block(perf, sigs) -> str:
 
 def page_performance(snap, ctx) -> str:
     sigs = snap["signals"]
+    if ctx.get("momentum_live"):
+        #: MOMENTUM ONLY (Vincent, 2026-10-04): the trades taken and the plans'
+        #: reference, never summed; the retired EMA pilot kept, folded.
+        from ..momentum_breakout import web
+        live = ctx["momentum_live"]
+        pilot = (f'<details class="fold"><summary><span class="t">Retired paper pilot (EMA)</span>'
+                 f'<span class="grow"></span><span class="sec">'
+                 f'{h(fmt_r(snap["performance"]["all"]["taken"]["cum_r"]))}</span>{CHEVRON}</summary>'
+                 + _block(snap["performance"]["all"], sigs) + '</details>')
+        corps = ('<div class="hero" style="padding-bottom:10px"><h1>Performance</h1>'
+                 '<div class="kpi"><span class="k">Momentum Breakout</span></div></div>'
+                 + web.CSS + web.performance_body(live["fiches"], live["summary"])
+                 + (pilot if sigs else "") + '<div class="tail"></div>')
+        return shell("Performance", "Performance", corps, snap, ctx)
     corps = ('<div class="hero" style="padding-bottom:10px"><h1>Performance</h1>'
              '</div>' + _block(snap["performance"]["all"], sigs)
              + '<div class="tail"></div>')
@@ -801,11 +829,14 @@ def write_site(fichiers: dict, out_dir, *, sole_owner_of=()) -> None:
 
 
 def context(*, rendered, driver_sha, fixture=None, live_href="../index.html",
-            screener=False, momentum=None) -> dict:
+            screener=False, momentum=None, momentum_live=None) -> dict:
     """`momentum`: the Momentum Breakout plan fiches the Journal shows beside
-    the pilot's signals (mandate §7); none, and every page is as before."""
+    the pilot's signals (mandate §7); none, and every page is as before.
+    `momentum_live` (root, fiches, summary, marks): Positions and Performance
+    become Momentum's (the AAVE journey, Vincent 2026-10-04)."""
     return {"rendered": int(rendered), "driver_sha": driver_sha, "fixture": fixture,
-            "live_href": live_href, "screener": screener, "momentum": momentum or []}
+            "live_href": live_href, "screener": screener, "momentum": momentum or [],
+            "momentum_live": momentum_live}
 
 
 def test_site(driver_bytes: bytes, driver_sha: str) -> dict:

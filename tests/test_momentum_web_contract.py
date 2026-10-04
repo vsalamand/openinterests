@@ -1,0 +1,170 @@
+"""THE DASHBOARD'S VALIDATED UX, PINNED (Vincent, 2026-10-04): « tout comme
+l'ux telegram, il faudra veiller aussi à enregistrer l'ux web validée du
+Dashboard pour éviter les régressions et changements non valides ».
+
+The AAVE journey's pages — the plan before its trade and after its fill, the
+Screener, Positions and Performance — rendered from the real plans of
+2026-10-03/04 (`fixtures/momentum/web/data/`), each pinned as a reference file
+and by its sha256 in `fixtures/momentum/web/VALIDATED.json`. A visible change
+fails here until Vincent validates it; docs/LIVRAISON.md keeps the folder out
+of any autonomous merge. The vendored chart library is replaced by its own
+digest in the references (its version is pinned apart)."""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import os
+from decimal import Decimal as D
+from pathlib import Path
+
+import pytest
+
+from openinterests.research.momentum_breakout import chart, pages, testnet, web
+from openinterests.research.paper import dashboard
+
+HERE = Path(__file__).parent / "fixtures" / "momentum" / "web"
+DATA = HERE / "data"
+#: 10:00 Paris on 2026-10-04, two hours after the AAVE fill.
+NOW = 1791100800000
+AAVE_MARK = D("182.565")
+
+
+def _plan(name):
+    return json.loads((DATA / f"{name}.json").read_text())
+
+
+AAVE = _plan("mbs-AAVE-2026100308-2026100316")
+BTC = _plan("mbs-BTC-2026100212-2026100216")
+HBAR = _plan("mbs-HBAR-2026093012-2026100120")
+SUMMARY = testnet.summary([json.loads(l) for l in (DATA / "trades.jsonl").read_text().splitlines()])
+FICHES = [dict(f, testnet_trade=SUMMARY.get(f["plan_id"])) for f in (AAVE, BTC, HBAR)]
+SCAN_04 = json.loads((DATA / "scan-h4-2026-10-04T04.json").read_text())
+SCAN_08 = json.loads((DATA / "scan-h4-2026-10-04T08.json").read_text())
+
+
+@pytest.fixture(scope="module")
+def root(tmp_path_factory):
+    r = tmp_path_factory.mktemp("momentum")
+    doc = json.loads((DATA / "candles-AAVE.json").read_text())
+    chart.save_candles(r, {"AAVE": [{"t": t, "o": o, "h": hi, "l": lo, "c": c}
+                                    for t, o, hi, lo, c in doc["candles"]]},
+                       close_ms=doc["candles"][-1][0] + chart.H4_MS)
+    return r
+
+
+def _before_the_trade():
+    """AAVE #3 as its card was sent at 06:00 Paris: no decision, no fill."""
+    f = copy.deepcopy(AAVE)
+    f["decision"] = dict(f["decision"], choice="pending", at=None)
+    f["execution"] = dict(f["execution"], state="not entered", declared=None,
+                          risk_taken_usd=None, risk_taken_pct=None)
+    f["entry_window"] = dict(f["entry_window"], state="waiting", triggered_at=None,
+                             triggered_price=None)
+    return dict(f, testnet_trade=None)
+
+
+def _ctx():
+    return {"status": {"system": "online"}}, dashboard.context(rendered=NOW / 1000, driver_sha="",
+                                                                screener=True)
+
+
+def states(root) -> dict:
+    snap, ctx = _ctx()
+    marks = {"AAVE": AAVE_MARK}
+    # the plan's page before the trade: the candles closed by 06:00, as sent then
+    pre_root_close = 1791086400000
+    pre = web.plan_page(_before_the_trade(), rendered_ms=pre_root_close + 30_000,
+                        candles=[k for k in chart.load_candles(root, "AAVE")
+                                 if k["t"] + chart.H4_MS <= pre_root_close],
+                        mark=D("182.23"))
+    post = web.plan_page(FICHES[0], rendered_ms=NOW, candles=chart.load_candles(root, "AAVE"),
+                         mark=AAVE_MARK)
+    screener = pages.shell("Screener", pages.scan_body(
+        SCAN_08, latest=True, plans={}, fiches_by_id={}, root=root, marks=marks,
+        earlier=pages.still_open(FICHES, SCAN_08)), NOW)
+    scan = pages.shell("Scan", pages.scan_body(
+        SCAN_04, latest=False, plans={"AAVE": AAVE["plan_id"]},
+        fiches_by_id={AAVE["plan_id"]: FICHES[0]}, root=root, marks=marks), NOW)
+    positions = dashboard.shell("Positions", "Positions", web.CSS + web.positions_body(
+        FICHES, marks=marks, candles_of=lambda f: chart.load_candles(root, f["instrument"]))
+        + '<div class="tail"></div>', snap, ctx)
+    performance = dashboard.shell("Performance", "Performance",
+                                  '<div class="hero" style="padding-bottom:10px"><h1>Performance</h1>'
+                                  '<div class="kpi"><span class="k">Momentum Breakout</span></div></div>'
+                                  + web.CSS + web.performance_body(FICHES, SUMMARY)
+                                  + '<div class="tail"></div>', snap, ctx)
+    return {"plan-before-the-trade": pre, "plan-after-the-fill": post, "screener": screener,
+            "scan-0600": scan, "positions": positions, "performance": performance}
+
+
+def _pinned(text: str) -> str:
+    vendor = chart.VENDOR.read_text(encoding="utf-8")
+    return text.replace(vendor, "/* lightweight-charts sha256 "
+                        + hashlib.sha256(vendor.encode()).hexdigest() + " */")
+
+
+@pytest.mark.parametrize("state", ["plan-before-the-trade", "plan-after-the-fill", "screener",
+                                   "scan-0600", "positions", "performance"])
+def test_each_page_reads_exactly_as_the_reference(root, state):
+    text = _pinned(states(root)[state])
+    path = HERE / f"{state}.html"
+    if os.environ.get("OI_UX_GOLDENS") == "write":
+        path.write_text(text, encoding="utf-8")
+    assert text == path.read_text(encoding="utf-8"), (
+        f"the dashboard page « {state} » changed — Vincent's decision")
+
+
+def test_no_visible_page_changes_without_vincent_s_validation():
+    manifest = json.loads((HERE / "VALIDATED.json").read_text())
+    got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(HERE.glob("*.html"))}
+    assert got == manifest["states"], "a dashboard page changed without Vincent's validation"
+    vendor = hashlib.sha256(chart.VENDOR.read_bytes()).hexdigest()
+    assert manifest["chart_library_sha256"] == vendor, "the chart library changed"
+
+
+def test_the_journey_holds_one_story_across_the_pages(root):
+    """The same AAVE trade on every page: RR 7.2 from the fill, +0.3R at
+    182.565, the plan's RR 5.9 before it, never a future candle before it."""
+    s = states(root)
+    assert "RR <b>5.9</b> · from the detection price 182.23" in s["plan-before-the-trade"]
+    assert "181.57" not in s["plan-before-the-trade"].split("oiDrawChart(document")[1]
+    for page in ("plan-after-the-fill", "positions"):
+        assert "+0.3R" in s[page] and "7.2" in s[page]
+    assert "RR 7.2 from the fill · +0.3R now" in s["screener"]
+    assert "AAVE #3" in s["performance"] and "rejected by you" in s["performance"]
+    assert "Earlier plans still open · 1" in s["screener"]
+
+
+def _snap():
+    """The retired EMA pilot's snapshot: no signal open, nothing pending."""
+    return {"status": {"system": "online", "data": "up to date"}, "signals": [],
+            "market": {}, "strategy": {},
+            "performance": {"all": {"taken": {"n": 0, "wins": 0, "losses": 0, "net_usd": "0",
+                                              "cum_r": "0"}, "open": {"n": 0}, "skipped": {"n": 0}}}}
+
+
+def test_positions_and_performance_become_momentum_s_in_the_live_render(root):
+    live = {"root": root, "fiches": FICHES, "summary": SUMMARY, "marks": {"AAVE": AAVE_MARK}}
+    ctx = dashboard.context(rendered=NOW / 1000, driver_sha="", screener=True,
+                            momentum=FICHES, momentum_live=live)
+    home = dashboard.page_home(_snap(), ctx)
+    assert "1 open · Testnet" in home and "+0.3R" in home and "EMA" not in home
+    perf = dashboard.page_performance(_snap(), ctx)
+    assert "Your trades · Hyperliquid Testnet" in perf and "Plans' reference" in perf
+    #: without Momentum, the pilot's pages are as before
+    plain = dashboard.context(rendered=NOW / 1000, driver_sha="")
+    assert "Your trades" not in dashboard.page_performance(_snap(), plain)
+
+
+def test_the_live_render_keeps_the_testnet_trade_on_the_plan_page(root, monkeypatch):
+    """Before 2026-10-04 the every-minute render dropped the Testnet rows."""
+    import shutil
+    (root / "plans").mkdir(exist_ok=True)
+    for f in (AAVE, BTC, HBAR):
+        (root / "plans" / f"{f['plan_id']}.json").write_text(json.dumps(f))
+    (root / "scans").mkdir(exist_ok=True)
+    shutil.copy(DATA / "scan-h4-2026-10-04T04.json", root / "scans")
+    files = pages.render_live(root, FICHES, rendered_ms=NOW, marks={"AAVE": AAVE_MARK})
+    assert "The order" in files[f"plan-{AAVE['plan_id']}.html"]
+    assert "screener.html" in files
