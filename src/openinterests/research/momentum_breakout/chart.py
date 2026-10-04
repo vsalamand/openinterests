@@ -1,0 +1,257 @@
+"""THE MOMENTUM CHART — TradingView Lightweight Charts on Hyperliquid 4h candles.
+
+Vincent, 2026-10-04: the chart is the element that validates a decision; it
+must be on the card and at the top of the plan's page, on the 4h, with the
+position and the key levels drawn. ChatGPT's review the same day: a chart
+shown BEFORE the trade holds only what was known when it was sent — the
+closed candles, the plan price and the buy limit — and the fill appears only
+after the execution.
+
+- The candles are the detection's own: it reads 180 closed 4h candles for
+  every instrument that passed the Daily filters, and keeps them here at no
+  extra read (`save_candles`).
+- Two moments (`payload`): « pre » — the closed candles up to a given close,
+  the plan price, the buy limit, the stop and the Target; « post » — the
+  closed candles and the position from its fill.
+- One drawing (`DRAW_JS`) for the plan's page (`script`) and the card's
+  picture (`render_png`, a headless Chromium screenshot on the VPS).
+
+The library is vendored (`vendor/`), Apache-2.0, TradingView's attribution
+logo kept on the chart.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+from decimal import Decimal
+from pathlib import Path
+
+H4_MS = 4 * 3600 * 1000
+CANDLES_DIR = "candles-4h"
+CHARTS_DIR = "charts"
+#: How many 4h candles a chart frames (about seven days).
+FRAMED = 42
+VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.production.js"
+
+
+def _safe(coin: str) -> str:
+    return coin.replace(":", "_").replace("/", "_")
+
+
+# -- the candles, kept from the detection -------------------------------------------------
+
+def save_candles(root, by_coin: dict, *, close_ms: int) -> None:
+    """Keep each instrument's closed 4h candles as the detection read them,
+    one file per instrument, replaced at each detection."""
+    folder = Path(root) / CANDLES_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    for coin, candles in by_coin.items():
+        rows = [[k["t"], str(k["o"]), str(k["h"]), str(k["l"]), str(k["c"])] for k in candles]
+        path = folder / f"{_safe(coin)}.json.gz"
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_bytes(gzip.compress(json.dumps(
+            {"coin": coin, "close_ms": close_ms, "candles": rows}).encode()))
+        os.replace(tmp, path)
+
+
+def load_candles(root, coin: str) -> list:
+    """The closed 4h candles kept for `coin`, oldest first: `[{t, o, h, l, c}]`
+    with Decimal prices; [] when none were kept."""
+    path = Path(root) / CANDLES_DIR / f"{_safe(coin)}.json.gz"
+    try:
+        doc = json.loads(gzip.decompress(path.read_bytes()))
+    except (OSError, ValueError):
+        return []
+    return [{"t": t, "o": Decimal(o), "h": Decimal(h), "l": Decimal(l), "c": Decimal(c)}
+            for t, o, h, l, c in doc["candles"]]
+
+
+# -- what a chart shows ------------------------------------------------------------------
+
+def _ms(iso: str) -> int:
+    from .record import ms
+    return ms(iso)
+
+
+def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = None) -> dict:
+    """The data of one chart. `mode` « pre »: the candles closed by
+    `until_ms` (the moment the chart is sent), the plan price and the buy
+    limit — nothing after. « post »: the candles and the position from the
+    fill (`execution.declared`). Prices as floats for the browser."""
+    if mode not in ("pre", "post"):
+        raise ValueError(f"mode {mode!r}")
+    declared = fiche["execution"].get("declared")
+    if mode == "post" and not declared:
+        raise ValueError("a chart after the fill needs a fill")
+    if mode == "pre":
+        if until_ms is None:
+            raise ValueError("a chart before the trade needs the moment it is sent")
+        candles = [k for k in candles if k["t"] + H4_MS <= until_ms]
+    bars = [{"time": k["t"] // 1000, "open": float(k["o"]), "high": float(k["h"]),
+             "low": float(k["l"]), "close": float(k["c"])} for k in candles]
+    t, s = fiche["target"], fiche["signal"]
+    if mode == "post":
+        entry, entry_label = float(declared["entry_price"]), "Entry"
+        start = _ms(declared["at"]) // H4_MS * H4_MS
+    else:
+        entry, entry_label = float(fiche["execution"]["suggested"]["entry_price"]), "Plan price"
+        start = bars[-1]["time"] * 1000 if bars else _ms(fiche["entry"]["at"])
+    return {
+        "coin": fiche["instrument"], "mode": mode, "bars": bars,
+        "stop": float(fiche["initial_stop"]), "target": float(t["price"]),
+        "target_kind": t["kind"], "entry": entry, "entry_label": entry_label,
+        "limit": float(fiche["entry_window"]["max_price"]) if mode == "pre" else None,
+        "from": start // 1000,
+        "levels": [float(o["price"]) for o in t.get("obstacles", []) if o["price"] != t["price"]],
+        "abc": [{"name": n, "price": float(s[p]), "time": _ms(s[a]) // H4_MS * H4_MS // 1000}
+                for n, p, a in (("A", "origin", "origin_at"), ("B", "entry", "entry_at"),
+                                ("C", "low", "low_at"))],
+    }
+
+
+#: ONE DRAWING for the page and the picture: candles, the stop, entry and Target
+#: lines named on the axis, the levels between in grey, A·B·C, and the risk and
+#: reward zones from the entry's candle to the right edge.
+DRAW_JS = r"""
+function oiDrawChart(el, p, o) {
+  o = o || {};
+  var L = LightweightCharts, H4 = 14400, small = !!o.small;
+  var c = L.createChart(el, {autoSize: true,
+    layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small},
+    grid: {vertLines: {visible: false}, horzLines: {color: small ? "transparent" : "#161c25"}},
+    rightPriceScale: {visible: !small, borderVisible: false, scaleMargins: {top: .08, bottom: .06}},
+    timeScale: {visible: !small, borderVisible: false, rightOffset: small ? 4 : 10},
+    handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
+  var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
+    wickUpColor: "#26a69a", wickDownColor: "#ef5350", priceLineVisible: false, lastValueVisible: false,
+    autoscaleInfoProvider: function (orig) { var r = orig(); return r && {priceRange: {
+      minValue: Math.min(r.priceRange.minValue, p.stop), maxValue: Math.max(r.priceRange.maxValue, p.target)}}; }});
+  s.setData(p.bars);
+  function Box(p0, p1, color) { this.p0 = p0; this.p1 = p1; this.color = color; }
+  Box.prototype.attached = function (a) { this.a = a; };
+  Box.prototype.paneViews = function () { var me = this; return [{zOrder: function () { return "bottom"; },
+    renderer: function () { return {draw: function (t) {
+      var x0 = me.a.chart.timeScale().timeToCoordinate(p.from), y0 = me.a.series.priceToCoordinate(me.p0),
+          y1 = me.a.series.priceToCoordinate(me.p1);
+      if (x0 === null || y0 === null || y1 === null) return;
+      t.useBitmapCoordinateSpace(function (sc) { var g = sc.context;
+        g.fillStyle = me.color; g.fillRect(x0 * sc.horizontalPixelRatio, Math.min(y0, y1) * sc.verticalPixelRatio,
+          sc.bitmapSize.width - x0 * sc.horizontalPixelRatio, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
+  s.attachPrimitive(new Box(p.entry, p.target, "rgba(38,166,154,.16)"));
+  s.attachPrimitive(new Box(p.stop, p.entry, "rgba(239,83,80,.2)"));
+  function line(price, color, title, style, w) { s.createPriceLine({price: price, color: color, lineWidth: w,
+    lineStyle: style, axisLabelVisible: !small, title: small ? "" : title}); }
+  line(p.target, "#26a69a", "Target", 0, 2); line(p.entry, "#58a6ff", p.entry_label, 0, 2);
+  line(p.stop, "#ef5350", "Stop", 0, 2);
+  if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1);
+  if (!small) p.levels.forEach(function (v) { line(v, "#3d4652", "", 1, 1); });
+  if (!small) L.createSeriesMarkers(s, p.abc.map(function (m) { return {time: m.time,
+    position: m.name === "B" ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name}; }));
+  var n = p.bars.length;
+  c.timeScale().setVisibleLogicalRange({from: n - (small ? 30 : %(framed)d), to: n + (small ? 4 : 10)});
+  return c;
+}
+""".replace("%(framed)d", str(FRAMED))
+
+
+def _json(p: dict) -> str:
+    return json.dumps(p, separators=(",", ":")).replace("</", "<\\/")
+
+
+def script(element_id: str, p: dict, *, then: str = "") -> str:
+    """One `<script>` that draws `p` into the element `element_id`: the
+    library inlined (no external host), then the drawing, then `then`."""
+    return ("<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS
+            + f'oiDrawChart(document.getElementById("{element_id}"),{_json(p)});{then}</script>')
+
+
+def standalone_html(p: dict) -> str:
+    return ('<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;'
+            'background:#0b0e13}#c{position:absolute;inset:0}</style></head><body><div id="c">'
+            '</div>' + script("c", p, then="window.__drawn=true;") + "</body></html>")
+
+
+# -- the card's picture ------------------------------------------------------------------
+
+#: Telegram shows a 3:2 picture well inline; drawn at twice its size, crisp.
+PICTURE = (540, 360, 2)
+
+
+def render_png(p: dict, path, *, size=PICTURE) -> Path:
+    """The chart as a PNG at `path`, through a headless Chromium (Playwright,
+    the browser it installed). Raises on any failure: no picture is ever a
+    blank or partial one."""
+    from playwright.sync_api import sync_playwright
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    width, height, scale = size
+    tmp = path.with_name(path.name + ".tmp.png")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": width, "height": height},
+                                    device_scale_factor=scale)
+            page.set_content(standalone_html(p))
+            page.wait_for_function("window.__drawn === true", timeout=20000)
+            page.wait_for_timeout(200)
+            page.screenshot(path=str(tmp))
+        finally:
+            browser.close()
+    os.replace(tmp, path)
+    return path
+
+
+def picture_path(root, plan_id: str) -> Path:
+    """Where the card's pre-trade picture of a plan is kept."""
+    return Path(root) / CHARTS_DIR / f"{plan_id}-pre.png"
+
+
+def _awaiting_a_decision(f: dict) -> bool:
+    w = f.get("entry_window")
+    return (f.get("status") == "active" and f.get("target") is not None and w is not None
+            and w["state"] in ("waiting", "triggered")
+            and f["execution"]["state"] == "not entered")
+
+
+def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
+    """The card's picture of every plan still awaiting a decision, from the
+    candles closed by `now_ms` — redrawn when a newer 4h candle has closed,
+    removed once the plan no longer awaits one. A picture that fails is
+    named, and the card falls back to its text."""
+    from .record import Store
+    folder = Path(root) / CHARTS_DIR
+    out = {"rendered": [], "kept": [], "removed": [], "skipped": [], "failed": {}}
+    wanted = set()
+    for f in Store(root).all():
+        if not _awaiting_a_decision(f):
+            continue
+        candles = [k for k in load_candles(root, f["instrument"]) if k["t"] + H4_MS <= now_ms]
+        if not candles:
+            #: A plan issued before the candles were kept: its card keeps its text.
+            out["skipped"].append(f["plan_id"])
+            continue
+        wanted.add(f["plan_id"])
+        png, meta = picture_path(root, f["plan_id"]), folder / f"{f['plan_id']}-pre.json"
+        close = candles[-1]["t"] + H4_MS
+        try:
+            if png.exists() and json.loads(meta.read_text())["close_ms"] == close:
+                out["kept"].append(f["plan_id"])
+                continue
+        except (OSError, ValueError, KeyError):
+            pass
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            render(payload(f, candles, mode="pre", until_ms=now_ms), png)
+            meta.write_text(json.dumps({"close_ms": close, "rendered_ms": now_ms}))
+            out["rendered"].append(f["plan_id"])
+        except Exception as exc:                        # noqa: BLE001
+            out["failed"][f["plan_id"]] = f"{type(exc).__name__}: {exc}"[:200]
+    if folder.exists():
+        for old in folder.glob("*-pre.png"):
+            pid = old.name[:-len("-pre.png")]
+            if pid not in wanted:
+                old.unlink()
+                old.with_name(f"{pid}-pre.json").unlink(missing_ok=True)
+                out["removed"].append(pid)
+    return out

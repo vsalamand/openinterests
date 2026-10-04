@@ -23,7 +23,8 @@ ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machi
 # it reloads every 2 s and writes a new plan at its first observation;
 # measured on the VPS on 2026-10-02 from 1.9 s to 14.8 s — at 12 s, then at
 # 30 s, instead of waiting for its next minute.
-ExecStartPost=/bin/sh -c 'sleep 12; systemctl start --no-block openinterests-momentum-notify.service; sleep 18; systemctl start --no-block openinterests-momentum-notify.service'
+# THE CARDS' PICTURES are drawn at once, beside the notifier (openinterests-momentum-charts).
+ExecStartPost=/bin/sh -c 'systemctl start --no-block openinterests-momentum-charts.service; sleep 12; systemctl start --no-block openinterests-momentum-notify.service; sleep 18; systemctl start --no-block openinterests-momentum-notify.service'
 TimeoutStartSec=900
 TimeoutStopSec=60
 Restart=on-failure

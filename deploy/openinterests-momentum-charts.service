@@ -1,0 +1,20 @@
+[Unit]
+# MOMENTUM BREAKOUT SWING — the cards' pictures (Vincent, 2026-10-04): the 4h
+# chart of every plan still awaiting a decision, drawn by a headless Chromium
+# from the candles the detection kept, closed by now — never a fill, never a
+# candle still forming. Started by the detection; reads nothing from
+# Hyperliquid, holds no key, sends nothing. Chromium peaks near 400 MB on this
+# VPS (measured 2026-10-04): one picture at a time, and MemoryMax bounds it so
+# that the follow, the approval service and the trader keep theirs.
+Description=OpenInterests - Momentum Breakout Swing cards' pictures (one run)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+Environment=PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_charts.py
+TimeoutStartSec=300
+MemoryMax=600M
+Nice=10

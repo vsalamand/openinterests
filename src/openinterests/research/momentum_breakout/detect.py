@@ -39,7 +39,7 @@ from pathlib import Path
 from openinterests.research.paper.market import Unavailable, post_json
 
 from . import candles as cd
-from . import capture, indicators, levels, pivot4h, plans, run, sessions
+from . import capture, chart, indicators, levels, pivot4h, plans, run, sessions
 from . import record as fiches
 
 H4 = pivot4h.FOUR_HOURS_MS
@@ -228,7 +228,7 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
     #: TWO STATES, NEVER ONE FOR THE OTHER (Vincent, 2026-10-02): an
     #: instrument that passes the Daily filters, and a plan one can execute —
     #: which needs the 4h structure A–B–C for its entry and its stop.
-    qualified, no_structure = [], []
+    qualified, no_structure, four_hours = [], [], {}
     four_hour_reads = 0
     for coin in sorted(liquid):
         daily = context.get(coin)
@@ -245,6 +245,7 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
         if facts is None:
             excluded[coin] = cs
             continue
+        four_hours[coin] = cs
         oi, mark, _oracle, funding, ntl = ctx["ctx"][coin]
         d3 = capture.open_interest_at(root, coin, t_ms - capture.D_MINUS_3_MS)
         inst = {"facts": facts, "oi_now": Decimal(oi),
@@ -306,4 +307,6 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
     record["reads"]["weight_spent"] = pacer.total
     record["reads"]["finished_ms"] = int(clock() * 1000)
     run.save(root, record)
+    #: THE CHARTS' CANDLES, kept at no extra read: those the detection judged.
+    chart.save_candles(root, four_hours, close_ms=candle_ms + H4)
     return record, liquid, candle_ms
