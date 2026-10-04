@@ -83,10 +83,10 @@ def _l1(tmp_path) -> list:
     return execution.Journal(_chemins(tmp_path)[2]).read()
 
 
-def _envoyer(tmp_path, signataire, **kw):
+def _envoyer(tmp_path, signataire, *, within=None, **kw):
     runner = _runner(tmp_path, signataire, **kw)
     try:
-        return runner.envoyer(ID, boundary=FRONTIERE)
+        return runner.envoyer(ID, boundary=FRONTIERE, within=within)
     finally:
         runner.close()
 
@@ -434,3 +434,40 @@ def test_readings_are_the_frozen_transport_ones():
     assert port.snapshot()["outcome"] == "rejected"
     assert lues == ["orderStatus", "openOrders", "clearinghouseState",
                     "userFills"]
+
+
+
+# -- an order within the fiche's caps (Momentum Breakout, Vincent 2026-10-04) --------------
+
+@pytest.mark.parametrize("sens,achat,cote,prix", [("buy", True, 1, PRIX * 0.99),
+                                                   ("sell", False, -1, PRIX * 1.01)])
+def test_an_order_within_the_caps_is_sent_at_its_own_size_and_limit(tmp_path, sens, achat,
+                                                                    cote, prix):
+    """The size rule: the trader sends the order at the ask read when it
+    leaves, sized there — within the price and the quantity the fiche seals."""
+    _accord(tmp_path, side=sens)
+    signataire = StrictSigner()
+    issue = _envoyer(tmp_path, signataire, within={"qty": QUANTITE / 2, "limit_px": prix})
+    [appel] = signataire.appels
+    assert (appel["sz"], appel["px"], appel["achat"]) == (QUANTITE / 2, prix, achat)
+    assert issue["nature"] == "exchange" and issue["issue"] == "ack"
+    cibles = [l for l in _l1(tmp_path) if l.get("event") == "target"]
+    assert [(c["side"], c["qty"]) for c in cibles] == [(cote, QUANTITE / 2)]
+
+
+@pytest.mark.parametrize("sens,within,raison", [
+    ("buy", {"qty": QUANTITE * 1.5, "limit_px": PRIX}, "plafond"),
+    ("buy", {"qty": QUANTITE, "limit_px": PRIX * 1.01}, "limite"),
+    ("sell", {"qty": QUANTITE, "limit_px": PRIX * 0.99}, "limite"),
+    ("buy", {"qty": 0, "limit_px": PRIX}, "illisible"),
+    ("buy", {"qty": QUANTITE, "limit_px": float("nan")}, "illisible"),
+    ("buy", {"qty": QUANTITE, "limit_px": True}, "illisible"),
+], ids=["qty-over", "buy-above", "sell-below", "qty-zero", "px-nan", "px-bool"])
+def test_an_order_beyond_a_cap_is_refused_before_any_write(tmp_path, sens, within, raison):
+    _accord(tmp_path, side=sens)
+    signataire = StrictSigner()
+    with pytest.raises(ExecutionRefusal, match=raison):
+        _envoyer(tmp_path, signataire, within=within)
+    assert signataire.appels == []
+    assert [l["event"] for l in _lignes(_chemins(tmp_path)[0])] == ["proposée"]
+    assert not [l for l in _l1(tmp_path) if l.get("event") == "target"]

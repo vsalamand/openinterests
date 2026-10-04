@@ -45,6 +45,43 @@ ADMISES = ("callback_query", "message")
 #: clavier, et l'édition du clavier qui suit est sans effet — l'API répond
 #: 400 à un état pourtant atteint.
 SANS_EFFET = "message is not modified"
+#: UN MESSAGE-PHOTO N'A PAS DE TEXTE, il a une légende : l'API refuse d'en
+#: éditer le texte sous ce nom, et l'édition passe alors par la légende
+#: (la carte Momentum en photo, Vincent 2026-10-04) — les chemins qui
+#: éditent une carte restent ceux d'un texte.
+SANS_TEXTE = "there is no text in the message to edit"
+#: LA LÉGENDE D'UNE PHOTO, bornée par l'API.
+LEGENDE_MAX = 1024
+
+
+def _televerser(url, champs: dict, fichier: tuple, *, timeout=30):
+    """Un POST multipart (un fichier, des champs) ; la réponse JSON. Une
+    panne est nommée sans jamais citer l'URL, qui porte le jeton."""
+    import json as _json
+    import urllib.request
+    import uuid
+    borne = uuid.uuid4().hex
+    corps = bytearray()
+    for nom, valeur in champs.items():
+        corps += (f"--{borne}\r\nContent-Disposition: form-data; name=\"{nom}\"\r\n\r\n"
+                  f"{valeur}\r\n").encode()
+    nom, nom_fichier, contenu, type_ = fichier
+    corps += (f"--{borne}\r\nContent-Disposition: form-data; name=\"{nom}\"; "
+              f"filename=\"{nom_fichier}\"\r\nContent-Type: {type_}\r\n\r\n").encode()
+    corps += contenu + f"\r\n--{borne}--\r\n".encode()
+    requete = urllib.request.Request(url, data=bytes(corps), headers={
+        "Content-Type": f"multipart/form-data; boundary={borne}"})
+    try:
+        with urllib.request.urlopen(requete, timeout=timeout) as r:
+            return _json.loads(r.read())
+    except Exception as exc:                            # noqa: BLE001
+        lu = getattr(exc, "read", None)
+        if lu is not None:
+            try:
+                return _json.loads(lu())
+            except Exception:                           # noqa: BLE001
+                pass
+        raise TelegramError(f"telegram upload failed: {type(exc).__name__}") from None
 
 
 def _resultat(reponse) -> dict:
@@ -84,8 +121,9 @@ class TransportTelegram:
     construction.
     """
 
-    def __init__(self, *, poster=_post):
+    def __init__(self, *, poster=_post, televerseur=_televerser):
         self._poster = poster
+        self._televerseur = televerseur
 
     def _appel(self, jeton, methode, payload, *, timeout=25):
         return _resultat(self._poster(self._url(jeton, methode), payload,
@@ -142,8 +180,41 @@ class TransportTelegram:
                    "disable_web_page_preview": True}
         if html:
             payload["parse_mode"] = "HTML"
-        return _edition(self._poster, self._url(jeton, "editMessageText"),
+        try:
+            return _edition(self._poster, self._url(jeton, "editMessageText"),
+                            payload, message_id)
+        except TelegramError as exc:
+            if SANS_TEXTE not in str(exc):
+                raise
+            return self.edit_message_caption(jeton, chat, message_id, texte, html=html)
+
+    def edit_message_caption(self, jeton, chat, message_id, legende, *,
+                             html=False) -> dict:
+        if len(legende) > LEGENDE_MAX:
+            raise TelegramError(f"caption of {len(legende)} characters, over {LEGENDE_MAX}")
+        payload = {"chat_id": chat, "message_id": message_id, "caption": legende}
+        if html:
+            payload["parse_mode"] = "HTML"
+        return _edition(self._poster, self._url(jeton, "editMessageCaption"),
                         payload, message_id)
+
+    def send_photo(self, jeton, chat, chemin, legende, *, reply_markup=None,
+                   html=False) -> dict:
+        """Une photo (un PNG local) avec sa légende et, s'il y en a, ses
+        boutons. La légende est bornée par l'API : au-delà, refus avant
+        l'envoi — l'appelant envoie alors le texte seul."""
+        import json as _json
+        from pathlib import Path
+        if len(legende) > LEGENDE_MAX:
+            raise TelegramError(f"caption of {len(legende)} characters, over {LEGENDE_MAX}")
+        champs = {"chat_id": str(chat), "caption": legende}
+        if html:
+            champs["parse_mode"] = "HTML"
+        if reply_markup is not None:
+            champs["reply_markup"] = _json.dumps(reply_markup)
+        contenu = Path(chemin).read_bytes()
+        return _resultat(self._televerseur(self._url(jeton, "sendPhoto"), champs,
+                                           ("photo", Path(chemin).name, contenu, "image/png")))
 
     def answer_callback_query(self, jeton, appui_id, texte, *,
                               alert=False) -> dict:

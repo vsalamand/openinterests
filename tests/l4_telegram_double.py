@@ -82,7 +82,7 @@ class TelegramDouble:
     """
 
     VERBES = ("send_message", "edit_message_reply_markup",
-              "edit_message_text", "answer_callback_query")
+              "edit_message_text", "answer_callback_query", "send_photo")
 
     def __init__(self, *, jeton: str, chat: int, pannes: dict | None = None):
         if not isinstance(jeton, str) or not jeton:
@@ -130,6 +130,22 @@ class TelegramDouble:
                                        "silent": silent, "html": html}
         return {"message_id": self._suivant}
 
+    def send_photo(self, jeton, chat, chemin, legende, *, reply_markup=None,
+                   html=False) -> dict:
+        """Une photo et sa légende : le fichier doit exister, la légende tenir
+        dans les 1 024 caractères de l'API — comme le vrai service."""
+        from pathlib import Path
+        self._verifie("send_photo", jeton, chat)
+        if not Path(chemin).is_file():
+            raise AppelNonDeclare(f"send_photo : fichier {chemin!r} absent")
+        if not isinstance(legende, str) or not legende or len(legende) > 1024:
+            raise AppelNonDeclare("send_photo : légende absente ou au-delà de 1 024 caractères")
+        _balisage("send_photo", legende, html)
+        self._suivant += 1
+        self.envoyes[self._suivant] = {"text": legende, "reply_markup": reply_markup,
+                                       "silent": False, "html": html, "photo": str(chemin)}
+        return {"message_id": self._suivant}
+
     def edit_message_reply_markup(self, jeton, chat, message_id, *,
                                   reply_markup=None) -> dict:
         self._verifie("edit_message_reply_markup", jeton, chat)
@@ -144,6 +160,10 @@ class TelegramDouble:
         if not isinstance(texte, str) or not texte:
             raise AppelNonDeclare("edit_message_text : édition sans texte")
         _balisage("edit_message_text", texte, html)
+        if self.envoyes[message_id].get("photo") and len(texte) > 1024:
+            #: LA LÉGENDE d'une photo, éditée par le transport réel quand l'API
+            #: refuse d'en éditer le texte, tient dans 1 024 caractères.
+            raise AppelNonDeclare("edit_message_text : légende au-delà de 1 024 caractères")
         self.envoyes[message_id]["text"] = texte
         self.envoyes[message_id]["html"] = html
         return {"message_id": message_id}

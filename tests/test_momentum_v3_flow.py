@@ -72,8 +72,8 @@ Entry <b>≤ 3.5333</b>
 Stop loss <b>3.1800</b> · −7.8 %
 Target <b>3.6200</b> · weekly swing high · sell ⅓
 RR <b>0.6</b> · from the detection price 3.4500
-Size <b>212.28 COINA</b> · $750
-Risk <b>−$57.32</b> now · −$75.00 at the limit (0.75 %)"""
+Size <b>≈ 370.37 COINA</b> · $1,278
+Risk <b>−$100.00</b> at 3.4500 (1 %)"""
 
 
 def test_a_recommendation_s_card_is_short_and_has_no_button(tmp_path):

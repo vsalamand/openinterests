@@ -91,12 +91,15 @@ class Repondeur:
 
     def __init__(self, transport, decideur, emetteur, *, jeton, chat, admis,
                  intentions_path, now, motifs=None, cartes=None, prix=None,
-                 fenetre=None, prix_testnet=None):
+                 fenetre=None, prix_testnet=None, photo=None):
         if transport is None or decideur is None or emetteur is None:
             raise ExecutionRefusal(
                 "répondeur sans transport, décideur ou émetteur — il n'ouvre "
                 "aucune connexion et n'écrit pas lui-même")
         self._transport = transport
+        #: LA PHOTO D'UNE CARTE (Momentum, Vincent 2026-10-04) : `photo(proposition)`
+        #: rend le PNG du graphique 4h du plan, ou None — la carte part alors en texte.
+        self._photo = photo
         self._decideur = decideur
         self._emetteur = emetteur
         self._jeton = jeton
@@ -339,8 +342,18 @@ class Repondeur:
             self._transport.answer_callback_query(self._jeton, appui_id, reponse)
             return {**verdict, "reponse": reponse}
         texte = self._ecran_initial(proposition)
-        rendu = self._transport.send_message(self._jeton, self._chat, texte,
-                                             reply_markup=None, html=True)
+        rendu = None
+        image = self._photo(proposition) if self._photo else None
+        if image is not None:
+            try:
+                rendu = self._transport.send_photo(self._jeton, self._chat, image, texte,
+                                                   reply_markup=None, html=True)
+            except Exception:                           # noqa: BLE001
+                #: UNE PHOTO QUI NE PART PAS laisse la carte en texte, jamais sans carte.
+                rendu = None
+        if rendu is None:
+            rendu = self._transport.send_message(self._jeton, self._chat, texte,
+                                                 reply_markup=None, html=True)
         message_id = _identifiant(rendu)
         try:
             self._cartes.enregistrer(proposition["intention_id"], verdict["nonce"],

@@ -436,27 +436,26 @@ def _size_decimals(fiche: dict) -> int:
 
 def numbers(fiche: dict, *, price, quantity=None) -> dict:
     """Every figure a screen shows, from the plan and the price now: the
-    plan's RR (`targets.plan_rr`), the risk at the buy limit (the worst price
-    allowed) and at the price now when it is under the limit. `quantity`: the
-    order's size; else 1 % at the limit."""
+    plan's RR (`targets.plan_rr`) and the size rule's estimate (Vincent,
+    2026-10-04) — the size 1 % at risk at the price shown, or at the buy
+    limit when there is none or it is above; Confirm sets the real one at
+    the ask read then. `quantity`: a size already known."""
     from . import targets
-    from .testnet import floor_size
+    from .testnet import size_at
     w, t = fiche["entry_window"], fiche["target"]
     stop, limit, target = (Decimal(str(x)) for x in (fiche["initial_stop"], w["max_price"],
                                                       t["price"]))
-    risk_at_limit_planned = Decimal(fiche["risk_ref_usd"])
+    p = None if price is None else Decimal(str(price[0]))
+    basis = p if p is not None and stop < p <= limit else limit
     if quantity is None:
-        quantity = floor_size(risk_at_limit_planned / (limit - stop), _size_decimals(fiche))
+        quantity = size_at(fiche, basis, _size_decimals(fiche))[0] or Decimal(0)
     qty = Decimal(str(quantity))
-    out = {"limit": limit, "stop": stop, "target": target, "qty": qty,
-           "notional": qty * limit, "plan": targets.plan_rr(fiche),
-           "risk_limit": qty * (limit - stop), "now": None}
-    if price is not None:
-        p = Decimal(str(price[0]))
+    out = {"limit": limit, "stop": stop, "target": target, "qty": qty, "basis": basis,
+           "at_limit": basis == limit and p != limit, "notional": qty * basis,
+           "risk": qty * (basis - stop), "plan": targets.plan_rr(fiche),
+           "stop_pct": ((stop - basis) / basis * 100).quantize(Decimal("0.1"))}
+    if p is not None:
         out["price"], out["at_ms"] = p, price[1]
-        if stop < p <= limit:
-            out["now"] = {"risk": qty * (p - stop),
-                          "stop_pct": ((stop - p) / p * 100).quantize(Decimal("0.1"))}
     return out
 
 
@@ -477,9 +476,7 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
         out.append(esc("Price unavailable"))
     entry = "≤ " + price_text(n["limit"], d)
     out.append(f"Entry {_b(esc(entry))}")
-    pct = n["now"]["stop_pct"] if n["now"] else ((n["stop"] - n["limit"]) / n["limit"] * 100
-                                                  ).quantize(Decimal("0.1"))
-    out.append(f"Stop loss {_b(price_text(n['stop'], d))} " + esc(f"· {_signed_pct(pct)}"))
+    out.append(f"Stop loss {_b(price_text(n['stop'], d))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
     #: THE KEY LEVEL NAMED, short (Vincent, 2026-10-03); a projection says it is one.
     t = fiche["target"]
     kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure"
@@ -490,18 +487,14 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
     rr = n["plan"]
     out.append(f"RR {_b(esc(str(rr['rr'])))} "
                + esc(f"· from {RR_FROM[rr['basis']]} {price_text(rr['price'], d)}"))
-    size = f"{qty_text(n['qty'])} {coin}"
+    #: THE SIZE RULE (Vincent, 2026-10-04): an estimate at the price shown;
+    #: Confirm sets the size at the ask read then.
+    size = f"≈ {qty_text(n['qty'])} {coin}"
     notional = f"${Decimal(str(n['notional'])).quantize(Decimal(1)):,}"
-    out.append(f"Size {_b(esc(size))} " + esc(f"· {notional}"))
-    risk_pct = qty_text(fiche["risk_pct"])
-    if n["now"]:
-        risk_now = "−" + _money(n["now"]["risk"])
-        out.append(f"Risk {_b(esc(risk_now))} "
-                   + esc(f"now · −{_money(n['risk_limit'])} at the limit ({risk_pct} %)"))
-    else:
-        risk_limit = "−" + _money(n["risk_limit"])
-        out.append(f"Risk {_b(esc(risk_limit))} "
-                   + esc(f"at the limit ({risk_pct} %)"))
+    #: « set at Confirm » only where a Confirm exists: an order card, not a recommendation.
+    out.append(f"Size {_b(esc(size))} " + esc(f"· {notional}" + ("" if network else " · set at Confirm")))
+    where = "the buy limit" if n["at_limit"] else price_text(n["basis"], d)
+    out.append(f"Risk {_b(esc('−' + _money(n['risk'])))} " + esc(f"at {where} (1 %)"))
     return out
 
 
@@ -537,8 +530,7 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=No
     elif state:
         lines.append(_b("⚠️ " + esc(state)))
     lines.append("")
-    n = numbers(fiche, price=price,
-                quantity=testnet["proposee"]["quantity"] if testnet else None)
+    n = numbers(fiche, price=price)
     lines += trade_lines(fiche, n, network=None if testnet else "Mainnet")
     x = fiche.get("exposure_at_press")
     if x and x["over"]:

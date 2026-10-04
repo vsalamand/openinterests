@@ -183,6 +183,12 @@ class Book:
                 st = "triggered"
             return {"status": "order", "order": {"order": {"oid": oid}, "status": st,
                                                  "statusTimestamp": self.t}}
+        if kind == "l2Book":
+            #: ONE LEVEL EACH SIDE, the ask at the mark: an IOC at the ask fills there.
+            px = str(self.marks[body["coin"]])
+            return {"coin": body["coin"], "time": self.t,
+                    "levels": [[{"px": px, "sz": "1000000", "n": 1}],
+                               [{"px": px, "sz": "1000000", "n": 1}]]}
         if kind == "candleSnapshot":
             req = body["req"]
             return [dict(r) for r in self.candles.get(req["coin"], [])

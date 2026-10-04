@@ -290,7 +290,20 @@ def test_the_double_refuses_anything_undeclared(tmp_path):
         double.edit_message_text(JETON, CHAT, envoye, "texte")
     assert set(double.VERBES) == {"send_message", "edit_message_reply_markup",
                                   "edit_message_text",
-                                  "answer_callback_query"}
+                                  "answer_callback_query", "send_photo"}
+    #: LA PHOTO D'UNE CARTE (2026-10-04) : un fichier qui existe, une légende
+    #: de 1 024 caractères au plus — comme le vrai service.
+    with pytest.raises(AppelNonDeclare, match="absent"):
+        double.send_photo(JETON, CHAT, tmp_path / "absent.png", "légende")
+    image = tmp_path / "carte.png"
+    image.write_bytes(b"\x89PNG")
+    with pytest.raises(AppelNonDeclare, match="1 024"):
+        double.send_photo(JETON, CHAT, image, "x" * 1025)
+    photo = double.send_photo(JETON, CHAT, image, "légende")["message_id"]
+    double.edit_message_text(JETON, CHAT, photo, "nouvelle légende")
+    assert double.envoyes[photo]["text"] == "nouvelle légende"
+    with pytest.raises(AppelNonDeclare, match="1 024"):
+        double.edit_message_text(JETON, CHAT, photo, "x" * 1025)
 
 
 def test_the_emitter_opens_no_connection(tmp_path):
@@ -318,3 +331,37 @@ def test_the_emitter_opens_no_connection(tmp_path):
     sortie = subprocess.run([sys.executable, "-B", "-c", code],
                             capture_output=True, text=True, check=True)
     assert sortie.stdout.strip() == "[]", sortie.stdout
+
+
+def test_the_real_transport_edits_a_photo_s_caption_and_uploads_a_card(tmp_path):
+    """The Bot API refuses to edit the text of a photo: the transport then
+    edits its caption — every path that edits a card stays a text edit. A
+    photo is uploaded with its caption, its markup and HTML."""
+    from openinterests.research.machine.l4 import telegram_transport as TT
+    calls = []
+
+    def poster(url, payload, timeout=25):
+        calls.append((url.rsplit("/", 1)[1], payload))
+        if url.endswith("editMessageText"):
+            return {"ok": False, "description": "Bad Request: " + TT.SANS_TEXTE}
+        return {"ok": True, "result": {"message_id": payload["message_id"]}}
+
+    uploads = []
+
+    def televerseur(url, champs, fichier, timeout=30):
+        uploads.append((url.rsplit("/", 1)[1], champs, fichier[:2]))
+        return {"ok": True, "result": {"message_id": 7}}
+    t = TT.TransportTelegram(poster=poster, televerseur=televerseur)
+    assert t.edit_message_text("jeton", 1, 5, "<b>x</b>", html=True)["message_id"] == 5
+    assert [c[0] for c in calls] == ["editMessageText", "editMessageCaption"]
+    assert calls[1][1] == {"chat_id": 1, "message_id": 5, "caption": "<b>x</b>", "parse_mode": "HTML"}
+    image = tmp_path / "c.png"
+    image.write_bytes(b"\x89PNG")
+    assert t.send_photo("jeton", 1, image, "card", reply_markup={"inline_keyboard": []},
+                        html=True) == {"message_id": 7}
+    [(method, champs, fichier)] = uploads
+    assert method == "sendPhoto" and fichier == ("photo", "c.png")
+    assert champs == {"chat_id": "1", "caption": "card", "parse_mode": "HTML",
+                      "reply_markup": '{"inline_keyboard": []}'}
+    with pytest.raises(TT.TelegramError, match="over 1024"):
+        t.send_photo("jeton", 1, image, "x" * 1025)

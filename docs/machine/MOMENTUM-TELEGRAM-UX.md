@@ -78,8 +78,16 @@ kept out of any autonomous merge by `docs/LIVRAISON.md`.
 7. **Links breathe.** A blank line before every link (Plan ›, Screener ›, View position ›).
 8. **No order possible, said first.** The list and the card say it before any action. The
    card then has no button, and an approval is refused.
-9. **A click is never a fill.** The real cycle has its own messages: order sent, filled,
-   protected, Target sale, exit.
+9. **A click is never a fill.** After Confirm, one message says the trade and is edited in
+   place as it goes — order sent, filled, protected, Target sale placed — with the three
+   prices apart: the Testnet ask read, the order's limit, the fill. A third sold, the exit
+   and the alerts are messages of their own.
+10. **The size is set at Confirm** (Vincent, 2026-10-04). The card and the confirmation
+   estimate it at the price they show; the order is sized 1 % at risk at the Testnet ask
+   read when it leaves; risk and RR are recomputed on the fill.
+11. **The card is its 4h chart** when its picture is drawn: the closed candles up to the
+   moment it is sent, the plan price, the buy limit, the stop and the Target — never a fill.
+   Its text is the caption, edited like a text.
 
 ## 3 · The states, what is visible, the buttons, the effect
 
@@ -92,7 +100,8 @@ kept out of any autonomous merge by `docs/LIVRAISON.md`.
 | Card, plan closed for good | `card-plan-closed` | none | — |
 | Confirmation (60 s) | `confirmation`, `btc-confirmation` | Confirm · Reject | Confirm → the trader sends ONE limit order; the card becomes `decided-confirmed` |
 | After the decision | `decided-confirmed`, `decided-rejected`, `expired` | none | — |
-| The order's cycle | `order-sent`, `filled`, `partly-filled`, `not-executed`, `rejected`, `no-trade`, `protected`, `target-sale-placed`, `a-third-sold`, `exit` | none | — |
+| The order's cycle — ONE message, edited in place (2026-10-04): the ask read, the order's limit, the fill | `cycle-order-sent`, `cycle-filled`, `cycle-partly-filled`, `cycle-position-open`, `cycle-not-executed`, `cycle-rejected` | none | — |
+| After the cycle, each in its own message | `no-trade`, `a-third-sold`, `exit` | none | — |
 | Position open (the card, edited) | `position-open` | none | link to the plan's page |
 | Alerts | `alert-not-protected`, `trader-stopped` | none | — |
 

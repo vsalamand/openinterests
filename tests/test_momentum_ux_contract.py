@@ -116,6 +116,11 @@ def declared(f):
     return f
 
 
+CYCLE = {"ask": "0.10532", "limit": 0.10532, "qty": "1347", "stop_plan": "0.10161",
+         "target": "0.13096", "capital": "500"}
+FILL = {"avg": "0.10532", "filled": "1347", "fill_ms": OPENED_MS + 140_000}
+
+
 STATES = {
     # -- BTC, 2026-10-03: a Target close above the pivot, the limit at 2R ----------------
     "btc-list-orders-on": lambda: tg.scan_list(BTC_SCAN, rows(None, BTC_SCAN, btc(), 2),
@@ -158,22 +163,21 @@ STATES = {
     "expired": lambda: tg.expired_view(tg.view_from_fiche(plan()), 1,
                                        at_ts=rec.ms(PLAN["signal_expires_at"]) // 1000),
     "position-open": lambda: tg.position_view(declared(plan()), 1, journal_url=PAGE),
-    # -- the order's real cycle ----------------------------------------------------------------
-    "order-sent": lambda: tn.sent(1, "HBAR", qty=442.0, limit_px="0.11290"),
-    "filled": lambda: tn.filled(1, "HBAR", qty=D(442), requested=D(442), avg=D("0.10532"),
-                                stop="0.10161", at_ms=OPENED_MS + 140_000,
-                                target=PLAN["target"]["price"]),
-    "partly-filled": lambda: tn.filled(1, "HBAR", qty=D(300), requested=D(442),
-                                       avg=D("0.10532"), stop="0.10161",
-                                       at_ms=OPENED_MS + 140_000,
-                                       target=PLAN["target"]["price"]),
-    "not-executed": lambda: tn.not_filled(1, "HBAR", limit_px="0.11290"),
-    "rejected": lambda: tn.rejected(1, "HBAR", why_text="Insufficient margin to place order."),
+    # -- the order's real cycle: ONE message, edited (Vincent, 2026-10-04) ----------------------
+    #: the Testnet ask 0.10532 read when the order leaves, the limit sent there,
+    #: 1 % of $500 between it and the stop 0.10161: 5 / 0.00371 → 1347
+    "cycle-order-sent": lambda: tn.cycle(1, "HBAR", dict(CYCLE, stage="sent")),
+    "cycle-filled": lambda: tn.cycle(1, "HBAR", {**CYCLE, **FILL, "stage": "filled"}),
+    "cycle-partly-filled": lambda: tn.cycle(1, "HBAR", {**CYCLE, **FILL, "filled": "900",
+                                                       "stage": "filled"}),
+    "cycle-position-open": lambda: tn.cycle(1, "HBAR", {
+        **CYCLE, **FILL, "stop": 0.10161, "target_qty": "449", "target_px": 0.13096,
+        "stage": "target_sale"}),
+    "cycle-not-executed": lambda: tn.cycle(1, "HBAR", dict(CYCLE, stage="not_filled")),
+    "cycle-rejected": lambda: tn.cycle(1, "HBAR", dict(
+        CYCLE, why="Insufficient margin to place order.", stage="rejected")),
     "no-trade": lambda: tn.no_trade(1, "HBAR", why_text=(
         "a position is already open on HBAR: one trade at a time")),
-    "protected": lambda: tn.protected(1, "HBAR", trigger=0.10161, qty=442.0),
-    "target-sale-placed": lambda: tn.target_sale_placed(1, "HBAR", qty=D(147),
-                                                        price=0.13096),
     "a-third-sold": lambda: tn.target_sold(1, "HBAR", qty=D(147), avg=D("0.13096")),
     "exit": lambda: tn.exited(1, "HBAR", reason="trailing stop", res=tn.result([
         {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209"},

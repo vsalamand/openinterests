@@ -88,7 +88,7 @@ class TN:
                                 "repertoire": str(sc.approval), "momentum": str(sc.root)},
                                transport=sc.double, now=lambda: utc(sc.t),
                                testnet_info=self.book.http)
-        self.sent = []
+        self.sent, self.edits = [], []
         self.crash_next = False
         self.agent = AGENT
         self.p = T.paths(sc.root)
@@ -112,17 +112,26 @@ class TN:
         self.p["go"].write_text(json.dumps(go))
 
     def _send(self, text):
+        """The message's id is its place in `sent`; an edit rewrites it there."""
         if self.crash_next:
             self.crash_next = False
             raise Crash()
         self.sent.append(text)
+        return len(self.sent) - 1
+
+    def _edit(self, mid, text):
+        if self.crash_next:
+            self.crash_next = False
+            raise Crash()
+        self.sent[mid] = text
+        self.edits.append((mid, text))
 
     def new_trader(self):
         tx = _SignedTransport("testnet", account_address=ACCOUNT,
                               signer=_CloidSigner(self.book.signer), http=self.book.http)
         ex = Executor(Journal(self.p["journal"]), tx, candidate=tg.STRATEGY_ID)
         return T.Trader(root=self.sc.root, approval_dir=self.sc.approval, executor=ex,
-                        send=self._send, clock=lambda: self.sc.t, gate=self.gate,
+                        send=self._send, edit=self._edit, clock=lambda: self.sc.t, gate=self.gate,
                         mainnet_post=self.main, agent_address=lambda: self.agent)
 
     def restart(self):
@@ -181,17 +190,19 @@ def test_the_card_names_the_testnet_order_and_its_price(tmp_path, sdk_types):
     tn.notify()
     p = next(l for l in tn.lines("intentions.jsonl") if l.get("event") == "proposée")
     assert (p["network"], p["account"]) == ("testnet", ACCOUNT)
-    assert (p["limit_px"], p["quantity"]) == (3.5333, 212.0)
+    #: THE FICHE SEALS CAPS (2026-10-04): the buy limit and the capital's worth at the stop
+    assert (p["limit_px"], p["quantity"]) == (3.5333, 3144.0)
     tn.sc.open(PID)
     card = tn.sc.double.envoyes[tn.sc.card(PID)]
     assert "Price <b>3.4500</b>" in card["text"] and card["text"].count("Testnet") == 1
-    assert "Entry <b>≤ 3.5333</b>" in card["text"] and "Size <b>212 COINA</b>" in card["text"]
+    #: the card's estimate reads the plan's size precision (2 decimals in this example)
+    assert "Entry <b>≤ 3.5333</b>" in card["text"] and "Size <b>≈ 370.37 COINA</b>" in card["text"]
     assert card["reply_markup"] is not None                # Approve trade / Reject
     tn.sc.press("a", PID)
     screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
-    assert "Entry <b>≤ 3.5333</b>" in screen and "Size <b>212 COINA</b>" in screen
+    assert "Order: buy <b>≈ 370.37 COINA</b> at ≤ <b>3.4500</b>" in screen
     assert "Stop loss <b>3.1800</b>" in screen and "Target <b>3.6200</b>" in screen
-    assert "Risk <b>−$57.24</b> now · −$74.90 at the limit" in screen
+    assert "Risk <b>−$100.00</b> at 3.4500 (1 %)" in screen
     assert tn.book.calls == []                       # nothing before Confirm
 
 
@@ -216,25 +227,58 @@ def test_confirm_is_refused_if_the_price_reached_the_stop_after_approve(tmp_path
     assert not tn.lines("decisions.jsonl")
 
 
-def test_confirm_sends_one_ioc_at_the_maximum_price_then_protects_the_fill(tmp_path,
-                                                                          sdk_types):
+def test_confirm_sends_one_ioc_at_the_ask_sized_at_that_limit_then_protects_the_fill(
+        tmp_path, sdk_types):
+    """Vincent, 2026-10-04: the size is computed at the IOC limit really sent —
+    the Testnet ask read when the order leaves — 1 % of the reference capital
+    ($10,000 here) between it and the stop: 100 / (3.45 − 3.18) → 370."""
     tn = opened(tmp_path)
     entry = tn.orders(buy=True)
     assert len(entry) == 1
-    assert entry[0]["type"] == {"limit": {"tif": "Ioc"}} and entry[0]["px"] == 3.5333
-    assert entry[0]["sz"] == 212.0 and entry[0]["reduce_only"] is False
+    assert entry[0]["type"] == {"limit": {"tif": "Ioc"}} and entry[0]["px"] == 3.45
+    assert entry[0]["sz"] == 370.0 and entry[0]["reduce_only"] is False
     assert entry[0]["expires_after"] is not None
-    assert tn.held() == 212
+    assert tn.held() == 370
     [stop] = tn.stops().values()
-    assert (stop["trigger"], stop["sz"], stop["reduce_only"]) == (D("3.18"), 212, True)
+    assert (stop["trigger"], stop["sz"], stop["reduce_only"]) == (D("3.18"), 370, True)
     [sale] = [o for o in tn.book.resting.values() if o["trigger"] is None]
-    assert (sale["limit"], sale["sz"], sale["reduce_only"]) == (D("3.62"), 70, True)
-    texts = "\n".join(tn.sent)
-    for what in ("order sent", "filled", "protected", "Target sale placed"):
-        assert what in texts
+    assert (sale["limit"], sale["sz"], sale["reduce_only"]) == (D("3.62"), 123, True)
+    #: THE THREE PRICES KEPT APART in the trade log
+    sent = tn.log("sent")
+    assert len(sent) == 1, sent
+    assert (sent[0]["ask"], sent[0]["limit_px"], sent[0]["quantity"]) == ("3.45", "3.45", "370")
+    #: ONE MESSAGE, edited: sent once, then rewritten in place
+    [message] = tn.sent
+    assert message.startswith("<b>#1 COINA · position open</b> · Testnet")
+    assert "Ask 3.45 · order ≤ 3.45 · filled 3.45" in message
+    assert "370 COINA bought" in message and "RR 0.6 from the fill · risk −$99.90 (1.0 %)" in message
+    assert "Stop 3.18 ✓ · Target sale 123 at 3.62 ✓" in message
+    assert [l["stage"] for l in tn.log("message") if l["state"] in ("sent", "edited")] \
+        == ["sent", "filled", "protected", "target_sale"]
     d = tn.sc.store.load(PID)["execution"]["declared"]
-    assert (d["venue"], d["entry_price"], d["size"]) == ("Hyperliquid Testnet", "3.45", "212")
+    assert (d["venue"], d["entry_price"], d["size"]) == ("Hyperliquid Testnet", "3.45", "370")
     assert d["off_plan"] == []
+
+
+def test_the_order_never_exceeds_one_percent_at_its_limit_nor_the_buy_limit(tmp_path,
+                                                                            sdk_types):
+    """The bound: size × (limit − stop) ≤ 1 % of the reference capital, the
+    limit never above the buy limit the fiche seals."""
+    tn = opened(tmp_path)
+    [entry] = tn.orders(buy=True)
+    assert D(str(entry["sz"])) * (D(str(entry["px"])) - D("3.18")) <= D(100)
+    assert entry["px"] <= 3.5333
+
+
+def test_an_ask_above_the_buy_limit_when_the_order_leaves_sends_nothing(tmp_path, sdk_types):
+    tn = TN(tmp_path)
+    tn.notify()
+    tn.confirm()
+    tn.tick("3.54")                                    # above the buy limit after Confirm
+    tn.cycle(dt=2)
+    assert tn.orders(buy=True) == [] and tn.held() == 0
+    assert any("no trade" in t and "the Testnet ask 3.54 is above the buy limit 3.5333" in t
+               for t in tn.sent)
 
 
 def test_a_partial_fill_is_protected_for_exactly_what_the_exchange_holds(tmp_path,
@@ -244,21 +288,21 @@ def test_a_partial_fill_is_protected_for_exactly_what_the_exchange_holds(tmp_pat
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
-    assert tn.held() == 106
+    assert tn.held() == 185
     [stop] = tn.stops().values()
-    assert stop["sz"] == 106 == tn.held()
+    assert stop["sz"] == 185 == tn.held()
     [sale] = [o for o in tn.book.resting.values() if o["trigger"] is None]
-    assert sale["sz"] == 35                            # a third of what was filled
-    assert any("partly filled" in t and "the 106 not filled is cancelled" in t
+    assert sale["sz"] == 61                            # a third of what was filled
+    assert any("185 COINA bought" in t and "the 185 not filled is cancelled" in t
                for t in tn.sent)
 
 
 def test_nothing_filled_within_the_limit_is_no_trade_and_frees_the_contract(tmp_path,
                                                                            sdk_types):
     tn = TN(tmp_path)
+    tn.book.ioc_fraction = D(0)                        # nothing matches at the limit
     tn.notify()
     tn.confirm()
-    tn.tick("3.54")                                    # above the maximum after Confirm
     tn.cycle(dt=2)
     tn.cycle()
     assert tn.held() == 0 and tn.stops() == {}
@@ -339,7 +383,7 @@ def test_a_new_trade_is_possible_once_the_exit_and_its_orders_are_confirmed(tmp_
     add_second_plan(tn)
     assert tn.confirm(OTHER)["verdict"] == "approuvée"
     tn.cycle(dt=2)
-    assert len(tn.orders(buy=True)) == 2 and tn.held() == 212
+    assert len(tn.orders(buy=True)) == 2 and tn.held() == 370
 
 
 # -- the remaining quantity stays protected --------------------------------------------
@@ -350,7 +394,7 @@ def test_a_target_touched_without_a_fill_is_no_sale(tmp_path, sdk_types):
     tn.book.queued.add(sale_oid)
     tn.tick("3.63")
     tn.cycle()
-    assert tn.held() == 212
+    assert tn.held() == 370
     assert not any("a third sold" in t for t in tn.sent)
     assert tn.sc.store.load(PID)["execution"]["sales"] == []
 
@@ -359,12 +403,12 @@ def test_the_target_sale_fill_resizes_the_stop_of_the_rest(tmp_path, sdk_types):
     tn = opened(tmp_path)
     tn.tick("3.62")
     tn.cycle()
-    assert tn.held() == 142
+    assert tn.held() == 247
     [stop] = tn.stops().values()
-    assert (stop["sz"], stop["trigger"]) == (142, D("3.18"))
-    assert any("a third sold at the Target" in t and "70 sold at 3.62" in t
+    assert (stop["sz"], stop["trigger"]) == (247, D("3.18"))
+    assert any("a third sold at the Target" in t and "123 sold at 3.62" in t
                for t in tn.sent)
-    assert tn.sc.store.load(PID)["execution"]["sales"][0]["size"] == "70"
+    assert tn.sc.store.load(PID)["execution"]["sales"][0]["size"] == "123"
 
 
 def candles_rising(end_ms, n=30, start=D("3.40"), step=D("0.015")):
@@ -387,14 +431,14 @@ def test_after_plus_2r_the_stop_trails_on_mainnet_candles_then_the_target_sale_r
     tn.cycle()
     [stop] = tn.stops().values()
     level = tn.log("level")[-1]["level"]
-    assert stop["trigger"] == D(level) > D("3.18") and stop["sz"] == 212
+    assert stop["trigger"] == D(level) > D("3.18") and stop["sz"] == 370
     assert "candleSnapshot" in tn.main.reads          # Mainnet's candles, not Testnet's
     assert not any("trailing" in t.lower() for t in tn.sent)    # no message per move
     tn.tick("4.20")
     tn.cycle()
     tn.cycle()
     [stop] = tn.stops().values()
-    assert (stop["sz"], stop["trigger"]) == (142, D(level))
+    assert (stop["sz"], stop["trigger"]) == (247, D(level))
 
 
 def test_a_triggered_stop_stays_uncertain_until_testnet_confirms_its_fill(tmp_path,
@@ -416,7 +460,7 @@ def test_a_stop_removed_at_the_exchange_is_placed_again(tmp_path, sdk_types):
     tn.book.cancel("COINA", tn.book.resting[stop_oid]["cloid"])
     tn.cycle()
     [stop] = tn.stops().values()
-    assert stop["sz"] == 212 == tn.held()
+    assert stop["sz"] == 370 == tn.held()
 
 
 def test_a_rejected_stop_raises_the_unprotected_alert(tmp_path, sdk_types):
@@ -472,9 +516,11 @@ def test_a_cycle_message_cut_by_a_stop_is_recorded_unknown_not_repeated(tmp_path
         tn.cycle(dt=2)                                 # the « order sent » message
     tn.restart()
     tn.cycle()
-    states = [l["state"] for l in tn.log("message") if l["key"].endswith(":sent")]
-    assert states == ["sending", "unknown"]
-    assert not any("order sent" in t for t in tn.sent)
+    #: THE ONE MESSAGE, cut while sent: its id is unknown, so the next stage
+    #: sends it anew, whole — never the cut text repeated
+    cut = [l for l in tn.log("message") if l["key"].endswith(":cycle") and l.get("stage") == "sent"]
+    assert [l["state"] for l in cut] == ["sending"]
+    assert len(tn.sent) == 1 and "position open" in tn.sent[0]
     assert len(tn.stops()) == 1                        # the fill is still protected
 
 
@@ -558,19 +604,19 @@ def test_through_restarts_the_rest_stays_protected_partial_sale_and_trailing(tmp
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
-    assert tn.held() == 106 and [o["sz"] for o in tn.stops().values()] == [106]
+    assert tn.held() == 185 and [o["sz"] for o in tn.stops().values()] == [185]
     tn.restart()
-    tn.tick("3.90")                                    # the Target sale fills: 35
+    tn.tick("3.90")                                    # the Target sale fills: 61
     tn.cycle()
     tn.restart()
     tn.cycle()
-    assert tn.held() == 71 and [o["sz"] for o in tn.stops().values()] == [71]
+    assert tn.held() == 124 and [o["sz"] for o in tn.stops().values()] == [124]
     tn.tick("4.00")                                    # +2R: the rest trails
     tn.cycle()
     tn.restart()
     tn.cycle()
     [stop] = tn.stops().values()
-    assert stop["sz"] == 71 == tn.held() and stop["trigger"] > D("3.18")
+    assert stop["sz"] == 124 == tn.held() and stop["trigger"] > D("3.18")
     sent = list(tn.sent)
     tn.restart()
     tn.cycle()
@@ -595,7 +641,7 @@ def test_a_stop_between_the_new_stop_and_the_old_ones_cancel_keeps_one_stop(tmp_
     tn.cycle()
     tn.cycle()
     [stop] = tn.stops().values()
-    assert stop["sz"] == 142 == tn.held()
+    assert stop["sz"] == 247 == tn.held()
 
 
 def test_a_triggered_stop_read_after_a_restart_ends_the_trade_once(tmp_path, sdk_types):
@@ -638,9 +684,14 @@ def test_each_reason_to_send_nothing(change, why):
     assert (got is None) if why is None else (why in got), got
 
 
-def test_the_size_is_one_percent_at_the_maximum_price():
-    assert TNM.size_for(v3_fiche(), 0) == (D(212), "")
-    assert TNM.size_for(v3_fiche(), 2) == (D("212.28"), "")
+def test_the_size_at_the_buy_limit_is_the_smallest_the_rule_gives():
+    """The plan is executable at any limit when it is at the buy limit:
+    100 / (3.5333 − 3.18) → 283; the value cap binds only near the stop."""
+    assert TNM.size_for(v3_fiche(), 0) == (D(283), "")
+    assert TNM.size_for(v3_fiche(), 2) == (D("283.04"), "")
+    assert TNM.size_at(v3_fiche(), D("3.45"), 0) == (D(370), "")
+    #: a limit one tick over the stop: the reference capital's worth, not more
+    assert TNM.size_at(v3_fiche(), D("3.1801"), 0) == (D(3144), "")
 
 
 def test_a_go_window_that_ended_sends_nothing(tmp_path, sdk_types):
@@ -662,7 +713,7 @@ def test_a_consumed_approval_that_reached_no_exchange_is_no_trade(tmp_path, sdk_
     tn.confirm()
 
     class Runner:
-        def envoyer(self, ident, *, boundary):
+        def envoyer(self, ident, *, boundary, within=None):
             return {"event": "issue", "nature": "locale", "issue": "non_envoyée",
                     "raison": "fenêtre close"}
 
@@ -717,7 +768,7 @@ def test_the_plan_page_shows_what_testnet_did_apart_from_the_mainnet_levels(tmp_
     f = dict(tn.sc.store.load(PID), testnet_trade=done[PID])
     page = pages.render_plan(f, rendered_ms=tn.sc.t * 1000)
     assert "Testnet trade" in page and "the levels above are computed on Mainnet" in page
-    assert "212 at 3.45" in page and "Messages</" in page and "all delivered" in page
+    assert "370 at 3.45" in page and "Messages</" in page and "all delivered" in page
 
 
 # -- the read budget shared with the detection never delays an order -----------------------
@@ -744,7 +795,7 @@ def test_a_confirmation_during_the_detection_s_priority_is_sent_without_waiting(
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
-    assert len(tn.orders(buy=True)) == 1 and tn.held() == 212
+    assert len(tn.orders(buy=True)) == 1 and tn.held() == 370
     ledger = [json.loads(l) for p in (tmp_path / "shared" / "reads").glob("reads-*.jsonl")
               for l in p.read_text().splitlines()]
     assert any(l["who"] == "trader" and l["w"] == 2 for l in ledger)
@@ -776,7 +827,7 @@ def test_after_a_reboot_the_stop_is_seen_on_testnet_the_operator_alerted_then_re
     look(tn, said)
     [alert] = said
     assert "Testnet trader stopped" in alert
-    assert "COINA 212 held — protected: stop at 3.18 for 212 · Target sale at 3.62 for 70" \
+    assert "COINA 370 held — protected: stop at 3.18 for 370 · Target sale at 3.62 for 123" \
         in alert
     assert "put the key back in /run, then start the trader" in alert
     tn.sc.t += 60
@@ -794,7 +845,7 @@ def test_after_a_reboot_the_stop_is_seen_on_testnet_the_operator_alerted_then_re
     assert tn.trader.open_campaign()["open"] is True
     tn.cycle()
     [stop] = tn.stops().values()
-    assert stop["sz"] == 212 == tn.held()
+    assert stop["sz"] == 370 == tn.held()
     look(tn, said)
     assert "Testnet trader running again" in said[-1]
 
@@ -826,3 +877,33 @@ def test_the_key_script_never_prints_a_value():
     assert 'print(f"{name}={value}")' in script        # into the ssh pipe only
     assert "| ssh -o BatchMode=yes" in script
     assert 'echo "written: 2 lines, mode' in script
+
+
+# -- the card's picture (Vincent, 2026-10-04) -------------------------------------------------
+
+def test_the_card_opens_as_its_4h_chart_and_its_screens_follow_in_its_caption(tmp_path,
+                                                                            sdk_types):
+    """With its picture drawn (`momentum_charts.py` after the detection), the
+    card is a photo whose caption is the card; Approve, the confirmation and
+    the decision rewrite that caption."""
+    from openinterests.research.momentum_breakout import chart
+    tn = TN(tmp_path)
+    tn.notify()
+    picture = chart.picture_path(tn.sc.root, PID)
+    picture.parent.mkdir(parents=True, exist_ok=True)
+    picture.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 64)
+    tn.sc.open(PID)
+    card = tn.sc.double.envoyes[tn.sc.card(PID)]
+    assert card["photo"] == str(picture) and card["text"].startswith("<b>#1 COINA · LONG</b>")
+    assert card["reply_markup"] is not None
+    tn.sc.press("a", PID)
+    assert tn.sc.double.envoyes[tn.sc.card(PID)]["text"].startswith("<b>Confirm #1 COINA?</b>")
+    tn.sc.press("c", PID)
+    assert "confirmed" in tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
+
+
+def test_without_its_picture_the_card_is_its_text(tmp_path, sdk_types):
+    tn = TN(tmp_path)
+    tn.notify()
+    tn.sc.open(PID)
+    assert "photo" not in tn.sc.double.envoyes[tn.sc.card(PID)]
