@@ -190,10 +190,10 @@ def _chart_block(f, candles, *, now_ms) -> str:
             + chart.web_script("oichart", "oitf", p) + f'<p class="chartnote">{note}</p>')
 
 
-def _decision_lines(f, mark, now_ms) -> list:
-    """Before the trade: the card's own lines."""
+def _decision_lines(f, mark, now_ms, network=None) -> list:
+    """Before the trade: the card's own lines, the price's network named."""
     n = tg.numbers(f, price=None if mark is None else (mark, now_ms))
-    return tg.trade_lines(f, n, network=None)
+    return tg.trade_lines(f, n, network=network)
 
 
 def _trade_block(f, p) -> list:
@@ -313,7 +313,7 @@ def pair_page(rendered_ms: int) -> str:
     return pages.shell("Sign in", body, rendered_ms)
 
 
-def plan_page(f, *, rendered_ms: int, candles=(), mark=None) -> str:
+def plan_page(f, *, rendered_ms: int, candles=(), mark=None, network=None) -> str:
     """The rules-v3 plan's page, chart first (Vincent, 2026-10-04)."""
     from . import pages
     coin = f["instrument"]
@@ -327,7 +327,7 @@ def plan_page(f, *, rendered_ms: int, candles=(), mark=None) -> str:
         body += _trade_block(f, p)
     else:
         body += ['<div class="lines">'] + [f'<div>{x}</div>' for x in
-                                           _decision_lines(f, mark, rendered_ms)] + ['</div>']
+                                           _decision_lines(f, mark, rendered_ms, network)] + ['</div>']
         body.append(decision_panel(f))
         body.append(pages.kv("Valid until", pages.at(f["signal_expires_at"])))
     body.append(pages._fold("Why this plan", f'{len(f["filters"])} ✓',

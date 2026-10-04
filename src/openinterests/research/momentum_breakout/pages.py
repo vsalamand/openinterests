@@ -983,15 +983,17 @@ def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
     coin = f["instrument"]
     if f.get("entry_window") and f.get("target"):
         from . import chart, record, web
-        mark = (marks or {}).get(coin)
-        if mark is None and root is not None and f["execution"]["state"] != "declared":
-            #: BEFORE THE TRADE, the plan's own price (Mainnet's, from the follow)
-            #: when Testnet has none for it — the card says the same.
+        mark, network = (marks or {}).get(coin), None
+        if root is not None and f["execution"]["state"] != "declared":
+            #: BEFORE THE TRADE, THE PLAN'S OWN PRICE — Mainnet's, from the follow,
+            #: named: the plan's levels are Mainnet's; Testnet's own price is said
+            #: in the decision panel when it refuses (BRENTOIL, 2026-10-04).
             got = record.current_mark(root, coin, now_ms=rendered_ms)
-            mark = None if got is None else Decimal(str(got[0]))
+            if got is not None:
+                mark, network = Decimal(str(got[0])), "Mainnet"
         return web.plan_page(f, rendered_ms=rendered_ms,
                              candles=chart.load_candles(root, coin) if root else (),
-                             mark=mark)
+                             mark=mark, network=network)
     trailing = f["trailing"]
     plus = _plus_2r_event(f)
     body = [
