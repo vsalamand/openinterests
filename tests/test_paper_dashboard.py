@@ -392,7 +392,13 @@ def test_the_pilot_renders_the_live_site(tmp_path):
 def test_the_deployment_serves_localhost_only_and_reads_no_key_file():
     unite = (Path(__file__).resolve().parents[1]
              / "deploy/openinterests-dashboard.service").read_text()
-    assert "--bind 127.0.0.1" in unite
+    #: THE DASHBOARD'S OWN SERVER since 2026-10-04 (decisions on the plan's page):
+    #: still 127.0.0.1 only, still no key file; /api/ goes to the desk on 127.0.0.1
+    server = (Path(__file__).resolve().parents[1]
+              / "scripts/machine/dashboard_server.py").read_text()
+    assert "scripts/machine/dashboard_server.py" in unite and "--api 8789" in unite
+    assert 'ThreadingHTTPServer(("127.0.0.1", args.port)' in server
+    assert 'HTTPConnection("127.0.0.1", self.api_port' in server
     assert "approval.env" not in unite and "PRIVATE" not in unite
 
 

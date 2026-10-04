@@ -316,7 +316,7 @@ CLOSED_WHY = {
     "withdrawn": "the plan was withdrawn: issued under a superseded rule"}
 
 
-def approval_refusal(fiche: dict, price) -> "str | None":
+def approval_refusal(fiche: dict, price, *, testnet: bool = False) -> "str | None":
     """Why Approve (or Confirm) is refused NOW on a rules-v3 plan, or None:
     the plan closed for good (invalidated, Target reached once, expired, or
     ended), no current price, the price at the stop, at the Target, or above
@@ -330,9 +330,17 @@ def approval_refusal(fiche: dict, price) -> "str | None":
     if price is None:
         return "No current price: Approve is refused until one is read."
     mark = Decimal(str(price[0]))
+    t = fiche.get("target")
+    if testnet and (mark <= Decimal(fiche["initial_stop"]) or (t and mark >= Decimal(t["price"]))):
+        #: TESTNET'S PRICE, NOT THE PLAN'S (Vincent, 2026-10-04, BRENTOIL): the
+        #: plan's levels are Mainnet's; a Testnet price outside them refuses the
+        #: Testnet order without saying the plan is over.
+        side = (f"at or under the plan's stop {fiche['initial_stop']}"
+                if mark <= Decimal(fiche["initial_stop"]) else f"at or over the Target {t['price']}")
+        return (f"Not executable now: the price here, {mark}, is {side} — the plan's "
+                f"levels are Mainnet's.")
     if mark <= Decimal(fiche["initial_stop"]):
         return f"Price {mark} at or under the stop {fiche['initial_stop']}: invalidated."
-    t = fiche.get("target")
     if t and mark >= Decimal(t["price"]):
         return f"Target {t['price']} reached (price {mark}): the occasion is closed."
     if mark > Decimal(w["max_price"]):
@@ -463,6 +471,14 @@ def numbers(fiche: dict, *, price, quantity=None) -> dict:
     return out
 
 
+def risk_pct_text(fiche: dict, risk) -> str:
+    """THE REAL SHARE OF CAPITAL AT RISK (Vincent, 2026-10-04): « 1 » at the
+    rule's 1 %, « 0.7 » when the order's value is capped at the capital and
+    the stop is closer — never « 1 % » for less."""
+    pct = (Decimal(str(risk)) / Decimal(fiche["reference_capital_usd"]) * 100).quantize(Decimal("0.1"))
+    return "1" if pct == 1 else format(pct.normalize(), "f")
+
+
 def _money(x: Decimal) -> str:
     q = Decimal(str(x)).quantize(Decimal("0.01"))
     return f"${q:,.2f}"
@@ -498,7 +514,8 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
     #: « set at Confirm » only where a Confirm exists: an order card, not a recommendation.
     out.append(f"Size {_b(esc(size))} " + esc(f"· {notional}" + ("" if network else " · set at Confirm")))
     where = "the buy limit" if n["at_limit"] else price_text(n["basis"], d)
-    out.append(f"Risk {_b(esc('−' + _money(n['risk'])))} " + esc(f"at {where} (1 %)"))
+    out.append(f"Risk {_b(esc('−' + _money(n['risk'])))} "
+               + esc(f"at {where} ({risk_pct_text(fiche, n['risk'])} %)"))
     return out
 
 
@@ -524,7 +541,7 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=No
     head = "Testnet order" if testnet else "recommendation"
     lines = [_b(f"{label(number)} {fiche['instrument']} · LONG") + esc(f" · {head}"),
              f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}"]
-    state = approval_refusal(fiche, price)
+    state = approval_refusal(fiche, price, testnet=bool(testnet))
     if state and state.startswith("Closed"):
         lines.append(_b("⛔ " + esc(state)))
     elif not testnet:
@@ -586,6 +603,14 @@ def decided_view(v: dict, number: int, *, approved: bool, durable: bool,
         return "\n".join([_b(f"{n} {v['instrument']} · approved"),
                           esc("No order sent. ") + declare])
     return _b(f"{n} {v['instrument']} · rejected") + esc(" · no position")
+
+
+def replaced_view(fiche: dict, old: int, new: int) -> str:
+    """A recommendation's card once its plan is proposed anew as a Testnet
+    order (Vincent, 2026-10-04): where to decide it now."""
+    return (_b(f"{label(old)} {fiche['instrument']} · replaced by {label(new)}")
+            + "\n" + esc(f"Testnet orders are possible again: open {label(new)} from the list "
+                          f"above, or decide it on its page."))
 
 
 def closed_view(fiche: dict, number: int) -> str:

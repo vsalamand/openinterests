@@ -152,6 +152,12 @@ STATES = {
     "card-plan-closed": lambda: tg.closed_view(plan(entry_window=dict(
         PLAN["entry_window"], state="target reached", closed_at="2026-10-03T09:12:00.000Z",
         closed_price="0.13101")), 1),
+    #: Vincent, 2026-10-04: a recommendation proposed anew as a Testnet order
+    "card-replaced": lambda: tg.replaced_view(PLAN, 4, 5),
+    #: Vincent, 2026-10-04 (BRENTOIL): Testnet's price under the plan's stop
+    "card-testnet-refuses": lambda: tg.plan_card(plan(), 1, page_url=PAGE,
+                                                 price=("0.10100", OPENED_MS),
+                                                 testnet={"proposee": order(), "busy": None}),
     "card-plan-withdrawn": lambda: tg.closed_view(plan(entry_window=dict(
         PLAN["entry_window"], state="withdrawn", closed_at="2026-10-03T14:00:00.000Z",
         closed_price="0.10400")), 1),

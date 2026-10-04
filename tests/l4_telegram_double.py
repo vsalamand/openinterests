@@ -131,7 +131,7 @@ class TelegramDouble:
         return {"message_id": self._suivant}
 
     def send_photo(self, jeton, chat, chemin, legende, *, reply_markup=None,
-                   html=False) -> dict:
+                   html=False, silent=False) -> dict:
         """Une photo et sa légende : le fichier doit exister, la légende tenir
         dans les 1 024 caractères de l'API — comme le vrai service."""
         from pathlib import Path
@@ -143,7 +143,7 @@ class TelegramDouble:
         _balisage("send_photo", legende, html)
         self._suivant += 1
         self.envoyes[self._suivant] = {"text": legende, "reply_markup": reply_markup,
-                                       "silent": False, "html": html, "photo": str(chemin)}
+                                       "silent": silent, "html": html, "photo": str(chemin)}
         return {"message_id": self._suivant}
 
     def edit_message_reply_markup(self, jeton, chat, message_id, *,

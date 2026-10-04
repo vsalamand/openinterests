@@ -134,7 +134,13 @@ def configuration(environ) -> dict:
         raise ExecutionRefusal(f"{REPERTOIRE} absent — aucun registre à tenir")
     return {"jeton": jeton, "chat": chat, "approbateur": approbateur,
             "repertoire": repertoire,
-            "momentum": environ.get(MOMENTUM) or MOMENTUM_DEFAUT}
+            "momentum": environ.get(MOMENTUM) or MOMENTUM_DEFAUT,
+            #: DECIDING ON THE WEB (Vincent, 2026-10-04): the API's local port,
+            #: and the dashboard's address for the pairing link.
+            "web_port": (_entier(environ["OI_WEB_PORT"], "OI_WEB_PORT")
+                         if environ.get("OI_WEB_PORT") else None),
+            "dashboard_url": environ.get("OI_DASHBOARD_URL")
+            or environ.get("OI_PAPER_DASHBOARD_URL") or None}
 
 
 def testnet_reader():
@@ -192,6 +198,16 @@ class Service:
             fenetre=self._fenetre, prix_testnet=self._prix_testnet, photo=self._photo)
         self._arret = False
         self.offset = None
+        #: ONE PRESS AT A TIME, from Telegram or the web: the responder keeps
+        #: its first presses in memory, and both interfaces press the same card.
+        from ...momentum_breakout import web_decide
+        #: THE LOCK AND THE WEB'S THREAD LIVE IN THE WEB ADAPTER, never in L4
+        #: (§2quater.6): every entry into the responder takes this lock, so L4
+        #: never runs twice at once.
+        self._verrou = web_decide.press_lock()
+        self._web_port = config.get("web_port")
+        self._dashboard_url = config.get("dashboard_url")
+        self.web = web_decide.Desk(self, web_decide.Sessions(repertoire / web_decide.SESSIONS))
 
     def _photo(self, proposition):
         """The card's picture of a Momentum plan (its 4h chart, drawn after
@@ -215,9 +231,11 @@ class Service:
 
     def _prix_testnet(self, coin):
         """The Testnet mark of this coin, read now from Hyperliquid Testnet's
-        public info — `(mark, at_ms)` — or None."""
+        public info — `(mark, at_ms)` — or None. A builder-deployed market
+        (« xyz:BRENTOIL ») is read on its own dex."""
         from ...paper.model import parse_utc
-        meta, ctxs = self._testnet_info({"type": "metaAndAssetCtxs"})
+        dex = coin.split(":", 1)[0] if ":" in coin else None
+        meta, ctxs = self._testnet_info({"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})})
         for asset, ctx in zip(meta["universe"], ctxs):
             if asset["name"] == coin and ctx.get("markPx") is not None:
                 return ctx["markPx"], parse_utc(self._now()) * 1000
@@ -324,7 +342,8 @@ class Service:
             return None
         depart = time.monotonic()
         try:
-            verdict = self.repondeur.repondre(appui)
+            with self._verrou:
+                verdict = self.repondeur.repondre(appui)
         except TelegramError as exc:
             #: LA PANNE DU SERVICE : rien n'a été écrit sans que le
             #: répondeur l'ait dit ; l'appui suivant relira les registres.
@@ -359,12 +378,19 @@ class Service:
 
     def _commande(self, message) -> "dict | None":
         """/scan, de la personne admise dans le chat admis : le dernier scan
-        daté de Momentum Breakout Swing. Tout autre message est ignoré."""
+        daté de Momentum Breakout Swing ; /web : le lien qui permet à son
+        téléphone de décider sur le tableau de bord. Tout autre message est
+        ignoré."""
         texte = message.get("text")
         auteur = (message.get("from") or {}).get("id")
         chat = (message.get("chat") or {}).get("id")
         if (auteur != self._approbateur or chat != self._chat or not isinstance(texte, str)
-                or not texte.strip() or texte.split()[0].split("@")[0] != "/scan"):
+                or not texte.strip()):
+            return None
+        verbe = texte.split()[0].split("@")[0]
+        if verbe == "/web":
+            return self._lien_web()
+        if verbe != "/scan":
             return None
         from ...momentum_breakout import pages, telegram as mb_telegram
         try:
@@ -381,6 +407,26 @@ class Service:
             return None
         log.info("/scan : %s", dernier["scan_id"] if dernier else "aucun scan")
         return {"verdict": "scan"}
+
+    def _lien_web(self) -> dict:
+        """THE PAIRING LINK, sent to the approver's own chat only: one use,
+        ten minutes; opening it on the phone lets it decide on the dashboard."""
+        from ...paper.telegram_text import _b, esc
+        if not self._dashboard_url:
+            texte = esc("The dashboard's address is not configured: no link can be made.")
+        else:
+            lien = f"{self._dashboard_url.rstrip('/')}/pair.html#{self.web.sessions.issue_code()}"
+            texte = (_b("Decide on the dashboard") + "\n"
+                     + esc("Open this link on your phone, within 10 minutes, once: it lets "
+                           "that phone Approve, Confirm and Reject Testnet orders there.")
+                     + f'\n\n<a href="{esc(lien)}">Sign in on this phone ›</a>')
+        try:
+            self._transport.send_message(self._jeton, self._chat, texte, html=True)
+        except TelegramError as exc:
+            log.warning("/web : réponse impossible — %s", exc)
+            return None
+        log.info("/web : lien d'appairage envoyé")
+        return {"verdict": "web"}
 
     def _repondre_au_mieux(self, appui_id, texte) -> None:
         if not isinstance(appui_id, str) or not appui_id:
@@ -424,6 +470,9 @@ class Service:
         try:
             self.reprendre()
             log.info("service prêt — lecture des appuis")
+            if self._web_port:
+                from ...momentum_breakout import web_decide
+                web_decide.serve(self.web, self._web_port)
             while not self._arret:
                 self.tour()
         except (ArretService, ExecutionRefusal) as exc:

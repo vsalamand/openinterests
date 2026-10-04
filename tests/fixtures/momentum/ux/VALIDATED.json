@@ -14,6 +14,8 @@
   "card-orders-off": "28e86088a045e913064123b9679cc4dc94311472a152e4af82a1bafe1be14381",
   "card-plan-closed": "1494ec89defb7bf45653e7a9dbcb3739372cf3c3db48a56d19e55704ea467495",
   "card-plan-withdrawn": "87e4f9c8ed4d669f0ac0a9bdd9c6706d400bcc3608c1073e92ae9a7869a972fe",
+  "card-replaced": "ae1d3ba031b8e43e66727087d2721b5f11594bb776641655def3eb2685b00f1a",
+  "card-testnet-refuses": "b8edbda7d230dcdfae6b2f1bfb69e2e654721bbb7e8eaf5b1652803dbdaed282",
   "confirmation": "e71a8e419bd9b4af4a9a9698690775f0db833cf36ca870ede296dbb7180f3bdb",
   "cycle-filled": "b46708cc308fa0d0d3e5cc963f5364c567408b791eefece4633fb8ef472a3cb0",
   "cycle-not-executed": "64dd4f77a68ba12f280b130400774d60e9aa1f85310df86e7c33917330881002",
@@ -34,8 +36,14 @@
  "validated": {
   "by": "Vincent",
   "at": "2026-10-04",
-  "words": "« Je valide pour la campagne Testnet la règle de taille de 1dda0be … Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet … sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
-  "from": "the consolidated AAVE journey mock-up (reviews 1dda0be): the card's size estimate set at Confirm, the confirmation at the Testnet price, one message after Confirm edited in place",
-  "previous": "2026-10-03, PR 715"
+  "words": "« je veux Approve, Confirm et Reject directement sur le web … Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux clés, afficher et changer le timeframe avec 4H par défaut … Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'exécution. Choisis l'implémentation »",
+  "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+  "previous": {
+   "by": "Vincent",
+   "at": "2026-10-04",
+   "words": "« Je valide pour la campagne Testnet la règle de taille de 1dda0be … Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet … sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
+   "from": "the consolidated AAVE journey mock-up (reviews 1dda0be): the card's size estimate set at Confirm, the confirmation at the Testnet price, one message after Confirm edited in place",
+   "previous": "2026-10-03, PR 715"
+  }
  }
 }

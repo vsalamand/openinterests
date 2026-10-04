@@ -325,7 +325,7 @@ def refus_d_entree(proposee, *, prix=None, fenetre=None) -> "str | None":
                 str(proposee.get("objective", "")) or est_testnet(proposee) else None)
     if fenetre.get("entry_window") is None:
         return "Plan unreadable: Approve is refused." if est_testnet(proposee) else None
-    refus = momentum.approval_refusal(fenetre, prix)
+    refus = momentum.approval_refusal(fenetre, prix, testnet=est_testnet(proposee))
     if refus is None and est_testnet(proposee) and fenetre.get("testnet_busy"):
         #: ONE ACTIVE TRADE PER CONTRACT AND ACCOUNT (Vincent, 2026-10-02).
         return f"Not executable now: {fenetre['testnet_busy']}."
