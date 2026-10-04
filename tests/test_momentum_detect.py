@@ -363,7 +363,8 @@ def test_daily_qualified_instruments_are_told_apart_from_the_plans(tmp_path):
     assert rec["candidates"] == []
     from openinterests.research.momentum_breakout import pages
     html = pages.scan_body(rec | {"candidates": []}, latest=True)
-    assert "had no confirmed 4h structure, so no entry and no stop: no plan" in html
+    #: in a Daily trend without a pause yet: a watchlist, not « excluded » (Vincent, 2026-10-04)
+    assert "Watchlist · in Daily trend, no pause yet · 1" in html and "<span>COINA</span>" in html
 
 
 def test_a_long_detection_judges_the_follow_when_it_issues_not_when_it_started(tmp_path):

@@ -255,7 +255,7 @@ def test_the_plan_page_holds_the_criteria_with_useful_rounded_numbers():
     from openinterests.research.momentum_breakout import pages
     page = pages.render_plan(plan(), rendered_ms=OPENED_MS)
     for needed in ("Structure (4h)", "Context (Daily)", "EMA 50 (0.084209)", "RSI 60",
-                   "ADX 52", "Target", "+2R"):
+                   "ADX 52", "Target", "Why this plan"):
         assert needed in page, needed
     assert not re.search(r"\d\.\d{9,}", page), "a raw number reached the plan's page"
 

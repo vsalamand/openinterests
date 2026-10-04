@@ -86,15 +86,41 @@ def render_live(snap, paper_dir) -> None:
     site = Path(paper_dir) / "site"
     fiches = momentum_fiches()
     maintenant = time.time()
+    live = momentum_live(fiches)
     ctx = dashboard.context(rendered=maintenant,
                             driver_sha=hashlib.sha256(brut).hexdigest(),
-                            screener=(site / "screener.html").exists(), momentum=fiches)
+                            screener=(site / "screener.html").exists(),
+                            momentum=live["fiches"] if live else fiches, momentum_live=live)
     fichiers = dashboard.render(snap, ctx)
-    #: THE PLAN PAGES FOLLOW THEIR FICHE every minute (trailing state, +2R).
-    for f in fiches:
-        fichiers[f"plan-{f['plan_id']}.html"] = mb_pages.render_plan(
-            f, rendered_ms=int(maintenant * 1000))
+    #: THE PLAN PAGES AND THE SCREENER FOLLOW THEIR FICHE every minute (the
+    #: trade, the trailing state, the live price) — with their Testnet trade.
+    if live:
+        try:
+            fichiers.update(mb_pages.render_live(live["root"], live["fiches"],
+                                                 rendered_ms=int(maintenant * 1000),
+                                                 marks=live["marks"]))
+        except Exception:                               # noqa: BLE001
+            logging.getLogger(__name__).exception("momentum live pages not rendered")
     dashboard.write_site(fichiers, site)
+
+
+def momentum_live(fiches) -> "dict | None":
+    """Momentum's live data for the dashboard: the fiches with their Testnet
+    trade, Testnet's marks (one public read, only when a trade is open or a
+    plan awaits a decision) and the trades' summary; None without Momentum."""
+    if not fiches:
+        return None
+    try:
+        from openinterests.research.momentum_breakout import web
+        racine = mb_pages.momentum_root(os.environ)
+        done = mb_pages.testnet_done(racine)
+        avec = [dict(f, testnet_trade=done.get(f["plan_id"])) for f in fiches]
+        besoin = any(f["status"] == "active" for f in fiches)
+        return {"root": racine, "fiches": avec, "summary": done,
+                "marks": web.testnet_marks() if besoin else {}}
+    except Exception:                                   # noqa: BLE001
+        logging.getLogger(__name__).exception("momentum live data unreadable")
+        return None
 
 
 def momentum_fiches() -> list:
