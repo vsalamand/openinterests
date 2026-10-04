@@ -189,9 +189,21 @@ class Service:
             admis={"from_id": config["approbateur"], "chat_id": self._chat},
             intentions_path=repertoire / INTENTIONS, now=now,
             motifs=self._motifs, cartes=self._cartes, prix=self._prix,
-            fenetre=self._fenetre, prix_testnet=self._prix_testnet)
+            fenetre=self._fenetre, prix_testnet=self._prix_testnet, photo=self._photo)
         self._arret = False
         self.offset = None
+
+    def _photo(self, proposition):
+        """The card's picture of a Momentum plan (its 4h chart, drawn after
+        the detection with only what was known then), or None."""
+        from ...momentum_breakout import chart
+        from ...momentum_breakout.intention import plan_id_of
+        try:
+            plan_id = plan_id_of(proposition)
+            path = chart.picture_path(self._momentum, plan_id) if plan_id else None
+        except Exception:                               # noqa: BLE001
+            return None
+        return path if path is not None and path.is_file() else None
 
     def _prix(self, coin):
         """The Momentum reference follow's latest mark for this coin, from its

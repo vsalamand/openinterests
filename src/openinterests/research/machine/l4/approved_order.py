@@ -106,15 +106,44 @@ def _ordre_de_la_fiche(fiche) -> dict:
             "expires_after": expire}
 
 
+def dans_les_plafonds(ordre: dict, within) -> dict:
+    """L'ordre de la fiche, ou — `within` fourni — l'ordre à la quantité et
+    au prix limite donnés, À L'INTÉRIEUR des plafonds que la fiche scelle :
+    quantité positive au plus celle de la fiche, prix au plus celui de la
+    fiche pour un achat (au moins pour une vente). Refus sinon, avant tout
+    effet. Momentum Breakout, règle de taille du 2026-10-04 (Vincent) : la
+    taille se calcule à la limite IOC réellement envoyée — le prix lu au
+    carnet Testnet à l'envoi — et la fiche approuvée en porte les bornes."""
+    if within is None:
+        return ordre
+    quantite = read_quantity(within.get("qty"))
+    prix = within.get("limit_px")
+    if quantite is None or quantite <= 0 or isinstance(prix, bool) \
+            or not isinstance(prix, (int, float)) or not math.isfinite(prix) or prix <= 0:
+        raise ExecutionRefusal(f"ordre {within!r} illisible — aucun ordre")
+    if quantite > ordre["qty"]:
+        raise ExecutionRefusal(f"quantité {quantite} au-delà du plafond {ordre['qty']} de "
+                               f"l'accord {ordre['cloid']} — aucun ordre")
+    if (prix > ordre["limit_px"]) if ordre["side"] > 0 else (prix < ordre["limit_px"]):
+        raise ExecutionRefusal(f"prix {prix} au-delà de la limite {ordre['limit_px']} de "
+                               f"l'accord {ordre['cloid']} — aucun ordre")
+    return dict(ordre, qty=quantite, limit_px=prix)
+
+
 class ApprovedOrderPort:
     """Le port injecté dans l'`Executor` gelé, lié à UNE fiche consommée."""
 
-    def __init__(self, transport, fiche):
+    def __init__(self, transport, fiche, within=None):
         self._transport = transport
-        self._ordre = MappingProxyType(_ordre_de_la_fiche(fiche))
+        self._ordre = MappingProxyType(dans_les_plafonds(_ordre_de_la_fiche(fiche), within))
         #: UN ACCORD, UN APPEL SIGNÉ AU PLUS. Le port ne relance pas, et il
         #: n'attend pas que L1 le lui interdise.
         self._emis = False
+
+    @property
+    def quantite(self):
+        """La quantité de l'ordre que ce port enverra."""
+        return self._ordre["qty"]
 
     def _sans_expiration(self):
         signataire = self._transport._signing()
@@ -195,9 +224,11 @@ class ApprovedOrderRunner(Consumer):
                          journal_path=journal_path, now=now)
         self._transport = transport
 
-    def envoyer(self, intention_id: str, *, boundary: int) -> dict:
+    def envoyer(self, intention_id: str, *, boundary: int, within=None) -> dict:
         """Consomme l'accord, remet l'ordre de la fiche au port, et rend la
-        ligne d'issue. Tout refus d'accord précède toute écriture."""
+        ligne d'issue. Tout refus d'accord précède toute écriture. `within`
+        ({qty, limit_px}) : un ordre dans les plafonds de la fiche
+        (`dans_les_plafonds`), refusé avant toute écriture sinon."""
         self._refuse_si_brise()
         verdict = juger(registry.read(self.path),
                         registry.read(self._decisions), intention_id,
@@ -222,7 +253,7 @@ class ApprovedOrderRunner(Consumer):
                 f"accord {intention_id} lié à {fiche['network']} "
                 f"{fiche['account']}, transport sur "
                 f"{self._transport.network} — aucun ordre")
-        port = ApprovedOrderPort(self._transport, fiche)
+        port = ApprovedOrderPort(self._transport, fiche, within)
         self._transport._signing()
         self.consume(intention_id)
         if not dans_la_fenetre(fiche, self._now()):
@@ -233,7 +264,7 @@ class ApprovedOrderRunner(Consumer):
         try:
             executeur.open_position(coin=fiche["coin"],
                                     side=SENS[fiche["side"]],
-                                    qty=fiche["quantity"], boundary=boundary)
+                                    qty=port.quantite, boundary=boundary)
         except Exception as exc:                # noqa: BLE001
             erreur, raison = exc, str(exc)
         issue = self._constater(intention_id, fiche["cloid"], raison)

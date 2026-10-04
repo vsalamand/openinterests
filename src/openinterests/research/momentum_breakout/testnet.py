@@ -84,20 +84,53 @@ def stop_price(level, sz_decimals: int) -> "float | None":
                                ecart=D(0))
 
 
-def size_for(fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
-    """`(size, "")`, or `(None, why)`: 1 % at risk at the maximum price."""
-    limit = max_price(fiche, sz_decimals)
-    stop = D(fiche["initial_stop"])
-    if limit is None or D(str(limit)) <= stop:
-        return None, f"the maximum price is not above the stop {fiche['initial_stop']}"
-    risk = D(fiche["risk_ref_usd"])
-    size = floor_size(risk / (D(str(limit)) - stop), sz_decimals)
+#: THE SIZE RULE (Vincent, 2026-10-04, review 1dda0be): the size is computed
+#: at the IOC limit really sent — the Testnet ask read when the order leaves,
+#: to the tick, never above the buy limit — 1 % of the reference capital
+#: between that limit and the stop, rounded down; at most the reference
+#: capital in value. The risk is then 1 % at most: exactly 1 % only for a
+#: fill at the limit. Risk and RR are recomputed on the fill.
+RISK_FRACTION = D("0.01")
+
+
+def order_limit(ask, sz_decimals: int) -> "float | None":
+    """The IOC limit sent: the ask read, rounded UP to the price tick — the
+    order may buy at the ask, never above it."""
+    return representable_price(float(ask), side=SELL, sz_decimals=sz_decimals, ecart=D(0))
+
+
+def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
+    """`(size, "")` at the order's limit, or `(None, why)`: 1 % of the
+    reference capital between the limit and the stop, rounded down, worth at
+    most the reference capital."""
+    limit, stop = D(str(limit)), D(plan["initial_stop"])
+    if limit <= stop:
+        return None, f"the price is not above the stop {plan['initial_stop']}"
+    capital = D(plan["reference_capital_usd"])
+    size = min(floor_size(capital * RISK_FRACTION / (limit - stop), sz_decimals),
+               floor_size(capital / limit, sz_decimals))
     if size <= 0:
         return None, "the size at 1 % risk rounds to zero on this contract"
-    if size * D(str(limit)) < MIN_NOTIONAL_USD:
+    if size * limit < MIN_NOTIONAL_USD:
         return None, (f"the size at 1 % risk is worth under Hyperliquid's "
                       f"{fmt_usd(MIN_NOTIONAL_USD)} minimum")
     return size, ""
+
+
+def size_for(fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
+    """`(size, "")`, or `(None, why)`: the size at the buy limit — the
+    smallest the rule can give, so the plan is executable at any limit."""
+    limit = max_price(fiche, sz_decimals)
+    if limit is None:
+        return None, "the buy limit is not representable on this contract"
+    return size_at(fiche, limit, sz_decimals)
+
+
+def quantity_cap(plan: dict, sz_decimals: int) -> D:
+    """The most any order of this plan can buy: the reference capital's
+    worth at the stop — above every size the rule gives at a limit over the
+    stop. The sealed fiche binds it."""
+    return floor_size(D(plan["reference_capital_usd"]) / D(plan["initial_stop"]), sz_decimals)
 
 
 def target_share(filled: D, fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
@@ -123,19 +156,22 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
     if size is None:
         return None, reason
     limit = max_price(plan, sz_decimals)
-    stop = D(plan["initial_stop"])
-    risk = (size * (D(str(limit)) - stop)).quantize(D("0.01"))
+    cap = quantity_cap(plan, sz_decimals)
+    risk = (D(plan["reference_capital_usd"]) * RISK_FRACTION).quantize(D("0.01"))
     base = l4.fiche_for(plan, number, now_ts, page_url=page_url)
     fiche = dict(base, hash="")
     t = plan.get("target")
     fiche.update({
         "account": account, "network": NETWORK,
-        "order_type": "limit IOC at the maximum price — any quantity not filled at once "
-                      "is cancelled",
-        "limit_px": limit, "quantity": float(size),
-        "notional_estimate": str((size * D(str(limit))).quantize(D("0.01"))),
+        #: THE FICHE SEALS CAPS (2026-10-04): the order is sent within them,
+        #: at the Testnet ask read when it leaves (`dans_les_plafonds`).
+        "order_type": "limit IOC at the Testnet ask read when the order leaves, at most "
+                      "the buy limit; sized 1 % at risk at that limit; any quantity not "
+                      "filled at once is cancelled",
+        "limit_px": limit, "quantity": float(cap),
+        "notional_estimate": f"at most {fmt_usd(D(plan['reference_capital_usd']))}",
         "risk_to_stop": str(risk),
-        "exposure_after": f"at most {size} {plan['instrument']} long, on Testnet",
+        "exposure_after": f"at most {cap} {plan['instrument']} long, on Testnet",
         "expected_return": ("a third sold at the Target " + t["price"] if t else "no Target")
                            + ", the rest exits at the stop or the trailing stop",
         "fees": "Hyperliquid Testnet taker fee on each fill, read from the fills",
@@ -231,39 +267,58 @@ def _head(number: int, coin: str, what: str) -> str:
     return _b(f"{label(number)} {coin} · {what}") + esc(" · Testnet")
 
 
-def sent(number: int, coin: str, *, qty, limit_px) -> str:
-    return "\n".join([_head(number, coin, "order sent"),
-                      esc(f"Buy {qty_text(qty)} at ≤ {limit_px}, at once; the rest is "
-                          f"cancelled. The fill follows here.")])
+#: ONE MESSAGE AFTER CONFIRM, edited as the trade goes (Vincent, 2026-10-04:
+#: four messages after a Confirm were too many). Its header says the stage.
+CYCLE_HEADS = {"sent": "order sent", "filled": "filled", "protected": "position open",
+               "target_sale": "position open", "not_filled": "not executed",
+               "rejected": "order rejected"}
 
 
-def filled(number: int, coin: str, *, qty, requested, avg, stop, at_ms, target=None) -> str:
-    """The fill, its risk at the stop and — the plan's RR replaced by the
-    fill's (Vincent, 2026-10-03) — the RR from the fill to the Target."""
-    from .targets import rr
-    part = qty < requested
-    risk = (D(qty) * (D(avg) - D(stop))).quantize(D("0.01"))
-    return "\n".join([
-        _head(number, coin, "partly filled" if part else "filled"),
-        esc(f"{qty_text(qty)} bought at {_px(avg.quantize(D('0.000001')))} on average "
-            f"({local_time(at_ms // 1000, seconds=True)})"
-            + (f"; the {qty_text(D(str(requested)) - D(str(qty)))} not filled is cancelled."
-               if part else ".")),
-        esc(f"Risk taken at the stop {_px(stop)}: {fmt_usd(-risk)}.")]
-        + ([esc(f"RR from the fill: {rr(target, avg, stop)}.")] if target is not None else []))
+def cycle(number: int, coin: str, facts: dict) -> str:
+    """The trade's one message at its current stage, from the facts gathered
+    so far: the three prices kept apart (the ask read, the order's limit, the
+    fill), the size, the fill's RR and risk, the stop and the Target sale."""
+    from .targets import rr as rr_of
+    stage = facts["stage"]
+    lines = [_head(number, coin, CYCLE_HEADS[stage]), ""]
+    prices = f"Ask {_px(facts['ask'])} · order ≤ {_px(facts['limit'])}"
+    if facts.get("avg") is not None:
+        prices += f" · filled {_px(D(str(facts['avg'])).quantize(D('0.000001')))}"
+    lines.append(esc(prices))
+    if stage == "sent":
+        lines.append(esc(f"Buy {qty_text(facts['qty'])} {coin} at once; the rest is cancelled. "
+                         f"The fill follows here."))
+    elif stage == "not_filled":
+        lines.append(esc(f"No price at or under {_px(facts['limit'])} at once. Nothing is held."))
+    elif stage == "rejected":
+        lines.append(esc(f"Refused by the exchange: {facts.get('why', '').rstrip('. ')}. "
+                         f"Nothing is held."))
+    else:
+        avg, filled, stop = D(str(facts["avg"])), D(str(facts["filled"])), D(str(facts["stop_plan"]))
+        part = filled < D(str(facts["qty"]))
+        lines.append(esc(f"{qty_text(filled)} {coin} bought "
+                         f"({local_time(int(facts['fill_ms']) // 1000, seconds=True)})"
+                         + (f"; the {qty_text(D(str(facts['qty'])) - filled)} not filled is cancelled"
+                            if part else "")))
+        risk = (filled * (avg - stop)).quantize(D("0.01"))
+        pct = (risk / D(str(facts["capital"])) * 100).quantize(D("0.1"))
+        lines.append(esc(f"RR {rr_of(facts['target'], avg, stop)} from the fill · risk "
+                         f"{fmt_usd(-risk)} ({pct} %)"))
+        if facts.get("stop") is None:
+            lines.append(esc(f"Stop {_px(stop)} · being placed"))
+        else:
+            lines.append(esc(f"Stop {_px(facts['stop'])} ✓")
+                         + (esc(f" · Target sale {qty_text(facts['target_qty'])} at "
+                                f"{_px(facts['target_px'])} ✓") if facts.get("target_px") else ""))
+    return "\n".join(lines)
 
 
-def not_filled(number: int, coin: str, *, limit_px, why_text: str = "") -> str:
-    """Nothing matched at the limit (`why_text`, Testnet's words, is kept in
-    the trader's log, not shown)."""
-    return "\n".join([_head(number, coin, "not executed"),
-                      esc(f"No price at or under {limit_px} at once. Nothing is held.")])
 
 
-def rejected(number: int, coin: str, *, why_text: str) -> str:
-    return "\n".join([_head(number, coin, "order rejected"),
-                      esc(f"Refused by the exchange: {why_text.rstrip('. ')}. Nothing is "
-                          f"held.")])
+
+
+
+
 
 
 def no_trade(number: int, coin: str, *, why_text: str) -> str:
@@ -271,15 +326,8 @@ def no_trade(number: int, coin: str, *, why_text: str) -> str:
                       esc(f"Nothing was sent: {why_text}.")])
 
 
-def protected(number: int, coin: str, *, trigger, qty) -> str:
-    return "\n".join([_head(number, coin, "protected"),
-                      esc(f"Stop order at {_px(trigger)} for {qty_text(qty)}, resting on the exchange.")])
 
 
-def target_sale_placed(number: int, coin: str, *, qty, price) -> str:
-    return "\n".join([_head(number, coin, "Target sale placed"),
-                      esc(f"Sell {qty_text(qty)} (a third) at {_px(price)}, resting on the exchange; it is a "
-                          f"sale only once filled.")])
 
 
 def target_sale_skipped(number: int, coin: str, *, why_text: str) -> str:
@@ -334,22 +382,46 @@ def summary(lines: list) -> dict:
         elif l["event"] == "closed":
             s["closed"] = {k: l.get(k) for k in ("outcome", "pnl_usd", "r")}
         elif l["event"] == "message":
-            s["deliveries"][l["key"].split(":", 1)[1]] = l["state"]
+            #: AN EDIT of the one message is a delivery like a send.
+            s["deliveries"][l["key"].split(":", 1)[1]] = ("sent" if l["state"] == "edited"
+                                                          else l["state"])
     return out
 
 
 # -- the confirmation card ---------------------------------------------------------------
 
 def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts) -> str:
-    """The second screen of a Testnet order: the card's own slots, at the
-    Testnet price read now, and what Confirm sends."""
-    lines = [_b(f"Confirm {label(number)} {fiche['instrument']}?") + esc(" · Testnet order"), ""]
-    lines += tg.trade_lines(fiche, tg.numbers(fiche, price=price,
-                                              quantity=proposee["quantity"]), network=None)
+    """The second screen of a Testnet order (the AAVE journey, Vincent
+    2026-10-04): the Testnet price read now, the order it would make at that
+    price — limit, size 1 % at risk there, value — the stop, the Target, the
+    RR and the risk at that price, and what Confirm does: read the ask again
+    and buy at it at most."""
+    from .targets import rr as rr_of
+    d, coin = tg.plan_decimals(fiche), fiche["instrument"]
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), ""]
+    n = tg.numbers(fiche, price=price)
+    if "price" in n:
+        lines.append(f"Price {_b(tg.price_text(n['price'], d))} "
+                     + esc(f"· {local_time(n['at_ms'] // 1000, seconds=True)}"))
+    else:
+        lines.append(esc("Price unavailable"))
+    at = tg.price_text(n["basis"], d)
+    size = f"≈ {qty_text(n['qty'])} {coin}"
+    lines.append(f"Order: buy {_b(esc(size))} "
+                 + esc("at ≤ ") + _b(at)
+                 + esc(f" · ${D(str(n['notional'])).quantize(D(1)):,}"))
+    lines.append(f"Stop loss {_b(tg.price_text(n['stop'], d))} "
+                 + esc(f"· {tg._signed_pct(n['stop_pct'])}"))
+    t = fiche["target"]
+    kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure" else "")
+    lines.append(f"Target {_b(tg.price_text(n['target'], d))} " + esc(f"· {kind} · sell ⅓"))
+    lines.append(f"RR {_b(esc(str(rr_of(n['target'], n['basis'], n['stop']))))} " + esc(f"at {at}"))
+    lines.append(f"Risk {_b(esc('−' + tg._money(n['risk'])))} " + esc(f"at {at} (1 %)"))
     lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")
-    lines.append(esc("Confirm sends a limit order at once; what does not fill is cancelled."))
+    lines.append(esc("Confirm reads the ask again and buys at that price at most; nothing "
+                     "above it, the rest cancelled."))
     return "\n".join(lines)
 
 

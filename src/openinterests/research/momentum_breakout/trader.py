@@ -114,7 +114,7 @@ def read_state(root, now_ms: int) -> "dict | None":
 class Trader:
     def __init__(self, *, root, approval_dir, executor, send, clock=time.time,
                  runner_factory=None, gate=None, mainnet_post=None, pacer=None,
-                 agent_address=None):
+                 agent_address=None, edit=None):
         self.root, self.approval = Path(root), Path(approval_dir)
         self.p = paths(root)
         self.p["dir"].mkdir(parents=True, exist_ok=True)
@@ -122,7 +122,9 @@ class Trader:
         self.tx = executor.transport
         self.account = self.tx.account_address
         self.store = rec.Store(root)
-        self.send, self.clock = send, clock
+        #: `send(text)` returns the message's id; `edit(id, text)` rewrites it —
+        #: the trade's one message after Confirm (`_cycle`).
+        self.send, self.edit, self.clock = send, edit, clock
         self.gate = gate
         #: THE AGENT THE KEY SIGNS AS (`Wiring.agent_address`), checked at start
         #: against the account on Testnet: a key put back after a reboot must
@@ -185,6 +187,41 @@ class Trader:
         self._note("message", key=key, state="sent")
         return True
 
+    def _cycle(self, ident: str, number: int, coin: str, stage: str, **facts) -> bool:
+        """THE TRADE'S ONE MESSAGE (Vincent, 2026-10-04): sent once, then edited
+        at each stage — a notification when the order leaves, the rest in
+        place. Each stage once; its facts are kept with it, so a restart
+        composes the same text. An edit that fails is retried at the stage's
+        next call; a message whose id is unknown is sent anew."""
+        key = f"{ident}:cycle"
+        prior = [l for l in self._lines() if l["event"] == "message" and l.get("key") == key]
+        if any(l.get("stage") == stage and l["state"] in ("sent", "edited") for l in prior):
+            return False
+        merged = {}
+        for l in prior:
+            merged.update(l.get("facts") or {})
+        merged.update({k: str(v) if isinstance(v, D) else v for k, v in facts.items()}, stage=stage)
+        if "ask" not in merged:
+            #: A TRADE SENT BEFORE THE ONE MESSAGE (2026-10-04) keeps the
+            #: messages it already had: nothing to rewrite.
+            return False
+        text = tn.cycle(number, coin, merged)
+        mid = next((l["message_id"] for l in reversed(prior) if l.get("message_id") is not None), None)
+        self._note("message", key=key, state="sending", stage=stage,
+                   facts={k: v for k, v in merged.items() if k != "stage"}, text=text)
+        try:
+            if mid is not None and self.edit is not None:
+                self.edit(mid, text)
+                self._note("message", key=key, state="edited", stage=stage, message_id=mid)
+            else:
+                self._note("message", key=key, state="sent", stage=stage,
+                           message_id=self.send(text))
+        except Exception as exc:                            # noqa: BLE001
+            log.error("message %s (%s) not delivered: %s", key, stage, exc)
+            self._note("message", key=key, state="failed", stage=stage, why=str(exc)[:200])
+            return False
+        return True
+
     def _recover_messages(self) -> None:
         """At start: every message left « sending » by a stop of the process.
         A critical alert is sent again, marked as a possible repeat; another
@@ -195,6 +232,9 @@ class Trader:
                 last[l["key"]] = l if l["state"] == "sending" else dict(last.get(l["key"], {}),
                                                                         state=l["state"])
         for key, l in sorted(last.items()):
+            #: THE ONE MESSAGE is rewritten at its next stage, never repeated.
+            if key.endswith(":cycle"):
+                continue
             if l.get("state") == "sending":
                 self._say(key, l["text"], alert=bool(l.get("alert")))
 
@@ -202,6 +242,11 @@ class Trader:
 
     def _now_ms(self) -> int:
         return int(self.clock() * 1000)
+
+    def _ask(self, coin: str) -> Decimal:
+        """The best ask of the Testnet book now — where the order executes."""
+        book = self.tx._info({"type": "l2Book", "coin": coin})
+        return D(str(book["levels"][1][0]["px"]))
 
     def _meta(self) -> dict:
         """`{coin: (szDecimals, mark)}` on Testnet, read once per cycle."""
@@ -382,12 +427,29 @@ class Trader:
                               divergence=SEND_DIVERGENCE)
         if why:
             return self._no_trade(prop, why, out)
+        #: THE SIZE RULE (Vincent, 2026-10-04): the order's limit is the Testnet
+        #: ask read now, to the tick, never above the buy limit the fiche seals;
+        #: the size, 1 % of the reference capital at that limit.
+        try:
+            ask = self._ask(coin)
+        except Exception as exc:                            # noqa: BLE001
+            return self._no_trade(prop, f"the Testnet book could not be read ({type(exc).__name__})",
+                                  out)
+        szd = self._meta()[coin][0]
+        limit = tn.order_limit(ask, szd)
+        if limit is None or limit > float(prop["limit_px"]):
+            return self._no_trade(prop, f"the Testnet ask {tn._px(ask)} is above the buy limit "
+                                        f"{tn._px(prop['limit_px'])}", out)
+        size, why = tn.size_at(plan, limit, szd)
+        if size is None:
+            return self._no_trade(prop, why, out)
         try:
             runner = self._runner_factory()
         except ExecutionRefusal:
             return                                          # the registry is busy: next cycle
         try:
-            issue = runner.envoyer(ident, boundary=number)
+            issue = runner.envoyer(ident, boundary=number,
+                                   within={"qty": float(size), "limit_px": limit})
         except ExecutionRefusal as exc:
             if any(l.get("event") == "target" and l.get("cloid") == prop["cloid"]
                    for l in self.ex.journal.read()):
@@ -403,10 +465,13 @@ class Trader:
             #: or the breaker refused the order before the network).
             return self._no_trade(prop, f"nothing reached Testnet ({issue.get('raison') or issue.get('issue')})", out)
         out["sent"].append(ident)
+        #: THE THREE PRICES KEPT APART (2026-10-04): the ask read, the limit sent
+        #: and — later — the fill.
         self._note("sent", intention_id=ident, coin=coin, plan_id=plan_id, number=number,
-                   issue=issue.get("issue"))
-        self._say(f"{ident}:sent", tn.sent(number, coin, qty=prop["quantity"],
-                                           limit_px=tg.limit_text(prop, plan)))
+                   issue=issue.get("issue"), ask=str(ask), limit_px=str(limit), quantity=str(size))
+        self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
+                    stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
+                    capital=plan["reference_capital_usd"])
 
     def _runner(self) -> ApprovedOrderRunner:
         return ApprovedOrderRunner(self.approval / INTENTIONS,
@@ -519,10 +584,9 @@ class Trader:
                              if l.get("cloid") == entry["cloid"] and l.get("event") == "closed"),
                             "")
             if not why_line or "match" in why_line.lower():
-                text = tn.not_filled(number, coin, limit_px=tg.limit_text(t["prop"], plan))
+                self._cycle(ident, number, coin, "not_filled")
             else:
-                text = tn.rejected(number, coin, why_text=why_line)
-            self._say(f"{ident}:not_filled", text)
+                self._cycle(ident, number, coin, "rejected", why=why_line)
             if not self._in_flight(t):
                 self._note("closed", intention_id=ident, outcome="not filled")
 
@@ -543,10 +607,8 @@ class Trader:
                    fill_ms=at_ms)
         t["log"].append({"event": "entry", "avg": str(avg), "filled": str(size),
                          "fill_ms": at_ms})
-        self._say(f"{t['ident']}:filled", tn.filled(
-            t["number"], t["coin"], qty=size, requested=D(str(t["prop"]["quantity"])),
-            avg=avg, stop=plan["initial_stop"], at_ms=at_ms,
-            target=(plan.get("target") or {}).get("price")))
+        self._cycle(t["ident"], t["number"], t["coin"], "filled", avg=avg, filled=size,
+                    fill_ms=at_ms)
         self._once(f"{t['ident']}:declared", lambda: self._declare(t, plan, avg, size, at_ms))
         return avg, size, at_ms
 
@@ -583,8 +645,7 @@ class Trader:
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
-            self._say(f"{ident}:protected", tn.protected(number, coin, trigger=want,
-                                                          qty=abs(net)))
+            self._cycle(ident, number, coin, "protected", stop=want)
             for o in live:
                 self._cancel(o["cloid"])
             return True
@@ -645,8 +706,7 @@ class Trader:
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
-            self._say(f"{ident}:target_sale", tn.target_sale_placed(number, coin, qty=share,
-                                                                     price=price))
+            self._cycle(ident, number, coin, "target_sale", target_qty=share, target_px=price)
             return
         self._note("target_sale_skipped", intention_id=ident, why=res.get("why") or "")
         self._say(f"{ident}:target_sale", tn.alert(number, coin, (
