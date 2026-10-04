@@ -200,6 +200,22 @@ class Desk:
                                mainnet=None if mainnet is None else mainnet[0],
                                divergence=DIVERGENCE)
 
+    def _testnet_price_refusal(self, f) -> "str | None":
+        """Testnet's own price against the plan's levels, said plainly."""
+        from . import testnet as tn
+        s = self.service
+        try:
+            got = s._prix_testnet(f["instrument"])
+        except Exception:                                   # noqa: BLE001
+            return None
+        if got is None:
+            return None
+        mainnet = s._prix(f["instrument"])
+        return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
+                               undetermined=False, in_flight=[], listed=True,
+                               mainnet=None if mainnet is None else mainnet[0],
+                               divergence=DIVERGENCE)
+
     def state(self, plan_id) -> dict:
         """What the plan's page shows in its decision panel, read now."""
         from . import testnet as tn
@@ -224,11 +240,16 @@ class Desk:
         if f["status"] == "closed" or f["entry_window"]["state"] in tg.CLOSED_WHY:
             return {**out, "panel": "closed", "say": tg.approval_refusal(f, None) or "Closed."}
         if not tn.is_testnet(proposition):
-            why = self.testnet_refusal(f, proposition) if proposition else None
+            #: THE REASON NOW, not the one written when it was proposed (BRENTOIL,
+            #: proposed while the campaign was closed, 2026-10-04).
+            if ":" in f["instrument"]:
+                now = ("builder-deployed markets (« xyz: ») are not executed on Testnet yet; "
+                       "the plan stays a recommendation")
+            else:
+                now = s._testnet_busy(proposition) or tg.no_order_reason(proposition)
             return {**out, "panel": "recommendation",
-                    "say": f"Recommendation only — no order can be sent: "
-                           f"{tg.no_order_reason(proposition)}.",
-                    "testnet": why}
+                    "say": f"Recommendation only — no order can be sent: {now}.",
+                    "testnet": self._testnet_price_refusal(f)}
         prix = s.repondeur._prix_de(proposition)
         fenetre = s._fenetre(proposition)
         testnet = self.testnet_refusal(f, proposition)

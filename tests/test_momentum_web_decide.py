@@ -196,3 +196,20 @@ def test_a_recommendation_proposed_while_closed_becomes_a_testnet_order_once_reo
     tn.cycle(dt=2)
     assert len(tn.orders(buy=True)) == 1
     assert tn.notify().get("upgraded") is None         # never twice
+
+
+
+def test_a_builder_market_says_it_is_not_executed_and_why_testnet_would_refuse(tmp_path,
+                                                                              sdk_types):
+    """BRENTOIL (« xyz: »), 2026-10-04: the reason now, and Testnet's own price."""
+    import copy
+    from openinterests.research.momentum_breakout import record as rec
+    tn = TN(tmp_path, go=False)
+    tn.notify()
+    f = rec.Store(tn.sc.root).load(PID)
+    f["instrument"] = "xyz:COINA"
+    rec.Store(tn.sc.root).save(f)
+    tn.book.marks["xyz:COINA"] = tn.book.marks["COINA"]
+    st = desk(tn).state(PID)
+    assert st["panel"] == "recommendation"
+    assert "builder-deployed markets" in st["say"]
