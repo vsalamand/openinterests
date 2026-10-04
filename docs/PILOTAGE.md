@@ -65,10 +65,10 @@ graphique construit par OpenInterests.
 ## 2 · Position actuelle (2026-10-04)
 
 **Momentum Breakout Swing, règles v3, recommande en production ; sa
-campagne d'ordres Testnet est FERMÉE en attente d'un `/checkpoint`** sur
-`b4c50635` : le parcours AAVE validé par Vincent le 2026-10-04 (#718, #719,
-#720) a changé le code que le GO épingle. Premier trade réel : AAVE #3,
-rempli à 181,57 le 2026-10-04, toujours géré et protégé.
+campagne d'ordres Testnet est ouverte** sur le parcours AAVE (#718–#720),
+rouverte au checkpoint du 2026-10-04 17:23 UTC sur `2f493e69` (GO Vincent,
+jusqu'au 2026-10-09 18:00 UTC). Premier trade réel : AAVE #3, rempli à 181,57
+le 2026-10-04, toujours géré et protégé.
 
 | composant | état exact |
 |---|---|
