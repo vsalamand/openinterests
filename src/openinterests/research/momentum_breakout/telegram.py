@@ -431,7 +431,11 @@ def plan_decimals(fiche: dict) -> int:
 
 
 def _size_decimals(fiche: dict) -> int:
-    return _decimals(fiche["size_ref"])
+    """The contract's size step, as the plan wrote its size: « 0.50 » is two
+    decimals (AAVE), never normalised to one — an estimate on a coarser step
+    would show less than the order buys."""
+    exp = Decimal(str(fiche["size_ref"])).as_tuple().exponent
+    return -exp if exp < 0 else 0
 
 
 def numbers(fiche: dict, *, price, quantity=None) -> dict:

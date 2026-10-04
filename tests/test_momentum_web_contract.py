@@ -128,6 +128,9 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     182.565, the plan's RR 5.9 before it, never a future candle before it."""
     s = states(root)
     assert "RR <b>5.9</b> · from the detection price 182.23" in s["plan-before-the-trade"]
+    #: the size rule's estimate on AAVE's own step (two decimals), as on the mock-up
+    assert "Size <b>≈ 1.15 AAVE</b> · $210 · set at Confirm" in s["plan-before-the-trade"]
+    assert "Risk <b>−$4.97</b> at 182.23 (1 %)" in s["plan-before-the-trade"]
     assert "181.57" not in s["plan-before-the-trade"].split("oiDrawChart(document")[1]
     for page in ("plan-after-the-fill", "positions"):
         assert "+0.3R" in s[page] and "7.2" in s[page]
