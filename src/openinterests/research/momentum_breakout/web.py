@@ -38,16 +38,21 @@ def h(x) -> str:
     return dashboard.h(str(x))
 
 
-def testnet_marks(*, timeout=5) -> dict:
-    """{coin: mark} from Testnet's public mids, or {} when unreadable — a
+def testnet_marks(*, timeout=5, dexes=("xyz",)) -> dict:
+    """{coin: mark} from Testnet's public mids — the main dex and the
+    builder-deployed ones named (« xyz:BRENTOIL ») — or {} when unreadable: a
     position then shows « price unavailable », never an old price."""
-    try:
-        req = urllib.request.Request(TESTNET_INFO, data=json.dumps({"type": "allMids"}).encode(),
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return {k: D(v) for k, v in json.loads(r.read()).items()}
-    except Exception:                                   # noqa: BLE001
-        return {}
+    out = {}
+    for dex in (None, *dexes):
+        try:
+            body = {"type": "allMids", **({"dex": dex} if dex else {})}
+            req = urllib.request.Request(TESTNET_INFO, data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                out.update({k: D(v) for k, v in json.loads(r.read()).items()})
+        except Exception:                               # noqa: BLE001
+            continue
+    return out
 
 
 # -- one position -----------------------------------------------------------------------

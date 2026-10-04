@@ -982,10 +982,16 @@ def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
     official chart, then the criteria and the size one touch away."""
     coin = f["instrument"]
     if f.get("entry_window") and f.get("target"):
-        from . import chart, web
+        from . import chart, record, web
+        mark = (marks or {}).get(coin)
+        if mark is None and root is not None and f["execution"]["state"] != "declared":
+            #: BEFORE THE TRADE, the plan's own price (Mainnet's, from the follow)
+            #: when Testnet has none for it — the card says the same.
+            got = record.current_mark(root, coin, now_ms=rendered_ms)
+            mark = None if got is None else Decimal(str(got[0]))
         return web.plan_page(f, rendered_ms=rendered_ms,
                              candles=chart.load_candles(root, coin) if root else (),
-                             mark=(marks or {}).get(coin))
+                             mark=mark)
     trailing = f["trailing"]
     plus = _plus_2r_event(f)
     body = [
