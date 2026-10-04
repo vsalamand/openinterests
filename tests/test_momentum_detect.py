@@ -412,3 +412,14 @@ def test_the_buy_limit_rule_alone():
     #: a Target far enough: the zone's own bound stays
     assert plans.buy_limit(D("3.0554"), "10 % stop limit", target=D("4.00"), stop=D("2.7499"),
                            step=D("0.0001")) == (D("3.0554"), "10 % stop limit")
+
+
+def test_the_detection_keeps_its_4h_candles_for_the_charts_at_no_extra_read(tmp_path):
+    """Vincent, 2026-10-04: the chart is on the card and the plan's page; its
+    candles are those the detection already read."""
+    from openinterests.research.momentum_breakout import chart
+    ready(tmp_path)
+    rec = detect_in(tmp_path, World(), issue=True)
+    kept = chart.load_candles(tmp_path, "COINA")
+    assert kept and kept[-1]["t"] == rec["signal_candle_ms"]
+    assert len(kept) <= 180
