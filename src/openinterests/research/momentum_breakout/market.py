@@ -452,21 +452,42 @@ def reference_outcome(f) -> "tuple | None":
     return pnl, r, res.get("state") == "incomplete"
 
 
+def trade_views(f) -> list:
+    """EACH TRADE OF THE PLAN as a fiche of its own (2026-10-05: one plan may be
+    traded again after a trade closed by hand): those moved to its history,
+    then the one in `execution` once declared — each with its own number and
+    intention in `approval`, and its page (`file`). A fiche written before has
+    one trade at most: its execution."""
+    out = []
+    for t in f.get("trades") or []:
+        out.append(dict(f, approval=dict(f["approval"] or {}, number=t["number"],
+                                         intention_id=t["intention_id"]),
+                        execution=t["execution"], trade_result=t["trade_result"], trades=[],
+                        file=f"trade-{f['plan_id']}-{t['number']}.html"))
+    if f["execution"]["state"] == "declared" and f.get("approval"):
+        out.append(dict(f, file=f"trade-{f['plan_id']}.html"))
+    return out
+
+
 def history_rows(fiches, coin, *, summary, closes, now_ms) -> list:
+    """`summary`: the trader's log by intention (`testnet.by_intention`)."""
     rows = []
     for f in fiches:
         if f["instrument"] != coin:
             continue
-        t = summary.get(f["plan_id"]) or {}
+        for v in trade_views(f):
+            intention = v["approval"]["intention_id"]
+            t = summary.get(intention) or {}
+            if t.get("closed"):
+                pnl, r = D(t["closed"]["pnl_usd"]), t["closed"].get("r")
+                at = closes.get(intention)
+                rows.append({"t": at or 0, "title": f"#{v['approval']['number']} · Close long",
+                             "when": _day(at) if at else "", "result": money(pnl),
+                             "r": r_text(r) if r is not None else "",
+                             "cls": "neg" if pnl < 0 else "ok", "href": v["file"]})
         number = (f.get("approval") or {}).get("number") or f["rank"]
-        intention = (f.get("approval") or {}).get("intention_id")
-        if t.get("closed"):
-            pnl, r = D(t["closed"]["pnl_usd"]), t["closed"].get("r")
-            at = closes.get(intention)
-            rows.append({"t": at or 0, "title": f"#{number} · Close long", "when": _day(at) if at else "",
-                         "result": money(pnl), "r": r_text(r) if r is not None else "",
-                         "cls": "neg" if pnl < 0 else "ok", "href": f"trade-{f['plan_id']}.html"})
-        elif f["status"] == "closed" and f["execution"]["state"] == "not entered":
+        if f["status"] == "closed" and f["execution"]["state"] == "not entered" \
+                and not f.get("trades"):
             ref = reference_outcome(f)
             end = ((f.get("result") or {}).get("exit") or {}).get("at") or f["signal_expires_at"]
             rows.append({"t": ms(end), "title": f"#{number} · Not taken", "when": _day(ms(end)),
@@ -496,7 +517,33 @@ def _live(body: str, coin: str, net: str) -> str:
     return f'<div data-net="{net}" data-coin="{h(coin)}" data-kind="market">{body}</div>'
 
 
-def plan_view(f, *, candles, capture, marks, account, now_ms, history) -> str:
+def again_block(f, n, summary) -> str:
+    """BOARD 13 — A PLAN TRADED AGAIN: its validity and its trades closed, then
+    what a stop on the new trade would make with them, before Approve."""
+    past = f.get("trades") or []
+    if not past:
+        return ""
+    from datetime import datetime, timezone
+    first = past[0]["number"]
+    until = datetime.fromtimestamp(ms(f["signal_expires_at"]) / 1000, timezone.utc) \
+        .astimezone(ui.PARIS).strftime("%a %H:%M")
+    k = len(past)
+    title = f"Plan #{first} is valid until {until} · {k} trade{'s' if k != 1 else ''} closed"
+    said = "A new trade is a new risk."
+    known = [((summary or {}).get(t["intention_id"]) or {}).get("closed") for t in past]
+    if all(c is not None for c in known):
+        done = sum((D(c["pnl_usd"]) for c in known), D(0))
+        total = done - n["qty"] * (n["basis"] - n["stop"])
+        capital = D(f["reference_capital_usd"])
+        said += (f" With the {'closed trade' if k == 1 else f'{k} closed trades'} ({money(done)}), a stop "
+                 f"on this one would make {money(total)} on plan #{first}, "
+                 f"{_q(abs(total) / capital * 100, '0.1')} % of the ${capital.normalize():f} capital.")
+    #: A SUM IS NEVER CUT after its sign: the word joiner keeps « −$1.96 » whole.
+    return (f'<div class="why again"><h4>{h(title)}</h4>'
+            f'<p>{h(said).replace("−$", "−&#8288;$")}</p></div>')
+
+
+def plan_view(f, *, candles, capture, marks, account, now_ms, history, summary=None) -> str:
     from . import telegram as tg
     coin = f["instrument"]
     price, net = _price_now(coin, capture, marks)
@@ -507,7 +554,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history) -> str:
     rr_limit = ui.rr_now(f, n["limit"])
     p = chart.payload(f, candles, mode="pre", until_ms=now_ms) if candles else None
     body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms)
-            + (chart_html(p) if p else "") + strategy(readonly=False)
+            + (chart_html(p) if p else "") + again_block(f, n, summary) + strategy(readonly=False)
             + trade_card(f, size=n["qty"], ref=n["basis"], stop=n["stop"], entry_text=price_text(n["basis"]),
                          tag=leverage_tag(n["qty"] * n["basis"], account), account=account, rr=rr, off=grey,
                          worst=(f"Set at Confirm from the Testnet ask. At the buy limit {price_text(n['limit'])}: "
@@ -573,14 +620,14 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None) -> dict:
     files = {chart.LIBRARY_FILE: chart.library()}
     journal = read_lines(trader.paths(root)["journal"]) if root else []
     trades = read_lines(trader.paths(root)["trades"]) if root else []
-    summary, closes = testnet.summary(trades), closed_at(trades)
+    summary, closes = testnet.by_intention(trades), closed_at(trades)
     candles_of = (lambda c: chart.load_candles(root, c)) if root else (lambda c: [])
     hist = lambda c: history_rows(fiches, c, summary=summary, closes=closes, now_ms=now_ms)
     current = {}
     for f in fiches:
         coin = f["instrument"]
         if ui.is_open(f):
-            entry = (summary.get(f["plan_id"]) or {}).get("entry") or {}
+            entry = (summary.get(f["approval"]["intention_id"]) or {}).get("entry") or {}
             page = running_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
                                 now_ms=now_ms, orders=orders_of(journal, f, entry_avg=entry.get("avg")),
                                 history=hist(coin))
@@ -588,7 +635,7 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None) -> dict:
         elif f.get("status") == "active" and f.get("entry_window") and f.get("target") \
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):
             page = plan_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
-                             now_ms=now_ms, history=hist(coin))
+                             now_ms=now_ms, history=hist(coin), summary=summary)
             current.setdefault(coin, page)
         else:
             continue

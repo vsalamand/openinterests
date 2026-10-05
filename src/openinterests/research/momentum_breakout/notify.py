@@ -34,6 +34,12 @@ ONE RUN, IN ORDER
    NEW number on the same list, its decision pending again: a decision is
    never rewritten, an identifier never reused. A run cut after the
    proposal adopts it, never proposes twice.
+2c. TRADE AGAIN (Vincent, 2026-10-05, frozen UX D4b): a trade closed by hand
+   (« closed by you ») while its plan is still valid moves to the plan's
+   history (`trades`), its execution starts anew, and the plan is proposed
+   under a NEW number on the same list — one trade at most per market, as
+   many as the plan's validity allows. A stop, a trailing stop or the Target
+   ends the plan: nothing is proposed. A run cut after the proposal adopts it.
 3. NOTIFY A TAKEN TRADE. For a plan whose execution was declared, +2R and
    the outcome are sent once each; a trailing raise sends nothing; a plan
    not taken sends nothing.
@@ -85,6 +91,9 @@ TRADE = "taken trade:"
 #: THE WEB'S REQUESTS TO PROPOSE A PLAN AGAIN, written by the approval service
 #: beside its decisions — which their readers ignore — and read here.
 AGAIN = "again-requests.jsonl"
+#: A TRADE CLOSED BY HAND waits this long for the reference follow to write its
+#: exit before it moves to the plan's history; after it, it moves as it stands.
+ARCHIVE_WAIT_MS = 10 * 60_000
 
 
 class Busy(Exception):
@@ -227,6 +236,7 @@ class Notifier:
             self._propose(out)
             self._upgrade(out)
             self._again(out)
+            self._reenter(out)
             self._decide(out)
         except Busy as exc:
             out["busy"] = str(exc)
@@ -570,6 +580,76 @@ class Notifier:
                                                    if adopted else ""))
 
         def change(x):
+            x["approval"] = approval
+            x["decision"] = dict(x["decision"], choice="pending", at=None)
+            x["events"].append(_event("sent", self.now_ms, detail))
+            return x
+        self._update(f["plan_id"], change)
+
+    def _reenter(self, out) -> None:
+        """Each plan whose trade was closed by hand, still valid: proposed anew
+        (module doc, 2c)."""
+        fiches = [f for f in self.store.all() if f["status"] == "active" and f.get("entry_window")
+                  and f["approval"] and f["execution"]["state"] == "declared"]
+        if not fiches:
+            return
+        log_ = registry.read(trader.paths(self.root)["trades"])
+        if log_["verdict"] != registry.INTACT:
+            return
+        closed = {l["intention_id"]: l for l in log_["lines"] if l.get("event") == "closed"}
+        ours = None
+        for f in fiches:
+            end = closed.get(f["approval"]["intention_id"])
+            if end is None or end.get("outcome") != "closed by you":
+                continue
+            if f["entry_window"]["state"] in tg.CLOSED_WHY \
+                    or self.now_ms >= rec.ms(f["signal_expires_at"]):
+                continue
+            res = f.get("trade_result")
+            if res is not None and res["exit"] is None \
+                    and self.now_ms - end["at_ms"] < ARCHIVE_WAIT_MS:
+                continue                          # the follow writes its exit first
+            if ours is None:
+                ours = self._ours(self._read(INTENTIONS))
+            old = f["approval"]["intention_id"]
+            later = [l for l in ours if l4.plan_id_of(l) == f["plan_id"]
+                     and (signal_number(l["intention_id"]) or 0) > (signal_number(old) or 0)]
+            if later:
+                #: A RUN CUT AFTER THE PROPOSAL: adopted, never proposed twice.
+                self._reentered(f, later[-1], closed_ms=end["at_ms"], adopted=True)
+                continue
+            number = max([signal_number(l["intention_id"]) or 0 for l in ours]
+                         + [x["approval"]["number"] for x in self.store.all() if x["approval"]],
+                         default=0) + 1
+            fiche = self._fiche(f, number, out)
+            if _no_order(fiche) is not None:
+                continue                          # no order possible now: a later run
+            line = self.writer().propose(fiche, boundary=number,
+                                         message_id=f["approval"]["message_id"])
+            ours.append(line)
+            self._reentered(f, line, closed_ms=end["at_ms"])
+            out.setdefault("reentered", []).append((f["plan_id"], f["approval"]["number"], number))
+
+    def _reentered(self, f, line, *, closed_ms: int, adopted=False) -> None:
+        """In one write: the closed trade to the plan's history, its execution
+        anew, the new proposal, the decision pending."""
+        approval = self._approval(line)
+        detail = (f"proposed anew as card #{approval['number']} in Telegram, after trade "
+                  f"#{f['approval']['number']} closed by you"
+                  + (", adopted after an interrupted run" if adopted else ""))
+
+        def change(x):
+            if x["approval"]["intention_id"] == approval["intention_id"]:
+                return x                          # already written
+            past = {"number": x["approval"]["number"], "intention_id": x["approval"]["intention_id"],
+                    "execution": x["execution"], "trade_result": x.get("trade_result"),
+                    "closed_at": rec.iso(closed_ms)}
+            x["trades"] = list(x.get("trades") or []) + [past]
+            x["execution"] = dict(x["execution"], state="not entered", declared=None, sales=[],
+                                  risk_taken_usd=None, risk_taken_pct=None)
+            x["trade_result"] = None
+            if x.get("running"):
+                x["running"] = dict(x["running"], trade=None)
             x["approval"] = approval
             x["decision"] = dict(x["decision"], choice="pending", at=None)
             x["events"].append(_event("sent", self.now_ms, detail))

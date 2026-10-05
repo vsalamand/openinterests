@@ -107,12 +107,14 @@ def journal_body(fiches, *, summary, closes) -> str:
     """Taken by default, Not taken beside it — the same figures on both."""
     taken, not_taken = [], []
     for f in fiches:
-        t = summary.get(f["plan_id"]) or {}
-        intention = (f.get("approval") or {}).get("intention_id")
-        if t.get("closed"):
-            at = closes.get(intention) or 0
-            taken.append((at, f, D(t["closed"]["pnl_usd"]), t["closed"].get("r")))
-        elif f["status"] == "closed" and f["execution"]["state"] == "not entered":
+        for v in market.trade_views(f):
+            intention = v["approval"]["intention_id"]
+            t = summary.get(intention) or {}
+            if t.get("closed"):
+                at = closes.get(intention) or 0
+                taken.append((at, v, D(t["closed"]["pnl_usd"]), t["closed"].get("r")))
+        if f["status"] == "closed" and f["execution"]["state"] == "not entered" \
+                and not f.get("trades"):
             ref = market.reference_outcome(f)
             end = ((f.get("result") or {}).get("exit") or {}).get("at") or f["signal_expires_at"]
             not_taken.append((ms(end), f, ref))
@@ -130,7 +132,7 @@ def journal_body(fiches, *, summary, closes) -> str:
                 f'{" · incomplete" if incomplete else ""}{f" · {unknown} unknown" if unknown else ""}</span></div>')
 
     rows_t = "".join(
-        f'<a class="row" href="trade-{h(f["plan_id"])}.html">{ui.logo(f["instrument"])}<div class="mid">'
+        f'<a class="row" href="{h(f["file"])}">{ui.logo(f["instrument"])}<div class="mid">'
         f'<div class="name">{ui.name(f["instrument"])}</div><div class="sub">Close long · '
         f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px {"neg" if pnl < 0 else "pos"}">'
         f'{h(money(pnl))}</div><div class="fig sec">{h(market.r_text(r)) if r is not None else ""}</div></div></a>'
@@ -247,21 +249,22 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -
     from . import testnet, trader
     journal = market.read_lines(trader.paths(root)["journal"]) if root else []
     trades_log = market.read_lines(trader.paths(root)["trades"]) if root else []
-    summary, closes = testnet.summary(trades_log), market.closed_at(trades_log)
+    summary, closes = testnet.by_intention(trades_log), market.closed_at(trades_log)
     known = fills(root, address, journal, read=read)
     files = {"positions.html": ui.shell("Positions", "Positions",
                                         positions_body(fiches, marks=marks, capture=capture)),
              "journal.html": ui.shell("Journal", "Journal", journal_body(fiches, summary=summary, closes=closes))}
-    for f in fiches:
-        t = summary.get(f["plan_id"]) or {}
-        if f["execution"]["state"] != "declared":
-            continue
+    #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
+    for f in (v for plan in fiches for v in market.trade_views(plan)):
+        t = summary.get(f["approval"]["intention_id"]) or {}
         entry = t.get("entry") or {}
         orders = market.orders_of(journal, f, entry_avg=entry.get("avg"))
         candles = chart.load_candles(root, f["instrument"]) if root else []
-        trade_file = f"trade-{f['plan_id']}.html"
+        trade_file = f["file"]
         files[trade_file] = trade_page(f, orders=orders, known=known, candles=candles, marks=marks,
                                        account=account, closed_info=t.get("closed"))
+        #: THE PLAN'S ADDRESS shows its latest trade, also once it moved to the history
+        files[f"trade-{f['plan_id']}.html"] = files[trade_file]
         for o in orders:
             if o.get("oid"):
                 files[f"order-{o['oid']}.html"] = order_page(f, o, known.get(o["oid"], []), candles=candles,
