@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, market, pages, testnet, ui, web
+from openinterests.research.momentum_breakout import chart, market, pages, testnet, trades, ui, web
 from openinterests.research.paper import dashboard
 
 HERE = Path(__file__).parent / "fixtures" / "momentum" / "web"
@@ -100,15 +100,17 @@ def states(root) -> dict:
     scan = pages.shell("Scan", pages.scan_body(
         SCAN_04, latest=False, plans={"AAVE": AAVE["plan_id"]},
         fiches_by_id={AAVE["plan_id"]: FICHES[0]}, root=root, marks=marks), NOW)
-    positions = ui.shell("Positions", "Positions", web.CSS + web.positions_body(
-        FICHES, marks=marks, candles_of=lambda f: chart.load_candles(root, f["instrument"])))
+    positions = ui.shell("Positions", "Positions", trades.positions_body(FICHES, marks=marks, capture=capture))
+    lines = [json.loads(l) for l in (DATA / "trades.jsonl").read_text().splitlines()]
+    journal = ui.shell("Journal", "Journal", trades.journal_body(FICHES, summary=SUMMARY,
+                                                                 closes=market.closed_at(lines)))
     performance = dashboard.shell("Performance", "Performance",
                                   '<div class="hero" style="padding-bottom:10px"><h1>Performance</h1>'
                                   '<div class="kpi"><span class="k">Momentum Breakout</span></div></div>'
                                   + web.CSS + web.performance_body(FICHES, SUMMARY)
                                   + '<div class="tail"></div>', snap, ctx)
     return {"plan-before-the-trade": pre, "plan-after-the-fill": post, "screener": screener,
-            "screener-0601": screener_0601, "search": search,
+            "screener-0601": screener_0601, "search": search, "journal": journal,
             "scan-0600": scan, "positions": positions, "performance": performance}
 
 
@@ -119,7 +121,7 @@ def _pinned(text: str) -> str:
 
 
 @pytest.mark.parametrize("state", ["plan-before-the-trade", "plan-after-the-fill", "screener",
-                                   "screener-0601", "search",
+                                   "screener-0601", "search", "journal",
                                    "scan-0600", "positions", "performance"])
 def test_each_page_reads_exactly_as_the_reference(root, state):
     text = _pinned(states(root)[state])
@@ -146,8 +148,8 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     assert ">5.9<" in pre and "Position size $210 · 1.15 AAVE" in pre and "−$4.97" in pre
     assert "At the buy limit $187.86: 0.5 AAVE, RR 2.0." in pre and "2.1× Long" in pre
     assert "181.57" not in pre.split("oiTimeframes(document")[1]
-    for page in ("plan-after-the-fill", "positions"):
-        assert "+0.3R" in s[page] and "7.2" in s[page]
+    assert "+0.3R" in s["plan-after-the-fill"] and "7.2" in s["plan-after-the-fill"]
+    assert "+0.55 %" in s["positions"] and "● Open" in s["positions"]
     #: the Screener (frozen UX): AAVE held at +0.55 % (182.565 against the 181.57 fill),
     #: and at 06:01 AAVE #3 to decide at RR 5.9 from 182.23 — the card's own figures
     assert "● Open" in s["screener"] and "+0.55 %" in s["screener"]
