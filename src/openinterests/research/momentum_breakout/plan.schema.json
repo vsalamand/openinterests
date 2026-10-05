@@ -1239,6 +1239,364 @@
     }
    ]
   },
+  "trades": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "number",
+     "intention_id",
+     "execution",
+     "trade_result",
+     "closed_at"
+    ],
+    "properties": {
+     "number": {
+      "type": "integer"
+     },
+     "intention_id": {
+      "type": "string"
+     },
+     "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "state",
+       "suggested",
+       "declared",
+       "sales",
+       "risk_taken_usd",
+       "risk_taken_pct"
+      ],
+      "properties": {
+       "state": {
+        "enum": [
+         "not entered",
+         "declared"
+        ]
+       },
+       "suggested": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "at",
+         "entry_price",
+         "size"
+        ],
+        "properties": {
+         "at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+         },
+         "entry_price": {
+          "type": "string",
+          "pattern": "^-?\\d+(\\.\\d+)?$"
+         },
+         "size": {
+          "type": "string",
+          "pattern": "^-?\\d+(\\.\\d+)?$"
+         }
+        }
+       },
+       "declared": {
+        "anyOf": [
+         {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "at",
+           "entry_price",
+           "size",
+           "confirmed_at",
+           "venue",
+           "off_plan"
+          ],
+          "properties": {
+           "at": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+           },
+           "entry_price": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d+)?$"
+           },
+           "size": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d+)?$"
+           },
+           "confirmed_at": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+           },
+           "venue": {
+            "enum": [
+             "Hyperliquid Testnet",
+             "Hyperliquid Mainnet"
+            ]
+           },
+           "off_plan": {
+            "type": "array",
+            "items": {
+             "enum": [
+              "above the plan's maximum price",
+              "stop more than 10 % below the fill",
+              "plan closed before the fill",
+              "not approved",
+              "fill under the entry level"
+             ]
+            }
+           }
+          }
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "sales": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "at",
+          "price",
+          "size",
+          "confirmed_at"
+         ],
+         "properties": {
+          "at": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+          },
+          "price": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "size": {
+           "type": "string",
+           "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "confirmed_at": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+          }
+         }
+        }
+       },
+       "risk_taken_usd": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^-?\\d+(\\.\\d+)?$"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "risk_taken_pct": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^-?\\d+(\\.\\d+)?$"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     },
+     "trade_result": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "state",
+         "exit",
+         "gross_r",
+         "fees_usd",
+         "funding_usd",
+         "net_usd",
+         "final_r_net",
+         "missing",
+         "incomplete_from",
+         "incomplete_reason",
+         "target_sale"
+        ],
+        "properties": {
+         "state": {
+          "enum": [
+           "open",
+           "provisional",
+           "final",
+           "incomplete"
+          ]
+         },
+         "exit": {
+          "anyOf": [
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "reason",
+             "at",
+             "price"
+            ],
+            "properties": {
+             "reason": {
+              "enum": [
+               "initial stop",
+               "trailing stop",
+               "stop crossed during interruption",
+               "14-day limit",
+               "sold by hand"
+              ]
+             },
+             "at": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+             },
+             "price": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d+)?$"
+             }
+            }
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "gross_r": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d+)?$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "fees_usd": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d+)?$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "funding_usd": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d+)?$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "net_usd": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d+)?$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "final_r_net": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d+)?$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "missing": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "incomplete_from": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "incomplete_reason": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "target_sale": {
+          "anyOf": [
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "at",
+             "price",
+             "share"
+            ],
+            "properties": {
+             "at": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+             },
+             "price": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d+)?$"
+             },
+             "share": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d+)?$"
+             }
+            }
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "closed_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+     }
+    }
+   }
+  },
   "signal": {
    "anyOf": [
     {

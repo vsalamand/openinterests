@@ -115,7 +115,8 @@ def test_a_plan_not_taken_shows_its_reference_outcome_marked_incomplete():
 
 
 def test_a_closed_trade_is_in_its_market_s_history_and_opens_its_page():
-    summary = {AAVE["plan_id"]: {"closed": {"outcome": "stop", "pnl_usd": "-1.96", "r": "-1.07"}}}
+    summary = {AAVE["approval"]["intention_id"]: {"closed": {"outcome": "stop", "pnl_usd": "-1.96",
+                                                             "r": "-1.07"}}}
     closes = {AAVE["approval"]["intention_id"]: 1791148828004}
     rows = market.history_rows([AAVE], "AAVE", summary=summary, closes=closes, now_ms=SUN_1000)
     assert rows[0]["title"] == "#3 · Close long" and rows[0]["when"] == "Sun 4 Oct 23:20"

@@ -359,21 +359,22 @@ def alert(number: int, coin: str, what: str) -> str:
 
 # -- the dashboard: what Testnet did, per plan ---------------------------------------------
 
-def summary(lines: list) -> dict:
-    """`{plan_id: {...}}` from the trader's log: the order sent, the fill,
-    the Target sale, the end, and each message's delivery — what Testnet
-    did, never a Mainnet figure."""
-    plans, out = {}, {}
+def by_intention(lines: list) -> dict:
+    """`{intention_id: {...}}` from the trader's log, one per order decided —
+    a plan traded again has one entry per trade (2026-10-05): the order sent,
+    the fill, the end, each message's delivery, and the plan it belongs to.
+    What Testnet did, never a Mainnet figure."""
+    out = {}
+    plans = {}
     for l in lines:
         if l["event"] in ("sent", "no_trade") and l.get("plan_id"):
             plans[l["intention_id"]] = l["plan_id"]
     for l in lines:
-        pid = plans.get(l.get("intention_id")) or plans.get(
-            str(l.get("key", "")).split(":")[0])
-        if pid is None:
+        ident = l.get("intention_id") or str(l.get("key", "")).split(":")[0]
+        if ident not in plans:
             continue
-        s = out.setdefault(pid, {"sent_ms": None, "no_trade": None, "entry": None,
-                                 "closed": None, "deliveries": {}})
+        s = out.setdefault(ident, {"plan_id": plans[ident], "sent_ms": None, "no_trade": None,
+                                   "entry": None, "closed": None, "deliveries": {}})
         if l["event"] == "sent":
             s["sent_ms"] = l["at_ms"]
         elif l["event"] == "no_trade":
@@ -386,6 +387,14 @@ def summary(lines: list) -> dict:
             #: AN EDIT of the one message is a delivery like a send.
             s["deliveries"][l["key"].split(":", 1)[1]] = ("sent" if l["state"] == "edited"
                                                           else l["state"])
+    return out
+
+
+def summary(lines: list) -> dict:
+    """`{plan_id: {...}}`: each plan's latest order decided (`by_intention`)."""
+    out = {}
+    for ident, s in by_intention(lines).items():
+        out[s["plan_id"]] = {k: v for k, v in s.items() if k != "plan_id"}
     return out
 
 

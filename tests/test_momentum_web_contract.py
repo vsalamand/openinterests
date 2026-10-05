@@ -37,8 +37,9 @@ def _plan(name):
 AAVE = _plan("mbs-AAVE-2026100308-2026100316")
 BTC = _plan("mbs-BTC-2026100212-2026100216")
 HBAR = _plan("mbs-HBAR-2026093012-2026100120")
-SUMMARY = testnet.summary([json.loads(l) for l in (DATA / "trades.jsonl").read_text().splitlines()])
-FICHES = [dict(f, testnet_trade=SUMMARY.get(f["plan_id"])) for f in (AAVE, BTC, HBAR)]
+LOG = [json.loads(l) for l in (DATA / "trades.jsonl").read_text().splitlines()]
+SUMMARY = testnet.by_intention(LOG)
+FICHES = [dict(f, testnet_trade=testnet.summary(LOG).get(f["plan_id"])) for f in (AAVE, BTC, HBAR)]
 SCAN_04 = json.loads((DATA / "scan-h4-2026-10-04T04.json").read_text())
 SCAN_08 = json.loads((DATA / "scan-h4-2026-10-04T08.json").read_text())
 
@@ -62,6 +63,19 @@ def _before_the_trade():
     f["entry_window"] = dict(f["entry_window"], state="waiting", triggered_at=None,
                              triggered_price=None)
     return dict(f, testnet_trade=None)
+
+
+def _valid_again():
+    """BOARD 13: AAVE #3 closed by hand on Sunday, its plan still valid, proposed
+    anew as #7 — the closed trade in the plan's history, nothing filled since."""
+    f = _before_the_trade()
+    f.pop("testnet_trade")
+    f["trades"] = [{"number": 3, "intention_id": AAVE["approval"]["intention_id"],
+                    "execution": AAVE["execution"], "trade_result": AAVE["trade_result"],
+                    "closed_at": "2026-10-04T21:20:28.004Z"}]
+    f["approval"] = dict(AAVE["approval"], number=7,
+                         intention_id=AAVE["approval"]["intention_id"] + "-7")
+    return f
 
 
 def _ctx():
@@ -107,9 +121,22 @@ def states(root) -> dict:
     performance = dashboard.shell("Performance", "Performance",
                                   '<div class="hero" style="padding-bottom:10px"><h1>Performance</h1>'
                                   '<div class="kpi"><span class="k">Momentum Breakout</span></div></div>'
-                                  + web.CSS + web.performance_body(FICHES, SUMMARY)
+                                  + web.CSS + web.performance_body(FICHES, testnet.summary(LOG))
                                   + '<div class="tail"></div>', snap, ctx)
-    return {"plan-before-the-trade": pre, "plan-after-the-fill": post, "screener": screener,
+    again = _valid_again()
+    monday = 1791196320000                         # Mon 5 Oct 12:32 Paris
+    #: AAVE #3's real outcome (−$1.96, −1.07 R at 23:20), here closed by hand: the
+    #: one case a plan is traded again (« après un stop, le plan est fini »).
+    ident = AAVE["approval"]["intention_id"]
+    closed = {**SUMMARY, ident: dict(SUMMARY[ident], closed={"outcome": "closed by you",
+                                                             "pnl_usd": "-1.96", "r": "-1.07"})}
+    valid_again = market.plan_view(
+        again, candles=chart.load_candles(root, "AAVE"), capture=None, marks={"AAVE": D("179.28")},
+        account=D("97.96"), now_ms=monday, summary=closed,
+        history=market.history_rows([again], "AAVE", summary=closed, closes={ident: 1791148828004},
+                                    now_ms=monday))
+    return {"plan-before-the-trade": pre, "plan-after-the-fill": post, "plan-valid-again": valid_again,
+            "screener": screener,
             "screener-0601": screener_0601, "search": search, "journal": journal,
             "scan-0600": scan, "positions": positions, "performance": performance}
 
@@ -120,7 +147,8 @@ def _pinned(text: str) -> str:
                         + hashlib.sha256(vendor.encode()).hexdigest() + " */")
 
 
-@pytest.mark.parametrize("state", ["plan-before-the-trade", "plan-after-the-fill", "screener",
+@pytest.mark.parametrize("state", ["plan-before-the-trade", "plan-after-the-fill", "plan-valid-again",
+                                   "screener",
                                    "screener-0601", "search", "journal",
                                    "scan-0600", "positions", "performance"])
 def test_each_page_reads_exactly_as_the_reference(root, state):
@@ -166,7 +194,7 @@ def _snap():
 
 
 def test_positions_and_performance_become_momentum_s_in_the_live_render(root):
-    live = {"root": root, "fiches": FICHES, "summary": SUMMARY, "marks": {"AAVE": AAVE_MARK}}
+    live = {"root": root, "fiches": FICHES, "summary": testnet.summary(LOG), "marks": {"AAVE": AAVE_MARK}}
     ctx = dashboard.context(rendered=NOW / 1000, driver_sha="", screener=True,
                             momentum=FICHES, momentum_live=live)
     home = dashboard.page_home(_snap(), ctx)

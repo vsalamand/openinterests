@@ -110,6 +110,12 @@ def listof(kind):
     return ("list", kind)
 
 
+def added(kind):
+    """A field added after fiches were written: absent from those, read as
+    empty — they are never rewritten for it (migration on reading)."""
+    return ("added", kind)
+
+
 RESULT = {"state": enum(*RESULT_STATES),
           "exit": opt({"reason": enum(*EXIT_REASONS), "at": TIME, "price": DEC}),
           "gross_r": opt(DEC), "fees_usd": opt(DEC), "funding_usd": opt(DEC),
@@ -118,6 +124,16 @@ RESULT = {"state": enum(*RESULT_STATES),
           #: RULES v3: the third sold at the Target, at the first observable
           #: price at or above it; null until then, and for rules v2.
           "target_sale": opt({"at": TIME, "price": DEC, "share": DEC})}
+
+#: ONE EXECUTION OF THE PLAN: the order Vincent decided, as it filled.
+EXECUTION = {"state": enum(*EXECUTION_STATES),
+             "suggested": {"at": TIME, "entry_price": DEC, "size": DEC},
+             "declared": opt({"at": TIME, "entry_price": DEC, "size": DEC,
+                              "confirmed_at": TIME, "venue": enum(*VENUES),
+                              "off_plan": listof(enum(*OFF_PLAN))}),
+             #: PARTIAL SALES ACTUALLY MADE on the manual trade, declared.
+             "sales": listof({"at": TIME, "price": DEC, "size": DEC, "confirmed_at": TIME}),
+             "risk_taken_usd": opt(DEC), "risk_taken_pct": opt(DEC)}
 
 FICHE = {
     "schema": enum(SCHEMA),
@@ -160,14 +176,7 @@ FICHE = {
     "status": enum(*STATUS),
     "decision": {"by": enum("Vincent"), "via": enum("existing Telegram approval flow"),
                  "choice": enum(*CHOICES), "at": opt(TIME)},
-    "execution": {"state": enum(*EXECUTION_STATES),
-                  "suggested": {"at": TIME, "entry_price": DEC, "size": DEC},
-                  "declared": opt({"at": TIME, "entry_price": DEC, "size": DEC,
-                                   "confirmed_at": TIME, "venue": enum(*VENUES),
-                                   "off_plan": listof(enum(*OFF_PLAN))}),
-                  #: PARTIAL SALES ACTUALLY MADE on the manual trade, declared.
-                  "sales": listof({"at": TIME, "price": DEC, "size": DEC, "confirmed_at": TIME}),
-                  "risk_taken_usd": opt(DEC), "risk_taken_pct": opt(DEC)},
+    "execution": EXECUTION,
     "follow": {"observations": INT, "median_interval_s": opt(DEC), "max_interval_s": opt(DEC),
                "interruptions": listof({"from": TIME, "to": TIME,
                                         "effect": enum(*INTERRUPTION_EFFECTS)})},
@@ -196,6 +205,13 @@ FICHE = {
                    "projected_why": opt(STR)}),
 }
 
+#: THE PLAN'S CLOSED TRADES, before the one in `execution` (Vincent, 2026-10-05:
+#: « un trade max par market … il doit être possible d'en trigger un autre avec
+#: le même plan »): each closed by hand while the plan was still valid, then
+#: moved here when the plan was proposed anew under a new number. Absent from
+#: a fiche written before — its one execution is then its first trade.
+FICHE["trades"] = added(listof({"number": INT, "intention_id": STR, "execution": EXECUTION,
+                                "trade_result": opt(RESULT), "closed_at": TIME}))
 #: THE RULES-v3 STRUCTURE (null for v2), known when the plan is sent: A the
 #: leg's low, B the pivot high above which the entry is conditional, C the
 #: higher low under which the stop lies (`pivot4h.structure`).
@@ -253,6 +269,9 @@ def ms(text: str) -> int:
 # -- validation -----------------------------------------------------------------
 
 def _check(value, spec, path, errors):
+    if isinstance(spec, tuple) and spec[0] == "added":
+        _check(value, spec[1], path, errors)
+        return
     if isinstance(spec, tuple) and spec[0] == "nullable":
         if value is not None:
             _check(value, spec[1], path, errors)
@@ -277,7 +296,8 @@ def _check(value, spec, path, errors):
                 errors.append(f"{path}.{key}: unknown field")
         for key, sub in spec.items():
             if key not in value:
-                errors.append(f"{path}.{key}: missing")
+                if not (isinstance(sub, tuple) and sub[0] == "added"):
+                    errors.append(f"{path}.{key}: missing")
             else:
                 _check(value[key], sub, f"{path}.{key}", errors)
         return
@@ -326,6 +346,8 @@ def validate(fiche: dict) -> list:
 # -- the JSON Schema, generated from the same specification -----------------------
 
 def _schema(spec):
+    if isinstance(spec, tuple) and spec[0] == "added":
+        return _schema(spec[1])
     if isinstance(spec, tuple) and spec[0] == "nullable":
         return {"anyOf": [_schema(spec[1]), {"type": "null"}]}
     if isinstance(spec, tuple) and spec[0] == "enum":
@@ -334,7 +356,9 @@ def _schema(spec):
         return {"type": "array", "items": _schema(spec[1])}
     if isinstance(spec, dict):
         return {"type": "object", "additionalProperties": False,
-                "required": list(spec), "properties": {k: _schema(v) for k, v in spec.items()}}
+                "required": [k for k, v in spec.items()
+                             if not (isinstance(v, tuple) and v[0] == "added")],
+                "properties": {k: _schema(v) for k, v in spec.items()}}
     return {DEC: {"type": "string", "pattern": r"^-?\d+(\.\d+)?$"},
             INT: {"type": "integer"}, STR: {"type": "string"}, BOOL: {"type": "boolean"},
             TIME: {"type": "string",

@@ -244,6 +244,10 @@ class FollowService:
                     self.flush(now_ms, force=True)
                     self.tracked[pid] = self._track(self.store.load(pid), now_ms,
                                                     fresh_trade=True)
+                elif not declared_at and tracked.trade is not None:
+                    #: A TRADE MOVED TO THE PLAN'S HISTORY for a new attempt
+                    #: (2026-10-05): its leg leaves the follow; the plan's stays.
+                    tracked.trade, tracked.declared_at, tracked.sales = None, None, 0
             elif (pid not in self.watch and pid not in self.tracked
                     and res["state"] == "provisional" and res["exit"]
                     and now_ms - record.ms(res["exit"]["at"]) < PROVISIONAL_WATCH_MS
@@ -342,7 +346,12 @@ class FollowService:
         events = t.events
 
         def change(fiche):
-            return follow.apply(fiche, t.ref, t.trade, rates, events, t.entry)
+            #: A TRADE MOVED TO THE PLAN'S HISTORY since the last reload is never
+            #: written back over the new attempt.
+            ex = fiche["execution"]
+            now = ex["declared"]["at"] if ex["state"] == "declared" and ex["declared"] else None
+            trade = t.trade if t.trade is None or now == t.declared_at else None
+            return follow.apply(fiche, t.ref, trade, rates, events, t.entry)
         fiche = self.store.update(t.plan_id, change)
         t.events = []
         t.changed = False
