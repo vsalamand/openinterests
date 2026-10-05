@@ -20,6 +20,11 @@ Mainnet reste hors de ce mandat. »
   a header a foreign page cannot add without a preflight this API never
   answers. (`/web` and its pairing, 2026-10-04, decide nothing any more; they
   leave the approval service at its next change, which reopens the GO.)
+- DECIDING AGAIN (Vincent, 2026-10-05, frozen UX D4a): a plan rejected, or
+  approved but never executed, still valid, is proposed again by ONE press
+  (`again`): a request beside the decisions, which the notifier turns into a
+  new proposal under a new number within a minute. Nothing is decided by
+  it; the new card is decided by the same two presses.
 - MAINNET IS OUT. A proposal that is not a Testnet order (a recommendation)
   is never approvable here; its page says why no order can be sent.
 
@@ -50,8 +55,14 @@ SESSION_DAYS = 30
 CODE_S = 600
 SESSIONS = "web-sessions.json"
 GESTURES = {"approve": "a", "confirm": "c", "reject": "r"}
+AGAIN_GESTURE = "again"
 #: THE TESTNET PRICE MAY NOT STRAY FROM MAINNET'S BY MORE (the trader's own bound).
 DIVERGENCE = D("0.01")
+
+
+def _seconds(text) -> int:
+    from ..paper.model import parse_utc
+    return parse_utc(text)
 
 
 def press_lock():
@@ -150,6 +161,9 @@ class Desk:
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
+        #: THE SERVICE'S CLOCK, the one its decisions and the trader's state are dated by
+        self.clock = lambda: _seconds(service._now())
+        self._again = None
 
     # -- reading ------------------------------------------------------------------------
 
@@ -249,7 +263,8 @@ class Desk:
         done = self._decided(ident)
         if done is not None:
             return {**out, "panel": "approved" if done["event"] == "approuvée" else "rejected",
-                    "at": done.get("at") or done.get("decided_at")}
+                    "at": done.get("at") or done.get("decided_at"),
+                    **self._again_view(f, ident, done["event"], proposition)}
         if f["status"] == "closed" or f["entry_window"]["state"] in tg.CLOSED_WHY:
             return {**out, "panel": "closed", "say": tg.approval_refusal(f, None) or "Closed."}
         if not tn.is_testnet(proposition):
@@ -277,6 +292,75 @@ class Desk:
         return {**out, "panel": "confirming" if pending else "to_decide",
                 "refusal": refusal,
                 "preview": preview, "until": f["signal_expires_at"]}
+
+    # -- deciding again -----------------------------------------------------------------
+
+    def _again_path(self) -> Path:
+        from .notify import AGAIN
+        return Path(self.service.repondeur._intentions).with_name(AGAIN)
+
+    def _again_view(self, f, ident, decided, proposition) -> dict:
+        """Whether the plan can be proposed again, and what the page says."""
+        from ..machine.l4 import registry
+        from . import notify
+        from . import trader as T
+        root = self.service._momentum
+        now_ms = int(self.clock() * 1000)
+        trades = registry.read(T.paths(root)["trades"]).get("lines") or ()
+        mine = [l for l in trades if l.get("intention_id") == ident]
+        view = {}
+        if decided == "approuvée":
+            dead = [l for l in mine if l["event"] == "no_trade"
+                    or (l["event"] == "closed" and l.get("outcome") == "not filled")]
+            if not dead:
+                return {}
+            view = {"panel": "not_executed",
+                    "say": (f"Nothing was sent: {dead[-1]['why']}." if dead[-1]["event"] == "no_trade"
+                            else "Nothing filled at once within the buy limit; nothing is held.")}
+        asked = [l for l in registry.read(self._again_path()).get("lines", ())
+                 if l.get("event") == "again_requested" and l.get("intention_id") == ident]
+        try:
+            handled = json.loads((Path(root) / notify.STATE).read_text()).get("again", {})
+        except (OSError, ValueError):
+            handled = {}
+        if asked and asked[-1]["request_id"] not in handled:
+            return {**view, "panel": "reopening"}
+        why = notify.again_refusal(f, decided=decided, trades=trades, now_ms=now_ms)
+        if why is None:
+            state = T.read_state(root, now_ms)
+            why = ("Testnet orders are off" if not state else
+                   None if state.get("open") else "the Testnet campaign is not open")
+        if why is None and ":" in f["instrument"]:
+            why = "builder-deployed markets are not executed on Testnet yet"
+        last = handled.get(asked[-1]["request_id"]) if asked else None
+        return {**view, "again": why is None, "again_why": why,
+                **({"again_said": last[0].upper() + last[1:] + "."}
+                   if last and last.startswith("not proposed") else {})}
+
+    def again(self, plan_id) -> dict:
+        """One press: the plan proposed again under a new number, within a minute."""
+        from ..machine.l4 import registry
+        f = self._plan(plan_id)
+        proposition = self._proposal(f) if f else None
+        if proposition is None:
+            return {"ok": False, "say": "This plan has nothing to decide."}
+        with self.service._verrou:
+            st = self.state(plan_id)
+            if st.get("panel") == "reopening":
+                return {"ok": False, "say": "This was already asked: the new card follows within "
+                                            "a minute.", "state": st}
+            if st.get("again") is not True:
+                why = st.get("again_why") or "it is not rejected nor unexecuted"
+                return {"ok": False, "say": f"It cannot be proposed again: {why}.", "state": st}
+            if self._again is None:
+                self._again = registry.Writer(self._again_path())
+            self._again.append({"event": "again_requested", "plan_id": plan_id,
+                                "intention_id": proposition["intention_id"],
+                                "request_id": uuid.uuid4().hex,
+                                "at_ms": int(self.clock() * 1000)})
+        log.info("web again on %s", plan_id)
+        return {"ok": True, "say": "Proposed again within a minute, under a new number.",
+                "state": self.state(plan_id)}
 
     # -- pressing -----------------------------------------------------------------------
 
@@ -313,6 +397,8 @@ class Desk:
     def press(self, plan_id, gesture) -> dict:
         """One press, as on the Telegram card; the page's new state with it."""
         from . import testnet as tn
+        if gesture == AGAIN_GESTURE:
+            return self.again(plan_id)
         if gesture not in GESTURES:
             return {"ok": False, "say": "Unknown action."}
         f = self._plan(plan_id)
@@ -382,7 +468,8 @@ def _handler(desk: Desk):
             if self.headers.get(HEADER) != "1":
                 return self._send(403, {"say": "Refused."})
             body = self._body()
-            if not url.path.startswith("/api/") or url.path[5:] not in GESTURES:
+            if not url.path.startswith("/api/") or (url.path[5:] not in GESTURES
+                                                    and url.path[5:] != AGAIN_GESTURE):
                 return self._send(404, {"say": "Not found."})
             try:
                 out = desk.press(str(body.get("plan") or ""), url.path[5:])

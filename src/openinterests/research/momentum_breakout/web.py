@@ -256,12 +256,25 @@ DECIDE_JS = r"""
     } else if (s.panel === "approved") {
       html = '<h3 class="ok">Confirmed</h3><p>The order is sent by the trader within seconds; its fill, its stop and its Target sale appear here and in Telegram. It cannot be undone; the stop protects the position.</p>';
       if (polls++ < 24) setTimeout(load, 5000);
-    } else if (s.panel === "rejected") { html = "<h3>Rejected</h3><p>No order. Decided here or on Telegram — the plan is closed to decisions.</p>"; }
+    } else if (s.panel === "rejected") { html = "<h3>Rejected</h3><p>No order. Decided here or on Telegram.</p>" + again(s); }
+    else if (s.panel === "not_executed") { html = "<h3>Not executed</h3><p>" + esc(s.say) + "</p>" + again(s); }
+    else if (s.panel === "reopening") {
+      html = "<h3>Proposing it again…</h3><p>A new card under a new number, within a minute; Approve and Confirm decide it.</p>";
+      if (polls++ < 40) setTimeout(load, 5000);
+    }
     else if (s.panel === "recommendation") { html = "<h3>No order can be sent</h3><p>" + esc(s.say) + "</p>" + (s.testnet ? '<p class="why">Testnet would refuse it too: ' + esc(s.testnet) + "</p>" : ""); }
     else { html = "<h3>No decision here</h3><p>" + esc(s.say) + "</p>"; }
     if (say) html += '<p class="' + (bad ? "why" : "muted") + '">' + esc(say) + "</p>";
     el.innerHTML = html;
     el.querySelectorAll("button[data-g]").forEach(function (b) { b.addEventListener("click", function () { press(b.dataset.g); }); });
+  }
+  // DECIDING AGAIN (2026-10-05): a plan rejected or never executed, still valid.
+  function again(s) {
+    if (s.again) {
+      return (s.again_said ? '<p class="why">' + esc(s.again_said) + "</p>" : "")
+        + '<div class="row2"><button class="go" data-g="again">Propose again</button></div>';
+    }
+    return s.again_why ? '<p class="muted">Cannot be proposed again: ' + esc(s.again_why) + ".</p>" : "";
   }
   function load() {
     fetch("/api/state?plan=" + encodeURIComponent(plan), {credentials: "same-origin"})

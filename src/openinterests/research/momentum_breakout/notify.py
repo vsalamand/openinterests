@@ -28,6 +28,12 @@ ONE RUN, IN ORDER
    deadline without a decision expires, and its card, if opened, says so.
    Each recent list is then edited to say its plans' states, with a button
    only for a plan still to decide.
+2b. DECIDE AGAIN (Vincent, 2026-10-05, frozen UX D4a). A plan rejected, or
+   approved but never executed (nothing filled), still valid, whose page
+   asked it (`again-requests.jsonl`, one press), is proposed anew under a
+   NEW number on the same list, its decision pending again: a decision is
+   never rewritten, an identifier never reused. A run cut after the
+   proposal adopts it, never proposes twice.
 3. NOTIFY A TAKEN TRADE. For a plan whose execution was declared, +2R and
    the outcome are sent once each; a trailing raise sends nothing; a plan
    not taken sends nothing.
@@ -76,6 +82,9 @@ LIST_WINDOW_MS = 2 * 3600 * 1000
 KEEP_LIST_MS = 3 * 24 * 3600 * 1000
 PROPOSEE, APPROUVEE, REFUSEE = "proposée", "approuvée", "refusée"
 TRADE = "taken trade:"
+#: THE WEB'S REQUESTS TO PROPOSE A PLAN AGAIN, written by the approval service
+#: beside its decisions — which their readers ignore — and read here.
+AGAIN = "again-requests.jsonl"
 
 
 class Busy(Exception):
@@ -102,6 +111,36 @@ def _no_order(fiche: dict) -> "str | None":
     order)."""
     return None if tn.is_testnet({**fiche, "strategy_id": tg.STRATEGY_ID}) \
         else tg.no_order_reason(fiche)
+
+
+def again_refusal(f: dict, *, decided, trades, now_ms: int) -> "str | None":
+    """Why the plan cannot be proposed again now, or None (D4a). `decided` is
+    the decision on its current intention (`approuvée`, `refusée` or None);
+    `trades` the Testnet trader's log. An approval is decided again only once
+    its intention is dead — never sent, or nothing filled."""
+    if not f.get("entry_window") or not f.get("approval"):
+        return "it was never proposed as an order"
+    if f["execution"]["state"] == "declared":
+        return "a trade was taken on it"
+    if f["status"] != "active":
+        return "the plan has ended"
+    w = f["entry_window"]
+    if w["state"] in tg.CLOSED_WHY:
+        return f"the plan is closed — {tg.CLOSED_WHY[w['state']]}"
+    if now_ms >= rec.ms(f["signal_expires_at"]):
+        return "the plan expired"
+    if decided == REFUSEE:
+        return None
+    if decided != APPROUVEE:
+        return "it is still to decide"
+    ident = f["approval"]["intention_id"]
+    mine = [l for l in trades if l.get("intention_id") == ident]
+    if any(l["event"] == "entry" for l in mine):
+        return "a trade was taken on it"
+    if any(l["event"] == "no_trade" or (l["event"] == "closed" and l.get("outcome") == "not filled")
+           for l in mine):
+        return None
+    return "its approval is still being carried out"
 
 
 def _sha(value) -> str:
@@ -187,6 +226,7 @@ class Notifier:
         try:
             self._propose(out)
             self._upgrade(out)
+            self._again(out)
             self._decide(out)
         except Busy as exc:
             out["busy"] = str(exc)
@@ -460,12 +500,92 @@ class Notifier:
                     log.error("replaced card %s not edited: %s", f["plan_id"], exc)
             out.setdefault("upgraded", []).append((f["plan_id"], f["approval"]["number"], number))
 
+    def _again(self, out) -> None:
+        """Each request to propose a plan again, handled once (module doc, 2b)."""
+        got = registry.read(self.approval / AGAIN)
+        if got["verdict"] != registry.INTACT:
+            if got["verdict"] != registry.ABSENT:
+                log.error("again requests %s: %s", got["verdict"], got.get("why"))
+            return
+        state = self._state()
+        done = state.setdefault("again", {})
+        todo = [r for r in got["lines"] if r.get("event") == "again_requested"
+                and r.get("request_id") not in done]
+        if not todo:
+            return
+        intentions, decisions = self._read(INTENTIONS), self._read(DECISIONS)
+        trades = registry.read(trader.paths(self.root)["trades"]).get("lines") or ()
+        verdicts = {l["intention_id"]: l["event"] for l in decisions["lines"]
+                    if l.get("event") in (APPROUVEE, REFUSEE)}
+        ours = self._ours(intentions)
+
+        def finish(r, outcome):
+            done[r["request_id"]] = outcome
+            self._save_state(state)
+        for r in todo:
+            try:
+                f = self.store.load(r["plan_id"])
+            except (OSError, ValueError, KeyError):
+                finish(r, "unknown plan")
+                continue
+            old = r["intention_id"]
+            if not f["approval"] or f["approval"]["intention_id"] != old:
+                finish(r, "already proposed again")
+                continue
+            later = [l for l in ours if l4.plan_id_of(l) == f["plan_id"]
+                     and (signal_number(l["intention_id"]) or 0) > (signal_number(old) or 0)]
+            if later:
+                #: A RUN CUT AFTER THE PROPOSAL: adopted, never proposed twice.
+                self._again_sent(f, later[-1], adopted=True)
+                finish(r, f"#{signal_number(later[-1]['intention_id'])}")
+                continue
+            why_not = again_refusal(f, decided=verdicts.get(old), trades=trades,
+                                    now_ms=self.now_ms)
+            number = max([signal_number(l["intention_id"]) or 0 for l in ours]
+                         + [x["approval"]["number"] for x in self.store.all() if x["approval"]],
+                         default=0) + 1
+            fiche = None if why_not else self._fiche(f, number, out)
+            if fiche is not None and _no_order(fiche) is not None:
+                why_not = _no_order(fiche)
+            if why_not:
+                finish(r, f"not proposed again: {why_not}")
+                continue
+            line = self.writer().propose(fiche, boundary=number,
+                                         message_id=f["approval"]["message_id"])
+            ours.append(line)
+            former = next((l for l in ours if l["intention_id"] == old), None)
+            if former is not None and fin_locale(intentions, old)["fin"] == VIVANTE:
+                #: THE FORMER INTENTION sends nothing more; it expires at its deadline.
+                state.setdefault("superseded", {})[old] = former["not_after"]
+                self._save_state(state)
+            self._again_sent(f, line)
+            finish(r, f"#{number}")
+            out.setdefault("again", []).append((f["plan_id"], f["approval"]["number"], number))
+
+    def _again_sent(self, f, line, *, adopted=False) -> None:
+        """The plan's new proposal, and its decision pending again — one write."""
+        approval = self._approval(line)
+        detail = (f"proposed again as card #{approval['number']} in Telegram, after "
+                  f"#{f['approval']['number']}" + (", adopted after an interrupted run"
+                                                   if adopted else ""))
+
+        def change(x):
+            x["approval"] = approval
+            x["decision"] = dict(x["decision"], choice="pending", at=None)
+            x["events"].append(_event("sent", self.now_ms, detail))
+            return x
+        self._update(f["plan_id"], change)
+
+    @staticmethod
+    def _approval(line) -> dict:
+        return {"number": signal_number(line["intention_id"]),
+                "intention_id": line["intention_id"],
+                "sent_at": rec.iso(parse_utc(line["not_before"]) * 1000),
+                "not_after": rec.iso(parse_utc(line["not_after"]) * 1000),
+                "message_id": line["message_id"]}
+
     def _note_sent(self, f, line, *, adopted=False) -> None:
-        approval = {"number": signal_number(line["intention_id"]),
-                    "intention_id": line["intention_id"],
-                    "sent_at": rec.iso(parse_utc(line["not_before"]) * 1000),
-                    "not_after": rec.iso(parse_utc(line["not_after"]) * 1000),
-                    "message_id": line["message_id"]}
+        approval = self._approval(line)
         detail = (f"card #{approval['number']} in Telegram"
                   + (", adopted after an interrupted run" if adopted else ""))
 
