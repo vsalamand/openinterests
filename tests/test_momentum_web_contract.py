@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, pages, testnet, web
+from openinterests.research.momentum_breakout import chart, pages, testnet, ui, web
 from openinterests.research.paper import dashboard
 
 HERE = Path(__file__).parent / "fixtures" / "momentum" / "web"
@@ -80,21 +80,31 @@ def states(root) -> dict:
                         mark=D("182.23"))
     post = web.plan_page(FICHES[0], rendered_ms=NOW, candles=chart.load_candles(root, "AAVE"),
                          mark=AAVE_MARK)
-    screener = pages.shell("Screener", pages.scan_body(
-        SCAN_08, latest=True, plans={}, fiches_by_id={}, root=root, marks=marks,
-        earlier=pages.still_open(FICHES, SCAN_08)), NOW)
+    #: THE FROZEN UX (2026-10-05): the Screener as the home page, AAVE held — and,
+    #: before its fill, AAVE #3 as a candidate at 06:01 (its card's moment).
+    capture = {"t_ms": NOW, "ctx": {"AAVE": ["476447.7", "182.3", "182.35", "0.0000010624",
+                                             "10488289.26"],
+                                    "BTC": ["37787.77", "84409.0", "84438.5", "0.0000125", "2055427596.4"]}}
+    screener = ui.shell("Screener", "Screener", ui.screener_body(
+        FICHES, scan=SCAN_08, capture=capture, testnet_marks=marks, now_ms=NOW))
+    screener_0601 = ui.shell("Screener", "Screener", ui.screener_body(
+        [_before_the_trade()], scan=SCAN_04,
+        capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
+                                            "11820334.36"]}),
+        testnet_marks={"AAVE": D("182.2")}, now_ms=1791086460000))
+    search = ui.shell("Search", "Screener", ui.search_body(FICHES, capture=capture))
     scan = pages.shell("Scan", pages.scan_body(
         SCAN_04, latest=False, plans={"AAVE": AAVE["plan_id"]},
         fiches_by_id={AAVE["plan_id"]: FICHES[0]}, root=root, marks=marks), NOW)
-    positions = dashboard.shell("Positions", "Positions", web.CSS + web.positions_body(
-        FICHES, marks=marks, candles_of=lambda f: chart.load_candles(root, f["instrument"]))
-        + '<div class="tail"></div>', snap, ctx)
+    positions = ui.shell("Positions", "Positions", web.CSS + web.positions_body(
+        FICHES, marks=marks, candles_of=lambda f: chart.load_candles(root, f["instrument"])))
     performance = dashboard.shell("Performance", "Performance",
                                   '<div class="hero" style="padding-bottom:10px"><h1>Performance</h1>'
                                   '<div class="kpi"><span class="k">Momentum Breakout</span></div></div>'
                                   + web.CSS + web.performance_body(FICHES, SUMMARY)
                                   + '<div class="tail"></div>', snap, ctx)
     return {"plan-before-the-trade": pre, "plan-after-the-fill": post, "screener": screener,
+            "screener-0601": screener_0601, "search": search,
             "scan-0600": scan, "positions": positions, "performance": performance}
 
 
@@ -105,6 +115,7 @@ def _pinned(text: str) -> str:
 
 
 @pytest.mark.parametrize("state", ["plan-before-the-trade", "plan-after-the-fill", "screener",
+                                   "screener-0601", "search",
                                    "scan-0600", "positions", "performance"])
 def test_each_page_reads_exactly_as_the_reference(root, state):
     text = _pinned(states(root)[state])
@@ -134,9 +145,11 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     assert "181.57" not in s["plan-before-the-trade"].split("oiTimeframes(document")[1]
     for page in ("plan-after-the-fill", "positions"):
         assert "+0.3R" in s[page] and "7.2" in s[page]
-    assert "RR 7.2 from the fill · +0.3R now" in s["screener"]
+    #: the Screener (frozen UX): AAVE held at +0.55 % (182.565 against the 181.57 fill),
+    #: and at 06:01 AAVE #3 to decide at RR 5.9 from 182.23 — the card's own figures
+    assert "● Open" in s["screener"] and "+0.55 %" in s["screener"]
+    assert "RR 5.9" in s["screener-0601"] and "$182.23" in s["screener-0601"]
     assert "AAVE #3" in s["performance"] and "rejected by you" in s["performance"]
-    assert "Earlier plans still open · 1" in s["screener"]
 
 
 def _snap():

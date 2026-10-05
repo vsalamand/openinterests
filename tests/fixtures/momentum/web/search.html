@@ -1,0 +1,95 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Search · OpenInterests</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0A0A0B;color:#F2F2F0;font:15px/1.4 'IBM Plex Sans',system-ui,sans-serif;
+ -webkit-font-smoothing:antialiased;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1180px;margin:0 auto}
+.sec{color:#9A9A96}.mut{color:#6E6E6A}.pos{color:#4ADE80}.neg{color:#FB7185}
+.top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
+.grow{flex:1}
+.stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
+.strat{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 12px;
+ border-radius:10px;background:#141416;border:1px solid #232327;color:#F2F2F0;font:500 15px inherit;
+ font-family:inherit}
+.strat svg,.iconbtn svg{width:18px;height:18px;stroke:#9A9A96;fill:none;stroke-width:2;stroke-linecap:round}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;
+ border-radius:12px;border:1px solid #2A2A2F;background:#141416}
+.iconbtn svg{stroke:#F2F2F0;width:21px;height:21px}
+.scanline{display:flex;align-items:center;gap:8px;padding:12px 16px 0;font-size:13px;color:#9A9A96}
+.dot{display:inline-block;width:7px;height:7px;border-radius:4px;background:#4ADE80;margin-right:6px}
+.lh{display:flex;justify-content:space-between;padding:14px 16px 6px;font-size:11.5px;letter-spacing:.08em;
+ text-transform:uppercase;color:#7A7A76;border-bottom:1px solid rgba(255,255,255,.06)}
+.row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid rgba(255,255,255,.06)}
+.logo{width:42px;height:42px;border-radius:21px;flex:none;background:#1B1B1F;object-fit:cover}
+.mid{flex:1;min-width:0}
+.name{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px}
+.sub{font-size:13.5px;color:#9A9A96;font-variant-numeric:tabular-nums}
+.end{text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.px{font-size:16px;font-weight:600}
+.fig{font-size:15px;font-weight:600;margin-top:2px}
+.dex{font-size:11px;font-weight:500;color:#9A9A96;border:1px solid #2A2A2F;border-radius:5px;padding:1px 5px}
+.pill{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;
+ border-radius:5px;background:#13241A;color:#4ADE80}
+.col,.lh.d{display:none}
+.empty{padding:28px 16px;font-size:15px;color:#9A9A96}
+.sbar{display:flex;align-items:center;gap:12px;padding:12px 16px 10px}
+.sfield{flex:1;display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:12px;
+ background:#17171A;border:1px solid #2A2A2F}
+.sfield input{flex:1;min-width:0;background:none;border:0;outline:0;color:#F2F2F0;font:16px inherit;
+ font-family:inherit}
+.sfield svg{width:18px;height:18px;flex:none;stroke:#9A9A96;fill:none;stroke-width:2;stroke-linecap:round}
+.hero{padding:18px 16px 20px}h1{margin:0;font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.1}
+.kpi{margin-top:12px;color:#9A9A96}.kpi .k{font-size:16px}.note{padding:14px 16px;font-size:14.5px;color:#9A9A96}
+.scancel{font-size:15px;color:#C8C8C4;min-height:44px;display:inline-flex;align-items:center}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom);
+ background:#0A0A0B;border-top:1px solid rgba(255,255,255,.09);z-index:2}
+nav.tabs a{flex:1;min-height:62px;display:flex;flex-direction:column;align-items:center;
+ justify-content:center;gap:4px;font-size:12px;color:#8C8C88}
+nav.tabs a.on{color:#F2F2F0;font-weight:600}
+nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+nav.desk{display:none}
+@media(min-width:900px){
+ body{padding-bottom:40px}
+ nav.tabs{display:none}
+ nav.desk{display:flex;gap:6px}
+ nav.desk a{padding:0 12px;min-height:40px;display:inline-flex;align-items:center;color:#8C8C88;font-size:15px}
+ nav.desk a.on{color:#F2F2F0}
+ .top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06)}
+ .page{max-width:976px;margin:0 auto}
+ .stratrow{margin:16px 0 0;justify-content:flex-start}.strat{flex:none}
+ .scanline,.lh,.row,.empty{padding-left:12px;padding-right:12px}
+ .lh.m,.row .sub,.row .end,.row .name .pill{display:none}
+ .lh.d{display:flex}
+ .col{display:block;width:130px;text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
+ .col.st{width:110px;text-align:left}
+ .lh .col{font-size:11.5px}
+ .row .logo{width:28px;height:28px}.row .name{font-size:15px}
+}
+</style></head><body><div class="wrap"><div class="top"><nav class="desk"><a class="on" href="index.html">Screener</a><a class="" href="positions.html">Positions</a><a class="" href="journal.html">Journal</a><a class="" href="performance.html">Performance</a></nav><span class="grow"></span><span class="sec" style="font-size:13px">Testnet</span></div><div class="page"><div class="sbar"><label class="sfield"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg><input id="q" type="search" autocomplete="off" placeholder="Search a market"></label><a class="scancel" href="index.html">Cancel</a></div><a class="row" data-name="btc" href="plan-mbs-BTC-2026100212-2026100216.html" data-net="main" data-coin="BTC"><img class="logo" src="https://app.hyperliquid.xyz/coins/BTC.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div class="mid"><div class="name">BTC</div><div class="sub">$2.1B Vol</div></div><div class="end"><div class="px" data-px>$84,409</div></div></a><a class="row" data-name="aave" href="plan-mbs-AAVE-2026100308-2026100316.html" data-net="main" data-coin="AAVE"><img class="logo" src="https://app.hyperliquid.xyz/coins/AAVE.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div class="mid"><div class="name">AAVE</div><div class="sub">$10.5M Vol</div></div><div class="end"><div class="px" data-px>$182.30</div></div></a><script>(function(){var i=document.getElementById("q");i.focus();i.addEventListener("input",function(){var q=i.value.trim().toLowerCase();document.querySelectorAll("[data-name]").forEach(function(r){r.hidden=q&&r.dataset.name.indexOf(q)!==0;});});})();</script></div></div><nav class="tabs"><a class="on" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Screener</a><a class="" href="positions.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"></path><path d="M4 20h16"></path></svg>Positions</a><a class="" href="journal.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6z"></path><path d="M9 9h6M9 13h6"></path></svg>Journal</a><a class="" href="performance.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20v-6M12 20V8M18 20v-10"></path></svg>Performance</a></nav><script>
+(function(){
+function dec(x){x=Math.abs(x);if(!x)return 2;var e=Math.floor(Math.log10(x));return Math.max(0,Math.min(6,4-e));}
+function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach(function(r){
+  var v=mids[r.dataset.coin];if(v===undefined)return;var p=+v;
+  r.querySelectorAll("[data-px]").forEach(function(e){e.textContent=money(p);});
+  r.querySelectorAll("[data-fig]").forEach(function(f){
+  if(r.dataset.kind==="plan"){var s=+r.dataset.stop,t=+r.dataset.target;
+    f.textContent=p>s?"RR "+((t-p)/(p-s)).toFixed(1):"RR —";}
+  else if(r.dataset.kind==="position"){var e=+r.dataset.entry,c=(p/e-1)*100;
+    f.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(2)+" %";
+    f.classList.toggle("pos",c>0);f.classList.toggle("neg",c<0);}});
+});}
+function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
+  ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};
+  ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids")upd(net,d.data.mids);}catch(e){}};
+  ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
+if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
+if(document.querySelector('[data-net="test"]'))stream("test","wss://api.hyperliquid-testnet.xyz/ws");
+var n=document.getElementById("nextscan");
+function tick(){if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));
+  n.textContent="Next scan in "+(m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min");}
+tick();setInterval(tick,30000);
+setTimeout(function(){location.reload();},60000);
+})();
+</script></body></html>

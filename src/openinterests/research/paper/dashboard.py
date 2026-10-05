@@ -183,6 +183,10 @@ ICONS = {
 }
 PAGES = (("Positions", "index.html"), ("Journal", "journal.html"),
          ("Performance", "performance.html"), ("Screener", "screener.html"))
+#: ONCE MOMENTUM IS LIVE, the Screener is the home page and Positions has its
+#: own address (frozen UX of 2026-10-05, Momentum's `ui.TABS`).
+PAGES_MOMENTUM = (("Screener", "index.html"), ("Positions", "positions.html"),
+                  ("Journal", "journal.html"), ("Performance", "performance.html"))
 #: WHAT SAYS « YOU CAN PRESS THIS » (Vincent, 2026-09-24): the rows of
 #: Positions were links with nothing to show it.
 CHEVRON = ('<svg class="chev" viewBox="0 0 9 15" aria-hidden="true">'
@@ -316,7 +320,7 @@ def shell(title, active, body, snap, ctx) -> str:
     tabs = "".join(
         f'<a class="{"on" if nom == active else ""}" href="{page}">'
         f'<svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[nom]}</svg>{nom}</a>'
-        for nom, page in PAGES
+        for nom, page in (PAGES_MOMENTUM if ctx.get("momentum_live") else PAGES)
         #: THE SCREENER TAB appears once its page exists (Momentum Breakout
         #: Swing, mandate §7): the scans write it, not this render.
         if nom != "Screener" or ctx.get("screener"))
