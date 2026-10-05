@@ -37,6 +37,9 @@ from openinterests.research.paper.market import Unavailable, post_json
 SOURCE = "metaAndAssetCtxs"
 #: The five values kept, in this order.
 FIELDS = ("openInterest", "markPx", "oraclePx", "funding", "dayNtlVlm")
+#: KEPT BESIDE THEM, never in the five (the scan unpacks the five): the price
+#: 24 hours ago, for the web's 24h change (frozen UX of 2026-10-05).
+PREV_DAY = "prevDayPx"
 RETENTION_DAYS = 7
 D_MINUS_3_MS = 72 * 3600 * 1000
 ADMITTED_MS = 10 * 60 * 1000
@@ -111,7 +114,7 @@ def _market(post, market: str) -> tuple:
     if len(universe) != len(contexts):
         raise Unavailable(f"{SOURCE} {market}: {len(universe)} perpetuals, "
                           f"{len(contexts)} contexts")
-    ctx, invalid, sizes, fees = {}, [], {}, {}
+    ctx, invalid, sizes, fees, prev = {}, [], {}, {}, {}
     for listing, context in zip(universe, contexts):
         name = listing.get("name") if isinstance(listing, dict) else None
         if not isinstance(name, str) or not name:
@@ -126,11 +129,14 @@ def _market(post, market: str) -> tuple:
             invalid.append(name)
         else:
             ctx[name] = values
+            before = _value("markPx", context.get(PREV_DAY))
+            if before is not None:
+                prev[name] = before
             if isinstance(listing.get("szDecimals"), int):
                 sizes[name] = listing["szDecimals"]
             fees[name] = {"deployer_fee_scale": listing.get("deployerFeeScale"),
                           "growth_mode": listing.get("growthMode") == "enabled"}
-    return ctx, invalid, sizes, fees
+    return ctx, invalid, sizes, fees, prev
 
 
 def market_of(contract: str) -> str:
@@ -144,12 +150,12 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None) ->
     contract's size decimals come along (for a plan's size). With `pacer`,
     each request spends its weight first."""
     names = markets(post, pacer)
-    ctx, invalid, unread, size, fee = {}, [], [], {}, {}
+    ctx, invalid, unread, size, fee, prev = {}, [], [], {}, {}, {}
     for m in names:
         if pacer is not None:
             pacer.spend(INFO_WEIGHT)
         try:
-            c, inv, sz, fe = _market(post, m)
+            c, inv, sz, fe, pv = _market(post, m)
         except Unavailable:
             unread.append(m)
             continue
@@ -157,11 +163,12 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None) ->
         invalid += inv
         size.update(sz)
         fee.update(fe)
+        prev.update(pv)
     if len(unread) == len(names):
         raise Unavailable(f"{SOURCE}: no market could be read")
     t_ms = int(clock() * 1000)
     out = {"t_ms": t_ms, "source": SOURCE, "ctx": ctx, "invalid": sorted(invalid),
-           "markets": names, "unread": unread}
+           "markets": names, "unread": unread, "prev_day": prev}
     if sizes:
         out["sizes"] = size
         out["fees"] = fee
@@ -227,6 +234,15 @@ def value_at(root, coin: str, target_ms: int, field: int) -> "tuple | None":
         if best is None or key < best[0]:
             best = (key, Decimal(values[field]), capture["t_ms"])
     return None if best is None else (best[1], best[2])
+
+
+def day_change(capture: dict, coin: str) -> "Decimal | None":
+    """The 24h change of `coin` in one capture: mark ÷ the price 24 hours ago − 1;
+    None when either is missing — an unknown change, never a zero."""
+    values, before = capture["ctx"].get(coin), capture.get("prev_day", {}).get(coin)
+    if values is None or before is None:
+        return None
+    return Decimal(values[MARK]) / Decimal(before) - 1
 
 
 def open_interest_at(root, coin: str, target_ms: int) -> "tuple | None":

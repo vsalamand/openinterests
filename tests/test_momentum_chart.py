@@ -150,3 +150,68 @@ def test_the_script_refuses_a_key_and_says_a_failed_picture(tmp_path, capsys):
     assert m.main({"OI_MOMENTUM_DIR": str(tmp_path)}, clock=lambda: CLOSE / 1000 + 1,
                   render=broken) == 1
     assert "picture failed: " + PLAN["plan_id"] in capsys.readouterr().err
+
+
+# -- the web chart of the frozen UX (Vincent, 2026-10-05; 09-screener-home, UX-FIGEE) --------
+
+@pytest.mark.parametrize("price, dec", [(84409, 0), (179.28, 2), (102.59, 2), (1.9596, 4),
+                                        (0.38157, 5), (0.006413, 6), (0.00004, 6)])
+def test_the_price_axis_has_the_market_s_own_precision(price, dec):
+    """Five significant figures, six decimals at most — Hyperliquid's own rule.
+    Two fixed decimals showed every CRV level as « 0.40 »."""
+    assert chart.price_decimals(price) == dec
+
+
+def test_the_payload_carries_its_precision_and_the_picture_ignores_it():
+    p = chart.payload(PLAN, candles(CLOSE - H4), mode="pre", until_ms=CLOSE)
+    assert p["dec"] == 0                                    # BTC, about 84,050
+    assert "precision: p.dec" in chart.DRAW_JS and "o.web" in chart.DRAW_JS
+
+
+def test_the_web_switch_offers_15m_first_and_opens_on_4h():
+    bar = chart.switch_bar("tf")
+    assert [label for label, _tf, _s in chart.TIMEFRAMES] == ["15M", "1H", "4H", "1D", "1W"]
+    assert bar.index(">15M<") < bar.index(">4H<") and 'data-tf="4h" data-s="14400" class="on"' in bar
+
+
+def test_the_web_chart_draws_with_the_web_options_and_the_card_picture_without():
+    p = chart.payload(PLAN, candles(CLOSE - H4), mode="pre", until_ms=CLOSE)
+    assert "oiDrawChart(el, q, {web: true})" in chart.web_script("c", "tf", p)
+    assert "{web: true}" not in chart.script("c", p)
+
+
+def test_a_closed_trade_is_framed_on_its_period():
+    """The trade's chart stops its zones at the exit's candle and frames the
+    trade: sixteen candles before the entry, six after the exit."""
+    f = copy.deepcopy(PLAN)
+    f["execution"]["declared"] = {"entry_price": "85000", "at": "2026-10-03T06:04:38.468Z",
+                                  "size": "0.001", "venue": "Hyperliquid Testnet"}
+    cs = candles(CLOSE + 10 * H4)
+    p = chart.closed(chart.payload(f, cs, mode="post"), exit_ms=CLOSE + 3 * H4 + 1234)
+    times = [b["time"] for b in p["bars"]]
+    assert p["to"] * 1000 == CLOSE + 3 * H4
+    assert p["frame"] == {"from": times.index(p["from"]) - 16, "to": times.index(p["to"]) + 6}
+
+
+@pytest.mark.render
+def test_the_web_chart_names_no_position_line_and_no_level_value(tmp_path):
+    """Drawn in a real browser: on the web, the entry, stop, Target and buy limit
+    have no line nor label (the zones say the trade); the key levels keep their
+    line without a value on the axis; the price now keeps its line and value."""
+    from playwright.sync_api import sync_playwright
+    f = copy.deepcopy(PLAN)
+    f["target"]["obstacles"] = [{"price": "84900"}]
+    p = chart.payload(f, candles(CLOSE - H4), mode="pre", until_ms=CLOSE)
+    html = ('<!doctype html><html><body><div id="c" style="width:390px;height:300px"></div><script>'
+            + chart.VENDOR.read_text() + chart.DRAW_JS
+            + f'window.__c = oiDrawChart(document.getElementById("c"), {json.dumps(p)}, {{web: true}});'
+            + '</script></body></html>')
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        page = b.new_page()
+        page.set_content(html)
+        lines = page.evaluate("window.__c.oiLines")
+        last = page.evaluate("window.__c.oiLast")
+        b.close()
+    assert lines == [{"price": 84900.0, "axis": False, "title": ""}]
+    assert last is True

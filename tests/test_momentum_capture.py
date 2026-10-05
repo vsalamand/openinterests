@@ -250,3 +250,23 @@ def test_a_name_that_is_not_of_its_market_is_refused():
         return [{"universe": [{"name": "xyz:TSLA"}]}, [{}]]
     with pytest.raises(Unavailable):
         cap.read(post=post, clock=lambda: NOON_MS / 1000)
+
+
+def test_the_previous_day_price_is_kept_beside_the_five_fields():
+    """For the 24h change of the frozen UX (2026-10-05): `prevDayPx` comes in the
+    same answer; the five fields that the scan unpacks stay as they are."""
+    capture = read_at(NOON_MS)
+    assert capture["prev_day"] == {"BTC": "83385.0", "ETH": "2685.1", "JUP": "0.34549"}
+    assert len(capture["ctx"]["BTC"]) == 5
+    assert cap.day_change(capture, "BTC") == Decimal("84409.0") / Decimal("83385.0") - 1
+    assert cap.day_change(capture, "MATIC") is None
+
+
+def test_a_missing_previous_day_price_leaves_the_change_unknown_not_zero():
+    reply = answer()
+    reply[1][1].pop("prevDayPx")                           # ETH
+    reply[1][3]["prevDayPx"] = "0"                         # JUP: not a price
+    capture = read_at(NOON_MS, reply)
+    assert sorted(capture["ctx"]) == ["BTC", "ETH", "JUP"]
+    assert sorted(capture["prev_day"]) == ["BTC"]
+    assert cap.day_change(capture, "ETH") is None and cap.day_change(capture, "JUP") is None
