@@ -712,11 +712,22 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None) -> dict:
             fiches, marks=marks or {}, candles_of=lambda f: chart.load_candles(root, f["instrument"]))))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     from . import market, trader
-    state = trader.read_state(root, rendered_ms) or {}
+    #: THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does
+    #: not change): the leverage's denominator and the fills' owner.
+    try:
+        state = json.loads(trader.paths(root)["state"].read_text())
+    except (OSError, ValueError):
+        state = {}
+    account = market.account_value(state.get("account"))
+    latest = capture.latest(root, now_ms=rendered_ms)
     files.update(market.pages(
-        fiches, root=root, capture=capture.latest(root, now_ms=rendered_ms), marks=marks or {},
+        fiches, root=root, capture=latest, marks=marks or {},
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
-        account=market.account_value(state.get("account"))))
+        account=account))
+    #: POSITIONS, JOURNAL, TRADES AND ORDERS (frozen UX, boards 03 to 06).
+    from . import trades
+    files.update(trades.pages(fiches, root=root, capture=latest, marks=marks or {}, account=account,
+                              address=state.get("account")))
     return files
 
 

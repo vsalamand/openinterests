@@ -390,13 +390,13 @@ def orders_of(journal: list, f, *, entry_avg=None) -> list:
             continue
         c = e.get("cloid")
         if e.get("event") == "target" and (e.get("boundary") == n or e.get("boundary", 0) // 1000 == n):
-            by_cloid[c] = {"intent": e.get("intent"), "qty": D(str(e["qty"])), "t": e["t"], "ack": False,
+            by_cloid[c] = {"intent": e.get("intent"), "qty": D(str(e["qty"])), "t": e["t"], "ack": False, "oid": None,
                            "filled": D(0), "fill_t": None, "done": False, "trigger": None}
             order.append(c)
         elif c in by_cloid:
             o = by_cloid[c]
             if e["event"] == "ack":
-                o["ack"] = True
+                o["ack"], o["oid"] = True, e.get("oid")
             elif e["event"] == "fill":
                 o["filled"], o["fill_t"] = D(str(e.get("total", e.get("qty")))), e["t"]
             elif e["event"] == "stop":
@@ -426,7 +426,8 @@ def orders_of(journal: list, f, *, entry_avg=None) -> list:
             title, kind = f"Take profit · sell {q}", f"Limit · {price_text(f['target']['price'])}"
         else:
             title, kind = f"{o['intent'].capitalize()} · {q}", "Reduce only"
-        out.append({"title": title, "kind": kind, "status": status, "cls": cls, "when": when})
+        out.append({"title": title, "kind": kind, "status": status, "cls": cls, "when": when,
+                    "oid": o["oid"], "intent": o["intent"], "qty": o["qty"], "sent_t": o["t"]})
     return out
 
 
