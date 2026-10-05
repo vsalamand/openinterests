@@ -215,3 +215,9 @@ def test_the_web_chart_names_no_position_line_and_no_level_value(tmp_path):
         b.close()
     assert lines == [{"price": 84900.0, "axis": False, "title": ""}]
     assert last is True
+
+
+def test_the_web_chart_completes_its_kept_candles_with_hyperliquid_s_latest():
+    """The price line is the price now: the browser reads the 4h candles since the
+    last kept one (not on a closed trade's chart, framed on its period)."""
+    assert 'interval: "4h", startTime: last' in chart.SWITCH_JS and "if (p.to) return;" in chart.SWITCH_JS

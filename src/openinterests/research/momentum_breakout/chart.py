@@ -249,7 +249,22 @@ function oiTimeframes(el, bar, p) {
     });
   });
   //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.
-  if (!base.length) bar.querySelector('[data-tf="4h"]').click();
+  if (!base.length) { bar.querySelector('[data-tf="4h"]').click(); return; }
+  //: THE CANDLES SINCE THE LAST KEPT ONE, read here too (2026-10-05: the price line
+  //: showed the detection's last close while the page's price was live) — not on a
+  //: closed trade's chart, framed on its own period.
+  if (p.to) return;
+  var last = base[base.length - 1].time * 1000;
+  fetch("https://api.hyperliquid.xyz/info", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: "4h", startTime: last, endTime: Date.now()}})})
+    .then(function (r) { return r.json(); })
+    .then(function (cs) {
+      var fresh = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c}; })
+                    .filter(function (k) { return k.time * 1000 >= last; });
+      if (!fresh.length) return;
+      base = base.filter(function (k) { return k.time * 1000 < last; }).concat(fresh);
+      if (bar.querySelector("button.on").dataset.tf === "4h") draw(Object.assign({}, p, {bars: base}));
+    }).catch(function () {});
 }
 """
 
