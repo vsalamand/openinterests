@@ -685,7 +685,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None) -> dict:
     Screener and the latest detection's page — the Testnet trades and the
     marks included (they were lost every minute before, 2026-10-04) — and
     the page that pairs a phone for decisions."""
-    from . import web
+    from . import capture, chart, ui, web
     files = {"pair.html": web.pair_page(rendered_ms)}
     for f in fiches:
         files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms, root=root,
@@ -701,6 +701,15 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None) -> dict:
         files[f"scan-{r['scan_id']}.html"] = shell("Scan", '<a class="back sec" href="scans.html">'
                                                    '‹ Previous scans</a>' + scan_body(
             r, latest=False, plans=plans, fiches_by_id=by_id, root=root, marks=marks), rendered_ms)
+    #: THE FROZEN UX (2026-10-05): the Screener is the home page, Positions moves
+    #: to its own address, the search lists the strategy's markets.
+    scans_v3 = [r for r in load_scans(root) if r.get("rules_version") == 3]
+    files.update(ui.pages(
+        fiches, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
+        capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
+        now_ms=rendered_ms,
+        positions_html=web.CSS + web.positions_body(
+            fiches, marks=marks or {}, candles_of=lambda f: chart.load_candles(root, f["instrument"]))))
     return files
 
 

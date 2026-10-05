@@ -236,6 +236,24 @@ def value_at(root, coin: str, target_ms: int, field: int) -> "tuple | None":
     return None if best is None else (best[1], best[2])
 
 
+def latest(root, *, now_ms: int) -> "dict | None":
+    """The last capture written by `now_ms` (today's file, else yesterday's); None
+    when there is none — the web then shows no volume, never an old one as new."""
+    for day_ms in (now_ms, now_ms - 86_400_000):
+        path = Path(root) / f"{PREFIX}{_day(day_ms)}{SUFFIX}"
+        if not path.exists():
+            continue
+        last = None
+        with gzip.open(path, "rt") as f:
+            for line in f:
+                c = json.loads(line)
+                if c["t_ms"] <= now_ms:
+                    last = c
+        if last is not None:
+            return last
+    return None
+
+
 def day_change(capture: dict, coin: str) -> "Decimal | None":
     """The 24h change of `coin` in one capture: mark ÷ the price 24 hours ago − 1;
     None when either is missing — an unknown change, never a zero."""

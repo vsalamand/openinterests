@@ -3,24 +3,30 @@
  "validated": {
   "by": "Vincent",
   "at": "2026-10-05",
-  "words": "« Fige l'UX et propose ton plan de livraison pour validation » — puis « go » au plan (PR 1a)",
-  "from": "the web chart of the frozen UX (reviews 09-screener-home, UX-FIGEE): 15M added to the timeframes; no line nor label for the entry, stop, Target and buy limit (the zones say the trade); key levels without their value on the axis; the price now with its line and value; « Hyperliquid · » in the watermark; prices to the market's own precision",
+  "words": "« Fige l'UX et propose ton plan de livraison pour validation » — puis « go » au plan (PR 1b)",
+  "from": "the Screener of the frozen UX as the home page (index.html, and screener.html kept): only the open positions and the plans still to decide, a plan Testnet cannot execute in grey, the RR at the price now, « Last scan HH:MM Paris » and the countdown to the next scan, the search icon and its page, live prices read by the browser; Positions at positions.html in the same shell; no brand line, « Testnet » alone",
   "previous": {
    "by": "Vincent",
    "at": "2026-10-05",
-   "words": "« ne complexifie pas. LE web est le meme partout. La question de la sécurité viendra plus tard. UNe seule version web identique sur Mac et mobile. »",
-   "from": "the plan page decides in any browser, with no sign-in: the « send /web to the bot » line removed",
+   "words": "« Fige l'UX et propose ton plan de livraison pour validation » — puis « go » au plan (PR 1a)",
+   "from": "the web chart of the frozen UX (reviews 09-screener-home, UX-FIGEE): 15M added to the timeframes; no line nor label for the entry, stop, Target and buy limit (the zones say the trade); key levels without their value on the axis; the price now with its line and value; « Hyperliquid · » in the watermark; prices to the market's own precision",
    "previous": {
     "by": "Vincent",
-    "at": "2026-10-04",
-    "words": "« je veux Approve, Confirm et Reject directement sur le web … Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux clés, afficher et changer le timeframe avec 4H par défaut … Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'exécution. Choisis l'implémentation »",
-    "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+    "at": "2026-10-05",
+    "words": "« ne complexifie pas. LE web est le meme partout. La question de la sécurité viendra plus tard. UNe seule version web identique sur Mac et mobile. »",
+    "from": "the plan page decides in any browser, with no sign-in: the « send /web to the bot » line removed",
     "previous": {
      "by": "Vincent",
      "at": "2026-10-04",
-     "from": "the consolidated AAVE journey mock-up (reviews 1dda0be), validated as the product direction",
-     "words": "« Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet jusqu'à livraison et vérification, sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
-     "note": "plan-before-the-trade re-rendered with the size rule's estimate (« Size ≈ … set at Confirm », « Risk … at the price (1 %) »), as on the validated mock-up"
+     "words": "« je veux Approve, Confirm et Reject directement sur le web … Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux clés, afficher et changer le timeframe avec 4H par défaut … Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'exécution. Choisis l'implémentation »",
+     "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+     "previous": {
+      "by": "Vincent",
+      "at": "2026-10-04",
+      "from": "the consolidated AAVE journey mock-up (reviews 1dda0be), validated as the product direction",
+      "words": "« Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet jusqu'à livraison et vérification, sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
+      "note": "plan-before-the-trade re-rendered with the size rule's estimate (« Size ≈ … set at Confirm », « Risk … at the price (1 %) »), as on the validated mock-up"
+     }
     }
    }
   }
@@ -30,8 +36,10 @@
   "performance": "169a1ba3cbc602b5544fbdeade0fb234266157bcc5e9807f665d0cbf083a7ae8",
   "plan-after-the-fill": "68dd5ea3e5b7f9501850781f086ed7f81e14f955e1594a25693972eb46d577fa",
   "plan-before-the-trade": "771cdaeb77d85138b2c8fec5b7f4fb055318fe8f034ba9e5c499d5805123d47f",
-  "positions": "927ada38d6c82b41c57065458b0ea3a42919cf2961c2c92d8848cc7420985280",
+  "positions": "635c9b0fb331037e785a7dfd96f983e90e54f1840e810d722367b4a5a221f6c5",
   "scan-0600": "6bc0960036f6b136f8433063c2a4bf43c2c861bf69d51e387b95b7282a489873",
-  "screener": "3e2f5a8370efb9c3a01ce684350bbf17b8f66791b668f2a57feee3bc202e07af"
+  "screener-0601": "16789ff5f0c1d2945675d426aab359af45b8174d3a9014ab1c4e01248234f983",
+  "screener": "e7241157f34f1725d87286d1971ae61a4c161e18eadac22aa4ede1e51af3548f",
+  "search": "b07df642bf187a3b1011b860f84fd7854939c148d61f9b1ab77fd397f94b6fdd"
  }
 }
