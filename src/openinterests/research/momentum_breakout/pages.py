@@ -710,6 +710,13 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None) -> dict:
         now_ms=rendered_ms,
         positions_html=web.CSS + web.positions_body(
             fiches, marks=marks or {}, candles_of=lambda f: chart.load_candles(root, f["instrument"]))))
+    #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
+    from . import market, trader
+    state = trader.read_state(root, rendered_ms) or {}
+    files.update(market.pages(
+        fiches, root=root, capture=capture.latest(root, now_ms=rendered_ms), marks=marks or {},
+        scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
+        account=market.account_value(state.get("account"))))
     return files
 
 

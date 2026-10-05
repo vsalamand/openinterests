@@ -112,6 +112,7 @@ CSS = """
 body{margin:0;background:#0A0A0B;color:#F2F2F0;font:15px/1.4 'IBM Plex Sans',system-ui,sans-serif;
  -webkit-font-smoothing:antialiased;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 a{color:inherit;text-decoration:none}
+body.detail{padding-bottom:0}
 .wrap{max-width:1180px;margin:0 auto}
 .sec{color:#9A9A96}.mut{color:#6E6E6A}.pos{color:#4ADE80}.neg{color:#FB7185}
 .top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
@@ -213,6 +214,10 @@ var n=document.getElementById("nextscan");
 function tick(){if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));
   n.textContent="Next scan in "+(m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min");}
 tick();setInterval(tick,30000);
+var fd=document.querySelector("[data-funding]");
+function fund(){if(!fd)return;var l=3600000-Date.now()%3600000,p=function(x){return String(x).padStart(2,"0");};
+  fd.textContent=p(Math.floor(l/3600000))+":"+p(Math.floor(l/60000)%60)+":"+p(Math.floor(l/1000)%60);}
+fund();setInterval(fund,1000);
 setTimeout(function(){location.reload();},60000);
 })();
 """
@@ -228,19 +233,21 @@ def name(coin: str) -> str:
     return f"{h(short(coin))}{dex}"
 
 
-def shell(title: str, active: str, body: str, *, network: str = "Testnet") -> str:
-    tabs = "".join(f'<a class="{"on" if t == active else ""}" href="{href}">'
-                   f'<svg viewBox="0 0 24 24" aria-hidden="true">{TAB_ICONS[t]}</svg>{t}</a>'
-                   for t, href in TABS)
+def shell(title: str, active: str, body: str, *, network: str = "Testnet", tabs: bool = True) -> str:
+    """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
+    its buttons held at the bottom, no tab bar (Vincent, 2026-10-05)."""
+    bar = "".join(f'<a class="{"on" if t == active else ""}" href="{href}">'
+                  f'<svg viewBox="0 0 24 24" aria-hidden="true">{TAB_ICONS[t]}</svg>{t}</a>'
+                  for t, href in TABS)
     desk = "".join(f'<a class="{"on" if t == active else ""}" href="{href}">{t}</a>' for t, href in TABS)
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<title>{h(title)} · OpenInterests</title><link rel="stylesheet" href="{FONTS}">'
-            f'<style>{CSS}</style></head><body><div class="wrap">'
+            f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top"><nav class="desk">{desk}</nav><span class="grow"></span>'
             f'<span class="sec" style="font-size:13px">{h(network)}</span></div>'
-            f'<div class="page">{body}</div></div><nav class="tabs">{tabs}</nav>'
-            f'<script>{LIVE_JS}</script></body></html>')
+            f'<div class="page">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
+            + f'<script src="{SCRIPT_FILE}"></script></body></html>')
 
 
 def _cols(f, kind, *, price, volume, figure, fig_class) -> str:
@@ -312,14 +319,12 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int) ->
 
 def search_body(fiches, *, capture) -> str:
     """Every market of the strategy's universe (the latest capture), by 24h volume,
-    filtered as one types; a market opens its page where one exists."""
+    filtered as one types; each opens its market page."""
+    from .market import market_file
     ctx = (capture or {}).get("ctx", {})
-    pages = {}
-    for f in sorted(fiches, key=lambda x: x["scan_at"]):
-        pages[f["instrument"]] = f'plan-{f["plan_id"]}.html'
     rows = []
     for coin, values in sorted(ctx.items(), key=lambda kv: -D(kv[1][4])):
-        href = pages.get(coin)
+        href = market_file(coin)
         tag = "a" if href else "div"
         rows.append(f'<{tag} class="row" data-name="{h(short(coin).lower())}"'
                     + (f' href="{h(href)}"' if href else "")
@@ -335,11 +340,21 @@ def search_body(fiches, *, capture) -> str:
             f'<a class="scancel" href="index.html">Cancel</a></div>' + "".join(rows) + js)
 
 
+#: ONE STYLE AND ONE SCRIPT FOR EVERY PAGE, served by the site: each page stays a
+#: few kilobytes, rewritten every minute (331 market pages).
+STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
+
+
+def assets() -> dict:
+    from . import market
+    return {STYLE_FILE: CSS + market.CSS, SCRIPT_FILE: LIVE_JS}
+
+
 def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, positions_html: str) -> dict:
     """The pages of the frozen UX this delivery writes: the Screener at the home
     page and at its former address, the search, and Positions at its own."""
     home = shell("Screener", "Screener", screener_body(fiches, scan=scan, capture=capture,
                                                        testnet_marks=testnet_marks, now_ms=now_ms))
-    return {"index.html": home, "screener.html": home,
+    return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Screener", search_body(fiches, capture=capture)),
             "positions.html": shell("Positions", "Positions", positions_html)}

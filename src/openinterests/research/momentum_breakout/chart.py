@@ -120,6 +120,29 @@ def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = N
     }
 
 
+def market_payload(coin: str, candles: list, *, levels=()) -> dict:
+    """A MARKET WITHOUT A PLAN (frozen UX, board 10): its kept 4h candles — the
+    browser reads them when none are kept — and its key levels, no zone."""
+    bars = [{"time": k["t"] // 1000, "open": float(k["o"]), "high": float(k["h"]),
+             "low": float(k["l"]), "close": float(k["c"])} for k in candles]
+    ref = bars[-1]["close"] if bars else None
+    return {"coin": coin, "mode": "market", "bars": bars, "tf": "4H", "tf_s": 14400,
+            "stop": None, "target": None, "entry": None, "entry_label": "", "limit": None,
+            "from": None, "dec": price_decimals(ref) if ref else 2,
+            "levels": [float(v) for v in levels], "abc": []}
+
+
+def previous_week(candles: list, *, now_ms: int) -> tuple:
+    """The previous week's high and low (Monday 00:00 UTC to Monday), from the
+    kept 4h candles; () when the week is not fully kept."""
+    day = 86_400_000
+    monday = now_ms // day * day - ((now_ms // day + 3) % 7) * day
+    week = [k for k in candles if monday - 7 * day <= k["t"] < monday]
+    if len(week) < 42:
+        return ()
+    return (max(k["h"] for k in week), min(k["l"] for k in week))
+
+
 def closed(p: dict, *, exit_ms: int) -> dict:
     """A CLOSED TRADE'S CHART (Vincent, 2026-10-05): the zones stop at the exit's
     candle, and the chart is framed on the trade — sixteen candles before the
@@ -148,7 +171,7 @@ function oiDrawChart(el, p, o) {
     handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
     wickUpColor: "#26a69a", wickDownColor: "#ef5350", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
-    autoscaleInfoProvider: function (orig) { var r = orig(); return r && {priceRange: {
+    autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r; return {priceRange: {
       minValue: Math.min(r.priceRange.minValue, p.stop), maxValue: Math.max(r.priceRange.maxValue, p.target)}}; }});
   s.setData(p.bars);
   if (web && p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
@@ -167,8 +190,10 @@ function oiDrawChart(el, p, o) {
                             : (x1 + ts.options().barSpacing / 2 - x0) * sc.horizontalPixelRatio;
         g.fillStyle = me.color; g.fillRect(x0 * sc.horizontalPixelRatio, Math.min(y0, y1) * sc.verticalPixelRatio,
           w, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
-  s.attachPrimitive(new Box(p.entry, p.target, "rgba(38,166,154,.16)"));
-  s.attachPrimitive(new Box(p.stop, p.entry, "rgba(239,83,80,.2)"));
+  if (p.entry !== null) {
+    s.attachPrimitive(new Box(p.entry, p.target, "rgba(38,166,154,.16)"));
+    s.attachPrimitive(new Box(p.stop, p.entry, "rgba(239,83,80,.2)"));
+  }
   //: NO LINE DOUBLES THE POSITION (Vincent, 2026-10-04): the entry, the stop,
   //: the Target and the buy limit are read on the box and named on the axis;
   //: only the key levels keep their horizontal line.
@@ -176,7 +201,7 @@ function oiDrawChart(el, p, o) {
     c.oiLines.push({price: price, axis: axis, title: small || web ? "" : title});
     s.createPriceLine({price: price, color: color, lineWidth: w, lineStyle: style, lineVisible: !!drawn,
       axisLabelVisible: axis, title: small || web ? "" : title}); }
-  if (!web) {
+  if (!web && p.entry !== null) {
     line(p.target, "#26a69a", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
     line(p.stop, "#ef5350", "Stop", 0, 2, false);
     if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
@@ -208,11 +233,12 @@ function oiTimeframes(el, bar, p) {
   var chart = null, base = p.bars;
   function draw(q) { if (chart) chart.remove(); chart = oiDrawChart(el, q, {web: true}); }
   draw(p);
-  bar.querySelectorAll("button").forEach(function (b) {
+  var buttons = bar.querySelectorAll("button");
+  buttons.forEach(function (b) {
     b.addEventListener("click", function () {
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
-      if (tf === "4h") { draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
+      if (tf === "4h" && base.length) { draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
       var end = Date.now(), start = end - sec * 1000 * 160;
       fetch("https://api.hyperliquid.xyz/info", {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: start, endTime: end}})})
@@ -222,6 +248,8 @@ function oiTimeframes(el, bar, p) {
         .catch(function () { b.classList.add("off"); });
     });
   });
+  //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.
+  if (!base.length) bar.querySelector('[data-tf="4h"]').click();
 }
 """
 
@@ -237,11 +265,24 @@ def script(element_id: str, p: dict, *, then: str = "") -> str:
             + f'oiDrawChart(document.getElementById("{element_id}"),{_json(p)});{then}</script>')
 
 
-def web_script(element_id: str, bar_id: str, p: dict) -> str:
-    """The plan page's chart with its timeframe switch (`TIMEFRAMES`)."""
-    return ("<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS + SWITCH_JS
-            + f'oiTimeframes(document.getElementById("{element_id}"),'
-              f'document.getElementById("{bar_id}"),{_json(p)});</script>')
+def web_script(element_id: str, bar_id: str, p: dict, *, library_src: "str | None" = None) -> str:
+    """The plan page's chart with its timeframe switch (`TIMEFRAMES`). With
+    `library_src`, the library is one file the site serves (`LIBRARY_FILE`),
+    read once by the browser for every market page, not inlined in each."""
+    call = (f'oiTimeframes(document.getElementById("{element_id}"),'
+            f'document.getElementById("{bar_id}"),{_json(p)});</script>')
+    if library_src:
+        return f'<script src="{library_src}"></script><script>' + call
+    return "<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS + SWITCH_JS + call
+
+
+def library() -> str:
+    """`LIBRARY_FILE`: the library, then the drawing and the timeframe switch."""
+    return VENDOR.read_text(encoding="utf-8") + DRAW_JS + SWITCH_JS
+
+
+#: The library as the site serves it to the market pages.
+LIBRARY_FILE = "lwc.js"
 
 
 def switch_bar(bar_id: str) -> str:

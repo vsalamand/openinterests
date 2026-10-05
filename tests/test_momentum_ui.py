@@ -104,18 +104,19 @@ def test_the_next_scan_is_the_detection_timer_s(now, nxt):
     assert ui.next_scan_ms(ms(now.replace("Z", ".000Z"))) == ms(nxt.replace("Z", ".000Z"))
 
 
-def test_the_search_lists_every_market_by_volume_and_opens_a_page_only_where_one_exists():
+def test_the_search_lists_every_market_by_volume_and_opens_its_market_page():
     body = ui.search_body([before_the_trade()], capture=capture_of(
         BTC=("86004", 2.06e9), AAVE=("179.28", 1.3e7), BNB=("788.19", 1.05e7)))
     assert rows(body) == ["BTC", "AAVE", "BNB"]
-    assert body.count("<a class=\"row\"") == 1 and 'href="plan-mbs-AAVE' in body
+    assert body.count("<a class=\"row\"") == 3 and 'href="market-AAVE.html"' in body
     assert 'id="q" type="search"' in body and 'href="index.html">Cancel' in body
 
 
 def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
-    page = ui.shell("Screener", "Screener", "")
-    assert "wss://api.hyperliquid.xyz/ws" in page and "wss://api.hyperliquid-testnet.xyz/ws" in page
-    assert "allMids" in page and "fetch(" not in page
+    page, script = ui.shell("Screener", "Screener", ""), ui.assets()[ui.SCRIPT_FILE]
+    assert 'src="oi.js"' in page and 'href="oi.css"' in page
+    assert "wss://api.hyperliquid.xyz/ws" in script and "wss://api.hyperliquid-testnet.xyz/ws" in script
+    assert "allMids" in script and "fetch(" not in script
     assert "OpenInterests</span>" not in page and ">Testnet</span>" in page
 
 
