@@ -29,6 +29,16 @@ ONE CYCLE, every two seconds:
    it (place the new one, then cancel the old); at the exit, cancel what is
    left, and say the result from the fills once every order is confirmed.
 
+CLOSE POSITION (Vincent, 2026-10-05, frozen UX D3): a request the web writes
+after two presses (`close-requests.jsonl`, beside the decisions) is read once
+per request by this trader, at its next cycle. It sells what Testnet holds —
+reduce-only, sized by a fresh reading, never by the journal — and repeats
+while some is left, at most `MAX_CLOSE_ATTEMPTS` times per request; the rest
+stays under its stop, resized to it. The stop and the Target sale are
+cancelled only once the position reads flat (the exit, as for any other).
+An unknown order outcome does not stop it: the fresh reading sizes it, and
+the protection is kept. The exit is « closed by you ».
+
 TWO NETWORKS, ONE CONTRACT (Vincent, 2026-10-02): the LEVELS are Mainnet's
 — the plan's stop, Target and maximum price, and the trailing level, by the
 recommendation's own rule on Mainnet's closed 4-hour candles; the ORDERS,
@@ -57,7 +67,7 @@ from pathlib import Path
 
 from openinterests.research.machine.execution import (_EPS, RECONCILED, UNDETERMINED,
                                                       ExecutionRefusal, Journal,
-                                                      is_a_stop)
+                                                      client_id, is_a_stop)
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4.approved_order import ApprovedOrderRunner
 from openinterests.research.machine.l4.consumable import juger
@@ -75,6 +85,12 @@ log = logging.getLogger(__name__)
 
 D = Decimal
 INTENTIONS, DECISIONS = "intentions.jsonl", "decisions.jsonl"
+#: THE WEB'S CLOSE REQUESTS, written by the approval service beside its
+#: decisions — which their readers ignore — and read here.
+CLOSES = "close-requests.jsonl"
+#: A CLOSE IS REPEATED while some of the position is left, this many times
+#: per request at most; then it is said, and a new press asks again.
+MAX_CLOSE_ATTEMPTS = 5
 TESTNET_DIR = "testnet"
 JOURNAL, TRADES, STATE, GO = "journal.jsonl", "trades.jsonl", "state.json", "go.json"
 POLL_S, MANAGE_S = 2, 10
@@ -146,6 +162,9 @@ class Trader:
         self.log = registry.Writer(self.p["trades"])
         self._last_poll = None
         self._last_manage = 0.0
+        #: {trade: what its close shows now}, written in the state the web reads
+        self._closing = {}
+        self._closes_seen = None
         self._meta_cache = None
         self.go = None
         self.opened = False
@@ -366,7 +385,7 @@ class Trader:
         if first:
             self._recover_messages()
         self._send_confirmed(out, stale=first or stalled)
-        if out["sent"] or now - self._last_manage >= MANAGE_S:
+        if out["sent"] or self._close_asked_now() or now - self._last_manage >= MANAGE_S:
             self._manage(out)
             self._last_manage = now
         self._last_poll = self.clock()
@@ -545,6 +564,8 @@ class Trader:
             return
         szd, mark = self._meta()[coin]
         self._divergence(t, mark)
+        if self._close_asked(t) and self._close(t, orders, net, plan, szd, mark):
+            return
         if net is UNDETERMINED:
             episode = sum(1 for l in self.ex.journal.read() if l.get("event") == "undetermined"
                           and not l.get("resolved") and l.get("coin") == coin)
@@ -670,9 +691,8 @@ class Trader:
         if mark is not None and mark <= level:
             #: THE STOP IS THE EXIT: crossed before any protection held, the
             #: position is closed reduce-only, sized by a fresh reading.
-            n = sum(1 for c in t["own"] if c) + 1
             try:
-                self.ex.close_position(coin=coin, boundary=number * PER_TRADE + CLOSE_K + n)
+                self.ex.close_position(coin=coin, boundary=self._close_boundary(t))
                 self._note("close", intention_id=ident, why="stop crossed before protection")
             except ExecutionRefusal as exc:
                 log.error("close of %s refused: %s", ident, exc)
@@ -784,9 +804,13 @@ class Trader:
         oids = {o["oid"] for o in orders.values() if o["oid"] is not None}
         fills = [f for f in self._fills() if f.get("oid") in oids]
         res = tn.result(fills, stop=plan["initial_stop"])
-        closers = [o for o in orders.values() if o.get("intent") == "close" and o["filled"]]
+        yours = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
+        by_you = [o for c, o in orders.items() if c in yours and o["filled"]]
+        closers = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"]
+                   and c not in yours]
         stops = [o for o in orders.values() if is_a_stop(o) and o["filled"]]
-        reason = ("stop crossed before protection" if closers else
+        reason = ("closed by you" if by_you else
+                  "stop crossed before protection" if closers else
                   "trailing stop" if self._level(t, plan) > D(plan["initial_stop"]) and stops
                   else "stop")
         self._say(f"{t['ident']}:exit", tn.exited(t["number"], t["coin"], reason=reason,
@@ -801,6 +825,96 @@ class Trader:
             self._once(f"{t['ident']}:exit_sale", lambda: self._declare_sale(t, avg, size, at))
         self._note("closed", intention_id=t["ident"], outcome=reason,
                    pnl_usd=str(res["pnl_usd"]), r=None if res["r"] is None else str(res["r"]))
+        self._closing.pop(t["ident"], None)
+
+    # -- close position, asked on the web ------------------------------------------------
+
+    def _requests(self) -> list:
+        got = registry.read(self.approval / CLOSES)
+        if got["verdict"] == registry.ABSENT:
+            return []
+        if got["verdict"] != registry.INTACT:
+            log.error("close requests %s: %s", got["verdict"], got.get("why"))
+            return []
+        return [l for l in got["lines"] if l.get("event") == "close_requested"]
+
+    def _close_asked_now(self) -> bool:
+        """A request written since the last look: the trade is managed at once."""
+        try:
+            size = (self.approval / CLOSES).stat().st_size
+        except OSError:
+            return False
+        new, self._closes_seen = size != self._closes_seen, size
+        return new
+
+    def _close_asked(self, t) -> bool:
+        """Each request for this trade noted once, before anything is sent for
+        it; True once a close was asked."""
+        known = {l.get("request_id") for l in t["log"] if l["event"] == "close_requested"}
+        for r in self._requests():
+            if r.get("intention_id") == t["ident"] and r.get("request_id") not in known:
+                line = self._note("close_requested", intention_id=t["ident"],
+                                  request_id=r["request_id"])
+                t["log"].append(line)
+                known.add(r["request_id"])
+        return bool(known)
+
+    def _close_boundary(self, t) -> int:
+        """A close's own boundary in the trade's range, never one used before."""
+        base = t["number"] * PER_TRADE + CLOSE_K
+        used = [int(l["boundary"]) - base for l in self.ex.journal.read()
+                if l.get("event") == "target" and l.get("intent") == "close"
+                and int(l.get("boundary", -1)) // PER_TRADE == t["number"]]
+        used += [int(l["boundary"]) - base for l in t["log"] if l["event"] == "close_sent"]
+        return base + 1 + max([0, *used])
+
+    def _close(self, t, orders, net, plan, szd, mark) -> bool:
+        """One step of the close asked: True when this cycle's management is
+        done; False when the position reads flat (the exit follows, as for
+        any other) or when the outcome is unknown (its alert follows)."""
+        ident, number, coin = t["ident"], t["number"], t["coin"]
+        if net is not UNDETERMINED and abs(net) <= _EPS:
+            return False
+        if net is not UNDETERMINED:
+            #: THE REST STAYS PROTECTED: the stop is resized to what is left.
+            self._protect(t, net, self._level(t, plan), szd, mark)
+        lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]
+        tries = len(lines) - 1 - max(i for i, e in enumerate(lines) if e == "close_requested")
+        in_flight = any(o.get("intent") == "close" and o["closed"] is None
+                        and o["phase"] != RECONCILED for o in orders.values())
+        if not in_flight and tries < MAX_CLOSE_ATTEMPTS:
+            boundary = self._close_boundary(t)
+            line = self._note("close_sent", intention_id=ident, boundary=boundary,
+                              cloid=client_id(self.ex.candidate, coin, boundary, "close"))
+            t["log"].append(line)
+            tries += 1
+            try:
+                self.ex.close_position(coin=coin, boundary=boundary)
+            except ExecutionRefusal as exc:
+                log.error("close of %s: %s", ident, exc)
+        now = self.ex.exposure().get(coin, 0.0)
+        request = [l for l in t["log"] if l["event"] == "close_requested"][-1]["request_id"]
+        self._closing[ident] = {"request_id": request}
+        if now is UNDETERMINED or net is UNDETERMINED:
+            self._closing[ident].update(state="unknown")
+            return False
+        if now <= _EPS:
+            self._closing[ident].update(state="closing")
+            return True
+        mine = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
+        sold = any(o["filled"] > _EPS for c, o in self.ex.orders().items() if c in mine)
+        left = tn.qty_text(D(str(abs(now))))
+        if tries >= MAX_CLOSE_ATTEMPTS and not any(
+                o.get("intent") == "close" and o["closed"] is None and o["phase"] != RECONCILED
+                for c, o in self.ex.orders().items() if c in mine):
+            self._closing[ident].update(state="stalled", left=left)
+            asked = sum(1 for l in t["log"] if l["event"] == "close_requested")
+            self._say(f"{ident}:close_stalled:{asked}", tn.alert(number, coin, (
+                f"the close is not complete after {MAX_CLOSE_ATTEMPTS} attempts — {left} still "
+                f"held, under its stop; press Close position again")), alert=True)
+        else:
+            self._closing[ident].update(state="partly" if sold else "closing", left=left)
+        return True
 
     # -- the plan's fiche: the execution and its sales, as Testnet filled them -------------
 
@@ -848,7 +962,7 @@ class Trader:
         except ExecutionRefusal:
             pass
         state = {"at_ms": self._now_ms(), "open": self.opened, "why": self.why_closed,
-                 "account": self.account, "busy": busy}
+                 "account": self.account, "busy": busy, "closing": self._closing}
         tmp = self.p["state"].with_name(STATE + ".tmp")
         tmp.write_text(json.dumps(state, sort_keys=True) + "\n")
         os.replace(tmp, self.p["state"])

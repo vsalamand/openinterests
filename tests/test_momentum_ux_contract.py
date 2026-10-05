@@ -189,6 +189,14 @@ STATES = {
         {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209"},
         {"side": "A", "px": "0.13096", "sz": "147", "fee": "0.0087"},
         {"side": "A", "px": "0.12410", "sz": "295", "fee": "0.0165"}], stop="0.10161")),
+    #: CLOSE POSITION, pressed on the web (2026-10-05): the exit, and the close
+    #: that found no buyer after its attempts.
+    "exit-closed-by-you": lambda: tn.exited(1, "HBAR", reason="closed by you", res=tn.result([
+        {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209"},
+        {"side": "A", "px": "0.11020", "sz": "442", "fee": "0.0219"}], stop="0.10161")),
+    "alert-close-not-complete": lambda: tn.alert(1, "HBAR", (
+        "the close is not complete after 5 attempts — 221 still held, under its stop; "
+        "press Close position again")),
     "alert-not-protected": lambda: tn.alert(1, "HBAR", (
         "position NOT protected — the stop at 0.10161 was not accepted (rejected); "
         "retrying")),

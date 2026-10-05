@@ -79,7 +79,8 @@ def test_a_trade_running_shows_its_state_its_orders_and_reads_only_its_strategy(
     assert "Position open" in page and "since Sun 4 Oct 08:04" in page and "Fees −$0.04" in page
     assert "+$0.50" in page and "+0.3R" in page and "0.9× Long" in page
     assert '<span class="fchip ro">' in page and 'href="trade-mbs-AAVE-2026100308-2026100316.html"' in page
-    assert 'id="oidecide"' not in page and "Trailing stop" not in page
+    #: CLOSE POSITION (board 08): the desk's panel holds it at the bottom
+    assert 'id="oidecide"' in page and "Trailing stop" not in page
 
 
 def test_at_the_exit_the_stop_fills_and_the_target_sale_is_cancelled():
