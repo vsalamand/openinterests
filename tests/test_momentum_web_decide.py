@@ -143,23 +143,22 @@ def _call(port, path, *, body=None, cookie=None, header=True):
     return r.status, json.loads(r.read()), r.getheader("Set-Cookie")
 
 
-def test_the_api_decides_only_for_a_paired_phone_with_its_header(tmp_path, sdk_types):
+def test_any_browser_decides_without_signing_in_but_only_with_the_header(tmp_path,
+                                                                         sdk_types):
+    """ONE WEB, THE SAME EVERYWHERE (Vincent, 2026-10-05): the Mac and the phone
+    decide alike, with no sign-in and nothing asked of Telegram; security comes
+    with a production deployment. The header stays: a foreign page cannot add it
+    without a preflight this API never answers."""
     tn = TN(tmp_path)
     tn.notify()
     server = W.serve(desk(tn), 0)
     port = server.server_address[1]
     try:
-        assert _call(port, "/api/approve", body={"plan": PID})[0] == 401
-        code = desk(tn).sessions.issue_code()
-        assert _call(port, "/api/pair", body={"code": code}, header=False)[0] == 403
-        status, got, cookie = _call(port, "/api/pair", body={"code": code})
-        assert status == 200 and "HttpOnly" in cookie and "SameSite=Strict" in cookie
-        session = cookie.split(";")[0]
-        assert _call(port, "/api/approve", body={"plan": PID}, cookie=session, header=False)[0] == 403
-        status, got, _ = _call(port, "/api/approve", body={"plan": PID}, cookie=session)
+        assert _call(port, "/api/approve", body={"plan": PID}, header=False)[0] == 403
+        status, got, _ = _call(port, "/api/approve", body={"plan": PID})
         assert status == 200 and got["state"]["panel"] == "confirming"
-        status, got, _ = _call(port, f"/api/state?plan={PID}", cookie=session)
-        assert got["signed_in"] is True and got["panel"] == "confirming"
+        status, got, _ = _call(port, f"/api/state?plan={PID}")
+        assert status == 200 and got["panel"] == "confirming" and "signed_in" not in got
     finally:
         server.shutdown()
 

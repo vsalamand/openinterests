@@ -14,11 +14,12 @@ Mainnet reste hors de ce mandat. »
 - NO DOUBLE ORDER. The decision is written once (`decisions.jsonl`); the
   trader alone consumes it and sends one order per approved intention; the
   campaign's GO and breaker stay its locks. Nothing here sends an order.
-- ONLY VINCENT'S PHONE. `/web`, from the approver's own Telegram chat, sends a
-  one-time link (10 minutes); opening it pairs the phone: a random session
-  token in an HttpOnly, SameSite=Strict cookie, kept hashed on the VPS for 30
-  days. Every press also carries a header a foreign page cannot add without a
-  preflight this API never answers.
+- ONE WEB, THE SAME EVERYWHERE (Vincent, 2026-10-05): the Mac and the phone
+  decide alike, with no sign-in — the dashboard is reached through Vincent's
+  own tunnel; accounts come with a production deployment. Every press carries
+  a header a foreign page cannot add without a preflight this API never
+  answers. (`/web` and its pairing, 2026-10-04, decide nothing any more; they
+  leave the approval service at its next change, which reopens the GO.)
 - MAINNET IS OUT. A proposal that is not a Testnet order (a recommendation)
   is never approvable here; its page says why no order can be sent.
 
@@ -37,7 +38,6 @@ import time
 import uuid
 from contextlib import contextmanager
 from decimal import Decimal
-from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -45,7 +45,6 @@ from urllib.parse import parse_qs, urlparse
 log = logging.getLogger(__name__)
 D = Decimal
 
-COOKIE = "oi_session"
 HEADER = "X-OI-Decide"
 SESSION_DAYS = 30
 CODE_S = 600
@@ -346,17 +345,11 @@ def _handler(desk: Desk):
         def log_message(self, fmt, *args):            # quiet: no request lines in the journal
             return
 
-        def _token(self):
-            jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
-            return jar[COOKIE].value if COOKIE in jar else None
-
-        def _send(self, code, body, *, set_cookie=None):
+        def _send(self, code, body):
             data = json.dumps(body).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
-            if set_cookie:
-                self.send_header("Set-Cookie", set_cookie)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -376,33 +369,21 @@ def _handler(desk: Desk):
             if url.path != "/api/state":
                 return self._send(404, {"say": "Not found."})
             plan = (parse_qs(url.query).get("plan") or [""])[0]
-            signed = desk.sessions.valid(self._token())
             try:
                 with desk.service._verrou:
                     state = desk.state(plan)
             except Exception as exc:                        # noqa: BLE001
                 log.exception("web state %s", plan)
                 return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
-            return self._send(200, {**state, "signed_in": signed})
+            return self._send(200, state)
 
         def do_POST(self):
             url = urlparse(self.path)
             if self.headers.get(HEADER) != "1":
                 return self._send(403, {"say": "Refused."})
             body = self._body()
-            if url.path == "/api/pair":
-                token = desk.sessions.pair(body.get("code"))
-                if token is None:
-                    return self._send(403, {"say": "This link is no longer valid: send /web "
-                                                   "to the bot for a new one."})
-                cookie = (f"{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; "
-                          f"Max-Age={SESSION_DAYS * 86400}")
-                return self._send(200, {"say": "This phone can now decide on the dashboard."},
-                                  set_cookie=cookie)
             if not url.path.startswith("/api/") or url.path[5:] not in GESTURES:
                 return self._send(404, {"say": "Not found."})
-            if not desk.sessions.valid(self._token()):
-                return self._send(401, {"say": "Sign in first: send /web to the bot."})
             try:
                 out = desk.press(str(body.get("plan") or ""), url.path[5:])
             except Exception as exc:                        # noqa: BLE001

@@ -5,11 +5,14 @@ demeure une autre interface sur la même décision. Garde les deux appuis explic
 partagé, l'absence de double ordre et les verrous de campagne existants. Le Mainnet reste hors
 de ce mandat. »
 
+Vincent, 2026-10-05: « ne complexifie pas. LE web est le meme partout. La question de la
+sécurité viendra plus tard. UNe seule version web identique sur Mac et mobile. »
+
 ## 1 · The journey, by the questions one asks on the plan's page
 
 | Question | What the page answers | Where |
 |---|---|---|
-| Can I decide here? | « Decide this Testnet order » with Approve and Reject — or, on a phone not paired yet, « send /web to the bot, then open its link here, once » | the decision panel, under the card's lines |
+| Can I decide here? | « Decide this Testnet order » with Approve and Reject, in any browser that opens the dashboard — Mac or phone, nothing to sign in to | the decision panel, under the card's lines |
 | What will Approve do? | Nothing is sent: it shows the order to confirm | the panel's first line |
 | What exactly would be bought? | The card's lines at the price now: price, entry ≤ the buy limit, stop, Target and its level, the plan's RR, the size and its value, the risk and its real share of capital | the confirmation |
 | What do I risk? | « Risk −$5.00 at 102.73 (1 %) » — the real share: « (0.7 %) » when the order's value is capped at the capital | the card's Risk line |
@@ -19,7 +22,7 @@ de ce mandat. »
 | How long do I have? | The plan's validity; Confirm reads the Testnet ask again when the order leaves | « Valid until »; the confirmation's note |
 | Did it work? | « Confirmed — the order is sent by the trader within seconds »; then the page becomes the position: fill, stop, Target sale | the panel, then the plan's page |
 | Can I undo? | Before Confirm: Reject sends nothing. After Confirm: no undo — the stop protects the position | the confirmation's note, the confirmed panel |
-| Is it safe? | Only the phone paired from your own Telegram chat decides here, for 30 days; Testnet orders only — Mainnet is never decided here | the pairing page |
+| Is it safe? | The dashboard is reached only through Vincent's own SSH tunnel; no sign-in for now (accounts come with a production deployment); Testnet orders only — Mainnet is never decided here | — |
 
 ## 2 · What holds it
 
@@ -29,11 +32,13 @@ de ce mandat. »
 - **No double order.** The decision is written once; the trader alone consumes it and sends one
   order per approved intention; the campaign's GO and breaker stay its locks. A second Confirm,
   from either interface, is refused: « Already approved ».
-- **Only Vincent's phone.** `/web` in the approver's chat sends a one-time link (10 minutes); the
-  session is a random token in an HttpOnly, SameSite=Strict cookie, kept hashed on the VPS for 30
-  days; every press carries a header a foreign page cannot add. The API listens on 127.0.0.1:8789;
-  the dashboard's own server (127.0.0.1:8787, brought to the phone by the SSH tunnel) forwards
-  `/api/` to it (`scripts/machine/dashboard_server.py`).
+- **One web, the same everywhere (2026-10-05).** No sign-in: the Mac and the phone decide alike.
+  Every press carries a header a foreign page cannot add without a preflight the API never
+  answers. The API listens on 127.0.0.1:8789; the dashboard's own server (127.0.0.1:8787, brought
+  to the Mac and the phone by the SSH tunnel) forwards `/api/` to it
+  (`scripts/machine/dashboard_server.py`). The `/web` pairing of 2026-10-04 decides nothing any
+  more; the bot's `/web` command leaves the approval service at its next change (that file is in
+  the campaign's GO digest).
 - **A recommendation becomes an order again.** A plan proposed while orders were impossible (the
   campaign closed, the trader stopped) is proposed anew as a Testnet order once they are possible:
   a new number on the same list, whose button opens it; its former card says « replaced by #n ».

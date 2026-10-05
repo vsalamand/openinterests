@@ -246,13 +246,12 @@ DECIDE_JS = r"""
       if (s.panel === "to_decide") {
         html = "<h3>Decide this Testnet order</h3>"
           + (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : '<p>Approve shows the order to confirm. Nothing is sent before Confirm.</p>')
-          + (s.signed_in ? buttons(["approve", "Approve trade", !!s.refusal], ["reject", "Reject"])
-             : '<p class="muted">This phone cannot decide yet: send /web to the bot in Telegram, then open its link here, once.</p>');
+          + buttons(["approve", "Approve trade", !!s.refusal], ["reject", "Reject"]);
       } else {
         html = "<h3>Confirm the order</h3>" + lines
           + '<p class="muted">Confirm buys at once at the Testnet ask, at most the buy limit; what does not fill is cancelled. The size is set then, 1 % at risk. Reject sends nothing.</p>'
           + (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
-          + (s.signed_in ? buttons(["confirm", "Confirm", !!s.refusal], ["reject", "Reject"]) : "");
+          + buttons(["confirm", "Confirm", !!s.refusal], ["reject", "Reject"]);
       }
     } else if (s.panel === "approved") {
       html = '<h3 class="ok">Confirmed</h3><p>The order is sent by the trader within seconds; its fill, its stop and its Target sale appear here and in Telegram. It cannot be undone; the stop protects the position.</p>';
@@ -274,7 +273,7 @@ DECIDE_JS = r"""
     fetch("/api/" + g, {method: "POST", credentials: "same-origin",
       headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan})})
       .then(function (r) { return r.json(); })
-      .then(function (j) { el.classList.remove("busy"); if (j.state) draw(Object.assign({signed_in: true}, j.state), j.say, !j.ok); else draw(null, j.say, true); })
+      .then(function (j) { el.classList.remove("busy"); if (j.state) draw(j.state, j.say, !j.ok); else draw(null, j.say, true); })
       .catch(function () { el.classList.remove("busy"); draw(null, "Unreachable — nothing was decided. Telegram still works."); });
   }
   load();
@@ -288,28 +287,13 @@ def decision_panel(f) -> str:
             f'<p class="muted">Reading the decision…</p></div><script>{DECIDE_JS}</script>')
 
 
-PAIR_JS = r"""
-(function () {
-  var out = document.getElementById("pair"), code = location.hash.slice(1);
-  history.replaceState(null, "", location.pathname);
-  if (!code) { out.textContent = "This link carries no code: send /web to the bot again."; return; }
-  fetch("/api/pair", {method: "POST", credentials: "same-origin",
-    headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({code: code})})
-    .then(function (r) { return r.json(); }).then(function (j) { out.textContent = j.say; })
-    .catch(function () { out.textContent = "The dashboard could not be reached: nothing changed."; });
-})();
-"""
-
-
 def pair_page(rendered_ms: int) -> str:
-    """The page the /web link opens: it pairs this phone, once."""
+    """The page the former /web link opens: nothing to sign in to any more."""
     from . import pages
     body = (pages.UI + '<div class="hero"><h1>Decide on the dashboard</h1></div>'
-            '<p class="note" id="pair">Signing this phone in…</p>'
-            '<p class="note">Only the phone that opens the link from your own Telegram chat can '
-            'decide here, for 30 days. Testnet orders only: Mainnet is never decided here.</p>'
-            '<a class="back sec" href="index.html">Positions ›</a>'
-            f'<script>{PAIR_JS}</script><div class="tail"></div>')
+            '<p class="note">No sign-in is needed: every browser that opens the dashboard '
+            'decides there. Testnet orders only: Mainnet is never decided here.</p>'
+            '<a class="back sec" href="index.html">Positions ›</a><div class="tail"></div>')
     return pages.shell("Sign in", body, rendered_ms)
 
 
