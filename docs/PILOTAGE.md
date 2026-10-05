@@ -65,11 +65,10 @@ graphique construit par OpenInterests.
 ## 2 · Position actuelle (2026-10-04)
 
 **Momentum Breakout Swing, règles v3, recommande en production ; sa
-campagne d'ordres Testnet est FERMÉE en attente d'un `/checkpoint`** sur
-`c10c2de8` : la décision sur le tableau de bord (#723–#726 : Approve, Confirm
-et Reject sur la page du plan, même décision que Telegram) a changé le code
-que le GO épingle (dernier GO : 2026-10-04 17:23 UTC, jusqu'au 2026-10-09
-18:00 UTC). Premier trade réel : AAVE #3, rempli à 181,57
+campagne d'ordres Testnet est ouverte** avec la décision sur le tableau de
+bord (#723–#726), rouverte au checkpoint du 2026-10-05 07:01 UTC sur
+`ed97634f` (GO Vincent, jusqu'au 2026-10-09 18:00 UTC). AAVE #3 est sorti au
+stop le 2026-10-04 21:19 UTC (−1,96 $, −1,07R frais compris). Premier trade réel : AAVE #3, rempli à 181,57
 le 2026-10-04, toujours géré et protégé.
 
 | composant | état exact |
@@ -81,7 +80,7 @@ le 2026-10-04, toujours géré et protégé.
 | exécution Testnet | négociant démarré le 2026-10-02 16:54 UTC (#708, #709 ; `docs/machine/MOMENTUM-TESTNET.md`) : un ordre IOC à Confirm, un trade par contrat, risque 1 % du capital de référence (500 $) au stop ; compte public `0x2e50…6ba7`, agent « oi-bot-testnet » ; porte de retrait `refused_permission` ; GO jusqu'au 2026-10-09 18:00 UTC |
 | reprise après redémarrage du VPS | la clé vit dans `/run` : le négociant reste arrêté, le veilleur sans clé alerte ; reprise par `scripts/machine/momentum_testnet_key.sh` puis démarrage |
 | parcours AAVE (2026-10-04) | livré : taille à la limite IOC réellement envoyée (ask Testnet lu à l'envoi, plafonds scellés, risque et RR au remplissage), un seul message édité après Confirm, carte = graphique 4h avant le trade, tableau de bord graphique d'abord (Plan, Scan, Positions, Performance Momentum), rendus Telegram et web épinglés |
-| premier trade Testnet | AAVE #3 : 0,5 à 181,57 (règle d'avant : 0,37 % de risque) ; stop 177,91 et vente du tiers 207,77 posés et relus par le veilleur |
+| premier trade Testnet | AAVE #3 : 0,5 à 181,57 (règle d'avant : 0,37 % de risque), stop et vente posés ; sorti au stop 177,82 le 2026-10-04 21:19 UTC, −1,96 $ (−1,07R) |
 | BTC #2 (plan émis sous l'ancienne règle) | rejeté par Vincent |
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
