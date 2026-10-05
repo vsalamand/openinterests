@@ -200,6 +200,20 @@ class Desk:
                                mainnet=None if mainnet is None else mainnet[0],
                                divergence=DIVERGENCE)
 
+    def _recommendation_reason(self, f, proposition) -> str:
+        """Why a recommendation sends no order NOW: a contract absent from Testnet
+        first (lasting), then the trader's state, then the reason it was proposed
+        with (CRV, 2026-10-05: sealed « the campaign is not open », still shown
+        once the campaign had reopened)."""
+        s = self.service
+        try:
+            listed = s._prix_testnet(f["instrument"]) is not None
+        except Exception:                                   # noqa: BLE001
+            listed = True
+        if not listed:
+            return f"{f['instrument']} is not listed on Testnet"
+        return s._testnet_busy(proposition) or tg.no_order_reason(proposition)
+
     def _testnet_price_refusal(self, f) -> "str | None":
         """Testnet's own price against the plan's levels, said plainly."""
         from . import testnet as tn
@@ -246,7 +260,7 @@ class Desk:
                 now = ("builder-deployed markets (« xyz: ») are not executed on Testnet yet; "
                        "the plan stays a recommendation")
             else:
-                now = s._testnet_busy(proposition) or tg.no_order_reason(proposition)
+                now = self._recommendation_reason(f, proposition)
             return {**out, "panel": "recommendation",
                     "say": f"Recommendation only — no order can be sent: {now}.",
                     "testnet": self._testnet_price_refusal(f)}
