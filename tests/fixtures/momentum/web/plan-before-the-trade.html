@@ -10,7 +10,8 @@
   function draw(s, say, bad) {
     var html = "";
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
-    else if (s.panel === "filled" || s.panel === "none") { el.hidden = true; return; }
+    else if (s.panel === "none" || (s.panel === "filled" && !s.close)) { el.hidden = true; return; }
+    else if (s.panel === "filled") { html = closing(s); }
     else if (s.panel === "to_decide" || s.panel === "confirming") {
       var lines = s.preview ? '<div class="lines">' + s.preview.lines.map(function (l) { return "<div>" + l + "</div>"; }).join("") + "</div>" : "";
       if (s.panel === "to_decide") {
@@ -45,6 +46,22 @@
         + '<div class="row2"><button class="go" data-g="again">Propose again</button></div>';
     }
     return s.again_why ? '<p class="muted">Cannot be proposed again: ' + esc(s.again_why) + ".</p>" : "";
+  }
+  // CLOSE POSITION (2026-10-05): two presses; « Closed » only once the trader read it flat.
+  function closing(s) {
+    var c = s.close;
+    if (c === "open" || c === "stalled") {
+      return (c === "stalled" ? '<p class="why">' + esc(s.say) + "</p>"
+        : "<p>Sells the whole position at once, at most 1 % under the price · asks to confirm</p>")
+        + '<div class="row2"><button class="cl" data-g="close">Close position</button></div>';
+    }
+    if (c === "confirming") {
+      return "<h3>Close the position?</h3><p>One reduce-only order sells what Testnet holds now. The stop and the Target sale stay until the position reads flat.</p>"
+        + '<div class="row2"><button class="cl" data-g="close_confirm">Confirm close</button><button class="no" data-g="close_keep">Keep</button></div>';
+    }
+    if (c === "closed") { return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }
+    if (polls++ < 200) setTimeout(load, 3000);
+    return "<h3>" + esc(s.say) + "</h3>";
   }
   function load() {
     fetch("/api/state?plan=" + encodeURIComponent(plan), {credentials: "same-origin"})

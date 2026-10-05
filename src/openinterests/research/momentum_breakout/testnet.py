@@ -49,7 +49,8 @@ TARGET_SHARE = D(1) / D(3)
 CONFIRM_TO_SEND_S = 60
 #: WHY A TRADE ENDS, in the words of the messages.
 EXIT_WORDS = {"stop": "Stop", "trailing stop": "Trailing stop",
-              "stop crossed before protection": "Stop crossed before the protection"}
+              "stop crossed before protection": "Stop crossed before the protection",
+              "closed by you": "Closed by you"}
 
 
 def _step(sz_decimals: int) -> D:

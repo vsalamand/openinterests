@@ -3,44 +3,50 @@
  "validated": {
   "by": "Vincent",
   "at": "2026-10-05",
-  "words": "« Fige l'UX … » — « go » — « ok continue jusqu'au bout » (PR 2a, awaiting the grouped ratification of 2a, 2b and 2c)",
-  "from": "Deciding again on the Market view (frozen UX D4a): a plan rejected, or approved but never executed, still valid, offers « Propose again » — one press, a new card under a new number within a minute; otherwise why it cannot",
+  "words": "« ok continue » — the grouped ratification of 2a, 2b and 2c (PR 2b)",
+  "from": "Close position at the bottom of a running trade's Market view (board 08, frozen UX D3): two presses, then Closing…, Partly closed · N left · stop kept at N, Outcome unknown — protection kept, and Closed · by you only once the trader read the position flat",
   "previous": {
    "by": "Vincent",
    "at": "2026-10-05",
-   "words": "« Fige l'UX … » — « go » — « ok continue jusqu'au bout » (PR 1d, awaiting the grouped ratification of 1c and 1d)",
-   "from": "Positions, the Journal (Taken by default, Not taken with the reference outcome), the Trade view (running or closed, frozen at its entry, its real exit and fees from Testnet's fills, chart framed on its period, its orders) and the Order view (what Testnet filled) of the frozen UX, boards 03 to 06",
+   "words": "« Fige l'UX … » — « go » — « ok continue jusqu'au bout » (PR 2a, awaiting the grouped ratification of 2a, 2b and 2c)",
+   "from": "Deciding again on the Market view (frozen UX D4a): a plan rejected, or approved but never executed, still valid, offers « Propose again » — one press, a new card under a new number within a minute; otherwise why it cannot",
    "previous": {
     "by": "Vincent",
     "at": "2026-10-05",
-    "words": "« Fige l'UX … » — « go » — « ok continue jusqu'au bout » (PR 1c, awaiting the grouped ratification of 1c and 1d)",
-    "from": "the Market view of the frozen UX at the plan pages' addresses (boards 07, 08, 09, 10, 13, 14): head, Hyperliquid's market bar, chart then timeframes, the strategy above the trade block, the trade block with its bases and its worst case at the buy limit, the orders, the reasons, the market's order history, the decision held at the bottom; no tab bar on a detail view; a market page for every captured market, opened from the search",
+    "words": "« Fige l'UX … » — « go » — « ok continue jusqu'au bout » (PR 1d, awaiting the grouped ratification of 1c and 1d)",
+    "from": "Positions, the Journal (Taken by default, Not taken with the reference outcome), the Trade view (running or closed, frozen at its entry, its real exit and fees from Testnet's fills, chart framed on its period, its orders) and the Order view (what Testnet filled) of the frozen UX, boards 03 to 06",
     "previous": {
      "by": "Vincent",
      "at": "2026-10-05",
-     "words": "« Fige l'UX et propose ton plan de livraison pour validation » — puis « go » au plan (PR 1b)",
-     "from": "the Screener of the frozen UX as the home page (index.html, and screener.html kept): only the open positions and the plans still to decide, a plan Testnet cannot execute in grey, the RR at the price now, « Last scan HH:MM Paris » and the countdown to the next scan, the search icon and its page, live prices read by the browser; Positions at positions.html in the same shell; no brand line, « Testnet » alone",
+     "words": "« Fige l'UX … » — « go » — « ok continue jusqu'au bout » (PR 1c, awaiting the grouped ratification of 1c and 1d)",
+     "from": "the Market view of the frozen UX at the plan pages' addresses (boards 07, 08, 09, 10, 13, 14): head, Hyperliquid's market bar, chart then timeframes, the strategy above the trade block, the trade block with its bases and its worst case at the buy limit, the orders, the reasons, the market's order history, the decision held at the bottom; no tab bar on a detail view; a market page for every captured market, opened from the search",
      "previous": {
       "by": "Vincent",
       "at": "2026-10-05",
-      "words": "« Fige l'UX et propose ton plan de livraison pour validation » — puis « go » au plan (PR 1a)",
-      "from": "the web chart of the frozen UX (reviews 09-screener-home, UX-FIGEE): 15M added to the timeframes; no line nor label for the entry, stop, Target and buy limit (the zones say the trade); key levels without their value on the axis; the price now with its line and value; « Hyperliquid · » in the watermark; prices to the market's own precision",
+      "words": "« Fige l'UX et propose ton plan de livraison pour validation » — puis « go » au plan (PR 1b)",
+      "from": "the Screener of the frozen UX as the home page (index.html, and screener.html kept): only the open positions and the plans still to decide, a plan Testnet cannot execute in grey, the RR at the price now, « Last scan HH:MM Paris » and the countdown to the next scan, the search icon and its page, live prices read by the browser; Positions at positions.html in the same shell; no brand line, « Testnet » alone",
       "previous": {
        "by": "Vincent",
        "at": "2026-10-05",
-       "words": "« ne complexifie pas. LE web est le meme partout. La question de la sécurité viendra plus tard. UNe seule version web identique sur Mac et mobile. »",
-       "from": "the plan page decides in any browser, with no sign-in: the « send /web to the bot » line removed",
+       "words": "« Fige l'UX et propose ton plan de livraison pour validation » — puis « go » au plan (PR 1a)",
+       "from": "the web chart of the frozen UX (reviews 09-screener-home, UX-FIGEE): 15M added to the timeframes; no line nor label for the entry, stop, Target and buy limit (the zones say the trade); key levels without their value on the axis; the price now with its line and value; « Hyperliquid · » in the watermark; prices to the market's own precision",
        "previous": {
         "by": "Vincent",
-        "at": "2026-10-04",
-        "words": "« je veux Approve, Confirm et Reject directement sur le web … Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux clés, afficher et changer le timeframe avec 4H par défaut … Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'exécution. Choisis l'implémentation »",
-        "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+        "at": "2026-10-05",
+        "words": "« ne complexifie pas. LE web est le meme partout. La question de la sécurité viendra plus tard. UNe seule version web identique sur Mac et mobile. »",
+        "from": "the plan page decides in any browser, with no sign-in: the « send /web to the bot » line removed",
         "previous": {
          "by": "Vincent",
          "at": "2026-10-04",
-         "from": "the consolidated AAVE journey mock-up (reviews 1dda0be), validated as the product direction",
-         "words": "« Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet jusqu'à livraison et vérification, sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
-         "note": "plan-before-the-trade re-rendered with the size rule's estimate (« Size ≈ … set at Confirm », « Risk … at the price (1 %) »), as on the validated mock-up"
+         "words": "« je veux Approve, Confirm et Reject directement sur le web … Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux clés, afficher et changer le timeframe avec 4H par défaut … Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'exécution. Choisis l'implémentation »",
+         "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+         "previous": {
+          "by": "Vincent",
+          "at": "2026-10-04",
+          "from": "the consolidated AAVE journey mock-up (reviews 1dda0be), validated as the product direction",
+          "words": "« Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet jusqu'à livraison et vérification, sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
+          "note": "plan-before-the-trade re-rendered with the size rule's estimate (« Size ≈ … set at Confirm », « Risk … at the price (1 %) »), as on the validated mock-up"
+         }
         }
        }
       }
@@ -53,8 +59,8 @@
  "states": {
   "journal": "82a0341a5bb168ec3bafb51335768027b2d3dfeacbc32118fb7964fa558a5c0c",
   "performance": "169a1ba3cbc602b5544fbdeade0fb234266157bcc5e9807f665d0cbf083a7ae8",
-  "plan-after-the-fill": "a90304faca302081afa4494283dc35a41a452d8975d34ebd6c7123d22ea2cd98",
-  "plan-before-the-trade": "b0b7b5d48539bb8c1db2e603a51d7a52e351f60984be79a4be169adb17822d86",
+  "plan-after-the-fill": "3d374c9b24d7a64bbb05ec7b3eed125895cdd7a89685f44ef7f00989d168312d",
+  "plan-before-the-trade": "e7e69bb65f693565c7a4a179901bcc3cb16876366f1e96fe9ae9320a2dbcf577",
   "positions": "23aab65f1d750a8b3992e59324a74747cbcc24c98759090e3a95fec972939fa6",
   "scan-0600": "6bc0960036f6b136f8433063c2a4bf43c2c861bf69d51e387b95b7282a489873",
   "screener-0601": "f55e4f27315edcd72417380cdbe2588f7439a6dd1e79ec7a8ea0bd2717d927ce",

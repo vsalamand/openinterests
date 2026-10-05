@@ -25,6 +25,12 @@ Mainnet reste hors de ce mandat. »
   (`again`): a request beside the decisions, which the notifier turns into a
   new proposal under a new number within a minute. Nothing is decided by
   it; the new card is decided by the same two presses.
+- CLOSE POSITION (Vincent, 2026-10-05, frozen UX D3): two presses here —
+  Close position, then Confirm close within a minute — write ONE durable
+  request (`trader.CLOSES`, beside the decisions); the trader reads it once
+  and sells what Testnet holds. Nothing here sends an order; a request
+  already being carried out is never written twice, and the page says
+  « Closed » only once the trader read the position flat.
 - MAINNET IS OUT. A proposal that is not a Testnet order (a recommendation)
   is never approvable here; its page says why no order can be sent.
 
@@ -56,6 +62,12 @@ CODE_S = 600
 SESSIONS = "web-sessions.json"
 GESTURES = {"approve": "a", "confirm": "c", "reject": "r"}
 AGAIN_GESTURE = "again"
+#: THE CLOSE'S TWO PRESSES, and the press that withdraws the first.
+CLOSE_GESTURES = ("close", "close_confirm", "close_keep")
+CLOSE_CONFIRM_S = 60
+#: What the page says of a close, at each step the trader reports.
+CLOSING = "Closing…"
+UNKNOWN = "Outcome unknown — protection kept; nothing new until Testnet confirms"
 #: THE TESTNET PRICE MAY NOT STRAY FROM MAINNET'S BY MORE (the trader's own bound).
 DIVERGENCE = D("0.01")
 
@@ -164,6 +176,9 @@ class Desk:
         #: THE SERVICE'S CLOCK, the one its decisions and the trader's state are dated by
         self.clock = lambda: _seconds(service._now())
         self._again = None
+        #: {trade: when Close position was pressed} — the first of the two presses
+        self._close_first = {}
+        self._closes = None
 
     # -- reading ------------------------------------------------------------------------
 
@@ -255,7 +270,8 @@ class Desk:
         out = {"plan_id": plan_id, "coin": f["instrument"],
                "number": (f.get("approval") or {}).get("number")}
         if f["execution"]["state"] == "declared":
-            return {**out, "panel": "filled", "say": "Filled — the position is followed below."}
+            return {**out, "panel": "filled", "say": "Filled — the position is followed below.",
+                    **self._close_view(f)}
         proposition = self._proposal(f)
         if proposition is None:
             return {**out, "panel": "not_proposed", "say": "Not proposed yet."}
@@ -361,6 +377,91 @@ class Desk:
         log.info("web again on %s", plan_id)
         return {"ok": True, "say": "Proposed again within a minute, under a new number.",
                 "state": self.state(plan_id)}
+    # -- close position -----------------------------------------------------------------
+
+    def _closes_path(self) -> Path:
+        from .trader import CLOSES
+        return Path(self.service.repondeur._intentions).with_name(CLOSES)
+
+    def _requests(self, ident) -> list:
+        from ..machine.l4 import registry
+        return [l for l in registry.read(self._closes_path()).get("lines", ())
+                if l.get("event") == "close_requested" and l.get("intention_id") == ident]
+
+    def _close_view(self, f) -> dict:
+        """The close of the plan's trade, as the page shows it: `close` is
+        open, confirming, closing, partly, unknown, stalled or closed."""
+        from ..machine.l4 import registry
+        from . import trader as T
+        ident = (f.get("approval") or {}).get("intention_id")
+        if not ident:
+            return {}
+        root = self.service._momentum
+        lines = registry.read(T.paths(root)["trades"]).get("lines", ())
+        closed = next((l for l in lines if l.get("event") == "closed"
+                       and l.get("intention_id") == ident), None)
+        asked = self._requests(ident)
+        if closed is not None:
+            outcome = closed.get("outcome")
+            if outcome == "closed by you":
+                return {"close": "closed", "say": "Closed · by you"}
+            by = "the trailing stop" if outcome == "trailing stop" else "the stop"
+            return {"close": "closed", "say": f"Already closed by {by}" if asked
+                    else f"Closed by {by}"}
+        first = self._close_first.get(ident)
+        confirming = first is not None and self.clock() - first <= CLOSE_CONFIRM_S
+        view = ((T.read_state(root, int(self.clock() * 1000)) or {}).get("closing") or {}).get(ident)
+        if view and asked and view.get("request_id") != asked[-1].get("request_id"):
+            view = None                                     # the trader has not read the new one yet
+        if not asked or (view or {}).get("state") == "stalled":
+            if confirming:
+                return {"close": "confirming"}
+            if not asked:
+                return {"close": "open"}
+            left = view["left"]
+            return {"close": "stalled", "say": (
+                f"Not closed after {T.MAX_CLOSE_ATTEMPTS} attempts · {left} left · stop kept at "
+                f"{left} — press Close position again")}
+        state = (view or {}).get("state", "closing")
+        if state == "partly":
+            left = view["left"]
+            return {"close": "partly", "say": f"Partly closed · {left} left · stop kept at {left}"}
+        if state == "unknown":
+            return {"close": "unknown", "say": UNKNOWN}
+        return {"close": "closing", "say": CLOSING}
+
+    def close(self, plan_id, gesture) -> dict:
+        """One of the close's presses; the page's new state with it."""
+        from ..machine.l4 import registry
+        f = self._plan(plan_id)
+        if f is None or f["execution"]["state"] != "declared" \
+                or not (f.get("approval") or {}).get("intention_id"):
+            return {"ok": False, "say": "No open position on this plan."}
+        ident = f["approval"]["intention_id"]
+        with self.service._verrou:
+            now = self.clock()
+            view = self._close_view(f)["close"]
+            if view == "closed":
+                return {"ok": False, "say": "This position is closed.", "state": self.state(plan_id)}
+            if view not in ("open", "confirming", "stalled"):
+                return {"ok": False, "say": "The close is already asked; nothing more is sent.",
+                        "state": self.state(plan_id)}
+            if gesture == "close":
+                self._close_first[ident] = now
+                return {"ok": True, "say": "", "state": self.state(plan_id)}
+            first = self._close_first.pop(ident, None)
+            if gesture == "close_keep":
+                return {"ok": True, "say": "Kept — nothing was sent.", "state": self.state(plan_id)}
+            if first is None or now - first > CLOSE_CONFIRM_S:
+                return {"ok": False, "say": "Press Close position first.",
+                        "state": self.state(plan_id)}
+            if self._closes is None:
+                self._closes = registry.Writer(self._closes_path())
+            self._closes.append({"event": "close_requested", "intention_id": ident,
+                                 "plan_id": plan_id, "request_id": uuid.uuid4().hex,
+                                 "at_ms": int(now * 1000)})
+        log.info("web close asked on %s", plan_id)
+        return {"ok": True, "say": CLOSING, "state": self.state(plan_id)}
 
     # -- pressing -----------------------------------------------------------------------
 
@@ -399,6 +500,8 @@ class Desk:
         from . import testnet as tn
         if gesture == AGAIN_GESTURE:
             return self.again(plan_id)
+        if gesture in CLOSE_GESTURES:
+            return self.close(plan_id, gesture)
         if gesture not in GESTURES:
             return {"ok": False, "say": "Unknown action."}
         f = self._plan(plan_id)
@@ -469,7 +572,8 @@ def _handler(desk: Desk):
                 return self._send(403, {"say": "Refused."})
             body = self._body()
             if not url.path.startswith("/api/") or (url.path[5:] not in GESTURES
-                                                    and url.path[5:] != AGAIN_GESTURE):
+                                                    and url.path[5:] != AGAIN_GESTURE
+                                                    and url.path[5:] not in CLOSE_GESTURES):
                 return self._send(404, {"say": "Not found."})
             try:
                 out = desk.press(str(body.get("plan") or ""), url.path[5:])

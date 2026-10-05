@@ -42,6 +42,7 @@ CSS = """
 .dock .decide button{flex:1;min-height:48px;border-radius:12px;font:600 16px 'IBM Plex Sans',system-ui,sans-serif}
 .dock .decide .go{background:#4ADE80;border:1px solid #4ADE80;color:#06210F}
 .dock .decide .no{background:transparent;border:1px solid #2A2A2F;color:#F2F2F0}
+.dock .decide .cl{background:transparent;border:1px solid #FB7185;color:#FB7185}
 .dock .decide button:disabled{opacity:.35}.dock .decide.busy{opacity:.6;pointer-events:none}
 .dock .decide .lines{font-size:13px;color:#C8C8C4;margin-bottom:8px}
 @media(min-width:900px){.page .dock{max-width:976px;margin-left:auto;margin-right:auto}}
@@ -540,7 +541,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
             + (f'<div class="trail"><div class="th"><h4>Trailing stop</h4></div>'
                f'<div class="fig"><div>Current stop<b>{h(price_text(stop))}</b></div></div></div>'
                if trailing.get("active") else "")
-            + criteria(f) + history_card(history))
+            + criteria(f) + history_card(history) + dock_decision(f))
     return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
 
 

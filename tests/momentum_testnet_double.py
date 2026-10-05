@@ -6,7 +6,8 @@ models, explicitly:
 
 - an IOC limit buy fills at the mark when the mark is at or under its
   limit (a fraction of it when `ioc_fraction` says so), otherwise answers
-  the documented error « Order could not immediately match… »;
+  the documented error « Order could not immediately match… »; a
+  reduce-only IOC sale (a close) alike, never more than the position;
 - a reduce-only trigger (stop) rests and fires when `tick` puts the mark at
   or under it: a market sale at the mark, under the SAME oid, its status
   « triggered » for `triggered_reads` status reads, then « filled »;
@@ -112,7 +113,7 @@ class Book:
             qty = (size * self.ioc_fraction).quantize(D(1).scaleb(-self.szd[name]),
                                                       rounding=ROUND_FLOOR)
             if reduce_only:
-                qty = min(size, held)
+                qty = min(qty, held)
             if qty <= 0:
                 return _error(NO_MATCH)
             self._fill(name, oid, "B" if is_buy else "A", qty, m)
