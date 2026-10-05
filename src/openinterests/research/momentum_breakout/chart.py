@@ -74,6 +74,16 @@ def _ms(iso: str) -> int:
     return ms(iso)
 
 
+def price_decimals(price) -> int:
+    """The decimals a price shows, as Hyperliquid quotes it: five significant
+    figures, six decimals at most (Vincent, 2026-10-05: two fixed decimals
+    showed every CRV level as « 0.40 »)."""
+    x = abs(Decimal(str(price)))
+    if x == 0:
+        return 2
+    return max(0, min(6, 4 - x.adjusted()))
+
+
 def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = None) -> dict:
     """The data of one chart. `mode` « pre »: the candles closed by
     `until_ms` (the moment the chart is sent), the plan price and the buy
@@ -102,7 +112,7 @@ def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = N
         "stop": float(fiche["initial_stop"]), "target": float(t["price"]),
         "target_kind": t["kind"], "entry": entry, "entry_label": entry_label,
         "limit": float(fiche["entry_window"]["max_price"]) if mode == "pre" else None,
-        "from": start // 1000,
+        "from": start // 1000, "dec": price_decimals(entry),
         "levels": [float(o["price"]) for o in t.get("obstacles", []) if o["price"] != t["price"]],
         "abc": [{"name": n, "price": float(s[p]), "time": _ms(s[a]) // H4_MS * H4_MS // 1000}
                 for n, p, a in (("A", "origin", "origin_at"), ("B", "entry", "entry_at"),
@@ -110,13 +120,26 @@ def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = N
     }
 
 
+def closed(p: dict, *, exit_ms: int) -> dict:
+    """A CLOSED TRADE'S CHART (Vincent, 2026-10-05): the zones stop at the exit's
+    candle, and the chart is framed on the trade — sixteen candles before the
+    entry, six after the exit; no price now."""
+    times = [b["time"] for b in p["bars"]]
+    to = exit_ms // H4_MS * H4_MS // 1000
+    return {**p, "to": to, "frame": {"from": times.index(p["from"]) - 16, "to": times.index(to) + 6}}
+
+
 #: ONE DRAWING for the page and the picture: candles, the stop, entry and Target
 #: lines named on the axis, the levels between in grey, A·B·C, and the risk and
-#: reward zones from the entry's candle to the right edge.
+#: reward zones from the entry's candle to the right edge. With `{web: true}`
+#: (the frozen UX of 2026-10-05), the web chart names no position line — the
+#: zones say the trade —, keeps the key levels' lines without their value, shows
+#: the price now with its value, says it is Hyperliquid's and quotes prices to
+#: the market's own precision; the card's picture is unchanged.
 DRAW_JS = r"""
 function oiDrawChart(el, p, o) {
   o = o || {};
-  var L = LightweightCharts, H4 = 14400, small = !!o.small;
+  var L = LightweightCharts, H4 = 14400, small = !!o.small, web = !!o.web;
   var c = L.createChart(el, {autoSize: true,
     layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small},
     grid: {vertLines: {visible: false}, horzLines: {color: small ? "transparent" : "#161c25"}},
@@ -124,10 +147,12 @@ function oiDrawChart(el, p, o) {
     timeScale: {visible: !small, borderVisible: false, rightOffset: small ? 4 : 10},
     handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
-    wickUpColor: "#26a69a", wickDownColor: "#ef5350", priceLineVisible: false, lastValueVisible: false,
+    wickUpColor: "#26a69a", wickDownColor: "#ef5350", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
     autoscaleInfoProvider: function (orig) { var r = orig(); return r && {priceRange: {
       minValue: Math.min(r.priceRange.minValue, p.stop), maxValue: Math.max(r.priceRange.maxValue, p.target)}}; }});
   s.setData(p.bars);
+  if (web && p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
+  c.oiLines = []; c.oiLast = web && !p.to;
   function Box(p0, p1, color) { this.p0 = p0; this.p1 = p1; this.color = color; }
   Box.prototype.attached = function (a) { this.a = a; };
   Box.prototype.paneViews = function () { var me = this; return [{zOrder: function () { return "bottom"; },
@@ -137,27 +162,36 @@ function oiDrawChart(el, p, o) {
           y1 = me.a.series.priceToCoordinate(me.p1);
       if (x0 === null || y0 === null || y1 === null) return;
       t.useBitmapCoordinateSpace(function (sc) { var g = sc.context;
+        var ts = me.a.chart.timeScale(), x1 = p.to ? ts.timeToCoordinate(p.to) : null;
+        var w = x1 === null ? sc.bitmapSize.width - x0 * sc.horizontalPixelRatio
+                            : (x1 + ts.options().barSpacing / 2 - x0) * sc.horizontalPixelRatio;
         g.fillStyle = me.color; g.fillRect(x0 * sc.horizontalPixelRatio, Math.min(y0, y1) * sc.verticalPixelRatio,
-          sc.bitmapSize.width - x0 * sc.horizontalPixelRatio, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
+          w, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
   s.attachPrimitive(new Box(p.entry, p.target, "rgba(38,166,154,.16)"));
   s.attachPrimitive(new Box(p.stop, p.entry, "rgba(239,83,80,.2)"));
   //: NO LINE DOUBLES THE POSITION (Vincent, 2026-10-04): the entry, the stop,
   //: the Target and the buy limit are read on the box and named on the axis;
   //: only the key levels keep their horizontal line.
-  function line(price, color, title, style, w, drawn) { s.createPriceLine({price: price, color: color,
-    lineWidth: w, lineStyle: style, lineVisible: !!drawn, axisLabelVisible: !small, title: small ? "" : title}); }
-  line(p.target, "#26a69a", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
-  line(p.stop, "#ef5350", "Stop", 0, 2, false);
-  if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
+  function line(price, color, title, style, w, drawn) { var axis = !small && !(web && drawn);
+    c.oiLines.push({price: price, axis: axis, title: small || web ? "" : title});
+    s.createPriceLine({price: price, color: color, lineWidth: w, lineStyle: style, lineVisible: !!drawn,
+      axisLabelVisible: axis, title: small || web ? "" : title}); }
+  if (!web) {
+    line(p.target, "#26a69a", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
+    line(p.stop, "#ef5350", "Stop", 0, 2, false);
+    if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
+  }
   if (!small) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   if (!small && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
-    lines: [{text: p.coin.split(":").pop() + " · " + (p.tf || "4H"), color: "rgba(200,200,196,.55)", fontSize: 13}]});
+    lines: [{text: (web ? "Hyperliquid · " : "") + p.coin.split(":").pop() + " · " + (p.tf || "4H"),
+             color: "rgba(200,200,196,.55)", fontSize: 13}]});
   var tfs = p.tf_s || H4;
   //: A·B·C are the 4h structure's pivots: named up to 4H, never on a wider timeframe.
   if (!small && tfs <= H4) L.createSeriesMarkers(s, p.abc.map(function (m) { return {time: Math.floor(m.time / tfs) * tfs,
     position: m.name === "B" ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name}; }));
   var n = p.bars.length;
+  if (p.frame) { c.timeScale().setVisibleLogicalRange(p.frame); return c; }
   c.timeScale().setVisibleLogicalRange({from: n - (small ? 30 : %(framed)d), to: n + (small ? 4 : 10)});
   return c;
 }
@@ -167,11 +201,12 @@ function oiDrawChart(el, p, o) {
 #: THE TIMEFRAMES OF THE WEB CHART (Vincent, 2026-10-04): 4H by default, from
 #: the detection's candles; the others read by the browser itself from
 #: Hyperliquid's public info (it allows any origin) — no read from the VPS.
-TIMEFRAMES = (("1H", "1h", 3600), ("4H", "4h", 14400), ("1D", "1d", 86400), ("1W", "1w", 604800))
+TIMEFRAMES = (("15M", "15m", 900), ("1H", "1h", 3600), ("4H", "4h", 14400), ("1D", "1d", 86400),
+              ("1W", "1w", 604800))
 SWITCH_JS = r"""
 function oiTimeframes(el, bar, p) {
   var chart = null, base = p.bars;
-  function draw(q) { if (chart) chart.remove(); chart = oiDrawChart(el, q); }
+  function draw(q) { if (chart) chart.remove(); chart = oiDrawChart(el, q, {web: true}); }
   draw(p);
   bar.querySelectorAll("button").forEach(function (b) {
     b.addEventListener("click", function () {
