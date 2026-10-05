@@ -821,6 +821,12 @@ def write_site(fichiers: dict, out_dir, *, sole_owner_of=()) -> None:
     racine.mkdir(parents=True, exist_ok=True)
     for nom, texte in fichiers.items():
         cible = racine / nom
+        #: A PAGE UNCHANGED IS NOT REWRITTEN (Momentum's 331 market pages, every minute).
+        try:
+            if cible.read_text(encoding="utf-8") == texte:
+                continue
+        except OSError:
+            pass
         cible.parent.mkdir(parents=True, exist_ok=True)
         tmp = cible.with_name(cible.name + ".tmp")
         tmp.write_text(texte, encoding="utf-8")

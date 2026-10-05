@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, pages, testnet, ui, web
+from openinterests.research.momentum_breakout import chart, market, pages, testnet, ui, web
 from openinterests.research.paper import dashboard
 
 HERE = Path(__file__).parent / "fixtures" / "momentum" / "web"
@@ -74,12 +74,16 @@ def states(root) -> dict:
     marks = {"AAVE": AAVE_MARK}
     # the plan's page before the trade: the candles closed by 06:00, as sent then
     pre_root_close = 1791086400000
-    pre = web.plan_page(_before_the_trade(), rendered_ms=pre_root_close + 30_000,
-                        candles=[k for k in chart.load_candles(root, "AAVE")
-                                 if k["t"] + chart.H4_MS <= pre_root_close],
-                        mark=D("182.23"))
-    post = web.plan_page(FICHES[0], rendered_ms=NOW, candles=chart.load_candles(root, "AAVE"),
-                         mark=AAVE_MARK)
+    #: THE MARKET VIEW (frozen UX, boards 07 and 08): AAVE #3 to decide at 06:00:30,
+    #: the account worth $99.92; then the trade running at 10:00.
+    pre = market.plan_view(_before_the_trade(), candles=[k for k in chart.load_candles(root, "AAVE")
+                                                         if k["t"] + chart.H4_MS <= pre_root_close],
+                           capture=None, marks={"AAVE": D("182.23")}, account=D("99.92"),
+                           now_ms=pre_root_close + 30_000, history=[])
+    post = market.running_view(FICHES[0], candles=chart.load_candles(root, "AAVE"), capture=None,
+                               marks=marks, account=D("99.92"), now_ms=NOW,
+                               orders=[{"title": "Buy 0.5", "kind": "Limit IOC", "status": "Filled $181.57",
+                                        "cls": "ok", "when": "Sun 08:04:38"}], history=[])
     #: THE FROZEN UX (2026-10-05): the Screener as the home page, AAVE held — and,
     #: before its fill, AAVE #3 as a candidate at 06:01 (its card's moment).
     capture = {"t_ms": NOW, "ctx": {"AAVE": ["476447.7", "182.3", "182.35", "0.0000010624",
@@ -138,11 +142,10 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     """The same AAVE trade on every page: RR 7.2 from the fill, +0.3R at
     182.565, the plan's RR 5.9 before it, never a future candle before it."""
     s = states(root)
-    assert "RR <b>5.9</b> · from the detection price 182.23" in s["plan-before-the-trade"]
-    #: the size rule's estimate on AAVE's own step (two decimals), as on the mock-up
-    assert "Size <b>≈ 1.15 AAVE</b> · $210 · set at Confirm" in s["plan-before-the-trade"]
-    assert "Risk <b>−$4.97</b> at 182.23 (1 %)" in s["plan-before-the-trade"]
-    assert "181.57" not in s["plan-before-the-trade"].split("oiTimeframes(document")[1]
+    pre = s["plan-before-the-trade"]
+    assert ">5.9<" in pre and "Position size $210 · 1.15 AAVE" in pre and "−$4.97" in pre
+    assert "At the buy limit $187.86: 0.5 AAVE, RR 2.0." in pre and "2.1× Long" in pre
+    assert "181.57" not in pre.split("oiTimeframes(document")[1]
     for page in ("plan-after-the-fill", "positions"):
         assert "+0.3R" in s[page] and "7.2" in s[page]
     #: the Screener (frozen UX): AAVE held at +0.55 % (182.565 against the 181.57 fill),
@@ -182,5 +185,5 @@ def test_the_live_render_keeps_the_testnet_trade_on_the_plan_page(root, monkeypa
     (root / "scans").mkdir(exist_ok=True)
     shutil.copy(DATA / "scan-h4-2026-10-04T04.json", root / "scans")
     files = pages.render_live(root, FICHES, rendered_ms=NOW, marks={"AAVE": AAVE_MARK})
-    assert "The order" in files[f"plan-{AAVE['plan_id']}.html"]
+    assert "Position open" in files[f"plan-{AAVE['plan_id']}.html"] and "+0.3R" in files[f"plan-{AAVE['plan_id']}.html"]
     assert "screener.html" in files
