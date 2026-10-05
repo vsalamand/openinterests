@@ -199,6 +199,48 @@ def test_a_recommendation_proposed_while_closed_becomes_a_testnet_order_once_reo
 
 
 
+def _reopen(tn):
+    from tests.test_momentum_testnet_trader import CAMPAIGN, _unblock
+    from openinterests.research.momentum_breakout import telegram as tg
+    tn.write_go()
+    _unblock()(journal_path=tn.p["journal"], candidate=tg.STRATEGY_ID, run=CAMPAIGN,
+               why="GO Vincent (test)")
+    tn.trader.open_campaign()
+    tn.cycle()
+
+
+def test_a_contract_absent_from_testnet_says_so_even_while_the_campaign_is_closed(
+        tmp_path, sdk_types):
+    """CRV, 2026-10-05: proposed while the campaign was closed, its card said « the
+    Testnet campaign is not open » — a passing reason — though CRV is not listed on
+    Testnet at all, which no reopening changes. The lasting reason is said."""
+    from openinterests.research.momentum_breakout import telegram as tg
+    tn = TN(tmp_path, go=False)                        # the campaign is closed
+    del tn.book.marks["COINA"]                         # and COINA is not on Testnet
+    tn.notify()
+    lines = (tn.sc.approval / "intentions.jsonl").read_text().splitlines()
+    proposed = [l for l in map(json.loads, lines) if l.get("event") == "proposée"]
+    assert tg.no_order_reason(proposed[-1]) == "COINA is not listed on Testnet"
+    st = desk(tn).state(PID)
+    assert st["say"] == ("Recommendation only — no order can be sent: "
+                         "COINA is not listed on Testnet.")
+
+
+def test_a_recommendation_says_the_reason_now_once_the_campaign_reopened(tmp_path,
+                                                                         sdk_types):
+    """CRV as it stands: sealed « the campaign is not open », the campaign reopened,
+    the contract absent from Testnet — not upgraded, and the page says why now."""
+    tn = TN(tmp_path, go=False)
+    tn.notify()
+    del tn.book.marks["COINA"]
+    _reopen(tn)
+    assert tn.notify().get("upgraded") is None
+    st = desk(tn).state(PID)
+    assert st["panel"] == "recommendation"
+    assert st["say"] == ("Recommendation only — no order can be sent: "
+                         "COINA is not listed on Testnet.")
+
+
 def test_a_builder_market_says_it_is_not_executed_and_why_testnet_would_refuse(tmp_path,
                                                                               sdk_types):
     """BRENTOIL (« xyz: »), 2026-10-04: the reason now, and Testnet's own price."""

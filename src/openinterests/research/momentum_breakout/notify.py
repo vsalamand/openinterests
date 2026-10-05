@@ -292,14 +292,19 @@ class Notifier:
         state = trader.read_state(self.root, self.now_ms)
         if not state:
             return paper("Testnet orders are off")
+        #: A LASTING REASON BEFORE A PASSING ONE (CRV, 2026-10-05): a contract absent
+        #: from Testnet stays a recommendation whatever the campaign does.
+        try:
+            sizes = self._testnet_sizes()
+        except Exception:                                   # noqa: BLE001
+            sizes = None
+        if sizes is not None and f["instrument"] not in sizes:
+            return paper(f"{f['instrument']} is not listed on Testnet")
         if not state.get("open"):
             return paper("the Testnet campaign is not open")
-        try:
-            szd = self._testnet_sizes().get(f["instrument"])
-        except Exception:                                   # noqa: BLE001
+        if sizes is None:
             return paper("Testnet could not be read")
-        if szd is None:
-            return paper(f"{f['instrument']} is not listed on Testnet")
+        szd = sizes[f["instrument"]]
         fiche, why_not = tn.fiche_for(f, number, self.now_s, account=state["account"],
                                       sz_decimals=szd, page_url=self._page_url(f))
         return fiche if fiche is not None else paper(why_not)
