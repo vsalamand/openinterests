@@ -45,20 +45,21 @@ def before_the_trade():
     return f
 
 
-def test_a_plan_to_decide_writes_its_bases_and_its_worst_case():
+def test_a_plan_to_decide_is_the_trade_block_with_approve_inside():
+    """ONE TEMPLATE BEFORE AND AFTER THE ORDER (Vincent, 2026-10-06): the side, the entry,
+    the size, the TP on the third sold there and the SL — both on the reference capital —,
+    a short validity, Approve inside the block; no worst-case row, no countdown, no Reject."""
     page = market.plan_view(before_the_trade(), candles=[], capture=CAPTURE, marks={"AAVE": D("182.23")},
                             account=D("99.92"), now_ms=SUN_0601, history=[])
-    #: NO EXPOSURE CALLED LEVERAGE (2026-10-06): before the order, the leverage Hyperliquid
-    #: will use is the account's setting, not ours to state
-    assert '<span class="tag">Long</span>' in page and "×" not in page.split('class="tchead"')[1][:80]
-    assert "Position size $210 · 1.15 AAVE" in page
-    assert "1.0 %" in page and "−$4.97" in page and ">5.9<" in page and "+$29.37" in page
-    #: NO SENTENCE (2026-10-06): the worst case at the buy limit is one row of figures
-    assert "Risk and reward in %" not in page and "leverage on the Testnet" not in page
-    assert '<span>At the buy limit</span><b>$187.86 · 0.5 AAVE · RR 2.0</b>' in page
-    assert "Approve shows the order" not in page and "Set at Confirm" not in page
-    assert "47 h 59 min left" in page and "Why this plan · 10 of 10 criteria" in page
-    assert 'id="oidecide"' in page and 'class="fchip" type="button"' in page and "AAVE-USD" in page
+    block = page[page.index('class="held plan'):page.index("Why this plan")]
+    assert '<span class="tag">Long</span>' in block and "valid until Tue 06:00" in block
+    for k, v in (("Entry", "$182.23"), ("Size", "1.15 AAVE · $210"),
+                 ("TP", "$207.77 · +$9.71 · +1.9 %"), ("SL", "$177.91 · −$4.97 · −1.0 %")):
+        assert f"<span>{k}</span><b>{v}</b>" in block, k
+    assert 'class="bact"' in block and 'id="oidecide"' in block
+    assert "At the buy limit" not in page and " left</div>" not in page and "Order history" not in page
+    assert "Risk and reward in %" not in page and "×" not in block.split("</span>")[0]
+    assert "⅓" not in block and "<small>" not in block and 'class="fchip' not in page    # no sub-line, no strategy label
 
 
 def test_without_the_account_s_value_no_leverage_is_shown():
@@ -71,7 +72,7 @@ def test_a_plan_testnet_cannot_execute_is_grey_and_decided_by_the_desk_only():
     f = before_the_trade()
     page = market.plan_view(f, candles=[], capture=CAPTURE, marks={}, account=D("99.92"),
                             now_ms=SUN_0601, history=[])
-    assert '<div class="tc off">' in page and 'id="oidecide"' in page
+    assert '<div class="held plan off">' in page and 'id="oidecide"' in page
 
 
 def test_a_trade_running_shows_its_state_its_orders_and_reads_only_its_strategy():
@@ -86,13 +87,11 @@ def test_a_trade_running_shows_its_state_its_orders_and_reads_only_its_strategy(
     assert page.index('class="held') < page.index('id="oichart"') if 'id="oichart"' in page else True
     assert "since" not in page and "+$0.50" in page and "+0.3R" in page
     assert "0.9×" not in page and '<span>Liq. · Margin</span><b>—</b>' in page and '<span class="tag">Long</span>' in page
-    #: THE ORDERS ARE ONE LINK, to their page; each opens its receipt there (2026-10-06)
-    assert '<span class="fchip ro">' in page
-    assert 'href="/momentum-breakout/aave/trade/3/orders"' in page and 'class="ord"' not in page
-    listed = market.orders_page(AAVE, orders, coin="AAVE", number=3)
-    assert 'href="/momentum-breakout/aave/trade/3/orders/61797978783"' in listed
-    #: CLOSE POSITION (board 08): the desk's panel holds it at the bottom
-    assert 'id="oidecide"' in page and "Trailing stop" not in page
+    #: NO ORDERS ON THE TRADE'S PAGE (2026-10-06: « supprimer ça ne sert à rien »); Close
+    #: position at the bottom of the trade block, not held at the bottom of the screen
+    assert 'class="fchip' not in page and 'class="olink"' not in page and 'class="ord"' not in page
+    block = page[page.index('data-kind="held"'):page.index("Why this plan")]
+    assert 'class="bact"' in block and 'id="oidecide"' in block and 'class="dock"' not in page
 
 
 def test_at_the_exit_the_stop_fills_and_the_target_sale_is_cancelled():

@@ -240,7 +240,7 @@ DECIDE_JS = r"""
   function draw(s, say, bad) {
     var html = "";
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
-    else if (s.panel === "filled" && s.fill && !document.querySelector(".held")) {
+    else if (s.panel === "filled" && s.fill && !document.querySelector('[data-kind="held"]')) {
       //: NO DEAD TIME AFTER CONFIRM (2026-10-06): the fill at once, then the position's page
       html = '<h3 class="ok">Filled · ' + esc(s.fill.size) + " at $" + esc(s.fill.price) + "</h3><p>Opening the position…</p>";
       opening();
@@ -249,15 +249,14 @@ DECIDE_JS = r"""
     else if (s.panel === "filled") { html = closing(s); }
     else if (s.panel === "to_decide" || s.panel === "confirming") {
       var lines = s.preview ? '<div class="lines">' + s.preview.lines.map(function (l) { return "<div>" + l + "</div>"; }).join("") + "</div>" : "";
+      //: IN THE TRADE BLOCK, APPROVE THEN CONFIRM — no Reject, no sentence (Vincent, 2026-10-06):
+      //: a plan not confirmed sends nothing.
       if (s.panel === "to_decide") {
-        html = "<h3>Decide this Testnet order</h3>"
-          + (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
-          + buttons(["approve", "Approve trade", !!s.refusal], ["reject", "Reject"]);
+        html = (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
+          + buttons(["approve", "Approve trade", !!s.refusal]);
       } else {
-        html = "<h3>Confirm the order</h3>" + lines
-          + '<p class="muted">Confirm buys at once at the Testnet ask, at most the buy limit; what does not fill is cancelled. The size is set then, 1 % at risk. Reject sends nothing.</p>'
-          + (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
-          + buttons(["confirm", "Confirm", !!s.refusal], ["reject", "Reject"]);
+        html = (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
+          + buttons(["confirm", "Confirm trade", !!s.refusal]);
       }
     } else if (s.panel === "approved") {
       html = '<h3 class="ok">Confirmed</h3><p>Sending the order…</p>';
@@ -305,7 +304,7 @@ DECIDE_JS = r"""
     if (waits++ > 40) return;
     setTimeout(function () {
       fetch(location.pathname, {cache: "no-store"}).then(function (r) { return r.text(); })
-        .then(function (t) { if (t.indexOf('class="held') >= 0) location.reload(); else opening(); })
+        .then(function (t) { if (t.indexOf('data-kind="held"') >= 0) location.reload(); else opening(); })
         .catch(opening);
     }, 3000);
   }

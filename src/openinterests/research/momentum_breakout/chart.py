@@ -119,10 +119,42 @@ def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = N
         "limit": float(fiche["entry_window"]["max_price"]) if mode == "pre" else None,
         "from": start // 1000, "dec": price_decimals(entry),
         "levels": [float(o["price"]) for o in t.get("obstacles", []) if o["price"] != t["price"]],
+        "keys": key_levels(fiche, entry),
         "abc": [{"name": n, "price": float(s[p]), "time": _ms(s[a]) // H4_MS * H4_MS // 1000}
                 for n, p, a in (("A", "origin", "origin_at"), ("B", "entry", "entry_at"),
                                 ("C", "low", "low_at"))],
     }
+
+
+#: THE KEY LEVELS THAT MATTER (Vincent, 2026-10-06: « les key levels importants, pas
+#: simplement les deux plus proches »), named on the chart.
+KEY_KINDS = {"previous month high": "Month high", "weekly swing high": "Swing high",
+             "Hyperliquid all-time high": "ATH"}
+
+
+def key_levels(fiche: dict, entry: float) -> list:
+    """`[{price, title}]`: ABOVE THE TARGET (Vincent, 2026-10-06), up to a band (the larger
+    of 2R and 10 %): the previous month's high, the weekly swing highs, the all-time high
+    and the 1.0 and 1.618 extensions — one per 0.4 %."""
+    t = fiche.get("target") or {}
+    if not t:
+        return []
+    target, stop = float(t["price"]), float(fiche["initial_stop"])
+    top = target + max(2 * (entry - stop), 0.10 * target)
+    levels = fiche.get("levels") or {}
+    found = [(float(o["price"]), KEY_KINDS[o["kind"]]) for o in levels.get("observed", [])
+              if o["kind"] in KEY_KINDS]
+    proj = levels.get("projected") or {}
+    found += [(float(proj[k]), name) for k, name in (("x1", "1.0× ext."), ("x1618", "1.618× ext."))
+              if proj.get(k)]
+    out = []
+    for price, title in sorted(found):
+        if not target < price <= top or abs(price / target - 1) < 0.004:
+            continue
+        if out and abs(price / out[-1]["price"] - 1) < 0.004:
+            continue
+        out.append({"price": price, "title": title})
+    return out
 
 
 def market_payload(coin: str, candles: list, *, levels=()) -> dict:
@@ -179,8 +211,10 @@ function oiDrawChart(el, p, o) {
     handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
     wickUpColor: "#26a69a", wickDownColor: "#ef5350", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
-    autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r; return {priceRange: {
-      minValue: Math.min(r.priceRange.minValue, p.stop), maxValue: Math.max(r.priceRange.maxValue, p.target)}}; }});
+    autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r;
+      var top = Math.max(r.priceRange.maxValue, p.target);
+      (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
+      return {priceRange: {minValue: Math.min(r.priceRange.minValue, p.stop), maxValue: top}}; }});
   s.setData(p.bars);
   if (web && p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
   c.oiLines = []; c.oiLast = web && !p.to; c.oiSeries = s;
@@ -214,7 +248,12 @@ function oiDrawChart(el, p, o) {
     line(p.stop, "#ef5350", "Stop", 0, 2, false);
     if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
   }
-  if (!small) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
+  if (!small && !(web && p.keys)) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
+  //: THE KEY LEVELS THAT MATTER, NAMED (2026-10-06)
+  if (web && p.keys) p.keys.forEach(function (k) {
+    c.oiLines.push({price: k.price, axis: true, title: k.title});
+    s.createPriceLine({price: k.price, color: "#6b7280", lineWidth: 1, lineStyle: 1, lineVisible: true,
+      axisLabelVisible: true, title: k.title}); });
   //: A POSITION HELD (Vincent, 2026-10-06, SUI #17): its filled entry, the stop resting on
   //: Testnet and the Target sale — read from the orders, named, as on Hyperliquid.
   if (web && p.held) p.held.forEach(function (l) {
@@ -233,7 +272,8 @@ function oiDrawChart(el, p, o) {
   var n = p.bars.length;
   if (p.frame) { c.timeScale().setVisibleLogicalRange(p.frame); return c; }
   var shown = small ? 30 : web ? (%(frames)s[tfs] || %(framed)d) : %(framed)d;
-  c.timeScale().setVisibleLogicalRange({from: n - shown, to: n + (small ? 4 : 10)});
+  //: NEVER BEFORE THE FIRST CANDLE (2026-10-06: BTC drawn squeezed to the right)
+  c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
 }
 """.replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()}))
@@ -249,7 +289,8 @@ function oiTimeframes(el, bar, p) {
   //: A TESTNET TRADE'S CHART IS TESTNET'S (2026-10-06, SUI #17: its header, its position
   //: and Hyperliquid's own Testnet screen read 1.2065; Mainnet's candles, 1.1940).
   var info = p.net === "test" ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info";
-  var chart = null, base = p.net === "test" ? [] : p.bars;
+  //: KEPT CANDLES TOO SHORT FOR THE 4H WINDOW are read from Hyperliquid, as the other timeframes
+  var chart = null, base = p.net === "test" || p.bars.length < %(need)d ? [] : p.bars;
   function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true}); }
   if (base.length || p.net !== "test") draw(p);
   //: THE LAST CANDLE FOLLOWS THE PAGE'S PRICE (2026-10-06): the header and the chart read
@@ -295,7 +336,7 @@ function oiTimeframes(el, bar, p) {
       if (bar.querySelector("button.on").dataset.tf === "4h") draw(Object.assign({}, p, {bars: base}));
     }).catch(function () {});
 }
-"""
+""".replace("%(need)d", str(FRAMES[14400] + 10))
 
 
 def _json(p: dict) -> str:

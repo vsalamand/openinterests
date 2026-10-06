@@ -726,7 +726,10 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     files.update(market.pages(
         fiches, root=root, capture=latest, marks=marks or {},
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
-        account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {}))
+        account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {},
+        levs={f["instrument"]: market.asset_leverage(state.get("account"), f["instrument"])
+              for f in fiches if f.get("status") == "active" and f["execution"]["state"] == "not entered"
+              and f.get("entry_window")}))
     #: POSITIONS, JOURNAL, TRADES AND ORDERS (frozen UX, boards 03 to 06).
     from . import trades
     files.update(trades.pages(fiches, root=root, capture=latest, marks=marks or {}, account=account,

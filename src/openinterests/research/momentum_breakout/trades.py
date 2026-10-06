@@ -213,8 +213,7 @@ def trade_page(f, *, orders, known, candles, marks, account, closed_info) -> str
                  f'<div class="k">{h(o["when"])}</div></div>{market.CHEV if href else ""}</div>')
         rows += f'<a class="ord" href="{h(href)}">{inner}</a>' if href else f'<div class="ord">{inner}</div>'
     rows += "</div>"
-    body = (_head(coin, back) + state + (market.chart_html(p) if p else "") + market.strategy(readonly=True)
-            + card + rows)
+    body = _head(coin, back) + state + (market.chart_html(p) if p else "") + card + rows
     return ui.shell(f"{ui.short(coin)} trade", "Journal" if closed_info else "Positions", body, tabs=False)
 
 
@@ -246,7 +245,7 @@ def order_page(f, order, fills_of, *, candles, trade_file, sent=None) -> str:
                              ("Limit sent", "≤ " + price_text(sent["limit"]))) + cells[1:]
     card = ('<div class="card"><h3>Order</h3><div class="cmp3">'
             + "".join(f'<div>{h(k)}</div><div></div><div class="r">{h(v)}</div>' for k, v in cells) + "</div></div>")
-    body = _head(coin, trade_file) + head_state + market.strategy(readonly=True) + card
+    body = _head(coin, trade_file) + head_state + card
     return ui.shell(f"{ui.short(coin)} order", "Journal", body, tabs=False)
 
 
@@ -276,12 +275,10 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -
         files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
         #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
         files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])
-        #: THE TRADE'S ORDERS, one page (2026-10-06), each opening its receipt
-        files[ui.file_of(f["href"] + "/orders")] = market.orders_page(f, orders, coin=coin, number=n)
         for o in orders:
             if o.get("oid"):
                 href = ui.order_href(coin, n, o["oid"])
                 files[ui.file_of(href)] = order_page(f, o, known.get(o["oid"], []), candles=candles,
-                                                     trade_file=f["href"] + "/orders", sent=t)
+                                                     trade_file=f["href"], sent=t)
                 files[f"order-{o['oid']}.html"] = ui.redirect(href)
     return files

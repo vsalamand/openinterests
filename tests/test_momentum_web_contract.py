@@ -188,10 +188,9 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     182.565, the plan's RR 5.9 before it, never a future candle before it."""
     s = states(root)
     pre = s["plan-before-the-trade"]
-    assert ">5.9<" in pre and "Position size $210 · 1.15 AAVE" in pre and "−$4.97" in pre
-    assert "<span>At the buy limit</span><b>$187.86 · 0.5 AAVE · RR 2.0</b>" in pre and "2.1×" not in pre
+    assert "1.15 AAVE · $210" in pre and "−$4.97" in pre and "At the buy limit" not in pre and "2.1×" not in pre
     assert "181.57" not in pre.split("oiTimeframes(document")[1]
-    assert "+0.3R" in s["plan-after-the-fill"] and "7.2" in s["plan-after-the-fill"]
+    assert "+0.3R" in s["plan-after-the-fill"]
     assert "+0.55 %" in s["positions"] and "● Open" in s["positions"]
     #: the Screener (frozen UX): AAVE held at +0.55 % (182.565 against the 181.57 fill),
     #: and at 06:01 AAVE #3 to decide at RR 5.9 from 182.23 — the card's own figures
