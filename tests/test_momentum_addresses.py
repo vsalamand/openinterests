@@ -63,15 +63,14 @@ def test_the_position_is_first_as_hyperliquid_states_it():
     orders = market.orders_of(JOURNAL, SUI, entry_avg="1.1987")
     page = market.running_view(SUI, candles=[], capture=None, marks={"SUI": D("1.2065")}, account=D("99.07"),
                                now_ms=1791277025012, orders=orders, history=[], hl=HL["positions"]["SUI"])
-    #: THE CHART FIRST, then the strategy and the trade block — its Close inside (2026-10-06)
-    assert page.index('class="tchart"') < page.index('class="fchip ro"') < page.index('class="held')
+    #: THE CHART FIRST, then the trade block — its Close inside, no strategy label (2026-10-06)
+    assert page.index('class="tchart"') < page.index('class="held') and 'class="fchip' not in page
     block = page[page.index('class="held'):]
     block = block[:block.index('class="bact"')]
     top = block[:block.index('class="hrs"')]
     assert "Long · 10× cross" in top and "+$1.28" in top and "+0.3R" in top
     for k, v in (("Size", "164.2 SUI · $198"), ("Entry → Mark", "$1.1987 → <span data-px>$1.2065</span>"),
-                 ("TP ⅓<small>% of $500</small>", "$1.2923 · +$5.12 · +1.0 %"),
-                 ("SL<small>% of $500</small>", "$1.1763 · −$3.68 · −0.7 %"),
+                 ("TP", "$1.2923 · +$5.12 · +1.0 %"), ("SL", "$1.1763 · −$3.68 · −0.7 %"),
                  ("Liq. · Margin", "$0.70411 · $19.81 cross")):
         assert f"<span>{k}</span><b>{v}</b>" in block, k
     assert "<span>Funding</span>" in block and 'class="more"' not in block and "Details" not in block

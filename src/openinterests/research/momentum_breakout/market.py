@@ -82,7 +82,7 @@ details.fold summary::-webkit-details-marker{display:none}details.fold summary h
 .wl{display:flex;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed #2A2A2F;font-size:13.5px}
 .wl span{color:#9A9A96}.wl b{font-weight:500;color:#F2F2F0;text-align:right;font-variant-numeric:tabular-nums}
 @media(min-width:900px){.tgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start;margin:0 16px}
- .tgrid .tchart .chartbox{margin-top:12px}.tgrid .held,.tgrid .olink{margin-left:0;margin-right:0}.tgrid .tside .fchip{margin-left:0}
+ .tgrid .tchart .chartbox{margin-top:12px}.tgrid .held,.tgrid .olink{margin-left:0;margin-right:0}
  .tgrid .tside{padding-top:2px}}
 .mstrip{display:flex;gap:18px;overflow-x:auto;scrollbar-width:none;margin:8px 16px 0;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
 .mstrip::-webkit-scrollbar{display:none}.mstrip div{flex:none;font-size:12px;color:#8C8C88;white-space:nowrap}
@@ -114,7 +114,6 @@ a.row,.ord,.olink,.backbtn,.tfbar button,.fchip,.iconbtn,.mstat,details summary,
  .bact .decide .go:not(:disabled):hover{background:#5EE896}.bact .decide .cl:not(:disabled):hover{border-color:#FB7185}
  .bact .decide .no:hover{border-color:#4A4A52}details summary:hover h3{color:#C8C8C4}.tabs a:hover,.desk a:hover{color:#F2F2F0}}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #58A6FF;outline-offset:2px;border-radius:8px}
-.held .hr span small{display:block;font-size:11.5px;color:#6E6E6A;margin-top:1px}
 .crit2{grid-template-columns:16px minmax(96px,1fr) auto auto;column-gap:10px}
 @media(max-width:480px){.crit2{font-size:13px}.crit2 .val{font-size:12.5px}}
 .crit2 .now small{display:block;font-size:11px;color:#6E6E6A}
@@ -138,7 +137,6 @@ MOCK_CSS = '''
 .hrow .px{font-size:20px;font-weight:600}
 .fchip{display:inline-flex;align-self:flex-start;align-items:center;gap:6px;min-height:36px;margin:12px 16px 0;padding:0 12px;border-radius:18px; border:1px solid #2A2A2F;background:#141416;color:#F2F2F0;font-family:inherit;font-size:14px;font-weight:500}
 .fchip svg{width:14px;height:14px;stroke:#9A9A96;fill:none;stroke-width:2}
-.fchip.ro{border:0;background:transparent;padding:0;min-height:0;margin-top:16px;color:#9A9A96;font-size:13.5px;cursor:default}
 .ihead{display:flex;align-items:center;gap:12px;padding:6px 16px 0}
 .ihead .logo,.ihead .mono{width:48px;height:48px;border-radius:24px}
 .chart{display:block;width:100%;margin-top:10px}
@@ -350,9 +348,9 @@ def stats(coin: str, capture: "dict | None", *, now_ms: int) -> str:
         for k, v, c in cells) + "</div>")
 
 
-def strategy(*, readonly: bool) -> str:
-    if readonly:
-        return f'<span class="fchip ro">{ui.STRATEGY}</span>'
+def strategy() -> str:
+    """The strategy a market without a plan is read by — never on a trade's page
+    (Vincent, 2026-10-06: « supprime le label de la stratégie »)."""
     return f'<button class="fchip" type="button">{ui.STRATEGY}{ui.ICON_DOWN}</button>'
 
 
@@ -725,20 +723,19 @@ def third_of(size) -> D:
     return (size / 3).quantize(step, rounding=ROUND_FLOOR)
 
 
-def _row(k, v, attr="", sub="") -> str:
-    label = h(k) + (f"<small>{h(sub)}</small>" if sub else "")
-    return f'<div class="hr"><span>{label}</span><b{attr}>{v}</b></div>'
+def _row(k, v, attr="") -> str:
+    return f'<div class="hr"><span>{h(k)}</span><b{attr}>{v}</b></div>'
 
 
 def _tp_sl(f, *, entry, size, stop, sale_qty, stop_label="SL") -> str:
     """TP and SL on the reference capital (Vincent, 2026-10-06): the TP's gain is the third
-    really planned for sale there; the SL's loss, the whole size at the stop."""
+    really planned for sale there; the SL's loss, the whole size at the stop. One line
+    each, « TP » and « SL » only (Vincent, 2026-10-06: « pas de sous-ligne, pas de ⅓ »)."""
     capital = D(f["reference_capital_usd"])
     target = D(f["target"]["price"])
     gain, loss = D(str(sale_qty)) * (target - entry), D(str(size)) * (entry - stop)
-    of = f"% of ${capital:,.0f}"
-    return (_row("TP ⅓", f"{h(price_text(target))} · +${_q(gain):,} · +{_q(gain / capital * 100, '0.1')} %", sub=of)
-            + _row(stop_label, f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')} %", sub=of))
+    return (_row("TP", f"{h(price_text(target))} · +${_q(gain):,} · +{_q(gain / capital * 100, '0.1')} %")
+            + _row(stop_label, f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')} %"))
 
 
 def _side(lev) -> str:
@@ -790,7 +787,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                                    {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
     body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
-            + '<div class="tside">' + strategy(readonly=False) + again_block(f, n, summary)
+            + '<div class="tside">' + again_block(f, n, summary)
             + plan_block(f, n=n, lev=lev, grey=grey) + "</div></div>"
             + criteria(f, now=now))
     return ui.shell(f"{ui.short(coin)} plan", "Screener", _live(body, coin, net), tabs=False)
@@ -874,7 +871,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
         p = dict(p, held=held_lines(pos, orders, f), net="test")
     body = (head(coin, mark, back="index.html") + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
-            + '<div class="tside">' + strategy(readonly=True) + position_block(f, pos, hl, orders, coin=coin)
+            + '<div class="tside">' + position_block(f, pos, hl, orders, coin=coin)
             + "</div></div>" + criteria(f, now=now))
     return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
 
@@ -893,7 +890,7 @@ def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
         elif coin in (scan.get("excluded") or {}):
             said = f"At the {when} scan: {scan['excluded'][coin]}."
     body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms) + chart_html(p)
-            + strategy(readonly=False)
+            + strategy()
             + f'<div class="why"><h4>No plan now</h4>' + (f"<p>{h(said)}</p>" if said else "") + "</div>")
     return ui.shell(market_name(coin), "Screener", _live(body, coin, net), tabs=False)
 

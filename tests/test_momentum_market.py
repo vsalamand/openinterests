@@ -54,12 +54,12 @@ def test_a_plan_to_decide_is_the_trade_block_with_approve_inside():
     block = page[page.index('class="held plan'):page.index("Why this plan")]
     assert '<span class="tag">Long</span>' in block and "valid until Tue 06:00" in block
     for k, v in (("Entry", "$182.23"), ("Size", "1.15 AAVE · $210"),
-                 ("TP ⅓<small>% of $500</small>", "$207.77 · +$9.71 · +1.9 %"),
-                 ("SL<small>% of $500</small>", "$177.91 · −$4.97 · −1.0 %")):
+                 ("TP", "$207.77 · +$9.71 · +1.9 %"), ("SL", "$177.91 · −$4.97 · −1.0 %")):
         assert f"<span>{k}</span><b>{v}</b>" in block, k
     assert 'class="bact"' in block and 'id="oidecide"' in block
     assert "At the buy limit" not in page and " left</div>" not in page and "Order history" not in page
     assert "Risk and reward in %" not in page and "×" not in block.split("</span>")[0]
+    assert "⅓" not in block and "<small>" not in block and 'class="fchip' not in page    # no sub-line, no strategy label
 
 
 def test_without_the_account_s_value_no_leverage_is_shown():
@@ -89,7 +89,7 @@ def test_a_trade_running_shows_its_state_its_orders_and_reads_only_its_strategy(
     assert "0.9×" not in page and '<span>Liq. · Margin</span><b>—</b>' in page and '<span class="tag">Long</span>' in page
     #: NO ORDERS ON THE TRADE'S PAGE (2026-10-06: « supprimer ça ne sert à rien »); Close
     #: position at the bottom of the trade block, not held at the bottom of the screen
-    assert '<span class="fchip ro">' in page and 'class="olink"' not in page and 'class="ord"' not in page
+    assert 'class="fchip' not in page and 'class="olink"' not in page and 'class="ord"' not in page
     block = page[page.index('data-kind="held"'):page.index("Why this plan")]
     assert 'class="bact"' in block and 'id="oidecide"' in block and 'class="dock"' not in page
 

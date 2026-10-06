@@ -2,15 +2,15 @@
  "rule": "The proposed pages' fingerprints, apart from VALIDATED.json: they move there only on Vincent's explicit agreement. Until then the validation test fails — the PR's merge gate.",
  "proposed": {
   "at": "2026-10-06",
-  "from": "SUI #17's Trade page review (2026-10-06): one trade block for the plan and the position (side and leverage, entry, size, TP on the third sold there and SL, both in % of the $500 reference capital, a short « valid until »), Approve → Confirm and Close position inside it, no Reject, no Details but Funding, no orders link, no countdown; the chart framed per timeframe from its first candle with the important levels above the Target; « Why this plan » never folded, its criteria at detection beside their dated values now (« — » when not read); hover and keyboard focus on every pressable"
+  "from": "SUI #17's Trade page review (2026-10-06): one trade block for the plan and the position (side and leverage, entry, size, TP and SL one line each — the TP's gain on the third sold there, both in % of the $500 reference capital, no sub-line, no strategy label, a short « valid until »), Approve → Confirm and Close position inside it, no Reject, no Details but Funding, no orders link, no countdown; the chart framed per timeframe from its first candle with the important levels above the Target; « Why this plan » never folded, its criteria at detection beside their dated values now (« — » when not read); hover and keyboard focus on every pressable"
  },
  "states": {
   "journal": "d3e2db687757ce1f428d563c71939f9a71ba973c1f7cb4d9dd8668f4b9380a4a",
   "performance": "cee2fa2cf47b7a2bb21ffb9db5828a33f0f599a2ccfa49786c944ce48653237d",
-  "plan-after-the-fill": "e2d4fc5a29fa04805c2c5fe8a42d9e96f2a0d1013d33c051c8d68f0f3b62f7a6",
-  "plan-before-the-trade": "cc6a13983651faa4c314d31e6667dbbe8ddd9db8b2c3a3a5d518cc0a6985001d",
-  "plan-valid-again": "c54a311e3ab471190008e6c735796f381481c7561c395e9b88db4ad2eca18e4c",
-  "position-sui": "931c342f2150c0ad00f7f5cc752681888825d17967a2b1d4ab17fdb2d8a2ed80",
+  "plan-after-the-fill": "973f82d2ed79bb1cc7db165f5d4dac0e55ebc4ccdb1058a4899347bd0b56accb",
+  "plan-before-the-trade": "03878ee0e4441f9b25f5d1d06ec31fca6d9afce37e170319a28b3cd287628d1a",
+  "plan-valid-again": "1920372f97836e55c757412781d5003eff8b3049c9fb8867e7b016af028dffef",
+  "position-sui": "76076be3758d52008aff8e40d50f1268b31b49e3a1f49da5ed2704d1d1af45c6",
   "positions": "36912dca8e41cd7beb69d9184f201038ac6a060e8fb21e0887b1c29ea007bbf5",
   "scan-0600": "5400879f0490a9d1a0016fcb074549da00c553a813eb2a868f521430f28956d5",
   "screener-0601": "25cf78766858aa3c958fcab45c26c47e5c256698dac62d00f7b0384547bcebe9",
