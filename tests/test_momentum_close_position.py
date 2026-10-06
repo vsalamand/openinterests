@@ -200,3 +200,13 @@ def test_the_close_needs_the_header_like_every_press(tmp_path, sdk_types):
         assert status == 200 and got["ok"] and len(requests(tn)) == 1
     finally:
         server.shutdown()
+
+
+def test_once_filled_the_page_is_told_the_fill_at_once(tmp_path, sdk_types):
+    """NO DEAD TIME AFTER CONFIRM (Vincent, 2026-10-06): the plan's page, still rendered as
+    the plan, says the fill as soon as it is declared — then opens the position's page."""
+    from openinterests.research.momentum_breakout import web
+    tn = opened(tmp_path)
+    st = desk(tn).state(PID)
+    assert st["panel"] == "filled" and st["fill"] == {"price": "3.45", "size": "370"}
+    assert "Opening the position…" in web.DECIDE_JS and 'class="held' in web.DECIDE_JS
