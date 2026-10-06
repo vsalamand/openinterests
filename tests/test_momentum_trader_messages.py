@@ -15,6 +15,7 @@ import importlib.util
 from pathlib import Path
 
 from tests.l4_telegram_double import TelegramDouble
+from tests.momentum_v3_example import PID
 from tests.test_momentum_testnet_trader import TN, opened
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -120,3 +121,19 @@ def test_the_trade_s_message_links_its_page_as_the_card_named_it(tmp_path, sdk_t
         tn.cycle()
     [end] = [m for m in tn.tg.envoyes.values() if "Closed · Stop" in m["text"]]
     assert end["text"].endswith('<a href="http://h:8787/momentum-breakout/coina/trade/1">View trade ›</a>')
+
+
+def test_a_testnet_trade_is_one_telegram_object(tmp_path, sdk_types):
+    """« Un objet par trade » (2026-10-06): the trader's message is the trade's; the card
+    it was decided on is not turned into a second « Position open »."""
+    tn = Wired(tmp_path)
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    card = tn.sc.card(PID)
+    before = tn.sc.double.envoyes[card]["text"]
+    tn.sc.t += 60
+    out = tn.notify()
+    assert "positions" not in out and tn.sc.double.envoyes[card]["text"] == before
+    assert not any("Position open" in v["text"] for v in tn.sc.double.envoyes.values())
+    assert sum("Position open" in v["text"] for v in tn.tg.envoyes.values()) == 1
