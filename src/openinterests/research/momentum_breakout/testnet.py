@@ -250,6 +250,7 @@ def result(fills: list, *, stop) -> dict:
     pnl = proceeds - cost * (sold / bought if bought else 0) - fees
     risk = bought * (avg - D(str(stop))) if avg is not None else None
     return {"bought": bought, "sold": sold, "avg_entry": avg,
+            "avg_exit": proceeds / sold if sold else None,
             "pnl_usd": pnl.quantize(D("0.01")), "fees_usd": fees.quantize(D("0.0001")),
             "r": (pnl / risk).quantize(D("0.01")) if risk and risk > 0 else None}
 
@@ -270,56 +271,68 @@ def _head(number: int, coin: str, what: str) -> str:
 
 #: ONE MESSAGE AFTER CONFIRM, edited as the trade goes (Vincent, 2026-10-04:
 #: four messages after a Confirm were too many). Its header says the stage.
-CYCLE_HEADS = {"sent": "order sent", "filled": "filled", "protected": "position open",
-               "target_sale": "position open", "not_filled": "not executed",
-               "rejected": "order rejected"}
+CYCLE_HEADS = {"sent": "Order sent", "filled": "Filled", "protected": "Position open",
+               "target_sale": "Position open", "target_sold": "Position open · a third sold",
+               "not_filled": "Not executed", "rejected": "Order rejected", "closed": "Closed"}
+
+
+def page_of(proposee) -> "str | None":
+    """The trade's page on the dashboard, as the proposal named it (`ui.trade_href`)."""
+    found = tg._PAGE_RE.search(str((proposee or {}).get("objective", "")))
+    return found.group(1) if found else None
+
+
+def _link(url, label: str) -> list:
+    return ["", f'<a href="{esc(url)}">{esc(label)} ›</a>'] if url else []
 
 
 def cycle(number: int, coin: str, facts: dict) -> str:
-    """The trade's one message at its current stage, from the facts gathered
-    so far: the three prices kept apart (the ask read, the order's limit, the
-    fill), the size, the fill's RR and risk, the stop and the Target sale."""
+    """THE TRADE'S ONE MESSAGE, in the card's grammar (Vincent, 2026-10-06: « ça ressemble
+    à du texte pur … harmoniser avec le style des cartes TG et les infos des pages du
+    web »): a label, its figure in bold, one idea per line, the page's link — the order
+    as it leaves (the ask read and the limit sent), then the position as it fills and
+    is protected: size, entry, stop, Target and what sells there, RR and risk."""
     from .targets import rr as rr_of
     stage = facts["stage"]
+    if stage == "closed":
+        #: THE SAME MESSAGE, AT THE END: a third sold and the exit edit it too — one
+        #: object per trade (review of #743, 2026-10-06)
+        num = lambda k: None if facts.get(k) is None else D(str(facts[k]))
+        return exited(number, coin, reason=facts["reason"], page=facts.get("page"), res={
+            "pnl_usd": num("pnl_usd"), "r": num("r"), "fees_usd": num("fees_usd"),
+            "bought": num("bought"), "sold": num("sold"), "avg_entry": num("avg_entry"),
+            "avg_exit": num("avg_exit")})
+    b = lambda x: f"<b>{esc(x)}</b>"
     lines = [_head(number, coin, CYCLE_HEADS[stage]), ""]
-    prices = f"Ask {_px(facts['ask'])} · order ≤ {_px(facts['limit'])}"
-    if facts.get("avg") is not None:
-        prices += f" · filled {_px(D(str(facts['avg'])).quantize(D('0.000001')))}"
-    lines.append(esc(prices))
     if stage == "sent":
-        lines.append(esc(f"Buy {qty_text(facts['qty'])} {coin} at once; the rest is cancelled. "
-                         f"The fill follows here."))
+        order = f"{qty_text(facts['qty'])} {coin}"
+        lines += [f"Buy {b(order)} at once",
+                  f"Ask {b(_px(facts['ask']))} · limit {b('≤ ' + _px(facts['limit']))}"]
     elif stage == "not_filled":
-        lines.append(esc(f"No price at or under {_px(facts['limit'])} at once. Nothing is held."))
+        lines += [f"No price at or under {b(_px(facts['limit']))} at once", esc("Nothing is held")]
     elif stage == "rejected":
-        lines.append(esc(f"Refused by the exchange: {facts.get('why', '').rstrip('. ')}. "
-                         f"Nothing is held."))
+        lines += [esc(f"Refused by the exchange: {facts.get('why', '').rstrip('. ')}"),
+                  esc("Nothing is held")]
     else:
         avg, filled, stop = D(str(facts["avg"])), D(str(facts["filled"])), D(str(facts["stop_plan"]))
-        part = filled < D(str(facts["qty"]))
-        lines.append(esc(f"{qty_text(filled)} {coin} bought "
-                         f"({local_time(int(facts['fill_ms']) // 1000, seconds=True)})"
-                         + (f"; the {qty_text(D(str(facts['qty'])) - filled)} not filled is cancelled"
-                            if part else "")))
+        asked = D(str(facts["qty"]))
         risk = (filled * (avg - stop)).quantize(D("0.01"))
         pct = (risk / D(str(facts["capital"])) * 100).quantize(D("0.1"))
-        lines.append(esc(f"RR {rr_of(facts['target'], avg, stop)} from the fill · risk "
-                         f"{fmt_usd(-risk)} ({pct} %)"))
-        if facts.get("stop") is None:
-            lines.append(esc(f"Stop {_px(stop)} · being placed"))
-        else:
-            lines.append(esc(f"Stop {_px(facts['stop'])} ✓")
-                         + (esc(f" · Target sale {qty_text(facts['target_qty'])} at "
-                                f"{_px(facts['target_px'])} ✓") if facts.get("target_px") else ""))
+        size = f"{qty_text(filled)} {coin}"
+        lines += [f"Size {b(size)}" + (esc(f" of {qty_text(asked)}") if filled < asked else "")
+                  + esc(f" · ${(filled * avg).quantize(D('1')):,}"),
+                  f"Entry {b(_px(avg.quantize(D('0.000001'))))}"
+                  + esc(f" · {local_time(int(facts['fill_ms']) // 1000, seconds=True)}"),
+                  f"Stop loss {b(_px(facts['stop'] if facts.get('stop') is not None else stop))}"
+                  + (" ✓" if facts.get("stop") is not None else esc(" · being placed")),
+                  f"Target {b(_px(facts['target']))}" + (
+                      f" · sold {b(qty_text(facts['sold_qty']))} at {b(_px(D(str(facts['sold_px'])).quantize(D('0.000001'))))} ✓"
+                      if facts.get("sold_qty") else
+                      f" · sell {b(qty_text(facts['target_qty']))} ✓" if facts.get("target_px") else ""),
+                  f"RR {b(rr_of(facts['target'], avg, stop))} · risk {b(fmt_usd(-risk))}" + esc(f" ({pct} %)")]
+    if stage not in ("not_filled", "rejected"):
+        lines += _link(facts.get("page"), "View position")
     return "\n".join(lines)
-
-
-
-
-
-
-
-
 
 
 def no_trade(number: int, coin: str, *, why_text: str) -> str:
@@ -337,20 +350,24 @@ def target_sale_skipped(number: int, coin: str, *, why_text: str) -> str:
                           f"at the stop or the trailing stop.")])
 
 
-def target_sold(number: int, coin: str, *, qty, avg) -> str:
-    return "\n".join([_head(number, coin, "a third sold at the Target"),
-                      esc(f"{qty_text(qty)} sold at {_px(avg.quantize(D('0.000001')))} — filled. "
-                          f"The stop now covers the rest.")])
+def target_sold(number: int, coin: str, *, qty, avg, page=None) -> str:
+    return "\n".join([_head(number, coin, "Target · a third sold"), "",
+                      f"Sold <b>{esc(qty_text(qty))} {esc(coin)}</b> at <b>{esc(_px(avg.quantize(D('0.000001'))))}</b>",
+                      esc("The stop covers the rest")] + _link(page, "View position"))
 
 
-def exited(number: int, coin: str, *, reason: str, res: dict) -> str:
-    r = f" ({tg._r1(res['r'])}R)" if res["r"] is not None else ""
+def exited(number: int, coin: str, *, reason: str, res: dict, page=None) -> str:
+    """The trade's end, in the card's grammar: the result and its R, fees included
+    (funding apart), then the size and the average entry and exit."""
+    r = f" · <b>{esc(tg._r1(res['r']))}R</b>" if res["r"] is not None else ""
+    exit_ = (f" → exit <b>{esc(_px(res['avg_exit'].quantize(D('0.000001'))))}</b>"
+             if res.get("avg_exit") is not None else "")
     return "\n".join([
-        _head(number, coin, f"exit · {EXIT_WORDS.get(reason, reason)}"),
-        esc(f"Result {fmt_usd(res['pnl_usd'])}{r}, fees included "
-            f"({fmt_usd(-res['fees_usd'])}); funding not counted."),
-        esc(f"Bought {qty_text(res['bought'])} at {_px(res['avg_entry'].quantize(D('0.000001')))} "
-            f"on average, sold {qty_text(res['sold'])}.")])
+        _head(number, coin, "Closed by you" if reason == "closed by you"
+              else f"Closed · {EXIT_WORDS.get(reason, reason)}"), "",
+        f"Result <b>{esc(fmt_usd(res['pnl_usd']))}</b>{r}" + esc(f" · fees {fmt_usd(-res['fees_usd'])} · funding apart"),
+        f"Size <b>{esc(qty_text(res['bought']))} {esc(coin)}</b> · entry "
+        f"<b>{esc(_px(res['avg_entry'].quantize(D('0.000001'))))}</b>{exit_}"] + _link(page, "View trade"))
 
 
 def alert(number: int, coin: str, what: str) -> str:
@@ -377,6 +394,8 @@ def by_intention(lines: list) -> dict:
                                    "entry": None, "closed": None, "deliveries": {}})
         if l["event"] == "sent":
             s["sent_ms"] = l["at_ms"]
+            #: THE ASK READ AND THE LIMIT SENT (2026-10-04), kept for the order's page
+            s["ask"], s["limit"] = l.get("ask"), l.get("limit_px")
         elif l["event"] == "no_trade":
             s["no_trade"] = l["why"]
         elif l["event"] == "entry":

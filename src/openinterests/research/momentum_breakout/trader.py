@@ -247,6 +247,22 @@ class Trader:
             return False
         return True
 
+    def _cycle_said(self, ident: str, number: int, coin: str, stage: str, **facts) -> bool:
+        """A late stage — a third sold, the exit — said on the trade's one message: True
+        once it is there (edited now or before). False for a trade without that message
+        (sent before it existed) or an edit that failed: the caller then says it apart,
+        so that an exit is never lost."""
+        key = f"{ident}:cycle"
+        prior = [l for l in self._lines() if l["event"] == "message" and l.get("key") == key]
+        if not prior:
+            return False
+        done = lambda: any(l.get("stage") == stage and l["state"] in ("sent", "edited")
+                           for l in self._lines() if l["event"] == "message" and l.get("key") == key)
+        if done():
+            return True
+        self._cycle(ident, number, coin, stage, **facts)
+        return done()
+
     def _recover_messages(self) -> None:
         """At start: every message left « sending » by a stop of the process.
         A critical alert is sent again, marked as a possible repeat; another
@@ -496,7 +512,7 @@ class Trader:
                    issue=issue.get("issue"), ask=str(ask), limit_px=str(limit), quantity=str(size))
         self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
-                    capital=plan["reference_capital_usd"])
+                    capital=plan["reference_capital_usd"], page=tn.page_of(prop))
 
     def _runner(self) -> ApprovedOrderRunner:
         return ApprovedOrderRunner(self.approval / INTENTIONS,
@@ -753,8 +769,12 @@ class Trader:
             return
         size = sum(D(f["sz"]) for f in fills)
         avg = sum(D(f["px"]) * D(f["sz"]) for f in fills) / size
-        self._say(f"{t['ident']}:target_sold", tn.target_sold(t["number"], t["coin"],
-                                                              qty=size, avg=avg))
+        #: ONE OBJECT PER TRADE: the trade's message says it, edited (2026-10-06)
+        if not self._cycle_said(t["ident"], t["number"], t["coin"], "target_sold",
+                                sold_qty=size, sold_px=avg):
+            self._say(f"{t['ident']}:target_sold", tn.target_sold(t["number"], t["coin"],
+                                                                  qty=size, avg=avg,
+                                                                  page=tn.page_of(t["prop"])))
         at = max(int(f["time"]) for f in fills)
         self._once(f"{t['ident']}:target_sale", lambda: self._declare_sale(t, avg, size, at))
 
@@ -813,8 +833,11 @@ class Trader:
                   "stop crossed before protection" if closers else
                   "trailing stop" if self._level(t, plan) > D(plan["initial_stop"]) and stops
                   else "stop")
-        self._say(f"{t['ident']}:exit", tn.exited(t["number"], t["coin"], reason=reason,
-                                                  res=res))
+        if not self._cycle_said(t["ident"], t["number"], t["coin"], "closed", reason=reason,
+                                **{k: res.get(k) for k in ("pnl_usd", "r", "fees_usd", "bought", "sold",
+                                                           "avg_entry", "avg_exit")}):
+            self._say(f"{t['ident']}:exit", tn.exited(t["number"], t["coin"], reason=reason,
+                                                      res=res, page=tn.page_of(t["prop"])))
         exit_fills = [f for f in fills if f["side"] == "A"
                       and f.get("oid") not in {o["oid"] for o in orders.values()
                                                if o.get("kind") == "take_profit"}]

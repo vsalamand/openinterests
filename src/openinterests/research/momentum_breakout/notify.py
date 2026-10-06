@@ -810,6 +810,11 @@ class Notifier:
             if f["execution"]["state"] != "declared" or not f["approval"] \
                     or f["plan_id"] in done:
                 continue
+            #: ONE TELEGRAM OBJECT PER TRADE (Vincent, 2026-10-06): a trade the Testnet
+            #: trader executes has its own message, edited from the order to the exit and
+            #: linking its page; its card stays the decision it recorded.
+            if f["execution"]["declared"].get("venue") == tn.VENUE:
+                continue
             if cards is None:
                 cards = cartes_ouvertes(registry.read(self.approval / CARTES))
             card = cards.get(f["approval"]["intention_id"])
