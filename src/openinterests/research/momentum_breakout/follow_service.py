@@ -81,6 +81,8 @@ class Tracked:
         #: NOT YET WRITTEN AS FOLLOWED: its first observation is written at
         #: once, so that the notifier can send the plan on its next run.
         self.announced = fiche["follow"]["observations"] >= 1
+        #: THE CONNECTION DROPPED since the last observation (rule 1's gap)
+        self.dropped = False
 
     def legs(self):
         return [leg for leg in (self.ref, self.trade) if leg is not None]
@@ -112,11 +114,29 @@ class Tracked:
         return all(leg.exit is not None for leg in self.legs())
 
 
+MINUTE_MS = 60_000
+
+
+def replay_rows(leg, rows: list, candles: dict) -> list:
+    """A stream's rows fed to a leg in order: the drops, the evidence of a gap (rule 1),
+    the observations — the same judgment as when they were received."""
+    events = []
+    for r in rows:
+        if r.get("drop"):
+            leg.drop(r["t"])
+        elif r.get("gap"):
+            leg.evidence(r["gap"][0], r["gap"][1], low=r["low"], high=r["high"])
+        else:
+            events += leg.observe(r["t"], r["m"], r["o"], candles)
+    return events
+
+
 class FollowService:
     def __init__(self, root, *, connect=ws.connect, post=post_json, clock=time.time,
                  pacer=None):
         self.store = record.Store(root)
         self.connect, self.post, self.clock = connect, post, clock
+        self._gaps = {}                          # (coin, from, to) → the evidence read once
         #: THE VPS'S ONE READ BUDGET, shared with the scans, the detection and
         #: the captures (`candles.SharedPacer`).
         self.pacer = pacer or cd.pacer_for(root, "follow", clock=clock)
@@ -177,13 +197,7 @@ class FollowService:
         return [r for r in rows if r["t"] >= since_ms]
 
     def _replay(self, leg: follow.Leg, coin: str, rows: list) -> list:
-        events = []
-        for r in rows:
-            if r.get("drop"):
-                leg.drop(r["t"])
-            else:
-                events += leg.observe(r["t"], r["m"], r["o"], self.candles.get(coin, {}))
-        return events
+        return replay_rows(leg, rows, self.candles.get(coin, {}))
 
     def _changed_fiches(self) -> list:
         """The fiches written since the last look (by any writer), read once each."""
@@ -213,6 +227,9 @@ class FollowService:
                 if r.get("drop"):
                     for leg in t.legs():
                         leg.drop(r["t"])
+                elif r.get("gap"):
+                    for leg in t.legs():
+                        leg.evidence(r["gap"][0], r["gap"][1], low=r["low"], high=r["high"])
                 else:
                     t.feed(r["t"], follow.D(r["m"]), follow.D(r["o"]),
                            self.candles.get(t.coin, {}))
@@ -271,6 +288,15 @@ class FollowService:
         for t in self.tracked.values():
             if t.coin != coin:
                 continue
+            if t.last_t is not None and (t.dropped or t_ms - t.last_t > follow.SILENCE_MS):
+                #: A GAP (rule 1): its 1-minute candles, read once, written as evidence
+                proof = self._gap_evidence(coin, t.last_t, t_ms)
+                if proof is not None:
+                    t.rows.append({"t": t_ms, "gap": [t.last_t, t_ms], "low": str(proof[0]),
+                                   "high": str(proof[1])})
+                    for leg in t.legs():
+                        leg.evidence(t.last_t, t_ms, low=proof[0], high=proof[1])
+            t.dropped = False
             row = {"t": t_ms, "m": str(mark), "o": str(oracle)}
             t.rows.append(row)
             self._summarise(t, t_ms, mark)
@@ -284,8 +310,40 @@ class FollowService:
                 t.written_ms = t_ms
                 t.announced = True
 
+    def _gap_evidence(self, coin: str, from_ms: int, to_ms: int) -> "tuple | None":
+        """`(lowest low, highest high)` of Hyperliquid's 1-minute candles over the whole
+        gap — the minute still open included, its extremes reaching past `to_ms` —, or
+        None when any minute is missing or the read fails: the gap then stays unproved."""
+        key = (coin, from_ms, to_ms)
+        if key in self._gaps:
+            return self._gaps[key]
+        first = from_ms // MINUTE_MS * MINUTE_MS
+        out = None
+        try:
+            #: COUNTED, NEVER WAITED FOR: a wait here would hold the stream's thread and
+            #: open the very gaps it judges (`SharedPacer.count`)
+            getattr(self.pacer, "count", self.pacer.spend)(cd.BASE_WEIGHT + 1)
+            rows = self.post({"type": "candleSnapshot", "req": {
+                "coin": coin, "interval": "1m", "startTime": first, "endTime": to_ms}})
+            seen, low, high = set(), None, None
+            for k in rows if isinstance(rows, list) else ():
+                if k.get("s") != coin or k.get("i") != "1m" or int(k["t"]) % MINUTE_MS:
+                    raise ValueError("not a 1-minute candle of this market")
+                seen.add(int(k["t"]))
+                lo, hi = follow.D(str(k["l"])), follow.D(str(k["h"]))
+                low = lo if low is None else min(low, lo)
+                high = hi if high is None else max(high, hi)
+            if seen >= set(range(first, to_ms // MINUTE_MS * MINUTE_MS + 1, MINUTE_MS)):
+                out = (low, high)
+        except Exception:                                # noqa: BLE001
+            out = None
+        self._gaps = {k: v for k, v in self._gaps.items() if k[2] >= to_ms - 3_600_000}
+        self._gaps[key] = out
+        return out
+
     def dropped(self, t_ms: int) -> None:
         for t in self.tracked.values():
+            t.dropped = True
             t.rows.append({"t": t_ms, "drop": 1})
             for leg in t.legs():
                 leg.drop(t_ms)
