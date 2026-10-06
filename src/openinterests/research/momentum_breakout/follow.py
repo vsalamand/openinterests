@@ -14,7 +14,13 @@ THE RULES, in the order an observation is judged:
    b at or below it proves the exit, taken at b's mark ("stop crossed during
    interruption"); otherwise the order of events is unknown and the outcome
    is INCOMPLETE from a, for good. The path is still followed and shown.
-   The entry counts as the first observation.
+   The entry counts as the first observation. UNLESS PROVED HARMLESS (Vincent,
+   2026-10-06): Hyperliquid's 1-minute candles covering the WHOLE gap, their
+   lowest low and highest high written in the stream (`evidence`), keep every
+   level out of reach by `GAP_MARGIN` — the stop, the +2R not reached, the
+   Target not sold — with no 4-hour boundary inside the gap once the trailing
+   stop runs: nothing can have happened, the interruption has no effect.
+   Anything short of that proof stays incomplete.
 2. Once the trailing stop is active, each 4-hour boundary passed updates it
    from the candle that closed there: the more protective (higher) of the
    4-hour EMA 10 (seeded by the SMA of its first 10 closes, over the last 50
@@ -54,6 +60,9 @@ from . import record
 D = Decimal
 SECOND_MS, HOUR_MS, FOUR_HOURS_MS = 1_000, 3_600_000, 14_400_000
 SILENCE_MS = 10_000                  # more than this between two observations interrupts
+#: THE CANDLES ARE TRADED PRICES, THE LEVELS ARE JUDGED ON THE MARK: a level within
+#: this fraction of the gap's extremes is not proved out of reach.
+GAP_MARGIN = Decimal("0.005")
 ORACLE_WINDOW_MS = 10_000
 TAKER = D("0.00045")
 EMA_N, EMA_WINDOW, LOW_N = 10, 50, 3
@@ -110,6 +119,7 @@ class Leg:
         self.oracle_at_hour = {}                # hour → (distance, t, oracle)
         self.last_ms = self.entry_ms            # the entry is the first observation
         self.dropped = False
+        self.proof = None                       # (from, to, low, high) of the next gap
         self.queue = []                         # observations waiting for a candle
         self.waiting_for = None                 # opening of the 4-hour candle awaited
 
@@ -118,6 +128,11 @@ class Leg:
     def drop(self, t_ms: int) -> None:
         """The connection dropped: the next observation follows an interruption."""
         self.queue.append(("drop", int(t_ms)))
+
+    def evidence(self, from_ms, to_ms, *, low, high) -> None:
+        """What Hyperliquid's 1-minute candles say of a whole gap: its lowest low and
+        its highest high (rule 1). Judged when the observation that ends it is."""
+        self.queue.append(("gap", int(from_ms), int(to_ms), D(low), D(high)))
 
     def observe(self, t_ms, mark, oracle, candles) -> list:
         self.queue.append(("obs", int(t_ms), D(mark), D(oracle)))
@@ -132,6 +147,10 @@ class Leg:
                 self.queue.pop(0)
                 if item[1] >= self.entry_ms:
                     self.dropped = True
+                continue
+            if item[0] == "gap":
+                self.queue.pop(0)
+                self.proof = item[1:]
                 continue
             _, t, mark, oracle = item
             need = self._candle_needed(t, mark)
@@ -202,6 +221,7 @@ class Leg:
             self.intervals[gap] += 1
         a = self.last_ms
         self.last_ms, self.dropped = t, False
+        proof, self.proof = self.proof, None
         if not self._open():
             return events
         if interrupted:
@@ -212,6 +232,12 @@ class Leg:
                 events.append(self._event("interruption", t, span))
                 events.append(self._exit("stop crossed during interruption", t, mark))
                 return events
+            if proof is not None and self._out_of_reach(a, t, proof):
+                self.interruptions.append({"from_ms": a, "to_ms": t, "effect": "none"})
+                events.append(self._event("interruption", t, f"{span}, no level reached "
+                                          f"(Hyperliquid 1-minute candles)"))
+                interrupted = False
+        if interrupted:
             self.interruptions.append({"from_ms": a, "to_ms": t, "effect": "incomplete"})
             events.append(self._event("interruption", t, span))
             if self.incomplete is None:
@@ -243,6 +269,22 @@ class Leg:
             if ev:
                 events.append(ev)
         return events
+
+    def _out_of_reach(self, a: int, t: int, proof) -> bool:
+        """Rule 1's proof: the evidence covers this gap, and every level stays out of
+        its extremes' reach by `GAP_MARGIN`."""
+        start, end, low, high = proof
+        if start > a or end != t:
+            return False
+        if self.trailing_active and self._boundary(a) != self._boundary(t):
+            return False
+        if low <= self.level * (1 + GAP_MARGIN):
+            return False
+        if not self.trailing_active and high >= self.activation * (1 - GAP_MARGIN):
+            return False
+        if self.target is not None and self.sale is None and high >= self.target * (1 - GAP_MARGIN):
+            return False
+        return True
 
     def _note_oracle(self, t: int, oracle: Decimal) -> None:
         hour = (t + ORACLE_WINDOW_MS) // HOUR_MS * HOUR_MS
