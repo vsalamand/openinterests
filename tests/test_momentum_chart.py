@@ -193,6 +193,24 @@ def test_a_closed_trade_is_framed_on_its_period():
     assert p["frame"] == {"from": times.index(p["from"]) - 16, "to": times.index(p["to"]) + 6}
 
 
+
+def test_a_trade_closed_in_the_candle_still_open_is_framed_on_the_last_kept_one():
+    """DOGE #15, 2026-10-06 18:38 UTC: stopped inside the 16:00 candle, not kept until it
+    closes. Its page must render — framed on the last kept candle — never stop every
+    live page with « … is not in list »."""
+    f = copy.deepcopy(PLAN)
+    f["execution"]["declared"] = {"entry_price": "85000", "at": "2026-10-03T06:04:38.468Z",
+                                  "size": "0.001", "venue": "Hyperliquid Testnet"}
+    cs = candles(CLOSE + 2 * H4)
+    p = chart.closed(chart.payload(f, cs, mode="post"), exit_ms=CLOSE + 3 * H4 + 1234)
+    times = [b["time"] for b in p["bars"]]
+    assert p["to"] * 1000 == CLOSE + 3 * H4
+    assert p["frame"] == {"from": times.index(p["from"]) - 16, "to": len(times) - 1 + 6}
+    #: entered and stopped in the same open candle: framed on the last kept one too
+    f["execution"]["declared"]["at"] = "2026-10-03T17:00:00.000Z"
+    p = chart.closed(chart.payload(f, cs, mode="post"), exit_ms=CLOSE + 3 * H4 + 1234)
+    assert p["frame"]["to"] == len(times) - 1 + 6 and p["frame"]["from"] <= len(times) - 1 - 16
+
 @pytest.mark.render
 def test_the_web_chart_names_no_position_line_and_no_level_value(tmp_path):
     """Drawn in a real browser: on the web, the entry, stop, Target and buy limit
