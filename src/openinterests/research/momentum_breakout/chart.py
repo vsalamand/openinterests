@@ -32,6 +32,10 @@ CANDLES_DIR = "candles-4h"
 CHARTS_DIR = "charts"
 #: How many 4h candles a chart frames (about seven days).
 FRAMED = 42
+#: THE WINDOW EACH TIMEFRAME SHOWS (Vincent, 2026-10-06: « mieux dimensionné pour
+#: fit le timeframe »), as trading screens frame them: a day of 15-minute candles,
+#: five days of hours, fifteen days of 4h, four months of days, two years of weeks.
+FRAMES = {900: 96, 3600: 120, 14400: 90, 86400: 120, 604800: 104}
 VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.production.js"
 
 
@@ -166,7 +170,7 @@ function oiDrawChart(el, p, o) {
   var c = L.createChart(el, {autoSize: true,
     layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small},
     grid: {vertLines: {visible: false}, horzLines: {color: small ? "transparent" : "#161c25"}},
-    rightPriceScale: {visible: !small, borderVisible: false, scaleMargins: {top: .08, bottom: .06}},
+    rightPriceScale: {visible: !small, borderVisible: false, scaleMargins: {top: .12, bottom: .08}},
     timeScale: {visible: !small, borderVisible: false, rightOffset: small ? 4 : 10},
     handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
@@ -175,7 +179,7 @@ function oiDrawChart(el, p, o) {
       minValue: Math.min(r.priceRange.minValue, p.stop), maxValue: Math.max(r.priceRange.maxValue, p.target)}}; }});
   s.setData(p.bars);
   if (web && p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
-  c.oiLines = []; c.oiLast = web && !p.to;
+  c.oiLines = []; c.oiLast = web && !p.to; c.oiSeries = s;
   function Box(p0, p1, color) { this.p0 = p0; this.p1 = p1; this.color = color; }
   Box.prototype.attached = function (a) { this.a = a; };
   Box.prototype.paneViews = function () { var me = this; return [{zOrder: function () { return "bottom"; },
@@ -207,9 +211,16 @@ function oiDrawChart(el, p, o) {
     if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
   }
   if (!small) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
+  //: A POSITION HELD (Vincent, 2026-10-06, SUI #17): its filled entry, the stop resting on
+  //: Testnet and the Target sale — read from the orders, named, as on Hyperliquid.
+  if (web && p.held) p.held.forEach(function (l) {
+    c.oiLines.push({price: l.price, axis: true, title: l.title});
+    s.createPriceLine({price: l.price, color: l.color, lineWidth: 1, lineStyle: 2, lineVisible: true,
+      axisLabelVisible: true, title: l.title}); });
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   if (!small && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
-    lines: [{text: (web ? "Hyperliquid · " : "") + p.coin.split(":").pop() + " · " + (p.tf || "4H"),
+    lines: [{text: (web ? (p.net === "test" ? "Hyperliquid Testnet · " : "Hyperliquid · ") : "")
+                   + p.coin.split(":").pop() + " · " + (p.tf || "4H"),
              color: "rgba(200,200,196,.55)", fontSize: 13}]});
   var tfs = p.tf_s || H4;
   //: A·B·C are the 4h structure's pivots: named up to 4H, never on a wider timeframe.
@@ -217,10 +228,11 @@ function oiDrawChart(el, p, o) {
     position: m.name === "B" ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name}; }));
   var n = p.bars.length;
   if (p.frame) { c.timeScale().setVisibleLogicalRange(p.frame); return c; }
-  c.timeScale().setVisibleLogicalRange({from: n - (small ? 30 : %(framed)d), to: n + (small ? 4 : 10)});
+  var shown = small ? 30 : web ? (%(frames)s[tfs] || %(framed)d) : %(framed)d;
+  c.timeScale().setVisibleLogicalRange({from: n - shown, to: n + (small ? 4 : 10)});
   return c;
 }
-""".replace("%(framed)d", str(FRAMED))
+""".replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()}))
 
 
 #: THE TIMEFRAMES OF THE WEB CHART (Vincent, 2026-10-04): 4H by default, from
@@ -230,9 +242,20 @@ TIMEFRAMES = (("15M", "15m", 900), ("1H", "1h", 3600), ("4H", "4h", 14400), ("1D
               ("1W", "1w", 604800))
 SWITCH_JS = r"""
 function oiTimeframes(el, bar, p) {
-  var chart = null, base = p.bars;
-  function draw(q) { if (chart) chart.remove(); chart = oiDrawChart(el, q, {web: true}); }
-  draw(p);
+  //: A TESTNET TRADE'S CHART IS TESTNET'S (2026-10-06, SUI #17: its header, its position
+  //: and Hyperliquid's own Testnet screen read 1.2065; Mainnet's candles, 1.1940).
+  var info = p.net === "test" ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info";
+  var chart = null, base = p.net === "test" ? [] : p.bars;
+  function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true}); }
+  if (base.length || p.net !== "test") draw(p);
+  //: THE LAST CANDLE FOLLOWS THE PAGE'S PRICE (2026-10-06): the header and the chart read
+  //: the same live mid of the same network, never two prices for one market.
+  document.addEventListener("oi-mid", function (e) {
+    var v = e.detail.mids[p.coin];
+    if (e.detail.net !== (p.net || "main") || v === undefined || !chart || p.to) return;
+    var d = chart.oiSeries.data(), k = d[d.length - 1], x = +v;
+    if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
+  });
   var buttons = bar.querySelectorAll("button");
   buttons.forEach(function (b) {
     b.addEventListener("click", function () {
@@ -240,12 +263,14 @@ function oiTimeframes(el, bar, p) {
       var tf = b.dataset.tf, sec = +b.dataset.s;
       if (tf === "4h" && base.length) { draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
       var end = Date.now(), start = end - sec * 1000 * 160;
-      fetch("https://api.hyperliquid.xyz/info", {method: "POST", headers: {"Content-Type": "application/json"},
+      fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: start, endTime: end}})})
         .then(function (r) { return r.json(); })
         .then(function (cs) { draw(Object.assign({}, p, {tf: b.textContent, tf_s: sec, bars: cs.map(function (k) {
           return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c}; })})); })
-        .catch(function () { b.classList.add("off"); });
+        .catch(function () { b.classList.add("off");
+          //: TESTNET UNREAD: the market's own candles, named as Mainnet's, rather than nothing
+          if (!chart) draw(Object.assign({}, p, {net: "main"})); });
     });
   });
   //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.
@@ -255,7 +280,7 @@ function oiTimeframes(el, bar, p) {
   //: closed trade's chart, framed on its own period.
   if (p.to) return;
   var last = base[base.length - 1].time * 1000;
-  fetch("https://api.hyperliquid.xyz/info", {method: "POST", headers: {"Content-Type": "application/json"},
+  fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: "4h", startTime: last, endTime: Date.now()}})})
     .then(function (r) { return r.json(); })
     .then(function (cs) {

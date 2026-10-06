@@ -43,11 +43,48 @@ CSS = """
 .dock .decide .go{background:#4ADE80;border:1px solid #4ADE80;color:#06210F}
 .dock .decide .no{background:transparent;border:1px solid #2A2A2F;color:#F2F2F0}
 .dock .decide .cl{background:transparent;border:1px solid #FB7185;color:#FB7185}
-.dock .decide button:disabled{opacity:.35}.dock .decide.busy{opacity:.6;pointer-events:none}
+.dock .decide button:disabled{opacity:.35}.dock .decide.busy{pointer-events:none}
+.dock .decide button.doing:disabled{opacity:1}
 .dock .decide .lines{font-size:13px;color:#C8C8C4;margin-bottom:8px}
 @media(min-width:900px){.page .dock{max-width:976px;margin-left:auto;margin-right:auto}}
 """
 #: AFTER the mock's rules: the decision panel's warning is a line, not the « why » card.
+#: THE POSITION FIRST AND ONE MARKET FIGURE AT A TIME (Vincent, 2026-10-06).
+POSITION_CSS = """
+.mkt{margin:14px 16px 0;padding:14px 16px;border-radius:16px;background:#121214;border:1px solid #26262B;display:block}
+.mkt h3{margin:0 0 10px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8C8C88}
+.mkt .mg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px}
+.mkt .mg{text-align:left}.mkt .mg div{font-size:12.5px;color:#9A9A96;white-space:nowrap;min-width:0;text-align:left}
+.mkt .mg i{display:block;font-style:normal}.mkt .mg b{display:block;font-size:14.5px;font-weight:500;color:#F2F2F0;margin-top:2px;font-variant-numeric:tabular-nums}
+.mkt .mg div:nth-child(3n+2){text-align:center}.mkt .mg div:nth-child(3n){text-align:right}
+.mkt .mg b.pos{color:#4ADE80}.mkt .mg b.neg{color:#FB7185}
+.held{margin:10px 16px 0;padding:16px;border-radius:16px;background:#121214;border:1px solid #26262B}
+.held .ph{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.held .tag{font-size:13px;font-weight:600;color:#4ADE80;background:#12301D;border-radius:6px;padding:3px 8px}
+.held .ph b{font-size:28px;font-weight:600;color:#4ADE80;font-variant-numeric:tabular-nums}
+.held.loss .ph b{color:#FB7185}
+.held .hrs{margin-top:12px;border-top:1px solid #26262B}
+.held .hr{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #1C1C20;font-size:14.5px}
+.held .hr:last-child{border-bottom:0;padding-bottom:0}
+.held .hr span{color:#9A9A96}.held .hr b{font-weight:500;color:#F2F2F0;font-variant-numeric:tabular-nums;text-align:right}
+.held .hr b.pos{color:#4ADE80}.held .hr b.neg{color:#FB7185}
+.olink{display:flex;justify-content:space-between;align-items:center;margin:10px 16px 0;padding:14px 16px;min-height:44px;
+ box-sizing:border-box;border-radius:14px;background:#121214;border:1px solid #26262B;color:#F2F2F0;text-decoration:none;font-size:15px}
+.olink .sec{display:flex;align-items:center;gap:8px;font-size:13.5px}
+
+.held .ph .pr{text-align:right}.held .ph .pr em{display:block;font-style:normal;font-size:13px;color:#9A9A96;margin-top:2px}
+.held .hr b span{font:inherit;color:inherit}
+.held details.more{margin-top:4px}.held details.more summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;
+ align-items:center;min-height:40px;font-size:13.5px;color:#9A9A96}.held details.more summary::-webkit-details-marker{display:none}
+.held details.more .hrs{margin-top:0}
+details.fold summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:44px}
+details.fold summary::-webkit-details-marker{display:none}details.fold summary h3{margin:0;flex:1;padding-bottom:12px}details.fold summary .chev{margin-right:14px}details.fold[open] summary h3{padding-bottom:4px}
+.wl{display:flex;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed #2A2A2F;font-size:13.5px}
+.wl span{color:#9A9A96}.wl b{font-weight:500;color:#F2F2F0;text-align:right;font-variant-numeric:tabular-nums}
+@media(min-width:900px){.tgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start;margin:0 16px}
+ .tgrid .tchart .chartbox{margin-top:12px}.tgrid .held,.tgrid .olink{margin-left:0;margin-right:0}.tgrid .tside .fchip{margin-left:0}
+ .tgrid .tside{padding-top:2px}}
+"""
 DOCK_LAST = ".dock .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:#F0A93B;font-size:12.5px;text-align:center}"
 
 
@@ -162,7 +199,7 @@ a.ord{color:inherit}
 .crit .val{font-variant-numeric:tabular-nums;text-align:right}
 .crit .rule{grid-column:2/4;font-size:12px;color:#6E6E6A;margin-top:-6px}
 '''
-CSS = CSS + MOCK_CSS + DOCK_LAST
+CSS = CSS + MOCK_CSS + POSITION_CSS + DOCK_LAST
 
 
 def _q(x, places="0.01") -> Decimal:
@@ -189,9 +226,26 @@ def market_name(coin: str) -> str:
     return f"{ui.short(coin)}-USD"
 
 
-def account_value(address: "str | None", *, timeout=5) -> "Decimal | None":
-    """The Testnet account's value (`clearinghouseState`, weight 2), for the
-    leverage shown; None when unread — the leverage is then not shown."""
+def parse_account(doc: dict) -> dict:
+    """`clearinghouseState` as the pages read it: `{"value", "positions": {coin:
+    {size, entry, value, pnl, roe, liq, margin, leverage, cross, funding}}}`."""
+    positions = {}
+    for row in doc.get("assetPositions") or ():
+        p = row["position"]
+        lev = p.get("leverage") or {}
+        positions[p["coin"]] = {
+            "size": D(p["szi"]), "entry": D(p["entryPx"]), "value": D(p["positionValue"]),
+            "pnl": D(p["unrealizedPnl"]), "roe": D(p["returnOnEquity"]),
+            "liq": D(p["liquidationPx"]) if p.get("liquidationPx") else None,
+            "margin": D(p["marginUsed"]), "leverage": lev.get("value"),
+            "cross": lev.get("type") == "cross",
+            "funding": -D(str((p.get("cumFunding") or {}).get("sinceOpen", "0")))}
+    return {"value": D(doc["marginSummary"]["accountValue"]), "positions": positions}
+
+
+def account_state(address: "str | None", *, timeout=5) -> "dict | None":
+    """The Testnet account as Hyperliquid states it (`clearinghouseState`, weight 2,
+    `parse_account`); None when unread — nothing is then guessed."""
     if not address:
         return None
     try:
@@ -199,19 +253,25 @@ def account_value(address: "str | None", *, timeout=5) -> "Decimal | None":
             {"type": "clearinghouseState", "user": address}).encode(),
             headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return D(json.loads(r.read())["marginSummary"]["accountValue"])
+            return parse_account(json.loads(r.read()))
     except Exception:                                   # noqa: BLE001
         return None
 
 
+def account_value(address: "str | None", *, timeout=5) -> "Decimal | None":
+    """The Testnet account's value; None when unread."""
+    state = account_state(address, timeout=timeout)
+    return None if state is None else state["value"]
+
+
 # -- the blocks --------------------------------------------------------------------------
 
-def head(coin: str, price, *, back: str) -> str:
+def head(coin: str, price, *, back: str, chip: str = "") -> str:
     dex = f'<span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
     return (f'<a class="backbtn" href="{h(back)}" aria-label="Back">{BACK}</a>'
             f'<div class="hrow">{ui.logo(coin)}<div class="mid"><div class="name">{h(market_name(coin))}{dex}</div>'
             f'<div class="sub">Hyperliquid perp</div></div><div class="end"><div class="px" data-px>'
-            f'{h(price_text(price)) if price is not None else "—"}</div></div></div>')
+            f'{h(price_text(price)) if price is not None else "—"}</div>{chip}</div></div>')
 
 
 def stats(coin: str, capture: "dict | None", *, now_ms: int) -> str:
@@ -232,11 +292,12 @@ def stats(coin: str, capture: "dict | None", *, now_ms: int) -> str:
              ("Open interest", volume_text(oi * mark).replace(" Vol", ""), ""),
              ("Funding", f"{fund} %", "pos" if fund >= 0 else "neg"),
              ("Countdown", f"{left // 3_600_000:02d}:{left // 60_000 % 60:02d}:{left // 1000 % 60:02d}", ""))
-    #: THE COUNTDOWN to the next funding hour runs in the browser (the page itself
-    #: changes only with the capture, every five minutes).
-    return '<div class="mkt">' + "".join(
-        f'<div>{k}<b class="{c}"{" data-funding" if k == "Countdown" else ""}>{h(v)}</b></div>'
-        for k, v, c in cells) + "</div>"
+    #: THE MARKET, UNDER THE CHART (Vincent, 2026-10-06: « à la place du bloc Orders, un
+    #: bloc avec les données du marché »): the six figures in one compact block, the
+    #: header keeping the price alone. The countdown runs in the browser.
+    return ('<div class="mkt"><h3>Market</h3><div class="mg">' + "".join(
+        f'<div><i>{k}</i><b class="{c}"{" data-funding" if k == "Countdown" else ""}>{h(v)}</b></div>'
+        for k, v, c in cells) + "</div></div>")
 
 
 def strategy(*, readonly: bool) -> str:
@@ -256,9 +317,10 @@ def trade_card(f, *, size, ref, stop, entry_text, tag, account=None, worst=None,
     risk, reward = size * (ref - stop), size * (target - ref)
     rr = rr if rr is not None else (_q(reward / risk, "0.1") if risk > 0 else None)
     pct = lambda x: f"{_q(x / capital * 100, '0.1')} %"
-    bases = f"Risk and reward in % of the ${capital:,.0f} capital" + (
-        f" · leverage on the Testnet account, ${_q(account):,}" if account else "")
-    note = f'<div class="bases">{h(bases)}.</div>' + (f'<div class="bases">{h(worst)}.</div>' if worst else "")
+    #: NO EXPOSURE CALLED LEVERAGE (Vincent, 2026-10-06: « x10 sur HL, x2 sur notre UI »):
+    #: the leverage is Hyperliquid's setting, shown on a position as Hyperliquid states it.
+    #: NO SENTENCE (Vincent, 2026-10-06): the worst case at the buy limit is one row of figures
+    note = (f'<div class="wl"><span>At the buy limit</span><b>{h(worst)}</b></div>' if worst else "")
     middle = (f'<div class="m">Exit · {h(exit_[1])}<b>{h(price_text(exit_[0]))}</b></div>' if exit_
               else f'<div class="m">Stop<b>{h(price_text(stop))}</b></div>')
     head_tag = f"{tag} · closed" if exit_ else tag
@@ -273,11 +335,14 @@ def trade_card(f, *, size, ref, stop, entry_text, tag, account=None, worst=None,
 
 
 def leverage_tag(notional, account) -> str:
-    return f"{_q(D(notional) / account, '0.1')}× Long" if account else "Long"
+    """The side only: the notional over the account is an exposure, not the
+    leverage Hyperliquid sets (2026-10-06)."""
+    return "Long"
 
 
-def criteria(f) -> str:
-    """WHY THIS PLAN: each criterion, its value and its rule, on one line."""
+def criteria(f, *, folded: bool = False) -> str:
+    """WHY THIS PLAN: each criterion, its value and its rule, on one line — folded to its
+    title once the position is open (2026-10-06: the trade is read first)."""
     rows = []
     for c in f["filters"]:
         n, v = c["name"], str(c["value"])
@@ -311,23 +376,27 @@ def criteria(f) -> str:
                 rows.append((n, v, c.get("rule", "")))
         except (ValueError, IndexError):
             rows.append((n, v, c.get("rule", "")))
-    out = f'<div class="card"><h3>Why this plan · {len(rows)} of {len(rows)} criteria</h3><div class="crit">'
-    for k, v, rule in rows:
-        out += (f'<span class="ok">✓</span><span>{h(k)}</span><span class="val">{h(v)}</span>'
-                f'<span class="rule">{h(rule)}</span>')
-    return out + "</div></div>"
+    title = f"Why this plan · {len(rows)} of {len(rows)} criteria"
+    inner = '<div class="crit">' + "".join(
+        f'<span class="ok">✓</span><span>{h(k)}</span><span class="val">{h(v)}</span>'
+        f'<span class="rule">{h(rule)}</span>' for k, v, rule in rows) + "</div>"
+    if folded:
+        return f'<details class="card fold"><summary><h3>{h(title)}</h3>{CHEV}</summary>{inner}</details>'
+    return f'<div class="card"><h3>{h(title)}</h3>{inner}</div>'
 
 
-def orders_card(orders, *, href) -> str:
-    """A TRADE'S ORDERS: each opens the trade's order history (Vincent, « on fait
-    simple »)."""
+def orders_card(orders, *, coin, number) -> str:
+    """A TRADE'S ORDERS: each opens its own receipt, at an address it keeps from
+    open to filled (Vincent, 2026-10-06); an order the exchange never named has none."""
     if not orders:
         return ""
     out = '<div class="card"><h3>Orders</h3>'
     for o in orders:
-        out += (f'<a class="ord" href="{h(href)}"><div><b>{h(o["title"])}</b><div class="k">{h(o["kind"])}</div></div>'
-                f'<div class="go"><div class="st"><span class="{h(o["cls"])}">{h(o["status"])}</span>'
-                f'<div class="k">{h(o["when"])}</div></div>{CHEV}</div></a>')
+        href = ui.order_href(coin, number, o["oid"]) if o.get("oid") else None
+        inner = (f'<div><b>{h(o["title"])}</b><div class="k">{h(o["kind"])}</div></div>'
+                 f'<div class="go"><div class="st"><span class="{h(o["cls"])}">{h(o["status"])}</span>'
+                 f'<div class="k">{h(o["when"])}</div></div>{CHEV if href else ""}</div>')
+        out += f'<a class="ord" href="{h(href)}">{inner}</a>' if href else f'<div class="ord">{inner}</div>'
     return out + "</div>"
 
 
@@ -428,7 +497,8 @@ def orders_of(journal: list, f, *, entry_avg=None) -> list:
         else:
             title, kind = f"{o['intent'].capitalize()} · {q}", "Reduce only"
         out.append({"title": title, "kind": kind, "status": status, "cls": cls, "when": when,
-                    "oid": o["oid"], "intent": o["intent"], "qty": o["qty"], "sent_t": o["t"]})
+                    "oid": o["oid"], "intent": o["intent"], "qty": o["qty"], "sent_t": o["t"],
+                    "trigger": o["trigger"], "open": status == "Open"})
     return out
 
 
@@ -463,9 +533,9 @@ def trade_views(f) -> list:
         out.append(dict(f, approval=dict(f["approval"] or {}, number=t["number"],
                                          intention_id=t["intention_id"]),
                         execution=t["execution"], trade_result=t["trade_result"], trades=[],
-                        file=f"trade-{f['plan_id']}-{t['number']}.html"))
+                        href=ui.trade_href(f["instrument"], t["number"])))
     if f["execution"]["state"] == "declared" and f.get("approval"):
-        out.append(dict(f, file=f"trade-{f['plan_id']}.html"))
+        out.append(dict(f, href=ui.trade_href(f["instrument"], f["approval"]["number"])))
     return out
 
 
@@ -484,7 +554,7 @@ def history_rows(fiches, coin, *, summary, closes, now_ms) -> list:
                 rows.append({"t": at or 0, "title": f"#{v['approval']['number']} · Close long",
                              "when": _day(at) if at else "", "result": money(pnl),
                              "r": r_text(r) if r is not None else "",
-                             "cls": "neg" if pnl < 0 else "ok", "href": v["file"]})
+                             "cls": "neg" if pnl < 0 else "ok", "href": v["href"]})
         number = (f.get("approval") or {}).get("number") or f["rank"]
         if f["status"] == "closed" and f["execution"]["state"] == "not entered" \
                 and not f.get("trades"):
@@ -501,6 +571,7 @@ def history_rows(fiches, coin, *, summary, closes, now_ms) -> list:
 # -- the pages ---------------------------------------------------------------------------
 
 def market_file(coin: str) -> str:
+    """The market page's FORMER address, now sent on to `ui.market_href`."""
     return f"market-{coin.replace(':', '_').replace('/', '_')}.html"
 
 
@@ -553,42 +624,114 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history, summary=N
     rr = ui.rr_now(f, n["basis"])
     rr_limit = ui.rr_now(f, n["limit"])
     p = chart.payload(f, candles, mode="pre", until_ms=now_ms) if candles else None
-    body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms)
-            + (chart_html(p) if p else "") + again_block(f, n, summary) + strategy(readonly=False)
+    if p:
+        #: ONE PRICE PER PAGE: the chart reads the network its header reads (2026-10-06)
+        p = dict(p, net=net)
+    body = (head(coin, price, back="index.html")
+            + (chart_html(p) if p else "") + stats(coin, capture, now_ms=now_ms)
+            + again_block(f, n, summary) + strategy(readonly=False)
             + trade_card(f, size=n["qty"], ref=n["basis"], stop=n["stop"], entry_text=price_text(n["basis"]),
                          tag=leverage_tag(n["qty"] * n["basis"], account), account=account, rr=rr, off=grey,
-                         worst=(f"Set at Confirm from the Testnet ask. At the buy limit {price_text(n['limit'])}: "
-                                f"{at_limit['qty'].normalize():f} {ui.short(coin)}, RR {rr_limit}"))
+                         worst=(f"{price_text(n['limit'])} · {at_limit['qty'].normalize():f} {ui.short(coin)}"
+                                f" · RR {rr_limit}"))
             + f'<div class="timer">{ui.left_text(ms(f["signal_expires_at"]) - now_ms)} left</div>'
             + criteria(f) + history_card(history) + dock_decision(f))
     return ui.shell(f"{ui.short(coin)} plan", "Screener", _live(body, coin, net), tabs=False)
 
 
-def running_view(f, *, candles, capture, marks, account, now_ms, orders, history) -> str:
+def held_lines(pos, orders, f) -> list:
+    """The lines of a position held, from what rests on Testnet: the filled entry,
+    the stop now resting (the trailing one once raised), the Target sale."""
+    stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
+    sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
+    out = [{"price": float(pos["entry"]), "title": "Entry", "color": "#58a6ff"}]
+    if stops:
+        out.append({"price": float(stops[-1]["trigger"]), "title": "Stop", "color": "#ef5350"})
+    if sale:
+        out.append({"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"})
+    return out
+
+
+def position_block(f, pos, hl, orders, *, coin) -> str:
+    """THE POSITION IN FIVE LINES (Vincent, 2026-10-06: « trop d'infos »): the side and
+    Hyperliquid's leverage, the PnL dominant with its R; then one idea per line —
+    the size, the entry and the mark, the stop and what it costs, the Target and what
+    sells there, the liquidation and the margin — and the rest folded in Details."""
+    capital = D(f["reference_capital_usd"])
+    size = hl["size"] if hl else pos["size"]
+    entry = hl["entry"] if hl else pos["entry"]
+    pnl = hl["pnl"] if hl else pos["pnl"]
+    stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
+    stop = D(str(stops[-1]["trigger"])) if stops else pos["stop"]
+    sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
+    target = D(f["target"]["price"])
+    risk = size * (entry - stop)
+    r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
+    lev = (f'{hl["leverage"]}× {"cross" if hl["cross"] else "isolated"}' if hl and hl.get("leverage")
+           else "")
+    trailing = (f.get("trailing") or {}).get("active")
+    row = lambda k, v, attr="": f'<div class="hr"><span>{h(k)}</span><b{attr}>{v}</b></div>'
+    value = hl["value"] if hl else size * entry
+    rows = (row("Size", f"{h(abs(size).normalize())} {h(ui.short(coin))} · ${_q(value, '1'):,}")
+            + row("Entry → Mark", f'{h(price_text(entry))} → <span data-px>'
+                  f'{h(price_text(pos["mark"])) if pos["mark"] is not None else "—"}</span>')
+            + row("Trailing stop" if trailing else "Stop",
+                  (f"{h(price_text(stop))} · −${_q(risk):,}" if stops else "being placed"))
+            + row("Target", h(price_text(target)) + (f" · {h(sale[0]['qty'].normalize())}" if sale else "")
+                  + f" · RR {h(pos['rr'])}")
+            + row("Liq. · Margin", (f"{h(price_text(hl['liq']))} · ${_q(hl['margin']):,}"
+                                    + (" cross" if hl["cross"] else "")) if hl and hl["liq"] is not None else "—"))
+    more = ((row("ROE", h(pct_text(hl["roe"] * 100, "0.1"))) if hl else "")
+            + (row("Funding", h(money(hl["funding"]))) if hl else "")
+            + row("Risk at the stop", f"{_q(risk / capital * 100, '0.1')} % of ${capital:,.0f}"))
+    loss = pnl is not None and pnl < 0
+    return (f'<div class="held{" loss" if loss else ""}" data-net="test" data-coin="{h(coin)}" data-kind="held" '
+            f'data-entry="{entry}" data-size="{size}" data-risk="{pos["risk"]}">'
+            f'<div class="ph"><span class="tag">Long{" · " + h(lev) if lev else ""}</span>'
+            f'<div class="pr"><b data-pnl>{h(money(pnl)) if pnl is not None else "—"}</b>'
+            f'<em data-r>{h(r_text(r)) if r is not None else ""}</em></div></div>'
+            f'<div class="hrs">{rows}</div>'
+            f'<details class="more"><summary>Details {CHEV}</summary><div class="hrs">{more}</div></details></div>')
+
+
+def orders_link(orders, *, coin, number) -> str:
+    """THE TRADE'S ORDERS, ONE LINK (Vincent, 2026-10-06: « le bloc Orders n'apporte
+    rien, un lien suffit »), under the position: how many rest now."""
+    if not orders:
+        return ""
+    live = sum(1 for o in orders if o.get("open"))
+    return (f'<a class="olink" href="{h(ui.trade_href(coin, number))}/orders"><span>Orders</span>'
+            f'<span class="sec">{live} open · {len(orders)} in all {CHEV}</span></a>')
+
+
+def orders_page(f, orders, *, coin, number) -> str:
+    """A trade's orders, each opening its receipt."""
+    body = (head(coin, None, back=ui.trade_href(coin, number)).replace(
+                '<div class="end"><div class="px" data-px>—</div></div>', "")
+            + f'<div class="ptitle">#{number} · Orders</div>' + orders_card(orders, coin=coin, number=number))
+    return ui.shell(f"{ui.short(coin)} orders", "Positions", body, tabs=False)
+
+
+def running_view(f, *, candles, capture, marks, account, now_ms, orders, history, hl=None) -> str:
+    """A TRADE RUNNING (Vincent, 2026-10-06): the chart first — Testnet's candles, as the
+    position —, then the strategy, the position in five lines and the link to its orders;
+    on a desktop, the chart on the left and the position on the right, as on
+    Hyperliquid. Then the market, the plan's reasons folded, the market's history;
+    Close position held at the bottom."""
     from . import web
     coin = f["instrument"]
     mark = marks.get(coin)
     pos = web.position(f, mark)
-    fee = D(f["reference_fee"]["taker_rate"]) * pos["entry"] * pos["size"]
-    since = _day(ms(f["execution"]["declared"]["at"]))
-    r_text = "" if pos["r"] is None else f'{"+" if pos["r"] > 0 else "−" if pos["r"] < 0 else ""}{abs(pos["r"])}R'
-    state = (f'<div class="posblk{" loss" if pos["pnl"] is not None and pos["pnl"] < 0 else ""}"><div>'
-             f'<i>Position open</i><span>since {h(since)}</span><span style="font-size:12.5px">Fees −${_q(fee):,}</span></div>'
-             f'<div><b>{h(money(pos["pnl"])) if pos["pnl"] is not None else "—"}</b>'
-             f'<em>{h(r_text)}</em></div></div>')
-    trailing = f.get("trailing") or {}
-    stop = D(str(trailing["level"])) if trailing.get("active") and trailing.get("level") else pos["stop"]
     p = chart.payload(f, candles, mode="post") if candles else None
-    body = (head(coin, mark, back="index.html") + state + stats(coin, capture, now_ms=now_ms)
-            + (chart_html(p) if p else "") + strategy(readonly=True)
-            + trade_card(f, size=pos["size"], ref=pos["entry"], stop=pos["stop"],
-                         entry_text=price_text(pos["entry"]), tag=leverage_tag(pos["size"] * pos["entry"], account),
-                         account=account, rr=pos["rr"])
-            + orders_card(orders, href=f"trade-{f['plan_id']}.html")
-            + (f'<div class="trail"><div class="th"><h4>Trailing stop</h4></div>'
-               f'<div class="fig"><div>Current stop<b>{h(price_text(stop))}</b></div></div></div>'
-               if trailing.get("active") else "")
-            + criteria(f) + history_card(history) + dock_decision(f))
+    if p:
+        p = dict(p, held=held_lines(pos, orders, f), net="test")
+    number = f["approval"]["number"]
+    body = (head(coin, mark, back="index.html")
+            + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
+            + '<div class="tside">' + strategy(readonly=True) + position_block(f, pos, hl, orders, coin=coin)
+            + orders_link(orders, coin=coin, number=number) + "</div></div>"
+            + stats(coin, capture, now_ms=now_ms)
+            + criteria(f, folded=True) + history_card(history) + dock_decision(f))
     return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
 
 
@@ -605,17 +748,20 @@ def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
             said = f"Daily criteria met at the {when} scan · no 4h structure yet."
         elif coin in (scan.get("excluded") or {}):
             said = f"At the {when} scan: {scan['excluded'][coin]}."
-    body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms) + chart_html(p)
+    body = (head(coin, price, back="index.html") + chart_html(p) + stats(coin, capture, now_ms=now_ms)
             + strategy(readonly=False)
             + f'<div class="why"><h4>No plan now</h4>' + (f"<p>{h(said)}</p>" if said else "") + "</div>"
             + history_card(history))
     return ui.shell(market_name(coin), "Screener", _live(body, coin, net), tabs=False)
 
 
-def pages(fiches, *, root, capture, marks, scan, now_ms, account=None) -> dict:
-    """Every market page: a plan to decide, a trade running, or the standard view —
-    for each plan's market and each captured market (reached from the search); the
-    plan pages keep their addresses (`plan-<id>.html`, Telegram's links)."""
+def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None) -> dict:
+    """Every market page, at its address (`ui.market_href`): a plan to decide, a trade
+    running, or the standard view — for each plan's market and each captured market
+    (reached from the search). A plan with a number is also at its trade's address
+    (`ui.trade_href`), the same page. `numbers`: `{card number: plan_id}` of every
+    proposal — a number re-proposed since leads to its plan's page now. The former
+    addresses (`plan-<id>.html`, `market-<coin>.html`) lead to the new ones."""
     from . import testnet, trader
     files = {chart.LIBRARY_FILE: chart.library()}
     journal = read_lines(trader.paths(root)["journal"]) if root else []
@@ -623,14 +769,14 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None) -> dict:
     summary, closes = testnet.by_intention(trades), closed_at(trades)
     candles_of = (lambda c: chart.load_candles(root, c)) if root else (lambda c: [])
     hist = lambda c: history_rows(fiches, c, summary=summary, closes=closes, now_ms=now_ms)
-    current = {}
+    current, by_id = {}, {f["plan_id"]: f for f in fiches}
     for f in fiches:
         coin = f["instrument"]
         if ui.is_open(f):
             entry = (summary.get(f["approval"]["intention_id"]) or {}).get("entry") or {}
             page = running_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
                                 now_ms=now_ms, orders=orders_of(journal, f, entry_avg=entry.get("avg")),
-                                history=hist(coin))
+                                history=hist(coin), hl=(held or {}).get(coin))
             current[coin] = page
         elif f.get("status") == "active" and f.get("entry_window") and f.get("target") \
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):
@@ -639,12 +785,23 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None) -> dict:
             current.setdefault(coin, page)
         else:
             continue
-        files[f"plan-{f['plan_id']}.html"] = page
+        if (f.get("approval") or {}).get("number"):
+            files[ui.file_of(ui.page_href(f))] = page
     coins = set((capture or {}).get("ctx", {})) | {f["instrument"] for f in fiches}
     for coin in coins:
         page = current.get(coin) or standard_view(coin, candles=candles_of(coin), capture=capture, scan=scan,
                                                   now_ms=now_ms, history=hist(coin))
-        files[market_file(coin)] = page
+        files[ui.file_of(ui.market_href(coin))] = page
+        files[market_file(coin)] = ui.redirect(ui.market_href(coin))
+    #: A NUMBER WITHOUT ITS OWN PAGE — re-proposed since, or a plan not taken —
+    #: leads to its plan's page now (a closed trade's page is `trades.pages`').
+    known = {(f["instrument"], (f.get("approval") or {}).get("number")) for f in fiches}
+    for n, pid in sorted((numbers or {}).items()):
+        f = by_id.get(pid)
+        if f is not None and (f["instrument"], n) not in known:
+            files.setdefault(ui.file_of(ui.trade_href(f["instrument"], n)), ui.redirect(ui.page_href(f)))
     for f in fiches:
-        files.setdefault(f"plan-{f['plan_id']}.html", files[market_file(f["instrument"])])
+        files[f"plan-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f))
+        target = ui.file_of(ui.page_href(f))
+        files.setdefault(target, ui.redirect(ui.market_href(f["instrument"])))
     return files

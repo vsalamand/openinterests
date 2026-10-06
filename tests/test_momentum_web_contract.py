@@ -135,7 +135,21 @@ def states(root) -> dict:
         account=D("97.96"), now_ms=monday, summary=closed,
         history=market.history_rows([again], "AAVE", summary=closed, closes={ident: 1791148828004},
                                     now_ms=monday))
+    #: SUI #17 AS IT RUNS (2026-10-06, Vincent's real trade): its fiche, its orders in
+    #: the executor's journal and the account as Hyperliquid Testnet stated it.
+    sui = json.loads((DATA / "mbs-SUI-2026100508-2026100516.json").read_text())
+    hl = market.parse_account(json.loads((DATA / "clearinghouse-SUI.json").read_text()))["positions"]["SUI"]
+    sui_mark = (hl["entry"] + hl["pnl"] / hl["size"]).quantize(D("0.0001"))
+    sui_candles = [{"t": t, "o": o, "h": hi, "l": lo, "c": c}
+                   for t, o, hi, lo, c in json.loads((DATA / "candles-SUI.json").read_text())["candles"]]
+    position = market.running_view(
+        sui, candles=sui_candles, capture=json.loads((DATA / "capture-SUI.json").read_text()),
+        marks={"SUI": sui_mark}, account=D("99.075026"), now_ms=1791277025012,
+        orders=market.orders_of(json.loads((DATA / "journal-SUI.json").read_text()), sui,
+                                entry_avg="1.1987"),
+        history=[], hl=hl)
     return {"plan-before-the-trade": pre, "plan-after-the-fill": post, "plan-valid-again": valid_again,
+            "position-sui": position,
             "screener": screener,
             "screener-0601": screener_0601, "search": search, "journal": journal,
             "scan-0600": scan, "positions": positions, "performance": performance}
@@ -148,6 +162,7 @@ def _pinned(text: str) -> str:
 
 
 @pytest.mark.parametrize("state", ["plan-before-the-trade", "plan-after-the-fill", "plan-valid-again",
+                                   "position-sui",
                                    "screener",
                                    "screener-0601", "search", "journal",
                                    "scan-0600", "positions", "performance"])
@@ -174,7 +189,7 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     s = states(root)
     pre = s["plan-before-the-trade"]
     assert ">5.9<" in pre and "Position size $210 · 1.15 AAVE" in pre and "−$4.97" in pre
-    assert "At the buy limit $187.86: 0.5 AAVE, RR 2.0." in pre and "2.1× Long" in pre
+    assert "<span>At the buy limit</span><b>$187.86 · 0.5 AAVE · RR 2.0</b>" in pre and "2.1×" not in pre
     assert "181.57" not in pre.split("oiTimeframes(document")[1]
     assert "+0.3R" in s["plan-after-the-fill"] and "7.2" in s["plan-after-the-fill"]
     assert "+0.55 %" in s["positions"] and "● Open" in s["positions"]
@@ -215,5 +230,8 @@ def test_the_live_render_keeps_the_testnet_trade_on_the_plan_page(root, monkeypa
     (root / "scans").mkdir(exist_ok=True)
     shutil.copy(DATA / "scan-h4-2026-10-04T04.json", root / "scans")
     files = pages.render_live(root, FICHES, rendered_ms=NOW, marks={"AAVE": AAVE_MARK})
-    assert "Position open" in files[f"plan-{AAVE['plan_id']}.html"] and "+0.3R" in files[f"plan-{AAVE['plan_id']}.html"]
+    page = files["momentum-breakout/aave/trade/3/index.html"]
+    assert 'class="held' in page and "+0.3R" in page
+    #: TELEGRAM'S FORMER « View position » (the reference follow's page) leads to the trade
+    assert 'url=/momentum-breakout/aave/trade/3"' in files[f"fiche-{AAVE['plan_id']}.html"]
     assert "screener.html" in files

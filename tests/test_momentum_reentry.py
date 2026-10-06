@@ -123,7 +123,8 @@ def test_the_journal_and_the_market_history_keep_each_trade(tmp_path, sdk_types)
     rows = market.history_rows(fiches, "COINA", summary=by, closes=market.closed_at(log),
                                now_ms=tn.sc.t * 1000)
     assert sorted(r["title"] for r in rows) == ["#1 · Close long", "#2 · Close long"]
-    assert sorted(r["href"] for r in rows) == [f"trade-{PID}-1.html", f"trade-{PID}.html"]
+    assert sorted(r["href"] for r in rows) == ["/momentum-breakout/coina/trade/1",
+                                               "/momentum-breakout/coina/trade/2"]
     body = trades.journal_body(fiches, summary=by, closes=market.closed_at(log))
     assert body.count("Close long") == 2 and "2 trades" in body
 

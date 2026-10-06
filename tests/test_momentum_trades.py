@@ -64,23 +64,25 @@ def test_unreadable_fills_leave_the_figures_unknown_not_estimated(tmp_path):
 def test_a_closed_trade_is_frozen_with_its_real_exit_and_fees(tmp_path):
     files = trades.pages([AAVE], root=a_root(tmp_path), capture=None, marks={}, account=D("99.92"),
                          address="0xabc", read=lambda a: FILLS)
-    page = files[f"trade-{AAVE['plan_id']}.html"]
+    page = files["momentum-breakout/aave/trade/3/index.html"]
+    assert files[f"trade-{AAVE['plan_id']}.html"].count('url=/momentum-breakout/aave/trade/3"') == 1      # its former address
     assert "Closed · stop" in page and "Sun 4 Oct 08:04 → 23:20" in page and "Fees −$0.08" in page
     assert "−$1.96" in page and "−1.1R" in page
-    assert "0.9× Long · closed" in page and "Exit · stop<b>$177.82</b>" in page
-    assert 'href="order-61797978783.html"' in page and 'href="order-61797981097.html"' in page
+    assert "Long · closed" in page and "0.9×" not in page and "Exit · stop<b>$177.82</b>" in page
+    assert 'href="/momentum-breakout/aave/trade/3/orders/61797978783"' in page and 'href="/momentum-breakout/aave/trade/3/orders/61797981097"' in page
     assert "Take profit · sell 0.16" in page and "Cancelled" in page and 'href="journal.html"' in page
 
 
 def test_an_order_shows_what_testnet_filled_and_nothing_of_the_trade(tmp_path):
     files = trades.pages([AAVE], root=a_root(tmp_path), capture=None, marks={}, account=None,
                          address="0xabc", read=lambda a: FILLS)
-    page = files["order-61797978783.html"]
+    page = files["momentum-breakout/aave/trade/3/orders/61797978783/index.html"]
+    assert 'url=/momentum-breakout/aave/trade/3/orders/61797978783"' in files["order-61797978783.html"]
     assert "Buy · filled" in page and "$90.79" in page and "0.5 AAVE at $181.57" in page
     assert "Fee −$0.04" in page and "−$0.04 · taker" in page and "61797978783" in page
     assert "Limit IOC · buy" in page and "0.5 of 0.5 AAVE" in page
     assert "−$1.96" not in page and "Closed" not in page
-    assert files["order-61797982549.html"].count("—") >= 3                 # cancelled: no fill, no price
+    assert files["momentum-breakout/aave/trade/3/orders/61797982549/index.html"].count("—") >= 3
 
 
 def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tmp_path):

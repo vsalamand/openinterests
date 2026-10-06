@@ -16,6 +16,8 @@
 """
 from __future__ import annotations
 
+import json
+import re
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from html import escape
@@ -212,9 +214,16 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
     f.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(2)+" %";
     f.classList.toggle("pos",c>0);f.classList.toggle("neg",c<0);}});
 });}
+function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="'+net+'"]').forEach(function(b){
+  var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size,k=+b.dataset.risk;
+  var q=b.querySelector("[data-pnl]"),r=b.querySelector("[data-r]");
+  if(q)q.textContent=(pnl>0?"+":pnl<0?"−":"")+"$"+Math.abs(pnl).toFixed(2);
+  if(r&&k>0){var x=pnl/k;r.textContent=(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
+  b.classList.toggle("loss",pnl<0);});}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};
-  ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids")upd(net,d.data.mids);}catch(e){}};
+  ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids"){upd(net,d.data.mids);held(net,d.data.mids);
+    document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:d.data.mids}}));}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
 if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
 if(document.querySelector('[data-net="test"]'))stream("test","wss://api.hyperliquid-testnet.xyz/ws");
@@ -241,6 +250,49 @@ def name(coin: str) -> str:
     return f"{h(short(coin))}{dex}"
 
 
+# -- the addresses (Vincent, 2026-10-06) ---------------------------------------------------
+#: ONE ADDRESS PER OBJECT, readable: the market, a trade — the same address from
+#: the plan to decide to the trade closed —, and each of its orders, whose
+#: address stays when it moves from open to filled. The pages are files under
+#: these paths (`file_of`); every page resolves its links from the root (`<base>`).
+STRATEGY_PATH = "momentum-breakout"
+
+
+def slug(coin: str) -> str:
+    """`SUI` → `sui`; `xyz:BRENTOIL` → `xyz-brentoil`."""
+    return re.sub(r"[^a-z0-9]+", "-", coin.lower()).strip("-")
+
+
+def market_href(coin: str) -> str:
+    return f"/{STRATEGY_PATH}/{slug(coin)}"
+
+
+def trade_href(coin: str, number: int) -> str:
+    return f"{market_href(coin)}/trade/{int(number)}"
+
+
+def order_href(coin: str, number: int, oid) -> str:
+    return f"{trade_href(coin, number)}/orders/{int(oid)}"
+
+
+def page_href(f) -> str:
+    """A plan's page: its trade once it has a number, else its market."""
+    n = (f.get("approval") or {}).get("number")
+    return trade_href(f["instrument"], n) if n else market_href(f["instrument"])
+
+
+def file_of(href: str) -> str:
+    """The file a path is served from (`/a/b` → `a/b/index.html`)."""
+    return href.strip("/") + "/index.html"
+
+
+def redirect(href: str) -> str:
+    """A former address, sent on to the object's page (Telegram's older links)."""
+    return (f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={h(href)}">'
+            f'<link rel="canonical" href="{h(href)}"><script>location.replace({json.dumps(href)})</script>'
+            f'<a href="{h(href)}">{h(href)}</a>')
+
+
 def shell(title: str, active: str, body: str, *, network: str = "Testnet", tabs: bool = True) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
     its buttons held at the bottom, no tab bar (Vincent, 2026-10-05)."""
@@ -250,7 +302,7 @@ def shell(title: str, active: str, body: str, *, network: str = "Testnet", tabs:
     desk = "".join(f'<a class="{"on" if t == active else ""}" href="{href}">{t}</a>' for t, href in TABS)
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-            f'<title>{h(title)} · OpenInterests</title><link rel="stylesheet" href="{FONTS}">'
+            f'<base href="/"><title>{h(title)} · OpenInterests</title><link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top"><nav class="desk">{desk}</nav><span class="grow"></span>'
             f'<span class="sec" style="font-size:13px">{h(network)}</span></div>'
@@ -309,7 +361,7 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int) ->
             figure=("—" if change is None else f'{"+" if change > 0 else "−" if change < 0 else ""}'
                     f'{abs(change)} %'),
             fig_class="pos" if change and change > 0 else "neg" if change and change < 0 else "",
-            grey=False, href=f'plan-{f["plan_id"]}.html', net="test")))
+            grey=False, href=page_href(f), net="test")))
     for f in (f for f in fiches if is_candidate(f, now_ms)):
         values = ctx.get(f["instrument"])
         price = D(values[1]) if values else D(f["execution"]["suggested"]["entry_price"])
@@ -318,7 +370,7 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int) ->
         rows.append((1, -(rr or D(-1)), _row(
             f, "plan", price=price_text(price), volume=volume_text(values[4]) if values else "",
             figure=f"RR {rr}" if rr is not None else "RR —", fig_class="mut" if grey else "pos",
-            grey=grey, href=f'plan-{f["plan_id"]}.html', net="main")))
+            grey=grey, href=page_href(f), net="main")))
     if not rows:
         return head + (f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} '
                        f'Paris.</div>')
@@ -328,11 +380,10 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int) ->
 def search_body(fiches, *, capture) -> str:
     """Every market of the strategy's universe (the latest capture), by 24h volume,
     filtered as one types; each opens its market page."""
-    from .market import market_file
     ctx = (capture or {}).get("ctx", {})
     rows = []
     for coin, values in sorted(ctx.items(), key=lambda kv: -D(kv[1][4])):
-        href = market_file(coin)
+        href = market_href(coin)
         tag = "a" if href else "div"
         rows.append(f'<{tag} class="row" data-name="{h(short(coin).lower())}"'
                     + (f' href="{h(href)}"' if href else "")

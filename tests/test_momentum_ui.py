@@ -52,7 +52,7 @@ def test_the_home_lists_a_plan_still_to_decide_with_its_rr_at_the_price_now():
                             testnet_marks={"AAVE": D("182.2")}, now_ms=SUN_0601)
     assert rows(body) == ["AAVE"]
     assert "$182.23" in body and "RR 5.9" in body and "$11.8M Vol" in body
-    assert 'href="plan-mbs-AAVE-2026100308-2026100316.html"' in body
+    assert 'href="/momentum-breakout/aave/trade/3"' in body
     assert 'class="row grey"' not in body
 
 
@@ -108,7 +108,7 @@ def test_the_search_lists_every_market_by_volume_and_opens_its_market_page():
     body = ui.search_body([before_the_trade()], capture=capture_of(
         BTC=("86004", 2.06e9), AAVE=("179.28", 1.3e7), BNB=("788.19", 1.05e7)))
     assert rows(body) == ["BTC", "AAVE", "BNB"]
-    assert body.count("<a class=\"row\"") == 3 and 'href="market-AAVE.html"' in body
+    assert body.count("<a class=\"row\"") == 3 and 'href="/momentum-breakout/aave"' in body
     assert 'id="q" type="search"' in body and 'href="index.html">Cancel' in body
 
 
