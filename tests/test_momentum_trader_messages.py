@@ -1,0 +1,98 @@
+"""ONE MESSAGE PER TRADE, IN PRODUCTION (Vincent, 2026-10-06, SUI #17).
+
+The trader edits the trade's one message at each stage (`trader._cycle`), but
+the process wired a `send` that returned nothing and no `edit`: every stage
+went out as a new message — four for SUI #17. The tests passed on a send that
+returned ids. Here the process's own wiring talks to the strict Telegram
+double, which refuses to edit a message it never sent.
+
+A TRADE WHOSE MESSAGES WENT OUT BEFORE THE FIX has no message id recorded:
+nothing is edited retroactively; its next stage, if any, is a new message.
+"""
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+from tests.l4_telegram_double import TelegramDouble
+from tests.test_momentum_testnet_trader import TN, opened
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location(
+        "momentum_trader", ROOT / "scripts" / "machine" / "momentum_trader.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Wired(TN):
+    """The scene with the process's own message wiring on the strict double."""
+
+    def __init__(self, tmp_path, **kw):
+        self.tg = TelegramDouble(jeton="t", chat=1)
+        self.send_fn, self.edit_fn = _script().messages(self.tg, "t", 1)
+        super().__init__(tmp_path, **kw)
+
+    def new_trader(self):
+        trader = super().new_trader()
+        trader.send, trader.edit = self.send_fn, self.edit_fn
+        return trader
+
+
+def test_a_trade_s_stages_edit_its_one_message(tmp_path, sdk_types):
+    tn = Wired(tmp_path)
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    assert tn.held() == 370
+    [(mid, msg)] = tn.tg.envoyes.items()
+    assert "position open" in msg["text"] and "Target sale" in msg["text"]
+    assert tn.tg.appels.count("send_message") == 1
+    assert tn.tg.appels.count("edit_message_text") >= 2
+    ids = {l["message_id"] for l in tn.log("message") if l.get("message_id") is not None}
+    assert ids == {mid}
+
+
+def test_a_trade_sent_before_the_fix_is_never_edited_retroactively(tmp_path, sdk_types):
+    tn = Wired(tmp_path)
+    tn.notify()
+    tn.confirm()
+    #: THE TRADE'S FIRST MESSAGE went out with the former wiring: no id kept
+    tn.trader.send = lambda text: tn.tg.send_message("t", 1, text, html=True) and None
+    tn.trader.edit = None
+    tn.cycle(dt=2)
+    first = [l for l in tn.log("message") if l.get("state") == "sent"]
+    assert first and all(l.get("message_id") is None for l in first)
+    sent = len(tn.tg.envoyes)
+    #: the process restarts on the new wiring; the trade goes on to its exit
+    tn.restart()
+    tn.trader.send, tn.trader.edit = tn.send_fn, tn.edit_fn
+    tn.tick("3.17")
+    for _ in range(3):
+        tn.cycle()
+    assert "edit_message_text" not in tn.tg.appels[tn.tg.appels.index("send_message"):][:sent]
+    assert any("exit · Stop" in m["text"] for m in tn.tg.envoyes.values())
+    #: every edit landed on a message the double sent (it refuses any other)
+    assert all(a in ("send_message", "edit_message_text") for a in tn.tg.appels)
+
+
+def test_the_process_hands_the_trader_both_verbs(tmp_path, sdk_types):
+    from tests.momentum_testnet_double import ACCOUNT, Book
+    from openinterests.research.machine.wiring import _CloidSigner
+    script = _script()
+    book = Book()
+    tg = TelegramDouble(jeton="t", chat=1)
+    env = {"OI_MOMENTUM_DIR": str(tmp_path / "m"), "OI_APPROVAL_DIR": str(tmp_path / "a"),
+           "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1", "HL_ACCOUNT_ADDRESS": ACCOUNT}
+    trader = script.build(env, telegram=tg, signer=_CloidSigner(book.signer), http=book.http)
+    try:
+        mid = trader.send("<b>x</b>")
+        assert isinstance(mid, int) and trader.edit is not None
+        trader.edit(mid, "<b>y</b>")
+        assert tg.envoyes[mid]["text"] == "<b>y</b>"
+    finally:
+        trader.close()

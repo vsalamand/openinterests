@@ -46,6 +46,18 @@ NAMES = ("OI_MOMENTUM_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_
 GATE_WITHDRAWAL_USDC = 1.0
 
 
+def messages(telegram, jeton, chat):
+    """The trader's two verbs on Telegram. `send` RETURNS THE MESSAGE'S ID, so
+    that each stage of a trade edits its one message (Vincent, 2026-10-06:
+    without it, SUI #17's four stages were four messages); `edit` rewrites it."""
+    def send(text):
+        return telegram.send_message(jeton, chat, text, html=True)["message_id"]
+
+    def edit(message_id, text):
+        telegram.edit_message_text(jeton, chat, message_id, text, html=True)
+    return send, edit
+
+
 def build(environ, *, telegram=None, signer=None, http=None, clock=time.time):
     """The trader, wired on Testnet; `signer`/`http` are the tests' seams."""
     root = environ["OI_MOMENTUM_DIR"]
@@ -58,11 +70,9 @@ def build(environ, *, telegram=None, signer=None, http=None, clock=time.time):
     telegram = telegram or TransportTelegram()
     jeton, chat = environ["OI_TG_TOKEN_AGENT"], int(environ["OI_TG_CHAT_AGENT"])
 
-    def send(text):
-        telegram.send_message(jeton, chat, text, html=True)
-
+    send, edit = messages(telegram, jeton, chat)
     return T.Trader(root=root, approval_dir=environ["OI_APPROVAL_DIR"], executor=executor,
-                    send=send, clock=clock, gate=wiring.gate,
+                    send=send, edit=edit, clock=clock, gate=wiring.gate,
                     pacer=cd.pacer_for(root, "trader"), agent_address=wiring.agent_address)
 
 
