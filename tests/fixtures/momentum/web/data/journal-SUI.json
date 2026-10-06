@@ -1,0 +1,89 @@
+[
+ {
+  "boundary": 17,
+  "candidate": "paper:momentum-breakout-swing",
+  "cloid": "0x0660ea8b36d3540cd8ff4557e7364292",
+  "coin": "SUI",
+  "event": "target",
+  "intent": "open",
+  "qty": 223.2,
+  "reduce_only": false,
+  "side": 1,
+  "t": 1791273629
+ },
+ {
+  "candidate": "paper:momentum-breakout-swing",
+  "cloid": "0x0660ea8b36d3540cd8ff4557e7364292",
+  "coin": "SUI",
+  "event": "ack",
+  "oid": 61970120677,
+  "t": 1791273630
+ },
+ {
+  "candidate": "paper:momentum-breakout-swing",
+  "cloid": "0x0660ea8b36d3540cd8ff4557e7364292",
+  "coin": "SUI",
+  "event": "fill",
+  "qty": 164.2,
+  "t": 1791273630,
+  "total": 223.2,
+  "why": "ex\u00e9cut\u00e9 \u00e0 l'envoi"
+ },
+ {
+  "candidate": "paper:momentum-breakout-swing",
+  "cloid": "0x0660ea8b36d3540cd8ff4557e7364292",
+  "coin": "SUI",
+  "event": "reconciled",
+  "t": 1791273631
+ },
+ {
+  "boundary": 17001,
+  "candidate": "paper:momentum-breakout-swing",
+  "cloid": "0x929a4b6c4a5dd0f23740ebe179b5b692",
+  "coin": "SUI",
+  "event": "target",
+  "intent": "protect",
+  "kind": "stop",
+  "qty": 164.2,
+  "reduce_only": true,
+  "side": -1,
+  "t": 1791273632
+ },
+ {
+  "candidate": "paper:momentum-breakout-swing",
+  "cloid": "0x929a4b6c4a5dd0f23740ebe179b5b692",
+  "coin": "SUI",
+  "event": "ack",
+  "oid": 61970123958,
+  "t": 1791273633
+ },
+ {
+  "candidate": "paper:momentum-breakout-swing",
+  "cloid": "0x929a4b6c4a5dd0f23740ebe179b5b692",
+  "coin": "SUI",
+  "event": "stop",
+  "t": 1791273633,
+  "trigger_px": 1.1763
+ },
+ {
+  "boundary": 17500,
+  "candidate": "paper:momentum-breakout-swing",
+  "cloid": "0x54eaf252b6606f469519ba527a1b78ac",
+  "coin": "SUI",
+  "event": "target",
+  "intent": "take_profit",
+  "kind": "take_profit",
+  "qty": 54.7,
+  "reduce_only": true,
+  "side": -1,
+  "t": 1791273633
+ },
+ {
+  "candidate": "paper:momentum-breakout-swing",
+  "cloid": "0x54eaf252b6606f469519ba527a1b78ac",
+  "coin": "SUI",
+  "event": "ack",
+  "oid": 61970124999,
+  "t": 1791273634
+ }
+]

@@ -95,7 +95,7 @@ def positions_body(fiches, *, marks, capture) -> str:
                         volume=ui.volume_text(ctx[f["instrument"]][4]) if f["instrument"] in ctx else "",
                         figure="—" if change is None else market.pct_text(change, "0.01"),
                         fig_class="pos" if change and change > 0 else "neg" if change and change < 0 else "",
-                        grey=False, href=f"plan-{f['plan_id']}.html", net="test")
+                        grey=False, href=ui.page_href(f), net="test")
     if not held:
         body += '<div class="empty">No position open.</div>'
     return body
@@ -132,7 +132,7 @@ def journal_body(fiches, *, summary, closes) -> str:
                 f'{" · incomplete" if incomplete else ""}{f" · {unknown} unknown" if unknown else ""}</span></div>')
 
     rows_t = "".join(
-        f'<a class="row" href="{h(f["file"])}">{ui.logo(f["instrument"])}<div class="mid">'
+        f'<a class="row" href="{h(f["href"])}">{ui.logo(f["instrument"])}<div class="mid">'
         f'<div class="name">{ui.name(f["instrument"])}</div><div class="sub">Close long · '
         f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px {"neg" if pnl < 0 else "pos"}">'
         f'{h(money(pnl))}</div><div class="fig sec">{h(market.r_text(r)) if r is not None else ""}</div></div></a>'
@@ -204,10 +204,10 @@ def trade_page(f, *, orders, known, candles, marks, account, closed_info) -> str
                                  entry_text=price_text(pos["entry"]),
                                  tag=market.leverage_tag(pos["size"] * pos["entry"], account), account=account,
                                  rr=pos["rr"])
-        back = f"plan-{f['plan_id']}.html"
+        back = ui.page_href(f)
     rows = '<div class="card"><h3>Orders</h3>'
     for o in orders:
-        href = f"order-{o['oid']}.html" if o.get("oid") else None
+        href = ui.order_href(coin, f["approval"]["number"], o["oid"]) if o.get("oid") else None
         inner = (f'<div><b>{h(o["title"])}</b><div class="k">{h(o["kind"])}</div></div>'
                  f'<div class="go"><div class="st"><span class="{h(o["cls"])}">{h(o["status"])}</span>'
                  f'<div class="k">{h(o["when"])}</div></div>{market.CHEV if href else ""}</div>')
@@ -246,6 +246,9 @@ def order_page(f, order, fills_of, *, candles, trade_file) -> str:
 
 
 def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -> dict:
+    """Positions, the Journal, each CLOSED trade at its address (a trade running is
+    its market view, `market.pages`) and each order's receipt at its own — the
+    former addresses (`trade-…`, `order-…`) leading to them."""
     from . import testnet, trader
     journal = market.read_lines(trader.paths(root)["journal"]) if root else []
     trades_log = market.read_lines(trader.paths(root)["trades"]) if root else []
@@ -256,17 +259,22 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -
              "journal.html": ui.shell("Journal", "Journal", journal_body(fiches, summary=summary, closes=closes))}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):
+        coin, n = f["instrument"], f["approval"]["number"]
         t = summary.get(f["approval"]["intention_id"]) or {}
         entry = t.get("entry") or {}
         orders = market.orders_of(journal, f, entry_avg=entry.get("avg"))
-        candles = chart.load_candles(root, f["instrument"]) if root else []
-        trade_file = f["file"]
-        files[trade_file] = trade_page(f, orders=orders, known=known, candles=candles, marks=marks,
-                                       account=account, closed_info=t.get("closed"))
-        #: THE PLAN'S ADDRESS shows its latest trade, also once it moved to the history
-        files[f"trade-{f['plan_id']}.html"] = files[trade_file]
+        candles = chart.load_candles(root, coin) if root else []
+        if t.get("closed"):
+            files[ui.file_of(f["href"])] = trade_page(
+                f, orders=orders, known=known, candles=candles, marks=marks, account=account,
+                closed_info=t.get("closed"))
+        files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
+        #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
+        files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])
         for o in orders:
             if o.get("oid"):
-                files[f"order-{o['oid']}.html"] = order_page(f, o, known.get(o["oid"], []), candles=candles,
-                                                             trade_file=trade_file)
+                href = ui.order_href(coin, n, o["oid"])
+                files[ui.file_of(href)] = order_page(f, o, known.get(o["oid"], []), candles=candles,
+                                                     trade_file=f["href"])
+                files[f"order-{o['oid']}.html"] = ui.redirect(href)
     return files

@@ -680,7 +680,7 @@ def write(root, site_dir, *, rendered_ms: int, marks=None) -> list:
     return sorted(files)
 
 
-def render_live(root, fiches, *, rendered_ms: int, marks=None) -> dict:
+def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the
     marks included (they were lost every minute before, 2026-10-04) — and
@@ -718,17 +718,44 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None) -> dict:
         state = json.loads(trader.paths(root)["state"].read_text())
     except (OSError, ValueError):
         state = {}
-    account = market.account_value(state.get("account"))
+    #: THE ACCOUNT AS HYPERLIQUID STATES IT (2026-10-06): its value, and each
+    #: position's size, entry, leverage, margin and result — a trade's page shows them.
+    acct = market.account_state(state.get("account"))
+    account = acct["value"] if acct else None
     latest = capture.latest(root, now_ms=rendered_ms)
     files.update(market.pages(
         fiches, root=root, capture=latest, marks=marks or {},
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
-        account=account))
+        account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {}))
     #: POSITIONS, JOURNAL, TRADES AND ORDERS (frozen UX, boards 03 to 06).
     from . import trades
     files.update(trades.pages(fiches, root=root, capture=latest, marks=marks or {}, account=account,
                               address=state.get("account")))
+    #: THE PLAN'S FORMER JOURNAL PAGE — Telegram's « View position » until
+    #: 2026-10-06 — leads to its trade.
+    for f in fiches:
+        files[f"fiche-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f))
     return files
+
+
+def card_numbers(approval_dir) -> dict:
+    """`{card number: plan_id}` of every Momentum proposal in the approval
+    registry (`OI_APPROVAL_DIR` when not given); empty when unread."""
+    import os
+    from ..machine.l4 import registry
+    from ..paper.model import signal_number
+    from . import intention, telegram as tg
+    folder = approval_dir or os.environ.get("OI_APPROVAL_DIR")
+    if not folder:
+        return {}
+    got = registry.read(Path(folder) / "intentions.jsonl")
+    out = {}
+    for l in got.get("lines") or ():
+        if l.get("event") == "proposée" and l.get("strategy_id") == tg.STRATEGY_ID:
+            n = signal_number(l["intention_id"])
+            if n:
+                out[n] = intention.plan_id_of(l)
+    return out
 
 
 # -- the plans (mandate §3, §5, §7) --------------------------------------------------

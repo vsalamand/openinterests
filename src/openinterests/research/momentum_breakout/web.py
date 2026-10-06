@@ -25,7 +25,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from openinterests.research.paper import dashboard
 
-from . import chart, targets
+from . import chart, targets, ui
 from . import telegram as tg
 
 D = Decimal
@@ -166,7 +166,7 @@ CSS = """<style>
 .decide .why{color:#F0A93B}.decide .ok{color:#4ADE80}.decide .muted{color:#8C8C88;font-size:13px}
 .decide .row2{display:flex;gap:10px;margin-top:12px}.decide button{flex:1;font:600 16px 'IBM Plex Sans',system-ui,sans-serif;padding:13px 10px;border-radius:10px;border:0}
 .decide .go{background:#F2F2F0;color:#0A0A0B}.decide .no{background:#1B1B1F;color:#F2F2F0;border:1px solid rgba(255,255,255,.14)}
-.decide button:disabled{opacity:.35}.decide.busy{opacity:.6;pointer-events:none}
+.decide button:disabled{opacity:.35}.decide.busy{pointer-events:none}.decide button.doing:disabled{opacity:1}
 .decide .lines{padding:6px 0 0;font-size:15px}
 .group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#8C8C88}
 .track{position:relative;height:6px;border-radius:3px;margin:6px 20px 4px}
@@ -298,7 +298,16 @@ DECIDE_JS = r"""
       .then(function (r) { return r.json(); }).then(function (s) { draw(s); })
       .catch(function () { draw(null, "Decisions here are unavailable now — Telegram still works."); });
   }
+  // AT ONCE, BEFORE THE ANSWER (Vincent, 2026-10-06): the button pressed says what is
+  // happening and every button waits; the answer then redraws the panel.
+  var DOING = {approve: "Approving…", confirm: "Sending the order…", reject: "Rejecting…",
+               again: "Proposing again…", close: "Close position…", close_confirm: "Closing…",
+               close_keep: "Keeping…"};
   function press(g) {
+    el.querySelectorAll("button[data-g]").forEach(function (b) {
+      b.disabled = true;
+      if (b.dataset.g === g) { b.textContent = DOING[g] || "…"; b.classList.add("doing"); }
+    });
     el.classList.add("busy");
     fetch("/api/" + g, {method: "POST", credentials: "same-origin",
       headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan})})
@@ -372,7 +381,7 @@ def scan_plan_row(f, candles, mark=None) -> str:
                     / D(f["execution"]["suggested"]["entry_price"]) * 100).quantize(D("0.1"))
         sub = f'RR {rr} · stop {_pct(stop_pct)}'
     sub2 = f'stop {_px(f, f["initial_stop"])} · Target {_px(f, f["target"]["price"])}'
-    return (f'<a class="prow" href="plan-{h(f["plan_id"])}.html">{spark(f, list(candles))}'
+    return (f'<a class="prow" href="{h(ui.page_href(f))}">{spark(f, list(candles))}'
             f'<div class="w"><div class="t"><b>{h(f["instrument"])}</b>{pill(f)}</div>'
             f'<div class="s">{h(sub)}</div><div class="s">{h(sub2)}</div></div></a>')
 
@@ -396,7 +405,7 @@ def positions_body(fiches, *, marks, candles_of) -> str:
     rows = []
     for f in sorted(held, key=lambda x: x["execution"]["declared"]["at"]):
         p = position(f, marks.get(f["instrument"]))
-        rows.append(f'<a class="prow" href="plan-{h(f["plan_id"])}.html">{spark(f, candles_of(f))}'
+        rows.append(f'<a class="prow" href="{h(ui.page_href(f))}">{spark(f, candles_of(f))}'
                     f'<div class="w"><div class="t"><b>{h(f["instrument"])}</b>'
                     f'<b class="{_cls(p["r"])}">{h(_r(p["r"]) if p["r"] is not None else "—")}</b></div>'
                     f'<div class="s">{h(tg.qty_text(p["size"]))} at {h(p["entry"])}'

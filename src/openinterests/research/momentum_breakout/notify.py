@@ -334,9 +334,9 @@ class Notifier:
         def paper(why_not):
             if f.get("entry_window") is not None:
                 out.setdefault("paper_only", []).append((f["plan_id"], why_not))
-                return l4.fiche_for(f, number, self.now_s, page_url=self._page_url(f),
+                return l4.fiche_for(f, number, self.now_s, page_url=self._page_url(f, number),
                                     no_order=why_not)
-            return l4.fiche_for(f, number, self.now_s, page_url=self._page_url(f))
+            return l4.fiche_for(f, number, self.now_s, page_url=self._page_url(f, number))
         if f.get("entry_window") is None:
             return paper(None)
         state = trader.read_state(self.root, self.now_ms)
@@ -356,7 +356,7 @@ class Notifier:
             return paper("Testnet could not be read")
         szd = sizes[f["instrument"]]
         fiche, why_not = tn.fiche_for(f, number, self.now_s, account=state["account"],
-                                      sz_decimals=szd, page_url=self._page_url(f))
+                                      sz_decimals=szd, page_url=self._page_url(f, number))
         return fiche if fiche is not None else paper(why_not)
 
     def _testnet_sizes(self) -> dict:
@@ -379,9 +379,14 @@ class Notifier:
         path = self.root / "scans" / f"scan-{scan_id}.json"
         return json.loads(path.read_text()) if path.exists() else None
 
-    def _page_url(self, f) -> "str | None":
-        """The plan's page on the dashboard (`pages.render_plan`)."""
-        return f"{str(self.url).rstrip('/')}/plan-{f['plan_id']}.html" if self.url else None
+    def _page_url(self, f, number=None) -> "str | None":
+        """The page of the trade this card proposes — its address from the plan to
+        decide to the trade closed (`ui.trade_href`, 2026-10-06)."""
+        from . import ui
+        if not self.url:
+            return None
+        href = ui.trade_href(f["instrument"], number) if number else ui.page_href(f)
+        return f"{str(self.url).rstrip('/')}{href}"
 
     def _rows(self, scan: dict, *, planned=None, nonces=None, kinds=None) -> list:
         """The list's rows in the scan's order: each candidate, and for a
@@ -810,8 +815,9 @@ class Notifier:
             card = cards.get(f["approval"]["intention_id"])
             if card is None:
                 continue
-            journal = (f"{str(self.url).rstrip('/')}/fiche-{f['plan_id']}.html"
-                       if self.url else None)
+            #: « VIEW POSITION » OPENS THE TRADE ITSELF (2026-10-06: it opened the
+            #: plan's reference follow, another object).
+            journal = self._page_url(f)
             #: NOTED BEFORE IT IS EDITED: a crash loses one edit, never repeats it.
             state["positions"] = (state.get("positions", []) + [f["plan_id"]])[-200:]
             self._save_state(state)
@@ -849,7 +855,8 @@ class Notifier:
                 n = fiche["approval"]["number"]
                 text = (tg.plus_2r(fiche, n) if e["kind"] == "plus_2r" else
                         tg.ended(fiche, n, url=self.url,
-                                 page=f"fiche-{fiche['plan_id']}.html"))
+                                 page=self._page_url(fiche).split("/", 3)[-1]
+                                 if self.url else None))
                 #: NOTED BEFORE IT IS SENT: a crash loses one message rather
                 #: than sending it twice.
                 try:

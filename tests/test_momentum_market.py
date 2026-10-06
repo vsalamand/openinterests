@@ -48,9 +48,12 @@ def before_the_trade():
 def test_a_plan_to_decide_writes_its_bases_and_its_worst_case():
     page = market.plan_view(before_the_trade(), candles=[], capture=CAPTURE, marks={"AAVE": D("182.23")},
                             account=D("99.92"), now_ms=SUN_0601, history=[])
-    assert "2.1× Long" in page and "Position size $210 · 1.15 AAVE" in page
+    #: NO EXPOSURE CALLED LEVERAGE (2026-10-06): before the order, the leverage Hyperliquid
+    #: will use is the account's setting, not ours to state
+    assert '<span class="tag">Long</span>' in page and "×" not in page.split('class="tchead"')[1][:80]
+    assert "Position size $210 · 1.15 AAVE" in page
     assert "1.0 %" in page and "−$4.97" in page and ">5.9<" in page and "+$29.37" in page
-    assert "Risk and reward in % of the $500 capital · leverage on the Testnet account, $99.92." in page
+    assert "Risk and reward in % of the $500 capital." in page and "leverage on the Testnet" not in page
     assert "At the buy limit $187.86: 0.5 AAVE, RR 2.0." in page
     assert "47 h 59 min left" in page and "Why this plan · 10 of 10 criteria" in page
     assert 'id="oidecide"' in page and 'class="fchip" type="button"' in page and "AAVE-USD" in page
@@ -76,9 +79,14 @@ def test_a_trade_running_shows_its_state_its_orders_and_reads_only_its_strategy(
     assert orders[1]["kind"] == "Stop market · trigger $177.91" and orders[2]["kind"] == "Limit · $207.77"
     page = market.running_view(AAVE, candles=[], capture=CAPTURE, marks={"AAVE": D("182.565")},
                                account=D("99.92"), now_ms=SUN_1000, orders=orders, history=[])
-    assert "Position open" in page and "since Sun 4 Oct 08:04" in page and "Fees −$0.04" in page
-    assert "+$0.50" in page and "+0.3R" in page and "0.9× Long" in page
-    assert '<span class="fchip ro">' in page and 'href="trade-mbs-AAVE-2026100308-2026100316.html"' in page
+    #: THE POSITION FIRST, merged (2026-10-06): no « Position open » block apart, no exposure
+    #: called leverage; Hyperliquid unread here, so its own figures say « — »
+    assert page.index('class="held') < page.index('id="oichart"') if 'id="oichart"' in page else True
+    assert "since Sun 4 Oct 08:04" in page and "+$0.50" in page and "+0.3R" in page
+    assert "0.9×" not in page and "Hyperliquid unread" in page and '<span class="tag">Long</span>' in page
+    #: EACH ORDER OPENS ITS OWN RECEIPT, at an address it keeps (2026-10-06)
+    assert '<span class="fchip ro">' in page
+    assert 'href="/momentum-breakout/aave/trade/3/orders/61797978783"' in page
     #: CLOSE POSITION (board 08): the desk's panel holds it at the bottom
     assert 'id="oidecide"' in page and "Trailing stop" not in page
 
@@ -121,7 +129,7 @@ def test_a_closed_trade_is_in_its_market_s_history_and_opens_its_page():
     rows = market.history_rows([AAVE], "AAVE", summary=summary, closes=closes, now_ms=SUN_1000)
     assert rows[0]["title"] == "#3 · Close long" and rows[0]["when"] == "Sun 4 Oct 23:20"
     assert rows[0]["result"] == "−$1.96" and rows[0]["r"] == "−1.1R"
-    assert rows[0]["href"] == f"trade-{AAVE['plan_id']}.html"
+    assert rows[0]["href"] == "/momentum-breakout/aave/trade/3"
 
 
 def test_every_plan_and_every_market_has_its_page_and_the_library_is_served_once(tmp_path):
@@ -130,12 +138,15 @@ def test_every_plan_and_every_market_has_its_page_and_the_library_is_served_once
     files = market.pages([before_the_trade(), ended], root=None, capture=CAPTURE, marks={"AAVE": D("182.23")},
                          scan=SCAN, now_ms=SUN_0601, account=D("99.92"))
     assert "TradingView Lightweight Charts" in files[chart.LIBRARY_FILE]
-    assert {"market-AAVE.html", "market-BTC.html", f"plan-{AAVE['plan_id']}.html"} <= set(files)
-    assert files["plan-mbs-AAVE-old.html"] == files["market-AAVE.html"]
-    assert 'id="oidecide"' in files["market-AAVE.html"]                # the plan to decide is AAVE's view now
+    assert {"momentum-breakout/aave/index.html", "momentum-breakout/btc/index.html"} <= set(files)
+    assert files["momentum-breakout/aave/index.html"] == files["momentum-breakout/aave/trade/3/index.html"]
+    #: THE FORMER ADDRESSES lead to the new ones
+    assert 'url=/momentum-breakout/aave/trade/3"' in files[f"plan-{AAVE['plan_id']}.html"]
+    assert 'url=/momentum-breakout/btc"' in files["market-BTC.html"]
+    assert 'id="oidecide"' in files["momentum-breakout/aave/index.html"]  # the plan to decide is AAVE's view now
     assert all("TradingView Lightweight Charts" not in page for name, page in files.items() if name.endswith(".html"))
 
 
 def test_the_search_opens_each_market_s_page():
     body = ui.search_body([], capture=CAPTURE)
-    assert 'href="market-BTC.html"' in body and 'href="market-AAVE.html"' in body
+    assert 'href="/momentum-breakout/btc"' in body and 'href="/momentum-breakout/aave"' in body

@@ -207,6 +207,12 @@ function oiDrawChart(el, p, o) {
     if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
   }
   if (!small) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
+  //: A POSITION HELD (Vincent, 2026-10-06, SUI #17): its filled entry, the stop resting on
+  //: Testnet and the Target sale — read from the orders, named, as on Hyperliquid.
+  if (web && p.held) p.held.forEach(function (l) {
+    c.oiLines.push({price: l.price, axis: true, title: l.title});
+    s.createPriceLine({price: l.price, color: l.color, lineWidth: 1, lineStyle: 2, lineVisible: true,
+      axisLabelVisible: true, title: l.title}); });
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   if (!small && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
     lines: [{text: (web ? "Hyperliquid · " : "") + p.coin.split(":").pop() + " · " + (p.tf || "4H"),
