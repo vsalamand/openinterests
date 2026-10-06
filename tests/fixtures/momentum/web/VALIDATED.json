@@ -3,8 +3,8 @@
  "validated": {
   "by": "Vincent",
   "at": "2026-10-06",
-  "words": "« GO pour A et B … » then the review of the captures (2026-10-06): « Le bloc Orders sous le chart n'apporte rien … Bloc Trade à améliorer … JE NE VEUX PLUS VOIR DE PETITE PHRASE D'EXPLICATION … » (awaiting the ratification of the captures)",
-  "from": "SUI #17's review: one address per object (/momentum-breakout/<asset>, …/trade/<n>, …/trade/<n>/orders, …/orders/<id>), every former address led to it; the strategy above the position, the position as Hyperliquid states it — its leverage as set there, the PnL alone at the top right, one figure per line in Hyperliquid's order, no date, no sentence; the orders one link; the chart on the network of its price (a Testnet trade's on Testnet), its last candle following the page's price, framed per timeframe, entry, stop and Target named; the market's figures one block under the chart; no sentence above Close position; every press answered at once",
+  "words": "« Ok pour tes changements pour arriver à 5/5. Inverse l'ordre dans la page trade entre le bloc trade et le chart … Que propose le product designer pour un bloc 5/5 ? Ensuite merge déploie et continue » (2026-10-06)",
+  "from": "SUI #17's review: one address per object (/momentum-breakout/<asset>, …/trade/<n>, …/trade/<n>/orders, …/orders/<id>), every former address led to it; the strategy above the position, the position as Hyperliquid states it — its leverage as set there, the PnL alone at the top right, one figure per line in Hyperliquid's order, no date, no sentence; the orders one link; the chart on the network of its price (a Testnet trade's on Testnet), its last candle following the page's price, framed per timeframe, entry, stop and Target named; the market's figures one block under the chart; no sentence above Close position; every press answered at once; then, to 5/5: the chart first on a phone, on the left of the position on a desktop; the position in five lines (size, entry → mark, stop and its cost, Target and its RR, liquidation and margin) with the PnL and its R dominant and the rest in Details; the plan's reasons folded once a position is open; Stop and Target the only names; no sentence on the plan's card: the worst case at the buy limit one row of figures",
   "previous": {
    "by": "Vincent",
    "at": "2026-10-05",
@@ -71,10 +71,10 @@
  "states": {
   "journal": "d3e2db687757ce1f428d563c71939f9a71ba973c1f7cb4d9dd8668f4b9380a4a",
   "performance": "cee2fa2cf47b7a2bb21ffb9db5828a33f0f599a2ccfa49786c944ce48653237d",
-  "plan-after-the-fill": "aa91a74e82cd392141ef9130ceb758c57be2f50ca44441fb587d353e1198e8fe",
-  "plan-before-the-trade": "ea9ab4b80d66c13b6145d4b5758d7d62e2af580f301cb669f0617148da5bce19",
-  "plan-valid-again": "acf504c720b1907e954b1a237598617b7955e99836922423437cf1a692515d0e",
-  "position-sui": "1365d1e5232bece43a9dabbe207617727ca39d3d85e78988324f5a3fd858efe4",
+  "plan-after-the-fill": "57ecf9caa4a96c003ec4d15c93a49c1ba8dead7b724b0b243bba00d2dc76f45a",
+  "plan-before-the-trade": "b0ceda469076342dea8294080f7bf7391cd5ce4afd1a0c49304687e80a864d11",
+  "plan-valid-again": "be5fdac5b7f903c8b3e3e9ab742f18db8c01a893f4c5f2eebb84c5a6a40cbc53",
+  "position-sui": "82b3a0744374841e7adb2649dd3cb174b2033d74f9f4cfc1d52b9155d90cb376",
   "positions": "36912dca8e41cd7beb69d9184f201038ac6a060e8fb21e0887b1c29ea007bbf5",
   "scan-0600": "5400879f0490a9d1a0016fcb074549da00c553a813eb2a868f521430f28956d5",
   "screener": "6fe5f2d7e5188ce6baaa52f24165c20639a39662c22f93094bf382e7d37f2d03",

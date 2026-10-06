@@ -53,8 +53,10 @@ def test_a_plan_to_decide_writes_its_bases_and_its_worst_case():
     assert '<span class="tag">Long</span>' in page and "×" not in page.split('class="tchead"')[1][:80]
     assert "Position size $210 · 1.15 AAVE" in page
     assert "1.0 %" in page and "−$4.97" in page and ">5.9<" in page and "+$29.37" in page
-    assert "Risk and reward in % of the $500 capital." in page and "leverage on the Testnet" not in page
-    assert "At the buy limit $187.86: 0.5 AAVE, RR 2.0." in page
+    #: NO SENTENCE (2026-10-06): the worst case at the buy limit is one row of figures
+    assert "Risk and reward in %" not in page and "leverage on the Testnet" not in page
+    assert '<span>At the buy limit</span><b>$187.86 · 0.5 AAVE · RR 2.0</b>' in page
+    assert "Approve shows the order" not in page and "Set at Confirm" not in page
     assert "47 h 59 min left" in page and "Why this plan · 10 of 10 criteria" in page
     assert 'id="oidecide"' in page and 'class="fchip" type="button"' in page and "AAVE-USD" in page
 
@@ -83,7 +85,7 @@ def test_a_trade_running_shows_its_state_its_orders_and_reads_only_its_strategy(
     #: called leverage; Hyperliquid unread here, so its own figures say « — »
     assert page.index('class="held') < page.index('id="oichart"') if 'id="oichart"' in page else True
     assert "since" not in page and "+$0.50" in page and "+0.3R" in page
-    assert "0.9×" not in page and '<span>Liq. price</span><b>—</b>' in page and '<span class="tag">Long</span>' in page
+    assert "0.9×" not in page and '<span>Liq. · Margin</span><b>—</b>' in page and '<span class="tag">Long</span>' in page
     #: THE ORDERS ARE ONE LINK, to their page; each opens its receipt there (2026-10-06)
     assert '<span class="fchip ro">' in page
     assert 'href="/momentum-breakout/aave/trade/3/orders"' in page and 'class="ord"' not in page

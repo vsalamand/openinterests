@@ -246,7 +246,7 @@ DECIDE_JS = r"""
       var lines = s.preview ? '<div class="lines">' + s.preview.lines.map(function (l) { return "<div>" + l + "</div>"; }).join("") + "</div>" : "";
       if (s.panel === "to_decide") {
         html = "<h3>Decide this Testnet order</h3>"
-          + (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : '<p>Approve shows the order to confirm. Nothing is sent before Confirm.</p>')
+          + (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
           + buttons(["approve", "Approve trade", !!s.refusal], ["reject", "Reject"]);
       } else {
         html = "<h3>Confirm the order</h3>" + lines

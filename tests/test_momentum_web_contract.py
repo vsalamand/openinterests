@@ -189,7 +189,7 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     s = states(root)
     pre = s["plan-before-the-trade"]
     assert ">5.9<" in pre and "Position size $210 · 1.15 AAVE" in pre and "−$4.97" in pre
-    assert "At the buy limit $187.86: 0.5 AAVE, RR 2.0." in pre and "2.1×" not in pre
+    assert "<span>At the buy limit</span><b>$187.86 · 0.5 AAVE · RR 2.0</b>" in pre and "2.1×" not in pre
     assert "181.57" not in pre.split("oiTimeframes(document")[1]
     assert "+0.3R" in s["plan-after-the-fill"] and "7.2" in s["plan-after-the-fill"]
     assert "+0.55 %" in s["positions"] and "● Open" in s["positions"]

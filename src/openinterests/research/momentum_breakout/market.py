@@ -71,7 +71,19 @@ POSITION_CSS = """
 .olink{display:flex;justify-content:space-between;align-items:center;margin:10px 16px 0;padding:14px 16px;min-height:44px;
  box-sizing:border-box;border-radius:14px;background:#121214;border:1px solid #26262B;color:#F2F2F0;text-decoration:none;font-size:15px}
 .olink .sec{display:flex;align-items:center;gap:8px;font-size:13.5px}
-@media(min-width:900px){.held .hrs{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}.held .hr:last-child{padding-bottom:9px}}
+
+.held .ph .pr{text-align:right}.held .ph .pr em{display:block;font-style:normal;font-size:13px;color:#9A9A96;margin-top:2px}
+.held .hr b span{font:inherit;color:inherit}
+.held details.more{margin-top:4px}.held details.more summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;
+ align-items:center;min-height:40px;font-size:13.5px;color:#9A9A96}.held details.more summary::-webkit-details-marker{display:none}
+.held details.more .hrs{margin-top:0}
+details.fold summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:44px}
+details.fold summary::-webkit-details-marker{display:none}details.fold summary h3{margin:0;flex:1;padding-bottom:12px}details.fold summary .chev{margin-right:14px}details.fold[open] summary h3{padding-bottom:4px}
+.wl{display:flex;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed #2A2A2F;font-size:13.5px}
+.wl span{color:#9A9A96}.wl b{font-weight:500;color:#F2F2F0;text-align:right;font-variant-numeric:tabular-nums}
+@media(min-width:900px){.tgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start;margin:0 16px}
+ .tgrid .tchart .chartbox{margin-top:12px}.tgrid .held,.tgrid .olink{margin-left:0;margin-right:0}.tgrid .tside .fchip{margin-left:0}
+ .tgrid .tside{padding-top:2px}}
 """
 DOCK_LAST = ".dock .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:#F0A93B;font-size:12.5px;text-align:center}"
 
@@ -307,8 +319,8 @@ def trade_card(f, *, size, ref, stop, entry_text, tag, account=None, worst=None,
     pct = lambda x: f"{_q(x / capital * 100, '0.1')} %"
     #: NO EXPOSURE CALLED LEVERAGE (Vincent, 2026-10-06: « x10 sur HL, x2 sur notre UI »):
     #: the leverage is Hyperliquid's setting, shown on a position as Hyperliquid states it.
-    bases = f"Risk and reward in % of the ${capital:,.0f} capital"
-    note = f'<div class="bases">{h(bases)}.</div>' + (f'<div class="bases">{h(worst)}.</div>' if worst else "")
+    #: NO SENTENCE (Vincent, 2026-10-06): the worst case at the buy limit is one row of figures
+    note = (f'<div class="wl"><span>At the buy limit</span><b>{h(worst)}</b></div>' if worst else "")
     middle = (f'<div class="m">Exit · {h(exit_[1])}<b>{h(price_text(exit_[0]))}</b></div>' if exit_
               else f'<div class="m">Stop<b>{h(price_text(stop))}</b></div>')
     head_tag = f"{tag} · closed" if exit_ else tag
@@ -328,8 +340,9 @@ def leverage_tag(notional, account) -> str:
     return "Long"
 
 
-def criteria(f) -> str:
-    """WHY THIS PLAN: each criterion, its value and its rule, on one line."""
+def criteria(f, *, folded: bool = False) -> str:
+    """WHY THIS PLAN: each criterion, its value and its rule, on one line — folded to its
+    title once the position is open (2026-10-06: the trade is read first)."""
     rows = []
     for c in f["filters"]:
         n, v = c["name"], str(c["value"])
@@ -363,11 +376,13 @@ def criteria(f) -> str:
                 rows.append((n, v, c.get("rule", "")))
         except (ValueError, IndexError):
             rows.append((n, v, c.get("rule", "")))
-    out = f'<div class="card"><h3>Why this plan · {len(rows)} of {len(rows)} criteria</h3><div class="crit">'
-    for k, v, rule in rows:
-        out += (f'<span class="ok">✓</span><span>{h(k)}</span><span class="val">{h(v)}</span>'
-                f'<span class="rule">{h(rule)}</span>')
-    return out + "</div></div>"
+    title = f"Why this plan · {len(rows)} of {len(rows)} criteria"
+    inner = '<div class="crit">' + "".join(
+        f'<span class="ok">✓</span><span>{h(k)}</span><span class="val">{h(v)}</span>'
+        f'<span class="rule">{h(rule)}</span>' for k, v, rule in rows) + "</div>"
+    if folded:
+        return f'<details class="card fold"><summary><h3>{h(title)}</h3>{CHEV}</summary>{inner}</details>'
+    return f'<div class="card"><h3>{h(title)}</h3>{inner}</div>'
 
 
 def orders_card(orders, *, coin, number) -> str:
@@ -617,8 +632,8 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history, summary=N
             + again_block(f, n, summary) + strategy(readonly=False)
             + trade_card(f, size=n["qty"], ref=n["basis"], stop=n["stop"], entry_text=price_text(n["basis"]),
                          tag=leverage_tag(n["qty"] * n["basis"], account), account=account, rr=rr, off=grey,
-                         worst=(f"Set at Confirm from the Testnet ask. At the buy limit {price_text(n['limit'])}: "
-                                f"{at_limit['qty'].normalize():f} {ui.short(coin)}, RR {rr_limit}"))
+                         worst=(f"{price_text(n['limit'])} · {at_limit['qty'].normalize():f} {ui.short(coin)}"
+                                f" · RR {rr_limit}"))
             + f'<div class="timer">{ui.left_text(ms(f["signal_expires_at"]) - now_ms)} left</div>'
             + criteria(f) + history_card(history) + dock_decision(f))
     return ui.shell(f"{ui.short(coin)} plan", "Screener", _live(body, coin, net), tabs=False)
@@ -638,11 +653,10 @@ def held_lines(pos, orders, f) -> list:
 
 
 def position_block(f, pos, hl, orders, *, coin) -> str:
-    """THE POSITION, AS ON HYPERLIQUID (Vincent, 2026-10-06): the side and its leverage
-    as set there, the PnL alone at the top right, then one figure per line in
-    Hyperliquid's order — size, value, entry, mark, ROE, liquidation, margin,
-    funding, TP and SL — with the R and the risk at the stop on the capital. No
-    sentence. Hyperliquid unread: the trade's own fill, « — » where only it knows."""
+    """THE POSITION IN FIVE LINES (Vincent, 2026-10-06: « trop d'infos »): the side and
+    Hyperliquid's leverage, the PnL dominant with its R; then one idea per line —
+    the size, the entry and the mark, the stop and what it costs, the Target and what
+    sells there, the liquidation and the margin — and the rest folded in Details."""
     capital = D(f["reference_capital_usd"])
     size = hl["size"] if hl else pos["size"]
     entry = hl["entry"] if hl else pos["entry"]
@@ -650,34 +664,34 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
     stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
     stop = D(str(stops[-1]["trigger"])) if stops else pos["stop"]
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
+    target = D(f["target"]["price"])
     risk = size * (entry - stop)
     r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
     lev = (f'{hl["leverage"]}× {"cross" if hl["cross"] else "isolated"}' if hl and hl.get("leverage")
            else "")
     trailing = (f.get("trailing") or {}).get("active")
-    row = lambda k, v, attr="", cls="": (f'<div class="hr"><span>{h(k)}</span>'
-                                         f'<b{attr}{f" class={chr(34)}{cls}{chr(34)}" if cls else ""}>{h(v)}</b></div>')
-    sign = lambda x: "pos" if x > 0 else "neg" if x < 0 else ""
-    rows = (row("Size", f"{abs(size).normalize():f} {ui.short(coin)}")
-            + row("Position value", f"${_q(hl['value']):,}" if hl else f"${_q(size * entry):,}")
-            + row("Entry price", price_text(entry))
-            + row("Mark price", price_text(pos["mark"]) if pos["mark"] is not None else "—", " data-px")
-            + (row("ROE", pct_text(hl["roe"] * 100, "0.1"), "", sign(hl["roe"])) if hl else "")
-            + row("R", r_text(r) if r is not None else "—", " data-r", sign(r or 0))
-            + row("Liq. price", price_text(hl["liq"]) if hl and hl["liq"] is not None else "—")
-            + row("Margin", (f"${_q(hl['margin']):,}" + (" (Cross)" if hl["cross"] else "")) if hl else "—")
-            + row("Funding", money(hl["funding"]) if hl else "—")
-            + row("Take profit", price_text(D(f["target"]["price"]))
-                  + (f" · {sale[0]['qty'].normalize():f}" if sale else ""))
-            + row("Trailing stop" if trailing else "Stop loss", price_text(stop) if stops else "being placed")
-            + row("Risk at the stop", f"−${_q(risk):,} · {_q(risk / capital * 100, '0.1')} %")
-            + row("RR to the Target", str(pos["rr"]) if pos["rr"] is not None else "—"))
+    row = lambda k, v, attr="": f'<div class="hr"><span>{h(k)}</span><b{attr}>{v}</b></div>'
+    value = hl["value"] if hl else size * entry
+    rows = (row("Size", f"{h(abs(size).normalize())} {h(ui.short(coin))} · ${_q(value, '1'):,}")
+            + row("Entry → Mark", f'{h(price_text(entry))} → <span data-px>'
+                  f'{h(price_text(pos["mark"])) if pos["mark"] is not None else "—"}</span>')
+            + row("Trailing stop" if trailing else "Stop",
+                  (f"{h(price_text(stop))} · −${_q(risk):,}" if stops else "being placed"))
+            + row("Target", h(price_text(target)) + (f" · {h(sale[0]['qty'].normalize())}" if sale else "")
+                  + f" · RR {h(pos['rr'])}")
+            + row("Liq. · Margin", (f"{h(price_text(hl['liq']))} · ${_q(hl['margin']):,}"
+                                    + (" cross" if hl["cross"] else "")) if hl and hl["liq"] is not None else "—"))
+    more = ((row("ROE", h(pct_text(hl["roe"] * 100, "0.1"))) if hl else "")
+            + (row("Funding", h(money(hl["funding"]))) if hl else "")
+            + row("Risk at the stop", f"{_q(risk / capital * 100, '0.1')} % of ${capital:,.0f}"))
     loss = pnl is not None and pnl < 0
     return (f'<div class="held{" loss" if loss else ""}" data-net="test" data-coin="{h(coin)}" data-kind="held" '
             f'data-entry="{entry}" data-size="{size}" data-risk="{pos["risk"]}">'
             f'<div class="ph"><span class="tag">Long{" · " + h(lev) if lev else ""}</span>'
-            f'<b data-pnl>{h(money(pnl)) if pnl is not None else "—"}</b></div>'
-            f'<div class="hrs">{rows}</div></div>')
+            f'<div class="pr"><b data-pnl>{h(money(pnl)) if pnl is not None else "—"}</b>'
+            f'<em data-r>{h(r_text(r)) if r is not None else ""}</em></div></div>'
+            f'<div class="hrs">{rows}</div>'
+            f'<details class="more"><summary>Details {CHEV}</summary><div class="hrs">{more}</div></details></div>')
 
 
 def orders_link(orders, *, coin, number) -> str:
@@ -699,9 +713,11 @@ def orders_page(f, orders, *, coin, number) -> str:
 
 
 def running_view(f, *, candles, capture, marks, account, now_ms, orders, history, hl=None) -> str:
-    """A TRADE RUNNING: its strategy, the position as on Hyperliquid, a link to its
-    orders, its chart — Testnet's candles, as the position — and the market, the
-    plan's reasons and the market's history; Close position held at the bottom."""
+    """A TRADE RUNNING (Vincent, 2026-10-06): the chart first — Testnet's candles, as the
+    position —, then the strategy, the position in five lines and the link to its orders;
+    on a desktop, the chart on the left and the position on the right, as on
+    Hyperliquid. Then the market, the plan's reasons folded, the market's history;
+    Close position held at the bottom."""
     from . import web
     coin = f["instrument"]
     mark = marks.get(coin)
@@ -710,10 +726,12 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
     if p:
         p = dict(p, held=held_lines(pos, orders, f), net="test")
     number = f["approval"]["number"]
-    body = (head(coin, mark, back="index.html") + strategy(readonly=True)
-            + position_block(f, pos, hl, orders, coin=coin) + orders_link(orders, coin=coin, number=number)
-            + (chart_html(p) if p else "") + stats(coin, capture, now_ms=now_ms)
-            + criteria(f) + history_card(history) + dock_decision(f))
+    body = (head(coin, mark, back="index.html")
+            + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
+            + '<div class="tside">' + strategy(readonly=True) + position_block(f, pos, hl, orders, coin=coin)
+            + orders_link(orders, coin=coin, number=number) + "</div></div>"
+            + stats(coin, capture, now_ms=now_ms)
+            + criteria(f, folded=True) + history_card(history) + dock_decision(f))
     return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
 
 

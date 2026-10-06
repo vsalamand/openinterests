@@ -63,20 +63,23 @@ def test_the_position_is_first_as_hyperliquid_states_it():
     orders = market.orders_of(JOURNAL, SUI, entry_avg="1.1987")
     page = market.running_view(SUI, candles=[], capture=None, marks={"SUI": D("1.2065")}, account=D("99.07"),
                                now_ms=1791277025012, orders=orders, history=[], hl=HL["positions"]["SUI"])
-    #: THE STRATEGY RIGHT ABOVE, THE PnL ALONE AT THE TOP RIGHT, ONE FIGURE PER LINE IN
-    #: HYPERLIQUID'S ORDER, NO DATE, NO SENTENCE (Vincent, 2026-10-06)
-    assert page.index('class="fchip ro"') < page.index('class="held')
+    #: THE CHART FIRST, then the strategy, the position in five lines, the orders' link
+    #: (Vincent, 2026-10-06: « il faut voir le chart dès qu'on ouvre la page »)
+    assert page.index('class="tchart"') < page.index('class="fchip ro"') < page.index('class="held')
     block = page[page.index('class="held'):page.index('class="olink')]
     top = block[:block.index('class="hrs"')]
-    assert "Long · 10× cross" in top and "+$1.28" in top
-    labels = ["Size", "Position value", "Entry price", "Mark price", "ROE", "R", "Liq. price", "Margin",
-              "Funding", "Take profit", "Stop loss", "Risk at the stop", "RR to the Target"]
-    spans = [block.index(f"<span>{k}</span>") for k in labels]
-    assert spans == sorted(spans)
-    for value in ("164.2 SUI", "$198.11", "$1.1987", "+6.5 %", "$0.70411", "$19.81 (Cross)", "$1.2923 · 54.7",
-                  "$1.1763", "−$3.68 · 0.7 %"):
-        assert f">{value}</b>" in block, value
-    assert "since" not in block and "." not in block.split("</b>")[-1]       # no sentence
+    assert "Long · 10× cross" in top and "+$1.28" in top and "+0.3R" in top
+    shown = block[:block.index('class="more"')]
+    labels = ["Size", "Entry → Mark", "Stop", "Target", "Liq. · Margin"]
+    assert [shown.index(f"<span>{k}</span>") for k in labels] == sorted(shown.index(f"<span>{k}</span>")
+                                                                        for k in labels)
+    assert shown.count('class="hr"') == 5
+    for value in ("164.2 SUI · $198", "$1.1987 → <span data-px>$1.2065</span>", "$1.1763 · −$3.68",
+                  "$1.2923 · 54.7 · RR 4.2", "$0.70411 · $19.81 cross"):
+        assert f">{value}</b>" in shown, value
+    more = block[block.index('class="more"'):]
+    assert "+6.5 %" in more and "0.7 % of $500" in more                     # folded, never lost
+    assert "since" not in block and "Take profit" not in block and "Stop loss" not in block
     assert "2.0×" not in page and "leverage on the Testnet account" not in page
     assert "Sells the whole position" not in page                          # said at Confirm close only
 
