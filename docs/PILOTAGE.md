@@ -62,14 +62,15 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-04)
+## 2 · Position actuelle (2026-10-06)
 
 **Momentum Breakout Swing, règles v3, recommande en production ; sa
-campagne d'ordres Testnet est ouverte** avec la décision sur le tableau de
-bord (#723–#726), rouverte au checkpoint du 2026-10-05 07:01 UTC sur
-`ed97634f` (GO Vincent, jusqu'au 2026-10-09 18:00 UTC). AAVE #3 est sorti au
-stop le 2026-10-04 21:19 UTC (−1,96 $, −1,07R frais compris). Premier trade réel : AAVE #3, rempli à 181,57
-le 2026-10-04, toujours géré et protégé.
+campagne d'ordres Testnet est ouverte** avec le Screener comme accueil et
+les gestes de trading sur le web (lot 2 : #736 Close position, #737 Propose
+again, #738 ré-entrée après une clôture à la main), rouverte au checkpoint
+du 2026-10-06 07:19 UTC sur `7cde9d1c` (GO Vincent, jusqu'au 2026-10-09
+18:00 UTC). Compte relu : 97,96 USDC, ni position ni ordre. AAVE #3 est
+sorti au stop le 2026-10-04 21:19 UTC (−1,96 $, −1,07R frais compris).
 
 | composant | état exact |
 |---|---|
@@ -82,6 +83,7 @@ le 2026-10-04, toujours géré et protégé.
 | parcours AAVE (2026-10-04) | livré : taille à la limite IOC réellement envoyée (ask Testnet lu à l'envoi, plafonds scellés, risque et RR au remplissage), un seul message édité après Confirm, carte = graphique 4h avant le trade, tableau de bord graphique d'abord (Plan, Scan, Positions, Performance Momentum), rendus Telegram et web épinglés |
 | premier trade Testnet | AAVE #3 : 0,5 à 181,57 (règle d'avant : 0,37 % de risque), stop et vente posés ; sorti au stop 177,82 le 2026-10-04 21:19 UTC, −1,96 $ (−1,07R) |
 | BTC #2 (plan émis sous l'ancienne règle) | rejeté par Vincent |
+| gestes de trading sur le web (2026-10-05) | Close position (deux appuis, vente reduce-only, « closed by you »), Propose again (rejeté ou non exécuté, nouveau numéro), ré-entrée sur le même plan après « closed by you » seulement (après un stop, le plan est fini) ; aucun encore utilisé en réel |
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
 le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
@@ -108,7 +110,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    non revalidé).
 
 **Ce qui revient à Claude sans revenir vers Vincent** : suivre les trades
-Testnet, vérifier le premier ordre (champs du stop compris) et rapporter.
+Testnet ; relire dans le journal du trader la première clôture web et la
+première ré-entrée que Vincent décidera, et rapporter.
 
 ### La métrique qui manquait
 
