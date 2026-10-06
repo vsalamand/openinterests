@@ -42,7 +42,7 @@ CSS = """
 .dock .decide button{flex:1;min-height:48px;border-radius:12px;font:600 16px 'IBM Plex Sans',system-ui,sans-serif}
 .dock .decide .go{background:#4ADE80;border:1px solid #4ADE80;color:#06210F}
 .dock .decide .no{background:transparent;border:1px solid #2A2A2F;color:#F2F2F0}
-.dock .decide .cl{background:transparent;border:1px solid #FB7185;color:#FB7185}
+.dock .decide .cl{background:transparent;border:1px solid #2A2A2F;color:#FB7185;font-weight:500}
 .dock .decide button:disabled{opacity:.35}.dock .decide.busy{pointer-events:none}
 .dock .decide button.doing:disabled{opacity:1}
 .dock .decide .lines{font-size:13px;color:#C8C8C4;margin-bottom:8px}
@@ -84,6 +84,14 @@ details.fold summary::-webkit-details-marker{display:none}details.fold summary h
 @media(min-width:900px){.tgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start;margin:0 16px}
  .tgrid .tchart .chartbox{margin-top:12px}.tgrid .held,.tgrid .olink{margin-left:0;margin-right:0}.tgrid .tside .fchip{margin-left:0}
  .tgrid .tside{padding-top:2px}}
+.mstrip{display:flex;gap:18px;overflow-x:auto;scrollbar-width:none;margin:8px 16px 0;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
+.mstrip::-webkit-scrollbar{display:none}.mstrip div{flex:none;font-size:12px;color:#8C8C88;white-space:nowrap}
+.mstrip i{display:block;font-style:normal}.mstrip b{display:block;font-size:13.5px;font-weight:500;color:#F2F2F0;font-variant-numeric:tabular-nums;margin-top:1px}
+.mstrip b.pos{color:#4ADE80}.mstrip b.neg{color:#FB7185}
+@media(min-width:900px){.mstrip{justify-content:space-between}}
+.held details.more summary .chev{transform:rotate(90deg);transition:transform .15s}.held details.more[open] summary .chev{transform:rotate(-90deg)}
+details.fold summary .chev{transform:rotate(90deg);transition:transform .15s}details.fold[open] summary .chev{transform:rotate(-90deg)}
+@media(min-width:900px){.tgrid .tchart .chartbox{height:430px}}
 """
 DOCK_LAST = ".dock .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:#F0A93B;font-size:12.5px;text-align:center}"
 
@@ -292,12 +300,12 @@ def stats(coin: str, capture: "dict | None", *, now_ms: int) -> str:
              ("Open interest", volume_text(oi * mark).replace(" Vol", ""), ""),
              ("Funding", f"{fund} %", "pos" if fund >= 0 else "neg"),
              ("Countdown", f"{left // 3_600_000:02d}:{left // 60_000 % 60:02d}:{left // 1000 % 60:02d}", ""))
-    #: THE MARKET, UNDER THE CHART (Vincent, 2026-10-06: « à la place du bloc Orders, un
-    #: bloc avec les données du marché »): the six figures in one compact block, the
-    #: header keeping the price alone. The countdown runs in the browser.
-    return ('<div class="mkt"><h3>Market</h3><div class="mg">' + "".join(
+    #: THE MARKET IN ONE STRIP UNDER ITS NAME (Vincent, 2026-10-06: « le bloc marché n'est
+    #: pas au niveau ou mal placé »), as Hyperliquid's bar: one line, scrolled sideways
+    #: on a phone. The countdown runs in the browser.
+    return ('<div class="mstrip">' + "".join(
         f'<div><i>{k}</i><b class="{c}"{" data-funding" if k == "Countdown" else ""}>{h(v)}</b></div>'
-        for k, v, c in cells) + "</div></div>")
+        for k, v, c in cells) + "</div>")
 
 
 def strategy(*, readonly: bool) -> str:
@@ -627,8 +635,8 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history, summary=N
     if p:
         #: ONE PRICE PER PAGE: the chart reads the network its header reads (2026-10-06)
         p = dict(p, net=net)
-    body = (head(coin, price, back="index.html")
-            + (chart_html(p) if p else "") + stats(coin, capture, now_ms=now_ms)
+    body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms)
+            + (chart_html(p) if p else "")
             + again_block(f, n, summary) + strategy(readonly=False)
             + trade_card(f, size=n["qty"], ref=n["basis"], stop=n["stop"], entry_text=price_text(n["basis"]),
                          tag=leverage_tag(n["qty"] * n["basis"], account), account=account, rr=rr, off=grey,
@@ -677,7 +685,7 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
                   f'{h(price_text(pos["mark"])) if pos["mark"] is not None else "—"}</span>')
             + row("Trailing stop" if trailing else "Stop",
                   (f"{h(price_text(stop))} · −${_q(risk):,}" if stops else "being placed"))
-            + row("Target", h(price_text(target)) + (f" · {h(sale[0]['qty'].normalize())}" if sale else "")
+            + row("Target", h(price_text(target)) + f" · +${_q(size * (target - entry)):,}"
                   + f" · RR {h(pos['rr'])}")
             + row("Liq. · Margin", (f"{h(price_text(hl['liq']))} · ${_q(hl['margin']):,}"
                                     + (" cross" if hl["cross"] else "")) if hl and hl["liq"] is not None else "—"))
@@ -726,11 +734,10 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
     if p:
         p = dict(p, held=held_lines(pos, orders, f), net="test")
     number = f["approval"]["number"]
-    body = (head(coin, mark, back="index.html")
+    body = (head(coin, mark, back="index.html") + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + strategy(readonly=True) + position_block(f, pos, hl, orders, coin=coin)
             + orders_link(orders, coin=coin, number=number) + "</div></div>"
-            + stats(coin, capture, now_ms=now_ms)
             + criteria(f, folded=True) + history_card(history) + dock_decision(f))
     return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
 
@@ -748,7 +755,7 @@ def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
             said = f"Daily criteria met at the {when} scan · no 4h structure yet."
         elif coin in (scan.get("excluded") or {}):
             said = f"At the {when} scan: {scan['excluded'][coin]}."
-    body = (head(coin, price, back="index.html") + chart_html(p) + stats(coin, capture, now_ms=now_ms)
+    body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms) + chart_html(p)
             + strategy(readonly=False)
             + f'<div class="why"><h4>No plan now</h4>' + (f"<p>{h(said)}</p>" if said else "") + "</div>"
             + history_card(history))

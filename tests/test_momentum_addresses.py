@@ -75,7 +75,7 @@ def test_the_position_is_first_as_hyperliquid_states_it():
                                                                         for k in labels)
     assert shown.count('class="hr"') == 5
     for value in ("164.2 SUI · $198", "$1.1987 → <span data-px>$1.2065</span>", "$1.1763 · −$3.68",
-                  "$1.2923 · 54.7 · RR 4.2", "$0.70411 · $19.81 cross"):
+                  "$1.2923 · +$15.37 · RR 4.2", "$0.70411 · $19.81 cross"):
         assert f">{value}</b>" in shown, value
     more = block[block.index('class="more"'):]
     assert "+6.5 %" in more and "0.7 % of $500" in more                     # folded, never lost
@@ -92,16 +92,17 @@ def test_the_chart_draws_the_position_from_what_rests_on_testnet():
                                                           ("Target", 1.2923)]
 
 
-def test_the_market_is_one_block_under_the_chart_and_the_orders_one_link():
-    """« Le bloc Orders n'apporte rien… à la place, un bloc avec les données du marché »."""
+def test_the_market_is_one_strip_under_its_name_and_the_orders_one_link():
+    """« Le bloc Orders n'apporte rien » — and the market's figures, « pas au niveau ou mal
+    placé » in a block, are one strip under the market's name (2026-10-06)."""
     capture = json.loads((DATA / "capture-SUI.json").read_text())
     orders = market.orders_of(JOURNAL, SUI, entry_avg="1.1987")
     page = market.running_view(SUI, candles=[{"t": 1791264000000, "o": "1.19", "h": "1.21", "l": "1.18",
                                               "c": "1.2"}], capture=capture, marks={"SUI": D("1.2065")},
                                account=None, now_ms=1791277025012, orders=orders, history=[],
                                hl=HL["positions"]["SUI"])
-    assert page.index('id="oichart"') < page.index('class="mkt"') < page.index("Why this plan")
-    assert "mstat" not in page and page.count("<i>") >= 6 and "data-funding" in page
+    assert page.index('class="hrow"') < page.index('class="mstrip"') < page.index('id="oichart"')
+    assert 'class="mkt"' not in page and "data-funding" in page
     link = page[page.index('class="olink"'):]
     assert link.startswith('class="olink" href="/momentum-breakout/sui/trade/17/orders"')
     assert "2 open · 3 in all" in link[:300] and 'class="ord"' not in page

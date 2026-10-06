@@ -240,6 +240,11 @@ DECIDE_JS = r"""
   function draw(s, say, bad) {
     var html = "";
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
+    else if (s.panel === "filled" && s.fill && !document.querySelector(".held")) {
+      //: NO DEAD TIME AFTER CONFIRM (2026-10-06): the fill at once, then the position's page
+      html = '<h3 class="ok">Filled · ' + esc(s.fill.size) + " at $" + esc(s.fill.price) + "</h3><p>Opening the position…</p>";
+      opening();
+    }
     else if (s.panel === "none" || (s.panel === "filled" && !s.close)) { el.hidden = true; return; }
     else if (s.panel === "filled") { html = closing(s); }
     else if (s.panel === "to_decide" || s.panel === "confirming") {
@@ -255,8 +260,8 @@ DECIDE_JS = r"""
           + buttons(["confirm", "Confirm", !!s.refusal], ["reject", "Reject"]);
       }
     } else if (s.panel === "approved") {
-      html = '<h3 class="ok">Confirmed</h3><p>The order is sent by the trader within seconds; its fill, its stop and its Target sale appear here and in Telegram. It cannot be undone; the stop protects the position.</p>';
-      if (polls++ < 24) setTimeout(load, 5000);
+      html = '<h3 class="ok">Confirmed</h3><p>Sending the order…</p>';
+      if (polls++ < 60) setTimeout(load, 2000);
     } else if (s.panel === "rejected") { html = "<h3>Rejected</h3><p>No order. Decided here or on Telegram.</p>" + again(s); }
     else if (s.panel === "not_executed") { html = "<h3>Not executed</h3><p>" + esc(s.say) + "</p>" + again(s); }
     else if (s.panel === "reopening") {
@@ -293,6 +298,16 @@ DECIDE_JS = r"""
     if (c === "closed") { return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }
     if (polls++ < 200) setTimeout(load, 3000);
     return "<h3>" + esc(s.say) + "</h3>";
+  }
+  // THE POSITION'S PAGE IS RENDERED EVERY MINUTE: read until it shows the position, then open it.
+  var waits = 0;
+  function opening() {
+    if (waits++ > 40) return;
+    setTimeout(function () {
+      fetch(location.pathname, {cache: "no-store"}).then(function (r) { return r.text(); })
+        .then(function (t) { if (t.indexOf('class="held') >= 0) location.reload(); else opening(); })
+        .catch(opening);
+    }, 3000);
   }
   function load() {
     fetch("/api/state?plan=" + encodeURIComponent(plan), {credentials: "same-origin"})
