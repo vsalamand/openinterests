@@ -270,8 +270,11 @@ class Desk:
         out = {"plan_id": plan_id, "coin": f["instrument"],
                "number": (f.get("approval") or {}).get("number")}
         if f["execution"]["state"] == "declared":
+            d = f["execution"]["declared"]
+            #: THE FILL, AT ONCE (2026-10-06): the page still showing the plan says it and
+            #: turns into the position as soon as its page is rendered
             return {**out, "panel": "filled", "say": "Filled — the position is followed below.",
-                    **self._close_view(f)}
+                    "fill": {"price": d["entry_price"], "size": d["size"]}, **self._close_view(f)}
         proposition = self._proposal(f)
         if proposition is None:
             return {**out, "panel": "not_proposed", "say": "Not proposed yet."}
