@@ -44,6 +44,18 @@ class Wired(TN):
         return trader
 
 
+class Linked(Wired):
+    """The scene with the dashboard's address: each proposal names its trade's page."""
+
+    def notify(self):
+        from openinterests.research.momentum_breakout import notify as nt
+        from tests.test_momentum_notify import CHAT, JETON
+        return nt.Notifier(root=self.sc.root, approval_dir=self.sc.approval,
+                           transport=self.sc.double, jeton=JETON, chat=CHAT,
+                           clock=lambda: self.sc.t, testnet_info=self.book.http,
+                           dashboard_url="http://h:8787").run()
+
+
 def test_a_trade_s_stages_edit_its_one_message(tmp_path, sdk_types):
     tn = Wired(tmp_path)
     tn.notify()
@@ -101,15 +113,6 @@ def test_the_process_hands_the_trader_both_verbs(tmp_path, sdk_types):
 
 def test_the_trade_s_message_links_its_page_as_the_card_named_it(tmp_path, sdk_types):
     """« View position » opens the trade's page — the address the proposal carries."""
-    from openinterests.research.momentum_breakout import notify as nt
-    from tests.test_momentum_notify import CHAT, JETON
-
-    class Linked(Wired):
-        def notify(self):
-            return nt.Notifier(root=self.sc.root, approval_dir=self.sc.approval,
-                               transport=self.sc.double, jeton=JETON, chat=CHAT,
-                               clock=lambda: self.sc.t, testnet_info=self.book.http,
-                               dashboard_url="http://h:8787").run()
     tn = Linked(tmp_path)
     tn.notify()
     tn.confirm()
@@ -137,3 +140,74 @@ def test_a_testnet_trade_is_one_telegram_object(tmp_path, sdk_types):
     assert "positions" not in out and tn.sc.double.envoyes[card]["text"] == before
     assert not any("Position open" in v["text"] for v in tn.sc.double.envoyes.values())
     assert sum("Position open" in v["text"] for v in tn.tg.envoyes.values()) == 1
+
+
+def test_one_telegram_object_per_trade_from_the_order_to_the_exit(tmp_path, sdk_types):
+    """« Un seul objet Telegram par trade » proved over the whole trade (review of #743,
+    2026-10-06): after each stage — the order sent, the fill and its protection, the
+    Target sale placed, a third sold, the exit — the trade has ONE message (edited), and
+    the card it was decided on is not turned into a second one."""
+    tn = Wired(tmp_path)
+    tn.notify()
+    card = None
+
+    def objects():
+        nonlocal card
+        card = card or tn.sc.card(PID)
+        trade = [m for m in tn.tg.envoyes.values() if "#1 COINA" in m["text"]]
+        cards = [m for k, m in tn.sc.double.envoyes.items() if k == card and "Position" in m["text"]]
+        return len(trade), len(cards)
+    tn.confirm()
+    tn.cycle(dt=2)                                      # sent, filled, protected, Target sale placed
+    assert objects() == (1, 0) and tn.held() == 370
+    tn.notify()
+    assert objects() == (1, 0)
+    tn.tick("3.62")                                     # a third sold at the Target
+    tn.cycle()
+    assert tn.held() == 247 and objects() == (1, 0)
+    [msg] = [m for m in tn.tg.envoyes.values() if "#1 COINA" in m["text"]]
+    assert "a third sold" in msg["text"]
+    tn.tick("3.17")                                     # the stop takes the rest
+    for _ in range(3):
+        tn.cycle()
+    tn.notify()
+    assert tn.held() == 0 and objects() == (1, 0)
+    [msg] = [m for m in tn.tg.envoyes.values() if "#1 COINA" in m["text"]]
+    assert "Closed · Stop" in msg["text"] and "Result" in msg["text"]
+
+
+def test_an_exit_whose_edit_fails_is_said_apart_never_lost(tmp_path, sdk_types):
+    tn = Linked(tmp_path)
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+
+    def refused(mid, text):
+        raise RuntimeError("Telegram unreachable")
+    tn.trader.edit = refused
+    tn.tick("3.17")
+    for _ in range(3):
+        tn.cycle()
+    assert tn.held() == 0
+    ends = [m for m in tn.tg.envoyes.values() if "Closed · Stop" in m["text"]]
+    assert len(ends) == 1                               # said apart, once
+    assert ends[0]["text"].endswith('<a href="http://h:8787/momentum-breakout/coina/trade/1">View trade ›</a>')
+
+
+def test_the_ask_and_the_limit_stay_on_the_entry_order_s_page(tmp_path, sdk_types):
+    """The trade's message shows the ask read and the limit sent only while the order
+    leaves; the entry order's page keeps them, beside the fill (2026-10-04's three prices)."""
+    from openinterests.research.momentum_breakout import market, testnet, trades
+    tn = Wired(tmp_path)
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    f = tn.sc.store.load(PID)
+    log = [l for l in tn.log()]
+    sent = testnet.by_intention(log)[f["approval"]["intention_id"]]
+    assert (sent["ask"], sent["limit"]) == ("3.45", "3.45")
+    orders = market.orders_of(market.read_lines(tn.p["journal"]), f, entry_avg="3.45")
+    entry = next(o for o in orders if o["intent"] == "open")
+    page = trades.order_page(f, entry, [], candles=[], trade_file="/x", sent=sent)
+    assert "<div>Ask read</div><div></div><div class=\"r\">$3.4500</div>" in page
+    assert "<div>Limit sent</div><div></div><div class=\"r\">≤ $3.4500</div>" in page

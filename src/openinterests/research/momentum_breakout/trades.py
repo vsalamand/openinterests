@@ -218,7 +218,7 @@ def trade_page(f, *, orders, known, candles, marks, account, closed_info) -> str
     return ui.shell(f"{ui.short(coin)} trade", "Journal" if closed_info else "Positions", body, tabs=False)
 
 
-def order_page(f, order, fills_of, *, candles, trade_file) -> str:
+def order_page(f, order, fills_of, *, candles, trade_file, sent=None) -> str:
     """ONE ORDER: what was asked and what Testnet filled — nothing of the trade."""
     coin = f["instrument"]
     avg = _avg(fills_of)
@@ -239,6 +239,11 @@ def order_page(f, order, fills_of, *, candles, trade_file) -> str:
              ("Value", f"${market._q(avg * size):,}" if avg else "—"),
              ("Fee", (f"−${market._q(fee):,}" + (" · taker" if taker else " · maker")) if fee is not None else "—"),
              ("Time", market._day(t) if t else "—"), ("Order id", str(order["oid"])))
+    #: THE ENTRY'S THREE PRICES KEPT APART (2026-10-04): the ask read and the limit sent
+    #: beside the fill — the trade's message shows them only while the order leaves
+    if order["intent"] == "open" and sent and sent.get("ask"):
+        cells = cells[:1] + (("Ask read", price_text(sent["ask"])),
+                             ("Limit sent", "≤ " + price_text(sent["limit"]))) + cells[1:]
     card = ('<div class="card"><h3>Order</h3><div class="cmp3">'
             + "".join(f'<div>{h(k)}</div><div></div><div class="r">{h(v)}</div>' for k, v in cells) + "</div></div>")
     body = _head(coin, trade_file) + head_state + market.strategy(readonly=True) + card
@@ -277,6 +282,6 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -
             if o.get("oid"):
                 href = ui.order_href(coin, n, o["oid"])
                 files[ui.file_of(href)] = order_page(f, o, known.get(o["oid"], []), candles=candles,
-                                                     trade_file=f["href"] + "/orders")
+                                                     trade_file=f["href"] + "/orders", sent=t)
                 files[f"order-{o['oid']}.html"] = ui.redirect(href)
     return files

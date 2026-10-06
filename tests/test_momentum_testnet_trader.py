@@ -407,8 +407,8 @@ def test_the_target_sale_fill_resizes_the_stop_of_the_rest(tmp_path, sdk_types):
     assert tn.held() == 247
     [stop] = tn.stops().values()
     assert (stop["sz"], stop["trigger"]) == (247, D("3.18"))
-    assert any("Target · a third sold" in t and "Sold <b>123 COINA</b> at <b>3.62</b>" in t
-               for t in tn.sent)
+    #: said on the trade's one message, edited (one object per trade, 2026-10-06)
+    assert any("a third sold" in t and "sold <b>123</b> at <b>3.62</b> ✓" in t for t in tn.sent)
     assert tn.sc.store.load(PID)["execution"]["sales"][0]["size"] == "123"
 
 

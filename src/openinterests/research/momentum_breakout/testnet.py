@@ -272,8 +272,8 @@ def _head(number: int, coin: str, what: str) -> str:
 #: ONE MESSAGE AFTER CONFIRM, edited as the trade goes (Vincent, 2026-10-04:
 #: four messages after a Confirm were too many). Its header says the stage.
 CYCLE_HEADS = {"sent": "Order sent", "filled": "Filled", "protected": "Position open",
-               "target_sale": "Position open", "not_filled": "Not executed",
-               "rejected": "Order rejected"}
+               "target_sale": "Position open", "target_sold": "Position open · a third sold",
+               "not_filled": "Not executed", "rejected": "Order rejected", "closed": "Closed"}
 
 
 def page_of(proposee) -> "str | None":
@@ -294,6 +294,14 @@ def cycle(number: int, coin: str, facts: dict) -> str:
     is protected: size, entry, stop, Target and what sells there, RR and risk."""
     from .targets import rr as rr_of
     stage = facts["stage"]
+    if stage == "closed":
+        #: THE SAME MESSAGE, AT THE END: a third sold and the exit edit it too — one
+        #: object per trade (review of #743, 2026-10-06)
+        num = lambda k: None if facts.get(k) is None else D(str(facts[k]))
+        return exited(number, coin, reason=facts["reason"], page=facts.get("page"), res={
+            "pnl_usd": num("pnl_usd"), "r": num("r"), "fees_usd": num("fees_usd"),
+            "bought": num("bought"), "sold": num("sold"), "avg_entry": num("avg_entry"),
+            "avg_exit": num("avg_exit")})
     b = lambda x: f"<b>{esc(x)}</b>"
     lines = [_head(number, coin, CYCLE_HEADS[stage]), ""]
     if stage == "sent":
@@ -318,6 +326,8 @@ def cycle(number: int, coin: str, facts: dict) -> str:
                   f"Stop loss {b(_px(facts['stop'] if facts.get('stop') is not None else stop))}"
                   + (" ✓" if facts.get("stop") is not None else esc(" · being placed")),
                   f"Target {b(_px(facts['target']))}" + (
+                      f" · sold {b(qty_text(facts['sold_qty']))} at {b(_px(D(str(facts['sold_px'])).quantize(D('0.000001'))))} ✓"
+                      if facts.get("sold_qty") else
                       f" · sell {b(qty_text(facts['target_qty']))} ✓" if facts.get("target_px") else ""),
                   f"RR {b(rr_of(facts['target'], avg, stop))} · risk {b(fmt_usd(-risk))}" + esc(f" ({pct} %)")]
     if stage not in ("not_filled", "rejected"):
@@ -384,6 +394,8 @@ def by_intention(lines: list) -> dict:
                                    "entry": None, "closed": None, "deliveries": {}})
         if l["event"] == "sent":
             s["sent_ms"] = l["at_ms"]
+            #: THE ASK READ AND THE LIMIT SENT (2026-10-04), kept for the order's page
+            s["ask"], s["limit"] = l.get("ask"), l.get("limit_px")
         elif l["event"] == "no_trade":
             s["no_trade"] = l["why"]
         elif l["event"] == "entry":
