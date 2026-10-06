@@ -22,6 +22,7 @@ logo kept on the chart.
 from __future__ import annotations
 
 import gzip
+import bisect
 import json
 import os
 from decimal import Decimal
@@ -185,7 +186,10 @@ def closed(p: dict, *, exit_ms: int) -> dict:
     entry, six after the exit; no price now."""
     times = [b["time"] for b in p["bars"]]
     to = exit_ms // H4_MS * H4_MS // 1000
-    return {**p, "to": to, "frame": {"from": times.index(p["from"]) - 16, "to": times.index(to) + 6}}
+    #: A CANDLE STILL OPEN IS NOT KEPT (DOGE #15, 2026-10-06): an entry or an exit inside
+    #: it is framed on the last kept candle, never a page left unrendered.
+    at = lambda t: bisect.bisect_right(times, t) - 1                     # noqa: E731
+    return {**p, "to": to, "frame": {"from": at(p["from"]) - 16, "to": at(to) + 6}}
 
 
 #: ONE DRAWING for the page and the picture: candles, the stop, entry and Target
