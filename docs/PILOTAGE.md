@@ -67,10 +67,13 @@ graphique construit par OpenInterests.
 **Momentum Breakout Swing, règles v3, recommande en production ; sa
 campagne d'ordres Testnet est ouverte** avec le Screener comme accueil et
 les gestes de trading sur le web (lot 2 : #736 Close position, #737 Propose
-again, #738 ré-entrée après une clôture à la main), rouverte au checkpoint
-du 2026-10-06 07:19 UTC sur `7cde9d1c` (GO Vincent, jusqu'au 2026-10-09
-18:00 UTC). Compte relu : 97,96 USDC, ni position ni ordre. AAVE #3 est
-sorti au stop le 2026-10-04 21:19 UTC (−1,96 $, −1,07R frais compris).
+again, #738 ré-entrée après une clôture à la main) et la revue du trade SUI #17
+(adresses lisibles, position d'abord comme sur Hyperliquid, un seul message
+Telegram par trade, suivi de référence prouvé par bougies 1 minute : #740–#744,
+#742, #743), rouverte au checkpoint du 2026-10-06 18:00 UTC sur `bf01b5e7`
+(GO Vincent, jusqu'au 2026-10-09 18:00 UTC). Compte relu : 96,46 USDC ; SUI #17
+(164,2 à 1,1987) et DOGE #15 (2 274 à 0,095) ouverts, stop et vente à la Target
+posés. AAVE #3 est sorti au stop le 2026-10-04 21:19 UTC (−1,96 $, −1,07R).
 
 | composant | état exact |
 |---|---|
@@ -84,6 +87,7 @@ sorti au stop le 2026-10-04 21:19 UTC (−1,96 $, −1,07R frais compris).
 | premier trade Testnet | AAVE #3 : 0,5 à 181,57 (règle d'avant : 0,37 % de risque), stop et vente posés ; sorti au stop 177,82 le 2026-10-04 21:19 UTC, −1,96 $ (−1,07R) |
 | BTC #2 (plan émis sous l'ancienne règle) | rejeté par Vincent |
 | gestes de trading sur le web (2026-10-05) | Close position (deux appuis, vente reduce-only, « closed by you »), Propose again (rejeté ou non exécuté, nouveau numéro), ré-entrée sur le même plan après « closed by you » seulement (après un stop, le plan est fini) ; aucun encore utilisé en réel |
+| revue SUI #17 (2026-10-06) | adresses `/momentum-breakout/<actif>/trade/<n>`, anciens liens redirigés ; bloc position aux chiffres d'Hyperliquid (levier réglé, marge, liquidation) ; un seul message Telegram par trade de l'ordre à la sortie, au style des cartes ; « incomplete » levé seulement sur preuve par bougies 1 minute couvrant toute la coupure |
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
 le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
