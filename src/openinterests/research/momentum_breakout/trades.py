@@ -276,12 +276,10 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -
         files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
         #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
         files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])
-        #: THE TRADE'S ORDERS, one page (2026-10-06), each opening its receipt
-        files[ui.file_of(f["href"] + "/orders")] = market.orders_page(f, orders, coin=coin, number=n)
         for o in orders:
             if o.get("oid"):
                 href = ui.order_href(coin, n, o["oid"])
                 files[ui.file_of(href)] = order_page(f, o, known.get(o["oid"], []), candles=candles,
-                                                     trade_file=f["href"] + "/orders", sent=t)
+                                                     trade_file=f["href"], sent=t)
                 files[f"order-{o['oid']}.html"] = ui.redirect(href)
     return files

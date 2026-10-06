@@ -194,10 +194,12 @@ def test_a_closed_trade_is_framed_on_its_period():
 
 
 @pytest.mark.render
-def test_the_web_chart_names_no_position_line_and_no_level_value(tmp_path):
+def test_the_web_chart_names_the_important_levels_above_the_target(tmp_path):
     """Drawn in a real browser: on the web, the entry, stop, Target and buy limit
-    have no line nor label (the zones say the trade); the key levels keep their
-    line without a value on the axis; the price now keeps its line and value."""
+    have no line of the plan's own (the zones say the trade, the page adds the held
+    lines); the important levels above the Target are named with their value on the
+    axis (Vincent, 2026-10-06), the nearest obstacle no longer; the price now keeps
+    its line and value."""
     from playwright.sync_api import sync_playwright
     f = copy.deepcopy(PLAN)
     f["target"]["obstacles"] = [{"price": "84900"}]
@@ -213,7 +215,8 @@ def test_the_web_chart_names_no_position_line_and_no_level_value(tmp_path):
         lines = page.evaluate("window.__c.oiLines")
         last = page.evaluate("window.__c.oiLast")
         b.close()
-    assert lines == [{"price": 84900.0, "axis": False, "title": ""}]
+    assert lines == [{"price": k["price"], "axis": True, "title": k["title"]} for k in p["keys"]]
+    assert p["keys"] and all(k["price"] > float(f["target"]["price"]) for k in p["keys"])
     assert last is True
 
 

@@ -92,6 +92,32 @@ details.fold summary::-webkit-details-marker{display:none}details.fold summary h
 .held details.more summary .chev{transform:rotate(90deg);transition:transform .15s}.held details.more[open] summary .chev{transform:rotate(-90deg)}
 details.fold summary .chev{transform:rotate(90deg);transition:transform .15s}details.fold[open] summary .chev{transform:rotate(-90deg)}
 @media(min-width:900px){.tgrid .tchart .chartbox{height:430px}}
+.held .until{font-size:12.5px;color:#9A9A96}
+.held.plan .hrs{margin-top:12px}.held.off .tag{color:#9A9A96;background:#1C1C20}
+.bact{margin-top:14px}.bact .decide{margin:0;padding:0;border:0;background:none}
+.bact .decide h3{margin:0 0 6px;font-size:14px;font-weight:600}.bact .decide p{margin:0 0 8px;font-size:12.5px;color:#9A9A96}
+.bact .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:#F0A93B;font-size:12.5px}
+.bact .decide .ok{color:#4ADE80}.bact .decide .row2{display:flex;gap:8px}
+.bact .decide button{flex:1;min-height:48px;border-radius:12px;font:600 16px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.bact .decide .go{background:#4ADE80;border:1px solid #4ADE80;color:#06210F}
+.bact .decide .no{background:transparent;border:1px solid #2A2A2F;color:#F2F2F0}
+.bact .decide .cl{background:transparent;border:1px solid #3A2228;color:#FB7185;font-weight:500}
+.bact .decide button:disabled{opacity:.35;cursor:default}.bact .decide button.doing:disabled{opacity:1}
+.bact .decide.busy{pointer-events:none}
+.crit2{grid-template-columns:18px minmax(0,1fr) auto auto;column-gap:12px}
+.crit2 .ch{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#6E6E6A}.crit2 .ch.r{text-align:right}
+.crit2 .now{color:#C8C8C4}.crit2 .rule{grid-column:2/5}
+/* HOVER AND FOCUS on everything one can press (Vincent, 2026-10-06) */
+a.row,.ord,.olink,.backbtn,.tfbar button,.fchip,.iconbtn,.mstat,details summary,.bact button{transition:background .12s,border-color .12s,opacity .12s}
+@media(hover:hover){a.row:hover,a.ord:hover,.olink:hover{background:#17171A}.backbtn:hover,.iconbtn:hover{background:#26262B}
+ .tfbar button:not(.on):hover{border-color:#4A4A52;color:#F2F2F0}.fchip:hover{border-color:#4A4A52}
+ .bact .decide .go:not(:disabled):hover{background:#5EE896}.bact .decide .cl:not(:disabled):hover{border-color:#FB7185}
+ .bact .decide .no:hover{border-color:#4A4A52}details summary:hover h3{color:#C8C8C4}.tabs a:hover,.desk a:hover{color:#F2F2F0}}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #58A6FF;outline-offset:2px;border-radius:8px}
+.held .hr span small{display:block;font-size:11.5px;color:#6E6E6A;margin-top:1px}
+.crit2{grid-template-columns:16px minmax(96px,1fr) auto auto;column-gap:10px}
+@media(max-width:480px){.crit2{font-size:13px}.crit2 .val{font-size:12.5px}}
+.crit2 .now small{display:block;font-size:11px;color:#6E6E6A}
 """
 DOCK_LAST = ".dock .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:#F0A93B;font-size:12.5px;text-align:center}"
 
@@ -266,6 +292,22 @@ def account_state(address: "str | None", *, timeout=5) -> "dict | None":
         return None
 
 
+def asset_leverage(address: "str | None", coin: str, *, timeout=5) -> "dict | None":
+    """THE LEVERAGE HYPERLIQUID WILL USE for this market on the account (`activeAssetData`),
+    before any order: `{"value", "cross"}`, or None when unread — never the exposure."""
+    if not address or ":" in coin:
+        return None
+    try:
+        req = urllib.request.Request(TESTNET_INFO, data=json.dumps(
+            {"type": "activeAssetData", "user": address, "coin": coin}).encode(),
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            lev = json.loads(r.read()).get("leverage") or {}
+        return {"value": lev["value"], "cross": lev.get("type") == "cross"} if lev.get("value") else None
+    except Exception:                                   # noqa: BLE001
+        return None
+
+
 def account_value(address: "str | None", *, timeout=5) -> "Decimal | None":
     """The Testnet account's value; None when unread."""
     state = account_state(address, timeout=timeout)
@@ -348,48 +390,101 @@ def leverage_tag(notional, account) -> str:
     return "Long"
 
 
-def criteria(f, *, folded: bool = False) -> str:
-    """WHY THIS PLAN: each criterion, its value and its rule, on one line — folded to its
-    title once the position is open (2026-10-06: the trade is read first)."""
+CRITERIA = {"24 h volume": ("24h volume", "over $5M"), "trend": ("Trend", "Daily close above the 50 EMA"),
+            "RSI": ("RSI", "Daily, 55 to 75"), "ADX": ("ADX", "Daily, over 22"),
+            "relative strength": ("Strength", "outperforms BTC or ETH over 7 days"),
+            "structure": ("4h structure", ""), "24 h change": ("24h change", "at most +30 %"),
+            "7-day change": ("7-day change", "at most +60 %"),
+            "open interest": ("Open interest", "higher than 72 h before"),
+            "funding": ("Funding", "under 0.01 %/h")}
+
+
+def _detected(n: str, v: str) -> str:
+    """A criterion's value as the detection read it — frozen in the fiche."""
+    if n == "24 h volume":
+        return volume_text(v).replace(" Vol", "")
+    if n == "trend":
+        a, b = v.replace("close ", "").split(" > EMA 50 ")
+        return f"{price_text(a)[1:]} > {price_text(D(b))[1:]}"
+    if n in ("RSI", "ADX"):
+        return f"{float(v):.1f}"
+    if n == "relative strength":
+        who, x = v.split("beats ")[1].split(" by ")
+        return f"{float(x.split()[0]) * 100:+.1f} % vs {who}"
+    if n == "structure":
+        return "confirmed"
+    if n in ("24 h change", "7-day change"):
+        return f"{float(v) * 100:+.1f} %"
+    if n == "open interest":
+        a, b = v.split(" vs ")
+        return f"{float(a) / float(b.split()[0]) * 100 - 100:+.1f} %"
+    if n == "funding":
+        return f"{float(v) * 100:.4f} %/h"
+    return v
+
+
+def criteria_now(f, *, capture, scan, root=None, now_ms=None) -> dict:
+    """`{criterion: (value, read_at_ms)}` read since the detection: the capture's (every
+    five minutes) and the latest scan's (each 4h close) — none invented: a criterion
+    neither reads is absent, and the page says « — »."""
+    coin, out = f["instrument"], {}
+    values = (capture or {}).get("ctx", {}).get(coin)
+    at = (capture or {}).get("t_ms")
+    if values is not None and at:
+        oi, mark, _, funding, ntl = (D(v) for v in values)
+        out["24 h volume"] = (volume_text(ntl).replace(" Vol", ""), at)
+        change = cap.day_change(capture, coin)
+        if change is not None:
+            out["24 h change"] = (f"{float(change) * 100:+.1f} %", at)
+        out["funding"] = (f"{float(funding) * 100:.4f} %/h", at)
+        if root is not None:
+            then = cap.open_interest_at(root, coin, at - cap.D_MINUS_3_MS)
+            if then and D(str(then[0])) > 0:
+                out["open interest"] = (f"{float(oi) / float(then[0]) * 100 - 100:+.1f} %", at)
+    cand = next((c for c in (scan or {}).get("candidates") or () if c.get("coin") == coin), None)
+    if cand:
+        sat, ctx, facts = scan["decision_ms"], cand.get("context") or {}, cand.get("facts") or {}
+        if ctx.get("close") and ctx.get("ema_50"):
+            out["trend"] = (f"{price_text(ctx['close'])[1:]} {'>' if D(ctx['close']) > D(ctx['ema_50']) else '≤'} "
+                            f"{price_text(D(ctx['ema_50']))[1:]}", sat)
+        for k, key in (("RSI", "rsi_14"), ("ADX", "adx_14")):
+            if ctx.get(key):
+                out[k] = (f"{float(ctx[key]):.1f}", sat)
+        if cand.get("outperformance_7d") is not None:
+            out["relative strength"] = (f"{float(cand['outperformance_7d']) * 100:+.1f} % vs "
+                                        f"{cand.get('comparator', '')}".strip(), sat)
+        if facts.get("change_7d") is not None:
+            out["7-day change"] = (f"{float(facts['change_7d']) * 100:+.1f} %", sat)
+        out["structure"] = ("confirmed" if facts.get("structure") else "—", sat)
+    return out
+
+
+def criteria(f, *, now=None) -> str:
+    """WHY THIS PLAN, NEVER FOLDED (Vincent, 2026-10-06: « pendant un trade, on doit pouvoir
+    suivre l'évolution des critères »): each criterion as the detection read it — frozen,
+    the reason of the trade — beside its value now, dated; « — » where none is read."""
+    from datetime import datetime, timezone
+    hhmm = lambda t: datetime.fromtimestamp(t / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%H:%M")
+    now = now or {}
     rows = []
     for c in f["filters"]:
         n, v = c["name"], str(c["value"])
         try:
-            if n == "24 h volume":
-                rows.append(("24h volume", volume_text(v).replace(" Vol", ""), "over $5M"))
-            elif n == "trend":
-                a, b = v.replace("close ", "").split(" > EMA 50 ")
-                rows.append(("Trend", f"{price_text(a)[1:]} > {float(b):.4g}", "Daily close above the 50 EMA"))
-            elif n == "RSI":
-                rows.append(("RSI", f"{float(v):.1f}", "Daily, 55 to 75"))
-            elif n == "ADX":
-                rows.append(("ADX", f"{float(v):.1f}", "Daily, over 22"))
-            elif n == "relative strength":
-                who, x = v.split("beats ")[1].split(" by ")
-                rows.append(("Strength", f"{float(x.split()[0]) * 100:+.1f} % vs {who}",
-                             "outperforms BTC or ETH over 7 days"))
-            elif n == "structure":
-                rows.append(("4h structure", "confirmed", v.replace(" then ", " → ").replace(" between", "")))
-            elif n == "24 h change":
-                rows.append(("24h change", f"{float(v) * 100:+.1f} %", "at most +30 %"))
-            elif n == "7-day change":
-                rows.append(("7-day change", f"{float(v) * 100:+.1f} %", "at most +60 %"))
-            elif n == "open interest":
-                a, b = v.split(" vs ")
-                rows.append(("Open interest", f"{float(a) / float(b.split()[0]) * 100 - 100:+.1f} %",
-                             "higher than 72 h before"))
-            elif n == "funding":
-                rows.append(("Funding", f"{float(v) * 100:.4f} %/h", "under 0.01 %/h"))
-            else:
-                rows.append((n, v, c.get("rule", "")))
+            then = _detected(n, v)
         except (ValueError, IndexError):
-            rows.append((n, v, c.get("rule", "")))
-    title = f"Why this plan · {len(rows)} of {len(rows)} criteria"
-    inner = '<div class="crit">' + "".join(
-        f'<span class="ok">✓</span><span>{h(k)}</span><span class="val">{h(v)}</span>'
-        f'<span class="rule">{h(rule)}</span>' for k, v, rule in rows) + "</div>"
-    if folded:
-        return f'<details class="card fold"><summary><h3>{h(title)}</h3>{CHEV}</summary>{inner}</details>'
+            then = v
+        label, rule = CRITERIA.get(n, (n, c.get("rule", "")))
+        if n == "structure":
+            rule = v.replace(" then ", " → ").replace(" between", "")
+        got = now.get(n)
+        rows.append((label, rule, then, "—" if got is None else got[0], None if got is None else hhmm(got[1])))
+    detected = ms(f["filters"][0]["read_at"]) if f["filters"] and f["filters"][0].get("read_at") else None
+    head = '<span></span><span></span><span class="ch r">Detection</span><span class="ch r">Now</span>'
+    inner = '<div class="crit crit2">' + head + "".join(
+        f'<span class="ok">✓</span><span>{h(k)}</span><span class="val">{h(a)}</span>'
+        f'<span class="val now">{h(b)}' + (f"<small>{h(t)}</small>" if t else "") + "</span>"
+        f'<span class="rule">{h(rule)}</span>' for k, rule, a, b, t in rows) + "</div>"
+    title = f"Why this plan · {len(rows)} of {len(rows)}" + (f" · detected {_day(detected)}" if detected else "")
     return f'<div class="card"><h3>{h(title)}</h3>{inner}</div>'
 
 
@@ -622,28 +717,82 @@ def again_block(f, n, summary) -> str:
             f'<p>{h(said).replace("−$", "−&#8288;$")}</p></div>')
 
 
-def plan_view(f, *, candles, capture, marks, account, now_ms, history, summary=None) -> str:
+def third_of(size) -> D:
+    """A third of `size`, on its own step (as the trader sizes the Target sale)."""
+    from decimal import ROUND_FLOOR
+    size = D(str(size))
+    step = D(1).scaleb(size.normalize().as_tuple().exponent if size.normalize().as_tuple().exponent < 0 else 0)
+    return (size / 3).quantize(step, rounding=ROUND_FLOOR)
+
+
+def _row(k, v, attr="", sub="") -> str:
+    label = h(k) + (f"<small>{h(sub)}</small>" if sub else "")
+    return f'<div class="hr"><span>{label}</span><b{attr}>{v}</b></div>'
+
+
+def _tp_sl(f, *, entry, size, stop, sale_qty, stop_label="SL") -> str:
+    """TP and SL on the reference capital (Vincent, 2026-10-06): the TP's gain is the third
+    really planned for sale there; the SL's loss, the whole size at the stop."""
+    capital = D(f["reference_capital_usd"])
+    target = D(f["target"]["price"])
+    gain, loss = D(str(sale_qty)) * (target - entry), D(str(size)) * (entry - stop)
+    of = f"% of ${capital:,.0f}"
+    return (_row("TP ⅓", f"{h(price_text(target))} · +${_q(gain):,} · +{_q(gain / capital * 100, '0.1')} %", sub=of)
+            + _row(stop_label, f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')} %", sub=of))
+
+
+def _side(lev) -> str:
+    """« Long », and Hyperliquid's own leverage when it was read (never the exposure)."""
+    if lev and lev.get("value"):
+        return f'Long · {lev["value"]}× {"cross" if lev.get("cross", lev.get("type") == "cross") else "isolated"}'
+    return "Long"
+
+
+def decision_in_block(f) -> str:
+    """The plan's actions — Approve then Confirm, or Close position — at the bottom of the
+    trade block (Vincent, 2026-10-06), not held at the bottom of the screen."""
+    from . import web
+    return f'<div class="bact">{web.decision_panel(f)}</div>'
+
+
+def plan_block(f, *, n, lev, grey) -> str:
+    """THE TRADE BLOCK BEFORE THE ORDER — the template of a position (Vincent, 2026-10-06):
+    the side and Hyperliquid's leverage, its validity; the entry, the size, the TP on the
+    third sold there and the SL, both on the reference capital; Approve then Confirm."""
+    from datetime import datetime, timezone
+    until = datetime.fromtimestamp(ms(f["signal_expires_at"]) / 1000, timezone.utc).astimezone(ui.PARIS)
+    coin = f["instrument"]
+    rows = (_row("Entry", h(price_text(n["basis"])))
+            + _row("Size", f"{h(n['qty'].normalize())} {h(ui.short(coin))} · ${_q(n['qty'] * n['basis'], '1'):,}")
+            + _tp_sl(f, entry=n["basis"], size=n["qty"], stop=n["stop"], sale_qty=third_of(n["qty"])))
+    return (f'<div class="held plan{" off" if grey else ""}"><div class="ph"><span class="tag">{h(_side(lev))}</span>'
+            f'<span class="until">valid until {h(until.strftime("%a %H:%M"))}</span></div>'
+            f'<div class="hrs">{rows}</div>{decision_in_block(f)}</div>')
+
+
+def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summary=None,
+              now=None, lev=None) -> str:
+    """A PLAN TO DECIDE, in the template of a trade (Vincent, 2026-10-06): its chart with
+    the entry, stop and Target and the key levels that matter, the strategy, the trade
+    block with Approve then Confirm, the plan's reasons at detection and now."""
     from . import telegram as tg
     coin = f["instrument"]
     price, net = _price_now(coin, capture, marks)
     n = tg.numbers(f, price=None if price is None else (price, now_ms))
-    at_limit = tg.numbers(f, price=(n["limit"], now_ms))
     grey = not ui.executable(f, marks)
-    rr = ui.rr_now(f, n["basis"])
-    rr_limit = ui.rr_now(f, n["limit"])
     p = chart.payload(f, candles, mode="pre", until_ms=now_ms) if candles else None
     if p:
-        #: ONE PRICE PER PAGE: the chart reads the network its header reads (2026-10-06)
-        p = dict(p, net=net)
+        #: ONE PRICE PER PAGE (the chart reads the network its header reads), and the
+        #: trade's own lines (2026-10-06)
+        p = dict(p, net=net, keys=chart.key_levels(f, float(n["basis"])),
+                 held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
+                                   {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
+                                   {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
     body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms)
-            + (chart_html(p) if p else "")
-            + again_block(f, n, summary) + strategy(readonly=False)
-            + trade_card(f, size=n["qty"], ref=n["basis"], stop=n["stop"], entry_text=price_text(n["basis"]),
-                         tag=leverage_tag(n["qty"] * n["basis"], account), account=account, rr=rr, off=grey,
-                         worst=(f"{price_text(n['limit'])} · {at_limit['qty'].normalize():f} {ui.short(coin)}"
-                                f" · RR {rr_limit}"))
-            + f'<div class="timer">{ui.left_text(ms(f["signal_expires_at"]) - now_ms)} left</div>'
-            + criteria(f) + history_card(history) + dock_decision(f))
+            + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
+            + '<div class="tside">' + strategy(readonly=False) + again_block(f, n, summary)
+            + plan_block(f, n=n, lev=lev, grey=grey) + "</div></div>"
+            + criteria(f, now=now))
     return ui.shell(f"{ui.short(coin)} plan", "Screener", _live(body, coin, net), tabs=False)
 
 
@@ -661,45 +810,36 @@ def held_lines(pos, orders, f) -> list:
 
 
 def position_block(f, pos, hl, orders, *, coin) -> str:
-    """THE POSITION IN FIVE LINES (Vincent, 2026-10-06: « trop d'infos »): the side and
-    Hyperliquid's leverage, the PnL dominant with its R; then one idea per line —
-    the size, the entry and the mark, the stop and what it costs, the Target and what
-    sells there, the liquidation and the margin — and the rest folded in Details."""
-    capital = D(f["reference_capital_usd"])
+    """THE TRADE BLOCK WITH A POSITION (Vincent, 2026-10-06): the side and Hyperliquid's
+    leverage, the PnL and its R; the size, the entry and the mark, the TP on the third
+    planned for sale and the SL on the reference capital, the liquidation and the margin,
+    the funding paid; Close position at its bottom."""
     size = hl["size"] if hl else pos["size"]
     entry = hl["entry"] if hl else pos["entry"]
     pnl = hl["pnl"] if hl else pos["pnl"]
     stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
     stop = D(str(stops[-1]["trigger"])) if stops else pos["stop"]
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
-    target = D(f["target"]["price"])
-    risk = size * (entry - stop)
     r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
-    lev = (f'{hl["leverage"]}× {"cross" if hl["cross"] else "isolated"}' if hl and hl.get("leverage")
-           else "")
     trailing = (f.get("trailing") or {}).get("active")
-    row = lambda k, v, attr="": f'<div class="hr"><span>{h(k)}</span><b{attr}>{v}</b></div>'
     value = hl["value"] if hl else size * entry
-    rows = (row("Size", f"{h(abs(size).normalize())} {h(ui.short(coin))} · ${_q(value, '1'):,}")
-            + row("Entry → Mark", f'{h(price_text(entry))} → <span data-px>'
-                  f'{h(price_text(pos["mark"])) if pos["mark"] is not None else "—"}</span>')
-            + row("Trailing stop" if trailing else "Stop",
-                  (f"{h(price_text(stop))} · −${_q(risk):,}" if stops else "being placed"))
-            + row("Target", h(price_text(target)) + f" · +${_q(size * (target - entry)):,}"
-                  + f" · RR {h(pos['rr'])}")
-            + row("Liq. · Margin", (f"{h(price_text(hl['liq']))} · ${_q(hl['margin']):,}"
-                                    + (" cross" if hl["cross"] else "")) if hl and hl["liq"] is not None else "—"))
-    more = ((row("ROE", h(pct_text(hl["roe"] * 100, "0.1"))) if hl else "")
-            + (row("Funding", h(money(hl["funding"]))) if hl else "")
-            + row("Risk at the stop", f"{_q(risk / capital * 100, '0.1')} % of ${capital:,.0f}"))
+    rows = (_row("Size", f"{h(abs(size).normalize())} {h(ui.short(coin))} · ${_q(value, '1'):,}")
+            + _row("Entry → Mark", f'{h(price_text(entry))} → <span data-px>'
+                   f'{h(price_text(pos["mark"])) if pos["mark"] is not None else "—"}</span>')
+            + _tp_sl(f, entry=entry, size=size, stop=stop,
+                     sale_qty=sale[0]["qty"] if sale else third_of(size),
+                     stop_label="SL · trailing" if trailing else "SL")
+            + _row("Liq. · Margin", (f"{h(price_text(hl['liq']))} · ${_q(hl['margin']):,}"
+                                     + (" cross" if hl["cross"] else "")) if hl and hl["liq"] is not None else "—")
+            + _row("Funding", h(money(hl["funding"])) if hl else "—"))
     loss = pnl is not None and pnl < 0
+    lev = {"value": hl["leverage"], "cross": hl["cross"]} if hl else None
     return (f'<div class="held{" loss" if loss else ""}" data-net="test" data-coin="{h(coin)}" data-kind="held" '
             f'data-entry="{entry}" data-size="{size}" data-risk="{pos["risk"]}">'
-            f'<div class="ph"><span class="tag">Long{" · " + h(lev) if lev else ""}</span>'
+            f'<div class="ph"><span class="tag">{h(_side(lev))}</span>'
             f'<div class="pr"><b data-pnl>{h(money(pnl)) if pnl is not None else "—"}</b>'
             f'<em data-r>{h(r_text(r)) if r is not None else ""}</em></div></div>'
-            f'<div class="hrs">{rows}</div>'
-            f'<details class="more"><summary>Details {CHEV}</summary><div class="hrs">{more}</div></details></div>')
+            f'<div class="hrs">{rows}</div>{decision_in_block(f)}</div>')
 
 
 def orders_link(orders, *, coin, number) -> str:
@@ -720,12 +860,11 @@ def orders_page(f, orders, *, coin, number) -> str:
     return ui.shell(f"{ui.short(coin)} orders", "Positions", body, tabs=False)
 
 
-def running_view(f, *, candles, capture, marks, account, now_ms, orders, history, hl=None) -> str:
-    """A TRADE RUNNING (Vincent, 2026-10-06): the chart first — Testnet's candles, as the
-    position —, then the strategy, the position in five lines and the link to its orders;
-    on a desktop, the chart on the left and the position on the right, as on
-    Hyperliquid. Then the market, the plan's reasons folded, the market's history;
-    Close position held at the bottom."""
+def running_view(f, *, candles, capture, marks, account, now_ms, orders, history=None, hl=None,
+                 now=None) -> str:
+    """A TRADE RUNNING, in the same template: the chart with its entry, stop and Target and
+    the key levels that matter — Testnet's candles, as the position —, the strategy, the
+    trade block with Close position, the plan's reasons at detection and now."""
     from . import web
     coin = f["instrument"]
     mark = marks.get(coin)
@@ -733,12 +872,10 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
     p = chart.payload(f, candles, mode="post") if candles else None
     if p:
         p = dict(p, held=held_lines(pos, orders, f), net="test")
-    number = f["approval"]["number"]
     body = (head(coin, mark, back="index.html") + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + strategy(readonly=True) + position_block(f, pos, hl, orders, coin=coin)
-            + orders_link(orders, coin=coin, number=number) + "</div></div>"
-            + criteria(f, folded=True) + history_card(history) + dock_decision(f))
+            + "</div></div>" + criteria(f, now=now))
     return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
 
 
@@ -757,12 +894,12 @@ def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
             said = f"At the {when} scan: {scan['excluded'][coin]}."
     body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms) + chart_html(p)
             + strategy(readonly=False)
-            + f'<div class="why"><h4>No plan now</h4>' + (f"<p>{h(said)}</p>" if said else "") + "</div>"
-            + history_card(history))
+            + f'<div class="why"><h4>No plan now</h4>' + (f"<p>{h(said)}</p>" if said else "") + "</div>")
     return ui.shell(market_name(coin), "Screener", _live(body, coin, net), tabs=False)
 
 
-def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None) -> dict:
+def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None,
+          levs=None) -> dict:
     """Every market page, at its address (`ui.market_href`): a plan to decide, a trade
     running, or the standard view — for each plan's market and each captured market
     (reached from the search). A plan with a number is also at its trade's address
@@ -783,12 +920,15 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
             entry = (summary.get(f["approval"]["intention_id"]) or {}).get("entry") or {}
             page = running_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
                                 now_ms=now_ms, orders=orders_of(journal, f, entry_avg=entry.get("avg")),
-                                history=hist(coin), hl=(held or {}).get(coin))
+                                history=hist(coin), hl=(held or {}).get(coin),
+                                now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms))
             current[coin] = page
         elif f.get("status") == "active" and f.get("entry_window") and f.get("target") \
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):
             page = plan_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
-                             now_ms=now_ms, history=hist(coin), summary=summary)
+                             now_ms=now_ms, history=hist(coin), summary=summary,
+                             now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
+                             lev=(levs or {}).get(coin))
             current.setdefault(coin, page)
         else:
             continue

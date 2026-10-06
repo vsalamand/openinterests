@@ -63,23 +63,18 @@ def test_the_position_is_first_as_hyperliquid_states_it():
     orders = market.orders_of(JOURNAL, SUI, entry_avg="1.1987")
     page = market.running_view(SUI, candles=[], capture=None, marks={"SUI": D("1.2065")}, account=D("99.07"),
                                now_ms=1791277025012, orders=orders, history=[], hl=HL["positions"]["SUI"])
-    #: THE CHART FIRST, then the strategy, the position in five lines, the orders' link
-    #: (Vincent, 2026-10-06: « il faut voir le chart dès qu'on ouvre la page »)
+    #: THE CHART FIRST, then the strategy and the trade block — its Close inside (2026-10-06)
     assert page.index('class="tchart"') < page.index('class="fchip ro"') < page.index('class="held')
-    block = page[page.index('class="held'):page.index('class="olink')]
+    block = page[page.index('class="held'):]
+    block = block[:block.index('class="bact"')]
     top = block[:block.index('class="hrs"')]
     assert "Long · 10× cross" in top and "+$1.28" in top and "+0.3R" in top
-    shown = block[:block.index('class="more"')]
-    labels = ["Size", "Entry → Mark", "Stop", "Target", "Liq. · Margin"]
-    assert [shown.index(f"<span>{k}</span>") for k in labels] == sorted(shown.index(f"<span>{k}</span>")
-                                                                        for k in labels)
-    assert shown.count('class="hr"') == 5
-    for value in ("164.2 SUI · $198", "$1.1987 → <span data-px>$1.2065</span>", "$1.1763 · −$3.68",
-                  "$1.2923 · +$15.37 · RR 4.2", "$0.70411 · $19.81 cross"):
-        assert f">{value}</b>" in shown, value
-    more = block[block.index('class="more"'):]
-    assert "+6.5 %" in more and "0.7 % of $500" in more                     # folded, never lost
-    assert "since" not in block and "Take profit" not in block and "Stop loss" not in block
+    for k, v in (("Size", "164.2 SUI · $198"), ("Entry → Mark", "$1.1987 → <span data-px>$1.2065</span>"),
+                 ("TP ⅓<small>% of $500</small>", "$1.2923 · +$5.12 · +1.0 %"),
+                 ("SL<small>% of $500</small>", "$1.1763 · −$3.68 · −0.7 %"),
+                 ("Liq. · Margin", "$0.70411 · $19.81 cross")):
+        assert f"<span>{k}</span><b>{v}</b>" in block, k
+    assert "<span>Funding</span>" in block and 'class="more"' not in block and "Details" not in block
     assert "2.0×" not in page and "leverage on the Testnet account" not in page
     assert "Sells the whole position" not in page                          # said at Confirm close only
 
@@ -103,8 +98,82 @@ def test_the_market_is_one_strip_under_its_name_and_the_orders_one_link():
                                hl=HL["positions"]["SUI"])
     assert page.index('class="hrow"') < page.index('class="mstrip"') < page.index('id="oichart"')
     assert 'class="mkt"' not in page and "data-funding" in page
-    link = page[page.index('class="olink"'):]
-    assert link.startswith('class="olink" href="/momentum-breakout/sui/trade/17/orders"')
-    assert "2 open · 3 in all" in link[:300] and 'class="ord"' not in page
+    assert 'class="olink"' not in page and 'class="ord"' not in page        # no orders here
     #: A TESTNET TRADE'S CHART reads Testnet's candles, as its price and position
     assert '"net":"test"' in page
+
+
+def test_hyperliquid_s_own_leverage_before_the_order_never_the_exposure():
+    f = json.loads((DATA.parent.parent / "web" / "data" / "mbs-AAVE-2026100308-2026100316.json").read_text())
+    f["execution"] = dict(f["execution"], state="not entered", declared=None)
+    f["decision"] = dict(f["decision"], choice="pending")
+    page = market.plan_view(f, candles=[], capture=None, marks={"AAVE": D("182.23")}, account=D("99.07"),
+                            now_ms=1791086460000, lev={"value": 10, "cross": True})
+    assert '<span class="tag">Long · 10× cross</span>' in page
+    bare = market.plan_view(f, candles=[], capture=None, marks={"AAVE": D("182.23")}, account=D("99.07"),
+                            now_ms=1791086460000)
+    assert '<span class="tag">Long</span>' in bare
+
+
+def test_the_chart_names_the_important_levels_above_the_target_only():
+    keys = chart_keys = __import__("openinterests.research.momentum_breakout.chart", fromlist=["x"]).key_levels(SUI, 1.1987)
+    target = float(SUI["target"]["price"])
+    assert keys and all(k["price"] > target for k in keys)
+    assert {k["title"] for k in keys} <= {"Month high", "Swing high", "ATH", "1.0× ext.", "1.618× ext."}
+    prices = [k["price"] for k in keys]
+    assert all(abs(b / a - 1) >= 0.004 for a, b in zip(prices, prices[1:]))
+
+
+def test_the_criteria_are_never_folded_frozen_at_detection_beside_now_dated():
+    capture = json.loads((DATA / "capture-SUI.json").read_text())
+    now = market.criteria_now(SUI, capture=capture, scan=None)
+    assert set(now) == {"24 h volume", "24 h change", "funding"}           # what the capture reads
+    card = market.criteria(SUI, now=now)
+    assert "<details" not in card and "Detection" in card and "Now" in card
+    assert "detected Tue 6 Oct 06:00" in card
+    assert card.count('<span class="val now">—</span>') == 7                 # not read: « — »
+    assert "$36.0M" in card and "$31.8M" in card                            # frozen · now
+
+
+def test_every_pressable_answers_the_mouse_and_the_keyboard():
+    from openinterests.research.momentum_breakout import ui
+    css = market.CSS
+    assert "@media(hover:hover)" in css and "a.row:hover" in css and ":focus-visible" in css
+
+
+def test_the_chart_never_frames_before_its_first_candle_and_reads_more_when_short():
+    from openinterests.research.momentum_breakout import chart
+    assert "Math.max(0, n - shown)" in chart.DRAW_JS
+    assert "p.bars.length < %d" % (chart.FRAMES[14400] + 10) in chart.SWITCH_JS
+
+
+def test_the_leverage_is_read_from_hyperliquid_s_active_asset_data(monkeypatch):
+    import io
+    asked = []
+
+    class Reply(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout):
+        asked.append(json.loads(req.data))
+        return Reply(json.dumps({"leverage": {"type": "cross", "value": 10}}).encode())
+    monkeypatch.setattr(market.urllib.request, "urlopen", urlopen)
+    assert market.asset_leverage("0xabc", "SUI") == {"value": 10, "cross": True}
+    assert asked == [{"type": "activeAssetData", "user": "0xabc", "coin": "SUI"}]
+    assert market.asset_leverage(None, "SUI") is None and len(asked) == 1     # no account, no read
+
+
+def test_two_levels_within_0_4_percent_are_one_line():
+    from openinterests.research.momentum_breakout import chart
+    f = {"target": {"price": "100"}, "initial_stop": "90",
+         "levels": {"observed": [{"kind": "weekly swing high", "price": "105"},
+                                 {"kind": "previous month high", "price": "105.3"},
+                                 {"kind": "Hyperliquid all-time high", "price": "100.2"},
+                                 {"kind": "weekly swing high", "price": "95"}],
+                    "projected": {"x1": "130", "x1618": "112"}}}
+    assert chart.key_levels(f, 98.0) == [{"price": 105.0, "title": "Swing high"},
+                                         {"price": 112.0, "title": "1.618× ext."}]

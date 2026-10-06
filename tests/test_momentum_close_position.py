@@ -209,4 +209,4 @@ def test_once_filled_the_page_is_told_the_fill_at_once(tmp_path, sdk_types):
     tn = opened(tmp_path)
     st = desk(tn).state(PID)
     assert st["panel"] == "filled" and st["fill"] == {"price": "3.45", "size": "370"}
-    assert "Opening the position…" in web.DECIDE_JS and 'class="held' in web.DECIDE_JS
+    assert "Opening the position…" in web.DECIDE_JS and 'data-kind="held"' in web.DECIDE_JS
