@@ -1,7 +1,7 @@
 {
  "rule": "Every visible Telegram text Vincent validated, by its sha256. A visible change changes a hash: it waits for his validation, then this file is updated with it (docs/LIVRAISON.md, Merger).",
  "states": {
-  "a-third-sold": "7469df5312626e91d8ab5606c91c861ee4a4ea895ec824cd81a6ca4395be24a4",
+  "a-third-sold": "bf5a53bb10bbec32dd3da23478ea663f6cc5d9693f19d4e01561a2f6ce40bfab",
   "alert-close-not-complete": "8813851aec99850d80df83cd78986e5905e78f49d2836ac62039ade734e59f94",
   "alert-not-protected": "a1b1e9328e2576961f5ba39a721223812cea7b26edbe85e4aecc72110feed2d2",
   "btc-card-order-possible": "b60fc702f7a9090215870c070c2d3527944e3eeeaf86fe5935fd221bb2cd3020",
@@ -18,39 +18,47 @@
   "card-replaced": "ae1d3ba031b8e43e66727087d2721b5f11594bb776641655def3eb2685b00f1a",
   "card-testnet-refuses": "b8edbda7d230dcdfae6b2f1bfb69e2e654721bbb7e8eaf5b1652803dbdaed282",
   "confirmation": "e71a8e419bd9b4af4a9a9698690775f0db833cf36ca870ede296dbb7180f3bdb",
-  "cycle-filled": "b46708cc308fa0d0d3e5cc963f5364c567408b791eefece4633fb8ef472a3cb0",
-  "cycle-not-executed": "64dd4f77a68ba12f280b130400774d60e9aa1f85310df86e7c33917330881002",
-  "cycle-order-sent": "99e6b5b21cfe407775ffc25c685059d26dec105053846e6ab0deae6cebba70a2",
-  "cycle-partly-filled": "dc5614b6aae575015fe2fc077f061833302289bfae1d35b7384b1bd07cae5acd",
-  "cycle-position-open": "3b6cad3c1328016c59b056b166fd5ba3f22948a324d780862673ac21e72924ac",
-  "cycle-rejected": "66e81d2b88a03ba4d02df086a99bdded592cdc162711e6f039f32eea1c187233",
+  "cycle-closed": "8f4198a964944743be6dc4d9a322a5aefee1835b0082314acdbb2904d3bdd2d2",
+  "cycle-filled": "2c64c59879e873ab3816699370f5d71fa05c6644473e70f0f6a161d279dc6f82",
+  "cycle-not-executed": "6cd4f0b4d053f7ad67fc912f348d2fed7249c186686267988042df97b6efd3a4",
+  "cycle-order-sent": "c6be3828b13524a37266e5a1d6f68064e7b11d9aaa4d7f403e11aa4285480a09",
+  "cycle-partly-filled": "0b429d328c628b2760a212c2805a0c81cc3d1966214f16405d76e19f93eb2ce2",
+  "cycle-position-open": "1c2c9f6235bc5652eeb796de17c935694b30b705ab4a9d07dc87d2293be55c18",
+  "cycle-rejected": "c15eb7f1ef1eb26e6b3228de9c02e0347eaf3c6114ed1c5314d673181d1c0be0",
+  "cycle-target-sold": "a720c44942641ab59142868879acdbad01ac90e09534e36704a414646ed37dd7",
   "decided-confirmed": "ef2c8ff57da8c044f89ad86d33c21b1cebade80e45e3a1a81af1c128e3879fbd",
   "decided-rejected": "9e5e5841c72c651fabf89743a5bbbf7de395cc2b5e7231c40d3cff7e6c2f6776",
-  "exit": "e0d709b6bc3155c6e9191dbfdfda628ff677227fe90401cfdf1f142d82606ea7",
-  "exit-closed-by-you": "747ff7e9ab253adeeff5b927bb1ab0543cfe7dbd41ccbf4db813bc6c87eb26e3",
+  "exit": "6656a2e3531616fe5fa935ba1efa253188e63988e10cdc1ac156ab3497dbe7e3",
+  "exit-closed-by-you": "388edfda359658bdb81548b7246bc1d40e224e38ae4d395d3be0845ba086606a",
   "expired": "0658d54ff0c776b0216f1cf4dfe2fc92453309ae48eac8b42478e8922e53f01b",
   "list-orders-off": "0136983405bce8d2c0c756232d808ddbbf18b3ef5501175369c547eb61355145",
   "list-orders-on": "3577bf3d9131ee28749f4c6c24d67bc8ca7e4496dabe3616d799a09a51cd3337",
   "no-trade": "7c82bc8b28d81a6124abd5f1d340f80f23b1993b85570e090502972a53cdb2a0",
-  "position-open": "d9cd13a3dca21a3bc7fa5d1cad73bed3ada2332f8b4cc85bde3e34884312f317",
+  "position-open": "1c5e6560c6f9ea5c873eea89a8152d563c87ad31f0c5e182e865c31ffdaa571d",
   "trader-stopped": "fd5291f9d68c9fe0ca64277d5fc19e0ca190b28ceba68847f1747f0f63a5737c"
  },
  "validated": {
   "by": "Vincent",
-  "at": "2026-10-05",
-  "words": "« ok continue » — the grouped ratification of 2a, 2b and 2c (PR 2b)",
-  "from": "Close position pressed on the web (frozen UX D3): the exit « Closed by you », and the alert of a close not complete after its attempts",
+  "at": "2026-10-06",
+  "words": "« ok validé »",
+  "from": "A trade's messages in the card's grammar (PR 743): Order sent, Filled, Position open, Position open · a third sold, Not executed, Order rejected, Closed (Stop, Trailing stop, Closed by you), the trade's page linked; one Telegram object per trade from the order to the exit; the position card alike",
   "previous": {
    "by": "Vincent",
-   "at": "2026-10-04",
-   "words": "« je veux Approve, Confirm et Reject directement sur le web … Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux clés, afficher et changer le timeframe avec 4H par défaut … Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'exécution. Choisis l'implémentation »",
-   "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+   "at": "2026-10-05",
+   "words": "« ok continue » — the grouped ratification of 2a, 2b and 2c (PR 2b)",
+   "from": "Close position pressed on the web (frozen UX D3): the exit « Closed by you », and the alert of a close not complete after its attempts",
    "previous": {
     "by": "Vincent",
     "at": "2026-10-04",
-    "words": "« Je valide pour la campagne Testnet la règle de taille de 1dda0be … Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet … sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
-    "from": "the consolidated AAVE journey mock-up (reviews 1dda0be): the card's size estimate set at Confirm, the confirmation at the Testnet price, one message after Confirm edited in place",
-    "previous": "2026-10-03, PR 715"
+    "words": "« je veux Approve, Confirm et Reject directement sur le web … Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux clés, afficher et changer le timeframe avec 4H par défaut … Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'exécution. Choisis l'implémentation »",
+    "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+    "previous": {
+     "by": "Vincent",
+     "at": "2026-10-04",
+     "words": "« Je valide pour la campagne Testnet la règle de taille de 1dda0be … Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet … sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
+     "from": "the consolidated AAVE journey mock-up (reviews 1dda0be): the card's size estimate set at Confirm, the confirmation at the Testnet price, one message after Confirm edited in place",
+     "previous": "2026-10-03, PR 715"
+    }
    }
   }
  }
