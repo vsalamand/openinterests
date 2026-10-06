@@ -222,7 +222,8 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
   b.classList.toggle("loss",pnl<0);});}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};
-  ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids"){upd(net,d.data.mids);held(net,d.data.mids);}}catch(e){}};
+  ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids"){upd(net,d.data.mids);held(net,d.data.mids);
+    document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:d.data.mids}}));}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
 if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
 if(document.querySelector('[data-net="test"]'))stream("test","wss://api.hyperliquid-testnet.xyz/ws");
@@ -234,9 +235,6 @@ var fd=document.querySelector("[data-funding]");
 function fund(){if(!fd)return;var l=3600000-Date.now()%3600000,p=function(x){return String(x).padStart(2,"0");};
   fd.textContent=p(Math.floor(l/3600000))+":"+p(Math.floor(l/60000)%60)+":"+p(Math.floor(l/1000)%60);}
 fund();setInterval(fund,1000);
-document.querySelectorAll(".mstat").forEach(function(b){b.addEventListener("click",function(){
-  var it=b.querySelectorAll(".mi"),i=0;it.forEach(function(x,j){if(!x.hidden)i=j;});
-  it[i].hidden=true;it[(i+1)%it.length].hidden=false;});});
 setTimeout(function(){location.reload();},60000);
 })();
 """

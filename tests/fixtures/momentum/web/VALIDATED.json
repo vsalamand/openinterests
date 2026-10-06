@@ -3,8 +3,8 @@
  "validated": {
   "by": "Vincent",
   "at": "2026-10-06",
-  "words": "« GO pour A et B. Le choix d'un indicateur de marché à la fois, avec un libellé indiquant qu'on peut passer au suivant, suit ta préférence. » (awaiting the ratification of the captures)",
-  "from": "SUI #17's review: one address per object (/momentum-breakout/<asset>, …/trade/<n>, …/orders/<id>), every former address led to it; the position first, merged, as Hyperliquid states it (its leverage as set there, margin, liquidation, ROE, funding), its entry, stop and Target named on the chart; one market figure at a time under the price (« 1/5 › »); each order opens its receipt; every press answered at once",
+  "words": "« GO pour A et B … » then the review of the captures (2026-10-06): « Le bloc Orders sous le chart n'apporte rien … Bloc Trade à améliorer … JE NE VEUX PLUS VOIR DE PETITE PHRASE D'EXPLICATION … » (awaiting the ratification of the captures)",
+  "from": "SUI #17's review: one address per object (/momentum-breakout/<asset>, …/trade/<n>, …/trade/<n>/orders, …/orders/<id>), every former address led to it; the strategy above the position, the position as Hyperliquid states it — its leverage as set there, the PnL alone at the top right, one figure per line in Hyperliquid's order, no date, no sentence; the orders one link; the chart on the network of its price (a Testnet trade's on Testnet), its last candle following the page's price, framed per timeframe, entry, stop and Target named; the market's figures one block under the chart; no sentence above Close position; every press answered at once",
   "previous": {
    "by": "Vincent",
    "at": "2026-10-05",
@@ -71,10 +71,10 @@
  "states": {
   "journal": "d3e2db687757ce1f428d563c71939f9a71ba973c1f7cb4d9dd8668f4b9380a4a",
   "performance": "cee2fa2cf47b7a2bb21ffb9db5828a33f0f599a2ccfa49786c944ce48653237d",
-  "plan-after-the-fill": "8e8e305930387b62001aed7aba31dd04fd5c6a05032e12a408c36dee3b79f67d",
-  "plan-before-the-trade": "036d423054caaf72881212beae67b54ead8fa6c7b8bf79a21d5887d60e7a5209",
-  "plan-valid-again": "cb738d8a205490d716c73836b7d4311ab1afd44826f75551f77691fb157f0d5d",
-  "position-sui": "2da456e75c84df07e1d74143f7ff204d4d5992d9b86b5cd51c85fe60706727c4",
+  "plan-after-the-fill": "aa91a74e82cd392141ef9130ceb758c57be2f50ca44441fb587d353e1198e8fe",
+  "plan-before-the-trade": "ea9ab4b80d66c13b6145d4b5758d7d62e2af580f301cb669f0617148da5bce19",
+  "plan-valid-again": "acf504c720b1907e954b1a237598617b7955e99836922423437cf1a692515d0e",
+  "position-sui": "1365d1e5232bece43a9dabbe207617727ca39d3d85e78988324f5a3fd858efe4",
   "positions": "36912dca8e41cd7beb69d9184f201038ac6a060e8fb21e0887b1c29ea007bbf5",
   "scan-0600": "5400879f0490a9d1a0016fcb074549da00c553a813eb2a868f521430f28956d5",
   "screener": "6fe5f2d7e5188ce6baaa52f24165c20639a39662c22f93094bf382e7d37f2d03",

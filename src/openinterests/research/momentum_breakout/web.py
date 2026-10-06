@@ -281,12 +281,13 @@ DECIDE_JS = r"""
   function closing(s) {
     var c = s.close;
     if (c === "open" || c === "stalled") {
-      return (c === "stalled" ? '<p class="why">' + esc(s.say) + "</p>"
-        : "<p>Sells the whole position at once, at most 1 % under the price · asks to confirm</p>")
+      //: NO SENTENCE ABOVE THE BUTTON (Vincent, 2026-10-06): what a close does is said
+      //: where it is decided, at Confirm close.
+      return (c === "stalled" ? '<p class="why">' + esc(s.say) + "</p>" : "")
         + '<div class="row2"><button class="cl" data-g="close">Close position</button></div>';
     }
     if (c === "confirming") {
-      return "<h3>Close the position?</h3><p>One reduce-only order sells what Testnet holds now. The stop and the Target sale stay until the position reads flat.</p>"
+      return "<h3>Close the position?</h3><p>Sells what Testnet holds now at once, at most 1 % under the price; the stop and the Target sale stay until the position reads flat.</p>"
         + '<div class="row2"><button class="cl" data-g="close_confirm">Confirm close</button><button class="no" data-g="close_keep">Keep</button></div>';
     }
     if (c === "closed") { return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }

@@ -82,11 +82,13 @@ def test_a_trade_running_shows_its_state_its_orders_and_reads_only_its_strategy(
     #: THE POSITION FIRST, merged (2026-10-06): no « Position open » block apart, no exposure
     #: called leverage; Hyperliquid unread here, so its own figures say « — »
     assert page.index('class="held') < page.index('id="oichart"') if 'id="oichart"' in page else True
-    assert "since Sun 4 Oct 08:04" in page and "+$0.50" in page and "+0.3R" in page
-    assert "0.9×" not in page and "Hyperliquid unread" in page and '<span class="tag">Long</span>' in page
-    #: EACH ORDER OPENS ITS OWN RECEIPT, at an address it keeps (2026-10-06)
+    assert "since" not in page and "+$0.50" in page and "+0.3R" in page
+    assert "0.9×" not in page and '<span>Liq. price</span><b>—</b>' in page and '<span class="tag">Long</span>' in page
+    #: THE ORDERS ARE ONE LINK, to their page; each opens its receipt there (2026-10-06)
     assert '<span class="fchip ro">' in page
-    assert 'href="/momentum-breakout/aave/trade/3/orders/61797978783"' in page
+    assert 'href="/momentum-breakout/aave/trade/3/orders"' in page and 'class="ord"' not in page
+    listed = market.orders_page(AAVE, orders, coin="AAVE", number=3)
+    assert 'href="/momentum-breakout/aave/trade/3/orders/61797978783"' in listed
     #: CLOSE POSITION (board 08): the desk's panel holds it at the bottom
     assert 'id="oidecide"' in page and "Trailing stop" not in page
 

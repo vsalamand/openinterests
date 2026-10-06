@@ -63,11 +63,22 @@ def test_the_position_is_first_as_hyperliquid_states_it():
     orders = market.orders_of(JOURNAL, SUI, entry_avg="1.1987")
     page = market.running_view(SUI, candles=[], capture=None, marks={"SUI": D("1.2065")}, account=D("99.07"),
                                now_ms=1791277025012, orders=orders, history=[], hl=HL["positions"]["SUI"])
-    block = page[page.index('class="held'):page.index('class="fchip')]
-    assert "Long · 10× cross" in block and "$19.81 cross" in block and "$0.70411" in block
-    assert "164.2 SUI" in block and "$198.11" in block and "ROE +6.5 %" in block and "+$1.28" in block
-    assert "$1.1763" in block and "$1.2923 · 54.7" in block
+    #: THE STRATEGY RIGHT ABOVE, THE PnL ALONE AT THE TOP RIGHT, ONE FIGURE PER LINE IN
+    #: HYPERLIQUID'S ORDER, NO DATE, NO SENTENCE (Vincent, 2026-10-06)
+    assert page.index('class="fchip ro"') < page.index('class="held')
+    block = page[page.index('class="held'):page.index('class="olink')]
+    top = block[:block.index('class="hrs"')]
+    assert "Long · 10× cross" in top and "+$1.28" in top
+    labels = ["Size", "Position value", "Entry price", "Mark price", "ROE", "R", "Liq. price", "Margin",
+              "Funding", "Take profit", "Stop loss", "Risk at the stop", "RR to the Target"]
+    spans = [block.index(f"<span>{k}</span>") for k in labels]
+    assert spans == sorted(spans)
+    for value in ("164.2 SUI", "$198.11", "$1.1987", "+6.5 %", "$0.70411", "$19.81 (Cross)", "$1.2923 · 54.7",
+                  "$1.1763", "−$3.68 · 0.7 %"):
+        assert f">{value}</b>" in block, value
+    assert "since" not in block and "." not in block.split("</b>")[-1]       # no sentence
     assert "2.0×" not in page and "leverage on the Testnet account" not in page
+    assert "Sells the whole position" not in page                          # said at Confirm close only
 
 
 def test_the_chart_draws_the_position_from_what_rests_on_testnet():
@@ -78,9 +89,18 @@ def test_the_chart_draws_the_position_from_what_rests_on_testnet():
                                                           ("Target", 1.2923)]
 
 
-def test_the_market_figures_show_one_at_a_time_and_say_there_are_others():
+def test_the_market_is_one_block_under_the_chart_and_the_orders_one_link():
+    """« Le bloc Orders n'apporte rien… à la place, un bloc avec les données du marché »."""
     capture = json.loads((DATA / "capture-SUI.json").read_text())
-    chip = market.stats("SUI", capture, now_ms=1791277025012)
-    assert chip.startswith('<button class="mstat"') and chip.count('class="mi"') == 5
-    assert chip.count(" hidden>") == 4 and "1/5 ›" in chip and "5/5 ›" in chip
-    assert "data-funding" in chip
+    orders = market.orders_of(JOURNAL, SUI, entry_avg="1.1987")
+    page = market.running_view(SUI, candles=[{"t": 1791264000000, "o": "1.19", "h": "1.21", "l": "1.18",
+                                              "c": "1.2"}], capture=capture, marks={"SUI": D("1.2065")},
+                               account=None, now_ms=1791277025012, orders=orders, history=[],
+                               hl=HL["positions"]["SUI"])
+    assert page.index('id="oichart"') < page.index('class="mkt"') < page.index("Why this plan")
+    assert "mstat" not in page and page.count("<i>") >= 6 and "data-funding" in page
+    link = page[page.index('class="olink"'):]
+    assert link.startswith('class="olink" href="/momentum-breakout/sui/trade/17/orders"')
+    assert "2 open · 3 in all" in link[:300] and 'class="ord"' not in page
+    #: A TESTNET TRADE'S CHART reads Testnet's candles, as its price and position
+    assert '"net":"test"' in page
