@@ -66,7 +66,7 @@ def test_two_presses_send_one_reduce_only_sale_and_the_exit_is_closed_by_you(tmp
     until_closed(tn)
     assert tn.book.resting == {}
     assert [l["outcome"] for l in tn.log("closed")] == ["closed by you"]
-    assert any("exit · Closed by you" in t for t in tn.sent)
+    assert any("Closed by you</b>" in t for t in tn.sent)
     st = d.state(PID)
     assert (st["close"], st["say"]) == ("closed", "Closed · by you")
 

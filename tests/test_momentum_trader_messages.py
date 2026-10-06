@@ -50,7 +50,7 @@ def test_a_trade_s_stages_edit_its_one_message(tmp_path, sdk_types):
     tn.cycle(dt=2)
     assert tn.held() == 370
     [(mid, msg)] = tn.tg.envoyes.items()
-    assert "position open" in msg["text"] and "Target sale" in msg["text"]
+    assert "Position open" in msg["text"] and "· sell <b>123</b> ✓" in msg["text"]
     assert tn.tg.appels.count("send_message") == 1
     assert tn.tg.appels.count("edit_message_text") >= 2
     ids = {l["message_id"] for l in tn.log("message") if l.get("message_id") is not None}
@@ -75,7 +75,7 @@ def test_a_trade_sent_before_the_fix_is_never_edited_retroactively(tmp_path, sdk
     for _ in range(3):
         tn.cycle()
     assert "edit_message_text" not in tn.tg.appels[tn.tg.appels.index("send_message"):][:sent]
-    assert any("exit · Stop" in m["text"] for m in tn.tg.envoyes.values())
+    assert any("Closed · Stop" in m["text"] for m in tn.tg.envoyes.values())
     #: every edit landed on a message the double sent (it refuses any other)
     assert all(a in ("send_message", "edit_message_text") for a in tn.tg.appels)
 
@@ -96,3 +96,27 @@ def test_the_process_hands_the_trader_both_verbs(tmp_path, sdk_types):
         assert tg.envoyes[mid]["text"] == "<b>y</b>"
     finally:
         trader.close()
+
+
+def test_the_trade_s_message_links_its_page_as_the_card_named_it(tmp_path, sdk_types):
+    """« View position » opens the trade's page — the address the proposal carries."""
+    from openinterests.research.momentum_breakout import notify as nt
+    from tests.test_momentum_notify import CHAT, JETON
+
+    class Linked(Wired):
+        def notify(self):
+            return nt.Notifier(root=self.sc.root, approval_dir=self.sc.approval,
+                               transport=self.sc.double, jeton=JETON, chat=CHAT,
+                               clock=lambda: self.sc.t, testnet_info=self.book.http,
+                               dashboard_url="http://h:8787").run()
+    tn = Linked(tmp_path)
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    [msg] = tn.tg.envoyes.values()
+    assert msg["text"].endswith('<a href="http://h:8787/momentum-breakout/coina/trade/1">View position ›</a>')
+    tn.tick("3.17")
+    for _ in range(3):
+        tn.cycle()
+    [end] = [m for m in tn.tg.envoyes.values() if "Closed · Stop" in m["text"]]
+    assert end["text"].endswith('<a href="http://h:8787/momentum-breakout/coina/trade/1">View trade ›</a>')

@@ -636,8 +636,11 @@ def position_view(fiche: dict, number: int, *, journal_url=None) -> str:
     d = fiche["execution"]["declared"]
     rr = (f" · RR {targets.plan_rr(fiche)['rr']}"
           if fiche.get("target") and fiche.get("entry_window") else "")
-    lines = [_b(f"{label(number)} {fiche['instrument']} · position"),
-             esc(f"Entry {d['entry_price']} · size {d['size']}{rr} · {d['venue']}")]
+    #: THE CARD'S GRAMMAR (Vincent, 2026-10-06): a label, its figure in bold
+    rr = (f" · RR <b>{esc(targets.plan_rr(fiche)['rr'])}</b>"
+          if fiche.get("target") and fiche.get("entry_window") else "")
+    lines = [_b(f"{label(number)} {fiche['instrument']} · Position open") + esc(f" · {d['venue']}"), "",
+             f"Entry <b>{esc(d['entry_price'])}</b> · size <b>{esc(d['size'])}</b>{rr}"]
     if journal_url:
         lines += ["", f'<a href="{esc(journal_url)}">View position ›</a>']
     return "\n".join(lines)

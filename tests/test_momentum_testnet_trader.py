@@ -250,10 +250,10 @@ def test_confirm_sends_one_ioc_at_the_ask_sized_at_that_limit_then_protects_the_
     assert (sent[0]["ask"], sent[0]["limit_px"], sent[0]["quantity"]) == ("3.45", "3.45", "370")
     #: ONE MESSAGE, edited: sent once, then rewritten in place
     [message] = tn.sent
-    assert message.startswith("<b>#1 COINA · position open</b> · Testnet")
-    assert "Ask 3.45 · order ≤ 3.45 · filled 3.45" in message
-    assert "370 COINA bought" in message and "RR 0.6 from the fill · risk −$99.90 (1.0 %)" in message
-    assert "Stop 3.18 ✓ · Target sale 123 at 3.62 ✓" in message
+    assert message.startswith("<b>#1 COINA · Position open</b> · Testnet")
+    assert "Size <b>370 COINA</b>" in message and "Entry <b>3.45</b>" in message
+    assert "RR <b>0.6</b> · risk <b>−$99.90</b> (1.0 %)" in message
+    assert "Stop loss <b>3.18</b> ✓" in message and "Target <b>3.62</b> · sell <b>123</b> ✓" in message
     assert [l["stage"] for l in tn.log("message") if l["state"] in ("sent", "edited")] \
         == ["sent", "filled", "protected", "target_sale"]
     d = tn.sc.store.load(PID)["execution"]["declared"]
@@ -294,7 +294,7 @@ def test_a_partial_fill_is_protected_for_exactly_what_the_exchange_holds(tmp_pat
     assert stop["sz"] == 185 == tn.held()
     [sale] = [o for o in tn.book.resting.values() if o["trigger"] is None]
     assert sale["sz"] == 61                            # a third of what was filled
-    assert any("185 COINA bought" in t and "the 185 not filled is cancelled" in t
+    assert any("Size <b>185 COINA</b> of 370" in t
                for t in tn.sent)
 
 
@@ -307,7 +307,7 @@ def test_nothing_filled_within_the_limit_is_no_trade_and_frees_the_contract(tmp_
     tn.cycle(dt=2)
     tn.cycle()
     assert tn.held() == 0 and tn.stops() == {}
-    assert any("not executed" in t and "Nothing is held" in t for t in tn.sent)
+    assert any("Not executed" in t and "Nothing is held" in t for t in tn.sent)
     assert [l["outcome"] for l in tn.log("closed")] == ["not filled"]
     assert T.read_state(tn.sc.root, tn.sc.t * 1000)["busy"] == {}
 
@@ -375,8 +375,8 @@ def test_a_new_trade_is_possible_once_the_exit_and_its_orders_are_confirmed(tmp_
     tn.cycle()
     tn.cycle()
     assert tn.held() == 0 and tn.book.resting == {}
-    exit_text = next(t for t in tn.sent if "exit · Stop" in t)
-    assert "Result −$" in exit_text and "−1.0" in exit_text
+    exit_text = next(t for t in tn.sent if "Closed · Stop" in t)
+    assert "Result <b>−$" in exit_text and "−1.0R" in exit_text
     assert [l["intention_id"] for l in tn.log("closed")]
     tn.tick("3.45")
     tn.cycle()
@@ -407,7 +407,7 @@ def test_the_target_sale_fill_resizes_the_stop_of_the_rest(tmp_path, sdk_types):
     assert tn.held() == 247
     [stop] = tn.stops().values()
     assert (stop["sz"], stop["trigger"]) == (247, D("3.18"))
-    assert any("a third sold at the Target" in t and "123 sold at 3.62" in t
+    assert any("Target · a third sold" in t and "Sold <b>123 COINA</b> at <b>3.62</b>" in t
                for t in tn.sent)
     assert tn.sc.store.load(PID)["execution"]["sales"][0]["size"] == "123"
 
@@ -452,7 +452,7 @@ def test_a_triggered_stop_stays_uncertain_until_testnet_confirms_its_fill(tmp_pa
     assert not any("exit ·" in t for t in tn.sent)
     for _ in range(3):
         tn.cycle()
-    assert any("exit · Stop" in t for t in tn.sent)
+    assert any("Closed · Stop" in t for t in tn.sent)
 
 
 def test_a_stop_removed_at_the_exchange_is_placed_again(tmp_path, sdk_types):
@@ -521,7 +521,7 @@ def test_a_cycle_message_cut_by_a_stop_is_recorded_unknown_not_repeated(tmp_path
     #: sends it anew, whole — never the cut text repeated
     cut = [l for l in tn.log("message") if l["key"].endswith(":cycle") and l.get("stage") == "sent"]
     assert [l["state"] for l in cut] == ["sending"]
-    assert len(tn.sent) == 1 and "position open" in tn.sent[0]
+    assert len(tn.sent) == 1 and "Position open" in tn.sent[0]
     assert len(tn.stops()) == 1                        # the fill is still protected
 
 
@@ -653,7 +653,7 @@ def test_a_triggered_stop_read_after_a_restart_ends_the_trade_once(tmp_path, sdk
     for _ in range(3):
         tn.cycle()
     assert tn.held() == 0
-    assert sum("exit · Stop" in t for t in tn.sent) == 1
+    assert sum("Closed · Stop" in t for t in tn.sent) == 1
     assert len(tn.log("closed")) == 1
 
 

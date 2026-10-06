@@ -116,8 +116,9 @@ def declared(f):
     return f
 
 
+TRADE_PAGE = "http://192.168.1.6:8787/momentum-breakout/hbar/trade/1"
 CYCLE = {"ask": "0.10532", "limit": 0.10532, "qty": "1347", "stop_plan": "0.10161",
-         "target": "0.13096", "capital": "500"}
+         "target": "0.13096", "capital": "500", "page": TRADE_PAGE}
 FILL = {"avg": "0.10532", "filled": "1347", "fill_ms": OPENED_MS + 140_000}
 
 
@@ -184,16 +185,16 @@ STATES = {
         CYCLE, why="Insufficient margin to place order.", stage="rejected")),
     "no-trade": lambda: tn.no_trade(1, "HBAR", why_text=(
         "a position is already open on HBAR: one trade at a time")),
-    "a-third-sold": lambda: tn.target_sold(1, "HBAR", qty=D(147), avg=D("0.13096")),
+    "a-third-sold": lambda: tn.target_sold(1, "HBAR", qty=D(147), avg=D("0.13096"), page=TRADE_PAGE),
     "exit": lambda: tn.exited(1, "HBAR", reason="trailing stop", res=tn.result([
         {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209"},
         {"side": "A", "px": "0.13096", "sz": "147", "fee": "0.0087"},
-        {"side": "A", "px": "0.12410", "sz": "295", "fee": "0.0165"}], stop="0.10161")),
+        {"side": "A", "px": "0.12410", "sz": "295", "fee": "0.0165"}], stop="0.10161"), page=TRADE_PAGE),
     #: CLOSE POSITION, pressed on the web (2026-10-05): the exit, and the close
     #: that found no buyer after its attempts.
     "exit-closed-by-you": lambda: tn.exited(1, "HBAR", reason="closed by you", res=tn.result([
         {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209"},
-        {"side": "A", "px": "0.11020", "sz": "442", "fee": "0.0219"}], stop="0.10161")),
+        {"side": "A", "px": "0.11020", "sz": "442", "fee": "0.0219"}], stop="0.10161"), page=TRADE_PAGE),
     "alert-close-not-complete": lambda: tn.alert(1, "HBAR", (
         "the close is not complete after 5 attempts — 221 still held, under its stop; "
         "press Close position again")),
@@ -334,7 +335,7 @@ def test_the_fill_replaces_the_plan_rr():
     assert rr["rr"] == targets.rr(PLAN["target"]["price"],
                                   filled["execution"]["declared"]["entry_price"],
                                   PLAN["initial_stop"])
-    assert f"RR {rr['rr']}" in tg.position_view(filled, 1)
+    assert f"RR <b>{rr['rr']}</b>" in tg.position_view(filled, 1)
 
 
 def test_a_withdrawn_plan_stays_closed_and_refuses_approve():

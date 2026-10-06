@@ -496,7 +496,7 @@ class Trader:
                    issue=issue.get("issue"), ask=str(ask), limit_px=str(limit), quantity=str(size))
         self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
-                    capital=plan["reference_capital_usd"])
+                    capital=plan["reference_capital_usd"], page=tn.page_of(prop))
 
     def _runner(self) -> ApprovedOrderRunner:
         return ApprovedOrderRunner(self.approval / INTENTIONS,
@@ -754,7 +754,8 @@ class Trader:
         size = sum(D(f["sz"]) for f in fills)
         avg = sum(D(f["px"]) * D(f["sz"]) for f in fills) / size
         self._say(f"{t['ident']}:target_sold", tn.target_sold(t["number"], t["coin"],
-                                                              qty=size, avg=avg))
+                                                              qty=size, avg=avg,
+                                                              page=tn.page_of(t["prop"])))
         at = max(int(f["time"]) for f in fills)
         self._once(f"{t['ident']}:target_sale", lambda: self._declare_sale(t, avg, size, at))
 
@@ -814,7 +815,7 @@ class Trader:
                   "trailing stop" if self._level(t, plan) > D(plan["initial_stop"]) and stops
                   else "stop")
         self._say(f"{t['ident']}:exit", tn.exited(t["number"], t["coin"], reason=reason,
-                                                  res=res))
+                                                  res=res, page=tn.page_of(t["prop"])))
         exit_fills = [f for f in fills if f["side"] == "A"
                       and f.get("oid") not in {o["oid"] for o in orders.values()
                                                if o.get("kind") == "take_profit"}]
