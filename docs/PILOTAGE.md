@@ -86,7 +86,7 @@ Trois trades, trois stops (AAVE #3, DOGE #15, SUI #17) ; AVAX #24 non exécuté.
 | BTC #2 (plan émis sous l'ancienne règle) | rejeté par Vincent |
 | gestes de trading sur le web (2026-10-05) | Close position (deux appuis, vente reduce-only, « closed by you »), Propose again (rejeté ou non exécuté, nouveau numéro), ré-entrée sur le même plan après « closed by you » seulement (après un stop, le plan est fini) ; aucun encore utilisé en réel |
 | revue SUI #17 (2026-10-06) | adresses `/momentum-breakout/<actif>/trade/<n>`, anciens liens redirigés ; bloc position aux chiffres d'Hyperliquid (levier réglé, marge, liquidation) ; un seul message Telegram par trade de l'ordre à la sortie, au style des cartes ; « incomplete » levé seulement sur preuve par bougies 1 minute couvrant toute la coupure |
-| éditeur de stratégies (2026-10-07) | mandat ratifié, **construction achevée, prêt pour la séance sur écrans réels** (`docs/machine/STRATEGY-EDITOR-MANDATE.md`, **sans activation, sans ordre, sans alerte réelle**). Lot 1 : format, garde « aucun chemin d'ordre ne lit un document », Momentum v1–v4 exportés, fixtures des 32 détections v3 (#760–#762). Lot 2 : évaluateur à trois états, modèle de plan, preuve d'équivalence — 2 194 premiers motifs identiques, 56 nommés non démontrables (lectures non enregistrées), 22 plans sur 24 au dernier chiffre, écart nommé = 4 cas d'avant #715 (décision Vincent « garder v3 / v4, écart nommé ») ; stockage des versions et brouillons (#764–#766). Lot 3 : vocabulaire et diff, pages Strategies à `/strategies/` (#767, #768) ; le cinquième onglet attend ta validation visuelle (#769, ouverte). Lot 4 : matrice des niveaux clés (6 périodes × 7 éléments, table AVAX du mandat reproduite) et critère « niveau » (#771, #772). Lot 5 : éditeur (opérations, enregistrer, abandonner, créer), processus d'éditeur hors ligne et renvoi du tableau de bord, page du brouillon, sélecteur de niveaux, « + New strategy », page d'aperçu (trois verdicts, plan, comparaison à la base) (#773–#778). Lot 6 : effet chiffré des règles de risque dans l'aperçu (référence et compte Testnet lu par adresse publique, levier implicite, minimum de 10 $ jamais rehaussé) et leur édition (#780, #781). Lot 7 : divergence RSI / CVD Binance USDⓈ‑M en aperçu Watch, liste de correspondance versionnée (173 contrats), alerte racontée et jamais envoyée, garde « aucun chemin de message » (#782–#785). Compléments du parcours §1 (#787, #788). Unité et installeur en brouillon, étiquette stop (#786). Écrans réels face aux maquettes : `openinterests-reviews/10-strategy-editor/real-screens/`. Budget : 22 PR de code, ≈ 4 950 lignes code et tests + 383 de données, contre 3 200–4 000 visées |
+| éditeur de stratégies (2026-10-07) | mandat ratifié, **DÉPLOYÉ le 2026-10-07 à 21:37 UTC (84aaa476)** : onglet validé (#769), quatre écarts acceptés tels quels pour cette version, éditeur sur 127.0.0.1:8790 (#786) ; aucune stratégie activée, aucune alerte réelle, ordres Testnet inchangés (empreinte du GO vérifiée après déploiement) (`docs/machine/STRATEGY-EDITOR-MANDATE.md`, **sans activation, sans ordre, sans alerte réelle**). Lot 1 : format, garde « aucun chemin d'ordre ne lit un document », Momentum v1–v4 exportés, fixtures des 32 détections v3 (#760–#762). Lot 2 : évaluateur à trois états, modèle de plan, preuve d'équivalence — 2 194 premiers motifs identiques, 56 nommés non démontrables (lectures non enregistrées), 22 plans sur 24 au dernier chiffre, écart nommé = 4 cas d'avant #715 (décision Vincent « garder v3 / v4, écart nommé ») ; stockage des versions et brouillons (#764–#766). Lot 3 : vocabulaire et diff, pages Strategies à `/strategies/` (#767, #768) ; le cinquième onglet attend ta validation visuelle (#769, ouverte). Lot 4 : matrice des niveaux clés (6 périodes × 7 éléments, table AVAX du mandat reproduite) et critère « niveau » (#771, #772). Lot 5 : éditeur (opérations, enregistrer, abandonner, créer), processus d'éditeur hors ligne et renvoi du tableau de bord, page du brouillon, sélecteur de niveaux, « + New strategy », page d'aperçu (trois verdicts, plan, comparaison à la base) (#773–#778). Lot 6 : effet chiffré des règles de risque dans l'aperçu (référence et compte Testnet lu par adresse publique, levier implicite, minimum de 10 $ jamais rehaussé) et leur édition (#780, #781). Lot 7 : divergence RSI / CVD Binance USDⓈ‑M en aperçu Watch, liste de correspondance versionnée (173 contrats), alerte racontée et jamais envoyée, garde « aucun chemin de message » (#782–#785). Compléments du parcours §1 (#787, #788). Unité et installeur en brouillon, étiquette stop (#786). Écrans réels face aux maquettes : `openinterests-reviews/10-strategy-editor/real-screens/`. Budget : 22 PR de code, ≈ 4 950 lignes code et tests + 383 de données, contre 3 200–4 000 visées |
 | défaut `/api/state` 500 | PR #755 (test avant correction, CI verte) dans son circuit Testnet : fusion, déploiement et redémarrage du service d'approbation = checkpoint de campagne de Vincent |
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
@@ -113,21 +113,16 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    (#714), la détection ne réessaie toujours pas.
 4. La limitation des propositions par détection (plafond de six du mandat,
    non revalidé).
-5. **Éditeur de stratégies** (construction achevée) : à la séance sur écrans
-   réels (`openinterests-reviews/10-strategy-editor/real-screens/`), valider
-   l'onglet (#769), trancher les écarts de fond nommés (marques de
-   changement dans le brouillon, catalogue statique, effet du risque dans
-   l'aperçu, prolongement de l'alerte TAO) et décider le déploiement (#786). Restent
-   réservés : la base de capital relue et datée à Confirm (R1), le mode des
-   plafonds (R2), le plafond par plan (R3), toute alerte réelle (CVD Binance
-   USDⓈ‑M nommé, couverture et lacunes dites avant), toute activation.
+5. **Éditeur de stratégies** (déployé 2026-10-07) : restent réservés la base de
+   capital relue et datée à Confirm (R1), le mode des plafonds (R2), le
+   plafond par plan (R3), toute alerte réelle, toute activation.
 6. PR #755 : la merger ; son déploiement et le redémarrage du service
    d'approbation sont un checkpoint de campagne.
 
 **Ce qui revient à Claude sans revenir vers Vincent** : suivre les trades
 Testnet ; relire dans le journal du trader la première clôture web et la
 première ré-entrée que Vincent décidera, et rapporter ; construire
-l'éditeur de stratégies dans les bornes du §10 de son mandat (lots 1 à 7 livrés, séance sur écrans réels à tenir).
+l'éditeur de stratégies dans les bornes du §10 de son mandat (déployé ; rien à faire sans nouvelle décision).
 
 ### La métrique qui manquait
 
