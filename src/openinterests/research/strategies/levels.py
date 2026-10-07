@@ -1,0 +1,136 @@
+"""THE KEY-LEVEL MATRIX (mandate §5.2): six timeframes × seven elements, from the contract's
+own Hyperliquid candles, CLOSED at the instant.
+
+- 4H (4h candles), Daily (UTC day), Weekly (ISO week from Monday 00:00 UTC), Monthly,
+  Quarterly, Yearly (calendar, UTC) — the last four from Daily candles plus the current
+  day's closed 4h candles;
+- Open, Current High, Current Low, Current Mid, Previous High, Previous Low, Previous Mid;
+  Mid = (High + Low) / 2;
+- « current » is the period holding the last closed 4h candle, from closed candles only;
+  « previous » is the closed period before it; at a 4h close the 4H « current » is the
+  candle that just closed;
+- every value carries its period, the date of its extreme (its origin) and its state:
+  EVOLVING (the period is still open; its Open is fixed once it opened) or CLOSED; a
+  contract without a closed previous period has its previous elements UNDECIDABLE.
+
+Nothing here reads a file or the network.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import Decimal
+
+D = Decimal
+DAY, H4 = 86_400_000, 14_400_000
+TIMEFRAMES = ("4H", "Daily", "Weekly", "Monthly", "Quarterly", "Yearly")
+ELEMENTS = ("open", "cur_high", "cur_low", "cur_mid", "prev_high", "prev_low", "prev_mid")
+NAMES = {"open": "Open", "cur_high": "Current High", "cur_low": "Current Low", "cur_mid": "Current Mid",
+         "prev_high": "Previous High", "prev_low": "Previous Low", "prev_mid": "Previous Mid"}
+EVOLVING, CLOSED, UNDECIDABLE = "evolving", "closed", "undecidable"
+
+
+def _utc(ms: int) -> datetime:
+    return datetime.fromtimestamp(ms / 1000, timezone.utc)
+
+
+def _ms(dt: datetime) -> int:
+    return int(dt.timestamp() * 1000)
+
+
+def period_start(tf: str, ms: int) -> int:
+    """The opening of the `tf` period holding instant `ms` (UTC)."""
+    if tf == "4H":
+        return ms // H4 * H4
+    d = _utc(ms // DAY * DAY)
+    if tf == "Daily":
+        return _ms(d)
+    if tf == "Weekly":
+        return _ms(d) - d.weekday() * DAY
+    month = {"Monthly": d.month, "Quarterly": (d.month - 1) // 3 * 3 + 1, "Yearly": 1}[tf]
+    return _ms(d.replace(month=month, day=1))
+
+
+def _extremes(candles: list) -> tuple:
+    hi = max(candles, key=lambda k: (k["h"], -k["t"]))
+    lo = min(candles, key=lambda k: (k["l"], k["t"]))
+    return (hi["h"], hi["t"]), (lo["l"], lo["t"])
+
+
+def _cell(value, origin, period, state) -> dict:
+    return {"value": value, "origin_ms": origin, "period": period, "state": state}
+
+
+def matrix(daily: list, four_hours: list, *, at_ms: int) -> dict:
+    """{timeframe: {element: cell}} at instant `at_ms`, a cell being {value, origin_ms,
+    period: (start, end), state}; an element without its data is {state: undecidable}."""
+    d = [k for k in daily if k["t"] + DAY <= at_ms]
+    f = [k for k in four_hours if k["t"] + H4 <= at_ms]
+    if not f:
+        return {tf: {e: {"state": UNDECIDABLE} for e in ELEMENTS} for tf in TIMEFRAMES}
+    last = f[-1]
+    out = {}
+    for tf in TIMEFRAMES:
+        if tf == "4H":
+            cur, start, end = [last], last["t"], last["t"] + H4
+            prev = [f[-2]] if len(f) > 1 else []
+            prev_period = (start - H4, start)
+            state = CLOSED
+        else:
+            start = period_start(tf, last["t"])
+            end = _next(tf, start)
+            today = last["t"] // DAY * DAY
+            cur = [k for k in d if start <= k["t"] < today] + [k for k in f if k["t"] >= today]
+            prev_start = period_start(tf, start - 1)
+            prev = [k for k in d if prev_start <= k["t"] < start]
+            prev_period = (prev_start, start)
+            state = EVOLVING if end > at_ms else CLOSED
+            if prev and prev[0]["t"] > prev_start:          # the contract listed inside it
+                prev = []
+        (ch, cht), (cl, clt) = _extremes(cur)
+        row = {"open": _cell(cur[0]["o"], cur[0]["t"], (start, end), state),
+               "cur_high": _cell(ch, cht, (start, end), state), "cur_low": _cell(cl, clt, (start, end), state),
+               "cur_mid": _cell((ch + cl) / 2, None, (start, end), state)}
+        if prev:
+            (ph, pht), (pl, plt) = _extremes(prev)
+            row.update(prev_high=_cell(ph, pht, prev_period, CLOSED), prev_low=_cell(pl, plt, prev_period, CLOSED),
+                       prev_mid=_cell((ph + pl) / 2, None, prev_period, CLOSED))
+        else:
+            row.update({e: {"state": UNDECIDABLE, "reason": "no closed previous period in the contract's history"}
+                        for e in ("prev_high", "prev_low", "prev_mid")})
+        out[tf] = row
+    return out
+
+
+def _next(tf: str, start: int) -> int:
+    if tf == "Daily":
+        return start + DAY
+    if tf == "Weekly":
+        return start + 7 * DAY
+    d = _utc(start)
+    months = {"Monthly": 1, "Quarterly": 3, "Yearly": 12}[tf]
+    m = d.month - 1 + months
+    return _ms(d.replace(year=d.year + m // 12, month=m % 12 + 1, day=1))
+
+
+def compare(level: "dict", closes: list, comparison: str, value=None) -> "bool | None":
+    """The 4h close against a level: above, below, within x % of, crossed up, crossed down
+    — a crossing compares the last two 4h closes with the level as it stood at each
+    (`level` then a pair: (before, now)). None when the level is undecidable."""
+    if comparison in ("crossed_up", "crossed_down"):
+        before, now = level
+        if before.get("state") == UNDECIDABLE or now.get("state") == UNDECIDABLE or len(closes) < 2:
+            return None
+        a, b = closes[-2], closes[-1]
+        if comparison == "crossed_up":
+            return a <= before["value"] and b > now["value"]
+        return a >= before["value"] and b < now["value"]
+    if level.get("state") == UNDECIDABLE:
+        return None
+    c, v = closes[-1], level["value"]
+    if comparison == "closes_above":
+        return c > v
+    if comparison == "closes_below":
+        return c < v
+    if comparison == "within_pct":
+        return abs(c / v - 1) <= D(value) / 100
+    raise ValueError(comparison)
