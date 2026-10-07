@@ -66,8 +66,7 @@ SCRIPT = r"""
       out += '<div class="sgroup">Plan the template would issue · risk of ' + (j.of.draft ? "the draft" : "v" + j.of.version) + "</div>";
       r.plan_rows.forEach(function (p) { out += '<div class="prow"><b>' + esc(p[0]) + '</b><span class="fig">' + esc(p[1]) +
         '</span><span class="sub">' + esc(p[2]) + "</span></div>"; });
-      out += '<p class="meta">Preview capital: the reference amount, set ' + esc(j.capital.at.slice(0, 10)) +
-        ". Nothing is sent. An order's capital is re-read at Confirm; the order rule stays the code's until decided.</p>";
+      out += '<p class="meta">' + esc(j.capital_line) + "</p>";
     }
     return out;
   }

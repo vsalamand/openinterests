@@ -11,8 +11,9 @@ comes from the 5-minute captures under the root.
 """
 from __future__ import annotations
 
-from datetime import datetime
-from decimal import Decimal
+from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo
 
 from openinterests.research.momentum_breakout import candles as cd
 from openinterests.research.momentum_breakout import capture, indicators, pivot4h
@@ -22,6 +23,10 @@ from . import template, words
 
 D = Decimal
 MAX_INSTRUMENTS = 10
+#: Hyperliquid's minimum order, a read-only fact (mandate §6): shown, never reached by raising a size.
+MIN_NOTIONAL = D(10)
+BASES = {"reference": "the reference amount", "hyperliquid_account_value": "the Testnet account value"}
+ORDER_RULE = "An order's capital is re-read at Confirm; the order rule stays the code's until decided. Nothing is sent."
 DAY, H4 = ev.DAY, ev.H4
 #: Daily candles read per instrument: the previous calendar year for the level matrix.
 DAILY_DAYS = 800
@@ -88,18 +93,77 @@ def _day(iso: str) -> str:
     return datetime.fromisoformat(iso.replace("Z", "+00:00")).strftime("%-d %b")
 
 
-def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict) -> list:
-    """The plan block, row by row (label, figure, how it was reached): the reference size."""
+def _clock(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(ZoneInfo("Europe/Paris")).strftime("%H:%M:%S")
+
+
+def _usd(x: Decimal) -> str:
+    """Dollars in three figures: $156, $28.2, $9.06."""
+    return f"${x.quantize(D(1) if x >= 100 else D('0.1') if x >= 10 else D('0.01'), rounding=ROUND_HALF_UP):f}"
+
+
+def _money(x: Decimal) -> str:
+    """Dollars to the cent, half up: 2.50 AVAX × 0.362 = $0.905 reads $0.91 (mandate §6)."""
+    return f"${x.quantize(D('0.01'), rounding=ROUND_HALF_UP):f}"
+
+
+def _bases(capital: dict) -> dict:
+    """{base: (amount, how it reads)} for the bases read: the reference typed and dated,
+    the account's value with its read instant."""
+    out, ref, acct = {}, capital.get("reference"), capital.get("account")
+    if ref:
+        out["reference"] = (D(ref["amount"]), f"of ${D(ref['amount']).normalize():f} reference, set {_day(ref['at'])}")
+    if acct:
+        out["hyperliquid_account_value"] = (D(acct["value"]), f"of {D(acct['value']).quantize(D('0.01')):f} USDC, "
+                                            f"{acct['network']} account at {_clock(acct['at_ms'])}")
+    return out
+
+
+def capital_line(capital: dict, base: str) -> str:
+    """The line that dates the preview capital (mandate §6)."""
+    got = _bases(capital).get(base)
+    if got is None:
+        return f"Preview capital: {BASES[base]}, not read — no size. {ORDER_RULE}"
+    acct = capital.get("account") or {}
+    when = (f"read at {_clock(acct['at_ms'])} Paris" if base == "hyperliquid_account_value"
+            else f"set {_day(capital['reference']['at'])}")
+    unit = f"{got[0].quantize(D('0.01')):f} USDC" if base == "hyperliquid_account_value" else f"${got[0].normalize():f}"
+    return f"Preview capital: {BASES[base]}, {unit}, {when}. {ORDER_RULE}"
+
+
+def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict, sz: int) -> list:
+    """The plan block, row by row (label, figure, how it was reached): the size under the
+    document's base, then under the other base beside it, the leverage the notional implies
+    on the account, the $10 minimum when missed, and what the account can fund."""
     if isinstance(plan, str):
         return [["No plan", "", plan]]
-    t, size, limit = plan["target"], D(plan["size_ref"]), D(plan["buy_limit"])
-    share = (D(doc["risk"]["risk_per_plan"]) * 100).normalize()
-    return [["Buy up to", plan["buy_limit"], plan["limit_basis"]],
-            ["Stop", plan["initial_stop"], "one step under C"],
-            ["Target", t["price"], f"{t['kind']} · {_day(t['level_at'])}" if t.get("level_at") else t["kind"]],
-            ["Size", plan["size_ref"], f"{coin} · ${(size * limit).quantize(D(1)):f}"],
-            ["Risk", f"${D(plan['risk_ref_usd']).quantize(D('0.01')):f}",
-             f"{share:f} % of ${D(capital['amount']).normalize():f} reference, set {_day(capital['at'])}"]]
+    t, limit, stop = plan["target"], D(plan["buy_limit"]), D(plan["initial_stop"])
+    fraction, distance = D(doc["risk"]["risk_per_plan"]), limit - stop
+    share, bases = (fraction * 100).normalize(), _bases(capital)
+    acct = capital.get("account")
+    rows = [["Buy up to", plan["buy_limit"], plan["limit_basis"]], ["Stop", plan["initial_stop"], "one step under C"],
+            ["Target", t["price"], f"{t['kind']} · {_day(t['level_at'])}" if t.get("level_at") else t["kind"]]]
+    first = doc["risk"]["capital_base"]
+    notional_used = None
+    for base in sorted(bases, key=lambda b: b != first):
+        amount, how = bases[base]
+        size = template.size_at(amount, fraction, distance, sz)
+        notional, risk = size * limit, size * distance
+        under = " · under the $10 minimum" if notional < MIN_NOTIONAL else ""
+        if base == first:
+            notional_used = notional
+            lev = f" · {(notional / D(acct['value'])).quantize(D('0.01')):f}× the account" if acct and D(acct["value"]) > 0 else ""
+            rows += [["Size", f"{size:f}", f"{coin} · {_usd(notional)}{lev}{under}"],
+                     ["Risk", _money(risk), f"{share:f} % {how}"]]
+        else:
+            rows.append(["On the account" if base == "hyperliquid_account_value" else "On the reference",
+                         _money(risk), f"{share:f} % {how} · {size:f} {coin} · {_usd(notional)}{under}"])
+    if acct and notional_used is not None:
+        w = D(acct["withdrawable"])
+        rows.append(["Withdrawable", f"{w.quantize(D('0.01')):f} USDC", "a capacity, not a base · " + (
+            "covers this notional without leverage" if w >= notional_used else
+            "cannot fund it" if w <= 0 else f"this notional needs {(notional_used / w).quantize(D('0.01')):f}× leverage")])
+    return rows
 
 
 def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None, capital: "dict | None" = None,
@@ -120,7 +184,10 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
         if base is not None:
             b = ev.evaluate(base, r)
             row["base"] = {"selected": b["selected"], "first": None if b["first"] is None else b["first"].reason}
-        if out["selected"] and doc["result"]["kind"] == "plan:4h-structure-long" and capital:
+        chosen = _bases(capital or {}).get(doc["risk"]["capital_base"])
+        if out["selected"] and doc["result"]["kind"] == "plan:4h-structure-long" and chosen is None:
+            row["plan_rows"] = [["No plan", "", f"{BASES[doc['risk']['capital_base']]} not read: no size"]]
+        elif out["selected"] and doc["result"]["kind"] == "plan:4h-structure-long":
             facts = pivot4h.structure_facts([k for k in r.four_hours if k["t"] <= r.signal_candle_ms])
             try:
                 daily = _closed(read(coin, "1d", now_ms - FULL_HISTORY_DAYS * DAY, now_ms, pacer=pacer),
@@ -129,9 +196,10 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
                 daily = []
             sz = (ctx.get("sizes") or {}).get(coin)
             row["plan"] = (template.plan(doc, {"facts": facts, "mark": r.ctx["mark"]}, sz=sz,
-                                         capital_usd=capital["amount"], daily=daily, decision_ms=r.at_ms)
+                                         capital_usd=chosen[0], daily=daily, decision_ms=r.at_ms)
                            if sz is not None else "size decimals not served")
-            row["plan_rows"] = plan_rows(row["plan"], capital, coin, doc)
+            row["plan_rows"] = plan_rows(row["plan"], capital, coin, doc, sz)
         rows.append(row)
     return {"instants": instants, "capital": capital, "instruments": rows,
+            "capital_line": capital_line(capital or {}, doc["risk"]["capital_base"]),
             "say": "A preview explains one instant. It measures nothing."}
