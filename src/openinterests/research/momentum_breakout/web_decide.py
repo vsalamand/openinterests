@@ -233,6 +233,7 @@ class Desk:
         first (lasting), then the trader's state, then the reason it was proposed
         with (CRV, 2026-10-05: sealed « the campaign is not open », still shown
         once the campaign had reopened)."""
+        from . import telegram as tg
         s = self.service
         try:
             listed = s._prix_testnet(f["instrument"]) is not None
