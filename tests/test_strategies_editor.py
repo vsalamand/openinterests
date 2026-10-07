@@ -1,0 +1,94 @@
+"""THE EDITOR (mandate §1.3–§1.5): small operations on a strategy's one draft, validated as
+an editor's, saved as the next version or discarded; and its JSON API, every write behind
+the dashboard's press header."""
+from __future__ import annotations
+
+import http.client
+import json
+import threading
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from openinterests.research.strategies import editor as ed
+from openinterests.research.strategies import momentum, store
+
+T0 = 1791400000.0
+LEVEL = {"element": "level.key", "params": {"timeframe": "Monthly", "element": "prev_high"},
+         "comparison": "closes_below", "values": []}
+
+
+@pytest.fixture
+def editor(tmp_path):
+    store.seed(tmp_path)
+    return ed.Editor(tmp_path, clock=lambda: T0)
+
+
+def test_the_mock_up_s_draft_rsi_band_changed_and_a_level_added_then_saved_as_v5(editor):
+    d = editor.edit(momentum.ID, {"op": "set", "index": 1, "values": ["50", "75"]})["draft"]
+    assert (d["version"], d["from_version"]) == (5, 4)
+    d = editor.edit(momentum.ID, {"op": "add", "criterion": LEVEL})["draft"]
+    assert d["selection"]["criteria"][1]["values"] == ["50", "75"]          # built on the draft
+    assert d["selection"]["criteria"][-1]["element"] == "level.key"
+    v = editor.save(momentum.ID)["version"]
+    assert v["version"] == 5 and len(v["selection"]["criteria"]) == 10
+    assert editor.draft(momentum.ID)["draft"] is None and store.RUNNING[momentum.ID] == 4
+
+
+def test_every_operation_is_judged_as_an_editor_s_nothing_outside_is_written(editor):
+    with pytest.raises(ed.Refused, match="risk_per_plan"):
+        editor.edit(momentum.ID, {"op": "risk", "field": "risk_per_plan", "value": "0.05"})
+    with pytest.raises(ed.Refused, match="not in the catalogue"):
+        editor.edit(momentum.ID, {"op": "add", "criterion": dict(LEVEL, element="daily.vwap")})
+    with pytest.raises(ed.Refused, match="needs the 4h structure"):
+        editor.edit(momentum.ID, {"op": "remove", "index": 4})                  # the structure
+    with pytest.raises(ed.Refused, match="malformed"):
+        editor.edit(momentum.ID, {"op": "set", "index": 99, "values": []})
+    with pytest.raises(ed.Refused, match="'leverage' is not a risk rule"):
+        editor.edit(momentum.ID, {"op": "risk", "field": "leverage", "value": "10"})
+    with pytest.raises(ed.Refused, match="unknown operation"):
+        editor.edit(momentum.ID, {"op": "activate"})
+    assert editor.draft(momentum.ID)["draft"] is None                        # nothing written
+
+
+def test_a_watch_needs_no_structure_and_moves_keep_the_order(editor):
+    editor.edit(momentum.ID, {"op": "result", "kind": "watch", "template": {}})
+    d = editor.edit(momentum.ID, {"op": "remove", "index": 4})["draft"]
+    assert d["result"]["kind"] == "watch" and all(c["element"] != "4h.structure_abc" for c in d["selection"]["criteria"])
+    d = editor.edit(momentum.ID, {"op": "move", "index": 0, "to": 2})["draft"]
+    assert [c["element"] for c in d["selection"]["criteria"]][:3] == ["daily.rsi", "daily.adx", "daily.close_vs_ema"]
+    assert editor.discard(momentum.ID) == {"discarded": True} and editor.draft(momentum.ID)["draft"] is None
+
+
+def test_a_new_strategy_starts_as_a_watch_draft(editor):
+    d = editor.create("rsi-cvd-divergence", "RSI · CVD divergence 4h")["draft"]
+    assert (d["version"], d["result"]["kind"], d["selection"]["criteria"]) == (1, "watch", [])
+    assert {s["id"]: s["draft"] for s in editor.catalogue()["strategies"]} == {
+        momentum.ID: False, "rsi-cvd-divergence": True}
+
+
+def _call(port, method, path, body=None, header=True):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    data = json.dumps(body).encode() if body is not None else None
+    c.request(method, path, body=data, headers={"Content-Type": "application/json",
+                                                **({ed.HEADER: "1"} if header else {})})
+    r = c.getresponse()
+    return r.status, json.loads(r.read())
+
+
+def test_the_api_reads_openly_and_writes_only_behind_the_press_header(editor):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(editor))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    try:
+        assert _call(port, "GET", "/api/strategies")[1]["strategies"][0]["running"] == 4
+        assert _call(port, "POST", f"/api/strategies/{momentum.ID}/edit",
+                     {"op": "set", "index": 1, "values": ["50", "75"]}, header=False)[0] == 403
+        assert editor.draft(momentum.ID)["draft"] is None
+        code, out = _call(port, "POST", f"/api/strategies/{momentum.ID}/edit", {"op": "set", "index": 1, "values": ["50", "75"]})
+        assert code == 200 and out["draft"]["version"] == 5
+        assert _call(port, "POST", f"/api/strategies/{momentum.ID}/edit", {"op": "risk", "field": "stop_max", "value": "0.5"})[0] == 422
+        assert _call(port, "POST", f"/api/strategies/{momentum.ID}/activate", {})[0] == 404
+        assert _call(port, "POST", f"/api/strategies/{momentum.ID}/save", {})[1]["version"]["version"] == 5
+    finally:
+        server.shutdown()
