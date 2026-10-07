@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from . import binance
+
 D = Decimal
 PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"
 COMBINATIONS = ("rsi", "cvd", "both", "either")
@@ -84,7 +86,7 @@ def divergences(candles: list, *, deltas: "dict | None" = None, combine: str = "
             ev = {"side": SIDE[kind], "first": (candles[a]["t"], pa), "second": (candles[b]["t"], pb), "index": b,
                   "confirmed_ms": candles[b + n]["t"] + step, "rsi": (ra, rb, r_state)}
             if deltas is None:
-                ev["cvd"] = (None, UNDECIDABLE, "no Binance USDⓈ-M equivalent")
+                ev["cvd"] = (None, UNDECIDABLE, f"no {binance.NAME} equivalent")
             else:
                 missing = [c["t"] for c in candles[a + 1:b + 1] if c["t"] not in deltas]
                 if missing:
