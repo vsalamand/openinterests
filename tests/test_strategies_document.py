@@ -37,7 +37,7 @@ def test_a_conforming_strategy_has_no_error():
     (crit("daily.rsi", "outperforms", n="14"), "comparison"),
     (crit("daily.rsi", "between", "75", "55", n="14"), "the lower bound first"),
     (crit("daily.rsi", "between", "55", n="14"), "between takes 2"),
-    (crit("daily.close_vs_ema", "above", n="34"), "params.n"),
+    (crit("daily.close_vs_ema", "closes_above", n="34"), "params.n"),
     (crit("daily.rsi", "above", "x", n="14"), "decimal strings"),
 ])
 def test_a_criterion_outside_the_closed_catalogue_is_refused(bad, said):

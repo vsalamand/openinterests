@@ -32,25 +32,25 @@ CAP_MODES = ("alert", "block_at_approval", "block_at_issuance")
 #: the comparisons it admits, its parameters with their choices, and whether an
 #: editor may offer it — a retired element only reads a version kept.
 CATALOGUE = {
-    "daily.close_vs_ema": ("Daily", "the Daily close against its EMA", ("above", "below"),
+    "daily.close_vs_ema": ("Daily", "the Daily close against its EMA", ("closes_above", "closes_below"),
                            {"n": ("21", "50", "200")}),
     "daily.rsi": ("Daily", "RSI 14, Wilder, on Daily closes", ("between", "above", "below"),
                   {"n": ("14",)}),
     "daily.adx": ("Daily", "ADX 14 on Daily candles", ("above", "below"), {"n": ("14",)}),
-    "daily.change_24h": ("Daily", "the last Daily candle's change", ("between", "above", "below"), {}),
-    "daily.change_7d": ("Daily", "the change over seven Daily candles", ("between", "above", "below"), {}),
+    "daily.change_24h": ("Daily", "the last Daily candle's change", ("between", "at_most", "at_least"), {}),
+    "daily.change_7d": ("Daily", "the change over seven Daily candles", ("between", "at_most", "at_least"), {}),
     "daily.close_above_20d_high": ("Daily", "the Daily close against the high of the 20 days before",
-                                   ("above",), {}),
-    "daily.body": ("Daily", "the Daily candle's body over its range", ("above",), {}),
-    "daily.upper_wick": ("Daily", "the Daily candle's upper wick over its range", ("below",), {}),
+                                   ("closes_above",), {}),
+    "daily.body": ("Daily", "the Daily candle's body over its range", ("at_least",), {}),
+    "daily.upper_wick": ("Daily", "the Daily candle's upper wick over its range", ("at_most",), {}),
     "daily.relative_strength_7d": ("Daily", "the 7-day change against BTC or ETH", ("outperforms",),
                                    {"vs": ("BTC or ETH",)}),
     "daily.relative_strength_24h_7d": ("Daily", "the 24 h and 7-day changes against BTC or ETH",
                                        ("outperforms",), {"vs": ("BTC or ETH",)}),
     "4h.structure_abc": ("4h", "a confirmed A–B–C structure, the close between C and B",
                          ("confirmed",), {}),
-    "4h.change_24h": ("4h", "the change over six closed 4h candles", ("below", "above"), {}),
-    "4h.change_7d": ("4h", "the change over 42 closed 4h candles", ("below", "above"), {}),
+    "4h.change_24h": ("4h", "the change over six closed 4h candles", ("at_most", "at_least"), {}),
+    "4h.change_7d": ("4h", "the change over 42 closed 4h candles", ("at_most", "at_least"), {}),
     "ctx.funding": ("read at detection", "the hourly funding rate", ("below", "above"), {}),
     "ctx.oi_vs_72h": ("read at detection", "open interest against 72 h before", ("rising", "falling"), {}),
     "ctx.oi_vs_24h": ("read at detection", "open interest against 24 h before", ("rising", "falling"), {}),
@@ -59,9 +59,10 @@ CATALOGUE = {
                                 ("above",), {}),
 }
 EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired")
-#: How many values each comparison takes.
-ARITY = {"above": 1, "below": 1, "between": 2, "outperforms": 0, "confirmed": 0, "rising": 0,
-         "falling": 0}
+#: How many values each comparison takes. « above » and « below » are strict; « at_most »,
+#: « at_least » and « between » include their bounds — as the engine judges them.
+ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "outperforms": 0,
+         "confirmed": 0, "rising": 0, "falling": 0, "closes_above": 0, "closes_below": 0}
 
 #: THE RISK BOUNDS, written in code (mandate §6): (lowest, highest) allowed.
 RISK_BOUNDS = {"risk_per_plan": (Decimal("0.0025"), Decimal("0.02")),
