@@ -81,7 +81,19 @@ def catalogue(root, *, fiches=()) -> str:
             rows.append(f'<div class="row"><div class="mid"><div class="name">Draft · from v{d["from_version"]}</div>'
                         f'<div class="sub">{h(shown["name"])} · edited {h(_day(d["created_at"]))}</div></div>'
                         f'<div class="end"><span class="pill">Draft</span></div></div>')
-    body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows)
+    new = ('<div class="row" id="oinew" tabindex="0" style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
+           '</div><div class="sub">a draft, a Watch until you choose a result</div></div></div><div id="oinewform" hidden '
+           'style="margin:8px 16px"><input id="oiname" placeholder="Name" style="width:100%;padding:10px;border-radius:10px;'
+           'border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:inherit"><p class="say" id="oinewsay"></p></div>'
+           '<script>(function(){var b=document.getElementById("oinew"),f=document.getElementById("oinewform"),'
+           'i=document.getElementById("oiname");b.onclick=function(){f.hidden=false;i.focus();};i.onkeydown=function(e){'
+           'if(e.key!=="Enter")return;var n=i.value.trim(),id=n.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");'
+           'fetch("/api/strategies/new",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},'
+           'body:JSON.stringify({id:id,name:n})}).then(function(r){return r.json().then(function(j){if(r.status!==200){'
+           'document.getElementById("oinewsay").textContent=j.say||"Not created.";return;}location.href="strategies/edit/?id="+id;'
+           '});}).catch(function(){document.getElementById("oinewsay").textContent="The strategy editor is not running.";});};})();'
+           '</script>')
+    body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows) + new
             + f'<p class="note">{h(NOTE)}</p>')
     return ui.shell("Strategies", "Strategies", body)
 
@@ -140,8 +152,11 @@ def versions_page(root, ident, *, fiches=()) -> str:
 
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the catalogue, every version and every versions page."""
+    from . import edit_page
     capital = rec.read_capital(root) if root else None
-    files = {"strategies/index.html": catalogue(root, fiches=fiches)}
+    files = {"strategies/index.html": catalogue(root, fiches=fiches),
+             #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
+             "strategies/edit/index.html": edit_page.edit_page("", "New strategy")}
     idents = [s["id"] for s in (store.strategies(root) if root else [])] or [momentum.ID]
     for ident in idents:
         vs = _versions(root, ident)

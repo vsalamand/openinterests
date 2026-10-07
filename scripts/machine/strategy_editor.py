@@ -68,6 +68,29 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
     return run
 
 
+def matrix(root, *, clock=time.time, pacer=None, read=cd.read):
+    """The key-level matrix of one contract now (mandate §5.2), for the level picker."""
+    from openinterests.research.strategies import levels as lv
+
+    def run(body: dict) -> dict:
+        coin = str(body.get("coin") or "")
+        if not coin:
+            raise ed.Refused("which contract?")
+        now = int(clock() * 1000)
+        try:
+            daily = read(coin, "1d", now - pv.DAILY_DAYS * pv.DAY, now, pacer=pacer)
+            four = read(coin, "4h", now - 40 * pv.DAY, now, pacer=pacer)
+        except cd.Unavailable:
+            raise ed.Refused(f"{coin}: candles not served") from None
+        m = lv.matrix(daily, four, at_ms=now)
+        cell = lambda c: ({"state": c["state"], "reason": c.get("reason")} if c["state"] == lv.UNDECIDABLE else
+                          {"value": str(c["value"]), "origin_ms": c["origin_ms"], "period": list(c["period"]),
+                           "state": c["state"]})
+        return {"coin": coin, "at_ms": now, "history_from_ms": daily[0]["t"] if daily else None,
+                "names": lv.NAMES, "matrix": {tf: {e: cell(m[tf][e]) for e in lv.ELEMENTS} for tf in lv.TIMEFRAMES}}
+    return run
+
+
 def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     a = argparse.ArgumentParser()
@@ -76,7 +99,8 @@ def main(argv=None) -> int:
     root = Path(os.environ["OI_MOMENTUM_DIR"])
     written = store.seed(root)
     log.info("strategy store at %s; Momentum versions exported: %s", root / store.ROOT_NAME, written or "none new")
-    api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=cd.pacer_for(root, "strategy-editor")))
+    pacer = cd.pacer_for(root, "strategy-editor")
+    api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=pacer), levels=matrix(root, pacer=pacer))
     log.info("strategy editor on 127.0.0.1:%s", args.port)
     ThreadingHTTPServer(("127.0.0.1", args.port), api).serve_forever()
     return 0

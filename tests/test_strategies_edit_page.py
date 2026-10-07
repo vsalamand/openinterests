@@ -75,3 +75,78 @@ def test_the_mock_up_s_draft_end_to_end_in_a_browser(tmp_path):
     finally:
         for s in (front, editor):
             s.shutdown()
+
+
+@pytest.mark.render
+def test_a_new_strategy_from_the_catalogue_with_a_level_picked_on_the_avax_table(tmp_path):
+    """« + New strategy » creates a Watch draft that the generic page opens; the level
+    criterion's picker reads AVAX's matrix at noon and a press on Weekly · Previous Low
+    sets it; saved, the strategy has its version 1."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.strategies import pages
+    from tests.test_strategies_levels import NOON
+    from tests.test_strategies_process import PROCESS, avax
+    root, site = tmp_path / "root", tmp_path / "site"
+    store.seed(root)
+
+    def served(coin, *a, **k):
+        if coin != "AVAX":
+            raise PROCESS.cd.Unavailable(coin)
+        return avax(coin, *a, **k)
+    for rel, html in pages.render(root).items():
+        (site / rel).parent.mkdir(parents=True, exist_ok=True)
+        (site / rel).write_text(html)
+    editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(
+        ed.Editor(root), levels=PROCESS.matrix(root, clock=lambda: NOON / 1000, read=served)))
+    dash = _dashboard()
+    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
+    for s in (editor, front):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{front.server_address[1]}/"
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 400, "height": 900})
+            p.add_init_script("localStorage.setItem('oi-preview-coins', 'AVAX')")
+            p.goto(base + "strategies/")
+            p.click("#oinew")
+            p.fill("#oiname", "edit")
+            p.press("#oiname", "Enter")
+            p.wait_for_function("document.getElementById('oinewsay').textContent.indexOf('reserved') >= 0")
+            p.fill("#oiname", "AVAX levels")
+            p.press("#oiname", "Enter")
+            p.wait_for_url("**/strategies/edit/?id=avax-levels")
+            p.wait_for_function("document.getElementById('oihead').textContent === 'Draft · new'")
+            assert p.inner_text("#oititle") == "AVAX levels" and p.inner_text("#oisave") == "Save as v1"
+            p.click("#oiadd")
+            p.click(".pick[data-e='level.key']")
+            p.wait_for_selector("#oimatrix [data-tab='Monthly']")                 # an added criterion opens
+            assert "Key level · AVAX at" in p.inner_text("#oimatrix")
+            assert p.input_value("#oicoin") == "AVAX"
+            p.fill("#oicoin", "xyz")
+            p.press("#oicoin", "Enter")
+            p.wait_for_function("document.getElementById('oimatrix').textContent.indexOf('XYZ: candles not served') >= 0")
+            p.fill("#oicoin", "avax")
+            p.press("#oicoin", "Enter")
+            p.wait_for_selector("#oimatrix [data-tab='Monthly']")
+            assert "· evolving" not in p.inner_text("#oimatrix [data-el='cur_mid']")       # a mid has no date of its own
+            p.click("#oimatrix [data-tab='Weekly']")                      # the default is Monthly · Previous High
+            row = p.inner_text("#oimatrix [data-el='prev_low']")
+            assert "10.143" in row and "28 Sep" in row and "closed" in row
+            p.click("#oimatrix [data-el='prev_low']")
+            lit = "document.querySelector(\"#oimatrix [data-el='prev_low']\").getAttribute('style')"
+            assert p.evaluate(lit) and "color" in p.evaluate(lit)              # the pressed level stays lit
+            assert p.input_value("[data-param='timeframe']") == "Weekly"
+            p.click("[data-act='set']")
+            p.wait_for_function("document.querySelector(\".erow[data-i='0']\").textContent.indexOf('Previous Low') >= 0")
+            assert "Weekly" in p.inner_text(".erow[data-i='0']")
+            p.click("#oisave")
+            p.wait_for_url("**/strategies/avax-levels/v1/")
+            b.close()
+        v1 = store.load(root, "avax-levels", 1)
+        assert v1["selection"]["criteria"][0]["params"] == {"timeframe": "Weekly", "element": "prev_low"}
+        assert v1["result"]["kind"] == "watch" and store.versions(root, "edit") == []
+    finally:
+        for s in (front, editor):
+            s.shutdown()

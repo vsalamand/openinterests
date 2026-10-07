@@ -8,6 +8,7 @@ import http.client
 import importlib.util
 import json
 import threading
+from decimal import Decimal as D
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -104,3 +105,58 @@ def test_the_dashboard_forwards_strategies_to_the_editor_and_decisions_to_the_de
     finally:
         for s in (front, desk, editor):
             s.shutdown()
+
+
+def avax(coin, interval, start, end, pacer=None):
+    from tests.test_strategies_levels import DAILY, FOUR
+    return [c for c in (DAILY if interval == "1d" else FOUR) if start <= c["t"] <= end]
+
+
+def test_the_level_picker_reads_the_mandate_s_avax_table_at_noon(root):
+    from tests.test_strategies_levels import NOON, TABLE
+    from openinterests.research.strategies import levels as lv
+    run = PROCESS.matrix(root, clock=lambda: NOON / 1000, read=avax)
+    out = run({"coin": "AVAX"})
+    assert (out["coin"], out["at_ms"], out["names"]) == ("AVAX", NOON, lv.NAMES)
+    for tf, row in TABLE.items():
+        assert tuple(D(out["matrix"][tf][e]["value"]) for e in lv.ELEMENTS) == tuple(D(x) for x in row), tf
+        assert all(isinstance(out["matrix"][tf][e]["value"], str) for e in lv.ELEMENTS)        # never a float
+    weekly_high = out["matrix"]["Weekly"]["cur_high"]
+    assert weekly_high["state"] == "evolving" and weekly_high["origin_ms"] == 1791244800000   # 6 Oct 2026
+    assert out["matrix"]["Monthly"]["prev_low"]["period"] == list(lv.matrix(*(avax("AVAX", i, 0, NOON) for i in ("1d", "4h")),
+                                                                            at_ms=NOON)["Monthly"]["prev_low"]["period"])
+    assert out["history_from_ms"] == avax("AVAX", "1d", NOON - PROCESS.pv.DAILY_DAYS * PROCESS.pv.DAY, NOON)[0]["t"]
+    json.dumps(out)                                                    # the wire carries it as is
+
+
+def test_the_level_picker_names_what_it_cannot_decide_and_refuses_without_a_contract(root):
+    from tests.test_strategies_levels import NOON
+
+    def young(coin, interval, start, end, pacer=None):                   # listed ten days before noon
+        return [c for c in avax(coin, interval, start, end) if c["t"] >= NOON - 10 * 86_400_000]
+    out = PROCESS.matrix(root, clock=lambda: NOON / 1000, read=young)({"coin": "AVAX"})
+    cell = out["matrix"]["Monthly"]["prev_high"]
+    assert cell["state"] == "undecidable" and cell["reason"] and set(cell) == {"state", "reason"}
+    with pytest.raises(ed.Refused, match="which contract"):
+        PROCESS.matrix(root, read=avax)({})
+
+    def gone(*a, **k):
+        raise PROCESS.cd.Unavailable("no candles")
+    with pytest.raises(ed.Refused, match="XYZ: candles not served"):
+        PROCESS.matrix(root, read=gone)({"coin": "XYZ"})
+
+
+def test_the_levels_route_answers_behind_the_press_header_only(root):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root), levels=lambda body: {"coin": body["coin"]}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        def post(headers):
+            c = http.client.HTTPConnection("127.0.0.1", server.server_address[1])
+            c.request("POST", "/api/strategies/levels", body=json.dumps({"coin": "AVAX"}),
+                      headers={"Content-Type": "application/json", **headers})
+            r = c.getresponse()
+            return r.status, json.loads(r.read())
+        assert post({}) == (403, {"say": "Refused."})
+        assert post({ed.HEADER: "1"}) == (200, {"coin": "AVAX"})
+    finally:
+        server.shutdown()

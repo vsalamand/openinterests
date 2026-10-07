@@ -140,7 +140,7 @@ class Editor:
 ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard))?)?$")
 
 
-def handler(editor: Editor, *, preview=None):
+def handler(editor: Editor, *, preview=None, levels=None):
     """The editor process's HTTP handler: reads open, every write behind the press header."""
 
     class API(BaseHTTPRequestHandler):
@@ -184,6 +184,8 @@ def handler(editor: Editor, *, preview=None):
                     return self._send(200, editor.create(str(body.get("id", "")), str(body.get("name", ""))))
                 if path == "/api/strategies/preview" and preview is not None:
                     return self._send(200, preview(body))
+                if path == "/api/strategies/levels" and levels is not None:
+                    return self._send(200, levels(body))
                 m = ROUTE.match(path)
                 if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard"):
                     return self._send(404, {"say": "Not found."})
