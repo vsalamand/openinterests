@@ -49,6 +49,10 @@ page are the same decision as the Telegram card: `docs/machine/MOMENTUM-WEB-DECI
      crossing of the pivot is required, and no entry is ever « by hand ».
    - B recognises the structure A–B–C and nothing else: never the Target, never a
      crossing required, never the base of an R.
+   - The Target is the nearest credible resistance above the buy zone **and at least 2 %
+     above B** (Vincent, 2026-10-07: « la Target ne doit pas être B, mais le key level
+     au-dessus »): a level closer to B is B's own top, shown as an obstacle, never the
+     Target (`targets.ABOVE_B`).
    - The buy limit is the lowest of three prices:
      - the price where the stop would lie 10 % away;
      - one step under a credible resistance;

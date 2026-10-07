@@ -29,17 +29,18 @@ def test_one_rr_per_plan_whatever_the_price_now():
 
 # 2 · a credible resistance inside the entry zone --------------------------------------
 
-def test_a_credible_resistance_inside_the_zone_bounds_it_and_is_the_target():
+def test_a_credible_resistance_inside_the_zone_bounds_it_and_the_target_is_above():
     """B 100, stop 96: the zone would reach 102; a previous ISO week high of 101,
-    never closed above, sits inside: the zone ends one step under it, and it is
-    the Target, nearest, with its reason."""
+    never closed above, sits inside: the zone ends one step under it. It is B's own
+    top, 1 % above B: the Target is the level above (Vincent, 2026-10-07)."""
     cs = history(**{"37": {"h": 101}, "5": {"h": 130, "c": 98}})
     zone = targets.zone(cs, decision_ms=DECISION, entry="100", top="102", stop="96",
                         step=D("0.01"))
     assert zone == (D("100.99"), "under a credible resistance")
     t = targets.select(cs, decision_ms=DECISION, entry="100", zone_top=zone[0], stop="96",
                        structure=STRUCTURE)
-    assert (t["price"], t["kind"], t["r_from_plan"]) == ("101", "previous week high", "0.25")
+    assert (t["price"], t["kind"], t["r_from_plan"]) == ("130", "Hyperliquid all-time high", "7.50")
+    assert [o["price"] for o in t["obstacles"]][:1] == ["101"]                # shown, never the Target
 
 
 def test_a_credible_resistance_right_above_the_entry_leaves_no_zone():

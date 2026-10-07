@@ -16,10 +16,11 @@ and the proposed Target are told apart.
   high) with no Daily close above it since it formed. A former support (a
   low above the price) or a high closed above since is shown, never chosen.
 - THE TARGET: the nearest credible level strictly above the entry zone's
-  top. Without one, the PROJECTION of the structure itself on its confirmed
+  top AND at least 2 % above B (Vincent, 2026-10-07: « la Target ne doit pas
+  être B, mais le key level au-dessus »): a level closer to B is B's own top,
+  shown as an obstacle, never the Target. Without one, the PROJECTION of the structure itself on its confirmed
   4h anchors — A the leg's low, B the entry pivot high, C the higher low:
-  C + k × (B − A), the first of k = 1.0, 1.272, 1.618, 2.618 above the
-  zone's top. Otherwise NO TARGET: the instrument stays a candidate without
+  C + k × (B − A), the first of k = 1.0, 1.272, 1.618, 2.618 above both. Otherwise NO TARGET: the instrument stays a candidate without
   a plan; no Target is ever invented.
 
 Nothing here reads a file or the network.
@@ -42,6 +43,9 @@ KINDS = rec.TARGET_KINDS
 HIGHS = ("previous week high", "previous month high", "weekly swing high",
          "Hyperliquid all-time high")
 NO_LEVEL = "no defensible Target"
+#: THE TARGET LIES THIS FAR ABOVE B AT LEAST — the gap under which two key levels are
+#: one on the chart (`chart.KEY_APART`).
+ABOVE_B = D("0.02")
 
 
 def _r(price: Decimal, entry: Decimal, stop: Decimal) -> str:
@@ -101,7 +105,8 @@ def select(daily: list, *, decision_ms: int, entry, zone_top, stop,
     `structure`: A, B, C (`pivot4h.structure`)."""
     entry, top, stop = D(str(entry)), D(str(zone_top)), D(str(stop))
     obs = obstacles(daily, decision_ms=decision_ms, entry=entry, stop=stop)
-    credible = [o for o in obs if o["credible"] and D(o["price"]) > top]
+    floor = top if structure is None else max(top, D(str(structure["entry"])) * (1 + ABOVE_B))
+    credible = [o for o in obs if o["credible"] and D(o["price"]) > top and D(o["price"]) >= floor]
     if credible:
         t = credible[0]
         return {"price": t["price"], "kind": t["kind"], "level_at": t["at"], "source": DAILY,
@@ -112,7 +117,7 @@ def select(daily: list, *, decision_ms: int, entry, zone_top, stop,
     a, b, c = (D(str(structure[k])) for k in ("origin", "entry", "low"))
     for kind, k in PROJECTIONS:
         price = c + k * (b - a)
-        if price > top:
+        if price > top and price >= floor:
             q = D(1).scaleb(min(b.as_tuple().exponent, c.as_tuple().exponent))
             price = price.quantize(q)
             return {"price": str(price), "kind": kind,
@@ -122,7 +127,7 @@ def select(daily: list, *, decision_ms: int, entry, zone_top, stop,
                                 "b": str(b), "b_at": rec.iso(structure["entry_at"]),
                                 "c": str(c), "c_at": rec.iso(structure["low_at"])},
                     "obstacles": [o for o in obs if D(o["price"]) <= price]}
-    return f"{NO_LEVEL}: every projection of the structure lies inside the entry zone"
+    return f"{NO_LEVEL}: every projection of the structure lies inside the entry zone or within 2 % of B"
 
 
 def r_shown(target, price, stop) -> str:

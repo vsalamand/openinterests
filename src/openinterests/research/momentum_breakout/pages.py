@@ -559,9 +559,10 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("Stop", "one tick below C; the buy limit keeps it within 10 %"),
             ("B", "recognises the structure A–B–C only: never the Target, never a crossing "
                   "required, never the base of an R"),
-            ("Target", "the nearest credible resistance above the zone (a high never closed "
-                       "above since it formed); else the structure's projection C + k × (B − A) "
-                       "on its confirmed anchors; none: no plan. Obstacles are always shown"),
+            ("Target", "the nearest credible resistance above the zone and at least 2 % above B "
+                       "(a high never closed above since it formed); else the structure's "
+                       "projection C + k × (B − A) on its confirmed anchors; none: no plan. "
+                       "Obstacles are always shown"),
             ("At the Target", "sell a third (recommended); the rest keeps the stop"),
             ("+2R", "activates the trailing stop on the rest; nothing is sold"),
             ("Trailing", "from +2R, the higher of the 4h 10 EMA and the lowest low of the "
@@ -585,7 +586,8 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("One plan per contract", "dropped: one per structure"),
             ("14-day exit", "dropped — no trade duration limit"),
             ("14-day wait after a stop", "dropped — a new structure may follow at once"),
-            ("Target", "new: a third at the nearest credible resistance above the zone")]),
+            ("Target", "new: a third at the nearest credible resistance above the zone, "
+                       "at least 2 % above B")]),
         '<div class="tail"></div>',
     ]
     return shell("Strategy", "".join(body), rendered_ms)
