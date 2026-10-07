@@ -7,9 +7,13 @@ single admin creates, edits, previews, saves and compares strategies, with
 **no strategy activation, no order and no real alert**. One explicit
 ratification by Vincent is the condition of merging the pull request that
 adds it; the deployment of what it builds is a separate decision of his
-(§10). Every user-facing text is in English. Reference mock-ups: the
+(§10). Every user-facing text is in English. **Reference mock-ups**: the
 artifact "Strategy Editor" (claude.ai/artifact/N5cduhWPUZsD9GKLeGHJi7,
-version 2) and its copy `10-strategy-editor/` in `openinterests-reviews`.*
+**version 3**, 2026-10-07) and its copy in `openinterests-reviews`,
+`10-strategy-editor/index.html` (the page), `10-strategy-editor/mobile.jpg`
+(400 px) and `10-strategy-editor/desktop.jpg` (1 280 px), commit `3129aa9`.
+The thirteen phone screens and three desktop screens of that page are the
+journey the delivery is compared with (§8.7).*
 
 > **Two limits added by Vincent on 2026-10-07, after v2.**
 > 1. **The capital used for an order is re-read at Confirm and dated.** The
@@ -285,16 +289,30 @@ the L4 service import nothing from the strategy store.
 
 ## 8 · Proofs the builder owes — acceptance
 
-1. **Equivalence on identical data, plans and numbers included.** The
-   exported v3 document, run by the new evaluator on the same inputs the
-   engine read, reproduces for every recorded detection of the last 30
-   days on the VPS (read-only copy of `scans/` and `plans/`, or public
-   candles at the recorded instants when a read is refused): the set of
-   candidates, the first exclusion reason per excluded contract, the
-   ranking, and for every issued plan its buy limit, stop, Target (price,
-   kind, date, source), size, risk and R, to the last decimal. Expected
-   answers are written before the evaluator. A single disagreement is a
-   finding reported in the PR, never a change of the document to fit.
+1. **Equivalence on the recorded inputs, plans and numbers included.** The
+   exported v3 document, run by the new evaluator on **the inputs the
+   engine actually read**, reproduces for every recorded detection of the
+   last 30 days on the VPS: the set of candidates, the first exclusion
+   reason per excluded contract, the ranking, and for every issued plan its
+   buy limit, stop, Target (price, kind, date, source), size, risk and R,
+   to the last decimal. **The original inputs are required to claim full
+   equivalence**: the scan records (`scans/scan-*.json`, with each
+   candidate's `context`, `facts`, `oi_now`, `oi_d3`, `funding`,
+   `day_notional`), the Daily context cache (`context/daily-*.json`), the
+   kept 4h candles (`candles-4h/`), the 5-minute asset-context captures
+   (`asset-ctx-*.jsonl.gz`) and the plan fiches (`plans/`), copied
+   read-only from the VPS into committed fixtures. Public candles alone
+   do not reconstitute the open interest, the funding and the 24 h
+   notional read at each detection. **If those inputs stay inaccessible**,
+   the proof is split and both parts are named: the **partial equivalence**
+   obtained on public candles (the Daily context, the 4h structure, the
+   candle-derived reasons, the levels, the Target and every plan number
+   that depends on candles only) and the **undemonstrated part** (the
+   open-interest, funding and liquidity criteria, and the excluded
+   contracts whose first reason is one of them); that limit is reported
+   at the checkpoint of §10, never silently. Expected answers are written
+   before the evaluator. A single disagreement is a finding reported in
+   the PR, never a change of the document to fit.
 2. **Three states**: undecidable never selects; no forming candle is read
    (a fixture with an open candle); every element shows its instant.
 3. **Level matrix**: the AVAX golden table of §5.2; a contract with no
@@ -313,11 +331,20 @@ the L4 service import nothing from the strategy store.
    journal line from a demonstration; the hashes of `VALIDATED.json`
    unchanged except for the pages that gain the tab, which wait for
    Vincent's visual validation before that file is updated.
-7. **Real screens**: the journey of §1 played on this Mac against a
-   read-only copy of the VPS data and live public reads, phone width and
-   desktop, captures at 400 px and 1 280 px deposited in
-   `openinterests-reviews` for the review; the existing suites green on
-   every PR.
+7. **Real screens, compared with the mock-ups**: the journey of §1 played
+   on this Mac against a read-only copy of the VPS data and live public
+   reads, phone width and desktop. Captures at 400 px and 1 280 px are
+   deposited in `openinterests-reviews` **side by side with the mocked
+   state of `10-strategy-editor/`** for each of these states: the
+   catalogue; the editor with a draft; the level picker (the matrix, one
+   timeframe on the phone, the whole matrix on the desktop); the three
+   preview verdicts on one page (selected with its plan, not selected with
+   its first failing criterion, undecidable with its reason); the
+   divergence preview (TAO fires, AVAX does not under "RSI and CVD", SUI
+   extended once); the versions list and the diff v3 → v4. Each pair names
+   what differs from the mock-up and why (a real value, a wording, a
+   layout); a difference of substance is a finding for the checkpoint, not
+   a silent change. The existing suites stay green on every PR.
 
 ## 9 · Budget
 
@@ -368,7 +395,8 @@ at the end of the delivery, where he validates the tab and the journey and
 then decides deployment and the reserved items. Everything before it is
 autonomous. Only motives for an earlier escalation: a disagreement in the
 equivalence proof that is not a defect of the new code; a scope, budget,
-risk or authority change; a VPS read refused with no public substitute.
+risk or authority change. A VPS read refused is not an escalation: the
+proof is split as §8.1 says and the limit is reported at the checkpoint.
 
 **Start**: this mandate merged after Vincent's ratification;
 `docs/PILOTAGE.md` pointing here; the model switched to Opus by Vincent.
