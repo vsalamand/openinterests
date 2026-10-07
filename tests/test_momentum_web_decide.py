@@ -114,6 +114,28 @@ def test_testnet_s_reason_is_said_when_its_price_is_under_the_plan_s_stop(tmp_pa
                                                     "or under the plan's stop")
 
 
+def test_the_reason_of_a_listed_idle_contract_is_the_proposal_s_own(tmp_path):
+    """2026-10-07: listed on Testnet, the campaign open, the contract idle — the
+    reason is the proposal's sealed one, and `/api/state` is readable (NameError
+    since bf843fe8: the telegram module was not imported by this reader)."""
+    from openinterests.research.momentum_breakout import telegram as tg
+
+    class Service:
+        def _now(self):
+            return "2026-10-07T10:00:00Z"
+
+        def _prix_testnet(self, instrument):
+            return (D("3.45"), 0)
+
+        def _testnet_busy(self, proposition):
+            return None
+
+    d = W.Desk(Service(), W.Sessions(tmp_path / "s.json"))
+    proposition = {"order_type": "none — the campaign is not open"}
+    assert d._recommendation_reason({"instrument": "COINA"}, proposition) \
+        == tg.no_order_reason(proposition) == "the campaign is not open"
+
+
 # -- pairing and the HTTP side ---------------------------------------------------------------
 
 def test_a_pairing_code_opens_one_session_once(tmp_path):
