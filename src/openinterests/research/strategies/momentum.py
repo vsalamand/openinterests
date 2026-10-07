@@ -10,7 +10,11 @@ the engine changes the export, and its test says so. The versions and their date
 - v2, 2026-09-30: every Hyperliquid market, no market-cap criterion;
 - v3, 2026-10-02 13:23 UTC: a confirmed 4h structure after each 4h close, the Target
   the nearest credible resistance above the buy zone, a third sold there, the rest
-  trailing from +2R;
+  trailing from +2R — as applied from 2026-10-03 13:54 UTC (#715: B for the structure
+  only, the buy limit lowered to leave 2R). The plans of 2 Oct 13:23 → 3 Oct 13:54
+  followed an earlier template that refused a stop beyond 10 % (Vincent, 2026-10-07:
+  « garder v3 / v4, écart nommé »): HBAR #1, BTC #2 and WLD twice differ, named in the
+  equivalence proof;
 - v4, 2026-10-07 12:00 UTC: the Target at least 2 % above B (#753); since 15:17 UTC
   the whole position sold at the Target, no trailing stop (#757).
 
@@ -90,7 +94,7 @@ TEXTS = {
     3: "After each 4h close: a liquid contract in a Daily uptrend that outperforms BTC or ETH "
        "over 7 days, with a confirmed 4h structure A–B–C and the close between C and B; a "
        "limit buy at Confirm, the stop under C, a third sold at the Target, the rest "
-       "trailing from +2R.",
+       "trailing from +2R. Its plan template is the one applied from 2026-10-03 13:54 UTC.",
     4: "Rules v3 with the Target at least 2 % above B (2026-10-07 12:00 UTC); since 15:17 "
        "UTC the whole position is sold at the Target, and no stop trails.",
 }
@@ -108,7 +112,7 @@ def version(n: int) -> dict:
         rk, clock = _risk(plans.RISK_FRACTION, r_at_limit=None), "session-openings"
     else:
         criteria = _structure()
-        above_b = "0" if n == 3 else str(targets.ABOVE_B)
+        above_b = "none" if n == 3 else str(targets.ABOVE_B)
         template = dict(STRUCTURE_TEMPLATE, target_above_b=above_b,
                         sale_at_target="a third" if n == 3 else "the whole position",
                         trailing=("from +2R, the higher of the 4h EMA 10 and the lowest low "

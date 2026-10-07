@@ -26,7 +26,9 @@ OUT = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "strategies" 
 #: v4 from the 12:00 UTC detection of 2026-10-07 (Vincent: « v3 avant, v4 aujourd'hui »).
 V4_FROM_MS = 1791374400000
 LIQUIDITY = "24 h volume ≤ $5 M"
-READS = ("mark", "oi_now", "funding", "day_notional")
+#: THE CANDIDATES' READS AS RECORDED — the open interest 72 h before included: a capture
+#: file rotated since cannot give it again.
+READS = ("mark", "oi_now", "funding", "day_notional", "oi_d3", "oi_d3_at_ms")
 PLAN_NUMBERS = ("initial_stop", "size_ref", "risk_ref_usd", "reference_capital_usd")
 
 
@@ -44,6 +46,7 @@ def build(recorded: dict, candles: dict, szd: dict) -> tuple:
             "scan_id": r["scan_id"], "decision_ms": at, "signal_candle_ms": r["signal_candle_ms"],
             "liquid": liquid,
             "reads": {c["coin"]: {k: str(c[k]) for k in READS} for c in r["candidates"]},
+            "withheld": r.get("withheld") or {},
             "oi_d3": recorded["oi_d3"].get(r["scan_id"], {}),
             "oi_d1": recorded["oi_d1"].get(r["scan_id"], {}),
             #: THE STRUCTURES ALREADY PLANNED when it read: one plan per structure

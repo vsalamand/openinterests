@@ -43,7 +43,7 @@ def test_v4_differs_from_v3_by_its_target_and_its_exit_only():
     assert v3["selection"] == v4["selection"] and v3["risk"] == v4["risk"]
     t3, t4 = v3["result"]["template"], v4["result"]["template"]
     assert {k for k in t3 if t3[k] != t4[k]} == {"target_above_b", "sale_at_target", "trailing"}
-    assert (t3["target_above_b"], t4["target_above_b"]) == ("0", "0.02")
+    assert (t3["target_above_b"], t4["target_above_b"]) == ("none", "0.02")
     assert (t3["sale_at_target"], t4["sale_at_target"]) == ("a third", "the whole position")
     assert t4["trailing"] == "none" and doc.fingerprint(v3) != doc.fingerprint(v4)
 
@@ -60,4 +60,4 @@ def test_the_fingerprints_are_pinned():
     assert {v["version"]: doc.fingerprint(v)[:12] for v in mom.versions()} == FINGERPRINTS
 
 
-FINGERPRINTS = {1: "93d95990edff", 2: "054e3ecac83d", 3: "71d548c2e1fd", 4: "55fc55ebb718"}
+FINGERPRINTS = {1: "93d95990edff", 2: "054e3ecac83d", 3: "cc25bb3c1cce", 4: "55fc55ebb718"}

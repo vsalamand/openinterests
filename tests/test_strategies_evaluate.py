@@ -94,3 +94,14 @@ def test_the_engine_s_wording_for_the_v3_thresholds():
     assert v.reason == "funding extreme"
     v = ev.judge(crit("ctx.oi_vs_72h", "rising"), reading(oi_d3=(D("120"), 0)))
     assert (v.state, v.reason) == (ev.FAIL, "open interest not rising")
+
+
+def test_the_4h_caps_in_the_engine_s_words():
+    """A 4h close 40 % above the close six candles before: « 24 h change above 30 % »."""
+    first = SIGNAL - 59 * H4
+    cs = [{"t": first + i * H4, "o": D(10), "h": D("10.5"), "l": D("9.5"), "c": D(10), "v": D(1)} for i in range(60)]
+    cs[-1] = dict(cs[-1], c=D(14), h=D(14))
+    v = ev.judge(crit("4h.change_24h", "at_most", "0.30"), reading(four_hours=cs))
+    assert (v.state, v.reason, v.at_ms) == (ev.FAIL, "24 h change above 30 %", SIGNAL + H4)
+    v = ev.judge(crit("4h.change_7d", "at_most", "0.60"), reading(four_hours=cs))
+    assert v.state == ev.PASS
