@@ -31,6 +31,7 @@ def test_the_page_carries_the_closed_catalogue_as_json():
     cat = json.loads(raw.replace("<\\/", "</"))
     assert cat["id"] == momentum.ID and "level.key" in cat["catalogue"] and "retired.market_cap" not in cat["catalogue"]
     assert set(cat["help"]) == set(cat["catalogue"]) == set(cat["defaults"])
+    assert {c for spec in cat["catalogue"].values() for c in spec[2]} <= set(cat["cmp"])    # every comparison reads
 
 
 @pytest.mark.render

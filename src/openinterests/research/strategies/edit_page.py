@@ -19,7 +19,8 @@ h = ui.h
 CMP = {"between": "between", "above": "over", "below": "under", "at_most": "at most", "at_least": "at least",
        "closes_above": "close above", "closes_below": "close below", "outperforms": "beats",
        "confirmed": "confirmed", "rising": "higher than before", "falling": "lower than before",
-       "within_pct": "within x % of", "crossed_up": "crossed up", "crossed_down": "crossed down"}
+       "within_pct": "within x % of", "crossed_up": "crossed up", "crossed_down": "crossed down",
+       "bearish": "bearish: higher high, lower indicator", "bullish": "bullish: lower low, higher indicator"}
 PERCENT = ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d", "daily.body",
            "daily.upper_wick", "ctx.funding")
 CSS = ("<style>.erow{display:flex;gap:10px;align-items:baseline;padding:12px 16px;border-top:1px solid #1E1E22;"

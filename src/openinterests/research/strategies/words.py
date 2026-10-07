@@ -21,7 +21,11 @@ LABELS = {
     "ctx.funding": ("Funding", "read"), "ctx.oi_vs_72h": ("Open interest", "read"),
     "ctx.oi_vs_24h": ("Open interest", "read"), "retired.market_cap": ("Market cap", "CoinGecko"),
     "retired.breakout_volume": ("Breakout volume", "intraday"), "level.key": ("Level", "4h close"),
+    "divergence": ("Divergence", "4h"),
 }
+#: How the divergence criterion's indicator reads; the CVD's source is always named.
+INDICATORS = {"rsi": "RSI 14", "cvd": "Binance USDⓈ-M CVD", "both": "RSI 14 and Binance USDⓈ-M CVD",
+              "either": "RSI 14 or Binance USDⓈ-M CVD"}
 KINDS = {"plan:4h-structure-long": "Plan · 4h structure long", "watch": "Watch",
          "plan:daily-breakout-long": "Plan · Daily breakout long", "alert": "Alert"}
 
@@ -59,6 +63,9 @@ def rule(c: dict) -> str:
         how = {"closes_above": "above", "closes_below": "below", "crossed_up": "crossed up",
                "crossed_down": "crossed down"}.get(cmp) or f"within {D(v[0]).normalize():f} % of"
         return f"{how} {c['params']['timeframe']} · {NAMES[c['params']['element']]}"
+    if e == "divergence":
+        p = c["params"]
+        return f"{cmp} on {INDICATORS[p['indicator']]} · pivots of {p['pivot']}"
     if e == "retired.market_cap":
         return f"over {_money(v[0])}"
     if e == "retired.breakout_volume":
@@ -74,6 +81,8 @@ def rule(c: dict) -> str:
 def criterion(c: dict) -> tuple:
     """(label, where, rule)."""
     label, where = LABELS[c["element"]]
+    if c["element"] == "divergence":
+        where = c["params"]["timeframe"]
     return label, where, rule(c)
 
 
@@ -159,6 +168,7 @@ HELP = {
     "ctx.oi_vs_72h": ("Open interest against the 5-minute capture 72 h before (±10 min).", READ_AT, "no capture in the window"),
     "ctx.oi_vs_24h": ("Open interest against the 5-minute capture 24 h before (±10 min).", READ_AT, "no capture in the window"),
     "level.key": ("The 4h close against one level of the key-level matrix: Open, current or previous High, Low or Mid, of a 4H, Daily, Weekly, Monthly, Quarterly or Yearly period, each dated, evolving or closed.", FOUR_AT, "no closed previous period in the contract's history"),
+    "divergence": ("Price against RSI 14 or the cumulative volume delta of Binance USDⓈ-M (taker buy base volume) on two consecutive confirmed pivots at most 60 candles apart: a higher high with a lower indicator high (bearish), a lower low with a higher indicator low (bullish). Passes while its alert lives: until a close beyond the second pivot or 12 candles.", "the last 4h or Daily close; a pivot is confirmed N candles after it", "no confirmed pivot pair; for the CVD, a contract without a Binance USDⓈ-M equivalent or a missing kline"),
 }
 #: A CRITERION ADDED STARTS FROM THESE: its first comparison, its first parameters.
 DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi": ("between", ["55", "75"], {"n": "14"}),
@@ -169,7 +179,8 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "daily.upper_wick": ("at_most", ["0.30"], {}), "4h.structure_abc": ("confirmed", [], {}),
             "4h.change_24h": ("at_most", ["0.30"], {}), "4h.change_7d": ("at_most", ["0.60"], {}),
             "ctx.funding": ("below", ["0.0001"], {}), "ctx.oi_vs_72h": ("rising", [], {}), "ctx.oi_vs_24h": ("rising", [], {}),
-            "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"})}
+            "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"}),
+            "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2"})}
 
 
 MINUS = "\u2212"
