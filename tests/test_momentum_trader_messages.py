@@ -194,20 +194,15 @@ def test_an_exit_whose_edit_fails_is_said_apart_never_lost(tmp_path, sdk_types):
     assert ends[0]["text"].endswith('<a href="http://h:8787/momentum-breakout/coina/trade/1">View trade ›</a>')
 
 
-def test_the_ask_and_the_limit_stay_on_the_entry_order_s_page(tmp_path, sdk_types):
+def test_the_ask_and_the_limit_stay_in_the_trader_s_log(tmp_path, sdk_types):
     """The trade's message shows the ask read and the limit sent only while the order
-    leaves; the entry order's page keeps them, beside the fill (2026-10-04's three prices)."""
-    from openinterests.research.momentum_breakout import market, testnet, trades
+    leaves; the trader's log keeps them (2026-10-04's three prices) — the order pages
+    are gone (Vincent, 2026-10-07)."""
+    from openinterests.research.momentum_breakout import testnet
     tn = Wired(tmp_path)
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
     f = tn.sc.store.load(PID)
-    log = [l for l in tn.log()]
-    sent = testnet.by_intention(log)[f["approval"]["intention_id"]]
+    sent = testnet.by_intention(list(tn.log()))[f["approval"]["intention_id"]]
     assert (sent["ask"], sent["limit"]) == ("3.45", "3.45")
-    orders = market.orders_of(market.read_lines(tn.p["journal"]), f, entry_avg="3.45")
-    entry = next(o for o in orders if o["intent"] == "open")
-    page = trades.order_page(f, entry, [], candles=[], trade_file="/x", sent=sent)
-    assert "<div>Ask read</div><div></div><div class=\"r\">$3.4500</div>" in page
-    assert "<div>Limit sent</div><div></div><div class=\"r\">≤ $3.4500</div>" in page

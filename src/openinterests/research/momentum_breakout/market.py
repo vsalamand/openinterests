@@ -354,40 +354,6 @@ def strategy() -> str:
     return f'<button class="fchip" type="button">{ui.STRATEGY}{ui.ICON_DOWN}</button>'
 
 
-def trade_card(f, *, size, ref, stop, entry_text, tag, account=None, worst=None, rr=None,
-               off=False, exit_=None) -> str:
-    """THE TRADE IN ONE CARD: Risk, RR, Reward — each in % of the capital and in
-    dollars —, the levels, then the bases written (risk and reward on the
-    capital, the leverage on the Testnet account) and, before the order, the
-    worst case at the buy limit."""
-    capital = D(f["reference_capital_usd"])
-    size, ref, stop, target = D(str(size)), D(str(ref)), D(str(stop)), D(f["target"]["price"])
-    risk, reward = size * (ref - stop), size * (target - ref)
-    rr = rr if rr is not None else (_q(reward / risk, "0.1") if risk > 0 else None)
-    pct = lambda x: f"{_q(x / capital * 100, '0.1')} %"
-    #: NO EXPOSURE CALLED LEVERAGE (Vincent, 2026-10-06: « x10 sur HL, x2 sur notre UI »):
-    #: the leverage is Hyperliquid's setting, shown on a position as Hyperliquid states it.
-    #: NO SENTENCE (Vincent, 2026-10-06): the worst case at the buy limit is one row of figures
-    note = (f'<div class="wl"><span>At the buy limit</span><b>{h(worst)}</b></div>' if worst else "")
-    middle = (f'<div class="m">Exit · {h(exit_[1])}<b>{h(price_text(exit_[0]))}</b></div>' if exit_
-              else f'<div class="m">Stop<b>{h(price_text(stop))}</b></div>')
-    head_tag = f"{tag} · closed" if exit_ else tag
-    return (f'<div class="tc{" off" if off or exit_ else ""}"><div class="tchead"><span class="tag">{h(head_tag)}</span>'
-            f'<span class="size">Position size ${_q(size * ref, "1"):,} · {size.normalize():f} {h(ui.short(f["instrument"]))}</span></div>'
-            f'<div class="rk"><div><i>Risk</i><b class="{"" if exit_ or off else "neg"}">{pct(risk)}</b><span>−${_q(risk):,}</span></div>'
-            f'<div class="m"><i>RR</i><b class="tcrr">{h(rr if rr is not None else "—")}</b>'
-            f'<span>{"at the entry" if exit_ else "to the Target"}</span></div>'
-            f'<div class="e"><i>Reward</i><b class="{"" if exit_ or off else "pos"}">{pct(reward)}</b><span>+${_q(reward):,}</span></div></div>'
-            f'<div class="lv"><div>Entry<b>{h(entry_text)}</b></div>{middle}'
-            f'<div class="e">Target<b>{h(price_text(target))}</b></div></div>{note}</div>')
-
-
-def leverage_tag(notional, account) -> str:
-    """The side only: the notional over the account is an exposure, not the
-    leverage Hyperliquid sets (2026-10-06)."""
-    return "Long"
-
-
 CRITERIA = {"24 h volume": ("24h volume", "over $5M"), "trend": ("Trend", "Daily close above the 50 EMA"),
             "RSI": ("RSI", "Daily, 55 to 75"), "ADX": ("ADX", "Daily, over 22"),
             "relative strength": ("Strength", "outperforms BTC or ETH over 7 days"),
@@ -484,36 +450,6 @@ def criteria(f, *, now=None) -> str:
         f'<span class="rule">{h(rule)}</span>' for k, rule, a, b, t in rows) + "</div>"
     title = f"Why this plan · {len(rows)} of {len(rows)}" + (f" · detected {_day(detected)}" if detected else "")
     return f'<div class="card"><h3>{h(title)}</h3>{inner}</div>'
-
-
-def orders_card(orders, *, coin, number) -> str:
-    """A TRADE'S ORDERS: each opens its own receipt, at an address it keeps from
-    open to filled (Vincent, 2026-10-06); an order the exchange never named has none."""
-    if not orders:
-        return ""
-    out = '<div class="card"><h3>Orders</h3>'
-    for o in orders:
-        href = ui.order_href(coin, number, o["oid"]) if o.get("oid") else None
-        inner = (f'<div><b>{h(o["title"])}</b><div class="k">{h(o["kind"])}</div></div>'
-                 f'<div class="go"><div class="st"><span class="{h(o["cls"])}">{h(o["status"])}</span>'
-                 f'<div class="k">{h(o["when"])}</div></div>{CHEV if href else ""}</div>')
-        out += f'<a class="ord" href="{h(href)}">{inner}</a>' if href else f'<div class="ord">{inner}</div>'
-    return out + "</div>"
-
-
-def history_card(rows) -> str:
-    """THE MARKET'S ORDER HISTORY (Vincent, 2026-10-05): its closed trades and its
-    plans not taken, newest first; a closed trade opens its page."""
-    if not rows:
-        return ""
-    out = '<div class="card"><h3>Order history</h3>'
-    for r in rows:
-        inner = (f'<div><b>{h(r["title"])}</b><div class="k">{h(r["when"])}</div></div>'
-                 f'<div class="go"><div class="st"><span class="{h(r["cls"])}">{h(r["result"])}</span>'
-                 f'<div class="k">{h(r["r"])}</div></div>{CHEV if r.get("href") else ""}</div>')
-        out += (f'<a class="ord" href="{h(r["href"])}">{inner}</a>' if r.get("href")
-                else f'<div class="ord">{inner}</div>')
-    return out + "</div>"
 
 
 def dock_decision(f) -> str:
@@ -839,22 +775,27 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
             f'<div class="hrs">{rows}</div>{decision_in_block(f)}</div>')
 
 
-def orders_link(orders, *, coin, number) -> str:
-    """THE TRADE'S ORDERS, ONE LINK (Vincent, 2026-10-06: « le bloc Orders n'apporte
-    rien, un lien suffit »), under the position: how many rest now."""
-    if not orders:
-        return ""
-    live = sum(1 for o in orders if o.get("open"))
-    return (f'<a class="olink" href="{h(ui.trade_href(coin, number))}/orders"><span>Orders</span>'
-            f'<span class="sec">{live} open · {len(orders)} in all {CHEV}</span></a>')
-
-
-def orders_page(f, orders, *, coin, number) -> str:
-    """A trade's orders, each opening its receipt."""
-    body = (head(coin, None, back=ui.trade_href(coin, number)).replace(
-                '<div class="end"><div class="px" data-px>—</div></div>', "")
-            + f'<div class="ptitle">#{number} · Orders</div>' + orders_card(orders, coin=coin, number=number))
-    return ui.shell(f"{ui.short(coin)} orders", "Positions", body, tabs=False)
+def closed_block(f, *, coin, size, entry, exit_, stop, sale_qty, fees, outcome, pnl, r,
+                 opened_ms, closed_ms) -> str:
+    """THE TRADE BLOCK ONCE CLOSED (Vincent, 2026-10-07, « vas-y »): the outcome and the
+    P&L with its R at the top; the size, the entry and the exit as Testnet filled them, the
+    TP on the third planned for sale and the SL on the reference capital, the fees, the
+    period — the template of the plan and of the position, nothing more."""
+    day = lambda t: _day(t).split(" ", 1)[1]             # « 6 Oct 10:00 »: one line on a phone
+    when = day(closed_ms) if closed_ms else "—"
+    if opened_ms and closed_ms and day(opened_ms)[:-6] == when[:-6]:
+        when = when[-5:]                                # the same day: its time only
+    rows = (_row("Size", f"{h(size.normalize())} {h(ui.short(coin))} · ${_q(size * entry, '1'):,}")
+            + _row("Entry → Exit", f"{h(price_text(entry))} → {h(price_text(exit_)) if exit_ is not None else '—'}")
+            + _tp_sl(f, entry=entry, size=size, stop=stop, sale_qty=sale_qty)
+            + _row("Fees", f"−${_q(fees):,}" if fees is not None else "—")
+            + _row("Period", (f"{h(day(opened_ms))} → {h(when)}" if opened_ms else "—")))
+    said = "Closed · " + (outcome[len("closed "):] if outcome.startswith("closed ") else outcome)
+    #: A CLOSED TRADE'S TAG IS GREY, whatever its result: the P&L says it
+    return (f'<div class="held off{" loss" if pnl < 0 else ""}" data-kind="closed">'
+            f'<div class="ph"><span class="tag">{h(said)}</span>'
+            f'<div class="pr"><b>{h(money(pnl))}</b><em>{h(r_text(r)) if r is not None else ""}</em></div></div>'
+            f'<div class="hrs">{rows}</div></div>')
 
 
 def running_view(f, *, candles, capture, marks, account, now_ms, orders, history=None, hl=None,

@@ -1,0 +1,22 @@
+{
+ "rule": "The proposed pages' fingerprints, apart from VALIDATED.json: they move there only on Vincent's explicit agreement. Until then the validation test fails — the PR's merge gate.",
+ "proposed": {
+  "at": "2026-10-07",
+  "from": "A closed trade in the one template (Vincent, 2026-10-07, « Ok vas-y »): the chart framed on its period with its entry, stop and Target, then the trade block — the outcome and the P&L with its R at the top; size, entry → exit as Testnet filled them, TP and SL on the reference capital, fees, the period; the tag grey, the P&L saying the result; no banner, no former risk card, no orders; no order has a page any more, an order's former address leads to its trade"
+ },
+ "states": {
+  "journal": "d3e2db687757ce1f428d563c71939f9a71ba973c1f7cb4d9dd8668f4b9380a4a",
+  "performance": "cee2fa2cf47b7a2bb21ffb9db5828a33f0f599a2ccfa49786c944ce48653237d",
+  "plan-after-the-fill": "973f82d2ed79bb1cc7db165f5d4dac0e55ebc4ccdb1058a4899347bd0b56accb",
+  "plan-before-the-trade": "03878ee0e4441f9b25f5d1d06ec31fca6d9afce37e170319a28b3cd287628d1a",
+  "plan-valid-again": "1920372f97836e55c757412781d5003eff8b3049c9fb8867e7b016af028dffef",
+  "position-sui": "76076be3758d52008aff8e40d50f1268b31b49e3a1f49da5ed2704d1d1af45c6",
+  "positions": "36912dca8e41cd7beb69d9184f201038ac6a060e8fb21e0887b1c29ea007bbf5",
+  "scan-0600": "5400879f0490a9d1a0016fcb074549da00c553a813eb2a868f521430f28956d5",
+  "screener-0601": "25cf78766858aa3c958fcab45c26c47e5c256698dac62d00f7b0384547bcebe9",
+  "screener": "6fe5f2d7e5188ce6baaa52f24165c20639a39662c22f93094bf382e7d37f2d03",
+  "search": "32bdcaad5040545e3897bb86b8b5bea386c746806436bb1701842fa270e7b954",
+  "trade-closed": "ed7315a374c0c524c14742f1327378f96675ec489c60cb41f344c8f6d07c8f3d"
+ },
+ "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7"
+}
