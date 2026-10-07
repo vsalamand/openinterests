@@ -166,13 +166,30 @@ def test_the_leverage_is_read_from_hyperliquid_s_active_asset_data(monkeypatch):
     assert market.asset_leverage(None, "SUI") is None and len(asked) == 1     # no account, no read
 
 
-def test_two_levels_within_0_4_percent_are_one_line():
+def test_levels_within_2_percent_are_one_line_the_more_important_kept():
+    """DOGE #15, 2026-10-07: six levels above the Target, four within 3 %, crowded the
+    chart. Two levels closer than 2 % are one line — the more important kept (all-time
+    high, month high, extensions, then swing highs; the nearest the Target first) —,
+    and none within 1 % of the Target, whose label it would cover."""
     from openinterests.research.momentum_breakout import chart
     f = {"target": {"price": "100"}, "initial_stop": "90",
          "levels": {"observed": [{"kind": "weekly swing high", "price": "105"},
                                  {"kind": "previous month high", "price": "105.3"},
-                                 {"kind": "Hyperliquid all-time high", "price": "100.2"},
+                                 {"kind": "Hyperliquid all-time high", "price": "100.6"},
+                                 {"kind": "weekly swing high", "price": "101.5"},
+                                 {"kind": "weekly swing high", "price": "102.8"},
                                  {"kind": "weekly swing high", "price": "95"}],
                     "projected": {"x1": "130", "x1618": "112"}}}
-    assert chart.key_levels(f, 98.0) == [{"price": 105.0, "title": "Swing high"},
+    assert chart.key_levels(f, 98.0) == [{"price": 101.5, "title": "Swing high"},
+                                         {"price": 105.3, "title": "Month high"},
                                          {"price": 112.0, "title": "1.618× ext."}]
+
+
+def test_doge_s_six_levels_are_two():
+    from openinterests.research.momentum_breakout import chart
+    f = {"target": {"price": "0.098194"}, "initial_stop": "0.093789",
+         "levels": {"observed": [{"kind": "weekly swing high", "price": p} for p in
+                                 ("0.09985", "0.10106", "0.1044", "0.10486", "0.10744")]
+                    + [{"kind": "previous month high", "price": "0.10597"}], "projected": {}}}
+    assert [(k["title"], k["price"]) for k in chart.key_levels(f, 0.095)] == [
+        ("Swing high", 0.09985), ("Month high", 0.10597)]
