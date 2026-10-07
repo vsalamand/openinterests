@@ -18,8 +18,9 @@ from zoneinfo import ZoneInfo
 from openinterests.research.momentum_breakout import candles as cd
 from openinterests.research.momentum_breakout import capture, indicators, pivot4h
 
+from . import binance
 from . import evaluate as ev
-from . import template, words
+from . import story, template, words
 
 D = Decimal
 MAX_INSTRUMENTS = 10
@@ -47,8 +48,14 @@ def _oi_at(root):
     return at
 
 
+def cvd_intervals(*docs) -> set:
+    """The candle intervals whose Binance USDⓈ-M deltas the documents' divergence criteria need."""
+    return {"4h" if c["params"]["timeframe"] == "4h" else "1d" for d in docs if d
+            for c in d["selection"]["criteria"] if c["element"] == "divergence" and c["params"]["indicator"] != "rsi"}
+
+
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
-             oi_at=None) -> tuple:
+             oi_at=None, cvd=(), klines=binance.deltas) -> tuple:
     """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself)."""
     if not coins or len(coins) > MAX_INSTRUMENTS:
         raise ValueError(f"a preview reads 1 to {MAX_INSTRUMENTS} instruments")
@@ -76,9 +83,15 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
         reads = None if values is None else {"oi_now": values[0], "mark": values[1], "funding": values[3],
                                              "day_notional": values[4]}
         d3, d1 = (oi_at or _oi_at(root))(coin, t)
+        deltas = {}
+        for iv in sorted(cvd):                          # one Binance request per contract and interval
+            try:
+                deltas[iv] = klines(coin, iv, now_ms - (40 if iv == "4h" else DAILY_DAYS) * DAY, signal + H4)
+            except binance.Unavailable as exc:
+                deltas[iv] = str(exc)
         out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t,
                                daily=candles(coin, "1d", DAILY_DAYS), four_hours=candles(coin, "4h", 40),
-                               ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators)
+                               ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None)
     instants = {"four_hours": signal + H4, "daily": signal // DAY * DAY, "read": t}
     return out, instants, ctx
 
@@ -167,10 +180,11 @@ def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict, sz: int) 
 
 
 def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None, capital: "dict | None" = None,
-        read=cd.read, contexts=capture.read, pacer=None, oi_at=None) -> dict:
+        read=cd.read, contexts=capture.read, pacer=None, oi_at=None, klines=binance.deltas) -> dict:
     """The preview of `doc` on `coins` (and of `base` on the same reads)."""
+    cvd = cvd_intervals(doc, base)
     rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer,
-                                 oi_at=oi_at)
+                                 oi_at=oi_at, cvd=cvd, klines=klines)
     rows = []
     for coin, r in rs.items():
         out = ev.evaluate(doc, r)
@@ -181,6 +195,9 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
                "passed": sum(v.state == ev.PASS for v in out["verdicts"]),
                "undecidable": sum(v.state == ev.UNDECIDABLE for v in out["verdicts"]),
                "plan": None, "base": None}
+        for v, c in zip(row["verdicts"][1:], doc["selection"]["criteria"]):
+            if c["element"] == "divergence":
+                v["story"] = story.tell(r, c, now_ms)
         if base is not None:
             b = ev.evaluate(base, r)
             row["base"] = {"selected": b["selected"], "first": None if b["first"] is None else b["first"].reason}
@@ -202,4 +219,5 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
         rows.append(row)
     return {"instants": instants, "capital": capital, "instruments": rows,
             "capital_line": capital_line(capital or {}, doc["risk"]["capital_base"]),
+            "cvd": binance.coverage() if cvd else None,
             "say": "A preview explains one instant. It measures nothing."}

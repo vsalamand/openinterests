@@ -78,3 +78,59 @@ def test_three_verdicts_a_plan_and_the_base_on_one_page(tmp_path):
     finally:
         for s in (front, server):
             s.shutdown()
+
+
+@pytest.mark.render
+def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
+    """Mock-up screens 11–12: a Watch on « RSI and CVD » 4h divergences previewed at noon —
+    TAO's alert told with the message it would carry, never sent; the CVD's source named
+    with its coverage."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.strategies import editor as edmod
+    from tests.test_strategies_divergence import candles as golden, deltas as golden_deltas
+    from tests.test_strategies_divergence_criterion import crit
+    root, site = tmp_path / "root", tmp_path / "site"
+    store.seed(root)
+    rules = json.loads(json.dumps(edmod.NEW_RULES))
+    rules["selection"]["criteria"] = [crit(indicator="both")]
+    store.create(root, ident="rsi-cvd-divergence", name="RSI · CVD divergence 4h", rules=rules, now="2026-10-07T12:30:00.000Z")
+    store.save(root, "rsi-cvd-divergence", now="2026-10-07T12:31:00.000Z")
+    for rel, html in pages.render(root).items():
+        (site / rel).parent.mkdir(parents=True, exist_ok=True)
+        (site / rel).write_text(html)
+    now = 1791374409212
+    coins = ("TAO", "AVAX", "SUI")
+
+    def read4h(coin, interval, start, end, pacer=None):
+        return [k for k in golden(coin) if start <= k["t"] <= end] if interval == "4h" and coin in coins else []
+
+    def ctx(pacer=None, sizes=False):
+        return {"t_ms": now, "ctx": {c: ("1", "1", "1", "0", "90000000") for c in coins}, "sizes": {}}
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root), preview=PROCESS.previewer(
+        root, clock=lambda: now / 1000, read=read4h, contexts=ctx, oi_at=oi_at,
+        klines=lambda coin, iv, s, e: {k: v for k, v in golden_deltas(coin).items() if s <= k < e})))
+    dash = _dashboard()
+    dash.Handler.strategies_port, dash.Handler.api_port = server.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
+    for s in (server, front):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 400, "height": 900})
+            p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX, TAO, SUI') } catch (e) {}")
+            p.goto(f"http://127.0.0.1:{front.server_address[1]}/strategies/preview/?id=rsi-cvd-divergence&v=1")
+            p.wait_for_selector(".srow[data-c='SUI']")
+            assert "CVD: Binance USDⓈ-M list v1 of 2026-10-07: 173 Hyperliquid contracts" in p.text_content("#oidata")
+            assert "Selected" in p.text_content(".srow[data-c='TAO']") and "Not selected" in p.text_content(".srow[data-c='AVAX']")
+            detail = p.text_content("#oidetail")                               # TAO, the selected one
+            for said in ("Alert · fired 6 Oct 10:00 · extended 1×", "309.44 → 309.99", "Binance USDⓈ-M TAOUSDT · net −10.6k",
+                         "a 4h close above 309.99 or 9 Oct 14:00 Paris", "not sent, no button",
+                         "TAO · bearish divergence 4h", "Not a plan."):
+                assert said in detail, said
+            p.click(".srow[data-c='AVAX']")
+            assert "no live bearish divergence" in p.text_content("#oidetail")
+            b.close()
+    finally:
+        for s in (front, server):
+            s.shutdown()
