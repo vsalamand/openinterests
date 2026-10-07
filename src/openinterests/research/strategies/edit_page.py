@@ -37,7 +37,12 @@ CSS = ("<style>.erow{display:flex;gap:10px;align-items:baseline;padding:12px 16p
 SCRIPT = r"""
 (function () {
   var K = JSON.parse(document.getElementById("oicat").textContent), S = {doc: null, words: null, open: null, draft: false};
+  //: THE GENERIC PAGE (a strategy just created) takes its id from the address
+  if (!K.id) { K.id = new URLSearchParams(location.search).get("id") || ""; }
   var api = "/api/strategies/" + K.id, el = function (id) { return document.getElementById(id); };
+  var picked = null, coin = function () {      // the contract the levels are read on: the preview's first, else BTC
+    if (picked) return picked;
+    try { return (localStorage.getItem("oi-preview-coins") || "BTC").split(",")[0]; } catch (e) { return "BTC"; } };
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function shift(s, k) {                       // the decimal point moved k places, never a float
     var neg = s[0] === "-", t = neg ? s.slice(1) : s, p = t.split("."), i = p[0], f = p[1] || "";
@@ -91,8 +96,41 @@ SCRIPT = r"""
       out += "<label>" + esc(p) + '</label><select data-param="' + p + '">' + cat[3][p].map(function (x) {
         return '<option' + (x === c.params[p] ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + "</select>";
     });
+    if (c.element === "level.key") { out += '<div id="oimatrix"><p>Reading the levels of ' + esc(coin()) + "…</p></div>"; levels(c); }
     return out + '<div class="btns" style="margin:14px 0 0"><button data-act="remove" data-i="' + i + '">Remove</button>' +
       '<button class="primary" data-act="set" data-i="' + i + '">Done</button></div></div>';
+  }
+  function levels(c) {                       // the key-level matrix of one contract, now
+    fetch("/api/strategies/levels", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
+      body: JSON.stringify({coin: coin()})}).then(function (r) { return r.json(); }).then(function (j) {
+      var box = el("oimatrix"); if (!box) return;
+      if (!j.matrix) { box.innerHTML = '<label>Levels read on</label><input id="oicoin" value="' + esc(coin()) + '"><p>' +
+        esc(j.say || "Levels unavailable.") + "</p>";
+        el("oicoin").onkeydown = function (ev) { if (ev.key === "Enter") { picked = el("oicoin").value.trim().toUpperCase(); levels(c); } };
+        return; }
+      var tfs = Object.keys(j.matrix), pick = c.params.timeframe;
+      function day(ms) { return ms ? new Date(ms).toLocaleDateString("en-GB", {day: "numeric", month: "short"}) : ""; }
+      function draw(tf) {
+        var rows = Object.keys(j.matrix[tf]).map(function (e) {
+          var x = j.matrix[tf][e], on = tf === c.params.timeframe && e === c.params.element;
+          return '<div class="pick" data-tf="' + tf + '" data-el="' + e + '"' + (on ? ' style="color:#58A6FF"' : "") + "><b>" +
+            esc(j.names[e]) + "</b> " + (x.state === "undecidable" ? "<small>" + esc(x.reason) + "</small>"
+            : esc(x.value) + "<small>" + (x.origin_ms ? esc(day(x.origin_ms)) + " · " : "") + esc(x.state) + "</small>") + "</div>"; }).join("");
+        box.innerHTML = '<label>Levels read on</label><input id="oicoin" value="' + esc(j.coin) + '" autocapitalize="characters">' +
+          "<p>Key level · " + esc(j.coin) + " at " + new Date(j.at_ms).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}) +
+          '</p><div class="btns" style="margin:8px 0;flex-wrap:wrap">' + tfs.map(function (t) {
+            return '<button data-tab="' + t + '"' + (t === tf ? ' class="primary"' : "") + ">" + t + "</button>"; }).join("") + "</div>" + rows;
+        el("oicoin").onclick = function (ev) { ev.stopPropagation(); };
+        el("oicoin").onkeydown = function (ev) { if (ev.key !== "Enter") return;
+          picked = el("oicoin").value.trim().toUpperCase(); box.innerHTML = "<p>Reading the levels of " + esc(picked) + "…</p>"; levels(c); };
+        Array.prototype.forEach.call(box.querySelectorAll("[data-tab]"), function (b) { b.onclick = function (ev) { ev.stopPropagation(); draw(b.dataset.tab); }; });
+        Array.prototype.forEach.call(box.querySelectorAll("[data-el]"), function (r) { r.onclick = function (ev) {
+          ev.stopPropagation(); c.params = {timeframe: r.dataset.tf, element: r.dataset.el};
+          document.querySelector('[data-param="timeframe"]').value = r.dataset.tf;
+          document.querySelector('[data-param="element"]').value = r.dataset.el; draw(r.dataset.tf); }; });
+      }
+      draw(pick);
+    }).catch(function () { var box = el("oimatrix"); if (box) box.innerHTML = "<p>The strategy editor is not running.</p>"; });
   }
   function act(ev) {
     ev.stopPropagation();
@@ -122,7 +160,9 @@ SCRIPT = r"""
   el("oidiscard").onclick = function () { post("discard").then(function () { location.href = "strategies/"; }); };
   fetch(api + "/draft").then(function (r) { return r.json(); }).then(function (j) {
     if (!j.words) return say(j.say || "The strategy editor is not running.");
-    S.doc = j.draft || j.base; S.draft = !!j.draft; S.words = j.words; el("oikind").value = S.doc.result.kind; render();
+    S.doc = j.draft || j.base; S.draft = !!j.draft; S.words = j.words; el("oikind").value = S.doc.result.kind;
+    if (S.doc.name) { el("oititle").textContent = S.doc.name; document.title = S.doc.name + " draft"; }
+    render();
   }).catch(function () { say("The strategy editor is not running."); });
 })();
 """
@@ -140,7 +180,7 @@ def edit_page(ident: str, name: str) -> str:
            "percent": list(PERCENT), "groups": [[g, es] for g, es in groups.items()]}
     kinds = "".join(f'<option value="{k}">{h(words.KINDS[k])}</option>' for k in doc.EDITABLE_RESULTS)
     body = (pages.CSS + CSS + f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a>'
-            f'<div class="vhead"><span class="pill" id="oihead">Draft</span><h1>{h(name)}</h1></div>'
+            f'<div class="vhead"><span class="pill" id="oihead">Draft</span><h1 id="oititle">{h(name)}</h1></div>'
             '<div class="sgroup">Selection · all must pass</div><div id="oilist"></div>'
             '<div class="erow" id="oiadd" tabindex="0"><b>+ Add criterion</b></div><div class="panel" id="oipicker" hidden></div>'
             f'<div class="sgroup">Result</div><div class="panel"><select id="oikind">{kinds}</select></div>'

@@ -44,6 +44,10 @@ def _read(path: Path):
     return json.loads(path.read_text()) if path.exists() else None
 
 
+#: The generic draft page (strategies/edit/) and the editor's routes (/api/strategies/<verb>)
+RESERVED = frozenset({"edit", "new", "preview", "levels"})
+
+
 def _dir(root, ident: str) -> Path:
     if not isinstance(ident, str) or not _ID.match(ident) or not 3 <= len(ident) <= 40:
         raise StoreRefusal("a strategy id is 3 to 40 lowercase letters, digits and single hyphens")
@@ -97,6 +101,8 @@ def _identity(root, ident) -> dict:
 def create(root, *, ident: str, name: str, rules: dict, now: str) -> dict:
     """A new strategy, its first rules as a draft: saving it writes its version 1."""
     d = _dir(root, ident)
+    if ident in RESERVED:
+        raise StoreRefusal(f"{ident!r} is reserved: it names a page or a route")
     if (d / "strategy.json").exists():
         raise StoreRefusal(f"strategy {ident!r} already exists")
     if not isinstance(name, str) or not name.strip():
