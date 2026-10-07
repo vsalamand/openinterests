@@ -276,7 +276,7 @@ def test_the_button_opens_the_card_once(tmp_path):
     scene = Scene(tmp_path, plan())
     scene.run()
     first = scene.open()
-    assert first["reponse"] == "Card #1 opened below."
+    assert first["reponse"] == "Opening card #1…"
     card = scene.double.envoyes[scene.card()]
     assert card["text"].startswith("<b>#1 COINA · LONG</b>\n⏰ Valid until")
     assert [b["text"] for b in card["reply_markup"]["inline_keyboard"][0]] == [
@@ -285,6 +285,30 @@ def test_the_button_opens_the_card_once(tmp_path):
     again = scene.open()
     assert again["reponse"] == "Card #1 is already open below."
     assert len(scene.double.envoyes) == sent and len(scene.lines("cartes.jsonl")) == 1
+
+
+def test_the_press_is_answered_before_the_card_is_built(tmp_path):
+    """« Plusieurs secondes avant qu'il se passe quelque chose » (Vincent, 2026-10-07):
+    the press is answered at once, before the price is read and the card sent — the
+    Testnet price alone took 0.3 to 0.8 s, and the answer came last."""
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    rep = scene.service.repondeur
+    for name in ("_prix", "_prix_testnet"):
+        real = getattr(rep, name)
+        if real is not None:
+            def read(coin, real=real):
+                scene.double.appels.append("price read")
+                return real(coin)
+            setattr(rep, name, read)
+    before = len(scene.double.appels)
+    assert scene.open()["reponse"] == "Opening card #1…"
+    calls = scene.double.appels[before:]
+    sent = next(i for i, c in enumerate(calls) if c in ("send_message", "send_photo"))
+    assert calls.index("answer_callback_query") < sent
+    assert "price read" not in calls or calls.index("answer_callback_query") < calls.index("price read")
+    assert calls.count("answer_callback_query") == 1
+    assert scene.card() is not None
 
 
 def test_a_decision_is_taken_on_the_card_never_on_the_list(tmp_path):
