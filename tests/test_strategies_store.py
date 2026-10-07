@@ -78,3 +78,12 @@ def test_a_version_is_never_rewritten_and_ids_are_checked(tmp_path):
     for bad in ("X", "a", "with space", "-lead"):
         with pytest.raises(store.StoreRefusal, match="strategy id"):
             store.versions(root, bad)
+
+
+def test_an_id_that_names_a_page_or_a_route_is_refused(tmp_path):
+    rules = {"selection": {"universe": {"markets": "all", "notional_24h_floor": "5000000"}, "criteria": []},
+             "result": {"kind": "watch", "template": {}}, "risk": momentum.version(4)["risk"], "clock": "4h-close"}
+    for ident in ("edit", "new", "preview", "levels"):
+        with pytest.raises(store.StoreRefusal, match="reserved"):
+            store.create(tmp_path, ident=ident, name="Taken", rules=rules, now=NOW)
+    assert not (tmp_path / store.ROOT_NAME).exists()

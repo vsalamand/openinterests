@@ -19,6 +19,10 @@ from decimal import Decimal
 
 from openinterests.research.momentum_breakout import indicators, pivot4h
 
+from . import binance
+from . import divergence as dv
+from . import levels as lv
+
 D = Decimal
 PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"
 DAY, H4 = 86_400_000, pivot4h.FOUR_HOURS_MS
@@ -46,6 +50,7 @@ class Reading:
     oi_d3: "tuple | None" = None             # (open interest, capture instant)
     oi_d1: "tuple | None" = None
     comparators: "dict | None" = None        # {"BTC": (change_24h, change_7d), …}
+    deltas: "dict | None" = None             # {"4h" | "1d": Binance USDⓈ-M net taker delta per candle, or why not read}
 
 
 def _pct(x) -> str:
@@ -154,6 +159,30 @@ def _four_hours(f, c):
     return (PASS if ok else FAIL), str(facts[key]), at, None if ok else f"{what} {side} {_pct(c['values'][0])}"
 
 
+def _level(r: Reading, c):
+    """The 4h close against a level of the matrix (mandate §5.2), from closed candles only; a
+    crossing judges each of the last two closes against the level as it stood then."""
+    if isinstance(r.four_hours, str):
+        return UNDECIDABLE, None, None, r.four_hours
+    daily = [] if isinstance(r.daily, str) else r.daily
+    close_ms = r.signal_candle_ms + H4
+    four = [k for k in r.four_hours if k["t"] + H4 <= close_ms]
+    tf, el, cmp = c["params"]["timeframe"], c["params"]["element"], c["comparison"]
+    name = f"{tf} · {lv.NAMES[el]}"
+    now = lv.matrix(daily, four, at_ms=close_ms)[tf][el]
+    level = (lv.matrix(daily, four, at_ms=close_ms - H4)[tf][el], now) if cmp.startswith("crossed") else now
+    got = lv.compare(level, [k["c"] for k in four], cmp, (c["values"] or [None])[0])
+    if got is None:
+        return UNDECIDABLE, None, close_ms, now.get("reason") or f"{name} not known"
+    value = f"{four[-1]['c']} vs {now['value']}"
+    return (PASS if got else FAIL), value, close_ms, None if got else f"4h close not {_how(cmp, c['values'])} {name}"
+
+
+def _how(cmp: str, values: list) -> str:
+    return {"closes_above": "above", "closes_below": "below", "crossed_up": "crossing up",
+            "crossed_down": "crossing down"}.get(cmp) or f"within {values[0]} % of"
+
+
 def _context(r: Reading, c):
     if r.ctx is None:
         return UNDECIDABLE, None, None, "Hyperliquid context unreadable"
@@ -177,6 +206,68 @@ def _context(r: Reading, c):
         "open interest not rising" if c["comparison"] == "rising" else "open interest not falling")
 
 
+def _q(x) -> str:
+    return f"{D(x).quantize(D('0.1')):f}"
+
+
+def divergence_events(r: Reading, c: dict) -> "tuple | str":
+    """(closed candles, the divergences of the criterion's side, their alerts), or why not."""
+    p = c["params"]
+    step, cs = (H4, r.four_hours) if p["timeframe"] == "4h" else (DAY, r.daily)
+    if isinstance(cs, str):
+        return cs
+    cs = [k for k in cs if k["t"] + step <= r.signal_candle_ms + H4]
+    n, src = int(p["pivot"]), (r.deltas or {}).get("4h" if p["timeframe"] == "4h" else "1d")
+    events = [e for e in dv.divergences(cs, deltas=src if isinstance(src, dict) else None,
+                                        combine=p["indicator"], n=n) if e["side"] == c["comparison"]]
+    if isinstance(src, str):                           # the source was not read: said by its reason
+        for e in events:
+            if e["cvd"][1] == UNDECIDABLE:
+                e["cvd"] = (None, UNDECIDABLE, src)
+    return cs, events, dv.alerts(cs, events, n=n)
+
+
+def describe(e: dict, coin: str, indicator: str) -> str:
+    """« 309.44 → 309.99 · RSI 50.3 → 41.0 · Binance USDⓈ-M TAOUSDT −10619 »."""
+    out = f"{e['first'][1]} → {e['second'][1]}"
+    if indicator != "cvd":
+        ra, rb = e["rsi"][:2]
+        out += f" · RSI {_q(ra)} → {_q(rb)}" if ra is not None and rb is not None else " · RSI unknown"
+    if indicator != "rsi":
+        net = e["cvd"][0]
+        out += f" · {binance.name(coin) or binance.NAME} " + (
+            f"{'+' if net > 0 else '−' if net < 0 else ''}{abs(net).quantize(D(1)):f}" if net is not None else "unknown")
+    return out
+
+
+def _divergence(r: Reading, c: dict):
+    got = divergence_events(r, c)
+    if isinstance(got, str):
+        return UNDECIDABLE, None, None, got
+    cs, events, alerts = got
+    if not cs:
+        return UNDECIDABLE, None, None, "no closed candle"
+    close_ms, side, how = r.signal_candle_ms + H4, c["comparison"], c["params"]["indicator"]
+    step = H4 if c["params"]["timeframe"] == "4h" else DAY
+    live = [a for a in alerts if a["ended_ms"] is None]
+    if live:
+        last = max((e for e in events if e["state"] == PASS), key=lambda e: e["confirmed_ms"])
+        return PASS, describe(last, r.coin, how), close_ms, None
+    recent = [e for e in events if e["state"] == UNDECIDABLE and e["confirmed_ms"] > close_ms - 12 * step]
+    if recent:
+        e = recent[-1]
+        why = e["cvd"][2] if e["cvd"][1] == UNDECIDABLE else "RSI unknown"
+        if isinstance(why, int):
+            why = f"{binance.name(r.coin)} kline missing for the candle of {_utc(why)}"
+        return UNDECIDABLE, describe(e, r.coin, how), close_ms, why
+    return FAIL, None, close_ms, f"no live {side} divergence"
+
+
+def _utc(ms: int) -> str:
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%-d %b %H:%M UTC")
+
+
 def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
     f = facts or _Facts(r)
     e = c["element"]
@@ -186,6 +277,10 @@ def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
         out = _daily(f, c, r.coin)
     elif e.startswith("4h."):
         out = _four_hours(f, c)
+    elif e == "level.key":
+        out = _level(r, c)
+    elif e == "divergence":
+        out = _divergence(r, c)
     else:
         out = _context(r, c)
     return Verdict(e, *out)

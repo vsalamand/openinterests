@@ -81,7 +81,19 @@ def catalogue(root, *, fiches=()) -> str:
             rows.append(f'<div class="row"><div class="mid"><div class="name">Draft · from v{d["from_version"]}</div>'
                         f'<div class="sub">{h(shown["name"])} · edited {h(_day(d["created_at"]))}</div></div>'
                         f'<div class="end"><span class="pill">Draft</span></div></div>')
-    body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows)
+    new = ('<div class="row" id="oinew" tabindex="0" style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
+           '</div><div class="sub">a draft, a Watch until you choose a result</div></div></div><div id="oinewform" hidden '
+           'style="margin:8px 16px"><input id="oiname" placeholder="Name" style="width:100%;padding:10px;border-radius:10px;'
+           'border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:inherit"><p class="say" id="oinewsay"></p></div>'
+           '<script>(function(){var b=document.getElementById("oinew"),f=document.getElementById("oinewform"),'
+           'i=document.getElementById("oiname");b.onclick=function(){f.hidden=false;i.focus();};i.onkeydown=function(e){'
+           'if(e.key!=="Enter")return;var n=i.value.trim(),id=n.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");'
+           'fetch("/api/strategies/new",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},'
+           'body:JSON.stringify({id:id,name:n})}).then(function(r){return r.json().then(function(j){if(r.status!==200){'
+           'document.getElementById("oinewsay").textContent=j.say||"Not created.";return;}location.href="strategies/edit/?id="+id;'
+           '});}).catch(function(){document.getElementById("oinewsay").textContent="The strategy editor is not running.";});};})();'
+           '</script>')
+    body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows) + new
             + f'<p class="note">{h(NOTE)}</p>')
     return ui.shell("Strategies", "Strategies", body)
 
@@ -104,7 +116,9 @@ def version_page(root, ident, n, *, fiches=(), capital=None) -> str:
               f'<p class="prose">{h(words.result(v))}</p>')
     risk = (f'<div class="sgroup">Risk</div>'
             f'<p class="prose">{h(words.risk(v, capital=(capital or {}).get("reference_usd")))}</p>')
-    acts = f'<div class="acts"><a href="strategies/{h(ident)}/versions/">Versions</a></div>'
+    acts = (f'<div class="acts"><a href="strategies/{h(ident)}/versions/">Versions</a>'
+            f'<a href="strategies/preview/?id={h(ident)}&amp;v={n}">Preview</a>'
+            f'<a href="strategies/{h(ident)}/edit/">Edit</a></div>')
     back = BACK
     return ui.shell(f"{v['name']} v{n}", "Strategies", CSS + back + head + groups + result + risk + acts, tabs=False)
 
@@ -115,8 +129,9 @@ def versions_page(root, ident, *, fiches=()) -> str:
     for v in reversed(vs):
         n, state = v["version"], _status(ident, v["version"])
         sub = f"{_day(v['created_at'])}" + (f" · from v{v['from_version']}" if v["from_version"] else "")
+        k = _plans(fiches, vs, n)
         rows.append(f'<a class="row" href="strategies/{h(ident)}/v{n}/"><div class="mid"><div class="name">v{n}</div>'
-                    f'<div class="sub">{h(sub)} · {_plans(fiches, vs, n)} plans</div></div>'
+                    f'<div class="sub">{h(sub)} · {k} plan{"s" if k != 1 else ""}</div></div>'
                     f'<div class="end"><span class="pill">{h(state)}</span></div></a>')
     diffs = []
     for a, b in zip(reversed(vs[:-1]), reversed(vs[1:])):
@@ -128,7 +143,9 @@ def versions_page(root, ident, *, fiches=()) -> str:
                   cls=f"chg {r['change']}", mark=r["change"])
             + (f'<div class="crit"><span class="chg"></span><span class="was">was {h(r["before"])}</span></div>'
                if r["change"] == "changed" else "")
-            for r in moved) + f'<div class="crit"><span class="chg">same</span><span class="was">{same} other lines</span></div>')
+            for r in moved) + f'<div class="crit"><span class="chg">same</span><span class="was">{same} other lines</span></div>'
+            f'<div class="crit"><a href="strategies/preview/?id={h(ident)}&amp;v={b["version"]}&amp;base={a["version"]}" '
+            f'style="color:#58A6FF">The same instant under v{a["version"]} and v{b["version"]} ›</a></div>')
     name = vs[-1]["name"] if vs else ident
     body = (CSS + BACK
             + f'<div class="vhead"><span class="pill">Versions</span><h1>{h(name)}</h1></div>' + "".join(rows)
@@ -139,8 +156,12 @@ def versions_page(root, ident, *, fiches=()) -> str:
 
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the catalogue, every version and every versions page."""
+    from . import edit_page, preview_page
     capital = rec.read_capital(root) if root else None
-    files = {"strategies/index.html": catalogue(root, fiches=fiches)}
+    files = {"strategies/index.html": catalogue(root, fiches=fiches),
+             #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
+             "strategies/edit/index.html": edit_page.edit_page("", "New strategy"),
+             "strategies/preview/index.html": preview_page.preview_page()}
     idents = [s["id"] for s in (store.strategies(root) if root else [])] or [momentum.ID]
     for ident in idents:
         vs = _versions(root, ident)
@@ -150,4 +171,6 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
                 root, ident, v["version"], fiches=fiches, capital=capital)
         if vs:
             files[f"strategies/{ident}/versions/index.html"] = versions_page(root, ident, fiches=fiches)
+            from . import edit_page
+            files[f"strategies/{ident}/edit/index.html"] = edit_page.edit_page(ident, vs[-1]["name"])
     return files

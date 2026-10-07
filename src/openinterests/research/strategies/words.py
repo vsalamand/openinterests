@@ -20,8 +20,12 @@ LABELS = {
     "4h.change_24h": ("24h change", "4h"), "4h.change_7d": ("7-day change", "4h"),
     "ctx.funding": ("Funding", "read"), "ctx.oi_vs_72h": ("Open interest", "read"),
     "ctx.oi_vs_24h": ("Open interest", "read"), "retired.market_cap": ("Market cap", "CoinGecko"),
-    "retired.breakout_volume": ("Breakout volume", "intraday"),
+    "retired.breakout_volume": ("Breakout volume", "intraday"), "level.key": ("Level", "4h close"),
+    "divergence": ("Divergence", "4h"),
 }
+#: How the divergence criterion's indicator reads; the CVD's source is always named.
+INDICATORS = {"rsi": "RSI 14", "cvd": "Binance USDⓈ-M CVD", "both": "RSI 14 and Binance USDⓈ-M CVD",
+              "either": "RSI 14 or Binance USDⓈ-M CVD"}
 KINDS = {"plan:4h-structure-long": "Plan · 4h structure long", "watch": "Watch",
          "plan:daily-breakout-long": "Plan · Daily breakout long", "alert": "Alert"}
 
@@ -54,6 +58,14 @@ def rule(c: dict) -> str:
         return f"{'higher' if cmp == 'rising' else 'lower'} than {hours} before"
     if e == "ctx.funding":
         return f"{'under' if cmp == 'below' else 'over'} {(D(v[0]) * 100).normalize():f} %/h"
+    if e == "level.key":
+        from .levels import NAMES
+        how = {"closes_above": "above", "closes_below": "below", "crossed_up": "crossed up",
+               "crossed_down": "crossed down"}.get(cmp) or f"within {D(v[0]).normalize():f} % of"
+        return f"{how} {c['params']['timeframe']} · {NAMES[c['params']['element']]}"
+    if e == "divergence":
+        p = c["params"]
+        return f"{cmp} on {INDICATORS[p['indicator']]} · pivots of {p['pivot']}"
     if e == "retired.market_cap":
         return f"over {_money(v[0])}"
     if e == "retired.breakout_volume":
@@ -69,6 +81,8 @@ def rule(c: dict) -> str:
 def criterion(c: dict) -> tuple:
     """(label, where, rule)."""
     label, where = LABELS[c["element"]]
+    if c["element"] == "divergence":
+        where = c["params"]["timeframe"]
     return label, where, rule(c)
 
 
@@ -129,3 +143,106 @@ def diff(a: dict, b: dict) -> list:
         rows.append({"change": "same" if fa == fb else "changed", "label": label, "where": "",
                      "before": fa, "after": fb})
     return rows
+
+
+#: WHAT EACH ELEMENT MEASURES, WHEN IT IS COMPUTED AND WHEN IT CANNOT BE JUDGED (mandate
+#: §5.1; mock-ups screens 4 and 6) — shown in the picker and when a value is set.
+DAILY_AT = "the Daily close, 00:00 UTC (02:00 Paris); the forming day is never read"
+FOUR_AT = "the last 4h close; the forming candle is never read"
+READ_AT = "read at the detection, at most 60 s old"
+HELP = {
+    "daily.close_vs_ema": ("The Daily close against its N-day EMA.", DAILY_AT, "fewer than 50 closed Daily candles (200 for EMA 200)"),
+    "daily.rsi": ("Relative Strength Index over 14 Daily candles, Wilder smoothing.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.adx": ("Average Directional Index over 14 Daily candles.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.relative_strength_7d": ("The 7-day change against BTC's or ETH's (BTC against ETH only, ETH against BTC only).", DAILY_AT, "the comparator's candle not served"),
+    "daily.relative_strength_24h_7d": ("The 24h and 7-day changes against BTC's or ETH's.", DAILY_AT, "the comparator's candle not served"),
+    "daily.change_24h": ("The last Daily candle's change, close to close.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.change_7d": ("The change over seven Daily candles, close to close.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.close_above_20d_high": ("The Daily close against the highest high of the 20 days before.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.body": ("The Daily candle's body over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.upper_wick": ("The Daily candle's upper wick over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "4h.structure_abc": ("A confirmed pivot high B, a higher low C after it, the close between C and B; pivots confirmed two candles later.", FOUR_AT, "fewer than 43 closed 4h candles, or a gap in the history"),
+    "4h.change_24h": ("The change over six closed 4h candles.", FOUR_AT, "fewer than 43 closed 4h candles"),
+    "4h.change_7d": ("The change over 42 closed 4h candles.", FOUR_AT, "fewer than 43 closed 4h candles"),
+    "ctx.funding": ("Hyperliquid's hourly funding rate.", READ_AT, "the rate not read"),
+    "ctx.oi_vs_72h": ("Open interest against the 5-minute capture 72 h before (±10 min).", READ_AT, "no capture in the window"),
+    "ctx.oi_vs_24h": ("Open interest against the 5-minute capture 24 h before (±10 min).", READ_AT, "no capture in the window"),
+    "level.key": ("The 4h close against one level of the key-level matrix: Open, current or previous High, Low or Mid, of a 4H, Daily, Weekly, Monthly, Quarterly or Yearly period, each dated, evolving or closed.", FOUR_AT, "no closed previous period in the contract's history"),
+    "divergence": ("Price against RSI 14 or the cumulative volume delta of Binance USDⓈ-M (taker buy base volume) on two consecutive confirmed pivots at most 60 candles apart: a higher high with a lower indicator high (bearish), a lower low with a higher indicator low (bullish). Passes while its alert lives: until a close beyond the second pivot or 12 candles.", "the last 4h or Daily close; a pivot is confirmed N candles after it", "no confirmed pivot pair; for the CVD, a contract without a Binance USDⓈ-M equivalent or a missing kline"),
+}
+#: A CRITERION ADDED STARTS FROM THESE: its first comparison, its first parameters.
+DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi": ("between", ["55", "75"], {"n": "14"}),
+            "daily.adx": ("above", ["22"], {"n": "14"}), "daily.relative_strength_7d": ("outperforms", [], {"vs": "BTC or ETH"}),
+            "daily.relative_strength_24h_7d": ("outperforms", [], {"vs": "BTC or ETH"}),
+            "daily.change_24h": ("at_most", ["0.30"], {}), "daily.change_7d": ("at_most", ["0.60"], {}),
+            "daily.close_above_20d_high": ("closes_above", [], {}), "daily.body": ("at_least", ["0.60"], {}),
+            "daily.upper_wick": ("at_most", ["0.30"], {}), "4h.structure_abc": ("confirmed", [], {}),
+            "4h.change_24h": ("at_most", ["0.30"], {}), "4h.change_7d": ("at_most", ["0.60"], {}),
+            "ctx.funding": ("below", ["0.0001"], {}), "ctx.oi_vs_72h": ("rising", [], {}), "ctx.oi_vs_24h": ("rising", [], {}),
+            "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"}),
+            "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2"})}
+
+
+MINUS = "\u2212"
+
+
+def _signed(v: Decimal, places: int, unit: str = "") -> str:
+    q = v.quantize(D(1).scaleb(-places))
+    return f"{'+' if q > 0 else MINUS if q < 0 else ''}{abs(q):f}{unit}"
+
+
+def _short(x) -> str:
+    """A big count in three figures: 23238105.97 → 23.2M."""
+    v = D(x)
+    for size, unit in ((D(10) ** 9, "B"), (D(10) ** 6, "M"), (D(10) ** 3, "k")):
+        if abs(v) >= size:
+            q = v / size
+            return f"{q.quantize(D('0.01') if abs(q) < 10 else D('0.1') if abs(q) < 100 else D(1)):f}{unit}"
+    return f"{v.normalize():f}"
+
+
+def _pair(text: str) -> tuple:
+    a, b = text.split(" vs ")
+    return D(a), D(b)
+
+
+def _like(x: Decimal, model: Decimal) -> Decimal:
+    """x with as many decimals as the close it is compared with (an EMA beside its close)."""
+    return x.quantize(D(1).scaleb(min(model.as_tuple().exponent, 0)))
+
+
+def shown(element: str, value) -> str:
+    """A verdict's value as the preview shows it (« 68.9 », « −3.9 % », « 11.615 › EMA 9.162 »)."""
+    if value is None:
+        return "none"
+    v = str(value)
+    if element == "universe":
+        return f"${_short(v)}"
+    if element in ("daily.rsi", "daily.adx"):
+        return f"{D(v).quantize(D('0.1')):f}"
+    if element in ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d"):
+        return _signed(D(v) * 100, 1, " %")
+    if element in ("daily.body", "daily.upper_wick"):
+        return f"{(D(v) * 100).quantize(D(1)):f} % of the range"
+    if element == "daily.close_above_20d_high":
+        return f"20-day high {D(v).normalize():f}"
+    if element.startswith("daily.relative_strength"):
+        return "beats none" if v == "none" else f"beats {v}"
+    if element == "ctx.funding":
+        return f"{(D(v) * 100).normalize():f} %/h"
+    if element == "daily.close_vs_ema":
+        a, b = _pair(v)
+        return f"{a:f} {'›' if a > b else '‹'} EMA {_like(b, a):f}"
+    if element in ("ctx.oi_vs_72h", "ctx.oi_vs_24h"):
+        a, b = _pair(v)
+        return f"{_short(a)} {'›' if a > b else '‹'} {_short(b)} ({_signed((a / b - 1) * 100, 1, ' %')})"
+    if element == "level.key":
+        a, b = _pair(v)
+        return f"{a:f} {'›' if a > b else '‹' if a < b else '='} {b:f}"
+    return v
+
+
+def of(doc: dict, *, capital: "str | None" = None) -> dict:
+    """The words of a whole document, for the editor's page."""
+    return {"universe": list(universe(doc)), "criteria": [list(criterion(c)) for c in doc["selection"]["criteria"]],
+            "kind": KINDS[doc["result"]["kind"]], "result": result(doc), "risk": risk(doc, capital=capital)}

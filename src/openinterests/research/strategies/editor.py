@@ -1,0 +1,201 @@
+"""THE EDITOR (mandate §1.3–§1.5, lot 5): the single admin's writes on the strategy store,
+as small operations on a strategy's one draft — set a criterion, add one, remove one,
+move one, set the result or a risk rule — then save it as the next version, or discard
+it. Every operation is validated as an editor's (`document.validate(editable=True)`):
+nothing outside the catalogue or the risk bounds is ever written. Nothing here runs a
+strategy, sizes an order or sends a message.
+
+`Editor` is pure but for the store's files; `handler` wraps it as the editor process's
+JSON API (`/api/strategies/…`), every write behind the dashboard's press header.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import logging
+import re
+import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler
+
+from . import document as doc
+from . import momentum, store, words
+
+log = logging.getLogger(__name__)
+HEADER = "X-OI-Decide"
+MAX_BODY = 4096
+RISK_FIELDS = ("risk_per_plan", "stop_max", "r_at_limit", "validity_hours", "plans_per_detection",
+               "capital_base")
+EXPOSURE_FIELDS = ("per_instrument", "book", "mode")
+#: A NEW STRATEGY STARTS AS A WATCH on the liquid universe, no criterion yet.
+NEW_RULES = {"selection": {"universe": {"markets": "all", "notional_24h_floor": "5000000"}, "criteria": []},
+             "result": {"kind": "watch", "template": {}},
+             "risk": {"capital_base": "reference", "risk_per_plan": "0.01", "stop_max": "0.10",
+                      "r_at_limit": "2", "validity_hours": 48, "plans_per_detection": 6,
+                      "exposure": {"per_instrument": "0.015", "book": "0.03", "mode": "alert"}},
+             "clock": "4h-close"}
+
+
+class Refused(Exception):
+    """An operation refused, nothing written; its message says why, for the page."""
+
+
+def _now(clock) -> str:
+    return datetime.fromtimestamp(clock(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+class Editor:
+    def __init__(self, root, *, clock=time.time):
+        self.root, self.clock = root, clock
+
+    def catalogue(self) -> dict:
+        out = []
+        for s in store.strategies(self.root):
+            vs = store.versions(self.root, s["id"])
+            d = store.draft(self.root, s["id"])
+            out.append({"id": s["id"], "name": s["name"], "versions": [v["version"] for v in vs],
+                        "running": store.RUNNING.get(s["id"]), "draft": d is not None})
+        return {"strategies": out}
+
+    def _base(self, ident) -> dict:
+        d = store.draft(self.root, ident)
+        if d is not None:
+            return d
+        vs = store.versions(self.root, ident)
+        if not vs:
+            raise Refused(f"{ident} has neither a version nor a draft")
+        return vs[-1]
+
+    def draft(self, ident) -> dict:
+        """The strategy's draft as it stands, or its latest version to start one from — with
+        its words, so the page never words a criterion itself."""
+        d = store.draft(self.root, ident)
+        shown = d or self._base(ident)
+        return {"draft": d, "base": None if d else shown, "words": words.of(shown)}
+
+    def edit(self, ident, op: dict) -> dict:
+        """One operation on the draft (made from the latest version when none exists)."""
+        rules = copy.deepcopy(doc.rules(self._base(ident)))
+        crit = rules["selection"]["criteria"]
+        kind = op.get("op")
+        try:
+            if kind == "set":
+                c = crit[int(op["index"])]
+                for k in ("comparison", "values", "params"):
+                    if k in op:
+                        c[k] = op[k]
+            elif kind == "add":
+                crit.insert(int(op.get("index", len(crit))), {k: op["criterion"][k] for k in
+                                                               ("element", "params", "comparison", "values")})
+            elif kind == "remove":
+                crit.pop(int(op["index"]))
+            elif kind == "move":
+                crit.insert(int(op["to"]), crit.pop(int(op["index"])))
+            elif kind == "result":
+                template = op.get("template")
+                if template is None:
+                    #: A PLAN NEEDS ITS TEMPLATE: the running Momentum's, when the draft has none
+                    template = rules["result"]["template"] or (
+                        momentum.version(store.RUNNING[momentum.ID])["result"]["template"]
+                        if op["kind"] == "plan:4h-structure-long" else {})
+                rules["result"] = {"kind": op["kind"], "template": dict(template)}
+            elif kind == "risk":
+                if op["field"] in EXPOSURE_FIELDS:
+                    rules["risk"]["exposure"][op["field"]] = op["value"]
+                elif op["field"] in RISK_FIELDS:
+                    rules["risk"][op["field"]] = op["value"]
+                else:
+                    raise Refused(f"{op['field']!r} is not a risk rule")
+            elif kind == "universe":
+                rules["selection"]["universe"][op["field"]] = op["value"]
+            else:
+                raise Refused(f"unknown operation {kind!r}")
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise Refused(f"operation {kind!r} malformed ({type(exc).__name__})") from None
+        try:
+            d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
+            return {"draft": d, "words": words.of(d)}
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
+    def save(self, ident) -> dict:
+        try:
+            v = store.save(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return {"version": v}
+
+    def discard(self, ident) -> dict:
+        store.discard(self.root, ident)
+        return {"discarded": True}
+
+    def create(self, ident, name) -> dict:
+        try:
+            return {"draft": store.create(self.root, ident=ident, name=name, rules=copy.deepcopy(NEW_RULES),
+                                          now=_now(self.clock))}
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
+
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard))?)?$")
+
+
+def handler(editor: Editor, *, preview=None, levels=None):
+    """The editor process's HTTP handler: reads open, every write behind the press header."""
+
+    class API(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            return
+
+        def _send(self, code, body):
+            data = json.dumps(body, default=str).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _body(self) -> dict:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > MAX_BODY:
+                return {}
+            try:
+                got = json.loads(self.rfile.read(n))
+            except ValueError:
+                return {}
+            return got if isinstance(got, dict) else {}
+
+        def do_GET(self):
+            m = ROUTE.match(self.path.split("?")[0])
+            if not m or m["verb"] not in (None, "draft"):
+                return self._send(404, {"say": "Not found."})
+            try:
+                return self._send(200, editor.draft(m["id"]) if m["id"] else editor.catalogue())
+            except (Refused, store.StoreRefusal) as exc:
+                return self._send(404, {"say": str(exc)})
+
+        def do_POST(self):
+            if self.headers.get(HEADER) != "1":
+                return self._send(403, {"say": "Refused."})
+            path, body = self.path.split("?")[0], self._body()
+            try:
+                if path == "/api/strategies/new":
+                    return self._send(200, editor.create(str(body.get("id", "")), str(body.get("name", ""))))
+                if path == "/api/strategies/preview" and preview is not None:
+                    return self._send(200, preview(body))
+                if path == "/api/strategies/levels" and levels is not None:
+                    return self._send(200, levels(body))
+                m = ROUTE.match(path)
+                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard"):
+                    return self._send(404, {"say": "Not found."})
+                out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
+                       "discard": lambda: editor.discard(m["id"])}[m["verb"]]()
+                return self._send(200, out)
+            except Refused as exc:
+                return self._send(422, {"say": str(exc)})
+            except Exception as exc:                        # noqa: BLE001
+                log.exception("editor %s", path)
+                return self._send(500, {"say": f"Nothing written: {type(exc).__name__}."})
+
+    return API

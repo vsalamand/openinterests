@@ -1,0 +1,223 @@
+"""THE PREVIEW (mandate §1.4, §5.1): up to ten instruments judged at the last closes, every
+criterion with its value, its data instant, its state and its reason; for a selected
+instrument, the plan the template would compute under the draft's risk rules, with the
+dated preview capital; and the same instant under the base version. A preview explains
+one instant; it measures nothing, issues nothing and sends nothing.
+
+The reads are Hyperliquid's public ones (one capture of the asset contexts, each
+instrument's Daily and 4h candles, the comparators'), every request spending from the
+pacer it is given — on the VPS, the shared one; the open interest of 72 h and 24 h before
+comes from the 5-minute captures under the root.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo
+
+from openinterests.research.momentum_breakout import candles as cd
+from openinterests.research.momentum_breakout import capture, indicators, pivot4h
+
+from . import binance
+from . import evaluate as ev
+from . import story, template, words
+
+D = Decimal
+MAX_INSTRUMENTS = 10
+#: Hyperliquid's minimum order, a read-only fact (mandate §6): shown, never reached by raising a size.
+MIN_NOTIONAL = D(10)
+BASES = {"reference": "the reference amount", "hyperliquid_account_value": "the Testnet account value"}
+ORDER_RULE = "An order's capital is re-read at Confirm; the order rule stays the code's until decided. Nothing is sent."
+DAY, H4 = ev.DAY, ev.H4
+#: Daily candles read per instrument: the previous calendar year for the level matrix.
+DAILY_DAYS = 800
+FULL_HISTORY_DAYS = 3000
+
+
+def _closed(rows: list, step: int, end_ms: int) -> list:
+    return [k for k in rows if k["t"] + step <= end_ms]
+
+
+def _oi_at(root):
+    """(open interest 72 h before, 24 h before) of a coin at an instant, from the captures."""
+    def at(coin, t):
+        if not root:
+            return None, None
+        return (capture.open_interest_at(root, coin, t - capture.D_MINUS_3_MS),
+                capture.value_at(root, coin, t - capture.D_MINUS_1_MS, capture.OI))
+    return at
+
+
+def cvd_intervals(*docs) -> set:
+    """The candle intervals whose Binance USDⓈ-M deltas the documents' divergence criteria need."""
+    return {"4h" if c["params"]["timeframe"] == "4h" else "1d" for d in docs if d
+            for c in d["selection"]["criteria"] if c["element"] == "divergence" and c["params"]["indicator"] != "rsi"}
+
+
+def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
+             oi_at=None, cvd=(), klines=binance.deltas) -> tuple:
+    """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself)."""
+    if not coins or len(coins) > MAX_INSTRUMENTS:
+        raise ValueError(f"a preview reads 1 to {MAX_INSTRUMENTS} instruments")
+    signal = now_ms // H4 * H4 - H4
+    ctx = contexts(pacer=pacer, sizes=True)
+    t = ctx["t_ms"]
+
+    def candles(coin, interval, days):
+        step = cd.INTERVAL_MS[interval]
+        try:
+            return _closed(read(coin, interval, now_ms - days * DAY, now_ms, pacer=pacer), step, signal + H4)
+        except cd.Unavailable:
+            return f"{interval} candles not served"
+
+    comparators = {}
+    for n in ("BTC", "ETH"):
+        cs = candles(n, "1d", indicators.WINDOW + 10)
+        if not isinstance(cs, str):
+            cs = [k for k in cs if k["t"] + DAY <= signal][-indicators.WINDOW:]
+            if len(cs) >= 8:
+                comparators[n] = (indicators.change(cs, 1), indicators.change(cs, 7))
+    out = {}
+    for coin in coins:
+        values = ctx["ctx"].get(coin)
+        reads = None if values is None else {"oi_now": values[0], "mark": values[1], "funding": values[3],
+                                             "day_notional": values[4]}
+        d3, d1 = (oi_at or _oi_at(root))(coin, t)
+        deltas = {}
+        for iv in sorted(cvd):                          # one Binance request per contract and interval
+            try:
+                deltas[iv] = klines(coin, iv, now_ms - (40 if iv == "4h" else DAILY_DAYS) * DAY, signal + H4)
+            except binance.Unavailable as exc:
+                deltas[iv] = str(exc)
+        out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t,
+                               daily=candles(coin, "1d", DAILY_DAYS), four_hours=candles(coin, "4h", 40),
+                               ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None)
+    instants = {"four_hours": signal + H4, "daily": signal // DAY * DAY, "read": t}
+    return out, instants, ctx
+
+
+def _verdict(v: ev.Verdict, c: "dict | None") -> dict:
+    label, where, rule = words.criterion(c) if c else ("24h volume", "read", "")
+    return {"element": v.element, "label": label, "where": where, "rule": rule, "state": v.state,
+            "value": v.value, "shown": words.shown(v.element, v.value), "at_ms": v.at_ms, "reason": v.reason}
+
+
+def _day(iso: str) -> str:
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).strftime("%-d %b")
+
+
+def _clock(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(ZoneInfo("Europe/Paris")).strftime("%H:%M:%S")
+
+
+def _usd(x: Decimal) -> str:
+    """Dollars in three figures: $156, $28.2, $9.06."""
+    return f"${x.quantize(D(1) if x >= 100 else D('0.1') if x >= 10 else D('0.01'), rounding=ROUND_HALF_UP):f}"
+
+
+def _money(x: Decimal) -> str:
+    """Dollars to the cent, half up: 2.50 AVAX × 0.362 = $0.905 reads $0.91 (mandate §6)."""
+    return f"${x.quantize(D('0.01'), rounding=ROUND_HALF_UP):f}"
+
+
+def _bases(capital: dict) -> dict:
+    """{base: (amount, how it reads)} for the bases read: the reference typed and dated,
+    the account's value with its read instant."""
+    out, ref, acct = {}, capital.get("reference"), capital.get("account")
+    if ref:
+        out["reference"] = (D(ref["amount"]), f"of ${D(ref['amount']).normalize():f} reference, set {_day(ref['at'])}")
+    if acct:
+        out["hyperliquid_account_value"] = (D(acct["value"]), f"of {D(acct['value']).quantize(D('0.01')):f} USDC, "
+                                            f"{acct['network']} account at {_clock(acct['at_ms'])}")
+    return out
+
+
+def capital_line(capital: dict, base: str) -> str:
+    """The line that dates the preview capital (mandate §6)."""
+    got = _bases(capital).get(base)
+    if got is None:
+        return f"Preview capital: {BASES[base]}, not read — no size. {ORDER_RULE}"
+    acct = capital.get("account") or {}
+    when = (f"read at {_clock(acct['at_ms'])} Paris" if base == "hyperliquid_account_value"
+            else f"set {_day(capital['reference']['at'])}")
+    unit = f"{got[0].quantize(D('0.01')):f} USDC" if base == "hyperliquid_account_value" else f"${got[0].normalize():f}"
+    return f"Preview capital: {BASES[base]}, {unit}, {when}. {ORDER_RULE}"
+
+
+def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict, sz: int) -> list:
+    """The plan block, row by row (label, figure, how it was reached): the size under the
+    document's base, then under the other base beside it, the leverage the notional implies
+    on the account, the $10 minimum when missed, and what the account can fund."""
+    if isinstance(plan, str):
+        return [["No plan", "", plan]]
+    t, limit, stop = plan["target"], D(plan["buy_limit"]), D(plan["initial_stop"])
+    fraction, distance = D(doc["risk"]["risk_per_plan"]), limit - stop
+    share, bases = (fraction * 100).normalize(), _bases(capital)
+    acct = capital.get("account")
+    rows = [["Buy up to", plan["buy_limit"], plan["limit_basis"]], ["Stop", plan["initial_stop"], "one step under C"],
+            ["Target", t["price"], f"{t['kind']} · {_day(t['level_at'])}" if t.get("level_at") else t["kind"]]]
+    first = doc["risk"]["capital_base"]
+    notional_used = None
+    for base in sorted(bases, key=lambda b: b != first):
+        amount, how = bases[base]
+        size = template.size_at(amount, fraction, distance, sz)
+        notional, risk = size * limit, size * distance
+        under = " · under the $10 minimum" if notional < MIN_NOTIONAL else ""
+        if base == first:
+            notional_used = notional
+            lev = f" · {(notional / D(acct['value'])).quantize(D('0.01')):f}× the account" if acct and D(acct["value"]) > 0 else ""
+            rows += [["Size", f"{size:f}", f"{coin} · {_usd(notional)}{lev}{under}"],
+                     ["Risk", _money(risk), f"{share:f} % {how}"]]
+        else:
+            rows.append(["On the account" if base == "hyperliquid_account_value" else "On the reference",
+                         _money(risk), f"{share:f} % {how} · {size:f} {coin} · {_usd(notional)}{under}"])
+    if acct and notional_used is not None:
+        w = D(acct["withdrawable"])
+        rows.append(["Withdrawable", f"{w.quantize(D('0.01')):f} USDC", "a capacity, not a base · " + (
+            "covers this notional without leverage" if w >= notional_used else
+            "cannot fund it" if w <= 0 else f"this notional needs {(notional_used / w).quantize(D('0.01')):f}× leverage")])
+    return rows
+
+
+def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None, capital: "dict | None" = None,
+        read=cd.read, contexts=capture.read, pacer=None, oi_at=None, klines=binance.deltas) -> dict:
+    """The preview of `doc` on `coins` (and of `base` on the same reads)."""
+    cvd = cvd_intervals(doc, base)
+    rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer,
+                                 oi_at=oi_at, cvd=cvd, klines=klines)
+    rows = []
+    for coin, r in rs.items():
+        out = ev.evaluate(doc, r)
+        row = {"coin": coin, "selected": out["selected"], "mark": (r.ctx or {}).get("mark"),
+               "first": None if out["first"] is None else _verdict(out["first"], None)["reason"],
+               "verdicts": [_verdict(out["universe"], None)] + [
+                   _verdict(v, c) for v, c in zip(out["verdicts"], doc["selection"]["criteria"])],
+               "passed": sum(v.state == ev.PASS for v in out["verdicts"]),
+               "undecidable": sum(v.state == ev.UNDECIDABLE for v in out["verdicts"]),
+               "plan": None, "base": None}
+        for v, c in zip(row["verdicts"][1:], doc["selection"]["criteria"]):
+            if c["element"] == "divergence":
+                v["story"] = story.tell(r, c, now_ms)
+        if base is not None:
+            b = ev.evaluate(base, r)
+            row["base"] = {"selected": b["selected"], "first": None if b["first"] is None else b["first"].reason}
+        chosen = _bases(capital or {}).get(doc["risk"]["capital_base"])
+        if out["selected"] and doc["result"]["kind"] == "plan:4h-structure-long" and chosen is None:
+            row["plan_rows"] = [["No plan", "", f"{BASES[doc['risk']['capital_base']]} not read: no size"]]
+        elif out["selected"] and doc["result"]["kind"] == "plan:4h-structure-long":
+            facts = pivot4h.structure_facts([k for k in r.four_hours if k["t"] <= r.signal_candle_ms])
+            try:
+                daily = _closed(read(coin, "1d", now_ms - FULL_HISTORY_DAYS * DAY, now_ms, pacer=pacer),
+                                DAY, r.signal_candle_ms + H4)
+            except cd.Unavailable:
+                daily = []
+            sz = (ctx.get("sizes") or {}).get(coin)
+            row["plan"] = (template.plan(doc, {"facts": facts, "mark": r.ctx["mark"]}, sz=sz,
+                                         capital_usd=chosen[0], daily=daily, decision_ms=r.at_ms)
+                           if sz is not None else "size decimals not served")
+            row["plan_rows"] = plan_rows(row["plan"], capital, coin, doc, sz)
+        rows.append(row)
+    return {"instants": instants, "capital": capital, "instruments": rows,
+            "capital_line": capital_line(capital or {}, doc["risk"]["capital_base"]),
+            "cvd": binance.coverage() if cvd else None,
+            "say": "A preview explains one instant. It measures nothing."}

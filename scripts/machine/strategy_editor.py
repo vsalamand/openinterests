@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""THE STRATEGY EDITOR'S PROCESS (mandate §3, lot 5) — the single admin's writes on the
+strategy store and the previews, as a JSON API on 127.0.0.1 only:
+
+    OI_MOMENTUM_DIR=… python3 scripts/machine/strategy_editor.py --port 8790
+
+The dashboard's server forwards `/api/strategies/…` to it (`--strategies 8790`). At
+start, Momentum's versions are exported into the store once. It writes drafts and
+versions under `<OI_MOMENTUM_DIR>/strategies/` and nothing else; it runs no strategy,
+issues no plan, sizes no order and sends no message; its previews read Hyperliquid's
+public data under the VPS's shared pacer, one preview at a time. Its unit and the
+dashboard's forwarding flag are a deployment decision of Vincent's (deploy/, draft).
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+import threading
+import time
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
+from openinterests.research.momentum_breakout import record as rec  # noqa: E402
+from openinterests.research.strategies import editor as ed  # noqa: E402
+from openinterests.research.strategies import preview as pv  # noqa: E402
+from openinterests.research.strategies import store  # noqa: E402
+
+log = logging.getLogger("strategy-editor")
+
+
+def _testnet(body: dict) -> dict:
+    import json
+    import urllib.request
+    from openinterests.research.momentum_breakout import market
+    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return json.loads(r.read())
+
+
+def account(root, *, pacer=None, post=_testnet, clock=time.time) -> "dict | None":
+    """THE EXECUTION ACCOUNT, READ NOW (mandate §6): its value and its withdrawable on
+    Testnet, from its public address in the trader's state — never a key — dated at the
+    read; None when unread, and then no size is guessed."""
+    import json
+    from decimal import Decimal
+    from openinterests.research.momentum_breakout import trader
+    try:
+        address = json.loads(trader.paths(root)["state"].read_text()).get("account")
+    except (OSError, ValueError):
+        return None
+    if not address:
+        return None
+    if pacer is not None:
+        pacer.spend(2)
+    try:
+        body = post({"type": "clearinghouseState", "user": address})
+        return {"value": str(Decimal(body["marginSummary"]["accountValue"])),
+                "withdrawable": str(Decimal(body["withdrawable"])), "at_ms": int(clock() * 1000), "network": "Testnet"}
+    except Exception as exc:                            # noqa: BLE001
+        log.warning("account unread: %s", type(exc).__name__)
+        return None
+
+
+def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None, oi_at=None, acct=None, klines=None):
+    """The preview callable the API serves: {"id", "coins", "draft": bool, "version": n, "base": m} —
+    a draft against the version it came from, a version alone or against another (mandate §1.6)."""
+    lock = threading.Lock()
+    from openinterests.research.momentum_breakout import capture
+
+    def run(body: dict) -> dict:
+        ident = str(body.get("id") or "")
+        coins = [str(c) for c in (body.get("coins") or [])][:pv.MAX_INSTRUMENTS + 1]
+        versions = store.versions(root, ident)
+        draft = store.draft(root, ident)
+        if body.get("draft"):
+            if draft is None:
+                raise ed.Refused(f"{ident} has no draft")
+            doc, base = draft, next((v for v in versions if v["version"] == draft["from_version"]), None)
+        else:
+            n = int(body.get("version") or (versions[-1]["version"] if versions else 0))
+            doc = next((v for v in versions if v["version"] == n), None)
+            if doc is None:
+                raise ed.Refused(f"{ident} has no version {n}")
+            m = body.get("base")
+            base = None if m is None else next((v for v in versions if v["version"] == int(m)), None)
+            if m is not None and base is None:
+                raise ed.Refused(f"{ident} has no version {m}")
+        cap = rec.read_capital(root)
+        plans = doc["result"]["kind"].startswith("plan:")
+        capital = {"reference": None if cap is None else {"amount": cap["reference_usd"], "at": cap["set_at"]},
+                   "account": ((acct or (lambda: account(root, pacer=pacer, clock=clock)))() if plans else None)}
+        if not lock.acquire(blocking=False):
+            raise ed.Refused("a preview is already running — try again in a moment")
+        try:
+            out = pv.run({k: v for k, v in doc.items() if k != "sha256"}, coins, root=root,
+                         now_ms=int(clock() * 1000), base=base, capital=capital, read=read,
+                         contexts=contexts or capture.read, pacer=pacer, oi_at=oi_at,
+                         **({"klines": klines} if klines else {}))
+            out["of"] = {"name": doc["name"], "version": doc["version"], "draft": bool(body.get("draft")),
+                         "from_version": doc.get("from_version"), "base_version": None if base is None else base["version"]}
+            return out
+        except ValueError as exc:
+            raise ed.Refused(str(exc)) from None
+        finally:
+            lock.release()
+    return run
+
+
+def matrix(root, *, clock=time.time, pacer=None, read=cd.read):
+    """The key-level matrix of one contract now (mandate §5.2), for the level picker."""
+    from openinterests.research.strategies import levels as lv
+
+    def run(body: dict) -> dict:
+        coin = str(body.get("coin") or "")
+        if not coin:
+            raise ed.Refused("which contract?")
+        now = int(clock() * 1000)
+        try:
+            daily = read(coin, "1d", now - pv.DAILY_DAYS * pv.DAY, now, pacer=pacer)
+            four = read(coin, "4h", now - 40 * pv.DAY, now, pacer=pacer)
+        except cd.Unavailable:
+            raise ed.Refused(f"{coin}: candles not served") from None
+        m = lv.matrix(daily, four, at_ms=now)
+        cell = lambda c: ({"state": c["state"], "reason": c.get("reason")} if c["state"] == lv.UNDECIDABLE else
+                          {"value": str(c["value"]), "origin_ms": c["origin_ms"], "period": list(c["period"]),
+                           "state": c["state"]})
+        return {"coin": coin, "at_ms": now, "history_from_ms": daily[0]["t"] if daily else None,
+                "names": lv.NAMES, "matrix": {tf: {e: cell(m[tf][e]) for e in lv.ELEMENTS} for tf in lv.TIMEFRAMES}}
+    return run
+
+
+def main(argv=None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    a = argparse.ArgumentParser()
+    a.add_argument("--port", type=int, default=8790)
+    args = a.parse_args(argv)
+    root = Path(os.environ["OI_MOMENTUM_DIR"])
+    written = store.seed(root)
+    log.info("strategy store at %s; Momentum versions exported: %s", root / store.ROOT_NAME, written or "none new")
+    pacer = cd.pacer_for(root, "strategy-editor")
+    api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=pacer), levels=matrix(root, pacer=pacer))
+    log.info("strategy editor on 127.0.0.1:%s", args.port)
+    ThreadingHTTPServer(("127.0.0.1", args.port), api).serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
