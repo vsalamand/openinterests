@@ -98,14 +98,17 @@ def zone(daily: list, *, decision_ms: int, entry, top, stop, step) -> tuple:
 
 
 def select(daily: list, *, decision_ms: int, entry, zone_top, stop,
-           structure: "dict | None") -> "dict | str":
+           structure: "dict | None", above_b: "Decimal | None" = ABOVE_B) -> "dict | str":
     """The Target `{price, kind, level_at, source, share, r_from_plan,
     anchors, obstacles}`, or the reason there is none. `daily`: the contract's
     Daily candles closed before the detection, oldest first, Decimals;
     `structure`: A, B, C (`pivot4h.structure`)."""
     entry, top, stop = D(str(entry)), D(str(zone_top)), D(str(stop))
     obs = obstacles(daily, decision_ms=decision_ms, entry=entry, stop=stop)
-    floor = top if structure is None else max(top, D(str(structure["entry"])) * (1 + ABOVE_B))
+    #: `above_b`: the rule's own, unless a strategy document replays another — None, no
+    #: floor at all, as rules v3 had until 2026-10-07 (Strategy Editor)
+    floor = (top if structure is None or above_b is None
+             else max(top, D(str(structure["entry"])) * (1 + above_b)))
     credible = [o for o in obs if o["credible"] and D(o["price"]) > top and D(o["price"]) >= floor]
     if credible:
         t = credible[0]
