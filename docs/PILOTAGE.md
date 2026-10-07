@@ -62,18 +62,20 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-06)
+## 2 · Position actuelle (2026-10-07)
 
 **Momentum Breakout Swing, règles v3, recommande en production ; sa
-campagne d'ordres Testnet est ouverte** avec le Screener comme accueil et
-les gestes de trading sur le web (lot 2 : #736 Close position, #737 Propose
-again, #738 ré-entrée après une clôture à la main) et la revue du trade SUI #17
-(adresses lisibles, position d'abord comme sur Hyperliquid, un seul message
-Telegram par trade, suivi de référence prouvé par bougies 1 minute : #740–#744,
-#742, #743), rouverte au checkpoint du 2026-10-06 18:00 UTC sur `bf01b5e7`
-(GO Vincent, jusqu'au 2026-10-09 18:00 UTC). Compte relu : 96,46 USDC ; SUI #17
-(164,2 à 1,1987) et DOGE #15 (2 274 à 0,095) ouverts, stop et vente à la Target
-posés. AAVE #3 est sorti au stop le 2026-10-04 21:19 UTC (−1,96 $, −1,07R).
+campagne d'ordres Testnet est fermée depuis le 2026-10-07 09:19 UTC** : le
+récepteur d'approbation répond désormais à l'appui avant de construire la
+carte (#749, `d665c707`, GO Vincent « Ok go »), et ce module est épinglé par
+le GO — le négociant refuse tout ordre jusqu'au prochain `/checkpoint`.
+Avant cela, la campagne avait été rouverte le 2026-10-06 18:00 UTC sur
+`bf01b5e7`. La page Trade suit un gabarit unique validé par Vincent (#746) ;
+le lien Screener de Telegram ouvre le Screener du jour (#748). Aucun trade
+ouvert : DOGE #15 sorti au stop le 2026-10-06 19:18 UTC (−3,04 $, −1,10R),
+SUI #17 le 2026-10-07 00:22 UTC (−3,97 $, −1,08R), AAVE #3 le 2026-10-04
+21:19 UTC (−1,96 $, −1,07R). La Target sélectionnable attend (décision
+Vincent 2026-10-07).
 
 | composant | état exact |
 |---|---|
@@ -105,8 +107,9 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 
 **Ce qui revient à Vincent, et rien d'autre :**
 
-1. Au fil des trades Testnet, ou au 2026-10-09 : prolonger, arrêter ou
-   ajuster la campagne, sur le bilan de ses trades.
+1. Rouvrir la campagne Testnet par `/checkpoint` sur `d665c707` (fermée par
+   #749), puis, au 2026-10-09 : prolonger, arrêter ou ajuster, sur le bilan
+   de ses trades (trois stops sur trois à ce jour).
 2. Le Mainnet : une décision distincte, jamais une bascule.
 3. Une reprise automatique quand une détection échoue : l'alerte existe
    (#714), la détection ne réessaie toujours pas.
