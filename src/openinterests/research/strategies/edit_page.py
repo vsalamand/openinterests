@@ -32,7 +32,37 @@ CSS = ("<style>.erow{display:flex;gap:10px;align-items:baseline;padding:12px 16p
        "color:#F2F2F0;font:inherit;cursor:pointer}.btns .primary{background:#F2F2F0;color:#0B0B0D}.say{margin:10px 16px;"
        "color:#FB7185}.pick{padding:12px 0;border-top:1px solid #1E1E22;cursor:pointer}.pick small{display:block;color:#9A9A96}"
        "@media(hover:hover){.erow:hover,.pick:hover{background:#17171A}.btns button:hover{border-color:#4A4A52}}"
-       "button:focus-visible,.erow:focus-visible{outline:2px solid #58A6FF;outline-offset:2px}</style>")
+       "button:focus-visible,.erow:focus-visible{outline:2px solid #58A6FF;outline-offset:2px}"
+       ".oimx{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.oimx th{color:#9A9A96;font-weight:500;"
+       "text-align:left;padding:6px 8px}.oimx td{padding:6px 8px;border-top:1px solid #1E1E22;cursor:pointer}.oimx small{display:block;"
+       "color:#9A9A96;font-size:11.5px}.oimx td.on{color:#58A6FF;background:#17171A}@media(hover:hover){.oimx td:hover{background:#17171A}}</style>")
+
+def _bound(name: str, unit: str = " %") -> str:
+    lo, hi = doc.RISK_BOUNDS[name]
+    f = (lambda x: f"{(x * 100).normalize():f}") if unit == " %" else (lambda x: f"{x}")
+    return f"{f(lo)}{unit} to {f(hi)}{unit}"
+
+
+#: THE RISK RULES THE DRAFT SETS (mandate §6, mock-up screen 9): field (exposure ones
+#: dotted), label, kind, where it applies, what it does with the code's bound, choices.
+RISK = [
+    ["capital_base", "Capital base", "choice", "the base",
+     "Reference amount: typed in the admin, dated, frozen on each plan. Hyperliquid account: the execution account's "
+     "value on Testnet, read at most 60 s before the plan; never a key. The withdrawable is a capacity, never a base.",
+     [["reference", "Reference amount"], ["hyperliquid_account_value", "Hyperliquid account"]]],
+    ["risk_per_plan", "Risk per plan", "pct", "per plan", f"Of the base, at the buy limit: {_bound('risk_per_plan')}."],
+    ["stop_max", "Stop at most", "pct", "entry", f"Bounds the entry zone under the buy limit: {_bound('stop_max')}."],
+    ["r_at_limit", "R at the limit", "number", "entry",
+     f"R to the Target at the buy limit; lowers the limit, never rejects: {_bound('r_at_limit', '')}."],
+    ["validity_hours", "Valid for", "hours", "signal", f"How long a plan stays valid: {_bound('validity_hours', ' h')}."],
+    ["plans_per_detection", "Plans per detection", "count", "detection",
+     f"The most plans one detection issues: {_bound('plans_per_detection', '')}."],
+    ["exposure.per_instrument", "Cap per instrument", "pct", "exposure", "Residual risk of the open plans on one instrument."],
+    ["exposure.book", "Cap for the book", "pct", "exposure", f"Residual risk of all open plans: {_bound('exposure_book')}."],
+    ["exposure.mode", "When a cap is exceeded", "choice", "exposure",
+     "Alert only, or block at approval, or block at issuance. Nothing is wired to orders before decision R2.",
+     [["alert", "alert"], ["block_at_approval", "block at approval"], ["block_at_issuance", "block at issuance"]]],
+]
 
 SCRIPT = r"""
 (function () {
@@ -71,7 +101,12 @@ SCRIPT = r"""
     });
     el("oilist").innerHTML = rows;
     el("oiresult").innerHTML = '<div class="sgroup">Result · ' + esc(w.kind) + '</div><p class="prose">' + esc(w.result) +
-      '</p><div class="sgroup">Risk</div><p class="prose">' + esc(w.risk) + "</p>";
+      '</p><div class="sgroup">Risk · ' + (S.draft ? "draft" : "v" + d.version) + "</div>" + riskRows(d.risk) +
+      '<div class="erow"><b>Minimum order</b><span class="where">Hyperliquid</span><span class="rule">$10 notional · read-only</span></div>';
+    Array.prototype.forEach.call(document.querySelectorAll(".erow[data-r]"), function (r) {
+      r.onclick = function () { S.ropen = S.ropen === r.dataset.r ? null : r.dataset.r; render(); };
+    });
+    if (el("oirdone")) { el("oirdone").onclick = setRisk; }
     //: WITHOUT A DRAFT the page shows the latest version: the first edit makes the draft
     el("oihead").textContent = !S.draft ? "v" + d.version + " · edit to make a draft"
       : d.version === 1 && !d.from_version ? "Draft · new" : "Draft · from v" + d.from_version + " · not running";
@@ -117,10 +152,21 @@ SCRIPT = r"""
           return '<div class="pick" data-tf="' + tf + '" data-el="' + e + '"' + (on ? ' style="color:#58A6FF"' : "") + "><b>" +
             esc(j.names[e]) + "</b> " + (x.state === "undecidable" ? "<small>" + esc(x.reason) + "</small>"
             : esc(x.value) + "<small>" + (x.origin_ms ? esc(day(x.origin_ms)) + " · " : "") + esc(x.state) + "</small>") + "</div>"; }).join("");
+        //: THE WHOLE MATRIX ON A DESKTOP, one timeframe at a time on a phone (mandate §8.7)
+        var wide = window.matchMedia("(min-width: 900px)").matches;
+        if (wide) {
+          rows = '<div style="overflow-x:auto"><table class="oimx"><tr><th></th>' + tfs.map(function (t) { return "<th>" + t + "</th>"; }).join("") +
+            "</tr>" + Object.keys(j.names).map(function (e) {
+              return "<tr><th>" + esc(j.names[e]) + "</th>" + tfs.map(function (t) {
+                var x = j.matrix[t][e], on = t === c.params.timeframe && e === c.params.element;
+                return '<td data-tf="' + t + '" data-el="' + e + '"' + (on ? ' class="on"' : "") + ">" + (x.state === "undecidable"
+                  ? "<small>" + esc(x.reason) + "</small>" : esc(x.value) + "<small>" + (x.origin_ms ? esc(day(x.origin_ms)) + " · " : "") +
+                  esc(x.state) + "</small>") + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>";
+        }
         box.innerHTML = '<label>Levels read on</label><input id="oicoin" value="' + esc(j.coin) + '" autocapitalize="characters">' +
           "<p>Key level · " + esc(j.coin) + " at " + new Date(j.at_ms).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}) +
-          '</p><div class="btns" style="margin:8px 0;flex-wrap:wrap">' + tfs.map(function (t) {
-            return '<button data-tab="' + t + '"' + (t === tf ? ' class="primary"' : "") + ">" + t + "</button>"; }).join("") + "</div>" + rows;
+          "</p>" + (wide ? "" : '<div class="btns" style="margin:8px 0;flex-wrap:wrap">' + tfs.map(function (t) {
+            return '<button data-tab="' + t + '"' + (t === tf ? ' class="primary"' : "") + ">" + t + "</button>"; }).join("") + "</div>") + rows;
         el("oicoin").onclick = function (ev) { ev.stopPropagation(); };
         el("oicoin").onkeydown = function (ev) { if (ev.key !== "Enter") return;
           picked = el("oicoin").value.trim().toUpperCase(); box.innerHTML = "<p>Reading the levels of " + esc(picked) + "…</p>"; levels(c); };
@@ -132,6 +178,29 @@ SCRIPT = r"""
       }
       draw(pick);
     }).catch(function () { var box = el("oimatrix"); if (box) box.innerHTML = "<p>The strategy editor is not running.</p>"; });
+  }
+  function riskValue(risk, f) { var p = f.split("."); return p.length === 2 ? risk[p[0]][p[1]] : risk[f]; }
+  function riskShown(spec, v) {
+    if (spec[2] === "choice") { return spec[5].filter(function (o) { return o[0] === v; })[0][1]; }
+    return spec[2] === "pct" ? shift(String(v), 2) + " %" : spec[2] === "hours" ? v + " h" : String(v);
+  }
+  function riskRows(risk) {                    // the draft's risk rules, each set within the code's bounds
+    return K.risk.map(function (spec) {
+      var f = spec[0], v = riskValue(risk, f), out = '<div class="erow" tabindex="0" data-r="' + f + '"><b>' + esc(spec[1]) +
+        '</b><span class="where">' + esc(spec[3]) + '</span><span class="rule">' + esc(riskShown(spec, v)) + " ›</span></div>";
+      if (S.ropen !== f) return out;
+      out += '<div class="panel"><p>' + esc(spec[4]) + "</p><label>" + esc(spec[1]) + (spec[2] === "pct" ? " (%)" : spec[2] === "hours" ? " (h)" : "") + "</label>";
+      out += spec[2] === "choice" ? '<select id="oirv">' + spec[5].map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === v ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>"
+        : '<input id="oirv" inputmode="decimal" value="' + esc(spec[2] === "pct" ? shift(String(v), 2) : v) + '">';
+      return out + '<div class="btns" style="margin:14px 0 0"><button class="primary" id="oirdone">Done</button></div></div>';
+    }).join("");
+  }
+  function setRisk(ev) {
+    ev.stopPropagation();
+    var spec = K.risk.filter(function (s) { return s[0] === S.ropen; })[0], raw = el("oirv").value.trim();
+    var value = spec[2] === "pct" ? shift(raw, -2) : spec[2] === "hours" || spec[2] === "count" ? (/^\d+$/.test(raw) ? +raw : raw) : raw;
+    post("edit", {op: "risk", field: spec[0].split(".").pop(), value: value}).then(function (r) { if (apply(r)) S.ropen = null, render(); });
   }
   function act(ev) {
     ev.stopPropagation();
@@ -178,7 +247,7 @@ def edit_page(ident: str, name: str) -> str:
                                       for e in doc.EDITABLE_ELEMENTS},
            "help": {e: list(v) for e, v in words.HELP.items()}, "defaults": {e: list(v) for e, v in words.DEFAULTS.items()},
            "labels": {e: list(v) for e, v in words.LABELS.items()}, "arity": doc.ARITY, "cmp": CMP,
-           "percent": list(PERCENT), "groups": [[g, es] for g, es in groups.items()]}
+           "percent": list(PERCENT), "groups": [[g, es] for g, es in groups.items()], "risk": RISK}
     kinds = "".join(f'<option value="{k}">{h(words.KINDS[k])}</option>' for k in doc.EDITABLE_RESULTS)
     body = (pages.CSS + CSS + f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a>'
             f'<div class="vhead"><span class="pill" id="oihead">Draft</span><h1 id="oititle">{h(name)}</h1>'
