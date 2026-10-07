@@ -101,6 +101,14 @@ def render_live(snap, paper_dir) -> None:
                                                  marks=live["marks"]))
         except Exception:                               # noqa: BLE001
             logging.getLogger(__name__).exception("momentum live pages not rendered")
+        #: THE STRATEGIES PAGES (Strategy Editor): the store read, never written; reached at
+        #: their address until the fifth tab is validated.
+        try:
+            from openinterests.research.strategies import pages as strategy_pages
+            fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
+                                                  now_ms=int(maintenant * 1000)))
+        except Exception:                               # noqa: BLE001
+            logging.getLogger(__name__).exception("strategies pages not rendered")
     dashboard.write_site(fichiers, site)
 
 
