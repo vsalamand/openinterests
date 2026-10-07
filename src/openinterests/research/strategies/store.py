@@ -1,0 +1,150 @@
+"""THE STRATEGY STORE (mandate §4): versions and drafts as files, under the editor's root
+(`<OI_MOMENTUM_DIR>/strategies/`), the specialists store's mechanics
+(`openinterests.specialists.store`):
+
+    <id>/strategy.json   identity: id, name, created_at
+    <id>/v<n>.json       a version, immutable: the document and its rules' sha256
+    <id>/draft.json      one per strategy, rewritten on each edit, removed on save
+
+A VERSION IS NEVER REWRITTEN: saving a draft writes the next version, and saving one
+whose rules are its base version's writes none. Momentum's versions are exported from
+the code once (`seed`). Which version RUNS is the engine's, never the store's: today
+Momentum v4 (`RUNNING`); nothing saved here runs.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+from . import document as doc
+from . import momentum
+
+ROOT_NAME = "strategies"
+#: THE ONE STRATEGY THAT RUNS, AND ITS VERSION — read from the engine, never chosen here.
+RUNNING = {momentum.ID: max(momentum.DATES)}
+_ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+
+
+class StoreRefusal(Exception):
+    """An operation refused before anything is written."""
+
+
+def _write(path: Path, obj, *, new: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if new and path.exists():
+        raise StoreRefusal(f"{path.name} already exists — a version is never rewritten")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, sort_keys=True, ensure_ascii=False, indent=1) + "\n")
+    os.replace(tmp, path)
+
+
+def _read(path: Path):
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def _dir(root, ident: str) -> Path:
+    if not isinstance(ident, str) or not _ID.match(ident) or not 3 <= len(ident) <= 40:
+        raise StoreRefusal("a strategy id is 3 to 40 lowercase letters, digits and single hyphens")
+    return Path(root) / ROOT_NAME / ident
+
+
+def seed(root) -> list:
+    """Momentum's versions exported once; the ones already written are left as they are."""
+    d = _dir(root, momentum.ID)
+    if not (d / "strategy.json").exists():
+        _write(d / "strategy.json", {"id": momentum.ID, "name": momentum.NAME,
+                                     "created_at": momentum.DATES[1]}, new=True)
+    written = []
+    for v in momentum.versions():
+        path = d / f"v{v['version']}.json"
+        if not path.exists():
+            _write(path, dict(v, sha256=doc.fingerprint(v)), new=True)
+            written.append(v["version"])
+    return written
+
+
+def strategies(root) -> list:
+    base = Path(root) / ROOT_NAME
+    return [_read(p) for p in sorted(base.glob("*/strategy.json"))] if base.exists() else []
+
+
+def versions(root, ident) -> list:
+    d = _dir(root, ident)
+    nums = sorted(int(m.group(1)) for p in d.glob("v*.json") if (m := re.fullmatch(r"v(\d+)\.json", p.name)))
+    return [_read(d / f"v{n}.json") for n in nums]
+
+
+def load(root, ident, n) -> dict:
+    v = _read(_dir(root, ident) / f"v{int(n)}.json")
+    if v is None:
+        raise StoreRefusal(f"{ident} has no version {n}")
+    return v
+
+
+def draft(root, ident) -> "dict | None":
+    return _read(_dir(root, ident) / "draft.json")
+
+
+def _identity(root, ident) -> dict:
+    s = _read(_dir(root, ident) / "strategy.json")
+    if s is None:
+        raise StoreRefusal(f"no strategy {ident!r}")
+    return s
+
+
+def create(root, *, ident: str, name: str, rules: dict, now: str) -> dict:
+    """A new strategy, its first rules as a draft: saving it writes its version 1."""
+    d = _dir(root, ident)
+    if (d / "strategy.json").exists():
+        raise StoreRefusal(f"strategy {ident!r} already exists")
+    if not isinstance(name, str) or not name.strip():
+        raise StoreRefusal("a strategy needs a name")
+    first = dict(doc.rules(rules) if "selection" in rules else rules, schema=doc.SCHEMA, id=ident,
+                 name=name.strip(), version=1, from_version=None, created_at=now, rules_text="")
+    errors = doc.validate(first, editable=True)
+    if errors:
+        raise StoreRefusal("; ".join(errors))
+    _write(d / "strategy.json", {"id": ident, "name": name.strip(), "created_at": now}, new=True)
+    _write(d / "draft.json", first)
+    return first
+
+
+def edit(root, ident, *, rules: dict, rules_text: str = "", now: str) -> dict:
+    """The strategy's one draft, from its latest version (or its draft), with these rules."""
+    ident_doc = _identity(root, ident)
+    vs = versions(root, ident)
+    base = vs[-1]["version"] if vs else None
+    n = (base or 0) + 1
+    d = dict(doc.rules(rules), schema=doc.SCHEMA, id=ident, name=ident_doc["name"], version=n,
+             from_version=base, created_at=now, rules_text=rules_text)
+    errors = doc.validate(d, editable=True)
+    if errors:
+        raise StoreRefusal("; ".join(errors))
+    _write(_dir(root, ident) / "draft.json", d)
+    return d
+
+
+def discard(root, ident) -> None:
+    path = _dir(root, ident) / "draft.json"
+    if path.exists():
+        path.unlink()
+
+
+def save(root, ident, *, now: str) -> dict:
+    """The version holding the draft's rules: its base version when nothing changed (no new
+    version), else the next one. The draft is removed either way."""
+    d = draft(root, ident)
+    if d is None:
+        raise StoreRefusal(f"{ident} has no draft to save")
+    vs = versions(root, ident)
+    if vs and doc.fingerprint(vs[-1]) == doc.fingerprint(d):
+        discard(root, ident)
+        return vs[-1]
+    n = (vs[-1]["version"] + 1) if vs else 1
+    v = dict(d, version=n, from_version=vs[-1]["version"] if vs else None, created_at=now)
+    doc.check(v, editable=True)
+    _write(_dir(root, ident) / f"v{n}.json", dict(v, sha256=doc.fingerprint(v)), new=True)
+    discard(root, ident)
+    return load(root, ident, n)
