@@ -1,0 +1,207 @@
+"""THE THREE-STATE EVALUATOR (mandate §5.1): every criterion of a strategy judged on one
+instrument at one instant — PASS, FAIL or UNDECIDABLE — with its value, the instant of
+its data and its reason. An instrument is selected when every criterion passes;
+undecidable never counts as a pass. Every criterion is judged (the preview shows them
+all); `first` is the first that did not pass, in the document's order — the one reason
+the production detection records, in its own words.
+
+A `Reading` is what was read for one instrument at one instant: its Daily and 4h
+candles (or the reason they were not read), the asset context read at the instant,
+the open interest of the captures 72 h and 24 h before, and the comparators' changes.
+Only candles CLOSED by the instant are used: a forming candle is never read. The
+values come from the engine's own functions (`indicators`, `pivot4h`); nothing here
+reads a file or the network.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from openinterests.research.momentum_breakout import indicators, pivot4h
+
+D = Decimal
+PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"
+DAY, H4 = 86_400_000, pivot4h.FOUR_HOURS_MS
+NO_STRUCTURE = "no confirmed structure (pivot high, then a higher low, price between)"
+RETIRED = "a retired element is not evaluated"
+
+
+@dataclass(frozen=True)
+class Verdict:
+    element: str
+    state: str
+    value: "str | None"
+    at_ms: "int | None"
+    reason: "str | None"
+
+
+@dataclass
+class Reading:
+    coin: str
+    signal_candle_ms: int                    # the 4h candle that closed at the instant
+    at_ms: int                               # the instant (the asset contexts' read)
+    daily: "list | str" = "Daily candles not read"
+    four_hours: "list | str" = "4h candles not read"
+    ctx: "dict | None" = None                # day_notional, funding, oi_now, mark
+    oi_d3: "tuple | None" = None             # (open interest, capture instant)
+    oi_d1: "tuple | None" = None
+    comparators: "dict | None" = None        # {"BTC": (change_24h, change_7d), …}
+
+
+def _pct(x) -> str:
+    return f"{(D(x) * 100).normalize():f} %"
+
+
+class _Facts:
+    """The values one reading gives, computed once, from closed candles only."""
+
+    def __init__(self, r: Reading):
+        self.r = r
+        self._daily = self._four = None
+
+    def daily(self):
+        """(closed Daily candles, the instant their last one closed) or the reason."""
+        if self._daily is None:
+            cs = self.r.daily
+            if isinstance(cs, str):
+                self._daily = cs
+            else:
+                cs = [k for k in cs if k["t"] + DAY <= self.r.signal_candle_ms][-indicators.WINDOW:]
+                self._daily = ((cs, cs[-1]["t"] + DAY) if len(cs) >= indicators.MIN_CANDLES
+                               else "daily history too short")
+        return self._daily
+
+    def four(self):
+        """(structure facts, the instant the last 4h candle closed) or the reason."""
+        if self._four is None:
+            cs = self.r.four_hours
+            if isinstance(cs, str):
+                self._four = cs
+            else:
+                cs = [k for k in cs if k["t"] <= self.r.signal_candle_ms]
+                try:
+                    self._four = (pivot4h.structure_facts(cs), cs[-1]["t"] + H4)
+                except (indicators.TooShort, IndexError):
+                    self._four = "4h history too short"
+        return self._four
+
+
+def _compare(value: D, comparison: str, values: list) -> bool:
+    v = [D(x) for x in values]
+    return {"above": lambda: value > v[0], "below": lambda: value < v[0],
+            "at_most": lambda: value <= v[0], "at_least": lambda: value >= v[0],
+            "between": lambda: v[0] <= value <= v[1]}[comparison]()
+
+
+def _daily(f, c, coin):
+    got = f.daily()
+    if isinstance(got, str):
+        return UNDECIDABLE, None, None, got
+    cs, at = got
+    e, cmp, values = c["element"], c["comparison"], c["values"]
+    if e == "daily.close_vs_ema":
+        n = int(c["params"]["n"])
+        if len(cs) < n:
+            return UNDECIDABLE, None, at, "daily history too short"
+        ema = indicators.ema_last(cs, n)
+        ok = cs[-1]["c"] > ema if cmp == "closes_above" else cs[-1]["c"] < ema
+        side = "below" if cmp == "closes_above" else "above"
+        return (PASS if ok else FAIL), f"{cs[-1]['c']} vs {ema:.6g}", at, None if ok else f"{side} the {n} EMA"
+    if e in ("daily.relative_strength_7d", "daily.relative_strength_24h_7d"):
+        mine = (indicators.change(cs, 1), indicators.change(cs, 7))
+        theirs = {n: v for n, v in (f.r.comparators or {}).items() if n in indicators.comparators(coin)}
+        if not theirs:
+            return UNDECIDABLE, None, at, "comparator candle not served"
+        both = e.endswith("24h_7d")
+        beaten = [n for n, t in theirs.items() if (indicators.beats(mine, t) if both else mine[1] > t[1])]
+        ok = bool(beaten)
+        return (PASS if ok else FAIL), (" · ".join(beaten) or "none"), at, None if ok else (
+            "no outperformance" if both else "no 7-day outperformance")
+    if e == "daily.close_above_20d_high":
+        ok = indicators.breakout(cs)
+        return (PASS if ok else FAIL), str(indicators.high_before(cs, 20)), at, None if ok else "no breakout"
+    if e in ("daily.body", "daily.upper_wick"):
+        clean = indicators.cleanliness(cs[-1])
+        if clean is None:
+            return FAIL, None, at, "breakout not clean"
+        value = clean[0] if e == "daily.body" else clean[1]
+        ok = _compare(value, cmp, values)
+        return (PASS if ok else FAIL), str(value), at, None if ok else "breakout not clean"
+    value = {"daily.rsi": lambda: indicators.rsi_last(cs, 14), "daily.adx": lambda: indicators.adx_last(cs, 14),
+             "daily.change_24h": lambda: indicators.change(cs, 1),
+             "daily.change_7d": lambda: indicators.change(cs, 7)}[e]()
+    ok = _compare(value, cmp, values)
+    reason = {"daily.rsi": "RSI out of band", "daily.adx": f"ADX ≤ {values[0]}" if values else "ADX",
+              "daily.change_24h": "24 h change out of band",
+              "daily.change_7d": "7-day change out of band"}[e]
+    return (PASS if ok else FAIL), str(value), at, None if ok else reason
+
+
+def _four_hours(f, c):
+    got = f.four()
+    if isinstance(got, str):
+        return UNDECIDABLE, None, None, got
+    facts, at = got
+    e = c["element"]
+    if e == "4h.structure_abc":
+        s = facts["structure"]
+        if s is None:
+            return FAIL, None, at, NO_STRUCTURE
+        return PASS, f"A {s['origin']} · B {s['entry']} · C {s['low']}", at, None
+    key, what = ("change_24h", "24 h change") if e == "4h.change_24h" else ("change_7d", "7-day change")
+    ok = _compare(facts[key], c["comparison"], c["values"])
+    side = "above" if c["comparison"] == "at_most" else "below"
+    return (PASS if ok else FAIL), str(facts[key]), at, None if ok else f"{what} {side} {_pct(c['values'][0])}"
+
+
+def _context(r: Reading, c):
+    if r.ctx is None:
+        return UNDECIDABLE, None, None, "Hyperliquid context unreadable"
+    e, at = c["element"], r.at_ms
+    if e == "ctx.funding":
+        f = r.ctx.get("funding")
+        if f is None:
+            return UNDECIDABLE, None, at, "funding unknown"
+        f = D(f)
+        ok = _compare(f, c["comparison"], c["values"])
+        reason = None if ok else ("funding extreme" if f >= pivot4h.FUNDING_EXTREME else "funding above threshold")
+        return (PASS if ok else FAIL), str(f), at, reason
+    past = r.oi_d3 if e == "ctx.oi_vs_72h" else r.oi_d1
+    if past is None:                         # judged first, as the engine does
+        return UNDECIDABLE, None, at, "Hyperliquid open-interest history missing"
+    if r.ctx.get("oi_now") is None:
+        return UNDECIDABLE, None, at, "open interest not read"
+    now, before = D(r.ctx["oi_now"]), D(past[0])
+    ok = now > before if c["comparison"] == "rising" else now < before
+    return (PASS if ok else FAIL), f"{now} vs {before}", past[1], None if ok else (
+        "open interest not rising" if c["comparison"] == "rising" else "open interest not falling")
+
+
+def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
+    f = facts or _Facts(r)
+    e = c["element"]
+    if e.startswith("retired."):
+        out = (UNDECIDABLE, None, None, RETIRED)
+    elif e.startswith("daily."):
+        out = _daily(f, c, r.coin)
+    elif e.startswith("4h."):
+        out = _four_hours(f, c)
+    else:
+        out = _context(r, c)
+    return Verdict(e, *out)
+
+
+def evaluate(doc: dict, r: Reading) -> dict:
+    """{"universe": Verdict, "verdicts": [Verdict…], "selected": bool, "first": Verdict | None}."""
+    floor = D(doc["selection"]["universe"]["notional_24h_floor"])
+    if r.ctx is None:
+        uni = Verdict("universe", UNDECIDABLE, None, None, "Hyperliquid context unreadable")
+    else:
+        ntl = D(r.ctx["day_notional"])
+        ok = ntl > floor
+        uni = Verdict("universe", PASS if ok else FAIL, str(ntl), r.at_ms,
+                      None if ok else f"24 h volume ≤ ${(floor / 1_000_000).normalize():f} M")
+    f = _Facts(r)
+    verdicts = [judge(c, r, f) for c in doc["selection"]["criteria"]]
+    first = next((v for v in [uni, *verdicts] if v.state != PASS), None)
+    return {"universe": uni, "verdicts": verdicts, "selected": first is None, "first": first}
