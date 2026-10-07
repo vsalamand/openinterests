@@ -58,9 +58,12 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
         if not lock.acquire(blocking=False):
             raise ed.Refused("a preview is already running — try again in a moment")
         try:
-            return pv.run({k: v for k, v in doc.items() if k != "sha256"}, coins, root=root,
-                          now_ms=int(clock() * 1000), base=base, capital=capital, read=read,
-                          contexts=contexts or capture.read, pacer=pacer, oi_at=oi_at)
+            out = pv.run({k: v for k, v in doc.items() if k != "sha256"}, coins, root=root,
+                         now_ms=int(clock() * 1000), base=base, capital=capital, read=read,
+                         contexts=contexts or capture.read, pacer=pacer, oi_at=oi_at)
+            out["of"] = {"name": doc["name"], "version": doc["version"], "draft": bool(body.get("draft")),
+                         "from_version": doc.get("from_version"), "base_version": None if base is None else base["version"]}
+            return out
         except ValueError as exc:
             raise ed.Refused(str(exc)) from None
         finally:

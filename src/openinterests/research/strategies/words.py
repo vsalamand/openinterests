@@ -172,6 +172,65 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"})}
 
 
+MINUS = "\u2212"
+
+
+def _signed(v: Decimal, places: int, unit: str = "") -> str:
+    q = v.quantize(D(1).scaleb(-places))
+    return f"{'+' if q > 0 else MINUS if q < 0 else ''}{abs(q):f}{unit}"
+
+
+def _short(x) -> str:
+    """A big count in three figures: 23238105.97 → 23.2M."""
+    v = D(x)
+    for size, unit in ((D(10) ** 9, "B"), (D(10) ** 6, "M"), (D(10) ** 3, "k")):
+        if abs(v) >= size:
+            q = v / size
+            return f"{q.quantize(D('0.01') if abs(q) < 10 else D('0.1') if abs(q) < 100 else D(1)):f}{unit}"
+    return f"{v.normalize():f}"
+
+
+def _pair(text: str) -> tuple:
+    a, b = text.split(" vs ")
+    return D(a), D(b)
+
+
+def _like(x: Decimal, model: Decimal) -> Decimal:
+    """x with as many decimals as the close it is compared with (an EMA beside its close)."""
+    return x.quantize(D(1).scaleb(min(model.as_tuple().exponent, 0)))
+
+
+def shown(element: str, value) -> str:
+    """A verdict's value as the preview shows it (« 68.9 », « −3.9 % », « 11.615 › EMA 9.162 »)."""
+    if value is None:
+        return "none"
+    v = str(value)
+    if element == "universe":
+        return f"${_short(v)}"
+    if element in ("daily.rsi", "daily.adx"):
+        return f"{D(v).quantize(D('0.1')):f}"
+    if element in ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d"):
+        return _signed(D(v) * 100, 1, " %")
+    if element in ("daily.body", "daily.upper_wick"):
+        return f"{(D(v) * 100).quantize(D(1)):f} % of the range"
+    if element == "daily.close_above_20d_high":
+        return f"20-day high {D(v).normalize():f}"
+    if element.startswith("daily.relative_strength"):
+        return "beats none" if v == "none" else f"beats {v}"
+    if element == "ctx.funding":
+        return f"{(D(v) * 100).normalize():f} %/h"
+    if element == "daily.close_vs_ema":
+        a, b = _pair(v)
+        return f"{a:f} {'›' if a > b else '‹'} EMA {_like(b, a):f}"
+    if element in ("ctx.oi_vs_72h", "ctx.oi_vs_24h"):
+        a, b = _pair(v)
+        return f"{_short(a)} {'›' if a > b else '‹'} {_short(b)} ({_signed((a / b - 1) * 100, 1, ' %')})"
+    if element == "level.key":
+        a, b = _pair(v)
+        return f"{a:f} {'›' if a > b else '‹' if a < b else '='} {b:f}"
+    return v
+
+
 def of(doc: dict, *, capital: "str | None" = None) -> dict:
     """The words of a whole document, for the editor's page."""
     return {"universe": list(universe(doc)), "criteria": [list(criterion(c)) for c in doc["selection"]["criteria"]],

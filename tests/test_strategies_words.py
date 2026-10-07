@@ -52,3 +52,27 @@ def test_the_diff_names_a_changed_band_an_added_and_a_removed_criterion():
     assert rows["RSI 14"] == {"change": "changed", "label": "RSI 14", "where": "Daily",
                               "before": "55 to 75", "after": "50 to 75"}
     assert rows["ADX 14"]["change"] == "removed" and rows["Open interest"]["change"] == "added"
+
+
+def test_a_verdict_s_value_reads_as_the_mock_ups_write_it():
+    """AVAX's values at 2026-10-07 12:00 UTC, as the preview of mock-up screen 8 shows them."""
+    m = "−"
+    for element, value, shown in [
+            ("universe", "23238105.9788600057", "$23.2M"), ("universe", "310000", "$310k"),
+            ("universe", "1234567890", "$1.23B"), ("daily.rsi", "68.91815842912677485271759444", "68.9"),
+            ("daily.adx", "45.05022772905801630300346297", "45.1"),
+            ("4h.change_24h", "-0.0386397412361220386397412361", f"{m}3.9 %"),
+            ("daily.change_7d", "0.0144", "+1.4 %"), ("daily.change_24h", "0.0001", "0.0 %"),
+            ("daily.close_vs_ema", "11.615 vs 9.16193", "11.615 › EMA 9.162"),
+            ("daily.close_vs_ema", "0.093699 vs 0.0884183", "0.093699 › EMA 0.088418"),
+            ("daily.close_vs_ema", "9 vs 9.6", "9 ‹ EMA 10"),
+            ("ctx.oi_vs_72h", "4150102.8199999998 vs 3780470.7999999998", "4.15M › 3.78M (+9.8 %)"),
+            ("ctx.oi_vs_24h", "3000 vs 4000", f"3.00k ‹ 4.00k ({m}25.0 %)"),
+            ("ctx.funding", "0.0000125", "0.00125 %/h"), ("daily.relative_strength_7d", "ETH", "beats ETH"),
+            ("daily.relative_strength_24h_7d", "none", "beats none"),
+            ("daily.close_above_20d_high", "12.30", "20-day high 12.3"), ("daily.body", "0.6249", "62 % of the range"),
+            ("level.key", "10.997 vs 12.019", "10.997 ‹ 12.019"), ("level.key", "12.5 vs 12.019", "12.5 › 12.019"),
+            ("level.key", "12.019 vs 12.019", "12.019 = 12.019"),
+            ("4h.structure_abc", "A 10.8 · B 11.74 · C 10.934", "A 10.8 · B 11.74 · C 10.934"),
+            ("4h.structure_abc", None, "none")]:
+        assert w.shown(element, value) == shown, element

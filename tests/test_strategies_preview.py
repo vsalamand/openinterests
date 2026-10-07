@@ -53,6 +53,23 @@ def test_avax_selected_with_the_plan_the_engine_issued_sui_and_doge_not(tmp_path
     trend = next(v for v in rows["AVAX"]["verdicts"] if v["label"] == "Trend")
     assert (trend["state"], trend["at_ms"], trend["rule"]) == ("pass", 1791331200000, "close above EMA 50")
     assert not any(tmp_path.iterdir())                                  # a preview writes nothing
+    assert rows["AVAX"]["mark"] == "10.998" and trend["shown"] == "11.615 › EMA 9.162"
+    assert rows["AVAX"]["plan_rows"] == [
+        ["Buy up to", "11.295", "2R to the Target"], ["Stop", "10.933", "one step under C"],
+        ["Target", "12.019", "previous month high · 29 Sep"], ["Size", "13.81", "AVAX · $156"],
+        ["Risk", "$5.00", "1 % of $500 reference, set 2 Oct"]]                # mock-up screen 8
+    assert "plan_rows" not in rows["SUI"] and rows["SUI"]["plan"] is None
+
+
+def test_a_plan_the_template_refuses_reads_as_its_reason():
+    assert preview.plan_rows("the price is at or under the stop", {"amount": "500", "at": "2026-10-02"}, "AVAX",
+                             momentum.version(4)) == [["No plan", "", "the price is at or under the stop"]]
+    plan = {"buy_limit": "2.5", "limit_basis": "10 % stop limit", "initial_stop": "2.25", "size_ref": "20",
+            "risk_ref_usd": "5.004", "target": {"price": "3", "kind": "all-time high"}}
+    doc = momentum.version(4)
+    doc["risk"] = dict(doc["risk"], risk_per_plan="0.015")
+    assert preview.plan_rows(plan, {"amount": "333.5", "at": "2026-10-05T08:00:00.000Z"}, "SUI", doc)[2:] == [
+        ["Target", "3", "all-time high"], ["Size", "20", "SUI · $50"], ["Risk", "$5.00", "1.5 % of $333.5 reference, set 5 Oct"]]
 
 
 def test_more_than_ten_instruments_are_refused_before_any_read(tmp_path):

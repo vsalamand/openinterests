@@ -11,6 +11,7 @@ comes from the 5-minute captures under the root.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 
 from openinterests.research.momentum_breakout import candles as cd
@@ -80,7 +81,25 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
 def _verdict(v: ev.Verdict, c: "dict | None") -> dict:
     label, where, rule = words.criterion(c) if c else ("24h volume", "read", "")
     return {"element": v.element, "label": label, "where": where, "rule": rule, "state": v.state,
-            "value": v.value, "at_ms": v.at_ms, "reason": v.reason}
+            "value": v.value, "shown": words.shown(v.element, v.value), "at_ms": v.at_ms, "reason": v.reason}
+
+
+def _day(iso: str) -> str:
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).strftime("%-d %b")
+
+
+def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict) -> list:
+    """The plan block, row by row (label, figure, how it was reached): the reference size."""
+    if isinstance(plan, str):
+        return [["No plan", "", plan]]
+    t, size, limit = plan["target"], D(plan["size_ref"]), D(plan["buy_limit"])
+    share = (D(doc["risk"]["risk_per_plan"]) * 100).normalize()
+    return [["Buy up to", plan["buy_limit"], plan["limit_basis"]],
+            ["Stop", plan["initial_stop"], "one step under C"],
+            ["Target", t["price"], f"{t['kind']} · {_day(t['level_at'])}" if t.get("level_at") else t["kind"]],
+            ["Size", plan["size_ref"], f"{coin} · ${(size * limit).quantize(D(1)):f}"],
+            ["Risk", f"${D(plan['risk_ref_usd']).quantize(D('0.01')):f}",
+             f"{share:f} % of ${D(capital['amount']).normalize():f} reference, set {_day(capital['at'])}"]]
 
 
 def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None, capital: "dict | None" = None,
@@ -91,7 +110,7 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     rows = []
     for coin, r in rs.items():
         out = ev.evaluate(doc, r)
-        row = {"coin": coin, "selected": out["selected"],
+        row = {"coin": coin, "selected": out["selected"], "mark": (r.ctx or {}).get("mark"),
                "first": None if out["first"] is None else _verdict(out["first"], None)["reason"],
                "verdicts": [_verdict(out["universe"], None)] + [
                    _verdict(v, c) for v, c in zip(out["verdicts"], doc["selection"]["criteria"])],
@@ -112,6 +131,7 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
             row["plan"] = (template.plan(doc, {"facts": facts, "mark": r.ctx["mark"]}, sz=sz,
                                          capital_usd=capital["amount"], daily=daily, decision_ms=r.at_ms)
                            if sz is not None else "size decimals not served")
+            row["plan_rows"] = plan_rows(row["plan"], capital, coin, doc)
         rows.append(row)
     return {"instants": instants, "capital": capital, "instruments": rows,
             "say": "A preview explains one instant. It measures nothing."}
