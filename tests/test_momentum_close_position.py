@@ -17,7 +17,9 @@ from openinterests.research.machine.l4 import registry
 from openinterests.research.momentum_breakout import trader as T
 from openinterests.research.momentum_breakout import web_decide as W
 from tests.momentum_v3_example import PID
-from tests.test_momentum_testnet_trader import opened
+import pytest
+
+from tests.test_momentum_testnet_trader import Crash, opened
 from tests.test_momentum_web_decide import _call, desk
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -54,13 +56,13 @@ def test_two_presses_send_one_reduce_only_sale_and_the_exit_is_closed_by_you(tmp
     first = d.press(PID, "close")
     assert first["state"]["close"] == "confirming" and requests(tn) == []
     tn.cycle()
-    assert closes(tn) == [] and tn.held() == 370      # one press sends nothing
+    assert closes(tn) == [] and tn.held() == 361      # one press sends nothing
     out = d.press(PID, "close_confirm")
     assert out["ok"] and out["state"]["close"] == "closing"
     assert out["state"]["say"] == "Closing…"
     tn.cycle()
     [sale] = closes(tn)
-    assert D(str(sale["sz"])) == 370 and tn.held() == 0
+    assert D(str(sale["sz"])) == 361 and tn.held() == 0
     #: sold, not yet announced: the page says « Closed » only after the flat reading
     assert d.state(PID)["close"] == "closing"
     until_closed(tn)
@@ -105,14 +107,14 @@ def test_a_partial_close_keeps_the_rest_under_a_resized_stop(tmp_path, sdk_types
     tn.book.ioc_fraction = D("0.5")
     ask_close(tn)
     tn.cycle()
-    assert tn.held() == 185
+    assert tn.held() == 181
     tn.book.ioc_fraction = D(0)                        # the next attempt finds no buyer
     tn.cycle()
     [stop] = tn.stops().values()
-    assert (stop["sz"], stop["trigger"]) == (185, D("3.18"))
+    assert (stop["sz"], stop["trigger"]) == (181, D("3.18"))
     assert target in tn.book.resting.values()         # the Target sale stays until flat
     st = desk(tn).state(PID)
-    assert (st["close"], st["say"]) == ("partly", "Partly closed · 185 left · stop kept at 185")
+    assert (st["close"], st["say"]) == ("partly", "Partly closed · 181 left · stop kept at 181")
     assert not tn.log("closed")
     tn.book.ioc_fraction = D(1)
     until_closed(tn)
@@ -126,7 +128,7 @@ def test_after_five_attempts_the_close_stops_and_can_be_asked_again(tmp_path, sd
     ask_close(tn)
     for _ in range(T.MAX_CLOSE_ATTEMPTS + 3):
         tn.cycle()
-    assert len(closes(tn)) == T.MAX_CLOSE_ATTEMPTS and tn.held() == 370
+    assert len(closes(tn)) == T.MAX_CLOSE_ATTEMPTS and tn.held() == 361
     [alert] = [t for t in tn.sent if "the close is not complete" in t]
     assert alert.startswith("⚠️") and len(tn.stops()) == 1
     st = desk(tn).state(PID)
@@ -149,7 +151,7 @@ def test_an_unknown_state_closes_on_a_fresh_reading_and_keeps_the_protection(tmp
     ask_close(tn)
     tn.cycle()
     [sale] = closes(tn)
-    assert D(str(sale["sz"])) == 370 and tn.held() == 0
+    assert D(str(sale["sz"])) == 361 and tn.held() == 0
     assert len(tn.stops()) == 1                        # nothing cancelled while unknown
     st = desk(tn).state(PID)
     assert (st["close"], st["say"]) == (
@@ -208,5 +210,29 @@ def test_once_filled_the_page_is_told_the_fill_at_once(tmp_path, sdk_types):
     from openinterests.research.momentum_breakout import web
     tn = opened(tmp_path)
     st = desk(tn).state(PID)
-    assert st["panel"] == "filled" and st["fill"] == {"price": "3.45", "size": "370"}
+    assert st["panel"] == "filled" and st["fill"] == {"price": "3.45", "size": "361"}
     assert "Opening the position…" in web.DECIDE_JS and 'data-kind="held"' in web.DECIDE_JS
+
+
+def test_a_stop_between_the_new_stop_and_the_old_ones_cancel_keeps_one_stop(tmp_path, sdk_types):
+    """A partial close resizes the stop: the new one placed, then the old one cancelled.
+    A crash between the two leaves two stops; the restart keeps one, sized to the rest."""
+    tn = opened(tmp_path)
+    tn.book.ioc_fraction = D("0.5")
+    ask_close(tn)
+    tn.cycle()                                         # half sold: 181 left
+    tn.book.ioc_fraction = D(0)
+    real = tn.trader._cancel
+
+    def crash(cloid):
+        raise Crash()
+    tn.trader._cancel = crash
+    with pytest.raises(Crash):
+        tn.cycle()
+    assert len(tn.stops()) == 2                        # new one accepted, old one still there
+    tn.trader._cancel = real
+    tn.restart()
+    tn.cycle()
+    tn.cycle()
+    [stop] = tn.stops().values()
+    assert stop["sz"] == 181 == tn.held()

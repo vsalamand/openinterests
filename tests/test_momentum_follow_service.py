@@ -401,14 +401,15 @@ def test_a_plan_invalidated_before_entry_closes_without_a_reference_trade(tmp_pa
     assert f["result"]["exit"] is None and f["follow"]["observations"] == 3
 
 
-def test_after_the_trigger_the_target_sells_a_third_and_closes_the_approval(tmp_path):
+def test_after_the_trigger_the_target_sells_the_position_and_ends_the_plan(tmp_path):
     svc, clock, store = service(tmp_path, fiche=copy.deepcopy(V3))
     end = stream(svc, clock, [3.52, 3.58, 3.63, 3.60], start=E + S)
     svc.flush(end, force=True)
     f = store.load(V3["plan_id"])
     assert f["entry_window"]["state"] == "target reached"
     assert f["result"]["target_sale"]["price"] == "3.63"
-    assert f["status"] == "active" and f["running"]["plan"]["held_s"] == 3
+    assert f["result"]["exit"]["reason"] == "target" and f["result"]["exit"]["price"] == "3.63"
+    assert f["status"] == "closed" and f["running"] is None
 
 
 def test_a_new_plan_is_written_as_followed_at_its_first_observation(tmp_path):

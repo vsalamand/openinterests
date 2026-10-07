@@ -231,33 +231,35 @@ def test_confirm_is_refused_if_the_price_reached_the_stop_after_approve(tmp_path
 def test_confirm_sends_one_ioc_at_the_ask_sized_at_that_limit_then_protects_the_fill(
         tmp_path, sdk_types):
     """Vincent, 2026-10-04: the size is computed at the IOC limit really sent —
-    the Testnet ask read when the order leaves — 1 % of the reference capital
-    ($10,000 here) between it and the stop: 100 / (3.45 − 3.18) → 370."""
+    0.2 % over the Testnet ask read when the order leaves (Vincent, 2026-10-07):
+    3.45 × 1.002 = 3.4569 — 1 % of the reference capital ($10,000 here) between it
+    and the stop: 100 / (3.4569 − 3.18) → 361. It fills at the ask, 3.45; the
+    whole position is for sale at the Target (Vincent, 2026-10-07)."""
     tn = opened(tmp_path)
     entry = tn.orders(buy=True)
     assert len(entry) == 1
-    assert entry[0]["type"] == {"limit": {"tif": "Ioc"}} and entry[0]["px"] == 3.45
-    assert entry[0]["sz"] == 370.0 and entry[0]["reduce_only"] is False
+    assert entry[0]["type"] == {"limit": {"tif": "Ioc"}} and entry[0]["px"] == 3.4569
+    assert entry[0]["sz"] == 361.0 and entry[0]["reduce_only"] is False
     assert entry[0]["expires_after"] is not None
-    assert tn.held() == 370
+    assert tn.held() == 361
     [stop] = tn.stops().values()
-    assert (stop["trigger"], stop["sz"], stop["reduce_only"]) == (D("3.18"), 370, True)
+    assert (stop["trigger"], stop["sz"], stop["reduce_only"]) == (D("3.18"), 361, True)
     [sale] = [o for o in tn.book.resting.values() if o["trigger"] is None]
-    assert (sale["limit"], sale["sz"], sale["reduce_only"]) == (D("3.62"), 123, True)
+    assert (sale["limit"], sale["sz"], sale["reduce_only"]) == (D("3.62"), 361, True)
     #: THE THREE PRICES KEPT APART in the trade log
     sent = tn.log("sent")
     assert len(sent) == 1, sent
-    assert (sent[0]["ask"], sent[0]["limit_px"], sent[0]["quantity"]) == ("3.45", "3.45", "370")
+    assert (sent[0]["ask"], sent[0]["limit_px"], sent[0]["quantity"]) == ("3.45", "3.4569", "361")
     #: ONE MESSAGE, edited: sent once, then rewritten in place
     [message] = tn.sent
     assert message.startswith("<b>#1 COINA · Position open</b> · Testnet")
-    assert "Size <b>370 COINA</b>" in message and "Entry <b>3.45</b>" in message
-    assert "RR <b>0.6</b> · risk <b>−$99.90</b> (1.0 %)" in message
-    assert "Stop loss <b>3.18</b> ✓" in message and "Target <b>3.62</b> · sell <b>123</b> ✓" in message
+    assert "Size <b>361 COINA</b>" in message and "Entry <b>3.45</b>" in message
+    assert "RR <b>0.6</b> · risk <b>−$97.47</b> (1.0 %)" in message
+    assert "Stop loss <b>3.18</b> ✓" in message and "Target <b>3.62</b> · sell <b>361</b> ✓" in message
     assert [l["stage"] for l in tn.log("message") if l["state"] in ("sent", "edited")] \
         == ["sent", "filled", "protected", "target_sale"]
     d = tn.sc.store.load(PID)["execution"]["declared"]
-    assert (d["venue"], d["entry_price"], d["size"]) == ("Hyperliquid Testnet", "3.45", "370")
+    assert (d["venue"], d["entry_price"], d["size"]) == ("Hyperliquid Testnet", "3.45", "361")
     assert d["off_plan"] == []
 
 
@@ -289,12 +291,12 @@ def test_a_partial_fill_is_protected_for_exactly_what_the_exchange_holds(tmp_pat
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
-    assert tn.held() == 185
+    assert tn.held() == 180
     [stop] = tn.stops().values()
-    assert stop["sz"] == 185 == tn.held()
+    assert stop["sz"] == 180 == tn.held()
     [sale] = [o for o in tn.book.resting.values() if o["trigger"] is None]
-    assert sale["sz"] == 61                            # a third of what was filled
-    assert any("Size <b>185 COINA</b> of 370" in t
+    assert sale["sz"] == 180                           # all that was filled
+    assert any("Size <b>180 COINA</b> of 361" in t
                for t in tn.sent)
 
 
@@ -384,7 +386,7 @@ def test_a_new_trade_is_possible_once_the_exit_and_its_orders_are_confirmed(tmp_
     add_second_plan(tn)
     assert tn.confirm(OTHER)["verdict"] == "approuvée"
     tn.cycle(dt=2)
-    assert len(tn.orders(buy=True)) == 2 and tn.held() == 370
+    assert len(tn.orders(buy=True)) == 2 and tn.held() == 361
 
 
 # -- the remaining quantity stays protected --------------------------------------------
@@ -395,35 +397,32 @@ def test_a_target_touched_without_a_fill_is_no_sale(tmp_path, sdk_types):
     tn.book.queued.add(sale_oid)
     tn.tick("3.63")
     tn.cycle()
-    assert tn.held() == 370
-    assert not any("a third sold" in t for t in tn.sent)
+    assert tn.held() == 361
+    assert not any("Closed · Target" in t for t in tn.sent)
     assert tn.sc.store.load(PID)["execution"]["sales"] == []
 
 
-def test_the_target_sale_fill_resizes_the_stop_of_the_rest(tmp_path, sdk_types):
+def test_the_target_sale_is_the_exit_and_the_stop_is_cancelled(tmp_path, sdk_types):
+    """Vincent, 2026-10-07: « tout vendre à la Target » — the sale fills the whole
+    position: the stop is cancelled, the trade closed « Target » on its one message."""
     tn = opened(tmp_path)
     tn.tick("3.62")
     tn.cycle()
-    assert tn.held() == 247
-    [stop] = tn.stops().values()
-    assert (stop["sz"], stop["trigger"]) == (247, D("3.18"))
-    #: said on the trade's one message, edited (one object per trade, 2026-10-06)
-    assert any("a third sold" in t and "sold <b>123</b> at <b>3.62</b> ✓" in t for t in tn.sent)
-    assert tn.sc.store.load(PID)["execution"]["sales"][0]["size"] == "123"
+    tn.cycle()
+    assert tn.held() == 0 and tn.book.resting == {}
+    [closed] = tn.log("closed")
+    assert closed["outcome"] == "target"
+    exit_text = next(t for t in tn.sent if "Closed · Target" in t)
+    assert "Result <b>+$" in exit_text
+    sales = tn.sc.store.load(PID)["execution"]["sales"]
+    assert [x["size"] for x in sales] == ["361"]
 
 
-def candles_rising(end_ms, n=30, start=D("3.40"), step=D("0.015")):
-    first = end_ms // H4 * H4 - n * H4
-    return {first + i * H4: (start + i * step, start + i * step - D("0.02"))
-            for i in range(n)}
-
-
-def test_after_plus_2r_the_stop_trails_on_mainnet_candles_then_the_target_sale_resizes_it(
-        tmp_path, sdk_types):
+def test_beyond_plus_2r_the_stop_never_moves(tmp_path, sdk_types):
+    """Vincent, 2026-10-07: « on supprime le stop suiveur »."""
     plan = v3_fiche()
     plan["target"] = dict(plan["target"], price="4.20")
     tn = TN(tmp_path, plan)
-    tn.main.candles["COINA"] = candles_rising(tn.sc.t * 1000)
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
@@ -431,15 +430,8 @@ def test_after_plus_2r_the_stop_trails_on_mainnet_candles_then_the_target_sale_r
     tn.cycle()
     tn.cycle()
     [stop] = tn.stops().values()
-    level = tn.log("level")[-1]["level"]
-    assert stop["trigger"] == D(level) > D("3.18") and stop["sz"] == 370
-    assert "candleSnapshot" in tn.main.reads          # Mainnet's candles, not Testnet's
-    assert not any("trailing" in t.lower() for t in tn.sent)    # no message per move
-    tn.tick("4.20")
-    tn.cycle()
-    tn.cycle()
-    [stop] = tn.stops().values()
-    assert (stop["sz"], stop["trigger"]) == (247, D(level))
+    assert (stop["trigger"], stop["sz"]) == (D("3.18"), 361)
+    assert not tn.log("trailing") and not tn.log("level") and "candleSnapshot" not in tn.main.reads
 
 
 def test_a_triggered_stop_stays_uncertain_until_testnet_confirms_its_fill(tmp_path,
@@ -461,7 +453,7 @@ def test_a_stop_removed_at_the_exchange_is_placed_again(tmp_path, sdk_types):
     tn.book.cancel("COINA", tn.book.resting[stop_oid]["cloid"])
     tn.cycle()
     [stop] = tn.stops().values()
-    assert stop["sz"] == 370 == tn.held()
+    assert stop["sz"] == 361 == tn.held()
 
 
 def test_a_rejected_stop_raises_the_unprotected_alert(tmp_path, sdk_types):
@@ -595,54 +587,26 @@ def test_a_testnet_trade_adds_no_mainnet_risk(tmp_path, sdk_types):
 
 # -- the rest protected through restarts, on the state read from the exchange -------------
 
-def test_through_restarts_the_rest_stays_protected_partial_sale_and_trailing(tmp_path,
-                                                                           sdk_types):
-    plan = v3_fiche()
-    plan["target"] = dict(plan["target"], price="3.90")       # under +2R (3.99)
-    tn = TN(tmp_path, plan)
-    tn.main.candles["COINA"] = candles_rising(tn.sc.t * 1000)
+def test_through_restarts_a_partial_fill_stays_protected_and_its_target_sale_ends_it(
+        tmp_path, sdk_types):
+    tn = TN(tmp_path)
     tn.book.ioc_fraction = D("0.5")
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
-    assert tn.held() == 185 and [o["sz"] for o in tn.stops().values()] == [185]
+    assert tn.held() == 180 and [o["sz"] for o in tn.stops().values()] == [180]
     tn.restart()
-    tn.tick("3.90")                                    # the Target sale fills: 61
-    tn.cycle()
-    tn.restart()
-    tn.cycle()
-    assert tn.held() == 124 and [o["sz"] for o in tn.stops().values()] == [124]
-    tn.tick("4.00")                                    # +2R: the rest trails
+    tn.tick("3.62")                                    # the Target sale fills: all 180
     tn.cycle()
     tn.restart()
     tn.cycle()
-    [stop] = tn.stops().values()
-    assert stop["sz"] == 124 == tn.held() and stop["trigger"] > D("3.18")
+    tn.cycle()
+    assert tn.held() == 0 and tn.book.resting == {}
+    assert [l["outcome"] for l in tn.log("closed")] == ["target"]
     sent = list(tn.sent)
     tn.restart()
     tn.cycle()
     assert tn.sent == sent                             # nothing said twice
-
-
-def test_a_stop_between_the_new_stop_and_the_old_ones_cancel_keeps_one_stop(tmp_path,
-                                                                          sdk_types):
-    tn = opened(tmp_path)
-    tn.tick("3.62")                                    # the sale fills: the stop is replaced
-    real = tn.trader._cancel
-
-    def crash(cloid):
-        raise Crash()
-
-    tn.trader._cancel = crash
-    with pytest.raises(Crash):
-        tn.cycle()
-    assert len(tn.stops()) == 2                        # new one accepted, old one still there
-    tn.trader._cancel = real
-    tn.restart()
-    tn.cycle()
-    tn.cycle()
-    [stop] = tn.stops().values()
-    assert stop["sz"] == 247 == tn.held()
 
 
 def test_a_triggered_stop_read_after_a_restart_ends_the_trade_once(tmp_path, sdk_types):
@@ -769,7 +733,7 @@ def test_the_plan_page_shows_what_testnet_did_apart_from_the_mainnet_levels(tmp_
     f = dict(tn.sc.store.load(PID), testnet_trade=done[PID])
     page = pages.render_plan(f, rendered_ms=tn.sc.t * 1000)
     assert "Testnet trade" in page and "the levels above are computed on Mainnet" in page
-    assert "370 at 3.45" in page and "Messages</" in page and "all delivered" in page
+    assert "361 at 3.45" in page and "Messages</" in page and "all delivered" in page
 
 
 # -- the read budget shared with the detection never delays an order -----------------------
@@ -796,7 +760,7 @@ def test_a_confirmation_during_the_detection_s_priority_is_sent_without_waiting(
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
-    assert len(tn.orders(buy=True)) == 1 and tn.held() == 370
+    assert len(tn.orders(buy=True)) == 1 and tn.held() == 361
     ledger = [json.loads(l) for p in (tmp_path / "shared" / "reads").glob("reads-*.jsonl")
               for l in p.read_text().splitlines()]
     assert any(l["who"] == "trader" and l["w"] == 2 for l in ledger)
@@ -828,7 +792,7 @@ def test_after_a_reboot_the_stop_is_seen_on_testnet_the_operator_alerted_then_re
     look(tn, said)
     [alert] = said
     assert "Testnet trader stopped" in alert
-    assert "COINA 370 held — protected: stop at 3.18 for 370 · Target sale at 3.62 for 123" \
+    assert "COINA 361 held — protected: stop at 3.18 for 361 · Target sale at 3.62 for 361" \
         in alert
     assert "put the key back in /run, then start the trader" in alert
     tn.sc.t += 60
@@ -846,7 +810,7 @@ def test_after_a_reboot_the_stop_is_seen_on_testnet_the_operator_alerted_then_re
     assert tn.trader.open_campaign()["open"] is True
     tn.cycle()
     [stop] = tn.stops().values()
-    assert stop["sz"] == 370 == tn.held()
+    assert stop["sz"] == 361 == tn.held()
     look(tn, said)
     assert "Testnet trader running again" in said[-1]
 

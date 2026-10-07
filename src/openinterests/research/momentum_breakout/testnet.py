@@ -42,13 +42,14 @@ VENUE = rec.EXECUTION_VENUE
 #: HYPERLIQUID'S MINIMUM ORDER VALUE (documented, class A): an order worth
 #: less is rejected, so a fiche or a Target sale under it is never built.
 MIN_NOTIONAL_USD = D(10)
-#: THE SHARE SOLD AT THE TARGET, the reference follow's own constant.
-TARGET_SHARE = D(1) / D(3)
+#: THE SHARE SOLD AT THE TARGET, the reference follow's own constant: the whole
+#: position since 2026-10-07 (Vincent: « tout vendre à la Target »).
+TARGET_SHARE = D(1)
 #: A CONFIRMATION SEEN LATER THAN THIS sends nothing: the decision was made
 #: on a price that is no longer the one the order would meet.
 CONFIRM_TO_SEND_S = 60
 #: WHY A TRADE ENDS, in the words of the messages.
-EXIT_WORDS = {"stop": "Stop", "trailing stop": "Trailing stop",
+EXIT_WORDS = {"stop": "Stop", "target": "Target", "trailing stop": "Trailing stop",
               "stop crossed before protection": "Stop crossed before the protection",
               "closed by you": "Closed by you"}
 
@@ -95,9 +96,20 @@ RISK_FRACTION = D("0.01")
 
 
 def order_limit(ask, sz_decimals: int) -> "float | None":
-    """The IOC limit sent: the ask read, rounded UP to the price tick — the
-    order may buy at the ask, never above it."""
+    """The ask read, rounded UP to the price tick: above the buy limit, no order."""
     return representable_price(float(ask), side=SELL, sz_decimals=sz_decimals, ecart=D(0))
+
+
+#: THE ENTRY'S ROOM OVER THE ASK (Vincent, 2026-10-07): an IOC at the exact ask read
+#: found nothing when the book moved a tick while it left (AVAX #24).
+ENTRY_MARGIN = D("0.002")
+
+
+def entry_limit(ask, sz_decimals: int, buy_limit) -> "float | None":
+    """The IOC limit sent: 0.2 % over the ask read, rounded DOWN to the tick, never
+    above the plan's buy limit — the order still buys at the best price offered."""
+    above = representable_price(float(ask), side=BUY, sz_decimals=sz_decimals, ecart=ENTRY_MARGIN)
+    return None if above is None else min(above, float(buy_limit))
 
 
 def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
@@ -141,7 +153,7 @@ def target_share(filled: D, fiche: dict, sz_decimals: int) -> "tuple[D | None, s
         return None, "the plan has no Target"
     share = floor_size(D(filled) * TARGET_SHARE, sz_decimals)
     if share <= 0 or share * D(str(price)) < MIN_NOTIONAL_USD:
-        return None, (f"a third of the position is worth under Hyperliquid's "
+        return None, (f"the position is worth under Hyperliquid's "
                       f"{fmt_usd(MIN_NOTIONAL_USD)} minimum")
     return share, ""
 
@@ -166,15 +178,15 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
         "account": account, "network": NETWORK,
         #: THE FICHE SEALS CAPS (2026-10-04): the order is sent within them,
         #: at the Testnet ask read when it leaves (`dans_les_plafonds`).
-        "order_type": "limit IOC at the Testnet ask read when the order leaves, at most "
-                      "the buy limit; sized 1 % at risk at that limit; any quantity not "
+        "order_type": "limit IOC 0.2 % over the Testnet ask read when the order leaves, at "
+                      "most the buy limit; sized 1 % at risk at that limit; any quantity not "
                       "filled at once is cancelled",
         "limit_px": limit, "quantity": float(cap),
         "notional_estimate": f"at most {fmt_usd(D(plan['reference_capital_usd']))}",
         "risk_to_stop": str(risk),
         "exposure_after": f"at most {cap} {plan['instrument']} long, on Testnet",
-        "expected_return": ("a third sold at the Target " + t["price"] if t else "no Target")
-                           + ", the rest exits at the stop or the trailing stop",
+        "expected_return": ("the position sold at the Target " + t["price"] if t else "no Target")
+                           + ", or it exits at the stop",
         "fees": "Hyperliquid Testnet taker fee on each fill, read from the fills",
         "stop_rule": f"{plan['initial_stop']} · a stop order is placed on Testnet as soon "
                      f"as any quantity is filled, sized to the position",
@@ -272,7 +284,7 @@ def _head(number: int, coin: str, what: str) -> str:
 #: ONE MESSAGE AFTER CONFIRM, edited as the trade goes (Vincent, 2026-10-04:
 #: four messages after a Confirm were too many). Its header says the stage.
 CYCLE_HEADS = {"sent": "Order sent", "filled": "Filled", "protected": "Position open",
-               "target_sale": "Position open", "target_sold": "Position open · a third sold",
+               "target_sale": "Position open",
                "not_filled": "Not executed", "rejected": "Order rejected", "closed": "Closed"}
 
 
@@ -295,8 +307,8 @@ def cycle(number: int, coin: str, facts: dict) -> str:
     from .targets import rr as rr_of
     stage = facts["stage"]
     if stage == "closed":
-        #: THE SAME MESSAGE, AT THE END: a third sold and the exit edit it too — one
-        #: object per trade (review of #743, 2026-10-06)
+        #: THE SAME MESSAGE, AT THE END: the exit edits it too — one object per trade
+        #: (review of #743, 2026-10-06)
         num = lambda k: None if facts.get(k) is None else D(str(facts[k]))
         return exited(number, coin, reason=facts["reason"], page=facts.get("page"), res={
             "pnl_usd": num("pnl_usd"), "r": num("r"), "fees_usd": num("fees_usd"),
@@ -325,10 +337,8 @@ def cycle(number: int, coin: str, facts: dict) -> str:
                   + esc(f" · {local_time(int(facts['fill_ms']) // 1000, seconds=True)}"),
                   f"Stop loss {b(_px(facts['stop'] if facts.get('stop') is not None else stop))}"
                   + (" ✓" if facts.get("stop") is not None else esc(" · being placed")),
-                  f"Target {b(_px(facts['target']))}" + (
-                      f" · sold {b(qty_text(facts['sold_qty']))} at {b(_px(D(str(facts['sold_px'])).quantize(D('0.000001'))))} ✓"
-                      if facts.get("sold_qty") else
-                      f" · sell {b(qty_text(facts['target_qty']))} ✓" if facts.get("target_px") else ""),
+                  f"Target {b(_px(facts['target']))}"
+                  + (f" · sell {b(qty_text(facts['target_qty']))} ✓" if facts.get("target_px") else ""),
                   f"RR {b(rr_of(facts['target'], avg, stop))} · risk {b(fmt_usd(-risk))}" + esc(f" ({pct} %)")]
     if stage not in ("not_filled", "rejected"):
         lines += _link(facts.get("page"), "View position")
@@ -346,14 +356,8 @@ def no_trade(number: int, coin: str, *, why_text: str) -> str:
 
 def target_sale_skipped(number: int, coin: str, *, why_text: str) -> str:
     return "\n".join([_head(number, coin, "no Target sale"),
-                      esc(f"No sale at the Target: {why_text}. The whole position exits "
-                          f"at the stop or the trailing stop.")])
-
-
-def target_sold(number: int, coin: str, *, qty, avg, page=None) -> str:
-    return "\n".join([_head(number, coin, "Target · a third sold"), "",
-                      f"Sold <b>{esc(qty_text(qty))} {esc(coin)}</b> at <b>{esc(_px(avg.quantize(D('0.000001'))))}</b>",
-                      esc("The stop covers the rest")] + _link(page, "View position"))
+                      esc(f"No sale at the Target: {why_text}. The position exits at the "
+                          f"stop.")])
 
 
 def exited(number: int, coin: str, *, reason: str, res: dict, page=None) -> str:
@@ -443,7 +447,7 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts) -
                  + esc(f"· {tg._signed_pct(n['stop_pct'])}"))
     t = fiche["target"]
     kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure" else "")
-    lines.append(f"Target {_b(tg.price_text(n['target'], d))} " + esc(f"· {kind} · sell ⅓"))
+    lines.append(f"Target {_b(tg.price_text(n['target'], d))} " + esc(f"· {kind} · sell all"))
     lines.append(f"RR {_b(esc(str(rr_of(n['target'], n['basis'], n['stop']))))} " + esc(f"at {at}"))
     lines.append(f"Risk {_b(esc('−' + tg._money(n['risk'])))} "
                  + esc(f"at {at} ({tg.risk_pct_text(fiche, n['risk'])} %)"))

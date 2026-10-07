@@ -2,8 +2,8 @@
 
 Vincent, 2026-10-02: the Testnet agent key lives in /run for a campaign and
 is gone after a reboot of the VPS; the trader then stays stopped. The stops
-and the Target sale rest on Testnet and keep working; the trailing stop, the
-reconciliation and the messages wait for the trader. This watch runs every
+and the Target sale rest on Testnet and keep working; the reconciliation
+and the messages wait for the trader. This watch runs every
 minute WITHOUT any key: it reads the trader's state file, and when the
 trader stopped answering it reads the Testnet account publicly — positions
 and resting orders — and says, once per stop of the trader, what is held and
@@ -69,8 +69,8 @@ def stopped_text(since_ms: int, held: "list | None") -> str:
         lines.append(esc("No position held."))
     else:
         lines += [esc(_line(p)) for p in held]
-        lines.append(esc("The stops and the Target sale stay on the exchange; the trailing stop "
-                         "and the messages wait for the trader."))
+        lines.append(esc("The stops and the Target sale stay on the exchange; the messages "
+                         "wait for the trader."))
     lines.append(esc("To resume: put the key back in /run, then start the trader."))
     return "\n".join(lines)
 

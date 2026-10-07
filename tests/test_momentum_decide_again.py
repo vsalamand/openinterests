@@ -63,7 +63,7 @@ def test_a_rejected_plan_is_proposed_again_under_a_new_number_then_decided(tmp_p
     assert d.state(PID)["panel"] == "to_decide"
     assert d.press(PID, "approve")["ok"] and d.press(PID, "confirm")["ok"]
     tn.cycle(dt=2)
-    assert len(tn.orders(buy=True)) == 1 and tn.held() == 370
+    assert len(tn.orders(buy=True)) == 1 and tn.held() == 361
 
 
 def test_an_approval_never_executed_is_proposed_again(tmp_path, sdk_types):

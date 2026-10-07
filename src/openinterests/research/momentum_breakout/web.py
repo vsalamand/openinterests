@@ -210,16 +210,11 @@ def _trade_block(f, p) -> list:
              f'<div>Entry <b>{h(_px(f, p["entry"]))}</b> · filled {h(at(p["at"]))} · '
              f'{h(tg.qty_text(p["size"]))} {h(coin)} · ${(p["entry"] * p["size"]).quantize(D(1)):,}</div>',
              f'<div>Stop loss <b>{h(_px(f, p["stop"]))}</b> · {stop_pct} · resting on the exchange</div>',
-             f'<div>Target <b>{h(_px(f, p["target"]))}</b> · {h(t["kind"])} · sell ⅓</div>',
+             f'<div>Target <b>{h(_px(f, p["target"]))}</b> · {h(t["kind"])} · sell all</div>',
              f'<div>Risk <b>{h(_money(-p["risk"]))}</b> · '
              f'{(p["risk"] / D(f["reference_capital_usd"]) * 100).quantize(D("0.01"))} % of '
              f'${D(f["reference_capital_usd"]):,.0f} at the stop</div>', '</div>']
-    if f["trailing"]["active"]:
-        lines.append(f'<div class="next">Trailing stop active, now <b>{h(f["trailing"]["level"])}</b>; '
-                     f'it only moves up.</div>')
-    else:
-        lines.append(f'<div class="next">Next: at +2R, <b>{h(_px(f, p["plus_2r"]))}</b>, the '
-                     f'trailing stop starts on the rest.</div>')
+    #: NO TRAILING STOP (Vincent, 2026-10-07): the Target or the stop ends the trade
     return lines
 
 
