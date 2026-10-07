@@ -184,3 +184,16 @@ def test_a_contract_of_another_market_has_no_tradingview_chart():
     html = render(scan([c]))["candidate-london-2026-10-02-xyz:TSLA.html"]
     assert "No TradingView chart for this contract" in html
     assert "tradingview.com/chart" not in html
+
+
+def test_telegram_s_screener_link_opens_the_screener_of_today():
+    """Vincent, 2026-10-07: « le lien Screener sur Telegram ouvre toujours l'ancienne
+    version du Screener ». The detection's card links `scan-<id>.html`: a rules-v3 scan's
+    page sends on to the Screener, every minute as after each scan; an older scan keeps
+    its page (its rules are not today's)."""
+    from openinterests.research.momentum_breakout import ui
+    old = dict(scan(), scan_id="us-2026-09-29", session="us", decision_ms=T - 2 * 86_400_000)
+    v3 = dict(scan(), rules_version=3)
+    files = render(old, v3)
+    assert files["scan-london-2026-10-02.html"] == ui.redirect("/")
+    assert "Rules v1" in files["scan-us-2026-09-29.html"]

@@ -27,6 +27,7 @@ from openinterests.research.paper import dashboard
 
 from . import levels as plan_levels
 from . import sessions
+from . import ui
 
 PARIS = ZoneInfo("Europe/Paris")
 from .record import RULES_VERSION as _RULES_V
@@ -607,6 +608,12 @@ def still_open(fiches, record) -> list:
             and (open_trade(f) or f["decision"]["choice"] == "pending")]
 
 
+#: THE DETECTION'S « Screener › » LINK (Telegram's card names `scan-<id>.html`) opens the
+#: Screener of today (Vincent, 2026-10-07: « le lien Screener sur Telegram ouvre toujours
+#: l'ancienne version du Screener »): a rules-v3 scan's page sends on to it.
+SCREENER_OF_TODAY = ui.redirect("/")
+
+
 def render(scans: list, *, rendered_ms: int, fiches=(), capital=None, root=None,
            marks=None) -> dict:
     scans = sorted(scans, key=lambda r: r["decision_ms"], reverse=True)
@@ -617,6 +624,9 @@ def render(scans: list, *, rendered_ms: int, fiches=(), capital=None, root=None,
                                else page_strategy(rendered_ms, capital)),
              "scans.html": page_scans(scans, rendered_ms)}
     for r in scans:
+        if r.get("rules_version") == 3:
+            files[f"scan-{r['scan_id']}.html"] = SCREENER_OF_TODAY
+            continue
         body = '<a class="back sec" href="scans.html">‹ Previous scans</a>' \
             + scan_body(r, latest=False, plans=plans.get(r["scan_id"]), fiches_by_id=by_id,
                         root=root, marks=marks)
@@ -698,9 +708,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         files["screener.html"] = shell("Screener", scan_body(
             r, latest=True, plans=plans, fiches_by_id=by_id, root=root, marks=marks,
             earlier=still_open(fiches, r)), rendered_ms)
-        files[f"scan-{r['scan_id']}.html"] = shell("Scan", '<a class="back sec" href="scans.html">'
-                                                   '‹ Previous scans</a>' + scan_body(
-            r, latest=False, plans=plans, fiches_by_id=by_id, root=root, marks=marks), rendered_ms)
+        files[f"scan-{r['scan_id']}.html"] = SCREENER_OF_TODAY
     #: THE FROZEN UX (2026-10-05): the Screener is the home page, Positions moves
     #: to its own address, the search lists the strategy's markets.
     scans_v3 = [r for r in load_scans(root) if r.get("rules_version") == 3]
