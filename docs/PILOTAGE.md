@@ -86,7 +86,7 @@ Trois trades, trois stops (AAVE #3, DOGE #15, SUI #17) ; AVAX #24 non exécuté.
 | BTC #2 (plan émis sous l'ancienne règle) | rejeté par Vincent |
 | gestes de trading sur le web (2026-10-05) | Close position (deux appuis, vente reduce-only, « closed by you »), Propose again (rejeté ou non exécuté, nouveau numéro), ré-entrée sur le même plan après « closed by you » seulement (après un stop, le plan est fini) ; aucun encore utilisé en réel |
 | revue SUI #17 (2026-10-06) | adresses `/momentum-breakout/<actif>/trade/<n>`, anciens liens redirigés ; bloc position aux chiffres d'Hyperliquid (levier réglé, marge, liquidation) ; un seul message Telegram par trade de l'ordre à la sortie, au style des cartes ; « incomplete » levé seulement sur preuve par bougies 1 minute couvrant toute la coupure |
-| éditeur de stratégies (2026-10-07) | cadrage et maquettes revus par Vincent (proposition consolidée v2, artefact « Strategy Editor », copie `10-strategy-editor/` des revues) ; mandat de première livraison **sans activation, sans ordre, sans alerte réelle** : `docs/machine/STRATEGY-EDITOR-MANDATE.md`, attend sa ratification ; aucun code |
+| éditeur de stratégies (2026-10-07) | mandat ratifié et lancé (`docs/machine/STRATEGY-EDITOR-MANDATE.md`, **sans activation, sans ordre, sans alerte réelle**). Lot 1 livré : format du document et garde « aucun chemin d'ordre ne lit un document » (#760) ; Momentum v1–v4 exportés du code, v3 = règles du 2 au 7 octobre, v4 = Target ≥ 2 % au-dessus de B puis tout à la Target (décision Vincent, #761) ; entrées et réponses des 32 détections v3 enregistrées, écrites avant l'évaluateur (#762 ; 465 valeurs de contexte reproduites exactement ; 30 exclusions OI/funding sans lecture enregistrée = partie non démontrable). Suite : lot 2, l'évaluateur à trois états et la preuve d'équivalence |
 | défaut `/api/state` 500 | PR #755 (test avant correction, CI verte) dans son circuit Testnet : fusion, déploiement et redémarrage du service d'approbation = checkpoint de campagne de Vincent |
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
@@ -113,10 +113,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    (#714), la détection ne réessaie toujours pas.
 4. La limitation des propositions par détection (plafond de six du mandat,
    non revalidé).
-5. **Éditeur de stratégies** : ratifier le mandat
-   `docs/machine/STRATEGY-EDITOR-MANDATE.md` (première livraison sans
-   activation, sans ordre, sans alerte réelle) et basculer le modèle ; puis,
-   au seul checkpoint de cette livraison (séance sur écrans réels), valider
+5. **Éditeur de stratégies** (mandat ratifié, construction en cours) : au
+   seul checkpoint de cette livraison (séance sur écrans réels), valider
    l'onglet et décider le déploiement du processus d'éditeur. Restent
    réservés : la base de capital relue et datée à Confirm (R1), le mode des
    plafonds (R2), le plafond par plan (R3), toute alerte réelle (CVD Binance
@@ -126,8 +124,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 
 **Ce qui revient à Claude sans revenir vers Vincent** : suivre les trades
 Testnet ; relire dans le journal du trader la première clôture web et la
-première ré-entrée que Vincent décidera, et rapporter ; une fois le mandat
-ratifié, construire l'éditeur de stratégies dans les bornes de son §10.
+première ré-entrée que Vincent décidera, et rapporter ; construire
+l'éditeur de stratégies dans les bornes du §10 de son mandat (lot 1 livré).
 
 ### La métrique qui manquait
 
