@@ -52,7 +52,7 @@ def test_three_verdicts_a_plan_and_the_base_on_one_page(tmp_path):
             detail = p.text_content("#oidetail")                    # the selected one opens, not the first listed
             assert "Selected · AVAX" in detail and "Hyperliquid perp · $10.998 at 14:00:09" in detail and "11.615 › EMA 9.162" in detail
             for fig in ("11.295", "2R to the Target", "13.81", "AVAX · $156", "$5.00", "1 % of $500 reference, set 2 Oct",
-                        "Preview capital: the reference amount, set 2026-10-02", "Nothing is sent"):
+                        "Preview capital: the reference amount, $500, set 2 Oct. An order's capital is re-read at Confirm", "Nothing is sent"):
                 assert fig in detail, fig
             assert "risk of v4" in p.text_content("#oidetail") and "Under v" not in p.text_content("#oirows")
             p.click(".srow[data-c='DOGE']")

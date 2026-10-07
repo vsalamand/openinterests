@@ -19,6 +19,12 @@ def _floor(above_b: str) -> "D | None":
     return None if above_b == "none" else D(above_b)
 
 
+def size_at(capital, fraction: Decimal, distance: Decimal, sz: int) -> Decimal:
+    """The size one risk fraction of `capital` buys at `distance` to the stop, rounded down
+    to the asset's step — never raised, not even to reach Hyperliquid's minimum order."""
+    return (D(str(capital)) * fraction / distance).quantize(D(10) ** -sz, rounding=ROUND_DOWN)
+
+
 def plan(doc: dict, candidate: dict, *, sz: int, capital_usd, daily: list, decision_ms: int) -> "dict | str":
     """The plan's numbers, or the reason there is none. `candidate`: the detection's own
     (its 4h `facts` with the structure, its `mark`); `daily`: the contract's Daily candles
@@ -52,7 +58,7 @@ def plan(doc: dict, candidate: dict, *, sz: int, capital_usd, daily: list, decis
         top, basis = by_r, f"{r_at_limit.normalize():f}R to the Target"
     distance = top - stop
     capital = D(str(capital_usd))
-    size = (capital * fraction / distance).quantize(D(10) ** -sz, rounding=ROUND_DOWN)
+    size = size_at(capital, fraction, distance, sz)
     if size <= 0:
         return "size below the asset's minimum step"
     risk = size * distance

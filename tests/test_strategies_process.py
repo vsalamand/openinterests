@@ -44,7 +44,7 @@ def test_a_draft_is_previewed_against_its_base_and_a_version_alone(root, monkeyp
     out = run({"id": momentum.ID, "coins": ["AVAX"], "draft": True})
     avax = out["instruments"][0]
     assert not avax["selected"] and avax["first"] == "RSI out of band" and avax["base"]["selected"]
-    assert out["capital"] == {"base": "reference", "amount": "500", "at": "2026-10-02T10:00:00.000Z"}
+    assert out["capital"] == {"reference": {"amount": "500", "at": "2026-10-02T10:00:00.000Z"}, "account": None}
     assert out["of"] == {"name": momentum.NAME, "version": 5, "draft": True, "from_version": 4, "base_version": 4}
     out = run({"id": momentum.ID, "coins": ["AVAX"], "version": 4})
     assert out["instruments"][0]["selected"] and out["instruments"][0]["base"] is None
@@ -162,3 +162,42 @@ def test_the_levels_route_answers_behind_the_press_header_only(root):
         assert post({ed.HEADER: "1"}) == (200, {"coin": "AVAX"})
     finally:
         server.shutdown()
+
+
+def test_the_account_is_read_by_its_public_address_dated_or_not_at_all(root):
+    from openinterests.research.momentum_breakout import trader
+    asked, spent = [], []
+
+    class Pacer:
+        def spend(self, w):
+            spent.append(w)
+
+    def post(body):
+        asked.append(body)
+        return {"marginSummary": {"accountValue": "90.6"}, "withdrawable": "90.60"}
+    assert PROCESS.account(root, post=post) is None and asked == []                 # no trader state: no read
+    state = trader.paths(root)["state"]
+    state.parent.mkdir(parents=True)
+    state.write_text(json.dumps({"account": "0xabc"}))
+    got = PROCESS.account(root, post=post, pacer=Pacer(), clock=lambda: NOW / 1000)
+    assert got == {"value": "90.6", "withdrawable": "90.60", "at_ms": NOW, "network": "Testnet"}
+    assert asked == [{"type": "clearinghouseState", "user": "0xabc"}] and spent == [2]
+
+    def down(body):
+        raise OSError("unreachable")
+    assert PROCESS.account(root, post=down) is None
+    assert PROCESS.account(root, post=lambda b: {"marginSummary": {}}) is None
+    state.write_text(json.dumps({"account": None}))
+    assert PROCESS.account(root, post=post) is None and len(asked) == 1           # no address: no read
+
+
+def test_a_plan_preview_reads_the_account_and_a_watch_does_not(root):
+    reads = []
+    acct = lambda: reads.append(1) or {"value": "90.60", "withdrawable": "90.60", "at_ms": NOW, "network": "Testnet"}  # noqa: E731
+    run = PROCESS.previewer(root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=acct)
+    out = run({"id": momentum.ID, "coins": ["AVAX"], "version": 4})
+    assert reads == [1] and out["capital"]["account"]["value"] == "90.60"
+    assert ["On the account", "$0.91"] == out["instruments"][0]["plan_rows"][5][:2]
+    ed.Editor(root).edit(momentum.ID, {"op": "result", "kind": "watch", "template": {}})
+    out = run({"id": momentum.ID, "coins": ["AVAX"], "draft": True})
+    assert reads == [1] and out["capital"]["account"] is None and "plan_rows" not in out["instruments"][0]

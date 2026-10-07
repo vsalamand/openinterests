@@ -33,7 +33,41 @@ from openinterests.research.strategies import store  # noqa: E402
 log = logging.getLogger("strategy-editor")
 
 
-def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None, oi_at=None):
+def _testnet(body: dict) -> dict:
+    import json
+    import urllib.request
+    from openinterests.research.momentum_breakout import market
+    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return json.loads(r.read())
+
+
+def account(root, *, pacer=None, post=_testnet, clock=time.time) -> "dict | None":
+    """THE EXECUTION ACCOUNT, READ NOW (mandate §6): its value and its withdrawable on
+    Testnet, from its public address in the trader's state — never a key — dated at the
+    read; None when unread, and then no size is guessed."""
+    import json
+    from decimal import Decimal
+    from openinterests.research.momentum_breakout import trader
+    try:
+        address = json.loads(trader.paths(root)["state"].read_text()).get("account")
+    except (OSError, ValueError):
+        return None
+    if not address:
+        return None
+    if pacer is not None:
+        pacer.spend(2)
+    try:
+        body = post({"type": "clearinghouseState", "user": address})
+        return {"value": str(Decimal(body["marginSummary"]["accountValue"])),
+                "withdrawable": str(Decimal(body["withdrawable"])), "at_ms": int(clock() * 1000), "network": "Testnet"}
+    except Exception as exc:                            # noqa: BLE001
+        log.warning("account unread: %s", type(exc).__name__)
+        return None
+
+
+def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None, oi_at=None, acct=None):
     """The preview callable the API serves: {"id", "coins", "draft": bool, "version": n}."""
     lock = threading.Lock()
     from openinterests.research.momentum_breakout import capture
@@ -54,7 +88,9 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
                 raise ed.Refused(f"{ident} has no version {n}")
             base = None
         cap = rec.read_capital(root)
-        capital = None if cap is None else {"base": "reference", "amount": cap["reference_usd"], "at": cap["set_at"]}
+        plans = doc["result"]["kind"].startswith("plan:")
+        capital = {"reference": None if cap is None else {"amount": cap["reference_usd"], "at": cap["set_at"]},
+                   "account": ((acct or (lambda: account(root, pacer=pacer, clock=clock)))() if plans else None)}
         if not lock.acquire(blocking=False):
             raise ed.Refused("a preview is already running — try again in a moment")
         try:
