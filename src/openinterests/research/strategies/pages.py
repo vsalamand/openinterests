@@ -129,8 +129,9 @@ def versions_page(root, ident, *, fiches=()) -> str:
     for v in reversed(vs):
         n, state = v["version"], _status(ident, v["version"])
         sub = f"{_day(v['created_at'])}" + (f" · from v{v['from_version']}" if v["from_version"] else "")
+        k = _plans(fiches, vs, n)
         rows.append(f'<a class="row" href="strategies/{h(ident)}/v{n}/"><div class="mid"><div class="name">v{n}</div>'
-                    f'<div class="sub">{h(sub)} · {_plans(fiches, vs, n)} plans</div></div>'
+                    f'<div class="sub">{h(sub)} · {k} plan{"s" if k != 1 else ""}</div></div>'
                     f'<div class="end"><span class="pill">{h(state)}</span></div></a>')
     diffs = []
     for a, b in zip(reversed(vs[:-1]), reversed(vs[1:])):
@@ -142,7 +143,9 @@ def versions_page(root, ident, *, fiches=()) -> str:
                   cls=f"chg {r['change']}", mark=r["change"])
             + (f'<div class="crit"><span class="chg"></span><span class="was">was {h(r["before"])}</span></div>'
                if r["change"] == "changed" else "")
-            for r in moved) + f'<div class="crit"><span class="chg">same</span><span class="was">{same} other lines</span></div>')
+            for r in moved) + f'<div class="crit"><span class="chg">same</span><span class="was">{same} other lines</span></div>'
+            f'<div class="crit"><a href="strategies/preview/?id={h(ident)}&amp;v={b["version"]}&amp;base={a["version"]}" '
+            f'style="color:#58A6FF">The same instant under v{a["version"]} and v{b["version"]} ›</a></div>')
     name = vs[-1]["name"] if vs else ident
     body = (CSS + BACK
             + f'<div class="vhead"><span class="pill">Versions</span><h1>{h(name)}</h1></div>' + "".join(rows)

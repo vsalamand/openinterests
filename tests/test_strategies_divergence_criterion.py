@@ -22,7 +22,7 @@ def judge(coin, c, when=NOON, *, source=True, holed=None):
     d = deltas(coin) if source is True else source
     if holed is not None:
         d = {k: v for k, v in d.items() if k not in holed}
-    r = ev.Reading(coin=coin, signal_candle_ms=when - H4, at_ms=when, four_hours=candles(coin), deltas=d)
+    r = ev.Reading(coin=coin, signal_candle_ms=when - H4, at_ms=when, four_hours=candles(coin), deltas={"4h": d})
     return ev.judge(c, r)
 
 
@@ -85,7 +85,7 @@ def test_no_source_an_unread_source_and_a_missing_kline_are_undecidable():
 def test_a_forming_candle_is_never_read():
     full = judge("TAO", crit(), at(7, 8))                                    # the 08:00 candle still forms
     r = ev.Reading(coin="TAO", signal_candle_ms=at(7, 4), at_ms=at(7, 8),
-                   four_hours=[k for k in candles("TAO") if k["t"] <= at(7, 4)], deltas=deltas("TAO"))
+                   four_hours=[k for k in candles("TAO") if k["t"] <= at(7, 4)], deltas={"4h": deltas("TAO")})
     assert full == ev.judge(crit(), r) and full.value == "308.58 → 309.52 · RSI 54.1 → 53.3"
 
 

@@ -134,6 +134,9 @@ SCRIPT = r"""
         return '<option' + (x === c.params[p] ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + "</select>";
     });
     if (c.element === "level.key") { out += '<div id="oimatrix"><p>Reading the levels of ' + esc(coin()) + "…</p></div>"; levels(c); }
+    //: THE CRITERION NOW, on the preview's instruments — on demand: a preview reads the market
+    out += '<div id="oilive"><div class="btns" style="margin:12px 0 0"><button data-act="live" data-i="' + i +
+      '">Now on ' + esc(coins().join(", ")) + "</button></div></div>";
     return out + '<div class="btns" style="margin:14px 0 0"><button data-act="remove" data-i="' + i + '">Remove</button>' +
       '<button class="primary" data-act="set" data-i="' + i + '">Done</button></div></div>';
   }
@@ -203,9 +206,29 @@ SCRIPT = r"""
     var value = spec[2] === "pct" ? shift(raw, -2) : spec[2] === "hours" || spec[2] === "count" ? (/^\d+$/.test(raw) ? +raw : raw) : raw;
     post("edit", {op: "risk", field: spec[0].split(".").pop(), value: value}).then(function (r) { if (apply(r)) S.ropen = null, render(); });
   }
+  function coins() {
+    try { return (localStorage.getItem("oi-preview-coins") || "BTC, ETH, SOL, AVAX").split(/[\s,]+/).filter(Boolean); }
+    catch (e) { return ["BTC", "ETH", "SOL", "AVAX"]; }
+  }
+  function live(i) {                           // this criterion's verdict on each instrument, as last set
+    var box = el("oilive"), body = {id: K.id, coins: coins()};
+    if (S.draft) { body.draft = true; } else { body.version = S.doc.version; }
+    box.innerHTML = "<p>Reading " + esc(body.coins.join(", ")) + "…</p>";
+    fetch("/api/strategies/preview", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
+      body: JSON.stringify(body)}).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.instruments) { box.innerHTML = "<p>" + esc(j.say || "No preview.") + "</p>"; return; }
+      var sym = {pass: "✓", fail: "✗", undecidable: "?"};
+      box.innerHTML = "<p>Right now, on the preview instruments" + (S.draft ? " (the draft as last set)" : "") + "</p>" +
+        j.instruments.map(function (x) { var v = x.verdicts[i + 1];
+          return '<div class="pick" data-live="' + esc(x.coin) + '"><b>' + sym[v.state] + " " + esc(x.coin) + "</b> " +
+            esc(v.state === "undecidable" && v.value == null ? "unknown" : v.shown) + (v.reason ? "<small>" + esc(v.reason) + "</small>" : "") +
+            "</div>"; }).join("");
+    }).catch(function () { box.innerHTML = "<p>The strategy editor is not running.</p>"; });
+  }
   function act(ev) {
     ev.stopPropagation();
     var b = ev.currentTarget, i = +b.dataset.i, a = b.dataset.act, c = S.doc.selection.criteria[i];
+    if (a === "live") { live(i); return; }
     if (a === "remove") { post("edit", {op: "remove", index: i}).then(function (r) { if (apply(r)) S.open = null, render(); }); return; }
     var cmp = el("oicmp").value, n = K.arity[cmp] || 0, values = [], params = {};
     for (var j = 0; j < n; j++) { var x = el("oiv" + j); values.push(stored(c.element, x ? x.value : "0")); }

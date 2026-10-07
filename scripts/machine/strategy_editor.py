@@ -67,8 +67,9 @@ def account(root, *, pacer=None, post=_testnet, clock=time.time) -> "dict | None
         return None
 
 
-def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None, oi_at=None, acct=None):
-    """The preview callable the API serves: {"id", "coins", "draft": bool, "version": n}."""
+def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None, oi_at=None, acct=None, klines=None):
+    """The preview callable the API serves: {"id", "coins", "draft": bool, "version": n, "base": m} —
+    a draft against the version it came from, a version alone or against another (mandate §1.6)."""
     lock = threading.Lock()
     from openinterests.research.momentum_breakout import capture
 
@@ -86,7 +87,10 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
             doc = next((v for v in versions if v["version"] == n), None)
             if doc is None:
                 raise ed.Refused(f"{ident} has no version {n}")
-            base = None
+            m = body.get("base")
+            base = None if m is None else next((v for v in versions if v["version"] == int(m)), None)
+            if m is not None and base is None:
+                raise ed.Refused(f"{ident} has no version {m}")
         cap = rec.read_capital(root)
         plans = doc["result"]["kind"].startswith("plan:")
         capital = {"reference": None if cap is None else {"amount": cap["reference_usd"], "at": cap["set_at"]},
@@ -96,7 +100,8 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
         try:
             out = pv.run({k: v for k, v in doc.items() if k != "sha256"}, coins, root=root,
                          now_ms=int(clock() * 1000), base=base, capital=capital, read=read,
-                         contexts=contexts or capture.read, pacer=pacer, oi_at=oi_at)
+                         contexts=contexts or capture.read, pacer=pacer, oi_at=oi_at,
+                         **({"klines": klines} if klines else {}))
             out["of"] = {"name": doc["name"], "version": doc["version"], "draft": bool(body.get("draft")),
                          "from_version": doc.get("from_version"), "base_version": None if base is None else base["version"]}
             return out

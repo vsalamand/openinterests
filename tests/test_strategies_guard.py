@@ -26,3 +26,13 @@ def test_no_order_path_imports_the_strategies_package():
     readers = {str(p.relative_to(SRC)): sorted(n for n in _imports(p) if "strategies" in n)
                for p in GUARDED}
     assert {k: v for k, v in readers.items() if v} == {}
+
+
+def test_no_message_path_exists_from_a_strategy():
+    """Mandate §7, §8.5: an alert is shown in the preview, never sent — nothing in the
+    strategies package or the editor's process imports a message sender."""
+    mine = [*sorted((SRC / "strategies").glob("*.py")), SRC.parents[2] / "scripts" / "machine" / "strategy_editor.py"]
+    assert len(mine) > 15
+    senders = {str(p.name): sorted(n for n in _imports(p) if "notify" in n or "telegram" in n.lower() or "smtplib" in n)
+               for p in mine}
+    assert {k: v for k, v in senders.items() if v} == {}

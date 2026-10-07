@@ -78,3 +78,111 @@ def test_three_verdicts_a_plan_and_the_base_on_one_page(tmp_path):
     finally:
         for s in (front, server):
             s.shutdown()
+
+
+@pytest.mark.render
+def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
+    """Mock-up screens 11–12: a Watch on « RSI and CVD » 4h divergences previewed at noon —
+    TAO's alert told with the message it would carry, never sent; the CVD's source named
+    with its coverage."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.strategies import editor as edmod
+    from tests.test_strategies_divergence import candles as golden, deltas as golden_deltas
+    from tests.test_strategies_divergence_criterion import crit
+    root, site = tmp_path / "root", tmp_path / "site"
+    store.seed(root)
+    rules = json.loads(json.dumps(edmod.NEW_RULES))
+    rules["selection"]["criteria"] = [crit(indicator="both")]
+    store.create(root, ident="rsi-cvd-divergence", name="RSI · CVD divergence 4h", rules=rules, now="2026-10-07T12:30:00.000Z")
+    store.save(root, "rsi-cvd-divergence", now="2026-10-07T12:31:00.000Z")
+    for rel, html in pages.render(root).items():
+        (site / rel).parent.mkdir(parents=True, exist_ok=True)
+        (site / rel).write_text(html)
+    now = 1791374409212
+    coins = ("TAO", "AVAX", "SUI")
+
+    def read4h(coin, interval, start, end, pacer=None):
+        return [k for k in golden(coin) if start <= k["t"] <= end] if interval == "4h" and coin in coins else []
+
+    def ctx(pacer=None, sizes=False):
+        return {"t_ms": now, "ctx": {c: ("1", "1", "1", "0", "90000000") for c in coins}, "sizes": {}}
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root), preview=PROCESS.previewer(
+        root, clock=lambda: now / 1000, read=read4h, contexts=ctx, oi_at=oi_at,
+        klines=lambda coin, iv, s, e: {k: v for k, v in golden_deltas(coin).items() if s <= k < e})))
+    dash = _dashboard()
+    dash.Handler.strategies_port, dash.Handler.api_port = server.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
+    for s in (server, front):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 400, "height": 900})
+            p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX, TAO, SUI') } catch (e) {}")
+            p.goto(f"http://127.0.0.1:{front.server_address[1]}/strategies/preview/?id=rsi-cvd-divergence&v=1")
+            p.wait_for_selector(".srow[data-c='SUI']")
+            assert "CVD: Binance USDⓈ-M list v1 of 2026-10-07: 173 Hyperliquid contracts" in p.text_content("#oidata")
+            assert "Selected" in p.text_content(".srow[data-c='TAO']") and "Not selected" in p.text_content(".srow[data-c='AVAX']")
+            detail = p.text_content("#oidetail")                               # TAO, the selected one
+            for said in ("Alert · fired 6 Oct 10:00 · extended 1×", "309.44 → 309.99", "Binance USDⓈ-M TAOUSDT · net −10.6k",
+                         "a 4h close above 309.99 or 9 Oct 14:00 Paris", "not sent, no button",
+                         "TAO · bearish divergence 4h", "Not a plan."):
+                assert said in detail, said
+            p.click(".srow[data-c='AVAX']")
+            assert "no live bearish divergence" in p.text_content("#oidetail")
+            b.close()
+    finally:
+        for s in (front, server):
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_a_criterion_now_on_the_preview_instruments_and_two_versions_at_one_instant(tmp_path):
+    """§1.3: the RSI criterion's value right now on AVAX, SUI and DOGE, from its panel;
+    §1.6: v4 against v3 at the same instant, from the versions page's link."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.strategies import edit_page
+    root, site = tmp_path / "root", tmp_path / "site"
+    store.seed(root)
+    (root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    for rel, html in pages.render(root).items():
+        (site / rel).parent.mkdir(parents=True, exist_ok=True)
+        (site / rel).write_text(html)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root), preview=PROCESS.previewer(
+        root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None)))
+    dash = _dashboard()
+    dash.Handler.strategies_port, dash.Handler.api_port = server.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
+    for s in (server, front):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{front.server_address[1]}/"
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 400, "height": 900})
+            p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX, SUI, DOGE') } catch (e) {}")
+            p.goto(base + f"strategies/{momentum.ID}/edit/")
+            p.wait_for_selector(".erow[data-i='1']")
+            p.click(".erow[data-i='1']")                                         # RSI 14
+            assert p.text_content("[data-act='live']") == "Now on AVAX, SUI, DOGE"
+            p.click("[data-act='live']")
+            p.wait_for_selector("[data-live='DOGE']")
+            assert p.text_content("[data-live='AVAX']") == "✓ AVAX 68.9"
+            assert p.text_content("[data-live='DOGE']") == "✗ DOGE 53.7RSI out of band"
+            assert "Right now, on the preview instruments" in p.text_content("#oilive")
+            assert store.draft(root, momentum.ID) is None                       # reading writes nothing
+            p.goto(base + f"strategies/{momentum.ID}/versions/")
+            p.click("text=The same instant under v3 and v4")
+            p.wait_for_selector(".srow[data-c='DOGE']")
+            assert p.text_content("#oihead") == "Preview · v4 against v3"
+            assert ("Under v3 at the same instant: AVAX selected, SUI not (no confirmed structure (pivot high, then a "
+                    "higher low, price between)), DOGE not (RSI out of band). v4 changes no verdict.") in p.text_content("#oirows")
+            b.close()
+    finally:
+        for s in (front, server):
+            s.shutdown()
+
+
+def test_a_plan_row_s_label_never_shrinks_under_its_figure():
+    from openinterests.research.strategies import preview_page
+    assert ".prow b{font-weight:500;min-width:84px;flex:none}" in preview_page.CSS
