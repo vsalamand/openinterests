@@ -50,7 +50,7 @@ class Reading:
     oi_d3: "tuple | None" = None             # (open interest, capture instant)
     oi_d1: "tuple | None" = None
     comparators: "dict | None" = None        # {"BTC": (change_24h, change_7d), …}
-    deltas: "dict | str | None" = None       # Binance USDⓈ-M net taker delta per candle, or why not read
+    deltas: "dict | None" = None             # {"4h" | "1d": Binance USDⓈ-M net taker delta per candle, or why not read}
 
 
 def _pct(x) -> str:
@@ -217,13 +217,13 @@ def divergence_events(r: Reading, c: dict) -> "tuple | str":
     if isinstance(cs, str):
         return cs
     cs = [k for k in cs if k["t"] + step <= r.signal_candle_ms + H4]
-    n = int(p["pivot"])
-    events = [e for e in dv.divergences(cs, deltas=r.deltas if isinstance(r.deltas, dict) else None,
+    n, src = int(p["pivot"]), (r.deltas or {}).get("4h" if p["timeframe"] == "4h" else "1d")
+    events = [e for e in dv.divergences(cs, deltas=src if isinstance(src, dict) else None,
                                         combine=p["indicator"], n=n) if e["side"] == c["comparison"]]
-    if isinstance(r.deltas, str):                      # the source was not read: said by its reason
+    if isinstance(src, str):                           # the source was not read: said by its reason
         for e in events:
             if e["cvd"][1] == UNDECIDABLE:
-                e["cvd"] = (None, UNDECIDABLE, r.deltas)
+                e["cvd"] = (None, UNDECIDABLE, src)
     return cs, events, dv.alerts(cs, events, n=n)
 
 

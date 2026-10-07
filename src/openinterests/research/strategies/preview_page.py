@@ -21,7 +21,10 @@ CSS = ("<style>.srow{display:flex;gap:10px;align-items:center;padding:12px 16px;
        ".vrow .rsn{grid-column:2/4}.prow{display:flex;gap:10px;padding:9px 16px;border-top:1px solid #1E1E22}"
        ".prow b{font-weight:500;min-width:84px}.prow .fig{font-variant-numeric:tabular-nums}.prow .sub{margin-left:auto;"
        "color:#9A9A96;font-size:13px;text-align:right}.meta{margin:8px 16px;line-height:1.5}"
-       ".pill.no{color:#9A9A96;background:#1E1E22}</style>")
+       ".pill.no{color:#9A9A96;background:#1E1E22}.trow{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:9px 16px;border-top:1px solid #1E1E22}"
+       ".trow b{font-weight:500}.trow .fig{text-align:right;font-variant-numeric:tabular-nums}.trow .sub{grid-column:1/3;"
+       "color:#9A9A96;font-size:13px}.msg{margin:4px 16px 12px;padding:12px;border-radius:12px;"
+       "background:#141416;border:1px solid #2A2A2F;line-height:1.45}</style>")
 
 SCRIPT = r"""
 (function () {
@@ -61,6 +64,7 @@ SCRIPT = r"""
       out += '<div class="vrow"><span class="st ' + x.state + '">' + sym[x.state] + "</span><span>" + esc(x.label) +
         '<span class="at">' + esc(x.where) + (x.at_ms ? " " + at(x.at_ms, x.where === "read") : "") + '</span></span><span class="val">' +
         esc(x.state === "undecidable" && x.value == null ? "unknown" : x.shown) + "</span>" + (x.reason ? '<span class="rsn">' + esc(x.reason) + (x.state === "undecidable" ? ". Unknown is not a pass." : "") + "</span>" : "") + "</div>";
+      if (x.story) { out += told(x.story); }
     });
     if (r.plan_rows) {
       out += '<div class="sgroup">Plan the template would issue · risk of ' + (j.of.draft ? "the draft" : "v" + j.of.version) + "</div>";
@@ -70,13 +74,21 @@ SCRIPT = r"""
     }
     return out;
   }
+  function told(s) {                           // a divergence told: its pivots, indicators and alert
+    var out = '<div class="sgroup">' + esc(s.state) + " · " + esc(s.why) + "</div>";
+    s.rows.forEach(function (p) { out += '<div class="trow"><b>' + esc(p[0]) + '</b><span class="fig">' + esc(p[1]) +
+      '</span><span class="sub">' + esc(p[2]) + "</span></div>"; });
+    if (s.message) { out += '<p class="meta">Message the alert would carry — not sent, no button:</p><p class="msg">' +
+      esc(s.message).replace(/\n/g, "<br>") + "</p>"; }
+    return out;
+  }
   function render() {
     var j = S.out, i = j.instants;
     el("oihead").textContent = j.of.draft ? "Preview · draft from v" + j.of.from_version : "Preview · v" + j.of.version;
     if (j.of.draft && !j.of.from_version) { el("oihead").textContent = "Preview · new draft"; }
     el("oidata").innerHTML = '<p class="meta">Data used · 4h candles closed ' + at(i.four_hours) + " Paris · Daily closed " +
       at(i.daily) + " Paris · Hyperliquid read " + at(i.read, true) + " Paris · open interest 72 h before from the 5-minute capture. " +
-      esc(j.say) + "</p>";
+      (j.cvd ? "CVD: " + esc(j.cvd) + ". " : "") + esc(j.say) + "</p>";
     el("oirows").innerHTML = j.instruments.map(summary).join("") + compare(j);
     var r = j.instruments.filter(function (x) { return x.coin === S.open; })[0];
     el("oidetail").innerHTML = r ? detail(r, j) : "";
