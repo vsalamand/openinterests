@@ -75,3 +75,26 @@ def test_r_and_fees_from_another_price():
     assert targets.r_from(t, "104", "99") == "0.80"
     #: 0.045 % × (104 + 108) / (104 − 99) = 0.019 R
     assert targets.fees_r(t, "104", "99", "0.00045") == "0.02"
+
+
+def test_the_target_is_never_b_s_own_high_but_the_level_above():
+    """DOGE #15 (Vincent, 2026-10-07: « la Target ne doit pas être B, mais le key level
+    au-dessus »): the previous week's high 1.1 % above B was B's own top. A credible level
+    closer than 2 % above B is shown, never the Target: the next one is."""
+    t = select(history(**{"37": {"h": 101.5}, "10": {"h": 110, "c": 98}}), top="101")
+    assert (t["price"], t["kind"]) == ("110", "Hyperliquid all-time high")
+    assert [o["price"] for o in t["obstacles"]] == ["101.5", "110"]
+
+
+def test_a_level_under_b_is_never_the_target():
+    """FET #19, NVDA #22: a resistance above the zone but under B was the Target."""
+    t = select(history(**{"37": {"h": 99.5, "c": 97}, "10": {"h": 108, "c": 97}}), entry="97.5", top="99")
+    assert t["price"] == "108"
+
+
+def test_the_projection_also_lies_2_percent_above_b():
+    #: A 99, B 100, C 99.5: 1.0 → 100.5, 1.272 → 100.772, 1.618 → 101.118 — all within 2 %
+    #: of B; 2.618 → 102.118 is the first beyond, on the anchors' step
+    s = dict(STRUCTURE, origin=D(99), entry=D(100), low=D("99.5"))
+    t = select(history(), top="100", structure=s)
+    assert (t["kind"], t["price"]) == ("Fibonacci 2.618 extension", "102.1")
