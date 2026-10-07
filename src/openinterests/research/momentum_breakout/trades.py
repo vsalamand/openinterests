@@ -168,85 +168,30 @@ def _head(coin, back) -> str:
     return market.head(coin, None, back=back).replace('<div class="end"><div class="px" data-px>—</div></div>', "")
 
 
-def trade_page(f, *, orders, known, candles, marks, account, closed_info) -> str:
-    """ONE TRADE: running or closed. A closed trade is frozen at its entry; its
-    exit is the one Testnet filled; its chart is framed on its period."""
+def trade_page(f, *, orders, known, candles, marks, closed_info) -> str:
+    """ONE CLOSED TRADE, in the template of the plan and the position (Vincent,
+    2026-10-07): the chart framed on its period with its entry, stop and Target, then
+    the trade block — frozen at its entry, its exit the one Testnet filled."""
     from . import web
     coin, facts = f["instrument"], trade_facts(f, orders, known)
     pos = web.position(f, marks.get(coin))
-    since = market._day(ms(f["execution"]["declared"]["at"]))
-    fees = f"Fees −${market._q(facts['fees']):,}" if facts["fees"] is not None else "Fees —"
-    if closed_info:
-        pnl, r = D(closed_info["pnl_usd"]), closed_info.get("r")
-        end = market._day(facts["exit_ms"]).split(" ", 3)[-1] if facts["exit_ms"] else ""
-        state = (f'<div class="posblk loss"><div><i>Closed · {h(closed_info.get("outcome") or "")}</i>'
-                 f'<span>{h(since)} → {h(end)}</span><span style="font-size:12.5px">{h(fees)}</span></div>'
-                 f'<div><b>{h(money(pnl))}</b><em>{h(market.r_text(r)) if r is not None else ""}</em></div></div>')
-        if pnl > 0:
-            state = state.replace("posblk loss", "posblk")
-        p = (chart.closed(chart.payload(f, candles, mode="post"), exit_ms=facts["exit_ms"])
-             if candles and facts["exit_ms"] else None)
-        if p:
-            p = dict(p, dec=chart.price_decimals(pos["entry"]))
-        card = market.trade_card(f, size=pos["size"], ref=pos["entry"], stop=pos["stop"],
-                                 entry_text=price_text(pos["entry"]),
-                                 tag=market.leverage_tag(pos["size"] * pos["entry"], account), account=account,
-                                 rr=pos["rr"], exit_=(facts["exit"], closed_info.get("outcome") or "exit")
-                                 if facts["exit"] is not None else None)
-        back = "journal.html"
-    else:
-        state = (f'<div class="posblk"><div><i>Position open</i><span>since {h(since)}</span>'
-                 f'<span style="font-size:12.5px">{h(fees)}</span></div>'
-                 f'<div><b>{h(money(pos["pnl"])) if pos["pnl"] is not None else "—"}</b>'
-                 f'<em>{h(market.r_text(pos["r"])) if pos["r"] is not None else ""}</em></div></div>')
-        p = chart.payload(f, candles, mode="post") if candles else None
-        card = market.trade_card(f, size=pos["size"], ref=pos["entry"], stop=pos["stop"],
-                                 entry_text=price_text(pos["entry"]),
-                                 tag=market.leverage_tag(pos["size"] * pos["entry"], account), account=account,
-                                 rr=pos["rr"])
-        back = ui.page_href(f)
-    rows = '<div class="card"><h3>Orders</h3>'
-    for o in orders:
-        href = ui.order_href(coin, f["approval"]["number"], o["oid"]) if o.get("oid") else None
-        inner = (f'<div><b>{h(o["title"])}</b><div class="k">{h(o["kind"])}</div></div>'
-                 f'<div class="go"><div class="st"><span class="{h(o["cls"])}">{h(o["status"])}</span>'
-                 f'<div class="k">{h(o["when"])}</div></div>{market.CHEV if href else ""}</div>')
-        rows += f'<a class="ord" href="{h(href)}">{inner}</a>' if href else f'<div class="ord">{inner}</div>'
-    rows += "</div>"
-    body = _head(coin, back) + state + (market.chart_html(p) if p else "") + card + rows
-    return ui.shell(f"{ui.short(coin)} trade", "Journal" if closed_info else "Positions", body, tabs=False)
-
-
-def order_page(f, order, fills_of, *, candles, trade_file, sent=None) -> str:
-    """ONE ORDER: what was asked and what Testnet filled — nothing of the trade."""
-    coin = f["instrument"]
-    avg = _avg(fills_of)
-    size = sum((D(x["sz"]) for x in fills_of), D(0))
-    fee = sum((D(x["fee"]) for x in fills_of), D(0)) if fills_of else None
-    t = max((x["time"] for x in fills_of), default=None)
-    side = "Buy" if order["intent"] == "open" else "Sell"
-    head_state = (f'<div class="posblk{" gain" if fills_of else " idle"}"><div><i>{side} · {h(order["status"].split(" ")[0].lower())}</i>'
-                  f'<span>{h(market._day(t)) if t else ""}</span>'
-                  f'<span style="font-size:12.5px">{"Fee −$" + format(market._q(fee), ",") if fee is not None else ""}</span></div>'
-                  + (f'<div><b style="color:#F2F2F0">${market._q(avg * size):,}</b><em style="color:#9A9A96">'
-                     f'{size.normalize():f} {h(ui.short(coin))} at {h(price_text(avg))}</em></div>' if avg else "")
-                  + "</div>")
-    taker = fills_of and all(x.get("crossed") for x in fills_of)
-    cells = (("Type", f"{order['kind']} · {side.lower()}"),
-             ("Filled", f"{size.normalize():f} of {order['qty'].normalize():f} {ui.short(coin)}"),
-             ("Average price", price_text(avg) if avg else "—"),
-             ("Value", f"${market._q(avg * size):,}" if avg else "—"),
-             ("Fee", (f"−${market._q(fee):,}" + (" · taker" if taker else " · maker")) if fee is not None else "—"),
-             ("Time", market._day(t) if t else "—"), ("Order id", str(order["oid"])))
-    #: THE ENTRY'S THREE PRICES KEPT APART (2026-10-04): the ask read and the limit sent
-    #: beside the fill — the trade's message shows them only while the order leaves
-    if order["intent"] == "open" and sent and sent.get("ask"):
-        cells = cells[:1] + (("Ask read", price_text(sent["ask"])),
-                             ("Limit sent", "≤ " + price_text(sent["limit"]))) + cells[1:]
-    card = ('<div class="card"><h3>Order</h3><div class="cmp3">'
-            + "".join(f'<div>{h(k)}</div><div></div><div class="r">{h(v)}</div>' for k, v in cells) + "</div></div>")
-    body = _head(coin, trade_file) + head_state + card
-    return ui.shell(f"{ui.short(coin)} order", "Journal", body, tabs=False)
+    pnl, r = D(closed_info["pnl_usd"]), closed_info.get("r")
+    p = (chart.closed(chart.payload(f, candles, mode="post"), exit_ms=facts["exit_ms"])
+         if candles and facts["exit_ms"] else None)
+    if p:
+        p = dict(p, dec=chart.price_decimals(pos["entry"]),
+                 held=[{"price": float(pos["entry"]), "title": "Entry", "color": "#58a6ff"},
+                       {"price": float(pos["stop"]), "title": "Stop", "color": "#ef5350"},
+                       {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
+    sale = [o for o in orders if o.get("intent") == "take_profit"]
+    block = market.closed_block(
+        f, coin=coin, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
+        stop=D(str(pos["stop"])), sale_qty=sale[-1]["qty"] if sale else market.third_of(pos["size"]),
+        fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
+        opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"])
+    body = (_head(coin, "journal.html") + '<div class="tgrid"><div class="tchart">'
+            + (market.chart_html(p) if p else "") + '</div><div class="tside">' + block + "</div></div>")
+    return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
 
 
 def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -> dict:
@@ -270,15 +215,13 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -
         candles = chart.load_candles(root, coin) if root else []
         if t.get("closed"):
             files[ui.file_of(f["href"])] = trade_page(
-                f, orders=orders, known=known, candles=candles, marks=marks, account=account,
-                closed_info=t.get("closed"))
+                f, orders=orders, known=known, candles=candles, marks=marks, closed_info=t.get("closed"))
         files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
         #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
         files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])
+        #: NO ORDER HAS A PAGE (Vincent, 2026-10-07: « retire les anciennes pages Orders »):
+        #: an order's former address leads to its trade
         for o in orders:
             if o.get("oid"):
-                href = ui.order_href(coin, n, o["oid"])
-                files[ui.file_of(href)] = order_page(f, o, known.get(o["oid"], []), candles=candles,
-                                                     trade_file=f["href"], sent=t)
-                files[f"order-{o['oid']}.html"] = ui.redirect(href)
+                files[f"order-{o['oid']}.html"] = ui.redirect(f["href"])
     return files

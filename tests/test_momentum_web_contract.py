@@ -148,8 +148,23 @@ def states(root) -> dict:
         orders=market.orders_of(json.loads((DATA / "journal-SUI.json").read_text()), sui,
                                 entry_avg="1.1987"),
         history=[], hl=hl)
+    #: AAVE #3 CLOSED AT ITS STOP (2026-10-04 23:20 Paris), its real Testnet fills: the closed
+    #: trade in the one template (Vincent, 2026-10-07)
+    from tests.test_momentum_trades import JOURNAL, TRADES
+    alone = root.parent / f"{root.name}-closed"            # its own journal, never the live render's
+    doc = json.loads((DATA / "candles-AAVE.json").read_text())
+    chart.save_candles(alone, {"AAVE": [{"t": t, "o": o, "h": hi, "l": lo, "c": c}
+                                        for t, o, hi, lo, c in doc["candles"]]},
+                       close_ms=doc["candles"][-1][0] + chart.H4_MS)
+    tdir = alone / "testnet"
+    tdir.mkdir(exist_ok=True)
+    (tdir / "journal.jsonl").write_text("".join(json.dumps(e) + "\n" for e in JOURNAL))
+    (tdir / "trades.jsonl").write_text("".join(json.dumps(e) + "\n" for e in TRADES))
+    fills = json.loads((DATA / "testnet-fills-AAVE.json").read_text())
+    closed_trade = trades.pages([AAVE], root=alone, capture=None, marks={}, account=None, address="0xabc",
+                                read=lambda a: fills)["momentum-breakout/aave/trade/3/index.html"]
     return {"plan-before-the-trade": pre, "plan-after-the-fill": post, "plan-valid-again": valid_again,
-            "position-sui": position,
+            "position-sui": position, "trade-closed": closed_trade,
             "screener": screener,
             "screener-0601": screener_0601, "search": search, "journal": journal,
             "scan-0600": scan, "positions": positions, "performance": performance}
@@ -162,7 +177,7 @@ def _pinned(text: str) -> str:
 
 
 @pytest.mark.parametrize("state", ["plan-before-the-trade", "plan-after-the-fill", "plan-valid-again",
-                                   "position-sui",
+                                   "position-sui", "trade-closed",
                                    "screener",
                                    "screener-0601", "search", "journal",
                                    "scan-0600", "positions", "performance"])
