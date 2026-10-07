@@ -651,27 +651,19 @@ def again_block(f, n, summary) -> str:
             f'<p>{h(said).replace("−$", "−&#8288;$")}</p></div>')
 
 
-def third_of(size) -> D:
-    """A third of `size`, on its own step (as the trader sizes the Target sale)."""
-    from decimal import ROUND_FLOOR
-    size = D(str(size))
-    step = D(1).scaleb(size.normalize().as_tuple().exponent if size.normalize().as_tuple().exponent < 0 else 0)
-    return (size / 3).quantize(step, rounding=ROUND_FLOOR)
-
-
 def _row(k, v, attr="") -> str:
     return f'<div class="hr"><span>{h(k)}</span><b{attr}>{v}</b></div>'
 
 
-def _tp_sl(f, *, entry, size, stop, sale_qty, stop_label="SL") -> str:
-    """TP and SL on the reference capital (Vincent, 2026-10-06): the TP's gain is the third
-    really planned for sale there; the SL's loss, the whole size at the stop. One line
-    each, « TP » and « SL » only (Vincent, 2026-10-06: « pas de sous-ligne, pas de ⅓ »)."""
+def _tp_sl(f, *, entry, size, stop, sale_qty) -> str:
+    """TP and SL on the reference capital (Vincent, 2026-10-06): the TP's gain is what is
+    really planned for sale there — the whole position since 2026-10-07 —; the SL's loss,
+    the whole size at the stop. One line each, « TP » and « SL » only."""
     capital = D(f["reference_capital_usd"])
     target = D(f["target"]["price"])
     gain, loss = D(str(sale_qty)) * (target - entry), D(str(size)) * (entry - stop)
     return (_row("TP", f"{h(price_text(target))} · +${_q(gain):,} · +{_q(gain / capital * 100, '0.1')} %")
-            + _row(stop_label, f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')} %"))
+            + _row("SL", f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')} %"))
 
 
 def _side(lev) -> str:
@@ -697,7 +689,7 @@ def plan_block(f, *, n, lev, grey) -> str:
     coin = f["instrument"]
     rows = (_row("Entry", h(price_text(n["basis"])))
             + _row("Size", f"{h(n['qty'].normalize())} {h(ui.short(coin))} · ${_q(n['qty'] * n['basis'], '1'):,}")
-            + _tp_sl(f, entry=n["basis"], size=n["qty"], stop=n["stop"], sale_qty=third_of(n["qty"])))
+            + _tp_sl(f, entry=n["basis"], size=n["qty"], stop=n["stop"], sale_qty=n["qty"]))
     return (f'<div class="held plan{" off" if grey else ""}"><div class="ph"><span class="tag">{h(_side(lev))}</span>'
             f'<span class="until">valid until {h(until.strftime("%a %H:%M"))}</span></div>'
             f'<div class="hrs">{rows}</div>{decision_in_block(f)}</div>')
@@ -731,7 +723,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
 
 def held_lines(pos, orders, f) -> list:
     """The lines of a position held, from what rests on Testnet: the filled entry,
-    the stop now resting (the trailing one once raised), the Target sale."""
+    the stop now resting, the Target sale."""
     stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
     out = [{"price": float(pos["entry"]), "title": "Entry", "color": "#58a6ff"}]
@@ -754,14 +746,12 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
     stop = D(str(stops[-1]["trigger"])) if stops else pos["stop"]
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
     r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
-    trailing = (f.get("trailing") or {}).get("active")
     value = hl["value"] if hl else size * entry
     rows = (_row("Size", f"{h(abs(size).normalize())} {h(ui.short(coin))} · ${_q(value, '1'):,}")
             + _row("Entry → Mark", f'{h(price_text(entry))} → <span data-px>'
                    f'{h(price_text(pos["mark"])) if pos["mark"] is not None else "—"}</span>')
             + _tp_sl(f, entry=entry, size=size, stop=stop,
-                     sale_qty=sale[0]["qty"] if sale else third_of(size),
-                     stop_label="SL · trailing" if trailing else "SL")
+                     sale_qty=sale[0]["qty"] if sale else size)
             + _row("Liq. · Margin", (f"{h(price_text(hl['liq']))} · ${_q(hl['margin']):,}"
                                      + (" cross" if hl["cross"] else "")) if hl and hl["liq"] is not None else "—")
             + _row("Funding", h(money(hl["funding"])) if hl else "—"))
@@ -796,6 +786,50 @@ def closed_block(f, *, coin, size, entry, exit_, stop, sale_qty, fees, outcome, 
             f'<div class="ph"><span class="tag">{h(said)}</span>'
             f'<div class="pr"><b>{h(money(pnl))}</b><em>{h(r_text(r)) if r is not None else ""}</em></div></div>'
             f'<div class="hrs">{rows}</div></div>')
+
+
+#: HOW A PLAN NOT TAKEN ENDED, in the tag's words: before any entry, its window's state;
+#: after its reference entry, its reference exit.
+ENDED_BEFORE = {"invalidated": "stop before entry", "target reached": "Target before entry",
+                "expired": "expired", "withdrawn": "withdrawn"}
+ENDED_AFTER = {"initial stop": "stop", "stop crossed during interruption": "stop",
+               "target": "Target", "trailing stop": "trailing stop"}
+
+
+def ended_at(f) -> "int | None":
+    """When a plan not taken ended: its reference exit, else its window's close, else
+    its expiry — never a date to come."""
+    w = f.get("entry_window") or {}
+    at = ((f.get("result") or {}).get("exit") or {}).get("at") or w.get("closed_at")
+    return ms(at or f["signal_expires_at"])
+
+
+def ended_block(f) -> str:
+    """A PLAN NOT TAKEN, ENDED (Vincent, 2026-10-07: « fais les 3 »), in the template of a
+    closed trade: how it ended and its reference P&L with its R at the top; the buy limit,
+    the reference entry and exit, the TP and the SL at the reference size, the period."""
+    w, res = f.get("entry_window") or {}, f.get("result") or {}
+    exit_ = res.get("exit") or {}
+    entered = w.get("triggered_price") is not None
+    how = ((ENDED_AFTER.get(exit_.get("reason"), exit_.get("reason")) if entered and exit_
+            else ENDED_BEFORE.get(w.get("state"))) or "ended")
+    ref = reference_outcome(f)
+    limit, stop, size = D(w["max_price"]), D(f["initial_stop"]), D(f["size_ref"])
+    day = lambda t: _day(t).split(" ", 1)[1]
+    start, end = ms(f["entry"]["at"]), ended_at(f)
+    when = day(end)
+    if day(start)[:-6] == when[:-6]:
+        when = when[-5:]
+    rows = (_row("Buy limit", h(price_text(limit)))
+            + (_row("Reference entry → exit", f"{h(price_text(w['triggered_price']))} → "
+                    f"{h(price_text(exit_['price'])) if exit_ else '—'}") if entered else "")
+            + _tp_sl(f, entry=limit, size=size, stop=stop, sale_qty=size)
+            + _row("Period", f"{h(day(start))} → {h(when)}"))
+    pnl = (f'<b>{h(money(ref[0]))}</b><em>{h(r_text(ref[1])) if ref[1] is not None else ""}'
+           f'{" · incomplete" if ref[2] else ""}</em>') if ref else ""    # never entered: no result
+    return (f'<div class="held off{" loss" if ref and ref[0] < 0 else ""}" data-kind="ended">'
+            f'<div class="ph"><span class="tag">{h("Not taken · " + how)}</span>'
+            f'<div class="pr">{pnl}</div></div><div class="hrs">{rows}</div></div>')
 
 
 def running_view(f, *, candles, capture, marks, account, now_ms, orders, history=None, hl=None,

@@ -57,7 +57,7 @@ def test_a_trade_closed_by_hand_moves_to_history_and_the_plan_is_proposed_anew(t
     f = tn.sc.store.load(PID)
     [past] = f["trades"]
     assert (past["number"], past["intention_id"]) == (1, first["intention_id"])
-    assert past["execution"]["state"] == "declared" and past["execution"]["declared"]["size"] == "370"
+    assert past["execution"]["state"] == "declared" and past["execution"]["declared"]["size"] == "361"
     assert f["execution"]["state"] == "not entered" and f["execution"]["declared"] is None
     assert f["trade_result"] is None
     assert (f["approval"]["number"], f["decision"]["choice"]) == (2, "pending")

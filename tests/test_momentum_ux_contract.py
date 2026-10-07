@@ -181,9 +181,6 @@ STATES = {
         **CYCLE, **FILL, "stop": 0.10161, "target_qty": "449", "target_px": 0.13096,
         "stage": "target_sale"}),
     #: ONE OBJECT PER TRADE (2026-10-06): a third sold and the exit edit the same message
-    "cycle-target-sold": lambda: tn.cycle(1, "HBAR", dict(
-        CYCLE, **FILL, stop=0.10161, target_qty="449", target_px=0.13096, sold_qty="449",
-        sold_px="0.13096", stage="target_sold")),
     "cycle-closed": lambda: tn.cycle(1, "HBAR", dict(
         CYCLE, **FILL, stage="closed", reason="trailing stop", pnl_usd="9.26", r="5.6",
         fees_usd="0.0461", bought="1347", sold="1347", avg_entry="0.10532", avg_exit="0.12638")),
@@ -192,7 +189,6 @@ STATES = {
         CYCLE, why="Insufficient margin to place order.", stage="rejected")),
     "no-trade": lambda: tn.no_trade(1, "HBAR", why_text=(
         "a position is already open on HBAR: one trade at a time")),
-    "a-third-sold": lambda: tn.target_sold(1, "HBAR", qty=D(147), avg=D("0.13096"), page=TRADE_PAGE),
     "exit": lambda: tn.exited(1, "HBAR", reason="trailing stop", res=tn.result([
         {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209"},
         {"side": "A", "px": "0.13096", "sz": "147", "fee": "0.0087"},

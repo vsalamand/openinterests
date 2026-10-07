@@ -501,7 +501,7 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
     t = fiche["target"]
     kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure"
                         else "")
-    out.append(f"Target {_b(price_text(n['target'], d))} " + esc(f"· {kind} · sell ⅓"))
+    out.append(f"Target {_b(price_text(n['target'], d))} " + esc(f"· {kind} · sell all"))
     #: ONE RR PER PLAN, named by the price it is measured from (Vincent, 2026-10-03).
     from .targets import RR_FROM
     rr = n["plan"]

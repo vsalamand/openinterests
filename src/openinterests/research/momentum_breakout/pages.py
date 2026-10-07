@@ -511,7 +511,7 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
         'It gives more plans, an earlier entry and closer stops than v2; it is not shown to be '
         'more profitable. Each detection and plan names the version that produced it.</p>',
         '<div class="kpis"><div><b>6</b><span>detections a day</span></div>'
-        '<div><b>1 %</b><span>risk at stop</span></div><div><b>⅓</b><span>sold at the '
+        '<div><b>1 %</b><span>risk at stop</span></div><div><b>All</b><span>sold at the '
         'Target</span></div></div>',
         _rules("When it detects", [
             ("After each 4h close", "00, 04, 08, 12, 16, 20 UTC · every day"),
@@ -563,12 +563,8 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
                        "(a high never closed above since it formed); else the structure's "
                        "projection C + k × (B − A) on its confirmed anchors; none: no plan. "
                        "Obstacles are always shown"),
-            ("At the Target", "sell a third (recommended); the rest keeps the stop"),
-            ("+2R", "activates the trailing stop on the rest; nothing is sold"),
-            ("Trailing", "from +2R, the higher of the 4h 10 EMA and the lowest low of the "
-                         "last three closed 4h candles; never lowered"),
-            ("Exit", "a third at the Target, the rest at the stop or the trailing stop · "
-                     "no time limit: no trade lasts a fixed number of days"),
+            ("At the Target", "sell the whole position: the trade ends"),
+            ("Exit", "at the Target or at the stop · no trailing stop, no time limit"),
             ("Shown while it runs", "time held and funding paid so far")]),
         _rules("Risk", [
             ("At the stop", "1 % of reference capital · 1R, after the size is rounded down"),
@@ -998,7 +994,7 @@ def _target_rows(f, fill=None) -> list:
     rr = targets.plan_rr(f)
     what = (f'{_px(f, t["price"])} · {t["kind"]}, {_on_day(t["level_at"])} · RR {rr["rr"]} '
             f'from {targets.RR_FROM[rr["basis"]]} {_px(f, rr["price"])}')
-    rows = [kv("Target", what + " · sell a third there (recommended)")]
+    rows = [kv("Target", what + " · sell all there")]
     fees = targets.fees_r(t, rr["price"], f["initial_stop"],
                           f["reference_fee"]["taker_rate"])
     rows.append(kv("Fees to the Target", f"≈ {fees}R (taker in and out, estimated)"))
@@ -1260,11 +1256,9 @@ def fiche_page(f, snap, ctx) -> str:
         if f.get("target"):
             from . import targets
             r = targets.plan_rr(f)["rr"]
-            note = (" — under your +2R: the Target comes before the trailing stop starts"
-                    if r < 2 else "")
             body.append(kv("Target from your fill",
                            f'{_px(f, f["target"]["price"]) if f.get("entry_window") else f["target"]["price"]}'
-                           f' · RR {r} · sell a third there (recommended){note}'))
+                           f' · RR {r} · sell all there'))
         for x in ex.get("sales", []):
             body.append(kv("Sale declared", f'{at(x["at"])} · {x["size"]} at {x["price"]} · '
                                             f'${(_d(x["price"]) - fill) * _d(x["size"]):,.2f} on '

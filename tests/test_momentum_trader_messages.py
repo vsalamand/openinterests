@@ -61,9 +61,9 @@ def test_a_trade_s_stages_edit_its_one_message(tmp_path, sdk_types):
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
-    assert tn.held() == 370
+    assert tn.held() == 361
     [(mid, msg)] = tn.tg.envoyes.items()
-    assert "Position open" in msg["text"] and "· sell <b>123</b> ✓" in msg["text"]
+    assert "Position open" in msg["text"] and "· sell <b>361</b> ✓" in msg["text"]
     assert tn.tg.appels.count("send_message") == 1
     assert tn.tg.appels.count("edit_message_text") >= 2
     ids = {l["message_id"] for l in tn.log("message") if l.get("message_id") is not None}
@@ -145,8 +145,9 @@ def test_a_testnet_trade_is_one_telegram_object(tmp_path, sdk_types):
 def test_one_telegram_object_per_trade_from_the_order_to_the_exit(tmp_path, sdk_types):
     """« Un seul objet Telegram par trade » proved over the whole trade (review of #743,
     2026-10-06): after each stage — the order sent, the fill and its protection, the
-    Target sale placed, a third sold, the exit — the trade has ONE message (edited), and
-    the card it was decided on is not turned into a second one."""
+    Target sale placed, the exit — the trade has ONE message (edited), and the card it
+    was decided on is not turned into a second one. The Target sells the whole position
+    (Vincent, 2026-10-07): it is the exit."""
     tn = Wired(tmp_path)
     tn.notify()
     card = None
@@ -159,21 +160,16 @@ def test_one_telegram_object_per_trade_from_the_order_to_the_exit(tmp_path, sdk_
         return len(trade), len(cards)
     tn.confirm()
     tn.cycle(dt=2)                                      # sent, filled, protected, Target sale placed
-    assert objects() == (1, 0) and tn.held() == 370
+    assert objects() == (1, 0) and tn.held() == 361
     tn.notify()
     assert objects() == (1, 0)
-    tn.tick("3.62")                                     # a third sold at the Target
-    tn.cycle()
-    assert tn.held() == 247 and objects() == (1, 0)
-    [msg] = [m for m in tn.tg.envoyes.values() if "#1 COINA" in m["text"]]
-    assert "a third sold" in msg["text"]
-    tn.tick("3.17")                                     # the stop takes the rest
+    tn.tick("3.62")                                     # the Target sells it all
     for _ in range(3):
         tn.cycle()
     tn.notify()
     assert tn.held() == 0 and objects() == (1, 0)
     [msg] = [m for m in tn.tg.envoyes.values() if "#1 COINA" in m["text"]]
-    assert "Closed · Stop" in msg["text"] and "Result" in msg["text"]
+    assert "Closed · Target" in msg["text"] and "Result" in msg["text"]
 
 
 def test_an_exit_whose_edit_fails_is_said_apart_never_lost(tmp_path, sdk_types):
@@ -205,4 +201,4 @@ def test_the_ask_and_the_limit_stay_in_the_trader_s_log(tmp_path, sdk_types):
     tn.cycle(dt=2)
     f = tn.sc.store.load(PID)
     sent = testnet.by_intention(list(tn.log()))[f["approval"]["intention_id"]]
-    assert (sent["ask"], sent["limit"]) == ("3.45", "3.45")
+    assert (sent["ask"], sent["limit"]) == ("3.45", "3.4569")

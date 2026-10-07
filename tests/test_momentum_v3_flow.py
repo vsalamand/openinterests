@@ -70,7 +70,7 @@ CARD = """<b>#1 COINA · LONG</b> · recommendation
 Price <b>3.4500</b> · 02:00 · Mainnet
 Entry <b>≤ 3.5333</b>
 Stop loss <b>3.1800</b> · −7.8 %
-Target <b>3.6200</b> · weekly swing high · sell ⅓
+Target <b>3.6200</b> · weekly swing high · sell all
 RR <b>0.6</b> · from the detection price 3.4500
 Size <b>≈ 370.37 COINA</b> · $1,278
 Risk <b>−$100.00</b> at 3.4500 (1 %)"""

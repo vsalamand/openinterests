@@ -1,0 +1,22 @@
+{
+ "rule": "The proposed fingerprints, apart from VALIDATED.json: they move there only on Vincent's explicit agreement. Until then the validation test fails — the PR's merge gate.",
+ "proposed": {
+  "at": "2026-10-07",
+  "from": "Vincent, 2026-10-07 (« oui fais les 3 »): the trade block's TP is the gain of the whole position sold there; a plan not taken keeps its page (« Not taken · … », its reference outcome) and its Journal row opens it, dated when it really ended — never its expiry to come"
+ },
+ "states": {
+  "journal": "7c70a5168538a40e9fba1b55e9e231f166c54c4c2da06e1d143ca8d85a148c8a",
+  "performance": "cee2fa2cf47b7a2bb21ffb9db5828a33f0f599a2ccfa49786c944ce48653237d",
+  "plan-after-the-fill": "97cb7791d71ee7a0a8be6d49db487c4f0fed70e55c94148b5a10dcacabb73ef9",
+  "plan-before-the-trade": "47689e5a4c2edd737d8282e0eff08381c98638255f42843b95c280173ae54147",
+  "plan-valid-again": "ac7edb5c4017b18c9aa8418b517e2fa86be1f513a9de999f87fde6d4c3efac5f",
+  "position-sui": "76076be3758d52008aff8e40d50f1268b31b49e3a1f49da5ed2704d1d1af45c6",
+  "positions": "36912dca8e41cd7beb69d9184f201038ac6a060e8fb21e0887b1c29ea007bbf5",
+  "scan-0600": "5400879f0490a9d1a0016fcb074549da00c553a813eb2a868f521430f28956d5",
+  "screener-0601": "25cf78766858aa3c958fcab45c26c47e5c256698dac62d00f7b0384547bcebe9",
+  "screener": "6fe5f2d7e5188ce6baaa52f24165c20639a39662c22f93094bf382e7d37f2d03",
+  "search": "32bdcaad5040545e3897bb86b8b5bea386c746806436bb1701842fa270e7b954",
+  "trade-closed": "ed7315a374c0c524c14742f1327378f96675ec489c60cb41f344c8f6d07c8f3d"
+ },
+ "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7"
+}

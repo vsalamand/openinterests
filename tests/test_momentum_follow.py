@@ -413,18 +413,17 @@ def test_a_running_position_shows_how_long_it_is_held_and_its_funding_so_far():
 
 # -- the Target's third (rules v3, Vincent 2026-10-02) ---------------------------------
 
-def test_a_third_is_sold_at_the_first_mark_at_or_above_the_target_the_rest_runs():
+def test_the_whole_position_is_sold_at_the_first_mark_at_or_above_the_target():
+    """Vincent, 2026-10-07: « tout vendre à la Target » — the Target is the exit."""
     lg = leg(time_limit_ms=None, target=D("3.70"))
     events = feed(lg, [(E + 5 * S, 3.6), (E + 10 * S, 3.71), (E + 15 * S, 3.75)])
-    assert kinds(events) == ["target_reached"] and lg.sale == (E + 10 * S, D("3.71"))
-    assert lg.exit is None                                  # the rest goes on
-    feed(lg, [(E + 20 * S, 3.18)])
+    assert kinds(events) == ["target_reached", "exit"] and lg.sale == (E + 10 * S, D("3.71"))
+    assert lg.exit == {"reason": "target", "at_ms": E + 10 * S, "price": D("3.71")}
     r = lg.result({})
-    #: per unit: (3.71 − 3.5) / 3 + (3.18 − 3.5) × 2 / 3 = −0.143333… → −0.4479 R
-    assert r["gross_r"] == "-0.4479"
-    assert r["target_sale"] == {"at": fw.record.iso(E + 10 * S), "price": "3.71",
-                                "share": "0.3333"}
-    fees = D("0.00045") * D("234.37") * (D("3.5") + D("3.71") / 3 + D("3.18") * 2 / 3)
+    #: (3.71 − 3.5) / (3.5 − 3.18) = 0.65625 → 0.6562 (half even)
+    assert r["gross_r"] == "0.6562" and r["exit"]["reason"] == "target"
+    assert r["target_sale"] == {"at": fw.record.iso(E + 10 * S), "price": "3.71", "share": "1.0000"}
+    fees = D("0.00045") * D("234.37") * (D("3.5") + D("3.71"))
     assert r["fees_usd"] == str(fees.quantize(D("0.000001"), rounding=ROUND_HALF_EVEN))
 
 
@@ -434,14 +433,10 @@ def test_the_stop_wins_over_the_target_on_the_same_mark():
     assert lg.sale is None and lg.exit["reason"] == "initial stop"
 
 
-def test_after_the_target_two_thirds_pay_the_funding():
+def test_after_the_target_nothing_is_held_nor_pays_funding():
     lg = leg(time_limit_ms=None, target=D("3.55"))
     feed(lg, [(t, 3.6) for t in range(E + 10 * S, B0 + 2 * H + 1, 10 * S)])
-    run = lg.running({B0 + H: D("0.0001")})
-    #: sold at 00:00:41, before the 01:00 hour: 234.37 × 2/3 × 3.6 × 0.0001
-    assert run["funding_usd"] == str((D("234.37") * (1 - fw.TARGET_SHARE) * D("3.6")
-                                      * D("0.0001")).quantize(D("0.000001"),
-                                                              rounding=ROUND_HALF_EVEN))
+    assert lg.exit["reason"] == "target" and lg.running({B0 + H: D("0.0001")}) is None
 
 
 def test_without_a_target_nothing_is_sold_before_the_stop():
@@ -450,11 +445,13 @@ def test_without_a_target_nothing_is_sold_before_the_stop():
     assert lg.sale is None and lg.result({})["target_sale"] is None
 
 
-def test_the_reference_s_risk_and_plus_2r_come_from_its_own_entry_never_from_b():
+def test_the_reference_s_risk_comes_from_its_own_entry_and_it_has_no_trailing_stop():
     """Vincent, 2026-10-03: B recognises the structure only; the R is measured
-    on the real entry. Entered at 3.45 with the stop 3.180: risk = size ×
-    0.27, +2R at 3.45 + 2 × 0.27 = 3.99."""
+    on the real entry. Entered at 3.45 with the stop 3.180: risk = size × 0.27.
+    No +2R, no trailing stop (Vincent, 2026-10-07: « on supprime le stop suiveur »)."""
     f = v3_fiche()
     leg = fw.reference_leg_at(f, E, "3.45")
-    assert leg.activation == D("3.99")
+    assert leg.activation is None
+    events = feed(leg, [(E + 5 * S, 4.10)])                  # far beyond +2R (3.99)
+    assert "plus_2r" not in kinds(events) and not leg.trailing_active
     assert leg.risk_usd == D(f["size_ref"]) * D("0.27")

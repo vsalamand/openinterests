@@ -24,10 +24,10 @@ ONE CYCLE, every two seconds:
    reason is said.
 2. MANAGE each open trade (every ten seconds, or at once after a send):
    reconcile with Testnet; protect any filled quantity — a partial fill
-   included — with a stop sized to the position; place the sale of a third
-   at the Target; raise the stop from +2R by the trailing rule, replacing
-   it (place the new one, then cancel the old); at the exit, cancel what is
-   left, and say the result from the fills once every order is confirmed.
+   included — with a stop sized to the position; place the sale of the
+   whole position at the Target (Vincent, 2026-10-07: « tout vendre à la
+   Target », no trailing stop any more); at the exit, cancel what is left,
+   and say the result from the fills once every order is confirmed.
 
 CLOSE POSITION (Vincent, 2026-10-05, frozen UX D3): a request the web writes
 after two presses (`close-requests.jsonl`, beside the decisions) is read once
@@ -40,11 +40,9 @@ An unknown order outcome does not stop it: the fresh reading sizes it, and
 the protection is kept. The exit is « closed by you ».
 
 TWO NETWORKS, ONE CONTRACT (Vincent, 2026-10-02): the LEVELS are Mainnet's
-— the plan's stop, Target and maximum price, and the trailing level, by the
-recommendation's own rule on Mainnet's closed 4-hour candles; the ORDERS,
-their crossings and their fills are Testnet's — the stop and the Target
-sale rest on Testnet and execute on its prices, +2R is the Testnet price
-reaching it. The same contract name on both; nothing is sent when Testnet
+— the plan's stop, Target and maximum price; the ORDERS, their crossings
+and their fills are Testnet's — the stop and the Target sale rest on
+Testnet and execute on its prices. The same contract name on both; nothing is sent when Testnet
 does not list it or when the two prices differ by more than 1 %; an open
 trade whose prices drift apart by more than 2 % raises an alert, its
 levels unchanged.
@@ -54,7 +52,7 @@ delivery recorded: sent, failed (retried), or unknown (a stop between the
 note and the send). A CRITICAL ALERT whose delivery is unknown is sent
 again after a restart, marked as a possible repeat — a duplicate is
 identifiable, a lost alert is not; another message is never repeated, its
-unknown delivery stays recorded. No message for a trailing move.
+unknown delivery stays recorded.
 """
 from __future__ import annotations
 
@@ -75,7 +73,6 @@ from openinterests.research.machine.l4.lifecycle import PROPOSEE, VIVANTE, fin_l
 from openinterests.research.paper.model import signal_number, utc
 
 from . import campaign
-from . import follow
 from . import intention as l4
 from . import record as rec
 from . import telegram as tg
@@ -98,7 +95,6 @@ POLL_S, MANAGE_S = 2, 10
 #: without a success (Vincent, 2026-10-04: a 502 of Testnet's at 12:05 UTC
 #: raised an alert for nothing — the next cycle managed the trade again).
 ERROR_ALERT_S = 180
-FOUR_HOURS_MS = 4 * 3600 * 1000
 #: The boundaries of a trade's own orders: entry at `number`, the others at
 #: `number × 1000 + k` — so an order is attributed to its trade by its
 #: journal line, never by a resemblance of coin, size or side.
@@ -248,7 +244,7 @@ class Trader:
         return True
 
     def _cycle_said(self, ident: str, number: int, coin: str, stage: str, **facts) -> bool:
-        """A late stage — a third sold, the exit — said on the trade's one message: True
+        """A late stage — a part sold, the exit — said on the trade's one message: True
         once it is there (edited now or before). False for a trade without that message
         (sent before it existed) or an edit that failed: the caller then says it apart,
         so that an exit is never lost."""
@@ -314,14 +310,6 @@ class Trader:
 
     def _fills(self) -> list:
         return self.tx._info({"type": "userFills", "user": self.account})
-
-    def _candles(self, coin: str, end_ms: int) -> dict:
-        """MAINNET's closed 4-hour candles — the recommendation's rule and
-        source, never Testnet's."""
-        from . import candles as cd
-        rows = cd.read(coin, "4h", end_ms - 60 * FOUR_HOURS_MS, end_ms,
-                       post=self._mainnet_post, pacer=_Counted(self._pacer))
-        return {k["t"]: {"c": k["c"], "l": k["l"]} for k in rows}
 
     # -- the campaign ----------------------------------------------------------------------
 
@@ -469,8 +457,8 @@ class Trader:
         if why:
             return self._no_trade(prop, why, out)
         #: THE SIZE RULE (Vincent, 2026-10-04): the order's limit is the Testnet
-        #: ask read now, to the tick, never above the buy limit the fiche seals;
-        #: the size, 1 % of the reference capital at that limit.
+        #: ask read now — 0.2 % over it since 2026-10-07 —, never above the buy limit
+        #: the fiche seals; the size, 1 % of the reference capital at that limit.
         try:
             ask = self._ask(coin)
         except Exception as exc:                            # noqa: BLE001
@@ -481,6 +469,7 @@ class Trader:
         if limit is None or limit > float(prop["limit_px"]):
             return self._no_trade(prop, f"the Testnet ask {tn._px(ask)} is above the buy limit "
                                         f"{tn._px(prop['limit_px'])}", out)
+        limit = tn.entry_limit(ask, szd, prop["limit_px"])
         size, why = tn.size_at(plan, limit, szd)
         if size is None:
             return self._no_trade(prop, why, out)
@@ -596,9 +585,6 @@ class Trader:
             level = self._level(t, plan)
             if self._protect(t, net, level, szd, mark):
                 self._target_sale(t, orders, entry["filled"], plan, szd)
-                if entry_fill is not None:
-                    self._trail(t, plan, entry_fill, mark)
-            self._target_sold(t, orders, plan)
             return
         self._exit(t, orders, plan)
 
@@ -756,57 +742,9 @@ class Trader:
             return
         self._note("target_sale_skipped", intention_id=ident, why=res.get("why") or "")
         self._say(f"{ident}:target_sale", tn.alert(number, coin, (
-            f"the planned sale of a third at the Target {price} was NOT placed "
+            f"the planned sale at the Target {price} was NOT placed "
             f"({res.get('why') or res['outcome']}); the stop still covers the whole "
             f"position")), alert=True)
-
-    def _target_sold(self, t, orders, plan) -> None:
-        tp = [o for o in orders.values() if o.get("kind") == "take_profit"]
-        if not tp or tp[0]["filled"] < tp[0]["qty"] - _EPS:
-            return
-        fills = [f for f in self._fills() if f.get("oid") == tp[0]["oid"]]
-        if not fills:
-            return
-        size = sum(D(f["sz"]) for f in fills)
-        avg = sum(D(f["px"]) * D(f["sz"]) for f in fills) / size
-        #: ONE OBJECT PER TRADE: the trade's message says it, edited (2026-10-06)
-        if not self._cycle_said(t["ident"], t["number"], t["coin"], "target_sold",
-                                sold_qty=size, sold_px=avg):
-            self._say(f"{t['ident']}:target_sold", tn.target_sold(t["number"], t["coin"],
-                                                                  qty=size, avg=avg,
-                                                                  page=tn.page_of(t["prop"])))
-        at = max(int(f["time"]) for f in fills)
-        self._once(f"{t['ident']}:target_sale", lambda: self._declare_sale(t, avg, size, at))
-
-    def _trail(self, t, plan, entry_fill, mark) -> None:
-        """From +2R on the Testnet price, the stop follows the trailing rule
-        on Testnet's closed 4-hour candles; never lower. No message."""
-        avg, _, _ = entry_fill
-        stop0 = D(plan["initial_stop"])
-        active = [l for l in t["log"] if l["event"] == "trailing"]
-        now = self._now_ms()
-        if not active:
-            if mark is None or mark < follow.plus_2r(avg, stop0):
-                return
-            self._note("trailing", intention_id=t["ident"], mark=str(mark))
-            t["log"].append({"event": "trailing"})
-        boundary = now // FOUR_HOURS_MS * FOUR_HOURS_MS
-        done = [l["boundary_ms"] for l in t["log"] if l["event"] == "level"]
-        if done and max(done) >= boundary:
-            return
-        try:
-            candles = self._candles(t["coin"], now)
-        except Exception as exc:                            # noqa: BLE001
-            #: A MAINNET CANDLE NOT SERVED: the level stays where it is — never
-            #: lowered, never guessed — and the next cycle asks again.
-            log.error("Mainnet 4h candles of %s unreadable: %s", t["coin"], exc)
-            return
-        closed = sorted(c for c in candles if c + FOUR_HOURS_MS <= boundary)[-follow.EMA_WINDOW:]
-        if len(closed) < follow.EMA_N:
-            return
-        level = max(follow.trail_level(candles, closed, self._level(t, plan)), stop0)
-        self._note("level", intention_id=t["ident"], level=str(level), boundary_ms=boundary)
-        t["log"].append({"event": "level", "level": str(level), "boundary_ms": boundary})
 
     def _in_flight(self, t) -> bool:
         return any(o["closed"] is None and o["phase"] != RECONCILED
@@ -829,8 +767,11 @@ class Trader:
         closers = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"]
                    and c not in yours]
         stops = [o for o in orders.values() if is_a_stop(o) and o["filled"]]
+        #: THE TARGET SALE IS THE EXIT (Vincent, 2026-10-07: « tout vendre à la Target »)
+        sold_at_target = [o for o in orders.values() if o.get("kind") == "take_profit" and o["filled"]]
         reason = ("closed by you" if by_you else
                   "stop crossed before protection" if closers else
+                  "target" if sold_at_target and not stops else
                   "trailing stop" if self._level(t, plan) > D(plan["initial_stop"]) and stops
                   else "stop")
         if not self._cycle_said(t["ident"], t["number"], t["coin"], "closed", reason=reason,
@@ -838,9 +779,12 @@ class Trader:
                                                            "avg_entry", "avg_exit")}):
             self._say(f"{t['ident']}:exit", tn.exited(t["number"], t["coin"], reason=reason,
                                                       res=res, page=tn.page_of(t["prop"])))
+        #: THE TARGET SALE IS PART OF THE EXIT (a third was declared apart until 2026-10-07)
+        declared = any(l["event"] == "recorded" and l.get("key") == f"{t['ident']}:target_sale"
+                       for l in self._lines())
         exit_fills = [f for f in fills if f["side"] == "A"
-                      and f.get("oid") not in {o["oid"] for o in orders.values()
-                                               if o.get("kind") == "take_profit"}]
+                      and not (declared and f.get("oid") in {o["oid"] for o in orders.values()
+                                                             if o.get("kind") == "take_profit"})]
         if exit_fills:
             size = sum(D(f["sz"]) for f in exit_fills)
             avg = sum(D(f["px"]) * D(f["sz"]) for f in exit_fills) / size
@@ -992,17 +936,6 @@ class Trader:
 
     def close(self) -> None:
         self.log.close()
-
-
-class _Counted:
-    """A pacer whose spends are counted, never waited for (`SharedPacer.count`)."""
-
-    def __init__(self, pacer):
-        self.pacer = pacer
-
-    def spend(self, w: int) -> None:
-        if self.pacer is not None:
-            self.pacer.count(w)
 
 
 def journal_for(root) -> Journal:

@@ -761,7 +761,9 @@
           "trailing stop",
           "stop crossed during interruption",
           "14-day limit",
-          "sold by hand"
+          "sold by hand",
+
+          "target"
          ]
         },
         "at": {
@@ -937,7 +939,9 @@
             "trailing stop",
             "stop crossed during interruption",
             "14-day limit",
-            "sold by hand"
+            "sold by hand",
+
+            "target"
            ]
           },
           "at": {
@@ -1453,7 +1457,9 @@
                "trailing stop",
                "stop crossed during interruption",
                "14-day limit",
-               "sold by hand"
+               "sold by hand",
+
+               "target"
               ]
              },
              "at": {

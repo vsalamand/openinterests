@@ -115,9 +115,7 @@ def journal_body(fiches, *, summary, closes) -> str:
                 taken.append((at, v, D(t["closed"]["pnl_usd"]), t["closed"].get("r")))
         if f["status"] == "closed" and f["execution"]["state"] == "not entered" \
                 and not f.get("trades"):
-            ref = market.reference_outcome(f)
-            end = ((f.get("result") or {}).get("exit") or {}).get("at") or f["signal_expires_at"]
-            not_taken.append((ms(end), f, ref))
+            not_taken.append((market.ended_at(f), f, market.reference_outcome(f)))
     taken.sort(key=lambda x: -x[0])
     not_taken.sort(key=lambda x: -x[0])
 
@@ -137,13 +135,17 @@ def journal_body(fiches, *, summary, closes) -> str:
         f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px {"neg" if pnl < 0 else "pos"}">'
         f'{h(money(pnl))}</div><div class="fig sec">{h(market.r_text(r)) if r is not None else ""}</div></div></a>'
         for at, f, pnl, r in taken) or '<div class="empty">No trade closed yet.</div>'
+    #: A PLAN NOT TAKEN OPENS ITS PAGE when it was sent with a number (2026-10-07)
+    open_ = lambda f: (f'<a class="row" href="{h(ui.page_href(f))}">' if (f.get("approval") or {}).get("number")
+                       else '<div class="row">')
+    close_ = lambda f: "</a>" if (f.get("approval") or {}).get("number") else "</div>"
     rows_n = "".join(
-        f'<div class="row">{ui.logo(f["instrument"])}<div class="mid"><div class="name">{ui.name(f["instrument"])}</div>'
+        f'{open_(f)}{ui.logo(f["instrument"])}<div class="mid"><div class="name">{ui.name(f["instrument"])}</div>'
         f'<div class="sub">Plan ended · {h(market._day(end))}</div></div><div class="end">'
         f'<div class="px {"neg" if ref and ref[0] < 0 else "pos" if ref and ref[0] > 0 else "sec"}">'
         f'{h(money(ref[0])) if ref else "—"}</div><div class="fig sec">'
         f'{h(market.r_text(ref[1])) if ref and ref[1] is not None else ""}{" · incomplete" if ref and ref[2] else ""}'
-        f'</div></div></div>'
+        f'</div></div>{close_(f)}'
         for end, f, ref in not_taken) or '<div class="empty">No plan ended without a trade.</div>'
     refs = [x[2] for x in not_taken if x[2]]
     t_card = card("Realized P&amp;L", sum((x[2] for x in taken), D(0)) if taken else None, len(taken), "trade",
@@ -186,12 +188,30 @@ def trade_page(f, *, orders, known, candles, marks, closed_info) -> str:
     sale = [o for o in orders if o.get("intent") == "take_profit"]
     block = market.closed_block(
         f, coin=coin, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
-        stop=D(str(pos["stop"])), sale_qty=sale[-1]["qty"] if sale else market.third_of(pos["size"]),
+        stop=D(str(pos["stop"])), sale_qty=sale[-1]["qty"] if sale else D(str(pos["size"])),
         fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
         opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"])
     body = (_head(coin, "journal.html") + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">' + block + "</div></div>")
     return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
+
+
+def ended_page(f, *, candles) -> str:
+    """ONE PLAN NOT TAKEN, ENDED: the chart framed from its issuance to its end, with its
+    buy limit, stop and Target, then its block (`market.ended_block`)."""
+    coin, end = f["instrument"], market.ended_at(f)
+    p = None
+    if candles:
+        p = chart.payload(f, candles, mode="pre", until_ms=end)
+        p = chart.closed(dict(p, **{"from": ms(f["entry"]["at"]) // chart.H4_MS * chart.H4_MS // 1000}),
+                         exit_ms=end)
+        p = dict(p, held=[{"price": float(f["entry_window"]["max_price"]), "title": "Limit", "color": "#58a6ff"},
+                          {"price": float(f["initial_stop"]), "title": "Stop", "color": "#ef5350"},
+                          {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
+    body = (_head(coin, "journal.html") + '<div class="tgrid"><div class="tchart">'
+            + (market.chart_html(p) if p else "") + '</div><div class="tside">'
+            + market.ended_block(f) + "</div></div>")
+    return ui.shell(f"{ui.short(coin)} plan", "Journal", body, tabs=False)
 
 
 def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -> dict:
@@ -224,4 +244,10 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -
         for o in orders:
             if o.get("oid"):
                 files[f"order-{o['oid']}.html"] = ui.redirect(f["href"])
+    #: EACH PLAN NOT TAKEN, ENDED, at its own address (Vincent, 2026-10-07)
+    for f in fiches:
+        if f["status"] == "closed" and f["execution"]["state"] == "not entered" and not f.get("trades") \
+                and (f.get("approval") or {}).get("number") and f.get("entry_window"):
+            files[ui.file_of(ui.page_href(f))] = ended_page(
+                f, candles=chart.load_candles(root, f["instrument"]) if root else [])
     return files

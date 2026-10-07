@@ -8,7 +8,9 @@ The tests that prove each point are in `tests/test_momentum_testnet_trader.py`.
 ## 1 · Entry at Confirm
 
 - « Approve » prepares the decision; « Confirm » authorizes **one** order.
-- The order is a limit IOC (executed at once) at the plan's **buy limit**, on Testnet. The
+- The order is a limit IOC (executed at once) **0.2 % over the Testnet ask** read when it
+  leaves, never above the plan's **buy limit** (Vincent, 2026-10-07: an IOC at the exact ask
+  found nothing when the book moved a tick, AVAX #24), on Testnet. The
   buy limit leaves at least **2R to the Target** (Vincent, 2026-10-03): it is the lowest of
   B + 0.5R, the 10 % stop limit, one step under a credible resistance, and
   (Target + 2 × stop) / 3. The reference outcome enters at the first price at or under it.
@@ -52,15 +54,14 @@ the previous trade are confirmed: reconciled, closed or rejected. There is no wa
 - The stop is sized to the position. That position is the journal's, which is reconciled with
   the exchange every cycle.
 - A stop that no longer fits is **replaced**: the new one is placed and accepted, then the old
-  one is cancelled. A stop no longer fits when the size changed after a sale, or when the
-  level rose.
+  one is cancelled. A stop no longer fits when the size changed after a partial close.
 - A stop that disappeared at the exchange is placed again.
-- The **Target sale** is a reduce-only limit order resting at the Target, for a third of the
-  filled quantity. It is a sale **only once filled**: a Target touched without a fill is not a
-  sale.
-- After its fill, the stop covers the rest. This holds before and after +2R.
-- From +2R, the stop of the rest **trails**. It only rises, by the recommendation's rule, and
-  no message is sent for each move.
+- The **Target sale** is a reduce-only limit order resting at the Target, for the **whole**
+  filled quantity (Vincent, 2026-10-07: « tout vendre à la Target »). It is a sale **only once
+  filled**: a Target touched without a fill is not a sale. Its fill is the exit « Target »; the
+  stop is then cancelled.
+- The stop never moves: **no trailing stop** (Vincent, 2026-10-07: « on supprime le stop
+  suiveur »). The trade ends at the Target, at the stop, or by « Close position ».
 - A **triggered** stop is an exit only once Testnet confirms its fill. Until then the contract
   is uncertain, an alert is sent, and nothing new happens on it.
 - Every point above holds across a restart; the scenes replay them through restarts.
@@ -69,12 +70,11 @@ the previous trade are confirmed: reconciled, closed or rejected. There is no wa
 
 | | Source |
 |---|---|
-| Levels: stop, Target, maximum price, trailing level | **Mainnet**, by the recommendation's own rule (trailing: EMA 10 / lowest low of 3 on Mainnet's closed 4h candles) |
-| Orders, crossings (stop, Target, +2R), fills, result | **Testnet** |
+| Levels: stop, Target, maximum price | **Mainnet**, by the recommendation's own rule |
+| Orders, crossings (stop, Target), fills, result | **Testnet** |
 | Contract | the same name on both; it must be listed on Testnet |
 | Prices at the send | Testnet and Mainnet within **1 %**, else no trade |
 | Prices during the trade | beyond **2 %**, one alert per episode; the levels stay and Testnet executes them on its own prices |
-| A Mainnet candle not served | the trailing level stays as it is — never lowered, never guessed |
 
 ## 5 · Messages
 
@@ -85,8 +85,7 @@ The real cycle, each message once:
 - not executed or rejected;
 - protected;
 - Target sale placed;
-- a third sold;
-- exit, with the result from the Testnet fills, fees included and funding not counted.
+- exit (the Target, the stop, or closed by you), with the result from the Testnet fills, fees included and funding not counted.
 
 **Alerts** go out at once when:
 
@@ -127,7 +126,7 @@ account the Testnet campaigns already use, and no value is ever printed. A reboo
 1. **The trader stays stopped, visibly.** It is started by hand and never enabled at boot, and
    its unit does not start without the file.
 2. **The protection stays on Testnet.** The stop and the Target sale are resting orders. What
-   waits for the trader: the trailing stop, the reconciliation and the messages.
+   waits for the trader: the reconciliation and the messages.
 3. **The operator is alerted.** The watch runs every minute and holds no key. Once per stop
    of the trader, it reads the Testnet account publicly and says in Telegram:
    - what is held;

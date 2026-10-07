@@ -33,11 +33,14 @@ THE RULES, in the order an observation is judged:
 4. The first mark at or after the 14-day limit exits at that mark; the stop
    wins over it. Rules v3 have no such limit (`time_limit_at` null): the
    stop or the trailing stop ends the position.
-5. Rules v3: the first mark at or above the TARGET sells one third, at
-   that mark (the first observable price); the stop wins over it, and the
-   rest goes on with the same stop and trailing stop. No Target on rules v2.
-6. A mark at or above +2 R activates the trailing stop on the whole
-   (remaining) position; it is not an exit.
+5. Rules v3: the first mark at or above the TARGET sells the WHOLE
+   position, at that mark (the first observable price): the exit « target »
+   (Vincent, 2026-10-07: « tout vendre à la Target »); the stop wins over it.
+   No Target on rules v2.
+6. Rules v2 only: a mark at or above +2 R activates the trailing stop on the
+   whole position; it is not an exit. Rules v3 have no trailing stop
+   (Vincent, 2026-10-07: « on supprime le stop suiveur »): their legs carry
+   no activation.
 
 THE RESULT: gross R = (exit − entry) / (entry − initial stop); fees are the
 Hyperliquid taker rate, 0.045 %, of the notional at entry and at exit;
@@ -67,8 +70,9 @@ ORACLE_WINDOW_MS = 10_000
 TAKER = D("0.00045")
 EMA_N, EMA_WINDOW, LOW_N = 10, 50, 3
 USD, R_UNIT = D("0.000001"), D("0.0001")
-#: THE SHARE SOLD AT THE TARGET, recommended (Vincent, 2026-10-02).
-TARGET_SHARE = D(1) / D(3)
+#: THE SHARE SOLD AT THE TARGET: the whole position (Vincent, 2026-10-07; a third
+#: from 2026-10-02 to then).
+TARGET_SHARE = D(1)
 
 
 def plus_2r(entry: Decimal, stop: Decimal) -> Decimal:
@@ -97,13 +101,14 @@ class Leg:
                  time_limit_ms, taker=TAKER, fee_confirmed=True, target=None, sales=()):
         self.entry_price, self.entry_ms = D(entry_price), int(entry_ms)
         self.initial_stop, self.size, self.risk_usd = D(stop), D(size), D(risk_usd)
-        self.activation = D(activation)
+        #: NONE ON RULES v3: no trailing stop, no +2R (Vincent, 2026-10-07)
+        self.activation = None if activation is None else D(activation)
         self.limit_ms = None if time_limit_ms is None else int(time_limit_ms)
         #: THE REFERENCE TAKER RATE frozen on the plan (fees.py); a deployed
         #: contract's rate is not confirmed and keeps the result provisional.
         self.taker, self.fee_confirmed = D(taker), bool(fee_confirmed)
         self.target = None if target is None else D(target)
-        self.sale = None                        # (t, price) of the third sold at the Target
+        self.sale = None                        # (t, price) of the Target sale
         #: SALES ACTUALLY MADE ON A DECLARED TRADE: (t, price, size), in order.
         self.pending_sales = sorted((int(t), D(p), D(z)) for t, p, z in sales)
         self.sold = []                          # every sale applied: (t, price, size)
@@ -174,7 +179,8 @@ class Leg:
         """The opening of the 4-hour candle this observation needs, if any."""
         if not self._open() or t < self.entry_ms:
             return None
-        activating = not self.trailing_active and mark >= self.activation and mark > self.level
+        activating = (not self.trailing_active and self.activation is not None
+                      and mark >= self.activation and mark > self.level)
         if not (self.trailing_active or activating):
             return None
         boundary = self._boundary(t)
@@ -259,10 +265,11 @@ class Leg:
             return events
         if self.target is not None and self.sale is None and mark >= self.target:
             self.sale = (t, mark)
-            self.sold.append((t, mark, self.size * TARGET_SHARE))
             events.append(self._event("target_reached", t, f"Target {self.target} reached at "
-                                      f"{mark}: a third sold"))
-        if not self.trailing_active and mark >= self.activation:
+                                      f"{mark}: the position sold"))
+            events.append(self._exit("target", t, mark))
+            return events
+        if not self.trailing_active and self.activation is not None and mark >= self.activation:
             self.trailing_active = True
             events.append(self._event("plus_2r", t, f"+2 R reached at {mark}"))
             ev = self._trail(self._boundary(t), candles)
@@ -280,7 +287,8 @@ class Leg:
             return False
         if low <= self.level * (1 + GAP_MARGIN):
             return False
-        if not self.trailing_active and high >= self.activation * (1 - GAP_MARGIN):
+        if not self.trailing_active and self.activation is not None \
+                and high >= self.activation * (1 - GAP_MARGIN):
             return False
         if self.target is not None and self.sale is None and high >= self.target * (1 - GAP_MARGIN):
             return False
@@ -515,12 +523,12 @@ def conditional_entry(fiche: dict) -> "ConditionalEntry | None":
 
 
 def reference_leg_at(fiche: dict, t_ms: int, price) -> Leg:
-    """The reference position of a conditional plan, from its trigger."""
-    #: ITS OWN ENTRY SETS ITS RISK AND ITS +2R — never B (Vincent, 2026-10-03).
+    """The reference position of a conditional plan, from its trigger: its own entry
+    sets its risk — never B (Vincent, 2026-10-03); no trailing stop (2026-10-07)."""
     entry, stop = D(price), D(fiche["initial_stop"])
     return Leg(entry_price=entry, entry_ms=int(t_ms), stop=stop,
                size=fiche["size_ref"], risk_usd=D(fiche["size_ref"]) * (entry - stop),
-               activation=plus_2r(entry, stop), time_limit_ms=None, **_fee(fiche),
+               activation=None, time_limit_ms=None, **_fee(fiche),
                target=(fiche.get("target") or {}).get("price"))
 
 
@@ -534,7 +542,8 @@ def _fee(fiche: dict) -> dict:
 def reference_leg(fiche: dict) -> Leg:
     return Leg(entry_price=fiche["entry"]["price"], entry_ms=record.ms(fiche["entry"]["at"]),
                stop=fiche["initial_stop"], size=fiche["size_ref"],
-               risk_usd=fiche["risk_ref_usd"], activation=fiche["activation_2r_price"],
+               risk_usd=fiche["risk_ref_usd"],
+               activation=None if fiche.get("entry_window") else fiche["activation_2r_price"],
                time_limit_ms=None if fiche["time_limit_at"] is None
                else record.ms(fiche["time_limit_at"]), **_fee(fiche),
                target=(fiche.get("target") or {}).get("price"))
@@ -558,7 +567,8 @@ def trade_leg(fiche: dict) -> "Leg | None":
     #: entry at the latest; its 14-day limit still counts from the declared time.
     start = max(at, record.ms(fiche["entry"]["at"]))
     return Leg(**_fee(fiche), entry_price=entry, entry_ms=start, stop=stop, size=d["size"],
-               risk_usd=ex["risk_taken_usd"], activation=plus_2r(entry, stop),
+               risk_usd=ex["risk_taken_usd"],
+               activation=None if fiche.get("entry_window") else plus_2r(entry, stop),
                time_limit_ms=None if fiche["time_limit_at"] is None
                else at + (record.ms(fiche["time_limit_at"]) - record.ms(fiche["entry"]["at"])),
                sales=[(record.ms(x["at"]), x["price"], x["size"]) for x in ex.get("sales", [])])

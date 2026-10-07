@@ -42,8 +42,8 @@ page are the same decision as the Telegram card: `docs/machine/MOMENTUM-WEB-DECI
    - These are labelled lines, in this order, nothing else.
    - The Target line names its key level, short (« previous month high »; a projection
      says « price discovery »).
-   - The criteria, the levels before the Target, +2R and the conventions live on the plan's
-     page.
+   - The criteria, the levels before the Target and the conventions live on the plan's
+     page. The Target sells the whole position (« sell all », Vincent, 2026-10-07).
 2. **The entry is the order at Confirm.**
    - Entry is « ≤ buy limit »: a limit order executed at once, the rest cancelled. No
      crossing of the pivot is required, and no entry is ever « by hand ».
@@ -87,8 +87,9 @@ page are the same decision as the Telegram card: `docs/machine/MOMENTUM-WEB-DECI
    card then has no button, and an approval is refused.
 9. **A click is never a fill.** After Confirm, one message says the trade and is edited in
    place as it goes — order sent, filled, protected, Target sale placed — with the three
-   prices apart: the Testnet ask read, the order's limit, the fill. A third sold, the exit
-   and the alerts are messages of their own.
+   prices apart: the Testnet ask read, the order's limit, the fill — and at its end, the exit
+   (« Closed · Target », « Closed · Stop », « Closed by you »). The alerts are messages of their
+   own.
 10. **The size is set at Confirm** (Vincent, 2026-10-04). The card and the confirmation
    estimate it at the price they show; the order is sized 1 % at risk at the Testnet ask
    read when it leaves; risk and RR are recomputed on the fill.
@@ -108,7 +109,7 @@ page are the same decision as the Telegram card: `docs/machine/MOMENTUM-WEB-DECI
 | Confirmation (60 s) | `confirmation`, `btc-confirmation` | Confirm · Reject | Confirm → the trader sends ONE limit order; the card becomes `decided-confirmed` |
 | After the decision | `decided-confirmed`, `decided-rejected`, `expired` | none | — |
 | The order's cycle — ONE message, edited in place (2026-10-04): the ask read, the order's limit, the fill | `cycle-order-sent`, `cycle-filled`, `cycle-partly-filled`, `cycle-position-open`, `cycle-not-executed`, `cycle-rejected` | none | — |
-| After the cycle, each in its own message | `no-trade`, `a-third-sold`, `exit` | none | — |
+| After the cycle, each in its own message | `no-trade`, `exit` | none | — |
 | Position open (the card, edited) | `position-open` | none | link to the plan's page |
 | Alerts | `alert-not-protected`, `trader-stopped` | none | — |
 

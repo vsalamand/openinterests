@@ -121,3 +121,60 @@ def test_a_sum_without_a_known_outcome_is_unknown_not_zero():
     old["execution"] = dict(old["execution"], state="not entered", declared=None)
     body = trades.journal_body([old], summary={}, closes={})
     assert "outcome unknown" in body and "$0.00" not in body
+
+
+def not_taken(**window):
+    """AAVE #3 as a plan not taken: its reference entered at 182.00, out at its stop."""
+    f = copy.deepcopy(AAVE)
+    f.update(status="closed")
+    f["execution"] = dict(f["execution"], state="not entered", declared=None)
+    f["entry_window"] = dict(f["entry_window"], **{"state": "triggered", "triggered_at": "2026-10-04T06:10:00.000Z",
+                                                   "triggered_price": "182.00", **window})
+    f["result"] = {"state": "final", "exit": {"reason": "initial stop", "at": "2026-10-04T21:19:00.000Z",
+                                              "price": "177.91"}}
+    return f
+
+
+def test_a_plan_not_taken_keeps_its_page_in_the_one_template(tmp_path):
+    """Vincent, 2026-10-07 (« fais les 3 »): an ended plan's address showed the market's
+    « No plan now »; it is the plan, ended, as a closed trade is — its reference outcome."""
+    files = trades.pages([not_taken()], root=a_root(tmp_path), capture=None, marks={}, account=None,
+                         address=None, read=lambda a: [])
+    page = files["momentum-breakout/aave/trade/3/index.html"]
+    block = page[page.index('data-kind="ended"'):]
+    assert '<span class="tag">Not taken · stop</span>' in block
+    #: the reference size 0.50 × (177.91 − 182.00) = −2.045 → −$2.05; −1.0R from 182.00 to the stop 177.91
+    assert "<b>−$2.05</b><em>−1.0R</em>" in block
+    for k, v in (("Buy limit", "$187.86"), ("Reference entry → exit", "$182.00 → $177.91"),
+                 ("Period", "4 Oct 06:00 → 23:19")):
+        assert f"<span>{k}</span><b>{v}</b>" in block, k
+    assert "<span>TP</span>" in block and "<span>SL</span>" in block and 'href="journal.html"' in page
+
+
+def test_a_plan_closed_by_its_target_before_any_entry_ends_then_not_at_its_expiry():
+    """XMR #18 read « Plan ended · Thu 8 Oct 10:00 », its expiry, while its Target closed
+    it on Tue 6 Oct 10:37 (Paris) — before any entry."""
+    f = not_taken(state="target reached", triggered_at=None, triggered_price=None,
+                  closed_at="2026-10-04T12:00:00.000Z", closed_price="207.80")
+    f["result"] = {"state": "open", "exit": None}
+    body = trades.journal_body([f], summary={}, closes={})
+    assert "Plan ended · Sun 4 Oct 14:00" in body and "Tue 6 Oct" not in body
+    assert f'<a class="row" href="/momentum-breakout/aave/trade/3">' in body
+    files = trades.pages([f], root=None, capture=None, marks={}, account=None, address=None)
+    page = files["momentum-breakout/aave/trade/3/index.html"]
+    assert '<span class="tag">Not taken · Target before entry</span><div class="pr"></div>' in page
+
+
+def test_a_plan_not_taken_s_chart_is_framed_from_its_issuance_to_its_end(tmp_path):
+    """Found on the VPS's real data (AVAX #25): with its candles kept, the ended plan's
+    chart raised « a chart before the trade needs the moment it is sent »."""
+    from openinterests.research.momentum_breakout import chart
+    root = a_root(tmp_path)
+    doc = json.loads((DATA / "candles-AAVE.json").read_text())
+    chart.save_candles(root, {"AAVE": [{"t": t, "o": o, "h": hi, "l": lo, "c": c}
+                                       for t, o, hi, lo, c in doc["candles"]]},
+                       close_ms=doc["candles"][-1][0] + chart.H4_MS)
+    files = trades.pages([not_taken()], root=root, capture=None, marks={}, account=None,
+                         address=None, read=lambda a: [])
+    page = files["momentum-breakout/aave/trade/3/index.html"]
+    assert 'class="chartbox"' in page and '"title":"Limit"' in page and 'data-kind="ended"' in page

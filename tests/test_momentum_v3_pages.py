@@ -96,7 +96,7 @@ def test_the_plan_page_names_the_target_its_level_date_and_distance():
     #: the plan's RR, from its reference price — the detection price 3.450 — never from B
     #: (Vincent, 2026-10-03); prices at the plan's precision (its buy limit 3.5333)
     assert ("3.6200 · weekly swing high, 9 Sep 2026 · RR 0.6 from the detection price 3.4500 "
-            "· sell a third there (recommended)") in html
+            "· sell all there") in html
     assert "3.5500 · previous week low, 22 Sep 2026 · +0.4R · a former support" in html
     assert "Fees to the Target" in html
 
