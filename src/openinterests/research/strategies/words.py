@@ -20,7 +20,7 @@ LABELS = {
     "4h.change_24h": ("24h change", "4h"), "4h.change_7d": ("7-day change", "4h"),
     "ctx.funding": ("Funding", "read"), "ctx.oi_vs_72h": ("Open interest", "read"),
     "ctx.oi_vs_24h": ("Open interest", "read"), "retired.market_cap": ("Market cap", "CoinGecko"),
-    "retired.breakout_volume": ("Breakout volume", "intraday"),
+    "retired.breakout_volume": ("Breakout volume", "intraday"), "level.key": ("Level", "4h close"),
 }
 KINDS = {"plan:4h-structure-long": "Plan · 4h structure long", "watch": "Watch",
          "plan:daily-breakout-long": "Plan · Daily breakout long", "alert": "Alert"}
@@ -54,6 +54,11 @@ def rule(c: dict) -> str:
         return f"{'higher' if cmp == 'rising' else 'lower'} than {hours} before"
     if e == "ctx.funding":
         return f"{'under' if cmp == 'below' else 'over'} {(D(v[0]) * 100).normalize():f} %/h"
+    if e == "level.key":
+        from .levels import NAMES
+        how = {"closes_above": "above", "closes_below": "below", "crossed_up": "crossed up",
+               "crossed_down": "crossed down"}.get(cmp) or f"within {D(v[0]).normalize():f} % of"
+        return f"{how} {c['params']['timeframe']} · {NAMES[c['params']['element']]}"
     if e == "retired.market_cap":
         return f"over {_money(v[0])}"
     if e == "retired.breakout_volume":
