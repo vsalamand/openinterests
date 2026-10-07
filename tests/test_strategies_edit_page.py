@@ -141,12 +141,80 @@ def test_a_new_strategy_from_the_catalogue_with_a_level_picked_on_the_avax_table
             p.click("[data-act='set']")
             p.wait_for_function("document.querySelector(\".erow[data-i='0']\").textContent.indexOf('Previous Low') >= 0")
             assert "Weekly" in p.inner_text(".erow[data-i='0']")
+            p.set_viewport_size({"width": 1280, "height": 900})                   # a desktop: the whole matrix
+            p.click(".erow[data-i='0']")
+            p.wait_for_selector("#oimatrix table.oimx")
+            assert p.locator("#oimatrix td").count() == 42 and p.locator("#oimatrix [data-tab]").count() == 0
+            assert p.get_attribute("#oimatrix td[data-tf='Weekly'][data-el='prev_low']", "class") == "on"
+            assert "45.023" in p.inner_text("#oimatrix td[data-tf='Yearly'][data-el='prev_high']")
+            p.click("#oimatrix td[data-tf='Yearly'][data-el='prev_high']")
+            assert p.input_value("[data-param='timeframe']") == "Yearly"
+            p.click("[data-act='set']")
+            p.wait_for_function("document.querySelector(\".erow[data-i='0']\").textContent.indexOf('Yearly') >= 0")
             p.click("#oisave")
             p.wait_for_url("**/strategies/avax-levels/v1/")
             b.close()
         v1 = store.load(root, "avax-levels", 1)
-        assert v1["selection"]["criteria"][0]["params"] == {"timeframe": "Weekly", "element": "prev_low"}
+        assert v1["selection"]["criteria"][0]["params"] == {"timeframe": "Yearly", "element": "prev_high"}
         assert v1["result"]["kind"] == "watch" and store.versions(root, "edit") == []
+    finally:
+        for s in (front, editor):
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_the_risk_rules_are_set_within_the_code_s_bounds(tmp_path):
+    """Mock-up screen 9: the capital base switched to the account, the risk per plan set to
+    1.5 %, a validity and a book cap past their bounds refused with nothing written."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, site = tmp_path / "root", tmp_path / "site"
+    store.seed(root)
+    page_file = site / "strategies" / momentum.ID / "edit" / "index.html"
+    page_file.parent.mkdir(parents=True)
+    page_file.write_text(edit_page.edit_page(momentum.ID, momentum.NAME))
+    editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
+    dash = _dashboard()
+    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
+    for s in (editor, front):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 400, "height": 900})
+            p.goto(f"http://127.0.0.1:{front.server_address[1]}/strategies/{momentum.ID}/edit/")
+            p.wait_for_selector(".erow[data-r='risk_per_plan']")
+            row = lambda f: p.text_content(f".erow[data-r='{f}'] .rule")          # noqa: E731
+            assert (row("capital_base"), row("risk_per_plan"), row("stop_max"), row("validity_hours")) == (
+                "Reference amount ›", "1 % ›", "10 % ›", "48 h ›")
+            assert "Minimum order" in p.inner_text("#oiresult") and "$10 notional · read-only" in p.inner_text("#oiresult")
+
+            def put(field, value):
+                p.click(f".erow[data-r='{field}']")
+                assert "outside" not in p.text_content(".panel")
+                if field in ("capital_base", "exposure.mode"):
+                    p.select_option("#oirv", value)
+                else:
+                    p.fill("#oirv", value)
+                p.click("#oirdone")
+            put("risk_per_plan", "1.5")
+            p.wait_for_function("document.querySelector(\".erow[data-r='risk_per_plan'] .rule\").textContent === '1.5 % ›'")
+            assert p.text_content("#oihead") == "Draft · from v4 · not running"
+            put("capital_base", "hyperliquid_account_value")
+            p.wait_for_function("document.querySelector(\".erow[data-r='capital_base'] .rule\").textContent === 'Hyperliquid account ›'")
+            put("validity_hours", "100")
+            p.wait_for_function("document.getElementById('oisay').textContent.indexOf('[12, 96]') >= 0")
+            p.fill("#oirv", "72")
+            p.click("#oirdone")
+            p.wait_for_function("document.querySelector(\".erow[data-r='validity_hours'] .rule\").textContent === '72 h ›'")
+            put("exposure.book", "5")
+            p.wait_for_function("document.getElementById('oisay').textContent.indexOf('0.045') >= 0")
+            put("exposure.mode", "block_at_approval")
+            p.wait_for_function("document.querySelector(\".erow[data-r='exposure.mode'] .rule\").textContent === 'block at approval ›'")
+            b.close()
+        risk = store.draft(root, momentum.ID)["risk"]
+        assert (risk["risk_per_plan"], risk["capital_base"], risk["validity_hours"]) == ("0.015", "hyperliquid_account_value", 72)
+        assert risk["exposure"] == {"per_instrument": "0.015", "book": "0.03", "mode": "block_at_approval"}
     finally:
         for s in (front, editor):
             s.shutdown()
