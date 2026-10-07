@@ -104,7 +104,8 @@ def version_page(root, ident, n, *, fiches=(), capital=None) -> str:
               f'<p class="prose">{h(words.result(v))}</p>')
     risk = (f'<div class="sgroup">Risk</div>'
             f'<p class="prose">{h(words.risk(v, capital=(capital or {}).get("reference_usd")))}</p>')
-    acts = f'<div class="acts"><a href="strategies/{h(ident)}/versions/">Versions</a></div>'
+    acts = (f'<div class="acts"><a href="strategies/{h(ident)}/versions/">Versions</a>'
+            f'<a href="strategies/{h(ident)}/edit/">Edit</a></div>')
     back = BACK
     return ui.shell(f"{v['name']} v{n}", "Strategies", CSS + back + head + groups + result + risk + acts, tabs=False)
 
@@ -150,4 +151,6 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
                 root, ident, v["version"], fiches=fiches, capital=capital)
         if vs:
             files[f"strategies/{ident}/versions/index.html"] = versions_page(root, ident, fiches=fiches)
+            from . import edit_page
+            files[f"strategies/{ident}/edit/index.html"] = edit_page.edit_page(ident, vs[-1]["name"])
     return files

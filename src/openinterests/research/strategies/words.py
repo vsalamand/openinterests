@@ -134,3 +134,45 @@ def diff(a: dict, b: dict) -> list:
         rows.append({"change": "same" if fa == fb else "changed", "label": label, "where": "",
                      "before": fa, "after": fb})
     return rows
+
+
+#: WHAT EACH ELEMENT MEASURES, WHEN IT IS COMPUTED AND WHEN IT CANNOT BE JUDGED (mandate
+#: §5.1; mock-ups screens 4 and 6) — shown in the picker and when a value is set.
+DAILY_AT = "the Daily close, 00:00 UTC (02:00 Paris); the forming day is never read"
+FOUR_AT = "the last 4h close; the forming candle is never read"
+READ_AT = "read at the detection, at most 60 s old"
+HELP = {
+    "daily.close_vs_ema": ("The Daily close against its N-day EMA.", DAILY_AT, "fewer than 50 closed Daily candles (200 for EMA 200)"),
+    "daily.rsi": ("Relative Strength Index over 14 Daily candles, Wilder smoothing.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.adx": ("Average Directional Index over 14 Daily candles.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.relative_strength_7d": ("The 7-day change against BTC's or ETH's (BTC against ETH only, ETH against BTC only).", DAILY_AT, "the comparator's candle not served"),
+    "daily.relative_strength_24h_7d": ("The 24h and 7-day changes against BTC's or ETH's.", DAILY_AT, "the comparator's candle not served"),
+    "daily.change_24h": ("The last Daily candle's change, close to close.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.change_7d": ("The change over seven Daily candles, close to close.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.close_above_20d_high": ("The Daily close against the highest high of the 20 days before.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.body": ("The Daily candle's body over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.upper_wick": ("The Daily candle's upper wick over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "4h.structure_abc": ("A confirmed pivot high B, a higher low C after it, the close between C and B; pivots confirmed two candles later.", FOUR_AT, "fewer than 43 closed 4h candles, or a gap in the history"),
+    "4h.change_24h": ("The change over six closed 4h candles.", FOUR_AT, "fewer than 43 closed 4h candles"),
+    "4h.change_7d": ("The change over 42 closed 4h candles.", FOUR_AT, "fewer than 43 closed 4h candles"),
+    "ctx.funding": ("Hyperliquid's hourly funding rate.", READ_AT, "the rate not read"),
+    "ctx.oi_vs_72h": ("Open interest against the 5-minute capture 72 h before (±10 min).", READ_AT, "no capture in the window"),
+    "ctx.oi_vs_24h": ("Open interest against the 5-minute capture 24 h before (±10 min).", READ_AT, "no capture in the window"),
+    "level.key": ("The 4h close against one level of the key-level matrix: Open, current or previous High, Low or Mid, of a 4H, Daily, Weekly, Monthly, Quarterly or Yearly period, each dated, evolving or closed.", FOUR_AT, "no closed previous period in the contract's history"),
+}
+#: A CRITERION ADDED STARTS FROM THESE: its first comparison, its first parameters.
+DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi": ("between", ["55", "75"], {"n": "14"}),
+            "daily.adx": ("above", ["22"], {"n": "14"}), "daily.relative_strength_7d": ("outperforms", [], {"vs": "BTC or ETH"}),
+            "daily.relative_strength_24h_7d": ("outperforms", [], {"vs": "BTC or ETH"}),
+            "daily.change_24h": ("at_most", ["0.30"], {}), "daily.change_7d": ("at_most", ["0.60"], {}),
+            "daily.close_above_20d_high": ("closes_above", [], {}), "daily.body": ("at_least", ["0.60"], {}),
+            "daily.upper_wick": ("at_most", ["0.30"], {}), "4h.structure_abc": ("confirmed", [], {}),
+            "4h.change_24h": ("at_most", ["0.30"], {}), "4h.change_7d": ("at_most", ["0.60"], {}),
+            "ctx.funding": ("below", ["0.0001"], {}), "ctx.oi_vs_72h": ("rising", [], {}), "ctx.oi_vs_24h": ("rising", [], {}),
+            "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"})}
+
+
+def of(doc: dict, *, capital: "str | None" = None) -> dict:
+    """The words of a whole document, for the editor's page."""
+    return {"universe": list(universe(doc)), "criteria": [list(criterion(c)) for c in doc["selection"]["criteria"]],
+            "kind": KINDS[doc["result"]["kind"]], "result": result(doc), "risk": risk(doc, capital=capital)}
