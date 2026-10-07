@@ -15,6 +15,7 @@ def test_before_the_store_is_written_momentum_s_versions_come_from_the_code_and_
     files = pages.render(tmp_path)
     assert not (tmp_path / "strategies").exists()                     # read-only
     assert set(files) == {"strategies/index.html", "strategies/momentum-breakout-swing/versions/index.html",
+                          "strategies/momentum-breakout-swing/edit/index.html",
                           *(f"strategies/momentum-breakout-swing/v{n}/index.html" for n in (1, 2, 3, 4))}
     cat = files["strategies/index.html"]
     assert "Momentum Breakout Swing" in cat and "v4 · running · 9 criteria · Plan · 4h structure long" in cat

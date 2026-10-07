@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 
 from . import document as doc
-from . import store
+from . import momentum, store, words
 
 log = logging.getLogger(__name__)
 HEADER = "X-OI-Decide"
@@ -67,9 +67,11 @@ class Editor:
         return vs[-1]
 
     def draft(self, ident) -> dict:
-        """The strategy's draft as it stands, or its latest version to start one from."""
+        """The strategy's draft as it stands, or its latest version to start one from — with
+        its words, so the page never words a criterion itself."""
         d = store.draft(self.root, ident)
-        return {"draft": d, "base": None if d else self._base(ident)}
+        shown = d or self._base(ident)
+        return {"draft": d, "base": None if d else shown, "words": words.of(shown)}
 
     def edit(self, ident, op: dict) -> dict:
         """One operation on the draft (made from the latest version when none exists)."""
@@ -90,7 +92,13 @@ class Editor:
             elif kind == "move":
                 crit.insert(int(op["to"]), crit.pop(int(op["index"])))
             elif kind == "result":
-                rules["result"] = {"kind": op["kind"], "template": dict(op.get("template") or rules["result"]["template"])}
+                template = op.get("template")
+                if template is None:
+                    #: A PLAN NEEDS ITS TEMPLATE: the running Momentum's, when the draft has none
+                    template = rules["result"]["template"] or (
+                        momentum.version(store.RUNNING[momentum.ID])["result"]["template"]
+                        if op["kind"] == "plan:4h-structure-long" else {})
+                rules["result"] = {"kind": op["kind"], "template": dict(template)}
             elif kind == "risk":
                 if op["field"] in EXPOSURE_FIELDS:
                     rules["risk"]["exposure"][op["field"]] = op["value"]
@@ -105,7 +113,8 @@ class Editor:
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise Refused(f"operation {kind!r} malformed ({type(exc).__name__})") from None
         try:
-            return {"draft": store.edit(self.root, ident, rules=rules, now=_now(self.clock))}
+            d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
+            return {"draft": d, "words": words.of(d)}
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
 
