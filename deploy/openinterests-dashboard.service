@@ -11,7 +11,8 @@ Type=simple
 # THE PAGES, AND /api/ FORWARDED to the approval service's web desk on
 # 127.0.0.1:8789 (Vincent, 2026-10-04: decide on the plan's page). Still
 # 127.0.0.1 only, still no secret: the desk checks the phone's session.
-ExecStart=/usr/bin/python3 /root/openinterests/scripts/machine/dashboard_server.py --directory /var/lib/openinterests/paper/site --port 8787 --api 8789
+# /api/strategies/ goes to the strategy editor on 127.0.0.1:8790 (its own unit).
+ExecStart=/usr/bin/python3 /root/openinterests/scripts/machine/dashboard_server.py --directory /var/lib/openinterests/paper/site --port 8787 --api 8789 --strategies 8790
 Restart=on-failure
 RestartSec=5
 MemoryMax=80M
