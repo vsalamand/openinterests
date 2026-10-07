@@ -25,6 +25,8 @@ RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
 
 class Handler(SimpleHTTPRequestHandler):
     api_port = 8789
+    #: THE STRATEGY EDITOR'S PROCESS, when its port is given (`--strategies`): its own API
+    strategies_port = None
 
     def log_message(self, fmt, *args):
         return
@@ -32,16 +34,18 @@ class Handler(SimpleHTTPRequestHandler):
     def _forward(self, method):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if 0 < n <= 4096 else None
+        port = (self.strategies_port if self.strategies_port and self.path.startswith("/api/strategies")
+                else self.api_port)
         try:
-            c = http.client.HTTPConnection("127.0.0.1", self.api_port, timeout=20)
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=120 if port == self.strategies_port else 20)
             c.request(method, self.path, body=body,
                       headers={k: self.headers[k] for k in FORWARDED if self.headers.get(k)})
             r = c.getresponse()
             data, status = r.read(), r.status
             headers = [(k, r.getheader(k)) for k in RETURNED if r.getheader(k)]
         except OSError:
-            data = json.dumps({"say": "Decisions here are unavailable now — Telegram still "
-                                      "works."}).encode()
+            data = json.dumps({"say": "The strategy editor is not running." if port == self.strategies_port
+                               else "Decisions here are unavailable now — Telegram still works."}).encode()
             status, headers = 502, [("Content-Type", "application/json")]
         self.send_response(status)
         for k, v in headers:
@@ -66,8 +70,10 @@ def main(argv=None) -> int:
     a.add_argument("--directory", required=True)
     a.add_argument("--port", type=int, default=8787)
     a.add_argument("--api", type=int, default=8789)
+    a.add_argument("--strategies", type=int, default=None)
     args = a.parse_args(argv)
     Handler.api_port = args.api
+    Handler.strategies_port = args.strategies
     ThreadingHTTPServer(("127.0.0.1", args.port),
                         functools.partial(Handler, directory=args.directory)).serve_forever()
     return 0
