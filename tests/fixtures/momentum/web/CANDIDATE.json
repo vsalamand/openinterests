@@ -1,0 +1,22 @@
+{
+ "rule": "The proposed fingerprints, apart from VALIDATED.json: they move there only on Vincent's explicit agreement. Until then the validation test fails — the PR's merge gate.",
+ "proposed": {
+  "at": "2026-10-07",
+  "from": "The Strategy Editor's fifth tab, Strategies (mandate §1.1, §10): the tab bar of every page gains it; nothing else changes. Waits for Vincent's visual validation at the real-screen session."
+ },
+ "states": {
+  "journal": "acba36fa2429a2ac776e65e2e939d02246ddb92ac7ea14dbc671b7d40f3f6687",
+  "performance": "cee2fa2cf47b7a2bb21ffb9db5828a33f0f599a2ccfa49786c944ce48653237d",
+  "plan-after-the-fill": "1862911b35405f163219b11b8db9a9fb1872a7ad10b418d97b42fa2030ebdae1",
+  "plan-before-the-trade": "31376f64d7c5a15b5e90fded8a90a50f5a6fceb34ae834659db104225b9cfb1e",
+  "plan-valid-again": "24f1a078d1f52d8ec6514f105bd0aedb6b43468631097e31b67c5d7020cff162",
+  "position-sui": "fccae19b8cabfeec8a0f3496c56984e5cd20b037b32fc23e5f1e225804fc30e8",
+  "positions": "cbea69ad0a2ebf420d276b80859884713293ef1750f824615c45c18dfa2590a6",
+  "scan-0600": "5400879f0490a9d1a0016fcb074549da00c553a813eb2a868f521430f28956d5",
+  "screener-0601": "475d401e4c2517c777c0f1f4ccd0f0de5fda7dbbecfc4ce3a33f52a26a13ed31",
+  "screener": "91354c076dbd180894de67e29021096fbe7a9b6b5203be423101e4bedcddeb87",
+  "search": "7ac19565d7b08c5a3778f495a8766830fceff1c1d592f83b567290280c8b0698",
+  "trade-closed": "6f68e4c701727f535353b0f1d3bbb557ee2969eab7ee9d0d23da2540827a9df7"
+ },
+ "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7"
+}
