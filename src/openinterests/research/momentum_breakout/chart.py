@@ -132,10 +132,19 @@ KEY_KINDS = {"previous month high": "Month high", "weekly swing high": "Swing hi
              "Hyperliquid all-time high": "ATH"}
 
 
+#: KEY LEVELS APART (DOGE #15, 2026-10-07: six lines above the Target, four within 3 %):
+#: two levels closer than this are one line, and none this close to the Target.
+KEY_APART, KEY_OFF_TARGET = 0.02, 0.01
+#: THE MORE IMPORTANT KEPT when two meet: the all-time high, the month's high, the
+#: extensions, then the weekly swing highs.
+KEY_RANK = ("ATH", "Month high", "1.618× ext.", "1.0× ext.", "Swing high")
+
+
 def key_levels(fiche: dict, entry: float) -> list:
     """`[{price, title}]`: ABOVE THE TARGET (Vincent, 2026-10-06), up to a band (the larger
     of 2R and 10 %): the previous month's high, the weekly swing highs, the all-time high
-    and the 1.0 and 1.618 extensions — one per 0.4 %."""
+    and the 1.0 and 1.618 extensions — the more important first, the nearest the Target
+    among equals, each kept only 2 % apart from those kept and 1 % from the Target."""
     t = fiche.get("target") or {}
     if not t:
         return []
@@ -147,14 +156,13 @@ def key_levels(fiche: dict, entry: float) -> list:
     proj = levels.get("projected") or {}
     found += [(float(proj[k]), name) for k, name in (("x1", "1.0× ext."), ("x1618", "1.618× ext."))
               if proj.get(k)]
-    out = []
-    for price, title in sorted(found):
-        if not target < price <= top or abs(price / target - 1) < 0.004:
-            continue
-        if out and abs(price / out[-1]["price"] - 1) < 0.004:
-            continue
-        out.append({"price": price, "title": title})
-    return out
+    apart = lambda a, b, gap: abs(a / b - 1) >= gap                     # noqa: E731
+    kept = []
+    for price, title in sorted(found, key=lambda x: (KEY_RANK.index(x[1]), x[0])):
+        if (target < price <= top and apart(price, target, KEY_OFF_TARGET)
+                and all(apart(price, k["price"], KEY_APART) for k in kept)):
+            kept.append({"price": price, "title": title})
+    return sorted(kept, key=lambda k: k["price"])
 
 
 def market_payload(coin: str, candles: list, *, levels=()) -> dict:
