@@ -1,0 +1,153 @@
+"""THE STRATEGIES PAGES (mandate §1.1, §1.2, §1.6; mock-ups 10-strategy-editor, screens 1,
+2 and 13): the catalogue, one version read in the editor's words, and the versions with
+their differences. Static pages, rendered with the dashboard's own shell and read-only:
+the store is read, never written (before the editor process has written it, Momentum's
+versions come from the code). The fifth tab joins the other pages only after Vincent's
+visual validation; until then these pages are reached at their address.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from openinterests.research.momentum_breakout import market
+from openinterests.research.momentum_breakout import record as rec
+from openinterests.research.momentum_breakout import ui
+
+from . import document as doc
+from . import momentum, store, words
+
+h = ui.h
+CSS = ("<style>.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
+       "color:#9A9A96}.crit{display:flex;gap:10px;align-items:baseline;padding:9px 16px;border-top:1px solid #1E1E22}"
+       ".crit .dot{width:7px;height:7px;border-radius:50%;background:#4ADE80;font-size:0;flex:none}.crit b{font-weight:500;min-width:104px}.crit .where{color:#6E6E6A;"
+       "font-size:12.5px;min-width:44px}.crit .rule{margin-left:auto;text-align:right;color:#D6D6D2}"
+       ".prose{margin:6px 16px 0;color:#D6D6D2;line-height:1.5}.vhead{margin:14px 16px 0}.vhead h1{margin:6px 0 4px;"
+       "font-size:22px;font-weight:600}.vhead .sub{color:#9A9A96;font-size:13.5px}.acts{display:flex;gap:10px;"
+       "margin:22px 16px}.acts a{flex:1;text-align:center;padding:12px;border:1px solid #2A2A2F;border-radius:12px;"
+       "color:#F2F2F0;text-decoration:none}.chg{font-size:12px;min-width:64px;color:#9A9A96}.chg.changed,.chg.added"
+       "{color:#58A6FF}.chg.removed{color:#FB7185}.was{color:#6E6E6A;font-size:12.5px}"
+       "@media(hover:hover){.acts a:hover{border-color:#4A4A52}}</style>")
+#: THE DETAIL PAGES' BACK BUTTON, the plan and trade pages' own
+BACK = f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a>'
+NOTE = "A strategy runs only after a separate decision. Drafts and previews change nothing on Testnet."
+
+
+def _day(iso: str) -> str:
+    return datetime.fromtimestamp(rec.ms(iso) / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%-d %b")
+
+
+def _versions(root, ident) -> list:
+    """The strategy's versions: the store's, else (Momentum, before the store is written) the code's."""
+    try:
+        got = store.versions(root, ident) if root else []
+    except store.StoreRefusal:
+        got = []
+    return got or (momentum.versions() if ident == momentum.ID else [])
+
+
+def _status(ident, n) -> str:
+    running = store.RUNNING.get(ident)
+    return "running" if running == n else "kept" if running and n < running else "saved"
+
+
+def _plans(fiches, versions, n) -> int:
+    """The plans issued while version `n` was the strategy's latest (by date)."""
+    starts = {v["version"]: v["created_at"] for v in versions}
+    end = starts.get(n + 1)
+    return sum(1 for f in fiches if f.get("scan_at") and starts[n] <= f["scan_at"] and (end is None or f["scan_at"] < end))
+
+
+def _crit(label, where, rule, *, cls="dot", mark="") -> str:
+    return (f'<div class="crit"><span class="{cls}">{mark}</span><b>{h(label)}</b>'
+            f'<span class="where">{h(where)}</span><span class="rule">{h(rule)}</span></div>')
+
+
+def catalogue(root, *, fiches=()) -> str:
+    rows = []
+    idents = [s["id"] for s in (store.strategies(root) if root else [])] or [momentum.ID]
+    for ident in idents:
+        vs = _versions(root, ident)
+        if not vs:
+            continue
+        shown = next((v for v in vs if v["version"] == store.RUNNING.get(ident)), vs[-1])
+        state = _status(ident, shown["version"])
+        sub = (f"v{shown['version']} · {state} · {len(shown['selection']['criteria'])} criteria · "
+               f"{words.KINDS[shown['result']['kind']]}")
+        rows.append(f'<a class="row" href="strategies/{h(ident)}/v{shown["version"]}/"><div class="mid">'
+                    f'<div class="name">{h(shown["name"])}</div><div class="sub">{h(sub)}</div></div>'
+                    f'<div class="end"><span class="pill">{h(state.capitalize())}</span></div></a>')
+        d = store.draft(root, ident) if root and store.strategies(root) else None
+        if d:
+            rows.append(f'<div class="row"><div class="mid"><div class="name">Draft · from v{d["from_version"]}</div>'
+                        f'<div class="sub">{h(shown["name"])} · edited {h(_day(d["created_at"]))}</div></div>'
+                        f'<div class="end"><span class="pill">Draft</span></div></div>')
+    body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows)
+            + f'<p class="note">{h(NOTE)}</p>')
+    return ui.shell("Strategies", "Strategies", body)
+
+
+def version_page(root, ident, n, *, fiches=(), capital=None) -> str:
+    vs = _versions(root, ident)
+    v = next(x for x in vs if x["version"] == n)
+    state = _status(ident, n)
+    issued = _plans(fiches, vs, n)
+    daily = [c for c in v["selection"]["criteria"] if c["element"].startswith("daily.")]
+    rest = [c for c in v["selection"]["criteria"] if not c["element"].startswith("daily.")]
+    head = (f'<div class="vhead"><span class="pill">v{n} · {h(state)}</span><h1>{h(v["name"])}</h1>'
+            f'<div class="sub">v{n} since {h(_day(v["created_at"]))} · {issued} plan{"s" if issued != 1 else ""} issued'
+            f'{" · detection after each 4h close" if v["clock"] == "4h-close" else " · scans at the session openings"}'
+            f'</div></div>')
+    groups = (f'<div class="sgroup">Selection · Daily</div>' + "".join(_crit(*words.criterion(c)) for c in daily)
+              + f'<div class="sgroup">Selection · 4h and read at detection</div>'
+              + _crit(*words.universe(v)) + "".join(_crit(*words.criterion(c)) for c in rest))
+    result = (f'<div class="sgroup">Result · {h(words.KINDS[v["result"]["kind"]])}</div>'
+              f'<p class="prose">{h(words.result(v))}</p>')
+    risk = (f'<div class="sgroup">Risk</div>'
+            f'<p class="prose">{h(words.risk(v, capital=(capital or {}).get("reference_usd")))}</p>')
+    acts = f'<div class="acts"><a href="strategies/{h(ident)}/versions/">Versions</a></div>'
+    back = BACK
+    return ui.shell(f"{v['name']} v{n}", "Strategies", CSS + back + head + groups + result + risk + acts, tabs=False)
+
+
+def versions_page(root, ident, *, fiches=()) -> str:
+    vs = _versions(root, ident)
+    rows = []
+    for v in reversed(vs):
+        n, state = v["version"], _status(ident, v["version"])
+        sub = f"{_day(v['created_at'])}" + (f" · from v{v['from_version']}" if v["from_version"] else "")
+        rows.append(f'<a class="row" href="strategies/{h(ident)}/v{n}/"><div class="mid"><div class="name">v{n}</div>'
+                    f'<div class="sub">{h(sub)} · {_plans(fiches, vs, n)} plans</div></div>'
+                    f'<div class="end"><span class="pill">{h(state)}</span></div></a>')
+    diffs = []
+    for a, b in zip(reversed(vs[:-1]), reversed(vs[1:])):
+        lines = words.diff(a, b)
+        moved = [r for r in lines if r["change"] != "same"]
+        same = len(lines) - len(moved)
+        diffs.append(f'<div class="sgroup">v{a["version"]} → v{b["version"]}</div>' + "".join(
+            _crit(r["label"], r["where"], r["after"] if r["after"] is not None else r["before"],
+                  cls=f"chg {r['change']}", mark=r["change"])
+            + (f'<div class="crit"><span class="chg"></span><span class="was">was {h(r["before"])}</span></div>'
+               if r["change"] == "changed" else "")
+            for r in moved) + f'<div class="crit"><span class="chg">same</span><span class="was">{same} other lines</span></div>')
+    name = vs[-1]["name"] if vs else ident
+    body = (CSS + BACK
+            + f'<div class="vhead"><span class="pill">Versions</span><h1>{h(name)}</h1></div>' + "".join(rows)
+            + "".join(diffs) + '<p class="note">Every plan keeps the version that produced '
+            'it. A version saved here runs nowhere until a separate decision.</p>')
+    return ui.shell(f"{name} versions", "Strategies", body, tabs=False)
+
+
+def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
+    """{path: html} for the catalogue, every version and every versions page."""
+    capital = rec.read_capital(root) if root else None
+    files = {"strategies/index.html": catalogue(root, fiches=fiches)}
+    idents = [s["id"] for s in (store.strategies(root) if root else [])] or [momentum.ID]
+    for ident in idents:
+        vs = _versions(root, ident)
+        for v in vs:
+            doc.check({k: x for k, x in v.items() if k != "sha256"})
+            files[f"strategies/{ident}/v{v['version']}/index.html"] = version_page(
+                root, ident, v["version"], fiches=fiches, capital=capital)
+        if vs:
+            files[f"strategies/{ident}/versions/index.html"] = versions_page(root, ident, fiches=fiches)
+    return files
