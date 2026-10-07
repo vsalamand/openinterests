@@ -65,11 +65,10 @@ graphique construit par OpenInterests.
 ## 2 · Position actuelle (2026-10-07)
 
 **Momentum Breakout Swing, règles v3, recommande en production ; sa
-campagne d'ordres Testnet est fermée depuis le 2026-10-07 15:17 UTC** par #757
-(GO Vincent : tout vendre à la Target, plus de stop suiveur ni de +2R, l'ordre
-d'entrée 0,2 % au-dessus du prix vendeur, chaque plan non pris garde sa page) —
-des modules épinglés par le GO ont changé ; le négociant refuse tout ordre
-jusqu'au prochain `/checkpoint` sur `fae1a7f4`. Le même jour : la Target au moins
+campagne d'ordres Testnet est rouverte** au checkpoint du 2026-10-07 15:33 UTC
+sur `fae1a7f4` (GO Vincent, jusqu'au 2026-10-09 18:00 UTC), avec #757 : tout
+vendre à la Target, plus de stop suiveur ni de +2R, l'ordre d'entrée 0,2 %
+au-dessus du prix vendeur, chaque plan non pris garde sa page. Le même jour : la Target au moins
 2 % au-dessus de B (#753), les niveaux clés écartés de 2 % (#752), l'appui
 Telegram répondu avant la carte (#749). Compte : 90,60 USDC, aucune position.
 Trois trades, trois stops (AAVE #3, DOGE #15, SUI #17) ; AVAX #24 non exécuté.
@@ -106,8 +105,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 
 **Ce qui revient à Vincent, et rien d'autre :**
 
-1. Rouvrir la campagne par `/checkpoint` sur `fae1a7f4`, puis au 2026-10-09
-   18:00 UTC : prolonger, arrêter ou ajuster, sur le bilan de ses trades.
+1. Au 2026-10-09 18:00 UTC : prolonger, arrêter ou ajuster la campagne, sur
+   le bilan de ses trades.
    Un chantier d'édition de stratégie suit (mandat #756).
 2. Le Mainnet : une décision distincte, jamais une bascule.
 3. Une reprise automatique quand une détection échoue : l'alerte existe
