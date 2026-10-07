@@ -19,7 +19,7 @@ CSS = ("<style>.srow{display:flex;gap:10px;align-items:center;padding:12px 16px;
        ".vrow .st{font-weight:600}.vrow .st.pass{color:#4ADE80}.vrow .st.fail{color:#FB7185}.vrow .st.undecidable{color:#FBBF24}"
        ".vrow .at{color:#6E6E6A;font-size:12.5px;margin-left:6px}.vrow .val{text-align:right;font-variant-numeric:tabular-nums}"
        ".vrow .rsn{grid-column:2/4}.prow{display:flex;gap:10px;padding:9px 16px;border-top:1px solid #1E1E22}"
-       ".prow b{font-weight:500;min-width:84px}.prow .fig{font-variant-numeric:tabular-nums}.prow .sub{margin-left:auto;"
+       ".prow b{font-weight:500;min-width:84px;flex:none}.prow .fig{font-variant-numeric:tabular-nums}.prow .sub{margin-left:auto;"
        "color:#9A9A96;font-size:13px;text-align:right}.meta{margin:8px 16px;line-height:1.5}"
        ".pill.no{color:#9A9A96;background:#1E1E22}.trow{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:9px 16px;border-top:1px solid #1E1E22}"
        ".trow b{font-weight:500}.trow .fig{text-align:right;font-variant-numeric:tabular-nums}.trow .sub{grid-column:1/3;"

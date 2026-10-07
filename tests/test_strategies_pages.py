@@ -64,3 +64,9 @@ def test_a_draft_shows_in_the_catalogue(tmp_path):
     store.edit(tmp_path, momentum.ID, rules=doc.rules(store.load(tmp_path, momentum.ID, 4)), now=NOW)
     cat = pages.render(tmp_path)["strategies/index.html"]
     assert "Draft · from v4" in cat and ">Draft<" in cat
+
+
+def test_one_plan_is_singular_on_the_versions_list(tmp_path):
+    page = pages.render(tmp_path, fiches=[{"scan_at": "2026-10-07T12:00:09.212Z"}])[
+        "strategies/momentum-breakout-swing/versions/index.html"]
+    assert "from v3 · 1 plan</div>" in page and "· 0 plans</div>" in page

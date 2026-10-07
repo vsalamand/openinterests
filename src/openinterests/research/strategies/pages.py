@@ -129,8 +129,9 @@ def versions_page(root, ident, *, fiches=()) -> str:
     for v in reversed(vs):
         n, state = v["version"], _status(ident, v["version"])
         sub = f"{_day(v['created_at'])}" + (f" · from v{v['from_version']}" if v["from_version"] else "")
+        k = _plans(fiches, vs, n)
         rows.append(f'<a class="row" href="strategies/{h(ident)}/v{n}/"><div class="mid"><div class="name">v{n}</div>'
-                    f'<div class="sub">{h(sub)} · {_plans(fiches, vs, n)} plans</div></div>'
+                    f'<div class="sub">{h(sub)} · {k} plan{"s" if k != 1 else ""}</div></div>'
                     f'<div class="end"><span class="pill">{h(state)}</span></div></a>')
     diffs = []
     for a, b in zip(reversed(vs[:-1]), reversed(vs[1:])):

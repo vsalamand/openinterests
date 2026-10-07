@@ -181,3 +181,8 @@ def test_a_criterion_now_on_the_preview_instruments_and_two_versions_at_one_inst
     finally:
         for s in (front, server):
             s.shutdown()
+
+
+def test_a_plan_row_s_label_never_shrinks_under_its_figure():
+    from openinterests.research.strategies import preview_page
+    assert ".prow b{font-weight:500;min-width:84px;flex:none}" in preview_page.CSS
