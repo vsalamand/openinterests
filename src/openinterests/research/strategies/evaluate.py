@@ -19,6 +19,8 @@ from decimal import Decimal
 
 from openinterests.research.momentum_breakout import indicators, pivot4h
 
+from . import levels as lv
+
 D = Decimal
 PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"
 DAY, H4 = 86_400_000, pivot4h.FOUR_HOURS_MS
@@ -154,6 +156,30 @@ def _four_hours(f, c):
     return (PASS if ok else FAIL), str(facts[key]), at, None if ok else f"{what} {side} {_pct(c['values'][0])}"
 
 
+def _level(r: Reading, c):
+    """The 4h close against a level of the matrix (mandate §5.2), from closed candles only; a
+    crossing judges each of the last two closes against the level as it stood then."""
+    if isinstance(r.four_hours, str):
+        return UNDECIDABLE, None, None, r.four_hours
+    daily = [] if isinstance(r.daily, str) else r.daily
+    close_ms = r.signal_candle_ms + H4
+    four = [k for k in r.four_hours if k["t"] + H4 <= close_ms]
+    tf, el, cmp = c["params"]["timeframe"], c["params"]["element"], c["comparison"]
+    name = f"{tf} · {lv.NAMES[el]}"
+    now = lv.matrix(daily, four, at_ms=close_ms)[tf][el]
+    level = (lv.matrix(daily, four, at_ms=close_ms - H4)[tf][el], now) if cmp.startswith("crossed") else now
+    got = lv.compare(level, [k["c"] for k in four], cmp, (c["values"] or [None])[0])
+    if got is None:
+        return UNDECIDABLE, None, close_ms, now.get("reason") or f"{name} not known"
+    value = f"{four[-1]['c']} vs {now['value']}"
+    return (PASS if got else FAIL), value, close_ms, None if got else f"4h close not {_how(cmp, c['values'])} {name}"
+
+
+def _how(cmp: str, values: list) -> str:
+    return {"closes_above": "above", "closes_below": "below", "crossed_up": "crossing up",
+            "crossed_down": "crossing down"}.get(cmp) or f"within {values[0]} % of"
+
+
 def _context(r: Reading, c):
     if r.ctx is None:
         return UNDECIDABLE, None, None, "Hyperliquid context unreadable"
@@ -186,6 +212,8 @@ def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
         out = _daily(f, c, r.coin)
     elif e.startswith("4h."):
         out = _four_hours(f, c)
+    elif e == "level.key":
+        out = _level(r, c)
     else:
         out = _context(r, c)
     return Verdict(e, *out)

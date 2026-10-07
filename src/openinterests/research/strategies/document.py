@@ -54,6 +54,10 @@ CATALOGUE = {
     "ctx.funding": ("read at detection", "the hourly funding rate", ("below", "above"), {}),
     "ctx.oi_vs_72h": ("read at detection", "open interest against 72 h before", ("rising", "falling"), {}),
     "ctx.oi_vs_24h": ("read at detection", "open interest against 24 h before", ("rising", "falling"), {}),
+    "level.key": ("key levels", "the 4h close against a level of the key-level matrix",
+                  ("closes_above", "closes_below", "within_pct", "crossed_up", "crossed_down"),
+                  {"timeframe": ("4H", "Daily", "Weekly", "Monthly", "Quarterly", "Yearly"),
+                   "element": ("open", "cur_high", "cur_low", "cur_mid", "prev_high", "prev_low", "prev_mid")}),
     "retired.market_cap": ("retired", "CoinGecko market cap", ("above",), {}),
     "retired.breakout_volume": ("retired", "the breakout candle's quote volume against its average",
                                 ("above",), {}),
@@ -62,7 +66,8 @@ EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired")
 #: How many values each comparison takes. « above » and « below » are strict; « at_most »,
 #: « at_least » and « between » include their bounds — as the engine judges them.
 ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "outperforms": 0,
-         "confirmed": 0, "rising": 0, "falling": 0, "closes_above": 0, "closes_below": 0}
+         "confirmed": 0, "rising": 0, "falling": 0, "closes_above": 0, "closes_below": 0,
+         "within_pct": 1, "crossed_up": 0, "crossed_down": 0}
 
 #: THE RISK BOUNDS, written in code (mandate §6): (lowest, highest) allowed.
 RISK_BOUNDS = {"risk_per_plan": (Decimal("0.0025"), Decimal("0.02")),
