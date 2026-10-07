@@ -117,6 +117,7 @@ def version_page(root, ident, n, *, fiches=(), capital=None) -> str:
     risk = (f'<div class="sgroup">Risk</div>'
             f'<p class="prose">{h(words.risk(v, capital=(capital or {}).get("reference_usd")))}</p>')
     acts = (f'<div class="acts"><a href="strategies/{h(ident)}/versions/">Versions</a>'
+            f'<a href="strategies/preview/?id={h(ident)}&amp;v={n}">Preview</a>'
             f'<a href="strategies/{h(ident)}/edit/">Edit</a></div>')
     back = BACK
     return ui.shell(f"{v['name']} v{n}", "Strategies", CSS + back + head + groups + result + risk + acts, tabs=False)
@@ -152,11 +153,12 @@ def versions_page(root, ident, *, fiches=()) -> str:
 
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the catalogue, every version and every versions page."""
-    from . import edit_page
+    from . import edit_page, preview_page
     capital = rec.read_capital(root) if root else None
     files = {"strategies/index.html": catalogue(root, fiches=fiches),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
-             "strategies/edit/index.html": edit_page.edit_page("", "New strategy")}
+             "strategies/edit/index.html": edit_page.edit_page("", "New strategy"),
+             "strategies/preview/index.html": preview_page.preview_page()}
     idents = [s["id"] for s in (store.strategies(root) if root else [])] or [momentum.ID]
     for ident in idents:
         vs = _versions(root, ident)

@@ -45,9 +45,11 @@ def test_a_draft_is_previewed_against_its_base_and_a_version_alone(root, monkeyp
     avax = out["instruments"][0]
     assert not avax["selected"] and avax["first"] == "RSI out of band" and avax["base"]["selected"]
     assert out["capital"] == {"base": "reference", "amount": "500", "at": "2026-10-02T10:00:00.000Z"}
+    assert out["of"] == {"name": momentum.NAME, "version": 5, "draft": True, "from_version": 4, "base_version": 4}
     out = run({"id": momentum.ID, "coins": ["AVAX"], "version": 4})
     assert out["instruments"][0]["selected"] and out["instruments"][0]["base"] is None
     assert out["instruments"][0]["plan"]["size_ref"] == "13.81"
+    assert out["of"] == {"name": momentum.NAME, "version": 4, "draft": False, "from_version": 3, "base_version": None}
     with pytest.raises(ed.Refused, match="no version 9"):
         run({"id": momentum.ID, "coins": ["AVAX"], "version": 9})
 

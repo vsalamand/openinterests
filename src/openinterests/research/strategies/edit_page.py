@@ -77,6 +77,7 @@ SCRIPT = r"""
       : d.version === 1 && !d.from_version ? "Draft · new" : "Draft · from v" + d.from_version + " · not running";
     el("oisave").textContent = "Save as v" + d.version;
     el("oisave").hidden = el("oidiscard").hidden = !S.draft;
+    el("oipreview").href = "strategies/preview/?id=" + K.id + "&v=" + (S.draft ? "draft" : d.version);
     Array.prototype.forEach.call(document.querySelectorAll(".erow[data-i]"), function (r) {
       r.onclick = function () { var i = +r.dataset.i; S.open = S.open === i ? null : i; render(); };
     });
@@ -180,7 +181,8 @@ def edit_page(ident: str, name: str) -> str:
            "percent": list(PERCENT), "groups": [[g, es] for g, es in groups.items()]}
     kinds = "".join(f'<option value="{k}">{h(words.KINDS[k])}</option>' for k in doc.EDITABLE_RESULTS)
     body = (pages.CSS + CSS + f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a>'
-            f'<div class="vhead"><span class="pill" id="oihead">Draft</span><h1 id="oititle">{h(name)}</h1></div>'
+            f'<div class="vhead"><span class="pill" id="oihead">Draft</span><h1 id="oititle">{h(name)}</h1>'
+            '<a id="oipreview" href="strategies/" style="color:#58A6FF;font-size:14px">Preview on real instruments ›</a></div>'
             '<div class="sgroup">Selection · all must pass</div><div id="oilist"></div>'
             '<div class="erow" id="oiadd" tabindex="0"><b>+ Add criterion</b></div><div class="panel" id="oipicker" hidden></div>'
             f'<div class="sgroup">Result</div><div class="panel"><select id="oikind">{kinds}</select></div>'

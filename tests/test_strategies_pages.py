@@ -16,6 +16,7 @@ def test_before_the_store_is_written_momentum_s_versions_come_from_the_code_and_
     assert not (tmp_path / "strategies").exists()                     # read-only
     assert set(files) == {"strategies/index.html", "strategies/momentum-breakout-swing/versions/index.html",
                           "strategies/momentum-breakout-swing/edit/index.html", "strategies/edit/index.html",
+                          "strategies/preview/index.html",
                           *(f"strategies/momentum-breakout-swing/v{n}/index.html" for n in (1, 2, 3, 4))}
     cat = files["strategies/index.html"]
     assert "Momentum Breakout Swing" in cat and "v4 · running · 9 criteria · Plan · 4h structure long" in cat
@@ -31,6 +32,7 @@ def test_a_version_reads_in_the_editor_s_words(tmp_path):
                         ("24h volume", "over $5M · every Hyperliquid market"), ("Funding", "under 0.01 %/h")):
         assert f"<b>{label}</b>" in page and rule in page
     assert "Result · Plan · 4h structure long" in page and "at least 2 % above B" in page
+    assert '<a href="strategies/preview/?id=momentum-breakout-swing&amp;v=4">Preview</a>' in page
     assert "Base reference amount $500 · 1 % per plan" in page and "v3 · kept" in \
         pages.render(tmp_path)["strategies/momentum-breakout-swing/v3/index.html"]
 
