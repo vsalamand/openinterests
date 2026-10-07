@@ -326,6 +326,11 @@ class Repondeur:
         clavier, s'enregistre, puis reçoit ses boutons : aucun bouton
         n'existe avant que la carte soit la sienne. Une carte déjà ouverte
         reste la seule — le second appui n'envoie rien.
+
+        L'APPUI EST RÉPONDU D'ABORD (Vincent, 2026-10-07 : « plusieurs
+        secondes avant qu'il se passe quelque chose ») : le prix Testnet
+        seul coûtait 0,3 à 0,8 s, la photo s'y ajoutait, et la réponse
+        venait en dernier.
         """
         intentions, decisions = self._lire()
         verdict = juger_ouverture(appui, admis=self._admis, intentions=intentions,
@@ -341,6 +346,8 @@ class Repondeur:
             reponse = f"Card {numero} is already open below."
             self._transport.answer_callback_query(self._jeton, appui_id, reponse)
             return {**verdict, "reponse": reponse}
+        reponse = f"Opening card {numero}…"
+        self._transport.answer_callback_query(self._jeton, appui_id, reponse)
         texte = self._ecran_initial(proposition)
         rendu = None
         image = self._photo(proposition) if self._photo else None
@@ -367,8 +374,6 @@ class Repondeur:
                 pass
             raise
         self._emetteur.armer({**proposition, "message_id": message_id})
-        reponse = f"Card {numero} opened below."
-        self._transport.answer_callback_query(self._jeton, appui_id, reponse)
         return {**verdict, "reponse": reponse, "message_id": message_id}
 
     def _motif(self, appui, appui_id) -> dict:
