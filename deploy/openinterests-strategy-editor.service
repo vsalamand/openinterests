@@ -1,0 +1,25 @@
+[Unit]
+# THE STRATEGY EDITOR (docs/machine/STRATEGY-EDITOR-MANDATE.md §3): the single
+# admin's drafts, versions and previews, as a JSON API on 127.0.0.1:8790 ONLY —
+# no public port; the dashboard forwards /api/strategies/ to it (--strategies 8790)
+# and the pages are read from the Mac through the SSH tunnel. It writes under
+# OI_MOMENTUM_DIR/strategies/ and nothing else; it runs no strategy, issues no
+# plan, sizes no order and sends no message. Its reads are public: Hyperliquid
+# under the shared pacer, the Testnet account by its public address, Binance
+# USDⓈ-M klines. No key file: it reads no environment file at all.
+Description=OpenInterests - strategy editor (localhost only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategy_editor.py --port 8790
+Restart=on-failure
+RestartSec=5
+MemoryMax=150M
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
