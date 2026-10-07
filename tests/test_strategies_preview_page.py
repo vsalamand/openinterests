@@ -134,3 +134,50 @@ def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
     finally:
         for s in (front, server):
             s.shutdown()
+
+
+@pytest.mark.render
+def test_a_criterion_now_on_the_preview_instruments_and_two_versions_at_one_instant(tmp_path):
+    """§1.3: the RSI criterion's value right now on AVAX, SUI and DOGE, from its panel;
+    §1.6: v4 against v3 at the same instant, from the versions page's link."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.strategies import edit_page
+    root, site = tmp_path / "root", tmp_path / "site"
+    store.seed(root)
+    (root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    for rel, html in pages.render(root).items():
+        (site / rel).parent.mkdir(parents=True, exist_ok=True)
+        (site / rel).write_text(html)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root), preview=PROCESS.previewer(
+        root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None)))
+    dash = _dashboard()
+    dash.Handler.strategies_port, dash.Handler.api_port = server.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
+    for s in (server, front):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{front.server_address[1]}/"
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 400, "height": 900})
+            p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX, SUI, DOGE') } catch (e) {}")
+            p.goto(base + f"strategies/{momentum.ID}/edit/")
+            p.wait_for_selector(".erow[data-i='1']")
+            p.click(".erow[data-i='1']")                                         # RSI 14
+            assert p.text_content("[data-act='live']") == "Now on AVAX, SUI, DOGE"
+            p.click("[data-act='live']")
+            p.wait_for_selector("[data-live='DOGE']")
+            assert p.text_content("[data-live='AVAX']") == "✓ AVAX 68.9"
+            assert p.text_content("[data-live='DOGE']") == "✗ DOGE 53.7RSI out of band"
+            assert "Right now, on the preview instruments" in p.text_content("#oilive")
+            assert store.draft(root, momentum.ID) is None                       # reading writes nothing
+            p.goto(base + f"strategies/{momentum.ID}/versions/")
+            p.click("text=The same instant under v3 and v4")
+            p.wait_for_selector(".srow[data-c='DOGE']")
+            assert p.text_content("#oihead") == "Preview · v4 against v3"
+            assert ("Under v3 at the same instant: AVAX selected, SUI not (no confirmed structure (pivot high, then a "
+                    "higher low, price between)), DOGE not (RSI out of band). v4 changes no verdict.") in p.text_content("#oirows")
+            b.close()
+    finally:
+        for s in (front, server):
+            s.shutdown()

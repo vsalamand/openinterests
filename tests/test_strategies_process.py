@@ -52,6 +52,10 @@ def test_a_draft_is_previewed_against_its_base_and_a_version_alone(root, monkeyp
     assert out["of"] == {"name": momentum.NAME, "version": 4, "draft": False, "from_version": 3, "base_version": None}
     with pytest.raises(ed.Refused, match="no version 9"):
         run({"id": momentum.ID, "coins": ["AVAX"], "version": 9})
+    out = run({"id": momentum.ID, "coins": ["AVAX", "DOGE"], "version": 4, "base": 3})      # the same instant, two versions
+    assert out["of"]["base_version"] == 3 and [r["base"]["selected"] for r in out["instruments"]] == [True, False]
+    with pytest.raises(ed.Refused, match="no version 7"):
+        run({"id": momentum.ID, "coins": ["AVAX"], "version": 4, "base": 7})
 
 
 def test_one_preview_at_a_time(root, monkeypatch):

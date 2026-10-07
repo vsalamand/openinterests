@@ -37,6 +37,13 @@ def test_a_version_reads_in_the_editor_s_words(tmp_path):
         pages.render(tmp_path)["strategies/momentum-breakout-swing/v3/index.html"]
 
 
+def test_the_versions_page_links_the_same_instant_under_two_versions(tmp_path):
+    page = pages.render(tmp_path)["strategies/momentum-breakout-swing/versions/index.html"]
+    for a in (1, 2, 3):
+        assert (f'href="strategies/preview/?id=momentum-breakout-swing&amp;v={a + 1}&amp;base={a}"' in page
+                and f"The same instant under v{a} and v{a + 1}" in page)
+
+
 def test_the_versions_page_lists_them_newest_first_with_each_difference(tmp_path):
     store.seed(tmp_path)
     rules = doc.rules(store.load(tmp_path, momentum.ID, 4))

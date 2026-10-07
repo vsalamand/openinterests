@@ -142,7 +142,9 @@ def versions_page(root, ident, *, fiches=()) -> str:
                   cls=f"chg {r['change']}", mark=r["change"])
             + (f'<div class="crit"><span class="chg"></span><span class="was">was {h(r["before"])}</span></div>'
                if r["change"] == "changed" else "")
-            for r in moved) + f'<div class="crit"><span class="chg">same</span><span class="was">{same} other lines</span></div>')
+            for r in moved) + f'<div class="crit"><span class="chg">same</span><span class="was">{same} other lines</span></div>'
+            f'<div class="crit"><a href="strategies/preview/?id={h(ident)}&amp;v={b["version"]}&amp;base={a["version"]}" '
+            f'style="color:#58A6FF">The same instant under v{a["version"]} and v{b["version"]} ›</a></div>')
     name = vs[-1]["name"] if vs else ident
     body = (CSS + BACK
             + f'<div class="vhead"><span class="pill">Versions</span><h1>{h(name)}</h1></div>' + "".join(rows)
