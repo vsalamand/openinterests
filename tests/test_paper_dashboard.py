@@ -398,7 +398,7 @@ def test_the_deployment_serves_localhost_only_and_reads_no_key_file():
               / "scripts/machine/dashboard_server.py").read_text()
     assert "scripts/machine/dashboard_server.py" in unite and "--api 8789" in unite
     assert 'ThreadingHTTPServer(("127.0.0.1", args.port)' in server
-    assert 'HTTPConnection("127.0.0.1", self.api_port' in server
+    assert 'HTTPConnection("127.0.0.1", port' in server and "port = (self.strategies_port" in server
     assert "approval.env" not in unite and "PRIVATE" not in unite
 
 
