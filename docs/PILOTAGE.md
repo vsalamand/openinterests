@@ -65,17 +65,13 @@ graphique construit par OpenInterests.
 ## 2 · Position actuelle (2026-10-07)
 
 **Momentum Breakout Swing, règles v3, recommande en production ; sa
-campagne d'ordres Testnet est fermée depuis le 2026-10-07 09:19 UTC** : le
-récepteur d'approbation répond désormais à l'appui avant de construire la
-carte (#749, `d665c707`, GO Vincent « Ok go »), et ce module est épinglé par
-le GO — le négociant refuse tout ordre jusqu'au prochain `/checkpoint`.
-Avant cela, la campagne avait été rouverte le 2026-10-06 18:00 UTC sur
-`bf01b5e7`. La page Trade suit un gabarit unique validé par Vincent (#746) ;
-le lien Screener de Telegram ouvre le Screener du jour (#748). Aucun trade
-ouvert : DOGE #15 sorti au stop le 2026-10-06 19:18 UTC (−3,04 $, −1,10R),
-SUI #17 le 2026-10-07 00:22 UTC (−3,97 $, −1,08R), AAVE #3 le 2026-10-04
-21:19 UTC (−1,96 $, −1,07R). La Target sélectionnable attend (décision
-Vincent 2026-10-07).
+campagne d'ordres Testnet est rouverte** au checkpoint du 2026-10-07 11:47 UTC
+sur `7ba7443b` (GO Vincent, jusqu'au 2026-10-09 18:00 UTC), après #749 (l'appui
+Telegram répondu avant la carte), la page Trade au gabarit unique (#746, #751),
+le lien Screener de Telegram (#748) et la Target au moins 2 % au-dessus de B
+(#753, dès la détection de 12:00 UTC). Compte relu : 90,60 USDC, aucune position,
+aucun ordre. Trois trades, trois stops : AAVE #3 (−1,96 $, −1,07R), DOGE #15
+(−3,04 $, −1,10R), SUI #17 (−3,97 $, −1,08R).
 
 | composant | état exact |
 |---|---|
@@ -107,9 +103,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 
 **Ce qui revient à Vincent, et rien d'autre :**
 
-1. Rouvrir la campagne Testnet par `/checkpoint` sur `d665c707` (fermée par
-   #749), puis, au 2026-10-09 : prolonger, arrêter ou ajuster, sur le bilan
-   de ses trades (trois stops sur trois à ce jour).
+1. Au 2026-10-09 18:00 UTC : prolonger, arrêter ou ajuster la campagne, sur
+   le bilan de ses trades (trois stops sur trois à ce jour).
 2. Le Mainnet : une décision distincte, jamais une bascule.
 3. Une reprise automatique quand une détection échoue : l'alerte existe
    (#714), la détection ne réessaie toujours pas.
