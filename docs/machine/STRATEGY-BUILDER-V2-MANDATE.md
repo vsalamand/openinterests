@@ -2,18 +2,20 @@
 
 *Vincent's review of the delivered Strategy Editor (2026-10-08, seven points),
 ChatGPT's review the same day, the product-design proposal and the clickable
-mock-up v2 validated in direction by Vincent with three corrections, all
-consolidated into one autonomous mandate for Opus. Merging the pull request
+mock-up v2 validated in direction by Vincent with three corrections, then
+his decision of the same day — no themes; the Screener shows together every
+plan of the strategies in service — all consolidated into one autonomous
+mandate for Opus. Merging the pull request
 that adds this file requires Vincent's explicit ratification; deploying what
 it builds is a separate decision of his (§9). Every user-facing text is in
 English.*
 
 **Reference mock-up**: the artifact "Strategy Builder v2"
-(claude.ai/artifact/Wcrw4M8oMNwc5gxEytiRFM, **version 3**, 2026-10-08) and its
+(claude.ai/artifact/Wcrw4M8oMNwc5gxEytiRFM, **version 4**, 2026-10-08) and its
 copy in `openinterests-reviews/11-strategy-builder-v2/` (`index.html`, commit
-`648895f`). Its phone and desktop views, its discover-by-theme view and its
-availability map are the journey and the scope the delivery is compared with
-(§7.6).
+`dbd81eb`). Its phone and desktop views, its Screener with two strategies on
+example data and its availability map are the journey and the scope the delivery is compared with
+(§7.7).
 
 ## 0 · What it is, and what it is not
 
@@ -21,23 +23,28 @@ availability map are the journey and the scope the delivery is compared with
 into a **Strategy Builder** (a catalogue the admin checks): criteria by
 family, each with its timeframe or window, its comparison and its value; key
 levels as named conditions; risk typed freely in a draft; what a strategy
-would produce; a preview attached to what it simulated; strategies browsed by
-theme. Built on what exists: the strategy store, versions and diff, the
+would produce; a preview attached to what it simulated; a Screener that shows
+together the plans of every strategy in service, each naming the strategy and
+the version that produced it. Built on what exists: the strategy store, versions and diff, the
 three-state evaluator, the plan template, the preview, the editor process and
 its deployment (`docs/machine/STRATEGY-EDITOR-MANDATE.md`, merged #756;
 delivered #760–#788, deployed 2026-10-07).
 
 **Not in it.** No strategy activation; no change to the trader, its orders,
 its sizing or its gates; no change to the execution limits; no real alert; no
-new external data source; no multi-strategy engine; no Testnet or Mainnet
+new external data source; no themes; no multi-strategy engine; no strategy
+put in service other than Momentum Breakout Swing; no Testnet or Mainnet
 action. The Testnet campaign and its GO are untouched: no module that decides
 an order changes (`campaign.MODULES`, the machine layer).
 
 ## 1 · The journey (what Vincent can do on real screens)
 
-1. Open **Strategies** and browse by **theme** (e.g. "Multi-day uptrend"
-   holding Momentum Breakout Swing and another strategy); each card shows the
-   strategy, its version, its output and its three states.
+1. Open the **Screener**: every plan produced by the strategies in service,
+   together, with no filter by strategy; each plan and each open position
+   names its strategy and version; two strategies on one asset make two
+   plans. Today only Momentum Breakout Swing is in service.
+   Open **Strategies**: the list of strategies, each with its version, its
+   output and its three states.
 2. Open a strategy: a **sticky top bar** with its name, its states, **Preview**,
    **Save** and a "⋯" menu (Discard changes, Versions and differences,
    Duplicate, and "Activate…", which only says activation is a separate
@@ -65,11 +72,14 @@ an order changes (`campaign.MODULES`, the machine layer).
    (a preview, dated, on a draft or a version), *activated* (outside this
    page, a separate decision with its checkpoint). Watchlist, Trade plan and
    Alert describe a potential output, never an activation.
-2. **A theme is for navigation.** A strategy belongs to at most one theme,
-   stored with the strategy (not in its rules: changing a theme makes no new
-   version and changes no fingerprint). A theme never merges signals, plans,
-   results or risk; every plan keeps the strategy and the version that
-   produced it. A multi-strategy engine is out of scope.
+2. **No themes. The Screener has no filter by strategy**: it shows together
+   every plan really produced by the strategies *in service*, and the open
+   positions. A draft, a saved version not in service, or a preview never
+   appears in it. Each plan and position names the strategy and the version
+   that produced it. Two strategies proposing the same asset make **two
+   distinct plans** — no merging of signal, result or risk. A multi-strategy
+   engine is out of scope; this delivery puts no other strategy in service
+   and changes no order.
 3. **A preview is attached to what it simulated**: the settings (the
    document's fingerprint), the sample, the data instants and the read
    instant are stored with its result. After any edit, the previous result
@@ -141,7 +151,6 @@ delivery.
   detections.
 - Key-level conditions: `{candle, how, level, period}` ("4H", "closes above",
   "previous high", "week"); the existing `level.key` criteria read as such.
-- The theme lives in the strategy's metadata, not in its rules.
 - The output keeps its kinds (`watch`, `plan:4h-structure-long`); `alert`
   stays not editable. The page names them Watchlist, Trade plan and Alert.
 
@@ -149,11 +158,17 @@ delivery.
 
 As in the mock-up, phone and desktop:
 
-- **Discover** (`/strategies/`): themes as groups, strategy cards with their
-  three states and their last preview (time, outdated or not), "+ New
-  strategy". Strategies without a theme are listed under "No theme".
+- **Screener** (the home page, validated 2026-10-05): the strategy selector in
+  its header goes; each plan row and each position row gains the strategy's
+  name and version; the rows of different strategies on one asset stay
+  distinct. The strategy and version of a plan are those it was issued under:
+  its `specialist` and the version in force at its issue instant (the rule the
+  versions page already uses); recording them at issuance would touch the
+  detection and is not in this delivery.
+- **Strategies** (`/strategies/`): the list of strategy cards with their three
+  states and their last preview (time, outdated or not), "+ New strategy".
 - **Builder** (`/strategies/<id>/edit/`): sticky top bar (name, states,
-  Preview, Save, ⋯, the theme selector), four sections (Criteria, Key levels,
+  Preview, Save, ⋯), four sections (Criteria, Key levels,
   Risk, What it would produce) as a rail on desktop and tabs on the phone; the
   preview as a side panel on desktop and a bottom sheet on the phone. No
   engine vocabulary on screen (`cur_mid`, "Passes when the value is",
@@ -165,14 +180,14 @@ As in the mock-up, phone and desktop:
 
 | Lot | Content | Lines (estimate) |
 |---|---|---|
-| 1 | Document v2 shape (window, level conditions, theme metadata), reading the delivered documents unchanged, `RISK_BOUNDS` refusal removed with execution limits read from code, the computation registry (configurable vs computed) | 350–450 |
+| 1 | Document v2 shape (window, level conditions), reading the delivered documents unchanged, `RISK_BOUNDS` refusal removed with execution limits read from code, the computation registry (configurable vs computed) | 350–450 |
 | 2 | Candle indicators by timeframe: EMA, breakout, RSI, ADX, change, body and wick, relative strength 4h; evaluator wiring; proofs (§7.2) | 500–650 |
 | 3 | Window metrics: volume and its change, open interest 1h/4h from the captures, funding 24h average, divergence 1h, key-level closes on 1H and 1D | 400–550 |
 | 4 | The builder page: top bar, sections, catalogue, chips, presets, key-level sentences, free risk with the effect and the amber marks, output | 700–850 |
 | 5 | The preview attached to what it simulated (stored snapshot, outdated after edit and after Save), panel and bottom sheet, "not computed yet" and "incomplete" | 350–450 |
-| 6 | Discover by theme; theme selector | 200–300 |
+| 6 | The Screener of the strategies in service: no strategy selector, strategy and version on each plan and position, one row per strategy and asset; the two-strategy proof on example data | 150–250 |
 
-About 2 500–3 250 lines, tests included, in 10 to 14 pull requests under the
+About 2 450–3 200 lines, tests included, in 9 to 13 pull requests under the
 300-line target (450 hard refusal). Line counts are measured on the diff.
 
 ## 7 · Proofs the builder owes — acceptance
@@ -199,9 +214,18 @@ About 2 500–3 250 lines, tests included, in 10 to 14 pull requests under the
    the amber mark shown exactly when a value exceeds the execution limit read
    from code; the trader's behaviour unchanged (its modules untouched, its
    GO's module digest identical before and after).
-6. **Real screens**: the journey of §1 played on this Mac against a read-only
+6. **The Screener of the strategies in service**, proven on example data (a
+   fixture where a second, invented strategy is in service): its plans and
+   Momentum's appear together; the same asset under two strategies gives two
+   rows, each with its own entry, stop, Target, risk and page; a draft, a
+   saved version not in service and a preview never appear; the open
+   positions stay; with Momentum alone (today), every plan row reads exactly
+   as before apart from the strategy line and the selector's removal. The
+   Screener is a validated page: its new fingerprints wait in `CANDIDATE.json`
+   for Vincent's visual validation.
+7. **Real screens**: the journey of §1 played on this Mac against a read-only
    copy of the VPS data and live public reads, captured at 400 px and
-   1 280 px beside the mock-up's states (discover by theme; builder with a
+   1 280 px beside the mock-up's states (the Screener; the strategies list; builder with a
    draft; a criterion on a new timeframe; a criterion configurable but not
    computed; key-level sentences; risk at 4.5 % in amber; output; a preview,
    then outdated after an edit and after Save), each difference named.
@@ -209,7 +233,7 @@ About 2 500–3 250 lines, tests included, in 10 to 14 pull requests under the
 
 ## 8 · Budget and cuts
 
-10 to 14 pull requests, 7 to 9 builder days, 1.5× slip admitted, **stop line
+9 to 13 pull requests, 7 to 9 builder days, 1.5× slip admitted, **stop line
 day 13**. May cut, in this order: the 15m and 12h timeframes; the divergence
 on 1h; the 30-day price change; the presets. May never cut: the three states,
 configurable ≠ computed, the preview attachment, closed candles only, the
@@ -238,7 +262,7 @@ delivered documents that is not a new-code defect; a computation whose
 independent cross-check disagrees beyond its stated precision after one
 investigation; a scope or budget change.
 
-**The one checkpoint**: the real-screen session (§7.6), where Vincent
+**The one checkpoint**: the real-screen session (§7.7), where Vincent
 validates the pages and decides deployment. **No economic arbitrage is asked
 of him in this delivery**: execution limits, activation, alerts and new
 sources all stay outside it.
