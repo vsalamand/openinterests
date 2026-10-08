@@ -73,8 +73,10 @@ def rsi_last(candles: list, n: int = 14) -> Decimal:
     _need(candles, n + 1, f"RSI {n}")
     closes = [k["c"] for k in candles]
     moves = [b - a for a, b in zip(closes, closes[1:])]
-    gain = sum(max(m, 0) for m in moves[:n]) / n
-    loss = sum(max(-m, 0) for m in moves[:n]) / n
+    #: THE AVERAGES START FROM A DECIMAL ZERO (Vincent, 2026-10-08): fourteen moves one way
+    #: left an int 0 divided into a float, and the next move against it raised TypeError
+    gain = sum((max(m, 0) for m in moves[:n]), Decimal(0)) / n
+    loss = sum((max(-m, 0) for m in moves[:n]), Decimal(0)) / n
     for m in moves[n:]:
         gain = (gain * (n - 1) + max(m, 0)) / n
         loss = (loss * (n - 1) + max(-m, 0)) / n
