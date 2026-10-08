@@ -47,16 +47,28 @@ def test_a_criterion_outside_the_closed_catalogue_is_refused(bad, said):
     assert errors and any(said in e for e in errors), errors
 
 
-@pytest.mark.parametrize("name, value", [("risk_per_plan", "0.03"), ("stop_max", "0.20"),
+@pytest.mark.parametrize("name, value", [("risk_per_plan", "0.045"), ("stop_max", "0.20"),
                                          ("validity_hours", 120), ("plans_per_detection", 7),
                                          ("r_at_limit", "0.5")])
-def test_the_risk_stays_inside_its_bounds_in_code(name, value):
+def test_a_draft_takes_any_positive_risk_value(name, value):
+    """Strategy Builder v2 §2.5: no bound in a draft — 4.5 % per plan included."""
     d = a_strategy()
     d["risk"][name] = value
-    assert any(f"$.risk.{name}" in e for e in doc.validate(d))
+    assert doc.validate(d) == []
+    d["risk"]["exposure"]["book"] = "0.05"
+    assert doc.validate(d) == []
+
+
+@pytest.mark.parametrize("name, value, said", [("risk_per_plan", "0", "above 0"), ("risk_per_plan", "-0.01", "above 0"),
+                                               ("stop_max", "1", "below 1"), ("validity_hours", 0, "at least 1"),
+                                               ("plans_per_detection", 0, "at least 1"), ("r_at_limit", "0", "above 0")])
+def test_a_risk_value_that_means_nothing_is_refused(name, value, said):
     d = a_strategy()
-    d["risk"]["exposure"]["book"] = "0.05"                      # book cap ≤ 4.5 %
-    assert any("exposure.book" in e for e in doc.validate(d))
+    d["risk"][name] = value
+    assert any(f"$.risk.{name}" in e and said in e for e in doc.validate(d))
+    d = a_strategy()
+    d["risk"]["exposure"]["per_instrument"] = "-0.01"
+    assert any("exposure.per_instrument" in e for e in doc.validate(d))
 
 
 def test_the_4h_plan_template_needs_the_4h_structure():

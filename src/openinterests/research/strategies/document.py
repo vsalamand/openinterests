@@ -107,11 +107,13 @@ ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "out
          "within_pct": 1, "crossed_up": 0, "crossed_down": 0, "bearish": 0, "bullish": 0}
 
 #: THE RISK BOUNDS, written in code (mandate §6): (lowest, highest) allowed.
-RISK_BOUNDS = {"risk_per_plan": (Decimal("0.0025"), Decimal("0.02")),
-               "stop_max": (Decimal("0.05"), Decimal("0.15")),
-               "r_at_limit": (Decimal("1"), Decimal("3")),
-               "validity_hours": (12, 96), "plans_per_detection": (1, 6),
-               "exposure_book": (Decimal("0"), Decimal("0.045"))}
+#: THE RISK A DRAFT MAY HOLD (Strategy Builder v2 mandate §2.5): any positive value — the
+#: limits the trader executes live in `limits.EXECUTION`, read from its code, never here.
+#: field → (the smallest value, whether it is included, the largest excluded or None).
+RISK_RANGE = {"risk_per_plan": (Decimal("0"), False, None), "stop_max": (Decimal("0"), False, Decimal("1")),
+              "r_at_limit": (Decimal("0"), False, None), "validity_hours": (1, True, None),
+              "plans_per_detection": (1, True, None), "exposure_book": (Decimal("0"), True, None),
+              "exposure_per_instrument": (Decimal("0"), True, None)}
 
 
 class InvalidStrategy(ValueError):
@@ -153,10 +155,12 @@ def _criterion(c, path, errors):
 
 
 def _bounded(name, value, path, errors):
-    lo, hi = RISK_BOUNDS[name]
+    lo, included, hi = RISK_RANGE[name]
     v = value if isinstance(lo, int) else _dec(value)
-    if v is None or isinstance(v, bool) or not isinstance(v, (int, Decimal)) or not lo <= v <= hi:
-        errors.append(f"{path}: {value!r} outside [{lo}, {hi}]")
+    if v is None or isinstance(v, bool) or not isinstance(v, (int, Decimal)) or v < lo or (v == lo and not included) \
+            or (hi is not None and v >= hi):
+        errors.append(f"{path}: {value!r} must be {'at least' if included else 'above'} {lo}"
+                      + (f" and below {hi}" if hi is not None else ""))
 
 
 SPEC = {
@@ -207,8 +211,9 @@ def validate(doc: dict, *, editable: bool = False) -> list:
             _bounded(name, risk[name], f"$.risk.{name}", errors)
     if risk.get("r_at_limit") is not None:
         _bounded("r_at_limit", risk["r_at_limit"], "$.risk.r_at_limit", errors)
-    if isinstance(risk.get("exposure"), dict) and "book" in risk["exposure"]:
-        _bounded("exposure_book", risk["exposure"]["book"], "$.risk.exposure.book", errors)
+    for name in ("book", "per_instrument"):
+        if isinstance(risk.get("exposure"), dict) and name in risk["exposure"]:
+            _bounded(f"exposure_{name}", risk["exposure"][name], f"$.risk.exposure.{name}", errors)
     return errors
 
 
