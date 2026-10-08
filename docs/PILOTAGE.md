@@ -116,13 +116,19 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 5. **Éditeur de stratégies** (déployé 2026-10-07) : restent réservés la base de
    capital relue et datée à Confirm (R1), le mode des plafonds (R2), le
    plafond par plan (R3), toute alerte réelle, toute activation.
-7. **Strategy Builder v2** (mandat #791, construit le 2026-10-08) : lots 1 à 5
-   mergés (#792–#802, #804), main 17b4daaf ; le Screener des stratégies en
-   service attend ta validation visuelle (PR brouillon #803, étiquette stop,
-   empreintes dans `CANDIDATE.json`). Écrans réels :
-   `openinterests-reviews/11-strategy-builder-v2/real-screens/`. À décider à
-   la séance : valider les trois pages du Screener, puis déployer ou non le
-   builder. Rien n'est déployé ; aucune activation, aucun ordre changé.
+7. **Strategy Builder v3** (mandat #808, construit le 2026-10-08) : v2 déployé
+   (6268fce8, Screener validé #803) ; v3 mergé, non déployé : lots #809, #811–#816,
+   #819–#822 (critères en phrases, valeurs libres, univers, divergence Weekly,
+   archive, critères inactifs, plan en six modules, Short en aperçu, lettres
+   A·B·C). Écrans réels : `openinterests-reviews/12-strategy-builder-v3/real-screens/`.
+   À décider à la séance : valider les écrans (graphique compris), puis déployer
+   ou non. Aucune activation.
+8. **Campagne Testnet ARRÊTÉE** le 2026-10-08 à 15:53 UTC (correction du RSI,
+   #817 déployé seul, VPS a0153d81) ; #818 étend l'empreinte du GO à
+   `indicators.py` : une reprise demande un nouveau GO.
+9. **Capital** (#810, décisions prises) : page Profil › Capital et risque à
+   construire (affichage seul) ; bascule de la base de risque et refus de marge
+   après #806 et le bilan, GO et checkpoint.
 6. PR #755 : la merger ; son déploiement et le redémarrage du service
    d'approbation sont un checkpoint de campagne.
 
