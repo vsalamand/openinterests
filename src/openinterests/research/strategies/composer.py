@@ -1,0 +1,161 @@
+"""THE COMPOSER'S ARITHMETIC, IN PREVIEW (Strategy Builder v3 mandate §1bis, lot 6b).
+
+A composed plan is built from its modules on the reading's closed candles: the reference
+price, the worst allowed entry price (the maximum buy price of a long, the minimum sell
+price of a short), the stop, the Target, the validity, and — at the worst allowed entry
+price, the single convention of §1bis.4 — the size, the loss at the stop and the
+risk-reward. Every plan carries two statuses (§1bis.5): « Preview exploration », and either
+« Within the trader's limits today » or « Not executable today » with every reason; nothing
+the trader would refuse disappears. The structure entry with its own companions (beyond C,
+the key level) is Momentum Long's: it is `template.plan`, unchanged.
+
+Pure: the reading, the Daily history and the capital are given. No order path reads it.
+"""
+from __future__ import annotations
+
+from decimal import ROUND_DOWN, ROUND_UP, Decimal
+
+from openinterests.research.momentum_breakout import pivot4h, plans, targets
+
+from . import composition as cp
+from . import evaluate as ev
+from . import levels as lv
+from . import limits, template
+
+D = Decimal
+STEP_MS = {"1h": 3_600_000, "4h": ev.H4, "Daily": ev.DAY}
+EXPLORATION = ("Preview exploration — simulated on recorded candles; not an approved plan; "
+               "no detection runs it, no order reads it.")
+
+
+def _signal(r: ev.Reading, tf: str) -> "tuple | str":
+    """(the signal candle, the closed candles of its timeframe) or why not."""
+    src = r.four_hours if tf == "4h" else r.daily if tf == "Daily" else (r.candles or {}).get("1h", "1h candles not read")
+    if isinstance(src, str):
+        return src
+    end = r.at_ms if tf == "1h" else r.signal_candle_ms + ev.H4
+    cs = [k for k in src if k["t"] + STEP_MS[tf] <= end]
+    return (cs[-1], cs) if cs else f"no closed {tf} candle"
+
+
+def _level(r: ev.Reading, spec: dict) -> "D | str":
+    daily = [] if isinstance(r.daily, str) else r.daily
+    four = [] if isinstance(r.four_hours, str) else r.four_hours
+    cell = lv.matrix(daily, four, at_ms=r.signal_candle_ms + ev.H4)[spec["period"]][spec["level"]]
+    if cell.get("value") is None:
+        return f"{spec['period']} {lv.NAMES[spec['level']]}: {cell.get('reason') or 'not read'}"
+    return D(str(cell["value"]))
+
+
+def statuses(doc: dict, comp: dict, worst, stop) -> dict:
+    """§1bis.5: the exploration status, and the execution status with every reason."""
+    reasons = []
+    if comp["direction"] == "short":
+        reasons.append("short — the trader executes long only")
+    distance = abs(D(str(worst)) - D(str(stop))) / D(str(worst))
+    top, _how = limits.EXECUTION["stop_max"]
+    if distance > top:
+        reasons.append(f"stop {(distance * 100).quantize(D('0.1'))} % from the worst allowed entry price — "
+                       f"the trader's limit is {(top * 100).normalize():f} %")
+    risk, _ = limits.EXECUTION["risk_per_plan"]
+    if D(doc["risk"]["risk_per_plan"]) > risk:
+        reasons.append(f"risk {(D(doc['risk']['risk_per_plan']) * 100).normalize():f} % per plan — "
+                       f"the trader applies {(risk * 100).normalize():f} %")
+    most, _ = limits.EXECUTION["plans_per_detection"]
+    if int(doc["risk"]["plans_per_detection"]) > int(most):
+        reasons.append(f"{doc['risk']['plans_per_detection']} plans per detection — the trader issues {most} at most")
+    if doc["result"]["kind"] == "plan:composed":
+        reasons.append("this composition is not the one in service")
+    return {"exploration": EXPLORATION, "executable": not reasons, "reasons": reasons}
+
+
+def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) -> "dict | str":
+    """The composed plan's numbers, or the reason the arithmetic cannot build one."""
+    comp = cp.read(doc)
+    if comp is None:
+        return "no plan: this result builds none"
+    long = comp["direction"] == "long"
+    e, s, t, v = comp["entry"], comp["stop"], comp["target"], comp["validity"]
+    if e["kind"] == "structure" and s["kind"] == "c" and t["kind"] == "key_level":
+        #: MOMENTUM LONG'S OWN COMPOSITION: the template in service's arithmetic, unchanged
+        facts = pivot4h.structure_facts([k for k in r.four_hours if k["t"] <= r.signal_candle_ms])
+        out = template.plan(doc, {"facts": facts, "mark": r.ctx["mark"]}, sz=sz, capital_usd=capital_usd,
+                            daily=daily_full, decision_ms=r.at_ms)
+        if isinstance(out, str):
+            return out
+        stop, worst = D(out["initial_stop"]), D(out["buy_limit"])
+        return dict(out, direction="long", worst_entry=out["buy_limit"], reference_how="the mark at detection", valid_until_ms=r.signal_candle_ms + ev.H4
+                    + int(doc["risk"]["validity_hours"]) * 3_600_000, loss=str(D(out["size_ref"]) * (worst - stop)),
+                    rr=str(((D(out["target"]["price"]) - worst) / (worst - stop)).quantize(D("0.1"))),
+                    status=statuses(doc, comp, worst, stop))
+    # -- the reference price and the worst allowed entry price ------------------------------
+    if e["kind"] == "signal_candle":
+        got = _signal(r, e["timeframe"])
+        if isinstance(got, str):
+            return got
+        candle, cs = got
+        ref = D(str(candle["c"]))
+        tf = e["timeframe"]
+        raw = ref * (1 + D(e["max_over"])) if long else ref * (1 - D(e["max_over"]))
+    else:                                                   # the structure entry, other companions
+        facts = pivot4h.structure_facts([k for k in r.four_hours if k["t"] <= r.signal_candle_ms])
+        if facts["structure"] is None:
+            return "no confirmed structure"
+        candle, cs, tf = None, [k for k in r.four_hours if k["t"] <= r.signal_candle_ms], "4h"
+        ref = D(str(r.ctx["mark"]))
+        raw = ref
+    step = plans.price_step(ref, sz)
+    worst = (raw.quantize(step, rounding=ROUND_DOWN) if long else raw.quantize(step, rounding=ROUND_UP))
+    # -- the stop ------------------------------------------------------------------------------
+    if s["kind"] == "c":
+        low = D(str(facts["structure"]["low"]))
+        stop = low - plans.price_step(low, sz)
+    elif s["kind"] == "signal_extreme":
+        stop = D(str(candle["l"])) - step if long else D(str(candle["h"])) + step
+    elif s["kind"] == "extreme_n":
+        last = cs[-int(s["n"]):]
+        stop = min(D(str(k["l"])) for k in last) - step if long else max(D(str(k["h"])) for k in last) + step
+    elif s["kind"] == "level":
+        lvl = _level(r, s)
+        if isinstance(lvl, str):
+            return lvl
+        stop = lvl - step if long else lvl + step
+    else:
+        stop = (ref * (1 - D(s["share"]))) if long else (ref * (1 + D(s["share"])))
+    stop = stop.quantize(step)
+    if (long and stop >= worst) or (not long and stop <= worst):
+        return f"the stop {stop.normalize():f} is not {'under' if long else 'above'} the worst allowed entry price {worst.normalize():f}"
+    risk_distance = abs(worst - stop)
+    # -- the Target ----------------------------------------------------------------------------
+    if t["kind"] == "r_multiple":
+        price = worst + D(t["r"]) * risk_distance if long else worst - D(t["r"]) * risk_distance
+        target = {"price": str(price.quantize(step)), "kind": f"{D(t['r']).normalize():f} R"}
+    elif t["kind"] == "level":
+        lvl = _level(r, t)
+        if isinstance(lvl, str):
+            return lvl
+        target = {"price": str(lvl), "kind": f"{t['period']} {lv.NAMES[t['level']]}"}
+    else:
+        if not daily_full:
+            return f"{targets.NO_LEVEL}: the Daily history could not be read"
+        if not long:
+            return "no plan: the key-level rule in service selects a level above the entry, for a long — choose a multiple of the risk or a level"
+        got = targets.select(daily_full, decision_ms=r.at_ms, entry=ref, zone_top=worst, stop=stop,
+                             structure=None, above_b=None)
+        if isinstance(got, str):
+            return got
+        target = {"price": got["price"], "kind": got["kind"]}
+    tp = D(target["price"])
+    if (long and tp <= worst) or (not long and tp >= worst):
+        return f"the Target {tp.normalize():f} is not beyond the worst allowed entry price {worst.normalize():f}"
+    # -- the validity, the size at the worst allowed entry price -------------------------------
+    close_ms = (candle["t"] + STEP_MS[tf]) if candle is not None else r.signal_candle_ms + ev.H4
+    until = close_ms + (int(v["hours"]) * 3_600_000 if v["kind"] == "hours" else int(v["n"]) * STEP_MS[tf])
+    size = template.size_at(capital_usd, D(doc["risk"]["risk_per_plan"]), risk_distance, sz)
+    if size <= 0:
+        return "size below the asset's minimum step"
+    return {"direction": comp["direction"], "reference_price": str(ref), "worst_entry": str(worst),
+            "reference_how": "the close of the signal candle" if candle is not None else "the mark at detection",
+            "initial_stop": str(stop), "target": target, "valid_until_ms": until, "size_ref": str(size),
+            "loss": str(size * risk_distance), "rr": str((abs(tp - worst) / risk_distance).quantize(D("0.1"))),
+            "status": statuses(doc, comp, worst, stop)}
