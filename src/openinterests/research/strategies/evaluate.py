@@ -279,17 +279,22 @@ def _q(x) -> str:
 
 
 #: A divergence's timeframe → (its candle, the Binance USDⓈ-M interval of its deltas).
-DIVERGENCE_TF = {"1h": (3_600_000, "1h"), "4h": (H4, "4h"), "Daily": (DAY, "1d")}
+DIVERGENCE_TF = {"1h": (3_600_000, "1h"), "4h": (H4, "4h"), "Daily": (DAY, "1d"),
+                 #: THE WEEKLY (Builder v3 §8.5): ISO weeks from Monday, built from the Daily
+                 #: candles closed by the 4h close; Binance's 1w klines start on Monday too
+                 "Weekly": (7 * DAY, "1w")}
 
 
 def divergence_events(r: Reading, c: dict) -> "tuple | str":
     """(closed candles, the divergences of the criterion's side, their alerts), or why not."""
     p = c["params"]
     step, key = DIVERGENCE_TF[p["timeframe"]]
-    cs = r.four_hours if p["timeframe"] == "4h" else r.daily if p["timeframe"] == "Daily" else (
+    cs = r.four_hours if p["timeframe"] == "4h" else r.daily if p["timeframe"] in ("Daily", "Weekly") else (
         (r.candles or {}).get("1h", "1h candles not read"))
     if isinstance(cs, str):
         return cs
+    if p["timeframe"] == "Weekly":
+        cs = _weeks(cs, r.signal_candle_ms + H4)
     end = r.at_ms if p["timeframe"] == "1h" else r.signal_candle_ms + H4         # 1h: closed by the read
     cs = [k for k in cs if k["t"] + step <= end]
     n, src = int(p["pivot"]), (r.deltas or {}).get(key)
