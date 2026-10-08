@@ -22,8 +22,10 @@ And apply two decisions of Vincent's that reach beyond the page: **the
 six-plans-per-detection limit is removed, in the Builder and in Momentum's
 detection in service** (§3); **a Short A–B–C is studied precisely and shown
 on charts** — a study, not validated, not executable (§4). New signals are
-**not excluded by principle**: step 0 names the missing ones, Vincent decides
-which become lots (§5).
+**not excluded by principle**: step 0 named the missing ones; ratifying this
+mandate authorizes the three already defined (lots 9–11); swing failure is
+built after Vincent agrees to its definition (lot 12a, a reserved checkpoint);
+liquidations and the long/short ratio wait for a source decision (§5).
 
 **Not in it.** The Claude API / natural-language strategy (postponed by
 Vincent). Any order path, trader limit (1 % per plan, stop ≤ 10 %),
@@ -290,7 +292,12 @@ evident on screen (the missing criterion or data named where he looks for
 it, not discovered in a preview). Pass = both; fail = the mandate reopens at
 the lot the failure names. He validates the pages (`VALIDATED.json` updated
 only then) and then decides deployment of the page lots. The same session is
-where he reads the Short study (§4) and step 0's list (§5) and decides.
+where he reads the Short study (§4).
+
+**A reserved checkpoint, distinct from the session**: the swing failure
+definition (lot 12a) — level, wick crossing, close back, life — shown on
+recorded candles (two firing, one refused); Vincent agrees or amends it, and
+only then is 12b built.
 
 ## 9 · Permissions
 
@@ -300,14 +307,18 @@ exclusion touched); change `pivot4h.py`, `scan.py`, `plans.py`, `notify.py`,
 `pages.py`, `telegram.py` words and `store.RUNNING` **for lot 2 only**, as
 decided; run previews on this Mac; deposit captures and the study in
 `openinterests-reviews`; deploy `main` to the VPS under the standing rule
-(Vincent, 2026-09-25: deploy and check, never activate) — lot 2 as any lot,
-the page lots after the checkpoint.
+(Vincent, 2026-09-25: deploy and check, never activate) — lot 2 is built and merged
+as any lot but **deployed only with Vincent's agreement** (it changes the
+detection in service); the page lots after the checkpoint. **Ratifying this
+mandate authorizes lots 9, 10 and 11** (breakdown below the low of N candles,
+EMA against EMA, relative strength underperforming) and lot 12a.
 
 **Opus may not**: activate, deactivate or replace a strategy beyond lot 2's
 version bump of Momentum; change `limits.EXECUTION` for risk or stop, any
 GO-pinned module (`campaign.MODULES`, `machine/*`), the trader; change a
-verdict, a formula or a default of any criterion; build a signal of §5 or a
-Short entry option before Vincent's decision; add an external source; call
+verdict, a formula or a default of any existing criterion; build swing failure
+(12b) before Vincent agrees to its definition, a source-dependent signal before
+the source decision, or a Short entry option before Vincent's decision; add an external source; call
 the Claude API; present a preview plan or the Short study as approved or
 executable; update `VALIDATED.json` before Vincent's validation; resume
 Testnet (a new GO); change the scope, the budget or the authority of this
@@ -318,6 +329,8 @@ new-code defect; a detection fixture other than `h4-2026-10-06T04` that
 changes under lot 2; a lot that cannot stay under 450 lines without cutting
 a « may never cut » item; a scope or budget change.
 
-**Left to Vincent, and nothing else**: ratifying this mandate; the unaided
-session of §8; after the Short study, whether it becomes a Builder entry
-option (§4); from step 0's results, which missing signals become lots (§5).
+**Left to Vincent, and nothing else**: ratifying this mandate (which
+authorizes lots 1–11 and 12a); the agreement to lot 2's deployment; the swing
+failure definition (12a, reserved checkpoint); the unaided session of §8;
+after the Short study, whether it becomes a Builder entry option (§4); the
+source for liquidations and the long/short ratio, whenever he chooses.
