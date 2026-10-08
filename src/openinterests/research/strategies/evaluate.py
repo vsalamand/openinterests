@@ -22,9 +22,13 @@ from openinterests.research.momentum_breakout import indicators, pivot4h
 from . import binance
 from . import divergence as dv
 from . import levels as lv
+from . import registry
 
 D = Decimal
 PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"
+#: A criterion configured in a draft whose computation is not delivered (Strategy Builder v2
+#: mandate §2.4): no verdict, the instrument incomplete — never selected.
+NOT_COMPUTED = "not_computed"
 DAY, H4 = 86_400_000, pivot4h.FOUR_HOURS_MS
 NO_STRUCTURE = "no confirmed structure (pivot high, then a higher low, price between)"
 RETIRED = "a retired element is not evaluated"
@@ -268,9 +272,38 @@ def _utc(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%-d %b %H:%M UTC")
 
 
+def _generic(f, c, r):
+    """A builder criterion: its engine judge when it has the same definition, its value when
+    the engine already reads it, otherwise no verdict."""
+    st = registry.status(c)
+    if st != registry.COMPUTED:
+        return NOT_COMPUTED, None, None, ("a signal to define" if st == registry.SIGNAL else "not computed yet")
+    e, w = c["element"], registry.window(c)
+    alias = registry.ALIASES.get((e, w))
+    if alias is not None:
+        v = judge({"element": alias[0], "comparison": c["comparison"], "values": c["values"],
+                   "params": alias[1](c["params"])}, r, f)
+        return v.state, v.value, v.at_ms, v.reason
+    if e == "m.volume":
+        if r.ctx is None:
+            return UNDECIDABLE, None, None, "Hyperliquid context unreadable"
+        ntl = D(r.ctx["day_notional"])
+        ok = _compare(ntl, c["comparison"], c["values"])
+        return (PASS if ok else FAIL), str(ntl), r.at_ms, None if ok else "24 h volume out of band"
+    got = f.four()                                       # m.change over 24h or 7d, from 4h closes
+    if isinstance(got, str):
+        return UNDECIDABLE, None, None, got
+    facts, at = got
+    value = facts["change_24h" if w == "24h" else "change_7d"]
+    ok = _compare(D(str(value)), c["comparison"], c["values"])
+    return (PASS if ok else FAIL), str(value), at, None if ok else f"{'24 h' if w == '24h' else '7-day'} change out of band"
+
+
 def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
     f = facts or _Facts(r)
     e = c["element"]
+    if registry.generic(e):
+        return Verdict(e, *_generic(f, c, r))
     if e.startswith("retired."):
         out = (UNDECIDABLE, None, None, RETIRED)
     elif e.startswith("daily."):
