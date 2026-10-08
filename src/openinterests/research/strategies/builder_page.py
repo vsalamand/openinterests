@@ -1,0 +1,292 @@
+"""THE STRATEGY BUILDER (Strategy Builder v2 mandate §1, §5; the mock-up v5): one strategy's
+draft as a catalogue the admin checks — a sticky top bar (its states, Preview, Save, ⋯),
+four sections (Criteria, Key levels, Risk, What it would produce) as a rail on a desktop
+and tabs on a phone. Criteria by family, each window with what the product computes today;
+key levels as sentences; risk typed freely, a value beyond what the trader executes marked
+in amber; the output it would produce, activating nothing. A static page: its script reads
+the draft from the editor's API, sends it small operations behind the press header, and
+words nothing itself — the words, the builder twins and the catalogue come from the server.
+"""
+from __future__ import annotations
+
+import json
+
+from openinterests.research.momentum_breakout import market, ui
+
+from . import catalogue, edit_page, pages
+
+h = ui.h
+CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:#0B0B0D;border-bottom:1px solid #1E1E22;"
+       "padding:10px 16px}.brow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.brow h1{flex:1;margin:0;font-size:19px;"
+       "font-weight:600;min-width:160px}.bbtn{border:1px solid #2A2A2F;background:#141416;color:#F2F2F0;border-radius:10px;"
+       "padding:8px 14px;font:inherit;font-weight:500;cursor:pointer;text-decoration:none}.bbtn.pri{background:#F2F2F0;color:#0B0B0D}"
+       ".bbtn:disabled{opacity:.45;cursor:not-allowed}.bst{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chipst{font-size:12px;"
+       "border-radius:999px;padding:2px 10px;border:1px solid #2A2A2F;color:#9A9A96}.chipst.draft{color:#FBBF24;border-color:transparent;"
+       "background:rgba(251,191,36,.12)}.chipst.on{color:#4ADE80;border-color:transparent;background:rgba(74,222,128,.12)}"
+       ".bmenu{position:absolute;right:16px;top:56px;background:#18181C;border:1px solid #2A2A2F;border-radius:12px;padding:6px;z-index:9}"
+       ".bmenu a,.bmenu button{display:block;width:100%;text-align:left;border:0;background:none;color:#F2F2F0;padding:9px 12px;"
+       "border-radius:8px;font:inherit;text-decoration:none;cursor:pointer}.bmenu .off{color:#6E6E6A;cursor:default}"
+       ".bbody{display:grid;grid-template-columns:180px minmax(0,1fr)}.brail{padding:14px 8px;border-right:1px solid #1E1E22}"
+       ".brail button,.btabs button{border:0;background:none;color:#9A9A96;font:inherit;font-weight:500;cursor:pointer}"
+       ".brail button{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:10px}.brail button[aria-current=true]"
+       "{background:#141416;color:#F2F2F0}.btabs{display:none;overflow-x:auto;white-space:nowrap;border-bottom:1px solid #1E1E22}"
+       ".btabs button{padding:12px 10px;border-bottom:2px solid transparent}.btabs button[aria-current=true]{color:#F2F2F0;"
+       "border-color:#F2F2F0}@media(max-width:800px){.bbody{display:block}.brail{display:none}.btabs{display:flex}}"
+       ".bmain{padding:14px 16px 40px;min-width:0}.bmain h2{font-size:18px;margin:4px 0}.bsub{color:#9A9A96;font-size:13.5px;margin:0 0 12px}"
+       ".bchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.bchip{border:1px solid #2A2A2F;border-radius:999px;"
+       "padding:4px 6px 4px 11px;font-size:13px;display:inline-flex;gap:6px;align-items:center}.bchip.nc{border-style:dashed;color:#9A9A96}"
+       ".bchip button{border:0;background:#1E1E22;color:#9A9A96;border-radius:50%;width:20px;height:20px;cursor:pointer}"
+       ".bfam{border-top:1px solid #1E1E22}.bfamh{display:flex;width:100%;gap:8px;border:0;background:none;color:#F2F2F0;"
+       "font:inherit;font-weight:600;padding:13px 2px;cursor:pointer;text-align:left}.bfamh span{margin-left:auto;color:#9A9A96;"
+       "font-weight:400;font-size:13px}.bmet{border:1px solid #1E1E22;border-radius:12px;margin:0 0 8px;padding:11px 13px;background:#111114}"
+       ".bmet label{display:flex;gap:10px;cursor:pointer}.bmet input[type=checkbox]{width:18px;height:18px;accent-color:#58A6FF}"
+       ".bmet small{display:block;color:#9A9A96}.bcfg{margin:10px 0 0 28px;padding-top:10px;border-top:1px solid #1E1E22}"
+       ".bwin{display:flex;flex-wrap:wrap;gap:6px}.bwin button{border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;"
+       "border-radius:9px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}.bwin button[aria-pressed=true]"
+       "{background:#F2F2F0;color:#0B0B0D}.bwin .configurable,.bwin .signal{border-style:dashed}.bwin button:disabled"
+       "{opacity:.4;text-decoration:line-through;cursor:not-allowed}.bsay{font-size:12.5px;color:#9A9A96;margin:6px 0}"
+       ".bsay.nc{color:#FBBF24}.bset{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.bset select,"
+       ".bset input{background:#0B0B0D;border:1px solid #2A2A2F;color:#F2F2F0;border-radius:9px;padding:7px 9px;font:inherit}"
+       ".bset input{width:96px}.bpre{border:0;background:#1E1E22;color:#F2F2F0;border-radius:8px;padding:4px 9px;font:inherit;"
+       "font-size:12.5px;cursor:pointer}.bcond{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#111114;"
+       "border:1px solid #1E1E22;border-radius:12px;padding:11px 13px;margin-bottom:8px}.bcond select,.bcond input{background:#0B0B0D;"
+       "border:1px solid #2A2A2F;color:#F2F2F0;border-radius:9px;padding:6px 8px;font:inherit}.bcond input{width:70px}"
+       ".brisk{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}.brf{background:#111114;"
+       "border:1px solid #1E1E22;border-radius:12px;padding:11px 13px}.brf label{font-weight:500}.brf .in{display:flex;gap:8px;"
+       "align-items:center;margin-top:6px}.brf input,.brf select{width:100%;background:#0B0B0D;border:1px solid #2A2A2F;color:#F2F2F0;"
+       "border-radius:9px;padding:7px 9px;font:inherit}.bamber{margin-top:7px;font-size:12.5px;color:#FBBF24;"
+       "background:rgba(251,191,36,.12);border-radius:8px;padding:5px 8px}.bout{display:flex;gap:10px;background:#111114;"
+       "border:1px solid #1E1E22;border-radius:12px;padding:13px;margin-bottom:8px;cursor:pointer}.bout[aria-disabled=true]"
+       "{opacity:.5;cursor:not-allowed}.bout small{display:block;color:#9A9A96}.bnote{color:#9A9A96;font-size:13px;"
+       "border-left:2px solid #2A2A2F;padding-left:10px;margin-top:12px}.bsearch{width:100%;background:#111114;border:1px solid #2A2A2F;"
+       "color:#F2F2F0;border-radius:10px;padding:9px 11px;font:inherit;margin-bottom:6px}"
+       "button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #58A6FF;outline-offset:2px}</style>")
+
+SCRIPT = r"""
+(function () {
+  var K = JSON.parse(document.getElementById("oicat").textContent);
+  if (!K.id) { K.id = new URLSearchParams(location.search).get("id") || ""; }
+  var api = "/api/strategies/" + K.id, el = function (x) { return document.getElementById(x); };
+  var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "criteria", open: {}, menu: false};
+  var SECTIONS = [["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["output", "What it would produce"]];
+  var USABLE = {computed: 1, configurable: 1, signal: 1};
+  function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
+  function shift(s, k) {                       // the decimal point moved k places, never a float
+    var neg = s[0] === "-", t = neg ? s.slice(1) : s, p = t.split("."), i = p[0], f = p[1] || "";
+    if (k > 0) { f = f + "0".repeat(k); i = i + f.slice(0, k); f = f.slice(k); }
+    else { i = "0".repeat(-k) + i; f = i.slice(i.length + k) + f; i = i.slice(0, i.length + k); }
+    i = i.replace(/^0+(?=\d)/, ""); f = f.replace(/0+$/, "");
+    return (neg ? "-" : "") + (i || "0") + (f ? "." + f : "");
+  }
+  function pct(unit) { return unit === "%" || unit === "%/h"; }
+  function say(t) { el("bsay").textContent = t || ""; }
+  function post(verb, body) {
+    return fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
+      body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
+  }
+  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft; }
+  function op(body) { post("edit", body).then(function (r) { if (r[0] !== 200) return say(r[1].say || "Nothing written."); say(""); take(r[1], true); render(); }); }
+  var METRICS = {}; K.cat.families.forEach(function (f) { f.metrics.forEach(function (m) { METRICS[m.id] = [m, f.name]; }); });
+  // the top bar: the states, never merged; activation is never here
+  function top() {
+    var d = S.doc, v = d.version, st = "";
+    if (S.draft) { st += '<span class="chipst draft">Draft · unsaved changes</span>'; }
+    var saved = S.draft ? d.from_version : v;
+    st += saved ? '<span class="chipst">Saved · v' + saved + "</span>" : '<span class="chipst">Never saved</span>';
+    st += S.running ? '<span class="chipst on">In service · v' + S.running + "</span>" : '<span class="chipst">Not activated</span>';
+    el("bstates").innerHTML = st;
+    el("bname").textContent = d.name; document.title = d.name;
+    el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save as v" + d.version : "Saved";
+    el("bprev").href = "strategies/preview/?id=" + K.id + "&v=" + (S.draft ? "draft" : v);
+    el("bvers").href = "strategies/" + K.id + "/versions/";
+  }
+  function nav() {
+    var html = SECTIONS.map(function (s) { return '<button data-sec="' + s[0] + '" aria-current="' + (S.section === s[0]) + '">' + s[1] + "</button>"; }).join("");
+    el("brail").innerHTML = html; el("btabs").innerHTML = html;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-sec]"), function (b) { b.onclick = function () { S.section = b.dataset.sec; render(); }; });
+    SECTIONS.forEach(function (s) { el("s-" + s[0]).hidden = S.section !== s[0]; });
+  }
+  // criteria: the catalogue, each metric checked when the draft holds it
+  function holds(id) { var out = []; S.builder.forEach(function (b, i) { if (b && b.element === id) out.push(i); }); return out; }
+  function winOf(m, c) { return c.params[m.window_param]; }
+  function shown(m, v) { return pct(m.unit) ? shift(String(v), 2) : String(v); }
+  function stored(m, v) { return pct(m.unit) ? shift(v.trim(), -2) : v.trim(); }
+  function block(m, i) {
+    var c = S.builder[i], w = winOf(m, c), win = m.windows.filter(function (x) { return x.window === w; })[0] || {says: ""};
+    var out = '<div class="bcfg" data-i="' + i + '"><div class="bwin">' + m.windows.map(function (x) {
+      return '<button class="' + x.status + '" data-w="' + esc(x.window) + '" aria-pressed="' + (x.window === w) + '"' + (USABLE[x.status] ? "" : " disabled") +
+        ' title="' + esc(x.says) + '">' + esc(x.window) + "</button>"; }).join("") + "</div>";
+    out += '<p class="bsay' + (win.status === "computed" ? "" : " nc") + '">' + esc(win.says) +
+      (win.status === "computed" ? "" : " — the preview gives it no verdict until it is computed.") + "</p>";
+    var n = (m.comparisons.filter(function (x) { return x[0] === c.comparison; })[0] || [0, 0])[1];
+    out += '<div class="bset"><select data-k="cmp">' + m.comparisons.map(function (x) {
+      return '<option value="' + x[0] + '"' + (x[0] === c.comparison ? " selected" : "") + ">" + esc(K.cmp[x[0]] || x[0]) + "</option>"; }).join("") + "</select>";
+    for (var j = 0; j < n; j++) { out += (j ? "<span>to</span>" : "") + '<input data-v="' + j + '" inputmode="decimal" value="' + esc(c.values[j] == null ? "" : shown(m, c.values[j])) + '">'; }
+    out += (n ? "<span>" + esc(m.unit) + "</span>" : "") + Object.keys(m.params).map(function (k) {
+      return '<select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select>"; }).join("") +
+      '<button class="bbtn" data-k="set">Set</button><button class="bbtn" data-k="rm">Remove</button></div>';
+    if (m.presets.length) { out += '<div class="bset">' + m.presets.map(function (p, k) { return '<button class="bpre" data-pre="' + k + '">' + esc(p.label) + "</button>"; }).join("") + "</div>"; }
+    return out + "</div>";
+  }
+  function criteria() {
+    var w = S.words.criteria, q = (el("bsearch").value || "").toLowerCase();
+    el("bchips").innerHTML = S.doc.selection.criteria.map(function (c, i) {
+      var b = S.builder[i], m = b && METRICS[b.element] && METRICS[b.element][0];
+      var win = m ? m.windows.filter(function (x) { return x.window === winOf(m, b); })[0] : null, nc = win && win.status !== "computed";
+      return '<span class="bchip' + (nc ? " nc" : "") + '">' + esc(w[i][0] + " · " + w[i][1] + " · " + w[i][2]) + (nc ? " · not computed yet" : "") +
+        ' <button aria-label="Remove" data-rm="' + i + '">×</button></span>'; }).join("") || '<span class="bsub">No criterion yet.</span>';
+    var html = "";
+    K.cat.families.forEach(function (f) {
+      var ms = f.metrics.filter(function (m) { return !q || (m.label + " " + f.name).toLowerCase().indexOf(q) >= 0; });
+      if (!ms.length) return;
+      var n = ms.reduce(function (a, m) { return a + holds(m.id).length; }, 0), open = q || S.open[f.name] || n;
+      html += '<div class="bfam"><button class="bfamh" data-fam="' + esc(f.name) + '">' + esc(f.name) + "<span>" + (n ? n + " on" : ms.length) + "</span></button>";
+      if (open) ms.forEach(function (m) {
+        var at = holds(m.id);
+        html += '<div class="bmet" data-m="' + m.id + '"><label><input type="checkbox"' + (at.length ? " checked" : "") + '><span>' + esc(m.label) +
+          "<small>" + esc(m.what) + "</small></span></label>" + at.map(function (i) { return block(m, i); }).join("") +
+          (at.length ? '<button class="bbtn" data-more="1" style="margin:8px 0 0 28px">+ Another window</button>' : "") + "</div>"; });
+      html += "</div>";
+    });
+    var kept = S.builder.map(function (b, i) { return b ? "" : '<div class="bmet"><b>' + esc(w[i][0]) + "</b> · " + esc(w[i][1] + " · " + w[i][2]) +
+      '<small>Kept from an earlier version: it has no builder twin.</small><button class="bbtn" data-rm="' + i + '">Remove</button></div>'; }).join("");
+    if (kept) html += '<div class="bfam"><div class="bfamh">Kept from an earlier version</div>' + kept + "</div>";
+    html += '<div class="bfam"><div class="bfamh">Not offered</div>' + K.cat.unavailable.map(function (u) {
+      return '<div class="bmet"><b>' + esc(u.name) + "</b><small>" + u.windows.map(function (x) { return esc(x.window + ": " + x.says); }).join(" · ") + "</small></div>"; }).join("") + "</div>";
+    el("bfams").innerHTML = html;
+  }
+  function wireCriteria() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-rm]"), function (b) { b.onclick = function () { op({op: "remove", index: +b.dataset.rm}); }; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-fam]"), function (b) { b.onclick = function () { S.open[b.dataset.fam] = !S.open[b.dataset.fam]; render(); }; });
+    Array.prototype.forEach.call(document.querySelectorAll(".bmet[data-m]"), function (box) {
+      var m = METRICS[box.dataset.m][0], at = holds(m.id);
+      box.querySelector("input[type=checkbox]").onchange = function (ev) {
+        if (ev.target.checked) { op({op: "add", criterion: {element: m.id, comparison: m.defaults.comparison, values: m.defaults.values, params: m.defaults.params}}); }
+        else if (at.length) { op({op: "remove", index: at[at.length - 1]}); }
+      };
+      var more = box.querySelector("[data-more]");
+      if (more) more.onclick = function () {
+        var used = at.map(function (i) { return winOf(m, S.builder[i]); }), free = m.windows.filter(function (x) { return USABLE[x.status] && used.indexOf(x.window) < 0; })[0];
+        if (!free) return say("Every window of " + m.label + " is already used.");
+        var p = JSON.parse(JSON.stringify(m.defaults.params)); p[m.window_param] = free.window;
+        op({op: "add", criterion: {element: m.id, comparison: m.defaults.comparison, values: m.defaults.values, params: p}});
+      };
+      Array.prototype.forEach.call(box.querySelectorAll(".bcfg"), function (cfg) {
+        var i = +cfg.dataset.i, c = JSON.parse(JSON.stringify(S.builder[i]));
+        function send() { op({op: "replace", index: i, criterion: c}); }
+        Array.prototype.forEach.call(cfg.querySelectorAll("[data-w]"), function (b) { b.onclick = function () { c.params[m.window_param] = b.dataset.w; send(); }; });
+        Array.prototype.forEach.call(cfg.querySelectorAll("[data-pre]"), function (b) { b.onclick = function () {
+          var p = m.presets[+b.dataset.pre]; c.comparison = p.comparison; c.values = p.values.slice(); send(); }; });
+        cfg.querySelector("[data-k=rm]").onclick = function () { op({op: "remove", index: i}); };
+        cfg.querySelector("[data-k=set]").onclick = function () {
+          c.comparison = cfg.querySelector("[data-k=cmp]").value;
+          var n = (m.comparisons.filter(function (x) { return x[0] === c.comparison; })[0] || [0, 0])[1], vals = [];
+          for (var j = 0; j < n; j++) { var x = cfg.querySelector('[data-v="' + j + '"]'); vals.push(x && x.value.trim() ? stored(m, x.value) : (m.defaults.values[j] || "0")); }
+          c.values = vals;
+          Array.prototype.forEach.call(cfg.querySelectorAll("[data-p]"), function (s) { c.params[s.dataset.p] = s.value; });
+          send(); };
+      });
+    });
+  }
+  // key levels: a sentence per condition
+  function levels() {
+    var L = K.cat.levels, rows = [];
+    S.builder.forEach(function (b, i) { if (b && b.element === "level.condition") rows.push(i); });
+    var opt = function (list, v, lab) { return list.map(function (o) { var val = o.window || o; return '<option value="' + esc(val) + '"' + (val === v ? " selected" : "") + ">" + esc(lab ? lab(o) : val) + "</option>"; }).join(""); };
+    el("blevels").innerHTML = rows.map(function (i) {
+      var c = S.builder[i], p = c.params;
+      return '<div class="bcond" data-i="' + i + '">The <select data-c="candle">' + opt(L.candles, p.candle, function (o) { return o.window + (o.status === "computed" ? "" : " · not computed yet"); }) +
+        '</select> candle <select data-c="cmp">' + opt(L.comparisons, c.comparison, function (o) { return K.cmp[o] || o; }) + "</select>" +
+        (c.comparison === "within_pct" ? '<input data-c="pct" inputmode="decimal" value="' + esc(c.values[0] || "1") + '"> %' : "") +
+        ' the <select data-c="level">' + opt(L.levels, p.level, function (o) { return K.names[o] || o; }) + '</select> of the <select data-c="period">' + opt(L.periods, p.period) +
+        '</select><button class="bbtn" data-c="rm" aria-label="Remove condition">×</button><p class="bsay">Reads: ' + esc(S.words.criteria[i][1] + " · " + S.words.criteria[i][2]) + "</p></div>"; }).join("") ||
+      '<p class="bsub">No level condition.</p>';
+    Array.prototype.forEach.call(document.querySelectorAll(".bcond"), function (row) {
+      var i = +row.dataset.i, c = JSON.parse(JSON.stringify(S.builder[i]));
+      Array.prototype.forEach.call(row.querySelectorAll("select"), function (s) { s.onchange = function () {
+        var k = s.dataset.c;
+        if (k === "cmp") { c.comparison = s.value; c.values = s.value === "within_pct" ? ["1"] : []; } else { c.params[k] = s.value; }
+        op({op: "replace", index: i, criterion: c}); }; });
+      var pc = row.querySelector("[data-c=pct]");
+      if (pc) pc.onchange = function () { c.values = [pc.value.trim()]; op({op: "replace", index: i, criterion: c}); };
+      row.querySelector("[data-c=rm]").onclick = function () { op({op: "remove", index: i}); };
+    });
+  }
+  // risk: any positive value; beyond what the trader executes, in amber
+  function risk() {
+    var r = S.doc.risk;
+    el("brisk").innerHTML = K.risk.map(function (f) {
+      var parts = f[0].split("."), v = parts.length === 2 ? r[parts[0]][parts[1]] : r[f[0]], lim = K.cat.limits[f[0]];
+      var beyond = lim && v != null && parseFloat(v) > parseFloat(lim[0]);
+      var input = f[2] === "choice" ? '<select data-f="' + f[0] + '">' + f[5].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === v ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>"
+        : '<input data-f="' + f[0] + '" inputmode="decimal" value="' + esc(f[2] === "pct" ? shift(String(v), 2) : v) + '"><span>' + (f[2] === "pct" ? "%" : f[2] === "hours" ? "h" : "") + "</span>";
+      return '<div class="brf"><label>' + esc(f[1]) + "</label><small class=\"bsay\"> " + esc(f[4]) + '</small><div class="in">' + input + "</div>" +
+        (beyond ? '<div class="bamber">Above what the trader executes today (' + esc(f[2] === "pct" ? shift(lim[0], 2) + " %" : lim[0]) +
+          ", " + esc(lim[1]) + "). Saved in the draft and simulated — never executed until decided separately.</div>" : "") + "</div>"; }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll("[data-f]"), function (x) { x.onchange = function () {
+      var f = K.risk.filter(function (y) { return y[0] === x.dataset.f; })[0], raw = x.value.trim();
+      var value = f[2] === "pct" ? shift(raw, -2) : (f[2] === "hours" || f[2] === "count") && /^\d+$/.test(raw) ? +raw : raw;
+      op({op: "risk", field: f[0].split(".").pop(), value: value}); }; });
+  }
+  // what it would produce: a choice, never an activation
+  function output() {
+    var k = S.doc.result.kind;
+    el("bout").innerHTML = K.outputs.map(function (o) {
+      return '<label class="bout"' + (o[3] ? ' aria-disabled="true"' : "") + '><input type="radio" name="bout" value="' + o[0] + '"' + (o[0] === k ? " checked" : "") +
+        (o[3] ? " disabled" : "") + "><span><b>" + esc(o[1]) + "</b><small>" + esc(o[2]) + "</small></span></label>"; }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll("input[name=bout]"), function (x) { x.onchange = function () {
+      op({op: "result", kind: x.value, template: x.value === "watch" ? {} : null}); }; });
+  }
+  function render() { top(); nav(); criteria(); wireCriteria(); levels(); risk(); output(); }
+  el("bsearch").oninput = function () { criteria(); wireCriteria(); };
+  el("baddlvl").onclick = function () { op({op: "add", criterion: {element: "level.condition", comparison: "closes_above", values: [],
+    params: {candle: "4H", level: "prev_high", period: "Weekly"}}}); };
+  el("bsave").onclick = function () { post("save").then(function (r) {
+    if (r[0] !== 200) return say(r[1].say);
+    say("Saved as v" + r[1].version.version + " — not activated."); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
+  el("bmore").onclick = function (ev) { ev.stopPropagation(); el("bmenu").hidden = !el("bmenu").hidden; };
+  document.addEventListener("click", function () { el("bmenu").hidden = true; });
+  el("bdiscard").onclick = function () { post("discard").then(function () { location.reload(); }); };
+  fetch(api + "/draft").then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.words) return say(j.say || "The strategy editor is not running.");
+    take(j, !!j.draft); render();
+  }).catch(function () { say("The strategy editor is not running."); });
+})();
+"""
+#: What a strategy would produce once activated — choosing one activates nothing.
+OUTPUTS = [["watch", "Watchlist", "The markets that pass appear in the Screener under this strategy. No order, no notification.", False],
+           ["plan:4h-structure-long", "Trade plan", "For a market that passes: entry, stop and Target computed under the risk "
+            "below, sent to Telegram for your approval.", False],
+           ["alert", "Alert", "A message when the strategy fires. Not available yet — no runtime sends it.", True]]
+
+
+def builder_page(ident: str, name: str) -> str:
+    """The builder of strategy `ident` (or, with an empty id, of the one named in the address)."""
+    from . import levels as lv
+    k = {"id": ident, "cat": catalogue.payload(), "cmp": edit_page.CMP, "names": lv.NAMES, "outputs": OUTPUTS,
+         "risk": [list(f) for f in edit_page.RISK]}
+    body = (pages.CSS + CSS + '<div class="btop"><div class="brow">'
+            f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><h1 id="bname">{h(name)}</h1>'
+            '<a class="bbtn" id="bprev" href="strategies/">Preview</a><button class="bbtn pri" id="bsave">Save</button>'
+            '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div><div class="bst" id="bstates"></div>'
+            '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
+            '<a id="bvers" href="strategies/">Versions and differences</a>'
+            '<span class="off" style="display:block;padding:9px 12px">Activate · a separate decision, never here</span></div></div>'
+            '<nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
+            '<p class="say" id="bsay"></p>'
+            '<section id="s-criteria"><h2>Criteria</h2><p class="bsub">Every criterion must pass. Check one to set its window, '
+            'its comparison and its value.</p><div class="bchips" id="bchips"></div>'
+            '<input class="bsearch" id="bsearch" placeholder="Search criteria" aria-label="Search criteria"><div id="bfams"></div></section>'
+            '<section id="s-levels" hidden><h2>Key levels</h2><p class="bsub">Name the level, the candle that must close against '
+            'it, and how.</p><div id="blevels"></div><button class="bbtn" id="baddlvl">+ Add a level condition</button></section>'
+            '<section id="s-risk" hidden><h2>Risk</h2><p class="bsub">Type any value: a draft takes it. A value above what the '
+            'trader executes today is saved and simulated, never executed until decided separately.</p>'
+            '<div class="brisk" id="brisk"></div></section>'
+            '<section id="s-output" hidden><h2>What it would produce</h2><p class="bsub">What the strategy would produce once '
+            'activated. Choosing here activates nothing.</p><div id="bout"></div><p class="bnote">Saved, simulated and activated '
+            'are three different states. This page saves; activation is a separate decision, outside this page.</p></section>'
+            '</main></div>'
+            f'<script type="application/json" id="oicat">{json.dumps(k).replace("</", "<\\/")}</script>'
+            f'<script>{SCRIPT}</script>')
+    return ui.shell(f"{name} · builder", "Strategies", body, tabs=False)
+

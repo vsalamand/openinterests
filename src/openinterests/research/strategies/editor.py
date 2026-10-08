@@ -36,6 +36,13 @@ NEW_RULES = {"selection": {"universe": {"markets": "all", "notional_24h_floor": 
              "clock": "4h-close"}
 
 
+def _builder(ident: str, d: dict) -> dict:
+    """What the builder page reads beside the words: each criterion's builder twin (None when it
+    has none: kept as it is) and the version in service."""
+    from . import catalogue
+    return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": store.RUNNING.get(ident)}
+
+
 class Refused(Exception):
     """An operation refused, nothing written; its message says why, for the page."""
 
@@ -71,7 +78,7 @@ class Editor:
         its words, so the page never words a criterion itself."""
         d = store.draft(self.root, ident)
         shown = d or self._base(ident)
-        return {"draft": d, "base": None if d else shown, "words": words.of(shown)}
+        return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown)}
 
     def edit(self, ident, op: dict) -> dict:
         """One operation on the draft (made from the latest version when none exists)."""
@@ -116,7 +123,7 @@ class Editor:
             raise Refused(f"operation {kind!r} malformed ({type(exc).__name__})") from None
         try:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
-            return {"draft": d, "words": words.of(d)}
+            return {"draft": d, "words": words.of(d), **_builder(ident, d)}
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
 
