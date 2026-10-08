@@ -106,8 +106,10 @@ def test_the_entry_zone_top_is_the_lower_bound_and_says_which():
     assert p4.max_price(D(100), D(96)) == (D(102), "plan price + 0.5 R")
 
 
-def test_more_than_six_structures_keep_the_six_most_liquid():
+def test_more_than_six_structures_are_all_plans_the_most_liquid_first():
+    """Vincent, 2026-10-08: no cap — the seventh eligible market is never a mere
+    « candidate » because of its rank."""
     found = [{"coin": f"C{i}", "day_notional": D(i)} for i in range(8)]
     ranked = p4.rank(found)
-    assert [c["coin"] for c in ranked[:6]] == ["C7", "C6", "C5", "C4", "C3", "C2"]
-    assert [c["state"] for c in ranked] == ["plan"] * 6 + ["candidate"] * 2
+    assert [c["coin"] for c in ranked] == ["C7", "C6", "C5", "C4", "C3", "C2", "C1", "C0"]
+    assert [c["state"] for c in ranked] == ["plan"] * 8 and [c["rank"] for c in ranked] == list(range(1, 9))

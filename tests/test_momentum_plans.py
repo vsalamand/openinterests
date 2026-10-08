@@ -110,7 +110,17 @@ def test_the_price_step_follows_five_significant_figures(tmp_path):
     assert f["initial_stop"] == "0.31800"
 
 
-def test_only_the_six_best_become_plans(tmp_path):
+def test_every_plan_state_candidate_becomes_a_plan_seven_included(tmp_path):
+    """Vincent, 2026-10-08: no cap — `rank` marks every one a plan, `issue` issues all."""
+    from openinterests.research.momentum_breakout import scan as sc
+    cands = [dict(candidate(coin=c), day_notional=D(1), score=dict(candidate(coin=c).get("score") or {}, total_unrounded=D(10 - i)))
+             for i, c in enumerate(["A1", "A2", "A3", "A4", "A5", "A6", "A7"])]
+    out = plans.issue(scan(*sc.rank(cands)), store=rec.Store(tmp_path), capital=CAPITAL,
+                      sz_decimals={c["coin"]: 2 for c in cands})
+    assert [f["instrument"] for f in out["issued"]] == ["A1", "A2", "A3", "A4", "A5", "A6", "A7"]
+
+
+def test_a_record_from_before_8_oct_keeps_its_ranked_beyond_candidates_unissued(tmp_path):
     cands = [dict(candidate(coin=c, rank=i + 1), state="plan" if i < 6 else "candidate")
              for i, c in enumerate(["A1", "A2", "A3", "A4", "A5", "A6", "A7"])]
     out = plans.issue(scan(*cands), store=rec.Store(tmp_path), capital=CAPITAL,

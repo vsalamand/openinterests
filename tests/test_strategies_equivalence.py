@@ -88,13 +88,34 @@ def test_every_first_reason_is_the_engine_s_or_named_undemonstrated():
     assert (proved, undemonstrated) == (2194, 30 + 26)
 
 
-def test_the_ranking_is_the_engine_s():
+def test_the_ranking_is_the_engine_s_and_no_rank_withholds_a_plan_any_more():
+    """The order is the engine's on the 32 detections. Since 2026-10-08 (Vincent) every
+    eligible structure is a plan: the only ones the record kept as « candidate » — by
+    rank, beyond the six — are FET and STRK at h4-2026-10-06T04, plans now."""
+    changed = []
     for di, de, doc, outs in _all():
         found = [{"coin": c, "day_notional": D(di["reads"][c]["day_notional"])}
                  for c, out in outs.items() if out["selected"] and c in di["reads"]]
         ranked = pivot4h.rank(found)
-        assert [(c["coin"], c["rank"], c["state"]) for c in ranked] == \
-            [(c["coin"], c["rank"], c["state"]) for c in de["candidates"]], de["scan_id"]
+        assert [(c["coin"], c["rank"]) for c in ranked] == [(c["coin"], c["rank"]) for c in de["candidates"]], de["scan_id"]
+        assert all(c["state"] == "plan" for c in ranked)
+        changed += [(de["scan_id"], c["coin"]) for c in de["candidates"] if c["state"] != "plan"]
+    assert changed == [("h4-2026-10-06T04", "FET"), ("h4-2026-10-06T04", "STRK")]
+
+
+def test_the_two_structures_once_withheld_by_rank_get_a_priced_plan_under_v6():
+    """h4-2026-10-06T04: 8 structures, 6 plans recorded; FET and STRK, ranked 7 and 8,
+    were « candidate ». Under v6 each gets its plan, priced like any other."""
+    di = next(d for d in INPUTS["detections"] if d["scan_id"] == "h4-2026-10-06T04")
+    de = next(d for d in EXPECTED["detections"] if d["scan_id"] == "h4-2026-10-06T04")
+    assert [c["coin"] for c in de["candidates"] if c["state"] == "candidate"] == ["FET", "STRK"]
+    sig = di["signal_candle_ms"]
+    for coin in ("FET", "STRK"):
+        got = template.plan(momentum.version(6), {"facts": pivot4h.structure_facts([k for k in C4[coin] if k["t"] <= sig]),
+                                                  "mark": di["reads"][coin]["mark"]},
+                            sz=INPUTS["sz_decimals"][coin], capital_usd="500",
+                            daily=[k for k in C1[coin] if k["t"] + DAY <= sig + H4], decision_ms=di["decision_ms"])
+        assert isinstance(got, dict) and D(got["size_ref"]) > 0 and D(got["buy_limit"]) > D(got["initial_stop"]), (coin, got)
 
 
 def test_every_plan_and_its_numbers_to_the_last_decimal_but_the_named_gap():

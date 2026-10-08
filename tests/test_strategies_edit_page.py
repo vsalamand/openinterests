@@ -1,6 +1,6 @@
 """THE DRAFT'S PAGE IN A REAL BROWSER (mandate §1.3, §8.7): the mock-up's draft played end to
 end against a real editor process behind the dashboard's real forwarding — the RSI band set
-to 50–75, a level criterion added from the catalogue, saved as v5 — and nothing written
+to 50–75, a level criterion added from the catalogue, saved as v7 — and nothing written
 without the press header."""
 from __future__ import annotations
 
@@ -55,24 +55,24 @@ def test_the_mock_up_s_draft_end_to_end_in_a_browser(tmp_path):
             p = b.new_page(viewport={"width": 400, "height": 900})
             p.goto(url)
             p.wait_for_selector(".erow[data-i='1']")
-            assert p.inner_text("#oihead") == "v4 · edit to make a draft" and not p.is_visible("#oisave")
+            assert p.inner_text("#oihead") == "v6 · edit to make a draft" and not p.is_visible("#oisave")
             p.click(".erow[data-i='1']")                                        # RSI 14
             assert "Relative Strength Index" in p.inner_text(".panel")
             p.fill("#oiv0", "50")
             p.click("[data-act='set']")
             p.wait_for_function("document.querySelector(\".erow[data-i='1'] .rule\").textContent.indexOf('50 to 75') >= 0")
-            assert p.inner_text("#oihead") == "Draft · from v4 · not running"
+            assert p.inner_text("#oihead") == "Draft · from v6 · not running"
             p.click("#oiadd")
             p.click(".pick[data-e='level.key']")
             p.wait_for_selector(".erow[data-i='9']")
             assert "below Monthly · Previous High" in p.inner_text(".erow[data-i='9']")
-            assert p.inner_text("#oisave") == "Save as v5"
+            assert p.inner_text("#oisave") == "Save as v7"
             p.click("#oisave")
-            p.wait_for_url(f"**/strategies/{momentum.ID}/v5/")
+            p.wait_for_url(f"**/strategies/{momentum.ID}/v7/")
             b.close()
-        v5 = store.load(root, momentum.ID, 5)
-        assert v5["selection"]["criteria"][1]["values"] == ["50", "75"]
-        assert v5["selection"]["criteria"][-1]["element"] == "level.key" and store.draft(root, momentum.ID) is None
+        v7 = store.load(root, momentum.ID, 7)
+        assert v7["selection"]["criteria"][1]["values"] == ["50", "75"]
+        assert v7["selection"]["criteria"][-1]["element"] == "level.key" and store.draft(root, momentum.ID) is None
     finally:
         for s in (front, editor):
             s.shutdown()
@@ -183,7 +183,7 @@ def test_the_risk_rules_take_any_positive_value(tmp_path):
                 p.click("#oirdone")
             put("risk_per_plan", "1.5")
             p.wait_for_function("document.querySelector(\".erow[data-r='risk_per_plan'] .rule\").textContent === '1.5 % ›'")
-            assert p.text_content("#oihead") == "Draft · from v4 · not running"
+            assert p.text_content("#oihead") == "Draft · from v6 · not running"
             put("capital_base", "hyperliquid_account_value")
             p.wait_for_function("document.querySelector(\".erow[data-r='capital_base'] .rule\").textContent === 'Hyperliquid account ›'")
             put("validity_hours", "0")

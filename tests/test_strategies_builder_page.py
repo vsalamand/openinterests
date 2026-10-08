@@ -2,7 +2,7 @@
 Momentum's draft, at phone width — RSI moved to 4h, the A–B–C structure on 1D shown as a
 signal to define with no verdict, a preset, a metric checked, a level condition on the 1H
 close, 4.5 % per plan saved and marked in amber, the plan composed from Momentum Long's composition
-with a signal-candle entry instead (Builder v3) — then saved as v5, the states never merged
+with a signal-candle entry instead (Builder v3) — then saved as v7, the states never merged
 and nothing activated."""
 from __future__ import annotations
 
@@ -51,12 +51,12 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             p.wait_for_selector(".bchip")
             text = lambda sel: p.text_content(sel)                                    # noqa: E731
             assert p.locator(".bchip").count() == 9 and "Kept from an earlier version" not in text("#bfams")
-            assert "Saved · v4" in text("#bstates") and "In service · v4" in text("#bstates") and p.is_disabled("#bsave")
+            assert "Saved · v6" in text("#bstates") and "In service · v6" in text("#bstates") and p.is_disabled("#bsave")
             rsi = ".bmet[data-m='m.rsi'] .bcfg"
             assert p.get_attribute(rsi + " [data-w='1D']", "aria-pressed") == "true"
             p.click(rsi + " [data-w='4h']")                                           # RSI 14 on 4h: computed
             p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Draft') >= 0")
-            assert crit(root, "m.rsi", window="4h") and p.text_content("#bsave") == "Save as v5"
+            assert crit(root, "m.rsi", window="4h") and p.text_content("#bsave") == "Save as v7"
             assert "not computed yet" not in text(".bchip:nth-child(2)")
             p.click(".bmet[data-m='m.structure_abc'] .bcfg [data-w='1D']")           # the 4h plan needs its 4h structure
             p.wait_for_function("document.getElementById('bsay').textContent.indexOf('needs the 4h structure') >= 0")
@@ -91,14 +91,14 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             p.wait_for_selector(".bamber")
             assert "Above what the trader applies (1 %): saved and simulated — not executable today." == text(".bamber")
             p.click("#bsave")
-            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Saved · v5') >= 0")
-            assert p.is_disabled("#bsave") and "Draft" not in text("#bstates") and "In service · v4" in text("#bstates")
+            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Saved · v7') >= 0")
+            assert p.is_disabled("#bsave") and "Draft" not in text("#bstates") and "In service · v6" in text("#bstates")
             b.close()
-        v5 = store.load(root, momentum.ID, 5)
-        assert v5["risk"]["risk_per_plan"] == "0.045" and v5["result"]["kind"] == "plan:composed" and v5["result"]["composition"]["entry"]["kind"] == "signal_candle"
-        assert [c for c in v5["selection"]["criteria"] if c["element"] == "m.rsi"] == [
+        v7 = store.load(root, momentum.ID, 7)
+        assert v7["risk"]["risk_per_plan"] == "0.045" and v7["result"]["kind"] == "plan:composed" and v7["result"]["composition"]["entry"]["kind"] == "signal_candle"
+        assert [c for c in v7["selection"]["criteria"] if c["element"] == "m.rsi"] == [
             {"element": "m.rsi", "comparison": "between", "values": ["50", "70"], "params": {"window": "4h"}}]
-        assert store.RUNNING[momentum.ID] == 4                                     # nothing activated
+        assert store.RUNNING[momentum.ID] == 6                                     # nothing activated
     finally:
         for s in servers:
             s.shutdown()
@@ -140,11 +140,11 @@ def test_the_preview_panel_stays_attached_to_what_it_simulated(tmp_path, monkeyp
             p.wait_for_function("document.querySelector(\".bres[data-coin='AVAX'] span\").textContent === 'incomplete'")
             assert "RSI 14 · not computed yet" in p.text_content(".bres[data-coin='AVAX']")
             p.click("#bsave")
-            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Saved · v5') >= 0 && "
+            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Saved · v7') >= 0 && "
                                 "document.getElementById('bstates').textContent.indexOf('Preview outdated') >= 0")
-            assert "the draft was saved or discarded after it; v5 was never simulated as such" in p.text_content(".bstale")
+            assert "the draft was saved or discarded after it; v7 was never simulated as such" in p.text_content(".bstale")
             p.click("#brun")
-            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('on v5') >= 0")
+            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('on v7') >= 0")
             assert "Preview outdated" not in p.text_content("#bstates") and p.locator(".bstale").count() == 0
             q = b.new_page(viewport={"width": 400, "height": 900})
             q.goto(url)
@@ -153,7 +153,7 @@ def test_the_preview_panel_stays_attached_to_what_it_simulated(tmp_path, monkeyp
             q.click("#bsheet")
             assert q.is_visible("#bpv") and q.locator(".bres").count() == 2
             b.close()
-        assert store.RUNNING[momentum.ID] == 4
+        assert store.RUNNING[momentum.ID] == 6
     finally:
         for s in servers:
             s.shutdown()
@@ -206,7 +206,7 @@ def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
             p.fill(f"{rsi} .bcfg [data-v='0']", "52")
             p.click(f"{rsi} .bcfg [data-k=set]")
             p.wait_for_selector(f"{rsi} .bflash")
-            assert p.text_content(f"{rsi} .bflash") == "✓ Set — in the draft; Save as v5 keeps it"
+            assert p.text_content(f"{rsi} .bflash") == "✓ Set — in the draft; Save as v7 keeps it"
             assert crit(root, "m.rsi")[0]["values"][0] == "52"
             #: + Add, then the corner cross removes that one window only
             p.click(f"{rsi} .badd")
@@ -295,7 +295,8 @@ def test_applied_limits_apart_from_alert_thresholds_and_the_activation_said_v3_l
             p.click("#brail [data-sec=risk]")
             text = p.text_content("#brisk")
             assert "Applied by the trader today: 1 %" in text and "Applied by the trader today: 10 %" in text
-            assert "The strategy in service issues 6 at most today" in text
+            #: no cap on plans per detection since 2026-10-08 (Vincent): no field, no wording
+            assert "per detection" not in text.lower() and "at most today" not in text
             assert "Alert only today: 1.5 % — it never blocks an order" in text
             assert "Alert per instrument" in text and "Cap per instrument" not in text
             p.fill("[data-f='exposure.per_instrument']", "5")
@@ -349,7 +350,7 @@ def test_the_universe_section_v3_lot_3(tmp_path):
             p.fill("#ballow", "avax, sol, xyz:AMD")
             p.click("#ballowset")
             p.wait_for_selector("#buni .bflash")
-            assert p.text_content("#buni .bflash") == "✓ Set — 3 markets in the draft; Save as v5 keeps them"
+            assert p.text_content("#buni .bflash") == "✓ Set — 3 markets in the draft; Save as v7 keeps them"
             assert store.draft(root, momentum.ID)["selection"]["universe"]["allow"] == ["AVAX", "SOL", "xyz:AMD"]
             assert p.input_value("#bcoins") == "AVAX, SOL, xyz:AMD"           # the preview's sample is the list
             p.check("input[name=bscope][value=all]")

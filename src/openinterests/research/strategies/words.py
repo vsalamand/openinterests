@@ -167,8 +167,10 @@ def risk(doc: dict, *, capital: "str | None" = None) -> str:
     ex = k["exposure"]
     mode = {"alert": "alert only", "block_at_approval": "blocking at approval",
             "block_at_issuance": "blocking at issuance"}[ex["mode"]]
+    cap = (f"{k['plans_per_detection']} plans per detection (until 2026-10-08)" if "plans_per_detection" in k
+           else "no limit on plans per detection")
     return (f"Base {base} · {_pct(k['risk_per_plan'], False)} per plan at the maximum buy price · stop at most "
-            f"{_pct(k['stop_max'], False)} · {k['plans_per_detection']} plans per detection · caps "
+            f"{_pct(k['stop_max'], False)} · {cap} · caps "
             f"{_pct(ex['per_instrument'], False)} / {_pct(ex['book'], False)} {mode}")
 
 

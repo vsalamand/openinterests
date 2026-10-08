@@ -61,9 +61,6 @@ def statuses(doc: dict, comp: dict, worst, stop) -> dict:
     if D(doc["risk"]["risk_per_plan"]) > risk:
         reasons.append(f"risk {(D(doc['risk']['risk_per_plan']) * 100).normalize():f} % per plan — "
                        f"the trader applies {(risk * 100).normalize():f} %")
-    most, _ = limits.EXECUTION["plans_per_detection"]
-    if int(doc["risk"]["plans_per_detection"]) > int(most):
-        reasons.append(f"{doc['risk']['plans_per_detection']} plans per detection — the trader issues {most} at most")
     if doc["result"]["kind"] == "plan:composed":
         reasons.append("this composition is not the one in service")
     return {"exploration": EXPLORATION, "executable": not reasons, "reasons": reasons}

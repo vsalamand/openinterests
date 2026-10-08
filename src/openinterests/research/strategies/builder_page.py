@@ -268,8 +268,6 @@ SCRIPT = r"""
     var v = esc(f[2] === "pct" ? shift(lim[0], 2) + " %" : lim[0]);
     if (lim[2] === "trader") return '<div class="btag ap">Applied by the trader today: ' + v + "</div>" + (beyond ?
       '<div class="bamber">Above what the trader applies (' + v + "): saved and simulated — not executable today.</div>" : "");
-    if (lim[2] === "detection") return '<div class="btag ap">The strategy in service issues ' + v + " at most today</div>" + (beyond ?
-      '<div class="bnote">Above it: saved and simulated; the strategy in service still issues ' + v + ".</div>" : "");
     return '<div class="btag al">Alert only today: ' + v + " — it never blocks an order</div>" + (beyond ?
       '<div class="bnote">Above today\'s alert threshold: it would alert later, never block.</div>' : "");
   }

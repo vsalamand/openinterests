@@ -75,6 +75,6 @@ def test_the_strategy_s_name_and_the_list_s_states_are_seen_at_both_widths(tmp_p
         row = p.locator(".row[data-kind='position']")
         assert row.locator(".by").is_visible() and row.locator(".by").inner_text() == "Momentum Breakout Swing"
         p.set_content(_styled(listing))
-        sub = p.locator(f'a.row[href="strategies/{momentum.ID}/v4/"] .sub')
-        assert sub.is_visible() and "v4 · running" in sub.inner_text()
+        sub = p.locator(f'a.row[href="strategies/{momentum.ID}/v6/"] .sub')
+        assert sub.is_visible() and "v6 · running" in sub.inner_text()
         b.close()

@@ -198,7 +198,8 @@ SPEC = {
                "composition": _rec.added(_rec.listof(_rec.STR))},    # judged by `composition.check`
     "risk": {"capital_base": _rec.enum(*CAPITAL_BASES), "risk_per_plan": _rec.DEC,
              "stop_max": _rec.DEC, "r_at_limit": _rec.opt(_rec.DEC), "validity_hours": _rec.INT,
-             "plans_per_detection": _rec.INT,
+             #: absent since 2026-10-08: no cap on plans per detection
+             "plans_per_detection": _rec.added(_rec.INT),
              "exposure": {"per_instrument": _rec.DEC, "book": _rec.DEC,
                           "mode": _rec.enum(*CAP_MODES)}},
     "clock": _rec.enum(*CLOCKS),

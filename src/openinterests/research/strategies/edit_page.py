@@ -61,8 +61,6 @@ RISK = [
     ["r_at_limit", "R at the limit", "number", "entry",
      f"R to the Target at the maximum buy price; lowers it, never rejects: {_bound('r_at_limit', '')}."],
     ["validity_hours", "Valid for", "hours", "signal", f"How long a plan stays valid: {_bound('validity_hours', ' h')}."],
-    ["plans_per_detection", "Plans per detection", "count", "detection",
-     f"The most plans one detection issues: {_bound('plans_per_detection', '')}."],
     ["exposure.per_instrument", "Cap per instrument", "pct", "exposure", "Residual risk of the open plans on one instrument."],
     ["exposure.book", "Cap for the book", "pct", "exposure", f"Residual risk of all open plans: {_bound('exposure_book')}."],
     ["exposure.mode", "When a cap is exceeded", "choice", "exposure",
