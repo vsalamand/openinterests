@@ -148,7 +148,8 @@ def _daily(f, c, coin, got=None):
     if e == "daily.close_vs_ema":
         n = int(c["params"]["n"])
         if len(cs) < n:
-            return UNDECIDABLE, None, at, "daily history too short"
+            return UNDECIDABLE, None, at, (f"history too short: EMA {n} needs {n} closed candles, {len(cs)} "
+                                           f"available ({indicators.WINDOW} read at most)")
         ema = indicators.ema_last(cs, n)
         ok = cs[-1]["c"] > ema if cmp == "closes_above" else cs[-1]["c"] < ema
         side = "below" if cmp == "closes_above" else "above"
@@ -164,8 +165,12 @@ def _daily(f, c, coin, got=None):
         return (PASS if ok else FAIL), (" · ".join(beaten) or "none"), at, None if ok else (
             "no outperformance" if both else "no 7-day outperformance")
     if e == "daily.close_above_20d_high":
-        ok = indicators.breakout(cs)
-        return (PASS if ok else FAIL), str(indicators.high_before(cs, 20)), at, None if ok else "no breakout"
+        n = int(c["params"].get("n", 20))
+        if len(cs) < n + 1:
+            return UNDECIDABLE, None, at, f"history too short: {n + 1} closed candles needed, {len(cs)} available"
+        high = indicators.high_before(cs, n)
+        ok = indicators.breakout(cs) if n == 20 else cs[-1]["c"] > high
+        return (PASS if ok else FAIL), str(high), at, None if ok else "no breakout"
     if e in ("daily.body", "daily.upper_wick"):
         clean = indicators.cleanliness(cs[-1])
         if clean is None:
@@ -253,10 +258,20 @@ def _context(r: Reading, c):
         return UNDECIDABLE, None, at, "Hyperliquid open-interest history missing"
     if r.ctx.get("oi_now") is None:
         return UNDECIDABLE, None, at, "open interest not read"
-    now, before = D(r.ctx["oi_now"]), D(past[0])
-    ok = now > before if c["comparison"] == "rising" else now < before
-    return (PASS if ok else FAIL), f"{now} vs {before}", past[1], None if ok else (
-        "open interest not rising" if c["comparison"] == "rising" else "open interest not falling")
+    return _oi(D(r.ctx["oi_now"]), D(past[0]), c, past[1], None)
+
+
+def _oi(now, before, c, at, w):
+    """Open interest now against before: its direction, or its change by magnitude (Builder v3
+    §1: « at least +5 % », as a ratio of the capture before)."""
+    cmp = c["comparison"]
+    if cmp in ("rising", "falling"):
+        ok = now > before if cmp == "rising" else now < before
+        why = f"open interest not {cmp}" + (f" over {w}" if w else "")
+    else:
+        ok = before > 0 and _compare(now / before - 1, cmp, c["values"])
+        why = "open interest change out of band" + (f" over {w}" if w else "")
+    return (PASS if ok else FAIL), f"{now} vs {before}", at, None if ok else why
 
 
 def _q(x) -> str:
@@ -339,7 +354,8 @@ def _generic(f, c, r):
     e, w = c["element"], registry.window(c)
     if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:
         return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
-                          "params": {"n": c["params"].get("n", "14")}}, r.coin, f.candles(w))
+                          "params": {"n": c["params"].get("n", "20" if e == "m.breakout_high" else "14")}},
+                      r.coin, f.candles(w))
     if (e, w) in registry.WINDOW_SOURCE:
         tf, n = registry.WINDOW_SOURCE[(e, w)]
         got = f.candles(tf)
@@ -366,10 +382,7 @@ def _generic(f, c, r):
             return UNDECIDABLE, None, r.at_ms, f"no capture {w} before"
         if r.ctx is None or r.ctx.get("oi_now") is None:
             return UNDECIDABLE, None, r.at_ms, "open interest not read"
-        now, before = D(r.ctx["oi_now"]), D(past[0])
-        ok = now > before if c["comparison"] == "rising" else now < before
-        return (PASS if ok else FAIL), f"{now} vs {before}", past[1], None if ok else (
-            f"open interest not {'rising' if c['comparison'] == 'rising' else 'falling'} over {w}")
+        return _oi(D(r.ctx["oi_now"]), D(past[0]), c, past[1], w)
     if e == "m.funding" and w == "24h avg":
         got = r.funding_24h
         if not isinstance(got, tuple):

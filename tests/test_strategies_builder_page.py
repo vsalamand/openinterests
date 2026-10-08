@@ -85,7 +85,7 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             p.fill("[data-f='risk_per_plan']", "4.5")
             p.press("[data-f='risk_per_plan']", "Tab")
             p.wait_for_selector(".bamber")
-            assert "Above what the trader executes today (1 %" in text(".bamber")
+            assert "Above what the trader applies (1 %): saved and simulated — not executable today." == text(".bamber")
             p.click("#bsave")
             p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Saved · v5') >= 0")
             assert p.is_disabled("#bsave") and "Draft" not in text("#bstates") and "In service · v4" in text("#bstates")
@@ -260,6 +260,60 @@ def test_the_criteria_say_what_they_are_v3_lot_1a(tmp_path):
             p.check(".bmet[data-m='divergence'] input[type=checkbox]")
             p.wait_for_selector(".bmet[data-m='divergence'] .bcfg")
             assert "pivot confirmed after (candles)" in p.text_content(".bmet[data-m='divergence'] .bcfg")
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_applied_limits_apart_from_alert_thresholds_and_the_activation_said_v3_lot_1b(tmp_path):
+    """Builder v3 §8.6: every risk value free; what the trader applies told apart from what
+    only alerts; « Cap » reads « Alert » while the mode is alert; the ⋯ menu says what in
+    service means and what activating and deactivating would do."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.click("#brail [data-sec=risk]")
+            text = p.text_content("#brisk")
+            assert "Applied by the trader today: 1 %" in text and "Applied by the trader today: 10 %" in text
+            assert "The strategy in service issues 6 at most today" in text
+            assert "Alert only today: 1.5 % — it never blocks an order" in text
+            assert "Alert per instrument" in text and "Cap per instrument" not in text
+            p.fill("[data-f='exposure.per_instrument']", "5")
+            p.dispatch_event("[data-f='exposure.per_instrument']", "change")
+            p.wait_for_function("document.getElementById('brisk').textContent.indexOf('alert later, never block') >= 0")
+            assert store.draft(root, momentum.ID)["risk"]["exposure"]["per_instrument"] == "0.05"   # saved freely
+            p.click("#bmore")
+            assert ("Activating a saved version is a separate decision; deactivating stops new plans, "
+                    "and open positions are managed to their end.") in p.text_content("#bmenu")
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_the_ema_period_is_typed_freely_and_its_data_limit_shown_v3_lot_2(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            ema = ".bmet[data-m='m.close_vs_ema'] .bcfg"
+            assert "300 closed candles at most" in p.text_content(ema)
+            p.fill(f"{ema} input[data-p='n']", "34")
+            p.click(f"{ema} [data-k=set]")
+            p.wait_for_selector(f"{ema} .bflash")
+            assert [c["params"]["n"] for c in crit(root, "m.close_vs_ema")] == ["34"]
             b.close()
     finally:
         for s in servers:

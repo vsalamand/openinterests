@@ -57,7 +57,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "color:#9A9A96;font-size:16px;line-height:1;cursor:pointer}.bx:hover{color:#FB7185;border-color:#FB7185}"
        ".badd{display:block;margin:10px 0 0 28px;width:calc(100% - 28px);border:1px dashed #3A3A40;background:none;color:#58A6FF;"
        "border-radius:10px;padding:9px 12px;font:inherit;text-align:left;cursor:pointer}"
-       ".bplab{display:inline-flex;gap:6px;align-items:center;color:#9A9A96;font-size:13px}.bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
+       ".bplab{display:inline-flex;gap:6px;align-items:center;color:#9A9A96;font-size:13px}.btag{font-size:12.5px;margin-top:6px}.btag.ap{color:#58A6FF}.btag.al{color:#9A9A96}.bnote{color:#9A9A96;font-size:12.5px;margin-top:4px}.bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
        ".bwin{display:flex;flex-wrap:wrap;gap:6px}.bwin button{border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;"
        "border-radius:9px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}.bwin button[aria-pressed=true]"
        "{background:#F2F2F0;color:#0B0B0D}.bwin .configurable,.bwin .signal{border-style:dashed}.bwin button:disabled"
@@ -147,10 +147,15 @@ SCRIPT = r"""
       return '<option value="' + x[0] + '"' + (x[0] === c.comparison ? " selected" : "") + ">" + esc(K.cmp[x[0]] || x[0]) + "</option>"; }).join("") + "</select>";
     for (var j = 0; j < n; j++) { out += (j ? "<span>to</span>" : "") + '<input data-v="' + j + '" inputmode="decimal" value="' + esc(c.values[j] == null ? "" : shown(m, c.values[j])) + '">'; }
     out += (n ? "<span>" + esc(m.unit) + "</span>" : "") + Object.keys(m.params).map(function (k) {
+      if (m.free && m.free[k]) {                              // a free whole number, the catalogue's values suggested
+        return '<label class="bplab">' + esc(m.param_labels[k] || k) + ' <input data-p="' + k + '" inputmode="numeric" style="width:72px" list="sug-' +
+          m.id + "-" + k + '" value="' + esc(c.params[k] || (m.defaults.params[k] || "")) + '"><datalist id="sug-' + m.id + "-" + k + '">' +
+          m.params[k].map(function (o) { return "<option>" + esc(o) + "</option>"; }).join("") + "</datalist> <small>" + m.free[k][0] + "–" + m.free[k][1] + "</small></label>"; }
       return '<label class="bplab">' + esc(m.param_labels[k] || k) + ' <select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></label>"; }).join("") +
       (m.id === "m.funding" && n ? '<span class="bsub" data-yr></span>' : "") +
       '<button class="bbtn" data-k="set">Set</button></div>';
     if (S.flash && S.flash.i === i) { out += '<p class="bflash' + (S.flash.ok ? "" : " no") + '" role="status">' + esc(S.flash.text) + "</p>"; }
+    if (m.limit) { out += '<p class="bsay">' + esc(m.limit) + "</p>"; }
     if (m.presets.length) { out += '<div class="bset">' + m.presets.map(function (p, k) { return '<button class="bpre" data-pre="' + k + '">' + esc(p.label) + "</button>"; }).join("") + "</div>"; }
     return out + "</div>";
   }
@@ -247,6 +252,18 @@ SCRIPT = r"""
     });
   }
   // risk: any positive value; beyond what the trader executes, in amber
+  //: WHAT EACH VALUE MEETS TODAY (§8.6): a limit the trader applies, one the strategy in service
+  //: applies, or a threshold that only alerts — the value stays free and simulated either way
+  function today(f, lim, beyond) {
+    if (!lim) return "";
+    var v = esc(f[2] === "pct" ? shift(lim[0], 2) + " %" : lim[0]);
+    if (lim[2] === "trader") return '<div class="btag ap">Applied by the trader today: ' + v + "</div>" + (beyond ?
+      '<div class="bamber">Above what the trader applies (' + v + "): saved and simulated — not executable today.</div>" : "");
+    if (lim[2] === "detection") return '<div class="btag ap">The strategy in service issues ' + v + " at most today</div>" + (beyond ?
+      '<div class="bnote">Above it: saved and simulated; the strategy in service still issues ' + v + ".</div>" : "");
+    return '<div class="btag al">Alert only today: ' + v + " — it never blocks an order</div>" + (beyond ?
+      '<div class="bnote">Above today\'s alert threshold: it would alert later, never block.</div>' : "");
+  }
   function risk() {
     var r = S.doc.risk;
     el("brisk").innerHTML = K.risk.map(function (f) {
@@ -254,9 +271,9 @@ SCRIPT = r"""
       var beyond = lim && v != null && parseFloat(v) > parseFloat(lim[0]);
       var input = f[2] === "choice" ? '<select data-f="' + f[0] + '">' + f[5].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === v ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>"
         : '<input data-f="' + f[0] + '" inputmode="decimal" value="' + esc(f[2] === "pct" ? shift(String(v), 2) : v) + '"><span>' + (f[2] === "pct" ? "%" : f[2] === "hours" ? "h" : "") + "</span>";
-      return '<div class="brf"><label>' + esc(f[1]) + "</label><small class=\"bsay\"> " + esc(f[4]) + '</small><div class="in">' + input + "</div>" +
-        (beyond ? '<div class="bamber">Above what the trader executes today (' + esc(f[2] === "pct" ? shift(lim[0], 2) + " %" : lim[0]) +
-          ", " + esc(lim[1]) + "). Saved in the draft and simulated — never executed until decided separately.</div>" : "") + "</div>"; }).join("");
+      var name = r.exposure && r.exposure.mode === "alert" ? f[1].replace(/^Cap /, "Alert ") : f[1];
+      return '<div class="brf"><label>' + esc(name) + "</label><small class=\"bsay\"> " + esc(f[4]) + '</small><div class="in">' + input + "</div>" +
+        today(f, lim, beyond) + "</div>"; }).join("");
     Array.prototype.forEach.call(document.querySelectorAll("[data-f]"), function (x) { x.onchange = function () {
       var f = K.risk.filter(function (y) { return y[0] === x.dataset.f; })[0], raw = x.value.trim();
       var value = f[2] === "pct" ? shift(raw, -2) : (f[2] === "hours" || f[2] === "count") && /^\d+$/.test(raw) ? +raw : raw;
@@ -359,7 +376,9 @@ def builder_page(ident: str, name: str) -> str:
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div><div class="bst" id="bstates"></div>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             '<a id="bvers" href="strategies/">Versions and differences</a>'
-            '<span class="off" style="display:block;padding:9px 12px">Activate · a separate decision, never here</span></div></div>'
+            '<p class="off" style="padding:9px 12px;margin:0;max-width:300px">In service today: one version of Momentum Breakout Swing; '
+            'every other version and strategy produces plans in preview only. Activating a saved version is a separate '
+            'decision; deactivating stops new plans, and open positions are managed to their end.</p></div></div>'
             '<nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
             '<p class="say" id="bsay"></p>'
             '<section id="s-criteria"><h2>Criteria</h2><p class="bsub">Every criterion must pass. Check one to set its window, '

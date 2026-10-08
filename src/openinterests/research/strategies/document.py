@@ -52,8 +52,10 @@ CATALOGUE = {
     "4h.change_24h": ("4h", "the change over six closed 4h candles", ("at_most", "at_least"), {}),
     "4h.change_7d": ("4h", "the change over 42 closed 4h candles", ("at_most", "at_least"), {}),
     "ctx.funding": ("read at detection", "the hourly funding rate", ("below", "above"), {}),
-    "ctx.oi_vs_72h": ("read at detection", "open interest against 72 h before", ("rising", "falling"), {}),
-    "ctx.oi_vs_24h": ("read at detection", "open interest against 24 h before", ("rising", "falling"), {}),
+    "ctx.oi_vs_72h": ("read at detection", "open interest against 72 h before",
+                     ("rising", "falling", "at_least", "at_most", "between"), {}),
+    "ctx.oi_vs_24h": ("read at detection", "open interest against 24 h before",
+                     ("rising", "falling", "at_least", "at_most", "between"), {}),
     "level.key": ("key levels", "the 4h close against a level of the key-level matrix",
                   ("closes_above", "closes_below", "within_pct", "crossed_up", "crossed_down"),
                   {"timeframe": ("4H", "Daily", "Weekly", "Monthly", "Quarterly", "Yearly"),
@@ -76,8 +78,8 @@ LEVEL_ELEMENTS = ("open", "cur_high", "cur_low", "cur_mid", "prev_high", "prev_l
 CATALOGUE.update({
     "m.close_vs_ema": ("Trend", "the close against its EMA", ("closes_above", "closes_below"),
                        {"n": ("21", "50", "200"), "window": TIMEFRAMES}),
-    "m.breakout_high": ("Trend", "the close above the high of the 20 candles before", ("closes_above",),
-                        {"window": TIMEFRAMES}),
+    "m.breakout_high": ("Trend", "the close above the high of the N candles before", ("closes_above",),
+                        {"n": ("10", "20", "55"), "window": TIMEFRAMES}),
     "m.rsi": ("Momentum", "RSI 14, Wilder, on closed candles", ("between", "above", "below"), {"window": TIMEFRAMES}),
     "m.adx": ("Momentum", "ADX 14 on closed candles", ("above", "below"), {"window": TIMEFRAMES}),
     "m.change": ("Price change", "the price change over the window", ("between", "at_most", "at_least"),
@@ -86,7 +88,8 @@ CATALOGUE.update({
                  {"window": ("1h", "4h", "24h", "7d")}),
     "m.volume_change": ("Volume", "the volume against the window before, estimated as volume × close",
                         ("above", "below"), {"window": ("1h", "4h", "12h", "24h")}),
-    "m.oi_change": ("Open interest", "the open interest against the window before", ("rising", "falling"),
+    "m.oi_change": ("Open interest", "the open interest against the window before",
+                    ("rising", "falling", "at_least", "at_most", "between"),
                     {"window": ("1h", "4h", "24h", "72h")}),
     "m.funding": ("Funding", "the hourly funding rate", ("below", "above"), {"window": ("now", "24h avg")}),
     "m.structure_abc": ("Structure", "a confirmed A–B–C structure, the close between C and B", ("confirmed",),
@@ -128,6 +131,15 @@ def _dec(x) -> "Decimal | None":
     return d if d is not None and d.is_finite() else None
 
 
+#: FREE INTEGER PARAMETERS (Builder v3 §1, Vincent 2026-10-08): any value in the range, the
+#: catalogue's own values only suggestions. The EMA reads at most `indicators.WINDOW` (300)
+#: closed candles; the breakout compares with the N candles before the last.
+FREE = {("m.close_vs_ema", "n"): (2, 300), ("m.breakout_high", "n"): (2, 299)}
+#: OPTIONAL PARAMETERS, read at their default when absent — a saved criterion is never
+#: rewritten, its fingerprint never moves.
+OPTIONAL = {("m.breakout_high", "n"): "20"}
+
+
 def _criterion(c, path, errors):
     if not isinstance(c, dict) or set(c) != {"element", "params", "comparison", "values"}:
         errors.append(f"{path}: a criterion is {{element, params, comparison, values}}")
@@ -139,11 +151,16 @@ def _criterion(c, path, errors):
     _group, _what, comparisons, params = spec
     if c["comparison"] not in comparisons:
         errors.append(f"{path}.comparison: {c['comparison']!r} not in {list(comparisons)}")
-    if not isinstance(c["params"], dict) or set(c["params"]) != set(params):
+    optional = {k for (e, k) in OPTIONAL if e == c["element"]}
+    if not isinstance(c["params"], dict) or not set(params) - optional <= set(c["params"]) <= set(params):
         errors.append(f"{path}.params: expected {sorted(params)}")
     else:
         for k, v in c["params"].items():
-            if v not in params[k]:
+            free = FREE.get((c["element"], k))
+            if free is not None:
+                if not (isinstance(v, str) and v.isdigit() and free[0] <= int(v) <= free[1]):
+                    errors.append(f"{path}.params.{k}: {v!r} is a whole number from {free[0]} to {free[1]}")
+            elif v not in params[k]:
                 errors.append(f"{path}.params.{k}: {v!r} not in {list(params[k])}")
     values = c["values"]
     if not isinstance(values, list) or any(_dec(v) is None for v in values):

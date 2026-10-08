@@ -86,11 +86,15 @@ def rule(c: dict) -> str:
                "crossed_down": "crossed down"}.get(cmp) or f"within {D(v[0]).normalize():f} % of"
         return f"{how} {c['params']['timeframe']} · {NAMES[c['params']['element']]}"
     if e == "m.breakout_high":
-        return "close above the high of the 20 candles before"
+        return f"close above the high of the {c['params'].get('n', '20')} candles before"
     if e == "m.relative_strength":
         return f"{c['params']['window']} change beats BTC or ETH"
     if e == "m.oi_change":
-        return f"{'higher' if cmp == 'rising' else 'lower'} than {c['params']['window']} before"
+        if cmp in ("rising", "falling"):
+            return f"{'higher' if cmp == 'rising' else 'lower'} than {c['params']['window']} before"
+        span = {"at_least": lambda: f"at least {_pct(v[0], True)}", "at_most": lambda: f"at most {_pct(v[0], True)}",
+                "between": lambda: f"{_pct(v[0], True)} to {_pct(v[1], True)}"}[cmp]()
+        return f"{span} against {c['params']['window']} before"
     if e in ("m.volume", "m.volume_change"):
         how = "over" if cmp == "above" else "under"
         return f"{how} {_money(v[0])}" if e == "m.volume" else f"{how} {_pct(v[0], False)} against the window before"
@@ -143,7 +147,7 @@ def result(doc: dict) -> str:
     target = "Target the nearest credible level" + ("" if floor == "none" else f" at least {_pct(floor, False)} above B")
     sale = "all sold at the Target" if t.get("sale_at_target") == "the whole position" else "a third sold at the Target"
     trail = "no trailing stop" if t.get("trailing") == "none" else "trailing from +2R"
-    return (f"Stop one step under C · {target} · buy limit leaves {D(risk['r_at_limit']).normalize():f}R · "
+    return (f"Stop one step under C · {target} · maximum buy price leaves {D(risk['r_at_limit']).normalize():f}R · "
             f"valid {risk['validity_hours']} h · {sale} · {trail}")
 
 
@@ -154,7 +158,7 @@ def risk(doc: dict, *, capital: "str | None" = None) -> str:
     ex = k["exposure"]
     mode = {"alert": "alert only", "block_at_approval": "blocking at approval",
             "block_at_issuance": "blocking at issuance"}[ex["mode"]]
-    return (f"Base {base} · {_pct(k['risk_per_plan'], False)} per plan at the buy limit · stop at most "
+    return (f"Base {base} · {_pct(k['risk_per_plan'], False)} per plan at the maximum buy price · stop at most "
             f"{_pct(k['stop_max'], False)} · {k['plans_per_detection']} plans per detection · caps "
             f"{_pct(ex['per_instrument'], False)} / {_pct(ex['book'], False)} {mode}")
 
@@ -213,7 +217,7 @@ HELP = {
     "divergence": ("Price against RSI 14 or the cumulative volume delta of Binance USDⓈ-M (taker buy base volume) on two consecutive confirmed pivots at most 60 candles apart: a higher high with a lower indicator high (bearish), a lower low with a higher indicator low (bullish). Passes while its alert lives: until a close beyond the second pivot or 12 candles.", "the last 4h or Daily close; a pivot is confirmed N candles after it", "no confirmed pivot pair; for the CVD, a contract without a Binance USDⓈ-M equivalent or a missing kline"),
     **{e: (h, "the last close of the chosen timeframe; the forming candle is never read", u) for e, h, u in (
         ("m.close_vs_ema", "The close against its N-period EMA.", "fewer candles than the EMA needs"),
-        ("m.breakout_high", "The close above the high of the 20 candles before.", "fewer than 21 closed candles"),
+        ("m.breakout_high", "The close above the high of the N candles before.", "fewer than N + 1 closed candles"),
         ("m.rsi", "Relative Strength Index over 14 candles, Wilder smoothing.", "fewer than 50 closed candles"),
         ("m.adx", "Average Directional Index over 14 candles.", "fewer than 50 closed candles"),
         ("m.change", "The price change over the window.", "the window's first candle not served"),
@@ -239,7 +243,7 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"}),
             "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2"}),
             "m.close_vs_ema": ("closes_above", [], {"n": "50", "window": "1D"}),
-            "m.breakout_high": ("closes_above", [], {"window": "1D"}),
+            "m.breakout_high": ("closes_above", [], {"n": "20", "window": "1D"}),
             "m.rsi": ("between", ["55", "75"], {"window": "1D"}), "m.adx": ("above", ["22"], {"window": "1D"}),
             "m.change": ("at_most", ["0.30"], {"window": "24h"}), "m.volume": ("above", ["5000000"], {"window": "24h"}),
             "m.volume_change": ("above", ["0.5"], {"window": "24h"}), "m.oi_change": ("rising", [], {"window": "72h"}),
