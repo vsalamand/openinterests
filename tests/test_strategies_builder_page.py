@@ -448,3 +448,29 @@ def test_the_preview_sheet_closes_on_a_phone(tmp_path):
     finally:
         for s in servers:
             s.shutdown()
+
+
+@pytest.mark.render
+def test_the_plan_section_fits_a_phone(tmp_path):
+    """Found recapturing the Builder v3 checkpoint (2026-10-08): on a phone the entry's and the
+    stop's choices ran past the screen's edge. Nothing in the plan section is wider than it."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 400, "height": 860})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.click("#btabs [data-sec=output]")
+            p.click("#bcompose")
+            p.wait_for_selector(".bmod[data-mod='entry'] select[data-c='kind']")
+            p.select_option(".bmod[data-mod='entry'] select[data-c='kind']", "signal_candle")
+            p.wait_for_function("document.querySelector(\".bmod[data-mod='stop'] select[data-c='kind']\").value === 'signal_extreme'")
+            over = p.evaluate("Array.from(document.querySelectorAll('#bout select, #bout input')).filter(function (e) {"
+                              " return e.getBoundingClientRect().right > window.innerWidth + 0.5; }).length")
+            assert over == 0
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
