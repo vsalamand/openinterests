@@ -7,7 +7,7 @@
    "screener",
    "screener-0601"
   ],
-  "from": "Strategy Builder v2 (mandate §2.2, lot 6): the Screener has no strategy selector — its header reads « Strategies in service » — and every plan and position row names the strategy that produced it, without a version; two strategies on one asset make two rows. Waits for Vincent's visual validation at the real-screen session. Revised 2026-10-08 after the screen review: the strategy's name is shown on a desktop too (the row's subtitle stays visible there, its volume hidden since it has its own column)."
+  "from": "Strategy Builder v2 (mandate §2.2, lot 6): the Screener has no strategy selector and no title above its list (Vincent, 2026-10-08) — its search button stays — and every plan and position row names the strategy that produced it, without a version, on a phone and on a desktop; two strategies on one asset make two rows. Waits for Vincent's visual validation."
  },
  "states": {
   "journal": "acba36fa2429a2ac776e65e2e939d02246ddb92ac7ea14dbc671b7d40f3f6687",
@@ -18,8 +18,8 @@
   "position-sui": "fccae19b8cabfeec8a0f3496c56984e5cd20b037b32fc23e5f1e225804fc30e8",
   "positions": "2f2c6d90ca6883cf7f58e8ccf71487f87986ddaedeead2ac8c1bcc56bd45dfeb",
   "scan-0600": "5400879f0490a9d1a0016fcb074549da00c553a813eb2a868f521430f28956d5",
-  "screener-0601": "d537b7118b9f105fbdfbbe38248d05e64b164262294c216a3c1ff97f17f70e55",
-  "screener": "f29eb2ee662ecf46b9d57df70d784f141df1877ded8d39f6bdbf0312d8bac5da",
+  "screener-0601": "b6e708c2daa41dd7b693a64b816a718ff2ce2d75816e71f829d8a52a29ac0005",
+  "screener": "7bdb1e3c37cf17fea842aebb93e20f63b55979a2e6773752ab59e4bd05c3102c",
   "search": "7ac19565d7b08c5a3778f495a8766830fceff1c1d592f83b567290280c8b0698",
   "trade-closed": "6f68e4c701727f535353b0f1d3bbb557ee2969eab7ee9d0d23da2540827a9df7"
  },

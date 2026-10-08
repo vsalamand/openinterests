@@ -122,7 +122,6 @@ body.detail{padding-bottom:0}
 .top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
-.strat.bare{border:0;background:none;padding-left:0;font-weight:600}
 .sub .by{color:#9A9A96}.sub .vol:not(:empty)+.by::before{content:" · "}
 .strat{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 12px;
  border-radius:10px;background:#141416;border:1px solid #232327;color:#F2F2F0;font:500 15px inherit;
@@ -357,7 +356,7 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int) ->
     ctx = (capture or {}).get("ctx", {})
     last = scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None
     nxt = next_scan_ms(now_ms)
-    head = (f'<div class="stratrow"><span class="strat bare">Strategies in service</span>'
+    head = (f'<div class="stratrow"><span class="grow"></span>'
             f'<a class="iconbtn" href="search.html" aria-label="Search">{ICON_SEARCH}</a></div>'
             f'<div class="scanline"><span><i class="dot"></i>Last scan '
             f'{paris(last) + " Paris" if last else "—"}</span><span class="grow"></span>'

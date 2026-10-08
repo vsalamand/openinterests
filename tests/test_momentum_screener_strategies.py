@@ -28,8 +28,8 @@ def test_two_strategies_on_one_asset_make_two_rows_each_named():
     rows = re.findall(r'<a class="row[^"]*" href="([^"]+)"[^>]*data-coin="AAVE" data-kind="plan"[^>]*data-target="([^"]+)"', html)
     assert len(rows) == 2 and rows[0][0] != rows[1][0] and {t for _h, t in rows} == {momentum_plan["target"]["price"], "190.00"}
     assert html.count('<span class="by">Momentum Breakout Swing</span>') == 1 and html.count('<span class="by">Pullback 4h</span>') == 1
-    assert 'class="strat bare">Strategies in service' in html and "<button class=\"strat\"" not in html
-    assert not re.search(r"\bv\d+\b", re.sub(r"<[^>]+>", " ", html.split("Strategies in service", 1)[1]))   # no version shown
+    assert 'class="strat"' not in html and 'class="strat ' not in html and "Strategies in service" not in html             # no selector, no title
+    assert not re.search(r"\bv\d+\b", re.sub(r"<[^>]+>", " ", html))                     # no version shown
 
 
 def test_an_open_position_names_its_strategy():
