@@ -116,13 +116,10 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 5. **Éditeur de stratégies** (déployé 2026-10-07) : restent réservés la base de
    capital relue et datée à Confirm (R1), le mode des plafonds (R2), le
    plafond par plan (R3), toute alerte réelle, toute activation.
-7. **Strategy Builder v3** (mandat #808, construit le 2026-10-08) : v2 déployé
-   (6268fce8, Screener validé #803) ; v3 mergé, non déployé : lots #809, #811–#816,
-   #819–#822 (critères en phrases, valeurs libres, univers, divergence Weekly,
-   archive, critères inactifs, plan en six modules, Short en aperçu, lettres
-   A·B·C). Écrans réels : `openinterests-reviews/12-strategy-builder-v3/real-screens/`.
-   À décider à la séance : valider les écrans (graphique compris), puis déployer
-   ou non. Aucune activation.
+7. **Strategy Builder v3** : écrans validés et DÉPLOYÉ le 2026-10-08 à 18:32 UTC
+   (741a2f9b ; lots #809–#822, checkpoint #824–#827). Aucune stratégie activée :
+   Momentum v4 seule en service. L'activation reste une décision et un mandat
+   distincts.
 8. **Campagne Testnet ARRÊTÉE** le 2026-10-08 à 15:53 UTC (correction du RSI,
    #817 déployé seul, VPS a0153d81) ; #818 étend l'empreinte du GO à
    `indicators.py` : une reprise demande un nouveau GO.
