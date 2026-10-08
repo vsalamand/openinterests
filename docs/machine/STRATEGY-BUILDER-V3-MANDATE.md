@@ -15,7 +15,7 @@ interface: (1) the « signal-candle template » of the first draft is a
 preview exploration, never an economically approved plan nor anything wired
 to the trader; its entry, stop, Target, validity and size rules need an
 explicit decision before any activation; the reference price at the close
-must be told apart from the order's maximum price, and the mandate must say
+must be told apart from the worst allowed entry price, and the mandate must say
 which one sizes the position and computes loss and risk-reward; a value
 beyond the trader's limits stays simulable with a clear « not executable
 today » status, never hidden; « EMA free » must not mask the 300-candle data
@@ -100,11 +100,11 @@ choice of each (new optional keys, §1bis.7).
 | Module | What it answers | Options the builder offers (each computed in preview) |
 |---|---|---|
 | **Direction** | Long or Short | `long` · `short` (**previewable, never executable today**: the trader executes long only — §1bis.5) |
-| **Entry condition** | *What triggers*, *the reference price*, *the order's maximum price* | **(a) 4h structure confirmed** — Momentum's rule, long only in its current definition (§1bis.2): trigger = a confirmed A–B–C with the last 4h close strictly between C and B; reference price = the mark at detection, else the last 4h close; maximum order price = the Momentum bound (§1bis.3). **(b) Signal candle** — the close of a candle of the signal timeframe (1h, 4h, Daily) at which every active criterion passes: reference price = that close; maximum order price = the close plus a share (exploration default 1 %, typed), minus it for a short |
+| **Entry condition** | *What triggers*, *the reference price*, *the worst allowed entry price* | **(a) 4h structure confirmed** — Momentum's rule, long only in its current definition (§1bis.2): trigger = a confirmed A–B–C with the last 4h close strictly between C and B; reference price = the mark at detection, else the last 4h close; worst allowed entry price = the Momentum bound (§1bis.3). **(b) Signal candle** — the close of a candle of the signal timeframe (1h, 4h, Daily) at which every active criterion passes: reference price = that close; worst allowed entry price = the close plus a share (exploration default 1 %, typed), minus it for a short |
 | **Stop** | Where the plan is wrong | one price step under C (structure entries only) · one step under the signal candle's low · one step under the lowest low of the last N candles of the signal timeframe (default 10) · one step under a key level chosen in the levels matrix · a fixed share of the reference price (typed). A short mirrors each (above) |
 | **Target** | Where the plan sells | the key level selected by the rule in service (`targets.select`, with the floor above B when a structure exists) · a multiple of the risk (default 2 R) · a key level chosen in the levels matrix. A short mirrors (below) |
 | **Validity** | When an unfilled plan expires | hours (the document's `validity_hours`, as today) · N candles of the signal timeframe (default 6) |
-| **Size** | How much | the strategy's own risk per plan (`risk_per_plan`) of the reference capital, **at the order's maximum price** (§1bis.4) — the only rule; shown beside what the trader applies today (1 %) |
+| **Size** | How much | the strategy's own risk per plan (`risk_per_plan`) of the reference capital, **at the worst allowed entry price** (§1bis.4) — the only rule; shown beside what the trader applies today (1 %) |
 
 A–B–C is therefore **one entry option** (with its natural stop and Target
 companions), not the condition of having a plan: a strategy with no 4h
@@ -155,7 +155,7 @@ actually does, verified by Opus:
 - **Stop** = one price step under C.
 - **Reference price** = the mark at detection (else the last 4h close): the
   price the obstacles and the Target are judged from.
-- **Maximum order price** (the buy limit) = the **lowest** of three bounds:
+- **Maximum buy price** (the buy limit, this long's worst allowed entry price) = the **lowest** of three bounds:
   the price at which the stop sits 10 % away (`MAX_STOP_DISTANCE`); one step
   under a credible resistance (`targets.zone`); the price that still leaves
   2 R to the Target (`MIN_R_AT_LIMIT`). A lower limit never rejects a plan;
@@ -163,7 +163,7 @@ actually does, verified by Opus:
 - **Target** = the key level selected by `targets.select` (since 2026-10-07,
   at least 2 % above B, #753).
 - **At Confirm**, the trader sends a limit IOC at the Testnet ask + 0.2 %,
-  never above the maximum order price; **size** = 1 % of the reference
+  never above the worst allowed entry price; **size** = 1 % of the reference
   capital between **that limit** and the stop (`testnet.size_at`); the card's
   risk and risk-reward are computed at that limit.
 
@@ -188,11 +188,13 @@ Screener preview) names **both** prices, with these exact labels:
   the candle that triggered (the signal candle's close for the signal-candle
   entry). It is where obstacles, the Target's distance and the chart's
   « now » are read.
-- **Maximum order price** — the worst price the order may fill at (the buy
-  limit for a long, the sell limit for a short).
+- **Worst allowed entry price** — the common term for the bound the order may
+  never pass: for a **Long**, the **maximum buy price** (the buy limit); for a
+  **Short**, the **minimum sell price** (the sell limit). Surfaces name the
+  Long or Short form; the common term names the convention.
 
-**Size, loss at the stop and risk-reward are computed at the maximum order
-price** — as the trader does today at the limit it really sends (§1bis.3).
+**Size, loss at the stop and risk-reward are computed at the worst allowed
+entry price** — as the trader does today at the limit it really sends (§1bis.3).
 This is the single convention: a plan never shows a risk-reward « at the
 reference price » as its figure. Where it helps, the preview may add, as
 information and labelled so, the risk-reward the plan would have if filled
@@ -209,10 +211,9 @@ A plan the builder can compute is always shown, with two statuses on it:
 2. **Execution status**, computed from `limits.EXECUTION` and the trader's
    direction:
    - « **Within the trader's limits today** » — long, stop ≤ 10 % from the
-     maximum order price, risk per plan ≤ 1 %, plans per detection ≤ 6; or
+     worst allowed entry price, risk per plan ≤ 1 %, plans per detection ≤ 6; or
    - « **Not executable today** » with **every reason listed**: « short — the
-     trader executes long only », « stop 13.5 % from the maximum order
-     price — the trader's limit is 10 % », « risk 2 % per plan — the trader
+     trader executes long only », « stop 13.5 % from the worst allowed entry price — the trader's limit is 10 % », « risk 2 % per plan — the trader
      applies 1 % », « 8 plans per detection — the trader issues 6 at most »,
      and when it applies « this composition is not the one in service ».
 
@@ -225,7 +226,7 @@ Daily history), each with its reason, as today.
 
 | Strategy | Version | Composition read from the stored document | Status |
 |---|---|---|---|
-| Momentum Breakout Swing | v4 | long · structure entry · stop under C · Target key level (≥ 2 % above B) · validity hours · 1 % at the maximum order price | **In service**: the detection issues its plans, the trader executes them on Testnet under the GO. Not changed by this mandate |
+| Momentum Breakout Swing | v4 | long · structure entry · stop under C · Target key level (≥ 2 % above B) · validity hours · 1 % at the worst allowed entry price | **In service**: the detection issues its plans, the trader executes them on Testnet under the GO. Not changed by this mandate |
 | Momentum Breakout Swing | v3, v5 | same composition (v5 with its own values) | Preview exploration; v5 is saved, not in service |
 | Momentum Breakout Swing | v1, v2 | long · daily breakout entry · stop under the breakout candle's low · 14-day validity (`plans.issue`, rules v1–v2) | Kept read-only; the preview does not build it (retired code); not claimed equivalent to any option above |
 | ggger, ttttt | drafts | `watch` — no plan | Readable; a new strategy no longer starts as `watch` |
@@ -245,7 +246,7 @@ new keys: no order path, detection or message reads them.
 ### 1bis.8 · Exploration defaults
 
 The composer shows a default for each module of a new strategy (long,
-signal candle on 4h, maximum order price = close + 1 %, stop one step under
+signal candle on 4h, worst allowed entry price = close + 1 %, stop one step under
 the signal candle's low, Target 2 R, validity 6 candles, the document's
 risk per plan) so that a preview can run at once. They are **exploration
 defaults**: shown, editable, labelled « exploration default — not an
@@ -260,7 +261,10 @@ store (2026-09-30 → 2026-10-08) against Hyperliquid's public
 `candleSnapshot`:
 
 - **Selection is right**: the engine re-derives exactly the fiche's A, B and
-  C — price and time — for 27 of 27 plans.
+  C — price and time — for 27 of 27 plans. This proves **fidelity to the
+  engine**, not yet that its choice of pivots always matches the pattern one
+  expects by eye (Vincent, 2026-10-08); that question is outside this
+  mandate, which does not change Momentum in service.
 - **Display is wrong below 4H**: `chart.py` (l. 278) places each letter at
   `floor(4h start / tf) × tf`, above or below **that** bar, and never uses
   the pivot's price (`m.price` unused). On 1h, the candle that really carries
@@ -296,8 +300,8 @@ validation of the corrected chart, at the checkpoint.
 5. **Archive never erases**: versions, previews and the plans' origin stay;
    an archived strategy's pages still render at their address.
 6. **Two prices, one sizing convention** (§1bis.4): reference price and
-   maximum order price named everywhere; size, loss and risk-reward at the
-   maximum order price.
+   worst allowed entry price named everywhere; size, loss and risk-reward at the
+   worst allowed entry price.
 7. **Nothing simulable is hidden** (§1bis.5): a value beyond the trader's
    limits, a short, a composition not in service — computed, shown, marked.
 8. **Vincent's decisions of 2026-10-08** (§8) are fixed.
@@ -312,7 +316,7 @@ validation of the corrected chart, at the checkpoint.
 | 4 | Divergence on 1W (weeks from Daily, Binance 1w deltas); the preview shows each pivot's date, price and RSI 14 | 100–150 |
 | 5 | Archive and Restore (store, editor routes, list page, "⋯" menu; refused for the strategy in service); the checkbox as inactive with settings kept (optional `enabled` key, skipped by the evaluator, shown "off" in the diff), ✕ removing the occurrence | 250–320 |
 | 6a | The composition in the document: the new optional keys, their reading for the stored kinds (§1bis.6–7), validation (the structure entry needs the 4h structure criterion; a short cannot take the structure entry), the guard tests extended | 150–220 |
-| 6b | The composer's arithmetic in preview: each entry, stop, Target and validity option for long and short; the two prices; size, loss and risk-reward at the maximum order price; the two statuses of §1bis.5 with every reason; proofs §4.5 | 300–420 |
+| 6b | The composer's arithmetic in preview: each entry, stop, Target and validity option for long and short; the two prices; size, loss and risk-reward at the worst allowed entry price; the two statuses of §1bis.5 with every reason; proofs §4.5 | 300–420 |
 | 6c | The output section: the six modules with their options, exploration defaults labelled, the statuses shown; Watchlist and Alert withdrawn from new strategies; the "preview exploration" sentence on the page, the list and the menu | 180–260 |
 | 7 | The A–B–C letters on 1h and 15m (`chart.py`), the 27-plan fixture and its proof (§1ter) | 80–140 |
 | 8 | Real screens (§4.7) on Vincent's v5, on one long and one short composition using the signal-candle entry, and on the corrected chart of one plan in the store; `docs/PILOTAGE.md` | — |
@@ -345,12 +349,12 @@ About 1 700–2 400 lines, tests included, in 10 to 13 pull requests under the
    strategy from the fiche, never from the store).
 5. **The composer**: (a) the Momentum composition read from a stored
    `plan:4h-structure-long` document gives, on the detection fixtures, the
-   same entry, maximum order price, stop, Target, validity and size as
+   same entry, worst allowed entry price, stop, Target, validity and size as
    `strategies/template.py` gave before — the existing equivalence does not
    move; (b) on recorded candles, for each entry, stop, Target and validity
    option, long and short, the plan built by the preview equals a plan
    derived by hand (both prices, stop, Target, validity, size, loss at the
-   stop, risk-reward at the maximum order price); (c) a stop beyond 10 %, a
+   stop, risk-reward at the worst allowed entry price); (c) a stop beyond 10 %, a
    risk above 1 %, more than 6 plans, a short, and a composition not in
    service each produce a plan **with numbers** and the « not executable
    today » status listing exactly these reasons; (d) a short cannot take
@@ -451,6 +455,11 @@ this delivery; his decisions are in §8.
 
 ## 8 · Vincent's decisions (2026-10-08)
 
+*Ratified by Vincent on 2026-10-08 with one correction, applied: the
+worst allowed entry price — maximum buy price for a Long, minimum sell
+price for a Short — is the bound at which size, loss at the stop and
+risk-reward are computed.*
+
 1. **Archive and restore**, never erasing versions nor old plans; the
    strategy in service cannot be archived directly.
 2. **Deactivating** stops new plans and lets the management of open
@@ -470,9 +479,10 @@ this delivery; his decisions are in §8.
 9. *(message 1, same day)* **A plan of the builder is a preview exploration**,
    not an economically approved plan nor anything wired to the trader; its
    entry, stop, Target, validity and size rules are an explicit decision of
-   his before any activation. The reference price and the order's maximum
-   price are told apart; size, loss and risk-reward are computed at the
-   maximum order price. A value beyond the trader's limits stays simulable
+   his before any activation. The reference price and the worst allowed entry
+   price (maximum buy price for a Long, minimum sell price for a Short) are
+   told apart; size, loss and risk-reward are computed at the
+   worst allowed entry price. A value beyond the trader's limits stays simulable
    with the status « not executable today » and its reason. « EMA free »
    shows the 300-candle data limit and the « history too short » state.
 10. *(message 2, same day)* **A–B–C is Momentum Long's rule, not a plan's
