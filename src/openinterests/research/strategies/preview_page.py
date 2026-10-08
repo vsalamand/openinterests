@@ -39,7 +39,7 @@ SCRIPT = r"""
   el("oiback").href = v === "draft" ? "strategies/edit/?id=" + id : "strategies/" + id + "/v" + v + "/";
   el("oicoins").value = coins();
   function count(r) { var n = 0; r.verdicts.forEach(function (x) { n += x.state === "pass"; }); return n; }
-  function failing(r) { return r.verdicts.filter(function (x) { return x.state !== "pass"; }).map(function (x) { return x.label; }); }
+  function failing(r) { return r.verdicts.filter(function (x) { return x.state !== "pass" && x.state !== "off"; }).map(function (x) { return x.label; }); }
   function summary(r) {
     var u = r.verdicts[0], n = r.verdicts.length, und = r.verdicts.filter(function (x) { return x.state === "undecidable"; }).length;
     var why = r.selected ? (r.plan_rows ? (r.plan_rows[0][0] === "No plan" ? "no plan: " + r.plan_rows[0][2] : "plan · maximum buy price " + r.plan_rows[1][1]) : "")

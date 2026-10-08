@@ -57,7 +57,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "color:#9A9A96;font-size:16px;line-height:1;cursor:pointer}.bx:hover{color:#FB7185;border-color:#FB7185}"
        ".badd{display:block;margin:10px 0 0 28px;width:calc(100% - 28px);border:1px dashed #3A3A40;background:none;color:#58A6FF;"
        "border-radius:10px;padding:9px 12px;font:inherit;text-align:left;cursor:pointer}"
-       ".bplab{display:inline-flex;gap:6px;align-items:center;color:#9A9A96;font-size:13px}.btag{font-size:12.5px;margin-top:6px}.btag.ap{color:#58A6FF}.btag.al{color:#9A9A96}.bnote{color:#9A9A96;font-size:12.5px;margin-top:4px}.bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
+       ".bplab{display:inline-flex;gap:6px;align-items:center;color:#9A9A96;font-size:13px}.btag{font-size:12.5px;margin-top:6px}.btag.ap{color:#58A6FF}.btag.al{color:#9A9A96}.bnote{color:#9A9A96;font-size:12.5px;margin-top:4px}.bcfg.off>*:not(.bx):not(.boff){opacity:.45}.boff{color:#9A9A96;font-size:12.5px;margin:0 0 6px}.bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
        ".bwin{display:flex;flex-wrap:wrap;gap:6px}.bwin button{border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;"
        "border-radius:9px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}.bwin button[aria-pressed=true]"
        "{background:#F2F2F0;color:#0B0B0D}.bwin .configurable,.bwin .signal{border-style:dashed}.bwin button:disabled"
@@ -140,7 +140,8 @@ SCRIPT = r"""
   function stored(m, v) { return pct(m.unit) ? shift(v.trim(), -2) : v.trim(); }
   function block(m, i) {
     var c = S.builder[i], w = winOf(m, c), win = m.windows.filter(function (x) { return x.window === w; })[0] || {says: ""};
-    var out = '<div class="bcfg" data-i="' + i + '"><button class="bx" data-k="rm" aria-label="Remove this window" title="Remove this window">×</button><div class="bwin">' + m.windows.map(function (x) {
+    var off = c.enabled === false;
+    var out = '<div class="bcfg' + (off ? " off" : "") + '" data-i="' + i + '">' + (off ? '<p class="boff">Off — its settings kept; check the criterion to use them again.</p>' : "") + '<button class="bx" data-k="rm" aria-label="Remove this window" title="Remove this window">×</button><div class="bwin">' + m.windows.map(function (x) {
       return '<button class="' + x.status + '" data-w="' + esc(x.window) + '" aria-pressed="' + (x.window === w) + '"' + (USABLE[x.status] ? "" : " disabled") +
         ' title="' + esc(x.says) + '">' + esc(x.window) + "</button>"; }).join("") + "</div>";
     out += '<p class="bsay' + (win.status === "computed" ? "" : " nc") + '">' + esc(win.says) +
@@ -177,7 +178,8 @@ SCRIPT = r"""
       html += '<div class="bfam"><button class="bfamh" data-fam="' + esc(f.name) + '">' + esc(f.name) + "<span>" + (n ? n + " on" : ms.length) + "</span></button>";
       if (open) ms.forEach(function (m) {
         var at = holds(m.id);
-        html += '<div class="bmet" data-m="' + m.id + '"><label><input type="checkbox"' + (at.length ? " checked" : "") + '><span>' + esc(m.label) +
+        var on = at.filter(function (i) { return S.builder[i].enabled !== false; });
+        html += '<div class="bmet" data-m="' + m.id + '"><label><input type="checkbox"' + (on.length ? " checked" : "") + '><span>' + esc(m.label) +
           "<small>" + esc(m.what) + "</small></span></label>" + at.map(function (i) { return block(m, i); }).join("") +
           (at.length ? '<button class="badd" data-more="1">+ Add ' + esc(m.label) + " on another window</button>" : "") + "</div>"; });
       html += "</div>";
@@ -190,16 +192,20 @@ SCRIPT = r"""
         "<small>" + esc(u.windows[0].says) + "</small></div>"; }).join("") + "</div>";
     el("bfams").innerHTML = html;
   }
-  function removeAll(idx) { if (!idx.length) return; post("edit", {op: "remove", index: idx[0]}).then(function (r) {
-    if (r[0] !== 200) { say(r[1].say || "Nothing written."); return render(); } take(r[1], true); if (idx.length > 1) return removeAll(idx.slice(1)); render(); }); }
+  //: A ROW OF OPERATIONS, one after the other, the page drawn once at the end
+  function seq(ops) { if (!ops.length) return render(); post("edit", ops[0]).then(function (r) {
+    if (r[0] !== 200) { say(r[1].say || "Nothing written."); return render(); } take(r[1], true); seq(ops.slice(1)); }); }
   function wireCriteria() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-rm]"), function (b) { b.onclick = function () { op({op: "remove", index: +b.dataset.rm}); }; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-fam]"), function (b) { b.onclick = function () { S.open[b.dataset.fam] = !S.open[b.dataset.fam]; render(); }; });
     Array.prototype.forEach.call(document.querySelectorAll(".bmet[data-m]"), function (box) {
       var m = METRICS[box.dataset.m][0], at = holds(m.id);
       box.querySelector("input[type=checkbox]").onchange = function (ev) {
-        if (ev.target.checked) { op({op: "add", criterion: {element: m.id, comparison: m.defaults.comparison, values: m.defaults.values, params: m.defaults.params}}); }
-        else if (at.length) { removeAll(at.slice().reverse()); }
+        //: CHOICE B (Builder v3 §8.3): unchecked = inactive, its settings kept; checked again = the same settings
+        var off = at.filter(function (i) { return S.builder[i].enabled === false; });
+        if (ev.target.checked && off.length) { seq(off.map(function (i) { return {op: "toggle", index: i, enabled: true}; })); }
+        else if (ev.target.checked) { op({op: "add", criterion: {element: m.id, comparison: m.defaults.comparison, values: m.defaults.values, params: m.defaults.params}}); }
+        else { seq(at.filter(function (i) { return S.builder[i].enabled !== false; }).map(function (i) { return {op: "toggle", index: i, enabled: false}; })); }
       };
       var more = box.querySelector("[data-more]");
       if (more) more.onclick = function () {
@@ -346,7 +352,7 @@ SCRIPT = r"""
         " Paris · last 4h close " + paris(res.instants.four_hours) + "<br><b>" + pass + " of " + rows.length + "</b> pass in this sample — not the whole market.</p>";
       rows.forEach(function (r) {
         var st = r.selected ? "pass" : r.incomplete ? "incomplete" : r.verdicts.some(function (v) { return v.state === "fail"; }) ? "fail" : "undecidable";
-        var why = r.selected ? "every criterion passes" : r.verdicts.filter(function (v) { return v.state !== "pass"; }).map(function (v) {
+        var why = r.selected ? "every criterion passes" : r.verdicts.filter(function (v) { return v.state !== "pass" && v.state !== "off"; }).map(function (v) {
           return v.label + (v.state === "not_computed" ? " · not computed yet" : v.reason ? " · " + v.reason : ""); }).join(" · ");
         h += '<div class="bres" data-coin="' + esc(r.coin) + '"><b>' + esc(r.coin) + '<span class="' + st + '">' + {pass: "passes", fail: "fails", undecidable: "undecidable", incomplete: "incomplete"}[st] +
           "</span></b><small>" + esc(why) + "</small></div>"; });

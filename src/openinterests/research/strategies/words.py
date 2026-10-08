@@ -121,7 +121,12 @@ def rule(c: dict) -> str:
 
 
 def criterion(c: dict) -> tuple:
-    """(label, where, rule)."""
+    """(label, where, rule) — an inactive one's rule ends « · off »."""
+    label, where, said = _criterion(c)
+    return label, where, said + (" · off" if c.get("enabled") is False else "")
+
+
+def _criterion(c: dict) -> tuple:
     label, where = LABELS[c["element"]]
     if c["element"] == "divergence":
         where = c["params"]["timeframe"]

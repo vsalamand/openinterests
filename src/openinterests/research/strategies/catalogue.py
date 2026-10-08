@@ -118,7 +118,15 @@ _ENGINE.update({"4h.change_24h": ("m.change", "24h"), "4h.change_7d": ("m.change
 
 
 def as_builder(c: dict) -> "dict | None":
-    """The builder criterion with exactly `c`'s definition, or None (then `c` is kept as is)."""
+    """The builder criterion with exactly `c`'s definition, or None (then `c` is kept as is);
+    an inactive criterion's twin is inactive too."""
+    twin = _as_builder(c)
+    if twin is not None and c.get("enabled") is False:
+        twin = dict(twin, enabled=False)
+    return twin
+
+
+def _as_builder(c: dict) -> "dict | None":
     e = c["element"]
     if registry.generic(e) or e == "divergence":
         return c
