@@ -33,7 +33,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "font:inherit;margin:8px 0}.bres{border-top:1px solid #1E1E22;padding:8px 0}.bres b{display:flex;justify-content:space-between}"
        ".bres small{color:#9A9A96;display:block}.pass{color:#4ADE80}.fail{color:#FB7185}.undecidable{color:#FBBF24}"
        ".incomplete{color:#9A9A96}.bstale{background:rgba(251,191,36,.12);color:#FBBF24;border-radius:9px;padding:7px 9px;"
-       "font-size:12.5px;margin:8px 0}.bsheetbtn{display:none}@media(max-width:800px){.bpv{display:none}.bpv.open{display:block;"
+       "font-size:12.5px;margin:8px 0}.bsheetbtn{display:none}#bpvclose{display:none}@media(max-width:800px){#bpvclose{display:inline-flex}.bpv{display:none}.bpv.open{display:block;"
        "position:fixed;inset:auto 0 0 0;max-height:78vh;overflow:auto;border:0;border-top:1px solid #2A2A2F;border-radius:18px 18px 0 0;"
        "z-index:20;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}.bsheetbtn{display:flex;position:sticky;bottom:0;"
        "width:100%;justify-content:space-between;border:0;border-top:1px solid #1E1E22;background:#0E0E11;color:#F2F2F0;"
@@ -393,7 +393,8 @@ SCRIPT = r"""
   function paris(ms, secs) { var o = {hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}; if (secs) o.second = "2-digit";
     return new Date(ms).toLocaleTimeString("en-GB", o); }
   function panel() {
-    var P = S.preview, h = '<div class="bpvh"><h3>Preview</h3><button class="bbtn" id="brun">' + (P && P.preview ? "Run again" : "Run preview") + "</button></div>" +
+    var P = S.preview, h = '<div class="bpvh"><h3>Preview</h3><button class="bbtn" id="brun">' + (P && P.preview ? "Run again" : "Run preview") +
+      '</button><button class="bbtn" id="bpvclose" aria-label="Close the preview">Close</button></div>' +
       '<input id="bcoins" aria-label="Markets of the sample" value="' + esc(S.doc.selection.universe.allow || !el("bcoins") ? coins() : el("bcoins").value) + '">';
     if (!P || !P.preview) { h += '<p class="bsay">Runs the ' + (S.draft ? "draft" : "saved version") + " on the markets above at the last closes. Nothing is saved or activated by a preview.</p>"; }
     else {
@@ -411,6 +412,7 @@ SCRIPT = r"""
     }
     el("bpv").innerHTML = h;
     el("brun").onclick = run;
+    el("bpvclose").onclick = function () { el("bpv").classList.remove("open"); };
     el("bsheetlbl").textContent = P && P.preview ? "Preview · " + paris(P.preview.at_ms) + (P.fresh ? "" : " · outdated") : "Preview · not run yet";
   }
   //: A SELECTED MARKET'S PLAN, its worst allowed entry price and its execution status (§1bis.5)
