@@ -46,8 +46,11 @@ def tell(r: ev.Reading, c: dict, now_ms: int) -> "dict | None":
                                              and x["confirmed_ms"] == (live["extended"] or [live["fired_ms"]])[-1])
     bear, step = side == "bearish", ev.DIVERGENCE_TF[p["timeframe"]][0]
     (ta, pa), (tb, pb) = e["first"], e["second"]
+    #: THE PIVOTS' DATES: a Weekly pivot is its week (Monday), any other its candle's time
+    span = (f"week of {paris(ta).rsplit(' ', 1)[0]} → week of {paris(tb).rsplit(' ', 1)[0]}"
+            if p["timeframe"] == "Weekly" else f"{paris(ta)} → {paris(tb)} Paris")
     rows = [[f"Price pivot {'highs' if bear else 'lows'}", f"{pa} → {pb}",
-             f"{paris(ta)} → {paris(tb)} Paris · {'higher high' if bear else 'lower low'} · confirmed {paris(e['confirmed_ms'])}"]]
+             f"{span} · {'higher high' if bear else 'lower low'} · confirmed {paris(e['confirmed_ms'])}"]]
     if p["indicator"] != "cvd":
         ra, rb, state = e["rsi"]
         rows.append(["RSI 14 at the pivots", "unknown" if ra is None or rb is None else f"{ev._q(ra)} → {ev._q(rb)}",

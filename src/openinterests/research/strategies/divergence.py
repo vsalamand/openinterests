@@ -35,15 +35,15 @@ def rsi_series(closes: list, n: int = 14) -> list:
     out = [None] * min(len(closes), n)
     if len(moves) < n:
         return out
-    gain = sum(max(m, 0) for m in moves[:n]) / n
-    loss = sum(max(-m, 0) for m in moves[:n]) / n
+    gain = sum((max(m, D(0)) for m in moves[:n]), D(0)) / n
+    loss = sum((max(-m, D(0)) for m in moves[:n]), D(0)) / n
 
     def value():
         return D(100) if loss == 0 else D(100) - D(100) / (1 + gain / loss)
     out.append(value())
     for m in moves[n:]:
-        gain = (gain * (n - 1) + max(m, 0)) / n
-        loss = (loss * (n - 1) + max(-m, 0)) / n
+        gain = (gain * (n - 1) + max(m, D(0))) / n
+        loss = (loss * (n - 1) + max(-m, D(0))) / n
         out.append(value())
     return out
 
