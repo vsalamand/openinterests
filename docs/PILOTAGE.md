@@ -116,6 +116,13 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 5. **Éditeur de stratégies** (déployé 2026-10-07) : restent réservés la base de
    capital relue et datée à Confirm (R1), le mode des plafonds (R2), le
    plafond par plan (R3), toute alerte réelle, toute activation.
+7. **Strategy Builder v2** (mandat #791, construit le 2026-10-08) : lots 1 à 5
+   mergés (#792–#802, #804), main 17b4daaf ; le Screener des stratégies en
+   service attend ta validation visuelle (PR brouillon #803, étiquette stop,
+   empreintes dans `CANDIDATE.json`). Écrans réels :
+   `openinterests-reviews/11-strategy-builder-v2/real-screens/`. À décider à
+   la séance : valider les trois pages du Screener, puis déployer ou non le
+   builder. Rien n'est déployé ; aucune activation, aucun ordre changé.
 6. PR #755 : la merger ; son déploiement et le redémarrage du service
    d'approbation sont un checkpoint de campagne.
 
