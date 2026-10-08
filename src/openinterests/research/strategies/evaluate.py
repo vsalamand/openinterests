@@ -56,6 +56,7 @@ class Reading:
     comparators: "dict | None" = None        # {"BTC": (change_24h, change_7d), …}
     deltas: "dict | None" = None             # {"4h" | "1d": Binance USDⓈ-M net taker delta per candle, or why not read}
     candles: "dict | None" = None            # {"15m" | "1h" | "12h": candles, or why not read}
+    comparators_4h: "dict | None" = None     # {"BTC": change over the last closed 4h candle, …}
 
 
 def _pct(x) -> str:
@@ -316,6 +317,40 @@ def _generic(f, c, r):
     if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:
         return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
                           "params": {"n": c["params"].get("n", "14")}}, r.coin, f.candles(w))
+    if (e, w) in registry.WINDOW_SOURCE:
+        tf, n = registry.WINDOW_SOURCE[(e, w)]
+        got = f.candles(tf)
+        if isinstance(got, str):
+            return UNDECIDABLE, None, None, got
+        cs, at = got
+        if len(cs) < 2 * n + 1:
+            return UNDECIDABLE, None, at, f"{tf} history too short"
+        vol = lambda ks: sum((k["v"] * k["c"] for k in ks), D(0))      # noqa: E731
+        value = (cs[-1]["c"] / cs[-1 - n]["c"] - 1 if e == "m.change" else vol(cs[-n:]) if e == "m.volume"
+                 else (vol(cs[-n:]) / vol(cs[-2 * n:-n]) - 1 if vol(cs[-2 * n:-n]) else None))
+        if value is None:
+            return UNDECIDABLE, None, at, "no volume in the window before"
+        ok = _compare(value, c["comparison"], c["values"])
+        what = {"m.change": "price change", "m.volume": "volume", "m.volume_change": "volume change"}[e]
+        return (PASS if ok else FAIL), str(value), at, None if ok else f"{w} {what} out of band"
+    if e == "m.relative_strength" and w in ("24h", "4h"):
+        if w == "24h":
+            got = f.daily()
+            if isinstance(got, str):
+                return UNDECIDABLE, None, None, got
+            cs, at = got
+            mine, theirs = indicators.change(cs, 1), {k: v[0] for k, v in (r.comparators or {}).items()}
+        else:
+            got = f.candles("4h")
+            if isinstance(got, str):
+                return UNDECIDABLE, None, None, got
+            cs, at = got
+            mine, theirs = indicators.change(cs, 1), dict(r.comparators_4h or {})
+        theirs = {k: v for k, v in theirs.items() if k in indicators.comparators(r.coin)}
+        if not theirs:
+            return UNDECIDABLE, None, at, "comparator candle not served"
+        beaten = [k for k, v in theirs.items() if mine > v]
+        return (PASS if beaten else FAIL), (" · ".join(beaten) or "none"), at, None if beaten else f"no {w} outperformance"
     alias = registry.ALIASES.get((e, w))
     if alias is not None:
         v = judge({"element": alias[0], "comparison": c["comparison"], "values": c["values"],

@@ -33,7 +33,8 @@ AS_ENGINE = {"m.close_vs_ema": "daily.close_vs_ema", "m.rsi": "daily.rsi", "m.ad
              "m.change": "daily.change_24h", "m.body": "daily.body", "m.upper_wick": "daily.upper_wick",
              "m.funding": "ctx.funding", "m.structure_abc": "4h.structure_abc", "m.volume": "universe",
              "m.oi_change": "ctx.oi_vs_24h", "level.condition": "level.key",
-             "m.relative_strength": "daily.relative_strength_7d", "m.breakout_high": "daily.close_above_20d_high"}
+             "m.relative_strength": "daily.relative_strength_7d", "m.breakout_high": "daily.close_above_20d_high",
+             "m.volume_change": "daily.change_24h"}
 #: How the divergence criterion's indicator reads; the CVD's source is always named.
 INDICATORS = {"rsi": "RSI 14", "cvd": "Binance USDⓈ-M CVD", "both": "RSI 14 and Binance USDⓈ-M CVD",
               "either": "RSI 14 or Binance USDⓈ-M CVD"}

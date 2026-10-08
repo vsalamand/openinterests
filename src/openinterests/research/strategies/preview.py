@@ -61,12 +61,23 @@ INTRADAY = {"15m": "15m", "1h": "1h", "12h": "12h"}
 
 def candle_intervals(*docs) -> set:
     """The intraday intervals the documents' builder criteria need."""
-    return {c["params"]["window"] for d in docs if d for c in d["selection"]["criteria"]
-            if c["element"] in registry.CANDLE_KINDS and c["params"].get("window") in INTRADAY}
+    out = set()
+    for d in docs:
+        for c in (d or {"selection": {"criteria": []}})["selection"]["criteria"]:
+            w = (c.get("params") or {}).get("window")
+            #: a window's name is its timeframe whenever that timeframe is intraday (1h, 12h)
+            if w in INTRADAY and (c["element"] in registry.CANDLE_KINDS or (c["element"], w) in registry.WINDOW_SOURCE):
+                out.add(w)
+    return out
+
+
+def needs_4h_comparators(*docs) -> bool:
+    return any(c["element"] == "m.relative_strength" and c["params"].get("window") == "4h"
+               for d in docs if d for c in d["selection"]["criteria"])
 
 
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
-             oi_at=None, cvd=(), klines=binance.deltas, intraday=()) -> tuple:
+             oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False) -> tuple:
     """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself)."""
     if not coins or len(coins) > MAX_INSTRUMENTS:
         raise ValueError(f"a preview reads 1 to {MAX_INSTRUMENTS} instruments")
@@ -88,6 +99,11 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
             cs = [k for k in cs if k["t"] + DAY <= signal][-indicators.WINDOW:]
             if len(cs) >= 8:
                 comparators[n] = (indicators.change(cs, 1), indicators.change(cs, 7))
+    four = {}
+    for n in (("BTC", "ETH") if comparators_4h else ()):    # their last closed 4h change
+        cs = candles(n, "4h", 2)
+        if not isinstance(cs, str) and len(cs) >= 2:
+            four[n] = indicators.change(cs, 1)
     out = {}
     for coin in coins:
         values = ctx["ctx"].get(coin)
@@ -110,7 +126,7 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
         out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t,
                                daily=candles(coin, "1d", DAILY_DAYS), four_hours=candles(coin, "4h", 40),
                                ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None,
-                               candles=bars or None)
+                               candles=bars or None, comparators_4h=four or None)
     instants = {"four_hours": signal + H4, "daily": signal // DAY * DAY, "read": t}
     return out, instants, ctx
 
@@ -203,7 +219,8 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     """The preview of `doc` on `coins` (and of `base` on the same reads)."""
     cvd = cvd_intervals(doc, base)
     rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer,
-                                 oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base))
+                                 oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base),
+                                 comparators_4h=needs_4h_comparators(doc, base))
     rows = []
     for coin, r in rs.items():
         out = ev.evaluate(doc, r)

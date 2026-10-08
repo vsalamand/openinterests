@@ -39,9 +39,17 @@ CANDLE_KINDS = {"m.rsi": "daily.rsi", "m.adx": "daily.adx", "m.close_vs_ema": "d
                 "m.breakout_high": "daily.close_above_20d_high", "m.body": "daily.body",
                 "m.upper_wick": "daily.upper_wick"}
 CANDLE_WINDOWS = ("15m", "1h", "4h", "12h", "1W")
+#: THE WINDOWS READ ON CLOSED CANDLES: (element, window) → (timeframe, candles in the window).
+#: A price change compares the last close with the close a window before; a volume adds
+#: volume × close over the window — an estimate, said as such; a volume change compares
+#: that sum with the window before.
+WINDOW_SOURCE = {("m.change", "1h"): ("1h", 1), ("m.change", "4h"): ("4h", 1), ("m.change", "30d"): ("1D", 30),
+                 ("m.volume", "1h"): ("1h", 1), ("m.volume", "4h"): ("4h", 1), ("m.volume", "7d"): ("1D", 7),
+                 ("m.volume_change", "1h"): ("1h", 1), ("m.volume_change", "4h"): ("4h", 1),
+                 ("m.volume_change", "12h"): ("12h", 1), ("m.volume_change", "24h"): ("1D", 1)}
 #: Computed by the evaluator from a value the engine already reads, or from closed candles.
-DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h")} | {
-    (e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS}
+DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h"), ("m.relative_strength", "24h"),
+          ("m.relative_strength", "4h")} | {(e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS} | set(WINDOW_SOURCE)
 
 #: Shown in the catalogue, never offered: (status, reason) per window.
 UNAVAILABLE = {
