@@ -21,9 +21,11 @@ from openinterests.research.momentum_breakout import record as _rec
 
 SCHEMA = "openinterests-strategy/1"
 CLOCKS = ("4h-close", "session-openings")
-RESULTS = ("watch", "plan:4h-structure-long", "plan:daily-breakout-long", "alert")
+RESULTS = ("watch", "plan:4h-structure-long", "plan:daily-breakout-long", "alert",
+           #: A PLAN COMPOSED OF SEPARATE MODULES (Builder v3 §1bis), its composition stored
+           "plan:composed")
 #: The result an editor offers; the others exist to read the versions kept.
-EDITABLE_RESULTS = ("watch", "plan:4h-structure-long")
+EDITABLE_RESULTS = ("watch", "plan:4h-structure-long", "plan:composed")
 MARKETS = ("first", "all")
 CAPITAL_BASES = ("reference", "hyperliquid_account_value")
 CAP_MODES = ("alert", "block_at_approval", "block_at_issuance")
@@ -192,7 +194,8 @@ SPEC = {
                                #: ONLY THESE MARKETS (Builder v3 §1): absent, every market of `markets`
                                "allow": _rec.added(_rec.listof(_rec.STR))},
                   "criteria": _rec.listof(_rec.STR)},           # each judged by `_criterion`
-    "result": {"kind": _rec.enum(*RESULTS), "template": _rec.listof(_rec.STR)},
+    "result": {"kind": _rec.enum(*RESULTS), "template": _rec.listof(_rec.STR),
+               "composition": _rec.added(_rec.listof(_rec.STR))},    # judged by `composition.check`
     "risk": {"capital_base": _rec.enum(*CAPITAL_BASES), "risk_per_plan": _rec.DEC,
              "stop_max": _rec.DEC, "r_at_limit": _rec.opt(_rec.DEC), "validity_hours": _rec.INT,
              "plans_per_detection": _rec.INT,
@@ -212,7 +215,8 @@ def validate(doc: dict, *, editable: bool = False) -> list:
     if errors:
         return errors
     stripped = dict(doc, selection=dict(doc["selection"], criteria=[]),
-                    result=dict(doc["result"], template=[]))
+                    result=dict(doc["result"], template=[],
+                                **({"composition": []} if "composition" in doc["result"] else {})))
     #: THE SHAPE by the plan fiche's own checker; the criteria and the template, below.
     _rec._check(stripped, SPEC, "$", errors)
     for i, c in enumerate(doc["selection"].get("criteria") or []):
@@ -223,6 +227,16 @@ def validate(doc: dict, *, editable: bool = False) -> list:
     if allow is not None and (not allow or len(set(allow)) != len(allow) or any(
             not isinstance(a, str) or not a or a != a.strip() for a in allow)):
         errors.append("$.selection.universe.allow: a non-empty list of distinct market names")
+    comp = doc["result"].get("composition")
+    if doc["result"].get("kind") == "plan:composed" or comp is not None:
+        from . import composition
+        if doc["result"].get("kind") != "plan:composed":
+            errors.append("$.result.composition: only a composed plan stores a composition")
+        else:
+            structure = any(isinstance(c, dict) and c.get("enabled") is not False and (
+                c.get("element") == "4h.structure_abc" or (c.get("element") == "m.structure_abc" and (
+                    c.get("params") or {}).get("window") == "4h")) for c in doc["selection"].get("criteria") or [])
+            errors += composition.check(comp, has_structure=structure)
     template = doc["result"].get("template")
     if not isinstance(template, dict) or any(not isinstance(v, str) for v in template.values()):
         errors.append("$.result.template: an object of strings")

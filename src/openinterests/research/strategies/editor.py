@@ -119,6 +119,17 @@ class Editor:
                         momentum.version(store.RUNNING[momentum.ID])["result"]["template"]
                         if op["kind"] == "plan:4h-structure-long" else {})
                 rules["result"] = {"kind": op["kind"], "template": dict(template)}
+                if op["kind"] == "plan:composed":            # the exploration defaults, labelled as such
+                    from . import composition
+                    rules["result"] = {"kind": "plan:composed", "template": {},
+                                       "composition": copy.deepcopy(composition.DEFAULTS)}
+            elif kind == "compose":                         # one module of a composed plan
+                comp = rules["result"].get("composition")
+                if comp is None:
+                    raise Refused("only a composed plan has modules to set")
+                if op["module"] not in ("direction", "entry", "stop", "target", "validity"):
+                    raise Refused(f"{op['module']!r} is not a module of a plan")
+                comp[op["module"]] = op["value"]
             elif kind == "risk":
                 if op["field"] in EXPOSURE_FIELDS:
                     rules["risk"]["exposure"][op["field"]] = op["value"]

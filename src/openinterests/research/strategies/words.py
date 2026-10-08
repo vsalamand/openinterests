@@ -39,7 +39,8 @@ AS_ENGINE = {"m.close_vs_ema": "daily.close_vs_ema", "m.rsi": "daily.rsi", "m.ad
 INDICATORS = {"rsi": "RSI 14", "cvd": "Binance USDⓈ-M CVD", "both": "RSI 14 and Binance USDⓈ-M CVD",
               "either": "RSI 14 or Binance USDⓈ-M CVD"}
 KINDS = {"plan:4h-structure-long": "Plan · 4h structure long", "watch": "Watch",
-         "plan:daily-breakout-long": "Plan · Daily breakout long", "alert": "Alert"}
+         "plan:daily-breakout-long": "Plan · Daily breakout long", "alert": "Alert",
+         "plan:composed": "Plan · composed (preview exploration)"}
 
 
 def _pct(x, sign: bool = True) -> str:

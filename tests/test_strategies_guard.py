@@ -36,3 +36,10 @@ def test_no_message_path_exists_from_a_strategy():
     senders = {str(p.name): sorted(n for n in _imports(p) if "notify" in n or "telegram" in n.lower() or "smtplib" in n)
                for p in mine}
     assert {k: v for k, v in senders.items() if v} == {}
+
+
+def test_no_order_path_reads_a_composition():
+    """Builder v3 §1bis.7: a composed plan is a preview exploration — no detection, order path
+    or message reads the composition, its module or its key."""
+    readers = {str(p.relative_to(SRC)) for p in GUARDED if "composition" in p.read_text(encoding="utf-8")}
+    assert readers == set()
