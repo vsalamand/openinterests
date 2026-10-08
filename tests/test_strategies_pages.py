@@ -102,3 +102,10 @@ def test_every_link_of_the_list_leads_to_a_rendered_page(tmp_path):
     for link in links:
         assert link.rstrip("/") + "/index.html" in files or link + "index.html" in files, link
     assert '<h1 id="bname">ttttt</h1>' in files["strategies/ttttt/edit/index.html"]
+
+
+def test_the_new_strategy_line_says_it_aims_at_a_plan(tmp_path):
+    """Builder v3 §8.7 (Vincent, 2026-10-08): a new strategy is no Watch any more."""
+    store.seed(tmp_path)
+    listing = pages.render(tmp_path)["strategies/index.html"]
+    assert "a draft that aims at a trade plan — plans in preview only" in listing and "a Watch until" not in listing

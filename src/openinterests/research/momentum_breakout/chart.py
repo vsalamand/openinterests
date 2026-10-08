@@ -208,20 +208,24 @@ def closed(p: dict, *, exit_ms: int) -> dict:
 #: the price now with its value, says it is Hyperliquid's and quotes prices to
 #: the market's own precision; the card's picture is unchanged.
 DRAW_JS = r"""
-//: A·B·C ON THE CANDLE THAT CARRIES THE PIVOT (2026-10-08): on 1h or 15m, each letter sits on
-//: the sub-candle of its 4h candle whose high (B) or low (A, C) is the pivot's price — else on
-//: the window's extreme (another network's candles) — never at the 4h candle's first hour.
+//: A·B·C ON THE CANDLE THAT CARRIES THE PIVOT (2026-10-08): on 1h or 15m, a letter sits on
+//: the sub-candle of its 4h candle whose high (B) or low (A, C) is the pivot's price; on 4H, on
+//: the pivot's own candle. No candle carrying it — a window not loaded, another network's
+//: prices — and the letter is not drawn: never on a candle that does not carry its pivot.
 function oiAbcMarkers(abc, bars, tfs) {
-  var H4 = 14400;
-  return abc.map(function (m) {
-    var t = Math.floor(m.time / tfs) * tfs, high = m.name === "B";
+  var H4 = 14400, out = [];
+  abc.forEach(function (m) {
+    var high = m.name === "B", at = null;
     if (tfs < H4) {
-      var inside = bars.filter(function (b) { return b.time >= m.time && b.time < m.time + H4; });
-      var at = inside.filter(function (b) { return Math.abs((high ? b.high : b.low) - m.price) <= 1e-9 * Math.abs(m.price); })[0];
-      if (!at && inside.length) at = inside.reduce(function (x, y) { return (high ? y.high > x.high : y.low < x.low) ? y : x; });
-      if (at) t = at.time;
+      at = bars.filter(function (b) { return b.time >= m.time && b.time < m.time + H4 &&
+        Math.abs((high ? b.high : b.low) - m.price) <= 1e-9 * Math.abs(m.price); })[0] || null;
+    } else {
+      var t = Math.floor(m.time / tfs) * tfs;
+      at = bars.filter(function (b) { return b.time === t; })[0] || null;
     }
-    return {time: t, position: high ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name}; });
+    if (at) out.push({time: at.time, position: high ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name});
+  });
+  return out;
 }
 function oiDrawChart(el, p, o) {
   o = o || {};
