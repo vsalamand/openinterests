@@ -126,4 +126,5 @@ def preview_page() -> str:
             '<button class="primary" id="oirun">Preview</button></div></div><p class="say" id="oisay"></p>'
             '<div id="oidata"></div><div id="oirows"></div><div id="oidetail"></div>'
             f'<script>{SCRIPT}</script>')
-    return ui.shell("Preview", "Strategies", body, tabs=False)
+    from .builder_page import STILL
+    return ui.shell("Preview", "Strategies", STILL + body, tabs=False)

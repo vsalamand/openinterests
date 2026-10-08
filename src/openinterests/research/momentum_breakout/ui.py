@@ -240,7 +240,8 @@ var fd=document.querySelector("[data-funding]");
 function fund(){if(!fd)return;var l=3600000-Date.now()%3600000,p=function(x){return String(x).padStart(2,"0");};
   fd.textContent=p(Math.floor(l/3600000))+":"+p(Math.floor(l/60000)%60)+":"+p(Math.floor(l/1000)%60);}
 fund();setInterval(fund,1000);
-setTimeout(function(){location.reload();},60000);
+//: a page being edited (the builder, a preview) never reloads under its user's hands
+if(!document.querySelector("[data-still]"))setTimeout(function(){location.reload();},60000);
 })();
 """
 

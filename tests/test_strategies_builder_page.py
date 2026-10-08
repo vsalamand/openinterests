@@ -21,6 +21,9 @@ def _serve(tmp_path):
     page = site / "strategies" / momentum.ID / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(momentum.ID, momentum.NAME))
+    from openinterests.research.momentum_breakout import ui
+    for name, text in ui.assets().items():                  # the site's own script and style
+        (site / name).write_text(text)
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
     dash = _dashboard()
     dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
@@ -118,7 +121,7 @@ def test_the_preview_panel_stays_attached_to_what_it_simulated(tmp_path, monkeyp
             p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX, DOGE') } catch (e) {}")
             p.goto(url)
             p.wait_for_selector("#bpv #brun")
-            assert "Not simulated" not in p.text_content("#bstates") and "Run" == p.text_content("#brun")
+            assert "Not simulated" not in p.text_content("#bstates") and "Run preview" == p.text_content("#brun")
             p.click(".bmet[data-m='m.rsi'] .bcfg [data-w='4h']")                     # a draft
             p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Draft') >= 0")
             p.click("#brun")
@@ -170,6 +173,56 @@ def test_the_preview_stays_in_view_while_the_criteria_scroll(tmp_path):
             for sel in ("#bpv", ".brail"):
                 box = p.locator(sel).bounding_box()
                 assert head - 1 <= box["y"] <= head + 1, (sel, box, head)
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
+    """Set says what it took; the corner cross removes one window; « + Add … on another
+    window » is its own control; unchecking removes every window of the criterion; one
+    preview control; the page never reloads under its user's hands."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.clock.install()
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.evaluate("window.__same = 1")
+            rsi = ".bmet[data-m='m.rsi']"
+            assert p.locator(f"{rsi} .bcfg [data-k=rm]").count() == 1
+            assert "Remove" not in p.text_content(f"{rsi} .bset")             # no Remove beside Set
+            assert p.text_content(f"{rsi} .badd") == "+ Add RSI 14 on another window"
+            #: Set: what it took, said under the card, the draft marked
+            p.fill(f"{rsi} .bcfg [data-v='0']", "52")
+            p.click(f"{rsi} .bcfg [data-k=set]")
+            p.wait_for_selector(f"{rsi} .bflash")
+            assert p.text_content(f"{rsi} .bflash") == "✓ Set — in the draft; Save as v5 keeps it"
+            assert crit(root, "m.rsi")[0]["values"][0] == "52"
+            #: + Add, then the corner cross removes that one window only
+            p.click(f"{rsi} .badd")
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 2")
+            p.click(f"{rsi} .bcfg:nth-of-type(2) .bx")
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 1")
+            assert len(crit(root, "m.rsi")) == 1
+            #: unchecking removes every window
+            p.click(f"{rsi} .badd")
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 2")
+            p.uncheck(f"{rsi} input[type=checkbox]")
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 0")
+            assert crit(root, "m.rsi") == []
+            #: one preview control
+            assert p.locator("#bprev").count() == 0
+            assert p.locator("button:visible", has_text="Run preview").count() == 1
+            #: no reload: a minute and more later, the same document
+            p.clock.run_for(61_000)
+            p.wait_for_timeout(300)
+            assert p.evaluate("window.__same") == 1
             b.close()
     finally:
         for s in servers:

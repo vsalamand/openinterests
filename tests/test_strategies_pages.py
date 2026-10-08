@@ -86,3 +86,19 @@ def test_the_list_shows_drafts_activation_and_the_last_preview(tmp_path):
     e.edit(momentum.ID, {"op": "set", "index": 1, "values": ["50", "75"]})
     page = pages.render(tmp_path)["strategies/index.html"]
     assert "· outdated" in page and "Draft · from v4</div>" in page and "unsaved changes" in page
+
+
+def test_every_link_of_the_list_leads_to_a_rendered_page(tmp_path):
+    """Found in production (2026-10-08): a strategy created and never saved was listed
+    with a link to its builder, and the builder was not rendered — a 404."""
+    import re
+
+    from openinterests.research.strategies import editor as ed
+    store.seed(tmp_path)
+    ed.Editor(tmp_path).create("ttttt", "ttttt")
+    files = pages.render(tmp_path)
+    links = set(re.findall(r'href="(strategies/[^"?#]+)"', files["strategies/index.html"]))
+    assert "strategies/ttttt/edit/" in links
+    for link in links:
+        assert link.rstrip("/") + "/index.html" in files or link + "index.html" in files, link
+    assert '<h1 id="bname">ttttt</h1>' in files["strategies/ttttt/edit/index.html"]

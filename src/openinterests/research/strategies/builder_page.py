@@ -52,7 +52,12 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "font:inherit;font-weight:600;padding:13px 2px;cursor:pointer;text-align:left}.bfamh span{margin-left:auto;color:#9A9A96;"
        "font-weight:400;font-size:13px}.bmet{border:1px solid #1E1E22;border-radius:12px;margin:0 0 8px;padding:11px 13px;background:#111114}"
        ".bmet label{display:flex;gap:10px;cursor:pointer}.bmet input[type=checkbox]{width:18px;height:18px;accent-color:#58A6FF}"
-       ".bmet small{display:block;color:#9A9A96}.bcfg{margin:10px 0 0 28px;padding-top:10px;border-top:1px solid #1E1E22}"
+       ".bmet small{display:block;color:#9A9A96}.bcfg{position:relative;margin:10px 0 0 28px;padding:10px 34px 0 0;border-top:1px solid #1E1E22}"
+       ".bx{position:absolute;top:6px;right:0;width:28px;height:28px;border:1px solid #2A2A2F;border-radius:8px;background:#141416;"
+       "color:#9A9A96;font-size:16px;line-height:1;cursor:pointer}.bx:hover{color:#FB7185;border-color:#FB7185}"
+       ".badd{display:block;margin:10px 0 0 28px;width:calc(100% - 28px);border:1px dashed #3A3A40;background:none;color:#58A6FF;"
+       "border-radius:10px;padding:9px 12px;font:inherit;text-align:left;cursor:pointer}"
+       ".bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
        ".bwin{display:flex;flex-wrap:wrap;gap:6px}.bwin button{border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;"
        "border-radius:9px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}.bwin button[aria-pressed=true]"
        "{background:#F2F2F0;color:#0B0B0D}.bwin .configurable,.bwin .signal{border-style:dashed}.bwin button:disabled"
@@ -99,7 +104,9 @@ SCRIPT = r"""
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
   function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft; }
-  function op(body) { post("edit", body).then(function (r) { if (r[0] !== 200) return say(r[1].say || "Nothing written."); say(""); take(r[1], true); render(); }); }
+  function op(body, flash) { post("edit", body).then(function (r) {
+    if (r[0] !== 200) { S.flash = flash ? {i: flash.i, ok: false, text: r[1].say || "Nothing written."} : null; if (!flash) say(r[1].say || "Nothing written."); return render(); }
+    say(""); take(r[1], true); S.flash = flash ? {i: flash.i, ok: true, text: flash.text.replace("{v}", S.doc.version)} : null; render(); }); }
   var METRICS = {}; K.cat.families.forEach(function (f) { f.metrics.forEach(function (m) { METRICS[m.id] = [m, f.name]; }); });
   // the top bar: the states, never merged; activation is never here
   function top() {
@@ -130,7 +137,7 @@ SCRIPT = r"""
   function stored(m, v) { return pct(m.unit) ? shift(v.trim(), -2) : v.trim(); }
   function block(m, i) {
     var c = S.builder[i], w = winOf(m, c), win = m.windows.filter(function (x) { return x.window === w; })[0] || {says: ""};
-    var out = '<div class="bcfg" data-i="' + i + '"><div class="bwin">' + m.windows.map(function (x) {
+    var out = '<div class="bcfg" data-i="' + i + '"><button class="bx" data-k="rm" aria-label="Remove this window" title="Remove this window">×</button><div class="bwin">' + m.windows.map(function (x) {
       return '<button class="' + x.status + '" data-w="' + esc(x.window) + '" aria-pressed="' + (x.window === w) + '"' + (USABLE[x.status] ? "" : " disabled") +
         ' title="' + esc(x.says) + '">' + esc(x.window) + "</button>"; }).join("") + "</div>";
     out += '<p class="bsay' + (win.status === "computed" ? "" : " nc") + '">' + esc(win.says) +
@@ -141,7 +148,8 @@ SCRIPT = r"""
     for (var j = 0; j < n; j++) { out += (j ? "<span>to</span>" : "") + '<input data-v="' + j + '" inputmode="decimal" value="' + esc(c.values[j] == null ? "" : shown(m, c.values[j])) + '">'; }
     out += (n ? "<span>" + esc(m.unit) + "</span>" : "") + Object.keys(m.params).map(function (k) {
       return '<select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select>"; }).join("") +
-      '<button class="bbtn" data-k="set">Set</button><button class="bbtn" data-k="rm">Remove</button></div>';
+      '<button class="bbtn" data-k="set">Set</button></div>';
+    if (S.flash && S.flash.i === i) { out += '<p class="bflash' + (S.flash.ok ? "" : " no") + '" role="status">' + esc(S.flash.text) + "</p>"; }
     if (m.presets.length) { out += '<div class="bset">' + m.presets.map(function (p, k) { return '<button class="bpre" data-pre="' + k + '">' + esc(p.label) + "</button>"; }).join("") + "</div>"; }
     return out + "</div>";
   }
@@ -162,7 +170,7 @@ SCRIPT = r"""
         var at = holds(m.id);
         html += '<div class="bmet" data-m="' + m.id + '"><label><input type="checkbox"' + (at.length ? " checked" : "") + '><span>' + esc(m.label) +
           "<small>" + esc(m.what) + "</small></span></label>" + at.map(function (i) { return block(m, i); }).join("") +
-          (at.length ? '<button class="bbtn" data-more="1" style="margin:8px 0 0 28px">+ Another window</button>' : "") + "</div>"; });
+          (at.length ? '<button class="badd" data-more="1">+ Add ' + esc(m.label) + " on another window</button>" : "") + "</div>"; });
       html += "</div>";
     });
     var kept = S.builder.map(function (b, i) { return b ? "" : '<div class="bmet"><b>' + esc(w[i][0]) + "</b> · " + esc(w[i][1] + " · " + w[i][2]) +
@@ -173,6 +181,8 @@ SCRIPT = r"""
         "<small>" + esc(u.windows[0].says) + "</small></div>"; }).join("") + "</div>";
     el("bfams").innerHTML = html;
   }
+  function removeAll(idx) { if (!idx.length) return; post("edit", {op: "remove", index: idx[0]}).then(function (r) {
+    if (r[0] !== 200) { say(r[1].say || "Nothing written."); return render(); } take(r[1], true); if (idx.length > 1) return removeAll(idx.slice(1)); render(); }); }
   function wireCriteria() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-rm]"), function (b) { b.onclick = function () { op({op: "remove", index: +b.dataset.rm}); }; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-fam]"), function (b) { b.onclick = function () { S.open[b.dataset.fam] = !S.open[b.dataset.fam]; render(); }; });
@@ -180,7 +190,7 @@ SCRIPT = r"""
       var m = METRICS[box.dataset.m][0], at = holds(m.id);
       box.querySelector("input[type=checkbox]").onchange = function (ev) {
         if (ev.target.checked) { op({op: "add", criterion: {element: m.id, comparison: m.defaults.comparison, values: m.defaults.values, params: m.defaults.params}}); }
-        else if (at.length) { op({op: "remove", index: at[at.length - 1]}); }
+        else if (at.length) { removeAll(at.slice().reverse()); }
       };
       var more = box.querySelector("[data-more]");
       if (more) more.onclick = function () {
@@ -202,7 +212,7 @@ SCRIPT = r"""
           for (var j = 0; j < n; j++) { var x = cfg.querySelector('[data-v="' + j + '"]'); vals.push(x && x.value.trim() ? stored(m, x.value) : (m.defaults.values[j] || "0")); }
           c.values = vals;
           Array.prototype.forEach.call(cfg.querySelectorAll("[data-p]"), function (s) { c.params[s.dataset.p] = s.value; });
-          send(); };
+          op({op: "replace", index: i, criterion: c}, {i: i, text: "✓ Set — in the draft; Save as v{v} keeps it"}); };
       });
     });
   }
@@ -272,7 +282,7 @@ SCRIPT = r"""
   function paris(ms, secs) { var o = {hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}; if (secs) o.second = "2-digit";
     return new Date(ms).toLocaleTimeString("en-GB", o); }
   function panel() {
-    var P = S.preview, h = '<div class="bpvh"><h3>Preview</h3><button class="bbtn" id="brun">' + (P && P.preview ? "Run again" : "Run") + "</button></div>" +
+    var P = S.preview, h = '<div class="bpvh"><h3>Preview</h3><button class="bbtn" id="brun">' + (P && P.preview ? "Run again" : "Run preview") + "</button></div>" +
       '<input id="bcoins" aria-label="Markets of the sample" value="' + esc(el("bcoins") ? el("bcoins").value : coins()) + '">';
     if (!P || !P.preview) { h += '<p class="bsay">Runs the ' + (S.draft ? "draft" : "saved version") + " on the markets above at the last closes. Nothing is saved or activated by a preview.</p>"; }
     else {
@@ -307,7 +317,6 @@ SCRIPT = r"""
   window.addEventListener("resize", pin);
   function render() { top(); nav(); criteria(); wireCriteria(); levels(); risk(); output(); loadPreview(); }
   el("bsearch").oninput = function () { criteria(); wireCriteria(); };
-  el("bprev").onclick = function () { el("bpv").classList.add("open"); run(); };
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
   el("baddlvl").onclick = function () { op({op: "add", criterion: {element: "level.condition", comparison: "closes_above", values: [],
     params: {candle: "4H", level: "prev_high", period: "Weekly"}}}); };
@@ -330,6 +339,9 @@ OUTPUTS = [["watch", "Watchlist", "The markets that pass appear in the Screener 
            ["alert", "Alert", "A message when the strategy fires. Not available yet — no runtime sends it.", True]]
 
 
+#: The marker the site's script reads: this page is not reloaded every minute.
+STILL = '<i data-still hidden></i>'
+
 def builder_page(ident: str, name: str) -> str:
     """The builder of strategy `ident` (or, with an empty id, of the one named in the address)."""
     from . import levels as lv
@@ -337,7 +349,7 @@ def builder_page(ident: str, name: str) -> str:
          "risk": [list(f) for f in edit_page.RISK]}
     body = (pages.CSS + CSS + '<div class="btop"><div class="brow">'
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><h1 id="bname">{h(name)}</h1>'
-            '<button class="bbtn" id="bprev">Preview</button><button class="bbtn pri" id="bsave">Save</button>'
+            '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div><div class="bst" id="bstates"></div>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             '<a id="bvers" href="strategies/">Versions and differences</a>'
@@ -362,5 +374,5 @@ def builder_page(ident: str, name: str) -> str:
             '<button class="bsheetbtn" id="bsheet"><span id="bsheetlbl">Preview</span><span>⌃</span></button>'
             f'<script type="application/json" id="oicat">{json.dumps(k).replace("</", "<\\/")}</script>'
             f'<script>{SCRIPT}</script>')
-    return ui.shell(f"{name} · builder", "Strategies", body, tabs=False)
+    return ui.shell(f"{name} · builder", "Strategies", STILL + body, tabs=False)
 
