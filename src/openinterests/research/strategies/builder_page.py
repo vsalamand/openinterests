@@ -26,7 +26,8 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".bmenu{position:absolute;right:16px;top:56px;background:#18181C;border:1px solid #2A2A2F;border-radius:12px;padding:6px;z-index:9}"
        ".bmenu a,.bmenu button{display:block;width:100%;text-align:left;border:0;background:none;color:#F2F2F0;padding:9px 12px;"
        "border-radius:8px;font:inherit;text-decoration:none;cursor:pointer}.bmenu .off{color:#6E6E6A;cursor:default}"
-       ".bbody{display:grid;grid-template-columns:180px minmax(0,1fr) 300px}.bpv{border-left:1px solid #1E1E22;padding:14px;"
+       ".bbody{display:grid;grid-template-columns:180px minmax(0,1fr) 300px}.brail,.bpv{position:sticky;top:var(--bh,96px);"
+       "align-self:start;max-height:calc(100vh - var(--bh,96px));overflow:auto}.bpv{border-left:1px solid #1E1E22;padding:14px;"
        "background:#0E0E11}.bpv h3{margin:0;font-size:15px}.bpvh{display:flex;justify-content:space-between;align-items:center;gap:8px}"
        ".bpv input{width:100%;background:#0B0B0D;border:1px solid #2A2A2F;color:#F2F2F0;border-radius:9px;padding:7px 9px;"
        "font:inherit;margin:8px 0}.bres{border-top:1px solid #1E1E22;padding:8px 0}.bres b{display:flex;justify-content:space-between}"
@@ -115,7 +116,7 @@ SCRIPT = r"""
     el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save as v" + d.version : "Saved";
 
     el("bvers").href = "strategies/" + K.id + "/versions/";
-  }
+   pin(); }
   function nav() {
     var html = SECTIONS.map(function (s) { return '<button data-sec="' + s[0] + '" aria-current="' + (S.section === s[0]) + '">' + s[1] + "</button>"; }).join("");
     el("brail").innerHTML = html; el("btabs").innerHTML = html;
@@ -302,6 +303,8 @@ SCRIPT = r"""
         if (r[0] !== 200) return say(r[1].say || "No preview.");
         say(""); loadPreview(); });
   }
+  function pin() { document.documentElement.style.setProperty("--bh", document.querySelector(".btop").offsetHeight + "px"); }
+  window.addEventListener("resize", pin);
   function render() { top(); nav(); criteria(); wireCriteria(); levels(); risk(); output(); loadPreview(); }
   el("bsearch").oninput = function () { criteria(); wireCriteria(); };
   el("bprev").onclick = function () { el("bpv").classList.add("open"); run(); };

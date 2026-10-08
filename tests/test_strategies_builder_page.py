@@ -150,3 +150,27 @@ def test_the_preview_panel_stays_attached_to_what_it_simulated(tmp_path, monkeyp
     finally:
         for s in servers:
             s.shutdown()
+
+
+@pytest.mark.render
+def test_the_preview_stays_in_view_while_the_criteria_scroll(tmp_path):
+    """On a desktop the rail and the preview panel hold under the header: editing a
+    criterion far down the page keeps its result in view (§5)."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 800})
+            p.goto(url)
+            p.wait_for_selector("#bpv #brun", state="attached")
+            p.mouse.wheel(0, 2500)
+            p.wait_for_timeout(200)
+            head = p.evaluate("document.querySelector('.btop').getBoundingClientRect().bottom")
+            for sel in ("#bpv", ".brail"):
+                box = p.locator(sel).bounding_box()
+                assert head - 1 <= box["y"] <= head + 1, (sel, box, head)
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
