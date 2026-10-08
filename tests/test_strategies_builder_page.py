@@ -421,3 +421,30 @@ def test_the_plan_s_six_modules_and_its_statuses_v3_lot_6c(tmp_path):
     finally:
         for s in servers:
             s.shutdown()
+
+
+@pytest.mark.render
+def test_the_preview_sheet_closes_on_a_phone(tmp_path):
+    """Found recapturing the Builder v3 checkpoint (2026-10-08): on a phone the open preview
+    sheet covered its own button and nothing closed it. A Close control in the sheet's header
+    closes it; it is not shown on a desktop, where the panel is a column."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 400, "height": 860})
+            p.goto(url)
+            p.wait_for_selector("#bsheet")
+            p.click("#bsheet")
+            assert p.is_visible("#bpv") and p.is_visible("#bpvclose")
+            p.click("#bpvclose")
+            assert not p.is_visible("#bpv") and p.is_visible("#bsheet")
+            d = b.new_page(viewport={"width": 1280, "height": 900})
+            d.goto(url)
+            d.wait_for_selector("#bpv #brun", state="attached")
+            assert d.is_visible("#bpv") and not d.is_visible("#bpvclose")
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
