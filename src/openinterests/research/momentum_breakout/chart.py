@@ -233,7 +233,8 @@ function oiDrawChart(el, p, o) {
   var c = L.createChart(el, {autoSize: true,
     layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small},
     grid: {vertLines: {visible: false}, horzLines: {color: small ? "transparent" : "#161c25"}},
-    rightPriceScale: {visible: !small, borderVisible: false, scaleMargins: {top: .18, bottom: .08}},
+    //: the bottom margin leaves room for a letter under the lowest candle (A, C) — never clipped
+    rightPriceScale: {visible: !small, borderVisible: false, scaleMargins: {top: .18, bottom: small ? .08 : .14}},
     timeScale: {visible: !small, borderVisible: false, rightOffset: small ? 4 : 10},
     handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
