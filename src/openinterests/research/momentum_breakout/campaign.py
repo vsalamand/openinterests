@@ -32,9 +32,11 @@ from . import telegram as tg
 GO_FIELDS = ("campaign", "network", "account", "modules_sha256", "not_before", "not_after")
 NETWORK = "testnet"
 _HERE = Path(__file__).resolve().parent
-#: THE MOMENTUM MODULES THAT DECIDE AN ORDER, on top of the execution layer.
+#: THE MOMENTUM MODULES THAT DECIDE AN ORDER, on top of the execution layer — and the
+#: indicators the detection computes (Vincent, 2026-10-08: the RSI's defect sat outside the
+#: GO's digest; a change to it now closes a campaign like any module that decides an order).
 MODULES = ("testnet.py", "trader.py", "campaign.py", "intention.py", "follow.py",
-           "record.py", "telegram.py")
+           "record.py", "telegram.py", "indicators.py")
 
 
 def modules_digest() -> dict:

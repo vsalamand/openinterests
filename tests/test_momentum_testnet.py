@@ -109,3 +109,10 @@ def test_the_entry_order_leaves_0_2_percent_over_the_ask_never_above_the_buy_lim
     from openinterests.research.momentum_breakout import testnet as TNM
     assert TNM.entry_limit("3.45", 0, 3.5333) == 3.4569
     assert TNM.entry_limit("3.53", 0, 3.5333) == 3.5333
+
+
+def test_the_go_s_digest_covers_the_detection_s_indicators():
+    """Vincent, 2026-10-08: the RSI's defect sat in indicators.py, outside the digest; a change
+    to it must close the campaign like any module that decides an order."""
+    from openinterests.research.momentum_breakout import campaign
+    assert "momentum_breakout/indicators.py" in campaign.modules_digest()
