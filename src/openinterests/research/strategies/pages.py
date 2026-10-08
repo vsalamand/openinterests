@@ -81,6 +81,8 @@ def catalogue(root, *, fiches=()) -> str:
         state = _status(ident, shown["version"]) if ident in store.RUNNING else "not activated"
         sub = (f"v{shown['version']} · {state} · {len(shown['selection']['criteria'])} criteria · "
                f"{words.KINDS[shown['result']['kind']]}")
+        if shown["result"]["kind"] == "plan:composed":
+            sub += " · produces plans in preview only"
         #: THE LAST PREVIEW, with whether it is still current (Strategy Builder v2 §2.3)
         pv = store.preview_state(root, ident) if root and store.strategies(root) else {"preview": None}
         if pv["preview"]:

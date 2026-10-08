@@ -319,7 +319,7 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
             b = ev.evaluate(base, r)
             row["base"] = {"selected": b["selected"], "first": None if b["first"] is None else b["first"].reason}
         chosen = _bases(capital or {}).get(doc["risk"]["capital_base"])
-        if out["selected"] and doc["result"]["kind"] == "plan:4h-structure-long" and chosen is None:
+        if out["selected"] and doc["result"]["kind"] in ("plan:4h-structure-long", "plan:composed") and chosen is None:
             row["plan_rows"] = [["No plan", "", f"{BASES[doc['risk']['capital_base']]} not read: no size"]]
         elif out["selected"] and doc["result"]["kind"] == "plan:composed":
             try:

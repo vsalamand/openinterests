@@ -60,9 +60,13 @@ def test_a_watch_needs_no_structure_and_moves_keep_the_order(editor):
     assert editor.discard(momentum.ID) == {"discarded": True} and editor.draft(momentum.ID)["draft"] is None
 
 
-def test_a_new_strategy_starts_as_a_watch_draft(editor):
+def test_a_new_strategy_starts_as_a_composed_plan_draft(editor):
+    """Builder v3 §8.7: every new strategy aims at a trade plan — composed, from the
+    exploration defaults; never a Watchlist."""
+    from openinterests.research.strategies import composition
     d = editor.create("rsi-cvd-divergence", "RSI · CVD divergence 4h")["draft"]
-    assert (d["version"], d["result"]["kind"], d["selection"]["criteria"]) == (1, "watch", [])
+    assert (d["version"], d["result"]["kind"], d["selection"]["criteria"]) == (1, "plan:composed", [])
+    assert d["result"]["composition"] == composition.DEFAULTS
     assert {s["id"]: s["draft"] for s in editor.catalogue()["strategies"]} == {
         momentum.ID: False, "rsi-cvd-divergence": True}
 

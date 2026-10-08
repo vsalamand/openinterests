@@ -18,6 +18,7 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 
+from . import composition
 from . import document as doc
 from . import momentum, store, words
 
@@ -29,7 +30,8 @@ RISK_FIELDS = ("risk_per_plan", "stop_max", "r_at_limit", "validity_hours", "pla
 EXPOSURE_FIELDS = ("per_instrument", "book", "mode")
 #: A NEW STRATEGY STARTS AS A WATCH on the liquid universe, no criterion yet.
 NEW_RULES = {"selection": {"universe": {"markets": "all", "notional_24h_floor": "5000000"}, "criteria": []},
-             "result": {"kind": "watch", "template": {}},
+             #: EVERY NEW STRATEGY AIMS AT A TRADE PLAN (Builder v3 §8.7): composed, from the exploration defaults
+             "result": {"kind": "plan:composed", "template": {}, "composition": copy.deepcopy(composition.DEFAULTS)},
              "risk": {"capital_base": "reference", "risk_per_plan": "0.01", "stop_max": "0.10",
                       "r_at_limit": "2", "validity_hours": 48, "plans_per_detection": 6,
                       "exposure": {"per_instrument": "0.015", "book": "0.03", "mode": "alert"}},
@@ -122,14 +124,17 @@ class Editor:
                 if op["kind"] == "plan:composed":            # the exploration defaults, labelled as such
                     from . import composition
                     rules["result"] = {"kind": "plan:composed", "template": {},
-                                       "composition": copy.deepcopy(composition.DEFAULTS)}
+                                       "composition": copy.deepcopy(op.get("composition") or composition.DEFAULTS)}
             elif kind == "compose":                         # one module of a composed plan
                 comp = rules["result"].get("composition")
                 if comp is None:
                     raise Refused("only a composed plan has modules to set")
-                if op["module"] not in ("direction", "entry", "stop", "target", "validity"):
-                    raise Refused(f"{op['module']!r} is not a module of a plan")
-                comp[op["module"]] = op["value"]
+                #: one module, or several at once — an entry changed with the stop it needs
+                changes = op.get("modules") or {op["module"]: op["value"]}
+                for module, value in changes.items():
+                    if module not in ("direction", "entry", "stop", "target", "validity"):
+                        raise Refused(f"{module!r} is not a module of a plan")
+                    comp[module] = value
             elif kind == "risk":
                 if op["field"] in EXPOSURE_FIELDS:
                     rules["risk"]["exposure"][op["field"]] = op["value"]

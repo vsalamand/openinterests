@@ -57,7 +57,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "color:#9A9A96;font-size:16px;line-height:1;cursor:pointer}.bx:hover{color:#FB7185;border-color:#FB7185}"
        ".badd{display:block;margin:10px 0 0 28px;width:calc(100% - 28px);border:1px dashed #3A3A40;background:none;color:#58A6FF;"
        "border-radius:10px;padding:9px 12px;font:inherit;text-align:left;cursor:pointer}"
-       ".bplab{display:inline-flex;gap:6px;align-items:center;color:#9A9A96;font-size:13px}.btag{font-size:12.5px;margin-top:6px}.btag.ap{color:#58A6FF}.btag.al{color:#9A9A96}.bnote{color:#9A9A96;font-size:12.5px;margin-top:4px}.bcfg.off>*:not(.bx):not(.boff){opacity:.45}.boff{color:#9A9A96;font-size:12.5px;margin:0 0 6px}.bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
+       ".bplab{display:inline-flex;gap:6px;align-items:center;color:#9A9A96;font-size:13px}.btag{font-size:12.5px;margin-top:6px}.btag.ap{color:#58A6FF}.btag.al{color:#9A9A96}.bnote{color:#9A9A96;font-size:12.5px;margin-top:4px}.bcfg.off>*:not(.bx):not(.boff){opacity:.45}.boff{color:#9A9A96;font-size:12.5px;margin:0 0 6px}.bmod{border-top:1px solid #1E1E22;padding:10px 0}.bmod b{display:inline-block;margin-right:8px}.bdef{color:#FBBF24;font-size:12px}.bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
        ".bwin{display:flex;flex-wrap:wrap;gap:6px}.bwin button{border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;"
        "border-radius:9px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}.bwin button[aria-pressed=true]"
        "{background:#F2F2F0;color:#0B0B0D}.bwin .configurable,.bwin .signal{border-style:dashed}.bwin button:disabled"
@@ -87,7 +87,7 @@ SCRIPT = r"""
   if (!K.id) { K.id = new URLSearchParams(location.search).get("id") || ""; }
   var api = "/api/strategies/" + K.id, el = function (x) { return document.getElementById(x); };
   var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "criteria", open: {}, menu: false};
-  var SECTIONS = [["universe", "Universe"], ["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["output", "What it would produce"]];
+  var SECTIONS = [["universe", "Universe"], ["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["output", "The plan"]];
   var USABLE = {computed: 1, configurable: 1, signal: 1};
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function shift(s, k) {                       // the decimal point moved k places, never a float
@@ -288,15 +288,66 @@ SCRIPT = r"""
       var value = f[2] === "pct" ? shift(raw, -2) : (f[2] === "hours" || f[2] === "count") && /^\d+$/.test(raw) ? +raw : raw;
       op({op: "risk", field: f[0].split(".").pop(), value: value}); }; });
   }
-  // what it would produce: a choice, never an activation
+  // THE PLAN (Builder v3 §1bis): every strategy aims at a trade plan composed of separate
+  // modules — a preview exploration, never an approved rule, never activable here
   function output() {
-    var k = S.doc.result.kind;
-    el("bout").innerHTML = K.outputs.map(function (o) {
-      return '<label class="bout"' + (o[3] ? ' aria-disabled="true"' : "") + '><input type="radio" name="bout" value="' + o[0] + '"' + (o[0] === k ? " checked" : "") +
-        (o[3] ? " disabled" : "") + "><span><b>" + esc(o[1]) + "</b><small>" + esc(o[2]) + "</small></span></label>"; }).join("");
-    Array.prototype.forEach.call(document.querySelectorAll("input[name=bout]"), function (x) { x.onchange = function () {
-      op({op: "result", kind: x.value, template: x.value === "watch" ? {} : null}); }; });
+    var k = S.doc.result.kind, C = K.cat.composer, comp = S.doc.result.composition, h = "";
+    var say0 = '<p class="bnote">Produces plans in preview only — no detection runs it. Activation is a separate decision.</p>';
+    if (k !== "plan:composed") {
+      var mine = k === "plan:4h-structure-long" ? C.momentum : null;
+      h += mine ? '<p class="bsay">This version uses Momentum Long\'s composition: the 4h structure entry, the stop one step beyond C, ' +
+          "the key level the rule in service selects, " + esc(S.doc.risk.validity_hours) + ' h of validity.</p><button class="bbtn" id="bcompose">Compose it differently</button>'
+        : '<p class="bsay">This strategy produces no plan (' + esc(k === "watch" ? "Watchlist" : k === "alert" ? "Alert" : k) +
+          "). Every new strategy aims at a trade plan.</p>" + '<button class="bbtn" id="bcompose">Compose a plan</button>';
+      el("bout").innerHTML = h + say0;
+      el("bcompose").onclick = function () { op({op: "result", kind: "plan:composed", composition: mine || C.defaults}); };
+      return;
+    }
+    function opts(list, cur) { return Object.keys(list).map(function (x) { return '<option value="' + x + '"' + (x === cur ? " selected" : "") + ">" + esc(list[x]) + "</option>"; }).join(""); }
+    function arr(list, cur) { return list.map(function (x) { return "<option" + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>"; }).join(""); }
+    function dflt(m) { return JSON.stringify(comp[m]) === JSON.stringify(C.defaults[m]) ? '<small class="bdef">exploration default — not an approved rule</small>' : ""; }
+    var e = comp.entry, st = comp.stop, t = comp.target, v = comp.validity;
+    h += '<div class="bmod" data-mod="direction"><b>Direction</b>' + dflt("direction") + '<div class="bset"><label><input type="radio" name="bdir" value="long"' +
+      (comp.direction === "long" ? " checked" : "") + '> Long</label> <label><input type="radio" name="bdir" value="short"' + (comp.direction === "short" ? " checked" : "") +
+      "> Short</label></div>" + (comp.direction === "short" ? '<small class="bnote">Not executable today: the trader executes long only.</small>' : "") + "</div>";
+    h += '<div class="bmod" data-mod="entry"><b>Entry condition</b>' + dflt("entry") + '<div class="bset"><select data-c="kind">' + opts(C.entries, e.kind) + "</select>" +
+      (e.kind === "signal_candle" ? '<label class="bplab">signal timeframe <select data-c="timeframe">' + arr(C.timeframes, e.timeframe) + '</select></label><label class="bplab">worst entry ' +
+        (comp.direction === "long" ? "above" : "below") + ' the close <input data-c="max_over" data-pct style="width:64px" value="' + esc(shift(e.max_over, 2)) + '"> %</label>' : "") +
+      '</div><small class="bsay">Reference price: ' + (e.kind === "signal_candle" ? "the signal candle's close" : "the mark at detection") + "; the " +
+      (comp.direction === "long" ? "maximum buy price" : "minimum sell price") + " is the worst allowed entry price — size, loss and risk-reward are computed there.</small></div>";
+    h += '<div class="bmod" data-mod="stop"><b>Stop</b>' + dflt("stop") + '<div class="bset"><select data-c="kind">' + opts(C.stops, st.kind) + "</select>" +
+      (st.kind === "extreme_n" ? '<label class="bplab">N <input data-c="n" style="width:56px" value="' + esc(st.n) + '"></label>' : "") +
+      (st.kind === "level" ? '<select data-c="period">' + arr(C.periods, st.period) + '</select><select data-c="level">' + opts(C.levels, st.level) + "</select>" : "") +
+      (st.kind === "share" ? '<label class="bplab"><input data-c="share" data-pct style="width:64px" value="' + esc(shift(st.share, 2)) + '"> % of the reference price</label>' : "") + "</div></div>";
+    h += '<div class="bmod" data-mod="target"><b>Target</b>' + dflt("target") + '<div class="bset"><select data-c="kind">' + opts(C.targets, t.kind) + "</select>" +
+      (t.kind === "r_multiple" ? '<label class="bplab"><input data-c="r" style="width:56px" value="' + esc(t.r) + '"> R</label>' : "") +
+      (t.kind === "level" ? '<select data-c="period">' + arr(C.periods, t.period) + '</select><select data-c="level">' + opts(C.levels, t.level) + "</select>" : "") + "</div></div>";
+    h += '<div class="bmod" data-mod="validity"><b>Validity</b>' + dflt("validity") + '<div class="bset"><select data-c="kind">' + opts(C.validities, v.kind) + "</select>" +
+      '<input data-c="' + (v.kind === "hours" ? "hours" : "n") + '" style="width:64px" value="' + esc(v.kind === "hours" ? v.hours : v.n) + '"></div></div>';
+    h += '<div class="bmod"><b>Size</b><small class="bsay">The risk per plan set in Risk, of the capital base, at the worst allowed entry price.</small></div>';
+    el("bout").innerHTML = h + say0;
+    Array.prototype.forEach.call(document.querySelectorAll("input[name=bdir]"), function (x) { x.onchange = function () {
+      op({op: "compose", module: "direction", value: x.value}); }; });
+    //: A MODULE'S NEW VALUE: its kind with the defaults of its parameters, or one parameter changed
+    var PARAMS = {entry: {signal_candle: {timeframe: "4h", max_over: "0.01"}, structure: {}},
+                  stop: {c: {}, signal_extreme: {}, extreme_n: {n: "10"}, level: {level: "prev_low", period: "Weekly"}, share: {share: "0.05"}},
+                  target: {key_level: {}, r_multiple: {r: "2"}, level: {level: "prev_high", period: "Weekly"}},
+                  validity: {hours: {hours: "48"}, candles: {n: "6"}}};
+    Array.prototype.forEach.call(document.querySelectorAll(".bmod[data-mod] [data-c]"), function (x) { x.onchange = function () {
+      var m = x.closest(".bmod").dataset.mod, cur = JSON.parse(JSON.stringify(comp[m])), key = x.dataset.c, val = x.value.trim();
+      if (key === "kind") { cur = Object.assign({kind: val}, PARAMS[m][val]); }
+      else { cur[key] = x.hasAttribute("data-pct") ? shift(val, -2) : val; }
+      var mods = {}; mods[m] = cur;
+      //: AN ENTRY CHANGED CARRIES THE STOP AND THE VALIDITY IT NEEDS (beyond C ↔ beyond the signal candle)
+      if (m === "entry" && key === "kind" && val === "signal_candle" && comp.stop.kind === "c") { mods.stop = {kind: "signal_extreme"}; }
+      if (m === "entry" && key === "kind" && val === "structure") {
+        if (comp.stop.kind === "signal_extreme") { mods.stop = {kind: "c"}; }
+        if (comp.validity.kind === "candles") { mods.validity = {kind: "hours", hours: "48"}; }
+        if (comp.direction === "short") { return say("The structure entry is Momentum Long's: a short has no A–B–C defined."); }
+      }
+      op({op: "compose", modules: mods}); }; });
   }
+
   // the one link to inspect a contract's levels — not needed to build
   function inspect(coin) {
     var box = el("binspect"); box.hidden = false; box.innerHTML = "<p class=\"bsay\">Reading the levels of " + esc(coin) + "…</p>";
@@ -355,12 +406,21 @@ SCRIPT = r"""
         var why = r.selected ? "every criterion passes" : r.verdicts.filter(function (v) { return v.state !== "pass" && v.state !== "off"; }).map(function (v) {
           return v.label + (v.state === "not_computed" ? " · not computed yet" : v.reason ? " · " + v.reason : ""); }).join(" · ");
         h += '<div class="bres" data-coin="' + esc(r.coin) + '"><b>' + esc(r.coin) + '<span class="' + st + '">' + {pass: "passes", fail: "fails", undecidable: "undecidable", incomplete: "incomplete"}[st] +
-          "</span></b><small>" + esc(why) + "</small></div>"; });
+          "</span></b><small>" + esc(why) + "</small>" + plan(r) + "</div>"; });
       h += '<p class="bsay"><a href="strategies/preview/?id=' + K.id + "&v=" + (s.on === "draft" ? "draft" : s.on.slice(1)) + '" style="color:#58A6FF">Every criterion, the plan ›</a></p>';
     }
     el("bpv").innerHTML = h;
     el("brun").onclick = run;
     el("bsheetlbl").textContent = P && P.preview ? "Preview · " + paris(P.preview.at_ms) + (P.fresh ? "" : " · outdated") : "Preview · not run yet";
+  }
+  //: A SELECTED MARKET'S PLAN, its worst allowed entry price and its execution status (§1bis.5)
+  function plan(r) {
+    if (!r.plan_rows) return "";
+    var row = {}; r.plan_rows.forEach(function (x) { row[x[0]] = x; });
+    if (row["No plan"]) return '<small class="bnote">' + esc(row["No plan"][2]) + "</small>";
+    var w = row["Maximum buy price"] || row["Minimum sell price"], ex = row["Execution"];
+    return '<small class="bplan">' + esc((w ? w[0] + " " + w[1] : "") + (row.Stop ? " · stop " + row.Stop[1] : "") + (row.Target ? " · Target " + row.Target[1] : "") +
+      (row["Risk-reward"] ? " · " + row["Risk-reward"][1] : "")) + "</small>" + (ex ? '<small class="bnote">' + esc(ex[1] + (ex[2] ? " — " + ex[2] : "")) + "</small>" : "");
   }
   function loadPreview() { return fetch(api + "/preview").then(function (r) { return r.json(); }).then(function (j) { S.preview = j; top(); panel(); }); }
   function run() {
@@ -439,8 +499,8 @@ def builder_page(ident: str, name: str) -> str:
             '<section id="s-risk" hidden><h2>Risk</h2><p class="bsub">Type any value: a draft takes it. A value above what the '
             'trader executes today is saved and simulated, never executed until decided separately.</p>'
             '<div class="brisk" id="brisk"></div></section>'
-            '<section id="s-output" hidden><h2>What it would produce</h2><p class="bsub">What the strategy would produce once '
-            'activated. Choosing here activates nothing.</p><div id="bout"></div><p class="bnote">Saved, simulated and activated '
+            '<section id="s-output" hidden><h2>The plan</h2><p class="bsub">Every strategy aims at a trade plan, composed of '
+            'these modules, none chosen for you. Choosing here activates nothing.</p><div id="bout"></div><p class="bnote">Saved, simulated and activated '
             'are three different states. This page saves; activation is a separate decision, outside this page.</p></section>'
             '</main><aside class="bpv" id="bpv"></aside></div>'
             '<button class="bsheetbtn" id="bsheet"><span id="bsheetlbl">Preview</span><span>⌃</span></button>'

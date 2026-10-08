@@ -139,7 +139,7 @@ def test_a_new_strategy_from_the_catalogue_with_a_level_picked_on_the_avax_table
         v1 = store.load(root, "avax-levels", 1)
         assert v1["selection"]["criteria"][0] == {"element": "level.condition", "comparison": "closes_above", "values": [],
                                                    "params": {"candle": "4H", "level": "prev_low", "period": "Weekly"}}
-        assert v1["result"]["kind"] == "watch" and store.versions(root, "edit") == []
+        assert v1["result"]["kind"] == "plan:composed" and store.versions(root, "edit") == []
     finally:
         for s in (front, editor):
             s.shutdown()
