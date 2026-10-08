@@ -67,20 +67,30 @@ def catalogue(root, *, fiches=()) -> str:
     idents = [s["id"] for s in (store.strategies(root) if root else [])] or [momentum.ID]
     for ident in idents:
         vs = _versions(root, ident)
-        if not vs:
+        if not vs:                                          # created, never saved: its draft only
+            d = store.draft(root, ident) if root else None
+            if d:
+                rows.append(f'<a class="row" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(d["name"])}'
+                            f'</div><div class="sub">Draft · new · not activated · {len(d["selection"]["criteria"])} criteria'
+                            f'</div></div><div class="end"><span class="pill">Draft</span></div></a>')
             continue
         shown = next((v for v in vs if v["version"] == store.RUNNING.get(ident)), vs[-1])
-        state = _status(ident, shown["version"])
+        state = _status(ident, shown["version"]) if ident in store.RUNNING else "not activated"
         sub = (f"v{shown['version']} · {state} · {len(shown['selection']['criteria'])} criteria · "
                f"{words.KINDS[shown['result']['kind']]}")
+        #: THE LAST PREVIEW, with whether it is still current (Strategy Builder v2 §2.3)
+        pv = store.preview_state(root, ident) if root and store.strategies(root) else {"preview": None}
+        if pv["preview"]:
+            sub += f" · last preview {ui.paris(pv['preview']['at_ms'])}" + ("" if pv["fresh"] else " · outdated")
         rows.append(f'<a class="row" href="strategies/{h(ident)}/v{shown["version"]}/"><div class="mid">'
                     f'<div class="name">{h(shown["name"])}</div><div class="sub">{h(sub)}</div></div>'
                     f'<div class="end"><span class="pill">{h(state.capitalize())}</span></div></a>')
         d = store.draft(root, ident) if root and store.strategies(root) else None
         if d:
-            rows.append(f'<div class="row"><div class="mid"><div class="name">Draft · from v{d["from_version"]}</div>'
-                        f'<div class="sub">{h(shown["name"])} · edited {h(_day(d["created_at"]))}</div></div>'
-                        f'<div class="end"><span class="pill">Draft</span></div></div>')
+            rows.append(f'<a class="row" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">'
+                        f'Draft · {"from v" + str(d["from_version"]) if d["from_version"] else "new"}</div>'
+                        f'<div class="sub">{h(shown["name"])} · unsaved changes · edited {h(_day(d["created_at"]))}</div></div>'
+                        f'<div class="end"><span class="pill">Draft</span></div></a>')
     new = ('<div class="row" id="oinew" tabindex="0" style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
            '</div><div class="sub">a draft, a Watch until you choose a result</div></div></div><div id="oinewform" hidden '
            'style="margin:8px 16px"><input id="oiname" placeholder="Name" style="width:100%;padding:10px;border-radius:10px;'

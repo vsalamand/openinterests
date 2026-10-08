@@ -70,3 +70,19 @@ def test_one_plan_is_singular_on_the_versions_list(tmp_path):
     page = pages.render(tmp_path, fiches=[{"scan_at": "2026-10-07T12:00:09.212Z"}])[
         "strategies/momentum-breakout-swing/versions/index.html"]
     assert "from v3 · 1 plan</div>" in page and "· 0 plans</div>" in page
+
+
+def test_the_list_shows_drafts_activation_and_the_last_preview(tmp_path):
+    from openinterests.research.strategies import editor as ed
+    from tests.test_strategies_attach import run
+    store.seed(tmp_path)
+    e = ed.Editor(tmp_path)
+    e.create("rsi-watch", "RSI watch")
+    run(tmp_path, version=4)
+    page = pages.render(tmp_path)["strategies/index.html"]
+    assert "RSI watch</div><div class=\"sub\">Draft · new · not activated · 0 criteria" in page
+    assert 'href="strategies/rsi-watch/edit/"' in page
+    assert "v4 · running" in page and "last preview" in page and "· outdated" not in page
+    e.edit(momentum.ID, {"op": "set", "index": 1, "values": ["50", "75"]})
+    page = pages.render(tmp_path)["strategies/index.html"]
+    assert "· outdated" in page and "Draft · from v4</div>" in page and "unsaved changes" in page
