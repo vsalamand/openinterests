@@ -78,7 +78,8 @@ class Editor:
         its words, so the page never words a criterion itself."""
         d = store.draft(self.root, ident)
         shown = d or self._base(ident)
-        return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown)}
+        return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown),
+                "archived": store.archived(self.root, ident)}
 
     def edit(self, ident, op: dict) -> dict:
         """One operation on the draft (made from the latest version when none exists)."""
@@ -95,7 +96,17 @@ class Editor:
                 crit.insert(int(op.get("index", len(crit))), {k: op["criterion"][k] for k in
                                                                ("element", "params", "comparison", "values")})
             elif kind == "replace":                     # the builder rewrites a criterion whole
-                crit[int(op["index"])] = {k: op["criterion"][k] for k in ("element", "params", "comparison", "values")}
+                i = int(op["index"])
+                was_off = crit[i].get("enabled") is False
+                crit[i] = {k: op["criterion"][k] for k in ("element", "params", "comparison", "values")}
+                if was_off:                                 # rewriting an inactive one keeps it inactive
+                    crit[i]["enabled"] = False
+            elif kind == "toggle":                      # inactive, its settings kept; or on again
+                c = crit[int(op["index"])]
+                if op["enabled"]:
+                    c.pop("enabled", None)
+                else:
+                    c["enabled"] = False
             elif kind == "remove":
                 crit.pop(int(op["index"]))
             elif kind == "move":
@@ -116,7 +127,16 @@ class Editor:
                 else:
                     raise Refused(f"{op['field']!r} is not a risk rule")
             elif kind == "universe":
-                rules["selection"]["universe"][op["field"]] = op["value"]
+                if op["field"] not in ("markets", "notional_24h_floor", "allow"):
+                    raise Refused(f"{op['field']!r} is not a universe field")
+                if op["field"] == "allow" and op["value"] is None:
+                    rules["selection"]["universe"].pop("allow", None)       # every market again
+                elif op["field"] == "allow":
+                    names = [a.strip() for a in op["value"]]
+                    rules["selection"]["universe"]["allow"] = [
+                        a if ":" in a else a.upper() for a in dict.fromkeys(x for x in names if x)]
+                else:
+                    rules["selection"]["universe"][op["field"]] = op["value"]
             else:
                 raise Refused(f"unknown operation {kind!r}")
         except (KeyError, IndexError, TypeError, ValueError) as exc:
@@ -134,6 +154,18 @@ class Editor:
             raise Refused(str(exc)) from None
         return {"version": v}
 
+    def archive(self, ident) -> dict:
+        try:
+            return {"archived": store.archive(self.root, ident, now=_now(self.clock))}
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
+    def restore(self, ident) -> dict:
+        try:
+            return {"restored": store.restore(self.root, ident)}
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
     def discard(self, ident) -> dict:
         store.discard(self.root, ident)
         return {"discarded": True}
@@ -146,7 +178,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -198,10 +230,11 @@ def handler(editor: Editor, *, preview=None, levels=None):
                 if path == "/api/strategies/levels" and levels is not None:
                     return self._send(200, levels(body))
                 m = ROUTE.match(path)
-                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard"):
+                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
-                       "discard": lambda: editor.discard(m["id"])}[m["verb"]]()
+                       "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
+                       "restore": lambda: editor.restore(m["id"])}[m["verb"]]()
                 return self._send(200, out)
             except Refused as exc:
                 return self._send(422, {"say": str(exc)})

@@ -25,8 +25,8 @@ LABELS = {
     "m.close_vs_ema": ("Trend", ""), "m.breakout_high": ("Breakout", ""), "m.rsi": ("RSI 14", ""),
     "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.volume": ("Volume", ""),
     "m.volume_change": ("Volume change", ""), "m.oi_change": ("Open interest", ""), "m.funding": ("Funding", ""),
-    "m.structure_abc": ("Structure", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Candle body", ""),
-    "m.upper_wick": ("Upper wick", ""), "level.condition": ("Level", ""),
+    "m.structure_abc": ("Structure", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
+    "m.upper_wick": ("Closed near its high", ""), "level.condition": ("Level", ""),
 }
 #: A builder criterion reads as the engine element of the same kind (Strategy Builder v2).
 AS_ENGINE = {"m.close_vs_ema": "daily.close_vs_ema", "m.rsi": "daily.rsi", "m.adx": "daily.adx",
@@ -52,6 +52,16 @@ def _money(x) -> str:
     return f"${(v / 1_000_000).normalize():f}M" if v >= 1_000_000 else f"${v.normalize():f}"
 
 
+#: Hyperliquid settles funding every hour: the yearly figure is the hourly rate × 24 × 365,
+#: an extrapolation of the rate now, never a forecast of what will be paid.
+HOURS_A_YEAR = 24 * 365
+
+
+def yearly(hourly) -> str:
+    """« ≈ 87.6 % a year, indicative » for an hourly rate of 0.0001."""
+    return f"≈ {(D(str(hourly)) * HOURS_A_YEAR * 100).quantize(D('0.1')).normalize():f} % a year, indicative"
+
+
 def rule(c: dict) -> str:
     """The criterion's rule, as the editor shows it (« 55 to 75 », « ≤ +30 % »)."""
     e, cmp, v = c["element"], c["comparison"], c["values"]
@@ -69,18 +79,22 @@ def rule(c: dict) -> str:
         hours = "72 h" if e.endswith("72h") else "24 h"
         return f"{'higher' if cmp == 'rising' else 'lower'} than {hours} before"
     if e == "ctx.funding":
-        return f"{'under' if cmp == 'below' else 'over'} {(D(v[0]) * 100).normalize():f} %/h"
+        return f"{'under' if cmp == 'below' else 'over'} {(D(v[0]) * 100).normalize():f} %/h ({yearly(v[0])})"
     if e == "level.key":
         from .levels import NAMES
         how = {"closes_above": "above", "closes_below": "below", "crossed_up": "crossed up",
                "crossed_down": "crossed down"}.get(cmp) or f"within {D(v[0]).normalize():f} % of"
         return f"{how} {c['params']['timeframe']} · {NAMES[c['params']['element']]}"
     if e == "m.breakout_high":
-        return "close above the high of the 20 candles before"
+        return f"close above the high of the {c['params'].get('n', '20')} candles before"
     if e == "m.relative_strength":
         return f"{c['params']['window']} change beats BTC or ETH"
     if e == "m.oi_change":
-        return f"{'higher' if cmp == 'rising' else 'lower'} than {c['params']['window']} before"
+        if cmp in ("rising", "falling"):
+            return f"{'higher' if cmp == 'rising' else 'lower'} than {c['params']['window']} before"
+        span = {"at_least": lambda: f"at least {_pct(v[0], True)}", "at_most": lambda: f"at most {_pct(v[0], True)}",
+                "between": lambda: f"{_pct(v[0], True)} to {_pct(v[1], True)}"}[cmp]()
+        return f"{span} against {c['params']['window']} before"
     if e in ("m.volume", "m.volume_change"):
         how = "over" if cmp == "above" else "under"
         return f"{how} {_money(v[0])}" if e == "m.volume" else f"{how} {_pct(v[0], False)} against the window before"
@@ -91,7 +105,9 @@ def rule(c: dict) -> str:
         return rule(dict(c, element=AS_ENGINE[e]))
     if e == "divergence":
         p = c["params"]
-        return f"{cmp} on {INDICATORS[p['indicator']]} · pivots of {p['pivot']}"
+        side = ("the last two confirmed highs — price higher, {i} lower" if cmp == "bearish" else
+                "the last two confirmed lows — price lower, {i} higher").format(i=INDICATORS[p["indicator"]])
+        return f"{cmp}: {side}; a pivot is confirmed {p['pivot']} candles later"
     if e == "retired.market_cap":
         return f"over {_money(v[0])}"
     if e == "retired.breakout_volume":
@@ -105,7 +121,12 @@ def rule(c: dict) -> str:
 
 
 def criterion(c: dict) -> tuple:
-    """(label, where, rule)."""
+    """(label, where, rule) — an inactive one's rule ends « · off »."""
+    label, where, said = _criterion(c)
+    return label, where, said + (" · off" if c.get("enabled") is False else "")
+
+
+def _criterion(c: dict) -> tuple:
     label, where = LABELS[c["element"]]
     if c["element"] == "divergence":
         where = c["params"]["timeframe"]
@@ -119,6 +140,9 @@ def criterion(c: dict) -> tuple:
 def universe(doc: dict) -> tuple:
     u = doc["selection"]["universe"]
     where = "Hyperliquid's own market" if u["markets"] == "first" else "every Hyperliquid market"
+    if u.get("allow"):
+        names = ", ".join(u["allow"][:6]) + (f" and {len(u['allow']) - 6} more" if len(u["allow"]) > 6 else "")
+        where = f"only {len(u['allow'])} market{'s' if len(u['allow']) != 1 else ''}: {names}"
     return "24h volume", "read", f"over {_money(u['notional_24h_floor'])} · {where}"
 
 
@@ -131,7 +155,7 @@ def result(doc: dict) -> str:
     target = "Target the nearest credible level" + ("" if floor == "none" else f" at least {_pct(floor, False)} above B")
     sale = "all sold at the Target" if t.get("sale_at_target") == "the whole position" else "a third sold at the Target"
     trail = "no trailing stop" if t.get("trailing") == "none" else "trailing from +2R"
-    return (f"Stop one step under C · {target} · buy limit leaves {D(risk['r_at_limit']).normalize():f}R · "
+    return (f"Stop one step under C · {target} · maximum buy price leaves {D(risk['r_at_limit']).normalize():f}R · "
             f"valid {risk['validity_hours']} h · {sale} · {trail}")
 
 
@@ -142,7 +166,7 @@ def risk(doc: dict, *, capital: "str | None" = None) -> str:
     ex = k["exposure"]
     mode = {"alert": "alert only", "block_at_approval": "blocking at approval",
             "block_at_issuance": "blocking at issuance"}[ex["mode"]]
-    return (f"Base {base} · {_pct(k['risk_per_plan'], False)} per plan at the buy limit · stop at most "
+    return (f"Base {base} · {_pct(k['risk_per_plan'], False)} per plan at the maximum buy price · stop at most "
             f"{_pct(k['stop_max'], False)} · {k['plans_per_detection']} plans per detection · caps "
             f"{_pct(ex['per_instrument'], False)} / {_pct(ex['book'], False)} {mode}")
 
@@ -189,8 +213,8 @@ HELP = {
     "daily.change_24h": ("The last Daily candle's change, close to close.", DAILY_AT, "fewer than 50 closed Daily candles"),
     "daily.change_7d": ("The change over seven Daily candles, close to close.", DAILY_AT, "fewer than 50 closed Daily candles"),
     "daily.close_above_20d_high": ("The Daily close against the highest high of the 20 days before.", DAILY_AT, "fewer than 50 closed Daily candles"),
-    "daily.body": ("The Daily candle's body over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
-    "daily.upper_wick": ("The Daily candle's upper wick over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.body": ("A decisive Daily candle, rise or fall: its body over its range; the direction is not read.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.upper_wick": ("A Daily candle closed near its high, rise or fall: its upper wick over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
     "4h.structure_abc": ("A confirmed pivot high B, a higher low C after it, the close between C and B; pivots confirmed two candles later.", FOUR_AT, "fewer than 43 closed 4h candles, or a gap in the history"),
     "4h.change_24h": ("The change over six closed 4h candles.", FOUR_AT, "fewer than 43 closed 4h candles"),
     "4h.change_7d": ("The change over 42 closed 4h candles.", FOUR_AT, "fewer than 43 closed 4h candles"),
@@ -201,7 +225,7 @@ HELP = {
     "divergence": ("Price against RSI 14 or the cumulative volume delta of Binance USDⓈ-M (taker buy base volume) on two consecutive confirmed pivots at most 60 candles apart: a higher high with a lower indicator high (bearish), a lower low with a higher indicator low (bullish). Passes while its alert lives: until a close beyond the second pivot or 12 candles.", "the last 4h or Daily close; a pivot is confirmed N candles after it", "no confirmed pivot pair; for the CVD, a contract without a Binance USDⓈ-M equivalent or a missing kline"),
     **{e: (h, "the last close of the chosen timeframe; the forming candle is never read", u) for e, h, u in (
         ("m.close_vs_ema", "The close against its N-period EMA.", "fewer candles than the EMA needs"),
-        ("m.breakout_high", "The close above the high of the 20 candles before.", "fewer than 21 closed candles"),
+        ("m.breakout_high", "The close above the high of the N candles before.", "fewer than N + 1 closed candles"),
         ("m.rsi", "Relative Strength Index over 14 candles, Wilder smoothing.", "fewer than 50 closed candles"),
         ("m.adx", "Average Directional Index over 14 candles.", "fewer than 50 closed candles"),
         ("m.change", "The price change over the window.", "the window's first candle not served"),
@@ -211,8 +235,8 @@ HELP = {
         ("m.funding", "The hourly funding rate.", "the funding not read"),
         ("m.structure_abc", "A confirmed pivot high B, then a higher low C, the close between C and B.", "too few closed candles"),
         ("m.relative_strength", "The change over the window beats BTC's or ETH's.", "a comparator's candle not served"),
-        ("m.body", "The closed candle's body as a share of its range.", "the candle not served"),
-        ("m.upper_wick", "The closed candle's upper wick as a share of its range.", "the candle not served"),
+        ("m.body", "A decisive candle, rise or fall: the closed candle's body (|close − open|) as a share of its high–low range; the direction is not read.", "the candle not served"),
+        ("m.upper_wick", "Closed near its high, rise or fall: the closed candle's upper wick (high − the higher of open and close) as a share of its range.", "the candle not served"),
         ("level.condition", "A candle's close against a named level: open, current or previous high, low or mid of a period.", "no closed previous period"))},
 }
 #: A CRITERION ADDED STARTS FROM THESE: its first comparison, its first parameters.
@@ -227,7 +251,7 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"}),
             "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2"}),
             "m.close_vs_ema": ("closes_above", [], {"n": "50", "window": "1D"}),
-            "m.breakout_high": ("closes_above", [], {"window": "1D"}),
+            "m.breakout_high": ("closes_above", [], {"n": "20", "window": "1D"}),
             "m.rsi": ("between", ["55", "75"], {"window": "1D"}), "m.adx": ("above", ["22"], {"window": "1D"}),
             "m.change": ("at_most", ["0.30"], {"window": "24h"}), "m.volume": ("above", ["5000000"], {"window": "24h"}),
             "m.volume_change": ("above", ["0.5"], {"window": "24h"}), "m.oi_change": ("rising", [], {"window": "72h"}),
@@ -284,7 +308,7 @@ def shown(element: str, value) -> str:
     if element.startswith("daily.relative_strength"):
         return "beats none" if v == "none" else f"beats {v}"
     if element == "ctx.funding":
-        return f"{(D(v) * 100).normalize():f} %/h"
+        return f"{(D(v) * 100).normalize():f} %/h ({yearly(v)})"
     if element == "daily.close_vs_ema":
         a, b = _pair(v)
         return f"{a:f} {'›' if a > b else '‹'} EMA {_like(b, a):f}"

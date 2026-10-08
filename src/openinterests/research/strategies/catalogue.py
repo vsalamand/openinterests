@@ -16,7 +16,7 @@ from . import limits, registry, words
 FAMILIES = ("Trend", "Momentum", "Price change", "Volume", "Open interest", "Funding", "Structure",
             "Relative strength", "Candle", "Divergence")
 #: Values shown ×100 with a unit; the document keeps fractions.
-PERCENT = {"m.change": "%", "m.volume_change": "%", "m.body": "%", "m.upper_wick": "%", "m.funding": "%/h"}
+PERCENT = {"m.oi_change": "%", "m.change": "%", "m.volume_change": "%", "m.body": "%", "m.upper_wick": "%", "m.funding": "%/h"}
 
 
 def _p(label, cmp, *values):
@@ -32,6 +32,7 @@ PRESETS = {
     "m.volume": [_p("> $1M", "above", "1000000"), _p("> $5M", "above", "5000000"), _p("> $20M", "above", "20000000"),
                  _p("> $100M", "above", "100000000")],
     "m.volume_change": [_p("> 0 %", "above", "0"), _p("> 50 %", "above", "0.5"), _p("> 100 %", "above", "1")],
+    "m.oi_change": [_p("≥ +5 %", "at_least", "0.05"), _p("≥ +10 %", "at_least", "0.10"), _p("≤ −5 %", "at_most", "-0.05")],
     "m.funding": [_p("< 0", "below", "0"), _p("< 0.01 %/h", "below", "0.0001"), _p("> 0.03 %/h", "above", "0.0003")],
     "m.body": [_p("≥ 50 %", "at_least", "0.5"), _p("≥ 70 %", "at_least", "0.7")],
     "m.upper_wick": [_p("≤ 20 %", "at_most", "0.2"), _p("≤ 30 %", "at_most", "0.3")],
@@ -41,6 +42,24 @@ STATUS_WORDS = {registry.COMPUTED: "Computed today", registry.CONFIGURABLE: "Con
                 "brick": "Existing brick — to requalify", "source": "A new source"}
 UNAVAILABLE_NAMES = {"market_cap": "Market cap", "oi_market_cap": "Open interest / market cap",
                      "long_short": "Long / short ratio", "liquidations": "Liquidations"}
+
+
+#: WHAT ONE TYPES TO FIND A CRITERION, beyond its label and family (Vincent, 2026-10-08:
+#: « il manque OI change » — it was there, under « Open interest »).
+SYNONYMS = {"m.oi_change": "OI open interest change", "m.close_vs_ema": "EMA moving average trend",
+            "m.funding": "funding rate annualized", "m.body": "candle body decisive",
+            "m.upper_wick": "candle wick", "divergence": "RSI CVD divergence pivot",
+            "m.rsi": "RSI momentum", "m.adx": "ADX trend strength", "m.change": "price change percent",
+            "m.volume": "volume notional liquidity", "m.volume_change": "volume change",
+            "m.structure_abc": "ABC A-B-C structure pivot higher low", "m.breakout_high": "breakout high",
+            "m.relative_strength": "relative strength outperformance BTC ETH"}
+#: WHAT THE DATA ALLOWS, said where a value is free (Builder v3 §1: « EMA libre » never hides it)
+LIMITS = {"m.close_vs_ema": "Computed on the last 300 closed candles at most: an EMA of N needs N of them; "
+                            "fewer, and the criterion reads « history too short ».",
+          "m.breakout_high": "The close against the high of the N closed candles before it; fewer than N + 1, "
+                             "and the criterion reads « history too short »."}
+#: A parameter's name as the builder shows it; the stored key never changes (fingerprints).
+PARAM_LABELS = {"pivot": "pivot confirmed after (candles)", "indicator": "indicator", "n": "period"}
 
 
 def _windows(e: str) -> list:
@@ -64,7 +83,11 @@ def _metric(e: str) -> dict:
             "params": {k: list(v) for k, v in params.items() if k != key},
             "defaults": {"comparison": words.DEFAULTS[e][0], "values": list(words.DEFAULTS[e][1]),
                          "params": dict(words.DEFAULTS[e][2])},
-            "presets": PRESETS.get(e, []), "unit": PERCENT.get(e, "$" if e == "m.volume" else "")}
+            "presets": PRESETS.get(e, []), "unit": PERCENT.get(e, "$" if e == "m.volume" else ""),
+            "search": SYNONYMS.get(e, ""), "param_labels": {k: PARAM_LABELS.get(k, k) for k in params if k != key},
+            #: a free parameter: its range, the values above only suggestions
+            "free": {k: list(doc.FREE[(e, k)]) for k in params if (e, k) in doc.FREE},
+            "limit": LIMITS.get(e, "")}
 
 
 def payload() -> dict:
@@ -85,7 +108,7 @@ def payload() -> dict:
                                for w in lv["candle"]],
                    "levels": lv["level"], "periods": lv["period"],
                    "comparisons": list(doc.CATALOGUE["level.condition"][2])},
-        "limits": {k: [str(v), how] for k, (v, how) in limits.EXECUTION.items()},
+        "limits": {k: [str(v), how, limits.KIND[k]] for k, (v, how) in limits.EXECUTION.items()},
     }
 
 
@@ -95,7 +118,15 @@ _ENGINE.update({"4h.change_24h": ("m.change", "24h"), "4h.change_7d": ("m.change
 
 
 def as_builder(c: dict) -> "dict | None":
-    """The builder criterion with exactly `c`'s definition, or None (then `c` is kept as is)."""
+    """The builder criterion with exactly `c`'s definition, or None (then `c` is kept as is);
+    an inactive criterion's twin is inactive too."""
+    twin = _as_builder(c)
+    if twin is not None and c.get("enabled") is False:
+        twin = dict(twin, enabled=False)
+    return twin
+
+
+def _as_builder(c: dict) -> "dict | None":
     e = c["element"]
     if registry.generic(e) or e == "divergence":
         return c

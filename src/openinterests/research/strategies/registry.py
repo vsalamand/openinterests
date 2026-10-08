@@ -21,7 +21,7 @@ ALIASES = {
     ("m.rsi", "1D"): ("daily.rsi", lambda p: {"n": "14"}),
     ("m.adx", "1D"): ("daily.adx", lambda p: {"n": "14"}),
     ("m.close_vs_ema", "1D"): ("daily.close_vs_ema", lambda p: {"n": p["n"]}),
-    ("m.breakout_high", "1D"): ("daily.close_above_20d_high", lambda p: {}),
+    ("m.breakout_high", "1D"): ("daily.close_above_20d_high", lambda p: {"n": p["n"]} if "n" in p else {}),
     ("m.body", "1D"): ("daily.body", lambda p: {}),
     ("m.upper_wick", "1D"): ("daily.upper_wick", lambda p: {}),
     ("m.structure_abc", "4h"): ("4h.structure_abc", lambda p: {}),

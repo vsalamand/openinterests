@@ -67,4 +67,6 @@ def plan(doc: dict, candidate: dict, *, sz: int, capital_usd, daily: list, decis
             "size_ref": str(size), "risk_ref_usd": str(risk), "reference_capital_usd": str(capital),
             "target": {"price": target["price"], "kind": target["kind"], "level_at": target["level_at"],
                        "source": target["source"], "r_from_plan": targets.r_at(target["price"], ref, stop)},
-            "plan_reference_price": str(ref)}
+            "plan_reference_price": str(ref),
+            #: §1bis.4 of the Builder v3 mandate: the price at detection, and B named for what it is
+            "reference_price": str(now), "structure_high": str(entry)}

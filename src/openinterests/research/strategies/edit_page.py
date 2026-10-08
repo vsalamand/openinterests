@@ -56,10 +56,10 @@ RISK = [
      "Reference amount: typed in the admin, dated, frozen on each plan. Hyperliquid account: the execution account's "
      "value on Testnet, read at most 60 s before the plan; never a key. The withdrawable is a capacity, never a base.",
      [["reference", "Reference amount"], ["hyperliquid_account_value", "Hyperliquid account"]]],
-    ["risk_per_plan", "Risk per plan", "pct", "per plan", f"Of the base, at the buy limit: {_bound('risk_per_plan')}."],
-    ["stop_max", "Stop at most", "pct", "entry", f"Bounds the entry zone under the buy limit: {_bound('stop_max')}."],
+    ["risk_per_plan", "Risk per plan", "pct", "per plan", f"Of the base, at the maximum buy price: {_bound('risk_per_plan')}."],
+    ["stop_max", "Stop at most", "pct", "entry", f"Bounds the entry zone under the maximum buy price: {_bound('stop_max')}."],
     ["r_at_limit", "R at the limit", "number", "entry",
-     f"R to the Target at the buy limit; lowers the limit, never rejects: {_bound('r_at_limit', '')}."],
+     f"R to the Target at the maximum buy price; lowers it, never rejects: {_bound('r_at_limit', '')}."],
     ["validity_hours", "Valid for", "hours", "signal", f"How long a plan stays valid: {_bound('validity_hours', ' h')}."],
     ["plans_per_detection", "Plans per detection", "count", "detection",
      f"The most plans one detection issues: {_bound('plans_per_detection', '')}."],

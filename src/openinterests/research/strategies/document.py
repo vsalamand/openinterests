@@ -52,15 +52,17 @@ CATALOGUE = {
     "4h.change_24h": ("4h", "the change over six closed 4h candles", ("at_most", "at_least"), {}),
     "4h.change_7d": ("4h", "the change over 42 closed 4h candles", ("at_most", "at_least"), {}),
     "ctx.funding": ("read at detection", "the hourly funding rate", ("below", "above"), {}),
-    "ctx.oi_vs_72h": ("read at detection", "open interest against 72 h before", ("rising", "falling"), {}),
-    "ctx.oi_vs_24h": ("read at detection", "open interest against 24 h before", ("rising", "falling"), {}),
+    "ctx.oi_vs_72h": ("read at detection", "open interest against 72 h before",
+                     ("rising", "falling", "at_least", "at_most", "between"), {}),
+    "ctx.oi_vs_24h": ("read at detection", "open interest against 24 h before",
+                     ("rising", "falling", "at_least", "at_most", "between"), {}),
     "level.key": ("key levels", "the 4h close against a level of the key-level matrix",
                   ("closes_above", "closes_below", "within_pct", "crossed_up", "crossed_down"),
                   {"timeframe": ("4H", "Daily", "Weekly", "Monthly", "Quarterly", "Yearly"),
                    "element": ("open", "cur_high", "cur_low", "cur_mid", "prev_high", "prev_low", "prev_mid")}),
     "divergence": ("divergence", "price against RSI 14 or the Binance USDⓈ-M CVD on two confirmed pivots",
                    ("bearish", "bullish"),
-                   {"timeframe": ("1h", "4h", "Daily"), "indicator": ("rsi", "cvd", "both", "either"),
+                   {"timeframe": ("1h", "4h", "Daily", "Weekly"), "indicator": ("rsi", "cvd", "both", "either"),
                     "pivot": ("1", "2", "3", "4", "5")}),
     "retired.market_cap": ("retired", "CoinGecko market cap", ("above",), {}),
     "retired.breakout_volume": ("retired", "the breakout candle's quote volume against its average",
@@ -76,8 +78,8 @@ LEVEL_ELEMENTS = ("open", "cur_high", "cur_low", "cur_mid", "prev_high", "prev_l
 CATALOGUE.update({
     "m.close_vs_ema": ("Trend", "the close against its EMA", ("closes_above", "closes_below"),
                        {"n": ("21", "50", "200"), "window": TIMEFRAMES}),
-    "m.breakout_high": ("Trend", "the close above the high of the 20 candles before", ("closes_above",),
-                        {"window": TIMEFRAMES}),
+    "m.breakout_high": ("Trend", "the close above the high of the N candles before", ("closes_above",),
+                        {"n": ("10", "20", "55"), "window": TIMEFRAMES}),
     "m.rsi": ("Momentum", "RSI 14, Wilder, on closed candles", ("between", "above", "below"), {"window": TIMEFRAMES}),
     "m.adx": ("Momentum", "ADX 14 on closed candles", ("above", "below"), {"window": TIMEFRAMES}),
     "m.change": ("Price change", "the price change over the window", ("between", "at_most", "at_least"),
@@ -86,7 +88,8 @@ CATALOGUE.update({
                  {"window": ("1h", "4h", "24h", "7d")}),
     "m.volume_change": ("Volume", "the volume against the window before, estimated as volume × close",
                         ("above", "below"), {"window": ("1h", "4h", "12h", "24h")}),
-    "m.oi_change": ("Open interest", "the open interest against the window before", ("rising", "falling"),
+    "m.oi_change": ("Open interest", "the open interest against the window before",
+                    ("rising", "falling", "at_least", "at_most", "between"),
                     {"window": ("1h", "4h", "24h", "72h")}),
     "m.funding": ("Funding", "the hourly funding rate", ("below", "above"), {"window": ("now", "24h avg")}),
     "m.structure_abc": ("Structure", "a confirmed A–B–C structure, the close between C and B", ("confirmed",),
@@ -128,10 +131,24 @@ def _dec(x) -> "Decimal | None":
     return d if d is not None and d.is_finite() else None
 
 
+#: FREE INTEGER PARAMETERS (Builder v3 §1, Vincent 2026-10-08): any value in the range, the
+#: catalogue's own values only suggestions. The EMA reads at most `indicators.WINDOW` (300)
+#: closed candles; the breakout compares with the N candles before the last.
+FREE = {("m.close_vs_ema", "n"): (2, 300), ("m.breakout_high", "n"): (2, 299)}
+#: OPTIONAL PARAMETERS, read at their default when absent — a saved criterion is never
+#: rewritten, its fingerprint never moves.
+OPTIONAL = {("m.breakout_high", "n"): "20"}
+
+
 def _criterion(c, path, errors):
-    if not isinstance(c, dict) or set(c) != {"element", "params", "comparison", "values"}:
+    if not isinstance(c, dict) or not {"element", "params", "comparison", "values"} <= set(c) <= {
+            "element", "params", "comparison", "values", "enabled"}:
         errors.append(f"{path}: a criterion is {{element, params, comparison, values}}")
         return
+    #: INACTIVE, ITS SETTINGS KEPT (Builder v3 §8.3, choice B): only `false` is ever written —
+    #: absent means on, so a version saved before never changes
+    if "enabled" in c and c["enabled"] is not False:
+        errors.append(f"{path}.enabled: only false is written; absent means on")
     spec = CATALOGUE.get(c["element"])
     if spec is None:
         errors.append(f"{path}.element: {c['element']!r} is not in the catalogue")
@@ -139,11 +156,16 @@ def _criterion(c, path, errors):
     _group, _what, comparisons, params = spec
     if c["comparison"] not in comparisons:
         errors.append(f"{path}.comparison: {c['comparison']!r} not in {list(comparisons)}")
-    if not isinstance(c["params"], dict) or set(c["params"]) != set(params):
+    optional = {k for (e, k) in OPTIONAL if e == c["element"]}
+    if not isinstance(c["params"], dict) or not set(params) - optional <= set(c["params"]) <= set(params):
         errors.append(f"{path}.params: expected {sorted(params)}")
     else:
         for k, v in c["params"].items():
-            if v not in params[k]:
+            free = FREE.get((c["element"], k))
+            if free is not None:
+                if not (isinstance(v, str) and v.isdigit() and free[0] <= int(v) <= free[1]):
+                    errors.append(f"{path}.params.{k}: {v!r} is a whole number from {free[0]} to {free[1]}")
+            elif v not in params[k]:
                 errors.append(f"{path}.params.{k}: {v!r} not in {list(params[k])}")
     values = c["values"]
     if not isinstance(values, list) or any(_dec(v) is None for v in values):
@@ -166,7 +188,9 @@ def _bounded(name, value, path, errors):
 SPEC = {
     "schema": _rec.enum(SCHEMA), "id": _rec.STR, "name": _rec.STR, "version": _rec.INT,
     "from_version": _rec.opt(_rec.INT), "created_at": _rec.TIME, "rules_text": _rec.STR,
-    "selection": {"universe": {"markets": _rec.enum(*MARKETS), "notional_24h_floor": _rec.DEC},
+    "selection": {"universe": {"markets": _rec.enum(*MARKETS), "notional_24h_floor": _rec.DEC,
+                               #: ONLY THESE MARKETS (Builder v3 §1): absent, every market of `markets`
+                               "allow": _rec.added(_rec.listof(_rec.STR))},
                   "criteria": _rec.listof(_rec.STR)},           # each judged by `_criterion`
     "result": {"kind": _rec.enum(*RESULTS), "template": _rec.listof(_rec.STR)},
     "risk": {"capital_base": _rec.enum(*CAPITAL_BASES), "risk_per_plan": _rec.DEC,
@@ -195,6 +219,10 @@ def validate(doc: dict, *, editable: bool = False) -> list:
         _criterion(c, f"$.selection.criteria[{i}]", errors)
         if editable and isinstance(c, dict) and c.get("element") not in EDITABLE_ELEMENTS:
             errors.append(f"$.selection.criteria[{i}]: {c.get('element')!r} is retired")
+    allow = (doc["selection"].get("universe") or {}).get("allow")
+    if allow is not None and (not allow or len(set(allow)) != len(allow) or any(
+            not isinstance(a, str) or not a or a != a.strip() for a in allow)):
+        errors.append("$.selection.universe.allow: a non-empty list of distinct market names")
     template = doc["result"].get("template")
     if not isinstance(template, dict) or any(not isinstance(v, str) for v in template.values()):
         errors.append("$.result.template: an object of strings")

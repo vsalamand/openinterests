@@ -57,7 +57,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "color:#9A9A96;font-size:16px;line-height:1;cursor:pointer}.bx:hover{color:#FB7185;border-color:#FB7185}"
        ".badd{display:block;margin:10px 0 0 28px;width:calc(100% - 28px);border:1px dashed #3A3A40;background:none;color:#58A6FF;"
        "border-radius:10px;padding:9px 12px;font:inherit;text-align:left;cursor:pointer}"
-       ".bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
+       ".bplab{display:inline-flex;gap:6px;align-items:center;color:#9A9A96;font-size:13px}.btag{font-size:12.5px;margin-top:6px}.btag.ap{color:#58A6FF}.btag.al{color:#9A9A96}.bnote{color:#9A9A96;font-size:12.5px;margin-top:4px}.bcfg.off>*:not(.bx):not(.boff){opacity:.45}.boff{color:#9A9A96;font-size:12.5px;margin:0 0 6px}.bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
        ".bwin{display:flex;flex-wrap:wrap;gap:6px}.bwin button{border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;"
        "border-radius:9px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}.bwin button[aria-pressed=true]"
        "{background:#F2F2F0;color:#0B0B0D}.bwin .configurable,.bwin .signal{border-style:dashed}.bwin button:disabled"
@@ -87,7 +87,7 @@ SCRIPT = r"""
   if (!K.id) { K.id = new URLSearchParams(location.search).get("id") || ""; }
   var api = "/api/strategies/" + K.id, el = function (x) { return document.getElementById(x); };
   var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "criteria", open: {}, menu: false};
-  var SECTIONS = [["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["output", "What it would produce"]];
+  var SECTIONS = [["universe", "Universe"], ["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["output", "What it would produce"]];
   var USABLE = {computed: 1, configurable: 1, signal: 1};
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function shift(s, k) {                       // the decimal point moved k places, never a float
@@ -103,7 +103,8 @@ SCRIPT = r"""
     return fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
-  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft; }
+  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft;
+    if ("archived" in j) S.archived = j.archived; }
   function op(body, flash) { post("edit", body).then(function (r) {
     if (r[0] !== 200) { S.flash = flash ? {i: flash.i, ok: false, text: r[1].say || "Nothing written."} : null; if (!flash) say(r[1].say || "Nothing written."); return render(); }
     say(""); take(r[1], true); S.flash = flash ? {i: flash.i, ok: true, text: flash.text.replace("{v}", S.doc.version)} : null; render(); }); }
@@ -118,6 +119,8 @@ SCRIPT = r"""
     if (P) { st += '<span class="chipst" style="border-style:dashed;color:#58A6FF">Simulated ' + paris(P.at_ms) + " · " + P.coins.length + " markets · " +
       (P.on === "draft" ? "on the draft" : "on " + P.on) + "</span>" + (S.preview.fresh ? "" : '<span class="chipst draft">Preview outdated</span>'); }
     st += S.running ? '<span class="chipst on">In service · v' + S.running + "</span>" : '<span class="chipst">Not activated</span>';
+    if (S.archived) { st += '<span class="chipst">Archived</span>'; }
+    if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
     el("bstates").innerHTML = st;
     el("bname").textContent = d.name; document.title = d.name;
     el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save as v" + d.version : "Saved";
@@ -137,7 +140,8 @@ SCRIPT = r"""
   function stored(m, v) { return pct(m.unit) ? shift(v.trim(), -2) : v.trim(); }
   function block(m, i) {
     var c = S.builder[i], w = winOf(m, c), win = m.windows.filter(function (x) { return x.window === w; })[0] || {says: ""};
-    var out = '<div class="bcfg" data-i="' + i + '"><button class="bx" data-k="rm" aria-label="Remove this window" title="Remove this window">×</button><div class="bwin">' + m.windows.map(function (x) {
+    var off = c.enabled === false;
+    var out = '<div class="bcfg' + (off ? " off" : "") + '" data-i="' + i + '">' + (off ? '<p class="boff">Off — its settings kept; check the criterion to use them again.</p>' : "") + '<button class="bx" data-k="rm" aria-label="Remove this window" title="Remove this window">×</button><div class="bwin">' + m.windows.map(function (x) {
       return '<button class="' + x.status + '" data-w="' + esc(x.window) + '" aria-pressed="' + (x.window === w) + '"' + (USABLE[x.status] ? "" : " disabled") +
         ' title="' + esc(x.says) + '">' + esc(x.window) + "</button>"; }).join("") + "</div>";
     out += '<p class="bsay' + (win.status === "computed" ? "" : " nc") + '">' + esc(win.says) +
@@ -147,9 +151,15 @@ SCRIPT = r"""
       return '<option value="' + x[0] + '"' + (x[0] === c.comparison ? " selected" : "") + ">" + esc(K.cmp[x[0]] || x[0]) + "</option>"; }).join("") + "</select>";
     for (var j = 0; j < n; j++) { out += (j ? "<span>to</span>" : "") + '<input data-v="' + j + '" inputmode="decimal" value="' + esc(c.values[j] == null ? "" : shown(m, c.values[j])) + '">'; }
     out += (n ? "<span>" + esc(m.unit) + "</span>" : "") + Object.keys(m.params).map(function (k) {
-      return '<select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select>"; }).join("") +
+      if (m.free && m.free[k]) {                              // a free whole number, the catalogue's values suggested
+        return '<label class="bplab">' + esc(m.param_labels[k] || k) + ' <input data-p="' + k + '" inputmode="numeric" style="width:72px" list="sug-' +
+          m.id + "-" + k + '" value="' + esc(c.params[k] || (m.defaults.params[k] || "")) + '"><datalist id="sug-' + m.id + "-" + k + '">' +
+          m.params[k].map(function (o) { return "<option>" + esc(o) + "</option>"; }).join("") + "</datalist> <small>" + m.free[k][0] + "–" + m.free[k][1] + "</small></label>"; }
+      return '<label class="bplab">' + esc(m.param_labels[k] || k) + ' <select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></label>"; }).join("") +
+      (m.id === "m.funding" && n ? '<span class="bsub" data-yr></span>' : "") +
       '<button class="bbtn" data-k="set">Set</button></div>';
     if (S.flash && S.flash.i === i) { out += '<p class="bflash' + (S.flash.ok ? "" : " no") + '" role="status">' + esc(S.flash.text) + "</p>"; }
+    if (m.limit) { out += '<p class="bsay">' + esc(m.limit) + "</p>"; }
     if (m.presets.length) { out += '<div class="bset">' + m.presets.map(function (p, k) { return '<button class="bpre" data-pre="' + k + '">' + esc(p.label) + "</button>"; }).join("") + "</div>"; }
     return out + "</div>";
   }
@@ -162,13 +172,14 @@ SCRIPT = r"""
         ' <button aria-label="Remove" data-rm="' + i + '">×</button></span>'; }).join("") || '<span class="bsub">No criterion yet.</span>';
     var html = "";
     K.cat.families.forEach(function (f) {
-      var ms = f.metrics.filter(function (m) { return !q || (m.label + " " + f.name).toLowerCase().indexOf(q) >= 0; });
+      var ms = f.metrics.filter(function (m) { return !q || (m.label + " " + f.name + " " + (m.search || "")).toLowerCase().indexOf(q) >= 0; });
       if (!ms.length) return;
       var n = ms.reduce(function (a, m) { return a + holds(m.id).length; }, 0), open = q || S.open[f.name] || n;
       html += '<div class="bfam"><button class="bfamh" data-fam="' + esc(f.name) + '">' + esc(f.name) + "<span>" + (n ? n + " on" : ms.length) + "</span></button>";
       if (open) ms.forEach(function (m) {
         var at = holds(m.id);
-        html += '<div class="bmet" data-m="' + m.id + '"><label><input type="checkbox"' + (at.length ? " checked" : "") + '><span>' + esc(m.label) +
+        var on = at.filter(function (i) { return S.builder[i].enabled !== false; });
+        html += '<div class="bmet" data-m="' + m.id + '"><label><input type="checkbox"' + (on.length ? " checked" : "") + '><span>' + esc(m.label) +
           "<small>" + esc(m.what) + "</small></span></label>" + at.map(function (i) { return block(m, i); }).join("") +
           (at.length ? '<button class="badd" data-more="1">+ Add ' + esc(m.label) + " on another window</button>" : "") + "</div>"; });
       html += "</div>";
@@ -181,16 +192,20 @@ SCRIPT = r"""
         "<small>" + esc(u.windows[0].says) + "</small></div>"; }).join("") + "</div>";
     el("bfams").innerHTML = html;
   }
-  function removeAll(idx) { if (!idx.length) return; post("edit", {op: "remove", index: idx[0]}).then(function (r) {
-    if (r[0] !== 200) { say(r[1].say || "Nothing written."); return render(); } take(r[1], true); if (idx.length > 1) return removeAll(idx.slice(1)); render(); }); }
+  //: A ROW OF OPERATIONS, one after the other, the page drawn once at the end
+  function seq(ops) { if (!ops.length) return render(); post("edit", ops[0]).then(function (r) {
+    if (r[0] !== 200) { say(r[1].say || "Nothing written."); return render(); } take(r[1], true); seq(ops.slice(1)); }); }
   function wireCriteria() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-rm]"), function (b) { b.onclick = function () { op({op: "remove", index: +b.dataset.rm}); }; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-fam]"), function (b) { b.onclick = function () { S.open[b.dataset.fam] = !S.open[b.dataset.fam]; render(); }; });
     Array.prototype.forEach.call(document.querySelectorAll(".bmet[data-m]"), function (box) {
       var m = METRICS[box.dataset.m][0], at = holds(m.id);
       box.querySelector("input[type=checkbox]").onchange = function (ev) {
-        if (ev.target.checked) { op({op: "add", criterion: {element: m.id, comparison: m.defaults.comparison, values: m.defaults.values, params: m.defaults.params}}); }
-        else if (at.length) { removeAll(at.slice().reverse()); }
+        //: CHOICE B (Builder v3 §8.3): unchecked = inactive, its settings kept; checked again = the same settings
+        var off = at.filter(function (i) { return S.builder[i].enabled === false; });
+        if (ev.target.checked && off.length) { seq(off.map(function (i) { return {op: "toggle", index: i, enabled: true}; })); }
+        else if (ev.target.checked) { op({op: "add", criterion: {element: m.id, comparison: m.defaults.comparison, values: m.defaults.values, params: m.defaults.params}}); }
+        else { seq(at.filter(function (i) { return S.builder[i].enabled !== false; }).map(function (i) { return {op: "toggle", index: i, enabled: false}; })); }
       };
       var more = box.querySelector("[data-more]");
       if (more) more.onclick = function () {
@@ -201,6 +216,11 @@ SCRIPT = r"""
       };
       Array.prototype.forEach.call(box.querySelectorAll(".bcfg"), function (cfg) {
         var i = +cfg.dataset.i, c = JSON.parse(JSON.stringify(S.builder[i]));
+        var yr = cfg.querySelector("[data-yr]"), hourly = cfg.querySelector('[data-v="0"]');
+        //: THE YEARLY FIGURE, hourly × 24 × 365: indicative, never a forecast
+        function year() { var x = parseFloat((hourly.value || "").replace(",", ".")); yr.textContent = isNaN(x) ? "" :
+          "≈ " + (Math.round(x * 8760 * 10) / 10) + " % a year, indicative"; }
+        if (yr && hourly) { year(); hourly.oninput = year; }
         function send() { op({op: "replace", index: i, criterion: c}); }
         Array.prototype.forEach.call(cfg.querySelectorAll("[data-w]"), function (b) { b.onclick = function () { c.params[m.window_param] = b.dataset.w; send(); }; });
         Array.prototype.forEach.call(cfg.querySelectorAll("[data-pre]"), function (b) { b.onclick = function () {
@@ -241,6 +261,18 @@ SCRIPT = r"""
     });
   }
   // risk: any positive value; beyond what the trader executes, in amber
+  //: WHAT EACH VALUE MEETS TODAY (§8.6): a limit the trader applies, one the strategy in service
+  //: applies, or a threshold that only alerts — the value stays free and simulated either way
+  function today(f, lim, beyond) {
+    if (!lim) return "";
+    var v = esc(f[2] === "pct" ? shift(lim[0], 2) + " %" : lim[0]);
+    if (lim[2] === "trader") return '<div class="btag ap">Applied by the trader today: ' + v + "</div>" + (beyond ?
+      '<div class="bamber">Above what the trader applies (' + v + "): saved and simulated — not executable today.</div>" : "");
+    if (lim[2] === "detection") return '<div class="btag ap">The strategy in service issues ' + v + " at most today</div>" + (beyond ?
+      '<div class="bnote">Above it: saved and simulated; the strategy in service still issues ' + v + ".</div>" : "");
+    return '<div class="btag al">Alert only today: ' + v + " — it never blocks an order</div>" + (beyond ?
+      '<div class="bnote">Above today\'s alert threshold: it would alert later, never block.</div>' : "");
+  }
   function risk() {
     var r = S.doc.risk;
     el("brisk").innerHTML = K.risk.map(function (f) {
@@ -248,9 +280,9 @@ SCRIPT = r"""
       var beyond = lim && v != null && parseFloat(v) > parseFloat(lim[0]);
       var input = f[2] === "choice" ? '<select data-f="' + f[0] + '">' + f[5].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === v ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>"
         : '<input data-f="' + f[0] + '" inputmode="decimal" value="' + esc(f[2] === "pct" ? shift(String(v), 2) : v) + '"><span>' + (f[2] === "pct" ? "%" : f[2] === "hours" ? "h" : "") + "</span>";
-      return '<div class="brf"><label>' + esc(f[1]) + "</label><small class=\"bsay\"> " + esc(f[4]) + '</small><div class="in">' + input + "</div>" +
-        (beyond ? '<div class="bamber">Above what the trader executes today (' + esc(f[2] === "pct" ? shift(lim[0], 2) + " %" : lim[0]) +
-          ", " + esc(lim[1]) + "). Saved in the draft and simulated — never executed until decided separately.</div>" : "") + "</div>"; }).join("");
+      var name = r.exposure && r.exposure.mode === "alert" ? f[1].replace(/^Cap /, "Alert ") : f[1];
+      return '<div class="brf"><label>' + esc(name) + "</label><small class=\"bsay\"> " + esc(f[4]) + '</small><div class="in">' + input + "</div>" +
+        today(f, lim, beyond) + "</div>"; }).join("");
     Array.prototype.forEach.call(document.querySelectorAll("[data-f]"), function (x) { x.onchange = function () {
       var f = K.risk.filter(function (y) { return y[0] === x.dataset.f; })[0], raw = x.value.trim();
       var value = f[2] === "pct" ? shift(raw, -2) : (f[2] === "hours" || f[2] === "count") && /^\d+$/.test(raw) ? +raw : raw;
@@ -278,12 +310,40 @@ SCRIPT = r"""
     }).catch(function () { box.innerHTML = "<p class=\"bsay\">The strategy editor is not running.</p>"; });
   }
   el("binspectgo").onclick = function () { inspect((el("bcoin").value || "BTC").trim().toUpperCase()); };
-  function coins() { try { return localStorage.getItem("oi-preview-coins") || "BTC, ETH, SOL, AVAX"; } catch (e) { return "BTC, ETH, SOL, AVAX"; } }
+  //: THE SAMPLE: the strategy's own list when it has one (its first ten), else the last one typed
+  function coins() {
+    var allow = S.doc && S.doc.selection.universe.allow;
+    if (allow && allow.length) return allow.slice(0, 10).join(", ");
+    try { return localStorage.getItem("oi-preview-coins") || "BTC, ETH, SOL, AVAX"; } catch (e) { return "BTC, ETH, SOL, AVAX"; } }
+  // universe: every market, or only a list — and the 24h volume floor
+  function universe() {
+    var u = S.doc.selection.universe, only = !!(u.allow && u.allow.length);
+    var h = '<div class="brf"><label><input type="radio" name="bscope" value="all"' + (only ? "" : " checked") + '> All markets</label> ' +
+      '<label><input type="radio" name="bscope" value="only"' + (only ? " checked" : "") + '> Only these markets</label></div>' +
+      '<div class="brf"' + (only ? "" : " hidden") + ' id="bonly"><textarea id="ballow" rows="3" style="width:100%" placeholder="BTC, ETH, SOL, xyz:AMD">' +
+      esc((u.allow || []).join(", ")) + '</textarea><button class="bbtn" id="ballowset">Set the list</button>' +
+      (only && u.allow.length > 10 ? '<p class="bsay">The preview reads ten markets at once: its sample is the list\'s first ten of ' + u.allow.length + ".</p>" : "") +
+      (S.flash && S.flash.i === "allow" ? '<p class="bflash' + (S.flash.ok ? "" : " no") + '" role="status">' + esc(S.flash.text) + "</p>" : "") + "</div>" +
+      '<div class="brf"><label>Markets</label><select id="bmarkets"><option value="first"' + (u.markets === "first" ? " selected" : "") +
+      ">Hyperliquid's own market</option><option value=\"all\"" + (u.markets === "all" ? " selected" : "") + ">Every Hyperliquid market (HIP-3 included)</option></select></div>" +
+      '<div class="brf"><label>24h volume over</label><div class="in"><input id="bfloor" inputmode="decimal" value="' + esc(String(Number(u.notional_24h_floor) / 1e6)) +
+      '"><span>$M</span></div></div>';
+    el("buni").innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll("input[name=bscope]"), function (x) { x.onchange = function () {
+      if (x.value === "all") { op({op: "universe", field: "allow", value: null}); } else { el("bonly").hidden = false; } }; });
+    el("ballowset").onclick = function () {
+      var list = el("ballow").value.split(/[\s,]+/).filter(Boolean);
+      if (!list.length) return say("Type at least one market, or choose All markets.");
+      op({op: "universe", field: "allow", value: list}, {i: "allow", text: "✓ Set — " + list.length + " market" + (list.length > 1 ? "s" : "") + " in the draft; Save as v{v} keeps them"}); };
+    el("bmarkets").onchange = function () { op({op: "universe", field: "markets", value: el("bmarkets").value}); };
+    el("bfloor").onchange = function () { var x = el("bfloor").value.trim(); if (!/^\d+(\.\d+)?$/.test(x)) return say("A number of millions of dollars.");
+      op({op: "universe", field: "notional_24h_floor", value: String(Math.round(parseFloat(x) * 1e6))}); };
+  }
   function paris(ms, secs) { var o = {hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}; if (secs) o.second = "2-digit";
     return new Date(ms).toLocaleTimeString("en-GB", o); }
   function panel() {
     var P = S.preview, h = '<div class="bpvh"><h3>Preview</h3><button class="bbtn" id="brun">' + (P && P.preview ? "Run again" : "Run preview") + "</button></div>" +
-      '<input id="bcoins" aria-label="Markets of the sample" value="' + esc(el("bcoins") ? el("bcoins").value : coins()) + '">';
+      '<input id="bcoins" aria-label="Markets of the sample" value="' + esc(S.doc.selection.universe.allow || !el("bcoins") ? coins() : el("bcoins").value) + '">';
     if (!P || !P.preview) { h += '<p class="bsay">Runs the ' + (S.draft ? "draft" : "saved version") + " on the markets above at the last closes. Nothing is saved or activated by a preview.</p>"; }
     else {
       var s = P.preview, res = s.result, rows = res.instruments || [], pass = rows.filter(function (r) { return r.selected; }).length;
@@ -292,7 +352,7 @@ SCRIPT = r"""
         " Paris · last 4h close " + paris(res.instants.four_hours) + "<br><b>" + pass + " of " + rows.length + "</b> pass in this sample — not the whole market.</p>";
       rows.forEach(function (r) {
         var st = r.selected ? "pass" : r.incomplete ? "incomplete" : r.verdicts.some(function (v) { return v.state === "fail"; }) ? "fail" : "undecidable";
-        var why = r.selected ? "every criterion passes" : r.verdicts.filter(function (v) { return v.state !== "pass"; }).map(function (v) {
+        var why = r.selected ? "every criterion passes" : r.verdicts.filter(function (v) { return v.state !== "pass" && v.state !== "off"; }).map(function (v) {
           return v.label + (v.state === "not_computed" ? " · not computed yet" : v.reason ? " · " + v.reason : ""); }).join(" · ");
         h += '<div class="bres" data-coin="' + esc(r.coin) + '"><b>' + esc(r.coin) + '<span class="' + st + '">' + {pass: "passes", fail: "fails", undecidable: "undecidable", incomplete: "incomplete"}[st] +
           "</span></b><small>" + esc(why) + "</small></div>"; });
@@ -315,8 +375,15 @@ SCRIPT = r"""
   }
   function pin() { document.documentElement.style.setProperty("--bh", document.querySelector(".btop").offsetHeight + "px"); }
   window.addEventListener("resize", pin);
-  function render() { top(); nav(); criteria(); wireCriteria(); levels(); risk(); output(); loadPreview(); }
+  function render() { top(); nav(); universe(); criteria(); wireCriteria(); levels(); risk(); output(); loadPreview(); }
   el("bsearch").oninput = function () { criteria(); wireCriteria(); };
+  //: ARCHIVE AND RESTORE (§8.1): never erased; the strategy in service is refused by the editor
+  el("barchive").onclick = function () {
+    var verb = S.archived ? "restore" : "archive";
+    fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: "{}"})
+      .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (r) {
+        if (r[0] !== 200) return say(r[1].say || "Nothing written.");
+        S.archived = verb === "archive"; say(S.archived ? "Archived: out of the list, its versions and pages kept." : "Restored to the list."); top(); }); };
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
   el("baddlvl").onclick = function () { op({op: "add", criterion: {element: "level.condition", comparison: "closes_above", values: [],
     params: {candle: "4H", level: "prev_high", period: "Weekly"}}}); };
@@ -353,9 +420,14 @@ def builder_page(ident: str, name: str) -> str:
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div><div class="bst" id="bstates"></div>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             '<a id="bvers" href="strategies/">Versions and differences</a>'
-            '<span class="off" style="display:block;padding:9px 12px">Activate · a separate decision, never here</span></div></div>'
+            '<button id="barchive">Archive</button>'
+            '<p class="off" style="padding:9px 12px;margin:0;max-width:300px">In service today: one version of Momentum Breakout Swing; '
+            'every other version and strategy produces plans in preview only. Activating a saved version is a separate '
+            'decision; deactivating stops new plans, and open positions are managed to their end.</p></div></div>'
             '<nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
             '<p class="say" id="bsay"></p>'
+            '<section id="s-universe" hidden><h2>Universe</h2><p class="bsub">The markets the strategy reads: every market, or only '
+            'those of a list; and the 24h volume a market must exceed.</p><div id="buni"></div></section>'
             '<section id="s-criteria"><h2>Criteria</h2><p class="bsub">Every criterion must pass. Check one to set its window, '
             'its comparison and its value.</p><div class="bchips" id="bchips"></div>'
             '<input class="bsearch" id="bsearch" placeholder="Search criteria" aria-label="Search criteria"><div id="bfams"></div></section>'

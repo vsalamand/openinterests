@@ -85,7 +85,7 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             p.fill("[data-f='risk_per_plan']", "4.5")
             p.press("[data-f='risk_per_plan']", "Tab")
             p.wait_for_selector(".bamber")
-            assert "Above what the trader executes today (1 %" in text(".bamber")
+            assert "Above what the trader applies (1 %): saved and simulated — not executable today." == text(".bamber")
             p.click("#bsave")
             p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Saved · v5') >= 0")
             assert p.is_disabled("#bsave") and "Draft" not in text("#bstates") and "In service · v4" in text("#bstates")
@@ -182,8 +182,8 @@ def test_the_preview_stays_in_view_while_the_criteria_scroll(tmp_path):
 @pytest.mark.render
 def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
     """Set says what it took; the corner cross removes one window; « + Add … on another
-    window » is its own control; unchecking removes every window of the criterion; one
-    preview control; the page never reloads under its user's hands."""
+    window » is its own control; unchecking makes the criterion inactive, its settings kept
+    (Builder v3, choice B); one preview control; the page never reloads under its user's hands."""
     playwright = pytest.importorskip("playwright.sync_api")
     root, servers, url = _serve(tmp_path)
     try:
@@ -210,12 +210,21 @@ def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
             p.click(f"{rsi} .bcfg:nth-of-type(2) .bx")
             p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 1")
             assert len(crit(root, "m.rsi")) == 1
-            #: unchecking removes every window
+            #: unchecking makes every window inactive, its settings kept (Builder v3 §8.3, choice B);
+            #: checking again brings the same settings back
             p.click(f"{rsi} .badd")
             p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 2")
             p.uncheck(f"{rsi} input[type=checkbox]")
-            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 0")
-            assert crit(root, "m.rsi") == []
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg.off\").length === 2")
+            kept = crit(root, "m.rsi")
+            assert len(kept) == 2 and all(c["enabled"] is False for c in kept) and kept[0]["values"][0] == "52"
+            assert "Off — its settings kept" in p.text_content(f"{rsi} .bcfg")
+            p.check(f"{rsi} input[type=checkbox]")
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg.off\").length === 0")
+            back = crit(root, "m.rsi")
+            assert len(back) == 2 and "enabled" not in back[0] and back[0]["values"][0] == "52"
+            p.click(f"{rsi} .bcfg:nth-of-type(2) .bx")
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 1")
             #: one preview control
             assert p.locator("#bprev").count() == 0
             assert p.locator("button:visible", has_text="Run preview").count() == 1
@@ -223,6 +232,146 @@ def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
             p.clock.run_for(61_000)
             p.wait_for_timeout(300)
             assert p.evaluate("window.__same") == 1
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_the_criteria_say_what_they_are_v3_lot_1a(tmp_path):
+    """Builder v3 §1: « OI » finds open interest; the Candle criteria are named as events,
+    rise or fall said; the funding typed per hour shows its indicative yearly figure; the
+    divergence's width reads as a confirmation delay."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.fill("#bsearch", "OI")
+            p.wait_for_function("document.querySelector(\".bmet[data-m='m.oi_change']\") !== null")
+            assert p.locator(".bmet[data-m]").count() == 1
+            p.fill("#bsearch", "candle")
+            p.wait_for_selector(".bmet[data-m='m.body']")
+            assert "Decisive candle" in p.text_content(".bmet[data-m='m.body']")
+            assert "rise or fall" in p.text_content(".bmet[data-m='m.body'] small")
+            assert "Closed near its high" in p.text_content(".bmet[data-m='m.upper_wick']")
+            p.fill("#bsearch", "")
+            fund = ".bmet[data-m='m.funding'] .bcfg"
+            p.wait_for_selector(fund)
+            assert p.text_content(f"{fund} [data-yr]") == "≈ 87.6 % a year, indicative"
+            p.fill(f"{fund} [data-v='0']", "0.02")
+            assert p.text_content(f"{fund} [data-yr]") == "≈ 175.2 % a year, indicative"
+            p.fill("#bsearch", "divergence")
+            p.check(".bmet[data-m='divergence'] input[type=checkbox]")
+            p.wait_for_selector(".bmet[data-m='divergence'] .bcfg")
+            assert "pivot confirmed after (candles)" in p.text_content(".bmet[data-m='divergence'] .bcfg")
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_applied_limits_apart_from_alert_thresholds_and_the_activation_said_v3_lot_1b(tmp_path):
+    """Builder v3 §8.6: every risk value free; what the trader applies told apart from what
+    only alerts; « Cap » reads « Alert » while the mode is alert; the ⋯ menu says what in
+    service means and what activating and deactivating would do."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.click("#brail [data-sec=risk]")
+            text = p.text_content("#brisk")
+            assert "Applied by the trader today: 1 %" in text and "Applied by the trader today: 10 %" in text
+            assert "The strategy in service issues 6 at most today" in text
+            assert "Alert only today: 1.5 % — it never blocks an order" in text
+            assert "Alert per instrument" in text and "Cap per instrument" not in text
+            p.fill("[data-f='exposure.per_instrument']", "5")
+            p.dispatch_event("[data-f='exposure.per_instrument']", "change")
+            p.wait_for_function("document.getElementById('brisk').textContent.indexOf('alert later, never block') >= 0")
+            assert store.draft(root, momentum.ID)["risk"]["exposure"]["per_instrument"] == "0.05"   # saved freely
+            p.click("#bmore")
+            assert ("Activating a saved version is a separate decision; deactivating stops new plans, "
+                    "and open positions are managed to their end.") in p.text_content("#bmenu")
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_the_ema_period_is_typed_freely_and_its_data_limit_shown_v3_lot_2(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            ema = ".bmet[data-m='m.close_vs_ema'] .bcfg"
+            assert "300 closed candles at most" in p.text_content(ema)
+            p.fill(f"{ema} input[data-p='n']", "34")
+            p.click(f"{ema} [data-k=set]")
+            p.wait_for_selector(f"{ema} .bflash")
+            assert [c["params"]["n"] for c in crit(root, "m.close_vs_ema")] == ["34"]
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_the_universe_section_v3_lot_3(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.click("#brail [data-sec=universe]")
+            assert p.is_checked("input[name=bscope][value=all]")
+            p.check("input[name=bscope][value=only]")
+            p.fill("#ballow", "avax, sol, xyz:AMD")
+            p.click("#ballowset")
+            p.wait_for_selector("#buni .bflash")
+            assert p.text_content("#buni .bflash") == "✓ Set — 3 markets in the draft; Save as v5 keeps them"
+            assert store.draft(root, momentum.ID)["selection"]["universe"]["allow"] == ["AVAX", "SOL", "xyz:AMD"]
+            assert p.input_value("#bcoins") == "AVAX, SOL, xyz:AMD"           # the preview's sample is the list
+            p.check("input[name=bscope][value=all]")
+            p.wait_for_function("document.getElementById('bonly').hidden")
+            assert "allow" not in store.draft(root, momentum.ID)["selection"]["universe"]
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_archiving_the_strategy_in_service_is_refused_from_the_menu_v3_lot_5a(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.click("#bmore")
+            assert p.text_content("#barchive") == "Archive"
+            p.click("#barchive")
+            p.wait_for_function("document.body.textContent.indexOf('cannot be archived') >= 0")
+            assert not store.archived(root, momentum.ID) and "Archived" not in p.text_content("#bstates")
             b.close()
     finally:
         for s in servers:

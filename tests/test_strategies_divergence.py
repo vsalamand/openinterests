@@ -134,3 +134,12 @@ def test_tao_s_golden_divergence_extends_the_alert_fired_the_day_before():
         live = [a for a in dv.alerts(cs, dv.divergences(cs, deltas=deltas("TAO"), combine=how))
                 if a["side"] == "bearish" and a["ended_ms"] is None]
         assert [(a["identity"][0], a["fired_ms"], a["extended"]) for a in live] == [(at(5, 20), at(6, 8), [NOON])], how
+
+
+def test_the_rsi_series_survives_fourteen_moves_one_way():
+    """Found building the Weekly (2026-10-08): fourteen rises first left the average loss an
+    int divided into a float, and the next fall mixed float and Decimal — a crash."""
+    from openinterests.research.strategies import divergence as dv
+    closes = [D(100 + i) for i in range(16)] + [D(110)]
+    out = dv.rsi_series(closes)
+    assert out[14] == D(100) and out[-1] is not None and isinstance(out[-1], D)

@@ -29,6 +29,8 @@ PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"
 #: A criterion configured in a draft whose computation is not delivered (Strategy Builder v2
 #: mandate §2.4): no verdict, the instrument incomplete — never selected.
 NOT_COMPUTED = "not_computed"
+#: AN INACTIVE CRITERION (Builder v3 §8.3): its settings kept, never judged, never blocking
+OFF = "off"
 DAY, H4 = 86_400_000, pivot4h.FOUR_HOURS_MS
 NO_STRUCTURE = "no confirmed structure (pivot high, then a higher low, price between)"
 RETIRED = "a retired element is not evaluated"
@@ -148,7 +150,8 @@ def _daily(f, c, coin, got=None):
     if e == "daily.close_vs_ema":
         n = int(c["params"]["n"])
         if len(cs) < n:
-            return UNDECIDABLE, None, at, "daily history too short"
+            return UNDECIDABLE, None, at, (f"history too short: EMA {n} needs {n} closed candles, {len(cs)} "
+                                           f"available ({indicators.WINDOW} read at most)")
         ema = indicators.ema_last(cs, n)
         ok = cs[-1]["c"] > ema if cmp == "closes_above" else cs[-1]["c"] < ema
         side = "below" if cmp == "closes_above" else "above"
@@ -164,8 +167,12 @@ def _daily(f, c, coin, got=None):
         return (PASS if ok else FAIL), (" · ".join(beaten) or "none"), at, None if ok else (
             "no outperformance" if both else "no 7-day outperformance")
     if e == "daily.close_above_20d_high":
-        ok = indicators.breakout(cs)
-        return (PASS if ok else FAIL), str(indicators.high_before(cs, 20)), at, None if ok else "no breakout"
+        n = int(c["params"].get("n", 20))
+        if len(cs) < n + 1:
+            return UNDECIDABLE, None, at, f"history too short: {n + 1} closed candles needed, {len(cs)} available"
+        high = indicators.high_before(cs, n)
+        ok = indicators.breakout(cs) if n == 20 else cs[-1]["c"] > high
+        return (PASS if ok else FAIL), str(high), at, None if ok else "no breakout"
     if e in ("daily.body", "daily.upper_wick"):
         clean = indicators.cleanliness(cs[-1])
         if clean is None:
@@ -253,10 +260,20 @@ def _context(r: Reading, c):
         return UNDECIDABLE, None, at, "Hyperliquid open-interest history missing"
     if r.ctx.get("oi_now") is None:
         return UNDECIDABLE, None, at, "open interest not read"
-    now, before = D(r.ctx["oi_now"]), D(past[0])
-    ok = now > before if c["comparison"] == "rising" else now < before
-    return (PASS if ok else FAIL), f"{now} vs {before}", past[1], None if ok else (
-        "open interest not rising" if c["comparison"] == "rising" else "open interest not falling")
+    return _oi(D(r.ctx["oi_now"]), D(past[0]), c, past[1], None)
+
+
+def _oi(now, before, c, at, w):
+    """Open interest now against before: its direction, or its change by magnitude (Builder v3
+    §1: « at least +5 % », as a ratio of the capture before)."""
+    cmp = c["comparison"]
+    if cmp in ("rising", "falling"):
+        ok = now > before if cmp == "rising" else now < before
+        why = f"open interest not {cmp}" + (f" over {w}" if w else "")
+    else:
+        ok = before > 0 and _compare(now / before - 1, cmp, c["values"])
+        why = "open interest change out of band" + (f" over {w}" if w else "")
+    return (PASS if ok else FAIL), f"{now} vs {before}", at, None if ok else why
 
 
 def _q(x) -> str:
@@ -264,17 +281,22 @@ def _q(x) -> str:
 
 
 #: A divergence's timeframe → (its candle, the Binance USDⓈ-M interval of its deltas).
-DIVERGENCE_TF = {"1h": (3_600_000, "1h"), "4h": (H4, "4h"), "Daily": (DAY, "1d")}
+DIVERGENCE_TF = {"1h": (3_600_000, "1h"), "4h": (H4, "4h"), "Daily": (DAY, "1d"),
+                 #: THE WEEKLY (Builder v3 §8.5): ISO weeks from Monday, built from the Daily
+                 #: candles closed by the 4h close; Binance's 1w klines start on Monday too
+                 "Weekly": (7 * DAY, "1w")}
 
 
 def divergence_events(r: Reading, c: dict) -> "tuple | str":
     """(closed candles, the divergences of the criterion's side, their alerts), or why not."""
     p = c["params"]
     step, key = DIVERGENCE_TF[p["timeframe"]]
-    cs = r.four_hours if p["timeframe"] == "4h" else r.daily if p["timeframe"] == "Daily" else (
+    cs = r.four_hours if p["timeframe"] == "4h" else r.daily if p["timeframe"] in ("Daily", "Weekly") else (
         (r.candles or {}).get("1h", "1h candles not read"))
     if isinstance(cs, str):
         return cs
+    if p["timeframe"] == "Weekly":
+        cs = _weeks(cs, r.signal_candle_ms + H4)
     end = r.at_ms if p["timeframe"] == "1h" else r.signal_candle_ms + H4         # 1h: closed by the read
     cs = [k for k in cs if k["t"] + step <= end]
     n, src = int(p["pivot"]), (r.deltas or {}).get(key)
@@ -339,7 +361,8 @@ def _generic(f, c, r):
     e, w = c["element"], registry.window(c)
     if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:
         return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
-                          "params": {"n": c["params"].get("n", "14")}}, r.coin, f.candles(w))
+                          "params": {"n": c["params"].get("n", "20" if e == "m.breakout_high" else "14")}},
+                      r.coin, f.candles(w))
     if (e, w) in registry.WINDOW_SOURCE:
         tf, n = registry.WINDOW_SOURCE[(e, w)]
         got = f.candles(tf)
@@ -366,10 +389,7 @@ def _generic(f, c, r):
             return UNDECIDABLE, None, r.at_ms, f"no capture {w} before"
         if r.ctx is None or r.ctx.get("oi_now") is None:
             return UNDECIDABLE, None, r.at_ms, "open interest not read"
-        now, before = D(r.ctx["oi_now"]), D(past[0])
-        ok = now > before if c["comparison"] == "rising" else now < before
-        return (PASS if ok else FAIL), f"{now} vs {before}", past[1], None if ok else (
-            f"open interest not {'rising' if c['comparison'] == 'rising' else 'falling'} over {w}")
+        return _oi(D(r.ctx["oi_now"]), D(past[0]), c, past[1], w)
     if e == "m.funding" and w == "24h avg":
         got = r.funding_24h
         if not isinstance(got, tuple):
@@ -439,7 +459,10 @@ def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
 def evaluate(doc: dict, r: Reading) -> dict:
     """{"universe": Verdict, "verdicts": [Verdict…], "selected": bool, "first": Verdict | None}."""
     floor = D(doc["selection"]["universe"]["notional_24h_floor"])
-    if r.ctx is None:
+    allow = doc["selection"]["universe"].get("allow")
+    if allow is not None and r.coin not in allow:
+        uni = Verdict("universe", FAIL, None, r.at_ms, "not in the strategy's list of markets")
+    elif r.ctx is None:
         uni = Verdict("universe", UNDECIDABLE, None, None, "Hyperliquid context unreadable")
     else:
         ntl = D(r.ctx["day_notional"])
@@ -447,6 +470,7 @@ def evaluate(doc: dict, r: Reading) -> dict:
         uni = Verdict("universe", PASS if ok else FAIL, str(ntl), r.at_ms,
                       None if ok else f"24 h volume ≤ ${(floor / 1_000_000).normalize():f} M")
     f = _Facts(r)
-    verdicts = [judge(c, r, f) for c in doc["selection"]["criteria"]]
-    first = next((v for v in [uni, *verdicts] if v.state != PASS), None)
+    verdicts = [Verdict(c["element"], OFF, None, None, "inactive: its settings kept, not judged")
+                if c.get("enabled") is False else judge(c, r, f) for c in doc["selection"]["criteria"]]
+    first = next((v for v in [uni, *verdicts] if v.state not in (PASS, OFF)), None)
     return {"universe": uni, "verdicts": verdicts, "selected": first is None, "first": first}

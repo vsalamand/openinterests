@@ -64,7 +64,10 @@ def _crit(label, where, rule, *, cls="dot", mark="") -> str:
 
 def catalogue(root, *, fiches=()) -> str:
     rows = []
-    idents = [s["id"] for s in (store.strategies(root) if root else [])] or [momentum.ID]
+    known = store.strategies(root) if root else []
+    #: ARCHIVED, never erased (Builder v3 §8.1): out of the list, grouped below, pages kept
+    shelved = [s for s in known if "archived_at" in s]
+    idents = [s["id"] for s in known if "archived_at" not in s] or ([] if known else [momentum.ID])
     for ident in idents:
         vs = _versions(root, ident)
         if not vs:                                          # created, never saved: its draft only
@@ -103,7 +106,12 @@ def catalogue(root, *, fiches=()) -> str:
            'document.getElementById("oinewsay").textContent=j.say||"Not created.";return;}location.href="strategies/edit/?id="+id;'
            '});}).catch(function(){document.getElementById("oinewsay").textContent="The strategy editor is not running.";});};})();'
            '</script>')
+    archive = "".join(
+        f'<a class="row" href="strategies/{h(s["id"])}/edit/"><div class="mid"><div class="name">{h(s["name"])}</div>'
+        f'<div class="sub">Archived {h(_day(s["archived_at"]))} · its versions and pages kept · open it to restore</div>'
+        f'</div><div class="end"><span class="pill">Archived</span></div></a>' for s in shelved)
     body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows) + new
+            + (f'<div class="sgroup">Archived</div>{archive}' if archive else "")
             + f'<p class="note">{h(NOTE)}</p>')
     return ui.shell("Strategies", "Strategies", body)
 
