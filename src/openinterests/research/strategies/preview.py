@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from openinterests.research.momentum_breakout import candles as cd
 from openinterests.research.momentum_breakout import capture, indicators, pivot4h
 
+from . import composer
 from . import binance, registry
 from . import evaluate as ev
 from . import story, template, words
@@ -67,6 +68,10 @@ def candle_intervals(*docs) -> set:
             w = (c.get("params") or {}).get("window")
             if (c["element"] == "level.condition" and c["params"]["candle"] == "1H") or (
                     c["element"] == "divergence" and c["params"]["timeframe"] == "1h"):
+                out.add("1h")
+            #: a composed plan's signal candle on 1h (Builder v3 §1bis)
+            comp = ((d or {}).get("result") or {}).get("composition") or {}
+            if (comp.get("entry") or {}).get("timeframe") == "1h":
                 out.add("1h")
             #: a window's name is its timeframe whenever that timeframe is intraday (1h, 12h)
             if w in INTRADAY and (c["element"] in registry.CANDLE_KINDS or (c["element"], w) in registry.WINDOW_SOURCE):
@@ -257,6 +262,31 @@ def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict, sz: int) 
     return rows
 
 
+def composed_rows(plan: "dict | str", capital: dict, coin: str, doc: dict) -> list:
+    """A composed plan, row by row (label, figure, how): the two prices named by the
+    direction, the stop, the Target, the risk-reward, the validity, the size and the loss at
+    the worst allowed entry price, then its two statuses (Builder v3 §1bis.4–5)."""
+    if isinstance(plan, str):
+        return [["No plan", "", plan]]
+    long = plan["direction"] == "long"
+    first = doc["risk"]["capital_base"]
+    amount, how = _bases(capital or {})[first]
+    share = (D(doc["risk"]["risk_per_plan"]) * 100).normalize()
+    st = plan["status"]
+    return [["Direction", "Long" if long else "Short", ""],
+            ["Reference price", plan["reference_price"], plan["reference_how"]],
+            ["Maximum buy price" if long else "Minimum sell price", plan["worst_entry"], "the worst allowed entry price"],
+            ["Stop", plan["initial_stop"], ""], ["Target", plan["target"]["price"], plan["target"]["kind"]],
+            ["Risk-reward", f"{plan['rr']} R", "at the worst allowed entry price"],
+            ["Valid until", _clock(plan["valid_until_ms"]) + " Paris · " + datetime.fromtimestamp(
+                plan["valid_until_ms"] / 1000, timezone.utc).strftime("%-d %b"), ""],
+            ["Size", plan["size_ref"], f"{coin} · at the worst allowed entry price"],
+            ["Loss at the stop", _money(D(plan["loss"])), f"{share:f} % {how} · at the worst allowed entry price"],
+            ["Status", "Preview exploration", st["exploration"]],
+            ["Execution", "Within the trader's limits today" if st["executable"] else "Not executable today",
+             " · ".join(st["reasons"])]]
+
+
 def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None, capital: "dict | None" = None,
         read=cd.read, contexts=capture.read, pacer=None, oi_at=None, klines=binance.deltas) -> dict:
     """The preview of `doc` on `coins` (and of `base` on the same reads)."""
@@ -291,6 +321,16 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
         chosen = _bases(capital or {}).get(doc["risk"]["capital_base"])
         if out["selected"] and doc["result"]["kind"] == "plan:4h-structure-long" and chosen is None:
             row["plan_rows"] = [["No plan", "", f"{BASES[doc['risk']['capital_base']]} not read: no size"]]
+        elif out["selected"] and doc["result"]["kind"] == "plan:composed":
+            try:
+                daily = _closed(read(coin, "1d", now_ms - FULL_HISTORY_DAYS * DAY, now_ms, pacer=pacer),
+                                DAY, r.signal_candle_ms + H4)
+            except cd.Unavailable:
+                daily = []
+            sz = (ctx.get("sizes") or {}).get(coin)
+            row["plan"] = (composer.plan(doc, r, sz=sz, capital_usd=chosen[0], daily_full=daily)
+                           if sz is not None else "size decimals not served")
+            row["plan_rows"] = composed_rows(row["plan"], capital, coin, doc)
         elif out["selected"] and doc["result"]["kind"] == "plan:4h-structure-long":
             facts = pivot4h.structure_facts([k for k in r.four_hours if k["t"] <= r.signal_candle_ms])
             try:
