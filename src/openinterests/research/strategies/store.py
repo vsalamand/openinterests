@@ -154,3 +154,31 @@ def save(root, ident, *, now: str) -> dict:
     _write(_dir(root, ident) / f"v{n}.json", dict(v, sha256=doc.fingerprint(v)), new=True)
     discard(root, ident)
     return load(root, ident, n)
+
+
+# -- the last preview, attached to what it simulated (Strategy Builder v2 mandate §2.3) ---------
+
+def record_preview(root, ident, snapshot: dict) -> None:
+    """Keep the last preview with what it simulated: the document's fingerprint, whether it
+    was the draft or a version, its sample, its instants and its result."""
+    _write(_dir(root, ident) / "preview.json", snapshot)
+
+
+def preview_state(root, ident) -> dict:
+    """{"preview": the last one or None, "fresh": bool, "stale": why it is outdated or None}:
+    outdated once the draft changed, once a version was saved after it (never shown as that
+    version's result), once a draft was started after a version's preview."""
+    snap = _read(_dir(root, ident) / "preview.json")
+    if snap is None:
+        return {"preview": None, "fresh": False, "stale": None}
+    d, vs = draft(root, ident), versions(root, ident)
+    latest = vs[-1]["version"] if vs else None
+    if snap["on"] == "draft":
+        why = (None if d is not None and doc.fingerprint(d) == snap["fingerprint"] else
+               "the settings changed after this simulation" if d is not None else
+               f"the draft was saved or discarded after it; v{latest} was never simulated as such")
+    else:
+        n = int(snap["on"].lstrip("v"))
+        why = ("the draft changed after this simulation of v{n}".format(n=n) if d is not None else
+               None if latest == n else f"v{latest} was saved after it")
+    return {"preview": snap, "fresh": why is None, "stale": why}
