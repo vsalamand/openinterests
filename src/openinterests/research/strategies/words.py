@@ -22,7 +22,18 @@ LABELS = {
     "ctx.oi_vs_24h": ("Open interest", "read"), "retired.market_cap": ("Market cap", "CoinGecko"),
     "retired.breakout_volume": ("Breakout volume", "intraday"), "level.key": ("Level", "4h close"),
     "divergence": ("Divergence", "4h"),
+    "m.close_vs_ema": ("Trend", ""), "m.breakout_high": ("Breakout", ""), "m.rsi": ("RSI 14", ""),
+    "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.volume": ("Volume", ""),
+    "m.volume_change": ("Volume change", ""), "m.oi_change": ("Open interest", ""), "m.funding": ("Funding", ""),
+    "m.structure_abc": ("Structure", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Candle body", ""),
+    "m.upper_wick": ("Upper wick", ""), "level.condition": ("Level", ""),
 }
+#: A builder criterion reads as the engine element of the same kind (Strategy Builder v2).
+AS_ENGINE = {"m.close_vs_ema": "daily.close_vs_ema", "m.rsi": "daily.rsi", "m.adx": "daily.adx",
+             "m.change": "daily.change_24h", "m.body": "daily.body", "m.upper_wick": "daily.upper_wick",
+             "m.funding": "ctx.funding", "m.structure_abc": "4h.structure_abc", "m.volume": "universe",
+             "m.oi_change": "ctx.oi_vs_24h", "level.condition": "level.key",
+             "m.relative_strength": "daily.relative_strength_7d", "m.breakout_high": "daily.close_above_20d_high"}
 #: How the divergence criterion's indicator reads; the CVD's source is always named.
 INDICATORS = {"rsi": "RSI 14", "cvd": "Binance USDⓈ-M CVD", "both": "RSI 14 and Binance USDⓈ-M CVD",
               "either": "RSI 14 or Binance USDⓈ-M CVD"}
@@ -63,6 +74,20 @@ def rule(c: dict) -> str:
         how = {"closes_above": "above", "closes_below": "below", "crossed_up": "crossed up",
                "crossed_down": "crossed down"}.get(cmp) or f"within {D(v[0]).normalize():f} % of"
         return f"{how} {c['params']['timeframe']} · {NAMES[c['params']['element']]}"
+    if e == "m.breakout_high":
+        return "close above the high of the 20 candles before"
+    if e == "m.relative_strength":
+        return f"{c['params']['window']} change beats BTC or ETH"
+    if e == "m.oi_change":
+        return f"{'higher' if cmp == 'rising' else 'lower'} than {c['params']['window']} before"
+    if e in ("m.volume", "m.volume_change"):
+        how = "over" if cmp == "above" else "under"
+        return f"{how} {_money(v[0])}" if e == "m.volume" else f"{how} {_pct(v[0], False)} against the window before"
+    if e == "level.condition":
+        p = c["params"]
+        return rule(dict(c, element="level.key", params={"timeframe": p["period"], "element": p["level"]}))
+    if e in AS_ENGINE:
+        return rule(dict(c, element=AS_ENGINE[e]))
     if e == "divergence":
         p = c["params"]
         return f"{cmp} on {INDICATORS[p['indicator']]} · pivots of {p['pivot']}"
@@ -83,6 +108,10 @@ def criterion(c: dict) -> tuple:
     label, where = LABELS[c["element"]]
     if c["element"] == "divergence":
         where = c["params"]["timeframe"]
+    elif c["element"] == "level.condition":
+        where = f"{c['params']['candle']} close"
+    elif c["element"].startswith("m."):
+        where = c["params"]["window"]
     return label, where, rule(c)
 
 
@@ -169,6 +198,21 @@ HELP = {
     "ctx.oi_vs_24h": ("Open interest against the 5-minute capture 24 h before (±10 min).", READ_AT, "no capture in the window"),
     "level.key": ("The 4h close against one level of the key-level matrix: Open, current or previous High, Low or Mid, of a 4H, Daily, Weekly, Monthly, Quarterly or Yearly period, each dated, evolving or closed.", FOUR_AT, "no closed previous period in the contract's history"),
     "divergence": ("Price against RSI 14 or the cumulative volume delta of Binance USDⓈ-M (taker buy base volume) on two consecutive confirmed pivots at most 60 candles apart: a higher high with a lower indicator high (bearish), a lower low with a higher indicator low (bullish). Passes while its alert lives: until a close beyond the second pivot or 12 candles.", "the last 4h or Daily close; a pivot is confirmed N candles after it", "no confirmed pivot pair; for the CVD, a contract without a Binance USDⓈ-M equivalent or a missing kline"),
+    **{e: (h, "the last close of the chosen timeframe; the forming candle is never read", u) for e, h, u in (
+        ("m.close_vs_ema", "The close against its N-period EMA.", "fewer candles than the EMA needs"),
+        ("m.breakout_high", "The close above the high of the 20 candles before.", "fewer than 21 closed candles"),
+        ("m.rsi", "Relative Strength Index over 14 candles, Wilder smoothing.", "fewer than 50 closed candles"),
+        ("m.adx", "Average Directional Index over 14 candles.", "fewer than 50 closed candles"),
+        ("m.change", "The price change over the window.", "the window's first candle not served"),
+        ("m.volume", "The notional volume over the window, Hyperliquid.", "the volume not read"),
+        ("m.volume_change", "The volume against the window before, estimated as volume × close.", "a window not served"),
+        ("m.oi_change", "Open interest now against the window before, from the 5-minute captures.", "no capture in the window"),
+        ("m.funding", "The hourly funding rate.", "the funding not read"),
+        ("m.structure_abc", "A confirmed pivot high B, then a higher low C, the close between C and B.", "too few closed candles"),
+        ("m.relative_strength", "The change over the window beats BTC's or ETH's.", "a comparator's candle not served"),
+        ("m.body", "The closed candle's body as a share of its range.", "the candle not served"),
+        ("m.upper_wick", "The closed candle's upper wick as a share of its range.", "the candle not served"),
+        ("level.condition", "A candle's close against a named level: open, current or previous high, low or mid of a period.", "no closed previous period"))},
 }
 #: A CRITERION ADDED STARTS FROM THESE: its first comparison, its first parameters.
 DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi": ("between", ["55", "75"], {"n": "14"}),
@@ -180,7 +224,16 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "4h.change_24h": ("at_most", ["0.30"], {}), "4h.change_7d": ("at_most", ["0.60"], {}),
             "ctx.funding": ("below", ["0.0001"], {}), "ctx.oi_vs_72h": ("rising", [], {}), "ctx.oi_vs_24h": ("rising", [], {}),
             "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"}),
-            "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2"})}
+            "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2"}),
+            "m.close_vs_ema": ("closes_above", [], {"n": "50", "window": "1D"}),
+            "m.breakout_high": ("closes_above", [], {"window": "1D"}),
+            "m.rsi": ("between", ["55", "75"], {"window": "1D"}), "m.adx": ("above", ["22"], {"window": "1D"}),
+            "m.change": ("at_most", ["0.30"], {"window": "24h"}), "m.volume": ("above", ["5000000"], {"window": "24h"}),
+            "m.volume_change": ("above", ["0.5"], {"window": "24h"}), "m.oi_change": ("rising", [], {"window": "72h"}),
+            "m.funding": ("below", ["0.0001"], {"window": "now"}), "m.structure_abc": ("confirmed", [], {"window": "4h"}),
+            "m.relative_strength": ("outperforms", [], {"window": "7d"}),
+            "m.body": ("at_least", ["0.60"], {"window": "1D"}), "m.upper_wick": ("at_most", ["0.30"], {"window": "1D"}),
+            "level.condition": ("closes_above", [], {"candle": "4H", "level": "prev_high", "period": "Weekly"})}
 
 
 MINUS = "\u2212"
@@ -213,6 +266,7 @@ def _like(x: Decimal, model: Decimal) -> Decimal:
 
 def shown(element: str, value) -> str:
     """A verdict's value as the preview shows it (« 68.9 », « −3.9 % », « 11.615 › EMA 9.162 »)."""
+    element = AS_ENGINE.get(element, element)
     if value is None:
         return "none"
     v = str(value)

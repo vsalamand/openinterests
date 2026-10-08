@@ -66,6 +66,39 @@ CATALOGUE = {
     "retired.breakout_volume": ("retired", "the breakout candle's quote volume against its average",
                                 ("above",), {}),
 }
+#: THE BUILDER'S CRITERIA (Strategy Builder v2 mandate §3): one per indicator, its
+#: timeframe or window a parameter. Whether one is computed today is `registry.status`'s
+#: to say; one that is not gets no verdict. The engine's elements above stay readable and
+#: their documents' fingerprints unchanged.
+TIMEFRAMES = ("15m", "1h", "4h", "12h", "1D", "1W")
+LEVEL_PERIODS = ("4H", "Daily", "Weekly", "Monthly", "Quarterly", "Yearly")
+LEVEL_ELEMENTS = ("open", "cur_high", "cur_low", "cur_mid", "prev_high", "prev_low", "prev_mid")
+CATALOGUE.update({
+    "m.close_vs_ema": ("Trend", "the close against its EMA", ("closes_above", "closes_below"),
+                       {"n": ("21", "50", "200"), "window": TIMEFRAMES}),
+    "m.breakout_high": ("Trend", "the close above the high of the 20 candles before", ("closes_above",),
+                        {"window": TIMEFRAMES}),
+    "m.rsi": ("Momentum", "RSI 14, Wilder, on closed candles", ("between", "above", "below"), {"window": TIMEFRAMES}),
+    "m.adx": ("Momentum", "ADX 14 on closed candles", ("above", "below"), {"window": TIMEFRAMES}),
+    "m.change": ("Price change", "the price change over the window", ("between", "at_most", "at_least"),
+                 {"window": ("1h", "4h", "24h", "7d", "30d")}),
+    "m.volume": ("Volume", "the notional volume over the window", ("above", "below"),
+                 {"window": ("1h", "4h", "24h", "7d")}),
+    "m.volume_change": ("Volume", "the volume against the window before, estimated as volume × close",
+                        ("above", "below"), {"window": ("1h", "4h", "12h", "24h")}),
+    "m.oi_change": ("Open interest", "the open interest against the window before", ("rising", "falling"),
+                    {"window": ("1h", "4h", "24h", "72h")}),
+    "m.funding": ("Funding", "the hourly funding rate", ("below", "above"), {"window": ("now", "24h avg")}),
+    "m.structure_abc": ("Structure", "a confirmed A–B–C structure, the close between C and B", ("confirmed",),
+                        {"window": TIMEFRAMES}),
+    "m.relative_strength": ("Relative strength", "the change against BTC's or ETH's", ("outperforms",),
+                            {"window": ("4h", "24h", "7d")}),
+    "m.body": ("Candle", "the closed candle's body over its range", ("at_least",), {"window": TIMEFRAMES}),
+    "m.upper_wick": ("Candle", "the closed candle's upper wick over its range", ("at_most",), {"window": TIMEFRAMES}),
+    "level.condition": ("Key levels", "a candle's close against a named level",
+                        ("closes_above", "closes_below", "within_pct", "crossed_up", "crossed_down"),
+                        {"candle": ("4H", "1H", "1D"), "level": LEVEL_ELEMENTS, "period": LEVEL_PERIODS}),
+})
 EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired")
 #: How many values each comparison takes. « above » and « below » are strict; « at_most »,
 #: « at_least » and « between » include their bounds — as the engine judges them.
@@ -164,7 +197,8 @@ def validate(doc: dict, *, editable: bool = False) -> list:
     if editable and doc["result"].get("kind") not in EDITABLE_RESULTS:
         errors.append(f"$.result.kind: {doc['result'].get('kind')!r} is kept-only")
     if doc["result"].get("kind") == "plan:4h-structure-long" and not any(
-            isinstance(c, dict) and c.get("element") == "4h.structure_abc"
+            isinstance(c, dict) and (c.get("element") == "4h.structure_abc" or (
+                c.get("element") == "m.structure_abc" and (c.get("params") or {}).get("window") == "4h"))
             for c in doc["selection"].get("criteria") or []):
         errors.append("$.result.kind: the 4h structure plan needs the 4h structure criterion")
     risk = doc.get("risk") if isinstance(doc.get("risk"), dict) else {}
