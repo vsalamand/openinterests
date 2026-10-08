@@ -10,6 +10,8 @@ the equivalence is proven on the recorded detections (tests/test_strategies_cata
 """
 from __future__ import annotations
 
+from . import composition
+from .levels import NAMES as LEVEL_NAMES
 from . import document as doc
 from . import limits, registry, words
 
@@ -109,6 +111,12 @@ def payload() -> dict:
                    "levels": lv["level"], "periods": lv["period"],
                    "comparisons": list(doc.CATALOGUE["level.condition"][2])},
         "limits": {k: [str(v), how, limits.KIND[k]] for k, (v, how) in limits.EXECUTION.items()},
+        #: THE COMPOSER'S OPTIONS (Builder v3 §1bis.1) and its exploration defaults
+        "composer": {"entries": composition.ENTRIES, "timeframes": list(composition.SIGNAL_TIMEFRAMES),
+                     "stops": composition.STOPS, "targets": composition.TARGETS, "validities": composition.VALIDITIES,
+                     "levels": LEVEL_NAMES, "periods": list(composition.LEVEL_PERIODS), "defaults": composition.DEFAULTS,
+                     "momentum": {"direction": "long", "entry": {"kind": "structure"}, "stop": {"kind": "c"},
+                                  "target": {"kind": "key_level"}, "validity": {"kind": "hours", "hours": "48"}}},
     }
 
 

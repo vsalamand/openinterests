@@ -1,8 +1,9 @@
 """THE STRATEGY BUILDER IN A REAL BROWSER (Strategy Builder v2 mandate §1, §5, §7.7): on
 Momentum's draft, at phone width — RSI moved to 4h, the A–B–C structure on 1D shown as a
 signal to define with no verdict, a preset, a metric checked, a level condition on the 1H
-close, 4.5 % per plan saved and marked in amber, the output set to Watchlist — then saved
-as v5, the states never merged and nothing activated."""
+close, 4.5 % per plan saved and marked in amber, the plan composed from Momentum Long's composition
+with a signal-candle entry instead (Builder v3) — then saved as v5, the states never merged
+and nothing activated."""
 from __future__ import annotations
 
 import functools
@@ -59,10 +60,13 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             assert "not computed yet" not in text(".bchip:nth-child(2)")
             p.click(".bmet[data-m='m.structure_abc'] .bcfg [data-w='1D']")           # the 4h plan needs its 4h structure
             p.wait_for_function("document.getElementById('bsay').textContent.indexOf('needs the 4h structure') >= 0")
-            p.click("#btabs [data-sec='output']")
-            assert p.is_disabled("input[name=bout][value=alert]")
-            p.check("input[name=bout][value=watch]")
-            p.wait_for_function("document.querySelector('input[name=bout][value=watch]').checked && !document.getElementById('bsay').textContent")
+            p.click("#btabs [data-sec='output']")                                      # v4: Momentum Long's composition
+            assert "Momentum Long's composition" in text("#bout") and "preview only" in text("#bout")
+            p.click("#bcompose")
+            p.wait_for_selector(".bmod[data-mod='entry'] select[data-c='kind']")
+            p.select_option(".bmod[data-mod='entry'] select[data-c='kind']", "signal_candle")   # its stop follows
+            p.wait_for_function("document.querySelector(\".bmod[data-mod='stop'] select[data-c='kind']\").value === 'signal_extreme'")
+            assert store.draft(root, momentum.ID)["result"]["kind"] == "plan:composed"
             p.click("#btabs [data-sec='criteria']")
             p.click(".bmet[data-m='m.structure_abc'] .bcfg [data-w='1D']")           # a signal to define
             p.wait_for_function("document.querySelector(\".bmet[data-m='m.structure_abc'] .bsay\").textContent.indexOf('signal to define') >= 0")
@@ -91,7 +95,7 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             assert p.is_disabled("#bsave") and "Draft" not in text("#bstates") and "In service · v4" in text("#bstates")
             b.close()
         v5 = store.load(root, momentum.ID, 5)
-        assert v5["risk"]["risk_per_plan"] == "0.045" and v5["result"]["kind"] == "watch"
+        assert v5["risk"]["risk_per_plan"] == "0.045" and v5["result"]["kind"] == "plan:composed" and v5["result"]["composition"]["entry"]["kind"] == "signal_candle"
         assert [c for c in v5["selection"]["criteria"] if c["element"] == "m.rsi"] == [
             {"element": "m.rsi", "comparison": "between", "values": ["50", "70"], "params": {"window": "4h"}}]
         assert store.RUNNING[momentum.ID] == 4                                     # nothing activated
@@ -372,6 +376,47 @@ def test_archiving_the_strategy_in_service_is_refused_from_the_menu_v3_lot_5a(tm
             p.click("#barchive")
             p.wait_for_function("document.body.textContent.indexOf('cannot be archived') >= 0")
             assert not store.archived(root, momentum.ID) and "Archived" not in p.text_content("#bstates")
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.render
+def test_the_plan_s_six_modules_and_its_statuses_v3_lot_6c(tmp_path):
+    """Builder v3 §1bis: the plan composed of modules, none chosen for the user; the defaults
+    labelled; a short composed and previewed with its numbers and « Not executable today »."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from tests.test_strategies_preview import NOW, contexts, oi_at, read
+    from tests.test_strategies_process import PROCESS
+    root, servers, url = _serve(tmp_path)
+    servers[0].RequestHandlerClass = ed.handler(ed.Editor(root), preview=PROCESS.previewer(
+        root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None))
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX') } catch (e) {}")
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.click("#brail [data-sec=output]")
+            p.click("#bcompose")
+            p.wait_for_selector(".bmod[data-mod='entry'] select[data-c='kind']")
+            p.select_option(".bmod[data-mod='entry'] select[data-c='kind']", "signal_candle")
+            p.wait_for_function("document.querySelector(\".bmod[data-mod='stop'] select[data-c='kind']\").value === 'signal_extreme'")
+            p.select_option(".bmod[data-mod='target'] select[data-c='kind']", "r_multiple")
+            p.wait_for_selector(".bmod[data-mod='target'] input[data-c='r']")
+            assert "exploration default — not an approved rule" in p.text_content(".bmod[data-mod='target']")   # 2 R
+            p.check("input[name=bdir][value=short]")
+            p.wait_for_function("document.querySelector(\".bmod[data-mod='direction']\").textContent.indexOf('Not executable today') >= 0")
+            comp = store.draft(root, momentum.ID)["result"]["composition"]
+            assert (comp["direction"], comp["entry"]["kind"], comp["stop"]["kind"], comp["target"]) == (
+                "short", "signal_candle", "signal_extreme", {"kind": "r_multiple", "r": "2"})
+            assert "Minimum sell price" in p.text_content(".bmod[data-mod='entry']") or "minimum sell price" in p.text_content(".bmod[data-mod='entry']")
+            p.click("#brun")
+            p.wait_for_selector(".bres[data-coin='AVAX']")
+            #: no capital file in this scene: the plan says why it has no size, never a crash
+            assert "not read: no size" in p.text_content(".bres[data-coin='AVAX']")
             b.close()
     finally:
         for s in servers:

@@ -137,3 +137,16 @@ def test_momentum_long_s_composition_is_the_template_in_service(tmp_path):
     assert rows["Maximum buy price"][1] == "11.295" and rows["Risk-reward"][1] == "2.0 R"
     assert rows["Status"][1] == "Preview exploration"
     assert rows["Execution"][1:] == ["Not executable today", "this composition is not the one in service"]
+
+
+def test_an_unread_capital_base_sizes_no_composed_plan(tmp_path):
+    """Found by the browser test (2026-10-08): a composed plan with its capital base unread
+    raised in the preview; it now reads, like the template's, « … not read: no size »."""
+    from openinterests.research.strategies import preview
+    from tests.test_strategies_preview import NOW, contexts, oi_at, read
+    v4 = {k: v for k, v in momentum.version(4).items() if k != "sha256"}
+    composed = dict(v4, result={"kind": "plan:composed", "template": {}, "composition": comp(direction="short")})
+    out = preview.run(composed, ["AVAX"], root=tmp_path, now_ms=NOW, capital={"reference": None, "account": None},
+                      read=read, contexts=contexts, oi_at=oi_at)
+    row = out["instruments"][0]
+    assert not row["selected"] or row["plan_rows"] == [["No plan", "", "the reference amount not read: no size"]]
