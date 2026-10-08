@@ -60,7 +60,7 @@ CATALOGUE = {
                    "element": ("open", "cur_high", "cur_low", "cur_mid", "prev_high", "prev_low", "prev_mid")}),
     "divergence": ("divergence", "price against RSI 14 or the Binance USDⓈ-M CVD on two confirmed pivots",
                    ("bearish", "bullish"),
-                   {"timeframe": ("4h", "Daily"), "indicator": ("rsi", "cvd", "both", "either"),
+                   {"timeframe": ("1h", "4h", "Daily"), "indicator": ("rsi", "cvd", "both", "either"),
                     "pivot": ("1", "2", "3", "4", "5")}),
     "retired.market_cap": ("retired", "CoinGecko market cap", ("above",), {}),
     "retired.breakout_volume": ("retired", "the breakout candle's quote volume against its average",

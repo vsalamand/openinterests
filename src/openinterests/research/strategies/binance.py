@@ -16,7 +16,7 @@ from pathlib import Path
 D = Decimal
 NAME = "Binance USDⓈ-M"
 KLINES = "https://fapi.binance.com/fapi/v1/klines"
-STEP = {"4h": 4 * 3_600_000, "1d": 86_400_000}
+STEP = {"1h": 3_600_000, "4h": 4 * 3_600_000, "1d": 86_400_000}
 LIST = json.loads((Path(__file__).with_name("binance_usdm.json")).read_text())
 
 

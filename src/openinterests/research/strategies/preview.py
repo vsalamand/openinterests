@@ -50,7 +50,7 @@ def _oi_at(root):
 
 def cvd_intervals(*docs) -> set:
     """The candle intervals whose Binance USDⓈ-M deltas the documents' divergence criteria need."""
-    return {"4h" if c["params"]["timeframe"] == "4h" else "1d" for d in docs if d
+    return {ev.DIVERGENCE_TF[c["params"]["timeframe"]][1] for d in docs if d
             for c in d["selection"]["criteria"] if c["element"] == "divergence" and c["params"]["indicator"] != "rsi"}
 
 
@@ -65,6 +65,9 @@ def candle_intervals(*docs) -> set:
     for d in docs:
         for c in (d or {"selection": {"criteria": []}})["selection"]["criteria"]:
             w = (c.get("params") or {}).get("window")
+            if (c["element"] == "level.condition" and c["params"]["candle"] == "1H") or (
+                    c["element"] == "divergence" and c["params"]["timeframe"] == "1h"):
+                out.add("1h")
             #: a window's name is its timeframe whenever that timeframe is intraday (1h, 12h)
             if w in INTRADAY and (c["element"] in registry.CANDLE_KINDS or (c["element"], w) in registry.WINDOW_SOURCE):
                 out.add(w)
@@ -136,7 +139,8 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
         deltas = {}
         for iv in sorted(cvd):                          # one Binance request per contract and interval
             try:
-                deltas[iv] = klines(coin, iv, now_ms - (40 if iv == "4h" else DAILY_DAYS) * DAY, signal + H4)
+                deltas[iv] = klines(coin, iv, now_ms - {"1h": 13, "4h": 40}.get(iv, DAILY_DAYS) * DAY,
+                                    now_ms if iv == "1h" else signal + H4)
             except binance.Unavailable as exc:
                 deltas[iv] = str(exc)
         bars = {}
