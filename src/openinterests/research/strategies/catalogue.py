@@ -43,6 +43,19 @@ UNAVAILABLE_NAMES = {"market_cap": "Market cap", "oi_market_cap": "Open interest
                      "long_short": "Long / short ratio", "liquidations": "Liquidations"}
 
 
+#: WHAT ONE TYPES TO FIND A CRITERION, beyond its label and family (Vincent, 2026-10-08:
+#: « il manque OI change » — it was there, under « Open interest »).
+SYNONYMS = {"m.oi_change": "OI open interest change", "m.close_vs_ema": "EMA moving average trend",
+            "m.funding": "funding rate annualized", "m.body": "candle body decisive",
+            "m.upper_wick": "candle wick", "divergence": "RSI CVD divergence pivot",
+            "m.rsi": "RSI momentum", "m.adx": "ADX trend strength", "m.change": "price change percent",
+            "m.volume": "volume notional liquidity", "m.volume_change": "volume change",
+            "m.structure_abc": "ABC A-B-C structure pivot higher low", "m.breakout_high": "breakout high",
+            "m.relative_strength": "relative strength outperformance BTC ETH"}
+#: A parameter's name as the builder shows it; the stored key never changes (fingerprints).
+PARAM_LABELS = {"pivot": "pivot confirmed after (candles)", "indicator": "indicator", "n": "period"}
+
+
 def _windows(e: str) -> list:
     key = "timeframe" if e == "divergence" else registry.WINDOW.get(e, "window")
     out = []
@@ -64,7 +77,8 @@ def _metric(e: str) -> dict:
             "params": {k: list(v) for k, v in params.items() if k != key},
             "defaults": {"comparison": words.DEFAULTS[e][0], "values": list(words.DEFAULTS[e][1]),
                          "params": dict(words.DEFAULTS[e][2])},
-            "presets": PRESETS.get(e, []), "unit": PERCENT.get(e, "$" if e == "m.volume" else "")}
+            "presets": PRESETS.get(e, []), "unit": PERCENT.get(e, "$" if e == "m.volume" else ""),
+            "search": SYNONYMS.get(e, ""), "param_labels": {k: PARAM_LABELS.get(k, k) for k in params if k != key}}
 
 
 def payload() -> dict:

@@ -16,7 +16,7 @@ def test_v4_reads_as_the_mock_up_s_version_screen():
                    ("ADX 14", "Daily", "over 22"), ("Strength", "Daily", "7-day change beats BTC or ETH"),
                    ("Structure", "4h", "A‑B‑C confirmed"), ("24h change", "4h", "≤ +30 %"),
                    ("7-day change", "4h", "≤ +60 %"), ("Open interest", "read", "higher than 72 h before"),
-                   ("Funding", "read", "under 0.01 %/h")]
+                   ("Funding", "read", "under 0.01 %/h (≈ 87.6 % a year, indicative)")]
     assert w.universe(v4) == ("24h volume", "read", "over $5M · every Hyperliquid market")
     assert w.result(v4) == ("Stop one step under C · Target the nearest credible level at least 2 % above B · "
                             "buy limit leaves 2R · valid 48 h · all sold at the Target · no trailing stop")
@@ -68,7 +68,7 @@ def test_a_verdict_s_value_reads_as_the_mock_ups_write_it():
             ("daily.close_vs_ema", "9 vs 9.6", "9 ‹ EMA 10"),
             ("ctx.oi_vs_72h", "4150102.8199999998 vs 3780470.7999999998", "4.15M › 3.78M (+9.8 %)"),
             ("ctx.oi_vs_24h", "3000 vs 4000", f"3.00k ‹ 4.00k ({m}25.0 %)"),
-            ("ctx.funding", "0.0000125", "0.00125 %/h"), ("daily.relative_strength_7d", "ETH", "beats ETH"),
+            ("ctx.funding", "0.0000125", "0.00125 %/h (≈ 11 % a year, indicative)"), ("daily.relative_strength_7d", "ETH", "beats ETH"),
             ("daily.relative_strength_24h_7d", "none", "beats none"),
             ("daily.close_above_20d_high", "12.30", "20-day high 12.3"), ("daily.body", "0.6249", "62 % of the range"),
             ("level.key", "10.997 vs 12.019", "10.997 ‹ 12.019"), ("level.key", "12.5 vs 12.019", "12.5 › 12.019"),

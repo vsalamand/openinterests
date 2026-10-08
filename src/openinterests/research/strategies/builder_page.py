@@ -57,7 +57,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "color:#9A9A96;font-size:16px;line-height:1;cursor:pointer}.bx:hover{color:#FB7185;border-color:#FB7185}"
        ".badd{display:block;margin:10px 0 0 28px;width:calc(100% - 28px);border:1px dashed #3A3A40;background:none;color:#58A6FF;"
        "border-radius:10px;padding:9px 12px;font:inherit;text-align:left;cursor:pointer}"
-       ".bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
+       ".bplab{display:inline-flex;gap:6px;align-items:center;color:#9A9A96;font-size:13px}.bflash{margin:6px 0 0;color:#4ADE80;font-size:13px}.bflash.no{color:#FB7185}"
        ".bwin{display:flex;flex-wrap:wrap;gap:6px}.bwin button{border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;"
        "border-radius:9px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}.bwin button[aria-pressed=true]"
        "{background:#F2F2F0;color:#0B0B0D}.bwin .configurable,.bwin .signal{border-style:dashed}.bwin button:disabled"
@@ -147,7 +147,8 @@ SCRIPT = r"""
       return '<option value="' + x[0] + '"' + (x[0] === c.comparison ? " selected" : "") + ">" + esc(K.cmp[x[0]] || x[0]) + "</option>"; }).join("") + "</select>";
     for (var j = 0; j < n; j++) { out += (j ? "<span>to</span>" : "") + '<input data-v="' + j + '" inputmode="decimal" value="' + esc(c.values[j] == null ? "" : shown(m, c.values[j])) + '">'; }
     out += (n ? "<span>" + esc(m.unit) + "</span>" : "") + Object.keys(m.params).map(function (k) {
-      return '<select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select>"; }).join("") +
+      return '<label class="bplab">' + esc(m.param_labels[k] || k) + ' <select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></label>"; }).join("") +
+      (m.id === "m.funding" && n ? '<span class="bsub" data-yr></span>' : "") +
       '<button class="bbtn" data-k="set">Set</button></div>';
     if (S.flash && S.flash.i === i) { out += '<p class="bflash' + (S.flash.ok ? "" : " no") + '" role="status">' + esc(S.flash.text) + "</p>"; }
     if (m.presets.length) { out += '<div class="bset">' + m.presets.map(function (p, k) { return '<button class="bpre" data-pre="' + k + '">' + esc(p.label) + "</button>"; }).join("") + "</div>"; }
@@ -162,7 +163,7 @@ SCRIPT = r"""
         ' <button aria-label="Remove" data-rm="' + i + '">×</button></span>'; }).join("") || '<span class="bsub">No criterion yet.</span>';
     var html = "";
     K.cat.families.forEach(function (f) {
-      var ms = f.metrics.filter(function (m) { return !q || (m.label + " " + f.name).toLowerCase().indexOf(q) >= 0; });
+      var ms = f.metrics.filter(function (m) { return !q || (m.label + " " + f.name + " " + (m.search || "")).toLowerCase().indexOf(q) >= 0; });
       if (!ms.length) return;
       var n = ms.reduce(function (a, m) { return a + holds(m.id).length; }, 0), open = q || S.open[f.name] || n;
       html += '<div class="bfam"><button class="bfamh" data-fam="' + esc(f.name) + '">' + esc(f.name) + "<span>" + (n ? n + " on" : ms.length) + "</span></button>";
@@ -201,6 +202,11 @@ SCRIPT = r"""
       };
       Array.prototype.forEach.call(box.querySelectorAll(".bcfg"), function (cfg) {
         var i = +cfg.dataset.i, c = JSON.parse(JSON.stringify(S.builder[i]));
+        var yr = cfg.querySelector("[data-yr]"), hourly = cfg.querySelector('[data-v="0"]');
+        //: THE YEARLY FIGURE, hourly × 24 × 365: indicative, never a forecast
+        function year() { var x = parseFloat((hourly.value || "").replace(",", ".")); yr.textContent = isNaN(x) ? "" :
+          "≈ " + (Math.round(x * 8760 * 10) / 10) + " % a year, indicative"; }
+        if (yr && hourly) { year(); hourly.oninput = year; }
         function send() { op({op: "replace", index: i, criterion: c}); }
         Array.prototype.forEach.call(cfg.querySelectorAll("[data-w]"), function (b) { b.onclick = function () { c.params[m.window_param] = b.dataset.w; send(); }; });
         Array.prototype.forEach.call(cfg.querySelectorAll("[data-pre]"), function (b) { b.onclick = function () {

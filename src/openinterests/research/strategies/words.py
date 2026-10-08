@@ -25,8 +25,8 @@ LABELS = {
     "m.close_vs_ema": ("Trend", ""), "m.breakout_high": ("Breakout", ""), "m.rsi": ("RSI 14", ""),
     "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.volume": ("Volume", ""),
     "m.volume_change": ("Volume change", ""), "m.oi_change": ("Open interest", ""), "m.funding": ("Funding", ""),
-    "m.structure_abc": ("Structure", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Candle body", ""),
-    "m.upper_wick": ("Upper wick", ""), "level.condition": ("Level", ""),
+    "m.structure_abc": ("Structure", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
+    "m.upper_wick": ("Closed near its high", ""), "level.condition": ("Level", ""),
 }
 #: A builder criterion reads as the engine element of the same kind (Strategy Builder v2).
 AS_ENGINE = {"m.close_vs_ema": "daily.close_vs_ema", "m.rsi": "daily.rsi", "m.adx": "daily.adx",
@@ -52,6 +52,16 @@ def _money(x) -> str:
     return f"${(v / 1_000_000).normalize():f}M" if v >= 1_000_000 else f"${v.normalize():f}"
 
 
+#: Hyperliquid settles funding every hour: the yearly figure is the hourly rate × 24 × 365,
+#: an extrapolation of the rate now, never a forecast of what will be paid.
+HOURS_A_YEAR = 24 * 365
+
+
+def yearly(hourly) -> str:
+    """« ≈ 87.6 % a year, indicative » for an hourly rate of 0.0001."""
+    return f"≈ {(D(str(hourly)) * HOURS_A_YEAR * 100).quantize(D('0.1')).normalize():f} % a year, indicative"
+
+
 def rule(c: dict) -> str:
     """The criterion's rule, as the editor shows it (« 55 to 75 », « ≤ +30 % »)."""
     e, cmp, v = c["element"], c["comparison"], c["values"]
@@ -69,7 +79,7 @@ def rule(c: dict) -> str:
         hours = "72 h" if e.endswith("72h") else "24 h"
         return f"{'higher' if cmp == 'rising' else 'lower'} than {hours} before"
     if e == "ctx.funding":
-        return f"{'under' if cmp == 'below' else 'over'} {(D(v[0]) * 100).normalize():f} %/h"
+        return f"{'under' if cmp == 'below' else 'over'} {(D(v[0]) * 100).normalize():f} %/h ({yearly(v[0])})"
     if e == "level.key":
         from .levels import NAMES
         how = {"closes_above": "above", "closes_below": "below", "crossed_up": "crossed up",
@@ -91,7 +101,9 @@ def rule(c: dict) -> str:
         return rule(dict(c, element=AS_ENGINE[e]))
     if e == "divergence":
         p = c["params"]
-        return f"{cmp} on {INDICATORS[p['indicator']]} · pivots of {p['pivot']}"
+        side = ("the last two confirmed highs — price higher, {i} lower" if cmp == "bearish" else
+                "the last two confirmed lows — price lower, {i} higher").format(i=INDICATORS[p["indicator"]])
+        return f"{cmp}: {side}; a pivot is confirmed {p['pivot']} candles later"
     if e == "retired.market_cap":
         return f"over {_money(v[0])}"
     if e == "retired.breakout_volume":
@@ -189,8 +201,8 @@ HELP = {
     "daily.change_24h": ("The last Daily candle's change, close to close.", DAILY_AT, "fewer than 50 closed Daily candles"),
     "daily.change_7d": ("The change over seven Daily candles, close to close.", DAILY_AT, "fewer than 50 closed Daily candles"),
     "daily.close_above_20d_high": ("The Daily close against the highest high of the 20 days before.", DAILY_AT, "fewer than 50 closed Daily candles"),
-    "daily.body": ("The Daily candle's body over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
-    "daily.upper_wick": ("The Daily candle's upper wick over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.body": ("A decisive Daily candle, rise or fall: its body over its range; the direction is not read.", DAILY_AT, "fewer than 50 closed Daily candles"),
+    "daily.upper_wick": ("A Daily candle closed near its high, rise or fall: its upper wick over its range.", DAILY_AT, "fewer than 50 closed Daily candles"),
     "4h.structure_abc": ("A confirmed pivot high B, a higher low C after it, the close between C and B; pivots confirmed two candles later.", FOUR_AT, "fewer than 43 closed 4h candles, or a gap in the history"),
     "4h.change_24h": ("The change over six closed 4h candles.", FOUR_AT, "fewer than 43 closed 4h candles"),
     "4h.change_7d": ("The change over 42 closed 4h candles.", FOUR_AT, "fewer than 43 closed 4h candles"),
@@ -211,8 +223,8 @@ HELP = {
         ("m.funding", "The hourly funding rate.", "the funding not read"),
         ("m.structure_abc", "A confirmed pivot high B, then a higher low C, the close between C and B.", "too few closed candles"),
         ("m.relative_strength", "The change over the window beats BTC's or ETH's.", "a comparator's candle not served"),
-        ("m.body", "The closed candle's body as a share of its range.", "the candle not served"),
-        ("m.upper_wick", "The closed candle's upper wick as a share of its range.", "the candle not served"),
+        ("m.body", "A decisive candle, rise or fall: the closed candle's body (|close − open|) as a share of its high–low range; the direction is not read.", "the candle not served"),
+        ("m.upper_wick", "Closed near its high, rise or fall: the closed candle's upper wick (high − the higher of open and close) as a share of its range.", "the candle not served"),
         ("level.condition", "A candle's close against a named level: open, current or previous high, low or mid of a period.", "no closed previous period"))},
 }
 #: A CRITERION ADDED STARTS FROM THESE: its first comparison, its first parameters.
@@ -284,7 +296,7 @@ def shown(element: str, value) -> str:
     if element.startswith("daily.relative_strength"):
         return "beats none" if v == "none" else f"beats {v}"
     if element == "ctx.funding":
-        return f"{(D(v) * 100).normalize():f} %/h"
+        return f"{(D(v) * 100).normalize():f} %/h ({yearly(v)})"
     if element == "daily.close_vs_ema":
         a, b = _pair(v)
         return f"{a:f} {'›' if a > b else '‹'} EMA {_like(b, a):f}"

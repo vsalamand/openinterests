@@ -227,3 +227,40 @@ def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
     finally:
         for s in servers:
             s.shutdown()
+
+
+@pytest.mark.render
+def test_the_criteria_say_what_they_are_v3_lot_1a(tmp_path):
+    """Builder v3 §1: « OI » finds open interest; the Candle criteria are named as events,
+    rise or fall said; the funding typed per hour shows its indicative yearly figure; the
+    divergence's width reads as a confirmation delay."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.fill("#bsearch", "OI")
+            p.wait_for_function("document.querySelector(\".bmet[data-m='m.oi_change']\") !== null")
+            assert p.locator(".bmet[data-m]").count() == 1
+            p.fill("#bsearch", "candle")
+            p.wait_for_selector(".bmet[data-m='m.body']")
+            assert "Decisive candle" in p.text_content(".bmet[data-m='m.body']")
+            assert "rise or fall" in p.text_content(".bmet[data-m='m.body'] small")
+            assert "Closed near its high" in p.text_content(".bmet[data-m='m.upper_wick']")
+            p.fill("#bsearch", "")
+            fund = ".bmet[data-m='m.funding'] .bcfg"
+            p.wait_for_selector(fund)
+            assert p.text_content(f"{fund} [data-yr]") == "≈ 87.6 % a year, indicative"
+            p.fill(f"{fund} [data-v='0']", "0.02")
+            assert p.text_content(f"{fund} [data-yr]") == "≈ 175.2 % a year, indicative"
+            p.fill("#bsearch", "divergence")
+            p.check(".bmet[data-m='divergence'] input[type=checkbox]")
+            p.wait_for_selector(".bmet[data-m='divergence'] .bcfg")
+            assert "pivot confirmed after (candles)" in p.text_content(".bmet[data-m='divergence'] .bcfg")
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
