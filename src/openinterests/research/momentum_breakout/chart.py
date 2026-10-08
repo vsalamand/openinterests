@@ -197,7 +197,8 @@ def closed(p: dict, *, exit_ms: int) -> dict:
     #: A CANDLE STILL OPEN IS NOT KEPT (DOGE #15, 2026-10-06): an entry or an exit inside
     #: it is framed on the last kept candle, never a page left unrendered.
     at = lambda t: bisect.bisect_right(times, t) - 1                     # noqa: E731
-    return {**p, "to": to, "frame": {"from": at(p["from"]) - 16, "to": at(to) + 6}}
+    #: `end`, the exact end (2026-10-08): the 1h and 15m views of a closed chart stop there
+    return {**p, "to": to, "end": exit_ms // 1000, "frame": {"from": at(p["from"]) - 16, "to": at(to) + 6}}
 
 
 #: ONE DRAWING for the page and the picture: candles, the stop, entry and Target
@@ -334,12 +335,19 @@ function oiTimeframes(el, bar, p) {
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
       if (tf === "4h" && base.length) { draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
-      var end = Date.now(), start = end - sec * 1000 * 160;
+      var end = Date.now(), start = end - sec * 1000 * 160, last = null;
+      //: A CLOSED CHART OPENS ON ITS PERIOD (2026-10-08, AVAX #25): sixteen candles before
+      //: its start, none after the candle of its end — never up to now, never the 4h frame
+      if (p.to && p.end) { last = Math.floor(p.end / sec) * sec; start = (p.from - 16 * sec) * 1000; end = (last + sec) * 1000; }
       fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: start, endTime: end}})})
         .then(function (r) { return r.json(); })
-        .then(function (cs) { draw(Object.assign({}, p, {tf: b.textContent, tf_s: sec, bars: cs.map(function (k) {
-          return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c}; })})); })
+        .then(function (cs) {
+          var bars = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c}; })
+                       .filter(function (k) { return last === null || k.time <= last; });
+          var q = {tf: b.textContent, tf_s: sec, bars: bars};
+          if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
+          draw(Object.assign({}, p, q)); })
         .catch(function () { b.classList.add("off");
           //: TESTNET UNREAD: the market's own candles, named as Mainnet's, rather than nothing
           if (!chart) draw(Object.assign({}, p, {net: "main"})); });
