@@ -74,11 +74,11 @@ def test_the_changes_and_the_volume_read_the_engine_s_own_values():
 
 def test_a_criterion_not_computed_gives_no_verdict_and_never_selects():
     r = READINGS[0]
-    rsi4h = _criterion("m.rsi", "4h", "between")
+    oi1h = _criterion("m.oi_change", "1h", "rising")                  # still configurable only
     abc1d = _criterion("m.structure_abc", "1D", "confirmed")
-    assert ev.judge(rsi4h, r) == ev.Verdict("m.rsi", ev.NOT_COMPUTED, None, None, "not computed yet")
+    assert ev.judge(oi1h, r) == ev.Verdict("m.oi_change", ev.NOT_COMPUTED, None, None, "not computed yet")
     assert ev.judge(abc1d, r).reason == "a signal to define"
-    d = {**momentum.version(4), "selection": {"universe": {"markets": "all", "notional_24h_floor": "0"}, "criteria": [rsi4h]}}
+    d = {**momentum.version(4), "selection": {"universe": {"markets": "all", "notional_24h_floor": "0"}, "criteria": [oi1h]}}
     out = ev.evaluate(d, r)
     assert not out["selected"] and out["first"].state == ev.NOT_COMPUTED
 

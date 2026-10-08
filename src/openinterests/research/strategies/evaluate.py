@@ -55,6 +55,7 @@ class Reading:
     oi_d1: "tuple | None" = None
     comparators: "dict | None" = None        # {"BTC": (change_24h, change_7d), …}
     deltas: "dict | None" = None             # {"4h" | "1d": Binance USDⓈ-M net taker delta per candle, or why not read}
+    candles: "dict | None" = None            # {"15m" | "1h" | "12h": candles, or why not read}
 
 
 def _pct(x) -> str:
@@ -80,6 +81,28 @@ class _Facts:
                                else "daily history too short")
         return self._daily
 
+    def candles(self, tf: str):
+        """(the closed candles of `tf`, the instant their last one closed) or the reason: 1D
+        as the Daily judge reads them; 4h closed by the 4h close; 1W the ISO weeks complete
+        by then; 15m, 1h and 12h closed by the read instant."""
+        if tf == "1D":
+            return self.daily()
+        if tf == "1W":
+            got = self.daily()
+            if isinstance(got, str):
+                return got
+            cs = _weeks(self.r.daily if not isinstance(self.r.daily, str) else [], self.r.signal_candle_ms)
+            step = 7 * DAY
+        else:
+            step = {"15m": 900_000, "1h": 3_600_000, "4h": H4, "12h": 12 * 3_600_000}[tf]
+            cs = self.r.four_hours if tf == "4h" else (self.r.candles or {}).get(tf, f"{tf} candles not read")
+            if isinstance(cs, str):
+                return cs
+            end = self.r.signal_candle_ms + H4 if tf == "4h" else self.r.at_ms
+            cs = [k for k in cs if k["t"] + step <= end]
+        cs = cs[-indicators.WINDOW:]
+        return (cs, cs[-1]["t"] + step) if len(cs) >= indicators.MIN_CANDLES else f"{tf} history too short"
+
     def four(self):
         """(structure facts, the instant the last 4h candle closed) or the reason."""
         if self._four is None:
@@ -95,6 +118,16 @@ class _Facts:
         return self._four
 
 
+def _weeks(daily: list, signal_ms: int) -> list:
+    """ISO weeks (Monday 00:00 UTC) of the Daily candles closed by the 4h close, complete only."""
+    weeks = {}
+    for k in daily:
+        if k["t"] + DAY <= signal_ms:
+            weeks.setdefault(k["t"] - ((k["t"] // DAY + 3) % 7) * DAY, []).append(k)   # 1 Jan 1970: a Thursday
+    return [{"t": t, "o": w[0]["o"], "h": max(k["h"] for k in w), "l": min(k["l"] for k in w), "c": w[-1]["c"],
+             "v": sum(k["v"] for k in w)} for t, w in sorted(weeks.items()) if len(w) == 7]
+
+
 def _compare(value: D, comparison: str, values: list) -> bool:
     v = [D(x) for x in values]
     return {"above": lambda: value > v[0], "below": lambda: value < v[0],
@@ -102,8 +135,9 @@ def _compare(value: D, comparison: str, values: list) -> bool:
             "between": lambda: v[0] <= value <= v[1]}[comparison]()
 
 
-def _daily(f, c, coin):
-    got = f.daily()
+def _daily(f, c, coin, got=None):
+    """The Daily judge — or, given `got`, the same judge on another timeframe's closed candles."""
+    got = f.daily() if got is None else got
     if isinstance(got, str):
         return UNDECIDABLE, None, None, got
     cs, at = got
@@ -279,6 +313,9 @@ def _generic(f, c, r):
     if st != registry.COMPUTED:
         return NOT_COMPUTED, None, None, ("a signal to define" if st == registry.SIGNAL else "not computed yet")
     e, w = c["element"], registry.window(c)
+    if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:
+        return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
+                          "params": {"n": c["params"].get("n", "14")}}, r.coin, f.candles(w))
     alias = registry.ALIASES.get((e, w))
     if alias is not None:
         v = judge({"element": alias[0], "comparison": c["comparison"], "values": c["values"],

@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 from openinterests.research.momentum_breakout import candles as cd
 from openinterests.research.momentum_breakout import capture, indicators, pivot4h
 
-from . import binance
+from . import binance, registry
 from . import evaluate as ev
 from . import story, template, words
 
@@ -54,8 +54,19 @@ def cvd_intervals(*docs) -> set:
             for c in d["selection"]["criteria"] if c["element"] == "divergence" and c["params"]["indicator"] != "rsi"}
 
 
+#: The intraday timeframes read for a builder criterion; 4h, 1D and 1W come from the 4h
+#: and Daily candles every preview reads.
+INTRADAY = {"15m": "15m", "1h": "1h", "12h": "12h"}
+
+
+def candle_intervals(*docs) -> set:
+    """The intraday intervals the documents' builder criteria need."""
+    return {c["params"]["window"] for d in docs if d for c in d["selection"]["criteria"]
+            if c["element"] in registry.CANDLE_KINDS and c["params"].get("window") in INTRADAY}
+
+
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
-             oi_at=None, cvd=(), klines=binance.deltas) -> tuple:
+             oi_at=None, cvd=(), klines=binance.deltas, intraday=()) -> tuple:
     """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself)."""
     if not coins or len(coins) > MAX_INSTRUMENTS:
         raise ValueError(f"a preview reads 1 to {MAX_INSTRUMENTS} instruments")
@@ -89,9 +100,17 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
                 deltas[iv] = klines(coin, iv, now_ms - (40 if iv == "4h" else DAILY_DAYS) * DAY, signal + H4)
             except binance.Unavailable as exc:
                 deltas[iv] = str(exc)
+        bars = {}
+        for iv in sorted(intraday):                     # closed by the read instant, the last 300
+            step = cd.INTERVAL_MS[iv]
+            try:
+                bars[iv] = _closed(read(coin, iv, now_ms - (indicators.WINDOW + 2) * step, now_ms, pacer=pacer), step, now_ms)
+            except cd.Unavailable:
+                bars[iv] = f"{iv} candles not served"
         out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t,
                                daily=candles(coin, "1d", DAILY_DAYS), four_hours=candles(coin, "4h", 40),
-                               ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None)
+                               ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None,
+                               candles=bars or None)
     instants = {"four_hours": signal + H4, "daily": signal // DAY * DAY, "read": t}
     return out, instants, ctx
 
@@ -184,7 +203,7 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     """The preview of `doc` on `coins` (and of `base` on the same reads)."""
     cvd = cvd_intervals(doc, base)
     rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer,
-                                 oi_at=oi_at, cvd=cvd, klines=klines)
+                                 oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base))
     rows = []
     for coin, r in rs.items():
         out = ev.evaluate(doc, r)
