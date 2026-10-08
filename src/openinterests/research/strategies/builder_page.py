@@ -59,7 +59,9 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "border:1px solid #1E1E22;border-radius:12px;padding:13px;margin-bottom:8px;cursor:pointer}.bout[aria-disabled=true]"
        "{opacity:.5;cursor:not-allowed}.bout small{display:block;color:#9A9A96}.bnote{color:#9A9A96;font-size:13px;"
        "border-left:2px solid #2A2A2F;padding-left:10px;margin-top:12px}.bsearch{width:100%;background:#111114;border:1px solid #2A2A2F;"
-       "color:#F2F2F0;border-radius:10px;padding:9px 11px;font:inherit;margin-bottom:6px}"
+       "color:#F2F2F0;border-radius:10px;padding:9px 11px;font:inherit;margin-bottom:6px}.bmx{border-collapse:collapse;font-size:12.5px;"
+       "font-variant-numeric:tabular-nums}.bmx th,.bmx td{padding:5px 8px;border-top:1px solid #1E1E22;text-align:left}.bmx th"
+       "{color:#9A9A96;font-weight:500}.bmx small{display:block;color:#6E6E6A;font-size:11px}"
        "button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #58A6FF;outline-offset:2px}</style>")
 
 SCRIPT = r"""
@@ -152,7 +154,8 @@ SCRIPT = r"""
       '<small>Kept from an earlier version: it has no builder twin.</small><button class="bbtn" data-rm="' + i + '">Remove</button></div>'; }).join("");
     if (kept) html += '<div class="bfam"><div class="bfamh">Kept from an earlier version</div>' + kept + "</div>";
     html += '<div class="bfam"><div class="bfamh">Not offered</div>' + K.cat.unavailable.map(function (u) {
-      return '<div class="bmet"><b>' + esc(u.name) + "</b><small>" + u.windows.map(function (x) { return esc(x.window + ": " + x.says); }).join(" · ") + "</small></div>"; }).join("") + "</div>";
+      return '<div class="bmet"><b>' + esc(u.name) + "</b> · " + esc(u.windows.map(function (x) { return x.window; }).join(", ")) +
+        "<small>" + esc(u.windows[0].says) + "</small></div>"; }).join("") + "</div>";
     el("bfams").innerHTML = html;
   }
   function wireCriteria() {
@@ -237,6 +240,19 @@ SCRIPT = r"""
     Array.prototype.forEach.call(document.querySelectorAll("input[name=bout]"), function (x) { x.onchange = function () {
       op({op: "result", kind: x.value, template: x.value === "watch" ? {} : null}); }; });
   }
+  // the one link to inspect a contract's levels — not needed to build
+  function inspect(coin) {
+    var box = el("binspect"); box.hidden = false; box.innerHTML = "<p class=\"bsay\">Reading the levels of " + esc(coin) + "…</p>";
+    fetch("/api/strategies/levels", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
+      body: JSON.stringify({coin: coin})}).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.matrix) { box.innerHTML = "<p class=\"bsay\">" + esc(j.say || "Levels unavailable.") + "</p>"; return; }
+      var tfs = Object.keys(j.matrix);
+      box.innerHTML = '<div style="overflow-x:auto"><table class="bmx"><tr><th>' + esc(j.coin) + "</th>" + tfs.map(function (t) { return "<th>" + t + "</th>"; }).join("") + "</tr>" +
+        Object.keys(j.names).map(function (e) { return "<tr><th>" + esc(j.names[e]) + "</th>" + tfs.map(function (t) { var x = j.matrix[t][e];
+          return '<td data-cell="' + t + "|" + e + '">' + (x.state === "undecidable" ? "—" : esc(x.value)) + "<small>" + esc(x.state) + "</small></td>"; }).join("") + "</tr>"; }).join("") + "</table></div>";
+    }).catch(function () { box.innerHTML = "<p class=\"bsay\">The strategy editor is not running.</p>"; });
+  }
+  el("binspectgo").onclick = function () { inspect((el("bcoin").value || "BTC").trim().toUpperCase()); };
   function render() { top(); nav(); criteria(); wireCriteria(); levels(); risk(); output(); }
   el("bsearch").oninput = function () { criteria(); wireCriteria(); };
   el("baddlvl").onclick = function () { op({op: "add", criterion: {element: "level.condition", comparison: "closes_above", values: [],
@@ -278,7 +294,10 @@ def builder_page(ident: str, name: str) -> str:
             'its comparison and its value.</p><div class="bchips" id="bchips"></div>'
             '<input class="bsearch" id="bsearch" placeholder="Search criteria" aria-label="Search criteria"><div id="bfams"></div></section>'
             '<section id="s-levels" hidden><h2>Key levels</h2><p class="bsub">Name the level, the candle that must close against '
-            'it, and how.</p><div id="blevels"></div><button class="bbtn" id="baddlvl">+ Add a level condition</button></section>'
+            'it, and how.</p><div id="blevels"></div><button class="bbtn" id="baddlvl">+ Add a level condition</button>'
+            '<p class="bsay" style="margin-top:14px">Check today\'s values on <input id="bcoin" value="BTC" aria-label="Contract" '
+            'style="width:90px;background:#0B0B0D;border:1px solid #2A2A2F;color:#F2F2F0;border-radius:8px;padding:4px 7px;font:inherit">'
+            ' <button class="bbtn" id="binspectgo">Check ›</button></p><div id="binspect" hidden></div></section>'
             '<section id="s-risk" hidden><h2>Risk</h2><p class="bsub">Type any value: a draft takes it. A value above what the '
             'trader executes today is saved and simulated, never executed until decided separately.</p>'
             '<div class="brisk" id="brisk"></div></section>'

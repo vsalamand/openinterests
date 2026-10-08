@@ -80,9 +80,9 @@ def test_the_mock_up_s_draft_end_to_end_in_a_browser(tmp_path):
 
 @pytest.mark.render
 def test_a_new_strategy_from_the_catalogue_with_a_level_picked_on_the_avax_table(tmp_path):
-    """« + New strategy » creates a Watch draft that the generic page opens; the level
-    criterion's picker reads AVAX's matrix at noon and a press on Weekly · Previous Low
-    sets it; saved, the strategy has its version 1."""
+    """« + New strategy » creates a Watch draft that the builder opens by its address; a level
+    condition set to the previous week's low; the one link to inspect values reads AVAX's
+    matrix at noon (Weekly · Previous Low 10.143); saved, the strategy has its version 1."""
     playwright = pytest.importorskip("playwright.sync_api")
     from openinterests.research.strategies import pages
     from tests.test_strategies_levels import NOON
@@ -118,45 +118,27 @@ def test_a_new_strategy_from_the_catalogue_with_a_level_picked_on_the_avax_table
             p.fill("#oiname", "AVAX levels")
             p.press("#oiname", "Enter")
             p.wait_for_url("**/strategies/edit/?id=avax-levels")
-            p.wait_for_function("document.getElementById('oihead').textContent === 'Draft · new'")
-            assert p.inner_text("#oititle") == "AVAX levels" and p.inner_text("#oisave") == "Save as v1"
-            p.click("#oiadd")
-            p.click(".pick[data-e='level.key']")
-            p.wait_for_selector("#oimatrix [data-tab='Monthly']")                 # an added criterion opens
-            assert "Key level · AVAX at" in p.inner_text("#oimatrix")
-            assert p.input_value("#oicoin") == "AVAX"
-            p.fill("#oicoin", "xyz")
-            p.press("#oicoin", "Enter")
-            p.wait_for_function("document.getElementById('oimatrix').textContent.indexOf('XYZ: candles not served') >= 0")
-            p.fill("#oicoin", "avax")
-            p.press("#oicoin", "Enter")
-            p.wait_for_selector("#oimatrix [data-tab='Monthly']")
-            assert "· evolving" not in p.inner_text("#oimatrix [data-el='cur_mid']")       # a mid has no date of its own
-            p.click("#oimatrix [data-tab='Weekly']")                      # the default is Monthly · Previous High
-            row = p.inner_text("#oimatrix [data-el='prev_low']")
-            assert "10.143" in row and "28 Sep" in row and "closed" in row
-            p.click("#oimatrix [data-el='prev_low']")
-            lit = "document.querySelector(\"#oimatrix [data-el='prev_low']\").getAttribute('style')"
-            assert p.evaluate(lit) and "color" in p.evaluate(lit)              # the pressed level stays lit
-            assert p.input_value("[data-param='timeframe']") == "Weekly"
-            p.click("[data-act='set']")
-            p.wait_for_function("document.querySelector(\".erow[data-i='0']\").textContent.indexOf('Previous Low') >= 0")
-            assert "Weekly" in p.inner_text(".erow[data-i='0']")
-            p.set_viewport_size({"width": 1280, "height": 900})                   # a desktop: the whole matrix
-            p.click(".erow[data-i='0']")
-            p.wait_for_selector("#oimatrix table.oimx")
-            assert p.locator("#oimatrix td").count() == 42 and p.locator("#oimatrix [data-tab]").count() == 0
-            assert p.get_attribute("#oimatrix td[data-tf='Weekly'][data-el='prev_low']", "class") == "on"
-            assert "45.023" in p.inner_text("#oimatrix td[data-tf='Yearly'][data-el='prev_high']")
-            p.click("#oimatrix td[data-tf='Yearly'][data-el='prev_high']")
-            assert p.input_value("[data-param='timeframe']") == "Yearly"
-            p.click("[data-act='set']")
-            p.wait_for_function("document.querySelector(\".erow[data-i='0']\").textContent.indexOf('Yearly') >= 0")
-            p.click("#oisave")
-            p.wait_for_url("**/strategies/avax-levels/v1/")
+            p.wait_for_function("document.getElementById('bname').textContent === 'AVAX levels'")
+            assert "Draft · unsaved changes" in p.text_content("#bstates") and "Never saved" in p.text_content("#bstates")
+            assert p.text_content("#bsave") == "Save as v1" and "Not activated" in p.text_content("#bstates")
+            p.click("#btabs [data-sec='levels']")
+            p.click("#baddlvl")
+            p.wait_for_selector(".bcond")
+            p.select_option(".bcond [data-c='level']", "prev_low")
+            p.wait_for_function("document.querySelector('.bcond [data-c=level]').value === 'prev_low' && !document.getElementById('bsay').textContent")
+            p.fill("#bcoin", "xyz")
+            p.click("#binspectgo")                                                 # the one link to inspect values
+            p.wait_for_function("document.getElementById('binspect').textContent.indexOf('XYZ: candles not served') >= 0")
+            p.fill("#bcoin", "avax")
+            p.click("#binspectgo")
+            p.wait_for_selector("#binspect [data-cell='Weekly|prev_low']")
+            assert "10.143" in p.text_content("#binspect [data-cell='Weekly|prev_low']")
+            p.click("#bsave")
+            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Saved · v1') >= 0")
             b.close()
         v1 = store.load(root, "avax-levels", 1)
-        assert v1["selection"]["criteria"][0]["params"] == {"timeframe": "Yearly", "element": "prev_high"}
+        assert v1["selection"]["criteria"][0] == {"element": "level.condition", "comparison": "closes_above", "values": [],
+                                                   "params": {"candle": "4H", "level": "prev_low", "period": "Weekly"}}
         assert v1["result"]["kind"] == "watch" and store.versions(root, "edit") == []
     finally:
         for s in (front, editor):
