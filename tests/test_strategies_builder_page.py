@@ -346,3 +346,24 @@ def test_the_universe_section_v3_lot_3(tmp_path):
     finally:
         for s in servers:
             s.shutdown()
+
+
+@pytest.mark.render
+def test_archiving_the_strategy_in_service_is_refused_from_the_menu_v3_lot_5a(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.click("#bmore")
+            assert p.text_content("#barchive") == "Archive"
+            p.click("#barchive")
+            p.wait_for_function("document.body.textContent.indexOf('cannot be archived') >= 0")
+            assert not store.archived(root, momentum.ID) and "Archived" not in p.text_content("#bstates")
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()

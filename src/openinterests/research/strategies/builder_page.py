@@ -103,7 +103,8 @@ SCRIPT = r"""
     return fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
-  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft; }
+  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft;
+    if ("archived" in j) S.archived = j.archived; }
   function op(body, flash) { post("edit", body).then(function (r) {
     if (r[0] !== 200) { S.flash = flash ? {i: flash.i, ok: false, text: r[1].say || "Nothing written."} : null; if (!flash) say(r[1].say || "Nothing written."); return render(); }
     say(""); take(r[1], true); S.flash = flash ? {i: flash.i, ok: true, text: flash.text.replace("{v}", S.doc.version)} : null; render(); }); }
@@ -118,6 +119,8 @@ SCRIPT = r"""
     if (P) { st += '<span class="chipst" style="border-style:dashed;color:#58A6FF">Simulated ' + paris(P.at_ms) + " · " + P.coins.length + " markets · " +
       (P.on === "draft" ? "on the draft" : "on " + P.on) + "</span>" + (S.preview.fresh ? "" : '<span class="chipst draft">Preview outdated</span>'); }
     st += S.running ? '<span class="chipst on">In service · v' + S.running + "</span>" : '<span class="chipst">Not activated</span>';
+    if (S.archived) { st += '<span class="chipst">Archived</span>'; }
+    if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
     el("bstates").innerHTML = st;
     el("bname").textContent = d.name; document.title = d.name;
     el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save as v" + d.version : "Saved";
@@ -368,6 +371,13 @@ SCRIPT = r"""
   window.addEventListener("resize", pin);
   function render() { top(); nav(); universe(); criteria(); wireCriteria(); levels(); risk(); output(); loadPreview(); }
   el("bsearch").oninput = function () { criteria(); wireCriteria(); };
+  //: ARCHIVE AND RESTORE (§8.1): never erased; the strategy in service is refused by the editor
+  el("barchive").onclick = function () {
+    var verb = S.archived ? "restore" : "archive";
+    fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: "{}"})
+      .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (r) {
+        if (r[0] !== 200) return say(r[1].say || "Nothing written.");
+        S.archived = verb === "archive"; say(S.archived ? "Archived: out of the list, its versions and pages kept." : "Restored to the list."); top(); }); };
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
   el("baddlvl").onclick = function () { op({op: "add", criterion: {element: "level.condition", comparison: "closes_above", values: [],
     params: {candle: "4H", level: "prev_high", period: "Weekly"}}}); };
@@ -404,6 +414,7 @@ def builder_page(ident: str, name: str) -> str:
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div><div class="bst" id="bstates"></div>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             '<a id="bvers" href="strategies/">Versions and differences</a>'
+            '<button id="barchive">Archive</button>'
             '<p class="off" style="padding:9px 12px;margin:0;max-width:300px">In service today: one version of Momentum Breakout Swing; '
             'every other version and strategy produces plans in preview only. Activating a saved version is a separate '
             'decision; deactivating stops new plans, and open positions are managed to their end.</p></div></div>'
