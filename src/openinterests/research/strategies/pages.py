@@ -182,4 +182,7 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
         if vs:
             files[f"strategies/{ident}/versions/index.html"] = versions_page(root, ident, fiches=fiches)
             files[f"strategies/{ident}/edit/index.html"] = builder_page.builder_page(ident, vs[-1]["name"])
+        elif root is not None and store.draft(root, ident):  # created, never saved: its draft only
+            files[f"strategies/{ident}/edit/index.html"] = builder_page.builder_page(
+                ident, store.draft(root, ident)["name"])
     return files
