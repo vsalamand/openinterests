@@ -116,7 +116,16 @@ class Editor:
                 else:
                     raise Refused(f"{op['field']!r} is not a risk rule")
             elif kind == "universe":
-                rules["selection"]["universe"][op["field"]] = op["value"]
+                if op["field"] not in ("markets", "notional_24h_floor", "allow"):
+                    raise Refused(f"{op['field']!r} is not a universe field")
+                if op["field"] == "allow" and op["value"] is None:
+                    rules["selection"]["universe"].pop("allow", None)       # every market again
+                elif op["field"] == "allow":
+                    names = [a.strip() for a in op["value"]]
+                    rules["selection"]["universe"]["allow"] = [
+                        a if ":" in a else a.upper() for a in dict.fromkeys(x for x in names if x)]
+                else:
+                    rules["selection"]["universe"][op["field"]] = op["value"]
             else:
                 raise Refused(f"unknown operation {kind!r}")
         except (KeyError, IndexError, TypeError, ValueError) as exc:

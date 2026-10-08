@@ -318,3 +318,31 @@ def test_the_ema_period_is_typed_freely_and_its_data_limit_shown_v3_lot_2(tmp_pa
     finally:
         for s in servers:
             s.shutdown()
+
+
+@pytest.mark.render
+def test_the_universe_section_v3_lot_3(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            p.click("#brail [data-sec=universe]")
+            assert p.is_checked("input[name=bscope][value=all]")
+            p.check("input[name=bscope][value=only]")
+            p.fill("#ballow", "avax, sol, xyz:AMD")
+            p.click("#ballowset")
+            p.wait_for_selector("#buni .bflash")
+            assert p.text_content("#buni .bflash") == "✓ Set — 3 markets in the draft; Save as v5 keeps them"
+            assert store.draft(root, momentum.ID)["selection"]["universe"]["allow"] == ["AVAX", "SOL", "xyz:AMD"]
+            assert p.input_value("#bcoins") == "AVAX, SOL, xyz:AMD"           # the preview's sample is the list
+            p.check("input[name=bscope][value=all]")
+            p.wait_for_function("document.getElementById('bonly').hidden")
+            assert "allow" not in store.draft(root, momentum.ID)["selection"]["universe"]
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()

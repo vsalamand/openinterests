@@ -452,7 +452,10 @@ def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
 def evaluate(doc: dict, r: Reading) -> dict:
     """{"universe": Verdict, "verdicts": [Verdict…], "selected": bool, "first": Verdict | None}."""
     floor = D(doc["selection"]["universe"]["notional_24h_floor"])
-    if r.ctx is None:
+    allow = doc["selection"]["universe"].get("allow")
+    if allow is not None and r.coin not in allow:
+        uni = Verdict("universe", FAIL, None, r.at_ms, "not in the strategy's list of markets")
+    elif r.ctx is None:
         uni = Verdict("universe", UNDECIDABLE, None, None, "Hyperliquid context unreadable")
     else:
         ntl = D(r.ctx["day_notional"])
