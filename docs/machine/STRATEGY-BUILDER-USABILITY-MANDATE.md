@@ -143,12 +143,12 @@ decision being the GO for this change.
 « Long only » describes today's engine (`pivot4h.structure` defines the
 higher-low pullback only), not Vincent's choice for the Builder. Opus
 produced, in step 0, a first **precise Short definition**
-(, 2026-10-08: 56 structures over 15
+(`openinterests-reviews/13-strategy-builder-step0/`, 2026-10-08: 56 structures over 15
 markets and 10 days, three charted examples — BTC, ETH, SOL). It found the structures often
 tiny (C′ a median 1.41 % under A′, as little as 0.02 %) and its Target a simplification (the
 nearest of the previous Daily, 2-week or 45-day low ≥ 2 % under B′), not the long's
 credible-obstacle rule. What remains for this lot: a failure example, the Target as the mirror
-of , and the size question stated for Vincent. It must contain, as the exact
+of `targets.select`, and the size question stated for Vincent. It must contain, as the exact
 mirror unless the study argues otherwise:
 
 - **Pivots**: a pivot low B′ = the most recent confirmed pivot low (a 4h low
