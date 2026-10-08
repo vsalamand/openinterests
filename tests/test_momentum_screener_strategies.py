@@ -6,6 +6,8 @@ Momentum is in service: this is example data, and no order or activation changes
 from __future__ import annotations
 
 import copy
+
+import pytest
 import re
 
 from openinterests.research.momentum_breakout import ui
@@ -35,3 +37,44 @@ def test_an_open_position_names_its_strategy():
     assert '● Open' in html and '<span class="by">Momentum Breakout Swing</span>' in html
     assert ui.strategy_name({"specialist": "momentum-breakout-swing"}) == "Momentum Breakout Swing"
     assert ui.strategy_name({}) == "Momentum Breakout Swing" and ui.strategy_name({"specialist": "range-reclaim"}) == "Range reclaim"
+
+
+def _styled(html: str) -> str:
+    """The page with the site's stylesheet inlined, as the dashboard serves it."""
+    return html.replace(f'<link rel="stylesheet" href="{ui.STYLE_FILE}">', f"<style>{ui.assets()[ui.STYLE_FILE]}</style>")
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_strategy_s_name_and_the_list_s_states_are_seen_at_both_widths(tmp_path, width):
+    """Seen, not only present in the HTML: the strategy's name on every plan and position
+    row, and the states of the Strategies list, at a phone's width and a desktop's — the
+    desktop hides the row's subtitle where the volume has its own column."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.strategies import momentum, pages, store
+    mp = _before_the_trade()
+    other = copy.deepcopy(mp)
+    other.update(specialist="pullback-4h", plan_id=mp["plan_id"].replace("mbs-", "pb4-"))
+    if other.get("approval"):
+        other["approval"] = dict(other["approval"], number=other["approval"]["number"] + 1)
+    cap = {"t_ms": 1791101000000, "ctx": {"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866", "10488289.26"]}}
+    screener = ui.shell("Screener", "Screener", ui.screener_body([mp, other], scan=SCAN_04, capture=cap,
+                                                                 testnet_marks={}, now_ms=1791101000000))
+    held = ui.shell("Screener", "Screener", ui.screener_body(FICHES, scan=SCAN_04, capture=None,
+                                                             testnet_marks={"AAVE": "182.5"}, now_ms=1791108000000))
+    store.seed(tmp_path)
+    listing = pages.render(tmp_path)["strategies/index.html"]
+    with playwright.sync_playwright() as pw:
+        b = pw.chromium.launch()
+        p = b.new_page(viewport={"width": width, "height": 900})
+        p.set_content(_styled(screener))
+        names = p.locator(".row .by")
+        assert names.count() == 2 and all(names.nth(i).is_visible() for i in range(2))
+        assert {names.nth(i).inner_text() for i in range(2)} == {"Momentum Breakout Swing", "Pullback 4h"}
+        p.set_content(_styled(held))
+        row = p.locator(".row[data-kind='position']")
+        assert row.locator(".by").is_visible() and row.locator(".by").inner_text() == "Momentum Breakout Swing"
+        p.set_content(_styled(listing))
+        sub = p.locator(f'a.row[href="strategies/{momentum.ID}/v4/"] .sub')
+        assert sub.is_visible() and "v4 · running" in sub.inner_text()
+        b.close()

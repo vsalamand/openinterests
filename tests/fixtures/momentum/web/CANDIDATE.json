@@ -7,7 +7,7 @@
    "screener",
    "screener-0601"
   ],
-  "from": "Strategy Builder v2 (mandate §2.2, lot 6): the Screener has no strategy selector — its header reads « Strategies in service » — and every plan and position row names the strategy that produced it, without a version; two strategies on one asset make two rows. Waits for Vincent's visual validation at the real-screen session."
+  "from": "Strategy Builder v2 (mandate §2.2, lot 6): the Screener has no strategy selector — its header reads « Strategies in service » — and every plan and position row names the strategy that produced it, without a version; two strategies on one asset make two rows. Waits for Vincent's visual validation at the real-screen session. Revised 2026-10-08 after the screen review: the strategy's name is shown on a desktop too (the row's subtitle stays visible there, its volume hidden since it has its own column)."
  },
  "states": {
   "journal": "acba36fa2429a2ac776e65e2e939d02246ddb92ac7ea14dbc671b7d40f3f6687",
@@ -16,10 +16,10 @@
   "plan-before-the-trade": "31376f64d7c5a15b5e90fded8a90a50f5a6fceb34ae834659db104225b9cfb1e",
   "plan-valid-again": "24f1a078d1f52d8ec6514f105bd0aedb6b43468631097e31b67c5d7020cff162",
   "position-sui": "fccae19b8cabfeec8a0f3496c56984e5cd20b037b32fc23e5f1e225804fc30e8",
-  "positions": "5fca79be6408d7d2a6de0da8a6368f48f37bd83fccc96f97b8c64d271a47bb35",
+  "positions": "2f2c6d90ca6883cf7f58e8ccf71487f87986ddaedeead2ac8c1bcc56bd45dfeb",
   "scan-0600": "5400879f0490a9d1a0016fcb074549da00c553a813eb2a868f521430f28956d5",
-  "screener-0601": "30cd28b7171d18f017eb4a2b23ebff6e7e0194607bbfc6c15ea2fce6fa9b7407",
-  "screener": "b1e68fd5ca4aa5d11d8523b9de2a5f9a69f4a5a90be44f9d986a587f2159ce6a",
+  "screener-0601": "d537b7118b9f105fbdfbbe38248d05e64b164262294c216a3c1ff97f17f70e55",
+  "screener": "f29eb2ee662ecf46b9d57df70d784f141df1877ded8d39f6bdbf0312d8bac5da",
   "search": "7ac19565d7b08c5a3778f495a8766830fceff1c1d592f83b567290280c8b0698",
   "trade-closed": "6f68e4c701727f535353b0f1d3bbb557ee2969eab7ee9d0d23da2540827a9df7"
  },
