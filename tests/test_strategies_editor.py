@@ -37,7 +37,7 @@ def test_the_mock_up_s_draft_rsi_band_changed_and_a_level_added_then_saved_as_v5
 
 def test_every_operation_is_judged_as_an_editor_s_nothing_outside_is_written(editor):
     with pytest.raises(ed.Refused, match="risk_per_plan"):
-        editor.edit(momentum.ID, {"op": "risk", "field": "risk_per_plan", "value": "0.05"})
+        editor.edit(momentum.ID, {"op": "risk", "field": "risk_per_plan", "value": "-0.05"})
     with pytest.raises(ed.Refused, match="not in the catalogue"):
         editor.edit(momentum.ID, {"op": "add", "criterion": dict(LEVEL, element="daily.vwap")})
     with pytest.raises(ed.Refused, match="needs the 4h structure"):
@@ -87,7 +87,7 @@ def test_the_api_reads_openly_and_writes_only_behind_the_press_header(editor):
         assert editor.draft(momentum.ID)["draft"] is None
         code, out = _call(port, "POST", f"/api/strategies/{momentum.ID}/edit", {"op": "set", "index": 1, "values": ["50", "75"]})
         assert code == 200 and out["draft"]["version"] == 5
-        assert _call(port, "POST", f"/api/strategies/{momentum.ID}/edit", {"op": "risk", "field": "stop_max", "value": "0.5"})[0] == 422
+        assert _call(port, "POST", f"/api/strategies/{momentum.ID}/edit", {"op": "risk", "field": "stop_max", "value": "1.5"})[0] == 422
         assert _call(port, "POST", f"/api/strategies/{momentum.ID}/activate", {})[0] == 404
         assert _call(port, "POST", f"/api/strategies/{momentum.ID}/save", {})[1]["version"]["version"] == 5
     finally:

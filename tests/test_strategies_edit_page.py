@@ -164,9 +164,10 @@ def test_a_new_strategy_from_the_catalogue_with_a_level_picked_on_the_avax_table
 
 
 @pytest.mark.render
-def test_the_risk_rules_are_set_within_the_code_s_bounds(tmp_path):
-    """Mock-up screen 9: the capital base switched to the account, the risk per plan set to
-    1.5 %, a validity and a book cap past their bounds refused with nothing written."""
+def test_the_risk_rules_take_any_positive_value(tmp_path):
+    """Mock-up screen 9, then Strategy Builder v2 §2.5: the capital base switched to the
+    account, the risk per plan set to 1.5 %, a validity of 0 h refused, a book cap of 5 %
+    saved — the draft has no bound; the trader's limits are unchanged."""
     playwright = pytest.importorskip("playwright.sync_api")
     root, site = tmp_path / "root", tmp_path / "site"
     store.seed(root)
@@ -203,19 +204,19 @@ def test_the_risk_rules_are_set_within_the_code_s_bounds(tmp_path):
             assert p.text_content("#oihead") == "Draft · from v4 · not running"
             put("capital_base", "hyperliquid_account_value")
             p.wait_for_function("document.querySelector(\".erow[data-r='capital_base'] .rule\").textContent === 'Hyperliquid account ›'")
-            put("validity_hours", "100")
-            p.wait_for_function("document.getElementById('oisay').textContent.indexOf('[12, 96]') >= 0")
+            put("validity_hours", "0")
+            p.wait_for_function("document.getElementById('oisay').textContent.indexOf('at least 1') >= 0")
             p.fill("#oirv", "72")
             p.click("#oirdone")
             p.wait_for_function("document.querySelector(\".erow[data-r='validity_hours'] .rule\").textContent === '72 h ›'")
-            put("exposure.book", "5")
-            p.wait_for_function("document.getElementById('oisay').textContent.indexOf('0.045') >= 0")
+            put("exposure.book", "5")                                        # beyond the 3 % alert: saved
+            p.wait_for_function("document.querySelector(\".erow[data-r='exposure.book'] .rule\").textContent === '5 % ›'")
             put("exposure.mode", "block_at_approval")
             p.wait_for_function("document.querySelector(\".erow[data-r='exposure.mode'] .rule\").textContent === 'block at approval ›'")
             b.close()
         risk = store.draft(root, momentum.ID)["risk"]
         assert (risk["risk_per_plan"], risk["capital_base"], risk["validity_hours"]) == ("0.015", "hyperliquid_account_value", 72)
-        assert risk["exposure"] == {"per_instrument": "0.015", "book": "0.03", "mode": "block_at_approval"}
+        assert risk["exposure"] == {"per_instrument": "0.015", "book": "0.05", "mode": "block_at_approval"}
     finally:
         for s in (front, editor):
             s.shutdown()

@@ -8,11 +8,12 @@ behind the press header; the words always come from the server.
 from __future__ import annotations
 
 import json
+from decimal import Decimal as D
 
 from openinterests.research.momentum_breakout import market, ui
 
 from . import document as doc
-from . import pages, words
+from . import limits, pages, words
 
 h = ui.h
 #: How a comparison reads, and the unit a value is typed in (the document keeps fractions).
@@ -39,9 +40,13 @@ CSS = ("<style>.erow{display:flex;gap:10px;align-items:baseline;padding:12px 16p
        "color:#9A9A96;font-size:11.5px}.oimx td.on{color:#58A6FF;background:#17171A}@media(hover:hover){.oimx td:hover{background:#17171A}}</style>")
 
 def _bound(name: str, unit: str = " %") -> str:
-    lo, hi = doc.RISK_BOUNDS[name]
-    f = (lambda x: f"{(x * 100).normalize():f}") if unit == " %" else (lambda x: f"{x}")
-    return f"{f(lo)}{unit} to {f(hi)}{unit}"
+    """What the trader executes today for this field (`limits.EXECUTION`): any value may be saved."""
+    got = limits.EXECUTION.get(name.replace("exposure_", "exposure."))
+    if got is None:
+        return "any positive value"
+    limit, how = got
+    shown = f"{(D(str(limit)) * 100).normalize():f} %" if unit == " %" else f"{limit}{unit}"
+    return f"executed today: {shown}, {how}; any positive value may be saved in a draft"
 
 
 #: THE RISK RULES THE DRAFT SETS (mandate §6, mock-up screen 9): field (exposure ones
