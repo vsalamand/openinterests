@@ -147,10 +147,15 @@ SCRIPT = r"""
       return '<option value="' + x[0] + '"' + (x[0] === c.comparison ? " selected" : "") + ">" + esc(K.cmp[x[0]] || x[0]) + "</option>"; }).join("") + "</select>";
     for (var j = 0; j < n; j++) { out += (j ? "<span>to</span>" : "") + '<input data-v="' + j + '" inputmode="decimal" value="' + esc(c.values[j] == null ? "" : shown(m, c.values[j])) + '">'; }
     out += (n ? "<span>" + esc(m.unit) + "</span>" : "") + Object.keys(m.params).map(function (k) {
+      if (m.free && m.free[k]) {                              // a free whole number, the catalogue's values suggested
+        return '<label class="bplab">' + esc(m.param_labels[k] || k) + ' <input data-p="' + k + '" inputmode="numeric" style="width:72px" list="sug-' +
+          m.id + "-" + k + '" value="' + esc(c.params[k] || (m.defaults.params[k] || "")) + '"><datalist id="sug-' + m.id + "-" + k + '">' +
+          m.params[k].map(function (o) { return "<option>" + esc(o) + "</option>"; }).join("") + "</datalist> <small>" + m.free[k][0] + "–" + m.free[k][1] + "</small></label>"; }
       return '<label class="bplab">' + esc(m.param_labels[k] || k) + ' <select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></label>"; }).join("") +
       (m.id === "m.funding" && n ? '<span class="bsub" data-yr></span>' : "") +
       '<button class="bbtn" data-k="set">Set</button></div>';
     if (S.flash && S.flash.i === i) { out += '<p class="bflash' + (S.flash.ok ? "" : " no") + '" role="status">' + esc(S.flash.text) + "</p>"; }
+    if (m.limit) { out += '<p class="bsay">' + esc(m.limit) + "</p>"; }
     if (m.presets.length) { out += '<div class="bset">' + m.presets.map(function (p, k) { return '<button class="bpre" data-pre="' + k + '">' + esc(p.label) + "</button>"; }).join("") + "</div>"; }
     return out + "</div>";
   }
