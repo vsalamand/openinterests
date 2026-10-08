@@ -4,16 +4,16 @@
 ChatGPT's review the same day, the product-design proposal and the clickable
 mock-up v2 validated in direction by Vincent with three corrections, then
 his decision of the same day — no themes; the Screener shows together every
-plan of the strategies in service — all consolidated into one autonomous
+plan of the strategies in service, each naming its strategy (no version) — all consolidated into one autonomous
 mandate for Opus. Merging the pull request
 that adds this file requires Vincent's explicit ratification; deploying what
 it builds is a separate decision of his (§9). Every user-facing text is in
 English.*
 
 **Reference mock-up**: the artifact "Strategy Builder v2"
-(claude.ai/artifact/Wcrw4M8oMNwc5gxEytiRFM, **version 4**, 2026-10-08) and its
+(claude.ai/artifact/Wcrw4M8oMNwc5gxEytiRFM, **version 5**, 2026-10-08) and its
 copy in `openinterests-reviews/11-strategy-builder-v2/` (`index.html`, commit
-`dbd81eb`). Its phone and desktop views, its Screener with two strategies on
+`8773a2c`). Its phone and desktop views, its Screener with two strategies on
 example data and its availability map are the journey and the scope the delivery is compared with
 (§7.7).
 
@@ -24,8 +24,8 @@ into a **Strategy Builder** (a catalogue the admin checks): criteria by
 family, each with its timeframe or window, its comparison and its value; key
 levels as named conditions; risk typed freely in a draft; what a strategy
 would produce; a preview attached to what it simulated; a Screener that shows
-together the plans of every strategy in service, each naming the strategy and
-the version that produced it. Built on what exists: the strategy store, versions and diff, the
+together the plans of every strategy in service, each naming the strategy that
+produced it. Built on what exists: the strategy store, versions and diff, the
 three-state evaluator, the plan template, the preview, the editor process and
 its deployment (`docs/machine/STRATEGY-EDITOR-MANDATE.md`, merged #756;
 delivered #760–#788, deployed 2026-10-07).
@@ -41,8 +41,8 @@ an order changes (`campaign.MODULES`, the machine layer).
 
 1. Open the **Screener**: every plan produced by the strategies in service,
    together, with no filter by strategy; each plan and each open position
-   names its strategy and version; two strategies on one asset make two
-   plans. Today only Momentum Breakout Swing is in service.
+   names its strategy (no version number); two strategies on one asset make
+   two plans. Today only Momentum Breakout Swing is in service.
    Open **Strategies**: the list of strategies, each with its version, its
    output and its three states.
 2. Open a strategy: a **sticky top bar** with its name, its states, **Preview**,
@@ -75,8 +75,8 @@ an order changes (`campaign.MODULES`, the machine layer).
 2. **No themes. The Screener has no filter by strategy**: it shows together
    every plan really produced by the strategies *in service*, and the open
    positions. A draft, a saved version not in service, or a preview never
-   appears in it. Each plan and position names the strategy and the version
-   that produced it. Two strategies proposing the same asset make **two
+   appears in it. Each plan and position names the strategy that produced it,
+   without a version number. Two strategies proposing the same asset make **two
    distinct plans** — no merging of signal, result or risk. A multi-strategy
    engine is out of scope; this delivery puts no other strategy in service
    and changes no order.
@@ -159,12 +159,9 @@ delivery.
 As in the mock-up, phone and desktop:
 
 - **Screener** (the home page, validated 2026-10-05): the strategy selector in
-  its header goes; each plan row and each position row gains the strategy's
-  name and version; the rows of different strategies on one asset stay
-  distinct. The strategy and version of a plan are those it was issued under:
-  its `specialist` and the version in force at its issue instant (the rule the
-  versions page already uses); recording them at issuance would touch the
-  detection and is not in this delivery.
+  its header goes; each plan row and each position row gains the name of the
+  strategy that produced it (from the plan's `specialist`), without a version
+  number; the rows of different strategies on one asset stay distinct.
 - **Strategies** (`/strategies/`): the list of strategy cards with their three
   states and their last preview (time, outdated or not), "+ New strategy".
 - **Builder** (`/strategies/<id>/edit/`): sticky top bar (name, states,
@@ -185,7 +182,7 @@ As in the mock-up, phone and desktop:
 | 3 | Window metrics: volume and its change, open interest 1h/4h from the captures, funding 24h average, divergence 1h, key-level closes on 1H and 1D | 400–550 |
 | 4 | The builder page: top bar, sections, catalogue, chips, presets, key-level sentences, free risk with the effect and the amber marks, output | 700–850 |
 | 5 | The preview attached to what it simulated (stored snapshot, outdated after edit and after Save), panel and bottom sheet, "not computed yet" and "incomplete" | 350–450 |
-| 6 | The Screener of the strategies in service: no strategy selector, strategy and version on each plan and position, one row per strategy and asset; the two-strategy proof on example data | 150–250 |
+| 6 | The Screener of the strategies in service: no strategy selector, the strategy's name on each plan and position, one row per strategy and asset; the two-strategy proof on example data | 150–250 |
 
 About 2 450–3 200 lines, tests included, in 9 to 13 pull requests under the
 300-line target (450 hard refusal). Line counts are measured on the diff.
@@ -220,7 +217,7 @@ About 2 450–3 200 lines, tests included, in 9 to 13 pull requests under the
    rows, each with its own entry, stop, Target, risk and page; a draft, a
    saved version not in service and a preview never appear; the open
    positions stay; with Momentum alone (today), every plan row reads exactly
-   as before apart from the strategy line and the selector's removal. The
+   as before apart from the strategy's name and the selector's removal. The
    Screener is a validated page: its new fingerprints wait in `CANDIDATE.json`
    for Vincent's visual validation.
 7. **Real screens**: the journey of §1 played on this Mac against a read-only
