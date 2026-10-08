@@ -57,6 +57,8 @@ class Reading:
     deltas: "dict | None" = None             # {"4h" | "1d": Binance USDⓈ-M net taker delta per candle, or why not read}
     candles: "dict | None" = None            # {"15m" | "1h" | "12h": candles, or why not read}
     comparators_4h: "dict | None" = None     # {"BTC": change over the last closed 4h candle, …}
+    oi_past: "dict | None" = None            # {"1h" | "4h": (open interest, capture instant) or None}
+    funding_24h: "tuple | str | None" = None  # (average hourly funding, captures) or why not
 
 
 def _pct(x) -> str:
@@ -333,6 +335,22 @@ def _generic(f, c, r):
         ok = _compare(value, c["comparison"], c["values"])
         what = {"m.change": "price change", "m.volume": "volume", "m.volume_change": "volume change"}[e]
         return (PASS if ok else FAIL), str(value), at, None if ok else f"{w} {what} out of band"
+    if e == "m.oi_change" and w in ("1h", "4h"):
+        past = (r.oi_past or {}).get(w)
+        if past is None:
+            return UNDECIDABLE, None, r.at_ms, f"no capture {w} before"
+        if r.ctx is None or r.ctx.get("oi_now") is None:
+            return UNDECIDABLE, None, r.at_ms, "open interest not read"
+        now, before = D(r.ctx["oi_now"]), D(past[0])
+        ok = now > before if c["comparison"] == "rising" else now < before
+        return (PASS if ok else FAIL), f"{now} vs {before}", past[1], None if ok else (
+            f"open interest not {'rising' if c['comparison'] == 'rising' else 'falling'} over {w}")
+    if e == "m.funding" and w == "24h avg":
+        got = r.funding_24h
+        if not isinstance(got, tuple):
+            return UNDECIDABLE, None, r.at_ms, got or "funding average not read"
+        ok = _compare(got[0], c["comparison"], c["values"])
+        return (PASS if ok else FAIL), str(got[0]), r.at_ms, None if ok else "24 h average funding out of band"
     if e == "m.relative_strength" and w in ("24h", "4h"):
         if w == "24h":
             got = f.daily()
