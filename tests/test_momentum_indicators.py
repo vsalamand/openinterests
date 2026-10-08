@@ -6,6 +6,7 @@ paper, and the module is then called with the mandate's 14.
 """
 from __future__ import annotations
 
+from decimal import Decimal
 from decimal import Decimal as D
 
 import pytest
@@ -130,3 +131,65 @@ def test_daily_facts_name_every_value_the_filters_read():
     assert set(facts) == {"breakout_day_ms", "open", "high", "low", "close", "change_24h", "change_7d", "high_20", "breakout",
                           "body", "upper_wick", "ema_50", "rsi_14", "adx_14"}
     assert facts["close"] == cs[-1]["c"]
+
+
+# -- the RSI after fourteen moves one way (Vincent, 2026-10-08) -----------------------------
+#: Fourteen rises (or falls) first left the average loss (or gain) an int 0 divided into a
+#: float 0.0; the next move against it added a Decimal to that float and raised TypeError.
+#: Hand-derived: 14 moves of 1 one way, then 1 the other way — the averages 13/14 and 1/14.
+
+def _closes(values):
+    return [{"c": Decimal(str(v))} for v in values]
+
+
+def test_the_rsi_after_fourteen_rises_then_a_fall():
+    got = ind.rsi_last(_closes(list(range(100, 115)) + [113]), 14)
+    assert got == Decimal(100) - Decimal(100) / (1 + (Decimal(13) / 14) / (Decimal(1) / 14))
+    assert abs(got - Decimal("92.857142857142857")) < Decimal("1e-12")
+
+
+def test_the_rsi_after_fourteen_falls_then_a_rise():
+    got = ind.rsi_last(_closes(list(range(114, 99, -1)) + [101]), 14)
+    assert got == Decimal(100) - Decimal(100) / (1 + (Decimal(1) / 14) / (Decimal(13) / 14))
+    assert abs(got - Decimal("7.142857142857143")) < Decimal("1e-12")
+
+
+def _rsi_before_2026_10_08(candles, n=14):
+    """The RSI as it was until 2026-10-08, verbatim but for its name: the reference the fix
+    must reproduce wherever it did not raise."""
+    closes = [k["c"] for k in candles]
+    moves = [b - a for a, b in zip(closes, closes[1:])]
+    gain = sum(max(m, 0) for m in moves[:n]) / n
+    loss = sum(max(-m, 0) for m in moves[:n]) / n
+    for m in moves[n:]:
+        gain = (gain * (n - 1) + max(m, 0)) / n
+        loss = (loss * (n - 1) + max(-m, 0)) / n
+    if loss == 0:
+        return ind.HUNDRED
+    return ind.HUNDRED - ind.HUNDRED / (1 + gain / loss)
+
+
+def test_every_other_rsi_is_unchanged_on_the_recorded_candles():
+    """Every window of up to 300 closed candles ending at each candle of every recorded series
+    (BTC, AVAX, TAO on 15m, 1h, 4h, 12h and 1d, read from Hyperliquid): the same RSI to the last
+    digit — 4 674 windows, none of them on the defect; the thresholds and the flat-price rule
+    (no loss: 100) untouched."""
+    import gzip
+    import json
+    from pathlib import Path
+    fx = Path(__file__).parent / "fixtures"
+    series = [[{"c": D(r[4])} for r in rows]
+              for coin in json.loads(gzip.open(fx / "strategies" / "timeframes.json.gz").read())["raw"].values()
+              for rows in coin.values()]
+    compared = 0
+    for s in series:
+        for end in range(15, len(s) + 1):
+            window = s[max(0, end - 300):end]
+            try:
+                before = _rsi_before_2026_10_08(window)
+            except TypeError:
+                continue                                    # the defect itself: no result to keep
+            assert ind.rsi_last(window, 14) == before
+            compared += 1
+    assert compared == 4674
+    assert ind.rsi_last(_closes([100] * 16), 14) == ind.HUNDRED      # flat prices: no loss, 100
