@@ -135,6 +135,10 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
         values = ctx["ctx"].get(coin)
         reads = None if values is None else {"oi_now": values[0], "mark": values[1], "funding": values[3],
                                              "day_notional": values[4]}
+        if values is None and ctx["ctx"]:
+            #: NOT A MARKET HYPERLIQUID SERVES: nothing more is read for it; `run` names it
+            out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t, daily=[], four_hours=[], ctx=None)
+            continue
         d3, d1 = (oi_at or _oi_at(root))(coin, t)
         deltas = {}
         for iv in sorted(cvd):                          # one Binance request per contract and interval
@@ -264,6 +268,11 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     rows = []
     for coin, r in rs.items():
         out = ev.evaluate(doc, r)
+        #: A NAME HYPERLIQUID DOES NOT SERVE is said so, never silently dropped (Builder v3 §4.3)
+        if r.ctx is None and (ctx or {}).get("ctx") and coin not in ctx["ctx"] and out["universe"].state != ev.FAIL:
+            out["universe"] = ev.Verdict("universe", ev.UNDECIDABLE, None, r.at_ms,
+                                         f"{coin} is not a Hyperliquid market name")
+            out["first"] = out["universe"]
         row = {"coin": coin, "selected": out["selected"], "mark": (r.ctx or {}).get("mark"),
                #: a criterion configured but not computed: no verdict, the instrument incomplete
                "incomplete": any(v.state == ev.NOT_COMPUTED for v in out["verdicts"]),

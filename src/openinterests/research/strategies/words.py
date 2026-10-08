@@ -135,6 +135,9 @@ def criterion(c: dict) -> tuple:
 def universe(doc: dict) -> tuple:
     u = doc["selection"]["universe"]
     where = "Hyperliquid's own market" if u["markets"] == "first" else "every Hyperliquid market"
+    if u.get("allow"):
+        names = ", ".join(u["allow"][:6]) + (f" and {len(u['allow']) - 6} more" if len(u["allow"]) > 6 else "")
+        where = f"only {len(u['allow'])} market{'s' if len(u['allow']) != 1 else ''}: {names}"
     return "24h volume", "read", f"over {_money(u['notional_24h_floor'])} · {where}"
 
 

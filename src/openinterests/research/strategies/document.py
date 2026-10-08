@@ -183,7 +183,9 @@ def _bounded(name, value, path, errors):
 SPEC = {
     "schema": _rec.enum(SCHEMA), "id": _rec.STR, "name": _rec.STR, "version": _rec.INT,
     "from_version": _rec.opt(_rec.INT), "created_at": _rec.TIME, "rules_text": _rec.STR,
-    "selection": {"universe": {"markets": _rec.enum(*MARKETS), "notional_24h_floor": _rec.DEC},
+    "selection": {"universe": {"markets": _rec.enum(*MARKETS), "notional_24h_floor": _rec.DEC,
+                               #: ONLY THESE MARKETS (Builder v3 §1): absent, every market of `markets`
+                               "allow": _rec.added(_rec.listof(_rec.STR))},
                   "criteria": _rec.listof(_rec.STR)},           # each judged by `_criterion`
     "result": {"kind": _rec.enum(*RESULTS), "template": _rec.listof(_rec.STR)},
     "risk": {"capital_base": _rec.enum(*CAPITAL_BASES), "risk_per_plan": _rec.DEC,
@@ -212,6 +214,10 @@ def validate(doc: dict, *, editable: bool = False) -> list:
         _criterion(c, f"$.selection.criteria[{i}]", errors)
         if editable and isinstance(c, dict) and c.get("element") not in EDITABLE_ELEMENTS:
             errors.append(f"$.selection.criteria[{i}]: {c.get('element')!r} is retired")
+    allow = (doc["selection"].get("universe") or {}).get("allow")
+    if allow is not None and (not allow or len(set(allow)) != len(allow) or any(
+            not isinstance(a, str) or not a or a != a.strip() for a in allow)):
+        errors.append("$.selection.universe.allow: a non-empty list of distinct market names")
     template = doc["result"].get("template")
     if not isinstance(template, dict) or any(not isinstance(v, str) for v in template.values()):
         errors.append("$.result.template: an object of strings")

@@ -87,7 +87,7 @@ SCRIPT = r"""
   if (!K.id) { K.id = new URLSearchParams(location.search).get("id") || ""; }
   var api = "/api/strategies/" + K.id, el = function (x) { return document.getElementById(x); };
   var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "criteria", open: {}, menu: false};
-  var SECTIONS = [["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["output", "What it would produce"]];
+  var SECTIONS = [["universe", "Universe"], ["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["output", "What it would produce"]];
   var USABLE = {computed: 1, configurable: 1, signal: 1};
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function shift(s, k) {                       // the decimal point moved k places, never a float
@@ -301,12 +301,40 @@ SCRIPT = r"""
     }).catch(function () { box.innerHTML = "<p class=\"bsay\">The strategy editor is not running.</p>"; });
   }
   el("binspectgo").onclick = function () { inspect((el("bcoin").value || "BTC").trim().toUpperCase()); };
-  function coins() { try { return localStorage.getItem("oi-preview-coins") || "BTC, ETH, SOL, AVAX"; } catch (e) { return "BTC, ETH, SOL, AVAX"; } }
+  //: THE SAMPLE: the strategy's own list when it has one (its first ten), else the last one typed
+  function coins() {
+    var allow = S.doc && S.doc.selection.universe.allow;
+    if (allow && allow.length) return allow.slice(0, 10).join(", ");
+    try { return localStorage.getItem("oi-preview-coins") || "BTC, ETH, SOL, AVAX"; } catch (e) { return "BTC, ETH, SOL, AVAX"; } }
+  // universe: every market, or only a list — and the 24h volume floor
+  function universe() {
+    var u = S.doc.selection.universe, only = !!(u.allow && u.allow.length);
+    var h = '<div class="brf"><label><input type="radio" name="bscope" value="all"' + (only ? "" : " checked") + '> All markets</label> ' +
+      '<label><input type="radio" name="bscope" value="only"' + (only ? " checked" : "") + '> Only these markets</label></div>' +
+      '<div class="brf"' + (only ? "" : " hidden") + ' id="bonly"><textarea id="ballow" rows="3" style="width:100%" placeholder="BTC, ETH, SOL, xyz:AMD">' +
+      esc((u.allow || []).join(", ")) + '</textarea><button class="bbtn" id="ballowset">Set the list</button>' +
+      (only && u.allow.length > 10 ? '<p class="bsay">The preview reads ten markets at once: its sample is the list\'s first ten of ' + u.allow.length + ".</p>" : "") +
+      (S.flash && S.flash.i === "allow" ? '<p class="bflash' + (S.flash.ok ? "" : " no") + '" role="status">' + esc(S.flash.text) + "</p>" : "") + "</div>" +
+      '<div class="brf"><label>Markets</label><select id="bmarkets"><option value="first"' + (u.markets === "first" ? " selected" : "") +
+      ">Hyperliquid's own market</option><option value=\"all\"" + (u.markets === "all" ? " selected" : "") + ">Every Hyperliquid market (HIP-3 included)</option></select></div>" +
+      '<div class="brf"><label>24h volume over</label><div class="in"><input id="bfloor" inputmode="decimal" value="' + esc(String(Number(u.notional_24h_floor) / 1e6)) +
+      '"><span>$M</span></div></div>';
+    el("buni").innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll("input[name=bscope]"), function (x) { x.onchange = function () {
+      if (x.value === "all") { op({op: "universe", field: "allow", value: null}); } else { el("bonly").hidden = false; } }; });
+    el("ballowset").onclick = function () {
+      var list = el("ballow").value.split(/[\s,]+/).filter(Boolean);
+      if (!list.length) return say("Type at least one market, or choose All markets.");
+      op({op: "universe", field: "allow", value: list}, {i: "allow", text: "✓ Set — " + list.length + " market" + (list.length > 1 ? "s" : "") + " in the draft; Save as v{v} keeps them"}); };
+    el("bmarkets").onchange = function () { op({op: "universe", field: "markets", value: el("bmarkets").value}); };
+    el("bfloor").onchange = function () { var x = el("bfloor").value.trim(); if (!/^\d+(\.\d+)?$/.test(x)) return say("A number of millions of dollars.");
+      op({op: "universe", field: "notional_24h_floor", value: String(Math.round(parseFloat(x) * 1e6))}); };
+  }
   function paris(ms, secs) { var o = {hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}; if (secs) o.second = "2-digit";
     return new Date(ms).toLocaleTimeString("en-GB", o); }
   function panel() {
     var P = S.preview, h = '<div class="bpvh"><h3>Preview</h3><button class="bbtn" id="brun">' + (P && P.preview ? "Run again" : "Run preview") + "</button></div>" +
-      '<input id="bcoins" aria-label="Markets of the sample" value="' + esc(el("bcoins") ? el("bcoins").value : coins()) + '">';
+      '<input id="bcoins" aria-label="Markets of the sample" value="' + esc(S.doc.selection.universe.allow || !el("bcoins") ? coins() : el("bcoins").value) + '">';
     if (!P || !P.preview) { h += '<p class="bsay">Runs the ' + (S.draft ? "draft" : "saved version") + " on the markets above at the last closes. Nothing is saved or activated by a preview.</p>"; }
     else {
       var s = P.preview, res = s.result, rows = res.instruments || [], pass = rows.filter(function (r) { return r.selected; }).length;
@@ -338,7 +366,7 @@ SCRIPT = r"""
   }
   function pin() { document.documentElement.style.setProperty("--bh", document.querySelector(".btop").offsetHeight + "px"); }
   window.addEventListener("resize", pin);
-  function render() { top(); nav(); criteria(); wireCriteria(); levels(); risk(); output(); loadPreview(); }
+  function render() { top(); nav(); universe(); criteria(); wireCriteria(); levels(); risk(); output(); loadPreview(); }
   el("bsearch").oninput = function () { criteria(); wireCriteria(); };
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
   el("baddlvl").onclick = function () { op({op: "add", criterion: {element: "level.condition", comparison: "closes_above", values: [],
@@ -381,6 +409,8 @@ def builder_page(ident: str, name: str) -> str:
             'decision; deactivating stops new plans, and open positions are managed to their end.</p></div></div>'
             '<nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
             '<p class="say" id="bsay"></p>'
+            '<section id="s-universe" hidden><h2>Universe</h2><p class="bsub">The markets the strategy reads: every market, or only '
+            'those of a list; and the 24h volume a market must exceed.</p><div id="buni"></div></section>'
             '<section id="s-criteria"><h2>Criteria</h2><p class="bsub">Every criterion must pass. Check one to set its window, '
             'its comparison and its value.</p><div class="bchips" id="bchips"></div>'
             '<input class="bsearch" id="bsearch" placeholder="Search criteria" aria-label="Search criteria"><div id="bfams"></div></section>'
