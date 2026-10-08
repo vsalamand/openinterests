@@ -208,6 +208,21 @@ def closed(p: dict, *, exit_ms: int) -> dict:
 #: the price now with its value, says it is Hyperliquid's and quotes prices to
 #: the market's own precision; the card's picture is unchanged.
 DRAW_JS = r"""
+//: A·B·C ON THE CANDLE THAT CARRIES THE PIVOT (2026-10-08): on 1h or 15m, each letter sits on
+//: the sub-candle of its 4h candle whose high (B) or low (A, C) is the pivot's price — else on
+//: the window's extreme (another network's candles) — never at the 4h candle's first hour.
+function oiAbcMarkers(abc, bars, tfs) {
+  var H4 = 14400;
+  return abc.map(function (m) {
+    var t = Math.floor(m.time / tfs) * tfs, high = m.name === "B";
+    if (tfs < H4) {
+      var inside = bars.filter(function (b) { return b.time >= m.time && b.time < m.time + H4; });
+      var at = inside.filter(function (b) { return Math.abs((high ? b.high : b.low) - m.price) <= 1e-9 * Math.abs(m.price); })[0];
+      if (!at && inside.length) at = inside.reduce(function (x, y) { return (high ? y.high > x.high : y.low < x.low) ? y : x; });
+      if (at) t = at.time;
+    }
+    return {time: t, position: high ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name}; });
+}
 function oiDrawChart(el, p, o) {
   o = o || {};
   var L = LightweightCharts, H4 = 14400, small = !!o.small, web = !!o.web;
@@ -275,8 +290,7 @@ function oiDrawChart(el, p, o) {
              color: "rgba(200,200,196,.55)", fontSize: 13}]});
   var tfs = p.tf_s || H4;
   //: A·B·C are the 4h structure's pivots: named up to 4H, never on a wider timeframe.
-  if (!small && tfs <= H4) L.createSeriesMarkers(s, p.abc.map(function (m) { return {time: Math.floor(m.time / tfs) * tfs,
-    position: m.name === "B" ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name}; }));
+  if (!small && tfs <= H4) L.createSeriesMarkers(s, oiAbcMarkers(p.abc, p.bars, tfs));
   var n = p.bars.length;
   if (p.frame) { c.timeScale().setVisibleLogicalRange(p.frame); return c; }
   var shown = small ? 30 : web ? (%(frames)s[tfs] || %(framed)d) : %(framed)d;
