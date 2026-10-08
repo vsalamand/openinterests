@@ -19,8 +19,8 @@ def test_v4_reads_as_the_mock_up_s_version_screen():
                    ("Funding", "read", "under 0.01 %/h (≈ 87.6 % a year, indicative)")]
     assert w.universe(v4) == ("24h volume", "read", "over $5M · every Hyperliquid market")
     assert w.result(v4) == ("Stop one step under C · Target the nearest credible level at least 2 % above B · "
-                            "buy limit leaves 2R · valid 48 h · all sold at the Target · no trailing stop")
-    assert w.risk(v4, capital="500") == ("Base reference amount $500 · 1 % per plan at the buy limit · "
+                            "maximum buy price leaves 2R · valid 48 h · all sold at the Target · no trailing stop")
+    assert w.risk(v4, capital="500") == ("Base reference amount $500 · 1 % per plan at the maximum buy price · "
                                           "stop at most 10 % · 6 plans per detection · caps 1.5 % / 3 % alert only")
     assert w.KINDS[v4["result"]["kind"]] == "Plan · 4h structure long"
 

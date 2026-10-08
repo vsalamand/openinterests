@@ -99,7 +99,7 @@ def payload() -> dict:
                                for w in lv["candle"]],
                    "levels": lv["level"], "periods": lv["period"],
                    "comparisons": list(doc.CATALOGUE["level.condition"][2])},
-        "limits": {k: [str(v), how] for k, (v, how) in limits.EXECUTION.items()},
+        "limits": {k: [str(v), how, limits.KIND[k]] for k, (v, how) in limits.EXECUTION.items()},
     }
 
 

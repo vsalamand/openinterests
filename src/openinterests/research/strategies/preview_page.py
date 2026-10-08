@@ -42,7 +42,7 @@ SCRIPT = r"""
   function failing(r) { return r.verdicts.filter(function (x) { return x.state !== "pass"; }).map(function (x) { return x.label; }); }
   function summary(r) {
     var u = r.verdicts[0], n = r.verdicts.length, und = r.verdicts.filter(function (x) { return x.state === "undecidable"; }).length;
-    var why = r.selected ? (r.plan_rows ? (r.plan_rows[0][0] === "No plan" ? "no plan: " + r.plan_rows[0][2] : "plan · buy up to " + r.plan_rows[0][1]) : "")
+    var why = r.selected ? (r.plan_rows ? (r.plan_rows[0][0] === "No plan" ? "no plan: " + r.plan_rows[0][2] : "plan · maximum buy price " + r.plan_rows[1][1]) : "")
       : failing(r).join(" · ");
     return '<div class="srow' + (S.open === r.coin ? " open" : "") + '" tabindex="0" data-c="' + esc(r.coin) + '"><div class="mid"><b>' + esc(r.coin) +
       '</b><div class="sub">' + esc(u.shown) + " Vol · " + count(r) + " of " + n + " pass" + (und ? " · " + und + " undecidable" : "") +

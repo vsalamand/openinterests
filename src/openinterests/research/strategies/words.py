@@ -143,7 +143,7 @@ def result(doc: dict) -> str:
     target = "Target the nearest credible level" + ("" if floor == "none" else f" at least {_pct(floor, False)} above B")
     sale = "all sold at the Target" if t.get("sale_at_target") == "the whole position" else "a third sold at the Target"
     trail = "no trailing stop" if t.get("trailing") == "none" else "trailing from +2R"
-    return (f"Stop one step under C · {target} · buy limit leaves {D(risk['r_at_limit']).normalize():f}R · "
+    return (f"Stop one step under C · {target} · maximum buy price leaves {D(risk['r_at_limit']).normalize():f}R · "
             f"valid {risk['validity_hours']} h · {sale} · {trail}")
 
 
@@ -154,7 +154,7 @@ def risk(doc: dict, *, capital: "str | None" = None) -> str:
     ex = k["exposure"]
     mode = {"alert": "alert only", "block_at_approval": "blocking at approval",
             "block_at_issuance": "blocking at issuance"}[ex["mode"]]
-    return (f"Base {base} · {_pct(k['risk_per_plan'], False)} per plan at the buy limit · stop at most "
+    return (f"Base {base} · {_pct(k['risk_per_plan'], False)} per plan at the maximum buy price · stop at most "
             f"{_pct(k['stop_max'], False)} · {k['plans_per_detection']} plans per detection · caps "
             f"{_pct(ex['per_instrument'], False)} / {_pct(ex['book'], False)} {mode}")
 

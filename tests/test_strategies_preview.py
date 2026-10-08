@@ -54,10 +54,16 @@ def test_avax_selected_with_the_plan_the_engine_issued_sui_and_doge_not(tmp_path
     assert (trend["state"], trend["at_ms"], trend["rule"]) == ("pass", 1791331200000, "close above EMA 50")
     assert not any(tmp_path.iterdir())                                  # a preview writes nothing
     assert rows["AVAX"]["mark"] == "10.998" and trend["shown"] == "11.615 › EMA 9.162"
+    #: TWO PRICES (Builder v3 §1bis.4): B at 11.74 lies ABOVE the maximum buy price —
+    #: it recognises the structure, it is not the execution price
     assert rows["AVAX"]["plan_rows"] == [
-        ["Buy up to", "11.295", "2R to the Target"], ["Stop", "10.933", "one step under C"],
-        ["Target", "12.019", "previous month high · 29 Sep"], ["Size", "13.81", "AVAX · $156"],
-        ["Risk", "$5.00", "1 % of $500 reference, set 2 Oct"]]                # mock-up screen 8
+        ["Reference price", "10.998", "the mark at detection"],
+        ["Maximum buy price", "11.295", "2R to the Target · the worst allowed entry price"],
+        ["B (structure high)", "11.74", "recognises the structure; not the execution price"],
+        ["Stop", "10.933", "one step under C"], ["Target", "12.019", "previous month high · 29 Sep"],
+        ["Risk-reward", "2.0 R", "at the maximum buy price"],
+        ["Size", "13.81", "AVAX · $156 · at the maximum buy price"],
+        ["Loss at the stop", "$5.00", "1 % of $500 reference, set 2 Oct · at the maximum buy price"]]
     assert "plan_rows" not in rows["SUI"] and rows["SUI"]["plan"] is None
 
 
@@ -68,8 +74,10 @@ def test_a_plan_the_template_refuses_reads_as_its_reason():
             "risk_ref_usd": "5.004", "target": {"price": "3", "kind": "all-time high"}}
     doc = momentum.version(4)
     doc["risk"] = dict(doc["risk"], risk_per_plan="0.015")
-    assert preview.plan_rows(plan, {"reference": {"amount": "333.5", "at": "2026-10-05T08:00:00.000Z"}}, "SUI", doc, 1)[2:] == [
-        ["Target", "3", "all-time high"], ["Size", "20.0", "SUI · $50.0"], ["Risk", "$5.00", "1.5 % of $333.5 reference, set 5 Oct"]]
+    assert preview.plan_rows(plan, {"reference": {"amount": "333.5", "at": "2026-10-05T08:00:00.000Z"}}, "SUI", doc, 1)[3:] == [
+        ["Target", "3", "all-time high"], ["Risk-reward", "2.0 R", "at the maximum buy price"],
+        ["Size", "20.0", "SUI · $50.0 · at the maximum buy price"],
+        ["Loss at the stop", "$5.00", "1.5 % of $333.5 reference, set 5 Oct · at the maximum buy price"]]
 
 
 def test_more_than_ten_instruments_are_refused_before_any_read(tmp_path):
@@ -106,8 +114,9 @@ def _avax(tmp_path, doc, capital):
 
 def test_avax_under_both_bases_the_mandate_s_figures(tmp_path):
     out, avax = _avax(tmp_path, momentum.version(4), {"reference": REFERENCE, "account": ACCOUNT})
-    assert avax["plan_rows"][3:] == [
-        ["Size", "13.81", "AVAX · $156 · 1.72× the account"], ["Risk", "$5.00", "1 % of $500 reference, set 2 Oct"],
+    assert avax["plan_rows"][6:] == [
+        ["Size", "13.81", "AVAX · $156 · 1.72× the account · at the maximum buy price"],
+        ["Loss at the stop", "$5.00", "1 % of $500 reference, set 2 Oct · at the maximum buy price"],
         ["On the account", "$0.91", "1 % of 90.60 USDC, Testnet account at 14:00:09 · 2.50 AVAX · $28.2"],
         ["Withdrawable", "90.60 USDC", "a capacity, not a base · this notional needs 1.72× leverage"]]
     assert out["capital_line"].startswith("Preview capital: the reference amount, $500, set 2 Oct. An order's capital")
@@ -115,9 +124,9 @@ def test_avax_under_both_bases_the_mandate_s_figures(tmp_path):
     doc["risk"] = dict(doc["risk"], capital_base="hyperliquid_account_value")
     out, avax = _avax(tmp_path, doc, {"reference": REFERENCE, "account": ACCOUNT})
     assert avax["plan"]["size_ref"] == "2.50"                          # the template sized on the account
-    assert avax["plan_rows"][3:] == [
-        ["Size", "2.50", "AVAX · $28.2 · 0.31× the account"],
-        ["Risk", "$0.91", "1 % of 90.60 USDC, Testnet account at 14:00:09"],
+    assert avax["plan_rows"][6:] == [
+        ["Size", "2.50", "AVAX · $28.2 · 0.31× the account · at the maximum buy price"],
+        ["Loss at the stop", "$0.91", "1 % of 90.60 USDC, Testnet account at 14:00:09 · at the maximum buy price"],
         ["On the reference", "$5.00", "1 % of $500 reference, set 2 Oct · 13.81 AVAX · $156"],
         ["Withdrawable", "90.60 USDC", "a capacity, not a base · covers this notional without leverage"]]
     assert out["capital_line"] == ("Preview capital: the Testnet account value, 90.60 USDC, read at 14:00:09 Paris. "
@@ -141,9 +150,10 @@ def test_under_the_ten_dollar_minimum_once_the_stop_is_past_9_06_percent_never_r
     doc["risk"] = dict(doc["risk"], capital_base="hyperliquid_account_value")
     plan = {"buy_limit": "10", "limit_basis": "10 % stop limit", "target": {"price": "12", "kind": "all-time high"}}
     rows = {s: preview.plan_rows(dict(plan, initial_stop=s), {"account": ACCOUNT}, "X", doc, 2) for s in ("9.0", "9.094", "9.1")}
-    assert rows["9.0"][3] == ["Size", "0.90", "X · $9.00 · 0.10× the account · under the $10 minimum"]
-    assert rows["9.094"][3] == ["Size", "1.00", "X · $10.0 · 0.11× the account"]           # 9.06 %: exactly $10
-    assert rows["9.1"][3] == ["Size", "1.00", "X · $10.0 · 0.11× the account"]
+    size = lambda rs: next(r for r in rs if r[0] == "Size")                     # noqa: E731
+    assert size(rows["9.0"]) == ["Size", "0.90", "X · $9.00 · 0.10× the account · under the $10 minimum · at the maximum buy price"]
+    assert size(rows["9.094"]) == ["Size", "1.00", "X · $10.0 · 0.11× the account · at the maximum buy price"]   # 9.06 %: exactly $10
+    assert size(rows["9.1"]) == ["Size", "1.00", "X · $10.0 · 0.11× the account · at the maximum buy price"]
     poor = dict(ACCOUNT, withdrawable="0")
     assert preview.plan_rows(dict(plan, initial_stop="9.1"), {"account": poor}, "X", doc, 2)[-1] == [
         "Withdrawable", "0.00 USDC", "a capacity, not a base · cannot fund it"]

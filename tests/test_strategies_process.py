@@ -201,7 +201,7 @@ def test_a_plan_preview_reads_the_account_and_a_watch_does_not(root):
     run = PROCESS.previewer(root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=acct)
     out = run({"id": momentum.ID, "coins": ["AVAX"], "version": 4})
     assert reads == [1] and out["capital"]["account"]["value"] == "90.60"
-    assert ["On the account", "$0.91"] == out["instruments"][0]["plan_rows"][5][:2]
+    assert ["On the account", "$0.91"] == next(r for r in out["instruments"][0]["plan_rows"] if r[0] == "On the account")[:2]
     ed.Editor(root).edit(momentum.ID, {"op": "result", "kind": "watch", "template": {}})
     out = run({"id": momentum.ID, "coins": ["AVAX"], "draft": True})
     assert reads == [1] and out["capital"]["account"] is None and "plan_rows" not in out["instruments"][0]
