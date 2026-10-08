@@ -1,6 +1,6 @@
 """PLANS ISSUED FROM A SCAN — Momentum Breakout Swing, mandate §2, §3, §5.
 
-`issue` turns the six best candidates of a recorded scan into plan fiches
+`issue` turns every plan-state candidate of a recorded scan into a plan fiche (six at most until 2026-10-08)
 (`record.py`), saved in the store, and says why any is withheld:
 
 - no reference capital entered → no priced plan (`no reference capital`);

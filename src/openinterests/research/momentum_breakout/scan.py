@@ -12,7 +12,7 @@ passes them all, in this order:
 (the costly intraday reads of the breakout volume come last, so they are
 made only for instruments that passed everything else). `score` applies
 Vincent's six scales, bounded and linear; `rank` orders by the unrounded
-score, then 24-hour notional volume, then symbol, and marks the six best.
+score, then 24-hour notional volume, then symbol; every one is a plan (no cap since 2026-10-08).
 When BTC and ETH give the same outperformance sub-score, BTC is shown.
 
 An instrument is a dict of values already read (see `passing` in
@@ -32,7 +32,7 @@ BODY_MIN, WICK_MAX = D("0.60"), D("0.30")
 RSI_BAND = (D("55"), D("75"))
 ADX_FLOOR = D("22")
 FUNDING_LIMIT, FUNDING_EXTREME = D("0.0001"), D("0.00015")      # hourly, +0.01 % / +0.015 %
-PLANS_PER_SCAN = 6
+#: No cap on plans per scan since 2026-10-08 (Vincent): every eligible candidate is a plan.
 
 
 def _in(value, band) -> bool:
@@ -140,5 +140,5 @@ def rank(candidates: list) -> list:
                                                 -c["day_notional"], c["coin"]))
     for i, c in enumerate(ordered):
         c["rank"] = i + 1
-        c["state"] = "plan" if i < PLANS_PER_SCAN else "candidate"
+        c["state"] = "plan"
     return ordered

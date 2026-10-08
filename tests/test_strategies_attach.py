@@ -38,12 +38,12 @@ def test_an_edit_and_a_save_leave_the_preview_outdated_until_a_new_run(tmp_path)
     assert (st["fresh"], st["stale"], st["preview"]) == (False, "the settings changed after this simulation", snap)
     e.save(momentum.ID)
     assert store.preview_state(tmp_path, momentum.ID)["stale"] == (
-        "the draft was saved or discarded after it; v5 was never simulated as such")
-    run(tmp_path, version=5)
+        "the draft was saved or discarded after it; v7 was never simulated as such")
+    run(tmp_path, version=7)
     st = store.preview_state(tmp_path, momentum.ID)
-    assert st["fresh"] and st["preview"]["on"] == "v5"
+    assert st["fresh"] and st["preview"]["on"] == "v7"
     e.edit(momentum.ID, {"op": "set", "index": 1, "values": ["65", "75"]})
-    assert store.preview_state(tmp_path, momentum.ID)["stale"] == "the draft changed after this simulation of v5"
+    assert store.preview_state(tmp_path, momentum.ID)["stale"] == "the draft changed after this simulation of v7"
     e.discard(momentum.ID)
     assert store.preview_state(tmp_path, momentum.ID)["fresh"]
 
@@ -55,13 +55,13 @@ def test_an_instrument_with_a_criterion_not_computed_is_incomplete(tmp_path, mon
         "element": "m.oi_change", "comparison": "rising", "values": [], "params": {"window": "1h"}}})
     out = run(tmp_path, draft=True)
     assert all(r["incomplete"] and not r["selected"] for r in out["instruments"])
-    out = run(tmp_path, version=4)
+    out = run(tmp_path, version=6)
     assert not any(r["incomplete"] for r in out["instruments"])
 
 
 def test_the_api_reads_the_last_preview_openly(tmp_path):
     store.seed(tmp_path)
-    run(tmp_path, version=4)
+    run(tmp_path, version=6)
     server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(tmp_path)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -69,15 +69,15 @@ def test_the_api_reads_the_last_preview_openly(tmp_path):
         c.request("GET", f"/api/strategies/{momentum.ID}/preview")
         r = c.getresponse()
         body = json.loads(r.read())
-        assert r.status == 200 and body["fresh"] and body["preview"]["on"] == "v4"
+        assert r.status == 200 and body["fresh"] and body["preview"]["on"] == "v6"
     finally:
         server.shutdown()
 
 
 def test_a_version_s_preview_is_outdated_once_a_newer_version_is_saved(tmp_path):
     store.seed(tmp_path)
-    run(tmp_path, version=4)
+    run(tmp_path, version=6)
     e = ed.Editor(tmp_path)
     e.edit(momentum.ID, {"op": "set", "index": 1, "values": ["50", "75"]})
     e.save(momentum.ID)
-    assert store.preview_state(tmp_path, momentum.ID)["stale"] == "v5 was saved after it"
+    assert store.preview_state(tmp_path, momentum.ID)["stale"] == "v7 was saved after it"

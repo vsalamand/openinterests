@@ -56,7 +56,9 @@ PIVOT_SIDE = 2
 BACK_24H, BACK_7D = 6, 42
 #: The 4h candles a detection reads: 30 days, for the 7-day change and the structure.
 HISTORY_CANDLES = 180
-PLANS_PER_DETECTION = 6
+#: NO CAP ON PLANS PER DETECTION (Vincent, 2026-10-08): every eligible structure is a plan;
+#: the rank stays — the listing order. Rules up to 2026-10-08 issued six at most.
+FORMER_PLANS_PER_DETECTION = 6
 #: THE ENTRY ZONE'S CONVENTION (not an optimum): from the entry level up to
 #: the lower of entry + 0.5 R and the price at which the stop would lie 10 %
 #: away.
@@ -195,12 +197,12 @@ def identity(coin: str, st: dict) -> str:
 # -- ranking and the entry zone ------------------------------------------------------
 
 def rank(found: list) -> list:
-    """More than six structures at one close: the largest 24 h notional
-    first, then the symbol."""
+    """The structures of one close in their listing order — the largest 24 h notional first,
+    then the symbol — every one a plan: no cap since 2026-10-08 (Vincent)."""
     ordered = sorted(found, key=lambda c: (-c["day_notional"], c["coin"]))
     for i, c in enumerate(ordered):
         c["rank"] = i + 1
-        c["state"] = "plan" if i < PLANS_PER_DETECTION else "candidate"
+        c["state"] = "plan"
     return ordered
 
 

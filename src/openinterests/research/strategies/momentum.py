@@ -29,7 +29,9 @@ from . import document as doc
 
 ID, NAME = "momentum-breakout-swing", "Momentum Breakout Swing"
 DATES = {1: "2026-09-29T00:00:00.000Z", 2: "2026-09-30T11:06:00.000Z",
-         3: "2026-10-02T13:23:00.000Z", 4: "2026-10-07T12:00:00.000Z"}
+         3: "2026-10-02T13:23:00.000Z", 4: "2026-10-07T12:00:00.000Z",
+         #: v5 is Vincent's own saved version in the store: the next export is v6
+         6: "2026-10-08T21:00:00.000Z"}
 
 
 def _c(element, comparison, *values, **params):
@@ -66,13 +68,18 @@ def _structure() -> list:
             _c("ctx.funding", "below", pivot4h.FUNDING_LIMIT)]
 
 
-def _risk(fraction, *, r_at_limit) -> dict:
-    return {"capital_base": "reference", "risk_per_plan": str(fraction),
-            "stop_max": str(plans.MAX_STOP_DISTANCE), "r_at_limit": r_at_limit,
-            "validity_hours": plans.EXPIRY_MS // 3_600_000,
-            "plans_per_detection": pivot4h.PLANS_PER_DETECTION,
-            "exposure": {"per_instrument": str(risk.INSTRUMENT_ALERT / 100),
-                         "book": str(risk.PORTFOLIO_ALERT / 100), "mode": "alert"}}
+def _risk(fraction, *, r_at_limit, capped=True) -> dict:
+    """v1–v4 issued six plans per detection at most — frozen, their fingerprints pinned; v6
+    has no cap (Vincent, 2026-10-08) and stores no `plans_per_detection`."""
+    out = {"capital_base": "reference", "risk_per_plan": str(fraction),
+           "stop_max": str(plans.MAX_STOP_DISTANCE), "r_at_limit": r_at_limit,
+           "validity_hours": plans.EXPIRY_MS // 3_600_000,
+           "plans_per_detection": pivot4h.FORMER_PLANS_PER_DETECTION,
+           "exposure": {"per_instrument": str(risk.INSTRUMENT_ALERT / 100),
+                        "book": str(risk.PORTFOLIO_ALERT / 100), "mode": "alert"}}
+    if not capped:
+        out.pop("plans_per_detection")
+    return out
 
 
 BREAKOUT_TEMPLATE = {
@@ -97,6 +104,8 @@ TEXTS = {
        "trailing from +2R. Its plan template is the one applied from 2026-10-03 13:54 UTC.",
     4: "Rules v3 with the Target at least 2 % above B (2026-10-07 12:00 UTC); since 15:17 "
        "UTC the whole position is sold at the Target, and no stop trails.",
+    6: "Rules v4 without a limit on plans per detection: every eligible structure is a plan, "
+       "in its listing order (Vincent, 2026-10-08).",
 }
 
 
@@ -118,10 +127,10 @@ def version(n: int) -> dict:
                         trailing=("from +2R, the higher of the 4h EMA 10 and the lowest low "
                                   "of the last three closed 4h candles") if n == 3 else "none")
         result = {"kind": "plan:4h-structure-long", "template": template}
-        rk, clock = _risk(plans.RISK_FRACTION_V3, r_at_limit=str(plans.MIN_R_AT_LIMIT)), "4h-close"
+        rk, clock = _risk(plans.RISK_FRACTION_V3, r_at_limit=str(plans.MIN_R_AT_LIMIT), capped=n <= 4), "4h-close"
     return doc.check({
         "schema": doc.SCHEMA, "id": ID, "name": NAME, "version": n,
-        "from_version": n - 1 if n > 1 else None, "created_at": DATES[n], "rules_text": TEXTS[n],
+        "from_version": 4 if n == 6 else n - 1 if n > 1 else None, "created_at": DATES[n], "rules_text": TEXTS[n],
         "selection": {"universe": {"markets": "first" if n == 1 else "all",
                                    "notional_24h_floor": str(scan.LIQUIDITY_FLOOR)},
                       "criteria": criteria},
