@@ -17,7 +17,7 @@ from . import document as doc
 from . import momentum, store, words
 
 h = ui.h
-CSS = ("<style>.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
+CSS = ("<style>.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
        "color:#9A9A96}.crit{display:flex;gap:10px;align-items:baseline;padding:9px 16px;border-top:1px solid #1E1E22}"
        ".crit .dot{width:7px;height:7px;border-radius:50%;background:#4ADE80;font-size:0;flex:none}.crit b{font-weight:500;min-width:104px}.crit .where{color:#6E6E6A;"
        "font-size:12.5px;min-width:44px}.crit .rule{margin-left:auto;text-align:right;color:#D6D6D2}"

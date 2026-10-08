@@ -122,6 +122,7 @@ body.detail{padding-bottom:0}
 .top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
+.sub .by{color:#9A9A96}.sub .vol:not(:empty)+.by::before{content:" · "}
 .strat{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 12px;
  border-radius:10px;background:#141416;border:1px solid #232327;color:#F2F2F0;font:500 15px inherit;
  font-family:inherit}
@@ -181,6 +182,7 @@ nav.desk{display:none}
  .stratrow{margin:16px 0 0;justify-content:flex-start}.strat{flex:none}
  .scanline,.lh,.row,.empty{padding-left:12px;padding-right:12px}
  .lh.m,.row .sub,.row .end,.row .name .pill{display:none}
+ .row .sub.named{display:block}.row .sub.named .vol{display:none}.row .sub.named .by::before{content:none}
  .lh.d{display:flex}
  .col{display:block;width:130px;text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
  .col.st{width:110px;text-align:left}
@@ -322,6 +324,16 @@ def _cols(f, kind, *, price, volume, figure, fig_class) -> str:
             f'<span class="col {fig_class}" data-fig>{h(figure)}</span>')
 
 
+#: THE STRATEGY'S NAME on a plan or a position (Strategy Builder v2 mandate §2.2): read from the
+#: plan itself — the Screener shows together every strategy in service, no filter, no version.
+STRATEGY_NAMES = {"momentum-breakout-swing": STRATEGY}
+
+
+def strategy_name(f: dict) -> str:
+    spec = f.get("specialist") or "momentum-breakout-swing"
+    return STRATEGY_NAMES.get(spec) or spec.replace("-", " ").capitalize()
+
+
 def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None):
     extra_cols = _cols(f, kind, price=price, volume=volume, figure=figure, fig_class=fig_class)
     data = (f' data-net="{net}" data-coin="{h(f["instrument"])}" data-kind="{kind}"'
@@ -330,7 +342,8 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
                f' data-entry="{h(f["execution"]["declared"]["entry_price"])}"'))
     pill = '<span class="pill">● Open</span>' if kind == "position" else ""
     inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{pill}</div>'
-             f'<div class="sub"><span class="vol">{h(volume)}</span></div></div>{extra_cols}'
+             f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_name(f))}</span></div></div>'
+             f'{extra_cols}'
              f'<div class="end"><div class="px" data-px>{h(price)}</div>'
              f'<div class="fig {fig_class}" data-fig>{h(figure)}</div></div>')
     tag = "a" if href else "div"
@@ -343,8 +356,7 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int) ->
     ctx = (capture or {}).get("ctx", {})
     last = scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None
     nxt = next_scan_ms(now_ms)
-    head = (f'<div class="stratrow"><button class="strat" type="button">{STRATEGY}'
-            f'<span class="grow"></span>{ICON_DOWN}</button>'
+    head = (f'<div class="stratrow"><span class="grow"></span>'
             f'<a class="iconbtn" href="search.html" aria-label="Search">{ICON_SEARCH}</a></div>'
             f'<div class="scanline"><span><i class="dot"></i>Last scan '
             f'{paris(last) + " Paris" if last else "—"}</span><span class="grow"></span>'
