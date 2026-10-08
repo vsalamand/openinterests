@@ -256,6 +256,8 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     for coin, r in rs.items():
         out = ev.evaluate(doc, r)
         row = {"coin": coin, "selected": out["selected"], "mark": (r.ctx or {}).get("mark"),
+               #: a criterion configured but not computed: no verdict, the instrument incomplete
+               "incomplete": any(v.state == ev.NOT_COMPUTED for v in out["verdicts"]),
                "first": None if out["first"] is None else _verdict(out["first"], None)["reason"],
                "verdicts": [_verdict(out["universe"], None)] + [
                    _verdict(v, c) for v, c in zip(out["verdicts"], doc["selection"]["criteria"])],

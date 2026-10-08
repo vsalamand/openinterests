@@ -14,6 +14,7 @@ dashboard's forwarding flag are a deployment decision of Vincent's (deploy/, dra
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -26,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
 from openinterests.research.momentum_breakout import record as rec  # noqa: E402
+from openinterests.research.strategies import document as sdoc  # noqa: E402
 from openinterests.research.strategies import editor as ed  # noqa: E402
 from openinterests.research.strategies import preview as pv  # noqa: E402
 from openinterests.research.strategies import store  # noqa: E402
@@ -104,6 +106,10 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
                          **({"klines": klines} if klines else {}))
             out["of"] = {"name": doc["name"], "version": doc["version"], "draft": bool(body.get("draft")),
                          "from_version": doc.get("from_version"), "base_version": None if base is None else base["version"]}
+            store.record_preview(root, ident, {
+                "at_ms": int(clock() * 1000), "on": "draft" if body.get("draft") else f"v{doc['version']}",
+                "fingerprint": sdoc.fingerprint(doc), "coins": coins,
+                "result": json.loads(json.dumps(out, default=str))})
             return out
         except ValueError as exc:
             raise ed.Refused(str(exc)) from None

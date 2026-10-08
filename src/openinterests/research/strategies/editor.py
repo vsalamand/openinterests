@@ -146,7 +146,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -177,9 +177,11 @@ def handler(editor: Editor, *, preview=None, levels=None):
 
         def do_GET(self):
             m = ROUTE.match(self.path.split("?")[0])
-            if not m or m["verb"] not in (None, "draft"):
+            if not m or m["verb"] not in (None, "draft", "preview"):
                 return self._send(404, {"say": "Not found."})
             try:
+                if m["verb"] == "preview":                  # the last preview and whether it is outdated
+                    return self._send(200, store.preview_state(editor.root, m["id"]))
                 return self._send(200, editor.draft(m["id"]) if m["id"] else editor.catalogue())
             except (Refused, store.StoreRefusal) as exc:
                 return self._send(404, {"say": str(exc)})
