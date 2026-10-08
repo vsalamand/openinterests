@@ -55,8 +55,11 @@ page; on the version pages too. Execution reasons stay on the plan.
 
 ### 2.2 · The Trade section, around a chart
 Replaces « The plan ». For the market chosen in the preview sample (the first
-until one is chosen), a 4h chart **named and dated** (« SOL · 4h · last close
-2026-10-08 12:00 UTC ») draws the closed candles the preview read, the
+until one is chosen), a chart **on the timeframe that produced the entry** —
+the signal candle's (1h, 4h or Daily) for the signal-candle entry, 4h for the
+structure entry — **named and dated** (« SOL · 1h · signal candle closed
+2026-10-08 12:00 UTC »), with that candle marked, draws the closed candles the
+preview read, with the plan's prices **from the same preview**: the
 **worst allowed entry price** (labelled so: maximum buy price for a Long,
 minimum sell price for a Short), the stop and the Target; the A–B–C letters
 when the entry is the structure. Under it: the plan's figures (`plan_rows`),
@@ -65,7 +68,7 @@ unchanged in meaning. No preview yet = the chart area says so and offers
 Preview. The drawing reuses `chart.py` (`DRAW_JS`, `lwc.js` served by the
 site) through a new pure payload builder taking a plan and candles —
 `chart.payload` requires a fiche and is not forked. The preview response
-carries, for the chosen market only, its closed 4h bars.
+carries, for the chosen market only, the closed bars of the entry's timeframe.
 
 ### 2.3 · One editing rule
 Every control (selects, inputs, window buttons, presets, radios, the allow
@@ -99,6 +102,8 @@ below 0.01 %/h » in 2.
 
 ## 3 · The six-plans limit removed — a change to the strategy in service
 
+**Independent of every other lot**: built first, without waiting for the page lots or the studies.
+
 **Decision (Vincent, 2026-10-08)**: no cap on plans per detection, in the
 Builder and in Momentum's detection; the 7th eligible market is no longer a
 « candidate » because of its rank.
@@ -112,7 +117,11 @@ the words « beyond the six plans » (notify, pages, Screener, Telegram scan
 line, the rules page) disappear; `limits.EXECUTION` loses
 `plans_per_detection`, `composer.statuses` its reason; the Builder's Risk
 section loses the field; the document key becomes optional (absent = no
-cap), stored versions keep their 6 and are never rewritten.
+cap), stored versions keep their 6 and are never rewritten. **An old value
+never re-applies the limit**: the preview, the composer's statuses and any new
+draft or version started from v1–v5 ignore `plans_per_detection` (a new draft
+drops the key; reading an old version shows it as history, never as a rule);
+the historical fingerprints stay intact.
 
 **Versioning.** `momentum.version()` exports v1–v4 from constants, including
 `plans_per_detection`, with pinned fingerprints (`test_strategies_momentum.py`):
@@ -126,7 +135,9 @@ structures, 2 withheld by rank today — after the lot, 8 issued, no
 `state == "candidate"` by rank anywhere in the 32; every other detection
 unchanged (same plans, same prices); no page, list or message contains
 « six plans » / « beyond the 6 »; fingerprints v1–v4 unchanged, the new one
-pinned; the fiche of a plan keeps its `rank` (listing order only).
+pinned; the fiche of a plan keeps its `rank` (listing order only); a draft
+started from v4 or v5 carries no `plans_per_detection`, and the preview of a
+version that still stores 6 shows no cap and no « 6 » reason.
 
 **Risk note.** More plans per detection → more cards and Telegram rows on a
 busy close (8 instead of 6 on 2026-10-06); nothing else moves: 1 % per plan,
@@ -178,19 +189,30 @@ Vincent after reading it**: whether the Short structure becomes an entry
 option of the Builder (a later lot, previewable, still « not executable
 today »), and whether it ever reaches the engine (a Momentum mandate).
 
-## 5 · Missing signals — candidate lots, decided from step 0
+## 5 · Missing signals — four named lots, two awaiting their source
 
-Not excluded, not committed. Step 0 names the criteria the five example
-strategies lack; each below is a candidate lot with its cost and source,
-**Vincent decides from step 0's results** which, if any, are built.
+Step 0 (`openinterests-reviews/13-strategy-builder-step0/`) named the criteria
+the five example strategies lack. The four built on data already read are
+**lots of this mandate** (§6), each with its proofs; the two needing a new
+source wait for Vincent's source decision.
 
-| Candidate criterion | Data | Where it lands | Lines |
-|---|---|---|---|
-| Breakdown below the low of the last N candles (mirror of `m.breakout_high`) | Hyperliquid candles, already read | `document.CATALOGUE`, `evaluate`, `words`, catalogue | 100–150 |
-| Swing failure: a wick through a key level with a close back inside | candles + the levels matrix (`levels.py`) | same, plus a level parameter | 150–220 |
-| EMA vs EMA ordering (e.g. 21 above 50) | candles (`indicators.ema_last`) | same | 100–150 |
-| Relative strength **underperforming** BTC/ETH (mirror of `outperforms`) | comparators already read | `evaluate`, `words` | 60–100 |
-| Liquidations · long/short ratio | **a new source** (Binance futures public endpoints; Hyperliquid has none) — a collector and captures, `registry.UNAVAILABLE` already names them « a new source » | collector + registry + evaluator | 300+ and a source decision |
+| Criterion | Data | Where it lands | Lines | Status |
+|---|---|---|---|---|
+| Breakdown below the low of the last N candles (mirror of `m.breakout_high`, N free 2–299) | Hyperliquid candles, already read | `document.CATALOGUE`, `evaluate`, `words`, catalogue | 100–150 | lot 9 |
+| EMA against EMA (e.g. EMA 21 above EMA 50, periods free 2–300) | candles (`indicators.ema_last`) | same | 100–150 | lot 10 |
+| Relative strength **underperforming** BTC/ETH (mirror of `outperforms`, same windows) | comparators already read | `evaluate`, `words` | 60–100 | lot 11 |
+| Swing failure | candles + the levels matrix | same, plus a level parameter | 150–220 | lot 12, **definition first** |
+| Liquidations · long/short ratio | a **new source** (Binance futures public endpoints; Hyperliquid has none) | collector + registry + evaluator | 300+ | **awaits the source decision** |
+
+**Swing failure — the definition is fixed before any code** (lot 12a, a short
+note in `openinterests-reviews`, Vincent's agreement before 12b): which
+**level** (a key level of the matrix — previous Daily/Weekly high or low — or a
+confirmed swing pivot, the same pivots as A–B–C), what counts as the **wick
+crossing** (the candle's high above the level by at least one price step for a
+bearish failure; its low below for a bullish one), the **close back** (the
+same candle's close back on the other side of the level, on the chosen
+timeframe), and how long the signal lives (until the next close beyond the
+wick, or N candles). Shown on recorded candles: two firing, one refused.
 
 ## 6 · Lots, in order
 
@@ -204,12 +226,17 @@ strategies lack; each below is a candidate lot with its cost and source,
 | 5a | The plan chart payload (pure, from a composed or Momentum plan and candles); the preview carries the chosen market's bars | 150–220 |
 | 5b | The Trade section: tab removed, chart drawn, figures, statuses, modules folded; phone and desktop | 200–280 |
 | 6 | Recipes first, add-by-preset, the sample's value beside the input; the gesture-count test | 180–260 |
-| 7 | The Short A–B–C study (§4): a note and charts in `openinterests-reviews`, no PR | — |
+| 7 | The Short A–B–C study (§4): a note and charts in `openinterests-reviews`, no PR — the credible Target, a rejected example, the minimum-size question | — |
+| 9 | Breakdown below the low of N candles (§5) | 100–150 |
+| 10 | EMA against EMA (§5) | 100–150 |
+| 11 | Relative strength underperforming (§5) | 60–100 |
+| 12a | Swing failure: the definition note, Vincent's agreement (§5) | — |
+| 12b | Swing failure: the criterion, after 12a | 150–220 |
 | 8 | Real screens at 400 and 1 280 px, `docs/PILOTAGE.md`, the checkpoint | — |
 
-About 1 350–1 950 lines, tests included, 9 pull requests under the 300-line
-target (450 hard refusal), measured on the diff. 5 to 6 builder days, 1.5×
-slip admitted, **stop line day 8**: past it, Opus stops, reports the exact
+About 1 760–2 570 lines, tests included, 13 pull requests under the 300-line
+target (450 hard refusal), measured on the diff. 7 to 8 builder days, 1.5×
+slip admitted, **stop line day 11**: past it, Opus stops, reports the exact
 head and what is missing, and waits. May cut, in this order: the sample's
 value beside the input; the schematics (badge and words stay); Undo (the
 status region stays). May never cut: the limit's removal with its proofs,
@@ -252,7 +279,9 @@ three renamings, the badge, the Short study.
 
 ## 8 · The one checkpoint
 
-An **unaided session**: Vincent, alone, builds in the deployed builder a
+An **unaided session**: Vincent, alone, builds — in the **local version** of the
+builder, served on his own screens from the candidate code (pages are deployed
+only after validation) — a
 strategy **fully constructible with today's catalogue** (chosen by Opus from
 step 0's « constructible » class, named in the PILOTAGE entry before the
 session), in **under 5 minutes**, and says in one line per module what each
@@ -260,7 +289,7 @@ does. Then he opens **one impossible case** from step 0 and the gap must be
 evident on screen (the missing criterion or data named where he looks for
 it, not discovered in a preview). Pass = both; fail = the mandate reopens at
 the lot the failure names. He validates the pages (`VALIDATED.json` updated
-only then) and decides deployment of the page lots. The same session is
+only then) and then decides deployment of the page lots. The same session is
 where he reads the Short study (§4) and step 0's list (§5) and decides.
 
 ## 9 · Permissions
