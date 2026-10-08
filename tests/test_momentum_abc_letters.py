@@ -32,21 +32,37 @@ def test_every_letter_sits_on_the_sub_candle_that_carries_its_pivot():
                     assert abs(carried - m["price"]) <= 1e-9 * abs(m["price"]), (plan["plan_id"], tf, m["name"])
                     assert m["time"] <= mk["time"] < m["time"] + 14400 and mk["text"] == m["name"]
                     right[tf] += 1
-            four = p.evaluate("([a, bars, tfs]) => oiAbcMarkers(a, bars, tfs)", [plan["abc"], [], 14400])
+            pivots_4h = [{"time": m["time"], "high": m["price"], "low": m["price"]} for m in plan["abc"]]
+            four = p.evaluate("([a, bars, tfs]) => oiAbcMarkers(a, bars, tfs)", [plan["abc"], pivots_4h, 14400])
             assert [mk["time"] for mk in four] == [m["time"] for m in plan["abc"]]          # 4H: the pivot's candle
         assert right == {"1h": 81, "15m": 81}
         b.close()
 
 
 @pytest.mark.render
-def test_another_network_s_candles_take_the_window_s_extreme():
+def test_no_letter_on_a_candle_that_does_not_carry_its_pivot():
+    """Vincent, 2026-10-08 (AVAX #25 on 15m): with a short window of candles, A and B sat on
+    the first visible candle, which does not carry their prices. A letter is drawn only on the
+    candle that carries its pivot's price; a pivot whose window is not loaded, or whose price no
+    candle carries (another network's candles), draws no letter; on 4H, only if its candle is there."""
     playwright = pytest.importorskip("playwright.sync_api")
     with playwright.sync_playwright() as pw:
         b = pw.chromium.launch()
         p = b.new_page()
         p.set_content("<script>" + chart.DRAW_JS + "</script>")
+        marks = lambda a, bars, tfs: p.evaluate("([a, bars, tfs]) => oiAbcMarkers(a, bars, tfs)", [a, bars, tfs])  # noqa: E731
+        for plan in PLANS:
+            c_time = plan["abc"][2]["time"]
+            for tf, step in (("1h", 3600), ("15m", 900)):
+                after = [x for x in plan["bars"][tf] if x["time"] >= c_time]      # A's and B's windows not loaded
+                got = marks(plan["abc"], after, step)
+                assert [m["text"] for m in got] == ["C"], (plan["plan_id"], tf)
+                bar = next(x for x in after if x["time"] == got[0]["time"])
+                assert abs(bar["low"] - plan["abc"][2]["price"]) <= 1e-9 * plan["abc"][2]["price"]
+            assert marks(plan["abc"], [], 900) == []                               # nothing loaded: no letter
         abc = [{"name": "B", "price": 100.0, "time": 14400 * 10}]
-        bars = [{"time": 14400 * 10 + 3600 * i, "high": h, "low": 90.0} for i, h in enumerate((99.0, 99.6, 99.2, 98.0))]
-        [mk] = p.evaluate("([a, bars, tfs]) => oiAbcMarkers(a, bars, tfs)", [abc, bars, 3600])
-        assert mk["time"] == 14400 * 10 + 3600 and mk["position"] == "aboveBar"
+        other = [{"time": 14400 * 10 + 3600 * i, "high": h, "low": 90.0} for i, h in enumerate((99.0, 99.6, 99.2, 98.0))]
+        assert marks(abc, other, 3600) == []                                      # no candle carries 100: none
+        assert marks(abc, [{"time": 14400 * 11, "high": 101.0, "low": 90.0}], 14400) == []   # 4H: its candle absent
+        assert [m["time"] for m in marks(abc, [{"time": 14400 * 10, "high": 99.0, "low": 90.0}], 14400)] == [14400 * 10]
         b.close()

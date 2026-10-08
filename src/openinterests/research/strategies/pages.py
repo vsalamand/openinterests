@@ -97,7 +97,7 @@ def catalogue(root, *, fiches=()) -> str:
                         f'<div class="sub">{h(shown["name"])} · unsaved changes · edited {h(_day(d["created_at"]))}</div></div>'
                         f'<div class="end"><span class="pill">Draft</span></div></a>')
     new = ('<div class="row" id="oinew" tabindex="0" style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
-           '</div><div class="sub">a draft, a Watch until you choose a result</div></div></div><div id="oinewform" hidden '
+           '</div><div class="sub">a draft that aims at a trade plan — plans in preview only</div></div></div><div id="oinewform" hidden '
            'style="margin:8px 16px"><input id="oiname" placeholder="Name" style="width:100%;padding:10px;border-radius:10px;'
            'border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:inherit"><p class="say" id="oinewsay"></p></div>'
            '<script>(function(){var b=document.getElementById("oinew"),f=document.getElementById("oinewform"),'
