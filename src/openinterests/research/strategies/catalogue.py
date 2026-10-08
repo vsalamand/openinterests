@@ -1,0 +1,112 @@
+"""THE BUILDER'S CATALOGUE, AS THE PAGE READS IT (Strategy Builder v2 mandate §3, §5): the
+families and their metrics, each window with what the product computes today
+(`registry.status`), the comparisons and preset ranges in the document's own units, the
+key-level conditions, what is shown but never offered, and the limits the trader executes
+(`limits.EXECUTION`). Built here once, never decided by the page.
+
+`as_builder` reads an engine criterion of a kept version (Momentum's `daily.rsi`, …) as the
+builder criterion with the same definition, so the page shows it checked under its metric;
+the equivalence is proven on the recorded detections (tests/test_strategies_catalogue.py).
+"""
+from __future__ import annotations
+
+from . import document as doc
+from . import limits, registry, words
+
+FAMILIES = ("Trend", "Momentum", "Price change", "Volume", "Open interest", "Funding", "Structure",
+            "Relative strength", "Candle", "Divergence")
+#: Values shown ×100 with a unit; the document keeps fractions.
+PERCENT = {"m.change": "%", "m.volume_change": "%", "m.body": "%", "m.upper_wick": "%", "m.funding": "%/h"}
+
+
+def _p(label, cmp, *values):
+    return {"label": label, "comparison": cmp, "values": list(values)}
+
+
+PRESETS = {
+    "m.rsi": [_p("< 30", "below", "30"), _p("30 – 50", "between", "30", "50"), _p("50 – 70", "between", "50", "70"),
+              _p("> 70", "above", "70")],
+    "m.adx": [_p("> 20", "above", "20"), _p("> 25", "above", "25"), _p("> 40", "above", "40")],
+    "m.change": [_p("≤ 0 %", "at_most", "0"), _p("0 – 10 %", "between", "0", "0.10"),
+                 _p("10 – 30 %", "between", "0.10", "0.30"), _p("≥ 30 %", "at_least", "0.30")],
+    "m.volume": [_p("> $1M", "above", "1000000"), _p("> $5M", "above", "5000000"), _p("> $20M", "above", "20000000"),
+                 _p("> $100M", "above", "100000000")],
+    "m.volume_change": [_p("> 0 %", "above", "0"), _p("> 50 %", "above", "0.5"), _p("> 100 %", "above", "1")],
+    "m.funding": [_p("< 0", "below", "0"), _p("< 0.01 %/h", "below", "0.0001"), _p("> 0.03 %/h", "above", "0.0003")],
+    "m.body": [_p("≥ 50 %", "at_least", "0.5"), _p("≥ 70 %", "at_least", "0.7")],
+    "m.upper_wick": [_p("≤ 20 %", "at_most", "0.2"), _p("≤ 30 %", "at_most", "0.3")],
+}
+STATUS_WORDS = {registry.COMPUTED: "Computed today", registry.CONFIGURABLE: "Configurable · not computed yet",
+                registry.SIGNAL: "Configurable · a signal to define", "history": "Needs longer history",
+                "brick": "Existing brick — to requalify", "source": "A new source"}
+UNAVAILABLE_NAMES = {"market_cap": "Market cap", "oi_market_cap": "Open interest / market cap",
+                     "long_short": "Long / short ratio", "liquidations": "Liquidations"}
+
+
+def _windows(e: str) -> list:
+    key = "timeframe" if e == "divergence" else registry.WINDOW.get(e, "window")
+    out = []
+    for w in doc.CATALOGUE[e][3][key]:
+        params = dict(words.DEFAULTS[e][2], **{key: w})
+        st = registry.status({"element": e, "params": params, "comparison": "", "values": []})
+        out.append({"window": w, "status": st, "says": STATUS_WORDS[st]})
+    for w, (st, why) in registry.UNAVAILABLE.get(e, {}).items():
+        out.append({"window": w, "status": st, "says": f"{STATUS_WORDS[st]}: {why}"})
+    return out
+
+
+def _metric(e: str) -> dict:
+    group, what, comparisons, params = doc.CATALOGUE[e]
+    key = "timeframe" if e == "divergence" else registry.WINDOW.get(e, "window")
+    return {"id": e, "label": words.LABELS[e][0], "what": words.HELP[e][0], "undecidable": words.HELP[e][2],
+            "windows": _windows(e), "window_param": key,
+            "comparisons": [[c, doc.ARITY.get(c, 0)] for c in comparisons],
+            "params": {k: list(v) for k, v in params.items() if k != key},
+            "defaults": {"comparison": words.DEFAULTS[e][0], "values": list(words.DEFAULTS[e][1]),
+                         "params": dict(words.DEFAULTS[e][2])},
+            "presets": PRESETS.get(e, []), "unit": PERCENT.get(e, "$" if e == "m.volume" else "")}
+
+
+def payload() -> dict:
+    """Everything the builder page shows about the catalogue, in one JSON document."""
+    families = {f: [] for f in FAMILIES}
+    for e, spec in doc.CATALOGUE.items():
+        if e.startswith("m.") or e == "divergence":
+            families["Divergence" if e == "divergence" else spec[0]].append(_metric(e))
+    lv = doc.CATALOGUE["level.condition"][3]
+    return {
+        "families": [{"name": f, "metrics": ms} for f, ms in families.items()],
+        "unavailable": [{"name": UNAVAILABLE_NAMES[k], "windows": [{"window": w, "status": st,
+                                                                    "says": f"{STATUS_WORDS[st]}: {why}"}
+                                                                   for w, (st, why) in v.items()]}
+                        for k, v in registry.UNAVAILABLE.items() if k in UNAVAILABLE_NAMES],
+        "levels": {"candles": [{"window": w, "status": registry.status(
+                       {"element": "level.condition", "params": {"candle": w}, "comparison": "", "values": []})}
+                               for w in lv["candle"]],
+                   "levels": lv["level"], "periods": lv["period"],
+                   "comparisons": list(doc.CATALOGUE["level.condition"][2])},
+        "limits": {k: [str(v), how] for k, (v, how) in limits.EXECUTION.items()},
+    }
+
+
+#: An engine criterion with no builder equivalent of the same definition stays as it is.
+_ENGINE = {engine: (e, w) for (e, w), (engine, _p) in registry.ALIASES.items() if engine != "level.key"}
+_ENGINE.update({"4h.change_24h": ("m.change", "24h"), "4h.change_7d": ("m.change", "7d")})
+
+
+def as_builder(c: dict) -> "dict | None":
+    """The builder criterion with exactly `c`'s definition, or None (then `c` is kept as is)."""
+    e = c["element"]
+    if registry.generic(e) or e == "divergence":
+        return c
+    if e == "level.key":
+        p = c["params"]
+        return dict(c, element="level.condition",
+                    params={"candle": "4H", "level": p["element"], "period": p["timeframe"]})
+    if e not in _ENGINE:
+        return None
+    g, w = _ENGINE[e]
+    params = {"window": w}
+    if g == "m.close_vs_ema":
+        params["n"] = c["params"]["n"]
+    return {"element": g, "comparison": c["comparison"], "values": list(c["values"]), "params": params}

@@ -87,6 +87,8 @@ class Editor:
             elif kind == "add":
                 crit.insert(int(op.get("index", len(crit))), {k: op["criterion"][k] for k in
                                                                ("element", "params", "comparison", "values")})
+            elif kind == "replace":                     # the builder rewrites a criterion whole
+                crit[int(op["index"])] = {k: op["criterion"][k] for k in ("element", "params", "comparison", "values")}
             elif kind == "remove":
                 crit.pop(int(op["index"]))
             elif kind == "move":

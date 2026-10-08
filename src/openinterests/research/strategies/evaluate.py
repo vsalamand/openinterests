@@ -411,7 +411,9 @@ def _generic(f, c, r):
     facts, at = got
     value = facts["change_24h" if w == "24h" else "change_7d"]
     ok = _compare(D(str(value)), c["comparison"], c["values"])
-    return (PASS if ok else FAIL), str(value), at, None if ok else f"{'24 h' if w == '24h' else '7-day'} change out of band"
+    what, cmp = ("24 h change" if w == "24h" else "7-day change"), c["comparison"]
+    said = f"{what} out of band" if cmp == "between" else f"{what} {'above' if cmp == 'at_most' else 'below'} {_pct(c['values'][0])}"
+    return (PASS if ok else FAIL), str(value), at, None if ok else said            # the engine's words
 
 
 def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
