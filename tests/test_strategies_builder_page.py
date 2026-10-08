@@ -296,3 +296,25 @@ def test_applied_limits_apart_from_alert_thresholds_and_the_activation_said_v3_l
     finally:
         for s in servers:
             s.shutdown()
+
+
+@pytest.mark.render
+def test_the_ema_period_is_typed_freely_and_its_data_limit_shown_v3_lot_2(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            ema = ".bmet[data-m='m.close_vs_ema'] .bcfg"
+            assert "300 closed candles at most" in p.text_content(ema)
+            p.fill(f"{ema} input[data-p='n']", "34")
+            p.click(f"{ema} [data-k=set]")
+            p.wait_for_selector(f"{ema} .bflash")
+            assert [c["params"]["n"] for c in crit(root, "m.close_vs_ema")] == ["34"]
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
