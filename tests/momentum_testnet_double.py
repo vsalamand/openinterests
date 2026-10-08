@@ -14,7 +14,12 @@ models, explicitly:
 - a reduce-only GTC limit sale rests and fills at its price when the mark
   reaches it;
 - a cancel by cloid removes a resting order (status « canceled »), or
-  answers the documented error when nothing rests.
+  answers the documented error when nothing rests;
+- the margin (2026-10-08): each contract's max leverage in `meta`, its mode
+  and leverage set by `update_leverage` and read back by `activeAssetData`
+  (cross at the max until set), the free margin `withdrawable`, and an open
+  position's `leverage` and `liquidationPx` — Hyperliquid's published formula
+  for an isolated long unless `liq_px` imposes one.
 
 The signer is STRICT: `__slots__`, the SDK's own signatures, and a `Cloid`
 required (the wiring converts) — a permissive double has twice hidden the
@@ -51,6 +56,14 @@ class Book:
         self.queued: set = set()
         #: The account's agents, as `userRole` answers them publicly.
         self.agents = {AGENT: ACCOUNT}
+        #: THE MARGIN: {coin: max leverage}, {coin: (mode, leverage)}, the free margin
+        self.max_leverage = {c: 10 for c in coins}
+        self.leverage = {}
+        self.withdrawable = D("1000")
+        self.reject_leverage = None          # an error text for the next update_leverage
+        self.ignore_leverage = False         # answers ok, changes nothing (read back differs)
+        self.liq_px = None                   # imposes the open position's liquidation price
+        self.entry_px = {}
         self.signer = StrictSigner(self)
 
     # -- the market moves --------------------------------------------------------------
@@ -80,6 +93,8 @@ class Book:
     def _fill(self, coin, oid, side, qty, px):
         self.t += 1
         sign = 1 if side == "B" else -1
+        if sign > 0 and not self.positions.get(coin):
+            self.entry_px[coin] = px
         self.positions[coin] = self.positions.get(coin, D(0)) + sign * qty
         self.fills.append({"coin": coin, "px": str(px), "sz": str(qty), "side": side,
                            "time": self.t, "oid": oid, "tid": self.next_tid,
@@ -147,11 +162,13 @@ class Book:
     def http(self, body):
         kind = body["type"]
         if kind == "meta":
-            return {"universe": [{"name": c, "szDecimals": self.szd[c]}
+            return {"universe": [{"name": c, "szDecimals": self.szd[c],
+                                  "maxLeverage": self.max_leverage[c]}
                                  for c in sorted(self.marks)]}
         if kind == "metaAndAssetCtxs":
             names = sorted(self.marks)
-            return [{"universe": [{"name": c, "szDecimals": self.szd[c]} for c in names]},
+            return [{"universe": [{"name": c, "szDecimals": self.szd[c],
+                                   "maxLeverage": self.max_leverage[c]} for c in names]},
                     [{"markPx": str(self.marks[c])} for c in names]]
         if kind == "openOrders":
             return [{"coin": o["coin"], "limitPx": str(o["limit"]), "oid": oid,
@@ -169,9 +186,14 @@ class Book:
                 return {"role": "agent", "data": {"user": self.agents[body["user"]]}}
             return {"role": "user" if body["user"] == ACCOUNT else "missing"}
         if kind == "clearinghouseState":
-            return {"assetPositions": [{"position": {"coin": c, "szi": str(n)}}
+            return {"assetPositions": [{"type": "oneWay", "position": self._position(c, n)}
                                        for c, n in sorted(self.positions.items()) if n],
-                    "marginSummary": {"accountValue": "1000.0"}}
+                    "marginSummary": {"accountValue": "1000.0"},
+                    "withdrawable": str(self.withdrawable)}
+        if kind == "activeAssetData":
+            mode, lev = self.leverage.get(body["coin"], ("cross", self.max_leverage[body["coin"]]))
+            return {"user": body["user"], "coin": body["coin"],
+                    "leverage": {"type": mode, "value": lev}}
         if kind == "userFills":
             return [dict(f) for f in reversed(self.fills)]
         if kind == "orderStatus":
@@ -195,6 +217,29 @@ class Book:
             return [dict(r) for r in self.candles.get(req["coin"], [])
                     if req["startTime"] <= r["t"] <= req["endTime"]]
         raise AssertionError(f"read not modelled: {kind}")
+
+
+    def _position(self, coin, net):
+        mode, lev = self.leverage.get(coin, ("cross", self.max_leverage[coin]))
+        entry = self.entry_px.get(coin, self.marks[coin])
+        if self.liq_px is not None:
+            liq = self.liq_px
+        elif lev <= 1:
+            liq = None
+        else:
+            l = D(1) / (2 * D(self.max_leverage[coin]))
+            liq = str(entry * (1 - D(1) / D(lev)) / (1 - l))
+        return {"coin": coin, "szi": str(net), "entryPx": str(entry), "liquidationPx": liq,
+                "leverage": {"type": mode, "value": lev}}
+
+    def update_leverage(self, leverage, name, is_cross):
+        self.calls.append({"verb": "update_leverage", "leverage": leverage, "coin": name, "cross": is_cross})
+        if self.reject_leverage:
+            text, self.reject_leverage = self.reject_leverage, None
+            return {"status": "err", "response": text}
+        if not self.ignore_leverage:
+            self.leverage[name] = ("cross" if is_cross else "isolated", leverage)
+        return {"status": "ok", "response": {"type": "default"}}
 
 
 class StrictSigner:
@@ -230,6 +275,11 @@ class StrictSigner:
 
     def cancel_by_cloid(self, name, cloid):
         return self.book.cancel(name, cloid.to_raw())
+
+    def update_leverage(self, leverage: int, name: str, is_cross: bool = True):
+        if isinstance(leverage, bool) or not isinstance(leverage, int):
+            raise TypeError(f"leverage is an int: {leverage!r}")
+        return self.book.update_leverage(leverage, name, is_cross)
 
 
 def _ok(status):

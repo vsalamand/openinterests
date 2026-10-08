@@ -296,3 +296,33 @@ def test_a_real_exit_after_an_approved_order_carries_no_expiry(reel):
                 "reduce_only": True})
     assert envoye[-1]["expiresAfter"] is None
     assert _ordre(envoye)["r"] is True
+
+
+# ============================================================================
+# LA MARGE ISOLÉE (Vincent, 2026-10-08), SUR L'OBJET RÉEL
+# ============================================================================
+
+def test_a_real_isolated_leverage_setting_leaves_as_update_leverage_not_cross(reel):
+    """Le verbe du transport, à travers l'enveloppe, sur le vrai `Exchange` :
+    l'action signée est `updateLeverage`, `isCross` faux, le levier entier,
+    l'actif résolu par le SDK."""
+    from openinterests.research.machine.hl_transport import HyperliquidTransport
+
+    frontiere, envoye, _ = reel
+    tx = HyperliquidTransport("testnet", account_address=COMPTE, signer=frontiere)
+    assert tx.set_isolated_leverage(COIN, 3) == {"outcome": "accepted"}
+    assert envoye[-1]["action"] == {"type": "updateLeverage", "asset": 0, "isCross": False,
+                                    "leverage": 3}
+
+
+def test_the_strict_double_s_update_leverage_has_the_real_sdk_signature():
+    """La doublure du trader ne peut pas être plus permissive que le SDK."""
+    import inspect
+
+    from hyperliquid.exchange import Exchange
+
+    from tests.momentum_testnet_double import StrictSigner
+
+    def shape(f):
+        return [(p.name, p.default) for p in inspect.signature(f).parameters.values()]
+    assert shape(StrictSigner.update_leverage) == shape(Exchange.update_leverage)

@@ -34,6 +34,26 @@ The tests that prove each point are in `tests/test_momentum_testnet_trader.py`.
 - **A stale confirmation sends nothing** and asks for a new card. Stale means confirmed while
   the trader was stopped, or paused more than 60 s.
 
+### 1bis · Isolated margin for every new position (Vincent, 2026-10-08)
+
+Every new position is opened in isolated margin, never cross. Positions already open are not
+converted. Before the order (`momentum_breakout/margin.py`):
+
+1. **The leverage** is the smallest whole leverage whose initial margin the account's free
+   margin covers, keeping 2 % of it for the entry's fee and the price moving between the read
+   and the fill. When even the contract's maximum leverage does not fit, there is no trade.
+2. **The safety distance**, measurable: the estimated liquidation must sit at least as far
+   below the stop as the stop sits below the entry, `stop − liquidation ≥ entry − stop`. The
+   estimate is Hyperliquid's published formula for an isolated long at the order's limit,
+   without funding or fees. When it does not hold, there is no trade.
+3. **The setting** goes to Testnet (`updateLeverage`, `isCross` false) and is **read back**
+   (`activeAssetData`). Without the read-back reading isolated at that leverage, no order is
+   sent.
+
+Once the fill is protected by its stop, the position is read: its mode must be isolated, and
+the liquidation price Hyperliquid reports must keep the safety distance from the stop. A
+position without it is closed, and an alert says why.
+
 ## 2 · One active trade per contract and account
 
 Before sending, the trader reads the Testnet account and the execution journal. The contract

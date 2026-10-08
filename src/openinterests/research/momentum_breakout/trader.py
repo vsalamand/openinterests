@@ -74,6 +74,7 @@ from openinterests.research.paper.model import signal_number, utc
 
 from . import campaign
 from . import intention as l4
+from . import margin as mg
 from . import record as rec
 from . import telegram as tg
 from . import testnet as tn
@@ -162,6 +163,7 @@ class Trader:
         self._closing = {}
         self._closes_seen = None
         self._meta_cache = None
+        self._max_leverage = {}
         self.go = None
         self.opened = False
         self.why_closed = "the campaign is not open"
@@ -290,6 +292,8 @@ class Trader:
         if self._meta_cache is None:
             meta, ctxs = self.tx._info({"type": "metaAndAssetCtxs"})
             out = {}
+            #: {coin: the contract's max leverage}, for the isolated margin (margin.py)
+            self._max_leverage = {a["name"]: int(a.get("maxLeverage") or 0) for a in meta["universe"]}
             for asset, ctx in zip(meta["universe"], ctxs):
                 mark = ctx.get("markPx")
                 out[asset["name"]] = (int(asset["szDecimals"]),
@@ -473,6 +477,9 @@ class Trader:
         size, why = tn.size_at(plan, limit, szd)
         if size is None:
             return self._no_trade(prop, why, out)
+        why = self._isolate(ident, coin, size, limit, plan)
+        if why:
+            return self._no_trade(prop, why, out)
         try:
             runner = self._runner_factory()
         except ExecutionRefusal:
@@ -502,6 +509,75 @@ class Trader:
         self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
                     capital=plan["reference_capital_usd"], page=tn.page_of(prop))
+
+    def _isolate(self, ident, coin, size, limit, plan) -> "str | None":
+        """THE NEW POSITION'S MARGIN (margin.py, Vincent 2026-10-08): isolated, at the
+        smallest whole leverage the free margin covers, its estimated liquidation at
+        the safety distance under the stop — set on Testnet and READ BACK before any
+        order. Why not, or None when the entry may go."""
+        try:
+            state = self.tx._info({"type": "clearinghouseState", "user": self.account})
+            free = D(str(state["withdrawable"]))
+        except Exception as exc:                            # noqa: BLE001
+            return f"the free margin could not be read ({type(exc).__name__})"
+        top = self._max_leverage.get(coin, 0)
+        notional = D(str(size)) * D(str(limit))
+        lev = mg.leverage(notional, free, top)
+        if lev is None:
+            return (f"the free margin ${free:.2f} does not cover the ${notional:.2f} position "
+                    f"even at the contract's {top}× maximum")
+        liq = mg.liquidation(limit, lev, top)
+        why = mg.too_close(limit, plan["initial_stop"], liq)
+        if why:
+            return f"{why}, at {lev}× isolated"
+        res = self.tx.set_isolated_leverage(coin, lev)
+        try:
+            got = self.tx._info({"type": "activeAssetData", "user": self.account,
+                                 "coin": coin})["leverage"]
+            kind, value = got["type"], int(got["value"])
+        except Exception as exc:                            # noqa: BLE001
+            return (f"isolated margin at {lev}× not confirmed: the setting could not be "
+                    f"read back ({type(exc).__name__})")
+        if (kind, value) != ("isolated", lev):
+            said = f"; {res['why']}" if res.get("why") else ""
+            return (f"isolated margin at {lev}× not confirmed by Testnet: it reads "
+                    f"{kind} {value}×{said}")
+        self._note("margin", intention_id=ident, coin=coin, mode="isolated", leverage=lev,
+                   free=str(free), notional=str(notional), liquidation=str(liq),
+                   stop=str(plan["initial_stop"]))
+        return None
+
+    def _margin_holds(self, t, level) -> bool:
+        """THE FILLED POSITION'S MARGIN, read once it is protected: isolated, and the
+        liquidation Hyperliquid reports at the safety distance under the stop. A
+        position without it is closed. A failed read is read again next cycle — the
+        stop already protects."""
+        if any(l["event"] == "margin_checked" for l in t["log"]):
+            return True
+        try:
+            state = self.tx._info({"type": "clearinghouseState", "user": self.account})
+            pos = next(p["position"] for p in state["assetPositions"]
+                       if p["position"]["coin"] == t["coin"])
+            kind, liq = pos["leverage"]["type"], pos.get("liquidationPx")
+            entry = D(str(pos["entryPx"]))
+        except Exception:                                   # noqa: BLE001
+            return True
+        why = (f"the position is in {kind} margin, not isolated" if kind != "isolated" else
+               None if liq is None else mg.too_close(entry, level, liq))
+        self._note("margin_checked", intention_id=t["ident"], coin=t["coin"], mode=kind,
+                   liquidation=None if liq is None else str(liq), stop=str(level),
+                   entry=str(entry), holds=why is None)
+        t["log"].append({"event": "margin_checked"})
+        if why is None:
+            return True
+        self._say(f"{t['ident']}:margin", tn.alert(t["number"], t["coin"], (
+            f"{why} — the position is closed")), alert=True)
+        try:
+            self.ex.close_position(coin=t["coin"], boundary=self._close_boundary(t))
+            self._note("close", intention_id=t["ident"], why=f"margin: {why}")
+        except ExecutionRefusal as exc:
+            log.error("close of %s refused: %s", t["ident"], exc)
+        return False
 
     def _runner(self) -> ApprovedOrderRunner:
         return ApprovedOrderRunner(self.approval / INTENTIONS,
@@ -583,7 +659,7 @@ class Trader:
         entry_fill = self._entry(t, entry, plan)
         if abs(net) > _EPS:
             level = self._level(t, plan)
-            if self._protect(t, net, level, szd, mark):
+            if self._protect(t, net, level, szd, mark) and self._margin_holds(t, level):
                 self._target_sale(t, orders, entry["filled"], plan, szd)
             return
         self._exit(t, orders, plan)

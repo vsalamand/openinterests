@@ -464,3 +464,31 @@ def test_an_error_message_from_the_exchange_never_carries_the_key(monkeypatch):
     out = tx.place({"cloid": "0x1", "coin": "BTC", "side": 1, "qty": 1.0,
                     "reduce_only": False})
     assert FAKE_KEY not in json.dumps(out)
+
+
+# -- la marge isolée (Vincent, 2026-10-08) ------------------------------------------------
+
+class _Levier:
+    def __init__(self, answer=None, raises=None):
+        self.answer, self.raises, self.calls = answer, raises, []
+
+    def update_leverage(self, leverage, name, is_cross=True):
+        self.calls.append((leverage, name, is_cross))
+        if self.raises:
+            raise self.raises
+        return self.answer
+
+
+@pytest.mark.parametrize("signer,want", [
+    (_Levier({"status": "ok", "response": {"type": "default"}}), {"outcome": "accepted"}),
+    (_Levier({"status": "err", "response": "Cannot switch leverage type with open position."}),
+     {"outcome": "rejected", "why": "Cannot switch leverage type with open position."}),
+    (_Levier(raises=TimeoutError("read timed out")),
+     {"outcome": "unknown", "why": "TimeoutError: read timed out"}),
+    (_Levier("?"), {"outcome": "unknown", "why": "réponse de forme inattendue"}),
+], ids=["ok", "err", "exception", "shape"])
+def test_an_isolated_leverage_setting_has_three_outcomes(signer, want):
+    from openinterests.research.machine.hl_transport import HyperliquidTransport
+    tx = HyperliquidTransport("testnet", account_address="0x" + "c2" * 20, signer=signer)
+    assert tx.set_isolated_leverage("AVAX", 4) == want
+    assert signer.calls == [(4, "AVAX", False)]

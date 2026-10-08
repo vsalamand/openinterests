@@ -33,7 +33,7 @@ GO_FIELDS = ("campaign", "network", "account", "modules_sha256", "not_before", "
 NETWORK = "testnet"
 _HERE = Path(__file__).resolve().parent
 #: THE MOMENTUM MODULES THAT DECIDE AN ORDER, on top of the execution layer.
-MODULES = ("testnet.py", "trader.py", "campaign.py", "intention.py", "follow.py",
+MODULES = ("testnet.py", "trader.py", "campaign.py", "intention.py", "follow.py", "margin.py",
            "record.py", "telegram.py")
 
 
