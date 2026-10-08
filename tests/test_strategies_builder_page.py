@@ -95,3 +95,58 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
     finally:
         for s in servers:
             s.shutdown()
+
+
+@pytest.mark.render
+def test_the_preview_panel_stays_attached_to_what_it_simulated(tmp_path, monkeypatch):
+    """§2.3, §2.4: run on the draft; an edit leaves the result shown and outdated; a Save
+    keeps it outdated; a new run is current. A criterion configured but not computed makes
+    its markets incomplete. On a phone the panel is a bottom sheet."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.strategies import registry
+    from tests.test_strategies_preview import NOW, contexts, oi_at, read
+    from tests.test_strategies_process import PROCESS
+    monkeypatch.setattr(registry, "CANDLE_WINDOWS", tuple(w for w in registry.CANDLE_WINDOWS if w != "1W"))
+    monkeypatch.setattr(registry, "DIRECT", {x for x in registry.DIRECT if x[1] != "1W"})
+    root, servers, url = _serve(tmp_path)
+    servers[0].RequestHandlerClass = ed.handler(ed.Editor(root), preview=PROCESS.previewer(
+        root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None))
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX, DOGE') } catch (e) {}")
+            p.goto(url)
+            p.wait_for_selector("#bpv #brun")
+            assert "Not simulated" not in p.text_content("#bstates") and "Run" == p.text_content("#brun")
+            p.click(".bmet[data-m='m.rsi'] .bcfg [data-w='4h']")                     # a draft
+            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Draft') >= 0")
+            p.click("#brun")
+            p.wait_for_selector(".bres[data-coin='DOGE']")
+            assert "on the draft" in p.text_content("#bstates") and "Preview outdated" not in p.text_content("#bstates")
+            assert "of 2 pass in this sample — not the whole market" in p.text_content("#bpv")
+            p.click(".bmet[data-m='m.rsi'] .bcfg [data-w='1W']")                      # configurable here: not computed
+            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Preview outdated') >= 0")
+            assert "the settings changed after this simulation" in p.text_content(".bstale")
+            assert p.locator(".bres[data-coin='DOGE']").count() == 1                 # the old result stays shown
+            p.click("#brun")
+            p.wait_for_function("document.querySelector(\".bres[data-coin='AVAX'] span\").textContent === 'incomplete'")
+            assert "RSI 14 · not computed yet" in p.text_content(".bres[data-coin='AVAX']")
+            p.click("#bsave")
+            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Saved · v5') >= 0 && "
+                                "document.getElementById('bstates').textContent.indexOf('Preview outdated') >= 0")
+            assert "the draft was saved or discarded after it; v5 was never simulated as such" in p.text_content(".bstale")
+            p.click("#brun")
+            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('on v5') >= 0")
+            assert "Preview outdated" not in p.text_content("#bstates") and p.locator(".bstale").count() == 0
+            q = b.new_page(viewport={"width": 400, "height": 900})
+            q.goto(url)
+            q.wait_for_selector("#bsheet")
+            assert not q.is_visible("#bpv") and "Preview · " in q.text_content("#bsheetlbl")
+            q.click("#bsheet")
+            assert q.is_visible("#bpv") and q.locator(".bres").count() == 2
+            b.close()
+        assert store.RUNNING[momentum.ID] == 4
+    finally:
+        for s in servers:
+            s.shutdown()
