@@ -131,23 +131,35 @@ size.
    `read_profile`, same atomic shape as `capital.json`; positive amount,
    `set_at`; plus the account read (`account_value`, `mode`) with the
    `unknown` outcome. ≈ 60 lines + tests ≈ 60.
-2. The sixth tab **Profile** (`ui.py` `TABS`, `pages.py` `page_profile`,
-   rendered with the Screener; form handled where `/momentum/capital` is,
-   `momentum_admin.py`, not pinned): the three values of §3, the states of
-   §4, « Reference capital in use » read-only. The allocated capital is
-   stored and displayed, **not read by `plans.py`**. ≈ 120 lines + tests
-   ≈ 60. One branch, one PR, target ≤ 300 lines, refusal at 450.
-   The sixth tab changes the tab bar of every dashboard page: every pinned
-   page's fingerprint moves, proposed in `CANDIDATE.json`; `VALIDATED.json`
-   only after Vincent's visual validation at the checkpoint.
+2. The page **Profile › Capital and risk**, reached from the **account menu**,
+   never a main tab (Vincent, 2026-10-08): the network label at the top right
+   of every page (« Testnet ») becomes the account button, opening a short
+   menu whose entry is « Capital and risk » (`ui.py` `shell`, `pages.py`
+   `page_profile`, rendered with the Screener; form handled where
+   `/momentum/capital` is, `src/openinterests/specialists/momentum_admin.py`,
+   not pinned): the three values of §3, the states of §4, « Reference
+   capital in use » read-only. The allocated capital is stored and
+   displayed, **not read by `plans.py`**, and the page says so in one line
+   at its top, as long as it is true: « This amount does not act on orders
+   yet: plans and orders are sized on the reference capital ($500) until the
+   switch Vincent decides. » ≈ 120 lines + tests ≈ 60. One branch, one PR,
+   target ≤ 300 lines, refusal at 450. The account button changes the top
+   bar of every dashboard page: every pinned page's fingerprint moves,
+   proposed in `CANDIDATE.json`; `VALIDATED.json` only after Vincent's
+   visual validation at the checkpoint. The admin form `/momentum/capital`
+   stays until the switch.
 3. Deploy by `deploy/update.sh` under the autonomy rule (page only; no
    service restart needed: static render at the next scan).
 
-**Lot 2 — waits for Vincent's GO (decision §7.1 and §7.2):** switch sizing
-from `capital.json` to the risk base (`plans.py`, `testnet.size_at`, the
-editor's `capital` read, the admin form retired); the trader's usable-margin
-refusal reusing #806's `_isolate` read with the market's `dex`; the
-« Risk base » wording in pages and card. Pinned modules → a mutation pass on
+**Lot 2 — waits for Vincent's GO and an explicit checkpoint, after #806 and
+the bilan of 2026-10-09 (§7.2):** switch sizing from `capital.json` to the
+risk base (`plans.py`, `testnet.size_at`, the editor's `capital` read, the
+admin form retired); the trader's usable-margin refusal reusing #806's
+`_isolate` read with the market's `dex`; the « Risk base » wording in pages
+and card. **If the account value or the usable margin cannot be read, no
+order leaves.** **Before sending, Confirm shows the size and the risk
+recomputed** on the risk base read then, dated; the plan keeps its own
+dated estimate, never rewritten. Pinned modules → a mutation pass on
 the defect (testnet level), the digest re-pinned, never during an open
 campaign.
 
@@ -162,19 +174,19 @@ set below the account value), the `unknown` state shown by a cut read.
 Vincent judges the labels there; the Skill `checkpoint` is the only door to
 anything beyond display.
 
-## 7. Decisions left to Vincent (strict minimum)
+## 7. Vincent's decisions (2026-10-08)
 
-1. **The rule.** Confirm `risk base = min(allocated capital, account value
-   read at Confirm)` as THE sizing base, with the account value defined as
-   in §3 (main perp DEX; spot clearinghouse in unified / portfolio-margin
-   modes) — or keep the $500 reference capital.
-2. **The moment of the switch.** Proposed: one lot 2 after PR #806 is merged
-   and the Testnet campaign bilan (2026-10-09 18:00 UTC), the margin refusal
-   and the sizing switch together, never during an open campaign.
-3. **The page's place.** Proposed: a sixth tab « Profile » with one section
-   « Capital and risk », and the admin form `/momentum/capital` retired at
-   lot 2 (until then it stays the only way to set the reference capital).
+1. **The rule.** The future risk base is the smaller of the capital allocated
+   to the bot and the account's real value, re-read and dated at Confirm. The
+   usable margin on the market stays a separate funding check. If the account
+   or its capacity cannot be read, no order leaves. Before sending, Confirm
+   shows the recomputed size and risk; the plan keeps its dated estimate.
+2. **The moment.** The sizing switch and the margin refusal come together,
+   after #806 and the bilan of 2026-10-09, with Vincent's GO and an explicit
+   checkpoint. No change to orders during the campaign.
+3. **The place.** Profile › Capital and risk, reached from the account menu,
+   not a sixth main tab. While the amount typed does not act on orders, the
+   page says so plainly. The old admin form stays until the switch.
 
-Everything else (the `unknown` state, the refusal text, no transfer, no size
-raised, no resize of open positions, the profile store outside the pinned
-modules) follows from (a) and (b) and needs no new decision.
+Nothing else is left open: lot 1 (the page, display only) may be built; lot
+2 waits for the GO of §7.2.
