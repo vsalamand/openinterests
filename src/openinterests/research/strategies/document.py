@@ -141,9 +141,14 @@ OPTIONAL = {("m.breakout_high", "n"): "20"}
 
 
 def _criterion(c, path, errors):
-    if not isinstance(c, dict) or set(c) != {"element", "params", "comparison", "values"}:
+    if not isinstance(c, dict) or not {"element", "params", "comparison", "values"} <= set(c) <= {
+            "element", "params", "comparison", "values", "enabled"}:
         errors.append(f"{path}: a criterion is {{element, params, comparison, values}}")
         return
+    #: INACTIVE, ITS SETTINGS KEPT (Builder v3 §8.3, choice B): only `false` is ever written —
+    #: absent means on, so a version saved before never changes
+    if "enabled" in c and c["enabled"] is not False:
+        errors.append(f"{path}.enabled: only false is written; absent means on")
     spec = CATALOGUE.get(c["element"])
     if spec is None:
         errors.append(f"{path}.element: {c['element']!r} is not in the catalogue")

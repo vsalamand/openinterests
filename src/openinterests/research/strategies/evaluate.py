@@ -29,6 +29,8 @@ PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"
 #: A criterion configured in a draft whose computation is not delivered (Strategy Builder v2
 #: mandate §2.4): no verdict, the instrument incomplete — never selected.
 NOT_COMPUTED = "not_computed"
+#: AN INACTIVE CRITERION (Builder v3 §8.3): its settings kept, never judged, never blocking
+OFF = "off"
 DAY, H4 = 86_400_000, pivot4h.FOUR_HOURS_MS
 NO_STRUCTURE = "no confirmed structure (pivot high, then a higher low, price between)"
 RETIRED = "a retired element is not evaluated"
@@ -468,6 +470,7 @@ def evaluate(doc: dict, r: Reading) -> dict:
         uni = Verdict("universe", PASS if ok else FAIL, str(ntl), r.at_ms,
                       None if ok else f"24 h volume ≤ ${(floor / 1_000_000).normalize():f} M")
     f = _Facts(r)
-    verdicts = [judge(c, r, f) for c in doc["selection"]["criteria"]]
-    first = next((v for v in [uni, *verdicts] if v.state != PASS), None)
+    verdicts = [Verdict(c["element"], OFF, None, None, "inactive: its settings kept, not judged")
+                if c.get("enabled") is False else judge(c, r, f) for c in doc["selection"]["criteria"]]
+    first = next((v for v in [uni, *verdicts] if v.state not in (PASS, OFF)), None)
     return {"universe": uni, "verdicts": verdicts, "selected": first is None, "first": first}

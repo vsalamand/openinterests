@@ -182,8 +182,8 @@ def test_the_preview_stays_in_view_while_the_criteria_scroll(tmp_path):
 @pytest.mark.render
 def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
     """Set says what it took; the corner cross removes one window; « + Add … on another
-    window » is its own control; unchecking removes every window of the criterion; one
-    preview control; the page never reloads under its user's hands."""
+    window » is its own control; unchecking makes the criterion inactive, its settings kept
+    (Builder v3, choice B); one preview control; the page never reloads under its user's hands."""
     playwright = pytest.importorskip("playwright.sync_api")
     root, servers, url = _serve(tmp_path)
     try:
@@ -210,12 +210,21 @@ def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
             p.click(f"{rsi} .bcfg:nth-of-type(2) .bx")
             p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 1")
             assert len(crit(root, "m.rsi")) == 1
-            #: unchecking removes every window
+            #: unchecking makes every window inactive, its settings kept (Builder v3 §8.3, choice B);
+            #: checking again brings the same settings back
             p.click(f"{rsi} .badd")
             p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 2")
             p.uncheck(f"{rsi} input[type=checkbox]")
-            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 0")
-            assert crit(root, "m.rsi") == []
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg.off\").length === 2")
+            kept = crit(root, "m.rsi")
+            assert len(kept) == 2 and all(c["enabled"] is False for c in kept) and kept[0]["values"][0] == "52"
+            assert "Off — its settings kept" in p.text_content(f"{rsi} .bcfg")
+            p.check(f"{rsi} input[type=checkbox]")
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg.off\").length === 0")
+            back = crit(root, "m.rsi")
+            assert len(back) == 2 and "enabled" not in back[0] and back[0]["values"][0] == "52"
+            p.click(f"{rsi} .bcfg:nth-of-type(2) .bx")
+            p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 1")
             #: one preview control
             assert p.locator("#bprev").count() == 0
             assert p.locator("button:visible", has_text="Run preview").count() == 1

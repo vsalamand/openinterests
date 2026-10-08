@@ -96,7 +96,17 @@ class Editor:
                 crit.insert(int(op.get("index", len(crit))), {k: op["criterion"][k] for k in
                                                                ("element", "params", "comparison", "values")})
             elif kind == "replace":                     # the builder rewrites a criterion whole
-                crit[int(op["index"])] = {k: op["criterion"][k] for k in ("element", "params", "comparison", "values")}
+                i = int(op["index"])
+                was_off = crit[i].get("enabled") is False
+                crit[i] = {k: op["criterion"][k] for k in ("element", "params", "comparison", "values")}
+                if was_off:                                 # rewriting an inactive one keeps it inactive
+                    crit[i]["enabled"] = False
+            elif kind == "toggle":                      # inactive, its settings kept; or on again
+                c = crit[int(op["index"])]
+                if op["enabled"]:
+                    c.pop("enabled", None)
+                else:
+                    c["enabled"] = False
             elif kind == "remove":
                 crit.pop(int(op["index"]))
             elif kind == "move":
