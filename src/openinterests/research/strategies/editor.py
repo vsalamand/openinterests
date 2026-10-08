@@ -78,7 +78,8 @@ class Editor:
         its words, so the page never words a criterion itself."""
         d = store.draft(self.root, ident)
         shown = d or self._base(ident)
-        return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown)}
+        return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown),
+                "archived": store.archived(self.root, ident)}
 
     def edit(self, ident, op: dict) -> dict:
         """One operation on the draft (made from the latest version when none exists)."""
@@ -143,6 +144,18 @@ class Editor:
             raise Refused(str(exc)) from None
         return {"version": v}
 
+    def archive(self, ident) -> dict:
+        try:
+            return {"archived": store.archive(self.root, ident, now=_now(self.clock))}
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
+    def restore(self, ident) -> dict:
+        try:
+            return {"restored": store.restore(self.root, ident)}
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
     def discard(self, ident) -> dict:
         store.discard(self.root, ident)
         return {"discarded": True}
@@ -155,7 +168,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -207,10 +220,11 @@ def handler(editor: Editor, *, preview=None, levels=None):
                 if path == "/api/strategies/levels" and levels is not None:
                     return self._send(200, levels(body))
                 m = ROUTE.match(path)
-                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard"):
+                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
-                       "discard": lambda: editor.discard(m["id"])}[m["verb"]]()
+                       "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
+                       "restore": lambda: editor.restore(m["id"])}[m["verb"]]()
                 return self._send(200, out)
             except Refused as exc:
                 return self._send(422, {"say": str(exc)})

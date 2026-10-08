@@ -182,3 +182,25 @@ def preview_state(root, ident) -> dict:
         why = ("the draft changed after this simulation of v{n}".format(n=n) if d is not None else
                None if latest == n else f"v{latest} was saved after it")
     return {"preview": snap, "fresh": why is None, "stale": why}
+
+
+# -- archive and restore (Strategy Builder v3 mandate §8.1) -----------------------------------
+
+def archive(root, ident, *, now: str) -> dict:
+    """Out of the list, never erased: its versions, its preview, its pages and the origin of
+    its plans stay. The strategy in service is never archived directly."""
+    if ident in RUNNING:
+        raise StoreRefusal("the strategy in service cannot be archived: deactivating it is a separate decision")
+    s = _identity(root, ident)
+    _write(_dir(root, ident) / "strategy.json", dict(s, archived_at=now))
+    return dict(s, archived_at=now)
+
+
+def restore(root, ident) -> dict:
+    s = {k: v for k, v in _identity(root, ident).items() if k != "archived_at"}
+    _write(_dir(root, ident) / "strategy.json", s)
+    return s
+
+
+def archived(root, ident) -> bool:
+    return "archived_at" in _identity(root, ident)
