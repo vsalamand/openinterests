@@ -200,23 +200,35 @@ def _four_hours(f, c):
     return (PASS if ok else FAIL), str(facts[key]), at, None if ok else f"{what} {side} {_pct(c['values'][0])}"
 
 
-def _level(r: Reading, c):
-    """The 4h close against a level of the matrix (mandate §5.2), from closed candles only; a
-    crossing judges each of the last two closes against the level as it stood then."""
-    if isinstance(r.four_hours, str):
-        return UNDECIDABLE, None, None, r.four_hours
+def _level(r: Reading, c, candle: str = "4H"):
+    """A candle's close against a level of the matrix (mandate §5.2), from closed candles only;
+    a crossing judges each of the last two closes against the level as it stood then. The
+    4H close is the engine's; a 1H close is the last closed by the read, a 1D close the last
+    closed by the 4h close, the matrix taken from the candles closed by then."""
+    step = {"4H": H4, "1H": 3_600_000, "1D": DAY}[candle]
+    src = r.four_hours if candle == "4H" else r.daily if candle == "1D" else (r.candles or {}).get("1h", "1h candles not read")
+    if isinstance(src, str):
+        return UNDECIDABLE, None, None, src
     daily = [] if isinstance(r.daily, str) else r.daily
-    close_ms = r.signal_candle_ms + H4
-    four = [k for k in r.four_hours if k["t"] + H4 <= close_ms]
+    end = r.at_ms if candle == "1H" else r.signal_candle_ms + H4
+    closes = [k for k in src if k["t"] + step <= end]
+    if not closes:
+        return UNDECIDABLE, None, None, f"no closed {candle} candle"
+    close_ms = end if candle == "4H" else closes[-1]["t"] + step
+    four = [] if isinstance(r.four_hours, str) else r.four_hours       # the matrix keeps those closed by its instant
     tf, el, cmp = c["params"]["timeframe"], c["params"]["element"], c["comparison"]
     name = f"{tf} · {lv.NAMES[el]}"
     now = lv.matrix(daily, four, at_ms=close_ms)[tf][el]
-    level = (lv.matrix(daily, four, at_ms=close_ms - H4)[tf][el], now) if cmp.startswith("crossed") else now
-    got = lv.compare(level, [k["c"] for k in four], cmp, (c["values"] or [None])[0])
+    if cmp.startswith("crossed"):
+        level = (lv.matrix(daily, four, at_ms=close_ms - step)[tf][el], now)
+    else:
+        level = now
+    got = lv.compare(level, [k["c"] for k in closes], cmp, (c["values"] or [None])[0])
     if got is None:
         return UNDECIDABLE, None, close_ms, now.get("reason") or f"{name} not known"
-    value = f"{four[-1]['c']} vs {now['value']}"
-    return (PASS if got else FAIL), value, close_ms, None if got else f"4h close not {_how(cmp, c['values'])} {name}"
+    value = f"{closes[-1]['c']} vs {now['value']}"
+    said = {"4H": "4h", "1H": "1h", "1D": "Daily"}[candle]
+    return (PASS if got else FAIL), value, close_ms, None if got else f"{said} close not {_how(cmp, c['values'])} {name}"
 
 
 def _how(cmp: str, values: list) -> str:
@@ -251,14 +263,21 @@ def _q(x) -> str:
     return f"{D(x).quantize(D('0.1')):f}"
 
 
+#: A divergence's timeframe → (its candle, the Binance USDⓈ-M interval of its deltas).
+DIVERGENCE_TF = {"1h": (3_600_000, "1h"), "4h": (H4, "4h"), "Daily": (DAY, "1d")}
+
+
 def divergence_events(r: Reading, c: dict) -> "tuple | str":
     """(closed candles, the divergences of the criterion's side, their alerts), or why not."""
     p = c["params"]
-    step, cs = (H4, r.four_hours) if p["timeframe"] == "4h" else (DAY, r.daily)
+    step, key = DIVERGENCE_TF[p["timeframe"]]
+    cs = r.four_hours if p["timeframe"] == "4h" else r.daily if p["timeframe"] == "Daily" else (
+        (r.candles or {}).get("1h", "1h candles not read"))
     if isinstance(cs, str):
         return cs
-    cs = [k for k in cs if k["t"] + step <= r.signal_candle_ms + H4]
-    n, src = int(p["pivot"]), (r.deltas or {}).get("4h" if p["timeframe"] == "4h" else "1d")
+    end = r.at_ms if p["timeframe"] == "1h" else r.signal_candle_ms + H4         # 1h: closed by the read
+    cs = [k for k in cs if k["t"] + step <= end]
+    n, src = int(p["pivot"]), (r.deltas or {}).get(key)
     events = [e for e in dv.divergences(cs, deltas=src if isinstance(src, dict) else None,
                                         combine=p["indicator"], n=n) if e["side"] == c["comparison"]]
     if isinstance(src, str):                           # the source was not read: said by its reason
@@ -288,8 +307,10 @@ def _divergence(r: Reading, c: dict):
     cs, events, alerts = got
     if not cs:
         return UNDECIDABLE, None, None, "no closed candle"
-    close_ms, side, how = r.signal_candle_ms + H4, c["comparison"], c["params"]["indicator"]
-    step = H4 if c["params"]["timeframe"] == "4h" else DAY
+    step = DIVERGENCE_TF[c["params"]["timeframe"]][0]
+    #: the 4h and Daily verdicts are dated at the 4h close, a 1h one at its own last close
+    close_ms = cs[-1]["t"] + step if c["params"]["timeframe"] == "1h" else r.signal_candle_ms + H4
+    side, how = c["comparison"], c["params"]["indicator"]
     live = [a for a in alerts if a["ended_ms"] is None]
     if live:
         last = max((e for e in events if e["state"] == PASS), key=lambda e: e["confirmed_ms"])
@@ -335,6 +356,10 @@ def _generic(f, c, r):
         ok = _compare(value, c["comparison"], c["values"])
         what = {"m.change": "price change", "m.volume": "volume", "m.volume_change": "volume change"}[e]
         return (PASS if ok else FAIL), str(value), at, None if ok else f"{w} {what} out of band"
+    if e == "level.condition" and w in ("1H", "1D"):
+        p = c["params"]
+        return _level(r, {"comparison": c["comparison"], "values": c["values"],
+                          "params": {"timeframe": p["period"], "element": p["level"]}}, candle=w)
     if e == "m.oi_change" and w in ("1h", "4h"):
         past = (r.oi_past or {}).get(w)
         if past is None:

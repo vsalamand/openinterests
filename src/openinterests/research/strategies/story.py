@@ -44,7 +44,7 @@ def tell(r: ev.Reading, c: dict, now_ms: int) -> "dict | None":
     live = next((a for a in alerts if a["ended_ms"] is None), None)
     e = events[-1] if live is None else next(x for x in events if x["state"] == dv.PASS
                                              and x["confirmed_ms"] == (live["extended"] or [live["fired_ms"]])[-1])
-    bear, step = side == "bearish", ev.H4 if p["timeframe"] == "4h" else ev.DAY
+    bear, step = side == "bearish", ev.DIVERGENCE_TF[p["timeframe"]][0]
     (ta, pa), (tb, pb) = e["first"], e["second"]
     rows = [[f"Price pivot {'highs' if bear else 'lows'}", f"{pa} → {pb}",
              f"{paris(ta)} → {paris(tb)} Paris · {'higher high' if bear else 'lower low'} · confirmed {paris(e['confirmed_ms'])}"]]
@@ -55,7 +55,7 @@ def tell(r: ev.Reading, c: dict, now_ms: int) -> "dict | None":
     if p["indicator"] != "rsi":
         net, state, why = e["cvd"]
         name = binance.name(r.coin) or binance.NAME
-        src = (r.deltas or {}).get("4h" if p["timeframe"] == "4h" else "1d")
+        src = (r.deltas or {}).get(ev.DIVERGENCE_TF[p["timeframe"]][1])
         if state == dv.UNDECIDABLE:
             missing = f"kline missing for the candle of {paris(why)} Paris" if isinstance(why, int) else why
             rows.append(["CVD at the pivots", "unknown", f"{name} · {missing} · undecidable"])
