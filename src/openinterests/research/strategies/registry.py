@@ -31,8 +31,17 @@ ALIASES = {
     ("m.oi_change", "72h"): ("ctx.oi_vs_72h", lambda p: {}),
     ("level.condition", "4H"): ("level.key", lambda p: {"timeframe": p["period"], "element": p["level"]}),
 }
-#: Computed by the evaluator from a value the engine already reads.
-DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h")}
+#: THE CANDLE INDICATORS ON ANY TIMEFRAME: the engine's Daily judge, run on the closed
+#: candles of the criterion's timeframe — one function, the timeframe a parameter. RSI, ADX
+#: and the EMA equal TradingView's `ta.rsi`, `ta.dmi`, `ta.ema` on the same candles
+#: (tests/test_strategies_timeframes.py); 1W is the ISO week, Monday 00:00 UTC.
+CANDLE_KINDS = {"m.rsi": "daily.rsi", "m.adx": "daily.adx", "m.close_vs_ema": "daily.close_vs_ema",
+                "m.breakout_high": "daily.close_above_20d_high", "m.body": "daily.body",
+                "m.upper_wick": "daily.upper_wick"}
+CANDLE_WINDOWS = ("15m", "1h", "4h", "12h", "1W")
+#: Computed by the evaluator from a value the engine already reads, or from closed candles.
+DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h")} | {
+    (e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS}
 
 #: Shown in the catalogue, never offered: (status, reason) per window.
 UNAVAILABLE = {
