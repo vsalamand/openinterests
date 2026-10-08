@@ -219,8 +219,17 @@ def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict, sz: int) 
     fraction, distance = D(doc["risk"]["risk_per_plan"]), limit - stop
     share, bases = (fraction * 100).normalize(), _bases(capital)
     acct = capital.get("account")
-    rows = [["Buy up to", plan["buy_limit"], plan["limit_basis"]], ["Stop", plan["initial_stop"], "one step under C"],
-            ["Target", t["price"], f"{t['kind']} · {_day(t['level_at'])}" if t.get("level_at") else t["kind"]]]
+    #: TWO PRICES (Builder v3 §1bis.4): the reference price at detection, and the worst allowed
+    #: entry price — for a long, the maximum buy price — at which size, loss and RR are computed
+    rr = ((D(t["price"]) - limit) / distance).quantize(D("0.1")) if distance > 0 else None
+    rows = [["Reference price", plan.get("reference_price") or plan.get("plan_reference_price") or "—", "the mark at detection"],
+            ["Maximum buy price", plan["buy_limit"], f"{plan['limit_basis']} · the worst allowed entry price"],
+            ["Stop", plan["initial_stop"], "one step under C"],
+            ["Target", t["price"], f"{t['kind']} · {_day(t['level_at'])}" if t.get("level_at") else t["kind"]],
+            ["Risk-reward", "—" if rr is None else f"{rr:f} R", "at the maximum buy price"]]
+    if plan.get("structure_high"):
+        rows.insert(2, ["B (structure high)", plan["structure_high"],
+                        "recognises the structure; not the execution price"])
     first = doc["risk"]["capital_base"]
     notional_used = None
     for base in sorted(bases, key=lambda b: b != first):
@@ -231,8 +240,8 @@ def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict, sz: int) 
         if base == first:
             notional_used = notional
             lev = f" · {(notional / D(acct['value'])).quantize(D('0.01')):f}× the account" if acct and D(acct["value"]) > 0 else ""
-            rows += [["Size", f"{size:f}", f"{coin} · {_usd(notional)}{lev}{under}"],
-                     ["Risk", _money(risk), f"{share:f} % {how}"]]
+            rows += [["Size", f"{size:f}", f"{coin} · {_usd(notional)}{lev}{under} · at the maximum buy price"],
+                     ["Loss at the stop", _money(risk), f"{share:f} % {how} · at the maximum buy price"]]
         else:
             rows.append(["On the account" if base == "hyperliquid_account_value" else "On the reference",
                          _money(risk), f"{share:f} % {how} · {size:f} {coin} · {_usd(notional)}{under}"])

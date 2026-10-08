@@ -47,7 +47,7 @@ def test_three_verdicts_a_plan_and_the_base_on_one_page(tmp_path):
             assert "Data used · 4h candles closed 14:00 Paris · Daily closed 02:00 Paris · Hyperliquid read 14:00:09 Paris" \
                 in p.text_content("#oidata")
             avax, sui = p.text_content(".srow[data-c='AVAX']"), p.text_content(".srow[data-c='SUI']")
-            assert "$23.2M Vol · 10 of 10 pass" in avax and "plan · buy up to 11.295" in avax and "Selected" in avax
+            assert "$23.2M Vol · 10 of 10 pass" in avax and "plan · maximum buy price 11.295" in avax and "Selected" in avax
             assert "8 of 10 pass · 1 undecidable" in sui and "Structure · Open interest" in sui and "Not selected" in sui
             detail = p.text_content("#oidetail")                    # the selected one opens, not the first listed
             assert "Selected · AVAX" in detail and "Hyperliquid perp · $10.998 at 14:00:09" in detail and "11.615 › EMA 9.162" in detail
