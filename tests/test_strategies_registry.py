@@ -72,9 +72,11 @@ def test_the_changes_and_the_volume_read_the_engine_s_own_values():
         assert low.state == ("fail" if uni.state == "pass" else uni.state) and low.reason in (None, "24 h volume out of band")
 
 
-def test_a_criterion_not_computed_gives_no_verdict_and_never_selects():
+def test_a_criterion_not_computed_gives_no_verdict_and_never_selects(monkeypatch):
+    #: a pair taken out of the computed ones, as before its computation was delivered
+    monkeypatch.setattr(registry, "DIRECT", registry.DIRECT - {("m.oi_change", "1h")})
     r = READINGS[0]
-    oi1h = _criterion("m.oi_change", "1h", "rising")                  # still configurable only
+    oi1h = _criterion("m.oi_change", "1h", "rising")
     abc1d = _criterion("m.structure_abc", "1D", "confirmed")
     assert ev.judge(oi1h, r) == ev.Verdict("m.oi_change", ev.NOT_COMPUTED, None, None, "not computed yet")
     assert ev.judge(abc1d, r).reason == "a signal to define"

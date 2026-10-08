@@ -49,7 +49,7 @@ WINDOW_SOURCE = {("m.change", "1h"): ("1h", 1), ("m.change", "4h"): ("4h", 1), (
                  ("m.volume_change", "12h"): ("12h", 1), ("m.volume_change", "24h"): ("1D", 1)}
 #: Computed by the evaluator from a value the engine already reads, or from closed candles.
 DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h"), ("m.relative_strength", "24h"),
-          ("m.relative_strength", "4h")} | {(e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS} | set(WINDOW_SOURCE)
+          ("m.relative_strength", "4h"), ("m.oi_change", "1h"), ("m.oi_change", "4h"), ("m.funding", "24h avg")} | {(e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS} | set(WINDOW_SOURCE)
 
 #: Shown in the catalogue, never offered: (status, reason) per window.
 UNAVAILABLE = {

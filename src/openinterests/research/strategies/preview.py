@@ -71,13 +71,35 @@ def candle_intervals(*docs) -> set:
     return out
 
 
+def capture_needs(*docs) -> tuple:
+    """(the open-interest windows to read in the captures, whether the 24 h funding average is)."""
+    cs = [c for d in docs if d for c in d["selection"]["criteria"]]
+    return ({c["params"]["window"] for c in cs if c["element"] == "m.oi_change" and c["params"]["window"] in ("1h", "4h")},
+            any(c["element"] == "m.funding" and c["params"]["window"] == "24h avg" for c in cs))
+
+
+def funding_averages(root, coins, t: int) -> dict:
+    """{coin: (average hourly funding over the 24 hours before `t`, captures)} — or why not:
+    one pass over the 5-minute captures, at least one capture in each of the 24 hours."""
+    vals, hours = {c: [] for c in coins}, {c: set() for c in coins}
+    for cap in (capture._captures(root, t - 24 * 3_600_000, t) if root else ()):
+        for c in coins:
+            v = cap["ctx"].get(c)
+            if v is not None and v[capture.FUNDING] is not None:
+                vals[c].append(D(v[capture.FUNDING]))
+                hours[c].add((t - cap["t_ms"]) // 3_600_000)
+    return {c: ((sum(vals[c]) / len(vals[c]), len(vals[c])) if hours[c] >= set(range(24))
+                else "captures missing in the last 24 h") for c in coins}
+
+
 def needs_4h_comparators(*docs) -> bool:
     return any(c["element"] == "m.relative_strength" and c["params"].get("window") == "4h"
                for d in docs if d for c in d["selection"]["criteria"])
 
 
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
-             oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False) -> tuple:
+             oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False, oi_windows=(),
+             funding_24h=False) -> tuple:
     """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself)."""
     if not coins or len(coins) > MAX_INSTRUMENTS:
         raise ValueError(f"a preview reads 1 to {MAX_INSTRUMENTS} instruments")
@@ -104,6 +126,7 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
         cs = candles(n, "4h", 2)
         if not isinstance(cs, str) and len(cs) >= 2:
             four[n] = indicators.change(cs, 1)
+    averages = funding_averages(root, coins, t) if funding_24h else {}
     out = {}
     for coin in coins:
         values = ctx["ctx"].get(coin)
@@ -126,7 +149,10 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
         out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t,
                                daily=candles(coin, "1d", DAILY_DAYS), four_hours=candles(coin, "4h", 40),
                                ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None,
-                               candles=bars or None, comparators_4h=four or None)
+                               candles=bars or None, comparators_4h=four or None,
+                               oi_past={w: (capture.open_interest_at(root, coin, t - {"1h": 1, "4h": 4}[w] * 3_600_000)
+                                            if root else None) for w in oi_windows} or None,
+                               funding_24h=averages.get(coin))
     instants = {"four_hours": signal + H4, "daily": signal // DAY * DAY, "read": t}
     return out, instants, ctx
 
@@ -220,7 +246,8 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     cvd = cvd_intervals(doc, base)
     rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer,
                                  oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base),
-                                 comparators_4h=needs_4h_comparators(doc, base))
+                                 comparators_4h=needs_4h_comparators(doc, base),
+                                 oi_windows=capture_needs(doc, base)[0], funding_24h=capture_needs(doc, base)[1])
     rows = []
     for coin, r in rs.items():
         out = ev.evaluate(doc, r)
