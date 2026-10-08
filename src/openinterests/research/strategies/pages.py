@@ -156,11 +156,11 @@ def versions_page(root, ident, *, fiches=()) -> str:
 
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the catalogue, every version and every versions page."""
-    from . import edit_page, preview_page
+    from . import builder_page, preview_page
     capital = rec.read_capital(root) if root else None
     files = {"strategies/index.html": catalogue(root, fiches=fiches),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
-             "strategies/edit/index.html": edit_page.edit_page("", "New strategy"),
+             "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),
              "strategies/preview/index.html": preview_page.preview_page()}
     idents = [s["id"] for s in (store.strategies(root) if root else [])] or [momentum.ID]
     for ident in idents:
@@ -171,6 +171,5 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
                 root, ident, v["version"], fiches=fiches, capital=capital)
         if vs:
             files[f"strategies/{ident}/versions/index.html"] = versions_page(root, ident, fiches=fiches)
-            from . import edit_page
-            files[f"strategies/{ident}/edit/index.html"] = edit_page.edit_page(ident, vs[-1]["name"])
+            files[f"strategies/{ident}/edit/index.html"] = builder_page.builder_page(ident, vs[-1]["name"])
     return files

@@ -137,11 +137,10 @@ def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
 
 
 @pytest.mark.render
-def test_a_criterion_now_on_the_preview_instruments_and_two_versions_at_one_instant(tmp_path):
-    """§1.3: the RSI criterion's value right now on AVAX, SUI and DOGE, from its panel;
-    §1.6: v4 against v3 at the same instant, from the versions page's link."""
+def test_two_versions_at_one_instant_from_the_versions_page(tmp_path):
+    """§1.6: v4 against v3 at the same instant, from the versions page's link (a criterion's
+    value now on the sample moves to the builder's preview panel, Strategy Builder v2 lot 5)."""
     playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.research.strategies import edit_page
     root, site = tmp_path / "root", tmp_path / "site"
     store.seed(root)
     (root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
@@ -161,16 +160,6 @@ def test_a_criterion_now_on_the_preview_instruments_and_two_versions_at_one_inst
             b = pw.chromium.launch()
             p = b.new_page(viewport={"width": 400, "height": 900})
             p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX, SUI, DOGE') } catch (e) {}")
-            p.goto(base + f"strategies/{momentum.ID}/edit/")
-            p.wait_for_selector(".erow[data-i='1']")
-            p.click(".erow[data-i='1']")                                         # RSI 14
-            assert p.text_content("[data-act='live']") == "Now on AVAX, SUI, DOGE"
-            p.click("[data-act='live']")
-            p.wait_for_selector("[data-live='DOGE']")
-            assert p.text_content("[data-live='AVAX']") == "✓ AVAX 68.9"
-            assert p.text_content("[data-live='DOGE']") == "✗ DOGE 53.7RSI out of band"
-            assert "Right now, on the preview instruments" in p.text_content("#oilive")
-            assert store.draft(root, momentum.ID) is None                       # reading writes nothing
             p.goto(base + f"strategies/{momentum.ID}/versions/")
             p.click("text=The same instant under v3 and v4")
             p.wait_for_selector(".srow[data-c='DOGE']")
