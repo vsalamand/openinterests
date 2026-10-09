@@ -689,6 +689,12 @@ def write(root, site_dir, *, rendered_ms: int, marks=None) -> list:
     return sorted(files)
 
 
+def _recommendations(root, now_ms) -> list:
+    """The active strategies' open recommendations (activation lot 3); none without a root."""
+    from openinterests.research import recommendations as recs
+    return recs.open_ones(root, now_ms) if root else []
+
+
 def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the
@@ -714,7 +720,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     files.update(ui.pages(
         fiches, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
         capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
-        now_ms=rendered_ms,
+        now_ms=rendered_ms, recommendations=_recommendations(root, rendered_ms),
         positions_html=web.CSS + web.positions_body(
             fiches, marks=marks or {}, candles_of=lambda f: chart.load_candles(root, f["instrument"]))))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
