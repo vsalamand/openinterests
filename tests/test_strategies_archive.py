@@ -10,7 +10,7 @@ from openinterests.research.strategies import editor as ed, momentum, pages, sto
 
 def test_the_strategy_in_service_is_never_archived(tmp_path):
     store.seed(tmp_path)
-    with pytest.raises(ed.Refused, match="the strategy in service cannot be archived"):
+    with pytest.raises(ed.Refused, match="an active strategy cannot be archived"):
         ed.Editor(tmp_path).archive(momentum.ID)
     assert not store.archived(tmp_path, momentum.ID)
 

@@ -71,4 +71,4 @@ def test_v6_is_v4_without_a_limit_on_plans_per_detection():
     assert {k: x for k, x in v4["risk"].items() if k != "plans_per_detection"} == v6["risk"]
     assert v4["selection"] == v6["selection"] and v4["result"] == v6["result"] and v6["from_version"] == 4
     from openinterests.research.strategies import store
-    assert store.RUNNING == {mom.ID: 6}
+    assert store.IN_SERVICE_BEFORE_THE_REGISTER == {mom.ID: 6}

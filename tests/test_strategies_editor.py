@@ -32,7 +32,7 @@ def test_the_mock_up_s_draft_rsi_band_changed_and_a_level_added_then_saved_as_v7
     assert d["selection"]["criteria"][-1]["element"] == "level.key"
     v = editor.save(momentum.ID)["version"]
     assert v["version"] == 7 and len(v["selection"]["criteria"]) == 10
-    assert editor.draft(momentum.ID)["draft"] is None and store.RUNNING[momentum.ID] == 6
+    assert editor.draft(momentum.ID)["draft"] is None and store.running(editor.root)[momentum.ID] == 6
 
 
 def test_every_operation_is_judged_as_an_editor_s_nothing_outside_is_written(editor):
@@ -92,7 +92,7 @@ def test_the_api_reads_openly_and_writes_only_behind_the_press_header(editor):
         code, out = _call(port, "POST", f"/api/strategies/{momentum.ID}/edit", {"op": "set", "index": 1, "values": ["50", "75"]})
         assert code == 200 and out["draft"]["version"] == 7
         assert _call(port, "POST", f"/api/strategies/{momentum.ID}/edit", {"op": "risk", "field": "stop_max", "value": "1.5"})[0] == 422
-        assert _call(port, "POST", f"/api/strategies/{momentum.ID}/activate", {})[0] == 404
+        assert _call(port, "POST", f"/api/strategies/{momentum.ID}/launch", {})[0] == 404    # activation: test_strategies_activation
         assert _call(port, "POST", f"/api/strategies/{momentum.ID}/save", {})[1]["version"]["version"] == 7
     finally:
         server.shutdown()

@@ -43,7 +43,7 @@ def test_editing_v4_gives_a_draft_resumed_after_closing_then_v7_never_a_rewrite(
     assert store.draft(root, momentum.ID) is None
     assert {p.name: p.read_bytes() for p in (root / "strategies" / momentum.ID).glob("v*.json")
             if p.name != "v7.json"} == before
-    assert store.RUNNING == {momentum.ID: 6}                        # saving never runs it
+    assert store.running(root) == {momentum.ID: 6}                  # saving never runs it
 
 
 def test_an_unchanged_save_writes_no_version(tmp_path):

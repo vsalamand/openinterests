@@ -38,11 +38,11 @@ NEW_RULES = {"selection": {"universe": {"markets": "all", "notional_24h_floor": 
              "clock": "4h-close"}
 
 
-def _builder(ident: str, d: dict) -> dict:
+def _builder(ident: str, d: dict, root=None) -> dict:
     """What the builder page reads beside the words: each criterion's builder twin (None when it
     has none: kept as it is) and the version in service."""
     from . import catalogue
-    return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": store.RUNNING.get(ident)}
+    return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": store.running(root).get(ident) if root is not None else None}
 
 
 class Refused(Exception):
@@ -97,7 +97,7 @@ class Editor:
             vs = store.versions(self.root, s["id"])
             d = store.draft(self.root, s["id"])
             out.append({"id": s["id"], "name": s["name"], "versions": [v["version"] for v in vs],
-                        "running": store.RUNNING.get(s["id"]), "draft": d is not None})
+                        "running": store.running(self.root).get(s["id"]), "draft": d is not None})
         return {"strategies": out}
 
     def _base(self, ident) -> dict:
@@ -114,7 +114,7 @@ class Editor:
         its words, so the page never words a criterion itself."""
         d = store.draft(self.root, ident)
         shown = d or self._base(ident)
-        return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown),
+        return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown, self.root),
                 "archived": store.archived(self.root, ident)}
 
     def edit(self, ident, op: dict) -> dict:
@@ -152,7 +152,7 @@ class Editor:
                 if template is None:
                     #: A PLAN NEEDS ITS TEMPLATE: the running Momentum's, when the draft has none
                     template = rules["result"]["template"] or (
-                        momentum.version(store.RUNNING[momentum.ID])["result"]["template"]
+                        momentum.version(max(momentum.DATES))["result"]["template"]
                         if op["kind"] == "plan:4h-structure-long" else {})
                 rules["result"] = {"kind": op["kind"], "template": dict(template)}
                 if op["kind"] == "plan:composed":            # the exploration defaults, labelled as such
@@ -193,7 +193,7 @@ class Editor:
             raise Refused(f"operation {kind!r} malformed ({type(exc).__name__})") from None
         try:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
-            return {"draft": d, "words": words.of(d), **_builder(ident, d)}
+            return {"draft": d, "words": words.of(d), **_builder(ident, d, self.root)}
         except store.StoreRefusal as exc:
             raise Refused(plain(str(exc), rules)) from None
 
@@ -209,6 +209,21 @@ class Editor:
             return {"archived": store.archive(self.root, ident, now=_now(self.clock))}
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
+
+    #: ACTIVATION, Vincent's act from the Builder (activation mandate §2.1)
+    def activate(self, ident) -> dict:
+        try:
+            store.activate(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return self.draft(ident)
+
+    def deactivate(self, ident) -> dict:
+        try:
+            store.deactivate(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return self.draft(ident)
 
     def restore(self, ident) -> dict:
         try:
@@ -228,7 +243,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -280,11 +295,12 @@ def handler(editor: Editor, *, preview=None, levels=None):
                 if path == "/api/strategies/levels" and levels is not None:
                     return self._send(200, levels(body))
                 m = ROUTE.match(path)
-                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore"):
+                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
                        "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
-                       "restore": lambda: editor.restore(m["id"])}[m["verb"]]()
+                       "restore": lambda: editor.restore(m["id"]), "activate": lambda: editor.activate(m["id"]),
+                       "deactivate": lambda: editor.deactivate(m["id"])}[m["verb"]]()
                 return self._send(200, out)
             except Refused as exc:
                 return self._send(422, {"say": str(exc)})
