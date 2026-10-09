@@ -324,7 +324,68 @@ def shown(element: str, value) -> str:
     return v
 
 
+def _and(names: list) -> str:
+    names = names[:6] + ([f"{len(names) - 6} more"] if len(names) > 6 else [])
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _markets(doc: dict) -> str:
+    u = doc["selection"]["universe"]
+    where = (_and(list(u["allow"])) if u.get("allow") else
+             "Hyperliquid's own market" if u["markets"] == "first" else "Every Hyperliquid market")
+    return f"{where} over {_money(u['notional_24h_floor'])}"
+
+
+def _when(doc: dict) -> str:
+    said = []
+    for c in doc["selection"]["criteria"]:
+        if c.get("enabled") is False:
+            continue
+        label, where, rule_ = _criterion(c)
+        said.append(f"{label} {rule_}" + (f" ({where})" if where and where not in ("read", "now") else ""))
+    return "when " + "; ".join(said) if said else "no criterion yet"
+
+
+def _plan(doc: dict, comp: dict) -> list:
+    from .levels import NAMES
+    long_ = comp["direction"] == "long"
+    under, e, st, t = ("under" if long_ else "above"), comp["entry"], comp["stop"], comp["target"]
+    if e["kind"] == "structure":
+        entry = "a limit buy at Confirm, at most the maximum buy price"
+    else:
+        entry = (f"{'buy up to' if long_ else 'sell down to'} {_pct(e['max_over'], False)} "
+                 f"{'above' if long_ else 'below'} the {e['timeframe']} signal candle's close")
+    stop = {"c": lambda: "stop one step under C",
+            "signal_extreme": lambda: f"stop one step {under} the signal candle",
+            "extreme_n": lambda: f"stop one step {under} the {'lowest low' if long_ else 'highest high'} "
+                                 f"of the last {st['n']} candles",
+            "level": lambda: f"stop one step {under} the {st['period']} {NAMES[st['level']]}",
+            "share": lambda: f"stop {_pct(st['share'], False)} from the reference price"}[st["kind"]]()
+    floor = (doc["result"].get("template") or {}).get("target_above_b", "none")
+    target = {"key_level": lambda: "Target the nearest credible level"
+                                   + ("" if floor in ("none", None) else f" at least {_pct(floor, False)} above B"),
+              "r_multiple": lambda: f"Target {D(t['r']).normalize():f} R",
+              "level": lambda: f"Target the {t['period']} {NAMES[t['level']]}"}[t["kind"]]()
+    return ["Long" if long_ else "Short", entry, stop, target]
+
+
+def sentence(doc: dict, *, capital: "str | None" = None) -> str:
+    """THE STRATEGY IN ONE SENTENCE (usability mandate §2.1): markets · when · direction ·
+    entry · stop · Target · size — from the document alone; execution reasons stay on the plan."""
+    from .composition import read
+    parts = [_markets(doc), _when(doc)]
+    comp, kind = read(doc), doc["result"]["kind"]
+    parts += _plan(doc, comp) if comp else [KINDS[kind]]
+    if kind.startswith("plan:"):
+        k = doc["risk"]
+        base = ("the Hyperliquid account value" if k["capital_base"] != "reference" else
+                "the reference capital" + (f" (${D(capital).normalize():f})" if capital else ""))
+        parts.append(f"{_pct(k['risk_per_plan'], False)} of {base} at the worst allowed entry price")
+    return " · ".join(parts)
+
+
 def of(doc: dict, *, capital: "str | None" = None) -> dict:
     """The words of a whole document, for the editor's page."""
     return {"universe": list(universe(doc)), "criteria": [list(criterion(c)) for c in doc["selection"]["criteria"]],
-            "kind": KINDS[doc["result"]["kind"]], "result": result(doc), "risk": risk(doc, capital=capital)}
+            "kind": KINDS[doc["result"]["kind"]], "result": result(doc), "risk": risk(doc, capital=capital),
+            "sentence": sentence(doc, capital=capital)}

@@ -128,7 +128,7 @@ def version_page(root, ident, n, *, fiches=(), capital=None) -> str:
     head = (f'<div class="vhead"><span class="pill">v{n} · {h(state)}</span><h1>{h(v["name"])}</h1>'
             f'<div class="sub">v{n} since {h(_day(v["created_at"]))} · {issued} plan{"s" if issued != 1 else ""} issued'
             f'{" · detection after each 4h close" if v["clock"] == "4h-close" else " · scans at the session openings"}'
-            f'</div></div>')
+            f'</div><p class="prose sentence">{h(words.sentence(v, capital=(capital or {}).get("reference_usd")))}</p></div>')
     groups = (f'<div class="sgroup">Selection · Daily</div>' + "".join(_crit(*words.criterion(c)) for c in daily)
               + f'<div class="sgroup">Selection · 4h and read at detection</div>'
               + _crit(*words.universe(v)) + "".join(_crit(*words.criterion(c)) for c in rest))

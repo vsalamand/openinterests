@@ -52,6 +52,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "font:inherit;font-weight:600;padding:13px 2px;cursor:pointer;text-align:left}.bfamh span{margin-left:auto;color:#9A9A96;"
        "font-weight:400;font-size:13px}.bmet{border:1px solid #1E1E22;border-radius:12px;margin:0 0 8px;padding:11px 13px;background:#111114}"
        ".bmet label{display:flex;gap:10px;cursor:pointer}.bmet input[type=checkbox]{width:18px;height:18px;accent-color:#58A6FF}"
+       ".bsentence{margin:6px 0 0;font-size:13px;line-height:1.45;color:#C9C9C4}"
        ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
        "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
        ".bcfg{position:relative;margin:10px 0 0 28px;padding:10px 34px 0 0;border-top:1px solid #1E1E22}"
@@ -125,6 +126,7 @@ SCRIPT = r"""
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
     el("bstates").innerHTML = st;
     el("bname").textContent = d.name; document.title = d.name;
+    el("bsentence").textContent = S.words.sentence || "";
     el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save as v" + d.version : "Saved";
 
     el("bvers").href = "strategies/" + K.id + "/versions/";
@@ -481,6 +483,7 @@ def builder_page(ident: str, name: str) -> str:
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><h1 id="bname">{h(name)}</h1>'
             '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div><div class="bst" id="bstates"></div>'
+            '<p class="bsentence" id="bsentence"></p>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             '<a id="bvers" href="strategies/">Versions and differences</a>'
             '<button id="barchive">Archive</button>'
