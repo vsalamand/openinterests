@@ -1,0 +1,18 @@
+[Unit]
+Description=OpenInterests - active strategies' recommendations after a 4h close (activation mandate lot 2)
+After=network-online.target
+Wants=network-online.target
+# ONE PASS PER CLOSE: a passed close is skipped, a missed one recorded, never caught up
+# (strategies/engine.py). No key in its environment: the script refuses one — a
+# recommendation is not an order.
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py
+# THE CARDS, once the recommendations are written: a separate unit, the only one reading the bot's token
+ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service
+TimeoutStartSec=1500
+Nice=10
+MemoryMax=300M

@@ -1,0 +1,11 @@
+[Unit]
+Description=OpenInterests - recommendations' Telegram cards, each sent once, no button (activation mandate lot 3)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+EnvironmentFile=/etc/openinterests/approval.env
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/recommendations_notify.py
+TimeoutStartSec=120
+MemoryMax=100M

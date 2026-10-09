@@ -1,0 +1,11 @@
+[Unit]
+Description=OpenInterests - active strategies, after each 4h close (UTC), after Momentum's detection
+
+[Timer]
+OnCalendar=*-*-* 00,04,08,12,16,20:02:00 UTC
+Unit=openinterests-strategies-engine.service
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
