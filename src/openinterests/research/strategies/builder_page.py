@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.momentum_breakout import market, ui
+from openinterests.research.momentum_breakout import chart, market, ui
 
 from . import catalogue, edit_page, pages
 
@@ -53,6 +53,10 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "font-weight:400;font-size:13px}.bmet{border:1px solid #1E1E22;border-radius:12px;margin:0 0 8px;padding:11px 13px;background:#111114}"
        ".bmet label{display:flex;gap:10px;cursor:pointer}.bmet input[type=checkbox]{width:18px;height:18px;accent-color:#58A6FF}"
        ".bstatus{margin:4px 0 0;font-size:12.5px;color:#9A9A96;min-height:1em}.bstatus.no{color:#FB7185}"
+       ".btitle{font-size:14px;margin:12px 0 6px}.bchart{height:300px;border:1px solid #1E1E22;border-radius:12px;overflow:hidden}"
+       ".bfig{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}.bfig td{padding:5px 6px;border-top:1px solid #1E1E22;vertical-align:top}"
+       ".bfig td:nth-child(2){font-variant-numeric:tabular-nums;white-space:nowrap}.bfig td:nth-child(3){color:#9A9A96}"
+       ".bchange{margin-top:14px}.bchange summary{cursor:pointer;color:#58A6FF;padding:6px 0}"
        ".bsentence{margin:6px 0 0;font-size:13px;line-height:1.45;color:#C9C9C4}"
        ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
        "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
@@ -91,7 +95,7 @@ SCRIPT = r"""
   if (!K.id) { K.id = new URLSearchParams(location.search).get("id") || ""; }
   var api = "/api/strategies/" + K.id, el = function (x) { return document.getElementById(x); };
   var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "criteria", open: {}, menu: false};
-  var SECTIONS = [["universe", "Universe"], ["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["output", "The plan"]];
+  var SECTIONS = [["universe", "Universe"], ["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["trade", "Trade"]];
   var USABLE = {computed: 1, configurable: 1, signal: 1};
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function shift(s, k) {                       // the decimal point moved k places, never a float
@@ -434,12 +438,13 @@ SCRIPT = r"""
     return '<small class="bplan">' + esc((w ? w[0] + " " + w[1] : "") + (row.Stop ? " · stop " + row.Stop[1] : "") + (row.Target ? " · Target " + row.Target[1] : "") +
       (row["Risk-reward"] ? " · " + row["Risk-reward"][1] : "")) + "</small>" + (ex ? '<small class="bnote">' + esc(ex[1] + (ex[2] ? " — " + ex[2] : "")) + "</small>" : "");
   }
-  function loadPreview() { return fetch(api + "/preview").then(function (r) { return r.json(); }).then(function (j) { S.preview = j; top(); panel(); }); }
+  function loadPreview() { return fetch(api + "/preview").then(function (r) { return r.json(); }).then(function (j) { S.preview = j; top(); panel(); trade(); }); }
   function run() {
     var list = el("bcoins").value.split(/[\s,]+/).filter(Boolean).map(function (c) { return c.indexOf(":") > 0 ? c : c.toUpperCase(); });
     try { localStorage.setItem("oi-preview-coins", list.join(", ")); } catch (e) {}
     say("Reading " + list.length + " markets…");
     var body = {id: K.id, coins: list}; if (S.draft) { body.draft = true; } else { body.version = S.doc.version; }
+    if (S.chartCoin) body.chart = S.chartCoin;
     fetch("/api/strategies/preview", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify(body)})
       .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (r) {
         if (r[0] !== 200) return say(r[1].say || "No preview.");
@@ -447,6 +452,42 @@ SCRIPT = r"""
   }
   function pin() { document.documentElement.style.setProperty("--bh", document.querySelector(".btop").offsetHeight + "px"); }
   window.addEventListener("resize", pin);
+  //: THE TRADE (usability §2.2): the plan on its market's chart, its figures and statuses, the modules folded
+  function trade() {
+    var P = S.preview, h = "", row = null, planned = [];
+    if (P && P.preview) {
+      planned = (P.preview.result.instruments || []).filter(function (r) { return r.plan_rows && !r.plan_rows.some(function (x) { return x[0] === "No plan"; }); });
+      row = planned.filter(function (r) { return r.chart; })[0] || null;
+    }
+    if (!P || !P.preview) { h += '<p class="bsay">No preview yet: run one to see the plan on a market\'s chart.</p><button class="bbtn" data-k="run">Run preview</button>'; }
+    else if (!planned.length) { h += '<p class="bsay">No market of this sample has a plan. Run the preview on other markets to see one.</p><button class="bbtn" data-k="run">Run again</button>'; }
+    else {
+      if (!P.fresh) { h += '<div class="bstale">Outdated — ' + esc(P.stale) + ". Run again to see the current plan.</div>"; }
+      h += '<div class="bset"><label class="bplab">Market <select data-k="coin">' + planned.map(function (r) {
+        return "<option" + (row && r.coin === row.coin ? " selected" : "") + ">" + esc(r.coin) + "</option>"; }).join("") + "</select></label></div>";
+      if (row) {
+        h += '<h3 class="btitle">' + esc(row.chart.title) + '</h3><div id="bchart" class="bchart"></div><table class="bfig">' + row.plan_rows.map(function (x) {
+          return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td><td>" + esc(x[2] || "") + "</td></tr>"; }).join("") + "</table>";
+      } else { h += '<p class="bsay">Choose the market: the preview runs again to draw its plan.</p>'; }
+    }
+    el("btrade").innerHTML = h;
+    Array.prototype.forEach.call(el("btrade").querySelectorAll("[data-k=run]"), function (b) { b.onclick = run; });
+    var pick = el("btrade").querySelector("[data-k=coin]");
+    if (pick) pick.onchange = function () { S.chartCoin = pick.value; run(); };
+    if (row && window.oiDrawChart) {
+      //: the last 45 candles and room on the right: the plan's box readable, the signal candle marked,
+      //: its three prices named on the axis
+      var n = row.chart.bars.length, cp = Object.assign({}, row.chart, {frame: {from: Math.max(0, n - 45), to: n + 12}});
+      var c = oiDrawChart(el("bchart"), cp, {web: true});
+      if (row.chart.signal) LightweightCharts.createSeriesMarkers(c.oiSeries, [{time: row.chart.signal, position: "belowBar",
+        color: "#58A6FF", shape: "arrowUp"}]);
+      [[cp.target, "#26a69a", "Target"], [cp.entry, "#58a6ff", cp.entry_label], [cp.stop, "#ef5350", "Stop"]].forEach(function (x) {
+        c.oiSeries.createPriceLine({price: x[0], color: x[1], lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: x[2]}); });
+      window.__oiTrade = row.chart;
+    }
+    //: folded by default for a plan, open for a strategy without one — set once, never closed under the user's hands
+    if (!S.changeSet) { S.changeSet = true; el("bchange").open = S.doc.result.kind !== "plan:composed" && S.doc.result.kind !== "plan:4h-structure-long"; }
+  }
   function render() { top(); nav(); universe(); criteria(); wireCriteria(); levels(); risk(); output(); loadPreview(); }
   el("bsearch").oninput = function () { criteria(); wireCriteria(); };
   //: ARCHIVE AND RESTORE (§8.1): never erased; the strategy in service is refused by the editor
@@ -514,12 +555,15 @@ def builder_page(ident: str, name: str) -> str:
             '<section id="s-risk" hidden><h2>Risk</h2><p class="bsub">Type any value: a draft takes it. A value above what the '
             'trader executes today is saved and simulated, never executed until decided separately.</p>'
             '<div class="brisk" id="brisk"></div></section>'
-            '<section id="s-output" hidden><h2>The plan</h2><p class="bsub">Every strategy aims at a trade plan, composed of '
-            'these modules, none chosen for you. Choosing here activates nothing.</p><div id="bout"></div><p class="bnote">Saved, simulated and activated '
-            'are three different states. This page saves; activation is a separate decision, outside this page.</p></section>'
+            '<section id="s-trade" hidden><h2>Trade</h2><p class="bsub">The plan on the chart of a market of the preview, '
+            'at the timeframe that produced its entry. A preview plan: not approved, not executed.</p><div id="btrade"></div>'
+            '<details class="bchange" id="bchange"><summary>Change the plan</summary><p class="bsub">Every strategy aims at a trade '
+            'plan, composed of these modules, none chosen for you. Choosing here activates nothing.</p><div id="bout"></div></details>'
+            '<p class="bnote">Saved, simulated and activated are three different states. This page saves; activation is a separate '
+            'decision, outside this page.</p></section>'
             '</main><aside class="bpv" id="bpv"></aside></div>'
             '<button class="bsheetbtn" id="bsheet"><span id="bsheetlbl">Preview</span><span>⌃</span></button>'
             f'<script type="application/json" id="oicat">{json.dumps(k).replace("</", "<\\/")}</script>'
-            f'<script>{SCRIPT}</script>')
+            f'<script src="{chart.LIBRARY_FILE}"></script><script>{SCRIPT}</script>')
     return ui.shell(f"{name} · builder", "Strategies", STILL + body, tabs=False)
 

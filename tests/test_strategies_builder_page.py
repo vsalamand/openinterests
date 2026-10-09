@@ -60,7 +60,8 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             assert "not computed yet" not in text(".bchip:nth-child(2)")
             p.click(".bmet[data-m='m.structure_abc'] .bcfg [data-w='1D']")           # the 4h plan needs its 4h structure
             p.wait_for_function("document.getElementById('bstatus').textContent.indexOf('needs the 4h structure') >= 0")
-            p.click("#btabs [data-sec='output']")                                      # v4: Momentum Long's composition
+            p.click("#btabs [data-sec='trade']")                                      # v4: Momentum Long's composition
+            p.click("#bchange summary")                                       # the modules, folded under the chart
             assert "Momentum Long's composition" in text("#bout") and "preview only" in text("#bout")
             p.click("#bcompose")
             p.wait_for_selector(".bmod[data-mod='entry'] select[data-c='kind']")
@@ -415,7 +416,8 @@ def test_the_plan_s_six_modules_and_its_statuses_v3_lot_6c(tmp_path):
             p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX') } catch (e) {}")
             p.goto(url)
             p.wait_for_selector(".bchip")
-            p.click("#brail [data-sec=output]")
+            p.click("#brail [data-sec=trade]")
+            p.click("#bchange summary")                                       # the modules, folded under the chart
             p.click("#bcompose")
             p.wait_for_selector(".bmod[data-mod='entry'] select[data-c='kind']")
             p.select_option(".bmod[data-mod='entry'] select[data-c='kind']", "signal_candle")
@@ -478,7 +480,8 @@ def test_the_plan_section_fits_a_phone(tmp_path):
             p = b.new_page(viewport={"width": 400, "height": 860})
             p.goto(url)
             p.wait_for_selector(".bchip")
-            p.click("#btabs [data-sec=output]")
+            p.click("#btabs [data-sec=trade]")
+            p.click("#bchange summary")                                       # the modules, folded under the chart
             p.click("#bcompose")
             p.wait_for_selector(".bmod[data-mod='entry'] select[data-c='kind']")
             p.select_option(".bmod[data-mod='entry'] select[data-c='kind']", "signal_candle")
@@ -573,6 +576,51 @@ def test_undo_steps_back_one_change_and_says_it(tmp_path, width):
             assert "the draft is back one change" in p.text_content("#bstatus")
             assert crit(root, "m.rsi")[0]["values"][0] == "52" and p.input_value(f"{rsi} [data-v='0']") == "52"
             assert p.is_disabled("#bundo")                                       # one step back
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_trade_section_draws_the_plan_on_its_market_s_chart(tmp_path, width):
+    """Usability lot 5b (§2.2, §7.3): no « The plan » tab; a Trade section whose chart is titled
+    with the market and the signal close, drawing the worst allowed entry price, the stop and
+    the Target the plan's rows give; the modules reachable under « Change the plan »."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.momentum_breakout import chart as mchart
+    from tests.test_strategies_preview import NOW, contexts, oi_at, read
+    from tests.test_strategies_process import PROCESS
+    root, servers, url = _serve(tmp_path)
+    (tmp_path / "site" / mchart.LIBRARY_FILE).write_text(mchart.library())
+    (root / "capital.json").write_text('{"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}')
+    servers[0].RequestHandlerClass = ed.handler(ed.Editor(root), preview=PROCESS.previewer(
+        root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None))
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": width, "height": 900})
+            p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'DOGE, AVAX') } catch (e) {}")
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            assert "The plan" not in p.text_content(".btabs") + p.text_content(".brail")
+            p.locator("[data-sec=trade]:visible").first.click()
+            assert "No preview yet" in p.text_content("#btrade")
+            p.click("#btrade [data-k=run]")
+            p.wait_for_selector("#btrade .btitle")
+            assert p.text_content("#btrade .btitle").startswith("AVAX · 4h · signal candle closed ")
+            p.wait_for_function("window.__oiTrade && document.querySelector('#bchart canvas') !== null")
+            drawn = p.evaluate("[window.__oiTrade.entry, window.__oiTrade.stop, window.__oiTrade.target]")
+            rows = {r[0]: r[1] for r in p.evaluate(
+                "Array.from(document.querySelectorAll('#btrade .bfig tr')).map(r => Array.from(r.cells).map(c => c.textContent))")}
+            for label, x in zip(("Maximum buy price", "Stop", "Target"), drawn):
+                assert float(rows[label]) == x, (label, x, rows.get(label))
+            assert p.locator("#bchart").bounding_box()["height"] >= 240
+            assert not p.locator("#bout").is_visible()                         # folded under the chart
+            p.click("#bchange summary")
+            assert p.locator("#bout").is_visible() and "Change the plan" == p.text_content("#bchange summary")
+            assert "Momentum Long" in p.text_content("#bout")
+            assert p.evaluate("document.documentElement.scrollWidth") <= width
             b.close()
     finally:
         for s in servers:
