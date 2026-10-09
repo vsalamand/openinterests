@@ -1,4 +1,4 @@
-# Strategy activation — recommendations on Mainnet (draft mandate)
+# Strategy activation — recommendations on Mainnet (mandate, ratified 2026-10-09)
 
 *Draft, 2026-10-09, after Vincent's framing of the same day: « le but du chantier est de
 gérer des stratégies qui recommandent des trades sur Mainnet » — revised the same day:
@@ -206,14 +206,15 @@ through the control);
 touch a module pinned by the Testnet GO; open any order path from a recommendation; change
 Momentum's rules; resume Testnet without a new GO; add a data source.
 
-## 6 · Decisions left to Vincent
+## 6 · Decisions — taken by Vincent on 2026-10-09 (« ok go »)
 
-1. **Ratify this mandate.**
-2. **Confirming an activation**: in the Builder only, or confirmed in Telegram as well
-   (ChatGPT's review recommends the Builder only).
-3. **Momentum's own plans**: the identity (version, sha256) added to future plans — a change
-   to modules pinned by the Testnet GO, so a distinct lot with its own GO (ChatGPT's review
-   recommends that), or left as they are.
+1. **Ratified.**
+2. **Activation is confirmed in the Builder only.**
+3. **Momentum's future plans carry the same identity of rules** (version, sha256) — in a
+   **distinct lot, under its own GO** (it touches modules pinned by the Testnet GO); not
+   one of lots 1–4b.
+4. **Archiving Momentum without affecting the other strategies is a guarantee to
+   demonstrate** by the local trial (proof 11), not a fact already acquired.
 
 **Revision 2026-10-09** (Vincent: « il n'existe pas d'étape d'activation sur Testnet »):
 the Off / Testnet / Mainnet selector, the mandatory Testnet validation per version and the
