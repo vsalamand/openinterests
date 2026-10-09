@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 from openinterests.research.momentum_breakout import candles as cd
 from openinterests.research.momentum_breakout import capture, indicators, pivot4h
 
-from . import composer
+from . import composer, plan_chart
 from . import binance, registry
 from . import evaluate as ev
 from . import story, template, words
@@ -288,8 +288,10 @@ def composed_rows(plan: "dict | str", capital: dict, coin: str, doc: dict) -> li
 
 
 def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None, capital: "dict | None" = None,
-        read=cd.read, contexts=capture.read, pacer=None, oi_at=None, klines=binance.deltas) -> dict:
-    """The preview of `doc` on `coins` (and of `base` on the same reads)."""
+        read=cd.read, contexts=capture.read, pacer=None, oi_at=None, klines=binance.deltas,
+        chart: "str | None" = None) -> dict:
+    """The preview of `doc` on `coins` (and of `base` on the same reads). One market's plan
+    carries its chart — `chart`, else the first with a plan (usability mandate §2.2)."""
     cvd = cvd_intervals(doc, base)
     rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer,
                                  oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base),
@@ -343,6 +345,10 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
                                          capital_usd=chosen[0], daily=daily, decision_ms=r.at_ms)
                            if sz is not None else "size decimals not served")
             row["plan_rows"] = plan_rows(row["plan"], capital, coin, doc, sz)
+            if isinstance(row["plan"], dict):                # the template's plan, anchored as the composer's
+                row["plan"] = dict(row["plan"], signal_close_ms=r.signal_candle_ms + H4, structure=facts["structure"])
+        if isinstance(row["plan"], dict) and (chart == coin or (chart is None and not any("chart" in x for x in rows))):
+            row["chart"] = plan_chart.from_reading(row["plan"], r)
         rows.append(row)
     return {"instants": instants, "capital": capital, "instruments": rows,
             "capital_line": capital_line(capital or {}, doc["risk"]["capital_base"]),

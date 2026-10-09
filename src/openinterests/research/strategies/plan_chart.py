@@ -1,0 +1,45 @@
+"""THE PLAN'S CHART (usability mandate §2.2): the data `chart.DRAW_JS` draws, built from a
+preview plan and the closed bars of the timeframe that produced its entry — pure, never a
+fiche (`chart.payload` needs one). The worst allowed entry price is labelled for its side,
+the bars stop at the signal close, the A–B–C letters sit where the fiche's chart puts them."""
+from __future__ import annotations
+
+from openinterests.research.momentum_breakout import chart, record
+from . import evaluate as ev
+
+#: the entry's timeframe → the chart's name for it, its seconds
+TF = {"1h": ("1H", 3600), "4h": ("4H", 14400), "Daily": ("1D", 86400)}
+BARS = 90
+
+
+def _abc(structure) -> list:
+    if not structure:
+        return []
+    return [{"name": n, "price": float(structure[k]), "time": int(structure[a]) // ev.H4 * ev.H4 // 1000}
+            for n, k, a in (("A", "origin", "origin_at"), ("B", "entry", "entry_at"), ("C", "low", "low_at"))]
+
+
+def payload(plan: dict, candles: list, *, coin: str) -> dict:
+    """The chart of `plan` on `candles` (any closed bars of its entry timeframe)."""
+    tf = plan.get("entry_tf", "4h")
+    name, sec = TF[tf]
+    close_ms = plan["signal_close_ms"]
+    bars = [{"time": k["t"] // 1000, "open": float(k["o"]), "high": float(k["h"]), "low": float(k["l"]),
+             "close": float(k["c"])} for k in candles if k["t"] + sec * 1000 <= close_ms][-BARS:]
+    long_ = plan.get("direction", "long") == "long"
+    entry = float(plan.get("worst_entry") or plan["buy_limit"])
+    return {"coin": coin, "mode": "pre", "bars": bars, "tf": name, "tf_s": sec,
+            "stop": float(plan["initial_stop"]), "target": float(plan["target"]["price"]),
+            "target_kind": plan["target"]["kind"], "entry": entry,
+            "entry_label": "Maximum buy price" if long_ else "Minimum sell price", "limit": None,
+            "from": bars[-1]["time"] if bars else close_ms // 1000, "dec": chart.price_decimals(entry),
+            "levels": [], "keys": [], "abc": _abc(plan.get("structure")),
+            "signal": bars[-1]["time"] if bars else None,
+            "title": f"{coin} · {tf} · signal candle closed {record.iso(close_ms)[:16].replace('T', ' ')} UTC"}
+
+
+def from_reading(plan: dict, r: ev.Reading) -> dict:
+    """The chart of a preview plan from the reading it was built on."""
+    tf = plan.get("entry_tf", "4h")
+    src = r.four_hours if tf == "4h" else r.daily if tf == "Daily" else (r.candles or {}).get("1h", [])
+    return payload(plan, [] if isinstance(src, str) else src, coin=r.coin)
