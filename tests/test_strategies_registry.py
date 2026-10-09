@@ -101,7 +101,7 @@ def test_the_registry_covers_the_catalogue_and_offers_nothing_unavailable():
         assert w in doc.CATALOGUE[e][3][registry.WINDOW.get(e, "window")], (e, w)
     assert set(registry.UNAVAILABLE["m.oi_change"]).isdisjoint(doc.CATALOGUE["m.oi_change"][3]["window"])
     assert not any(k in doc.CATALOGUE for k in ("market_cap", "long_short", "liquidations"))
-    assert {v[0] for w in registry.UNAVAILABLE.values() for v in w.values()} == {"history", "brick", "source"}
+    assert {v[0] for w in registry.UNAVAILABLE.values() for v in w.values()} == {"history", "brick", "source", "signal"}
 
 
 def test_the_builder_criteria_read_in_the_product_s_words():
@@ -123,3 +123,13 @@ def test_a_plan_accepts_the_builder_s_4h_structure_and_nothing_else_off_4h():
 def test_the_engine_s_documents_keep_their_fingerprints():
     assert {n: doc.fingerprint(momentum.version(n))[:12] for n in (1, 2, 3, 4)} == {
         1: "93d95990edff", 2: "054e3ecac83d", 3: "cc25bb3c1cce", 4: "55fc55ebb718"}
+
+
+def test_swing_failure_is_named_where_one_looks_for_it_never_offered():
+    """Usability mandate §8: the impossible case is evident on screen — swing failure is listed
+    as not offered, its reason said, until Vincent agrees to its definition (lot 12a)."""
+    from openinterests.research.strategies import catalogue
+    sf = [u for u in catalogue.payload()["unavailable"] if u["name"] == "Swing failure"]
+    assert sf and sf[0]["windows"] == [{"window": "4h", "status": registry.SIGNAL,
+                                        "says": "Configurable · a signal to define: its definition awaits Vincent's agreement"}]
+    assert "swing_failure" not in doc.CATALOGUE

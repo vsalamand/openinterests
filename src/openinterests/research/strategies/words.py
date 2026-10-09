@@ -351,6 +351,8 @@ def _when(doc: dict) -> str:
         if c.get("enabled") is False:
             continue
         label, where, rule_ = _criterion(c)
+        if rule_ == "A‑B‑C confirmed":                   # the label already names the structure
+            rule_ = "confirmed"
         said.append(f"{label} {rule_}" + (f" ({where})" if where and where not in ("read", "now") else ""))
     return "when " + "; ".join(said) if said else "no criterion yet"
 

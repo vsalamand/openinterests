@@ -43,7 +43,7 @@ STATUS_WORDS = {registry.COMPUTED: "Computed today", registry.CONFIGURABLE: "Con
                 registry.SIGNAL: "Configurable · a signal to define", "history": "Needs longer history",
                 "brick": "Existing brick — to requalify", "source": "A new source"}
 UNAVAILABLE_NAMES = {"market_cap": "Market cap", "oi_market_cap": "Open interest / market cap",
-                     "long_short": "Long / short ratio", "liquidations": "Liquidations"}
+                     "long_short": "Long / short ratio", "liquidations": "Liquidations", "swing_failure": "Swing failure"}
 
 
 #: WHAT ONE TYPES TO FIND A CRITERION, beyond its label and family (Vincent, 2026-10-08:
@@ -75,10 +75,10 @@ _SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 44" width="120
         'fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">{}</svg>')
 #: ONE SMALL DRAWING EACH (≤ 1 KB): what the criterion looks for, not a chart.
 SCHEMATICS = {
-    "divergence": _SVG.format('<polyline points="4,30 30,14 46,24 70,8"/><polyline stroke-dasharray="3 3" '
-                              'points="74,26 100,14 116,22" opacity=".7"/><text x="72" y="42" font-size="8" '
-                              'fill="currentColor" stroke="none">RSI lower high</text><text x="4" y="42" '
-                              'font-size="8" fill="currentColor" stroke="none">price higher high</text>'),
+    "divergence": _SVG.format('<polyline points="4,30 30,14 46,24 56,8"/><polyline stroke-dasharray="3 3" '
+                              'points="66,20 90,10 116,16" opacity=".7"/><text x="64" y="42" font-size="8" '
+                              'fill="currentColor" stroke="none">RSI: lower high</text><text x="4" y="42" '
+                              'font-size="8" fill="currentColor" stroke="none">price: higher</text>'),
     "m.body": _SVG.format('<line x1="60" y1="4" x2="60" y2="40"/><rect x="50" y="8" width="20" height="28" '
                           'fill="currentColor" opacity=".35"/>'),
     "m.upper_wick": _SVG.format('<line x1="60" y1="6" x2="60" y2="40"/><rect x="50" y="9" width="20" '

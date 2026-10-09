@@ -63,6 +63,8 @@ UNAVAILABLE = {
     "long_short": {"1h": ("brick", "Binance adapter at the legacy tag — to requalify"),
                    "4h": ("brick", "Binance adapter at the legacy tag — to requalify"),
                    "24h": ("brick", "Binance adapter at the legacy tag — to requalify")},
+    #: usability mandate lot 12a: built only once Vincent agrees to its definition
+    "swing_failure": {"4h": ("signal", "its definition awaits Vincent's agreement")},
     "liquidations": {"1h": ("source", "no brick: a new source"), "4h": ("source", "no brick: a new source"),
                      "24h": ("source", "no brick: a new source")},
 }

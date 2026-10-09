@@ -37,7 +37,7 @@ def test_a_composed_short_says_its_side_everywhere():
 def test_momentum_reads_with_its_structure_and_its_target_rule():
     s = words.sentence(momentum.version(6), capital="500")
     assert s.startswith("Every Hyperliquid market over $5M · when Trend close above EMA 50 (Daily); RSI 14 55 to 75 (Daily); ")
-    assert "Pullback in an uptrend (A–B–C) A‑B‑C confirmed (4h)" in s
+    assert "Pullback in an uptrend (A–B–C) confirmed (4h)" in s and "A‑B‑C confirmed" not in s
     assert s.endswith(" · Long · a limit buy at Confirm, at most the maximum buy price · stop one step under C · "
                       "Target the nearest credible level at least 2 % above B · 1 % of the reference capital ($500) "
                       "at the worst allowed entry price")

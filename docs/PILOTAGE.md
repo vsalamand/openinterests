@@ -123,6 +123,21 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    détection — DÉPLOYÉ le 2026-10-09 (db163fd0, #830) : Momentum v6 en service
    (v4 sans la limite). Aucune autre stratégie activée ; l'activation reste une
    décision et un mandat distincts.
+   **Passe d'usage construite le 2026-10-09, NON déployée** (pages déployées après
+   la séance) : lots 1 #832, 3 #833, 4a #834, 4b #835, 5a #836, 5b #837, 6 #838,
+   9 #839, 10 #840, 11 #841, et la préparation de séance (swing failure nommé
+   dans « Not offered », phrase sans doublon). Écrans réels :
+   `openinterests-reviews/13-strategy-builder-usability/real-screens/`. Étude
+   Short complétée (lot 7) : `13-strategy-builder-step0/short-abc-v2/` ; question
+   de taille minimale à trancher. **Checkpoint réservé** : la définition du swing
+   failure (`14-swing-failure-definition/`), à accepter ou amender avant le lot 12b.
+   **La séance (§8)**, sur la version locale du Builder : construire seule, en
+   moins de 5 minutes, la stratégie constructible choisie à l'étape 0 —
+   **« Divergence fade » (long)** : une divergence RSI haussière en 4h · Long ·
+   entrée à la clôture de la bougie signal 4h · stop au-delà de l'extrême des N
+   dernières bougies · Target 2 R — et dire en une ligne ce que fait chaque
+   module ; puis ouvrir le cas impossible **« Swing failure »**, dont le manque doit
+   se voir là où on le cherche.
 8. **Campagne Testnet ARRÊTÉE** le 2026-10-08 à 15:53 UTC (correction du RSI,
    #817 déployé seul, VPS a0153d81) ; #818 étend l'empreinte du GO à
    `indicators.py` : une reprise demande un nouveau GO.
