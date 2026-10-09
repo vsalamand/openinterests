@@ -202,12 +202,16 @@ def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
             assert p.locator(f"{rsi} .bcfg [data-k=rm]").count() == 1
             assert "Remove" not in p.text_content(f"{rsi} .bset")             # no Remove beside Set
             assert p.text_content(f"{rsi} .badd") == "+ Add RSI 14 on another window"
+            #: the strategy in one sentence, written by the server (usability lot 3)
+            assert p.text_content("#bsentence").startswith("Every Hyperliquid market over $5M · when ")
+            assert "RSI 14 55 to 75 (Daily)" in p.text_content("#bsentence")
             #: Set: what it took, said under the card, the draft marked
             p.fill(f"{rsi} .bcfg [data-v='0']", "52")
             p.click(f"{rsi} .bcfg [data-k=set]")
             p.wait_for_selector(f"{rsi} .bflash")
             assert p.text_content(f"{rsi} .bflash") == "✓ Set — in the draft; Save as v7 keeps it"
             assert crit(root, "m.rsi")[0]["values"][0] == "52"
+            p.wait_for_function("document.getElementById('bsentence').textContent.indexOf('RSI 14 52 to 75 (1D)') >= 0")
             #: + Add, then the corner cross removes that one window only
             p.click(f"{rsi} .badd")
             p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 2")
@@ -483,6 +487,25 @@ def test_the_plan_section_fits_a_phone(tmp_path):
             over = p.evaluate("Array.from(document.querySelectorAll('#bout select, #bout input')).filter(function (e) {"
                               " return e.getBoundingClientRect().right > window.innerWidth + 0.5; }).length")
             assert over == 0
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+def test_the_sentence_reads_on_a_phone(tmp_path):
+    """Usability lot 3 at 400 px: the sentence under the name, wrapped, no sideways scroll."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": 400, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            assert p.locator("#bsentence").is_visible()
+            assert p.text_content("#bsentence").endswith("at the worst allowed entry price")
+            assert p.evaluate("document.documentElement.scrollWidth") <= 400
             b.close()
     finally:
         for s in servers:
