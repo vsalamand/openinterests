@@ -24,11 +24,11 @@ def test_an_archived_strategy_leaves_the_list_and_keeps_everything(tmp_path):
     files = pages.render(tmp_path)
     listing = files["strategies/index.html"]
     head, _, shelf = listing.partition('<div class="sgroup">Archived</div>')
-    assert "ttttt" not in head and "ttttt" in shelf and "its versions and pages kept" in shelf
-    assert "strategies/ttttt/v1/index.html" in files and "strategies/ttttt/edit/index.html" in files
+    assert "ttttt" not in head and "ttttt" in shelf and 'href="strategies/ttttt/edit/"' in shelf
+    assert "strategies/ttttt/edit/index.html" in files                         # its page kept
     assert [v["version"] for v in store.versions(tmp_path, "ttttt")] == [1]
     assert e.draft("ttttt")["archived"] is True
     e.restore("ttttt")
     listing = pages.render(tmp_path)["strategies/index.html"]
-    assert "Archived" not in listing.partition("+ New strategy")[2].split("note")[0] and e.draft("ttttt")["archived"] is False
+    assert "Archived" not in listing and e.draft("ttttt")["archived"] is False
     assert "ttttt" in listing.partition("+ New strategy")[0]

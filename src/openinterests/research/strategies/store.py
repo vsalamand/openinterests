@@ -5,7 +5,6 @@
     <id>/strategy.json   identity: id, name, created_at
     <id>/v<n>.json       a version, immutable: the document and its rules' sha256
     <id>/draft.json      one per strategy, rewritten on each edit, removed on save
-    <id>/draft.prev.json the draft before the last edit (or none), for one Undo; removed on save
 
 A VERSION IS NEVER REWRITTEN: saving a draft writes the next version, and saving one
 whose rules are its base version's writes none. Momentum's versions are exported from
@@ -131,32 +130,12 @@ def edit(root, ident, *, rules: dict, rules_text: str = "", now: str) -> dict:
     errors = doc.validate(d, editable=True)
     if errors:
         raise StoreRefusal("; ".join(errors))
-    #: ONE STEP BACK (usability mandate §2.3): the draft as it was, or none
-    _write(_dir(root, ident) / "draft.prev.json", {"draft": draft(root, ident)})
     _write(_dir(root, ident) / "draft.json", d)
     return d
 
 
-def can_undo(root, ident) -> bool:
-    return (_dir(root, ident) / "draft.prev.json").exists()
-
-
-def undo(root, ident) -> "dict | None":
-    """The draft before the last edit, back (None: there was no draft); refused when nothing
-    is kept — one step only."""
-    prev = _read(_dir(root, ident) / "draft.prev.json")
-    if prev is None:
-        raise StoreRefusal("nothing to undo")
-    if prev["draft"] is None:
-        (_dir(root, ident) / "draft.json").unlink(missing_ok=True)
-    else:
-        _write(_dir(root, ident) / "draft.json", prev["draft"])
-    (_dir(root, ident) / "draft.prev.json").unlink()
-    return prev["draft"]
-
-
 def discard(root, ident) -> None:
-    for name in ("draft.json", "draft.prev.json"):
+    for name in ("draft.json", "draft.prev.json"):           # draft.prev.json: a former Undo's, removed
         path = _dir(root, ident) / name
         if path.exists():
             path.unlink()

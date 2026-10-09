@@ -136,42 +136,6 @@ def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
             s.shutdown()
 
 
-@pytest.mark.render
-def test_two_versions_at_one_instant_from_the_versions_page(tmp_path):
-    """§1.6: v4 against v3 at the same instant, from the versions page's link (a criterion's
-    value now on the sample moves to the builder's preview panel, Strategy Builder v2 lot 5)."""
-    playwright = pytest.importorskip("playwright.sync_api")
-    root, site = tmp_path / "root", tmp_path / "site"
-    store.seed(root)
-    (root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
-    for rel, html in pages.render(root).items():
-        (site / rel).parent.mkdir(parents=True, exist_ok=True)
-        (site / rel).write_text(html)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root), preview=PROCESS.previewer(
-        root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None)))
-    dash = _dashboard()
-    dash.Handler.strategies_port, dash.Handler.api_port = server.server_address[1], 9
-    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
-    for s in (server, front):
-        threading.Thread(target=s.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{front.server_address[1]}/"
-    try:
-        with playwright.sync_playwright() as pw:
-            b = pw.chromium.launch()
-            p = b.new_page(viewport={"width": 400, "height": 900})
-            p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX, SUI, DOGE') } catch (e) {}")
-            p.goto(base + f"strategies/{momentum.ID}/versions/")
-            p.click("text=The same instant under v3 and v4")
-            p.wait_for_selector(".srow[data-c='DOGE']")
-            assert p.text_content("#oihead") == "Preview · v4 against v3"
-            assert ("Under v3 at the same instant: AVAX selected, SUI not (no confirmed structure (pivot high, then a "
-                    "higher low, price between)), DOGE not (RSI out of band). v4 changes no verdict.") in p.text_content("#oirows")
-            b.close()
-    finally:
-        for s in (front, server):
-            s.shutdown()
-
-
 def test_a_plan_row_s_label_never_shrinks_under_its_figure():
     from openinterests.research.strategies import preview_page
     assert ".prow b{font-weight:500;min-width:84px;flex:none}" in preview_page.CSS

@@ -239,19 +239,16 @@ def test_levels_universe_and_risk_are_rows_and_cards_set_in_sheets(page):
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
-def test_states_by_the_name_the_summary_save_and_undo(page):
+def test_states_by_the_name_the_summary_and_save_no_version_no_undo(page):
+    """Vincent, 2026-10-09: no versions on screen, no Undo (its argument fell with the sheets)."""
     p, root, w = page
-    assert p.locator("#bstates .dir").all_inner_texts() == ["V6", "In service · v6"] or \
-        [t.lower() for t in p.locator("#bstates .dir").all_inner_texts()] == ["v6", "in service · v6"]
+    assert [t.lower() for t in p.locator("#bstates .dir").all_inner_texts()] == ["saved", "in service"]
+    assert p.locator("#bundo").count() == 0 and "Versions" not in p.inner_text("body")
     assert [t.lower() for t in p.locator("#bsummary .sk").all_inner_texts()] == ["markets", "when", "plan", "size"]
     assert p.locator("#bsummary .sv").all_inner_texts()[:2] == ["All · > $5M", "9 conditions"]
     p.locator("#bcrit .kcard", has_text="ADX 14").locator(".sw").click()
-    p.wait_for_function("document.getElementById('bsave').textContent === 'Save as v7'")
+    p.wait_for_function("document.getElementById('bsave').textContent === 'Save'")
     assert p.locator("#bstates .d-wait").inner_text().lower() == "draft" and p.inner_text("#bsummary .sv >> nth=1") == "8 conditions"
-    p.click("#bundo")
-    p.wait_for_function("document.getElementById('bsave').textContent === 'Saved'")
-    p.locator("#bcrit .kcard", has_text="ADX 14").locator(".sw").click()
-    p.wait_for_function("document.getElementById('bsave').textContent === 'Save as v7'")
     p.click("#bsave")
     p.wait_for_function("document.getElementById('bsave').textContent === 'Saved'")
     assert store.load(root, momentum.ID, 7) and store.RUNNING[momentum.ID] == 6                   # nothing activated
