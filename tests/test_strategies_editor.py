@@ -36,7 +36,7 @@ def test_the_mock_up_s_draft_rsi_band_changed_and_a_level_added_then_saved_as_v7
 
 
 def test_every_operation_is_judged_as_an_editor_s_nothing_outside_is_written(editor):
-    with pytest.raises(ed.Refused, match="risk_per_plan"):
+    with pytest.raises(ed.Refused, match="Risk per plan"):
         editor.edit(momentum.ID, {"op": "risk", "field": "risk_per_plan", "value": "-0.05"})
     with pytest.raises(ed.Refused, match="not in the catalogue"):
         editor.edit(momentum.ID, {"op": "add", "criterion": dict(LEVEL, element="daily.vwap")})
@@ -96,3 +96,17 @@ def test_the_api_reads_openly_and_writes_only_behind_the_press_header(editor):
         assert _call(port, "POST", f"/api/strategies/{momentum.ID}/save", {})[1]["version"]["version"] == 7
     finally:
         server.shutdown()
+
+
+def test_a_refusal_names_the_criterion_never_the_document_s_structure(editor):
+    """UX review 2026-10-09 (and ChatGPT's): « Not saved: $.selection.criteria[1].values: a list of
+    decimal strings » named the document, not what to fix."""
+    with pytest.raises(ed.Refused) as got:
+        editor.edit(momentum.ID, {"op": "set", "index": 1, "values": ["fifty", "75"]})
+    assert str(got.value) == "RSI 14: enter a number"
+    with pytest.raises(ed.Refused) as got:
+        editor.edit(momentum.ID, {"op": "set", "index": 1, "values": ["75", "55"]})
+    assert str(got.value) == "RSI 14: the lower bound first"
+    with pytest.raises(ed.Refused) as got:
+        editor.edit(momentum.ID, {"op": "risk", "field": "risk_per_plan", "value": "-0.05"})
+    assert "$" not in str(got.value) and str(got.value).startswith("Risk per plan: ")

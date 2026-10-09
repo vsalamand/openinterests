@@ -119,8 +119,8 @@ def catalogue(root, *, fiches=()) -> str:
 
 
 def _summary(v, capital) -> str:
-    """The strategy in four lines (UX review 2026-10-09); the conditions are listed below."""
-    rows = words.summary(v, capital=(capital or {}).get("reference_usd"))
+    """The strategy's summary (UX review 2026-10-09); the conditions and the Trade (« Result ») are below."""
+    rows = [r for r in words.summary(v, capital=(capital or {}).get("reference_usd")) if r["label"] != "Trade"]
     return ('<dl class="vsum">' + "".join(f'<div><dt>{h(r["label"])}</dt><dd>{h(r["text"])}</dd></div>' for r in rows)
             + "</dl>")
 
@@ -137,7 +137,7 @@ def version_page(root, ident, n, *, fiches=(), capital=None) -> str:
             f'{" · detection after each 4h close" if v["clock"] == "4h-close" else " · scans at the session openings"}'
             f'</div>{_summary(v, capital)}</div>')
     groups = (f'<div class="sgroup">Selection · Daily</div>' + "".join(_crit(*words.criterion(c)) for c in daily)
-              + f'<div class="sgroup">Selection · 4h and read at detection</div>'
+              + f'<div class="sgroup">Selection · 4h and at the detection</div>'
               + _crit(*words.universe(v)) + "".join(_crit(*words.criterion(c)) for c in rest))
     result = (f'<div class="sgroup">Result · {h(words.KINDS[v["result"]["kind"]])}</div>'
               f'<p class="prose">{h(words.result(v))}</p>')
