@@ -63,8 +63,7 @@ UNAVAILABLE = {
     "market_cap": {"now": ("brick", "its data source must be connected again")},
     "oi_market_cap": {"now": ("brick", "needs the market cap, whose data source must be connected again")},
     "long_short": {w: ("brick", "its data source must be connected again") for w in ("1h", "4h", "24h")},
-    #: usability mandate lot 12a: built only once Vincent agrees to its definition
-    "swing_failure": {"4h": ("signal", "its definition awaits your agreement")},
+    #: Swing failure is not here: a strategy (a signal and its plan), not a criterion (Vincent, 2026-10-09)
     #: the Short A-B-C: a study, its minimum size awaiting Vincent's decision (usability mandate §4)
     "structure_short": {"4h": ("signal", "its definition awaits your agreement")},
     "liquidations": {w: ("source", "needs a new data source") for w in ("1h", "4h", "24h")},

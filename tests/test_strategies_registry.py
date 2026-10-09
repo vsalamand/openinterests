@@ -125,11 +125,8 @@ def test_the_engine_s_documents_keep_their_fingerprints():
         1: "93d95990edff", 2: "054e3ecac83d", 3: "cc25bb3c1cce", 4: "55fc55ebb718"}
 
 
-def test_swing_failure_is_named_where_one_looks_for_it_never_offered():
-    """Usability mandate §8: the impossible case is evident on screen — swing failure is listed
-    as not offered, its reason said, until Vincent agrees to its definition (lot 12a)."""
+def test_swing_failure_is_a_strategy_never_listed_among_the_criteria():
+    """Vincent, 2026-10-09: « Swing failure n'est pas un critère, c'est une stratégie »."""
     from openinterests.research.strategies import catalogue
-    sf = [u for u in catalogue.payload()["unavailable"] if u["name"] == "Swing failure"]
-    assert sf and sf[0]["windows"] == [{"window": "4h", "status": registry.SIGNAL,
-                                        "says": "A signal to define: its definition awaits your agreement"}]
-    assert "swing_failure" not in doc.CATALOGUE
+    assert not [u for u in catalogue.payload()["unavailable"] if "swing" in u["name"].lower()]
+    assert "swing_failure" not in doc.CATALOGUE and "swing_failure" not in registry.UNAVAILABLE
