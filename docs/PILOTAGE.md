@@ -117,9 +117,12 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    capital relue et datée à Confirm (R1), le mode des plafonds (R2), le
    plafond par plan (R3), toute alerte réelle, toute activation.
 7. **Strategy Builder v3** : écrans validés et DÉPLOYÉ le 2026-10-08 à 18:32 UTC
-   (741a2f9b ; lots #809–#822, checkpoint #824–#827). Aucune stratégie activée :
-   Momentum v4 seule en service. L'activation reste une décision et un mandat
-   distincts.
+   (741a2f9b ; lots #809–#822, checkpoint #824–#827). Mandat d'usage #829
+   RATIFIÉ et mergé le 2026-10-09 (lots 1–11 et 12a autorisés ; définition du
+   swing failure = checkpoint réservé). Lot 2 — plus de limite de plans par
+   détection — DÉPLOYÉ le 2026-10-09 (db163fd0, #830) : Momentum v6 en service
+   (v4 sans la limite). Aucune autre stratégie activée ; l'activation reste une
+   décision et un mandat distincts.
 8. **Campagne Testnet ARRÊTÉE** le 2026-10-08 à 15:53 UTC (correction du RSI,
    #817 déployé seul, VPS a0153d81) ; #818 étend l'empreinte du GO à
    `indicators.py` : une reprise demande un nouveau GO.
