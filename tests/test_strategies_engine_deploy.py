@@ -22,6 +22,7 @@ def test_the_engine_reads_no_key_and_runs_after_momentum_s_detection():
     assert "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py" in lines
     assert not [x for x in lines if x.startswith("EnvironmentFile")]
     assert "OnCalendar=*-*-* 00,04,08,12,16,20:02:00 UTC" in _lines(TIMER)          # Momentum's detection at :00:05
+    assert "Environment=OI_WAIT_DETECTION_S=900" in lines                           # then its record, or 15 min
     assert "ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service" in lines
 
 
@@ -35,3 +36,22 @@ def test_the_installer_enables_the_timer_and_touches_nothing_else():
     commands = [x.strip() for x in _lines(INSTALL) if x.strip().startswith(("systemctl", "install ", "for ", "done"))]
     assert "systemctl enable --now openinterests-strategies-engine.timer" in commands
     assert not [x for x in commands if any(s in x for s in ("approval.service", "trader", "restart", "momentum-detect", "dashboard"))]
+
+
+def test_the_engine_waits_for_momentum_s_detection_record_then_reads_anyway(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("se2", ROOT / "scripts" / "machine" / "strategies_engine.py")
+    se = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(se)
+    from datetime import datetime, timezone
+    close = int(datetime(2026, 10, 9, 12, tzinfo=timezone.utc).timestamp() * 1000)
+    assert not se.detection_done(tmp_path, close)
+    (tmp_path / "scans").mkdir()
+    (tmp_path / "scans" / "scan-h4-2026-10-09T12.json").write_text("{}")  # the detection's record of the 12:00 close
+    assert se.detection_done(tmp_path, close)
+    slept = []
+    from openinterests.research.strategies import store
+    store.seed(tmp_path / "late")
+    assert se.main([], {"OI_MOMENTUM_DIR": str(tmp_path / "late"), "OI_WAIT_DETECTION_S": "600"}, clock=lambda: (close + 120_000) / 1000,
+                   sleep=slept.append, pacer=object(), read=None, contexts=None) == 0
+    assert sum(slept) == 600                                               # waited, then went on

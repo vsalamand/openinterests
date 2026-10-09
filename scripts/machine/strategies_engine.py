@@ -21,6 +21,19 @@ from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa
 from openinterests.research.strategies import engine  # noqa: E402
 
 
+#: AFTER MOMENTUM'S DETECTION (review, 2026-10-09): the timer starts two minutes after the close;
+#: the engine waits for the detection's record of this close, at most OI_WAIT_DETECTION_S (set by
+#: its unit; none by default), then reads anyway —
+#: the read budget is the VPS's one shared pacer either way (candles.SharedPacer)
+POLL_S = 10
+H4 = 4 * 3_600_000
+
+
+def detection_done(root, close_ms: int) -> bool:
+    from openinterests.research.momentum_breakout import detect
+    return (Path(root) / "scans" / f"scan-{detect.scan_id(close_ms - H4)}.json").exists()
+
+
 def main(argv=None, environ=None, **seams) -> int:
     argv = sys.argv[1:] if argv is None else argv
     environ = os.environ if environ is None else environ
@@ -35,10 +48,19 @@ def main(argv=None, environ=None, **seams) -> int:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     root = environ["OI_MOMENTUM_DIR"]
-    pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=seams.get("sleep", time.sleep))
+    sleep = seams.get("sleep", time.sleep)
+    close_ms = int(clock() * 1000) // H4 * H4
+    waited = 0
+    wait_s = int(environ.get("OI_WAIT_DETECTION_S") or 0)
+    while not detection_done(root, close_ms) and waited < wait_s:
+        sleep(POLL_S)
+        waited += POLL_S
+    after = detection_done(root, close_ms)
+    pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=sleep)
     out = engine.pass_close(root, now_ms=int(clock() * 1000), read=seams.get("read", cd.read),
                             contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"))
     print(f"close {out.get('close', out['close_ms'])}: {out['status']}"
+          + ("" if after else f" — started without Momentum's detection record after {waited} s")
           + (f", {out['issued']} recommendation(s) for {len(out['strategies'])} active strateg(ies)" if out["status"] == "done" else ""),
           flush=True)
     return 0

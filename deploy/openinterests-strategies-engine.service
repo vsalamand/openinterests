@@ -10,9 +10,12 @@ Wants=network-online.target
 Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+# AFTER MOMENTUM'S DETECTION: wait for its record of this close (at most 15 min), then read
+# anyway — one shared read budget (reads/) either way
+Environment=OI_WAIT_DETECTION_S=900
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py
 # THE CARDS, once the recommendations are written: a separate unit, the only one reading the bot's token
 ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service
-TimeoutStartSec=1500
+TimeoutStartSec=2400
 Nice=10
 MemoryMax=300M
