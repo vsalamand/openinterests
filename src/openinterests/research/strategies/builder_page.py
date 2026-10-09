@@ -57,6 +57,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".bfig{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}.bfig td{padding:5px 6px;border-top:1px solid #1E1E22;vertical-align:top}"
        ".bfig td:nth-child(2){font-variant-numeric:tabular-nums;white-space:nowrap}.bfig td:nth-child(3){color:#9A9A96}"
        ".bchange{margin-top:14px}.bchange summary{cursor:pointer;color:#58A6FF;padding:6px 0}"
+       ".bnow{margin:6px 0 0;font-size:12.5px;color:#C9C9C4}"
        ".bsentence{margin:6px 0 0;font-size:13px;line-height:1.45;color:#C9C9C4}"
        ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
        "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
@@ -172,6 +173,9 @@ SCRIPT = r"""
           m.params[k].map(function (o) { return "<option>" + esc(o) + "</option>"; }).join("") + "</datalist> <small>" + m.free[k][0] + "–" + m.free[k][1] + "</small></label>"; }
       return '<label class="bplab">' + esc(m.param_labels[k] || k) + ' <select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></label>"; }).join("") +
       (m.id === "m.funding" && n ? '<span class="bsub" data-yr></span>' : "") + "</div>";
+    //: THE SAMPLE'S VALUE beside the setting (usability §2.5): the first market's, from a current preview only
+    var P = S.preview, r0 = P && P.preview && P.fresh ? (P.preview.result.instruments || [])[0] : null, v0 = r0 && r0.verdicts[i + 1];
+    if (v0 && v0.shown) { out += '<p class="bnow">' + esc(r0.coin) + " at the preview: " + esc(v0.shown) + "</p>"; }
     if (m.limit) { out += '<p class="bsay">' + esc(m.limit) + "</p>"; }
     if (m.presets.length) { out += '<div class="bset">' + m.presets.map(function (p, k) { return '<button class="bpre" data-pre="' + k + '">' + esc(p.label) + "</button>"; }).join("") + "</div>"; }
     return out + "</div>";
@@ -194,7 +198,10 @@ SCRIPT = r"""
         var on = at.filter(function (i) { return S.builder[i].enabled !== false; });
         html += '<div class="bmet" data-m="' + m.id + '"><label><input type="checkbox"' + (on.length ? " checked" : "") + '><span>' + esc(m.label) +
           "<small>" + esc(m.what) + "</small>" + (m.badge ? '<span class="bbadge">' + esc(m.badge) + "</span>" : "") +
-          (m.schematic ? '<span class="bdraw">' + m.schematic + "</span>" : "") + "</span></label>" + at.map(function (i) { return block(m, i); }).join("") +
+          (m.schematic ? '<span class="bdraw">' + m.schematic + "</span>" : "") + "</span></label>" +
+          //: RECIPES FIRST (usability §2.5): a preset of an unchecked metric adds it in one gesture
+          (!at.length && m.presets.length ? '<div class="bset brec">' + m.presets.map(function (p, k) {
+            return '<button class="bpre" data-add-pre="' + k + '">' + esc(p.label) + "</button>"; }).join("") + "</div>" : "") + at.map(function (i) { return block(m, i); }).join("") +
           (at.length ? '<button class="badd" data-more="1">+ Add ' + esc(m.label) + " on another window</button>" : "") + "</div>"; });
       html += "</div>";
     });
@@ -214,6 +221,10 @@ SCRIPT = r"""
     Array.prototype.forEach.call(document.querySelectorAll("[data-fam]"), function (b) { b.onclick = function () { S.open[b.dataset.fam] = !S.open[b.dataset.fam]; render(); }; });
     Array.prototype.forEach.call(document.querySelectorAll(".bmet[data-m]"), function (box) {
       var m = METRICS[box.dataset.m][0], at = holds(m.id);
+      Array.prototype.forEach.call(box.querySelectorAll("[data-add-pre]"), function (b) { b.onclick = function () {
+        var pr = m.presets[+b.dataset.addPre];
+        op({op: "add", criterion: {element: m.id, comparison: pr.comparison, values: pr.values.slice(),
+                                   params: JSON.parse(JSON.stringify(m.defaults.params))}}); }; });
       box.querySelector("input[type=checkbox]").onchange = function (ev) {
         //: CHOICE B (Builder v3 §8.3): unchecked = inactive, its settings kept; checked again = the same settings
         var off = at.filter(function (i) { return S.builder[i].enabled === false; });
@@ -438,7 +449,7 @@ SCRIPT = r"""
     return '<small class="bplan">' + esc((w ? w[0] + " " + w[1] : "") + (row.Stop ? " · stop " + row.Stop[1] : "") + (row.Target ? " · Target " + row.Target[1] : "") +
       (row["Risk-reward"] ? " · " + row["Risk-reward"][1] : "")) + "</small>" + (ex ? '<small class="bnote">' + esc(ex[1] + (ex[2] ? " — " + ex[2] : "")) + "</small>" : "");
   }
-  function loadPreview() { return fetch(api + "/preview").then(function (r) { return r.json(); }).then(function (j) { S.preview = j; top(); panel(); trade(); }); }
+  function loadPreview() { return fetch(api + "/preview").then(function (r) { return r.json(); }).then(function (j) { S.preview = j; top(); panel(); trade(); criteria(); wireCriteria(); }); }
   function run() {
     var list = el("bcoins").value.split(/[\s,]+/).filter(Boolean).map(function (c) { return c.indexOf(":") > 0 ? c : c.toUpperCase(); });
     try { localStorage.setItem("oi-preview-coins", list.join(", ")); } catch (e) {}
