@@ -36,7 +36,7 @@ def test_every_preset_is_a_criterion_the_document_takes():
     for e, presets in cat.PRESETS.items():
         for pr in presets:
             c = {"element": e, "comparison": pr["comparison"], "values": pr["values"],
-                 "params": dict(cat.words.DEFAULTS[e][2])}
+                 "params": dict(cat.words.DEFAULTS[e][2], **pr["params"])}
             errors = []
             doc._criterion(c, "$", errors)
             assert errors == [], (e, pr["label"], errors)

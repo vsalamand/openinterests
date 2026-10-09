@@ -58,15 +58,14 @@ DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h"), ("m.rela
 UNAVAILABLE = {
     "m.oi_change": {"7d": ("history", "the captures are kept 7 days"),
                     "30d": ("history", "the captures start on 29 Sep and are kept 7 days")},
-    "market_cap": {"now": ("brick", "CoinGecko brick (Demo key), retired criterion — to requalify")},
-    "oi_market_cap": {"now": ("brick", "needs a market cap: CoinGecko brick, to requalify")},
-    "long_short": {"1h": ("brick", "Binance adapter at the legacy tag — to requalify"),
-                   "4h": ("brick", "Binance adapter at the legacy tag — to requalify"),
-                   "24h": ("brick", "Binance adapter at the legacy tag — to requalify")},
+    #: the reasons are said to the trader, never in the code's words (UX review 2026-10-09); the
+    #: statuses keep the code's meaning: a brick to requalify (CoinGecko, Binance at the legacy tag), a new source
+    "market_cap": {"now": ("brick", "its data source must be connected again")},
+    "oi_market_cap": {"now": ("brick", "needs the market cap, whose data source must be connected again")},
+    "long_short": {w: ("brick", "its data source must be connected again") for w in ("1h", "4h", "24h")},
     #: usability mandate lot 12a: built only once Vincent agrees to its definition
-    "swing_failure": {"4h": ("signal", "its definition awaits Vincent's agreement")},
-    "liquidations": {"1h": ("source", "no brick: a new source"), "4h": ("source", "no brick: a new source"),
-                     "24h": ("source", "no brick: a new source")},
+    "swing_failure": {"4h": ("signal", "its definition awaits your agreement")},
+    "liquidations": {w: ("source", "needs a new data source") for w in ("1h", "4h", "24h")},
 }
 
 

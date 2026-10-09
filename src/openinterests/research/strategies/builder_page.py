@@ -64,6 +64,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".bfig td:nth-child(2){font-variant-numeric:tabular-nums;white-space:nowrap}.bfig td:nth-child(3){color:#9A9A96}"
        ".bchange{margin-top:14px}.bchange summary{cursor:pointer;color:#58A6FF;padding:6px 0}"
        ".bnow{margin:6px 0 0;font-size:12.5px;color:#C9C9C4}"
+       ".bhow summary{cursor:pointer;color:#7A7A76;font-size:12px;margin-top:4px}"
        ".bsentence{margin:6px 0 0;font-size:13px;line-height:1.45;color:#C9C9C4}"
        ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
        "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
@@ -172,8 +173,7 @@ SCRIPT = r"""
     var out = '<div class="bcfg' + (off ? " off" : "") + '" data-i="' + i + '">' + (off ? '<p class="boff">Off — its settings kept; check the criterion to use them again.</p>' : "") + '<button class="bx" data-k="rm" aria-label="Remove this window" title="Remove this window">×</button><div class="bwin">' + m.windows.map(function (x) {
       return '<button class="' + x.status + '" data-w="' + esc(x.window) + '" aria-pressed="' + (x.window === w) + '"' + (USABLE[x.status] ? "" : " disabled") +
         ' title="' + esc(x.says) + '">' + esc(x.window) + "</button>"; }).join("") + "</div>";
-    out += '<p class="bsay' + (win.status === "computed" ? "" : " nc") + '">' + esc(win.says) +
-      (win.status === "computed" ? "" : " — the preview gives it no verdict until it is computed.") + "</p>";
+    if (win.status !== "computed") out += '<p class="bsay nc">' + esc(win.says) + " — the preview gives it no verdict until it is computed.</p>";
     var n = (m.comparisons.filter(function (x) { return x[0] === c.comparison; })[0] || [0, 0])[1];
     out += '<div class="bset"><select data-k="cmp">' + m.comparisons.map(function (x) {
       return '<option value="' + x[0] + '"' + (x[0] === c.comparison ? " selected" : "") + ">" + esc(K.cmp[x[0]] || x[0]) + "</option>"; }).join("") + "</select>";
@@ -209,7 +209,8 @@ SCRIPT = r"""
         var at = holds(m.id);
         var on = at.filter(function (i) { return S.builder[i].enabled !== false; });
         html += '<div class="bmet" data-m="' + m.id + '"><label><input type="checkbox"' + (on.length ? " checked" : "") + '><span>' + esc(m.label) +
-          "<small>" + esc(m.what) + "</small>" + (m.badge ? '<span class="bbadge">' + esc(m.badge) + "</span>" : "") +
+          "<small>" + esc(m.plain || m.what) + "</small>" + (m.how ? '<details class="bhow"><summary>How it is computed</summary><small>' +
+          esc(m.how) + "</small></details>" : "") + (m.badge ? '<span class="bbadge">' + esc(m.badge) + "</span>" : "") +
           (m.schematic ? '<span class="bdraw">' + m.schematic + "</span>" : "") + "</span></label>" +
           //: RECIPES FIRST (usability §2.5): a preset of an unchecked metric adds it in one gesture
           (!at.length && m.presets.length ? '<div class="bset brec">' + m.presets.map(function (p, k) {
@@ -236,7 +237,7 @@ SCRIPT = r"""
       Array.prototype.forEach.call(box.querySelectorAll("[data-add-pre]"), function (b) { b.onclick = function () {
         var pr = m.presets[+b.dataset.addPre];
         op({op: "add", criterion: {element: m.id, comparison: pr.comparison, values: pr.values.slice(),
-                                   params: JSON.parse(JSON.stringify(m.defaults.params))}}); }; });
+                                   params: Object.assign(JSON.parse(JSON.stringify(m.defaults.params)), pr.params || {})}}); }; });
       box.querySelector("input[type=checkbox]").onchange = function (ev) {
         //: CHOICE B (Builder v3 §8.3): unchecked = inactive, its settings kept; checked again = the same settings
         var off = at.filter(function (i) { return S.builder[i].enabled === false; });
@@ -261,7 +262,8 @@ SCRIPT = r"""
         function send() { op({op: "replace", index: i, criterion: c}); }
         Array.prototype.forEach.call(cfg.querySelectorAll("[data-w]"), function (b) { b.onclick = function () { c.params[m.window_param] = b.dataset.w; send(); }; });
         Array.prototype.forEach.call(cfg.querySelectorAll("[data-pre]"), function (b) { b.onclick = function () {
-          var p = m.presets[+b.dataset.pre]; c.comparison = p.comparison; c.values = p.values.slice(); send(); }; });
+          var p = m.presets[+b.dataset.pre]; c.comparison = p.comparison; c.values = p.values.slice();
+          Object.assign(c.params, p.params || {}); send(); }; });
         cfg.querySelector("[data-k=rm]").onclick = function () { op({op: "remove", index: i}); };
         //: the comparison, its values and parameters: sent on change (typed ones on change/blur)
         function collect() {
@@ -329,7 +331,7 @@ SCRIPT = r"""
   // modules — a preview exploration, never an approved rule, never activable here
   function output() {
     var k = S.doc.result.kind, C = K.cat.composer, comp = S.doc.result.composition, h = "";
-    var say0 = '<p class="bnote">Produces plans in preview only — no detection runs it. Activation is a separate decision.</p>';
+    var say0 = "";
     if (k !== "plan:composed") {
       var mine = k === "plan:4h-structure-long" ? C.momentum : null;
       h += mine ? '<p class="bsay">This version uses Momentum Long\'s composition: the 4h structure entry, the stop one step beyond C, ' +
@@ -579,11 +581,9 @@ def builder_page(ident: str, name: str) -> str:
             'trader executes today is saved and simulated, never executed until decided separately.</p>'
             '<div class="brisk" id="brisk"></div></section>'
             '<section id="s-trade" hidden><h2>Trade</h2><p class="bsub">The plan on the chart of a market of the preview, '
-            'at the timeframe that produced its entry. A preview plan: not approved, not executed.</p><div id="btrade"></div>'
-            '<details class="bchange" id="bchange"><summary>Change the plan</summary><p class="bsub">Every strategy aims at a trade '
-            'plan, composed of these modules, none chosen for you. Choosing here activates nothing.</p><div id="bout"></div></details>'
-            '<p class="bnote">Saved, simulated and activated are three different states. This page saves; activation is a separate '
-            'decision, outside this page.</p></section>'
+            'at the timeframe that produced its entry. A preview: no order is sent.</p><div id="btrade"></div>'
+            '<details class="bchange" id="bchange"><summary>Change the plan</summary><p class="bsub">Six modules, none chosen '
+            'for you.</p><div id="bout"></div></details></section>'
             '</main><aside class="bpv" id="bpv"></aside></div>'
             '<button class="bsheetbtn" id="bsheet"><span id="bsheetlbl">Preview</span><span>⌃</span></button>'
             f'<script type="application/json" id="oicat">{json.dumps(k).replace("</", "<\\/")}</script>'

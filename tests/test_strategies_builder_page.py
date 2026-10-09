@@ -62,7 +62,7 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             p.wait_for_function("document.getElementById('bstatus').textContent.indexOf('needs the 4h structure') >= 0")
             p.click("#btabs [data-sec='trade']")                                      # v4: Momentum Long's composition
             p.click("#bchange summary")                                       # the modules, folded under the chart
-            assert "Momentum Long's composition" in text("#bout") and "preview only" in text("#bout")
+            assert "Momentum Long's composition" in text("#bout") and "no order is sent" in text("#s-trade")
             p.click("#bcompose")
             p.wait_for_selector(".bmod[data-mod='entry'] select[data-c='kind']")
             p.select_option(".bmod[data-mod='entry'] select[data-c='kind']", "signal_candle")   # its stop follows
@@ -70,7 +70,7 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             assert store.draft(root, momentum.ID)["result"]["kind"] == "plan:composed"
             p.click("#btabs [data-sec='criteria']")
             p.click(".bmet[data-m='m.structure_abc'] .bcfg [data-w='1D']")           # a signal to define
-            p.wait_for_function("document.querySelector(\".bmet[data-m='m.structure_abc'] .bsay\").textContent.indexOf('signal to define') >= 0")
+            p.wait_for_function("(document.querySelector(\".bmet[data-m='m.structure_abc'] .bsay\") || {textContent: ''}).textContent.indexOf('signal to define') >= 0")
             assert "no verdict" in text(".bmet[data-m='m.structure_abc'] .bsay") and "not computed yet" in text("#bchips")
             p.click(".bmet[data-m='m.structure_abc'] .bcfg [data-w='4h']")
             p.wait_for_function("document.getElementById('bchips').textContent.indexOf('not computed yet') < 0")
@@ -679,6 +679,20 @@ def test_recipes_first_rsi_above_70_in_at_most_3_gestures_funding_in_2(tmp_path,
             p.wait_for_function("document.querySelector(\".bmet[data-m='m.funding'] .bcfg\") !== null")
             assert ("m.funding", "below", ["0.0001"]) in [(c["element"], c["comparison"], c["values"]) for c in crits()]
             assert gestures["rsi"] <= 3 < BASELINE["rsi"] and gestures["funding"] <= 2 < BASELINE["funding"], gestures
+            #: UX review 2026-10-09: a recipe for every criterion, parameters included
+            if not p.locator(".bmet[data-m='m.ema_vs_ema']").count():
+                p.click("[data-fam='Trend']")
+            p.click(".bmet[data-m='m.ema_vs_ema'] [data-add-pre='1']")                 # « EMA 50 > 200 »
+            p.wait_for_function("document.querySelector(\".bmet[data-m='m.ema_vs_ema'] .bcfg\") !== null")
+            ema = [c for c in crits() if c["element"] == "m.ema_vs_ema"][0]
+            assert (ema["comparison"], ema["params"]["fast"], ema["params"]["slow"]) == ("fast_above", "50", "200")
+            #: the plain line shown, the definition folded; no word of the code's on the page
+            p.fill("#bsearch", "divergence")
+            p.wait_for_selector(".bmet[data-m='divergence'] .bhow")
+            assert not p.is_visible(".bmet[data-m='divergence'] .bhow small")
+            p.fill("#bsearch", "")
+            body = p.inner_text("body")
+            assert not any(w in body for w in ("brick", "requalify", "legacy", "Demo key", "Computed today", "Vincent")), body
             b.close()
     finally:
         for s in servers:

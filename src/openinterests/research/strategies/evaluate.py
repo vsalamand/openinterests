@@ -391,9 +391,9 @@ def _generic(f, c, r):
                 return UNDECIDABLE, None, at, (f"history too short: EMA {n} needs {n} closed candles, {len(cs)} "
                                                f"available ({indicators.WINDOW} read at most)")
         a, b = indicators.ema_last(cs, fast), indicators.ema_last(cs, slow)
-        ok = a > b if c["comparison"] == "above" else a < b
+        ok = a > b if c["comparison"] == "fast_above" else a < b
         return ((PASS if ok else FAIL), f"EMA {fast} {a:.6g} vs EMA {slow} {b:.6g}", at,
-                None if ok else f"EMA {fast} {'below' if c['comparison'] == 'above' else 'above'} EMA {slow}")
+                None if ok else f"EMA {fast} {'below' if c['comparison'] == 'fast_above' else 'above'} EMA {slow}")
     if e == "m.breakdown_low":                          # the close below the low of the N candles before
         got = f.candles(w)
         if isinstance(got, str):

@@ -131,5 +131,5 @@ def test_swing_failure_is_named_where_one_looks_for_it_never_offered():
     from openinterests.research.strategies import catalogue
     sf = [u for u in catalogue.payload()["unavailable"] if u["name"] == "Swing failure"]
     assert sf and sf[0]["windows"] == [{"window": "4h", "status": registry.SIGNAL,
-                                        "says": "Configurable · a signal to define: its definition awaits Vincent's agreement"}]
+                                        "says": "A signal to define: its definition awaits your agreement"}]
     assert "swing_failure" not in doc.CATALOGUE

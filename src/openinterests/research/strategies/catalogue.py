@@ -21,8 +21,8 @@ FAMILIES = ("Trend", "Momentum", "Price change", "Volume", "Open interest", "Fun
 PERCENT = {"m.oi_change": "%", "m.change": "%", "m.volume_change": "%", "m.body": "%", "m.upper_wick": "%", "m.funding": "%/h"}
 
 
-def _p(label, cmp, *values):
-    return {"label": label, "comparison": cmp, "values": list(values)}
+def _p(label, cmp, *values, **params):
+    return {"label": label, "comparison": cmp, "values": list(values), "params": params}
 
 
 PRESETS = {
@@ -38,10 +38,20 @@ PRESETS = {
     "m.funding": [_p("< 0", "below", "0"), _p("< 0.01 %/h", "below", "0.0001"), _p("> 0.03 %/h", "above", "0.0003")],
     "m.body": [_p("≥ 50 %", "at_least", "0.5"), _p("≥ 70 %", "at_least", "0.7")],
     "m.upper_wick": [_p("≤ 20 %", "at_most", "0.2"), _p("≤ 30 %", "at_most", "0.3")],
+    #: RECIPES FOR EVERY CRITERION (UX review 2026-10-09), parameters included
+    "m.close_vs_ema": [_p("above EMA 50", "closes_above", n="50"), _p("above EMA 200", "closes_above", n="200"),
+                       _p("below EMA 50", "closes_below", n="50")],
+    "m.ema_vs_ema": [_p("EMA 21 > 50", "fast_above", fast="21", slow="50"), _p("EMA 50 > 200", "fast_above", fast="50", slow="200"),
+                     _p("EMA 21 < 50", "fast_below", fast="21", slow="50")],
+    "m.breakout_high": [_p("20-candle high", "closes_above", n="20"), _p("55-candle high", "closes_above", n="55")],
+    "m.breakdown_low": [_p("20-candle low", "closes_below", n="20"), _p("55-candle low", "closes_below", n="55")],
+    "m.relative_strength": [_p("beats BTC or ETH", "outperforms"), _p("trails BTC or ETH", "underperforms")],
+    "divergence": [_p("bearish RSI", "bearish", indicator="rsi"), _p("bullish RSI", "bullish", indicator="rsi")],
+    "m.structure_abc": [_p("confirmed", "confirmed")],
 }
-STATUS_WORDS = {registry.COMPUTED: "Computed today", registry.CONFIGURABLE: "Configurable · not computed yet",
-                registry.SIGNAL: "Configurable · a signal to define", "history": "Needs longer history",
-                "brick": "Existing brick — to requalify", "source": "A new source"}
+STATUS_WORDS = {registry.COMPUTED: "Computed today", registry.CONFIGURABLE: "Not computed yet",
+                registry.SIGNAL: "A signal to define", "history": "Needs longer history",
+                "brick": "Not available yet", "source": "Not available yet"}
 UNAVAILABLE_NAMES = {"market_cap": "Market cap", "oi_market_cap": "Open interest / market cap",
                      "long_short": "Long / short ratio", "liquidations": "Liquidations", "swing_failure": "Swing failure"}
 
@@ -91,6 +101,21 @@ SCHEMATICS = {
 }
 
 
+#: THE PLAIN LINE OF A TECHNICAL EXPLANATION (UX review 2026-10-09): shown; the rest folded
+PLAIN = {"divergence": "Price makes a higher high but RSI 14 a lower one: the move is losing strength (bearish). "
+                       "The mirror on lows is bullish.",
+         "m.structure_abc": "A high B, a higher low C, price between them: the uptrend held its pullback.",
+         "m.body": "A candle whose body fills most of its range — a rise or a fall, the direction is not read.",
+         "m.upper_wick": "The close sits near the top of the candle, rise or fall:"}
+
+
+def _plain(e: str, what: str) -> tuple:
+    p = PLAIN.get(e)
+    if p and what.startswith(p):
+        return p.rstrip(":") + ("." if p.endswith(":") else ""), what[len(p):].strip()
+    return what, ""
+
+
 def _windows(e: str) -> list:
     key = "timeframe" if e == "divergence" else registry.WINDOW.get(e, "window")
     out = []
@@ -106,7 +131,9 @@ def _windows(e: str) -> list:
 def _metric(e: str) -> dict:
     group, what, comparisons, params = doc.CATALOGUE[e]
     key = "timeframe" if e == "divergence" else registry.WINDOW.get(e, "window")
-    return {"id": e, "label": words.LABELS[e][0], "what": words.HELP[e][0], "undecidable": words.HELP[e][2],
+    plain, how = _plain(e, words.HELP[e][0])
+    return {"id": e, "label": words.LABELS[e][0], "what": words.HELP[e][0], "plain": plain, "how": how,
+            "undecidable": words.HELP[e][2],
             "windows": _windows(e), "window_param": key,
             "comparisons": [[c, doc.ARITY.get(c, 0)] for c in comparisons],
             "params": {k: list(v) for k, v in params.items() if k != key},

@@ -92,7 +92,7 @@ def rule(c: dict) -> str:
     if e == "m.breakdown_low":
         return f"close below the low of the {c['params'].get('n', '20')} candles before"
     if e == "m.ema_vs_ema":
-        return f"EMA {c['params']['fast']} {cmp} EMA {c['params']['slow']}"
+        return f"EMA {c['params']['fast']} {'above' if cmp == 'fast_above' else 'below'} EMA {c['params']['slow']}"
     if e == "m.relative_strength":
         return f"{c['params']['window']} change {'trails' if cmp == 'underperforms' else 'beats'} BTC or ETH"
     if e == "m.oi_change":
@@ -263,7 +263,7 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "m.close_vs_ema": ("closes_above", [], {"n": "50", "window": "1D"}),
             "m.breakout_high": ("closes_above", [], {"n": "20", "window": "1D"}),
             "m.breakdown_low": ("closes_below", [], {"n": "20", "window": "1D"}),
-            "m.ema_vs_ema": ("above", [], {"fast": "21", "slow": "50", "window": "1D"}),
+            "m.ema_vs_ema": ("fast_above", [], {"fast": "21", "slow": "50", "window": "1D"}),
             "m.rsi": ("between", ["55", "75"], {"window": "1D"}), "m.adx": ("above", ["22"], {"window": "1D"}),
             "m.change": ("at_most", ["0.30"], {"window": "24h"}), "m.volume": ("above", ["5000000"], {"window": "24h"}),
             "m.volume_change": ("above", ["0.5"], {"window": "24h"}), "m.oi_change": ("rising", [], {"window": "72h"}),

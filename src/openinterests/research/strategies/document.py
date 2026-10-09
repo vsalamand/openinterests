@@ -83,7 +83,7 @@ CATALOGUE.update({
     "m.breakout_high": ("Trend", "the close above the high of the N candles before", ("closes_above",),
                         {"n": ("10", "20", "55"), "window": TIMEFRAMES}),
     #: a fast EMA against a slow one (usability mandate lot 10)
-    "m.ema_vs_ema": ("Trend", "a fast EMA against a slow EMA", ("above", "below"),
+    "m.ema_vs_ema": ("Trend", "a fast EMA against a slow EMA", ("fast_above", "fast_below"),
                      {"fast": ("9", "21", "50"), "slow": ("50", "100", "200"), "window": TIMEFRAMES}),
     #: the mirror of the breakout (usability mandate lot 9)
     "m.breakdown_low": ("Trend", "the close below the low of the N candles before", ("closes_below",),
@@ -113,7 +113,7 @@ CATALOGUE.update({
 EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired")
 #: How many values each comparison takes. « above » and « below » are strict; « at_most »,
 #: « at_least » and « between » include their bounds — as the engine judges them.
-ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "outperforms": 0, "underperforms": 0,
+ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "outperforms": 0, "underperforms": 0, "fast_above": 0, "fast_below": 0,
          "confirmed": 0, "rising": 0, "falling": 0, "closes_above": 0, "closes_below": 0,
          "within_pct": 1, "crossed_up": 0, "crossed_down": 0, "bearish": 0, "bullish": 0}
 
