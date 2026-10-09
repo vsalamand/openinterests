@@ -623,6 +623,10 @@ def test_the_trade_section_draws_the_plan_on_its_market_s_chart(tmp_path, width)
             for label, x in zip(("Maximum buy price", "Stop", "Target"), drawn):
                 assert float(rows[label]) == x, (label, x, rows.get(label))
             assert p.locator("#bchart").bounding_box()["height"] >= 240
+            #: UX review 2026-10-09: four figures, the rest folded, the last price named
+            assert list(rows) == ["Maximum buy price", "Stop", "Target", "Loss at the stop"]
+            assert not p.is_visible("#btrade .bdet table") and "Size" in p.text_content("#btrade .bdet")
+            assert p.evaluate("window.__oiTrade.bars.length") > 0
             #: usability lot 6: the sample's value beside the setting, from this current preview
             assert p.locator(".bmet[data-m='m.rsi'] .bnow").first.text_content().startswith("DOGE at the preview: ")
             assert not p.locator("#bout").is_visible()                         # folded under the chart

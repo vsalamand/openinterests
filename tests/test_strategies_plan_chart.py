@@ -70,20 +70,21 @@ def test_momentum_s_own_composition_with_its_letters():
     assert p["tf"] == "4H" and p["bars"][-1]["time"] == sig // 1000
 
 
-def test_the_preview_carries_one_chart_the_chosen_market_s(tmp_path):
-    """The first market with a plan, until one is chosen; never more than one; a chosen market
-    without a plan carries none."""
+def test_every_market_with_a_plan_carries_its_chart_and_chart_keeps_one():
+    """UX review 2026-10-09: the page switches market without reading again — every market with a
+    plan carries its chart; « chart » keeps that market's alone, none for a market without a plan."""
     from tests.test_strategies_preview import NOW, contexts, oi_at, read
     from tests.test_strategies_process import PROCESS
     from openinterests.research.strategies import store
-    store.seed(tmp_path)
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
-    run = PROCESS.previewer(tmp_path, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at,
-                            acct=lambda: None)
+    import tempfile
+    root = Path(tempfile.mkdtemp())
+    store.seed(root)
+    (root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    run = PROCESS.previewer(root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None)
     out = run({"id": momentum.ID, "coins": ["DOGE", "AVAX"], "version": 6})
-    assert [x["coin"] for x in out["instruments"] if isinstance(x["plan"], dict)] == ["AVAX"]
+    planned = [x["coin"] for x in out["instruments"] if isinstance(x["plan"], dict)]
+    assert planned == ["AVAX"] and [x["coin"] for x in out["instruments"] if "chart" in x] == planned
     x = next(x for x in out["instruments"] if "chart" in x)
-    assert x["coin"] == "AVAX" and x["chart"]["entry"] == float(x["plan"]["buy_limit"]) and x["chart"]["bars"]
-    assert x["chart"]["title"].startswith("AVAX · 4h · signal candle closed ")
+    assert x["chart"]["entry"] == float(x["plan"]["buy_limit"]) and x["chart"]["title"].startswith("AVAX · 4h · signal candle closed ")
     out = run({"id": momentum.ID, "coins": ["DOGE", "AVAX"], "version": 6, "chart": "DOGE"})
     assert not any("chart" in x for x in out["instruments"])
