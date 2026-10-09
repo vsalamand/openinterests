@@ -65,6 +65,8 @@ UNAVAILABLE = {
     "long_short": {w: ("brick", "its data source must be connected again") for w in ("1h", "4h", "24h")},
     #: usability mandate lot 12a: built only once Vincent agrees to its definition
     "swing_failure": {"4h": ("signal", "its definition awaits your agreement")},
+    #: the Short A-B-C: a study, its minimum size awaiting Vincent's decision (usability mandate §4)
+    "structure_short": {"4h": ("signal", "its definition awaits your agreement")},
     "liquidations": {w: ("source", "needs a new data source") for w in ("1h", "4h", "24h")},
 }
 

@@ -25,11 +25,11 @@ def _metrics():
 
 
 def test_the_three_criteria_are_named_by_what_they_detect():
-    assert words.LABELS["divergence"][0] == "Momentum fading"
+    assert words.LABELS["divergence"][0] == "Divergence"                      # the validated mockup's name (v4)
     assert words.LABELS["m.structure_abc"][0] == words.LABELS["4h.structure_abc"][0] == "Pullback in an uptrend (A–B–C)"
     assert (words.LABELS["m.body"][0], words.LABELS["m.upper_wick"][0]) == ("Decisive candle", "Closed near its high")
     ms = _metrics()
-    assert ms["divergence"][0] == "Momentum fading" and ms["m.body"][0] == ms["m.upper_wick"][0] == "Candle"
+    assert ms["divergence"][0] == "Divergence" and ms["m.body"][0] == ms["m.upper_wick"][0] == "Candle"
     assert ms["divergence"][1]["what"].startswith("Price makes a higher high but RSI 14 a lower one")
     assert ms["m.structure_abc"][1]["what"].startswith("A high B, a higher low C, price between them")
     assert ms["m.body"][1]["what"].startswith("A candle whose body fills most of its range")

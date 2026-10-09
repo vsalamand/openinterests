@@ -16,7 +16,7 @@ from . import document as doc
 from . import limits, registry, words
 
 FAMILIES = ("Trend", "Momentum", "Price change", "Volume", "Open interest", "Funding", "Structure",
-            "Relative strength", "Candle", "Momentum fading")
+            "Relative strength", "Candle", "Divergence")
 #: Values shown ×100 with a unit; the document keeps fractions.
 PERCENT = {"m.oi_change": "%", "m.change": "%", "m.volume_change": "%", "m.body": "%", "m.upper_wick": "%", "m.funding": "%/h"}
 
@@ -53,7 +53,8 @@ STATUS_WORDS = {registry.COMPUTED: "Computed today", registry.CONFIGURABLE: "Not
                 registry.SIGNAL: "A signal to define", "history": "Needs longer history",
                 "brick": "Not available yet", "source": "Not available yet"}
 UNAVAILABLE_NAMES = {"market_cap": "Market cap", "oi_market_cap": "Open interest / market cap",
-                     "long_short": "Long / short ratio", "liquidations": "Liquidations", "swing_failure": "Swing failure"}
+                     "long_short": "Long / short ratio", "liquidations": "Liquidations", "swing_failure": "Swing failure",
+                     "structure_short": "Pullback A-B-C · Short"}
 
 
 #: WHAT ONE TYPES TO FIND A CRITERION, beyond its label and family (Vincent, 2026-10-08:
@@ -152,7 +153,7 @@ def payload() -> dict:
     families = {f: [] for f in FAMILIES}
     for e, spec in doc.CATALOGUE.items():
         if e.startswith("m.") or e == "divergence":
-            families["Momentum fading" if e == "divergence" else spec[0]].append(_metric(e))
+            families["Divergence" if e == "divergence" else spec[0]].append(_metric(e))
     lv = doc.CATALOGUE["level.condition"][3]
     return {
         "families": [{"name": f, "metrics": ms} for f, ms in families.items()],

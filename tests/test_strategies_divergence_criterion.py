@@ -35,8 +35,8 @@ def test_the_criterion_is_in_the_closed_catalogue_and_names_its_source():
     doc._criterion(dict(rules, params=dict(rules["params"], pivot="6")), "$", errors)
     doc._criterion(dict(rules, comparison="above", values=["1"]), "$", errors)
     assert len(errors) == 2
-    assert words.criterion(crit(indicator="both")) == ("Momentum fading", "4h", "bearish: the last two confirmed highs — price higher, RSI 14 and Binance USDⓈ-M CVD lower; a pivot is confirmed 2 candles later")
-    assert words.criterion(crit("bullish", "cvd", "Daily", "3")) == ("Momentum fading", "Daily", "bullish: the last two confirmed lows — price lower, Binance USDⓈ-M CVD higher; a pivot is confirmed 3 candles later")
+    assert words.criterion(crit(indicator="both")) == ("Divergence", "4h", "bearish: the last two confirmed highs — price higher, RSI 14 and Binance USDⓈ-M CVD lower; a pivot is confirmed 2 candles later")
+    assert words.criterion(crit("bullish", "cvd", "Daily", "3")) == ("Divergence", "Daily", "bullish: the last two confirmed lows — price lower, Binance USDⓈ-M CVD higher; a pivot is confirmed 3 candles later")
     assert "Binance USDⓈ-M" in words.HELP["divergence"][0] and words.DEFAULTS["divergence"][0] == "bearish"
 
 
