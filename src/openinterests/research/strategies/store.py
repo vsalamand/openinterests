@@ -56,18 +56,30 @@ def _dir(root, ident: str) -> Path:
     return Path(root) / ROOT_NAME / ident
 
 
+SEEDED = ".seeded"
+
+
 def seed(root) -> list:
-    """Momentum's versions exported once; the ones already written are left as they are."""
+    """Momentum's versions exported from the code. THE STORE IS SEEDED ONCE (activation mandate
+    §2.1b): after its first initialisation, recorded, a strategy archived or removed is never
+    written back — Momentum's identity is never recreated; a version the code adds is exported
+    only into Momentum's identity still present and not archived."""
+    base = Path(root) / ROOT_NAME
     d = _dir(root, momentum.ID)
-    if not (d / "strategy.json").exists():
+    first = not (base / SEEDED).exists()
+    if first and not (d / "strategy.json").exists():
         _write(d / "strategy.json", {"id": momentum.ID, "name": momentum.NAME,
                                      "created_at": momentum.DATES[1]}, new=True)
     written = []
-    for v in momentum.versions():
-        path = d / f"v{v['version']}.json"
-        if not path.exists():
-            _write(path, dict(v, sha256=doc.fingerprint(v)), new=True)
-            written.append(v["version"])
+    if (d / "strategy.json").exists() and "archived_at" not in (_read(d / "strategy.json") or {}):
+        for v in momentum.versions():
+            path = d / f"v{v['version']}.json"
+            if not path.exists():
+                _write(path, dict(v, sha256=doc.fingerprint(v)), new=True)
+                written.append(v["version"])
+    if first:
+        base.mkdir(parents=True, exist_ok=True)
+        (base / SEEDED).write_text("the store's first initialisation; never seeded again\n")
     return written
 
 

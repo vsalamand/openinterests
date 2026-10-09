@@ -150,10 +150,11 @@ class Editor:
             elif kind == "result":
                 template = op.get("template")
                 if template is None:
-                    #: A PLAN NEEDS ITS TEMPLATE: the running Momentum's, when the draft has none
-                    template = rules["result"]["template"] or (
-                        momentum.version(max(momentum.DATES))["result"]["template"]
-                        if op["kind"] == "plan:4h-structure-long" else {})
+                    #: A PLAN CARRIES ITS OWN TEMPLATE (activation mandate §2.1b): no strategy is built
+                    #: from Momentum's; a structure plan without one is refused
+                    template = rules["result"]["template"]
+                    if not template and op["kind"] == "plan:4h-structure-long":
+                        raise Refused("a structure plan carries its own template: compose the plan instead")
                 rules["result"] = {"kind": op["kind"], "template": dict(template)}
                 if op["kind"] == "plan:composed":            # the exploration defaults, labelled as such
                     from . import composition
