@@ -22,7 +22,7 @@ LABELS = {
     "ctx.oi_vs_24h": ("Open interest", "read"), "retired.market_cap": ("Market cap", "CoinGecko"),
     "retired.breakout_volume": ("Breakout volume", "intraday"), "level.key": ("Level", "4h close"),
     "divergence": ("Momentum fading", "4h"),
-    "m.close_vs_ema": ("Trend", ""), "m.breakout_high": ("Breakout", ""), "m.rsi": ("RSI 14", ""),
+    "m.close_vs_ema": ("Trend", ""), "m.breakout_high": ("Breakout", ""), "m.breakdown_low": ("Breakdown", ""), "m.rsi": ("RSI 14", ""),
     "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.volume": ("Volume", ""),
     "m.volume_change": ("Volume change", ""), "m.oi_change": ("Open interest", ""), "m.funding": ("Funding", ""),
     "m.structure_abc": ("Pullback in an uptrend (A–B–C)", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
@@ -88,6 +88,8 @@ def rule(c: dict) -> str:
         return f"{how} {c['params']['timeframe']} · {NAMES[c['params']['element']]}"
     if e == "m.breakout_high":
         return f"close above the high of the {c['params'].get('n', '20')} candles before"
+    if e == "m.breakdown_low":
+        return f"close below the low of the {c['params'].get('n', '20')} candles before"
     if e == "m.relative_strength":
         return f"{c['params']['window']} change beats BTC or ETH"
     if e == "m.oi_change":
@@ -229,6 +231,7 @@ HELP = {
     **{e: (h, "the last close of the chosen timeframe; the forming candle is never read", u) for e, h, u in (
         ("m.close_vs_ema", "The close against its N-period EMA.", "fewer candles than the EMA needs"),
         ("m.breakout_high", "The close above the high of the N candles before.", "fewer than N + 1 closed candles"),
+        ("m.breakdown_low", "The close below the low of the N candles before: the mirror of the breakout.", "fewer than N + 1 closed candles"),
         ("m.rsi", "Relative Strength Index over 14 candles, Wilder smoothing.", "fewer than 50 closed candles"),
         ("m.adx", "Average Directional Index over 14 candles.", "fewer than 50 closed candles"),
         ("m.change", "The price change over the window.", "the window's first candle not served"),
@@ -255,6 +258,7 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2"}),
             "m.close_vs_ema": ("closes_above", [], {"n": "50", "window": "1D"}),
             "m.breakout_high": ("closes_above", [], {"n": "20", "window": "1D"}),
+            "m.breakdown_low": ("closes_below", [], {"n": "20", "window": "1D"}),
             "m.rsi": ("between", ["55", "75"], {"window": "1D"}), "m.adx": ("above", ["22"], {"window": "1D"}),
             "m.change": ("at_most", ["0.30"], {"window": "24h"}), "m.volume": ("above", ["5000000"], {"window": "24h"}),
             "m.volume_change": ("above", ["0.5"], {"window": "24h"}), "m.oi_change": ("rising", [], {"window": "72h"}),
