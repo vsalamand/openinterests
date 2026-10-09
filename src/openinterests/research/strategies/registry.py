@@ -51,7 +51,8 @@ WINDOW_SOURCE = {("m.change", "1h"): ("1h", 1), ("m.change", "4h"): ("4h", 1), (
 DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h"), ("m.relative_strength", "24h"),
           ("m.relative_strength", "4h"), ("m.oi_change", "1h"), ("m.oi_change", "4h"), ("m.funding", "24h avg"),
           ("level.condition", "1H"), ("level.condition", "1D")} | {(e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS} | set(WINDOW_SOURCE) \
-    | {("m.breakdown_low", w) for w in ("15m", "1h", "4h", "12h", "1D", "1W")}           # closed candles, any timeframe
+    | {(e, w) for e in ("m.breakdown_low", "m.ema_vs_ema")
+       for w in ("15m", "1h", "4h", "12h", "1D", "1W")}                                  # closed candles, any timeframe
 
 #: Shown in the catalogue, never offered: (status, reason) per window.
 UNAVAILABLE = {
