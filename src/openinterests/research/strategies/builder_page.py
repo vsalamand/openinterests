@@ -118,6 +118,11 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".mkt{margin-bottom:10px;max-width:420px}.why{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px}"
        ".brh{display:flex;justify-content:space-between;align-items:center}.bres{cursor:pointer}"
        ".barea{width:100%;border-radius:10px;border:1px solid #2A2A2F;background:#0E0E10;color:#F2F2F0;padding:10px;font:inherit}"
+       ".spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;"
+       "margin-right:8px;vertical-align:-2px;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}"
+       ".bbtn.busy{opacity:1;cursor:progress}#bpv.busy .bres{opacity:.35}"
+       "#bpv.flash .bres{animation:pvflash 1.2s ease-out}@keyframes pvflash{0%{background:#14281C}100%{background:transparent}}"
+       "@media(prefers-reduced-motion:reduce){.spin,#bpv.flash .bres{animation:none}}"
        ".bsentence{margin:6px 0 0;font-size:13px;line-height:1.45;color:#C9C9C4}"
        ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
        "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
@@ -580,7 +585,8 @@ SCRIPT = r"""
   function panel() {
     var P = S.preview, has = P && P.preview;
     var h = '<div class="bpvh"><h3>Preview</h3>' + (has ? '<span class="dir ' + (P.fresh ? "d-both" : "d-wait") + '" id="bpvstate">' + (P.fresh ? "" : "Outdated · ") +
-      paris(P.preview.at_ms) + "</span>" : "") + '<button class="bbtn' + (has && P.fresh ? "" : " pri") + '" id="brun">Run</button>' +
+      paris(P.preview.at_ms) + "</span>" : "") + '<button class="bbtn' + (has && P.fresh && !S.pvBusy ? "" : " pri") + (S.pvBusy ? " busy" : "") + '" id="brun"' +
+      (S.pvBusy ? " disabled aria-busy=\"true\"" : "") + ">" + (S.pvBusy ? '<span class="spin" aria-hidden="true"></span>Running…' : "Run") + "</button>" +
       '<button class="bbtn" id="bpvclose" aria-label="Close the preview">×</button></div>' +
       '<input id="bcoins" class="search" aria-label="Markets" value="' + esc(S.doc.selection.universe.allow || !el("bcoins") ? coins() : el("bcoins").value) + '">';
     if (has) (P.preview.result.instruments || []).forEach(function (r, i) {
@@ -590,6 +596,8 @@ SCRIPT = r"""
       h += '<div class="bres" data-coin="' + esc(r.coin) + '" data-ri="' + i + '"><div class="brh"><b>' + esc(r.coin) + '</b><span class="' + st + '">' +
         {pass: "Pass", fail: "Fail", undecidable: "Unknown", incomplete: "Incomplete"}[st] + "</span></div>" + (first ? "<small>" + esc(first) + "</small>" : "") + "</div>"; });
     el("bpv").innerHTML = h;
+    el("bpv").classList.toggle("busy", !!S.pvBusy);
+    if (S.pvFlash) { S.pvFlash = false; el("bpv").classList.add("flash"); setTimeout(function () { el("bpv").classList.remove("flash"); }, 1300); }
     el("brun").onclick = run;
     el("bpvclose").onclick = function () { el("bpv").classList.remove("open"); };
     //: every reason of a market, short, on a tap — never hidden
@@ -597,18 +605,20 @@ SCRIPT = r"""
       var r = P.preview.result.instruments[+b.dataset.ri], bad = r.verdicts.filter(function (v) { return v.state !== "pass" && v.state !== "off"; });
       sheet(r.coin, bad.length ? '<ul class="why">' + bad.map(function (v) { return "<li><b>" + esc(v.label) + "</b> " + esc(v.reason || v.state.replace("_", " ")) + "</li>"; }).join("") + "</ul>"
         : '<ul class="why"><li>Pass</li></ul>', null); }; });
-    el("bsheetlbl").textContent = has ? "Preview · " + paris(P.preview.at_ms) + (P.fresh ? "" : " · outdated") : "Preview";
+    el("bsheetlbl").textContent = S.pvBusy ? "Preview · Running…" : has ? "Preview · " + paris(P.preview.at_ms) + (P.fresh ? "" : " · outdated") : "Preview";
   }
   function loadPreview() { return fetch(api + "/preview").then(function (r) { return r.json(); }).then(function (j) { S.preview = j; top(); panel(); trade(); }); }
   function run() {
     var list = el("bcoins").value.split(/[\s,]+/).filter(Boolean).map(function (c) { return c.indexOf(":") > 0 ? c : c.toUpperCase(); });
     try { localStorage.setItem("oi-preview-coins", list.join(", ")); } catch (e) {}
-    status("Reading " + list.length + " markets…");
+    //: RUNNING IS SEEN (Vincent, 2026-10-09: « on ne sait pas ce qu'il se passe »): the button turns, the old results fade
+    S.pvBusy = true; panel(); status("Running · " + list.length + " markets");
     var body = {id: K.id, coins: list}; if (S.draft) { body.draft = true; } else { body.version = S.doc.version; }
+    var done = function (r) { S.pvBusy = false;
+      if (!r || r[0] !== 200) { panel(); return status("Not run: " + ((r && r[1].say) || "the strategy editor did not answer"), true); }
+      S.pvFlash = true; status("Preview · " + paris(Date.now(), true) + " · " + list.length + " markets"); loadPreview(); };
     fetch("/api/strategies/preview", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify(body)})
-      .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (r) {
-        if (r[0] !== 200) return refuse(r[1].say || "no preview");
-        status("Preview · " + paris(Date.now(), true)); loadPreview(); });
+      .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(done, function () { done(null); });
   }
   function pin() { document.documentElement.style.setProperty("--bh", document.querySelector(".btop").offsetHeight + "px"); }
   window.addEventListener("resize", pin);

@@ -107,7 +107,8 @@ def test_add_a_divergence_from_the_catalogue_with_a_way_back(page):
 def test_what_is_not_available_is_listed_and_named_pending_or_without_data(page):
     p, _root, _w = page
     p.click("#baddc")
-    for name, tag in (("Swing failure", "Definition pending"), ("Pullback A-B-C · Short", "Definition pending"), ("Liquidations", "No data")):
+    assert p.locator("#blayer .pick", has_text="Swing failure").count() == 0      # a strategy, not a criterion
+    for name, tag in (("Pullback A-B-C · Short", "Definition pending"), ("Liquidations", "No data")):
         pick = p.locator("#blayer .pick.na", has_text=name)
         assert pick.is_disabled() and pick.locator(".dir").inner_text().lower() == tag.lower()
 
@@ -255,3 +256,19 @@ def test_states_by_the_name_the_summary_save_and_undo(page):
     p.wait_for_function("document.getElementById('bsave').textContent === 'Saved'")
     assert store.load(root, momentum.ID, 7) and store.RUNNING[momentum.ID] == 6                   # nothing activated
     assert p.evaluate("document.documentElement.scrollWidth") <= w
+
+
+@pytest.mark.parametrize("page", WIDTHS, indirect=True)
+def test_run_shows_it_is_running_then_its_result(page):
+    """Vincent, 2026-10-09: « Il manque un feedback après avoir cliqué sur Run »."""
+    p, _root, w = page
+    p.route("**/api/strategies/preview", lambda route: (p.wait_for_timeout(800), route.continue_())[1]
+            if route.request.method == "POST" else route.continue_())
+    if w < 800:
+        p.click("#bsheet")
+    p.click("#brun")
+    p.wait_for_function("document.getElementById('brun').disabled && document.getElementById('brun').textContent === 'Running…'")
+    assert p.inner_text("#bstatus") == "Running · 2 markets"
+    p.wait_for_selector("#bpvstate", timeout=20000)
+    p.wait_for_function("!document.getElementById('brun').disabled && document.getElementById('brun').textContent === 'Run'")
+    assert p.inner_text("#bstatus").startswith("Preview · ") and p.inner_text("#bstatus").endswith(" · 2 markets")

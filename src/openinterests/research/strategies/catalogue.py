@@ -53,7 +53,7 @@ STATUS_WORDS = {registry.COMPUTED: "Computed today", registry.CONFIGURABLE: "Not
                 registry.SIGNAL: "A signal to define", "history": "Needs longer history",
                 "brick": "Not available yet", "source": "Not available yet"}
 UNAVAILABLE_NAMES = {"market_cap": "Market cap", "oi_market_cap": "Open interest / market cap",
-                     "long_short": "Long / short ratio", "liquidations": "Liquidations", "swing_failure": "Swing failure",
+                     "long_short": "Long / short ratio", "liquidations": "Liquidations",
                      "structure_short": "Pullback A-B-C · Short"}
 
 
