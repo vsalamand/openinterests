@@ -65,6 +65,8 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".bchange{margin-top:14px}.bchange summary{cursor:pointer;color:#58A6FF;padding:6px 0}"
        ".bnow{margin:6px 0 0;font-size:12.5px;color:#C9C9C4}"
        ".bhow summary{cursor:pointer;color:#7A7A76;font-size:12px;margin-top:4px}"
+       ".bdet summary{cursor:pointer;color:#7A7A76;font-size:12.5px;padding:4px 0}.bfig2{width:100%;border-collapse:collapse;font-size:12.5px;color:#9A9A96}"
+       ".bfig2 td{padding:4px 6px;border-top:1px solid #1E1E22;vertical-align:top}"
        ".bsentence{margin:6px 0 0;font-size:13px;line-height:1.45;color:#C9C9C4}"
        ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
        "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
@@ -469,7 +471,6 @@ SCRIPT = r"""
     try { localStorage.setItem("oi-preview-coins", list.join(", ")); } catch (e) {}
     say("Reading " + list.length + " markets…");
     var body = {id: K.id, coins: list}; if (S.draft) { body.draft = true; } else { body.version = S.doc.version; }
-    if (S.chartCoin) body.chart = S.chartCoin;
     fetch("/api/strategies/preview", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify(body)})
       .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (r) {
         if (r[0] !== 200) return say(r[1].say || "No preview.");
@@ -482,7 +483,8 @@ SCRIPT = r"""
     var P = S.preview, h = "", row = null, planned = [];
     if (P && P.preview) {
       planned = (P.preview.result.instruments || []).filter(function (r) { return r.plan_rows && !r.plan_rows.some(function (x) { return x[0] === "No plan"; }); });
-      row = planned.filter(function (r) { return r.chart; })[0] || null;
+      var charted = planned.filter(function (r) { return r.chart; });
+      row = charted.filter(function (r) { return r.coin === S.chartCoin; })[0] || charted[0] || null;
     }
     if (!P || !P.preview) { h += '<p class="bsay">No preview yet: run one to see the plan on a market\'s chart.</p><button class="bbtn" data-k="run">Run preview</button>'; }
     else if (!planned.length) { h += '<p class="bsay">No market of this sample has a plan. Run the preview on other markets to see one.</p><button class="bbtn" data-k="run">Run again</button>'; }
@@ -491,14 +493,25 @@ SCRIPT = r"""
       h += '<div class="bset"><label class="bplab">Market <select data-k="coin">' + planned.map(function (r) {
         return "<option" + (row && r.coin === row.coin ? " selected" : "") + ">" + esc(r.coin) + "</option>"; }).join("") + "</select></label></div>";
       if (row) {
-        h += '<h3 class="btitle">' + esc(row.chart.title) + '</h3><div id="bchart" class="bchart"></div><table class="bfig">' + row.plan_rows.map(function (x) {
-          return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td><td>" + esc(x[2] || "") + "</td></tr>"; }).join("") + "</table>";
+        //: FOUR FIGURES DECIDE (UX review 2026-10-09): the worst allowed entry, the stop, the Target with its
+        //: risk-reward, the loss at the stop; the execution status never hidden; the rest under « Details »
+        var by = {}, KEY = ["Maximum buy price", "Minimum sell price", "Stop", "Target", "Loss at the stop"];
+        row.plan_rows.forEach(function (x) { by[x[0]] = x; });
+        var tr = function (x, note) { return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td><td>" + esc(note === undefined ? x[2] || "" : note) + "</td></tr>"; };
+        var rr = by["Risk-reward"] ? by["Risk-reward"][1] : "";
+        h += '<h3 class="btitle">' + esc(row.chart.title) + '</h3><div id="bchart" class="bchart"></div><table class="bfig">' +
+          KEY.filter(function (k) { return by[k]; }).map(function (k) {
+            return tr(by[k], k === "Target" ? [by[k][2], rr].filter(Boolean).join(" · ") : undefined); }).join("") + "</table>";
+        var ex = by.Execution;
+        if (ex && ex[1] !== "Within the trader's limits today") h += '<p class="bnote">' + esc(ex[1] + (ex[2] ? " — " + ex[2] : "")) + "</p>";
+        var rest = row.plan_rows.filter(function (x) { return KEY.indexOf(x[0]) < 0 && ["Execution", "Status", "Risk-reward"].indexOf(x[0]) < 0; });
+        if (rest.length) h += '<details class="bdet"><summary>Details</summary><table class="bfig2">' + rest.map(function (x) { return tr(x); }).join("") + "</table></details>";
       } else { h += '<p class="bsay">Choose the market: the preview runs again to draw its plan.</p>'; }
     }
     el("btrade").innerHTML = h;
     Array.prototype.forEach.call(el("btrade").querySelectorAll("[data-k=run]"), function (b) { b.onclick = run; });
     var pick = el("btrade").querySelector("[data-k=coin]");
-    if (pick) pick.onchange = function () { S.chartCoin = pick.value; run(); };
+    if (pick) pick.onchange = function () { S.chartCoin = pick.value; trade(); };          // every chart is already here
     if (row && window.oiDrawChart) {
       //: the last 45 candles and room on the right: the plan's box readable, the signal candle marked,
       //: its three prices named on the axis
@@ -506,6 +519,11 @@ SCRIPT = r"""
       var c = oiDrawChart(el("bchart"), cp, {web: true});
       if (row.chart.signal) LightweightCharts.createSeriesMarkers(c.oiSeries, [{time: row.chart.signal, position: "belowBar",
         color: "#58A6FF", shape: "arrowUp"}]);
+      //: the last price is the signal candle's close, named — never an unnamed red line
+      c.oiSeries.applyOptions({priceLineVisible: false, lastValueVisible: false});
+      var last = cp.bars.length ? cp.bars[cp.bars.length - 1].close : null;
+      if (last !== null) c.oiSeries.createPriceLine({price: last, color: "#8b98a7", lineWidth: 1, lineStyle: 3, lineVisible: true,
+        axisLabelVisible: true, title: "Signal close"});
       [[cp.target, "#26a69a", "Target"], [cp.entry, "#58a6ff", cp.entry_label], [cp.stop, "#ef5350", "Stop"]].forEach(function (x) {
         c.oiSeries.createPriceLine({price: x[0], color: x[1], lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: x[2]}); });
       window.__oiTrade = row.chart;
