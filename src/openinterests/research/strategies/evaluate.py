@@ -365,6 +365,20 @@ def _generic(f, c, r):
         return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
                           "params": {"n": c["params"].get("n", "20" if e == "m.breakout_high" else "14")}},
                       r.coin, f.candles(w))
+    if e == "m.ema_vs_ema":                             # a fast EMA against a slow one, each the engine's
+        got = f.candles(w)
+        if isinstance(got, str):
+            return UNDECIDABLE, None, None, got
+        cs, at = got
+        fast, slow = int(c["params"]["fast"]), int(c["params"]["slow"])
+        for n in (fast, slow):
+            if len(cs) < n:
+                return UNDECIDABLE, None, at, (f"history too short: EMA {n} needs {n} closed candles, {len(cs)} "
+                                               f"available ({indicators.WINDOW} read at most)")
+        a, b = indicators.ema_last(cs, fast), indicators.ema_last(cs, slow)
+        ok = a > b if c["comparison"] == "above" else a < b
+        return ((PASS if ok else FAIL), f"EMA {fast} {a:.6g} vs EMA {slow} {b:.6g}", at,
+                None if ok else f"EMA {fast} {'below' if c['comparison'] == 'above' else 'above'} EMA {slow}")
     if e == "m.breakdown_low":                          # the close below the low of the N candles before
         got = f.candles(w)
         if isinstance(got, str):

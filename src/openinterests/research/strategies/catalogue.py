@@ -53,7 +53,7 @@ SYNONYMS = {"m.oi_change": "OI open interest change", "m.close_vs_ema": "EMA mov
             "m.upper_wick": "candle wick", "divergence": "RSI CVD divergence pivot",
             "m.rsi": "RSI momentum", "m.adx": "ADX trend strength", "m.change": "price change percent",
             "m.volume": "volume notional liquidity", "m.volume_change": "volume change",
-            "m.structure_abc": "ABC A-B-C structure pivot higher low", "m.breakout_high": "breakout high", "m.breakdown_low": "breakdown low short",
+            "m.structure_abc": "ABC A-B-C structure pivot higher low", "m.breakout_high": "breakout high", "m.breakdown_low": "breakdown low short", "m.ema_vs_ema": "EMA cross moving average fast slow",
             "m.relative_strength": "relative strength outperformance BTC ETH"}
 #: WHAT THE DATA ALLOWS, said where a value is free (Builder v3 §1: « EMA libre » never hides it)
 LIMITS = {"m.close_vs_ema": "Computed on the last 300 closed candles at most: an EMA of N needs N of them; "
@@ -63,7 +63,8 @@ LIMITS = {"m.close_vs_ema": "Computed on the last 300 closed candles at most: an
           "m.breakdown_low": "The close against the low of the N closed candles before it; fewer than N + 1, "
                              "and the criterion reads « history too short »."}
 #: A parameter's name as the builder shows it; the stored key never changes (fingerprints).
-PARAM_LABELS = {"pivot": "pivot confirmed after (candles)", "indicator": "indicator", "n": "period"}
+PARAM_LABELS = {"pivot": "pivot confirmed after (candles)", "indicator": "indicator", "n": "period",
+                "fast": "fast EMA", "slow": "slow EMA"}
 
 
 #: THE DIRECTION A CRITERION SERVES (usability mandate §2.4) — the structure's describes
