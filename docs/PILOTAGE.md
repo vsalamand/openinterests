@@ -126,7 +126,10 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    **Passe d'usage construite le 2026-10-09, NON déployée** (pages déployées après
    la séance) : lots 1 #832, 3 #833, 4a #834, 4b #835, 5a #836, 5b #837, 6 #838,
    9 #839, 10 #840, 11 #841, et la préparation de séance (swing failure nommé
-   dans « Not offered », phrase sans doublon). Écrans réels :
+   dans « Not offered », phrase sans doublon), puis la revue UX (3/5 → 4/5 :
+   #843 en-tête et résumé, #844 mots et recettes, #845 Trade, #846 refus en
+   clair et vocabulaire ; graphiques de tous les marchés planifiés RATIFIÉS par
+   Vincent le 2026-10-09, mandat §2.2 révisé). Écrans réels :
    `openinterests-reviews/13-strategy-builder-usability/real-screens/`. Étude
    Short complétée (lot 7) : `13-strategy-builder-step0/short-abc-v2/` ; question
    de taille minimale à trancher. **Checkpoint réservé** : la définition du swing

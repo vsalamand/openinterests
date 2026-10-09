@@ -70,7 +70,9 @@ unchanged in meaning. No preview yet = the chart area says so and offers
 Preview. The drawing reuses `chart.py` (`DRAW_JS`, `lwc.js` served by the
 site) through a new pure payload builder taking a plan and candles —
 `chart.payload` requires a fiche and is not forked. The preview response
-carries, for the chosen market only, the closed bars of the entry's timeframe.
+carries, for every market with a plan (ten at most, 90 candles each), the closed
+bars of the entry's timeframe, so choosing another market reads nothing again
+(revised 2026-10-09, ratified by Vincent; it said « the chosen market only »).
 
 ### 2.3 · One editing rule
 Every control (selects, inputs, window buttons, presets, radios, the allow
@@ -334,3 +336,7 @@ authorizes lots 1–11 and 12a); the agreement to lot 2's deployment; the swing
 failure definition (12a, reserved checkpoint); the unaided session of §8;
 after the Short study, whether it becomes a Builder entry option (§4); the
 source for liquidations and the long/short ratio, whenever he chooses.
+
+**Revision 2026-10-09** (Vincent: « inclut les graphiques et go pour ratifier »):
+§2.2 — the preview carries the chart of every market with a plan, not only the
+chosen market's (#845, after the product design review).
