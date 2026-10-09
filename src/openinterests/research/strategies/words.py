@@ -21,7 +21,7 @@ LABELS = {
     "ctx.funding": ("Funding", "now"), "ctx.oi_vs_72h": ("Open interest", "now"),
     "ctx.oi_vs_24h": ("Open interest", "now"), "retired.market_cap": ("Market cap", "CoinGecko"),
     "retired.breakout_volume": ("Breakout volume", "intraday"), "level.key": ("Level", "4h close"),
-    "divergence": ("Momentum fading", "4h"),
+    "divergence": ("Divergence", "4h"),
     "m.close_vs_ema": ("Trend", ""), "m.breakout_high": ("Breakout", ""), "m.breakdown_low": ("Breakdown", ""),
     "m.ema_vs_ema": ("EMA against EMA", ""), "m.rsi": ("RSI 14", ""),
     "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.volume": ("Volume", ""),
