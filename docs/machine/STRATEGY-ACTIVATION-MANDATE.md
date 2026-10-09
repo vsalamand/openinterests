@@ -82,7 +82,8 @@ later lot), never before.
 ### 2.1b · Momentum without privilege
 
 Vincent wants to remove Momentum like any strategy without breaking the Builder or the
-others' recommendations. On `main` today it is privileged in three ways (verified
+others' recommendations. The guarantee is **archiving Momentum without affecting the
+system**; physically deleting the `momentum_breakout` code is not covered. On `main` today it is privileged in three ways (verified
 2026-10-09), each removed:
 
 | Today | Where | After |
@@ -192,11 +193,16 @@ lines: not a material change of the budget. The engine's systemd unit is a
 
 ## 5 · Permissions
 
-**Opus may, without coming back**: lots 1–4 under `LIVRAISON.md`; merge them (the
+**Opus may, without coming back**: lots 1–4 and 4b under `LIVRAISON.md`; merge them (the
 `deploy/` unit ratified by Vincent first); run the engine on this Mac against Mainnet reads;
 deploy `main` to the VPS under the standing rule (deploy and check, never activate).
 
-**Opus may not**: activate or deactivate a strategy (Vincent's act, through the control);
+**On a local copy only** (this Mac, a copy of the production store, never the VPS's), for
+proof 11 and the engine's tests: deactivate, activate and archive any strategy, Momentum
+included.
+
+**Opus may not**: activate, deactivate or archive a strategy in production (Vincent's act,
+through the control);
 touch a module pinned by the Testnet GO; open any order path from a recommendation; change
 Momentum's rules; resume Testnet without a new GO; add a data source.
 
@@ -226,3 +232,7 @@ is withdrawn; Momentum's detection obeys the register (lot 4).
 **Revision 2026-10-09, d** (review forwarded by Vincent: Momentum must be removable like any
 strategy): §2.1b and lot 4b remove Momentum's three privileges; proof 11 is the local trial;
 budget +1 PR, +200–300 lines.
+
+**Revision 2026-10-09, e** (review forwarded by Vincent): lot 4b in the permissions;
+deactivating and archiving allowed on a local copy for the trial, never in production; the
+guarantee named « archive Momentum without affecting the system ».
