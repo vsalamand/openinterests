@@ -177,7 +177,7 @@ SCRIPT = r"""
     return fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
-  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft; S.undo = !!j.undo;
+  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft;
     if ("archived" in j) S.archived = j.archived; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
@@ -185,7 +185,6 @@ SCRIPT = r"""
   function op(body) { status("Saving…"); post("edit", body).then(function (r) {
     if (r[0] !== 200) { refuse(r[1].say || "nothing written."); return render(); }
     say(""); take(r[1], !!r[1].draft); render();
-    if (body.op === "undo") return status("Undone · " + paris(Date.now(), true));
     status("Saved · " + paris(Date.now(), true)); }); }
   //: ONE VOCABULARY FOR A TIMEFRAME (UX review 2026-10-09), as the server words it
   var WN = {"1D": "Daily", "1W": "Weekly", "now": "Now"};
@@ -195,9 +194,9 @@ SCRIPT = r"""
     var d = S.doc, v = d.version, st = "";
     //: THE STATES BY THE NAME, never merged: draft · saved version · in service (Builder v2) — short pills
     if (S.draft) { st += '<span class="dir d-wait">Draft</span>'; }
-    var saved = S.draft ? d.from_version : v;
-    if (saved) st += '<span class="dir d-both">v' + saved + "</span>";
-    if (S.running) st += '<span class="dir d-long">In service · v' + S.running + "</span>";
+    //: NO VERSION ON SCREEN (Vincent, 2026-10-09): each Save still freezes its rules underneath, for the plans' record
+    if (!S.draft && v) st += '<span class="dir d-both">Saved</span>';
+    if (S.running) st += '<span class="dir d-long">In service</span>';
     if (S.archived) { st += '<span class="dir d-both">Archived</span>'; }
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
     el("bstates").innerHTML = st;
@@ -210,11 +209,9 @@ SCRIPT = r"""
                ["Plan", comp ? [modVal(comp, "direction"), modVal(comp, "stop"), modVal(comp, "target")].join(" · ") : "No plan"],
                ["Size", modVal(comp || {}, "size")]];
     el("bsummary").innerHTML = sum.map(function (r) { return '<div class="sb"><div class="sk">' + r[0] + '</div><div class="sv">' + esc(r[1]) + "</div></div>"; }).join("");
-    el("bundo").disabled = !S.undo;
-    el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save as v" + d.version : "Saved";
+    el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save" : "Saved";
     el("bsave").className = "bbtn" + (S.draft ? " pri" : "");
 
-    el("bvers").href = "strategies/" + K.id + "/versions/";
    pin(); }
   function nav() {
     var html = SECTIONS.map(function (s) { return '<button data-sec="' + s[0] + '" aria-current="' + (S.section === s[0]) + '">' + s[1] + "</button>"; }).join("");
@@ -633,10 +630,9 @@ SCRIPT = r"""
         S.archived = verb === "archive"; status(S.archived ? "Archived: out of the list, its versions and pages kept." : "Restored to the list."); top(); }); };
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
   el("baddlvl").onclick = function () { editLevel(-1); };
-  el("bundo").onclick = function () { op({op: "undo"}); };
   el("bsave").onclick = function () { post("save").then(function (r) {
     if (r[0] !== 200) return refuse(r[1].say);
-    status("Saved as v" + r[1].version.version + " — not activated."); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
+    status("Saved · " + paris(Date.now(), true)); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
   el("bmore").onclick = function (ev) { ev.stopPropagation(); el("bmenu").hidden = !el("bmenu").hidden; };
   document.addEventListener("click", function () { el("bmenu").hidden = true; });
   el("bdiscard").onclick = function () { post("discard").then(function () { location.reload(); }); };
@@ -663,11 +659,11 @@ def builder_page(ident: str, name: str) -> str:
          "risk": [list(f) for f in edit_page.RISK]}
     body = (pages.CSS + CSS + '<div class="btop"><div class="brow">'
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
-            '<button class="bbtn" id="bundo">Undo</button><button class="bbtn pri" id="bsave">Save</button>'
+            '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
-            '<a id="bvers" href="strategies/">Versions and differences</a>'
+            ''
             '<button id="barchive">Archive</button></div></div>'
             '<div class="bhead"><div class="bsum" id="bsummary"></div></div>'
             '<nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
