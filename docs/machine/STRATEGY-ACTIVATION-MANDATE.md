@@ -79,6 +79,23 @@ refused, with its reason, when the version needs a faster clock: a signal-candle
 would miss three closes in four. Such a strategy activates once the 1h clock exists (a
 later lot), never before.
 
+### 2.1b · Momentum without privilege
+
+Vincent wants to remove Momentum like any strategy without breaking the Builder or the
+others' recommendations. On `main` today it is privileged in three ways (verified
+2026-10-09), each removed:
+
+| Today | Where | After |
+|---|---|---|
+| Recreated at every editor start | `store.seed` (`scripts/machine/strategy_editor.py`) writes its identity and versions when missing | the store is seeded **once**, its first initialisation recorded; a strategy archived or removed is never written back |
+| « In service » by default | `store.RUNNING`, a constant from code | read from the activation register only (§2.1) |
+| A source for other strategies | `editor.edit`'s « result » operation takes Momentum's template for a structure plan; `pages` falls back to Momentum when the store is empty | the template a version uses is carried by its own document; no page or operation reads Momentum to build another strategy |
+
+**Removing a strategy** is archiving it — never erasing (Builder v3 decision): deactivated
+first (archiving an active strategy stays refused), then out of the list, its versions and
+its recommendations or plans kept, readable and followed. Momentum's detection, finding
+Momentum inactive or archived, issues nothing.
+
 ### 2.2 · The document engine
 
 A detection for active documents, beside Momentum's (which stays its own code): at each
@@ -128,10 +145,12 @@ separate decision (§6), outside these lots.
 | 2 | The document engine at each 4h close (shared Mainnet reads, evaluate, compose, one per signal) with its data, cadence and capital controls, writing recommendations | without capital |
 | 3 | Recommendation surfaces: Screener rows and page by strategy name; the Telegram card, no order button | without capital |
 | 4 | Deactivation end to end, Momentum included: its detection reads the register (`detect.py`, not pinned) — no new plan or recommendation at the next close, the issued ones followed to their validity | without capital |
+| 4b | Momentum without privilege (§2.1b): seeded once, never recreated; « in service » from the register only; no other strategy built from Momentum; archived Momentum issues nothing | without capital |
 | 5 | Checkpoint: one strategy activated by Vincent, its Mainnet recommendations on real closes, then deactivated; real screens | Vincent's act |
 
-Budget: 5 lots, about 8–11 PRs, 1 400–2 000 lines with tests; stop line day 10 — past it,
-report the exact head and what is missing, and wait. The engine's systemd unit is a
+Budget: 6 lots, about 9–13 PRs, 1 600–2 300 lines with tests; stop line day 11 — past it,
+report the exact head and what is missing, and wait. Lot 4b adds about one PR and 200–300
+lines: not a material change of the budget. The engine's systemd unit is a
 `deploy/` change: ratified by Vincent before merge (`LIVRAISON.md`, « Merger »).
 
 ## 4 · Proofs owed
@@ -162,6 +181,14 @@ report the exact head and what is missing, and wait. The engine's systemd unit i
 9. **Estimate**: with the reference base, every size and loss rendered as « est. » with the
    base and its date.
 10. **Real screens** at 400 and 1 280 px, no sentence of explanation (Vincent, 2026-10-09).
+11. **Removing Momentum — a local trial** on a copy of the production store, on this Mac:
+    deactivate then archive Momentum; restart the editor and the site rendering; run the
+    detection and the document engine on a recorded close that gave Momentum plans.
+    Pass when: Momentum does not come back (not in the list, not in service, no file
+    rewritten by the seed); it issues no plan; another active strategy still issues its
+    recommendation; the Builder opens, creates and saves a new strategy with a structure
+    plan; Momentum's former plans still render on the Screener and the Journal and their
+    follow still runs. The same trial as an automated test on recorded fixtures.
 
 ## 5 · Permissions
 
@@ -195,3 +222,7 @@ covered by the 4h engine; a size on the reference amount shown as a dated estima
 **Revision 2026-10-09, c** (Vincent: « Momentum est une stratégie comme les autres. Elle doit
 être activable et désactivable comme les autres »): revision b's « readable, not switchable »
 is withdrawn; Momentum's detection obeys the register (lot 4).
+
+**Revision 2026-10-09, d** (review forwarded by Vincent: Momentum must be removable like any
+strategy): §2.1b and lot 4b remove Momentum's three privileges; proof 11 is the local trial;
+budget +1 PR, +200–300 lines.
