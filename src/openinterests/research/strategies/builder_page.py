@@ -17,8 +17,13 @@ from . import catalogue, edit_page, pages
 
 h = ui.h
 CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:#0B0B0D;border-bottom:1px solid #1E1E22;"
-       "padding:10px 16px}.brow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.brow h1{flex:1;margin:0;font-size:19px;"
-       "font-weight:600;min-width:160px}.bbtn{border:1px solid #2A2A2F;background:#141416;color:#F2F2F0;border-radius:10px;"
+       "padding:10px 16px}.brow{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}.brow h1{flex:1;margin:0;font-size:19px;"
+       "font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+       "@media(max-width:520px){.brow h1{font-size:16px}.brow .bbtn{padding:7px 10px}}"
+       ".bhead{padding:10px 16px 12px;border-bottom:1px solid #1E1E22}.bsum{margin:10px 0 0;display:grid;gap:6px;font-size:13px}"
+       ".bsum div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px}.bsum dt{color:#9A9A96}.bsum dd{margin:0;color:#E4E4E0;line-height:1.45}"
+       ".bsum summary{cursor:pointer;color:#58A6FF}.bsum ul{margin:6px 0 0;padding-left:18px;color:#C9C9C4}"
+       ".bbtn{border:1px solid #2A2A2F;background:#141416;color:#F2F2F0;border-radius:10px;"
        "padding:8px 14px;font:inherit;font-weight:500;cursor:pointer;text-decoration:none}.bbtn.pri{background:#F2F2F0;color:#0B0B0D}"
        ".bbtn:disabled{opacity:.45;cursor:not-allowed}.bst{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chipst{font-size:12px;"
        "border-radius:999px;padding:2px 10px;border:1px solid #2A2A2F;color:#9A9A96}.chipst.draft{color:#FBBF24;border-color:transparent;"
@@ -52,7 +57,8 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "font:inherit;font-weight:600;padding:13px 2px;cursor:pointer;text-align:left}.bfamh span{margin-left:auto;color:#9A9A96;"
        "font-weight:400;font-size:13px}.bmet{border:1px solid #1E1E22;border-radius:12px;margin:0 0 8px;padding:11px 13px;background:#111114}"
        ".bmet label{display:flex;gap:10px;cursor:pointer}.bmet input[type=checkbox]{width:18px;height:18px;accent-color:#58A6FF}"
-       ".bstatus{margin:4px 0 0;font-size:12.5px;color:#9A9A96;min-height:1em}.bstatus.no{color:#FB7185}"
+       ".bstatus{margin:4px 0 0;font-size:12.5px;color:#9A9A96;min-height:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+       ".bstatus.no{color:#FB7185}"
        ".btitle{font-size:14px;margin:12px 0 6px}.bchart{height:300px;border:1px solid #1E1E22;border-radius:12px;overflow:hidden}"
        ".bfig{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}.bfig td{padding:5px 6px;border-top:1px solid #1E1E22;vertical-align:top}"
        ".bfig td:nth-child(2){font-variant-numeric:tabular-nums;white-space:nowrap}.bfig td:nth-child(3){color:#9A9A96}"
@@ -137,9 +143,15 @@ SCRIPT = r"""
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
     el("bstates").innerHTML = st;
     el("bname").textContent = d.name; document.title = d.name;
-    el("bsentence").textContent = S.words.sentence || "";
+    //: THE SUMMARY IN FOUR LINES (UX review 2026-10-09), the conditions folded — kept open once opened
+    var li = function (x) { return "<li>" + esc(x) + "</li>"; };
+    el("bsummary").innerHTML = (S.words.summary || []).map(function (r) {
+      return "<div><dt>" + esc(r.label) + "</dt><dd>" + (r.items && r.items.length ? '<details id="bwhen"' + (S.whenOpen ? " open" : "") + "><summary>" +
+        esc(r.text) + "</summary><ul>" + r.items.map(li).join("") + "</ul></details>" : esc(r.text)) + "</dd></div>"; }).join("");
+    if (el("bwhen")) el("bwhen").ontoggle = function () { S.whenOpen = el("bwhen").open; };
     el("bundo").disabled = !S.undo;
     el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save as v" + d.version : "Saved";
+    el("bsave").className = "bbtn" + (S.draft ? " pri" : "");
 
     el("bvers").href = "strategies/" + K.id + "/versions/";
    pin(); }
@@ -542,15 +554,15 @@ def builder_page(ident: str, name: str) -> str:
     body = (pages.CSS + CSS + '<div class="btop"><div class="brow">'
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><h1 id="bname">{h(name)}</h1>'
             '<button class="bbtn" id="bundo">Undo</button><button class="bbtn pri" id="bsave">Save</button>'
-            '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div><div class="bst" id="bstates"></div>'
+            '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
-            '<p class="bsentence" id="bsentence"></p>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             '<a id="bvers" href="strategies/">Versions and differences</a>'
             '<button id="barchive">Archive</button>'
             '<p class="off" style="padding:9px 12px;margin:0;max-width:300px">In service today: one version of Momentum Breakout Swing; '
             'every other version and strategy produces plans in preview only. Activating a saved version is a separate '
             'decision; deactivating stops new plans, and open positions are managed to their end.</p></div></div>'
+            '<div class="bhead"><div class="bst" id="bstates"></div><dl class="bsum" id="bsummary"></dl></div>'
             '<nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
             '<p class="say" id="bsay"></p>'
             '<section id="s-universe" hidden><h2>Universe</h2><p class="bsub">The markets the strategy reads: every market, or only '

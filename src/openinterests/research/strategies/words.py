@@ -345,7 +345,7 @@ def _markets(doc: dict) -> str:
     return f"{where} over {_money(u['notional_24h_floor'])}"
 
 
-def _when(doc: dict) -> str:
+def _conditions(doc: dict) -> list:
     said = []
     for c in doc["selection"]["criteria"]:
         if c.get("enabled") is False:
@@ -354,6 +354,11 @@ def _when(doc: dict) -> str:
         if rule_ == "A‑B‑C confirmed":                   # the label already names the structure
             rule_ = "confirmed"
         said.append(f"{label} {rule_}" + (f" ({where})" if where and where not in ("read", "now") else ""))
+    return said
+
+
+def _when(doc: dict) -> str:
+    said = _conditions(doc)
     return "when " + "; ".join(said) if said else "no criterion yet"
 
 
@@ -395,8 +400,23 @@ def sentence(doc: dict, *, capital: "str | None" = None) -> str:
     return " · ".join(parts)
 
 
+def summary(doc: dict, *, capital: "str | None" = None) -> list:
+    """THE SENTENCE IN FOUR SHORT LINES (UX review 2026-10-09): Markets · When · Trade · Size,
+    the conditions counted on their line and listed apart — the same words as `sentence`."""
+    from .composition import read
+    said = _conditions(doc)
+    n = len(said)
+    when = ("no criterion yet" if not n else "1 condition" if n == 1 else f"{n} conditions, all passing")
+    comp, kind = read(doc), doc["result"]["kind"]
+    out = [{"label": "Markets", "text": _markets(doc)}, {"label": "When", "text": when, "items": said},
+           {"label": "Trade", "text": " · ".join(_plan(doc, comp)) if comp else KINDS[kind]}]
+    if kind.startswith("plan:"):
+        out.append({"label": "Size", "text": sentence(doc, capital=capital).split(" · ")[-1]})
+    return out
+
+
 def of(doc: dict, *, capital: "str | None" = None) -> dict:
     """The words of a whole document, for the editor's page."""
     return {"universe": list(universe(doc)), "criteria": [list(criterion(c)) for c in doc["selection"]["criteria"]],
             "kind": KINDS[doc["result"]["kind"]], "result": result(doc), "risk": risk(doc, capital=capital),
-            "sentence": sentence(doc, capital=capital)}
+            "sentence": sentence(doc, capital=capital), "summary": summary(doc, capital=capital)}
