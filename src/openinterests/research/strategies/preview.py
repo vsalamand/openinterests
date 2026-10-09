@@ -107,12 +107,13 @@ def needs_4h_comparators(*docs) -> bool:
 
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
              oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False, oi_windows=(),
-             funding_24h=False) -> tuple:
-    """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself)."""
-    if not coins or len(coins) > MAX_INSTRUMENTS:
-        raise ValueError(f"a preview reads 1 to {MAX_INSTRUMENTS} instruments")
+             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None) -> tuple:
+    """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself). The
+    engine passes its own `limit` and the capture it already read (`ctx`), read once a close."""
+    if not coins or len(coins) > limit:
+        raise ValueError(f"a preview reads 1 to {limit} instruments")
     signal = now_ms // H4 * H4 - H4
-    ctx = contexts(pacer=pacer, sizes=True)
+    ctx = ctx or contexts(pacer=pacer, sizes=True)
     t = ctx["t_ms"]
 
     def candles(coin, interval, days):

@@ -1,0 +1,196 @@
+"""THE DOCUMENT ENGINE (activation mandate §2.2–§2.3, ratified 2026-10-09): at each 4h close,
+every active version — but Momentum's v6, which keeps its own engine — is judged on
+Hyperliquid Mainnet reads and, for every market it selects, issues a RECOMMENDATION:
+direction, entry, stop, Target, validity and risk, with the identity and the fingerprint of
+the rules that produced it. A recommendation is not an order: nothing here reads a key,
+builds an order, writes an intention or calls Hyperliquid's /exchange (the guard test).
+
+Controls:
+- DATA — Mainnet reads only; a criterion undecidable selects nothing (unknown is never a
+  pass) and the market is named in the close's record; closed candles only (the evaluator's).
+- CADENCE — one pass per 4h close, after it is served; a close passed already is skipped; a
+  close missed is recorded « missed », never caught up; one recommendation per (strategy,
+  market, signal); a recommendation expires at its validity.
+- CAPITAL — the base the strategy names, read and dated: the reference amount gives a
+  DATED ESTIMATE (never Mainnet capital available); the account value is not read for
+  Mainnet recommendations until the capital mandate's switch: no recommendation, never a
+  default; a risk above the trader's limits is issued and says so, never resized.
+"""
+from __future__ import annotations
+
+import json
+from decimal import Decimal as D
+from pathlib import Path
+
+from openinterests.research.momentum_breakout import pivot4h
+from openinterests.research.momentum_breakout import record as rec
+
+from . import composer, composition, document as doc, momentum, store
+from . import evaluate as ev
+
+H4, DAY = ev.H4, ev.DAY
+DIR = "recommendations"
+CLOSES = "closes.jsonl"
+SCHEMA = "strategy-recommendation/1"
+#: Momentum's version in service keeps its own engine (`momentum_breakout.detect`)
+OWN_ENGINE = {(momentum.ID, max(momentum.DATES))}
+
+
+def _dir(root) -> Path:
+    return Path(root) / DIR
+
+
+def closes(root) -> list:
+    p = _dir(root) / CLOSES
+    return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
+
+
+def _note_close(root, entry: dict) -> None:
+    p = _dir(root) / CLOSES
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a") as f:
+        f.write(json.dumps(entry, sort_keys=True, default=str) + "\n")
+
+
+def recommendations(root) -> list:
+    d = _dir(root)
+    return [json.loads(p.read_text()) for p in sorted(d.glob("*.json"))] if d.exists() else []
+
+
+def universe(d: dict, ctx: dict) -> list:
+    """The markets a version reads at this close: its list, or Hyperliquid's own / every market,
+    over its 24h volume floor — from the capture, read once."""
+    u, floor = d["selection"]["universe"], D(d["selection"]["universe"]["notional_24h_floor"])
+    names = list(u["allow"]) if u.get("allow") else [c for c in ctx["ctx"] if u["markets"] == "all" or ":" not in c]
+    return sorted(c for c in names if c in ctx["ctx"] and D(str(ctx["ctx"][c][4])) >= floor)
+
+
+def _capital(root, d: dict):
+    """(amount, base record) or (None, why): the base read and dated, never a default."""
+    if d["risk"]["capital_base"] != "reference":
+        return None, "the account value is not read for Mainnet recommendations yet"
+    cap = rec.read_capital(root)
+    if not cap:
+        return None, "the reference amount is not entered"
+    return D(str(cap["reference_usd"])), {"base": "reference", "base_amount": str(cap["reference_usd"]),
+                                          "base_set_at": cap["set_at"], "estimate": True}
+
+
+def signal_key(coin: str, comp: dict, plan: dict) -> str:
+    """One recommendation per (strategy, market, signal): the structure's identity, or the
+    signal candle's close."""
+    if comp["entry"]["kind"] == "structure" and plan.get("structure"):
+        return pivot4h.identity(coin, {k: (int(v) if k.endswith("_at") else v) for k, v in plan["structure"].items()})
+    return f"{coin}-{plan['signal_close_ms']}"
+
+
+def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str) -> tuple:
+    """(recommendations, {coin: why not}) for one active version on this close's readings — pure
+    but for the capital read."""
+    comp = composition.read(d)
+    amount, base = _capital(root, d)
+    out, why = [], {}
+    for coin, r in sorted(readings.items()):
+        verdict = ev.evaluate(d, r)
+        if not verdict["selected"]:
+            first = verdict["first"]
+            if first is not None and first.state in (ev.UNDECIDABLE, ev.NOT_COMPUTED):
+                why[coin] = f"{first.element}: {first.reason or first.state}"        # unknown is never a pass
+            continue
+        if amount is None:
+            why[coin] = base
+            continue
+        if sizes.get(coin) is None:
+            why[coin] = "size decimals not served"
+            continue
+        plan = composer.plan(d, r, sz=sizes[coin], capital_usd=amount, daily_full=daily_full(coin))
+        if isinstance(plan, str):
+            why[coin] = plan
+            continue
+        key = signal_key(coin, comp, plan)
+        worst = plan.get("worst_entry") or plan.get("buy_limit")
+        out.append({
+            "schema": SCHEMA, "id": f"{d['id']}--{key}", "issued_at": issued_at, "close": rec.iso(close_ms),
+            "strategy": {"id": d["id"], "name": d["name"], "version": d["version"], "sha256": doc.fingerprint(d)},
+            "network": "mainnet", "instrument": coin, "direction": plan.get("direction", comp["direction"]),
+            "entry": {"reference_price": str(plan.get("reference_price") or plan.get("plan_reference_price") or ""),
+                      "worst_entry": str(worst), "how": plan.get("reference_how", "")},
+            "stop": str(plan["initial_stop"]), "target": {"price": str(plan["target"]["price"]), "kind": plan["target"]["kind"]},
+            "valid_until": rec.iso(int(plan["valid_until_ms"])), "valid_until_ms": int(plan["valid_until_ms"]),
+            "risk": dict(base, per_plan=d["risk"]["risk_per_plan"], size=str(plan["size_ref"]),
+                         loss=str(plan.get("loss") or plan.get("risk_ref_usd"))),
+            "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
+            "verdicts": [{"element": v.element, "value": v.value, "at_ms": v.at_ms} for v in verdict["verdicts"] if v.state == ev.PASS],
+            "status": "open", "events": [{"at": issued_at, "kind": "issued"}]})
+    return out, why
+
+
+def active_documents(root) -> list:
+    return [store.load(root, ident, v) for ident, v in sorted(store.running(root).items()) if (ident, v) not in OWN_ENGINE]
+
+
+def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None) -> dict:
+    """One pass for the 4h close just passed; its record appended to closes.jsonl."""
+    from . import preview
+    close_ms = now_ms // H4 * H4
+    done = {c["close_ms"] for c in closes(root)}
+    if close_ms in done:
+        return {"close_ms": close_ms, "status": "skipped"}
+    if done:                                             # a close missed is recorded, never caught up
+        for c in range(max(done) + H4, close_ms, H4):
+            _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
+    issued_at = rec.iso(now_ms)
+    _expire(root, now_ms)
+    docs = active_documents(root)
+    if not docs:
+        entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0}
+        _note_close(root, entry)
+        return entry
+    ctx = contexts(pacer=pacer, sizes=True)
+    coins = sorted({c for d in docs for c in universe(d, ctx)})
+    readings = {}
+    if coins:
+        extra = {} if klines is None else {"klines": klines}
+        readings, _instants, _ = preview.readings(
+            coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
+            cvd=preview.cvd_intervals(*docs), intraday=preview.candle_intervals(*docs),
+            comparators_4h=preview.needs_4h_comparators(*docs), oi_windows=preview.capture_needs(*docs)[0],
+            funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, **extra)
+    full = {}
+
+    def daily_full(coin):
+        if coin not in full:
+            try:
+                full[coin] = preview._closed(read(coin, "1d", now_ms - preview.FULL_HISTORY_DAYS * DAY, now_ms, pacer=pacer),
+                                             DAY, close_ms)
+            except Exception:                            # noqa: BLE001 — a missing history is named by the plan
+                full[coin] = []
+        return full[coin]
+
+    known = {r["id"] for r in recommendations(root)}
+    issued, why = 0, {}
+    for d in docs:
+        mine = {c: readings[c] for c in universe(d, ctx) if c in readings}
+        recs, notes = judge(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
+                            close_ms=close_ms, issued_at=issued_at)
+        why[d["id"]] = notes
+        for r in recs:
+            if r["id"] in known:                         # one recommendation per signal
+                continue
+            _dir(root).mkdir(parents=True, exist_ok=True)
+            (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
+            known.add(r["id"])
+            issued += 1
+    entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
+             "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
+             "not_issued": why}
+    _note_close(root, entry)
+    return entry
+
+
+def _expire(root, now_ms: int) -> None:
+    for r in recommendations(root):
+        if r["status"] == "open" and r["valid_until_ms"] <= now_ms:
+            r["status"] = "expired"
+            r["events"].append({"at": rec.iso(now_ms), "kind": "expired"})
+            (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
