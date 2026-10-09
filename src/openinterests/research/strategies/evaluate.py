@@ -365,6 +365,17 @@ def _generic(f, c, r):
         return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
                           "params": {"n": c["params"].get("n", "20" if e == "m.breakout_high" else "14")}},
                       r.coin, f.candles(w))
+    if e == "m.breakdown_low":                          # the close below the low of the N candles before
+        got = f.candles(w)
+        if isinstance(got, str):
+            return UNDECIDABLE, None, None, got
+        cs, at = got
+        n = int(c["params"].get("n", "20"))
+        if len(cs) < n + 1:
+            return UNDECIDABLE, None, at, f"history too short: {n + 1} closed candles needed, {len(cs)} available"
+        low = min(k["l"] for k in cs[-1 - n:-1])
+        ok = cs[-1]["c"] < low
+        return (PASS if ok else FAIL), str(low), at, None if ok else "no breakdown"
     if (e, w) in registry.WINDOW_SOURCE:
         tf, n = registry.WINDOW_SOURCE[(e, w)]
         got = f.candles(tf)

@@ -82,6 +82,9 @@ CATALOGUE.update({
                        {"n": ("21", "50", "200"), "window": TIMEFRAMES}),
     "m.breakout_high": ("Trend", "the close above the high of the N candles before", ("closes_above",),
                         {"n": ("10", "20", "55"), "window": TIMEFRAMES}),
+    #: the mirror of the breakout (usability mandate lot 9)
+    "m.breakdown_low": ("Trend", "the close below the low of the N candles before", ("closes_below",),
+                        {"n": ("10", "20", "55"), "window": TIMEFRAMES}),
     "m.rsi": ("Momentum", "RSI 14, Wilder, on closed candles", ("between", "above", "below"), {"window": TIMEFRAMES}),
     "m.adx": ("Momentum", "ADX 14 on closed candles", ("above", "below"), {"window": TIMEFRAMES}),
     "m.change": ("Price change", "the price change over the window", ("between", "at_most", "at_least"),
@@ -136,10 +139,10 @@ def _dec(x) -> "Decimal | None":
 #: FREE INTEGER PARAMETERS (Builder v3 §1, Vincent 2026-10-08): any value in the range, the
 #: catalogue's own values only suggestions. The EMA reads at most `indicators.WINDOW` (300)
 #: closed candles; the breakout compares with the N candles before the last.
-FREE = {("m.close_vs_ema", "n"): (2, 300), ("m.breakout_high", "n"): (2, 299)}
+FREE = {("m.close_vs_ema", "n"): (2, 300), ("m.breakout_high", "n"): (2, 299), ("m.breakdown_low", "n"): (2, 299)}
 #: OPTIONAL PARAMETERS, read at their default when absent — a saved criterion is never
 #: rewritten, its fingerprint never moves.
-OPTIONAL = {("m.breakout_high", "n"): "20"}
+OPTIONAL = {("m.breakout_high", "n"): "20", ("m.breakdown_low", "n"): "20"}
 
 
 def _criterion(c, path, errors):
