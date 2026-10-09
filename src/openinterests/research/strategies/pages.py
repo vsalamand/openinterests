@@ -53,14 +53,15 @@ def catalogue(root, *, fiches=()) -> str:
     for ident in idents:
         vs = _versions(root, ident)
         d = store.draft(root, ident) if root and store.strategies(root) else None
-        shown = d or (next((v for v in vs if v["version"] == store.RUNNING.get(ident)), vs[-1]) if vs else None)
+        live = store.running(root).get(ident) if root else store.IN_SERVICE_BEFORE_THE_REGISTER.get(ident)
+        shown = d or (next((v for v in vs if v["version"] == live), vs[-1]) if vs else None)
         if shown is None:
             continue
         #: ONE ROW PER STRATEGY, OPENING ITS BUILDER (Vincent, 2026-10-09): its conditions, its side, one state
         on = sum(1 for c in shown["selection"]["criteria"] if c.get("enabled") is not False)
         comp = composition.read(shown)
         sub = f"{on} condition{'s' if on != 1 else ''}" + (f" · {comp['direction'].capitalize()}" if comp else "")
-        pills = ([("In service", "on")] if ident in store.RUNNING else []) + ([("Draft", "draft")] if d else []) or [("Saved", "")]
+        pills = ([("Active", "on")] if live else []) + ([("Draft", "draft")] if d else []) or [("Saved", "")]
         rows.append(f'<a class="row" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(shown["name"])}</div>'
                     f'<div class="sub">{h(sub)}</div></div><div class="end">'
                     + " ".join(f'<span class="pill {c}">{h(t)}</span>' for t, c in pills) + '</div></a>')

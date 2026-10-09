@@ -9,7 +9,7 @@
 A VERSION IS NEVER REWRITTEN: saving a draft writes the next version, and saving one
 whose rules are its base version's writes none. Momentum's versions are exported from
 the code once (`seed`). Which version RUNS is the engine's, never the store's: today
-Momentum v4 (`RUNNING`); nothing saved here runs.
+the activation register's (`running`, activation mandate §2.1).
 """
 from __future__ import annotations
 
@@ -22,8 +22,10 @@ from . import document as doc
 from . import momentum
 
 ROOT_NAME = "strategies"
-#: THE ONE STRATEGY THAT RUNS, AND ITS VERSION — read from the engine, never chosen here.
-RUNNING = {momentum.ID: max(momentum.DATES)}
+#: BEFORE ANY ACTIVATION, the version in service is Momentum's v6 (activation mandate §2.1):
+#: the register's absence means exactly that, never « nothing runs ».
+IN_SERVICE_BEFORE_THE_REGISTER = {momentum.ID: max(momentum.DATES)}
+REGISTER = "activations.jsonl"
 _ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 
 
@@ -191,9 +193,9 @@ def preview_state(root, ident) -> dict:
 
 def archive(root, ident, *, now: str) -> dict:
     """Out of the list, never erased: its versions, its preview, its pages and the origin of
-    its plans stay. The strategy in service is never archived directly."""
-    if ident in RUNNING:
-        raise StoreRefusal("the strategy in service cannot be archived: deactivating it is a separate decision")
+    its plans stay. An active strategy is deactivated first."""
+    if ident in running(root):
+        raise StoreRefusal("an active strategy cannot be archived: deactivate it first")
     s = _identity(root, ident)
     _write(_dir(root, ident) / "strategy.json", dict(s, archived_at=now))
     return dict(s, archived_at=now)
@@ -207,3 +209,90 @@ def restore(root, ident) -> dict:
 
 def archived(root, ident) -> bool:
     return "archived_at" in _identity(root, ident)
+
+
+# -- the activation register (activation mandate §2.1) ------------------------------------------
+
+def _register_path(root) -> Path:
+    return Path(root) / ROOT_NAME / REGISTER
+
+
+def register(root) -> list:
+    """Every activation and deactivation, oldest first."""
+    p = _register_path(root)
+    return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
+
+
+def running(root) -> dict:
+    """{strategy: active version}, replayed from the register; before any entry, Momentum v6."""
+    entries = register(root)
+    if not entries:
+        return dict(IN_SERVICE_BEFORE_THE_REGISTER)
+    out = {}
+    for e in entries:
+        if e["event"] == "activate":
+            out[e["strategy"]] = e["version"]
+        else:
+            out.pop(e["strategy"], None)
+    return out
+
+
+#: THE ENGINE PASSES AT THE 4H CLOSE (§2.2): a version needing a faster clock is refused
+FAST = {"15m", "1h", "1H"}
+
+
+def cadence(d: dict) -> "str | None":
+    """Why the 4h engine cannot judge this version on time, or None."""
+    from . import composition
+    for c in d["selection"]["criteria"]:
+        if c.get("enabled") is False:
+            continue
+        p = c.get("params") or {}
+        if c["element"] == "level.condition" and p.get("candle") in FAST:
+            return "a level on the 1H candle needs a clock faster than the 4h close"
+        if p.get("window") in FAST or (c["element"] == "divergence" and p.get("timeframe") in FAST):
+            return f"a criterion on {p.get('window') or p.get('timeframe')} needs a clock faster than the 4h close"
+    comp = composition.read(d)
+    if comp and comp["entry"].get("kind") == "signal_candle" and comp["entry"].get("timeframe") in FAST:
+        return "a signal candle on 1h needs a clock faster than the 4h close"
+    return None
+
+
+def _append(root, entry: dict) -> None:
+    p = _register_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if not p.exists():                                  # the register starts with what was in service
+        lines = [json.dumps({"strategy": k, "version": v, "sha256": doc.fingerprint(momentum.version(v)),
+                             "event": "activate", "by": "initial", "via": "in service before the register",
+                             "at": entry["at"]}, sort_keys=True) for k, v in IN_SERVICE_BEFORE_THE_REGISTER.items()]
+        p.write_text("".join(x + "\n" for x in lines))
+    with p.open("a") as f:
+        f.write(json.dumps(entry, sort_keys=True) + "\n")
+
+
+def activate(root, ident, *, now: str, via: str = "builder") -> dict:
+    """Vincent's act, from the Builder: the latest saved version and its fingerprint."""
+    from . import composition
+    if archived(root, ident):
+        raise StoreRefusal("an archived strategy cannot be activated: restore it first")
+    vs = versions(root, ident)
+    if not vs:
+        raise StoreRefusal("Save first: only a saved version can be activated")
+    v = vs[-1]
+    if composition.read(v) is None:
+        raise StoreRefusal("this strategy builds no plan: there is nothing to recommend")
+    why = cadence(v)
+    if why:
+        raise StoreRefusal(why)
+    entry = {"strategy": ident, "version": v["version"], "sha256": doc.fingerprint(v), "event": "activate",
+             "by": "Vincent", "via": via, "at": now}
+    _append(root, entry)
+    return entry
+
+
+def deactivate(root, ident, *, now: str, via: str = "builder") -> dict:
+    if ident not in running(root):
+        raise StoreRefusal("this strategy is not active")
+    entry = {"strategy": ident, "version": running(root)[ident], "event": "deactivate", "by": "Vincent", "via": via, "at": now}
+    _append(root, entry)
+    return entry

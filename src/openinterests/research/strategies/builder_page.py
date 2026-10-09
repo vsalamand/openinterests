@@ -123,6 +123,10 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".bbtn.busy{opacity:1;cursor:progress}#bpv.busy .bres{opacity:.35}"
        "#bpv.flash .bres{animation:pvflash 1.2s ease-out}@keyframes pvflash{0%{background:#14281C}100%{background:transparent}}"
        "@media(prefers-reduced-motion:reduce){.spin,#bpv.flash .bres{animation:none}}"
+       ".actsw{display:inline-flex;align-items:center;gap:8px;border:1px solid #2A2A2F;background:#141416;color:#9A9A96;border-radius:999px;"
+       "padding:3px 10px 3px 4px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.actsw .sw{width:34px;height:20px;pointer-events:none}"
+       ".actsw .sw::after{width:14px;height:14px}.actsw.on{color:#4ADE80;border-color:#24432F}.actsw.on .sw{background:#1E5C36}"
+       ".actsw.on .sw::after{left:17px;background:#4ADE80}"
        ".bsentence{margin:6px 0 0;font-size:13px;line-height:1.45;color:#C9C9C4}"
        ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
        "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
@@ -196,10 +200,19 @@ SCRIPT = r"""
     if (S.draft) { st += '<span class="dir d-wait">Draft</span>'; }
     //: NO VERSION ON SCREEN (Vincent, 2026-10-09): each Save still freezes its rules underneath, for the plans' record
     if (!S.draft && v) st += '<span class="dir d-both">Saved</span>';
-    if (S.running) st += '<span class="dir d-long">In service</span>';
+    //: ACTIVE / INACTIVE, the strategy's control (activation mandate §2.1): confirmed in a sheet, Builder only
+    st += '<button class="actsw' + (S.running ? " on" : "") + '" id="bact" role="switch" aria-checked="' + !!S.running + '"><span class="sw" aria-hidden="true"></span>' +
+      (S.running ? "Active" : "Inactive") + "</button>";
     if (S.archived) { st += '<span class="dir d-both">Archived</span>'; }
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
     el("bstates").innerHTML = st;
+    el("bact").onclick = function () {
+      var on = !!S.running, verb = on ? "deactivate" : "activate";
+      sheet(on ? "Deactivate" : "Activate", '<div class="bsum">' + el("bsummary").innerHTML + "</div>", [["Cancel", closeSheet], [on ? "Deactivate" : "Activate", function () {
+        status(on ? "Deactivating…" : "Activating…");
+        post(verb).then(function (r) {
+          if (r[0] !== 200) return status((on ? "Not deactivated: " : "Not activated: ") + (r[1].say || "nothing written"), true);
+          closeSheet(); take(r[1], !!r[1].draft); render(); status((on ? "Inactive · " : "Active · ") + paris(Date.now(), true)); }); }, true]]); };
     el("bname").textContent = d.name; document.title = d.name;
     //: THE SUMMARY IN FOUR LINES (UX review 2026-10-09), the conditions folded — kept open once opened
     //: THE STRATEGY IN FOUR SHORT VALUES (the validated mockup): markets · conditions on · plan · size

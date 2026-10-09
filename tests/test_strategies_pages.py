@@ -19,7 +19,7 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
                           "strategies/momentum-breakout-swing/edit/index.html"}
     cat = files["strategies/index.html"]
     assert 'href="strategies/momentum-breakout-swing/edit/"' in cat and "9 conditions · Long" in cat
-    assert '<span class="pill on">In service</span>' in cat and "v6" not in cat and "/v6/" not in cat
+    assert '<span class="pill on">Active</span>' in cat and "v6" not in cat and "/v6/" not in cat
 
 
 def test_a_draft_shows_on_its_strategy_s_row(tmp_path):
@@ -29,7 +29,7 @@ def test_a_draft_shows_on_its_strategy_s_row(tmp_path):
     store.edit(tmp_path, momentum.ID, rules=rules, now=NOW)
     cat = pages.render(tmp_path)["strategies/index.html"]
     assert cat.count('href="strategies/momentum-breakout-swing/edit/"') == 1 and "8 conditions · Long" in cat
-    assert '<span class="pill on">In service</span> <span class="pill draft">Draft</span>' in cat
+    assert '<span class="pill on">Active</span> <span class="pill draft">Draft</span>' in cat
 
 
 def test_no_sentence_on_the_list(tmp_path):

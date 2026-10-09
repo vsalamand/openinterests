@@ -242,7 +242,7 @@ def test_levels_universe_and_risk_are_rows_and_cards_set_in_sheets(page):
 def test_states_by_the_name_the_summary_and_save_no_version_no_undo(page):
     """Vincent, 2026-10-09: no versions on screen, no Undo (its argument fell with the sheets)."""
     p, root, w = page
-    assert [t.lower() for t in p.locator("#bstates .dir").all_inner_texts()] == ["saved", "in service"]
+    assert [t.lower() for t in p.locator("#bstates .dir").all_inner_texts()] == ["saved"] and p.inner_text("#bact") == "Active"
     assert p.locator("#bundo").count() == 0 and "Versions" not in p.inner_text("body")
     assert [t.lower() for t in p.locator("#bsummary .sk").all_inner_texts()] == ["markets", "when", "plan", "size"]
     assert p.locator("#bsummary .sv").all_inner_texts()[:2] == ["All · > $5M", "9 conditions"]
@@ -251,7 +251,7 @@ def test_states_by_the_name_the_summary_and_save_no_version_no_undo(page):
     assert p.locator("#bstates .d-wait").inner_text().lower() == "draft" and p.inner_text("#bsummary .sv >> nth=1") == "8 conditions"
     p.click("#bsave")
     p.wait_for_function("document.getElementById('bsave').textContent === 'Saved'")
-    assert store.load(root, momentum.ID, 7) and store.RUNNING[momentum.ID] == 6                   # nothing activated
+    assert store.load(root, momentum.ID, 7) and store.running(root)[momentum.ID] == 6                  # nothing activated
     assert p.evaluate("document.documentElement.scrollWidth") <= w
 
 
@@ -269,3 +269,21 @@ def test_run_shows_it_is_running_then_its_result(page):
     p.wait_for_selector("#bpvstate", timeout=20000)
     p.wait_for_function("!document.getElementById('brun').disabled && document.getElementById('brun').textContent === 'Run'")
     assert p.inner_text("#bstatus").startswith("Preview · ") and p.inner_text("#bstatus").endswith(" · 2 markets")
+
+
+@pytest.mark.parametrize("page", WIDTHS, indirect=True)
+def test_active_inactive_is_the_strategy_s_control_confirmed_in_a_sheet(page):
+    """Activation mandate §2.1, Vincent 2026-10-09: Momentum like any strategy; Builder only."""
+    p, root, _w = page
+    assert p.inner_text("#bact") == "Active" and p.get_attribute("#bact", "aria-checked") == "true"
+    p.click("#bact")
+    assert p.inner_text("#blayer h3") == "Deactivate"
+    p.click("#blayer [data-sa='1']")
+    closed(p)
+    p.wait_for_function("document.getElementById('bact').textContent === 'Inactive'")
+    assert momentum.ID not in store.running(root) and store.register(root)[-1]["event"] == "deactivate"
+    p.click("#bact")
+    p.click("#blayer [data-sa='1']")
+    closed(p)
+    p.wait_for_function("document.getElementById('bact').textContent === 'Active'")
+    assert store.running(root) == {momentum.ID: 6}
