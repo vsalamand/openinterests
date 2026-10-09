@@ -16,7 +16,7 @@ from . import document as doc
 from . import limits, registry, words
 
 FAMILIES = ("Trend", "Momentum", "Price change", "Volume", "Open interest", "Funding", "Structure",
-            "Relative strength", "Candle", "Divergence")
+            "Relative strength", "Candle", "Momentum fading")
 #: Values shown ×100 with a unit; the document keeps fractions.
 PERCENT = {"m.oi_change": "%", "m.change": "%", "m.volume_change": "%", "m.body": "%", "m.upper_wick": "%", "m.funding": "%/h"}
 
@@ -64,6 +64,30 @@ LIMITS = {"m.close_vs_ema": "Computed on the last 300 closed candles at most: an
 PARAM_LABELS = {"pivot": "pivot confirmed after (candles)", "indicator": "indicator", "n": "period"}
 
 
+#: THE DIRECTION A CRITERION SERVES (usability mandate §2.4) — the structure's describes
+#: today's engine, never a choice: its Short is under study.
+BADGES = {"divergence": "Bearish → Short · Bullish → Long", "m.body": "Long or Short",
+          "m.upper_wick": "Long or Short", "m.structure_abc": "Long today — Short under study"}
+_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 44" width="120" height="44" '
+        'fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">{}</svg>')
+#: ONE SMALL DRAWING EACH (≤ 1 KB): what the criterion looks for, not a chart.
+SCHEMATICS = {
+    "divergence": _SVG.format('<polyline points="4,30 30,14 46,24 70,8"/><polyline stroke-dasharray="3 3" '
+                              'points="74,26 100,14 116,22" opacity=".7"/><text x="72" y="42" font-size="8" '
+                              'fill="currentColor" stroke="none">RSI lower high</text><text x="4" y="42" '
+                              'font-size="8" fill="currentColor" stroke="none">price higher high</text>'),
+    "m.body": _SVG.format('<line x1="60" y1="4" x2="60" y2="40"/><rect x="50" y="8" width="20" height="28" '
+                          'fill="currentColor" opacity=".35"/>'),
+    "m.upper_wick": _SVG.format('<line x1="60" y1="6" x2="60" y2="40"/><rect x="50" y="9" width="20" '
+                                'height="18" fill="currentColor" opacity=".35"/><text x="76" y="11" '
+                                'font-size="8" fill="currentColor" stroke="none">close near high</text>'),
+    "m.structure_abc": _SVG.format('<polyline points="4,38 34,8 64,26 96,14"/><text x="2" y="44" font-size="8" '
+                                   'fill="currentColor" stroke="none">A</text><text x="31" y="7" font-size="8" '
+                                   'fill="currentColor" stroke="none">B</text><text x="61" y="36" font-size="8" '
+                                   'fill="currentColor" stroke="none">C</text>'),
+}
+
+
 def _windows(e: str) -> list:
     key = "timeframe" if e == "divergence" else registry.WINDOW.get(e, "window")
     out = []
@@ -89,7 +113,8 @@ def _metric(e: str) -> dict:
             "search": SYNONYMS.get(e, ""), "param_labels": {k: PARAM_LABELS.get(k, k) for k in params if k != key},
             #: a free parameter: its range, the values above only suggestions
             "free": {k: list(doc.FREE[(e, k)]) for k in params if (e, k) in doc.FREE},
-            "limit": LIMITS.get(e, "")}
+            "limit": LIMITS.get(e, ""),
+            "badge": BADGES.get(e, ""), "schematic": SCHEMATICS.get(e, "")}
 
 
 def payload() -> dict:
@@ -97,7 +122,7 @@ def payload() -> dict:
     families = {f: [] for f in FAMILIES}
     for e, spec in doc.CATALOGUE.items():
         if e.startswith("m.") or e == "divergence":
-            families["Divergence" if e == "divergence" else spec[0]].append(_metric(e))
+            families["Momentum fading" if e == "divergence" else spec[0]].append(_metric(e))
     lv = doc.CATALOGUE["level.condition"][3]
     return {
         "families": [{"name": f, "metrics": ms} for f, ms in families.items()],
