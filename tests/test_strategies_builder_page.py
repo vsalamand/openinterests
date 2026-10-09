@@ -616,11 +616,62 @@ def test_the_trade_section_draws_the_plan_on_its_market_s_chart(tmp_path, width)
             for label, x in zip(("Maximum buy price", "Stop", "Target"), drawn):
                 assert float(rows[label]) == x, (label, x, rows.get(label))
             assert p.locator("#bchart").bounding_box()["height"] >= 240
+            #: usability lot 6: the sample's value beside the setting, from this current preview
+            assert p.locator(".bmet[data-m='m.rsi'] .bnow").first.text_content().startswith("DOGE at the preview: ")
             assert not p.locator("#bout").is_visible()                         # folded under the chart
             p.click("#bchange summary")
             assert p.locator("#bout").is_visible() and "Change the plan" == p.text_content("#bchange summary")
             assert "Momentum Long" in p.text_content("#bout")
             assert p.evaluate("document.documentElement.scrollWidth") <= width
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+#: THE GESTURES BEFORE THIS PASS (usability mandate §1, §7.5): open the family, check, window,
+#: comparison, value, « Set » — 6 for « RSI 14 above 70 on Daily », 5 for « Funding below
+#: 0.01 %/h ». Recorded as the baseline; the builder that had them is gone.
+BASELINE = {"rsi": 6, "funding": 5}
+
+
+@pytest.mark.parametrize("width", [400, 1280])
+def test_recipes_first_rsi_above_70_in_at_most_3_gestures_funding_in_2(tmp_path, width):
+    """Usability lot 6 (§2.5): a preset of an unchecked metric adds the criterion with that
+    preset and its default window in one gesture."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    ed.Editor(root).create("fresh", "Fresh")
+    page = tmp_path / "site" / "strategies" / "fresh" / "edit" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(builder_page.builder_page("fresh", "Fresh"))
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": width, "height": 900})
+            p.goto(url.replace(momentum.ID, "fresh"))
+            p.wait_for_selector("#bfams")
+            gestures = {"rsi": 0, "funding": 0}
+
+            def act(key, fn):
+                gestures[key] += 1
+                fn()
+
+            def crits():
+                return store.draft(root, "fresh")["selection"]["criteria"]
+
+            if not p.locator(".bmet[data-m='m.rsi']").count():
+                act("rsi", lambda: p.click("[data-fam='Momentum']"))
+            act("rsi", lambda: p.click(".bmet[data-m='m.rsi'] [data-add-pre='3']"))          # « > 70 »
+            p.wait_for_function("document.querySelector(\".bmet[data-m='m.rsi'] .bcfg\") !== null")
+            assert [(c["element"], c["comparison"], c["values"], c["params"]["window"]) for c in crits()] == [
+                ("m.rsi", "above", ["70"], "1D")]
+            if not p.locator(".bmet[data-m='m.funding']").count():
+                act("funding", lambda: p.click("[data-fam='Funding']"))
+            act("funding", lambda: p.click(".bmet[data-m='m.funding'] [data-add-pre='1']"))  # « < 0.01 %/h »
+            p.wait_for_function("document.querySelector(\".bmet[data-m='m.funding'] .bcfg\") !== null")
+            assert ("m.funding", "below", ["0.0001"]) in [(c["element"], c["comparison"], c["values"]) for c in crits()]
+            assert gestures["rsi"] <= 3 < BASELINE["rsi"] and gestures["funding"] <= 2 < BASELINE["funding"], gestures
             b.close()
     finally:
         for s in servers:
