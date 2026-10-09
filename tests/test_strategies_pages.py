@@ -31,6 +31,8 @@ def test_a_version_reads_in_the_editor_s_words(tmp_path):
     v6 = pages.render(tmp_path, fiches=fiches)["strategies/momentum-breakout-swing/v6/index.html"]
     assert "v6 · running" in v6 and "no limit on plans per detection" in v6
     assert "<dt>Markets</dt><dd>Every Hyperliquid market over $5M</dd>" in v6 and "9 conditions, all passing" in v6
+    assert "<dt>Trade</dt>" not in v6 and "Result · " in v6                      # the Trade said once
+    assert "read at detection" not in v6 and "Selection · 4h and at the detection" in v6
     assert "1 % of the reference capital ($500) at the worst allowed entry price" in v6 and "6 plans per detection (until 2026-10-08)" in page
     for label, rule in (("Trend", "close above EMA 50"), ("RSI 14", "55 to 75"), ("Pullback in an uptrend (A–B–C)", "A‑B‑C confirmed"),
                         ("24h volume", "over $5M · every Hyperliquid market"), ("Funding", "under 0.01 %/h")):

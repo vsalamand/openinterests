@@ -131,6 +131,8 @@ SCRIPT = r"""
     say(""); take(r[1], !!r[1].draft); render();
     if (body.op === "undo") return status("Undone · " + paris(Date.now(), true) + (S.draft ? " — the draft is back one change" : " — no draft left"));
     status("Saved to the draft · " + paris(Date.now(), true) + " — Save as v" + S.doc.version + " keeps it"); }); }
+  //: ONE VOCABULARY FOR A TIMEFRAME (UX review 2026-10-09), as the server words it
+  var WN = {"1D": "Daily", "1W": "Weekly"};
   var METRICS = {}; K.cat.families.forEach(function (f) { f.metrics.forEach(function (m) { METRICS[m.id] = [m, f.name]; }); });
   // the top bar: the states, never merged; activation is never here
   function top() {
@@ -138,9 +140,6 @@ SCRIPT = r"""
     if (S.draft) { st += '<span class="chipst draft">Draft · unsaved changes</span>'; }
     var saved = S.draft ? d.from_version : v;
     st += saved ? '<span class="chipst">Saved · v' + saved + "</span>" : '<span class="chipst">Never saved</span>';
-    var P = S.preview && S.preview.preview;
-    if (P) { st += '<span class="chipst" style="border-style:dashed;color:#58A6FF">Simulated ' + paris(P.at_ms) + " · " + P.coins.length + " markets · " +
-      (P.on === "draft" ? "on the draft" : "on " + P.on) + "</span>" + (S.preview.fresh ? "" : '<span class="chipst draft">Preview outdated</span>'); }
     st += S.running ? '<span class="chipst on">In service · v' + S.running + "</span>" : '<span class="chipst">Not activated</span>';
     if (S.archived) { st += '<span class="chipst">Archived</span>'; }
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
@@ -174,7 +173,7 @@ SCRIPT = r"""
     var off = c.enabled === false;
     var out = '<div class="bcfg' + (off ? " off" : "") + '" data-i="' + i + '">' + (off ? '<p class="boff">Off — its settings kept; check the criterion to use them again.</p>' : "") + '<button class="bx" data-k="rm" aria-label="Remove this window" title="Remove this window">×</button><div class="bwin">' + m.windows.map(function (x) {
       return '<button class="' + x.status + '" data-w="' + esc(x.window) + '" aria-pressed="' + (x.window === w) + '"' + (USABLE[x.status] ? "" : " disabled") +
-        ' title="' + esc(x.says) + '">' + esc(x.window) + "</button>"; }).join("") + "</div>";
+        ' title="' + esc(x.says) + '">' + esc(WN[x.window] || x.window) + "</button>"; }).join("") + "</div>";
     if (win.status !== "computed") out += '<p class="bsay nc">' + esc(win.says) + " — the preview gives it no verdict until it is computed.</p>";
     var n = (m.comparisons.filter(function (x) { return x[0] === c.comparison; })[0] || [0, 0])[1];
     out += '<div class="bset"><select data-k="cmp">' + m.comparisons.map(function (x) {
@@ -436,6 +435,10 @@ SCRIPT = r"""
   function panel() {
     var P = S.preview, h = '<div class="bpvh"><h3>Preview</h3><button class="bbtn" id="brun">' + (P && P.preview ? "Run again" : "Run preview") +
       '</button><button class="bbtn" id="bpvclose" aria-label="Close the preview">Close</button></div>' +
+      //: THE SIMULATION'S STATE, with the preview it describes (UX review 2026-10-09)
+      (P && P.preview ? '<div class="bst" id="bpvstate"><span class="chipst" style="border-style:dashed;color:#58A6FF">Simulated ' +
+        paris(P.preview.at_ms) + " · " + P.preview.coins.length + " markets · " + (P.preview.on === "draft" ? "on the draft" : "on " + P.preview.on) +
+        "</span>" + (P.fresh ? "" : '<span class="chipst draft">Preview outdated</span>') + "</div>" : "") +
       '<input id="bcoins" aria-label="Markets of the sample" value="' + esc(S.doc.selection.universe.allow || !el("bcoins") ? coins() : el("bcoins").value) + '">';
     if (!P || !P.preview) { h += '<p class="bsay">Runs the ' + (S.draft ? "draft" : "saved version") + " on the markets above at the last closes. Nothing is saved or activated by a preview.</p>"; }
     else {

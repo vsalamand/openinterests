@@ -15,9 +15,9 @@ def test_v4_reads_as_the_mock_up_s_version_screen():
     assert got == [("Trend", "Daily", "close above EMA 50"), ("RSI 14", "Daily", "55 to 75"),
                    ("ADX 14", "Daily", "over 22"), ("Strength", "Daily", "7-day change beats BTC or ETH"),
                    ("Pullback in an uptrend (A–B–C)", "4h", "A‑B‑C confirmed"), ("24h change", "4h", "≤ +30 %"),
-                   ("7-day change", "4h", "≤ +60 %"), ("Open interest", "read", "higher than 72 h before"),
-                   ("Funding", "read", "under 0.01 %/h (≈ 87.6 % a year, indicative)")]
-    assert w.universe(v4) == ("24h volume", "read", "over $5M · every Hyperliquid market")
+                   ("7-day change", "4h", "≤ +60 %"), ("Open interest", "now", "higher than 72 h before"),
+                   ("Funding", "now", "under 0.01 %/h (≈ 87.6 % a year, indicative)")]
+    assert w.universe(v4) == ("24h volume", "now", "over $5M · every Hyperliquid market")
     assert w.result(v4) == ("Stop one step under C · Target the nearest credible level at least 2 % above B · "
                             "maximum buy price leaves 2R · valid 48 h · all sold at the Target · no trailing stop")
     assert w.risk(v4, capital="500") == ("Base reference amount $500 · 1 % per plan at the maximum buy price · "

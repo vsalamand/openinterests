@@ -131,10 +131,11 @@ def test_the_preview_panel_stays_attached_to_what_it_simulated(tmp_path, monkeyp
             p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Draft') >= 0")
             p.click("#brun")
             p.wait_for_selector(".bres[data-coin='DOGE']")
-            assert "on the draft" in p.text_content("#bstates") and "Preview outdated" not in p.text_content("#bstates")
+            assert "on the draft" in p.text_content("#bpv") and "Preview outdated" not in p.text_content("#bpv")
+            assert "Simulated" not in p.text_content("#bstates")                     # with the preview, not the name
             assert "of 2 pass in this sample — not the whole market" in p.text_content("#bpv")
             p.click(".bmet[data-m='m.rsi'] .bcfg [data-w='1W']")                      # configurable here: not computed
-            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Preview outdated') >= 0")
+            p.wait_for_function("document.getElementById('bpv').textContent.indexOf('Preview outdated') >= 0")
             assert "the settings changed after this simulation" in p.text_content(".bstale")
             assert p.locator(".bres[data-coin='DOGE']").count() == 1                 # the old result stays shown
             p.click("#brun")
@@ -142,11 +143,11 @@ def test_the_preview_panel_stays_attached_to_what_it_simulated(tmp_path, monkeyp
             assert "RSI 14 · not computed yet" in p.text_content(".bres[data-coin='AVAX']")
             p.click("#bsave")
             p.wait_for_function("document.getElementById('bstates').textContent.indexOf('Saved · v7') >= 0 && "
-                                "document.getElementById('bstates').textContent.indexOf('Preview outdated') >= 0")
+                                "document.getElementById('bpv').textContent.indexOf('Preview outdated') >= 0")
             assert "the draft was saved or discarded after it; v7 was never simulated as such" in p.text_content(".bstale")
             p.click("#brun")
-            p.wait_for_function("document.getElementById('bstates').textContent.indexOf('on v7') >= 0")
-            assert "Preview outdated" not in p.text_content("#bstates") and p.locator(".bstale").count() == 0
+            p.wait_for_function("document.getElementById('bpv').textContent.indexOf('on v7') >= 0")
+            assert "Preview outdated" not in p.text_content("#bpv") and p.locator(".bstale").count() == 0
             q = b.new_page(viewport={"width": 400, "height": 900})
             q.goto(url)
             q.wait_for_selector("#bsheet")
@@ -215,7 +216,7 @@ def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
             p.wait_for_function("document.getElementById('bstatus').textContent.indexOf('Saved to the draft') === 0")
             assert p.text_content("#bstatus").endswith("Save as v7 keeps it")
             assert crit(root, "m.rsi")[0]["values"][0] == "52"
-            p.wait_for_function("document.getElementById('bsummary').textContent.indexOf('RSI 14 52 to 75 (1D)') >= 0")
+            p.wait_for_function("document.getElementById('bsummary').textContent.indexOf('RSI 14 52 to 75 (Daily)') >= 0")
             assert p.is_visible("#bwhen li")                                      # kept open across the change
             #: + Add, then the corner cross removes that one window only
             p.click(f"{rsi} .badd")
@@ -548,6 +549,11 @@ def test_every_control_saves_on_change_and_one_status_region_says_it(tmp_path, w
             p.press(f"{rsi} [data-v='0']", "Tab")
             p.wait_for_function("document.querySelector('[role=status]').textContent.indexOf('Not saved: ') === 0")
             assert crit(root, "m.rsi")[0]["values"][0] == "52"                 # nothing written
+            #: UX review 2026-10-09: the refusal names what to fix; one vocabulary for a timeframe; no « read »
+            assert status.text_content() == "Not saved: RSI 14: enter a number"
+            assert p.inner_text(f"{rsi} [aria-pressed=true]") == "Daily"
+            chips = p.inner_text("#bchips")
+            assert "1D" not in chips and " read " not in chips and "Open interest · now ·" in chips
             p.locator("[data-sec=universe]:visible").first.click()
             p.check("input[name=bscope][value=only]")
             p.fill("#ballow", "BTC, ETH, SOL")

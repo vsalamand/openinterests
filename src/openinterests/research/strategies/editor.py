@@ -49,6 +49,40 @@ class Refused(Exception):
     """An operation refused, nothing written; its message says why, for the page."""
 
 
+_CRIT = re.compile(r"^\$\.selection\.criteria\[(\d+)\](?:\.(\S+))?: (.*)$")
+_RISK = re.compile(r"^\$\.risk\.(?:exposure\.)?(\w+): (.*)$")
+
+
+def plain(message: str, rules: dict) -> str:
+    """A refusal in the words of what to fix, never the document's structure (UX review
+    2026-10-09): « RSI 14: enter a number », not « $.selection.criteria[1].values: … »."""
+    from . import catalogue, edit_page
+    out = []
+    for part in message.split("; "):
+        m = _CRIT.match(part)
+        if m:
+            i, field, said = int(m.group(1)), m.group(2) or "", m.group(3)
+            crit = rules["selection"]["criteria"]
+            label = words.LABELS.get(crit[i]["element"], ("This criterion",))[0] if i < len(crit) else "This criterion"
+            if field == "values" and said == "a list of decimal strings":
+                said = "enter a number"
+            elif field == "values" and " takes " in said:
+                n = said.rsplit(" ", 1)[-1]
+                said = "no value" if n == "0" else f"enter {n} value{'s' if n != '1' else ''}"
+            elif field.startswith("params."):
+                k = field.split(".", 1)[1]
+                said = f"{catalogue.PARAM_LABELS.get(k, k)}: " + re.sub(r"^'[^']*' (is )?", "", said)
+            out.append(f"{label}: {said}")
+            continue
+        m = _RISK.match(part)
+        if m:
+            name = {r[0]: r[1] for r in edit_page.RISK}.get(m.group(1), m.group(1).replace("_", " "))
+            out.append(f"{name}: " + re.sub(r"^'[^']*' ", "", m.group(2)))
+            continue
+        out.append(re.sub(r"^\$\.[\w.\[\]]+: ", "", part))
+    return "; ".join(out)
+
+
 def _now(clock) -> str:
     return datetime.fromtimestamp(clock(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
@@ -167,7 +201,7 @@ class Editor:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
             return {"draft": d, "words": words.of(d), **_builder(ident, d), "undo": True}
         except store.StoreRefusal as exc:
-            raise Refused(str(exc)) from None
+            raise Refused(plain(str(exc), rules)) from None
 
     def save(self, ident) -> dict:
         try:

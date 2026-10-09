@@ -18,8 +18,8 @@ LABELS = {
     "daily.close_above_20d_high": ("20-day breakout", "Daily"), "daily.body": ("Candle body", "Daily"),
     "daily.upper_wick": ("Upper wick", "Daily"), "4h.structure_abc": ("Pullback in an uptrend (A–B–C)", "4h"),
     "4h.change_24h": ("24h change", "4h"), "4h.change_7d": ("7-day change", "4h"),
-    "ctx.funding": ("Funding", "read"), "ctx.oi_vs_72h": ("Open interest", "read"),
-    "ctx.oi_vs_24h": ("Open interest", "read"), "retired.market_cap": ("Market cap", "CoinGecko"),
+    "ctx.funding": ("Funding", "now"), "ctx.oi_vs_72h": ("Open interest", "now"),
+    "ctx.oi_vs_24h": ("Open interest", "now"), "retired.market_cap": ("Market cap", "CoinGecko"),
     "retired.breakout_volume": ("Breakout volume", "intraday"), "level.key": ("Level", "4h close"),
     "divergence": ("Momentum fading", "4h"),
     "m.close_vs_ema": ("Trend", ""), "m.breakout_high": ("Breakout", ""), "m.breakdown_low": ("Breakdown", ""),
@@ -132,15 +132,19 @@ def criterion(c: dict) -> tuple:
     return label, where, said + (" · off" if c.get("enabled") is False else "")
 
 
+#: ONE VOCABULARY FOR A TIMEFRAME (UX review 2026-10-09): « Daily », never « 1D » beside it
+WINDOW_NAMES = {"1D": "Daily", "1W": "Weekly"}
+
+
 def _criterion(c: dict) -> tuple:
     label, where = LABELS[c["element"]]
     if c["element"] == "divergence":
         where = c["params"]["timeframe"]
     elif c["element"] == "level.condition":
-        where = f"{c['params']['candle']} close"
+        where = f"{WINDOW_NAMES.get(c['params']['candle'], c['params']['candle'])} close"
     elif c["element"].startswith("m."):
         where = c["params"]["window"]
-    return label, where, rule(c)
+    return label, WINDOW_NAMES.get(where, where), rule(c)
 
 
 def universe(doc: dict) -> tuple:
@@ -149,7 +153,7 @@ def universe(doc: dict) -> tuple:
     if u.get("allow"):
         names = ", ".join(u["allow"][:6]) + (f" and {len(u['allow']) - 6} more" if len(u["allow"]) > 6 else "")
         where = f"only {len(u['allow'])} market{'s' if len(u['allow']) != 1 else ''}: {names}"
-    return "24h volume", "read", f"over {_money(u['notional_24h_floor'])} · {where}"
+    return "24h volume", "now", f"over {_money(u['notional_24h_floor'])} · {where}"
 
 
 def result(doc: dict) -> str:
