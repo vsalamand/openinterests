@@ -70,7 +70,8 @@ def account(root, *, pacer=None, post=_testnet, clock=time.time) -> "dict | None
 
 
 def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None, oi_at=None, acct=None, klines=None):
-    """The preview callable the API serves: {"id", "coins", "draft": bool, "version": n, "base": m} —
+    """The preview callable the API serves: {"id", "coins", "draft": bool, "version": n, "base": m,
+    "chart": the market whose plan carries its chart} —
     a draft against the version it came from, a version alone or against another (mandate §1.6)."""
     lock = threading.Lock()
     from openinterests.research.momentum_breakout import capture
@@ -103,6 +104,7 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
             out = pv.run({k: v for k, v in doc.items() if k != "sha256"}, coins, root=root,
                          now_ms=int(clock() * 1000), base=base, capital=capital, read=read,
                          contexts=contexts or capture.read, pacer=pacer, oi_at=oi_at,
+                         chart=str(body["chart"]) if body.get("chart") else None,
                          **({"klines": klines} if klines else {}))
             out["of"] = {"name": doc["name"], "version": doc["version"], "draft": bool(body.get("draft")),
                          "from_version": doc.get("from_version"), "base_version": None if base is None else base["version"]}

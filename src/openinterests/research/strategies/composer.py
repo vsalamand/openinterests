@@ -84,7 +84,8 @@ def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) ->
         return dict(out, direction="long", worst_entry=out["buy_limit"], reference_how="the mark at detection", valid_until_ms=r.signal_candle_ms + ev.H4
                     + int(doc["risk"]["validity_hours"]) * 3_600_000, loss=str(D(out["size_ref"]) * (worst - stop)),
                     rr=str(((D(out["target"]["price"]) - worst) / (worst - stop)).quantize(D("0.1"))),
-                    status=statuses(doc, comp, worst, stop))
+                    status=statuses(doc, comp, worst, stop),
+                    entry_tf="4h", signal_close_ms=r.signal_candle_ms + ev.H4, structure=facts["structure"])
     # -- the reference price and the worst allowed entry price ------------------------------
     if e["kind"] == "signal_candle":
         got = _signal(r, e["timeframe"])
@@ -155,4 +156,7 @@ def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) ->
             "reference_how": "the close of the signal candle" if candle is not None else "the mark at detection",
             "initial_stop": str(stop), "target": target, "valid_until_ms": until, "size_ref": str(size),
             "loss": str(size * risk_distance), "rr": str((abs(tp - worst) / risk_distance).quantize(D("0.1"))),
-            "status": statuses(doc, comp, worst, stop)}
+            "status": statuses(doc, comp, worst, stop),
+            #: where the chart reads (usability §2.2): the entry's timeframe, its close, the structure
+            "entry_tf": tf, "signal_close_ms": close_ms,
+            "structure": facts["structure"] if e["kind"] == "structure" else None}
