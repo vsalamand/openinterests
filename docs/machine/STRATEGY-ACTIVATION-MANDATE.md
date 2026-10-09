@@ -124,7 +124,7 @@ separate decision (§6), outside these lots.
 
 | Lot | Content | Level (`LIVRAISON.md`) |
 |---|---|---|
-| 1 | Activation register, `store.RUNNING` read from it, Momentum's entry (readable, not switchable); the Builder's Inactive / Active control (confirmed, written, refused on a draft or an uncovered cadence) | without capital |
+| 1 | Activation register, `store.RUNNING` read from it, Momentum's entry (switchable like any strategy); the Builder's Inactive / Active control (confirmed, written, refused on a draft or an uncovered cadence) | without capital |
 | 2 | The document engine at each 4h close (shared Mainnet reads, evaluate, compose, one per signal) with its data, cadence and capital controls, writing recommendations | without capital |
 | 3 | Recommendation surfaces: Screener rows and page by strategy name; the Telegram card, no order button | without capital |
 | 4 | Deactivation end to end, Momentum included: its detection reads the register (`detect.py`, not pinned) — no new plan or recommendation at the next close, the issued ones followed to their validity | without capital |
