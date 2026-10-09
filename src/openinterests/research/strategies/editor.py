@@ -25,7 +25,7 @@ from . import momentum, store, words
 log = logging.getLogger(__name__)
 HEADER = "X-OI-Decide"
 MAX_BODY = 4096
-RISK_FIELDS = ("risk_per_plan", "stop_max", "r_at_limit", "validity_hours", "plans_per_detection",
+RISK_FIELDS = ("risk_per_plan", "stop_max", "r_at_limit", "validity_hours",
                "capital_base")
 EXPOSURE_FIELDS = ("per_instrument", "book", "mode")
 #: A NEW STRATEGY STARTS AS A WATCH on the liquid universe, no criterion yet.
@@ -33,7 +33,7 @@ NEW_RULES = {"selection": {"universe": {"markets": "all", "notional_24h_floor": 
              #: EVERY NEW STRATEGY AIMS AT A TRADE PLAN (Builder v3 §8.7): composed, from the exploration defaults
              "result": {"kind": "plan:composed", "template": {}, "composition": copy.deepcopy(composition.DEFAULTS)},
              "risk": {"capital_base": "reference", "risk_per_plan": "0.01", "stop_max": "0.10",
-                      "r_at_limit": "2", "validity_hours": 48, "plans_per_detection": 6,
+                      "r_at_limit": "2", "validity_hours": 48,
                       "exposure": {"per_instrument": "0.015", "book": "0.03", "mode": "alert"}},
              "clock": "4h-close"}
 

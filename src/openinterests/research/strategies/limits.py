@@ -15,7 +15,6 @@ D = Decimal
 EXECUTION = {
     "risk_per_plan": (plans.RISK_FRACTION_V3, "per plan, at the maximum buy price"),
     "stop_max": (plans.MAX_STOP_DISTANCE, "the widest stop below the maximum buy price"),
-    "plans_per_detection": (scan.PLANS_PER_SCAN, "plans one detection issues at most"),
     "exposure.per_instrument": (risk.INSTRUMENT_ALERT / 100, "alert only"),
     "exposure.book": (risk.PORTFOLIO_ALERT / 100, "alert only"),
 }
@@ -24,8 +23,7 @@ assert testnet.RISK_FRACTION == plans.RISK_FRACTION_V3, "the trader and the plan
 
 #: WHAT EACH LIMIT IS TODAY (Builder v3 §8.6): applied by the trader when it sizes or refuses
 #: an order, applied by the detection in service, or a threshold that only alerts.
-KIND = {"risk_per_plan": "trader", "stop_max": "trader", "plans_per_detection": "detection",
-        "exposure.per_instrument": "alert", "exposure.book": "alert"}
+KIND = {"risk_per_plan": "trader", "stop_max": "trader", "exposure.per_instrument": "alert", "exposure.book": "alert"}
 
 
 def _value(r: dict, field: str):

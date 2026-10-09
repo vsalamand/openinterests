@@ -64,8 +64,8 @@ def test_three_verdicts_a_plan_and_the_base_on_one_page(tmp_path):
             editor.edit(momentum.ID, {"op": "set", "index": 1, "values": ["70", "75"]})       # RSI 70 to 75
             p.goto(base + "draft")
             p.wait_for_selector(".srow[data-c='AVAX']")
-            assert p.text_content("#oihead") == "Preview · draft from v4"
-            assert ("Under v4 at the same instant: SUI not (no confirmed structure (pivot high, then a higher low, "
+            assert p.text_content("#oihead") == "Preview · draft from v6"
+            assert ("Under v6 at the same instant: SUI not (no confirmed structure (pivot high, then a higher low, "
                     "price between)), AVAX selected, DOGE not (RSI out of band). The draft changes the verdict of AVAX.") \
                 in p.text_content("#oirows")
             assert "Not selected · SUI" in p.text_content("#oidetail")          # none selected: the first opens
@@ -74,7 +74,7 @@ def test_three_verdicts_a_plan_and_the_base_on_one_page(tmp_path):
             p.wait_for_function("document.getElementById('oisay').textContent.indexOf('1 to 10') >= 0")
             b.close()
         assert store.draft(root, momentum.ID)["selection"]["criteria"][1]["values"] == ["70", "75"]
-        assert [v["version"] for v in store.versions(root, momentum.ID)] == [1, 2, 3, 4]    # nothing saved
+        assert [v["version"] for v in store.versions(root, momentum.ID)] == [1, 2, 3, 4, 6]    # nothing saved
     finally:
         for s in (front, server):
             s.shutdown()

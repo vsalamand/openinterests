@@ -138,14 +138,14 @@ def test_the_comparator_giving_the_better_sub_score_is_used():
     assert s["comparator"] == "ETH" and s["factors"]["outperformance"] == D("5.5")
 
 
-def test_ranking_orders_by_unrounded_score_then_volume_then_symbol_and_keeps_six():
+def test_ranking_orders_by_unrounded_score_then_volume_then_symbol_and_keeps_every_one():
     def cand(coin, total, vol):
         return {"coin": coin, "day_notional": D(vol), "score": {"total_unrounded": D(total)}}
     ranked = sc.rank([cand("E", "50", "1"), cand("B", "60", "1"), cand("A", "50", "2"),
                       cand("C", "50", "2"), cand("D", "40", "9"), cand("F", "30", "1"),
                       cand("G", "20", "1")])
     assert [c["coin"] for c in ranked] == ["B", "A", "C", "E", "D", "F", "G"]
-    assert [c["state"] for c in ranked] == ["plan"] * 6 + ["candidate"]
+    assert [c["state"] for c in ranked] == ["plan"] * 7                   # no cap since 2026-10-08
 
 
 

@@ -415,7 +415,7 @@ class Notifier:
                 row["reason"] = sent[-1] if sent else "plan not proposed yet"
             else:
                 row["reason"] = withheld.get(c["coin"]) or (
-                    "beyond the 6 plans of a scan" if c.get("state") == "candidate" else "no plan")
+                    "ranked beyond the plan limit in force until 8 Oct" if c.get("state") == "candidate" else "no plan")
             rows.append(row)
         return rows
 

@@ -14,10 +14,11 @@ def elements(v):
     return [c["element"] for c in v["selection"]["criteria"]]
 
 
-def test_four_versions_conform_and_chain():
+def test_the_versions_conform_and_chain():
+    """v5 is Vincent's own saved version in the store, never an export: v6 follows v4."""
     vs = mom.versions()
-    assert [v["version"] for v in vs] == [1, 2, 3, 4]
-    assert [v["from_version"] for v in vs] == [None, 1, 2, 3]
+    assert [v["version"] for v in vs] == [1, 2, 3, 4, 6]
+    assert [v["from_version"] for v in vs] == [None, 1, 2, 3, 4]
     assert all(doc.validate(v) == [] for v in vs) and {v["id"] for v in vs} == {mom.ID}
 
 
@@ -60,4 +61,14 @@ def test_the_fingerprints_are_pinned():
     assert {v["version"]: doc.fingerprint(v)[:12] for v in mom.versions()} == FINGERPRINTS
 
 
-FINGERPRINTS = {1: "93d95990edff", 2: "054e3ecac83d", 3: "cc25bb3c1cce", 4: "55fc55ebb718"}
+FINGERPRINTS = {1: "93d95990edff", 2: "054e3ecac83d", 3: "cc25bb3c1cce", 4: "55fc55ebb718", 6: "5347708599ba"}
+
+
+def test_v6_is_v4_without_a_limit_on_plans_per_detection():
+    """Vincent, 2026-10-08: no cap on plans per detection; v1–v4 keep their « 6 », frozen."""
+    v4, v6 = mom.version(4), mom.version(6)
+    assert v4["risk"]["plans_per_detection"] == 6 and "plans_per_detection" not in v6["risk"]
+    assert {k: x for k, x in v4["risk"].items() if k != "plans_per_detection"} == v6["risk"]
+    assert v4["selection"] == v6["selection"] and v4["result"] == v6["result"] and v6["from_version"] == 4
+    from openinterests.research.strategies import store
+    assert store.RUNNING == {mom.ID: 6}

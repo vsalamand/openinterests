@@ -198,7 +198,7 @@ def _signal_row(record, c, *, hidden) -> str:
     s = c.get("signal") or {"close": c["facts"]["close"],
                             "level": c["facts"]["structure"]["entry"]}
     why = (record.get("withheld") or {}).get(c["coin"]) or (
-        "beyond the six plans of a detection" if c.get("state") == "candidate" else None)
+        "ranked beyond the plan limit in force until 8 Oct" if c.get("state") == "candidate" else None)
     sub = (f'#{c["rank"]} · 4h close {h(s["close"])} > pivot {h(s["level"])}'
            + (f' · <span class="warn">not a plan: {h(why)}</span>' if why else ""))
     return _row(f'scan-{record["scan_id"]}.html', f'<span class="name">{h(c["coin"])}</span>',
@@ -294,7 +294,7 @@ def scan_body_v3(record, *, latest: bool, issued, cands, root=None, marks=None,
                                    (marks or {}).get(f["instrument"]))
                  for f in sorted(earlier, key=lambda x: x["scan_at"], reverse=True)]
     if cands:
-        body.append(f'<div class="group">Candidates beyond the six plans · {len(cands)}</div>')
+        body.append(f'<div class="group">Ranked beyond the plan limit in force until 8 Oct · {len(cands)}</div>')
         body += [_candidate_row(record, c, hidden=False) for c in cands]
     body.append(web.watchlist(record))
     body.append(_fold("Excluded", str(len(record["excluded"])),
@@ -578,7 +578,8 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("24 h ≥ +8 % · 7 d ≥ +15 %", "lower bounds dropped; upper bounds kept"),
             ("Breakout volume and candle", "dropped: unknown when the plan is sent"),
             ("24 h outperformance", "dropped; 7-day kept"),
-            ("Score", "none; more than six structures at one close: the most liquid first"),
+            ("Score", "none; every structure is a plan, the most liquid listed first "
+                      "(no limit on plans since 8 Oct)"),
             ("One plan per contract", "dropped: one per structure"),
             ("14-day exit", "dropped — no trade duration limit"),
             ("14-day wait after a stop", "dropped — a new structure may follow at once"),

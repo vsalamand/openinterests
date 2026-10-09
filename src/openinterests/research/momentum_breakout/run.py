@@ -16,7 +16,7 @@ The I/O around the pure verdicts of `scan.py`:
 5. Candidates are scored and ranked; the scan is recorded as a dated JSON
    file under `<root>/scans/`, kept 30 days.
 6. Only with `issue_plans` (off until the reference follow runs, mandate
-   §11): the six best become plan fiches (`plans.issue`), sent nowhere.
+   §11): every plan-state candidate becomes a plan fiche (`plans.issue`), sent nowhere.
 """
 from __future__ import annotations
 
