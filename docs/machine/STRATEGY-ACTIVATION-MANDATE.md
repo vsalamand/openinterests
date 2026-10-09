@@ -30,7 +30,8 @@ rules is a new version, never a silent rewrite.
 - **No Testnet step.** Testnet stays available for technical trials of the software and of
   execution, in a separate circuit (the trader, its campaign GO, its circuit breaker),
   untouched. No filled Testnet trade conditions the activation of a strategy.
-- No change to Momentum Breakout Swing's detection or rules in service.
+- No change to Momentum Breakout Swing's rules: only its detection's obedience to the
+  register (§2.1).
 - No new data source.
 
 ## 1 · What exists today (verified in the code, 2026-10-09)
@@ -63,10 +64,14 @@ Breakout Swing's register starts with its version in service.
 confirmed (a sheet, then Confirm) and written to the register. A draft cannot be activated:
 Save first.
 
-**Momentum Breakout Swing: readable, not switchable.** Its detection is its own code,
-unchanged by this mandate; a switch on it would not stop its plans. Its state shows
-« Active » from the register's entry, and the control is not offered on it — stopping
-Momentum stays an act on its own service, outside this mandate.
+**Momentum Breakout Swing is a strategy like the others** (Vincent, 2026-10-09): Active or
+Inactive by the same control. Its version in service (v6) keeps its own engine — its rules
+unchanged — and that engine **obeys the register**: at each close, `detect.py` reads
+whether Momentum's v6 is active; inactive, it issues no plan (the scan is still recorded,
+its plans' follow continues to their end). Activating another Momentum version runs it on
+the document engine like any strategy (the equivalence proof, §4, shows the two agree on
+v6). While Momentum is active and a Testnet campaign is open, its plans keep feeding the
+separate Testnet circuit as today; deactivated, they stop — no new plan, no new proposal.
 
 **Cadence covered, or refused.** The engine passes at the 4h close (§2.2). An activation is
 refused, with its reason, when the version needs a faster clock: a signal-candle entry on
@@ -122,7 +127,7 @@ separate decision (§6), outside these lots.
 | 1 | Activation register, `store.RUNNING` read from it, Momentum's entry (readable, not switchable); the Builder's Inactive / Active control (confirmed, written, refused on a draft or an uncovered cadence) | without capital |
 | 2 | The document engine at each 4h close (shared Mainnet reads, evaluate, compose, one per signal) with its data, cadence and capital controls, writing recommendations | without capital |
 | 3 | Recommendation surfaces: Screener rows and page by strategy name; the Telegram card, no order button | without capital |
-| 4 | Deactivation end to end: no new recommendation at the next close, the issued ones followed to their validity | without capital |
+| 4 | Deactivation end to end, Momentum included: its detection reads the register (`detect.py`, not pinned) — no new plan or recommendation at the next close, the issued ones followed to their validity | without capital |
 | 5 | Checkpoint: one strategy activated by Vincent, its Mainnet recommendations on real closes, then deactivated; real screens | Vincent's act |
 
 Budget: 5 lots, about 8–11 PRs, 1 400–2 000 lines with tests; stop line day 10 — past it,
@@ -150,8 +155,10 @@ report the exact head and what is missing, and wait. The engine's systemd unit i
    service), any request to Hyperliquid's `/exchange`, any intention written to
    `intentions.jsonl`; a recommendation renders no Approve/Confirm in Telegram or on the
    web; the Testnet circuit's modules unchanged (`campaign.MODULES` digest identical).
-8. **Momentum not switchable** and **cadence refused**: the control absent on Momentum;
-   an activation of a version with a 1h signal or a criterion under 4h refused with its reason.
+8. **Momentum switchable** and **cadence refused**: Momentum deactivated → the next 4h
+   close records its scan and issues no plan (on a recorded detection that issued plans);
+   reactivated → it issues again; an activation of a version with a 1h signal or a
+   criterion under 4h refused with its reason.
 9. **Estimate**: with the reference base, every size and loss rendered as « est. » with the
    base and its date.
 10. **Real screens** at 400 and 1 280 px, no sentence of explanation (Vincent, 2026-10-09).
@@ -164,7 +171,7 @@ deploy `main` to the VPS under the standing rule (deploy and check, never activa
 
 **Opus may not**: activate or deactivate a strategy (Vincent's act, through the control);
 touch a module pinned by the Testnet GO; open any order path from a recommendation; change
-Momentum's rules or detection; resume Testnet without a new GO; add a data source.
+Momentum's rules; resume Testnet without a new GO; add a data source.
 
 ## 6 · Decisions left to Vincent
 
@@ -184,3 +191,7 @@ data, cadence and capital controls stated (§2.2).
 Momentum readable, not switchable; activation refused when the signal's cadence is not
 covered by the 4h engine; a size on the reference amount shown as a dated estimate; the
 « no order » proof separates a Telegram message from an order transport.
+
+**Revision 2026-10-09, c** (Vincent: « Momentum est une stratégie comme les autres. Elle doit
+être activable et désactivable comme les autres »): revision b's « readable, not switchable »
+is withdrawn; Momentum's detection obeys the register (lot 4).
