@@ -548,3 +548,32 @@ def test_every_control_saves_on_change_and_one_status_region_says_it(tmp_path, w
     finally:
         for s in servers:
             s.shutdown()
+
+
+@pytest.mark.parametrize("width", [400, 1280])
+def test_undo_steps_back_one_change_and_says_it(tmp_path, width):
+    """Usability lot 4b: Undo brings the draft before the last change back; after the first
+    change of a draft, no draft is left; with nothing to undo the button is off."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": width, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            assert p.is_disabled("#bundo")
+            rsi = ".bmet[data-m='m.rsi'] .bcfg"
+            for v in ("52", "60"):
+                p.fill(f"{rsi} [data-v='0']", v)
+                p.press(f"{rsi} [data-v='0']", "Tab")
+                p.wait_for_function(f"document.getElementById('bsentence').textContent.indexOf('RSI 14 {v} to 75') >= 0")
+            p.click("#bundo")
+            p.wait_for_function("document.querySelector('[role=status]').textContent.indexOf('Undone') === 0")
+            assert "the draft is back one change" in p.text_content("#bstatus")
+            assert crit(root, "m.rsi")[0]["values"][0] == "52" and p.input_value(f"{rsi} [data-v='0']") == "52"
+            assert p.is_disabled("#bundo")                                       # one step back
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
