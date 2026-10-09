@@ -107,14 +107,15 @@ SCRIPT = r"""
     return fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
-  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft;
+  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft; S.undo = !!j.undo;
     if ("archived" in j) S.archived = j.archived; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
   function refuse(t) { status("Not saved: " + t, true); }
   function op(body) { status("Saving…"); post("edit", body).then(function (r) {
     if (r[0] !== 200) { refuse(r[1].say || "nothing written."); return render(); }
-    say(""); take(r[1], true); render();
+    say(""); take(r[1], !!r[1].draft); render();
+    if (body.op === "undo") return status("Undone · " + paris(Date.now(), true) + (S.draft ? " — the draft is back one change" : " — no draft left"));
     status("Saved to the draft · " + paris(Date.now(), true) + " — Save as v" + S.doc.version + " keeps it"); }); }
   var METRICS = {}; K.cat.families.forEach(function (f) { f.metrics.forEach(function (m) { METRICS[m.id] = [m, f.name]; }); });
   // the top bar: the states, never merged; activation is never here
@@ -132,6 +133,7 @@ SCRIPT = r"""
     el("bstates").innerHTML = st;
     el("bname").textContent = d.name; document.title = d.name;
     el("bsentence").textContent = S.words.sentence || "";
+    el("bundo").disabled = !S.undo;
     el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save as v" + d.version : "Saved";
 
     el("bvers").href = "strategies/" + K.id + "/versions/";
@@ -457,6 +459,7 @@ SCRIPT = r"""
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
   el("baddlvl").onclick = function () { op({op: "add", criterion: {element: "level.condition", comparison: "closes_above", values: [],
     params: {candle: "4H", level: "prev_high", period: "Weekly"}}}); };
+  el("bundo").onclick = function () { op({op: "undo"}); };
   el("bsave").onclick = function () { post("save").then(function (r) {
     if (r[0] !== 200) return refuse(r[1].say);
     status("Saved as v" + r[1].version.version + " — not activated."); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
@@ -486,7 +489,7 @@ def builder_page(ident: str, name: str) -> str:
          "risk": [list(f) for f in edit_page.RISK]}
     body = (pages.CSS + CSS + '<div class="btop"><div class="brow">'
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><h1 id="bname">{h(name)}</h1>'
-            '<button class="bbtn pri" id="bsave">Save</button>'
+            '<button class="bbtn" id="bundo">Undo</button><button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div><div class="bst" id="bstates"></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
             '<p class="bsentence" id="bsentence"></p>'

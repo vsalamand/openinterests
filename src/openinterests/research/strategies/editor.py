@@ -81,10 +81,16 @@ class Editor:
         d = store.draft(self.root, ident)
         shown = d or self._base(ident)
         return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown),
-                "archived": store.archived(self.root, ident)}
+                "archived": store.archived(self.root, ident), "undo": store.can_undo(self.root, ident)}
 
     def edit(self, ident, op: dict) -> dict:
         """One operation on the draft (made from the latest version when none exists)."""
+        if op.get("op") == "undo":                      # one step back, refused when nothing kept
+            try:
+                store.undo(self.root, ident)
+            except store.StoreRefusal as exc:
+                raise Refused(str(exc)) from None
+            return self.draft(ident)
         rules = copy.deepcopy(doc.rules(self._base(ident)))
         crit = rules["selection"]["criteria"]
         kind = op.get("op")
@@ -159,7 +165,7 @@ class Editor:
             raise Refused(f"operation {kind!r} malformed ({type(exc).__name__})") from None
         try:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
-            return {"draft": d, "words": words.of(d), **_builder(ident, d)}
+            return {"draft": d, "words": words.of(d), **_builder(ident, d), "undo": True}
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
 
