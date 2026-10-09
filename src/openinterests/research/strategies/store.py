@@ -214,27 +214,20 @@ def archived(root, ident) -> bool:
 # -- the activation register (activation mandate §2.1) ------------------------------------------
 
 def _register_path(root) -> Path:
-    return Path(root) / ROOT_NAME / REGISTER
+    from openinterests.research import activations
+    return Path(root) / activations.PATH
 
 
 def register(root) -> list:
     """Every activation and deactivation, oldest first."""
-    p = _register_path(root)
-    return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
+    from openinterests.research import activations
+    return activations.entries(root)
 
 
 def running(root) -> dict:
     """{strategy: active version}, replayed from the register; before any entry, Momentum v6."""
-    entries = register(root)
-    if not entries:
-        return dict(IN_SERVICE_BEFORE_THE_REGISTER)
-    out = {}
-    for e in entries:
-        if e["event"] == "activate":
-            out[e["strategy"]] = e["version"]
-        else:
-            out.pop(e["strategy"], None)
-    return out
+    from openinterests.research import activations
+    return activations.running(root, before=IN_SERVICE_BEFORE_THE_REGISTER)
 
 
 #: THE ENGINE PASSES AT THE 4H CLOSE (§2.2): a version needing a faster clock is refused

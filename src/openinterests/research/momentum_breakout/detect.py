@@ -183,6 +183,10 @@ def _daily_history(ranked, candle_ms, post, pacer) -> tuple:
     return daily, lv
 
 
+#: THE VERSION OF MOMENTUM THIS ENGINE RUNS: the strategies' v6 (tests/test_momentum_detect asserts it)
+IN_SERVICE_VERSION = 6
+
+
 def run_detection(*, root, post=post_json, clock=time.time, sleep=time.sleep, pacer=None,
                   wait_s: int = WAIT_4H_S, issue_plans: bool = False) -> dict:
     pacer = pacer or cd.Pacer(clock=clock, sleep=sleep)
@@ -293,6 +297,12 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
     #: first instant: a detection that read for 140 s withheld its plans as
     #: « reference follow not running » (VPS, 2026-10-02 14:22 UTC).
     guard = fiches.follow_running(root, now_ms=int(clock() * 1000)) if issue_plans else None
+    #: MOMENTUM IS A STRATEGY LIKE THE OTHERS (activation mandate lot 4, Vincent 2026-10-09): its
+    #: engine issues only while its version in service (v6) is active in the register
+    from openinterests.research import activations
+    if issue_plans and activations.running(root, before={fiches.SPECIALIST: IN_SERVICE_VERSION}).get(fiches.SPECIALIST) != IN_SERVICE_VERSION:
+        record["inactive"] = True
+        guard = "Momentum Breakout Swing is inactive"
     if issue_plans and guard:
         record["withheld"] = {c["coin"]: guard for c in ranked if c["state"] == "plan"}
     elif issue_plans and any(c["state"] == "plan" for c in ranked):

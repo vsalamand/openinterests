@@ -424,3 +424,30 @@ def test_the_detection_keeps_its_4h_candles_for_the_charts_at_no_extra_read(tmp_
     kept = chart.load_candles(tmp_path, "COINA")
     assert kept and kept[-1]["t"] == rec["signal_candle_ms"]
     assert len(kept) <= 180
+
+
+def test_momentum_inactive_issues_no_plan_and_active_again_issues(tmp_path):
+    """Activation mandate lot 4 (Vincent, 2026-10-09: « Momentum est une stratégie comme les
+    autres »): the detection obeys the register — inactive, the scan is recorded and no plan
+    is issued; activated again, it issues."""
+    from openinterests.research.strategies import store as sstore
+    ready(tmp_path)
+    sstore.seed(tmp_path)
+    sstore.deactivate(tmp_path, "momentum-breakout-swing", now="2026-10-09T15:00:00.000Z")
+    rec = detect.run_detection(root=tmp_path, post=World().post, clock=lambda: T0 / 1000,
+                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+    assert rec["plans_issued"] == 0 and rec["withheld"] == {"COINA": "Momentum Breakout Swing is inactive"}
+    assert rec["candidates"] and rec["inactive"] is True                # the scan is still recorded
+    sstore.activate(tmp_path, "momentum-breakout-swing", now="2026-10-09T15:00:00.000Z")
+    rec = detect.run_detection(root=tmp_path, post=World().post, clock=lambda: T0 / 1000,
+                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+    assert rec["plans_issued"] == 1 and not rec.get("inactive")
+
+
+def test_the_detection_s_version_is_the_strategies_v6_and_both_read_one_register(tmp_path):
+    from openinterests.research import activations
+    from openinterests.research.strategies import momentum as smom, store as sstore
+    assert detect.IN_SERVICE_VERSION == max(smom.DATES) and record.SPECIALIST == smom.ID
+    sstore.seed(tmp_path)
+    sstore.deactivate(tmp_path, smom.ID, now="2026-10-09T15:00:00.000Z")
+    assert activations.running(tmp_path, before={smom.ID: 6}) == sstore.running(tmp_path) == {}
