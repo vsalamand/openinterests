@@ -365,6 +365,21 @@ def _generic(f, c, r):
         return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
                           "params": {"n": c["params"].get("n", "20" if e == "m.breakout_high" else "14")}},
                       r.coin, f.candles(w))
+    if e == "m.relative_strength" and c["comparison"] == "underperforms":   # the mirror of beating, lot 11
+        got = f.candles("4h") if w == "4h" else f.daily()
+        if isinstance(got, str):
+            return UNDECIDABLE, None, None, got
+        cs, at = got
+        if w == "4h":
+            mine, theirs = indicators.change(cs, 1), dict(r.comparators_4h or {})
+        else:
+            back, k = (1, 0) if w == "24h" else (7, 1)
+            mine, theirs = indicators.change(cs, back), {n: v[k] for n, v in (r.comparators or {}).items()}
+        theirs = {n: v for n, v in theirs.items() if n in indicators.comparators(r.coin)}
+        if not theirs:
+            return UNDECIDABLE, None, at, "comparator candle not served"
+        trailed = [n for n, v in theirs.items() if mine < v]
+        return (PASS if trailed else FAIL), (" · ".join(trailed) or "none"), at, None if trailed else f"no {w} underperformance"
     if e == "m.ema_vs_ema":                             # a fast EMA against a slow one, each the engine's
         got = f.candles(w)
         if isinstance(got, str):

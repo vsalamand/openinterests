@@ -18,7 +18,7 @@ from . import limits, pages, words
 h = ui.h
 #: How a comparison reads, and the unit a value is typed in (the document keeps fractions).
 CMP = {"between": "between", "above": "over", "below": "under", "at_most": "at most", "at_least": "at least",
-       "closes_above": "close above", "closes_below": "close below", "outperforms": "beats",
+       "closes_above": "close above", "closes_below": "close below", "outperforms": "beats", "underperforms": "trails",
        "confirmed": "confirmed", "rising": "higher than before", "falling": "lower than before",
        "within_pct": "within x % of", "crossed_up": "crossed up", "crossed_down": "crossed down",
        "bearish": "bearish: higher high, lower indicator", "bullish": "bullish: lower low, higher indicator"}

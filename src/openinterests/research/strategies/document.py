@@ -102,7 +102,7 @@ CATALOGUE.update({
     "m.funding": ("Funding", "the hourly funding rate", ("below", "above"), {"window": ("now", "24h avg")}),
     "m.structure_abc": ("Structure", "a confirmed A–B–C structure, the close between C and B", ("confirmed",),
                         {"window": TIMEFRAMES}),
-    "m.relative_strength": ("Relative strength", "the change against BTC's or ETH's", ("outperforms",),
+    "m.relative_strength": ("Relative strength", "the change against BTC's or ETH's", ("outperforms", "underperforms"),
                             {"window": ("4h", "24h", "7d")}),
     "m.body": ("Candle", "the closed candle's body over its range", ("at_least",), {"window": TIMEFRAMES}),
     "m.upper_wick": ("Candle", "the closed candle's upper wick over its range", ("at_most",), {"window": TIMEFRAMES}),
@@ -113,7 +113,7 @@ CATALOGUE.update({
 EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired")
 #: How many values each comparison takes. « above » and « below » are strict; « at_most »,
 #: « at_least » and « between » include their bounds — as the engine judges them.
-ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "outperforms": 0,
+ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "outperforms": 0, "underperforms": 0,
          "confirmed": 0, "rising": 0, "falling": 0, "closes_above": 0, "closes_below": 0,
          "within_pct": 1, "crossed_up": 0, "crossed_down": 0, "bearish": 0, "bullish": 0}
 
