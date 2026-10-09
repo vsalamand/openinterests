@@ -17,7 +17,7 @@ from . import document as doc
 from . import momentum, store, words
 
 h = ui.h
-CSS = ("<style>.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
+CSS = ("<style>.vsum{margin:12px 0 4px;display:grid;gap:6px;font-size:14px}.vsum div{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.vsum dt{color:#9A9A96}.vsum dd{margin:0;line-height:1.45}.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
        "color:#9A9A96}.crit{display:flex;gap:10px;align-items:baseline;padding:9px 16px;border-top:1px solid #1E1E22}"
        ".crit .dot{width:7px;height:7px;border-radius:50%;background:#4ADE80;font-size:0;flex:none}.crit b{font-weight:500;min-width:104px}.crit .where{color:#6E6E6A;"
        "font-size:12.5px;min-width:44px}.crit .rule{margin-left:auto;text-align:right;color:#D6D6D2}"
@@ -118,6 +118,13 @@ def catalogue(root, *, fiches=()) -> str:
     return ui.shell("Strategies", "Strategies", body)
 
 
+def _summary(v, capital) -> str:
+    """The strategy in four lines (UX review 2026-10-09); the conditions are listed below."""
+    rows = words.summary(v, capital=(capital or {}).get("reference_usd"))
+    return ('<dl class="vsum">' + "".join(f'<div><dt>{h(r["label"])}</dt><dd>{h(r["text"])}</dd></div>' for r in rows)
+            + "</dl>")
+
+
 def version_page(root, ident, n, *, fiches=(), capital=None) -> str:
     vs = _versions(root, ident)
     v = next(x for x in vs if x["version"] == n)
@@ -128,7 +135,7 @@ def version_page(root, ident, n, *, fiches=(), capital=None) -> str:
     head = (f'<div class="vhead"><span class="pill">v{n} · {h(state)}</span><h1>{h(v["name"])}</h1>'
             f'<div class="sub">v{n} since {h(_day(v["created_at"]))} · {issued} plan{"s" if issued != 1 else ""} issued'
             f'{" · detection after each 4h close" if v["clock"] == "4h-close" else " · scans at the session openings"}'
-            f'</div><p class="prose sentence">{h(words.sentence(v, capital=(capital or {}).get("reference_usd")))}</p></div>')
+            f'</div>{_summary(v, capital)}</div>')
     groups = (f'<div class="sgroup">Selection · Daily</div>' + "".join(_crit(*words.criterion(c)) for c in daily)
               + f'<div class="sgroup">Selection · 4h and read at detection</div>'
               + _crit(*words.universe(v)) + "".join(_crit(*words.criterion(c)) for c in rest))

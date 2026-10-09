@@ -54,3 +54,20 @@ def test_a_strategy_with_no_plan_says_what_it_does_instead():
 
 def test_the_sentence_is_in_the_words_the_builder_reads():
     assert words.of(composed())["sentence"] == words.sentence(composed())
+
+
+def test_the_summary_reads_in_four_short_lines_the_conditions_listed_apart():
+    """UX review 2026-10-09: the one-paragraph sentence is a wall for a real strategy — the same
+    words in four lines (Markets · When · Trade · Size), the conditions counted and listed apart."""
+    s = words.summary(momentum.version(6), capital="500")
+    assert [x["label"] for x in s] == ["Markets", "When", "Trade", "Size"]
+    assert s[0]["text"] == "Every Hyperliquid market over $5M"
+    assert s[1]["text"] == "9 conditions, all passing" and len(s[1]["items"]) == 9
+    assert s[1]["items"][0] == "Trend close above EMA 50 (Daily)"
+    assert s[2]["text"].startswith("Long · a limit buy at Confirm")
+    assert s[3]["text"] == "1 % of the reference capital ($500) at the worst allowed entry price"
+    watch = composed(); watch["result"] = {"kind": "watch", "template": {}}; watch["selection"]["criteria"] = []
+    assert [(x["label"], x["text"]) for x in words.summary(watch)] == [
+        ("Markets", "Every Hyperliquid market over $5M"), ("When", "no criterion yet"), ("Trade", "Watch")]
+    one = words.summary(composed())[1]
+    assert one["text"] == "1 condition" and one["items"] == ["RSI 14 over 70 (Daily)"]

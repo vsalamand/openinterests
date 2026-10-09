@@ -204,15 +204,19 @@ def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
             assert "Remove" not in p.text_content(f"{rsi} .bset")             # no Remove beside the values
             assert p.text_content(f"{rsi} .badd") == "+ Add RSI 14 on another window"
             #: the strategy in one sentence, written by the server (usability lot 3)
-            assert p.text_content("#bsentence").startswith("Every Hyperliquid market over $5M · when ")
-            assert "RSI 14 55 to 75 (Daily)" in p.text_content("#bsentence")
+            #: the strategy in four lines under the sticky bar (UX review 2026-10-09), the conditions folded
+            assert p.text_content("#bsummary dd").startswith("Every Hyperliquid market over $5M")
+            assert "9 conditions" in p.text_content("#bsummary") and not p.is_visible("#bwhen li")
+            p.click("#bwhen summary")
+            assert "RSI 14 55 to 75 (Daily)" in p.text_content("#bwhen")
             #: a typed value is sent on change; the status region says it (usability lot 4a)
             p.fill(f"{rsi} .bcfg [data-v='0']", "52")
             p.press(f"{rsi} .bcfg [data-v='0']", "Tab")
             p.wait_for_function("document.getElementById('bstatus').textContent.indexOf('Saved to the draft') === 0")
             assert p.text_content("#bstatus").endswith("Save as v7 keeps it")
             assert crit(root, "m.rsi")[0]["values"][0] == "52"
-            p.wait_for_function("document.getElementById('bsentence').textContent.indexOf('RSI 14 52 to 75 (1D)') >= 0")
+            p.wait_for_function("document.getElementById('bsummary').textContent.indexOf('RSI 14 52 to 75 (1D)') >= 0")
+            assert p.is_visible("#bwhen li")                                      # kept open across the change
             #: + Add, then the corner cross removes that one window only
             p.click(f"{rsi} .badd")
             p.wait_for_function(f"document.querySelectorAll(\"{rsi} .bcfg\").length === 2")
@@ -505,8 +509,11 @@ def test_the_sentence_reads_on_a_phone(tmp_path):
             p = b.new_page(viewport={"width": 400, "height": 900})
             p.goto(url)
             p.wait_for_selector(".bchip")
-            assert p.locator("#bsentence").is_visible()
-            assert p.text_content("#bsentence").endswith("at the worst allowed entry price")
+            assert p.locator("#bsummary").is_visible()
+            assert p.text_content("#bsummary").endswith("at the worst allowed entry price")
+            #: the sticky bar is one line: the work area keeps most of the screen
+            assert p.locator(".btop").bounding_box()["height"] <= 110
+            assert p.locator("#bsave").bounding_box()["y"] < 60 and p.locator("#bundo").bounding_box()["y"] < 60
             assert p.evaluate("document.documentElement.scrollWidth") <= 400
             b.close()
     finally:
@@ -570,7 +577,7 @@ def test_undo_steps_back_one_change_and_says_it(tmp_path, width):
             for v in ("52", "60"):
                 p.fill(f"{rsi} [data-v='0']", v)
                 p.press(f"{rsi} [data-v='0']", "Tab")
-                p.wait_for_function(f"document.getElementById('bsentence').textContent.indexOf('RSI 14 {v} to 75') >= 0")
+                p.wait_for_function(f"document.getElementById('bsummary').textContent.indexOf('RSI 14 {v} to 75') >= 0")
             p.click("#bundo")
             p.wait_for_function("document.querySelector('[role=status]').textContent.indexOf('Undone') === 0")
             assert "the draft is back one change" in p.text_content("#bstatus")
