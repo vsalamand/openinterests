@@ -59,7 +59,7 @@ def test_the_builder_on_momentum_s_draft(tmp_path):
             assert crit(root, "m.rsi", window="4h") and p.text_content("#bsave") == "Save as v7"
             assert "not computed yet" not in text(".bchip:nth-child(2)")
             p.click(".bmet[data-m='m.structure_abc'] .bcfg [data-w='1D']")           # the 4h plan needs its 4h structure
-            p.wait_for_function("document.getElementById('bsay').textContent.indexOf('needs the 4h structure') >= 0")
+            p.wait_for_function("document.getElementById('bstatus').textContent.indexOf('needs the 4h structure') >= 0")
             p.click("#btabs [data-sec='output']")                                      # v4: Momentum Long's composition
             assert "Momentum Long's composition" in text("#bout") and "preview only" in text("#bout")
             p.click("#bcompose")
@@ -200,16 +200,16 @@ def test_the_defects_vincent_met_in_production_2026_10_08(tmp_path):
             p.evaluate("window.__same = 1")
             rsi = ".bmet[data-m='m.rsi']"
             assert p.locator(f"{rsi} .bcfg [data-k=rm]").count() == 1
-            assert "Remove" not in p.text_content(f"{rsi} .bset")             # no Remove beside Set
+            assert "Remove" not in p.text_content(f"{rsi} .bset")             # no Remove beside the values
             assert p.text_content(f"{rsi} .badd") == "+ Add RSI 14 on another window"
             #: the strategy in one sentence, written by the server (usability lot 3)
             assert p.text_content("#bsentence").startswith("Every Hyperliquid market over $5M · when ")
             assert "RSI 14 55 to 75 (Daily)" in p.text_content("#bsentence")
-            #: Set: what it took, said under the card, the draft marked
+            #: a typed value is sent on change; the status region says it (usability lot 4a)
             p.fill(f"{rsi} .bcfg [data-v='0']", "52")
-            p.click(f"{rsi} .bcfg [data-k=set]")
-            p.wait_for_selector(f"{rsi} .bflash")
-            assert p.text_content(f"{rsi} .bflash") == "✓ Set — in the draft; Save as v7 keeps it"
+            p.press(f"{rsi} .bcfg [data-v='0']", "Tab")
+            p.wait_for_function("document.getElementById('bstatus').textContent.indexOf('Saved to the draft') === 0")
+            assert p.text_content("#bstatus").endswith("Save as v7 keeps it")
             assert crit(root, "m.rsi")[0]["values"][0] == "52"
             p.wait_for_function("document.getElementById('bsentence').textContent.indexOf('RSI 14 52 to 75 (1D)') >= 0")
             #: + Add, then the corner cross removes that one window only
@@ -341,8 +341,8 @@ def test_the_ema_period_is_typed_freely_and_its_data_limit_shown_v3_lot_2(tmp_pa
             ema = ".bmet[data-m='m.close_vs_ema'] .bcfg"
             assert "300 closed candles at most" in p.text_content(ema)
             p.fill(f"{ema} input[data-p='n']", "34")
-            p.click(f"{ema} [data-k=set]")
-            p.wait_for_selector(f"{ema} .bflash")
+            p.press(f"{ema} input[data-p='n']", "Tab")
+            p.wait_for_function("document.getElementById('bstatus').textContent.indexOf('Saved to the draft') === 0")
             assert [c["params"]["n"] for c in crit(root, "m.close_vs_ema")] == ["34"]
             b.close()
     finally:
@@ -364,9 +364,8 @@ def test_the_universe_section_v3_lot_3(tmp_path):
             assert p.is_checked("input[name=bscope][value=all]")
             p.check("input[name=bscope][value=only]")
             p.fill("#ballow", "avax, sol, xyz:AMD")
-            p.click("#ballowset")
-            p.wait_for_selector("#buni .bflash")
-            assert p.text_content("#buni .bflash") == "✓ Set — 3 markets in the draft; Save as v7 keeps them"
+            p.press("#ballow", "Tab")
+            p.wait_for_function("document.getElementById('bstatus').textContent.indexOf('Saved to the draft') === 0")
             assert store.draft(root, momentum.ID)["selection"]["universe"]["allow"] == ["AVAX", "SOL", "xyz:AMD"]
             assert p.input_value("#bcoins") == "AVAX, SOL, xyz:AMD"           # the preview's sample is the list
             p.check("input[name=bscope][value=all]")
@@ -506,6 +505,45 @@ def test_the_sentence_reads_on_a_phone(tmp_path):
             assert p.locator("#bsentence").is_visible()
             assert p.text_content("#bsentence").endswith("at the worst allowed entry price")
             assert p.evaluate("document.documentElement.scrollWidth") <= 400
+            b.close()
+    finally:
+        for s in servers:
+            s.shutdown()
+
+
+@pytest.mark.parametrize("width", [400, 1280])
+def test_every_control_saves_on_change_and_one_status_region_says_it(tmp_path, width):
+    """Usability lot 4a (§2.3, WCAG 2.2 SC 4.1.3): no « Set », no « Set the list »; a typed
+    value is sent on change; one polite status region, present at load, says « Saved to the
+    draft » or « Not saved: <the editor's reason> »."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, servers, url = _serve(tmp_path)
+    try:
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            p = b.new_page(viewport={"width": width, "height": 900})
+            p.goto(url)
+            p.wait_for_selector(".bchip")
+            status = p.get_by_role("status")
+            assert status.count() == 1 and status.get_attribute("aria-live") == "polite"
+            assert p.get_by_role("button", name="Set", exact=True).count() == 0
+            assert "Set the list" not in p.text_content("body")
+            rsi = ".bmet[data-m='m.rsi'] .bcfg"
+            p.fill(f"{rsi} [data-v='0']", "52")
+            p.press(f"{rsi} [data-v='0']", "Tab")                              # change, never per keystroke
+            p.wait_for_function("document.querySelector('[role=status]').textContent.indexOf('Saved to the draft') === 0")
+            assert "Save as v7 keeps it" in status.text_content()
+            assert crit(root, "m.rsi")[0]["values"][0] == "52"
+            p.fill(f"{rsi} [data-v='0']", "fifty")
+            p.press(f"{rsi} [data-v='0']", "Tab")
+            p.wait_for_function("document.querySelector('[role=status]').textContent.indexOf('Not saved: ') === 0")
+            assert crit(root, "m.rsi")[0]["values"][0] == "52"                 # nothing written
+            p.locator("[data-sec=universe]:visible").first.click()
+            p.check("input[name=bscope][value=only]")
+            p.fill("#ballow", "BTC, ETH, SOL")
+            p.press("#ballow", "Tab")
+            p.wait_for_function("document.querySelector('[role=status]').textContent.indexOf('Saved to the draft') === 0")
+            assert store.draft(root, momentum.ID)["selection"]["universe"]["allow"] == ["BTC", "ETH", "SOL"]
             b.close()
     finally:
         for s in servers:

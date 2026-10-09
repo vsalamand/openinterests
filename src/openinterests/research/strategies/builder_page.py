@@ -52,6 +52,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "font:inherit;font-weight:600;padding:13px 2px;cursor:pointer;text-align:left}.bfamh span{margin-left:auto;color:#9A9A96;"
        "font-weight:400;font-size:13px}.bmet{border:1px solid #1E1E22;border-radius:12px;margin:0 0 8px;padding:11px 13px;background:#111114}"
        ".bmet label{display:flex;gap:10px;cursor:pointer}.bmet input[type=checkbox]{width:18px;height:18px;accent-color:#58A6FF}"
+       ".bstatus{margin:4px 0 0;font-size:12.5px;color:#9A9A96;min-height:1em}.bstatus.no{color:#FB7185}"
        ".bsentence{margin:6px 0 0;font-size:13px;line-height:1.45;color:#C9C9C4}"
        ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
        "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
@@ -108,9 +109,13 @@ SCRIPT = r"""
   }
   function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft;
     if ("archived" in j) S.archived = j.archived; }
-  function op(body, flash) { post("edit", body).then(function (r) {
-    if (r[0] !== 200) { S.flash = flash ? {i: flash.i, ok: false, text: r[1].say || "Nothing written."} : null; if (!flash) say(r[1].say || "Nothing written."); return render(); }
-    say(""); take(r[1], true); S.flash = flash ? {i: flash.i, ok: true, text: flash.text.replace("{v}", S.doc.version)} : null; render(); }); }
+  //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
+  function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
+  function refuse(t) { status("Not saved: " + t, true); }
+  function op(body) { status("Saving…"); post("edit", body).then(function (r) {
+    if (r[0] !== 200) { refuse(r[1].say || "nothing written."); return render(); }
+    say(""); take(r[1], true); render();
+    status("Saved to the draft · " + paris(Date.now(), true) + " — Save as v" + S.doc.version + " keeps it"); }); }
   var METRICS = {}; K.cat.families.forEach(function (f) { f.metrics.forEach(function (m) { METRICS[m.id] = [m, f.name]; }); });
   // the top bar: the states, never merged; activation is never here
   function top() {
@@ -160,9 +165,7 @@ SCRIPT = r"""
           m.id + "-" + k + '" value="' + esc(c.params[k] || (m.defaults.params[k] || "")) + '"><datalist id="sug-' + m.id + "-" + k + '">' +
           m.params[k].map(function (o) { return "<option>" + esc(o) + "</option>"; }).join("") + "</datalist> <small>" + m.free[k][0] + "–" + m.free[k][1] + "</small></label>"; }
       return '<label class="bplab">' + esc(m.param_labels[k] || k) + ' <select data-p="' + k + '">' + m.params[k].map(function (o) { return "<option" + (o === c.params[k] ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></label>"; }).join("") +
-      (m.id === "m.funding" && n ? '<span class="bsub" data-yr></span>' : "") +
-      '<button class="bbtn" data-k="set">Set</button></div>';
-    if (S.flash && S.flash.i === i) { out += '<p class="bflash' + (S.flash.ok ? "" : " no") + '" role="status">' + esc(S.flash.text) + "</p>"; }
+      (m.id === "m.funding" && n ? '<span class="bsub" data-yr></span>' : "") + "</div>";
     if (m.limit) { out += '<p class="bsay">' + esc(m.limit) + "</p>"; }
     if (m.presets.length) { out += '<div class="bset">' + m.presets.map(function (p, k) { return '<button class="bpre" data-pre="' + k + '">' + esc(p.label) + "</button>"; }).join("") + "</div>"; }
     return out + "</div>";
@@ -199,7 +202,7 @@ SCRIPT = r"""
   }
   //: A ROW OF OPERATIONS, one after the other, the page drawn once at the end
   function seq(ops) { if (!ops.length) return render(); post("edit", ops[0]).then(function (r) {
-    if (r[0] !== 200) { say(r[1].say || "Nothing written."); return render(); } take(r[1], true); seq(ops.slice(1)); }); }
+    if (r[0] !== 200) { refuse(r[1].say || "nothing written."); return render(); } take(r[1], true); seq(ops.slice(1)); }); }
   function wireCriteria() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-rm]"), function (b) { b.onclick = function () { op({op: "remove", index: +b.dataset.rm}); }; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-fam]"), function (b) { b.onclick = function () { S.open[b.dataset.fam] = !S.open[b.dataset.fam]; render(); }; });
@@ -215,7 +218,7 @@ SCRIPT = r"""
       var more = box.querySelector("[data-more]");
       if (more) more.onclick = function () {
         var used = at.map(function (i) { return winOf(m, S.builder[i]); }), free = m.windows.filter(function (x) { return USABLE[x.status] && used.indexOf(x.window) < 0; })[0];
-        if (!free) return say("Every window of " + m.label + " is already used.");
+        if (!free) return refuse("every window of " + m.label + " is already used.");
         var p = JSON.parse(JSON.stringify(m.defaults.params)); p[m.window_param] = free.window;
         op({op: "add", criterion: {element: m.id, comparison: m.defaults.comparison, values: m.defaults.values, params: p}});
       };
@@ -231,13 +234,15 @@ SCRIPT = r"""
         Array.prototype.forEach.call(cfg.querySelectorAll("[data-pre]"), function (b) { b.onclick = function () {
           var p = m.presets[+b.dataset.pre]; c.comparison = p.comparison; c.values = p.values.slice(); send(); }; });
         cfg.querySelector("[data-k=rm]").onclick = function () { op({op: "remove", index: i}); };
-        cfg.querySelector("[data-k=set]").onclick = function () {
+        //: the comparison, its values and parameters: sent on change (typed ones on change/blur)
+        function collect() {
           c.comparison = cfg.querySelector("[data-k=cmp]").value;
           var n = (m.comparisons.filter(function (x) { return x[0] === c.comparison; })[0] || [0, 0])[1], vals = [];
           for (var j = 0; j < n; j++) { var x = cfg.querySelector('[data-v="' + j + '"]'); vals.push(x && x.value.trim() ? stored(m, x.value) : (m.defaults.values[j] || "0")); }
           c.values = vals;
           Array.prototype.forEach.call(cfg.querySelectorAll("[data-p]"), function (s) { c.params[s.dataset.p] = s.value; });
-          op({op: "replace", index: i, criterion: c}, {i: i, text: "✓ Set — in the draft; Save as v{v} keeps it"}); };
+          send(); }
+        Array.prototype.forEach.call(cfg.querySelectorAll("[data-k=cmp],[data-v],[data-p]"), function (x) { x.onchange = collect; });
       });
     });
   }
@@ -346,7 +351,7 @@ SCRIPT = r"""
       if (m === "entry" && key === "kind" && val === "structure") {
         if (comp.stop.kind === "signal_extreme") { mods.stop = {kind: "c"}; }
         if (comp.validity.kind === "candles") { mods.validity = {kind: "hours", hours: "48"}; }
-        if (comp.direction === "short") { return say("The structure entry is Momentum Long's: a short has no A–B–C defined."); }
+        if (comp.direction === "short") { return refuse("the structure entry is Momentum Long's: a short has no A–B–C defined."); }
       }
       op({op: "compose", modules: mods}); }; });
   }
@@ -375,9 +380,9 @@ SCRIPT = r"""
     var h = '<div class="brf"><label><input type="radio" name="bscope" value="all"' + (only ? "" : " checked") + '> All markets</label> ' +
       '<label><input type="radio" name="bscope" value="only"' + (only ? " checked" : "") + '> Only these markets</label></div>' +
       '<div class="brf"' + (only ? "" : " hidden") + ' id="bonly"><textarea id="ballow" rows="3" style="width:100%" placeholder="BTC, ETH, SOL, xyz:AMD">' +
-      esc((u.allow || []).join(", ")) + '</textarea><button class="bbtn" id="ballowset">Set the list</button>' +
+      esc((u.allow || []).join(", ")) + '</textarea>' +
       (only && u.allow.length > 10 ? '<p class="bsay">The preview reads ten markets at once: its sample is the list\'s first ten of ' + u.allow.length + ".</p>" : "") +
-      (S.flash && S.flash.i === "allow" ? '<p class="bflash' + (S.flash.ok ? "" : " no") + '" role="status">' + esc(S.flash.text) + "</p>" : "") + "</div>" +
+      "</div>" +
       '<div class="brf"><label>Markets</label><select id="bmarkets"><option value="first"' + (u.markets === "first" ? " selected" : "") +
       ">Hyperliquid's own market</option><option value=\"all\"" + (u.markets === "all" ? " selected" : "") + ">Every Hyperliquid market (HIP-3 included)</option></select></div>" +
       '<div class="brf"><label>24h volume over</label><div class="in"><input id="bfloor" inputmode="decimal" value="' + esc(String(Number(u.notional_24h_floor) / 1e6)) +
@@ -385,12 +390,12 @@ SCRIPT = r"""
     el("buni").innerHTML = h;
     Array.prototype.forEach.call(document.querySelectorAll("input[name=bscope]"), function (x) { x.onchange = function () {
       if (x.value === "all") { op({op: "universe", field: "allow", value: null}); } else { el("bonly").hidden = false; } }; });
-    el("ballowset").onclick = function () {
+    el("ballow").onchange = function () {
       var list = el("ballow").value.split(/[\s,]+/).filter(Boolean);
-      if (!list.length) return say("Type at least one market, or choose All markets.");
-      op({op: "universe", field: "allow", value: list}, {i: "allow", text: "✓ Set — " + list.length + " market" + (list.length > 1 ? "s" : "") + " in the draft; Save as v{v} keeps them"}); };
+      if (!list.length) return refuse("type at least one market, or choose All markets.");
+      op({op: "universe", field: "allow", value: list}); };
     el("bmarkets").onchange = function () { op({op: "universe", field: "markets", value: el("bmarkets").value}); };
-    el("bfloor").onchange = function () { var x = el("bfloor").value.trim(); if (!/^\d+(\.\d+)?$/.test(x)) return say("A number of millions of dollars.");
+    el("bfloor").onchange = function () { var x = el("bfloor").value.trim(); if (!/^\d+(\.\d+)?$/.test(x)) return refuse("a number of millions of dollars.");
       op({op: "universe", field: "notional_24h_floor", value: String(Math.round(parseFloat(x) * 1e6))}); };
   }
   function paris(ms, secs) { var o = {hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}; if (secs) o.second = "2-digit";
@@ -447,14 +452,14 @@ SCRIPT = r"""
     var verb = S.archived ? "restore" : "archive";
     fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: "{}"})
       .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (r) {
-        if (r[0] !== 200) return say(r[1].say || "Nothing written.");
-        S.archived = verb === "archive"; say(S.archived ? "Archived: out of the list, its versions and pages kept." : "Restored to the list."); top(); }); };
+        if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
+        S.archived = verb === "archive"; status(S.archived ? "Archived: out of the list, its versions and pages kept." : "Restored to the list."); top(); }); };
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
   el("baddlvl").onclick = function () { op({op: "add", criterion: {element: "level.condition", comparison: "closes_above", values: [],
     params: {candle: "4H", level: "prev_high", period: "Weekly"}}}); };
   el("bsave").onclick = function () { post("save").then(function (r) {
-    if (r[0] !== 200) return say(r[1].say);
-    say("Saved as v" + r[1].version.version + " — not activated."); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
+    if (r[0] !== 200) return refuse(r[1].say);
+    status("Saved as v" + r[1].version.version + " — not activated."); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
   el("bmore").onclick = function (ev) { ev.stopPropagation(); el("bmenu").hidden = !el("bmenu").hidden; };
   document.addEventListener("click", function () { el("bmenu").hidden = true; });
   el("bdiscard").onclick = function () { post("discard").then(function () { location.reload(); }); };
@@ -483,6 +488,7 @@ def builder_page(ident: str, name: str) -> str:
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><h1 id="bname">{h(name)}</h1>'
             '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div><div class="bst" id="bstates"></div>'
+            '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
             '<p class="bsentence" id="bsentence"></p>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             '<a id="bvers" href="strategies/">Versions and differences</a>'
