@@ -16,16 +16,16 @@ LABELS = {
     "daily.relative_strength_24h_7d": ("Strength", "Daily"),
     "daily.change_24h": ("24h change", "Daily"), "daily.change_7d": ("7-day change", "Daily"),
     "daily.close_above_20d_high": ("20-day breakout", "Daily"), "daily.body": ("Candle body", "Daily"),
-    "daily.upper_wick": ("Upper wick", "Daily"), "4h.structure_abc": ("Structure", "4h"),
+    "daily.upper_wick": ("Upper wick", "Daily"), "4h.structure_abc": ("Pullback in an uptrend (A–B–C)", "4h"),
     "4h.change_24h": ("24h change", "4h"), "4h.change_7d": ("7-day change", "4h"),
     "ctx.funding": ("Funding", "read"), "ctx.oi_vs_72h": ("Open interest", "read"),
     "ctx.oi_vs_24h": ("Open interest", "read"), "retired.market_cap": ("Market cap", "CoinGecko"),
     "retired.breakout_volume": ("Breakout volume", "intraday"), "level.key": ("Level", "4h close"),
-    "divergence": ("Divergence", "4h"),
+    "divergence": ("Momentum fading", "4h"),
     "m.close_vs_ema": ("Trend", ""), "m.breakout_high": ("Breakout", ""), "m.rsi": ("RSI 14", ""),
     "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.volume": ("Volume", ""),
     "m.volume_change": ("Volume change", ""), "m.oi_change": ("Open interest", ""), "m.funding": ("Funding", ""),
-    "m.structure_abc": ("Structure", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
+    "m.structure_abc": ("Pullback in an uptrend (A–B–C)", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
     "m.upper_wick": ("Closed near its high", ""), "level.condition": ("Level", ""),
 }
 #: A builder criterion reads as the engine element of the same kind (Strategy Builder v2).
@@ -225,7 +225,7 @@ HELP = {
     "ctx.oi_vs_72h": ("Open interest against the 5-minute capture 72 h before (±10 min).", READ_AT, "no capture in the window"),
     "ctx.oi_vs_24h": ("Open interest against the 5-minute capture 24 h before (±10 min).", READ_AT, "no capture in the window"),
     "level.key": ("The 4h close against one level of the key-level matrix: Open, current or previous High, Low or Mid, of a 4H, Daily, Weekly, Monthly, Quarterly or Yearly period, each dated, evolving or closed.", FOUR_AT, "no closed previous period in the contract's history"),
-    "divergence": ("Price against RSI 14 or the cumulative volume delta of Binance USDⓈ-M (taker buy base volume) on two consecutive confirmed pivots at most 60 candles apart: a higher high with a lower indicator high (bearish), a lower low with a higher indicator low (bullish). Passes while its alert lives: until a close beyond the second pivot or 12 candles.", "the last 4h or Daily close; a pivot is confirmed N candles after it", "no confirmed pivot pair; for the CVD, a contract without a Binance USDⓈ-M equivalent or a missing kline"),
+    "divergence": ("Price makes a higher high but RSI 14 a lower one: the move is losing strength (bearish). The mirror on lows is bullish. Price against RSI 14 or the cumulative volume delta of Binance USDⓈ-M (taker buy base volume) on two consecutive confirmed pivots at most 60 candles apart: a higher high with a lower indicator high (bearish), a lower low with a higher indicator low (bullish). Passes while its alert lives: until a close beyond the second pivot or 12 candles.", "the last 4h or Daily close; a pivot is confirmed N candles after it", "no confirmed pivot pair; for the CVD, a contract without a Binance USDⓈ-M equivalent or a missing kline"),
     **{e: (h, "the last close of the chosen timeframe; the forming candle is never read", u) for e, h, u in (
         ("m.close_vs_ema", "The close against its N-period EMA.", "fewer candles than the EMA needs"),
         ("m.breakout_high", "The close above the high of the N candles before.", "fewer than N + 1 closed candles"),
@@ -236,10 +236,10 @@ HELP = {
         ("m.volume_change", "The volume against the window before, estimated as volume × close.", "a window not served"),
         ("m.oi_change", "Open interest now against the window before, from the 5-minute captures.", "no capture in the window"),
         ("m.funding", "The hourly funding rate.", "the funding not read"),
-        ("m.structure_abc", "A confirmed pivot high B, then a higher low C, the close between C and B.", "too few closed candles"),
+        ("m.structure_abc", "A high B, a higher low C, price between them: the uptrend held its pullback. B and C are pivots confirmed two candles later; the close sits between C and B.", "too few closed candles"),
         ("m.relative_strength", "The change over the window beats BTC's or ETH's.", "a comparator's candle not served"),
-        ("m.body", "A decisive candle, rise or fall: the closed candle's body (|close − open|) as a share of its high–low range; the direction is not read.", "the candle not served"),
-        ("m.upper_wick", "Closed near its high, rise or fall: the closed candle's upper wick (high − the higher of open and close) as a share of its range.", "the candle not served"),
+        ("m.body", "A candle whose body fills most of its range — a rise or a fall, the direction is not read. The closed candle's body (|close − open|) as a share of its high–low range; the direction is not read.", "the candle not served"),
+        ("m.upper_wick", "The close sits near the top of the candle, rise or fall: the closed candle's upper wick (high − the higher of open and close) as a share of its range.", "the candle not served"),
         ("level.condition", "A candle's close against a named level: open, current or previous high, low or mid of a period.", "no closed previous period"))},
 }
 #: A CRITERION ADDED STARTS FROM THESE: its first comparison, its first parameters.

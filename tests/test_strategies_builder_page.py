@@ -261,8 +261,20 @@ def test_the_criteria_say_what_they_are_v3_lot_1a(tmp_path):
             p.fill("#bsearch", "candle")
             p.wait_for_selector(".bmet[data-m='m.body']")
             assert "Decisive candle" in p.text_content(".bmet[data-m='m.body']")
-            assert "rise or fall" in p.text_content(".bmet[data-m='m.body'] small")
+            assert "the direction is not read" in p.text_content(".bmet[data-m='m.body'] small")
             assert "Closed near its high" in p.text_content(".bmet[data-m='m.upper_wick']")
+            #: usability lot 1: the badge and the schematic, read from the catalogue
+            assert p.text_content(".bmet[data-m='m.body'] .bbadge") == "Long or Short"
+            assert p.locator(".bmet[data-m='m.body'] .bdraw svg").is_visible()
+            p.fill("#bsearch", "A-B-C")
+            p.wait_for_selector(".bmet[data-m='m.structure_abc'] .bbadge")
+            assert "Pullback in an uptrend (A–B–C)" in p.text_content(".bmet[data-m='m.structure_abc']")
+            assert p.text_content(".bmet[data-m='m.structure_abc'] .bbadge") == "Long today — Short under study"
+            p.fill("#bsearch", "divergence")
+            p.wait_for_selector(".bmet[data-m='divergence'] .bbadge")
+            assert p.text_content(".bmet[data-m='divergence'] .bbadge") == "Bearish → Short · Bullish → Long"
+            assert "Momentum fading" in p.text_content(".bmet[data-m='divergence']")
+            assert "Long only" not in p.text_content("body")
             p.fill("#bsearch", "")
             fund = ".bmet[data-m='m.funding'] .bcfg"
             p.wait_for_selector(fund)

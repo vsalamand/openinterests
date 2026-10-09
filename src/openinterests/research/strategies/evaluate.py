@@ -253,7 +253,9 @@ def _context(r: Reading, c):
             return UNDECIDABLE, None, at, "funding unknown"
         f = D(f)
         ok = _compare(f, c["comparison"], c["values"])
-        reason = None if ok else ("funding extreme" if f >= pivot4h.FUNDING_EXTREME else "funding above threshold")
+        #: the reason follows the comparison; « below » keeps the engine's words
+        reason = None if ok else ("funding below threshold" if c["comparison"] == "above" else
+                                  "funding extreme" if f >= pivot4h.FUNDING_EXTREME else "funding above threshold")
         return (PASS if ok else FAIL), str(f), at, reason
     past = r.oi_d3 if e == "ctx.oi_vs_72h" else r.oi_d1
     if past is None:                         # judged first, as the engine does

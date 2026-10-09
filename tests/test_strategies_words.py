@@ -14,7 +14,7 @@ def test_v4_reads_as_the_mock_up_s_version_screen():
     got = [w.criterion(c) for c in v4["selection"]["criteria"]]
     assert got == [("Trend", "Daily", "close above EMA 50"), ("RSI 14", "Daily", "55 to 75"),
                    ("ADX 14", "Daily", "over 22"), ("Strength", "Daily", "7-day change beats BTC or ETH"),
-                   ("Structure", "4h", "A‑B‑C confirmed"), ("24h change", "4h", "≤ +30 %"),
+                   ("Pullback in an uptrend (A–B–C)", "4h", "A‑B‑C confirmed"), ("24h change", "4h", "≤ +30 %"),
                    ("7-day change", "4h", "≤ +60 %"), ("Open interest", "read", "higher than 72 h before"),
                    ("Funding", "read", "under 0.01 %/h (≈ 87.6 % a year, indicative)")]
     assert w.universe(v4) == ("24h volume", "read", "over $5M · every Hyperliquid market")

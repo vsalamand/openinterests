@@ -52,7 +52,9 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "font:inherit;font-weight:600;padding:13px 2px;cursor:pointer;text-align:left}.bfamh span{margin-left:auto;color:#9A9A96;"
        "font-weight:400;font-size:13px}.bmet{border:1px solid #1E1E22;border-radius:12px;margin:0 0 8px;padding:11px 13px;background:#111114}"
        ".bmet label{display:flex;gap:10px;cursor:pointer}.bmet input[type=checkbox]{width:18px;height:18px;accent-color:#58A6FF}"
-       ".bmet small{display:block;color:#9A9A96}.bcfg{position:relative;margin:10px 0 0 28px;padding:10px 34px 0 0;border-top:1px solid #1E1E22}"
+       ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
+       "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
+       ".bcfg{position:relative;margin:10px 0 0 28px;padding:10px 34px 0 0;border-top:1px solid #1E1E22}"
        ".bx{position:absolute;top:6px;right:0;width:28px;height:28px;border:1px solid #2A2A2F;border-radius:8px;background:#141416;"
        "color:#9A9A96;font-size:16px;line-height:1;cursor:pointer}.bx:hover{color:#FB7185;border-color:#FB7185}"
        ".badd{display:block;margin:10px 0 0 28px;width:calc(100% - 28px);border:1px dashed #3A3A40;background:none;color:#58A6FF;"
@@ -180,7 +182,8 @@ SCRIPT = r"""
         var at = holds(m.id);
         var on = at.filter(function (i) { return S.builder[i].enabled !== false; });
         html += '<div class="bmet" data-m="' + m.id + '"><label><input type="checkbox"' + (on.length ? " checked" : "") + '><span>' + esc(m.label) +
-          "<small>" + esc(m.what) + "</small></span></label>" + at.map(function (i) { return block(m, i); }).join("") +
+          "<small>" + esc(m.what) + "</small>" + (m.badge ? '<span class="bbadge">' + esc(m.badge) + "</span>" : "") +
+          (m.schematic ? '<span class="bdraw">' + m.schematic + "</span>" : "") + "</span></label>" + at.map(function (i) { return block(m, i); }).join("") +
           (at.length ? '<button class="badd" data-more="1">+ Add ' + esc(m.label) + " on another window</button>" : "") + "</div>"; });
       html += "</div>";
     });
