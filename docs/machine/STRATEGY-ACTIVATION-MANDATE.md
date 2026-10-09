@@ -63,6 +63,17 @@ Breakout Swing's register starts with its version in service.
 confirmed (a sheet, then Confirm) and written to the register. A draft cannot be activated:
 Save first.
 
+**Momentum Breakout Swing: readable, not switchable.** Its detection is its own code,
+unchanged by this mandate; a switch on it would not stop its plans. Its state shows
+« Active » from the register's entry, and the control is not offered on it — stopping
+Momentum stays an act on its own service, outside this mandate.
+
+**Cadence covered, or refused.** The engine passes at the 4h close (§2.2). An activation is
+refused, with its reason, when the version needs a faster clock: a signal-candle entry on
+1h, or any active criterion on a window under 4h (15m, 1h) — judged every fourth hour, it
+would miss three closes in four. Such a strategy activates once the 1h clock exists (a
+later lot), never before.
+
 ### 2.2 · The document engine
 
 A detection for active documents, beside Momentum's (which stays its own code): at each
@@ -82,8 +93,10 @@ recommendation expires at its validity; the 1h clock is a later lot. Compute sta
 the VPS: one pass per close, no backtest.
 
 **Capital controls.** Size and loss computed on the capital base the strategy names, read
-and dated at the close (the reference amount, or the account value once the capital mandate
-#810 switches it): an unreadable base gives no recommendation, never a default. The risk per
+and dated at the close: an unreadable base gives no recommendation, never a default. While
+that base is the **reference amount** ($500 today, set on 2 Oct), size and loss are shown as
+a **dated estimate** — « est. · $500 ref · set 2 Oct » — never as Mainnet capital available;
+the account value replaces it only through the capital mandate #810's switch. The risk per
 plan, the stop distance and the exposure thresholds are shown against the limits the trader
 applies today; a recommendation beyond them is issued and says so (« Above 1 % »), never
 silently resized.
@@ -93,7 +106,7 @@ silently resized.
 A record of its own, `strategy-recommendation/1`, in `<root>/recommendations/`:
 `strategy {id, name, version, sha256}`, `instrument`, `direction`,
 `entry {reference_price, worst_entry, how}`, `stop`, `target {price, kind}`, `valid_until`,
-`risk {per_plan, base, base_read_at, size, loss}`, the verdicts that selected it (each
+`risk {per_plan, base, base_amount, base_set_at, estimate: true|false, size, loss}`, the verdicts that selected it (each
 criterion's value and instant), `issued_at`, `close`, `status`, `events`. Shown on the
 Screener under the strategy's name and in Telegram — the same card design as today's
 plans, with no order button. Longs and shorts alike: a recommendation is not an order.
@@ -106,7 +119,7 @@ separate decision (§6), outside these lots.
 
 | Lot | Content | Level (`LIVRAISON.md`) |
 |---|---|---|
-| 1 | Activation register, `store.RUNNING` read from it, Momentum's entry; the Builder's Inactive / Active control (confirmed, written, refused on a draft) | without capital |
+| 1 | Activation register, `store.RUNNING` read from it, Momentum's entry (readable, not switchable); the Builder's Inactive / Active control (confirmed, written, refused on a draft or an uncovered cadence) | without capital |
 | 2 | The document engine at each 4h close (shared Mainnet reads, evaluate, compose, one per signal) with its data, cadence and capital controls, writing recommendations | without capital |
 | 3 | Recommendation surfaces: Screener rows and page by strategy name; the Telegram card, no order button | without capital |
 | 4 | Deactivation end to end: no new recommendation at the next close, the issued ones followed to their validity | without capital |
@@ -130,11 +143,18 @@ report the exact head and what is missing, and wait. The engine's systemd unit i
 5. **Capital**: an unreadable base gives no recommendation; a risk above the trader's limit
    is issued and says so, size never changed.
 6. **Deactivation**: no recommendation at the close after it; the issued ones followed.
-7. **No order path**: a guard test — nothing in the register, the engine or the surfaces
-   imports a transport or builds an order; a recommendation renders no Approve/Confirm in
-   Telegram or on the web; the Testnet circuit's modules unchanged (`campaign.MODULES`
-   digest identical).
-8. **Real screens** at 400 and 1 280 px, no sentence of explanation (Vincent, 2026-10-09).
+7. **No order path** — a message is not an order. Sending a recommendation to Telegram
+   (a `sendMessage`, no decision buttons) is the surface and allowed. **Forbidden**, by a
+   guard test: any import, from the register, the engine or the surfaces, of an order
+   transport (`hl_transport`, `execution`, the trader, `intention`, the approval
+   service), any request to Hyperliquid's `/exchange`, any intention written to
+   `intentions.jsonl`; a recommendation renders no Approve/Confirm in Telegram or on the
+   web; the Testnet circuit's modules unchanged (`campaign.MODULES` digest identical).
+8. **Momentum not switchable** and **cadence refused**: the control absent on Momentum;
+   an activation of a version with a 1h signal or a criterion under 4h refused with its reason.
+9. **Estimate**: with the reference base, every size and loss rendered as « est. » with the
+   base and its date.
+10. **Real screens** at 400 and 1 280 px, no sentence of explanation (Vincent, 2026-10-09).
 
 ## 5 · Permissions
 
@@ -149,11 +169,18 @@ Momentum's rules or detection; resume Testnet without a new GO; add a data sourc
 ## 6 · Decisions left to Vincent
 
 1. **Ratify this mandate.**
-2. **Confirming an activation**: in the Builder only, or confirmed in Telegram as well.
-3. **Momentum's own plans**: the identity (version, sha256) added to them — a change to
-   modules pinned by the Testnet GO, so its own decision and GO — or left as they are.
+2. **Confirming an activation**: in the Builder only, or confirmed in Telegram as well
+   (ChatGPT's review recommends the Builder only).
+3. **Momentum's own plans**: the identity (version, sha256) added to future plans — a change
+   to modules pinned by the Testnet GO, so a distinct lot with its own GO (ChatGPT's review
+   recommends that), or left as they are.
 
 **Revision 2026-10-09** (Vincent: « il n'existe pas d'étape d'activation sur Testnet »):
 the Off / Testnet / Mainnet selector, the mandatory Testnet validation per version and the
 lot connecting an active strategy to Testnet orders are removed; Inactive / Active only;
 data, cadence and capital controls stated (§2.2).
+
+**Revision 2026-10-09, b** (ChatGPT's review, a contribution — not Vincent's decision):
+Momentum readable, not switchable; activation refused when the signal's cadence is not
+covered by the 4h engine; a size on the reference amount shown as a dated estimate; the
+« no order » proof separates a Telegram message from an order transport.
