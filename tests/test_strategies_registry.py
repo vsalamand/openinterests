@@ -46,8 +46,12 @@ def test_every_computed_builder_criterion_judges_as_its_engine_element():
     assert len(READINGS) > 100
     checked = 0
     assert set(ENGINE) == set(registry.ALIASES)
+    #: a comparison the engine element does not have is the builder's own judge (lot 11: underperforms)
+    own = {(e, cmp) for (e, w), (engine, _p) in ENGINE.items() for cmp in doc.CATALOGUE[e][2]
+           if cmp not in doc.CATALOGUE[engine][2]}
+    assert own == {("m.relative_strength", "underperforms")}
     for (e, w), (engine, params) in ENGINE.items():
-        for cmp in doc.CATALOGUE[e][2]:
+        for cmp in (x for x in doc.CATALOGUE[e][2] if (e, x) not in own):
             mine = _criterion(e, w, cmp)
             theirs = {"element": engine, "comparison": cmp, "values": mine["values"], "params": params}
             assert not doc.validate({**momentum.version(4), "result": {"kind": "watch", "template": {}}, "selection": {

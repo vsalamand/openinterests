@@ -94,7 +94,7 @@ def rule(c: dict) -> str:
     if e == "m.ema_vs_ema":
         return f"EMA {c['params']['fast']} {cmp} EMA {c['params']['slow']}"
     if e == "m.relative_strength":
-        return f"{c['params']['window']} change beats BTC or ETH"
+        return f"{c['params']['window']} change {'trails' if cmp == 'underperforms' else 'beats'} BTC or ETH"
     if e == "m.oi_change":
         if cmp in ("rising", "falling"):
             return f"{'higher' if cmp == 'rising' else 'lower'} than {c['params']['window']} before"
