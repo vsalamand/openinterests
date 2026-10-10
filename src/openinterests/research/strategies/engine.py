@@ -164,7 +164,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
 
 
 def scan_now(root, ident: str, coins, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None,
-             requested_at=None) -> dict:
+             requested_at=None, telegram: bool = True) -> dict:
     """SCAN NOW: the active strategy `ident` alone, on `coins` only, judged on the last 4h close;
     recorded « manual » — the close's automatic pass still runs. Refused when it is not active."""
     close_ms = now_ms // H4 * H4
@@ -177,10 +177,10 @@ def scan_now(root, ident: str, coins, *, now_ms: int, read, contexts, pacer=None
     _expire(root, now_ms)
     outside = {}
     issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines,
-                             only=set(coins), outside=outside)
+                             only=set(coins), outside=outside, telegram=telegram)
     d = docs[0]
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "manual", "strategy": ident, "issued": issued,
-             "coins": list(coins), "outside": sorted(outside.get(ident, [])),
+             "coins": list(coins), "outside": sorted(outside.get(ident, [])), "telegram": telegram,
              "version": d["version"], "sha256": doc.fingerprint(d), "not_issued": why,
              "requested_at": requested_at, "at": rec.iso(now_ms)}
     _note_close(root, entry)
@@ -193,7 +193,7 @@ REQUESTS = "scan-requests"
 MAX_SCAN = 10
 
 
-def request_scan(root, ident: str, coins, *, now: str) -> dict:
+def request_scan(root, ident: str, coins, *, now: str, telegram: bool = True) -> dict:
     """The editor's part of SCAN NOW: a request file, nothing judged here — the engine's own
     unit takes it (a path unit watches the folder). Refused when the strategy is not active,
     and without 1 to 10 markets: never a scan of everything."""
@@ -204,7 +204,7 @@ def request_scan(root, ident: str, coins, *, now: str) -> dict:
         raise store.StoreRefusal(f"1 to {MAX_SCAN} markets")
     d = _dir(root) / REQUESTS
     d.mkdir(parents=True, exist_ok=True)
-    req = {"strategy": ident, "coins": coins, "requested_at": now}
+    req = {"strategy": ident, "coins": coins, "requested_at": now, "telegram": bool(telegram)}
     (d / f"{ident}.json").write_text(json.dumps(req))
     return req
 
@@ -234,7 +234,7 @@ def last_scan(root, ident: str) -> "dict | None":
     return next((c for c in reversed(closes(root)) if c["status"] == "manual" and c.get("strategy") == ident), None)
 
 
-def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None) -> tuple:
+def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True) -> tuple:
     """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`)."""
     from . import preview
     close_ms = now_ms // H4 * H4
@@ -278,6 +278,8 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
         for r in recs:
             if r["id"] in known:                         # one recommendation per signal
                 continue
+            if not telegram:                             # a scan without Telegram: no card, ever
+                r["telegram"] = False
             _dir(root).mkdir(parents=True, exist_ok=True)
             (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
             known.add(r["id"])

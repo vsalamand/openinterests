@@ -110,3 +110,19 @@ def test_only_the_chosen_markets_are_judged_the_others_named(root):
     assert out["issued"] == 0 and engine.recommendations(root) == []
     out = scan(root, coins=("AVAX", "NOPE"))
     assert out["issued"] == 1 and out["outside"] == ["NOPE"] and out["coins"] == ["AVAX", "NOPE"]
+
+
+def test_a_scan_without_telegram_sends_no_card_with_telegram_one(root):
+    from openinterests.research import recommendations_notify as rn
+    copy_of_momentum(root)
+    ed.Editor(root).scan("copy", {"coins": ["AVAX"], "telegram": False})
+    assert engine.pending(root, "copy")["telegram"] is False
+    se = script()
+    se.main(["--requests"], {"OI_MOMENTUM_DIR": str(root)}, clock=lambda: NOW / 1000, read=read,
+            contexts=contexts, oi_at=oi_at, pacer=None)
+    assert engine.last_scan(root, "copy")["telegram"] is False
+    [r] = engine.recommendations(root)
+    assert r["telegram"] is False
+    sent = []
+    assert rn.send_new(root, token="t", chat=1, now_ms=NOW, sender=lambda *a, **k: sent.append(a)) == [] and sent == []
+    assert ed.Editor(root).scan("copy", {"coins": ["AVAX"]})["pending"]["telegram"] is True      # the default: sent

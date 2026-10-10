@@ -289,12 +289,14 @@ SCRIPT = r"""
   }
   //: SCAN NOW (Vincent, 2026-10-10): an admin's test, on the markets chosen — never everything
   function scanNow() {
-    sheet("Scan", field("Markets", '<input id="bscanin" class="search" value="' + esc(coins()) + '">'), [["Cancel", closeSheet], ["Scan", function () {
+    sheet("Scan", field("Markets", '<input id="bscanin" class="search" value="' + esc(coins()) + '">') +
+      field("Telegram", segH("tg", [["on", "Send"], ["off", "Don't send"]], S.scanTg === false ? "off" : "on")), [["Cancel", closeSheet], ["Scan", function () {
       var list = el("bscanin").value.split(/[\s,]+/).filter(Boolean).map(function (c) { return c.indexOf(":") > 0 ? c : c.toUpperCase(); });
-      closeSheet(); scanRun(list); }, true]]); }
-  function scanRun(list) {
+      S.scanTg = segVal("tg") !== "off"; closeSheet(); scanRun(list, S.scanTg); }, true]]);
+    wireSegs(); }
+  function scanRun(list, tg) {
     S.scanBusy = true; top(); status("Scanning…");
-    post("scan", {coins: list}).then(function (r) {
+    post("scan", {coins: list, telegram: tg}).then(function (r) {
       if (r[0] !== 200) { S.scanBusy = false; top(); return status("Not scanned: " + (r[1].say || "nothing requested"), true); }
       var asked = r[1].pending && r[1].pending.requested_at, tries = 0;
       (function poll() {

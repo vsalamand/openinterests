@@ -250,7 +250,7 @@ class Editor:
         from . import engine
         try:
             coins = body.get("coins") if isinstance(body.get("coins"), list) else []
-            engine.request_scan(self.root, ident, coins, now=_now(self.clock))
+            engine.request_scan(self.root, ident, coins, now=_now(self.clock), telegram=body.get("telegram") is not False)
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
         return self.scan_state(ident)

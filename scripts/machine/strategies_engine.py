@@ -78,7 +78,7 @@ def _requests(root, *, clock, sleep, seams) -> int:
             continue
         out = engine.scan_now(root, req.get("strategy", ""), coins, now_ms=int(clock() * 1000), read=seams.get("read", cd.read),
                               contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"),
-                              requested_at=req.get("requested_at"))
+                              requested_at=req.get("requested_at"), telegram=req.get("telegram") is not False)
         print(f"scan now {out['strategy']} on the close {out['close']}: "
               + (f"refused, {out['refused']}" if out.get("refused") else f"{out['issued']} recommendation(s)"), flush=True)
     return 0
