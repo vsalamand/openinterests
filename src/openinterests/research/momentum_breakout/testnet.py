@@ -120,7 +120,10 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     if limit <= stop:
         return None, f"the price is not above the stop {plan['initial_stop']}"
     capital = D(plan["reference_capital_usd"])
-    size = min(floor_size(capital * RISK_FRACTION / (limit - stop), sz_decimals),
+    #: THE STRATEGY'S RISK PER PLAN (execution mandate §3.3): a recommendation says its own; a
+    #: Momentum plan carries none — 1 %, as always
+    fraction = D(str(plan.get("risk_fraction") or RISK_FRACTION))
+    size = min(floor_size(capital * fraction / (limit - stop), sz_decimals),
                floor_size(capital / limit, sz_decimals))
     if size <= 0:
         return None, "the size at 1 % risk rounds to zero on this contract"

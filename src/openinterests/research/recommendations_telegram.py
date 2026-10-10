@@ -189,6 +189,47 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
     })
 
 
+#: THE DIRECTIONS THE CIRCUIT CAN CONFIRM (execution mandate §2): longs; shorts with lot 5
+DIRECTIONS = ("long",)
+
+
+def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decimals: int, url=None):
+    """THE TESTNET ORDER PROPOSAL of a recommendation, typed as Momentum's (`testnet.fiche_for`): the
+    caps the order is sent within — a float limit (the worst entry, representable, rounded down) and a
+    float quantity cap — or `(None, why)`. Its size is re-computed at the send (lot 4)."""
+    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.research.paper.model import fmt_usd
+    if r["direction"] not in DIRECTIONS:
+        return None, f"{r['direction']} orders are not delivered yet"
+    plan = recs.as_plan(r)
+    size, why = tn.size_for(plan, sz_decimals)
+    if size is None:
+        return None, why
+    limit, cap = tn.max_price(plan, sz_decimals), tn.quantity_cap(plan, sz_decimals)
+    if limit is None:
+        return None, "the buy limit is not representable on this contract"
+    base = proposal(r, number, now_s, off="", url=url)
+    pct = (D(r["risk"]["per_plan"]) * 100).normalize()
+    risk = (D(r["risk"]["base_amount"]) * D(r["risk"]["per_plan"])).quantize(D("0.01"))
+    fiche = dict(base, hash="")
+    fiche.update({
+        "account": account, "network": tn.NETWORK,
+        "order_type": (f"limit IOC 0.2 % over the Testnet ask read when the order leaves, at most the buy "
+                       f"limit; sized {pct:f} % at risk at that limit on the base re-read then; any quantity "
+                       f"not filled at once is cancelled"),
+        "limit_px": limit, "quantity": float(cap),
+        "notional_estimate": f"at most {fmt_usd(D(r['risk']['base_amount']))}",
+        "risk_to_stop": str(risk),
+        "exposure_after": f"at most {cap} {r['instrument']} long, on Testnet",
+        "expected_return": f"the position sold at the Target {r['target']['price']}, or it exits at the stop",
+        "fees": "Hyperliquid Testnet taker fee on each fill, read from the fills",
+        "stop_rule": f"{r['stop']} · a stop order is placed on Testnet as soon as any quantity is filled, "
+                     f"sized to the position",
+        "unbounded_residual": "Testnet funds — no real capital",
+    })
+    return sealed(fiche), ""
+
+
 def no_order_reason(root, now_ms: int) -> str:
     """Why no order can be sent through a recommendation now (execution mandate §5: none can,
     until the common circuit is delivered and its GO given)."""
@@ -201,6 +242,13 @@ def no_order_reason(root, now_ms: int) -> str:
     return "the common order circuit is not delivered yet"
 
 
+def _testnet_reader():
+    def read(body):
+        from openinterests.research.machine.l4.service import testnet_reader
+        return testnet_reader()(body)
+    return read
+
+
 def _sha(x) -> str:
     return hashlib.sha256(json.dumps(x, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -209,8 +257,9 @@ class Notifier:
     """One run: a list per pass of an active strategy, its recommendations proposed on it, the
     lists kept up to date. Writes `intentions.jsonl` through the shared proposer only."""
 
-    def __init__(self, *, root, approval_dir, transport, jeton, chat, now_ms: int, url=None):
+    def __init__(self, *, root, approval_dir, transport, jeton, chat, now_ms: int, url=None, testnet_info=None):
         self.root, self.approval = Path(root), Path(approval_dir)
+        self._testnet_info = testnet_info or _testnet_reader()
         self.transport, self.jeton, self.chat, self.now_ms, self.url = transport, jeton, chat, now_ms, url
         self.sent = []
 
@@ -232,6 +281,53 @@ class Notifier:
         etat = registry.read(self.approval / INTENTIONS)
         return list(etat["lines"]) if etat["verdict"] == registry.INTACT else []
 
+    def _circuit(self) -> dict:
+        """The circuit as the trader states it, and Testnet's contracts when it is open."""
+        from openinterests.research.momentum_breakout import trader
+        state = trader.read_state(self.root, self.now_ms)
+        out = {"state": state, "sizes": None}
+        if state and state.get("open"):
+            try:
+                meta = self._testnet_info({"type": "meta"})
+                out["sizes"] = {a["name"]: int(a["szDecimals"]) for a in meta["universe"]}
+            except Exception:                              # noqa: BLE001
+                out["sizes"] = None
+        return out
+
+    def _fiche(self, r: dict, number: int, circuit: dict) -> dict:
+        """A Testnet order proposal when the circuit can take this recommendation; else the
+        recommendation's proposal, saying why — reasons in Momentum's notifier's order."""
+        state, sizes = circuit["state"], circuit["sizes"]
+        now_s = self.now_ms // 1000
+        if not state:
+            why = "Testnet orders are off"
+        elif sizes is not None and r["instrument"] not in sizes:
+            why = f"{r['instrument']} is not listed on Testnet"
+        elif not state.get("open"):
+            why = "the Testnet campaign is not open"
+        elif sizes is None:
+            why = "Testnet could not be read"
+        else:
+            fiche, why = testnet_proposal(r, number, now_s, account=state["account"],
+                                          sz_decimals=sizes[r["instrument"]], url=self.url)
+            if fiche is not None:
+                return fiche
+        return proposal(r, number, now_s, off=why, url=self.url)
+
+    def _blocked(self, lines: list, key: str, coin: str, rec_id: str) -> "str | None":
+        """ONE LIVE PROPOSAL PER (strategy, market), never replaced implicitly (review 2026-10-10): the
+        intention of ANOTHER recommendation still live or in flight on this market blocks this one."""
+        from openinterests.research.machine.l4.lifecycle import EN_VOL, VIVANTE, fin_locale
+        etat = {"verdict": registry.INTACT, "lines": lines}
+        for l in lines:
+            if l.get("event") != PROPOSEE or l.get("strategy_id") != key or l.get("coin") != coin:
+                continue
+            if rec_id_of(l) == rec_id:
+                continue
+            if fin_locale(etat, l["intention_id"])["fin"] in (VIVANTE, EN_VOL):
+                return f"another recommendation of this strategy on {coin} is still to decide or in flight"
+        return None
+
     def _groups(self, rs: list) -> dict:
         """The recommendations by pass: (strategy, issue instant) — a close's or a scan's."""
         from openinterests.research.strategies import engine
@@ -252,6 +348,7 @@ class Notifier:
         every = [r for r in recs.read(self.root) if r.get("telegram") is not False]
         fresh = [r for r in every if r["status"] == "open" and r["valid_until_ms"] > self.now_ms and r["id"] not in ours]
         lists = self._lists()
+        circuit = self._circuit()
         off = no_order_reason(self.root, self.now_ms)
         numbers = [signal_number(l.get("intention_id", "")) or 0 for l in lines]
         for key, g in sorted(self._groups(fresh).items(), key=lambda kv: kv[1]["at_ms"]):
@@ -278,15 +375,23 @@ class Notifier:
             try:
                 writer = Proposer(self.approval / INTENTIONS, strategy_id=strategy_key(g["recs"][0]["strategy"]["id"]),
                                   nonces=_nonce)
+                key_ = strategy_key(g["recs"][0]["strategy"]["id"])
                 for r in g["recs"]:
+                    blocked = self._blocked(lines, key_, r["instrument"], r["id"])
+                    if blocked:
+                        if not any(e.get("kind") == "not proposed" for e in recs.events_of(self.root, r["id"])):
+                            recs.note(self.root, r["id"], {"kind": "not proposed", "why": blocked,
+                                                           "at_ms": self.now_ms})
+                        continue
                     try:
-                        line = writer.propose(proposal(r, planned[r["id"]], self.now_ms // 1000, off=off, url=self.url),
+                        line = writer.propose(self._fiche(r, planned[r["id"]], circuit),
                                               boundary=planned[r["id"]], message_id=lists[key]["message_id"])
                     except Exception as exc:               # noqa: BLE001 — the next run proposes it
                         log.error("proposal of %s failed: %s", r["id"], exc)
                         out["errors"].append((r["id"], str(exc)[:200]))
                         continue
                     ours[r["id"]] = line
+                    lines.append(line)
                     out["proposed"].append(r["id"])
             except Exception as exc:                       # noqa: BLE001 — the registry is busy: next run
                 out["errors"].append((key, str(exc)[:200]))
@@ -304,15 +409,17 @@ class Notifier:
             if self.now_ms - shown["at"] > KEEP_MS:
                 continue
             rs = [by_id[i] for i in shown.get("recs", []) if i in by_id]
-            if not rs or any(i not in ours for i in shown.get("recs", []) if i in by_id and by_id[i]["status"] == "open"
-                             and by_id[i]["valid_until_ms"] > self.now_ms):
+            blocked = {i for i in shown.get("recs", []) if any(e.get("kind") == "not proposed" for e in recs.events_of(self.root, i))}
+            if not rs or any(i not in ours and i not in blocked for i in shown.get("recs", []) if i in by_id
+                             and by_id[i]["status"] == "open" and by_id[i]["valid_until_ms"] > self.now_ms):
                 continue                                   # a proposal is being written
             g = self._groups(rs)
             g = next(iter(g.values())) if len(g) == 1 else None
             if g is None:
                 continue
             rows = [{"r": r, "number": signal_number(ours[r["id"]]["intention_id"]) if r["id"] in ours else None,
-                     "state": _state(r, self.now_ms), "nonce": ours.get(r["id"], {}).get("nonce"),
+                     "state": "waiting" if r["id"] in blocked and r["id"] not in ours else _state(r, self.now_ms),
+                     "nonce": ours.get(r["id"], {}).get("nonce"),
                      "coin": r["instrument"]} for r in sorted(rs, key=lambda r: r["instrument"])]
             text = list_text(g, rows, off=off, now_ms=self.now_ms, url=self.url)
             keyboard = tg.list_keyboard([{**x, "number": x["number"]} for x in rows if x["nonce"]])
