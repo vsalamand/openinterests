@@ -69,10 +69,14 @@ def main(argv=None, environ=None, **seams) -> int:
 
 
 def _requests(root, *, clock, sleep, seams) -> int:
-    """SCAN NOW (Vincent, 2026-10-10): each request of the Builder, its strategy alone on the last close."""
+    """SCAN NOW (Vincent, 2026-10-10): each request of the Builder, its strategy alone, on its markets, on the last close."""
     pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=sleep)
     for req in engine.claim_requests(root):
-        out = engine.scan_now(root, req.get("strategy", ""), now_ms=int(clock() * 1000), read=seams.get("read", cd.read),
+        coins = [str(c) for c in (req.get("coins") or [])][:engine.MAX_SCAN]
+        if not coins:
+            print(f"scan now {req.get('strategy')}: refused, no market", flush=True)
+            continue
+        out = engine.scan_now(root, req.get("strategy", ""), coins, now_ms=int(clock() * 1000), read=seams.get("read", cd.read),
                               contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"),
                               requested_at=req.get("requested_at"))
         print(f"scan now {out['strategy']} on the close {out['close']}: "

@@ -244,11 +244,13 @@ class Editor:
         from . import engine
         return {"pending": engine.pending(self.root, ident), "last": engine.last_scan(self.root, ident)}
 
-    def scan(self, ident) -> dict:
-        """SCAN NOW (Vincent, 2026-10-10): a request only — the engine's unit scans; no read here."""
+    def scan(self, ident, body: dict) -> dict:
+        """SCAN NOW (Vincent, 2026-10-10): an admin's test on the markets named — a request only,
+        the engine's unit scans; no read here."""
         from . import engine
         try:
-            engine.request_scan(self.root, ident, now=_now(self.clock))
+            coins = body.get("coins") if isinstance(body.get("coins"), list) else []
+            engine.request_scan(self.root, ident, coins, now=_now(self.clock))
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
         return self.scan_state(ident)
@@ -326,7 +328,7 @@ def handler(editor: Editor, *, preview=None, levels=None):
                        "restore": lambda: editor.restore(m["id"]), "activate": lambda: editor.activate(m["id"]),
                        "deactivate": lambda: editor.deactivate(m["id"]),
                        "rename": lambda: editor.rename(m["id"], body),
-                       "scan": lambda: editor.scan(m["id"])}[m["verb"]]()
+                       "scan": lambda: editor.scan(m["id"], body)}[m["verb"]]()
                 return self._send(200, out)
             except Refused as exc:
                 return self._send(422, {"say": str(exc)})

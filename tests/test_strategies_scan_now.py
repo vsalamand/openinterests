@@ -1,6 +1,7 @@
-"""SCAN NOW (Vincent, 2026-10-10): an active strategy judged on the last close at his request,
-from the Builder — the editor writes a request only, the engine's unit scans that strategy
-alone, records it « manual », never as the close's pass; one recommendation per signal still;
+"""SCAN NOW (Vincent, 2026-10-10): an admin's test from the strategy's Builder, on the markets he
+chooses (1 to 10, never everything) — the editor writes a request only, the engine's unit
+scans that strategy alone on those markets, records it « manual », never as the close's pass;
+one recommendation per signal still; a market outside its universe is named, not judged;
 refused for an inactive strategy or Momentum's v6 (its own engine)."""
 from __future__ import annotations
 
@@ -24,8 +25,8 @@ def script():
     return m
 
 
-def scan(root, ident="copy", at=NOW):
-    return engine.scan_now(root, ident, now_ms=at, read=read, contexts=contexts, oi_at=oi_at, requested_at=T)
+def scan(root, ident="copy", at=NOW, coins=("AVAX",)):
+    return engine.scan_now(root, ident, list(coins), now_ms=at, read=read, contexts=contexts, oi_at=oi_at, requested_at=T)
 
 
 def test_scan_now_recommends_and_is_never_the_close_s_pass(root):
@@ -50,16 +51,16 @@ def test_an_inactive_strategy_or_momentum_s_v6_is_refused(root):
     copy_of_momentum(root)
     store.deactivate(root, "copy", now=T)
     with pytest.raises(ed.Refused):
-        ed.Editor(root).scan("copy")
+        ed.Editor(root).scan("copy", {"coins": ["AVAX"]})
     with pytest.raises(ed.Refused):
-        ed.Editor(root).scan(momentum.ID)
+        ed.Editor(root).scan(momentum.ID, {"coins": ["AVAX"]})
     assert scan(root)["refused"] == "not active" and engine.recommendations(root) == []
 
 
 def test_the_editor_writes_a_request_only_and_the_script_takes_it_once(root):
     copy_of_momentum(root)
-    state = ed.Editor(root).scan("copy")
-    assert state["pending"]["strategy"] == "copy" and state["last"] is None
+    state = ed.Editor(root).scan("copy", {"coins": ["AVAX", "avax ", "AVAX"]})
+    assert state["pending"]["coins"] == ["AVAX", "avax"] and state["last"] is None
     assert engine.recommendations(root) == []                              # the editor judged nothing
     se = script()
     assert se.main(["--requests"], {"OI_MOMENTUM_DIR": str(root)}, clock=lambda: NOW / 1000, read=read,
@@ -93,3 +94,19 @@ def test_the_scan_units_read_no_key_and_take_each_request():
     assert "PathExistsGlob=/var/lib/openinterests/momentum-breakout/recommendations/scan-requests/*.json" in path
     install = (ROOT / "deploy" / "install-strategies-engine.sh").read_text()
     assert "systemctl enable --now openinterests-strategies-scan.path" in install
+
+
+@pytest.mark.parametrize("coins", [[], None, [" "], [f"C{i}" for i in range(11)]])
+def test_never_a_scan_of_everything_one_to_ten_markets(root, coins):
+    copy_of_momentum(root)
+    with pytest.raises(ed.Refused):
+        ed.Editor(root).scan("copy", {"coins": coins})
+    assert engine.pending(root, "copy") is None
+
+
+def test_only_the_chosen_markets_are_judged_the_others_named(root):
+    copy_of_momentum(root)
+    out = scan(root, coins=("SOL",))                                       # AVAX would have been recommended
+    assert out["issued"] == 0 and engine.recommendations(root) == []
+    out = scan(root, coins=("AVAX", "NOPE"))
+    assert out["issued"] == 1 and out["outside"] == ["NOPE"] and out["coins"] == ["AVAX", "NOPE"]

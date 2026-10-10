@@ -287,9 +287,14 @@ SCRIPT = r"""
       r.onclick = function () { editCriterion(+r.dataset.ci); };
       r.onkeydown = function (e) { if (e.key === "Enter") editCriterion(+r.dataset.ci); }; });
   }
+  //: SCAN NOW (Vincent, 2026-10-10): an admin's test, on the markets chosen — never everything
   function scanNow() {
+    sheet("Scan", field("Markets", '<input id="bscanin" class="search" value="' + esc(coins()) + '">'), [["Cancel", closeSheet], ["Scan", function () {
+      var list = el("bscanin").value.split(/[\s,]+/).filter(Boolean).map(function (c) { return c.indexOf(":") > 0 ? c : c.toUpperCase(); });
+      closeSheet(); scanRun(list); }, true]]); }
+  function scanRun(list) {
     S.scanBusy = true; top(); status("Scanning…");
-    post("scan").then(function (r) {
+    post("scan", {coins: list}).then(function (r) {
       if (r[0] !== 200) { S.scanBusy = false; top(); return status("Not scanned: " + (r[1].say || "nothing requested"), true); }
       var asked = r[1].pending && r[1].pending.requested_at, tries = 0;
       (function poll() {
@@ -298,7 +303,8 @@ SCRIPT = r"""
           if (l && (!asked || (l.requested_at || "") >= asked) && !j.pending) {
             S.scanBusy = false; top();
             if (l.refused) return status("Not scanned: " + l.refused, true);
-            return status((l.issued ? l.issued + (l.issued === 1 ? " recommendation" : " recommendations") : "No recommendation") + " · " + paris(Date.parse(l.at), true));
+            return status((l.issued ? l.issued + (l.issued === 1 ? " recommendation" : " recommendations") : "No recommendation") +
+              (l.outside && l.outside.length ? " · not in its markets: " + l.outside.join(", ") : "") + " · " + paris(Date.parse(l.at), true));
           }
           if (++tries > 180) { S.scanBusy = false; top(); return status("Scan still running", true); }
           setTimeout(poll, 5000);
