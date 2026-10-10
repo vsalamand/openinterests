@@ -22,11 +22,9 @@ def main(argv=None, environ=None, **seams) -> int:
     if missing:
         print(f"refused: missing {missing}", file=sys.stderr)
         return 2
-    clock = seams.get("clock", time.time)
-    sent = rn.send_new(environ["OI_MOMENTUM_DIR"], token=environ["OI_TG_TOKEN_AGENT"], chat=int(environ["OI_TG_CHAT_AGENT"]),
-                       now_ms=int(clock() * 1000), url=environ.get("OI_DASHBOARD_URL"),
-                       **({"sender": seams["sender"]} if "sender" in seams else {}))
-    print(f"{len(sent)} recommendation card(s) sent", flush=True)
+    #: THE LISTS AND CARDS NOW GO THROUGH MOMENTUM'S VALIDATED PATH, sent by the notifier each
+    #: minute (`recommendations_telegram`, Vincent 2026-10-10): nothing is sent from here any more
+    print("recommendations: sent by the notifier each minute", flush=True)
     return 0
 
 

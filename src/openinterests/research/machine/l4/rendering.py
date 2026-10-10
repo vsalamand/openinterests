@@ -101,6 +101,13 @@ def carte_momentum(proposee) -> bool:
         and proposee.get("network") in (*PAPIERS, TESTNET)
 
 
+def carte_recommandation(proposee) -> bool:
+    """A recommendation of an active strategy, on Momentum's validated path (Vincent, 2026-10-10:
+    « tous les parcours de Momentum sont standardisés pour toutes les stratégies »)."""
+    from ... import recommendations_telegram as rt
+    return rt.is_recommendation(proposee) and isinstance(proposee, dict) and proposee.get("network") in PAPIERS
+
+
 def est_testnet(proposee) -> bool:
     return carte_momentum(proposee) and proposee.get("network") == TESTNET
 
@@ -108,22 +115,23 @@ def est_testnet(proposee) -> bool:
 def recommandation_seule(proposee) -> bool:
     """A Momentum rules-v3 card through which no order can be sent (a paper
     fiche, while Testnet orders are off): shown, never decided — no button."""
-    return carte_momentum(proposee) and not est_testnet(proposee) \
-        and " · pivot " in str(proposee.get("objective", ""))
+    return (carte_momentum(proposee) and not est_testnet(proposee)
+            and " · pivot " in str(proposee.get("objective", ""))) or carte_recommandation(proposee)
 
 
 def ux_papier(proposee) -> bool:
     """The paper flow's screens — HTML, the 60-second confirmation, no
     blocking alert — for a paper fiche and for a Momentum card, Testnet
     order included; the canary keeps its own."""
-    return est_papier(proposee) or carte_momentum(proposee)
+    return est_papier(proposee) or carte_momentum(proposee) or carte_recommandation(proposee)
 
 
 def carte_a_la_demande(proposee) -> bool:
     """A proposal whose card is opened from a list, never pushed: its
     proposal message is the list, and its screens live on the card
-    (`cards.py`). Momentum Breakout only (Vincent, 2026-09-30)."""
-    return carte_momentum(proposee)
+    (`cards.py`). Momentum Breakout (Vincent, 2026-09-30), and every strategy's recommendation
+    (Vincent, 2026-10-10)."""
+    return carte_momentum(proposee) or carte_recommandation(proposee)
 
 
 def _valeur(champ: str, brute) -> str:
@@ -260,6 +268,13 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
     aligner sans le dire ferait lire une exactitude qui n'existe pas.
     """
     m = _verifiee(proposee)
+    if carte_recommandation(proposee):
+        from ... import recommendations_telegram as rt
+        if not fenetre or "recommendation" not in fenetre:
+            raise ExecutionRefusal("recommandation introuvable — aucune carte n'est affichée")
+        return _borne(rt.card(fenetre["recommendation"], momentum.number_of(proposee),
+                              price=prix or fenetre.get("price"), off=momentum.no_order_reason(proposee),
+                              page_url=rt.page_of(proposee)))
     if carte_momentum(proposee):
         #: RULES v3: the card from the plan's fiche, the dashboard's source.
         if fenetre is not None and fenetre.get("entry_window") is not None:
@@ -315,7 +330,7 @@ def refus_d_entree(proposee, *, prix=None, fenetre=None) -> "str | None":
     au-dessus de la zone d'entrée), ou None. `fenetre` : la fiche du plan.
     Une proposition v3 dont la fiche ne se lit pas est refusée ; toute
     autre proposition : None."""
-    if not carte_momentum(proposee):
+    if not (carte_momentum(proposee) or carte_recommandation(proposee)):
         return None
     if recommandation_seule(proposee):
         return (f"Recommendation only: no order can be sent "

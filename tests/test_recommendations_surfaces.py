@@ -77,7 +77,9 @@ def test_the_card_goes_through_send_message_which_sets_no_buttons():
         assert banned not in mine, banned
 
 
-def test_the_script_refuses_without_its_settings_and_sends(tmp_path):
+def test_the_script_refuses_without_its_settings_and_sends_nothing_now(tmp_path):
+    """Since 2026-10-10 the lists and cards go through Momentum's validated path, sent by the
+    notifier each minute (`recommendations_telegram`): the old minimal card is never sent."""
     import importlib.util
     from pathlib import Path
     spec = importlib.util.spec_from_file_location("rns", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "recommendations_notify.py")
@@ -88,4 +90,4 @@ def test_the_script_refuses_without_its_settings_and_sends(tmp_path):
     got = []
     assert m.main([], {"OI_MOMENTUM_DIR": str(tmp_path), "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "7"},
                   clock=lambda: NOW / 1000, sender=lambda *a, **k: got.append(a)) == 0
-    assert len(got) == 1 and got[0][1] == 7
+    assert got == []

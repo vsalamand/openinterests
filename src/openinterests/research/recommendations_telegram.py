@@ -1,0 +1,333 @@
+"""THE RECOMMENDATIONS IN TELEGRAM, ON MOMENTUM'S VALIDATED PATH (Vincent, 2026-10-10: « tous les
+parcours de Momentum sont standardisés pour être appliqués à toutes les stratégies ; Momentum
+était simplement un premier exemple »; execution mandate, lot 3 brought forward).
+
+Each pass (a 4h close, or a scan with « Send ») of an active strategy sends ONE list in the
+validated grammar — the strategy and the moment, the validity, why no order can be sent, one
+line per market — with an « Open <coin> » button per recommendation still to decide. Each
+recommendation is proposed in the approval registry (`intentions.jsonl`) under its strategy's
+own key (`rec:<strategy id>`), so the approval service opens its card on demand, in the
+validated card grammar (Price, Entry, Stop loss, Target, RR, Size, Risk). The card carries no
+button while no order can be sent: a recommendation is not an order (execution mandate §5).
+
+The list and the card say the recommendation's own figures — its worst entry, stop, Target,
+size and risk as the document engine computed them — never Momentum's fixed risk."""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+from datetime import datetime, timezone
+from decimal import Decimal as D
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from openinterests.research import recommendations as recs
+from openinterests.research.machine.execution import client_id
+from openinterests.research.machine.l4 import registry
+from openinterests.research.machine.l4.intention import sealed
+from openinterests.research.machine.l4.lifecycle import PROPOSEE
+from openinterests.research.machine.l4.proposal import Proposer, _nonce
+from openinterests.research.momentum_breakout import telegram as tg
+from openinterests.research.paper.model import intention_id, label, local_time, signal_number, utc
+from openinterests.research.paper.telegram_text import _b, esc
+
+log = logging.getLogger(__name__)
+
+KEY = "rec:"
+PREFIX = "paper-rec"
+NETWORK = "paper"
+LISTS = "telegram/lists.json"
+INTENTIONS = "intentions.jsonl"
+PARIS = ZoneInfo("Europe/Paris")
+_REC_RE = re.compile(r"^recommendation (\S+) · ")
+#: A list is kept up to date while one of its recommendations can still be decided.
+KEEP_MS = 3 * 24 * 3600 * 1000
+
+
+def strategy_key(strategy_id: str) -> str:
+    return f"{KEY}{strategy_id}"
+
+
+def is_recommendation(proposee) -> bool:
+    return isinstance(proposee, dict) and str(proposee.get("strategy_id", "")).startswith(KEY)
+
+
+def rec_id_of(proposee: dict) -> "str | None":
+    m = _REC_RE.match(str(proposee.get("objective", "")))
+    return m.group(1) if m else None
+
+
+def _ms(iso: str) -> int:
+    return int(datetime.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def _paris_hm(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(PARIS).strftime("%H:%M")
+
+
+def _decimals(r: dict) -> int:
+    return tg._decimals(r["entry"]["worst_entry"], r["stop"], r["target"]["price"], r["entry"].get("reference_price"))
+
+
+def _long(r: dict) -> bool:
+    return r["direction"] == "long"
+
+
+def figures(r: dict) -> dict:
+    """The recommendation's own figures, at its worst entry (its size and risk as computed)."""
+    limit, stop, target = D(r["entry"]["worst_entry"]), D(r["stop"]), D(r["target"]["price"])
+    qty, loss = D(r["risk"]["size"]), D(r["risk"]["loss"])
+    rr = recs.rr(r)
+    return {"limit": limit, "stop": stop, "target": target, "qty": qty, "loss": loss, "rr": rr,
+            "notional": qty * limit, "stop_pct": ((stop - limit) / limit * 100).quantize(D("0.1")),
+            "risk_pct": (D(r["risk"]["per_plan"]) * 100).normalize()}
+
+
+def _signed_pct(x: D) -> str:
+    return f"{'+' if x >= 0 else '−'}{abs(x)} %"
+
+
+def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None) -> str:
+    """THE CARD, in the validated grammar (`momentum_breakout/telegram.plan_card`): a header, the
+    validity, why no order can be sent, then Price, Entry, Stop loss, Target, RR, Size, Risk."""
+    d, coin, n = _decimals(r), r["instrument"], figures(r)
+    side = "LONG" if _long(r) else "SHORT"
+    lines = [_b(f"{label(number)} {coin} · {side}") + esc(f" · recommendation · {r['strategy']['name']}"),
+             f"⏰ Valid until {_b(tg._deadline(r['valid_until_ms'], _ms(r['issued_at'])))}"]
+    if r.get("status") != "open":
+        lines.append(_b("⛔ " + esc(f"Closed: the recommendation {r.get('status')}.")))
+    elif off:
+        lines.append(_b("⛔ " + esc(f"No order can be sent: {off}.")))
+    lines.append("")
+    if price is not None:
+        lines.append(f"Price {_b(tg.price_text(price[0], d))} " + esc(f"· {local_time(price[1] // 1000)} · Mainnet"))
+    else:
+        lines.append(esc("Price unavailable"))
+    lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.price_text(n['limit'], d)))}")
+    lines.append(f"Stop loss {_b(tg.price_text(n['stop'], d))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
+    lines.append(f"Target {_b(tg.price_text(n['target'], d))} " + esc(f"· {r['target']['kind']} · sell all"))
+    where = "the buy limit" if _long(r) else "the sell limit"
+    if n["rr"] is not None:
+        lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.price_text(n['limit'], d)}"))
+    notional = f"${n['notional'].quantize(D(1)):,}"
+    lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} " + esc(f"· {notional}"))
+    lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['risk_pct']:f} %)"))
+    if page_url:
+        lines += ["", f'<a href="{esc(page_url)}">Recommendation ›</a>']
+    return "\n".join(lines)
+
+
+_PAGE_RE = re.compile(r" · page (\S+)$")
+
+
+def page_of(proposee: dict) -> "str | None":
+    m = _PAGE_RE.search(str(proposee.get("objective", "")))
+    return m.group(1) if m else None
+
+
+def _state(r: dict, now_ms: int) -> str:
+    if r["status"] == "open" and r["valid_until_ms"] > now_ms:
+        return "to decide"
+    return "expired" if r["status"] in ("open", "expired") else r["status"]
+
+
+def list_text(group: dict, rows: list, *, off: "str | None", now_ms: int, url=None) -> str:
+    """THE LIST, in the validated grammar (`telegram.scan_list`): the strategy and its moment, the
+    validity once when shared, why no order can be sent, one line per market."""
+    open_ = [x for x in rows if x["state"] == "to decide"]
+    shared = len({x["r"]["valid_until_ms"] for x in open_}) == 1
+    lines = [_b(f"{group['name']} · {group['moment']}")]
+    if open_ and shared:
+        lines.append(f"⏰ Valid until {_b(tg._deadline(open_[0]['r']['valid_until_ms'], group['at_ms']))}")
+    elif not open_:
+        lines.append(esc("All decided"))
+    if off:
+        lines.append(_b("⛔ " + esc(f"Recommendations only: no order can be sent ({off}).")))
+    lines.append("")
+    for x in rows:
+        r, state = x["r"], tg.STATES.get(x["state"], "")
+        if x["state"] == "to decide" and not shared:
+            state = f"until {tg._deadline(r['valid_until_ms'], group['at_ms'])}"
+        side = "" if _long(r) else " · Short"
+        rr = recs.rr(r)
+        lines.append(_b(r["instrument"]) + esc(side + (f" · RR {rr}" if rr is not None else "") + (f" · {state}" if state else "")))
+    if url:
+        lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/">Markets ›</a>']
+    return "\n".join(lines)
+
+
+def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
+    """The 23-field sealed proposal, from the recommendation alone (execution mandate §3.2)."""
+    key, n = strategy_key(r["strategy"]["id"]), figures(r)
+    s = r["strategy"]
+    return sealed({
+        "account": f"{NETWORK} — no order account, no key",
+        "cloid": client_id(key, r["instrument"], number, "open"), "coin": r["instrument"],
+        "exposure_after": "none",
+        "expected_return": f"Target {r['target']['price']} · {r['target']['kind']}",
+        "fees": "taker 0.045 % at entry and at exit (estimate)",
+        "funded_capital": str(r["risk"]["base_amount"]),
+        "funding": "hourly funding, as Hyperliquid pays it",
+        "hash": "", "intention_id": intention_id(number, now_s, PREFIX),
+        "limit_px": r["entry"]["worst_entry"], "network": NETWORK,
+        "not_after": utc(r["valid_until_ms"] // 1000), "not_before": utc(now_s),
+        "notional_estimate": str(n["notional"]),
+        "objective": (f"recommendation {r['id']} · {s['name']} v{s['version']} {s['sha256'][:12]}"
+                      f" · valid until {r['valid_until']}"
+                      + (f" · page {str(url).rstrip('/')}/{recs.page_name(r)}" if url else "")),
+        "order_type": f"none — {off}", "quantity": str(r["risk"]["size"]),
+        "reason": "\n".join([f"{s['name']} · {r['direction']}",
+                             *[f"• {v['element']} {v.get('value')}" for v in r.get("verdicts", [])]]),
+        "risk_to_stop": str(r["risk"]["loss"]), "side": "buy" if _long(r) else "sell",
+        "stop_rule": f"{r['stop']} · the strategy's stop, never moved",
+        "unbounded_residual": f"none — {NETWORK}",
+    })
+
+
+def no_order_reason(root, now_ms: int) -> str:
+    """Why no order can be sent through a recommendation now (execution mandate §5: none can,
+    until the common circuit is delivered and its GO given)."""
+    from openinterests.research.momentum_breakout import trader
+    state = trader.read_state(root, now_ms)
+    if not state:
+        return "Testnet orders are off"
+    if not state.get("open"):
+        return "the Testnet campaign is not open"
+    return "the common order circuit is not delivered yet"
+
+
+def _sha(x) -> str:
+    return hashlib.sha256(json.dumps(x, sort_keys=True, default=str).encode()).hexdigest()
+
+
+class Notifier:
+    """One run: a list per pass of an active strategy, its recommendations proposed on it, the
+    lists kept up to date. Writes `intentions.jsonl` through the shared proposer only."""
+
+    def __init__(self, *, root, approval_dir, transport, jeton, chat, now_ms: int, url=None):
+        self.root, self.approval = Path(root), Path(approval_dir)
+        self.transport, self.jeton, self.chat, self.now_ms, self.url = transport, jeton, chat, now_ms, url
+        self.sent = []
+
+    def _lists_path(self) -> Path:
+        return self.root / recs.DIR / LISTS
+
+    def _lists(self) -> dict:
+        p = self._lists_path()
+        return json.loads(p.read_text()) if p.exists() else {}
+
+    def _save(self, lists: dict) -> None:
+        p = self._lists_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(lists))
+        os.replace(tmp, p)
+
+    def _registry(self) -> list:
+        etat = registry.read(self.approval / INTENTIONS)
+        return list(etat["lines"]) if etat["verdict"] == registry.INTACT else []
+
+    def _groups(self, rs: list) -> dict:
+        """The recommendations by pass: (strategy, issue instant) — a close's or a scan's."""
+        from openinterests.research.strategies import engine
+        scans = {c.get("at") for c in engine.closes(self.root) if c.get("status") == "manual"}
+        out = {}
+        for r in rs:
+            key = f"{r['strategy']['id']}@{r['issued_at']}"
+            g = out.setdefault(key, {"name": r["strategy"]["name"], "at_ms": _ms(r["issued_at"]), "recs": []})
+            g["moment"] = (f"Scan · {_paris_hm(_ms(r['issued_at']))} Paris" if r["issued_at"] in scans
+                           else f"4h close · {_paris_hm(_ms(r['close']))} Paris")
+            g["recs"].append(r)
+        return out
+
+    def run(self) -> dict:
+        out = {"lists": [], "proposed": [], "refreshed": [], "errors": []}
+        lines = self._registry()
+        ours = {rec_id_of(l): l for l in lines if l.get("event") == PROPOSEE and is_recommendation(l)}
+        every = [r for r in recs.read(self.root) if r.get("telegram") is not False]
+        fresh = [r for r in every if r["status"] == "open" and r["valid_until_ms"] > self.now_ms and r["id"] not in ours]
+        lists = self._lists()
+        off = no_order_reason(self.root, self.now_ms)
+        numbers = [signal_number(l.get("intention_id", "")) or 0 for l in lines]
+        for key, g in sorted(self._groups(fresh).items(), key=lambda kv: kv[1]["at_ms"]):
+            g["recs"].sort(key=lambda r: r["instrument"])
+            n = max(numbers, default=0)
+            planned = {}
+            for r in g["recs"]:
+                n += 1
+                planned[r["id"]] = n
+            numbers.append(n)
+            if key not in lists:
+                rows = [{"r": r, "number": planned[r["id"]], "state": "to decide", "nonce": None} for r in g["recs"]]
+                text = list_text(g, rows, off=off, now_ms=self.now_ms, url=self.url)
+                rendu = self.transport.send_message(self.jeton, self.chat, text, html=True)
+                self.sent.append(text)
+                lists[key] = {"message_id": rendu["message_id"], "text": _sha(text), "keys": _sha(None),
+                              "at": self.now_ms, "recs": [r["id"] for r in g["recs"]]}
+                self._save(lists)
+                out["lists"].append(key)
+            else:
+                lists[key]["recs"] = sorted(set(lists[key]["recs"]) | {r["id"] for r in g["recs"]})
+                self._save(lists)
+            writer = None
+            try:
+                writer = Proposer(self.approval / INTENTIONS, strategy_id=strategy_key(g["recs"][0]["strategy"]["id"]),
+                                  nonces=_nonce)
+                for r in g["recs"]:
+                    try:
+                        line = writer.propose(proposal(r, planned[r["id"]], self.now_ms // 1000, off=off, url=self.url),
+                                              boundary=planned[r["id"]], message_id=lists[key]["message_id"])
+                    except Exception as exc:               # noqa: BLE001 — the next run proposes it
+                        log.error("proposal of %s failed: %s", r["id"], exc)
+                        out["errors"].append((r["id"], str(exc)[:200]))
+                        continue
+                    ours[r["id"]] = line
+                    out["proposed"].append(r["id"])
+            except Exception as exc:                       # noqa: BLE001 — the registry is busy: next run
+                out["errors"].append((key, str(exc)[:200]))
+            finally:
+                if writer is not None:
+                    writer.close()
+        self._refresh(lists, ours, {r["id"]: r for r in every}, off, out)
+        return out
+
+    def _refresh(self, lists, ours, by_id, off, out) -> None:
+        """Each recent list says its recommendations' states and keeps a button only for one still
+        to decide. Edited only when it changed."""
+        changed = False
+        for key, shown in lists.items():
+            if self.now_ms - shown["at"] > KEEP_MS:
+                continue
+            rs = [by_id[i] for i in shown.get("recs", []) if i in by_id]
+            if not rs or any(i not in ours for i in shown.get("recs", []) if i in by_id and by_id[i]["status"] == "open"
+                             and by_id[i]["valid_until_ms"] > self.now_ms):
+                continue                                   # a proposal is being written
+            g = self._groups(rs)
+            g = next(iter(g.values())) if len(g) == 1 else None
+            if g is None:
+                continue
+            rows = [{"r": r, "number": signal_number(ours[r["id"]]["intention_id"]) if r["id"] in ours else None,
+                     "state": _state(r, self.now_ms), "nonce": ours.get(r["id"], {}).get("nonce"),
+                     "coin": r["instrument"]} for r in sorted(rs, key=lambda r: r["instrument"])]
+            text = list_text(g, rows, off=off, now_ms=self.now_ms, url=self.url)
+            keyboard = tg.list_keyboard([{**x, "number": x["number"]} for x in rows if x["nonce"]])
+            if _sha(text) == shown["text"] and _sha(keyboard) == shown["keys"]:
+                continue
+            try:
+                if _sha(text) != shown["text"]:
+                    self.transport.edit_message_text(self.jeton, self.chat, shown["message_id"], text, html=True)
+                    shown["text"], shown["keys"] = _sha(text), None
+                    changed = True
+                if _sha(keyboard) != shown["keys"]:
+                    self.transport.edit_message_reply_markup(self.jeton, self.chat, shown["message_id"],
+                                                             reply_markup=keyboard or {"inline_keyboard": []})
+                    shown["keys"] = _sha(keyboard)
+                    changed = True
+                out["refreshed"].append(key)
+            except Exception as exc:                       # noqa: BLE001
+                log.error("list %s not updated: %s", key, exc)
+        if changed:
+            self._save(lists)

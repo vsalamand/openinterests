@@ -268,6 +268,10 @@ class Service:
         read at the press — a local file — or None."""
         from ...momentum_breakout import intention as mb_intention
         from ...momentum_breakout import record as mb_record
+        from ... import recommendations_telegram as rt
+        rec_id = rt.rec_id_of(proposition) if rt.is_recommendation(proposition) else None
+        if rec_id is not None:
+            return self._recommendation(rec_id)
         plan_id = mb_intention.plan_id_of(proposition)
         if plan_id is None:
             return None
@@ -286,6 +290,28 @@ class Service:
         if proposition.get("network") == "testnet":
             out["testnet_busy"] = self._testnet_busy(proposition)
         return out
+
+    def _recommendation(self, rec_id: str):
+        """A recommendation's record, read at the press — a local file — with the last Mainnet
+        price the capture wrote (no market call), or None."""
+        import json as _json
+        from pathlib import Path as _Path
+        from ...momentum_breakout import capture
+        from ...paper.model import parse_utc
+        path = _Path(self._momentum) / "recommendations" / f"{rec_id}.json"
+        try:
+            r = _json.loads(path.read_text())
+        except (OSError, ValueError):
+            return None
+        price = None
+        try:
+            c = capture.latest(self._momentum, now_ms=parse_utc(self._now()) * 1000)
+            v = (c or {}).get("ctx", {}).get(r["instrument"])
+            if v:
+                price = (v[1], c["t_ms"])
+        except Exception:                                   # noqa: BLE001 — a price never blocks a card
+            price = None
+        return {"recommendation": r, "price": price}
 
     def fermer(self) -> None:
         self._decideur.close()

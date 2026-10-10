@@ -56,8 +56,16 @@ def _note_close(root, entry: dict) -> None:
 
 def recommendations(root) -> list:
     d = _dir(root)
-    #: the records only: the cards' sent state lives beside them (recommendations.SENT)
-    return [json.loads(p.read_text()) for p in sorted(d.glob("*.json")) if p.name != "telegram-sent.json"] if d.exists() else []
+    #: the records only: any other file beside them (a sent state, a list state) is not one
+    out = []
+    for p in sorted(d.glob("*.json")) if d.exists() else []:
+        try:
+            r = json.loads(p.read_text())
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get("schema") == SCHEMA:
+            out.append(r)
+    return out
 
 
 def universe(d: dict, ctx: dict) -> list:
