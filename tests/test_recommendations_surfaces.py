@@ -72,7 +72,10 @@ def test_the_card_goes_through_send_message_which_sets_no_buttons():
     from openinterests.notify import telegram
     src = inspect.getsource(telegram.send_message)
     assert "reply_markup" not in src and "sendMessage" in src
-    mine = inspect.getsource(rn) + inspect.getsource(recs)
+    #: THE EXECUTION MANDATE (ratified 2026-10-10) makes `recommendations.py` the circuit's input (its
+    #: plan view names the attempt's intention): the old card sender alone keeps this guard; the
+    #: engine keeps its own (`test_no_order_path_a_message_is_not_an_order`)
+    mine = inspect.getsource(rn)
     for banned in ("reply_markup", "inline_keyboard", "/exchange", "intention", "trader", "hl_transport"):
         assert banned not in mine, banned
 

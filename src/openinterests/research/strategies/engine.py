@@ -345,8 +345,10 @@ def _write_new(root, r: dict) -> bool:
 
 
 def _expire(root, now_ms: int) -> None:
+    from openinterests.research import recommendations as _recs
     for r in recommendations(root):
-        if r["status"] == "open" and r["valid_until_ms"] <= now_ms:
+        #: A RECOMMENDATION WITH A FILL IS NOT EXPIRED: its trade runs to its own end
+        if r["status"] == "open" and r["valid_until_ms"] <= now_ms and not _recs.filled(root, r["id"]):
             r["status"] = "expired"
             r["events"].append({"at": rec.iso(now_ms), "kind": "expired"})
             (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")

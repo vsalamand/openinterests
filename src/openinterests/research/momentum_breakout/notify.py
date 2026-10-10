@@ -265,8 +265,8 @@ class Notifier:
                          key=lambda f: (f["scan_at"], f["rank"]))
         ours = self._ours(self._read(INTENTIONS)) if pending else []
         by_plan = {l4.plan_id_of(l): l for l in ours}
-        numbers = [f["approval"]["number"] for f in fiches if f["approval"]] \
-            + [signal_number(l["intention_id"]) or 0 for l in ours]
+        #: ONE NUMBER SOURCE for every proposal, every strategy's (execution mandate, review 2026-10-10)
+        numbers = [f["approval"]["number"] for f in fiches if f["approval"]] + [self._next_number() - 1]
         ready, waiting = {}, set()
         for f in pending:
             line = by_plan.get(f["plan_id"])
@@ -325,6 +325,13 @@ class Notifier:
                     continue
                 self._note_sent(f, line)
                 out["proposed"].append(f["plan_id"])
+
+    def _next_number(self) -> int:
+        """The next proposal number: one above every proposal of the registry, whatever its strategy —
+        a recommendation's card and a Momentum plan's never share a number."""
+        lines = self._read(INTENTIONS)["lines"]
+        return max([signal_number(l.get("intention_id", "")) or 0 for l in lines if l.get("event") == PROPOSEE]
+                   + [x["approval"]["number"] for x in self.store.all() if x["approval"]], default=0) + 1
 
     def _fiche(self, f, number: int, out) -> dict:
         """THE FICHE PROPOSED: a Testnet order while the Testnet trader runs
@@ -556,9 +563,7 @@ class Notifier:
                 continue
             why_not = again_refusal(f, decided=verdicts.get(old), trades=trades,
                                     now_ms=self.now_ms)
-            number = max([signal_number(l["intention_id"]) or 0 for l in ours]
-                         + [x["approval"]["number"] for x in self.store.all() if x["approval"]],
-                         default=0) + 1
+            number = self._next_number()
             fiche = None if why_not else self._fiche(f, number, out)
             if fiche is not None and _no_order(fiche) is not None:
                 why_not = _no_order(fiche)
@@ -623,9 +628,7 @@ class Notifier:
                 #: A RUN CUT AFTER THE PROPOSAL: adopted, never proposed twice.
                 self._reentered(f, later[-1], closed_ms=end["at_ms"], adopted=True)
                 continue
-            number = max([signal_number(l["intention_id"]) or 0 for l in ours]
-                         + [x["approval"]["number"] for x in self.store.all() if x["approval"]],
-                         default=0) + 1
+            number = self._next_number()
             fiche = self._fiche(f, number, out)
             if _no_order(fiche) is not None:
                 continue                          # no order possible now: a later run

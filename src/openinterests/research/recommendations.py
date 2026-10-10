@@ -66,3 +66,62 @@ def card(r: dict, url: "str | None" = None) -> str:
     if url:
         lines.append(f'<a href="{url.rstrip("/")}/{page_name(r)}">Open</a>')
     return "\n".join(lines)
+
+
+EVENTS = ".events.jsonl"
+
+
+def note(root, rec_id: str, event: dict) -> None:
+    """AN EXECUTION EVENT, appended — never a rewrite of the record (review 2026-10-10): the engine
+    alone rewrites `<id>.json`; the circuit writes `<id>.events.jsonl`, one line each."""
+    import fcntl
+    p = Path(root) / DIR / f"{rec_id}{EVENTS}"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.write(json.dumps(event, sort_keys=True, default=str) + "\n")
+        f.flush()
+
+
+def events_of(root, rec_id: str) -> list:
+    p = Path(root) / DIR / f"{rec_id}{EVENTS}"
+    out = []
+    for line in p.read_text().splitlines() if p.exists() else []:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def filled(root, rec_id: str) -> bool:
+    return any(e.get("kind") == "filled" for e in events_of(root, rec_id))
+
+
+def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | None" = None) -> dict:
+    """THE RECOMMENDATION IN THE PLAN SHAPE the proven Testnet circuit reads (execution mandate §3.1,
+    plan of lots 2–5): built from the record at each read, never stored — no plan fiche is written
+    or read for a recommendation. Its fields mean what the plan's do: the buy limit is the worst
+    entry, the reference capital the size base, `risk_fraction` the strategy's risk per plan."""
+    open_ = r["status"] == "open" and (now_ms is None or r["valid_until_ms"] > now_ms)
+    worst = r["entry"]["worst_entry"]
+    ref = r["entry"].get("reference_price") or None            # « » when the engine had none
+    fill = next((e for e in reversed(list(events)) if e.get("kind") == "filled"), None)
+    return {
+        "plan_id": r["id"], "instrument": r["instrument"], "direction": r["direction"],
+        "status": "active" if open_ else "closed",
+        "entry_window": {"state": "open" if open_ else "expired before entry",
+                         "level": ref, "max_price": worst,
+                         "max_basis": r["entry"].get("how", "")},
+        "initial_stop": r["stop"],
+        "target": {"price": r["target"]["price"], "kind": r["target"]["kind"]},
+        "reference_capital_usd": str(r["risk"]["base_amount"]),
+        "risk_fraction": str(r["risk"]["per_plan"]),
+        "signal_expires_at": r["valid_until"], "size_ref": str(r["risk"]["size"]),
+        "execution": {"suggested": {"entry_price": ref or worst},
+                      "state": "taken" if fill else "pending",
+                      "declared": None if fill is None else {"entry_price": fill["entry_price"], "size": fill["size"],
+                                                             "at_ms": fill["at_ms"]}},
+        "approval": None if attempt is None else {"intention_id": attempt},
+        "strategy": r["strategy"],
+    }
