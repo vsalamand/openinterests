@@ -271,7 +271,7 @@ class Service:
         from ... import recommendations_telegram as rt
         rec_id = rt.rec_id_of(proposition) if rt.is_recommendation(proposition) else None
         if rec_id is not None:
-            return self._recommendation(rec_id)
+            return self._recommendation(rec_id, proposition)
         plan_id = mb_intention.plan_id_of(proposition)
         if plan_id is None:
             return None
@@ -291,9 +291,10 @@ class Service:
             out["testnet_busy"] = self._testnet_busy(proposition)
         return out
 
-    def _recommendation(self, rec_id: str):
-        """A recommendation's record, read at the press — a local file — with the last Mainnet
-        price the capture wrote (no market call), or None."""
+    def _recommendation(self, rec_id: str, proposition=None):
+        """A recommendation's record, read at the press — a local file — in the plan shape the Testnet
+        circuit reads (`recommendations.as_plan`), with the last Mainnet price the capture wrote (no
+        market call), and, for a Testnet order, why its contract is busy; or None."""
         import json as _json
         from pathlib import Path as _Path
         from ...momentum_breakout import capture
@@ -311,7 +312,14 @@ class Service:
                 price = (v[1], c["t_ms"])
         except Exception:                                   # noqa: BLE001 — a price never blocks a card
             price = None
-        return {"recommendation": r, "price": price}
+        from ... import recommendations as recs
+        now_ms = parse_utc(self._now()) * 1000
+        out = {**recs.as_plan(r, now_ms, recs.events_of(self._momentum, rec_id),
+                              attempt=(proposition or {}).get("intention_id")),
+               "entry": {"at": r["issued_at"]}, "recommendation": r, "price": price}
+        if (proposition or {}).get("network") == "testnet":
+            out["testnet_busy"] = self._testnet_busy(proposition)
+        return out
 
     def fermer(self) -> None:
         self._decideur.close()

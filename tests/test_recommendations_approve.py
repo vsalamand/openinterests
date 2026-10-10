@@ -1,0 +1,93 @@
+"""LOT 3 OF THE EXECUTION MANDATE — Approve then Confirm on a recommendation, through the real approval
+service: a Testnet order proposal of a recommendation opens its card with Approve (the strategy named
+first, « Testnet order »), Approve shows the confirmation screen (the order at the Testnet price read
+now, the strategy named first), Confirm writes ONE decision; Approve is refused while Testnet's price
+is above the worst entry; a recommendation that is not an order keeps no button. No order is sent: the
+trader consumes recommendations at lot 4."""
+from __future__ import annotations
+
+import json
+
+from openinterests.research import recommendations_telegram as rt
+from openinterests.research.machine.l4 import registry
+from openinterests.research.machine.l4 import service as S
+from openinterests.research.momentum_breakout import trader
+from openinterests.research.paper.model import utc
+from tests.l4_telegram_double import TelegramDouble
+from tests.test_recommendations_telegram import CHAT, JETON, NOW_S, SOL, URL
+
+OPEN = {"open": True, "account": "0x" + "a" * 40}
+
+
+class Scene:
+    def __init__(self, tmp_path, *, mark="110.20", state=OPEN):
+        self.t = NOW_S
+        self.root, self.approval = tmp_path / "m", tmp_path / "a"
+        self.approval.mkdir(parents=True)
+        (self.root / "recommendations").mkdir(parents=True)
+        (self.root / "recommendations" / f"{SOL['id']}.json").write_text(json.dumps(SOL))
+        p = trader.paths(self.root)["state"]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"at_ms": NOW_S * 1000, **state}))
+        self.mark = mark
+        self.double = TelegramDouble(jeton=JETON, chat=CHAT)
+        info = self.info
+        self.service = S.Service({"jeton": JETON, "chat": CHAT, "approbateur": CHAT, "repertoire": str(self.approval),
+                                  "momentum": str(self.root)}, transport=self.double, now=lambda: utc(self.t),
+                                 testnet_info=info)
+        rt.Notifier(root=self.root, approval_dir=self.approval, transport=self.double, jeton=JETON, chat=CHAT,
+                    now_ms=self.t * 1000, url=URL, testnet_info=info).run()
+        self.n = 0
+
+    def info(self, body):
+        meta = {"universe": [{"name": "SOL", "szDecimals": 2}]}
+        return meta if body["type"] == "meta" else (meta, [{"markPx": self.mark}])
+
+    def proposal(self):
+        return next(l for l in registry.read(self.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée")
+
+    def tap(self, gesture, message_id):
+        self.n += 1
+        p = self.proposal()
+        appui = {"id": f"a{self.n}", "from": {"id": CHAT}, "message": {"message_id": message_id, "chat": {"id": CHAT}},
+                 "data": f"{gesture}:{p['nonce']}"}
+        return self.service.traiter({"update_id": self.n, "callback_query": appui})
+
+    def card(self):
+        line = registry.read(self.approval / "cartes.jsonl")["lines"][-1]
+        return line["message_id"], self.double.envoyes[line["message_id"]]
+
+
+def test_approve_then_confirm_on_a_recommendation_writes_one_decision(tmp_path):
+    s = Scene(tmp_path)
+    assert s.proposal()["network"] == "testnet"
+    s.tap("o", s.proposal()["message_id"])
+    mid, card = s.card()
+    assert card["text"].splitlines()[:2] == ["<b>Ttttt</b>", "<b>#1 SOL · LONG</b> · Testnet order"]
+    assert [b["text"] for b in card["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
+    s.tap("a", mid)
+    text = s.double.envoyes[mid]["text"]
+    assert text.splitlines()[:2] == ["<b>Ttttt</b>", "<b>Confirm #1 SOL?</b> · Testnet order"]
+    assert [b["text"] for b in s.double.envoyes[mid]["reply_markup"]["inline_keyboard"][0]] == ["Confirm", "Reject"]
+    s.tap("c", mid)
+    decisions = [l for l in registry.read(s.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
+    assert [d["intention_id"] for d in decisions] == [s.proposal()["intention_id"]]
+    assert s.double.envoyes[mid]["text"].startswith("<b>Ttttt</b>\n<b>#1 SOL · confirmed</b>")
+
+
+def test_approve_is_refused_while_testnet_s_price_is_above_the_worst_entry(tmp_path):
+    s = Scene(tmp_path, mark="111.50")                                   # worst entry 110.93
+    s.tap("o", s.proposal()["message_id"])
+    mid, _ = s.card()
+    out = s.tap("a", mid)
+    assert out["verdict"] != "décision approuvée" and "above the buy limit" in out["reponse"]
+    assert registry.read(s.approval / "decisions.jsonl")["lines"] == () or not [
+        l for l in registry.read(s.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
+
+
+def test_a_recommendation_that_is_no_order_keeps_no_button(tmp_path):
+    s = Scene(tmp_path, state={"open": False, "account": "0x1"})
+    assert s.proposal()["network"] == "paper"
+    s.tap("o", s.proposal()["message_id"])
+    _, card = s.card()
+    assert card["reply_markup"] is None and "No order can be sent: the Testnet campaign is not open." in card["text"]
