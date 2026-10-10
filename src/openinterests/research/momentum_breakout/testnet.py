@@ -63,26 +63,35 @@ def floor_size(qty: D, sz_decimals: int) -> D:
     return D(qty).quantize(_step(sz_decimals), rounding=ROUND_FLOOR)
 
 
+def is_short(plan: dict) -> bool:
+    """A short plan (execution mandate lot 5): only a recommendation says so; Momentum's are long."""
+    return plan.get("direction") == "short"
+
+
 def max_price(fiche: dict, sz_decimals: int) -> "float | None":
     """The plan's maximum price, representable, rounded DOWN: the order's
-    limit never exceeds the price the plan allows."""
-    return representable_price(float(fiche["entry_window"]["max_price"]), side=BUY,
+    limit never exceeds the price the plan allows. A SHORT's is its MINIMUM
+    sell price, rounded UP: never sold below the price the plan allows."""
+    return representable_price(float(fiche["entry_window"]["max_price"]),
+                               side=SELL if is_short(fiche) else BUY,
                                sz_decimals=sz_decimals, ecart=D(0))
 
 
 def target_price(fiche: dict, sz_decimals: int) -> "float | None":
-    """The Target, representable, rounded UP for a sale: never sold below it."""
+    """The Target, representable, rounded UP for a sale: never sold below it; a
+    SHORT's buy-back rounded DOWN: never bought back above it."""
     t = fiche.get("target")
     if not t:
         return None
-    return representable_price(float(t["price"]), side=SELL, sz_decimals=sz_decimals,
-                               ecart=D(0))
+    return representable_price(float(t["price"]), side=BUY if is_short(fiche) else SELL,
+                               sz_decimals=sz_decimals, ecart=D(0))
 
 
-def stop_price(level, sz_decimals: int) -> "float | None":
+def stop_price(level, sz_decimals: int, *, short: bool = False) -> "float | None":
     """A stop level, representable, rounded UP for a long's protective sale:
-    never below the level the rules set."""
-    return representable_price(float(level), side=SELL, sz_decimals=sz_decimals,
+    never below the level the rules set; a SHORT's protective buy rounded
+    DOWN: never above it."""
+    return representable_price(float(level), side=BUY if short else SELL, sz_decimals=sz_decimals,
                                ecart=D(0))
 
 
@@ -112,18 +121,31 @@ def entry_limit(ask, sz_decimals: int, buy_limit) -> "float | None":
     return None if above is None else min(above, float(buy_limit))
 
 
+def short_order_limit(bid, sz_decimals: int) -> "float | None":
+    """A SHORT's: the bid read, rounded DOWN to the tick: under the minimum sell price, no order."""
+    return representable_price(float(bid), side=BUY, sz_decimals=sz_decimals, ecart=D(0))
+
+
+def short_entry_limit(bid, sz_decimals: int, sell_limit) -> "float | None":
+    """A SHORT's IOC limit: 0.2 % under the bid read, rounded UP to the tick, never under the
+    plan's minimum sell price — it still sells at the best price bid."""
+    below = representable_price(float(bid), side=SELL, sz_decimals=sz_decimals, ecart=ENTRY_MARGIN)
+    return None if below is None else max(below, float(sell_limit))
+
+
 def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     """`(size, "")` at the order's limit, or `(None, why)`: 1 % of the
     reference capital between the limit and the stop, rounded down, worth at
     most the reference capital."""
     limit, stop = D(str(limit)), D(plan["initial_stop"])
-    if limit <= stop:
-        return None, f"the price is not above the stop {plan['initial_stop']}"
+    short = is_short(plan)
+    if (limit >= stop) if short else (limit <= stop):
+        return None, f"the price is not {'below' if short else 'above'} the stop {plan['initial_stop']}"
     capital = D(plan["reference_capital_usd"])
     #: THE STRATEGY'S RISK PER PLAN (execution mandate §3.3): a recommendation says its own; a
     #: Momentum plan carries none — 1 %, as always
     fraction = D(str(plan.get("risk_fraction") or RISK_FRACTION))
-    size = min(floor_size(capital * fraction / (limit - stop), sz_decimals),
+    size = min(floor_size(capital * fraction / abs(limit - stop), sz_decimals),
                floor_size(capital / limit, sz_decimals))
     if size <= 0:
         return None, "the size at 1 % risk rounds to zero on this contract"
@@ -146,7 +168,9 @@ def quantity_cap(plan: dict, sz_decimals: int) -> D:
     """The most any order of this plan can buy: the reference capital's
     worth at the stop — above every size the rule gives at a limit over the
     stop. The sealed fiche binds it."""
-    return floor_size(D(plan["reference_capital_usd"]) / D(plan["initial_stop"]), sz_decimals)
+    #: a SHORT's: the capital's worth at its minimum sell price (above every size the rule gives there)
+    basis = D(plan["entry_window"]["max_price"]) if is_short(plan) else D(plan["initial_stop"])
+    return floor_size(D(plan["reference_capital_usd"]) / basis, sz_decimals)
 
 
 def target_share(filled: D, fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
@@ -232,11 +256,17 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
     if mark is None:
         return "no price could be read"
     m = D(str(mark))
-    if m <= D(plan["initial_stop"]):
-        return f"the price {m} is at or under the stop {plan['initial_stop']}"
     t = plan.get("target")
-    if t and m >= D(t["price"]):
-        return f"the Target {t['price']} is already reached (price {m})"
+    if is_short(plan):
+        if m >= D(plan["initial_stop"]):
+            return f"the price {m} is at or over the stop {plan['initial_stop']}"
+        if t and m <= D(t["price"]):
+            return f"the Target {t['price']} is already reached (price {m})"
+    else:
+        if m <= D(plan["initial_stop"]):
+            return f"the price {m} is at or under the stop {plan['initial_stop']}"
+        if t and m >= D(t["price"]):
+            return f"the Target {t['price']} is already reached (price {m})"
     if divergence is not None:
         if mainnet is None:
             return "no Mainnet price could be read: the plan's levels cannot be matched"
@@ -249,7 +279,7 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
 
 # -- the result, from the Testnet fills only -----------------------------------------
 
-def result(fills: list, *, stop) -> dict:
+def result(fills: list, *, stop, short: bool = False) -> dict:
     """The trade's result from its Testnet fills (`px`, `sz`, `side` B/A,
     `fee`), fees included: `{bought, sold, avg_entry, pnl_usd, fees_usd,
     r}`; R is the result over the risk taken at the fill, `size × (entry −
@@ -261,6 +291,15 @@ def result(fills: list, *, stop) -> dict:
     cost = sum((D(f["px"]) * D(f["sz"]) for f in buys), D(0))
     proceeds = sum((D(f["px"]) * D(f["sz"]) for f in sells), D(0))
     fees = sum((D(f["fee"]) for f in fills), D(0))
+    if short:
+        #: A SHORT: sold first, bought back — the entry is the sale, the exit the buy
+        avg = proceeds / sold if sold else None
+        pnl = proceeds * (bought / sold if sold else 0) - cost - fees
+        risk = sold * (D(str(stop)) - avg) if avg is not None else None
+        return {"bought": bought, "sold": sold, "avg_entry": avg,
+                "avg_exit": cost / bought if bought else None,
+                "pnl_usd": pnl.quantize(D("0.01")), "fees_usd": fees.quantize(D("0.0001")),
+                "r": (pnl / risk).quantize(D("0.01")) if risk and risk > 0 else None}
     avg = cost / bought if bought else None
     pnl = proceeds - cost * (sold / bought if bought else 0) - fees
     risk = bought * (avg - D(str(stop))) if avg is not None else None

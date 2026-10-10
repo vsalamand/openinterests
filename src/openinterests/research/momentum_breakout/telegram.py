@@ -331,6 +331,19 @@ def approval_refusal(fiche: dict, price, *, testnet: bool = False) -> "str | Non
         return "No current price: Approve is refused until one is read."
     mark = Decimal(str(price[0]))
     t = fiche.get("target")
+    if fiche.get("direction") == "short":
+        #: A SHORT (execution mandate lot 5): the stop above, the Target below, the minimum sell price
+        stop = Decimal(fiche["initial_stop"])
+        if mark >= stop:
+            return (f"Not executable now: the price here, {mark}, is at or over the plan's stop {fiche['initial_stop']}."
+                    if testnet else f"Price {mark} at or over the stop {fiche['initial_stop']}: invalidated.")
+        if t and mark <= Decimal(t["price"]):
+            return (f"Not executable now: the price here, {mark}, is at or under the Target {t['price']}."
+                    if testnet else f"Target {t['price']} reached (price {mark}): the occasion is closed.")
+        if mark < Decimal(w["max_price"]):
+            return (f"Price {mark} is under the sell limit {w['max_price']}: Approve is refused "
+                    f"while it stays there.")
+        return None
     if testnet and (mark <= Decimal(fiche["initial_stop"]) or (t and mark >= Decimal(t["price"]))):
         #: TESTNET'S PRICE, NOT THE PLAN'S (Vincent, 2026-10-04, BRENTOIL): the
         #: plan's levels are Mainnet's; a Testnet price outside them refuses the

@@ -62,19 +62,23 @@ class Book:
             if o["coin"] != coin:
                 continue
             m = self.marks[coin]
-            if o["trigger"] is not None and m <= o["trigger"]:
+            #: BOTH SIDES (a short's protection is a BUY stop above, its Target a BUY limit below)
+            sell = o["side"] == "A"
+            if o["trigger"] is not None and (m <= o["trigger"] if sell else m >= o["trigger"]):
                 self._fill_resting(oid, o, m, triggered=True)
-            elif o["trigger"] is None and m >= o["limit"] and oid not in self.queued:
+            elif o["trigger"] is None and (m >= o["limit"] if sell else m <= o["limit"]) and oid not in self.queued:
                 self._fill_resting(oid, o, o["limit"], triggered=False)
 
     def _fill_resting(self, oid, o, px, *, triggered):
         held = self.positions.get(o["coin"], D(0))
-        qty = min(o["sz"], held) if o["reduce_only"] else o["sz"]
+        #: reduce-only reduces what is held on the other side: a sale a long, a buy a short
+        reducible = held if o["side"] == "A" else -held
+        qty = min(o["sz"], reducible) if o["reduce_only"] else o["sz"]
         del self.resting[oid]
         if qty <= 0:
             self.status[o["cloid"]] = ["reduceOnlyCanceled", oid, 0]
             return
-        self._fill(o["coin"], oid, "A", qty, px)
+        self._fill(o["coin"], oid, o["side"], qty, px)
         self.status[o["cloid"]] = ["filled", oid, self.triggered_reads if triggered else 0]
 
     def _fill(self, coin, oid, side, qty, px):
@@ -103,7 +107,9 @@ class Book:
         if size != size.quantize(D(1).scaleb(-self.szd[name]), rounding=ROUND_FLOOR):
             return _error("Order has invalid size.")
         held = self.positions.get(name, D(0))
-        if reduce_only and held <= 0:
+        #: REDUCE-ONLY reduces the other side only: a sale a long, a buy a short
+        reducible = -held if is_buy else held
+        if reduce_only and reducible <= 0:
             return _error("Reduce only order would increase position.")
         oid = self._oid()
         if "limit" in order_type and order_type["limit"]["tif"] == "Ioc":
@@ -113,7 +119,7 @@ class Book:
             qty = (size * self.ioc_fraction).quantize(D(1).scaleb(-self.szd[name]),
                                                       rounding=ROUND_FLOOR)
             if reduce_only:
-                qty = min(qty, held)
+                qty = min(qty, reducible)
             if qty <= 0:
                 return _error(NO_MATCH)
             self._fill(name, oid, "B" if is_buy else "A", qty, m)
@@ -187,8 +193,10 @@ class Book:
         if kind == "l2Book":
             #: ONE LEVEL EACH SIDE, the ask at the mark: an IOC at the ask fills there.
             px = str(self.marks[body["coin"]])
+            #: an optional SPREAD under the mark for the bid (a short sells there); none by default
+            bid = str(self.marks[body["coin"]] - getattr(self, "spread", D(0)))
             return {"coin": body["coin"], "time": self.t,
-                    "levels": [[{"px": px, "sz": "1000000", "n": 1}],
+                    "levels": [[{"px": bid, "sz": "1000000", "n": 1}],
                                [{"px": px, "sz": "1000000", "n": 1}]]}
         if kind == "candleSnapshot":
             req = body["req"]

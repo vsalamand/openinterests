@@ -31,7 +31,7 @@ def running(root, *, before: dict) -> dict:
 
 #: THE DIRECTIONS THE COMMON ORDER CIRCUIT CAN CONFIRM (execution mandate §2, decision 4): longs;
 #: shorts once their lot is delivered. A strategy whose direction is not here is never executed.
-DIRECTIONS = ("long",)
+DIRECTIONS = ("long", "short")
 #: In service before the register existed, and long by its rules (v6, a 4h structure plan)
 KNOWN = {"momentum-breakout-swing": "long"}
 

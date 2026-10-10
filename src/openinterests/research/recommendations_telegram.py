@@ -147,6 +147,46 @@ def page_of(proposee: dict) -> "str | None":
     return m.group(1) if m else None
 
 
+def trade_lines(r: dict, price=None, *, testnet: bool = False) -> list:
+    """The card's figures, both directions: Price, Entry, Stop loss, Target, RR, Size, Risk."""
+    d, coin, n = _decimals(r), r["instrument"], figures(r)
+    lines = []
+    if price is not None:
+        lines.append(f"Price {_b(tg.price_text(price[0], d))} "
+                     + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet else " · Mainnet")))
+    else:
+        lines.append(esc("Price unavailable"))
+    lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.price_text(n['limit'], d)))}")
+    lines.append(f"Stop loss {_b(tg.price_text(n['stop'], d))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
+    lines.append(f"Target {_b(tg.price_text(n['target'], d))} "
+                 + esc(f"· {r['target']['kind']} · {'sell all' if _long(r) else 'buy back all'}"))
+    where = "the buy limit" if _long(r) else "the sell limit"
+    if n["rr"] is not None:
+        lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.price_text(n['limit'], d)}"))
+    notional = f"${n['notional'].quantize(D(1)):,}"
+    lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
+                 + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
+    lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['risk_pct']:f} %)"))
+    return lines
+
+
+def short_confirmation(r: dict, number: int, *, price, until_ts) -> str:
+    """A SHORT's confirmation screen, in Momentum's grammar (`testnet.confirmation`): the order Confirm
+    sends — a sale at the bid read again, at least the sell limit."""
+    d, coin, n = _decimals(r), r["instrument"], figures(r)
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), ""]
+    lines += trade_lines(r, price, testnet=True)[:1]
+    lines.append(f"Order: sell {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
+                 + esc("at ≥ ") + _b(tg.price_text(n["limit"], d)))
+    lines += trade_lines(r, price, testnet=True)[2:]
+    lines.append("")
+    if until_ts:
+        lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")
+    lines.append(esc("Confirm reads the bid again and sells at that price at least; nothing under it, "
+                     "the rest cancelled."))
+    return "\n".join(lines)
+
+
 def _state(r: dict, now_ms: int) -> str:
     if r["status"] == "open" and r["valid_until_ms"] > now_ms:
         return "to decide"
@@ -223,21 +263,24 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         return None, why
     limit, cap = tn.max_price(plan, sz_decimals), tn.quantity_cap(plan, sz_decimals)
     if limit is None:
-        return None, "the buy limit is not representable on this contract"
+        return None, f"the {'sell' if r['direction'] == 'short' else 'buy'} limit is not representable on this contract"
     base = proposal(r, number, now_s, off="", url=url)
     pct = (D(r["risk"]["per_plan"]) * 100).normalize()
     risk = (D(r["risk"]["base_amount"]) * D(r["risk"]["per_plan"])).quantize(D("0.01"))
     fiche = dict(base, hash="")
     fiche.update({
         "account": account, "network": tn.NETWORK,
-        "order_type": (f"limit IOC 0.2 % over the Testnet ask read when the order leaves, at most the buy "
-                       f"limit; sized {pct:f} % at risk at that limit on the base re-read then; any quantity "
-                       f"not filled at once is cancelled"),
+        "order_type": ((f"limit IOC 0.2 % under the Testnet bid read when the order leaves, at least the sell "
+                        if r["direction"] == "short" else
+                        f"limit IOC 0.2 % over the Testnet ask read when the order leaves, at most the buy ")
+                       + f"limit; sized {pct:f} % at risk at that limit on the base re-read then; any quantity "
+                         f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),
         "notional_estimate": f"at most {fmt_usd(D(r['risk']['base_amount']))}",
         "risk_to_stop": str(risk),
-        "exposure_after": f"at most {cap} {r['instrument']} long, on Testnet",
-        "expected_return": f"the position sold at the Target {r['target']['price']}, or it exits at the stop",
+        "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on Testnet",
+        "expected_return": (f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "
+                            f"{r['target']['price']}, or it exits at the stop"),
         "fees": "Hyperliquid Testnet taker fee on each fill, read from the fills",
         "stop_rule": f"{r['stop']} · a stop order is placed on Testnet as soon as any quantity is filled, "
                      f"sized to the position",
