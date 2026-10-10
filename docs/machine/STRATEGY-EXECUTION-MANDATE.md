@@ -212,7 +212,7 @@ lot 1 (§6). #859 is merged or rebased before lot 1.
 | `momentum_breakout/detect.py` runs at each close (`openinterests-momentum-detect.timer`, 00:00:05) and, with `OI_MOMENTUM_ISSUE_V3=1`, issues plans (`plans.issue_v3`) when v6 is active in the register | the detection keeps running as a **scan record** — its candidates and exclusions on the Screener, the chart candles it saves, the Daily context the engine shares — and **issues no plan any more**: the `issue_plans` path is removed, the unit's `OI_MOMENTUM_ISSUE_V3` with it (a `deploy/` change). Retiring the detection altogether is a later decision, once the Screener's candidates list reads the engine's record |
 | `notify.py` proposes Momentum's plans in `intentions.jsonl` under `paper:momentum-breakout-swing` | the proposer proposes **recommendations** of every active strategy (§3.2); it stops proposing plans; it keeps reading the decisions of former plans' proposals until their end |
 | former plans (`<root>/plans/`), their follow (`follow_service`), their pages, their Screener rows (grey when not executable on Testnet), their Journal | **preserved to their end, unchanged**: the follow, the pages and the Journal keep rendering them; no new order from a former plan after lot 4 is deployed (its approval path is retired with the circuit's cut-over; a plan still valid then is re-issued as a recommendation by the engine at the next close if its structure still qualifies — one per structure, never twice) |
-| Momentum's Telegram scan list (one message per scan, « Open <coin> » buttons) and its plan card | Momentum's recommendations take **the common card** (§3.2) under its name, like any strategy; the scan list is not sent for recommendations. Visible texts are fixtures validated by Vincent (`tests/fixtures/momentum/ux/`): every change waits his validation at the checkpoint |
+| Momentum's Telegram scan list (one message per scan, « Open <coin> » buttons) and its plan card | Momentum's recommendations take **the common path** under its name, like any strategy: the list per pass and the card on demand (§10, decision 3, revised 2026-10-10). Visible texts are fixtures validated by Vincent (`tests/fixtures/momentum/ux/`): every change waits his validation at the checkpoint |
 | Screener: Momentum's plans as `_row` (Testnet, Mainnet); other strategies as `_rec_row` | one row kind for every open recommendation, Momentum's included, under the strategy's name, with the circuit's state (executable, busy, closed); former plans keep their rows until their end |
 
 **Safety net**: the equivalence proof already delivered —
@@ -341,8 +341,14 @@ Testnet GO at the checkpoint (`/checkpoint`); activating a strategy; any Mainnet
    structure still qualifying is re-issued as a recommendation at the next close.
 2. **Momentum's detection is kept as a scan record**, not retired: it still feeds the
    Screener's candidates and the chart candles; its retirement is a later decision.
-3. **One card per recommendation for every strategy**, no scan list; Momentum's validated
-   list message is not sent for recommendations.
+3. **Momentum's validated Telegram path for every strategy** — *revised by Vincent on
+   2026-10-10* (« tous les parcours de Momentum sont standardisés pour être appliqués à toutes
+   les stratégies ; Momentum était simplement un premier exemple »), replacing « one card per
+   recommendation, no scan list »: one **list** per pass (a 4h close, or a scan with « Send »)
+   in the validated grammar with « Open <coin> » buttons, and each recommendation's **card
+   opened on demand** by the approval service in the validated card grammar; Approve then
+   Confirm join that card when the circuit can send an order. Delivered first (#864),
+   ahead of lot 1.
 4. **Shorts (lot 5) are delivered before any GO**: no Testnet GO and no circuit opening
    before the lot delivering shorts is merged, and the invariant of §2 is checked by code —
    the GO refused while a short strategy is active and shorts are not declared, the
