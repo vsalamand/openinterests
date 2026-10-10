@@ -103,14 +103,14 @@ def states(root) -> dict:
     capture = {"t_ms": NOW, "ctx": {"AAVE": ["476447.7", "182.3", "182.35", "0.0000010624",
                                              "10488289.26"],
                                     "BTC": ["37787.77", "84409.0", "84438.5", "0.0000125", "2055427596.4"]}}
-    screener = ui.shell("Screener", "Screener", ui.screener_body(
+    screener = ui.shell("Markets", "Markets", ui.screener_body(
         FICHES, scan=SCAN_08, capture=capture, testnet_marks=marks, now_ms=NOW))
-    screener_0601 = ui.shell("Screener", "Screener", ui.screener_body(
+    screener_0601 = ui.shell("Markets", "Markets", ui.screener_body(
         [_before_the_trade()], scan=SCAN_04,
         capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
                                             "11820334.36"]}),
         testnet_marks={"AAVE": D("182.2")}, now_ms=1791086460000))
-    search = ui.shell("Search", "Screener", ui.search_body(FICHES, capture=capture))
+    search = ui.shell("Search", "Markets", ui.search_body(FICHES, capture=capture))
     scan = pages.shell("Scan", pages.scan_body(
         SCAN_04, latest=False, plans={"AAVE": AAVE["plan_id"]},
         fiches_by_id={AAVE["plan_id"]: FICHES[0]}, root=root, marks=marks), NOW)

@@ -273,7 +273,7 @@ def scan_body_v3(record, *, latest: bool, issued, cands, root=None, marks=None,
     from . import chart, web
     n = len(issued)
     body = [UI, web.CSS,
-            f'<div class="hero" style="padding-bottom:8px"><h1>{"Screener" if latest else "Scan"}</h1></div>',
+            f'<div class="hero" style="padding-bottom:8px"><h1>{"Markets" if latest else "Scan"}</h1></div>',
             f'<div class="sub">{_when(record)}<span>· {h(version_of(record))}</span></div>',
             _banner(record)]
     if issued:
@@ -322,7 +322,7 @@ def scan_body(record, *, latest: bool, plans=None, fiches_by_id=None, root=None,
     issued = [fiches_by_id[p] for p in plans.values() if p in fiches_by_id]
     cands = [c for c in record["candidates"] if c["coin"] not in plans]
     n_plan, n_cand, n_excl = len(issued), len(cands), len(record["excluded"])
-    body = [UI, f'<div class="hero" style="padding-bottom:8px"><h1>{"Screener" if latest else "Scan"}</h1></div>',
+    body = [UI, f'<div class="hero" style="padding-bottom:8px"><h1>{"Markets" if latest else "Scan"}</h1></div>',
             f'<div class="sub">{_when(record)}<span>· {h(version_of(record))}</span></div>',
             _banner(record)]
     if not (n_plan or n_cand):
@@ -395,7 +395,7 @@ def _score_rows(s) -> str:
 def page_candidate(record, c, rendered_ms) -> str:
     s = c["score"]
     why = (record.get("withheld") or {}).get(c["coin"])
-    body = [UI, '<a class="back sec" href="screener.html">‹ Screener</a>',
+    body = [UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
             f'<div class="state"><b>CANDIDATE · #{c["rank"]}</b></div>',
             f'<div class="hero" style="padding-bottom:6px"><h1>{h(c["coin"])}</h1></div>',
             f'<div class="sub">{_when(record)}</div>',
@@ -424,7 +424,7 @@ def page_scans(scans, rendered_ms) -> str:
                  if n else '<span class="sec">no candidate</span>')
         rows.append(_row(f'scan-{r["scan_id"]}.html', f'<span class="sub" style="padding:0">{_when(r)}</span>',
                          right))
-    body = (UI + '<a class="back sec" href="screener.html">‹ Screener</a>'
+    body = (UI + '<a class="back sec" href="screener.html">‹ Markets</a>'
             '<div class="hero"><h1>Previous scans</h1></div>'
             + ("".join(rows) or '<div class="empty"><b>No scan yet</b></div>')
             + '<div class="tail"></div>')
@@ -441,7 +441,7 @@ def page_strategy(rendered_ms, capital=None) -> str:
     cap = (f'{usd(capital["reference_usd"])} · set {at(capital["set_at"])}' if capital
            else "not entered: no priced plan")
     body = [
-        UI, '<a class="back sec" href="screener.html">‹ Screener</a>',
+        UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
         '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
         f'<div class="sub"><span class="pill">{RULES_VERSION}</span><span>read-only · long plans, '
         f'you decide each one</span></div>',
@@ -501,7 +501,7 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
     cap = (f'{usd(capital["reference_usd"])} · set {at(capital["set_at"])}' if capital
            else "not entered: no priced plan")
     body = [
-        UI, '<a class="back sec" href="screener.html">‹ Screener</a>',
+        UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
         '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
         '<div class="sub"><span class="pill">Rules v3</span><span>read-only · long plans, '
         'you decide each one</span></div>',
@@ -638,11 +638,11 @@ def render(scans: list, *, rendered_ms: int, fiches=(), capital=None, root=None,
     force = rules_in_force(scans)
     current = [r for r in scans if (r.get("rules_version") == 3) == (force == 3)]
     if current:
-        files["screener.html"] = shell("Screener", scan_body(
+        files["screener.html"] = shell("Markets", scan_body(
             current[0], latest=True, plans=plans.get(current[0]["scan_id"]), fiches_by_id=by_id,
             root=root, marks=marks, earlier=still_open(fiches, current[0])), rendered_ms)
     else:
-        files["screener.html"] = shell("Screener", UI + '<div class="hero"><h1>Screener</h1></div>'
+        files["screener.html"] = shell("Markets", UI + '<div class="hero"><h1>Markets</h1></div>'
                                        '<div class="empty"><b>No scan yet</b><span>The first runs at '
                                        'the next opening.</span></div>'
                                        + _row("strategy.html", '<span class="name">Strategy</span>',
@@ -710,7 +710,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         r = max(scans, key=lambda x: x["decision_ms"])
         plans = _plans_of(fiches).get(r["scan_id"])
         by_id = {f["plan_id"]: f for f in fiches}
-        files["screener.html"] = shell("Screener", scan_body(
+        files["screener.html"] = shell("Markets", scan_body(
             r, latest=True, plans=plans, fiches_by_id=by_id, root=root, marks=marks,
             earlier=still_open(fiches, r)), rendered_ms)
         files[f"scan-{r['scan_id']}.html"] = SCREENER_OF_TODAY
@@ -1067,7 +1067,7 @@ def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
     trailing = f["trailing"]
     plus = _plus_2r_event(f)
     body = [
-        UI, '<a class="back sec" href="screener.html">‹ Screener</a>',
+        UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
         f'<div class="state"><b>PLAN · #{f["rank"]}</b>{_state_pill(f)}</div>',
         f'<div class="hero" style="padding-bottom:4px"><h1>{h(coin)} <span class="sec" '
         f'style="font-size:18px">LONG</span></h1></div>',

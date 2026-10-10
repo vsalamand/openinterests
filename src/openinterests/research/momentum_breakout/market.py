@@ -718,7 +718,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
             + '<div class="tside">' + again_block(f, n, summary)
             + plan_block(f, n=n, lev=lev, grey=grey) + "</div></div>"
             + criteria(f, now=now))
-    return ui.shell(f"{ui.short(coin)} plan", "Screener", _live(body, coin, net), tabs=False)
+    return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
 
 
 def held_lines(pos, orders, f) -> list:
@@ -867,7 +867,7 @@ def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
     body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms) + chart_html(p)
             + strategy()
             + f'<div class="why"><h4>No plan now</h4>' + (f"<p>{h(said)}</p>" if said else "") + "</div>")
-    return ui.shell(market_name(coin), "Screener", _live(body, coin, net), tabs=False)
+    return ui.shell(market_name(coin), "Markets", _live(body, coin, net), tabs=False)
 
 
 def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None,
