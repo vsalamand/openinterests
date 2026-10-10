@@ -531,8 +531,10 @@ class Notifier:
             return
         state = self._state()
         done = state.setdefault("again", {})
+        #: A RECOMMENDATION'S REQUEST is the recommendations' proposer's (`recommendations_telegram`)
         todo = [r for r in got["lines"] if r.get("event") == "again_requested"
-                and r.get("request_id") not in done]
+                and r.get("request_id") not in done
+                and not str(r.get("intention_id", "")).startswith("paper-rec-")]
         if not todo:
             return
         intentions, decisions = self._read(INTENTIONS), self._read(DECISIONS)

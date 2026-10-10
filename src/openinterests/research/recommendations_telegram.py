@@ -246,6 +246,37 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     return sealed(fiche), ""
 
 
+#: WHY A RECOMMENDATION WAS ONLY THAT, while it lasted: once the circuit can take it, it is proposed
+#: anew as a Testnet order (Momentum's `notify._upgrade`, BRENTOIL 2026-10-04)
+TRANSIENT = ("Testnet orders are off", "the Testnet campaign is not open", "Testnet could not be read")
+AGAIN = "again-requests.jsonl"
+AGAIN_STATE = "telegram/again.json"
+
+
+def again_refusal(r: dict, events, *, decided, trades, now_ms: int, attempt: str) -> "str | None":
+    """THE ATTEMPTS' RULE (execution mandate §3.5, ratified 2026-10-10): a new attempt only when the last
+    one is terminal with ZERO filled size — rejected, or approved and never executed (`no_trade`, or
+    `closed` « not filled » in the trader's log) —; never while its outcome is unknown, never after any
+    fill (partial included: at most one position per recommendation), never past its validity."""
+    if any(e.get("kind") == "filled" for e in events):
+        return "a trade was taken on it"
+    if r["status"] != "open":
+        return f"the recommendation {r['status']}"
+    if now_ms >= r["valid_until_ms"]:
+        return "the recommendation expired"
+    if decided == "refusée":
+        return None
+    if decided != "approuvée":
+        return "it is still to decide"
+    mine = [l for l in trades if l.get("intention_id") == attempt]
+    if any(l.get("event") == "entry" for l in mine):
+        return "a trade was taken on it"
+    if any(l.get("event") == "no_trade" or (l.get("event") == "closed" and l.get("outcome") == "not filled")
+           for l in mine):
+        return None
+    return "its approval is still being carried out"
+
+
 def no_order_reason(root, now_ms: int) -> str:
     """Why no order can be sent through a recommendation now (execution mandate §5: none can,
     until the common circuit is delivered and its GO given)."""
@@ -414,8 +445,92 @@ class Notifier:
             finally:
                 if writer is not None:
                     writer.close()
+        self._upgrade(lines, ours, every, circuit, out)
+        self._again(lines, ours, {r["id"]: r for r in every}, circuit, out)
         self._refresh(lists, ours, {r["id"]: r for r in every}, off, out)
         return out
+
+    def _next(self, lines) -> int:
+        return max([signal_number(l.get("intention_id", "")) or 0 for l in lines if l.get("event") == PROPOSEE],
+                   default=0) + 1
+
+    def _propose_anew(self, r, old, lines, ours, circuit, kind, out, **note) -> "dict | None":
+        """A NEW ATTEMPT on the same list, under a NEW number — never a rewrite: the former proposal of
+        this recommendation is replaced in the registry (same key and market), and the record says so."""
+        number = self._next(lines)
+        fiche = self._fiche(r, number, circuit)
+        writer = Proposer(self.approval / INTENTIONS, strategy_id=strategy_key(r["strategy"]["id"]), nonces=_nonce)
+        try:
+            line = writer.propose(fiche, boundary=number, message_id=old["message_id"])
+        finally:
+            writer.close()
+        lines.append(line)
+        ours[r["id"]] = line
+        recs.note(self.root, r["id"], {"kind": kind, "from": old["intention_id"], "to": line["intention_id"],
+                                       "at_ms": self.now_ms, **note})
+        out.setdefault(kind, []).append(r["id"])
+        return line
+
+    def _upgrade(self, lines, ours, every, circuit, out) -> None:
+        """A RECOMMENDATION BECOMES AN ORDER once the circuit can take it: its proposal, made as a
+        recommendation for a passing reason, still to decide, is proposed anew as a Testnet order."""
+        from openinterests.research.machine.l4.lifecycle import VIVANTE, fin_locale
+        etat = {"verdict": registry.INTACT, "lines": lines}
+        for r in every:
+            old = ours.get(r["id"])
+            if old is None or old.get("network") != NETWORK or r["status"] != "open" or r["valid_until_ms"] <= self.now_ms:
+                continue
+            if old.get("order_type", "").partition(" — ")[2] not in TRANSIENT:
+                continue
+            if fin_locale(etat, old["intention_id"])["fin"] != VIVANTE:
+                continue
+            probe = self._fiche(r, self._next(lines), circuit)
+            if probe.get("network") == NETWORK:
+                continue                                   # still no order possible: a later run
+            try:
+                self._propose_anew(r, old, lines, ours, circuit, "upgraded", out)
+            except Exception as exc:                       # noqa: BLE001 — the next run retries
+                out["errors"].append((r["id"], str(exc)[:200]))
+
+    def _again(self, lines, ours, by_id, circuit, out) -> None:
+        """Each request to decide a recommendation again (its page's « Propose again »), handled once."""
+        from openinterests.research.momentum_breakout import trader
+        got = registry.read(self.approval / AGAIN)
+        if got["verdict"] != registry.INTACT:
+            return
+        path = self.root / recs.DIR / AGAIN_STATE
+        handled = json.loads(path.read_text()) if path.exists() else {}
+        decisions = registry.read(self.approval / "decisions.jsonl").get("lines", ())
+        trades = registry.read(trader.paths(self.root)["trades"]).get("lines") or ()
+        by_attempt = {l["intention_id"]: rid for rid, l in ours.items()}
+        changed = False
+        for q in got["lines"]:
+            if q.get("event") != "again_requested" or q.get("request_id") in handled:
+                continue
+            rid = by_attempt.get(q.get("intention_id"))
+            if rid is None or rid not in by_id:
+                continue                                   # not a recommendation's: Momentum's notifier
+            old = ours[rid]
+            decided = next((d["event"] for d in reversed(decisions) if d.get("intention_id") == old["intention_id"]
+                            and d.get("event") in ("approuvée", "refusée")), None)
+            why = again_refusal(by_id[rid], recs.events_of(self.root, rid), decided=decided, trades=trades,
+                                now_ms=self.now_ms, attempt=old["intention_id"])
+            if why is None:
+                try:
+                    line = self._propose_anew(by_id[rid], old, lines, ours, circuit, "proposed again", out,
+                                              request=q["request_id"])
+                    handled[q["request_id"]] = f"#{signal_number(line['intention_id'])}"
+                except Exception as exc:                   # noqa: BLE001
+                    out["errors"].append((rid, str(exc)[:200]))
+                    continue
+            else:
+                handled[q["request_id"]] = f"not proposed: {why}"
+            changed = True
+        if changed:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(json.dumps(handled))
+            os.replace(tmp, path)
 
     def _refresh(self, lists, ours, by_id, off, out) -> None:
         """Each recent list says its recommendations' states and keeps a button only for one still
