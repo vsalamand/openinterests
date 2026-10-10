@@ -39,12 +39,20 @@ MODULES = ("testnet.py", "trader.py", "campaign.py", "intention.py", "follow.py"
            "record.py", "telegram.py", "indicators.py")
 
 
+#: THE COMMON CIRCUIT'S MODULES THAT DECIDE AN ORDER (execution mandate lot 4, review finding 9): a
+#: recommendation's levels, size base and direction come from them — a change closes a campaign
+RESEARCH_MODULES = ("recommendations.py", "recommendations_telegram.py", "activations.py",
+                    "strategies/engine.py", "strategies/composer.py", "strategies/evaluate.py")
+
+
 def modules_digest() -> dict:
     """The digest of every module that decides an order, read NOW."""
     out = dict(machine_digest())
     for name in MODULES:
         out[f"momentum_breakout/{name}"] = hashlib.sha256(
             (_HERE / name).read_bytes()).hexdigest()
+    for name in RESEARCH_MODULES:
+        out[name] = hashlib.sha256((_HERE.parent / name).read_bytes()).hexdigest()
     return out
 
 

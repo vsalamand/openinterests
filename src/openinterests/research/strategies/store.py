@@ -311,10 +311,26 @@ def activate(root, ident, *, now: str, via: str = "builder") -> dict:
     why = cadence(v)
     if why:
         raise StoreRefusal(why)
+    #: THE DIRECTION INVARIANT, SYMMETRIC (execution mandate §2): while the order circuit is open, a
+    #: strategy of a direction it cannot confirm is not activated
+    from openinterests.research import activations
+    d = activations.direction_of(v)
+    if d is not None and d not in activations.DIRECTIONS and _circuit_open(root, now):
+        raise StoreRefusal(f"the order circuit is open and confirms {' and '.join(activations.DIRECTIONS)} "
+                           f"orders only: a {d} strategy is activated once it is closed or confirms {d}")
     entry = {"strategy": ident, "version": v["version"], "sha256": doc.fingerprint(v), "event": "activate",
              "by": "Vincent", "via": via, "at": now}
     _append(root, entry)
     return entry
+
+
+def _circuit_open(root, now: str) -> bool:
+    """The Testnet circuit as the trader states it, fresh at the act's instant — the state file only."""
+    from datetime import datetime
+    from openinterests.research.momentum_breakout import trader
+    at_ms = int(datetime.fromisoformat(now.replace("Z", "+00:00")).timestamp() * 1000)
+    state = trader.read_state(root, at_ms)
+    return bool(state and state.get("open"))
 
 
 def deactivate(root, ident, *, now: str, via: str = "builder") -> dict:

@@ -206,8 +206,7 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
     })
 
 
-#: THE DIRECTIONS THE CIRCUIT CAN CONFIRM (execution mandate §2): longs; shorts with lot 5
-DIRECTIONS = ("long",)
+from openinterests.research.activations import DIRECTIONS  # noqa: E402 — the circuit's, one definition
 
 
 def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decimals: int, url=None):
