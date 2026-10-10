@@ -187,15 +187,18 @@ def _daily_history(ranked, candle_ms, post, pacer) -> tuple:
 IN_SERVICE_VERSION = 6
 
 
+NO_PLANS = "no plan: Momentum Breakout Swing recommends through the document engine"
+
+
 def run_detection(*, root, post=post_json, clock=time.time, sleep=time.sleep, pacer=None,
-                  wait_s: int = WAIT_4H_S, issue_plans: bool = False) -> dict:
+                  wait_s: int = WAIT_4H_S, issue_plans: bool = False, reference_plans: bool = False) -> dict:
     pacer = pacer or cd.Pacer(clock=clock, sleep=sleep)
     #: THE ALERT FIRST: the other readers wait until the plans are written.
     hold, release = getattr(pacer, "hold", None), getattr(pacer, "release", None)
     if hold:
         hold()
     try:
-        record, liquid, candle_ms = _detect(root, post, clock, sleep, pacer, wait_s, issue_plans)
+        record, liquid, candle_ms = _detect(root, post, clock, sleep, pacer, wait_s, issue_plans, reference_plans)
     finally:
         if release:
             release()
@@ -210,7 +213,7 @@ def run_detection(*, root, post=post_json, clock=time.time, sleep=time.sleep, pa
     return record
 
 
-def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
+def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans, reference_plans=False) -> tuple:
     started_ms = int(clock() * 1000)
     candle_ms = signal_candle_ms(started_ms)
     served_ms = _wait_for_candle(candle_ms, post, clock, sleep, pacer, wait_s)
@@ -296,6 +299,16 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans) -> tuple:
     #: THE FOLLOW IS JUDGED WHEN THE PLANS ARE ISSUED, not at the detection's
     #: first instant: a detection that read for 140 s withheld its plans as
     #: « reference follow not running » (VPS, 2026-10-02 14:22 UTC).
+    #: MOMENTUM ON THE DOCUMENT ENGINE (execution mandate lot 1, Vincent 2026-10-10: « Momentum
+    #: n'a aucune raison d'être différente »): the detection is a scan record — its candidates, its
+    #: reads, its charts' candles — and issues NO plan; Momentum's recommendations are the document
+    #: engine's, like every strategy's; its former plans are followed to their end. The plan-making
+    #: below stays only as THE REFERENCE the equivalence tests compare the document engine against
+    #: (`reference_plans`, never passed in production).
+    if issue_plans and not reference_plans:
+        record["plans_issued"] = 0
+        record["withheld"] = {c["coin"]: NO_PLANS for c in ranked if c["state"] == "plan"}
+    issue_plans = reference_plans
     guard = fiches.follow_running(root, now_ms=int(clock() * 1000)) if issue_plans else None
     #: MOMENTUM IS A STRATEGY LIKE THE OTHERS (activation mandate lot 4, Vincent 2026-10-09): its
     #: engine issues only while its version in service (v6) is active in the register

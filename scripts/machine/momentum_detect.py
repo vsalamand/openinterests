@@ -7,9 +7,9 @@
 Run a few seconds after each 4h close (00, 04, 08, 12, 16, 20 UTC). Reads
 Hyperliquid only, judges every liquid perpetual on the 4h pivot breakout in
 its Daily context (`pivot4h.py`) and records the detection under
-`$OI_MOMENTUM_DIR/scans/`; with OI_MOMENTUM_ISSUE_V3=1 and a running
-follow, its signals become plans at once — the notifier sends them on its
-next minute. It sends no message and runs next to no key; every read spends
+`$OI_MOMENTUM_DIR/scans/`. It issues NO plan (execution mandate lot 1, 2026-10-10):
+Momentum's recommendations are the document engine's; with OI_MOMENTUM_ISSUE_V3=1 the
+record says so for each structure. It sends no message and runs next to no key; every read spends
 from the VPS's shared budget. With `OI_PAPER_SITE`, it then renders the
 dashboard's pages. Exit 0 on a recorded detection, 2 when refused.
 """
@@ -42,6 +42,8 @@ def main(argv=None, environ=None, **seams) -> int:
         return 2
     root = environ["OI_MOMENTUM_DIR"]
     #: PLANS ARE ISSUED ONLY WHEN SWITCHED ON: the deployed unit decides.
+    #: NO PLAN FROM THE DETECTION (execution mandate lot 1): with the flag, the record says, for
+    #: each structure, that Momentum recommends through the document engine — none is issued
     issue = environ.get("OI_MOMENTUM_ISSUE_V3") == "1"
     seams.setdefault("pacer", cd.pacer_for(root, "detect", clock=clock,
                                            sleep=seams.get("sleep", time.sleep), priority=True))

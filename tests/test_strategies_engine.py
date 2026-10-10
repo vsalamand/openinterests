@@ -23,6 +23,9 @@ T = "2026-10-09T15:00:00.000Z"
 def root(tmp_path):
     store.seed(tmp_path)
     (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    #: MOMENTUM IS JUDGED HERE TOO since lot 1 of the execution mandate: inactive in these scenes,
+    #: so each judges the strategy it names alone
+    store.deactivate(tmp_path, momentum.ID, now=T)
     return tmp_path
 
 
@@ -76,9 +79,18 @@ def test_an_unreadable_capital_base_gives_no_recommendation(root):
     assert not any(r["strategy"]["id"] == "acct" for r in engine.recommendations(root))
 
 
-def test_momentum_v6_keeps_its_own_engine(root):
-    out = run(root)
-    assert (out["issued"], out["strategies"]) == (0, []) and engine.active_documents(root) == []
+def test_momentum_v6_is_judged_by_the_document_engine_like_any_strategy(tmp_path):
+    """Execution mandate lot 1, proof 4: no engine of its own — Momentum's v6, active, recommends
+    through `pass_close` with v6's identity and the figures its former engine planned (AVAX)."""
+    store.seed(tmp_path)
+    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    v6 = store.load(tmp_path, momentum.ID, 6)
+    out = run(tmp_path)
+    assert out["issued"] == 1 and out["strategies"] == [{"id": momentum.ID, "version": 6, "sha256": doc.fingerprint(v6)}]
+    [r] = engine.recommendations(tmp_path)
+    assert r["strategy"]["id"] == momentum.ID and r["strategy"]["name"] == "Momentum Breakout Swing"
+    assert (r["instrument"], r["entry"]["worst_entry"], r["risk"]["size"]) == ("AVAX", "11.295", "13.81")
+    assert not hasattr(engine, "OWN_ENGINE")
 
 
 def test_unknown_is_never_a_pass_and_the_market_is_named(root):

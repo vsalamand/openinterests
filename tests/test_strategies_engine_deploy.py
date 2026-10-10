@@ -52,6 +52,8 @@ def test_the_engine_waits_for_momentum_s_detection_record_then_reads_anyway(tmp_
     slept = []
     from openinterests.research.strategies import store
     store.seed(tmp_path / "late")
+    from openinterests.research.strategies import momentum
+    store.deactivate(tmp_path / "late", momentum.ID, now="2026-10-09T12:00:00.000Z")   # nothing to read here
     assert se.main([], {"OI_MOMENTUM_DIR": str(tmp_path / "late"), "OI_WAIT_DETECTION_S": "600"}, clock=lambda: (close + 120_000) / 1000,
                    sleep=slept.append, pacer=object(), read=None, contexts=None) == 0
     assert sum(slept) == 600                                               # waited, then went on
