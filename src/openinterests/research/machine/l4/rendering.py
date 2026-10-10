@@ -105,18 +105,21 @@ def carte_recommandation(proposee) -> bool:
     """A recommendation of an active strategy, on Momentum's validated path (Vincent, 2026-10-10:
     « tous les parcours de Momentum sont standardisés pour toutes les stratégies »)."""
     from ... import recommendations_telegram as rt
-    return rt.is_recommendation(proposee) and isinstance(proposee, dict) and proposee.get("network") in PAPIERS
+    return rt.is_recommendation(proposee) and isinstance(proposee, dict) \
+        and proposee.get("network") in (*PAPIERS, TESTNET)
 
 
 def est_testnet(proposee) -> bool:
-    return carte_momentum(proposee) and proposee.get("network") == TESTNET
+    """A Testnet order: a Momentum plan's, or a recommendation's (execution mandate lot 3)."""
+    return (carte_momentum(proposee) or carte_recommandation(proposee)) and proposee.get("network") == TESTNET
 
 
 def recommandation_seule(proposee) -> bool:
     """A Momentum rules-v3 card through which no order can be sent (a paper
     fiche, while Testnet orders are off): shown, never decided — no button."""
     return (carte_momentum(proposee) and not est_testnet(proposee)
-            and " · pivot " in str(proposee.get("objective", ""))) or carte_recommandation(proposee)
+            and " · pivot " in str(proposee.get("objective", ""))) \
+        or (carte_recommandation(proposee) and proposee.get("network") in PAPIERS)
 
 
 def ux_papier(proposee) -> bool:
@@ -272,6 +275,10 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
         from ... import recommendations_telegram as rt
         if not fenetre or "recommendation" not in fenetre:
             raise ExecutionRefusal("recommandation introuvable — aucune carte n'est affichée")
+        if est_testnet(proposee):
+            return _borne(rt.card(fenetre["recommendation"], momentum.number_of(proposee), price=prix,
+                                  off=None, page_url=rt.page_of(proposee),
+                                  testnet={"plan": fenetre, "busy": fenetre.get("testnet_busy")}))
         return _borne(rt.card(fenetre["recommendation"], momentum.number_of(proposee),
                               price=prix or fenetre.get("price"), off=momentum.no_order_reason(proposee),
                               page_url=rt.page_of(proposee)))
@@ -361,9 +368,11 @@ def texte_confirmation(proposee, *, confirmer_avant=None, prix=None, fenetre=Non
     """
     m = _verifiee(proposee)
     if est_testnet(proposee) and fenetre is not None and fenetre.get("entry_window"):
-        #: THE ORDER CONFIRM SENDS, at the Testnet price read now.
-        return _borne(testnet.confirmation(fenetre, proposee, momentum.number_of(proposee),
-                                           price=prix, until_ts=confirmer_avant))
+        #: THE ORDER CONFIRM SENDS, at the Testnet price read now; a recommendation's names its
+        #: strategy first (Vincent, 2026-10-10)
+        head = f"<b>{papier.esc(fenetre['strategy']['name'])}</b>\n" if carte_recommandation(proposee) else ""
+        return _borne(head + testnet.confirmation(fenetre, proposee, momentum.number_of(proposee),
+                                                  price=prix, until_ts=confirmer_avant))
     if carte_momentum(proposee):
         return _borne(momentum.confirmation_view(
             _vue(proposee), momentum.number_of(proposee), until_ts=confirmer_avant))
@@ -429,8 +438,12 @@ def texte_final(proposee, decision, publication, *, instant=None) -> str:
     _verifiee(proposee)
     quand = None if instant is None else parse_utc(_instant("instant", instant))
     if est_testnet(proposee) and publication is not None:
-        return _borne(testnet.decided(proposee, momentum.number_of(proposee),
-                                      approved=decision["event"] == APPROUVEE))
+        head = ""
+        if carte_recommandation(proposee):
+            from ... import recommendations_telegram as rt
+            head = f"<b>{papier.esc(rt.strategy_name_of(proposee))}</b>\n"
+        return _borne(head + testnet.decided(proposee, momentum.number_of(proposee),
+                                             approved=decision["event"] == APPROUVEE))
     if momentum.is_momentum(proposee):
         return _borne(momentum.decided_view(
             _vue(proposee), momentum.number_of(proposee),

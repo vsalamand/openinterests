@@ -90,22 +90,38 @@ def _signed_pct(x: D) -> str:
     return f"{'+' if x >= 0 else '−'}{abs(x)} %"
 
 
-def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None) -> str:
+def strategy_name_of(proposee: dict) -> str:
+    """The strategy's name, as the proposal's objective sealed it."""
+    m = re.match(r"^recommendation \S+ · (.+?) v\d+ [0-9a-f]+ · ", str(proposee.get("objective", "")))
+    return m.group(1) if m else ""
+
+
+def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, testnet=None) -> str:
     """THE CARD, in the validated grammar (`momentum_breakout/telegram.plan_card`): a header, the
     validity, why no order can be sent, then Price, Entry, Stop loss, Target, RR, Size, Risk."""
     d, coin, n = _decimals(r), r["instrument"], figures(r)
     side = "LONG" if _long(r) else "SHORT"
     #: THE STRATEGY FIRST, on its own line (Vincent, 2026-10-10: « identifier facilement la stratégie »)
     lines = [_b(esc(r["strategy"]["name"])),
-             _b(f"{label(number)} {coin} · {side}") + esc(" · recommendation"),
+             _b(f"{label(number)} {coin} · {side}") + esc(" · Testnet order" if testnet else " · recommendation"),
              f"⏰ Valid until {_b(tg._deadline(r['valid_until_ms'], _ms(r['issued_at'])))}"]
     if r.get("status") != "open":
         lines.append(_b("⛔ " + esc(f"Closed: the recommendation {r.get('status')}.")))
+    elif testnet:
+        #: THE TESTNET ORDER CARD (execution mandate lot 3): Momentum's refusals, on the plan view
+        state = tg.approval_refusal(testnet["plan"], price, testnet=True)
+        if state and state.startswith("Closed"):
+            lines.append(_b("⛔ " + esc(state)))
+        elif testnet.get("busy"):
+            lines.append(_b("⛔ " + esc(f"Not executable now: {testnet['busy']}.")))
+        elif state:
+            lines.append(_b("⚠️ " + esc(state)))
     elif off:
         lines.append(_b("⛔ " + esc(f"No order can be sent: {off}.")))
     lines.append("")
     if price is not None:
-        lines.append(f"Price {_b(tg.price_text(price[0], d))} " + esc(f"· {local_time(price[1] // 1000)} · Mainnet"))
+        lines.append(f"Price {_b(tg.price_text(price[0], d))} "
+                     + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet else " · Mainnet")))
     else:
         lines.append(esc("Price unavailable"))
     lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.price_text(n['limit'], d)))}")
@@ -115,7 +131,8 @@ def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None) 
     if n["rr"] is not None:
         lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.price_text(n['limit'], d)}"))
     notional = f"${n['notional'].quantize(D(1)):,}"
-    lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} " + esc(f"· {notional}"))
+    lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
+                 + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
     lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['risk_pct']:f} %)"))
     if page_url:
         lines += ["", f'<a href="{esc(page_url)}">Recommendation ›</a>']
