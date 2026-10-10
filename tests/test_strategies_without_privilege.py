@@ -75,12 +75,12 @@ def test_archived_momentum_s_detection_issues_nothing_and_its_former_plans_rende
     ready(tmp_path)
     store.seed(tmp_path)
     first = detect.run_detection(root=tmp_path, post=World().post, clock=lambda: T0 / 1000,
-                                 sleep=lambda s: None, wait_s=0, issue_plans=True)
+                                 sleep=lambda s: None, wait_s=0, reference_plans=True)
     assert first["plans_issued"] == 1                                   # a plan issued while active
     archive_momentum(tmp_path)
     store.seed(tmp_path)
     again = detect.run_detection(root=tmp_path, post=World().post, clock=lambda: T0 / 1000 + 4 * 3600,
-                                 sleep=lambda s: None, wait_s=0, issue_plans=True)
+                                 sleep=lambda s: None, wait_s=0, reference_plans=True)
     assert again["plans_issued"] == 0 and again["inactive"] is True
     plan = record.Store(tmp_path).load(first["plans"][0])               # readable, followed by its own store
     assert plan["status"] == "active"

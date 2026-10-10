@@ -11,6 +11,8 @@ move. The mark at detection is 2.90.
 """
 from __future__ import annotations
 
+import json
+
 import os
 from decimal import Decimal as D
 
@@ -92,7 +94,7 @@ def d3_capture(root, at=None):
 
 def detect_in(root, world, *, at=T0, issue=False):
     return detect.run_detection(root=root, post=world.post, clock=lambda: at / 1000,
-                                sleep=lambda s: None, wait_s=0, issue_plans=issue)
+                                sleep=lambda s: None, wait_s=0, reference_plans=issue)
 
 
 def ready(root):
@@ -212,7 +214,7 @@ def test_without_a_credible_level_the_target_is_the_structure_s_projection(tmp_p
         return [k for k in out if k["t"] >= 0] if body.get("req", {}).get("interval") == "1d" \
             else out
     rec = detect.run_detection(root=tmp_path, post=no_old_high, clock=lambda: T0 / 1000,
-                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+                               sleep=lambda s: None, wait_s=0, reference_plans=True)
     f = record.Store(tmp_path).load(rec["plans"][0])
     t = f["target"]
     if t["source"] == "Hyperliquid 4h structure":
@@ -231,7 +233,7 @@ def test_without_the_daily_history_no_target_and_no_plan(tmp_path):
             raise OSError("down")
         return real(body)
     rec = detect.run_detection(root=tmp_path, post=no_history, clock=lambda: T0 / 1000,
-                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+                               sleep=lambda s: None, wait_s=0, reference_plans=True)
     assert rec["plans_issued"] == 0
     assert rec["withheld"]["COINA"].startswith("no defensible Target")
     assert [c["coin"] for c in rec["candidates"]] == ["COINA"]
@@ -281,7 +283,11 @@ def test_the_entry_point_records_a_detection_and_spends_from_the_shared_budget(t
                      wait_s=0)
     assert rc == 0
     assert (tmp_path / "scans" / "scan-h4-1970-10-28T08.json").exists()
-    assert list((tmp_path / "plans").glob("mbs-COINA-*.json"))
+    #: NO PLAN FROM THE DETECTION (execution mandate lot 1): the flag issues none any more,
+    #: and the record says why for every structure that would have been planned
+    assert not list((tmp_path / "plans").glob("mbs-COINA-*.json"))
+    record = json.loads((tmp_path / "scans" / "scan-h4-1970-10-28T08.json").read_text())
+    assert record["plans_issued"] == 0 and record["withheld"] == {"COINA": detect.NO_PLANS}
     assert list((tmp_path / "reads").glob("reads-*.jsonl"))
 
 
@@ -386,7 +392,7 @@ def test_a_long_detection_judges_the_follow_when_it_issues_not_when_it_started(t
     record.write_heartbeat(tmp_path, at_ms=T0 + 140_000, connected=True, followed=0,
                            pid=os.getpid())
     rec = detect.run_detection(root=tmp_path, post=post, clock=lambda: now[0] / 1000,
-                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+                               sleep=lambda s: None, wait_s=0, reference_plans=True)
     assert rec["withheld"] == {} and rec["plans_issued"] == 1
 
 
@@ -435,12 +441,12 @@ def test_momentum_inactive_issues_no_plan_and_active_again_issues(tmp_path):
     sstore.seed(tmp_path)
     sstore.deactivate(tmp_path, "momentum-breakout-swing", now="2026-10-09T15:00:00.000Z")
     rec = detect.run_detection(root=tmp_path, post=World().post, clock=lambda: T0 / 1000,
-                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+                               sleep=lambda s: None, wait_s=0, reference_plans=True)
     assert rec["plans_issued"] == 0 and rec["withheld"] == {"COINA": "Momentum Breakout Swing is inactive"}
     assert rec["candidates"] and rec["inactive"] is True                # the scan is still recorded
     sstore.activate(tmp_path, "momentum-breakout-swing", now="2026-10-09T15:00:00.000Z")
     rec = detect.run_detection(root=tmp_path, post=World().post, clock=lambda: T0 / 1000,
-                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+                               sleep=lambda s: None, wait_s=0, reference_plans=True)
     assert rec["plans_issued"] == 1 and not rec.get("inactive")
 
 
@@ -451,3 +457,17 @@ def test_the_detection_s_version_is_the_strategies_v6_and_both_read_one_register
     sstore.seed(tmp_path)
     sstore.deactivate(tmp_path, smom.ID, now="2026-10-09T15:00:00.000Z")
     assert activations.running(tmp_path, before={smom.ID: 6}) == sstore.running(tmp_path) == {}
+
+
+def test_the_detection_issues_no_plan_and_says_why_its_reference_still_would(tmp_path):
+    """Execution mandate lot 1, proof 4: Momentum on the document engine — `issue_plans` issues no
+    plan and names why; the plan-making stays only as the equivalence tests' reference."""
+    ready(tmp_path)
+    world = World()
+    rec = detect.run_detection(root=tmp_path, post=world.post, clock=lambda: T0 / 1000,
+                               sleep=lambda s: None, wait_s=0, issue_plans=True)
+    assert rec["plans_issued"] == 0 and set(rec["withheld"].values()) == {detect.NO_PLANS}
+    assert not list((tmp_path / "plans").glob("*.json"))
+    ref = detect.run_detection(root=tmp_path / "ref", post=World().post, clock=lambda: T0 / 1000,
+                               sleep=lambda s: None, wait_s=0, reference_plans=True) if ready(tmp_path / "ref") is None else None
+    assert ref["plans_issued"] >= 1

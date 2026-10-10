@@ -47,13 +47,15 @@ def test_only_the_requested_strategy_is_scanned(root):
     assert {r["strategy"]["id"] for r in engine.recommendations(root)} == {"copy"}
 
 
-def test_an_inactive_strategy_or_momentum_s_v6_is_refused(root):
+def test_an_inactive_strategy_is_refused_momentum_scanned_like_any(root):
     copy_of_momentum(root)
     store.deactivate(root, "copy", now=T)
     with pytest.raises(ed.Refused):
         ed.Editor(root).scan("copy", {"coins": ["AVAX"]})
-    with pytest.raises(ed.Refused):
+    with pytest.raises(ed.Refused):                                        # inactive in this scene
         ed.Editor(root).scan(momentum.ID, {"coins": ["AVAX"]})
+    store.activate(root, momentum.ID, now=T)
+    assert ed.Editor(root).scan(momentum.ID, {"coins": ["AVAX"]})["pending"]["strategy"] == momentum.ID
     assert scan(root)["refused"] == "not active" and engine.recommendations(root) == []
 
 
@@ -151,7 +153,7 @@ def test_a_record_is_written_whole_or_not_at_all():
 
 def test_no_scan_button_where_the_server_refuses_it(root):
     from openinterests.research.strategies import builder_page
-    assert ed.Editor(root).draft(momentum.ID)["scannable"] is False        # Momentum's v6: its own engine
+    assert ed.Editor(root).draft(momentum.ID)["scannable"] is False        # inactive in this scene
     copy_of_momentum(root)
     assert ed.Editor(root).draft("copy")["scannable"] is True
     store.deactivate(root, "copy", now=T)

@@ -120,10 +120,8 @@ class Editor:
                 "scannable": self._scannable(ident)}
 
     def _scannable(self, ident) -> bool:
-        """The Scan button only where the server takes a scan: active, not on its own engine."""
-        from . import engine
-        v = store.running(self.root).get(ident)
-        return v is not None and (ident, v) not in engine.OWN_ENGINE
+        """The Scan button only where the server takes a scan: an active strategy, Momentum included."""
+        return store.running(self.root).get(ident) is not None
 
     def edit(self, ident, op: dict) -> dict:
         """One operation on the draft (made from the latest version when none exists)."""

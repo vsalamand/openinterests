@@ -34,8 +34,8 @@ H4, DAY = ev.H4, ev.DAY
 DIR = "recommendations"
 CLOSES = "closes.jsonl"
 SCHEMA = "strategy-recommendation/1"
-#: Momentum's version in service keeps its own engine (`momentum_breakout.detect`)
-OWN_ENGINE = {(momentum.ID, max(momentum.DATES))}
+#: NO STRATEGY KEEPS AN ENGINE OF ITS OWN (execution mandate lot 1, 2026-10-10): Momentum's v6 is
+#: judged here like every active version; its detection is a scan record only
 
 
 def _dir(root) -> Path:
@@ -145,7 +145,7 @@ def _name(root, d: dict) -> str:
 
 
 def active_documents(root) -> list:
-    return [store.load(root, ident, v) for ident, v in sorted(store.running(root).items()) if (ident, v) not in OWN_ENGINE]
+    return [store.load(root, ident, v) for ident, v in sorted(store.running(root).items())]
 
 
 def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None) -> dict:
@@ -205,7 +205,7 @@ def request_scan(root, ident: str, coins, *, now: str, telegram: bool = True) ->
     """The editor's part of SCAN NOW: a request file, nothing judged here — the engine's own
     unit takes it (a path unit watches the folder). Refused when the strategy is not active,
     and without 1 to 10 markets: never a scan of everything."""
-    if ident not in store.running(root) or (ident, store.running(root)[ident]) in OWN_ENGINE:
+    if ident not in store.running(root):
         raise store.StoreRefusal("only an active strategy is scanned")
     coins = list(dict.fromkeys(str(c).strip() for c in (coins or []) if str(c).strip()))
     if not 1 <= len(coins) <= MAX_SCAN:
