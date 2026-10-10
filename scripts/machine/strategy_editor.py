@@ -6,7 +6,8 @@ strategy store and the previews, as a JSON API on 127.0.0.1 only:
 
 The dashboard's server forwards `/api/strategies/…` to it (`--strategies 8790`). At
 start, Momentum's versions are exported into the store once. It writes drafts and
-versions under `<OI_MOMENTUM_DIR>/strategies/` and nothing else; it runs no strategy,
+versions under `<OI_MOMENTUM_DIR>/strategies/`, and a Scan now request under
+`recommendations/scan-requests/` (the engine's unit scans), and nothing else; it runs no strategy,
 issues no plan, sizes no order and sends no message; its previews read Hyperliquid's
 public data under the VPS's shared pacer, one preview at a time. Its unit and the
 dashboard's forwarding flag are a deployment decision of Vincent's (deploy/, draft).

@@ -7,9 +7,11 @@
 #     sudo bash deploy/install-strategies-engine.sh
 set -euo pipefail
 OI_HOME=/root/openinterests
-for u in openinterests-strategies-engine.service openinterests-strategies-engine.timer openinterests-recommendations-notify.service; do
+for u in openinterests-strategies-engine.service openinterests-strategies-engine.timer openinterests-recommendations-notify.service \
+         openinterests-strategies-scan.service openinterests-strategies-scan.path; do
   install -m 644 "$OI_HOME/deploy/$u" "/etc/systemd/system/$u"
 done
 systemctl daemon-reload
 systemctl enable --now openinterests-strategies-engine.timer
+systemctl enable --now openinterests-strategies-scan.path
 systemctl --no-pager list-timers openinterests-strategies-engine.timer || true
