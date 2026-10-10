@@ -691,7 +691,7 @@ SCRIPT = r"""
 })();
 """
 #: What a strategy would produce once activated — choosing one activates nothing.
-OUTPUTS = [["watch", "Watchlist", "The markets that pass appear in the Screener under this strategy. No order, no notification.", False],
+OUTPUTS = [["watch", "Watchlist", "The markets that pass appear in Markets under this strategy. No order, no notification.", False],
            ["plan:4h-structure-long", "Trade plan", "For a market that passes: entry, stop and Target computed under the risk "
             "below, sent to Telegram for your approval.", False],
            ["alert", "Alert", "A message when the strategy fires. Not available yet — no runtime sends it.", True]]
