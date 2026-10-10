@@ -13,9 +13,21 @@ DIR = "recommendations"
 SENT = "telegram-sent.json"
 
 
+SCHEMA = "strategy-recommendation/1"
+
+
 def read(root) -> list:
+    """The records only: any other file in the folder (a sent state, a list state) is not one."""
     d = Path(root) / DIR
-    return [json.loads(p.read_text()) for p in sorted(d.glob("*.json")) if p.name != SENT] if d.exists() else []
+    out = []
+    for p in sorted(d.glob("*.json")) if d.exists() else []:
+        try:
+            r = json.loads(p.read_text())
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get("schema") == SCHEMA:
+            out.append(r)
+    return out
 
 
 def open_ones(root, now_ms: int) -> list:

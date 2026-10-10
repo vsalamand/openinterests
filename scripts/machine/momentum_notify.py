@@ -53,6 +53,16 @@ def main(environ=None, *, transport=None, clock=None) -> int:
                         jeton=environ["OI_TG_TOKEN_AGENT"], chat=chat,
                         dashboard_url=dashboard_url(environ), **kwargs)
     out = notifier.run()
+    #: EVERY STRATEGY'S RECOMMENDATIONS ON THE SAME PATH (Vincent, 2026-10-10): a list per pass,
+    #: each card opened on demand by the approval service
+    from openinterests.research import recommendations_telegram as rt
+    try:
+        r = rt.Notifier(root=environ["OI_MOMENTUM_DIR"], approval_dir=environ["OI_APPROVAL_DIR"],
+                        transport=notifier.transport, jeton=environ["OI_TG_TOKEN_AGENT"], chat=chat,
+                        now_ms=int(notifier.clock() * 1000), url=dashboard_url(environ)).run()
+        print("recommendations: " + ", ".join(f"{k} {len(v)}" for k, v in r.items()), flush=True)
+    except Exception as exc:                                # noqa: BLE001 — Momentum's run is not held back
+        print(f"recommendations: not sent this run ({type(exc).__name__}: {str(exc)[:200]})", file=sys.stderr)
     print("momentum notify: " + ", ".join(
         f"{k} {len(v)}" for k, v in out.items() if isinstance(v, list))
         + (f"; registry busy, retried next run" if out["busy"] else ""), flush=True)
