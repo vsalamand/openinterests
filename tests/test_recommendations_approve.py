@@ -19,11 +19,21 @@ from tests.test_recommendations_telegram import CHAT, JETON, NOW_S, SOL, URL
 OPEN = {"open": True, "account": "0x" + "a" * 40}
 
 
+def capture_at(root, t_ms, **marks):
+    """The capture's Mainnet marks, as `capture.latest` reads them."""
+    import gzip
+    from openinterests.research.momentum_breakout import capture
+    root.mkdir(parents=True, exist_ok=True)
+    with gzip.open(root / f"{capture.PREFIX}{capture._day(t_ms)}{capture.SUFFIX}", "at") as f:
+        f.write(json.dumps({"t_ms": t_ms, "ctx": {c: [None, m, None, None, "1e7"] for c, m in marks.items()}}) + "\n")
+
+
 class Scene:
     def __init__(self, tmp_path, *, mark="110.20", state=OPEN):
         self.t = NOW_S
         self.root, self.approval = tmp_path / "m", tmp_path / "a"
         self.approval.mkdir(parents=True)
+        capture_at(self.root, NOW_S * 1000 - 60_000, SOL="110.25")
         (self.root / "recommendations").mkdir(parents=True)
         (self.root / "recommendations" / f"{SOL['id']}.json").write_text(json.dumps(SOL))
         p = trader.paths(self.root)["state"]
@@ -91,3 +101,32 @@ def test_a_recommendation_that_is_no_order_keeps_no_button(tmp_path):
     s.tap("o", s.proposal()["message_id"])
     _, card = s.card()
     assert card["reply_markup"] is None and "No order can be sent: the Testnet campaign is not open." in card["text"]
+
+
+def desk(s, tmp_path):
+    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    return Desk(s.service, Sessions(tmp_path / "sessions.json", clock=lambda: s.t))
+
+
+def test_on_the_page_approve_then_confirm_writes_one_decision(tmp_path):
+    """Lot 3, the web: the recommendation's page decides through the same desk as a plan's — the
+    press IS a press on its Telegram card."""
+    s = Scene(tmp_path)
+    d = desk(s, tmp_path)
+    st = d.state(SOL["id"])
+    assert st["panel"] == "to_decide" and st["refusal"] is None and st["preview"]["lines"]
+    assert d.press(SOL["id"], "approve")["state"]["panel"] == "confirming"
+    out = d.press(SOL["id"], "confirm")
+    assert out["ok"] and out["state"]["panel"] == "approved"
+    decisions = [l for l in registry.read(s.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
+    assert [x["intention_id"] for x in decisions] == [s.proposal()["intention_id"]]
+
+
+def test_on_the_page_a_recommendation_that_is_no_order_says_why_and_decides_nothing(tmp_path):
+    s = Scene(tmp_path, state={"open": False, "account": "0x1"})
+    d = desk(s, tmp_path)
+    st = d.state(SOL["id"])
+    assert st["panel"] == "recommendation" and "campaign is not open" in st["say"]
+    out = d.press(SOL["id"], "approve")
+    assert out["ok"] is False and "Recommendation only" in out["say"]
+    assert d.state("nope--X-1") == {"panel": "none"}

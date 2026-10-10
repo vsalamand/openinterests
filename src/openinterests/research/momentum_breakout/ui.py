@@ -384,10 +384,13 @@ def recommendation_page(r: dict) -> str:
             ("Issued", r["issued_at"][:16].replace("T", " ") + " UTC"),
             ("Rules", f'v{r["strategy"]["version"]} · {r["strategy"]["sha256"][:12]}')]
     rows += [("Beyond limits", x) for x in r.get("beyond_limits", [])]
-    body = (f'<a class="back sec" href="screener.html">‹ Markets</a>'
+    from . import web
+    body = (web.CSS + f'<a class="back sec" href="screener.html">‹ Markets</a>'
             f'<div class="ptitle">{name(r["instrument"])} <span class="pill">{side}</span></div>'
             '<div class="recfig">' + "".join(f'<div class="row"><div class="mid"><div class="sub">{h(k)}</div></div>'
-                                              f'<div class="end"><div class="px">{h(v)}</div></div></div>' for k, v in rows) + "</div>")
+                                              f'<div class="end"><div class="px">{h(v)}</div></div></div>' for k, v in rows) + "</div>"
+            #: APPROVE THEN CONFIRM HERE TOO (execution mandate lot 3): the plan page's panel, read live
+            + web.decision_panel({"plan_id": r["id"]}))
     return shell(f"{r['instrument']} · recommendation", "Markets", body, network="Mainnet", tabs=False)
 
 

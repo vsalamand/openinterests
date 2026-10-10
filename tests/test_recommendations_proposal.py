@@ -110,7 +110,7 @@ def test_the_plan_view_and_its_execution_events(tmp_path):
     assert recs.as_plan(r)["entry_window"]["level"] is None
     recs.note(tmp_path, r["id"], {"kind": "filled", "entry_price": "110.5", "size": "3.1", "at_ms": 1})
     v = recs.as_plan(r, events=recs.events_of(tmp_path, r["id"]), attempt="paper-rec-3-x")
-    assert v["execution"]["state"] == "taken" and v["execution"]["declared"]["entry_price"] == "110.5"
+    assert v["execution"]["state"] == "declared" and v["execution"]["declared"]["entry_price"] == "110.5"
     assert v["approval"] == {"intention_id": "paper-rec-3-x"}
     assert recs.filled(tmp_path, r["id"])
 

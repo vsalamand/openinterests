@@ -46,7 +46,9 @@ def test_the_screener_shows_each_open_one_by_strategy_name_with_its_page(tmp_pat
     page = files["rec-fade--AVAX-1791496800000.html"]
     for want in ("Max buy", "11.295", "10.933", "12.019 · 2 R", "2.0 R", "1 % · est. $5.00 on $500 ref · set 2026-10-02", "v1 · 3f2a9c41aa00"):
         assert want in page, want
-    assert "Approve" not in home + page and "Confirm" not in home + page
+    #: THE EXECUTION MANDATE (lot 3): no button on the Markets row; the page carries the live decision
+    #: panel, whose buttons the desk shows only for a Testnet order it can take
+    assert "Approve" not in home and 'id="oidecide" data-plan="fade--AVAX-1791496800000"' in page
 
 
 def test_no_recommendation_leaves_the_screener_as_it_was(tmp_path):
