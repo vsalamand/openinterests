@@ -71,3 +71,14 @@ def test_the_engine_names_a_recommendation_by_the_name_now(tmp_path):
     saved(tmp_path)
     store.rename(tmp_path, "fade", "New name")
     assert engine._name(tmp_path, store.load(tmp_path, "fade", 1)) == "New name"
+
+
+def test_the_cards_sent_state_is_never_read_as_a_recommendation(tmp_path):
+    """Found 2026-10-10: `telegram-sent.json` sits beside the recommendations; the engine read it
+    as one and its next pass failed on it."""
+    from openinterests.research.strategies import engine
+    d = tmp_path / "recommendations"
+    d.mkdir()
+    (d / "telegram-sent.json").write_text(json.dumps(["fade--AVAX-1"]))
+    assert engine.recommendations(tmp_path) == []
+    engine._expire(tmp_path, 0)
