@@ -71,6 +71,14 @@ order           proposed → approved → confirmed → sent → filled | not fi
   send and the 2 % alert on an open trade stay; on Mainnet there is one price.
 - **Testnet is not an activation step** (kept from #851): no filled Testnet trade conditions
   anything about a strategy.
+- **No Active strategy whose orders the circuit cannot confirm** (Vincent's rule, review of
+  2026-10-10) — an invariant checked by code, in both directions. The circuit declares the
+  directions it confirms (`long`, and `short` once lot 5 is merged). **Opening the circuit**
+  (reading the GO, `campaign.read_go`) is refused with a named reason while any active
+  strategy's direction is not declared (« <strategy> is active and short: short orders are
+  not delivered »). **Activating** a strategy (`store.activate`) whose direction is not
+  declared is refused while the circuit is open, with the same reason. By sequence, too: no
+  Testnet GO and no circuit opening before the lot delivering shorts is merged (§6).
 
 ## 3 · One common circuit
 
@@ -82,8 +90,8 @@ as its only input, and nothing else:
 ```
 recommendations/<id>.json  ──►  proposer  ──►  intentions.jsonl  ──►  approval service  ──►  decisions.jsonl  ──►  trader  ──►  execution layer
    (document engine)        (notify.py)       (L4 registry)        (Approve → Confirm,      (one line per           (sizes, refuses,   (ApprovedOrderRunner,
-                                                                    Telegram and web)        intention, never        sends ONE order)    Executor's verbs)
-                                                                                             rewritten)
+                                                                    Telegram and web)        intention, never        sends an attempt   Executor's verbs)
+                                                                                             rewritten)              at most once)
 ```
 
 Verified pieces reused as they are: the 23-field sealed intention (`machine/l4/intention.py`
@@ -101,7 +109,7 @@ client order id are derived from the **strategy's id**, not from `telegram.STRAT
 ### 3.2 · The data handed from a recommendation to the circuit
 
 The proposer builds the sealed intention from the recommendation record and from nothing
-else (one proposal per recommendation, §3.5):
+else — one intention per **attempt**, one live attempt at a time per recommendation (§3.5):
 
 | Intention field | From the recommendation |
 |---|---|
@@ -111,14 +119,14 @@ else (one proposal per recommendation, §3.5):
 | `objective` | `target.price`, `target.kind`, `valid_until`, the recommendation's `id`, the strategy's `{id, name, version, sha256}` — the **identity of the rules** that produced it, read back by the card and the journal |
 | `not_before`, `not_after` | the proposal's instant; `valid_until` — Approve and Confirm are possible until the recommendation's validity, never after |
 | `quantity`, `risk_to_stop`, `funded_capital`, `notional_estimate` | the **size basis**: `risk.per_plan`, `risk.base`, `risk.base_amount`, `risk.base_set_at`, and the size the engine estimated — an estimate on the card (« set at Confirm »), re-computed at Confirm (§3.3) |
-| `cloid` | `client_id(<strategy id>, coin, number, "open")` — derived, checked by the runner before any effect |
+| `cloid` | `client_id(<strategy id>, coin, number, "open")` — the attempt's own client order id, derived from its intention number, checked by the runner before any effect |
 | `network`, `account`, `order_type` | the circuit's: its network and account when open; « none — <why> » when closed, said on the card |
 | `reason` | the verdicts that selected it (`verdicts`), as the card's « why now » lines |
 
-The recommendation's `id` (`<strategy id>--<signal key>`) is the join key everywhere: the
-intention names it, the trade record names it, the recommendation's `events` receive the
-decision and the execution (`proposed`, `approved`, `rejected`, `sent`, `filled`,
-`not_filled`, `refused`, `expired`).
+The recommendation's `id` (`<strategy id>--<signal key>`) is the join key everywhere: every
+attempt's intention names it, the trade record names it, the recommendation's `events`
+receive each attempt's decision and execution (`proposed`, `approved`, `rejected`, `sent`,
+`filled`, `not_filled`, `refused`, `unknown`, `expired`), each with its attempt number.
 
 ### 3.3 · Sizing at Confirm, on the read account
 
@@ -141,8 +149,10 @@ The rules the trader applies today, stated for every strategy:
   under the capital mandate — refused until then, said plainly).
 - **Direction**: a short's stop is above the entry, its Target below; the protection is a
   reduce-only buy stop; the Target sale a reduce-only buy. Shorts are a lot of their own
-  (§6, lot 5); until it is merged, a short recommendation is proposed with
-  « none — short orders not delivered yet » and Approve is refused with that reason.
+  (§6, lot 5), merged **before** any GO: by the invariant of §2 the circuit is never open
+  while a short strategy is active and shorts are not delivered, so a short recommendation
+  without an order path is **unreachable** — no interim « refused » behaviour is designed
+  for it.
 
 ### 3.4 · Refusals — said, never silent
 
@@ -157,30 +167,41 @@ Testnet's price more than 1 % from Mainnet's; the breaker armed; the GO outside 
 or naming another code. Every refusal is written to the recommendation's `events` and said
 on the card and the page.
 
-### 3.5 · Idempotency and expiry
+### 3.5 · Uniqueness, attempts and expiry — the exact rule
 
-- **One proposal per recommendation**, adopted by an interrupted run, never sent twice
-  (`notify.py` does this for plans today); **one decision per intention**, never rewritten
-  (`deciding.py`); **one order per recommendation**: the client order id is derived from the
-  recommendation's number and checked in the execution journal before the send
-  (`_send_confirmed`: a `cloid` already targeted is never sent again).
-- **Decide again** (frozen UX D4a) is kept: a recommendation rejected, or approved but not
-  executed, still valid, is proposed again under a **new** number by one press; a decision
-  is never rewritten, an identifier never reused.
-- **Expiry**: the proposal's `not_after` is `valid_until`; past it, Approve and Confirm are
-  refused and the proposal expires in the registry; the engine marks the recommendation
-  `expired` at its next pass (`_expire`, delivered). An approval confirmed while the trader
-  was not running sends nothing and says so (« confirm a new card »).
-- **A recommendation whose trade ended** (stop, Target, closed by hand) is closed; « trade
-  again » (D4b) is kept: closed by hand while still valid → proposed anew under a new number.
+- **One live attempt at a time per recommendation.** An attempt is one intention, under its
+  own number, with its own client order id (`client_id(<strategy id>, coin, number,
+  "open")`), **sent at most once**: before any send the trader reads the execution journal
+  and never sends a `cloid` already targeted (`_send_confirmed`, delivered); the proposer
+  adopts an attempt an interrupted run already proposed, never proposes it twice; one
+  decision per intention, never rewritten (`deciding.py`).
+- **A new attempt (« Decide again », frozen UX D4a) is possible only when the previous
+  attempt is terminal with ZERO filled size**, read from the execution journal and the
+  exchange — `not_filled` (the IOC filled nothing), `refused` (a refusal of §3.4 at the
+  send), `rejected` (Vincent's Reject), or « approved, never sent » (confirmed while the
+  trader was not running) — **never while its outcome is UNKNOWN** (« UNKNOWN is never
+  FLAT »: nothing new on the market until the exchange confirms), **never after any fill,
+  partial included**, and only before `valid_until`. Each new attempt is a new number and a
+  new `cloid`; the previous one is never reused.
+- **At most one position per recommendation, ever.** A recommendation with a fill — partial
+  or whole — is executed; its events close with the trade's exit (stop, Target, closed by
+  hand) and no attempt follows. « Trade again » (D4b) of the former plans is **withdrawn**
+  for recommendations: a trade closed by hand ends the recommendation; the engine may issue
+  a new recommendation at a later close if the rules select the market again (a new signal
+  key, hence a new recommendation).
+- **One trade per market** still applies across recommendations and strategies: an attempt is
+  refused while the market holds a position, a live order or an unconfirmed outcome.
+- **Expiry**: every attempt's `not_after` is `valid_until`; past it, Approve and Confirm are
+  refused and the attempt expires in the registry; the engine marks the recommendation
+  `expired` at its next pass (`_expire`, delivered).
 
 ### 3.6 · « Scan now » (PR #859) under this contract
 
-A scan's recommendations are records like the automatic pass's: the proposer proposes them
-like any other, Approve and Confirm apply, one order at most. « Telegram: Don't send » means
-no card is pushed; the web page can still decide (the press opens the card silently, as
-today). #859's refusal of « Momentum's v6 (its own engine) » falls with lot 1 (§6): a scan
-of Momentum is then a scan like any other. #859 is merged or rebased before lot 1.
+A scan's recommendations are records like the automatic pass's and go through the same
+contract: proposed like any other, Approve and Confirm apply, §3.5 applies. « Telegram:
+Don't send » means no card is pushed; the web page can still decide (the press opens the
+card silently, as today). #859's refusal of « Momentum's v6 (its own engine) » falls with
+lot 1 (§6). #859 is merged or rebased before lot 1.
 
 ## 4 · Normalising Momentum
 
@@ -226,10 +247,10 @@ GO is required after it, which is the case at the checkpoint anyway.
 | 1 | **Momentum on the document engine**: `OWN_ENGINE` removed; `detect.py` issues no plan (`issue_plans` path removed, `OI_MOMENTUM_ISSUE_V3` dropped from the unit); the proposer stops proposing plans; Screener rows and pages of former plans unchanged; #859 rebased (its v6 refusal dropped) | `pass_close` on a recorded detection issues Momentum's recommendations with the identity of v6 and the equivalence numbers; `run_detection(issue_plans=True)` on the same record issues no plan and records why; former plans' follow and pages render as before (existing suites green) | without capital | no | yes (ratified) |
 | 2 | **The recommendation as the circuit's input**: a pure adapter recommendation → sealed intention (§3.2), registry key and client id from the strategy's id; the proposer proposes every open recommendation once, expiry at `valid_until`, decide-again kept | one proposal per recommendation, adopted after an interruption; `not_after` = `valid_until`; the intention carries the recommendation id and the rules' identity; a strategy other than Momentum is proposed under its own key | without capital | yes (`intention.py`, `telegram.py` for the view) | no |
 | 3 | **Approve then Confirm on a recommendation**: the common card with its buttons, the page's presses through the same responder, the refusals of §3.4 read without a key; former plans' cards untouched | a card of a recommendation renders Approve; the web press and the Telegram press write one decision; each refusal of §3.4 at Approve, with its text; the fixtures of the visible texts (Vincent's validation at the checkpoint) | without capital (no order yet) | yes (`telegram.py`, `machine/l4/rendering.py`, `cards.py`) | no |
-| 4 | **The trader consumes recommendations**: §3.3 sizing on the base re-read and dated at Confirm, the limit through the book capped by `worst_entry`, the minimum, the margin check, one trade per market, the price match, one order per recommendation, the events written back, the follow of the position by the Executor's verbs; longs only; `campaign.MODULES` extended with the adapter; no plan fiche read on the order path | the targeted mutations of §3.3 and §3.5 killed (`scripts/mutate_execution.py --check`): a size above the risk, a limit above `worst_entry`, a second order for one recommendation, a stale base, a short sent; plus the exact SHA pushed | **testnet** | yes (`trader.py`, `testnet.py`, `campaign.py`, `record.py`) | no |
-| 5 | **Shorts**: sell entry, stop above, reduce-only buy protection and Target; refusal text until then | a short recommendation sends a sell IOC, is protected by a buy stop, sold at its Target; the mutation « stop on the wrong side » killed | testnet | yes | no |
+| 4 | **The trader consumes recommendations**: §3.3 sizing on the base re-read and dated at Confirm, the limit through the book capped by `worst_entry`, the minimum, the margin check, one trade per market, the price match, the attempt rule of §3.5 (one live attempt, a new one only after a terminal attempt with zero filled size), the events written back, the follow of the position by the Executor's verbs; the circuit's **declaration of confirmed directions** (`long` only at this lot) read by `campaign.read_go` and `store.activate` (the invariant of §2); `campaign.MODULES` extended with the adapter; no plan fiche read on the order path | the targeted mutations of §3.3 and §3.5 killed (`scripts/mutate_execution.py --check`): a size above the risk, a limit above `worst_entry`, a second send of one attempt, a new attempt after a partial fill or while UNKNOWN, a stale base, a short sent; the GO refused with an active short strategy; activation of a short strategy refused while the circuit is open; plus the exact SHA pushed | **testnet** | yes (`trader.py`, `testnet.py`, `campaign.py`, `record.py`) | no |
+| 5 | **Shorts** — merged **before any GO** (§2 invariant): sell entry, stop above, reduce-only buy protection and Target; `short` added to the declaration of confirmed directions | a short recommendation sends a sell IOC, is protected by a buy stop, sold at its Target; the mutation « stop on the wrong side » killed; with `short` declared, the GO and the activation are no longer refused for a short strategy | testnet | yes | no |
 | 6 | **Units**: the trader reads `recommendations/`, the network a constant of the script, the installer; nothing enabled by the installer | `tests/test_momentum_deploy_units.py` extended: the unit reads no key but its environment file, enables nothing | without capital | no | yes (ratified) |
-| 7 | **Checkpoint** (Vincent's act, `/checkpoint` on the exact SHA): the Testnet GO; one recommendation of a non-Momentum strategy and one of Momentum, approved then confirmed, each one Testnet order, protected, followed to its exit; real screens at 400 and 1 280 px — the card, the page, the Screener — no sentence of explanation | the GO file; the execution journal; the screens filed in `openinterests-reviews/` | Vincent's act | — | — |
+| 7 | **Checkpoint** (Vincent's act, `/checkpoint` on the exact SHA, **after lot 5 is merged** — no GO while shorts are not delivered): the Testnet GO; one recommendation of a non-Momentum strategy and one of Momentum, approved then confirmed, each one Testnet order, protected, followed to its exit; real screens at 400 and 1 280 px — the card, the page, the Screener — no sentence of explanation | the GO file; the execution journal; the screens filed in `openinterests-reviews/` | Vincent's act | — | — |
 
 Mainnet: a distinct lot under a distinct capital decision, with its own GO, its complete
 mutation campaign and its independent review (`LIVRAISON.md`, « capital réel »). Not framed
@@ -277,9 +298,12 @@ Testnet GO at the checkpoint (`/checkpoint`); activating a strategy; any Mainnet
    the limit never above `worst_entry`.
 7. **Refusals said**: each reason of §3.4, at Approve and at Confirm, written to `events` and
    rendered.
-8. **Idempotency**: one proposal per recommendation across an interruption; one decision per
-   intention; a second Confirm on the same recommendation sends nothing (journal `cloid`
-   check); decide-again gives a new number, never a rewrite.
+8. **Uniqueness of attempts** (§3.5): one live attempt per recommendation across an
+   interruption; one decision per intention; a second Confirm on the same attempt sends
+   nothing (journal `cloid` check); **decide again after « not filled » gives a new number
+   and a new `cloid`**, the previous one never reused; a new attempt is **refused after a
+   partial fill and while the previous outcome is UNKNOWN**; at most one position per
+   recommendation, ever; no attempt past `valid_until`.
 9. **Expiry**: past `valid_until`, Approve and Confirm refused, the proposal expired, the
    recommendation `expired`.
 10. **Network declared, never inferred**: the trader refuses without a GO naming its network,
@@ -287,6 +311,10 @@ Testnet GO at the checkpoint (`/checkpoint`); activating a strategy; any Mainnet
     `hl_transport` and `campaign.read_go` stay).
 11. **Shorts** (lot 5): sell IOC, buy stop above, buy Target below; the wrong-side mutation
     killed.
+11b. **No Active strategy the circuit cannot confirm** (§2 invariant): with a short strategy
+    active and `short` not declared, `campaign.read_go` refuses the GO with the strategy's
+    name; with the circuit open and `short` not declared, `store.activate` refuses a short
+    strategy with the same reason; with `short` declared (lot 5), both pass.
 12. **Real screens** at 400 and 1 280 px at the checkpoint, no sentence of explanation.
 13. **Pinned digest**: `campaign.modules_digest()` after lot 4 differs from the last GO's
     (the old GO cannot run the new code), and the new GO names the checkpoint's SHA.
@@ -302,20 +330,26 @@ Testnet GO at the checkpoint (`/checkpoint`); activating a strategy; any Mainnet
 - Retiring Momentum's detection and its scan list altogether; the Screener's candidates list
   from the engine's record.
 - Several trades per market, trailing stops, partial exits (frozen decisions of 2026-10-05
-  and 2026-10-07 stand).
+  and 2026-10-07 stand). « Trade again » (D4b) stands for the former plans only: for
+  recommendations it is withdrawn by the rule « at most one position per recommendation »
+  (§3.5).
 
-## 10 · Open questions for Vincent (each with the recommendation taken in this draft)
+## 10 · Decisions taken at the review of 2026-10-10 (accepted at review, awaiting Vincent's ratification)
 
 1. **Former plans still valid at the cut-over** (lot 4): no new order from a plan fiche; a
-   structure still qualifying is re-issued as a recommendation at the next close. Alternative:
-   keep the plan path alive until the last former plan ends (two order paths for a while).
-2. **Momentum's detection kept as a scan record** rather than retired at once: it still
-   feeds the Screener's candidates and the chart candles. Alternative: retire it in lot 1 and
-   read the engine's record for the candidates (bigger lot).
-3. **One card per recommendation for every strategy**, no scan list: simplest; Momentum's
-   validated list message is not sent for recommendations. Alternative: keep the list when a
-   close issues several recommendations.
-4. **Shorts as a separate lot (5), refused with a reason before it**: keeps lot 4 small.
-   Alternative: longs and shorts in lot 4.
-5. **The circuit's network as a constant of the trader's script, set by the GO**: no
-   selector anywhere in the UI. Alternative: a visible network state on the Screener only.
+   structure still qualifying is re-issued as a recommendation at the next close.
+2. **Momentum's detection is kept as a scan record**, not retired: it still feeds the
+   Screener's candidates and the chart candles; its retirement is a later decision.
+3. **One card per recommendation for every strategy**, no scan list; Momentum's validated
+   list message is not sent for recommendations.
+4. **Shorts (lot 5) are delivered before any GO**: no Testnet GO and no circuit opening
+   before the lot delivering shorts is merged, and the invariant of §2 is checked by code —
+   the GO refused while a short strategy is active and shorts are not declared, the
+   activation of a short strategy refused while the circuit is open and shorts are not
+   declared. No interim « short proposed, Approve refused » behaviour exists (§3.3).
+5. **The circuit's network is a constant of the trader's script, set by the GO**: no
+   selector anywhere in the UI.
+6. **Uniqueness of attempts** stated exactly (§3.5): one live attempt per recommendation,
+   each a new number and a new client order id, sent at most once; a new attempt only after
+   a terminal attempt with zero filled size, never while UNKNOWN, never after any fill; at
+   most one position per recommendation; « trade again » withdrawn for recommendations.
