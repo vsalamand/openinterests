@@ -187,7 +187,40 @@ class Desk:
         try:
             return record.Store(self.service._momentum).load(plan_id)
         except (OSError, ValueError, KeyError):
+            return self._recommendation(plan_id)
+
+    def _mainnet(self, f):
+        """Mainnet's price: the follow's mark for a Momentum plan; for a recommendation, whose market the
+        follow may not watch, the capture's last mark — local files, no market call."""
+        got = self.service._prix(f["instrument"])
+        if got is None and f.get("is_recommendation"):
+            got = (self.service._recommendation(f["plan_id"]) or {}).get("price")
+        return got
+
+    def _recommendation(self, rec_id):
+        """A RECOMMENDATION'S DECISION, on the page (execution mandate lot 3): its plan view, read from
+        its record at each request, with its latest proposal as its approval; or None."""
+        import json as _json
+        from openinterests.research import recommendations as recs
+        from openinterests.research import recommendations_telegram as rt
+        from ..machine.l4 import registry
+        from ..paper.model import signal_number
+        root = Path(self.service._momentum)
+        try:
+            r = _json.loads((root / recs.DIR / f"{rec_id}.json").read_text())
+        except (OSError, ValueError):
             return None
+        if not isinstance(r, dict) or r.get("schema") != recs.SCHEMA:
+            return None
+        lines = registry.read(self.service.repondeur._intentions).get("lines", ())
+        last = next((l for l in reversed(lines) if l.get("event") == "proposée"
+                     and rt.is_recommendation(l) and rt.rec_id_of(l) == rec_id), None)
+        ident = None if last is None else last["intention_id"]
+        v = recs.as_plan(r, int(self.clock() * 1000), recs.events_of(root, rec_id), attempt=ident)
+        v["approval"] = None if ident is None else {"intention_id": ident, "number": signal_number(ident)}
+        v["entry"] = {"at": r["issued_at"]}
+        v["is_recommendation"] = True
+        return v
 
     def _proposal(self, f):
         from ..machine.l4 import registry
@@ -222,7 +255,7 @@ class Desk:
             return "Testnet could not be read"
         if got is None:
             return f"{f['instrument']} is not listed on Testnet"
-        mainnet = s._prix(f["instrument"])
+        mainnet = self._mainnet(f)
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,
                                mainnet=None if mainnet is None else mainnet[0],
@@ -252,7 +285,7 @@ class Desk:
             return None
         if got is None:
             return None
-        mainnet = s._prix(f["instrument"])
+        mainnet = self._mainnet(f)
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,
                                mainnet=None if mainnet is None else mainnet[0],
@@ -283,10 +316,12 @@ class Desk:
         if done is not None:
             return {**out, "panel": "approved" if done["event"] == "approuvée" else "rejected",
                     "at": done.get("at") or done.get("decided_at"),
-                    **self._again_view(f, ident, done["event"], proposition)}
+                    #: DECIDING AGAIN ON A RECOMMENDATION comes with the attempts' rule (lot 4)
+                    **({} if f.get("is_recommendation") else self._again_view(f, ident, done["event"], proposition))}
         if f["status"] == "closed" or f["entry_window"]["state"] in tg.CLOSED_WHY:
             return {**out, "panel": "closed", "say": tg.approval_refusal(f, None) or "Closed."}
-        if not tn.is_testnet(proposition):
+        from ..machine.l4.rendering import est_testnet
+        if not est_testnet(proposition):
             #: THE REASON NOW, not the one written when it was proposed (BRENTOIL,
             #: proposed while the campaign was closed, 2026-10-04).
             if ":" in f["instrument"]:
@@ -511,7 +546,8 @@ class Desk:
         proposition = self._proposal(f) if f else None
         if proposition is None:
             return {"ok": False, "say": "This plan has nothing to decide."}
-        if not tn.is_testnet(proposition):
+        from ..machine.l4.rendering import est_testnet
+        if not est_testnet(proposition):
             #: MAINNET IS OUT OF THIS MANDATE, and a recommendation sends nothing.
             return {"ok": False, "say": "Recommendation only: no order can be sent from here."}
         with self.service._verrou, self._muted() as muted:

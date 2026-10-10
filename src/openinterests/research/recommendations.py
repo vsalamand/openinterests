@@ -119,7 +119,7 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
         "risk_fraction": str(r["risk"]["per_plan"]),
         "signal_expires_at": r["valid_until"], "size_ref": str(r["risk"]["size"]),
         "execution": {"suggested": {"entry_price": ref or worst},
-                      "state": "taken" if fill else "pending",
+                      "state": "declared" if fill else "pending",
                       "declared": None if fill is None else {"entry_price": fill["entry_price"], "size": fill["size"],
                                                              "at_ms": fill["at_ms"]}},
         "approval": None if attempt is None else {"intention_id": attempt},
