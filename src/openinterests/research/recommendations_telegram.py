@@ -95,7 +95,9 @@ def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None) 
     validity, why no order can be sent, then Price, Entry, Stop loss, Target, RR, Size, Risk."""
     d, coin, n = _decimals(r), r["instrument"], figures(r)
     side = "LONG" if _long(r) else "SHORT"
-    lines = [_b(f"{label(number)} {coin} · {side}") + esc(f" · recommendation · {r['strategy']['name']}"),
+    #: THE STRATEGY FIRST, on its own line (Vincent, 2026-10-10: « identifier facilement la stratégie »)
+    lines = [_b(esc(r["strategy"]["name"])),
+             _b(f"{label(number)} {coin} · {side}") + esc(" · recommendation"),
              f"⏰ Valid until {_b(tg._deadline(r['valid_until_ms'], _ms(r['issued_at'])))}"]
     if r.get("status") != "open":
         lines.append(_b("⛔ " + esc(f"Closed: the recommendation {r.get('status')}.")))
