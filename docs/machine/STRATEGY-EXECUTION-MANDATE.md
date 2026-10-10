@@ -1,8 +1,9 @@
-# Strategy execution — one common order circuit for every active strategy (mandate, DRAFT)
+# Strategy execution — one common order circuit for every active strategy (mandate, RATIFIED)
 
 *Draft by Fable, 2026-10-10, from Vincent's correction of the same day to the
-activation mandate (`STRATEGY-ACTIVATION-MANDATE.md`, #851). **Status: DRAFT — awaits
-Vincent's ratification.** Nothing here is built, deployed or enabled before that. Every
+activation mandate (`STRATEGY-ACTIVATION-MANDATE.md`, #851). **Status: RATIFIED by Vincent on
+2026-10-10** (« je donne mon go sur tout », after the consolidated review; #861). No order
+is sent before lot 5 is merged and the Testnet GO is given (§5). Every
 fact below was verified on `main` 78a7470d on 2026-10-10. Authority for delivery:
 `docs/LIVRAISON.md`; for capital: `docs/CONTRAT-CAPITAL.md`; steering:
 `docs/PILOTAGE.md`.*
@@ -226,7 +227,7 @@ green and adds the run through `pass_close` itself.
 - The delivered engine **sends no order** (`scripts/machine/strategies_engine.py` refuses any
   key; `test_no_order_path_a_message_is_not_an_order` stays, for good: the engine writes
   records, the circuit reads them).
-- **No order from any recommendation** until lot 4 (§6) is merged **and** the appropriate GO
+- **No order from any recommendation** until lot 5 (§6, shorts — no GO before it, §2) is merged **and** the appropriate GO
   is given: **Testnet** by Vincent's `/checkpoint` on the exact SHA (the GO file's digest
   names the code that runs; the campaign has been stopped since 2026-10-08 and every lot
   touching a pinned module invalidates any older GO anyway); **Mainnet** only after a
@@ -334,7 +335,7 @@ Testnet GO at the checkpoint (`/checkpoint`); activating a strategy; any Mainnet
   recommendations it is withdrawn by the rule « at most one position per recommendation »
   (§3.5).
 
-## 10 · Decisions taken at the review of 2026-10-10 (accepted at review, awaiting Vincent's ratification)
+## 10 · Decisions taken at the review of 2026-10-10 (accepted at review, ratified by Vincent 2026-10-10)
 
 1. **Former plans still valid at the cut-over** (lot 4): no new order from a plan fiche; a
    structure still qualifying is re-issued as a recommendation at the next close.
