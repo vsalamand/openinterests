@@ -32,8 +32,6 @@ def running(root, *, before: dict) -> dict:
 #: THE DIRECTIONS THE COMMON ORDER CIRCUIT CAN CONFIRM (execution mandate §2, decision 4): longs;
 #: shorts once their lot is delivered. A strategy whose direction is not here is never executed.
 DIRECTIONS = ("long", "short")
-#: In service before the register existed, and long by its rules (v6, a 4h structure plan)
-KNOWN = {"momentum-breakout-swing": "long"}
 
 
 def direction_of(doc: dict) -> "str | None":
@@ -56,10 +54,9 @@ def undeclared(root, *, before: dict) -> list:
         try:
             doc = json.loads((Path(root) / "strategies" / ident / f"v{v}.json").read_text())
         except (OSError, ValueError):
-            #: MOMENTUM IN SERVICE BEFORE ITS STORE IS SEEDED is known long (its structure plan);
-            #: any other unreadable document is a strategy the circuit cannot vouch for
-            if ident not in KNOWN:
-                out.append((ident, "unreadable"))
+            #: ABSENT OR UNREADABLE, Momentum's included (review before the Testnet GO, 2026-10-10):
+            #: a strategy the circuit cannot read is one it cannot vouch for
+            out.append((ident, "unreadable"))
             continue
         d = direction_of(doc)
         if d is not None and d not in DIRECTIONS:

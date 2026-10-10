@@ -440,6 +440,14 @@ class Trader:
             cap = rec.read_capital(self.root)
             if not cap or not cap.get("reference_usd"):
                 raise BaseUnread("the reference amount is not entered")
+            #: DATED, or no order (review before the Testnet GO, 2026-10-10): the reference amount is a
+            #: figure Vincent enters, not a market reading — no age limit is set (his decision to make);
+            #: an amount without a readable date, or dated after now, is refused
+            set_ms = _iso_ms(cap.get("set_at"))
+            if set_ms is None:
+                raise BaseUnread("the reference amount is undated")
+            if set_ms > self._now_ms():
+                raise BaseUnread("the reference amount is dated in the future")
             plan["reference_capital_usd"] = str(cap["reference_usd"])
             plan["base_read"] = {"amount": str(cap["reference_usd"]), "set_at": cap.get("set_at"),
                                  "read_ms": self._now_ms()}
@@ -1024,6 +1032,14 @@ class Trader:
 
     def close(self) -> None:
         self.log.close()
+
+
+def _iso_ms(text) -> "int | None":
+    from datetime import datetime
+    try:
+        return int(datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp() * 1000)
+    except (TypeError, ValueError):
+        return None
 
 
 class BaseUnread(Exception):

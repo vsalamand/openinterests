@@ -294,9 +294,12 @@ Testnet GO at the checkpoint (`/checkpoint`); activating a strategy; any Mainnet
 5. **Former plans preserved**: on a copy of the production store, after lot 1 and lot 4, every
    former plan's page, Screener row and Journal line render as before and its follow still
    runs (the local trial of #851 proof 11, repeated).
-6. **Sizing at Confirm**: the size equals `per_plan × base ÷ |limit − stop|` on the base read
-   and dated at Confirm; a stale or unreadable base refuses; under $10 refuses, never raised;
-   the limit never above `worst_entry`.
+6. **Sizing at Confirm**: the size equals `per_plan × base ÷ |limit − stop|` on the base RE-READ
+   at the send and noted with its date; an unread base, an undated one or one dated after now
+   refuses; under $10 refuses, never raised; the limit never above `worst_entry` (never under it for
+   a short). *Clarified at the review before the Testnet GO (2026-10-10)*: the reference amount is a
+   figure Vincent enters, not a market reading — **no age limit is set**; « stale » means undated or
+   dated ahead. A maximum age is Vincent's decision, not the builder's.
 7. **Refusals said**: each reason of §3.4, at Approve and at Confirm, written to `events` and
    rendered.
 8. **Uniqueness of attempts** (§3.5): one live attempt per recommendation across an
@@ -317,8 +320,11 @@ Testnet GO at the checkpoint (`/checkpoint`); activating a strategy; any Mainnet
     name; with the circuit open and `short` not declared, `store.activate` refuses a short
     strategy with the same reason; with `short` declared (lot 5), both pass.
 12. **Real screens** at 400 and 1 280 px at the checkpoint, no sentence of explanation.
-13. **Pinned digest**: `campaign.modules_digest()` after lot 4 differs from the last GO's
-    (the old GO cannot run the new code), and the new GO names the checkpoint's SHA.
+13. **Pinned digest**: `campaign.modules_digest()` covers the machine layer and the order path's
+    WHOLE import closure in the `openinterests` package, imports inside functions included, computed
+    from the source (review before the Testnet GO, 2026-10-10: a hand list missed `template.py` and
+    `targets.py`); a change of any of its modules — a Target's included — refuses the former GO; the
+    new GO names the checkpoint's SHA.
 
 ## 9 · Out of scope
 

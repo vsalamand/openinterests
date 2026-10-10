@@ -67,6 +67,10 @@ class Scene:
         self.approval.mkdir(parents=True)
         self.double = TelegramDouble(jeton=JETON, chat=CHAT)
         self.store = rec.Store(self.root)
+        #: THE STRATEGY STORE SEEDED, as in production: Momentum's active document is read by the
+        #: circuit's direction guard, which closes a campaign without it
+        from openinterests.research.strategies import store as strategies_store
+        strategies_store.seed(self.root)
         for p in plans:
             self.store.save(p)
         if plans or others:
