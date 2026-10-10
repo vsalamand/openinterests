@@ -83,11 +83,28 @@ def _imported(path: Path, node, base: Path) -> list:
     return out
 
 
-def order_path_closure(base: "Path | None" = None) -> list:
-    """Every module of the package the order path can import, by its path under `openinterests/`."""
+_REPO = _PACKAGE.parents[1]                                # the repository: src/, scripts/, deploy/
+
+
+def unit_scripts(repo: "Path | None" = None) -> list:
+    """THE ENTRY POINTS EXECUTED (review before the Testnet GO, 2026-10-10, BLOCKER on 5beb1b33): every
+    script a systemd unit of `deploy/` runs, read from its ExecStart — never listed by hand."""
+    import re
+    repo = Path(repo) if repo is not None else _REPO
+    out = set()
+    for unit in sorted((repo / "deploy").glob("*.service")):
+        for line in unit.read_text(encoding="utf-8").splitlines():
+            if line.startswith("ExecStart="):
+                out |= set(re.findall(r"/openinterests/(scripts/[\w./-]+\.py)", line))
+    return sorted(x for x in out if (repo / x).is_file())
+
+
+def order_path_closure(base: "Path | None" = None, scripts=()) -> list:
+    """Every module of the package the order path — and the scripts given — can import, by its path
+    under `openinterests/`."""
     import ast
     base = Path(base) if base is not None else _PACKAGE
-    seen, todo = set(), [base / r for r in ORDER_PATH]
+    seen, todo = set(), [base / r for r in ORDER_PATH] + [Path(x) for x in scripts]
     while todo:
         f = todo.pop()
         if f in seen or not f.is_file():
@@ -96,19 +113,39 @@ def order_path_closure(base: "Path | None" = None) -> list:
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 todo += _imported(f, node, base)
-    return sorted(str(p.relative_to(base)) for p in seen)
+    return sorted(str(p.relative_to(base)) for p in seen if p.is_relative_to(base))
+
+
+def data_files(base: Path, modules: list) -> list:
+    """THE VERSIONED DATA BESIDE THE CLOSURE'S MODULES (binance_usdm.json and the like): every file that is
+    not Python in a module's folder, and in its sub-folders that are not packages (vendor/, examples/)."""
+    out = set()
+    for d in sorted({(base / m).parent for m in modules}):
+        for f in d.iterdir():
+            if f.is_file() and f.suffix not in (".py", ".pyc"):
+                out.add(f)
+            elif f.is_dir() and f.name != "__pycache__" and not (f / "__init__.py").exists():
+                out |= {g for g in f.rglob("*") if g.is_file() and "__pycache__" not in g.parts and g.suffix != ".pyc"}
+    return sorted(str(f.relative_to(base)) for f in out)
 
 
 _CLOSURES: dict = {}
 
 
-def closure_digest(base: "Path | None" = None) -> dict:
-    """The closure's files and their digests. The LIST is computed once per process and base; the
-    CONTENTS are hashed at every call: a file changed — an import added included — changes the digest."""
+def closure_digest(base: "Path | None" = None, repo: "Path | None" = None) -> dict:
+    """The order path's files and their digests: the scripts the units run (by their repository path),
+    the package modules they and the order path import, and the data beside those modules. The LIST is
+    computed once per process; the CONTENTS are hashed at every call: a file changed — an import added
+    included — changes the digest."""
     base = Path(base) if base is not None else _PACKAGE
-    if base not in _CLOSURES:
-        _CLOSURES[base] = order_path_closure(base)
-    return {name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name in _CLOSURES[base]}
+    repo = Path(repo) if repo is not None else (base.parents[1] if base != _PACKAGE else _REPO)
+    key = (base, repo)
+    if key not in _CLOSURES:
+        scripts = unit_scripts(repo)
+        modules = order_path_closure(base, scripts=[repo / x for x in scripts])
+        _CLOSURES[key] = ([(x, repo / x) for x in scripts] + [(m, base / m) for m in modules]
+                          + [(f, base / f) for f in data_files(base, modules)])
+    return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in _CLOSURES[key]}
 
 
 def modules_digest() -> dict:

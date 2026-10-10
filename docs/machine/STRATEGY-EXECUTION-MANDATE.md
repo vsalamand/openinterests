@@ -323,8 +323,10 @@ Testnet GO at the checkpoint (`/checkpoint`); activating a strategy; any Mainnet
 13. **Pinned digest**: `campaign.modules_digest()` covers the machine layer and the order path's
     WHOLE import closure in the `openinterests` package, imports inside functions included, computed
     from the source (review before the Testnet GO, 2026-10-10: a hand list missed `template.py` and
-    `targets.py`); a change of any of its modules — a Target's included — refuses the former GO; the
-    new GO names the checkpoint's SHA.
+    `targets.py`); and (BLOCKER on 5beb1b33) every script a unit of `deploy/` runs, read from its
+    ExecStart, with its own import closure, and the versioned data beside the closure's modules
+    (`binance_usdm.json`, …); a change of any of them — a Target's, an entry point's, the Binance
+    table's — refuses the former GO; the new GO names the checkpoint's SHA.
 
 ## 9 · Out of scope
 
