@@ -72,6 +72,10 @@ from openinterests.research.machine.l4.consumable import juger
 from openinterests.research.machine.l4.lifecycle import PROPOSEE, VIVANTE, fin_locale
 from openinterests.research.paper.model import signal_number, utc
 
+from openinterests.research import activations
+from openinterests.research import recommendations as recs
+from openinterests.research import recommendations_telegram as rt
+
 from . import campaign
 from . import intention as l4
 from . import record as rec
@@ -325,6 +329,9 @@ class Trader:
         ok, why = campaign.disarmed_for(self.ex.journal.read(), self.go["campaign"])
         if not ok:
             return self._close_campaign(why)
+        why = self._undeclared()
+        if why:
+            return self._close_campaign(why)
         why = self._agent_is_the_accounts()
         if why:
             return self._close_campaign(why)
@@ -376,7 +383,13 @@ class Trader:
         ok, why = campaign.disarmed_for(self.ex.journal.read(), self.go["campaign"])
         if not ok:
             self._close_campaign(why)
-        return ok
+            return False
+        why = self._undeclared()
+        if why:
+            #: A STRATEGY OF ANOTHER DIRECTION ACTIVATED WHILE OPEN closes the campaign: no new order
+            self._close_campaign(why)
+            return False
+        return True
 
     # -- one cycle -------------------------------------------------------------------------
 
@@ -400,7 +413,44 @@ class Trader:
 
     def _proposals(self, intentions) -> dict:
         return {l["intention_id"]: l for l in intentions["lines"]
-                if l.get("event") == PROPOSEE and tn.is_testnet(l)}
+                if l.get("event") == PROPOSEE and _is_order(l)}
+
+    # -- the common circuit (execution mandate lot 4): a Momentum plan's or a recommendation's ----------
+
+    def _plan_id(self, prop) -> "str | None":
+        return l4.plan_id_of(prop) or (rt.rec_id_of(prop) if rt.is_recommendation(prop) else None)
+
+    def _plan_of(self, prop, *, at_send: bool = False) -> dict:
+        """The plan the circuit reads: a Momentum plan's fiche, or a recommendation's plan view — built
+        from its record and its events at each read, never stored. AT THE SEND, a recommendation's base
+        is RE-READ AND DATED (mandate §3.3): the reference amount entered now, refused when unreadable."""
+        if not rt.is_recommendation(prop):
+            return self.store.load(l4.plan_id_of(prop))
+        rid = rt.rec_id_of(prop)
+        r = json.loads((Path(self.root) / recs.DIR / f"{rid}.json").read_text())
+        if r.get("schema") != recs.SCHEMA:
+            raise ValueError(f"{rid} is not a recommendation record")
+        plan = recs.as_plan(r, self._now_ms(), recs.events_of(self.root, rid), attempt=prop["intention_id"])
+        if at_send:
+            cap = rec.read_capital(self.root)
+            if not cap or not cap.get("reference_usd"):
+                raise BaseUnread("the reference amount is not entered")
+            plan["reference_capital_usd"] = str(cap["reference_usd"])
+            plan["base_read"] = {"amount": str(cap["reference_usd"]), "set_at": cap.get("set_at"),
+                                 "read_ms": self._now_ms()}
+        return plan
+
+    def _page(self, prop):
+        return rt.page_of(prop) if rt.is_recommendation(prop) else tn.page_of(prop)
+
+    def _undeclared(self) -> "str | None":
+        """THE DIRECTION INVARIANT (execution mandate §2, decision 4): no order while an active strategy's
+        direction is one the circuit cannot confirm."""
+        bad = activations.undeclared(self.root, before={tg.STRATEGY_ID.split(":", 1)[-1]: 6})
+        if bad:
+            return (f"an active strategy goes {bad[0][1]} ({bad[0][0]}): the circuit confirms "
+                    f"{' and '.join(activations.DIRECTIONS)} orders only")
+        return None
 
     def _send_confirmed(self, out, *, stale: bool) -> None:
         intentions = registry.read(self.approval / INTENTIONS)
@@ -425,7 +475,7 @@ class Trader:
     def _no_trade(self, prop, why: str, out) -> None:
         ident = prop["intention_id"]
         self._note("no_trade", intention_id=ident, coin=prop["coin"], why=why,
-                   plan_id=l4.plan_id_of(prop))
+                   plan_id=self._plan_id(prop))
         out["no_trade"].append((ident, why))
         self._say(f"{ident}:no_trade", tn.no_trade(signal_number(ident), prop["coin"],
                                                    why_text=why))
@@ -435,9 +485,16 @@ class Trader:
         if not self._campaign_still_open():
             return self._no_trade(prop, f"the Testnet campaign is not open ({self.why_closed})",
                                   out)
-        plan_id = l4.plan_id_of(prop)
+        plan_id = self._plan_id(prop)
         try:
-            plan = self.store.load(plan_id)
+            plan = self._plan_of(prop, at_send=True)
+        except BaseUnread as exc:
+            return self._no_trade(prop, str(exc), out)
+        except Exception as exc:                            # noqa: BLE001
+            return self._no_trade(prop, f"the plan could not be read ({type(exc).__name__})", out)
+        if plan.get("direction", "long") not in activations.DIRECTIONS:
+            return self._no_trade(prop, f"{plan['direction']} orders are not delivered", out)
+        try:
             reading = self.ex.reading()
             orders = self.ex.orders()
             exposure = self.ex.exposure()
@@ -498,10 +555,11 @@ class Trader:
         #: THE THREE PRICES KEPT APART (2026-10-04): the ask read, the limit sent
         #: and — later — the fill.
         self._note("sent", intention_id=ident, coin=coin, plan_id=plan_id, number=number,
-                   issue=issue.get("issue"), ask=str(ask), limit_px=str(limit), quantity=str(size))
+                   issue=issue.get("issue"), ask=str(ask), limit_px=str(limit), quantity=str(size),
+                   **({"base": plan["base_read"]} if plan.get("base_read") else {}))
         self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
-                    capital=plan["reference_capital_usd"], page=tn.page_of(prop))
+                    capital=plan["reference_capital_usd"], page=self._page(prop))
 
     def _runner(self) -> ApprovedOrderRunner:
         return ApprovedOrderRunner(self.approval / INTENTIONS,
@@ -530,7 +588,7 @@ class Trader:
             own = {c for c, l in targets.items() if l.get("coin") == prop["coin"] and (
                 c == prop["cloid"] or int(l.get("boundary", -1)) // PER_TRADE == number)}
             out.append({"ident": ident, "number": number, "coin": prop["coin"],
-                        "prop": prop, "plan_id": l4.plan_id_of(prop), "own": own,
+                        "prop": prop, "plan_id": self._plan_id(prop), "own": own,
                         "log": [l for l in lines if l.get("intention_id") == ident]})
         return out
 
@@ -561,7 +619,7 @@ class Trader:
         orders = {c: o for c, o in self.ex.orders().items() if c in t["own"]}
         entry = orders[t["prop"]["cloid"]]
         net = self.ex.exposure().get(coin, 0.0)
-        plan = self.store.load(t["plan_id"])
+        plan = self._plan_of(t["prop"])
         if coin not in self._meta():
             self._say(f"{ident}:unlisted", tn.alert(number, coin, (
                 "the contract is not served on Testnet any more — its orders are left as "
@@ -889,6 +947,13 @@ class Trader:
         from openinterests.specialists import momentum_admin as admin
         stop = D(plan["initial_stop"])
         risk = ((avg - stop) * size).quantize(D("0.01"))
+        if rt.is_recommendation(t["prop"]):
+            #: A RECOMMENDATION'S FILL, appended to its events — its record is never rewritten here
+            recs.note(self.root, t["plan_id"], {"kind": "filled", "intention_id": t["ident"], "at_ms": at_ms,
+                                                "entry_price": str(avg.quantize(D("0.00000001")).normalize()),
+                                                "size": tn.qty_text(size), "risk_taken_usd": str(risk),
+                                                "venue": tn.VENUE})
+            return
         #: AT CONFIRM, NO CROSSING OF THE ENTRY LEVEL IS REQUIRED (Vincent,
         #: 2026-10-02), and the approval exists by construction: neither is
         #: off-plan for an order this trader sent.
@@ -906,6 +971,11 @@ class Trader:
 
     def _declare_sale(self, t, avg, size, at_ms) -> None:
         from openinterests.specialists import momentum_admin as admin
+        if rt.is_recommendation(t["prop"]):
+            recs.note(self.root, t["plan_id"], {"kind": "sold", "intention_id": t["ident"], "at_ms": at_ms,
+                                                "price": str(avg.quantize(D("0.00000001")).normalize()),
+                                                "size": tn.qty_text(size)})
+            return
         try:
             fiche = self.store.load(t["plan_id"])
             size = min(size, admin.held(fiche))
@@ -936,6 +1006,15 @@ class Trader:
 
     def close(self) -> None:
         self.log.close()
+
+
+class BaseUnread(Exception):
+    """A recommendation's size base cannot be read at the send: no order."""
+
+
+def _is_order(proposee) -> bool:
+    """A Testnet order of the common circuit: a Momentum plan's, or a recommendation's."""
+    return tn.is_testnet(proposee) or (rt.is_recommendation(proposee) and proposee.get("network") == tn.NETWORK)
 
 
 def journal_for(root) -> Journal:
