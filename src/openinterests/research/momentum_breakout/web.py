@@ -351,7 +351,7 @@ def plan_page(f, *, rendered_ms: int, candles=(), mark=None, network=None) -> st
     from . import pages
     coin = f["instrument"]
     p = position(f, mark) if open_trade(f) or f["execution"].get("declared") else None
-    body = [pages.UI, CSS, '<a class="back sec" href="screener.html">‹ Screener</a>',
+    body = [pages.UI, CSS, '<a class="back sec" href="screener.html">‹ Markets</a>',
             f'<div class="state"><b>PLAN · #{number_of(f)}</b>{pill(f)}</div>',
             f'<div class="hero" style="padding-bottom:10px"><h1>{h(coin)} <span class="sec" '
             f'style="font-size:18px">LONG</span></h1></div>',

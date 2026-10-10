@@ -10,7 +10,9 @@ Controls:
   pass) and the market is named in the close's record; closed candles only (the evaluator's).
 - CADENCE — one pass per 4h close, after it is served; a close passed already is skipped; a
   close missed is recorded « missed », never caught up; one recommendation per (strategy,
-  market, signal); a recommendation expires at its validity.
+  market, signal); a recommendation expires at its validity. SCAN NOW (Vincent, 2026-10-10):
+  an admin's test — an active strategy alone, on the markets he names (1 to 10), on the last
+  close; recorded « manual », never counted as the close's pass.
 - CAPITAL — the base the strategy names, read and dated: the reference amount gives a
   DATED ESTIMATE (never Mainnet capital available); the account value is not read for
   Mainnet recommendations until the capital mandate's switch: no recommendation, never a
@@ -140,23 +142,142 @@ def active_documents(root) -> list:
 
 def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None) -> dict:
     """One pass for the 4h close just passed; its record appended to closes.jsonl."""
-    from . import preview
     close_ms = now_ms // H4 * H4
-    done = {c["close_ms"] for c in closes(root)}
+    done = {c["close_ms"] for c in closes(root) if c["status"] != "manual"}
     if close_ms in done:
         return {"close_ms": close_ms, "status": "skipped"}
     if done:                                             # a close missed is recorded, never caught up
         for c in range(max(done) + H4, close_ms, H4):
             _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
-    issued_at = rec.iso(now_ms)
     _expire(root, now_ms)
     docs = active_documents(root)
     if not docs:
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0}
         _note_close(root, entry)
         return entry
+    issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines)
+    entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
+             "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
+             "not_issued": why}
+    _note_close(root, entry)
+    return entry
+
+
+def scan_now(root, ident: str, coins, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None,
+             requested_at=None, telegram: bool = True) -> dict:
+    """SCAN NOW: the active strategy `ident` alone, on `coins` only, judged on the last 4h close;
+    recorded « manual » — the close's automatic pass still runs. Refused when it is not active."""
+    close_ms = now_ms // H4 * H4
+    docs = [d for d in active_documents(root) if d["id"] == ident]
+    if not docs:
+        entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "manual", "strategy": ident, "coins": list(coins),
+                 "refused": "not active", "issued": 0, "requested_at": requested_at, "at": rec.iso(now_ms)}
+        _note_close(root, entry)
+        return entry
+    _expire(root, now_ms)
+    outside = {}
+    issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines,
+                             only=set(coins), outside=outside, telegram=telegram)
+    d = docs[0]
+    entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "manual", "strategy": ident, "issued": issued,
+             "coins": list(coins), "outside": sorted(outside.get(ident, [])), "telegram": telegram,
+             "version": d["version"], "sha256": doc.fingerprint(d), "not_issued": why,
+             "requested_at": requested_at, "at": rec.iso(now_ms)}
+    _note_close(root, entry)
+    return entry
+
+
+REQUESTS = "scan-requests"
+
+
+MAX_SCAN = 10
+
+
+def request_scan(root, ident: str, coins, *, now: str, telegram: bool = True) -> dict:
+    """The editor's part of SCAN NOW: a request file, nothing judged here — the engine's own
+    unit takes it (a path unit watches the folder). Refused when the strategy is not active,
+    and without 1 to 10 markets: never a scan of everything."""
+    if ident not in store.running(root) or (ident, store.running(root)[ident]) in OWN_ENGINE:
+        raise store.StoreRefusal("only an active strategy is scanned")
+    coins = list(dict.fromkeys(str(c).strip() for c in (coins or []) if str(c).strip()))
+    if not 1 <= len(coins) <= MAX_SCAN:
+        raise store.StoreRefusal(f"1 to {MAX_SCAN} markets")
+    import os
+    import tempfile
+    d = _dir(root) / REQUESTS
+    d.mkdir(parents=True, exist_ok=True)
+    req = {"strategy": ident, "coins": coins, "requested_at": now, "telegram": bool(telegram)}
+    #: WHOLE OR NOT AT ALL (review 2026-10-10): written under a name the path unit does not watch,
+    #: then renamed — the service never reads half a request
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".req-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(req))
+        os.replace(tmp, d / f"{ident}.json")
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return req
+
+
+def pending(root, ident: str) -> "dict | None":
+    p = _dir(root) / REQUESTS / f"{ident}.json"
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def claim_requests(root) -> list:
+    """Each request taken once, by one run: renamed out of the watched folder first, then read
+    (a failed scan is not retried). An unreadable one is set aside under `rejected/` and recorded
+    as a refused scan — said in the Builder, never silently dropped."""
+    import os
+    import time as _time
+    d = _dir(root) / REQUESTS
+    out = []
+    for p in sorted(d.glob("*.json")) if d.exists() else []:
+        taken = d / "taken" / f"{p.stem}-{_time.time_ns()}.json"
+        taken.parent.mkdir(exist_ok=True)
+        try:
+            os.replace(p, taken)                         # one run takes it; another finds it gone
+        except FileNotFoundError:
+            continue
+        try:
+            req = json.loads(taken.read_text())
+            if not isinstance(req, dict) or not isinstance(req.get("strategy"), str):
+                raise ValueError("not a request")
+        except (OSError, ValueError):
+            (d / "rejected").mkdir(exist_ok=True)
+            os.replace(taken, d / "rejected" / taken.name)
+            now_ms = int(_time.time() * 1000)
+            _note_close(root, {"close_ms": now_ms // H4 * H4, "close": rec.iso(now_ms // H4 * H4), "status": "manual",
+                               "strategy": p.stem, "refused": "unreadable request", "issued": 0, "at": rec.iso(now_ms)})
+            continue
+        taken.unlink()
+        out.append(req)
+    return out
+
+
+def last_scan(root, ident: str) -> "dict | None":
+    return next((c for c in reversed(closes(root)) if c["status"] == "manual" and c.get("strategy") == ident), None)
+
+
+def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True) -> tuple:
+    """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`)."""
+    from . import preview
+    close_ms = now_ms // H4 * H4
+    issued_at = rec.iso(now_ms)
     ctx = contexts(pacer=pacer, sizes=True)
-    coins = sorted({c for d in docs for c in universe(d, ctx)})
+
+    def markets(d):
+        u = universe(d, ctx)
+        if only is None:
+            return u
+        if outside is not None:
+            outside[d["id"]] = sorted(set(only) - set(u))
+        return [c for c in u if c in only]
+    coins = sorted({c for d in docs for c in markets(d)})
     readings = {}
     if coins:
         extra = {} if klines is None else {"klines": klines}
@@ -179,22 +300,40 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     known = {r["id"] for r in recommendations(root)}
     issued, why = 0, {}
     for d in docs:
-        mine = {c: readings[c] for c in universe(d, ctx) if c in readings}
+        mine = {c: readings[c] for c in markets(d) if c in readings}
         recs, notes = judge(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
                             close_ms=close_ms, issued_at=issued_at)
         why[d["id"]] = notes
         for r in recs:
             if r["id"] in known:                         # one recommendation per signal
                 continue
-            _dir(root).mkdir(parents=True, exist_ok=True)
-            (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
+            if not telegram:                             # a scan without Telegram: no card, ever
+                r["telegram"] = False
             known.add(r["id"])
-            issued += 1
-    entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
-             "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
-             "not_issued": why}
-    _note_close(root, entry)
-    return entry
+            if _write_new(root, r):                      # a scan or a pass at the same time: the first kept
+                issued += 1
+    return issued, why
+
+
+def _write_new(root, r: dict) -> bool:
+    """THE FIRST RECORD OF A SIGNAL IS KEPT (review 2026-10-10): written whole to a temporary file,
+    then linked to its name — refused if the name exists, so a scan and a pass at the same time
+    never overwrite each other (nor a scan's « Don't send »), and no reader sees half a file."""
+    import os
+    import tempfile
+    d = _dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".new-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(r, sort_keys=True, indent=1) + "\n")
+        try:
+            os.link(tmp, d / f"{r['id']}.json")
+        except FileExistsError:
+            return False
+        return True
+    finally:
+        os.unlink(tmp)
 
 
 def _expire(root, now_ms: int) -> None:

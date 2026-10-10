@@ -19,7 +19,7 @@ def send_new(root, *, token: str, chat, now_ms: int, url=None, sender=telegram.s
     sent = set(json.loads(path.read_text())) if path.exists() else set()
     out = []
     for r in reversed(recs.open_ones(root, now_ms)):              # oldest first
-        if r["id"] in sent:
+        if r["id"] in sent or r.get("telegram") is False:          # a scan without Telegram
             continue
         sender(token, chat, recs.card(r, url))
         sent.add(r["id"])

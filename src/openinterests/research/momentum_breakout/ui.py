@@ -34,7 +34,7 @@ SCAN_DELAY_MS = 5_000
 LOGO = "https://app.hyperliquid.xyz/coins/{}.svg"
 STRATEGY = "Momentum Breakout Swing"
 #: THE FIFTH TAB, Strategies (Strategy Editor, mandate §1.1), after Vincent's visual validation
-TABS = (("Screener", "index.html"), ("Positions", "positions.html"),
+TABS = (("Markets", "index.html"), ("Positions", "positions.html"),
         ("Journal", "journal.html"), ("Performance", "performance.html"),
         ("Strategies", "strategies/"))
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
@@ -195,7 +195,7 @@ nav.desk{display:none}
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
 ICON_DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg>'
 TAB_ICONS = {
-    "Screener": '<path d="M4 6h16M4 12h10M4 18h6"></path>',
+    "Markets": '<path d="M4 6h16M4 12h10M4 18h6"></path>',
     "Positions": '<path d="M4 17l5-5 4 3 7-8"></path><path d="M4 20h16"></path>',
     "Journal": '<path d="M6 4h12v16H6z"></path><path d="M9 9h6M9 13h6"></path>',
     "Performance": '<path d="M6 20v-6M12 20V8M18 20v-10"></path>',
@@ -384,11 +384,11 @@ def recommendation_page(r: dict) -> str:
             ("Issued", r["issued_at"][:16].replace("T", " ") + " UTC"),
             ("Rules", f'v{r["strategy"]["version"]} · {r["strategy"]["sha256"][:12]}')]
     rows += [("Beyond limits", x) for x in r.get("beyond_limits", [])]
-    body = (f'<a class="back sec" href="screener.html">‹ Screener</a>'
+    body = (f'<a class="back sec" href="screener.html">‹ Markets</a>'
             f'<div class="ptitle">{name(r["instrument"])} <span class="pill">{side}</span></div>'
             '<div class="recfig">' + "".join(f'<div class="row"><div class="mid"><div class="sub">{h(k)}</div></div>'
                                               f'<div class="end"><div class="px">{h(v)}</div></div></div>' for k, v in rows) + "</div>")
-    return shell(f"{r['instrument']} · recommendation", "Screener", body, network="Mainnet", tabs=False)
+    return shell(f"{r['instrument']} · recommendation", "Markets", body, network="Mainnet", tabs=False)
 
 
 def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, recommendations=()) -> str:
@@ -470,11 +470,11 @@ def assets() -> dict:
 def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, positions_html: str, recommendations=()) -> dict:
     """The pages of the frozen UX this delivery writes: the Screener at the home
     page and at its former address, the search, and Positions at its own."""
-    home = shell("Screener", "Screener", screener_body(fiches, scan=scan, capture=capture,
+    home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
                                                        testnet_marks=testnet_marks, now_ms=now_ms,
                                                        recommendations=recommendations))
     from openinterests.research import recommendations as recs
     return {**assets(), "index.html": home, "screener.html": home,
             **{recs.page_name(r): recommendation_page(r) for r in recommendations},
-            "search.html": shell("Search", "Screener", search_body(fiches, capture=capture)),
+            "search.html": shell("Search", "Markets", search_body(fiches, capture=capture)),
             "positions.html": shell("Positions", "Positions", positions_html)}

@@ -182,7 +182,7 @@ SCRIPT = r"""
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
   function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft;
-    if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; }
+    if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; if ("scannable" in j) S.scannable = j.scannable; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
   function refuse(t) { status("Not saved: " + t, true); }
@@ -203,6 +203,8 @@ SCRIPT = r"""
     //: ACTIVE / INACTIVE, the strategy's control (activation mandate §2.1): confirmed in a sheet, Builder only
     st += '<button class="actsw' + (S.running ? " on" : "") + '" id="bact" role="switch" aria-checked="' + !!S.running + '"><span class="sw" aria-hidden="true"></span>' +
       (S.running ? "Active" : "Inactive") + "</button>";
+    //: SCAN NOW (Vincent, 2026-10-10): an active strategy judged on the last close, at once
+    if (S.running && S.scannable && !S.archived) st += '<button class="bbtn" id="bscan"' + (S.scanBusy ? " disabled" : "") + ">" + (S.scanBusy ? "Scanning…" : "Scan") + "</button>";
     if (S.archived) { st += '<span class="dir d-both">Archived</span>'; }
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
     el("bstates").innerHTML = st;
@@ -213,6 +215,7 @@ SCRIPT = r"""
         post(verb).then(function (r) {
           if (r[0] !== 200) return status((on ? "Not deactivated: " : "Not activated: ") + (r[1].say || "nothing written"), true);
           closeSheet(); take(r[1], !!r[1].draft); render(); status((on ? "Inactive · " : "Active · ") + paris(Date.now(), true)); }); }, true]]); };
+    if (el("bscan")) el("bscan").onclick = scanNow;
     el("bname").textContent = S.name || d.name; document.title = S.name || d.name;
     //: RENAME (Vincent, 2026-10-10): the name opens its sheet; the id, its pages and its records stay
     el("bname").onclick = function () {
@@ -284,6 +287,31 @@ SCRIPT = r"""
       r.onclick = function () { editCriterion(+r.dataset.ci); };
       r.onkeydown = function (e) { if (e.key === "Enter") editCriterion(+r.dataset.ci); }; });
   }
+  //: SCAN NOW (Vincent, 2026-10-10): an admin's test, on the markets chosen — never everything
+  function scanNow() {
+    sheet("Scan", field("Markets", '<input id="bscanin" class="search" value="' + esc(coins()) + '">') +
+      field("Telegram", segH("tg", [["on", "Send"], ["off", "Don't send"]], S.scanTg === false ? "off" : "on")), [["Cancel", closeSheet], ["Scan", function () {
+      var list = el("bscanin").value.split(/[\s,]+/).filter(Boolean).map(function (c) { return c.indexOf(":") > 0 ? c : c.toUpperCase(); });
+      S.scanTg = segVal("tg") !== "off"; closeSheet(); scanRun(list, S.scanTg); }, true]]);
+    wireSegs(); }
+  function scanRun(list, tg) {
+    S.scanBusy = true; top(); status("Scanning…");
+    post("scan", {coins: list, telegram: tg}).then(function (r) {
+      if (r[0] !== 200) { S.scanBusy = false; top(); return status("Not scanned: " + (r[1].say || "nothing requested"), true); }
+      var asked = r[1].pending && r[1].pending.requested_at, tries = 0;
+      (function poll() {
+        fetch(api + "/scan", {cache: "no-store"}).then(function (x) { return x.json(); }).then(function (j) {
+          var l = j.last;
+          if (l && (!asked || (l.requested_at || "") >= asked) && !j.pending) {
+            S.scanBusy = false; top();
+            if (l.refused) return status("Not scanned: " + l.refused, true);
+            return status((l.issued ? l.issued + (l.issued === 1 ? " recommendation" : " recommendations") : "No recommendation") +
+              (l.outside && l.outside.length ? " · not in its markets: " + l.outside.join(", ") : "") + " · " + paris(Date.parse(l.at), true));
+          }
+          if (++tries > 180) { S.scanBusy = false; top(); return status("Scan still running", true); }
+          setTimeout(poll, 5000);
+        }).catch(function () { setTimeout(poll, 5000); }); })();
+    }); }
   // the sheet: one panel for every setting, a back arrow when it came from the catalogue
   function sheet(title, body, actions, back) {
     el("blayer").innerHTML = '<div class="scrim" id="bscrim"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
@@ -663,7 +691,7 @@ SCRIPT = r"""
 })();
 """
 #: What a strategy would produce once activated — choosing one activates nothing.
-OUTPUTS = [["watch", "Watchlist", "The markets that pass appear in the Screener under this strategy. No order, no notification.", False],
+OUTPUTS = [["watch", "Watchlist", "The markets that pass appear in Markets under this strategy. No order, no notification.", False],
            ["plan:4h-structure-long", "Trade plan", "For a market that passes: entry, stop and Target computed under the risk "
             "below, sent to Telegram for your approval.", False],
            ["alert", "Alert", "A message when the strategy fires. Not available yet — no runtime sends it.", True]]
