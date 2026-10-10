@@ -316,8 +316,7 @@ class Desk:
         if done is not None:
             return {**out, "panel": "approved" if done["event"] == "approuvée" else "rejected",
                     "at": done.get("at") or done.get("decided_at"),
-                    #: DECIDING AGAIN ON A RECOMMENDATION comes with the attempts' rule (lot 4)
-                    **({} if f.get("is_recommendation") else self._again_view(f, ident, done["event"], proposition))}
+                    **self._again_view(f, ident, done["event"], proposition)}
         if f["status"] == "closed" or f["entry_window"]["state"] in tg.CLOSED_WHY:
             return {**out, "panel": "closed", "say": tg.approval_refusal(f, None) or "Closed."}
         from ..machine.l4.rendering import est_testnet
@@ -355,6 +354,8 @@ class Desk:
 
     def _again_view(self, f, ident, decided, proposition) -> dict:
         """Whether the plan can be proposed again, and what the page says."""
+        if f.get("is_recommendation"):
+            return self._again_view_rec(f, ident, decided)
         from ..machine.l4 import registry
         from . import notify
         from . import trader as T
@@ -390,6 +391,41 @@ class Desk:
         return {**view, "again": why is None, "again_why": why,
                 **({"again_said": last[0].upper() + last[1:] + "."}
                    if last and last.startswith("not proposed") else {})}
+
+    def _again_view_rec(self, f, ident, decided) -> dict:
+        """A RECOMMENDATION'S ATTEMPTS (execution mandate §3.5): the same view as a plan's, by the
+        attempts' rule — never after a fill, never while the outcome is unknown."""
+        import json as _json
+        from openinterests.research import recommendations as recs
+        from openinterests.research import recommendations_telegram as rt
+        from ..machine.l4 import registry
+        from . import trader as T
+        root = Path(self.service._momentum)
+        now_ms = int(self.clock() * 1000)
+        trades = registry.read(T.paths(root)["trades"]).get("lines") or ()
+        mine = [l for l in trades if l.get("intention_id") == ident]
+        view = {}
+        if decided == "approuvée":
+            dead = [l for l in mine if l["event"] == "no_trade" or (l["event"] == "closed" and l.get("outcome") == "not filled")]
+            if not dead:
+                return {}
+            view = {"panel": "not_executed",
+                    "say": (f"Nothing was sent: {dead[-1]['why']}." if dead[-1]["event"] == "no_trade"
+                            else "Nothing filled at once within the buy limit; nothing is held.")}
+        asked = [l for l in registry.read(self._again_path()).get("lines", ())
+                 if l.get("event") == "again_requested" and l.get("intention_id") == ident]
+        try:
+            handled = _json.loads((root / recs.DIR / rt.AGAIN_STATE).read_text())
+        except (OSError, ValueError):
+            handled = {}
+        if asked and asked[-1]["request_id"] not in handled:
+            return {**view, "panel": "reopening"}
+        r = _json.loads((root / recs.DIR / f"{f['plan_id']}.json").read_text())
+        why = rt.again_refusal(r, recs.events_of(root, f["plan_id"]), decided=decided, trades=trades,
+                               now_ms=now_ms, attempt=ident)
+        last = handled.get(asked[-1]["request_id"]) if asked else None
+        return {**view, "again": why is None, "again_why": why,
+                **({"again_said": last[0].upper() + last[1:] + "."} if last and last.startswith("not proposed") else {})}
 
     def again(self, plan_id) -> dict:
         """One press: the plan proposed again under a new number, within a minute."""

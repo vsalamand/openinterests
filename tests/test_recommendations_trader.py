@@ -135,3 +135,80 @@ def test_the_trader_never_sends_a_direction_it_cannot_confirm(tmp_path, sdk_type
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == [] and s.tn.orders(buy=False) == []
     assert [l["why"] for l in s.tn.log("no_trade")] == ["short orders are not delivered"]
+
+
+# -- lot 4b: the attempts' rule, the upgrade ------------------------------------------------------
+
+def press_again(s):
+    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    d = Desk(s.tn.sc.service, Sessions(s.tn.sc.root / "sessions.json", clock=lambda: s.tn.sc.t))
+    return d, d.press(s.r["id"], "again")
+
+
+def proposer_run(s):
+    return rt.Notifier(root=s.tn.sc.root, approval_dir=s.tn.sc.approval, transport=s.tn.sc.double, jeton=JETON,
+                       chat=CHAT, now_ms=s.tn.sc.t * 1000, testnet_info=s.tn.book.http).run()
+
+
+def attempts(s):
+    return [l for l in s.tn.lines("intentions.jsonl") if l.get("event") == "proposée" and rt.is_recommendation(l)]
+
+
+def test_not_filled_then_decided_again_a_new_number_and_cloid_sent_once(tmp_path, sdk_types):
+    s = RecTN(tmp_path)
+    s.confirm()
+    s.tn.tick("3.60")                                      # after Confirm, the ask above the worst entry: nothing sent
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=True) == [] and s.tn.log("no_trade")
+    s.tn.tick("3.45")
+    d, out = press_again(s)
+    assert out["ok"], out
+    proposer_run(s)
+    a = attempts(s)
+    assert len(a) == 2 and a[1]["cloid"] != a[0]["cloid"] and a[1]["intention_id"] != a[0]["intention_id"]
+    assert [e["kind"] for e in recs.events_of(s.tn.sc.root, s.r["id"])][-1] == "proposed again"
+
+
+def test_never_again_after_a_fill_nor_while_the_outcome_is_unknown(tmp_path, sdk_types):
+    s = RecTN(tmp_path)
+    s.confirm()
+    #: confirmed, not yet sent: the outcome is unknown — refused
+    d, out = press_again(s)
+    assert not out["ok"] and "not rejected nor unexecuted" in out["say"]
+    s.tn.cycle(dt=2)
+    for _ in range(3):
+        s.tn.cycle(dt=11)
+    assert rt.again_refusal(s.r, recs.events_of(s.tn.sc.root, s.r["id"]), decided="approuvée", trades=s.tn.log(),
+                            now_ms=s.tn.sc.t * 1000, attempt=attempts(s)[0]["intention_id"]) == "a trade was taken on it"
+
+
+def test_a_recommendation_proposed_while_closed_becomes_an_order_when_the_circuit_opens(tmp_path, sdk_types):
+    s = RecTN(tmp_path, go=False)
+    [first] = attempts(s)
+    assert first["network"] == "paper"
+    s.tn.write_go()
+    from tests.test_momentum_testnet_trader import CAMPAIGN, _unblock
+    from openinterests.research.momentum_breakout import telegram as tg
+    _unblock()(journal_path=s.tn.p["journal"], candidate=tg.STRATEGY_ID, run=CAMPAIGN, why="GO (test)")
+    s.tn.restart()
+    s.tn.cycle(dt=2)
+    out = proposer_run(s)
+    a = attempts(s)
+    assert out.get("upgraded") == [s.r["id"]] and a[-1]["network"] == "testnet" and len(a) == 2
+    assert proposer_run(s).get("upgraded") is None                         # once
+
+
+@pytest.mark.parametrize("decided, trades, events, now_add, why", [
+    ("refusée", [], [], 0, None),
+    ("approuvée", [{"event": "no_trade", "intention_id": "A"}], [], 0, None),
+    ("approuvée", [{"event": "closed", "outcome": "not filled", "intention_id": "A"}], [], 0, None),
+    ("approuvée", [], [], 0, "its approval is still being carried out"),                 # UNKNOWN is never FLAT
+    ("approuvée", [{"event": "entry", "intention_id": "A"}, {"event": "closed", "outcome": "not filled",
+                                                          "intention_id": "A"}], [], 0, "a trade was taken on it"),
+    ("refusée", [], [{"kind": "filled"}], 0, "a trade was taken on it"),                  # at most one position
+    ("refusée", [], [], 10**13, "the recommendation expired"),
+    (None, [], [], 0, "it is still to decide"),
+])
+def test_the_attempts_rule(decided, trades, events, now_add, why):
+    r = a_rec(0)
+    assert rt.again_refusal(r, events, decided=decided, trades=trades, now_ms=1 + now_add, attempt="A") == why
