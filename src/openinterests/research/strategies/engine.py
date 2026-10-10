@@ -10,7 +10,9 @@ Controls:
   pass) and the market is named in the close's record; closed candles only (the evaluator's).
 - CADENCE — one pass per 4h close, after it is served; a close passed already is skipped; a
   close missed is recorded « missed », never caught up; one recommendation per (strategy,
-  market, signal); a recommendation expires at its validity.
+  market, signal); a recommendation expires at its validity. SCAN NOW (Vincent, 2026-10-10):
+  an active strategy judged on the last close at Vincent's request, alone, recorded « manual »
+  — never counted as the close's pass.
 - CAPITAL — the base the strategy names, read and dated: the reference amount gives a
   DATED ESTIMATE (never Mainnet capital available); the account value is not read for
   Mainnet recommendations until the capital mandate's switch: no recommendation, never a
@@ -140,21 +142,91 @@ def active_documents(root) -> list:
 
 def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None) -> dict:
     """One pass for the 4h close just passed; its record appended to closes.jsonl."""
-    from . import preview
     close_ms = now_ms // H4 * H4
-    done = {c["close_ms"] for c in closes(root)}
+    done = {c["close_ms"] for c in closes(root) if c["status"] != "manual"}
     if close_ms in done:
         return {"close_ms": close_ms, "status": "skipped"}
     if done:                                             # a close missed is recorded, never caught up
         for c in range(max(done) + H4, close_ms, H4):
             _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
-    issued_at = rec.iso(now_ms)
     _expire(root, now_ms)
     docs = active_documents(root)
     if not docs:
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0}
         _note_close(root, entry)
         return entry
+    issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines)
+    entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
+             "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
+             "not_issued": why}
+    _note_close(root, entry)
+    return entry
+
+
+def scan_now(root, ident: str, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None, requested_at=None) -> dict:
+    """SCAN NOW: the active strategy `ident` alone, judged on the last 4h close; recorded
+    « manual » — the close's automatic pass still runs. Refused when it is not active."""
+    close_ms = now_ms // H4 * H4
+    docs = [d for d in active_documents(root) if d["id"] == ident]
+    if not docs:
+        entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "manual", "strategy": ident,
+                 "refused": "not active", "issued": 0, "requested_at": requested_at, "at": rec.iso(now_ms)}
+        _note_close(root, entry)
+        return entry
+    _expire(root, now_ms)
+    issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines)
+    d = docs[0]
+    entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "manual", "strategy": ident, "issued": issued,
+             "version": d["version"], "sha256": doc.fingerprint(d), "not_issued": why,
+             "requested_at": requested_at, "at": rec.iso(now_ms)}
+    _note_close(root, entry)
+    return entry
+
+
+REQUESTS = "scan-requests"
+
+
+def request_scan(root, ident: str, *, now: str) -> dict:
+    """The editor's part of SCAN NOW: a request file, nothing judged here — the engine's own
+    unit takes it (a path unit watches the folder). Refused when the strategy is not active."""
+    if ident not in store.running(root) or (ident, store.running(root)[ident]) in OWN_ENGINE:
+        raise store.StoreRefusal("only an active strategy is scanned")
+    d = _dir(root) / REQUESTS
+    d.mkdir(parents=True, exist_ok=True)
+    req = {"strategy": ident, "requested_at": now}
+    (d / f"{ident}.json").write_text(json.dumps(req))
+    return req
+
+
+def pending(root, ident: str) -> "dict | None":
+    p = _dir(root) / REQUESTS / f"{ident}.json"
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def claim_requests(root) -> list:
+    """Each request taken once: read, then removed before the scan (a failed scan is not retried)."""
+    d = _dir(root) / REQUESTS
+    out = []
+    for p in sorted(d.glob("*.json")) if d.exists() else []:
+        try:
+            out.append(json.loads(p.read_text()))
+        except ValueError:
+            pass
+        p.unlink(missing_ok=True)
+    return out
+
+
+def last_scan(root, ident: str) -> "dict | None":
+    return next((c for c in reversed(closes(root)) if c["status"] == "manual" and c.get("strategy") == ident), None)
+
+
+def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines) -> tuple:
+    from . import preview
+    close_ms = now_ms // H4 * H4
+    issued_at = rec.iso(now_ms)
     ctx = contexts(pacer=pacer, sizes=True)
     coins = sorted({c for d in docs for c in universe(d, ctx)})
     readings = {}
@@ -190,11 +262,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
             (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
             known.add(r["id"])
             issued += 1
-    entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
-             "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
-             "not_issued": why}
-    _note_close(root, entry)
-    return entry
+    return issued, why
 
 
 def _expire(root, now_ms: int) -> None:

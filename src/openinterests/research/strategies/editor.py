@@ -240,6 +240,19 @@ class Editor:
             raise Refused(str(exc)) from None
         return self.draft(ident)
 
+    def scan_state(self, ident) -> dict:
+        from . import engine
+        return {"pending": engine.pending(self.root, ident), "last": engine.last_scan(self.root, ident)}
+
+    def scan(self, ident) -> dict:
+        """SCAN NOW (Vincent, 2026-10-10): a request only — the engine's unit scans; no read here."""
+        from . import engine
+        try:
+            engine.request_scan(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return self.scan_state(ident)
+
     def discard(self, ident) -> dict:
         store.discard(self.root, ident)
         return {"discarded": True}
@@ -252,7 +265,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|rename))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|rename|scan))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -283,9 +296,11 @@ def handler(editor: Editor, *, preview=None, levels=None):
 
         def do_GET(self):
             m = ROUTE.match(self.path.split("?")[0])
-            if not m or m["verb"] not in (None, "draft", "preview"):
+            if not m or m["verb"] not in (None, "draft", "preview", "scan"):
                 return self._send(404, {"say": "Not found."})
             try:
+                if m["verb"] == "scan":                     # SCAN NOW: waiting, and the last one
+                    return self._send(200, editor.scan_state(m["id"]))
                 if m["verb"] == "preview":                  # the last preview and whether it is outdated
                     return self._send(200, store.preview_state(editor.root, m["id"]))
                 return self._send(200, editor.draft(m["id"]) if m["id"] else editor.catalogue())
@@ -304,13 +319,14 @@ def handler(editor: Editor, *, preview=None, levels=None):
                 if path == "/api/strategies/levels" and levels is not None:
                     return self._send(200, levels(body))
                 m = ROUTE.match(path)
-                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "rename"):
+                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "rename", "scan"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
                        "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
                        "restore": lambda: editor.restore(m["id"]), "activate": lambda: editor.activate(m["id"]),
                        "deactivate": lambda: editor.deactivate(m["id"]),
-                       "rename": lambda: editor.rename(m["id"], body)}[m["verb"]]()
+                       "rename": lambda: editor.rename(m["id"], body),
+                       "scan": lambda: editor.scan(m["id"])}[m["verb"]]()
                 return self._send(200, out)
             except Refused as exc:
                 return self._send(422, {"say": str(exc)})

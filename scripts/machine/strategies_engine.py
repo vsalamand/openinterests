@@ -39,8 +39,8 @@ def main(argv=None, environ=None, **seams) -> int:
     environ = os.environ if environ is None else environ
     clock = seams.get("clock", time.time)
     try:
-        if argv:
-            raise PilotRefusal("no argument: the engine judges the last 4h close")
+        if argv not in ([], ["--requests"]):
+            raise PilotRefusal("one argument at most, --requests: the engine judges the last 4h close")
         refuse_keys(dict(environ))
         if not environ.get("OI_MOMENTUM_DIR"):
             raise PilotRefusal("missing ['OI_MOMENTUM_DIR']")
@@ -49,6 +49,8 @@ def main(argv=None, environ=None, **seams) -> int:
         return 2
     root = environ["OI_MOMENTUM_DIR"]
     sleep = seams.get("sleep", time.sleep)
+    if argv == ["--requests"]:
+        return _requests(root, clock=clock, sleep=sleep, seams=seams)
     close_ms = int(clock() * 1000) // H4 * H4
     waited = 0
     wait_s = int(environ.get("OI_WAIT_DETECTION_S") or 0)
@@ -63,6 +65,18 @@ def main(argv=None, environ=None, **seams) -> int:
           + ("" if after else f" — started without Momentum's detection record after {waited} s")
           + (f", {out['issued']} recommendation(s) for {len(out['strategies'])} active strateg(ies)" if out["status"] == "done" else ""),
           flush=True)
+    return 0
+
+
+def _requests(root, *, clock, sleep, seams) -> int:
+    """SCAN NOW (Vincent, 2026-10-10): each request of the Builder, its strategy alone on the last close."""
+    pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=sleep)
+    for req in engine.claim_requests(root):
+        out = engine.scan_now(root, req.get("strategy", ""), now_ms=int(clock() * 1000), read=seams.get("read", cd.read),
+                              contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"),
+                              requested_at=req.get("requested_at"))
+        print(f"scan now {out['strategy']} on the close {out['close']}: "
+              + (f"refused, {out['refused']}" if out.get("refused") else f"{out['issued']} recommendation(s)"), flush=True)
     return 0
 
 

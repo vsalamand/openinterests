@@ -203,6 +203,8 @@ SCRIPT = r"""
     //: ACTIVE / INACTIVE, the strategy's control (activation mandate §2.1): confirmed in a sheet, Builder only
     st += '<button class="actsw' + (S.running ? " on" : "") + '" id="bact" role="switch" aria-checked="' + !!S.running + '"><span class="sw" aria-hidden="true"></span>' +
       (S.running ? "Active" : "Inactive") + "</button>";
+    //: SCAN NOW (Vincent, 2026-10-10): an active strategy judged on the last close, at once
+    if (S.running && !S.archived) st += '<button class="bbtn" id="bscan"' + (S.scanBusy ? " disabled" : "") + ">" + (S.scanBusy ? "Scanning…" : "Scan") + "</button>";
     if (S.archived) { st += '<span class="dir d-both">Archived</span>'; }
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
     el("bstates").innerHTML = st;
@@ -213,6 +215,7 @@ SCRIPT = r"""
         post(verb).then(function (r) {
           if (r[0] !== 200) return status((on ? "Not deactivated: " : "Not activated: ") + (r[1].say || "nothing written"), true);
           closeSheet(); take(r[1], !!r[1].draft); render(); status((on ? "Inactive · " : "Active · ") + paris(Date.now(), true)); }); }, true]]); };
+    if (el("bscan")) el("bscan").onclick = scanNow;
     el("bname").textContent = S.name || d.name; document.title = S.name || d.name;
     //: RENAME (Vincent, 2026-10-10): the name opens its sheet; the id, its pages and its records stay
     el("bname").onclick = function () {
@@ -284,6 +287,23 @@ SCRIPT = r"""
       r.onclick = function () { editCriterion(+r.dataset.ci); };
       r.onkeydown = function (e) { if (e.key === "Enter") editCriterion(+r.dataset.ci); }; });
   }
+  function scanNow() {
+    S.scanBusy = true; top(); status("Scanning…");
+    post("scan").then(function (r) {
+      if (r[0] !== 200) { S.scanBusy = false; top(); return status("Not scanned: " + (r[1].say || "nothing requested"), true); }
+      var asked = r[1].pending && r[1].pending.requested_at, tries = 0;
+      (function poll() {
+        fetch(api + "/scan", {cache: "no-store"}).then(function (x) { return x.json(); }).then(function (j) {
+          var l = j.last;
+          if (l && (!asked || (l.requested_at || "") >= asked) && !j.pending) {
+            S.scanBusy = false; top();
+            if (l.refused) return status("Not scanned: " + l.refused, true);
+            return status((l.issued ? l.issued + (l.issued === 1 ? " recommendation" : " recommendations") : "No recommendation") + " · " + paris(Date.parse(l.at), true));
+          }
+          if (++tries > 180) { S.scanBusy = false; top(); return status("Scan still running", true); }
+          setTimeout(poll, 5000);
+        }).catch(function () { setTimeout(poll, 5000); }); })();
+    }); }
   // the sheet: one panel for every setting, a back arrow when it came from the catalogue
   function sheet(title, body, actions, back) {
     el("blayer").innerHTML = '<div class="scrim" id="bscrim"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
