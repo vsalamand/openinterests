@@ -54,6 +54,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def end_headers(self):
+        #: EVERY PAGE REVALIDATED (Vincent, 2026-10-10: the list showed states of an older copy):
+        #: the pages are re-rendered each minute, so a browser asks again each visit — a 304 when unchanged
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def do_GET(self):
         if self.path.startswith("/api/"):
             return self._forward("GET")

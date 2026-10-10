@@ -205,3 +205,20 @@ def test_a_plan_preview_reads_the_account_and_a_watch_does_not(root):
     ed.Editor(root).edit(momentum.ID, {"op": "result", "kind": "watch", "template": {}})
     out = run({"id": momentum.ID, "coins": ["AVAX"], "draft": True})
     assert reads == [1] and out["capital"]["account"] is None and "plan_rows" not in out["instruments"][0]
+
+
+def test_every_page_is_revalidated_never_shown_from_an_old_copy(tmp_path):
+    """Vincent, 2026-10-10: the Strategies list showed states of an older copy — the server sent
+    Last-Modified and no Cache-Control, so a browser could reuse its copy without asking."""
+    dash = _load("dashboard_server")
+    (tmp_path / "strategies").mkdir()
+    (tmp_path / "strategies" / "index.html").write_text("<p>list</p>")
+    front = _serve(functools.partial(dash.Handler, directory=str(tmp_path)))
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", front.server_address[1], timeout=5)
+        c.request("GET", "/strategies/")
+        r = c.getresponse()
+        r.read()
+        assert r.status == 200 and r.getheader("Cache-Control") == "no-cache"
+    finally:
+        front.shutdown()
