@@ -1,0 +1,9 @@
+[Unit]
+Description=OpenInterests - a Scan now requested in the Builder (Vincent, 2026-10-10)
+
+[Path]
+PathExistsGlob=/var/lib/openinterests/momentum-breakout/recommendations/scan-requests/*.json
+Unit=openinterests-strategies-scan.service
+
+[Install]
+WantedBy=paths.target

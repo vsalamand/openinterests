@@ -1,0 +1,16 @@
+[Unit]
+Description=OpenInterests - Scan now: an active strategy alone on the last 4h close (Vincent, 2026-10-10)
+After=network-online.target
+Wants=network-online.target
+# A REQUEST IS TAKEN ONCE: the script removes it before scanning, so a failed scan is not
+# retried in a loop. No environment file: no key, no token — a recommendation is not an order.
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py --requests
+ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service
+TimeoutStartSec=1500
+Nice=10
+MemoryMax=300M
