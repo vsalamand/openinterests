@@ -182,7 +182,7 @@ SCRIPT = r"""
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
   function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft;
-    if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; }
+    if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; if ("scannable" in j) S.scannable = j.scannable; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
   function refuse(t) { status("Not saved: " + t, true); }
@@ -204,7 +204,7 @@ SCRIPT = r"""
     st += '<button class="actsw' + (S.running ? " on" : "") + '" id="bact" role="switch" aria-checked="' + !!S.running + '"><span class="sw" aria-hidden="true"></span>' +
       (S.running ? "Active" : "Inactive") + "</button>";
     //: SCAN NOW (Vincent, 2026-10-10): an active strategy judged on the last close, at once
-    if (S.running && !S.archived) st += '<button class="bbtn" id="bscan"' + (S.scanBusy ? " disabled" : "") + ">" + (S.scanBusy ? "Scanning…" : "Scan") + "</button>";
+    if (S.running && S.scannable && !S.archived) st += '<button class="bbtn" id="bscan"' + (S.scanBusy ? " disabled" : "") + ">" + (S.scanBusy ? "Scanning…" : "Scan") + "</button>";
     if (S.archived) { st += '<span class="dir d-both">Archived</span>'; }
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
     el("bstates").innerHTML = st;

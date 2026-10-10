@@ -126,3 +126,34 @@ def test_a_scan_without_telegram_sends_no_card_with_telegram_one(root):
     sent = []
     assert rn.send_new(root, token="t", chat=1, now_ms=NOW, sender=lambda *a, **k: sent.append(a)) == [] and sent == []
     assert ed.Editor(root).scan("copy", {"coins": ["AVAX"]})["pending"]["telegram"] is True      # the default: sent
+
+
+def test_an_automatic_pass_at_the_same_time_never_overwrites_a_scan_s_dont_send(root, monkeypatch):
+    """Review 2026-10-10: the pass reads the known records at its start; a scan written in
+    between must survive — the first record written of a signal is the one kept."""
+    copy_of_momentum(root)
+    scan(root)                                                             # telegram on: the scan writes first…
+    [first] = engine.recommendations(root)
+    path = root / "recommendations" / f"{first['id']}.json"
+    data = path.read_text().replace('"status": "open"', '"status": "open",\n "telegram": false')
+    path.write_text(data)                                                  # …as a « Don't send » scan
+    real = engine.recommendations
+    monkeypatch.setattr(engine, "recommendations", lambda r: [] if r == root else real(r))   # the pass's stale view
+    out = engine.pass_close(root, now_ms=NOW, read=read, contexts=contexts, oi_at=oi_at)
+    assert out["issued"] == 0 and path.read_text() == data                 # never overwritten, not counted
+
+
+def test_a_record_is_written_whole_or_not_at_all():
+    import inspect
+    src = inspect.getsource(engine._write_new)
+    assert "os.link" in src and "FileExistsError" in src
+
+
+def test_no_scan_button_where_the_server_refuses_it(root):
+    from openinterests.research.strategies import builder_page
+    assert ed.Editor(root).draft(momentum.ID)["scannable"] is False        # Momentum's v6: its own engine
+    copy_of_momentum(root)
+    assert ed.Editor(root).draft("copy")["scannable"] is True
+    store.deactivate(root, "copy", now=T)
+    assert ed.Editor(root).draft("copy")["scannable"] is False
+    assert "S.running && S.scannable && !S.archived" in builder_page.builder_page("copy", "Copy")

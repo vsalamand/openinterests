@@ -280,11 +280,31 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
                 continue
             if not telegram:                             # a scan without Telegram: no card, ever
                 r["telegram"] = False
-            _dir(root).mkdir(parents=True, exist_ok=True)
-            (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
             known.add(r["id"])
-            issued += 1
+            if _write_new(root, r):                      # a scan or a pass at the same time: the first kept
+                issued += 1
     return issued, why
+
+
+def _write_new(root, r: dict) -> bool:
+    """THE FIRST RECORD OF A SIGNAL IS KEPT (review 2026-10-10): written whole to a temporary file,
+    then linked to its name — refused if the name exists, so a scan and a pass at the same time
+    never overwrite each other (nor a scan's « Don't send »), and no reader sees half a file."""
+    import os
+    import tempfile
+    d = _dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".new-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(r, sort_keys=True, indent=1) + "\n")
+        try:
+            os.link(tmp, d / f"{r['id']}.json")
+        except FileExistsError:
+            return False
+        return True
+    finally:
+        os.unlink(tmp)
 
 
 def _expire(root, now_ms: int) -> None:

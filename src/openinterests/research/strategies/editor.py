@@ -116,7 +116,14 @@ class Editor:
         d = store.draft(self.root, ident)
         shown = d or self._base(ident)
         return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown, self.root),
-                "archived": store.archived(self.root, ident), "name": store.name(self.root, ident)}
+                "archived": store.archived(self.root, ident), "name": store.name(self.root, ident),
+                "scannable": self._scannable(ident)}
+
+    def _scannable(self, ident) -> bool:
+        """The Scan button only where the server takes a scan: active, not on its own engine."""
+        from . import engine
+        v = store.running(self.root).get(ident)
+        return v is not None and (ident, v) not in engine.OWN_ENGINE
 
     def edit(self, ident, op: dict) -> dict:
         """One operation on the draft (made from the latest version when none exists)."""
