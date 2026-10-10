@@ -39,20 +39,83 @@ MODULES = ("testnet.py", "trader.py", "campaign.py", "intention.py", "follow.py"
            "record.py", "telegram.py", "indicators.py")
 
 
-#: THE COMMON CIRCUIT'S MODULES THAT DECIDE AN ORDER (execution mandate lot 4, review finding 9): a
-#: recommendation's levels, size base and direction come from them — a change closes a campaign
-RESEARCH_MODULES = ("recommendations.py", "recommendations_telegram.py", "activations.py",
-                    "strategies/engine.py", "strategies/composer.py", "strategies/evaluate.py")
+#: THE ORDER PATH'S ENTRY POINTS (review before the Testnet GO, 2026-10-10: a hand-written list missed
+#: `strategies/template.py` and `momentum_breakout/targets.py`, which set prices). The GO's digest
+#: covers their WHOLE IMPORT CLOSURE inside the `openinterests` package — imports inside functions
+#: included — computed from the source, never listed by hand: any module they can reach closes a
+#: campaign when it changes.
+ORDER_PATH = ("research/momentum_breakout/trader.py", "research/momentum_breakout/testnet.py",
+              "research/momentum_breakout/campaign.py", "research/momentum_breakout/notify.py",
+              "research/momentum_breakout/web_decide.py", "research/recommendations.py",
+              "research/recommendations_telegram.py", "research/activations.py",
+              "research/strategies/engine.py", "research/machine/l4/service.py")
+_PACKAGE = _HERE.parents[1]                                # src/openinterests
+
+
+def _imported(path: Path, node, base: Path) -> list:
+    import ast
+    out = []
+    if isinstance(node, ast.ImportFrom):
+        if node.level:
+            root = path.parent
+            for _ in range(node.level - 1):
+                root = root.parent
+            parts = node.module.split(".") if node.module else []
+        elif (node.module or "").startswith("openinterests."):
+            root, parts = base, node.module.split(".")[1:]
+        else:
+            return out
+        target = root.joinpath(*parts) if parts else root
+        if target.with_suffix(".py").is_file():
+            out.append(target.with_suffix(".py"))
+        elif target.is_dir():
+            if (target / "__init__.py").is_file():
+                out.append(target / "__init__.py")
+            out += [target / f"{a.name}.py" for a in node.names if (target / f"{a.name}.py").is_file()]
+    elif isinstance(node, ast.Import):
+        for a in node.names:
+            if a.name.startswith("openinterests."):
+                t = base.joinpath(*a.name.split(".")[1:])
+                if t.with_suffix(".py").is_file():
+                    out.append(t.with_suffix(".py"))
+                elif (t / "__init__.py").is_file():
+                    out.append(t / "__init__.py")
+    return out
+
+
+def order_path_closure(base: "Path | None" = None) -> list:
+    """Every module of the package the order path can import, by its path under `openinterests/`."""
+    import ast
+    base = Path(base) if base is not None else _PACKAGE
+    seen, todo = set(), [base / r for r in ORDER_PATH]
+    while todo:
+        f = todo.pop()
+        if f in seen or not f.is_file():
+            continue
+        seen.add(f)
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                todo += _imported(f, node, base)
+    return sorted(str(p.relative_to(base)) for p in seen)
+
+
+_CLOSURES: dict = {}
+
+
+def closure_digest(base: "Path | None" = None) -> dict:
+    """The closure's files and their digests. The LIST is computed once per process and base; the
+    CONTENTS are hashed at every call: a file changed — an import added included — changes the digest."""
+    base = Path(base) if base is not None else _PACKAGE
+    if base not in _CLOSURES:
+        _CLOSURES[base] = order_path_closure(base)
+    return {name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name in _CLOSURES[base]}
 
 
 def modules_digest() -> dict:
-    """The digest of every module that decides an order, read NOW."""
+    """The digest of every module that decides an order, read NOW: the machine layer, and the order
+    path's whole import closure."""
     out = dict(machine_digest())
-    for name in MODULES:
-        out[f"momentum_breakout/{name}"] = hashlib.sha256(
-            (_HERE / name).read_bytes()).hexdigest()
-    for name in RESEARCH_MODULES:
-        out[name] = hashlib.sha256((_HERE.parent / name).read_bytes()).hexdigest()
+    out.update(closure_digest())
     return out
 
 

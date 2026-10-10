@@ -115,4 +115,4 @@ def test_the_go_s_digest_covers_the_detection_s_indicators():
     """Vincent, 2026-10-08: the RSI's defect sat in indicators.py, outside the digest; a change
     to it must close the campaign like any module that decides an order."""
     from openinterests.research.momentum_breakout import campaign
-    assert "momentum_breakout/indicators.py" in campaign.modules_digest()
+    assert "research/momentum_breakout/indicators.py" in campaign.modules_digest()

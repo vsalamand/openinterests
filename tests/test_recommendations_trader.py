@@ -42,7 +42,7 @@ class RecTN:
         self.tn = TN(tmp_path, **kw)
         sc = self.tn.sc
         if capital:
-            (sc.root / "capital.json").write_text(json.dumps({"reference_usd": capital, "set_at": "2026-10-09T08:00:00Z"}))
+            (sc.root / "capital.json").write_text(json.dumps({"reference_usd": capital, "set_at": "2026-09-01T08:00:00Z"}))
         self.r = a_rec(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
         (sc.root / "recommendations" / f"{self.r['id']}.json").write_text(json.dumps(self.r))
@@ -123,7 +123,8 @@ def test_a_short_strategy_active_closes_the_campaign_and_cannot_be_activated_whi
 
 def test_the_circuit_s_research_modules_are_in_the_go_s_digest():
     d = campaign.modules_digest()
-    for name in campaign.RESEARCH_MODULES:
+    for name in ("research/recommendations.py", "research/recommendations_telegram.py", "research/activations.py",
+                 "research/strategies/engine.py", "research/strategies/composer.py", "research/strategies/evaluate.py"):
         assert name in d and len(d[name]) == 64
 
 
@@ -231,7 +232,7 @@ class ShortTN(RecTN):
     def __init__(self, tmp_path, **kw):
         self.tn = TN(tmp_path, **kw)
         sc = self.tn.sc
-        (sc.root / "capital.json").write_text(json.dumps({"reference_usd": "10000", "set_at": "2026-10-09T08:00:00Z"}))
+        (sc.root / "capital.json").write_text(json.dumps({"reference_usd": "10000", "set_at": "2026-09-01T08:00:00Z"}))
         self.r = a_short(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
         (sc.root / "recommendations" / f"{self.r['id']}.json").write_text(json.dumps(self.r))
@@ -345,3 +346,60 @@ def test_a_short_whose_stop_is_refused_and_crossed_is_closed_by_a_buy(tmp_path, 
         s.tn.cycle(dt=11)
     assert any(l.get("why") == "stop crossed before protection" for l in s.tn.log("close"))
     assert s.tn.held() == 0
+
+
+# -- review before the Testnet GO (2026-10-10) ------------------------------------------------------
+
+def test_the_go_covers_the_order_path_s_whole_import_closure():
+    names = campaign.order_path_closure()
+    for decisive in ("research/strategies/template.py", "research/momentum_breakout/targets.py",
+                     "research/strategies/composer.py", "research/strategies/evaluate.py",
+                     "research/momentum_breakout/pivot4h.py", "research/momentum_breakout/levels.py",
+                     "research/strategies/levels.py", "research/strategies/composition.py",
+                     #: reached ONLY by an import inside a function (the trader's fill declaration)
+                     "specialists/momentum_admin.py"):
+        assert decisive in names, decisive
+    assert set(names) <= set(campaign.modules_digest())
+
+
+def test_a_change_of_target_invalidates_the_former_go(tmp_path):
+    """A copy of the package: its digest, a GO naming it; one line changed in targets.py — the GO is
+    refused for « another code than the one running »."""
+    import shutil
+    from openinterests.research.machine.execution import ExecutionRefusal
+    pkg = tmp_path / "openinterests"
+    shutil.copytree(campaign._PACKAGE, pkg, ignore=shutil.ignore_patterns("__pycache__"))
+    before = campaign.closure_digest(pkg)
+    go = tmp_path / "go.json"
+    go.write_text(json.dumps({"campaign": "c", "network": "testnet", "account": "0xA", "modules_sha256": before,
+                              "not_before": "2026-01-01T00:00:00Z", "not_after": "2099-01-01T00:00:00Z"}))
+    assert campaign.read_go(go, account="0xA", now_s=1.8e9, digest=before)["campaign"] == "c"
+    t = pkg / "research" / "momentum_breakout" / "targets.py"
+    t.write_text(t.read_text().replace("RR_FROM = {", "RR_FROM = {  # changed\n", 1))
+    after = campaign.closure_digest(pkg)
+    assert after["research/momentum_breakout/targets.py"] != before["research/momentum_breakout/targets.py"]
+    with pytest.raises(ExecutionRefusal, match="another code than the one running"):
+        campaign.read_go(go, account="0xA", now_s=1.8e9, digest=after)
+
+
+def test_an_absent_or_unreadable_momentum_document_closes_the_campaign_like_any(tmp_path, sdk_types):
+    s = RecTN(tmp_path)
+    doc = s.tn.sc.root / "strategies" / "momentum-breakout-swing" / "v6.json"
+    doc.unlink()
+    assert activations.undeclared(s.tn.sc.root, before={"momentum-breakout-swing": 6}) == [
+        ("momentum-breakout-swing", "unreadable")]
+    s.confirm()
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=True) == [] and "unreadable" in s.tn.trader.why_closed
+
+
+@pytest.mark.parametrize("set_at, why", [(None, "the reference amount is undated"),
+                                         ("yesterday", "the reference amount is undated"),
+                                         ("2099-01-01T00:00:00Z", "the reference amount is dated in the future")])
+def test_an_undated_base_or_one_dated_ahead_gives_no_order(tmp_path, sdk_types, set_at, why):
+    s = RecTN(tmp_path)
+    cap = {"reference_usd": "10000", **({"set_at": set_at} if set_at else {})}
+    (s.tn.sc.root / "capital.json").write_text(json.dumps(cap))
+    s.confirm()
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=True) == [] and [l["why"] for l in s.tn.log("no_trade")] == [why]
