@@ -157,3 +157,37 @@ def test_no_scan_button_where_the_server_refuses_it(root):
     store.deactivate(root, "copy", now=T)
     assert ed.Editor(root).draft("copy")["scannable"] is False
     assert "S.running && S.scannable && !S.archived" in builder_page.builder_page("copy", "Copy")
+
+
+def test_a_request_appears_whole_or_not_at_all(root, monkeypatch):
+    """Review 2026-10-10: the request was written in place — the path unit could start the
+    service on half a file. Written to a temporary name the unit does not watch, then renamed."""
+    import os
+    copy_of_momentum(root)
+
+    def broken(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", broken)
+    with pytest.raises(OSError):
+        ed.Editor(root).scan("copy", {"coins": ["AVAX"]})
+    d = root / "recommendations" / engine.REQUESTS
+    assert list(d.glob("*.json")) == [] and list(d.glob("*")) == []          # nothing watched, no leftover
+
+
+def test_an_unreadable_request_is_set_aside_and_said_never_dropped(root):
+    copy_of_momentum(root)
+    d = root / "recommendations" / engine.REQUESTS
+    d.mkdir(parents=True)
+    (d / "copy.json").write_text('{"strategy": "copy", "coi')                # half a file
+    assert engine.claim_requests(root) == []
+    assert not (d / "copy.json").exists() and len(list((d / "rejected").glob("copy*"))) == 1
+    last = engine.last_scan(root, "copy")
+    assert last["refused"] == "unreadable request" and last["issued"] == 0
+    assert ed.Editor(root).scan_state("copy")["last"]["refused"] == "unreadable request"
+
+
+def test_a_request_is_taken_by_one_run_only(root):
+    copy_of_momentum(root)
+    ed.Editor(root).scan("copy", {"coins": ["AVAX"]})
+    first, second = engine.claim_requests(root), engine.claim_requests(root)
+    assert [r["strategy"] for r in first] == ["copy"] and second == []

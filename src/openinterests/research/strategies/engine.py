@@ -202,10 +202,21 @@ def request_scan(root, ident: str, coins, *, now: str, telegram: bool = True) ->
     coins = list(dict.fromkeys(str(c).strip() for c in (coins or []) if str(c).strip()))
     if not 1 <= len(coins) <= MAX_SCAN:
         raise store.StoreRefusal(f"1 to {MAX_SCAN} markets")
+    import os
+    import tempfile
     d = _dir(root) / REQUESTS
     d.mkdir(parents=True, exist_ok=True)
     req = {"strategy": ident, "coins": coins, "requested_at": now, "telegram": bool(telegram)}
-    (d / f"{ident}.json").write_text(json.dumps(req))
+    #: WHOLE OR NOT AT ALL (review 2026-10-10): written under a name the path unit does not watch,
+    #: then renamed — the service never reads half a request
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".req-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(req))
+        os.replace(tmp, d / f"{ident}.json")
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
     return req
 
 
@@ -218,15 +229,33 @@ def pending(root, ident: str) -> "dict | None":
 
 
 def claim_requests(root) -> list:
-    """Each request taken once: read, then removed before the scan (a failed scan is not retried)."""
+    """Each request taken once, by one run: renamed out of the watched folder first, then read
+    (a failed scan is not retried). An unreadable one is set aside under `rejected/` and recorded
+    as a refused scan — said in the Builder, never silently dropped."""
+    import os
+    import time as _time
     d = _dir(root) / REQUESTS
     out = []
     for p in sorted(d.glob("*.json")) if d.exists() else []:
+        taken = d / "taken" / f"{p.stem}-{_time.time_ns()}.json"
+        taken.parent.mkdir(exist_ok=True)
         try:
-            out.append(json.loads(p.read_text()))
-        except ValueError:
-            pass
-        p.unlink(missing_ok=True)
+            os.replace(p, taken)                         # one run takes it; another finds it gone
+        except FileNotFoundError:
+            continue
+        try:
+            req = json.loads(taken.read_text())
+            if not isinstance(req, dict) or not isinstance(req.get("strategy"), str):
+                raise ValueError("not a request")
+        except (OSError, ValueError):
+            (d / "rejected").mkdir(exist_ok=True)
+            os.replace(taken, d / "rejected" / taken.name)
+            now_ms = int(_time.time() * 1000)
+            _note_close(root, {"close_ms": now_ms // H4 * H4, "close": rec.iso(now_ms // H4 * H4), "status": "manual",
+                               "strategy": p.stem, "refused": "unreadable request", "issued": 0, "at": rec.iso(now_ms)})
+            continue
+        taken.unlink()
+        out.append(req)
     return out
 
 
