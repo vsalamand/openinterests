@@ -403,3 +403,69 @@ def test_an_undated_base_or_one_dated_ahead_gives_no_order(tmp_path, sdk_types, 
     s.confirm()
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == [] and [l["why"] for l in s.tn.log("no_trade")] == [why]
+
+
+# -- review before the Testnet GO, BLOCKER on 5beb1b33: entry points and versioned data ----------------
+
+def _repo_copy(tmp_path):
+    import shutil
+    repo = tmp_path / "repo"
+    ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
+    shutil.copytree(campaign._REPO / "src" / "openinterests", repo / "src" / "openinterests", ignore=ignore)
+    shutil.copytree(campaign._REPO / "scripts", repo / "scripts", ignore=ignore)
+    shutil.copytree(campaign._REPO / "deploy", repo / "deploy", ignore=ignore)
+    return repo
+
+
+def _go(tmp_path, digest):
+    go = tmp_path / "go.json"
+    go.write_text(json.dumps({"campaign": "c", "network": "testnet", "account": "0xA", "modules_sha256": digest,
+                              "not_before": "2026-01-01T00:00:00Z", "not_after": "2099-01-01T00:00:00Z"}))
+    return go
+
+
+@pytest.mark.parametrize("path, old, new", [
+    ("scripts/machine/momentum_trader.py", 'NETWORK = "testnet"', 'NETWORK = "testnet"  # changed'),
+    ("scripts/machine/strategies_engine.py", "POLL_S = 10", "POLL_S = 11"),
+    ("src/openinterests/research/strategies/binance_usdm.json", "{", "{ ", ),
+], ids=["trader-entry", "engine-entry", "binance-table"])
+def test_a_change_of_an_entry_point_or_of_the_binance_table_invalidates_the_former_go(tmp_path, path, old, new):
+    from openinterests.research.machine.execution import ExecutionRefusal
+    repo = _repo_copy(tmp_path)
+    pkg = repo / "src" / "openinterests"
+    before = campaign.closure_digest(pkg, repo)
+    key = path.removeprefix("src/openinterests/")
+    assert key in before, key
+    go = _go(tmp_path, before)
+    assert campaign.read_go(go, account="0xA", now_s=1.8e9, digest=before)["campaign"] == "c"
+    f = repo / path
+    text = f.read_text()
+    assert text.count(old) >= 1
+    f.write_text(text.replace(old, new, 1))
+    campaign._CLOSURES.clear()
+    after = campaign.closure_digest(pkg, repo)
+    assert after[key] != before[key]
+    with pytest.raises(ExecutionRefusal, match="another code than the one running"):
+        campaign.read_go(go, account="0xA", now_s=1.8e9, digest=after)
+
+
+def test_every_script_a_unit_runs_is_pinned_a_new_unit_s_too(tmp_path):
+    repo = _repo_copy(tmp_path)
+    scripts = campaign.unit_scripts(repo)
+    for s in ("scripts/machine/momentum_trader.py", "scripts/machine/strategies_engine.py",
+              "scripts/machine/momentum_notify.py", "scripts/machine/approval.py", "scripts/machine/momentum_capture.py"):
+        assert s in scripts, s
+    (repo / "scripts" / "machine" / "new_entry.py").write_text("print('x')\n")
+    (repo / "deploy" / "openinterests-new.service").write_text(
+        "[Service]\nExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/new_entry.py\n")
+    assert "scripts/machine/new_entry.py" in campaign.unit_scripts(repo)
+    assert "scripts/machine/new_entry.py" in campaign.closure_digest(repo / "src" / "openinterests", repo)
+
+
+def test_the_production_digest_pins_the_entry_points_and_the_binance_table():
+    d = campaign.modules_digest()
+    for k in ("scripts/machine/momentum_trader.py", "scripts/machine/strategies_engine.py",
+              "research/strategies/binance_usdm.json", "research/strategies/binance.py",
+              #: reached ONLY through the scripts own imports (the follow service, the paper pilot)
+              "research/momentum_breakout/follow.py", "research/paper/pilot.py"):
+        assert k in d, k
