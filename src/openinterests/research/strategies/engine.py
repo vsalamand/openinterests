@@ -54,7 +54,8 @@ def _note_close(root, entry: dict) -> None:
 
 def recommendations(root) -> list:
     d = _dir(root)
-    return [json.loads(p.read_text()) for p in sorted(d.glob("*.json"))] if d.exists() else []
+    #: the records only: the cards' sent state lives beside them (recommendations.SENT)
+    return [json.loads(p.read_text()) for p in sorted(d.glob("*.json")) if p.name != "telegram-sent.json"] if d.exists() else []
 
 
 def universe(d: dict, ctx: dict) -> list:
@@ -111,7 +112,7 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
         worst = plan.get("worst_entry") or plan.get("buy_limit")
         out.append({
             "schema": SCHEMA, "id": f"{d['id']}--{key}", "issued_at": issued_at, "close": rec.iso(close_ms),
-            "strategy": {"id": d["id"], "name": d["name"], "version": d["version"], "sha256": doc.fingerprint(d)},
+            "strategy": {"id": d["id"], "name": _name(root, d), "version": d["version"], "sha256": doc.fingerprint(d)},
             "network": "mainnet", "instrument": coin, "direction": plan.get("direction", comp["direction"]),
             "entry": {"reference_price": str(plan.get("reference_price") or plan.get("plan_reference_price") or ""),
                       "worst_entry": str(worst), "how": plan.get("reference_how", "")},
@@ -123,6 +124,14 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "verdicts": [{"element": v.element, "value": v.value, "at_ms": v.at_ms} for v in verdict["verdicts"] if v.state == ev.PASS],
             "status": "open", "events": [{"at": issued_at, "kind": "issued"}]})
     return out, why
+
+
+def _name(root, d: dict) -> str:
+    """The strategy's name now (a rename reaches its next recommendations); its version's otherwise."""
+    try:
+        return store.name(root, d["id"])
+    except store.StoreRefusal:
+        return d["name"]
 
 
 def active_documents(root) -> list:

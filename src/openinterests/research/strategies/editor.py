@@ -97,7 +97,8 @@ class Editor:
             vs = store.versions(self.root, s["id"])
             d = store.draft(self.root, s["id"])
             out.append({"id": s["id"], "name": s["name"], "versions": [v["version"] for v in vs],
-                        "running": store.running(self.root).get(s["id"]), "draft": d is not None})
+                        "running": store.running(self.root).get(s["id"]), "draft": d is not None,
+                        "archived": "archived_at" in s})
         return {"strategies": out}
 
     def _base(self, ident) -> dict:
@@ -115,7 +116,7 @@ class Editor:
         d = store.draft(self.root, ident)
         shown = d or self._base(ident)
         return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown, self.root),
-                "archived": store.archived(self.root, ident)}
+                "archived": store.archived(self.root, ident), "name": store.name(self.root, ident)}
 
     def edit(self, ident, op: dict) -> dict:
         """One operation on the draft (made from the latest version when none exists)."""
@@ -232,6 +233,13 @@ class Editor:
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
 
+    def rename(self, ident, body: dict) -> dict:
+        try:
+            store.rename(self.root, ident, str(body.get("name", "")))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return self.draft(ident)
+
     def discard(self, ident) -> dict:
         store.discard(self.root, ident)
         return {"discarded": True}
@@ -244,7 +252,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|rename))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -296,12 +304,13 @@ def handler(editor: Editor, *, preview=None, levels=None):
                 if path == "/api/strategies/levels" and levels is not None:
                     return self._send(200, levels(body))
                 m = ROUTE.match(path)
-                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate"):
+                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "rename"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
                        "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
                        "restore": lambda: editor.restore(m["id"]), "activate": lambda: editor.activate(m["id"]),
-                       "deactivate": lambda: editor.deactivate(m["id"])}[m["verb"]]()
+                       "deactivate": lambda: editor.deactivate(m["id"]),
+                       "rename": lambda: editor.rename(m["id"], body)}[m["verb"]]()
                 return self._send(200, out)
             except Refused as exc:
                 return self._send(422, {"say": str(exc)})

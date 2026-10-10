@@ -62,7 +62,8 @@ def catalogue(root, *, fiches=()) -> str:
         comp = composition.read(shown)
         sub = f"{on} condition{'s' if on != 1 else ''}" + (f" · {comp['direction'].capitalize()}" if comp else "")
         pills = ([("Active", "on")] if live else []) + ([("Draft", "draft")] if d else []) or [("Saved", "")]
-        rows.append(f'<a class="row" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(shown["name"])}</div>'
+        title = next((s["name"] for s in known if s["id"] == ident), shown["name"])
+        rows.append(f'<a class="row" data-sid="{h(ident)}" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
                     f'<div class="sub">{h(sub)}</div></div><div class="end">'
                     + " ".join(f'<span class="pill {c}">{h(t)}</span>' for t, c in pills) + '</div></a>')
     new = ('<div class="row" id="oinew" tabindex="0" style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
@@ -81,10 +82,23 @@ def catalogue(root, *, fiches=()) -> str:
         f'<a class="row" href="strategies/{h(s["id"])}/edit/"><div class="mid"><div class="name">{h(s["name"])}</div>'
         f'<div class="sub">{h(_day(s["archived_at"]))}</div>'
         f'</div><div class="end"><span class="pill">Archived</span></div></a>' for s in shelved)
-    body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows) + new
+    #: THE STATES AS THEY ARE NOW (Vincent, 2026-10-10): the rows re-read from the editor at each visit
+    live_js = ('<script>(function(){fetch("/api/strategies",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){'
+               '(j.strategies||[]).forEach(function(s){var a=document.querySelector(\'[data-sid="\'+s.id+\'"]\');if(!a)return;'
+               'a.querySelector(".name").textContent=s.name;var p=[];if(s.running)p.push(["Active","on"]);if(s.draft)p.push(["Draft","draft"]);'
+               'if(!p.length)p.push(["Saved",""]);a.querySelector(".end").innerHTML=p.map(function(x){return \'<span class="pill \'+x[1]+\'">\'+x[0]+"</span>";}).join(" ");});'
+               '}).catch(function(){});})();</script>')
+    body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows) + new + live_js
             + (f'<div class="sgroup">Archived</div>{archive}' if archive else "")
 )
     return ui.shell("Strategies", "Strategies", body)
+
+
+def _title(root, ident, fallback: str) -> str:
+    try:
+        return store.name(root, ident) if root else fallback
+    except store.StoreRefusal:
+        return fallback
 
 
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
@@ -101,7 +115,7 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
         for v in vs:
             doc.check({k: x for k, x in v.items() if k != "sha256"})
         if vs:
-            files[f"strategies/{ident}/edit/index.html"] = builder_page.builder_page(ident, vs[-1]["name"])
+            files[f"strategies/{ident}/edit/index.html"] = builder_page.builder_page(ident, _title(root, ident, vs[-1]["name"]))
         elif root is not None and store.draft(root, ident):  # created, never saved: its draft only
             files[f"strategies/{ident}/edit/index.html"] = builder_page.builder_page(
                 ident, store.draft(root, ident)["name"])

@@ -101,7 +101,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "text-align:left;color:#F2F2F0;font:inherit;cursor:pointer}.pick .knm{flex:1;font-weight:500;font-size:15px}.pick.na{cursor:default}.pick.na .knm{color:#9A9A96}"
        ".pick .chev{color:#6E6E6A}.pick[hidden],#blayer [hidden]{display:none}"
        "@media(max-width:800px){.sheet{top:auto;left:0;width:100%;max-height:88vh;border-radius:18px 18px 0 0}}"
-       ".btitlebox{flex:1;min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.btitlebox h1{flex:0 1 auto;font-size:18px;white-space:normal}"
+       ".btitlebox{flex:1;min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.btitlebox h1{flex:0 1 auto;font-size:18px;white-space:normal;cursor:pointer}"
        ".btitlebox .bst{margin:0;display:flex;gap:6px;flex-wrap:wrap}"
        ".bsum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.bsum .sb{display:block;padding:8px 10px;border-radius:10px;background:#111113;border:1px solid #1F1F24;min-width:0}"
        ".sk{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#6E6E6A}.sv{font-size:13.5px;font-weight:500}"
@@ -182,7 +182,7 @@ SCRIPT = r"""
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
   function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft;
-    if ("archived" in j) S.archived = j.archived; }
+    if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
   function refuse(t) { status("Not saved: " + t, true); }
@@ -213,7 +213,14 @@ SCRIPT = r"""
         post(verb).then(function (r) {
           if (r[0] !== 200) return status((on ? "Not deactivated: " : "Not activated: ") + (r[1].say || "nothing written"), true);
           closeSheet(); take(r[1], !!r[1].draft); render(); status((on ? "Inactive · " : "Active · ") + paris(Date.now(), true)); }); }, true]]); };
-    el("bname").textContent = d.name; document.title = d.name;
+    el("bname").textContent = S.name || d.name; document.title = S.name || d.name;
+    //: RENAME (Vincent, 2026-10-10): the name opens its sheet; the id, its pages and its records stay
+    el("bname").onclick = function () {
+      sheet("Name", field("Name", '<input id="bnamein" maxlength="60" value="' + esc(S.name || d.name) + '">'), [["Cancel", closeSheet], ["Done", function () {
+        post("rename", {name: el("bnamein").value}).then(function (r) {
+          if (r[0] !== 200) return status("Not renamed: " + (r[1].say || "nothing written"), true);
+          closeSheet(); take(r[1], !!r[1].draft); render(); }); }, true]]);
+      setTimeout(function () { var i = el("bnamein"); if (i) { i.focus(); i.select(); } }, 0); };
     //: THE SUMMARY IN FOUR LINES (UX review 2026-10-09), the conditions folded — kept open once opened
     //: THE STRATEGY IN FOUR SHORT VALUES (the validated mockup): markets · conditions on · plan · size
     var u = d.selection.universe, on = d.selection.criteria.filter(function (c) { return c.enabled !== false; }).length, comp = compOf();

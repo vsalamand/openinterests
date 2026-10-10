@@ -148,6 +148,28 @@ def edit(root, ident, *, rules: dict, rules_text: str = "", now: str) -> dict:
     return d
 
 
+def name(root, ident) -> str:
+    """The strategy's name now — its identity's, which a rename changes; its versions keep theirs."""
+    return _identity(root, ident)["name"]
+
+
+def rename(root, ident, new: str) -> dict:
+    """A NEW NAME (Vincent, 2026-10-10): the identity and the draft take it, the id stays —
+    its pages, its register and its records keep their address; saved versions are not rewritten."""
+    if not isinstance(new, str) or not new.strip():
+        raise StoreRefusal("a strategy needs a name")
+    if len(new.strip()) > 60:
+        raise StoreRefusal("60 characters at most")
+    s = _identity(root, ident)
+    s["name"] = new.strip()
+    _write(_dir(root, ident) / "strategy.json", s)
+    d = draft(root, ident)
+    if d is not None:
+        d["name"] = new.strip()
+        _write(_dir(root, ident) / "draft.json", d)
+    return s
+
+
 def discard(root, ident) -> None:
     for name in ("draft.json", "draft.prev.json"):           # draft.prev.json: a former Undo's, removed
         path = _dir(root, ident) / name
