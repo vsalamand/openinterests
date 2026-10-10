@@ -371,6 +371,10 @@ def texte_confirmation(proposee, *, confirmer_avant=None, prix=None, fenetre=Non
         #: THE ORDER CONFIRM SENDS, at the Testnet price read now; a recommendation's names its
         #: strategy first (Vincent, 2026-10-10)
         head = f"<b>{papier.esc(fenetre['strategy']['name'])}</b>\n" if carte_recommandation(proposee) else ""
+        if fenetre.get("direction") == "short" and "recommendation" in fenetre:
+            from ... import recommendations_telegram as rt
+            return _borne(head + rt.short_confirmation(fenetre["recommendation"], momentum.number_of(proposee),
+                                                       price=prix, until_ts=confirmer_avant))
         return _borne(head + testnet.confirmation(fenetre, proposee, momentum.number_of(proposee),
                                                   price=prix, until_ts=confirmer_avant))
     if carte_momentum(proposee):

@@ -338,7 +338,11 @@ class Desk:
                    else refus_d_entree(proposition, prix=prix, fenetre=fenetre))
         pending = (proposition["nonce"], s._approbateur) in s.repondeur._premiers
         preview = None
-        if prix is not None:
+        if prix is not None and f.get("direction") == "short":
+            from openinterests.research import recommendations_telegram as rt
+            r = (s._recommendation(plan_id) or {}).get("recommendation")
+            preview = None if r is None else {"price": str(prix[0]), "lines": rt.trade_lines(r, prix, testnet=True)}
+        elif prix is not None:
             n = tg.numbers(f, price=prix)
             preview = {"price": tg.price_text(n["price"], tg.plan_decimals(f)),
                        "lines": tg.trade_lines(f, n, network=None)}

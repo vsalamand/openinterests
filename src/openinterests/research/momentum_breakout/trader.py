@@ -289,6 +289,11 @@ class Trader:
         book = self.tx._info({"type": "l2Book", "coin": coin})
         return D(str(book["levels"][1][0]["px"]))
 
+    def _bid(self, coin: str) -> Decimal:
+        """The best bid of the Testnet book now — where a SHORT's sale executes."""
+        book = self.tx._info({"type": "l2Book", "coin": coin})
+        return D(str(book["levels"][0][0]["px"]))
+
     def _meta(self) -> dict:
         """`{coin: (szDecimals, mark)}` on Testnet, read once per cycle."""
         if self._meta_cache is None:
@@ -516,17 +521,26 @@ class Trader:
         #: THE SIZE RULE (Vincent, 2026-10-04): the order's limit is the Testnet
         #: ask read now — 0.2 % over it since 2026-10-07 —, never above the buy limit
         #: the fiche seals; the size, 1 % of the reference capital at that limit.
+        short = tn.is_short(plan)
         try:
-            ask = self._ask(coin)
+            ask = self._bid(coin) if short else self._ask(coin)
         except Exception as exc:                            # noqa: BLE001
             return self._no_trade(prop, f"the Testnet book could not be read ({type(exc).__name__})",
                                   out)
         szd = self._meta()[coin][0]
-        limit = tn.order_limit(ask, szd)
-        if limit is None or limit > float(prop["limit_px"]):
-            return self._no_trade(prop, f"the Testnet ask {tn._px(ask)} is above the buy limit "
-                                        f"{tn._px(prop['limit_px'])}", out)
-        limit = tn.entry_limit(ask, szd, prop["limit_px"])
+        if short:
+            #: A SHORT (execution mandate lot 5): the bid read, never under the minimum sell price
+            limit = tn.short_order_limit(ask, szd)
+            if limit is None or limit < float(prop["limit_px"]):
+                return self._no_trade(prop, f"the Testnet bid {tn._px(ask)} is under the sell limit "
+                                            f"{tn._px(prop['limit_px'])}", out)
+            limit = tn.short_entry_limit(ask, szd, prop["limit_px"])
+        else:
+            limit = tn.order_limit(ask, szd)
+            if limit is None or limit > float(prop["limit_px"]):
+                return self._no_trade(prop, f"the Testnet ask {tn._px(ask)} is above the buy limit "
+                                            f"{tn._px(prop['limit_px'])}", out)
+            limit = tn.entry_limit(ask, szd, prop["limit_px"])
         size, why = tn.size_at(plan, limit, szd)
         if size is None:
             return self._no_trade(prop, why, out)
@@ -641,7 +655,7 @@ class Trader:
         entry_fill = self._entry(t, entry, plan)
         if abs(net) > _EPS:
             level = self._level(t, plan)
-            if self._protect(t, net, level, szd, mark):
+            if self._protect(t, net, level, szd, mark, short=tn.is_short(plan)):
                 self._target_sale(t, orders, entry["filled"], plan, szd)
             return
         self._exit(t, orders, plan)
@@ -705,7 +719,8 @@ class Trader:
 
     def _level(self, t, plan) -> D:
         levels = [D(l["level"]) for l in t["log"] if l["event"] == "level"]
-        return max([D(plan["initial_stop"]), *levels])
+        #: a SHORT's stop only ever comes DOWN
+        return (min if tn.is_short(plan) else max)([D(plan["initial_stop"]), *levels])
 
     def _stops(self, t) -> list:
         """The trade's live stops, with their trigger price."""
@@ -715,15 +730,16 @@ class Trader:
                 if c in t["own"] and is_a_stop(o) and not o["closed"]
                 and not o["undetermined"] and o["phase"] != RECONCILED]
 
-    def _protect(self, t, net, level, szd, mark) -> bool:
+    def _protect(self, t, net, level, szd, mark, *, short: bool = False) -> bool:
         """A stop sized to the position at the level, resting on Testnet. A
         stop that no longer fits (size changed, level raised) is REPLACED:
         the new one placed and accepted first, then the old one cancelled."""
         ident, number, coin = t["ident"], t["number"], t["coin"]
-        want = tn.stop_price(level, szd)
+        want = tn.stop_price(level, szd, short=short)
         live = self._stops(t)
+        #: a stop fits when it protects at least as well: a long's not lower, a short's not higher
         fits = [o for o in live if abs(o["qty"] - abs(net)) <= _EPS
-                and o["trigger_px"] is not None and o["trigger_px"] >= want]
+                and o["trigger_px"] is not None and (o["trigger_px"] <= want if short else o["trigger_px"] >= want)]
         if fits:
             for o in live:
                 if o["cloid"] != fits[0]["cloid"]:
@@ -748,7 +764,7 @@ class Trader:
         self._say(f"{ident}:unprotected", tn.alert(number, coin, (
             f"position NOT protected — the stop at {want} was not accepted "
             f"({res.get('why') or res['outcome']}); retrying")), alert=True)
-        if mark is not None and mark <= level:
+        if mark is not None and (mark >= level if short else mark <= level):
             #: THE STOP IS THE EXIT: crossed before any protection held, the
             #: position is closed reduce-only, sized by a fresh reading.
             try:
@@ -819,7 +835,8 @@ class Trader:
             return
         oids = {o["oid"] for o in orders.values() if o["oid"] is not None}
         fills = [f for f in self._fills() if f.get("oid") in oids]
-        res = tn.result(fills, stop=plan["initial_stop"])
+        short = tn.is_short(plan)
+        res = tn.result(fills, stop=plan["initial_stop"], short=short)
         yours = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
         by_you = [o for c, o in orders.items() if c in yours and o["filled"]]
         closers = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"]
@@ -830,7 +847,8 @@ class Trader:
         reason = ("closed by you" if by_you else
                   "stop crossed before protection" if closers else
                   "target" if sold_at_target and not stops else
-                  "trailing stop" if self._level(t, plan) > D(plan["initial_stop"]) and stops
+                  "trailing stop" if (self._level(t, plan) < D(plan["initial_stop"]) if short
+                                      else self._level(t, plan) > D(plan["initial_stop"])) and stops
                   else "stop")
         if not self._cycle_said(t["ident"], t["number"], t["coin"], "closed", reason=reason,
                                 **{k: res.get(k) for k in ("pnl_usd", "r", "fees_usd", "bought", "sold",
@@ -840,7 +858,7 @@ class Trader:
         #: THE TARGET SALE IS PART OF THE EXIT (a third was declared apart until 2026-10-07)
         declared = any(l["event"] == "recorded" and l.get("key") == f"{t['ident']}:target_sale"
                        for l in self._lines())
-        exit_fills = [f for f in fills if f["side"] == "A"
+        exit_fills = [f for f in fills if f["side"] == ("B" if short else "A")
                       and not (declared and f.get("oid") in {o["oid"] for o in orders.values()
                                                              if o.get("kind") == "take_profit"})]
         if exit_fills:
@@ -946,7 +964,7 @@ class Trader:
     def _declare(self, t, plan, avg, size, at_ms) -> None:
         from openinterests.specialists import momentum_admin as admin
         stop = D(plan["initial_stop"])
-        risk = ((avg - stop) * size).quantize(D("0.01"))
+        risk = (abs(avg - stop) * size).quantize(D("0.01"))
         if rt.is_recommendation(t["prop"]):
             #: A RECOMMENDATION'S FILL, appended to its events — its record is never rewritten here
             recs.note(self.root, t["plan_id"], {"kind": "filled", "intention_id": t["ident"], "at_ms": at_ms,
@@ -972,7 +990,7 @@ class Trader:
     def _declare_sale(self, t, avg, size, at_ms) -> None:
         from openinterests.specialists import momentum_admin as admin
         if rt.is_recommendation(t["prop"]):
-            recs.note(self.root, t["plan_id"], {"kind": "sold", "intention_id": t["ident"], "at_ms": at_ms,
+            recs.note(self.root, t["plan_id"], {"kind": "exit", "intention_id": t["ident"], "at_ms": at_ms,
                                                 "price": str(avg.quantize(D("0.00000001")).normalize()),
                                                 "size": tn.qty_text(size)})
             return

@@ -63,7 +63,6 @@ def test_an_open_circuit_gives_a_testnet_order_proposal_the_runner_can_read(tmp_
     (None, SOL, "Testnet orders are off"),
     ({"open": False, "account": "0x1"}, SOL, "the Testnet campaign is not open"),
     (OPEN, rec("DOGE", "0.2", "0.19", "0.22", "250", "2.5"), "DOGE is not listed on Testnet"),
-    (OPEN, rec("SOL", "110", "112", "106", "3", "5", direction="short"), "short orders are not delivered yet"),
 ])
 def test_why_no_order_in_momentum_s_order(tmp_path, state, r, why):
     root, approval, n = scene(tmp_path, r, state=state)
@@ -125,3 +124,25 @@ def test_a_filled_recommendation_is_never_expired(tmp_path):
     engine._expire(tmp_path, SOL["valid_until_ms"] + 1)
     st = {r["id"]: r["status"] for r in engine.recommendations(tmp_path)}
     assert st == {SOL["id"]: "open", ETH["id"]: "expired"}
+
+
+SHORT = rec("SOL", "110", "112", "106", "2.5", "5", direction="short")
+
+
+def test_a_short_is_a_testnet_sell_order_within_its_minimum_sell_price(tmp_path):
+    root, approval, n = scene(tmp_path, SHORT, state=OPEN)
+    n.run()
+    [p] = proposals(approval)
+    order = _ordre_de_la_fiche(p)
+    assert p["network"] == "testnet" and p["side"] == "sell" and order["side"] < 0
+    assert p["limit_px"] >= 110 and "at least the sell limit" in p["order_type"]
+
+
+def test_a_direction_the_circuit_does_not_declare_stays_a_recommendation(tmp_path, monkeypatch):
+    from openinterests.research import activations
+    monkeypatch.setattr(activations, "DIRECTIONS", ("long",))
+    monkeypatch.setattr(rt, "DIRECTIONS", ("long",))
+    root, approval, n = scene(tmp_path, SHORT, state=OPEN)
+    n.run()
+    [p] = proposals(approval)
+    assert p["network"] == "paper" and p["order_type"] == "none — short orders are not delivered yet"

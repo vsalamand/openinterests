@@ -94,7 +94,9 @@ def test_without_a_base_no_order(tmp_path, sdk_types):
     assert [l["why"] for l in s.tn.log("no_trade")] == ["the reference amount is not entered"]
 
 
-def test_a_short_strategy_active_closes_the_campaign_and_cannot_be_activated_while_open(tmp_path, sdk_types):
+def test_a_short_strategy_active_closes_the_campaign_and_cannot_be_activated_while_open(tmp_path, sdk_types, monkeypatch):
+    #: A CIRCUIT THAT CONFIRMS LONGS ONLY (before lot 5, or a direction it does not declare)
+    monkeypatch.setattr(activations, "DIRECTIONS", ("long",))
     from openinterests.research.strategies import document as doc
     from openinterests.research.strategies import editor as ed
     from openinterests.research.strategies import momentum, store
@@ -125,13 +127,14 @@ def test_the_circuit_s_research_modules_are_in_the_go_s_digest():
         assert name in d and len(d[name]) == 64
 
 
-def test_the_trader_never_sends_a_direction_it_cannot_confirm(tmp_path, sdk_types):
+def test_the_trader_never_sends_a_direction_it_cannot_confirm(tmp_path, sdk_types, monkeypatch):
+    monkeypatch.setattr(activations, "DIRECTIONS", ("long",))
     """Defence in depth: the proposal is never a Testnet order for a short; should the record read
     short at the send, the trader sends nothing and says why."""
     s = RecTN(tmp_path)
     path = s.tn.sc.root / "recommendations" / f"{s.r['id']}.json"
-    path.write_text(json.dumps({**s.r, "direction": "short"}))
     s.confirm()
+    path.write_text(json.dumps({**s.r, "direction": "short"}))            # read short at the send
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == [] and s.tn.orders(buy=False) == []
     assert [l["why"] for l in s.tn.log("no_trade")] == ["short orders are not delivered"]
@@ -212,3 +215,133 @@ def test_a_recommendation_proposed_while_closed_becomes_an_order_when_the_circui
 def test_the_attempts_rule(decided, trades, events, now_add, why):
     r = a_rec(0)
     assert rt.again_refusal(r, events, decided=decided, trades=trades, now_ms=1 + now_add, attempt="A") == why
+
+
+# -- lot 5: shorts ----------------------------------------------------------------------------------
+
+def a_short(t_s):
+    return a_rec(t_s, id="fade--COINA-short", direction="short",
+                 entry={"reference_price": "3.45", "worst_entry": "3.40", "how": "the signal close"},
+                 stop="3.70", target={"price": "3.10", "kind": "2 R"},
+                 risk={"base": "reference", "base_amount": "10000", "base_set_at": "2026-10-02T10:00:00.000Z",
+                       "estimate": True, "per_plan": "0.01", "size": "389", "loss": "100.00"})
+
+
+class ShortTN(RecTN):
+    def __init__(self, tmp_path, **kw):
+        self.tn = TN(tmp_path, **kw)
+        sc = self.tn.sc
+        (sc.root / "capital.json").write_text(json.dumps({"reference_usd": "10000", "set_at": "2026-10-09T08:00:00Z"}))
+        self.r = a_short(sc.t)
+        (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
+        (sc.root / "recommendations" / f"{self.r['id']}.json").write_text(json.dumps(self.r))
+        rt.Notifier(root=sc.root, approval_dir=sc.approval, transport=sc.double, jeton=JETON, chat=CHAT,
+                    now_ms=sc.t * 1000, testnet_info=self.tn.book.http).run()
+        self.n = 0
+
+
+def test_a_short_sells_at_the_bid_is_protected_above_and_bought_back_at_its_target(tmp_path, sdk_types):
+    s = ShortTN(tmp_path)
+    p = s.proposal()
+    assert (p["network"], p["side"]) == ("testnet", "sell")
+    s.confirm()
+    s.tn.cycle(dt=2)
+    [entry] = s.tn.orders(buy=False)
+    #: 0.2 % under the bid 3.45 → 3.4431, at least the sell limit 3.40; 1 % of $10,000 / (3.70 − 3.4431) → 389
+    assert D(str(entry["px"])) >= D("3.40") and D(str(entry["sz"])) == 389 and not entry["reduce_only"]
+    s.tn.cycle(dt=11)
+    assert s.tn.held() == -389
+    stops = s.tn.stops()
+    assert len(stops) == 1 and all(o["side"] == "B" and o["trigger"] <= D("3.70") for o in stops.values())
+    targets = [o for o in s.tn.book.resting.values() if o["trigger"] is None]
+    assert len(targets) == 1 and targets[0]["side"] == "B" and targets[0]["limit"] <= D("3.10")
+    s.tn.tick("3.09")
+    for _ in range(3):
+        s.tn.cycle(dt=11)
+    assert s.tn.held() == 0
+    [closed] = s.tn.log("closed")
+    assert closed["outcome"] == "target" and D(closed["pnl_usd"]) > 0
+    kinds = [e["kind"] for e in recs.events_of(s.tn.sc.root, s.r["id"])]
+    assert kinds.count("filled") == 1 and kinds.count("exit") == 1
+
+
+def test_a_short_stopped_out_above_loses_about_one_r(tmp_path, sdk_types):
+    s = ShortTN(tmp_path)
+    s.confirm()
+    s.tn.cycle(dt=2)
+    s.tn.cycle(dt=11)
+    s.tn.tick("3.71")
+    for _ in range(3):
+        s.tn.cycle(dt=11)
+    assert s.tn.held() == 0
+    [closed] = s.tn.log("closed")
+    assert closed["outcome"] == "stop" and D("-1.2") < D(closed["r"]) < D("-0.9")
+
+
+def test_a_short_is_refused_under_its_sell_limit_at_approve(tmp_path, sdk_types):
+    s = ShortTN(tmp_path, mark="3.38")
+    s.tap("o", s.proposal()["message_id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    out = s.tap("a", card)
+    assert out["condition"] == "entree" and "under the sell limit 3.40" in out["reponse"]
+
+
+def test_a_short_sells_from_the_bid_never_under_its_sell_limit(tmp_path, sdk_types):
+    s = ShortTN(tmp_path)
+    s.tn.book.spread = D("0.045")                          # bid 3.405, ask 3.45
+    s.confirm()
+    s.tn.cycle(dt=2)
+    [entry] = s.tn.orders(buy=False)
+    #: 0.2 % under the BID 3.405 is 3.3982 — under the sell limit: the limit is the sell limit itself
+    assert D(str(entry["px"])) == D("3.40")
+
+
+def test_a_short_is_not_sent_once_the_price_reached_its_stop(tmp_path, sdk_types):
+    s = ShortTN(tmp_path)
+    s.confirm()
+    s.tn.tick("3.75")
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=False) == [] and "at or over the stop 3.70" in s.tn.log("no_trade")[0]["why"]
+
+
+def test_a_short_s_exit_is_written_at_its_buy_back(tmp_path, sdk_types):
+    s = ShortTN(tmp_path)
+    s.confirm()
+    s.tn.cycle(dt=2)
+    s.tn.cycle(dt=11)
+    s.tn.tick("3.09")
+    for _ in range(3):
+        s.tn.cycle(dt=11)
+    [exit_] = [e for e in recs.events_of(s.tn.sc.root, s.r["id"]) if e["kind"] == "exit"]
+    assert D(exit_["price"]) <= D("3.10") and D(exit_["size"]) == 389              # the buy-back, not the entry
+
+
+def test_a_short_s_buy_back_is_never_above_its_target():
+    from openinterests.research.momentum_breakout import testnet as tn
+    plan = recs.as_plan(a_rec(0, direction="short", stop="3.70", target={"price": "3.103745", "kind": "2 R"},
+                              entry={"reference_price": "3.45", "worst_entry": "3.40", "how": ""}))
+    assert tn.target_price(plan, 0) <= 3.103745 and tn.stop_price(3.703745, 0, short=True) <= 3.703745
+
+
+def test_a_short_whose_stop_is_refused_and_crossed_is_closed_by_a_buy(tmp_path, sdk_types):
+    s = ShortTN(tmp_path)
+    s.confirm()
+    original = s.tn.book.order
+
+    def refuse_triggers(name, is_buy, sz, px, order_type, reduce_only, cloid):
+        if "trigger" in order_type:
+            s.tn.book.calls.append({"verb": "order", "type": order_type})
+            return {"status": "ok", "response": {"type": "order", "data": {
+                "statuses": [{"error": "Invalid trigger price."}]}}}
+        return original(name, is_buy, sz, px, order_type, reduce_only, cloid)
+
+    s.tn.book.order = refuse_triggers
+    s.tn.cycle(dt=2)
+    s.tn.cycle(dt=11)
+    #: unprotected but UNDER its stop: the short is kept, nothing closed
+    assert s.tn.held() == -389 and not s.tn.log("close")
+    s.tn.tick("3.75")                                      # over the stop, no protection held
+    for _ in range(3):
+        s.tn.cycle(dt=11)
+    assert any(l.get("why") == "stop crossed before protection" for l in s.tn.log("close"))
+    assert s.tn.held() == 0
