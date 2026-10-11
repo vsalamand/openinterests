@@ -62,16 +62,16 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-07)
+## 2 · Position actuelle (2026-10-11)
 
-**Momentum Breakout Swing, règles v3, recommande en production ; sa
-campagne d'ordres Testnet est rouverte** au checkpoint du 2026-10-07 15:33 UTC
-sur `fae1a7f4` (GO Vincent, jusqu'au 2026-10-09 18:00 UTC), avec #757 : tout
-vendre à la Target, plus de stop suiveur ni de +2R, l'ordre d'entrée 0,2 %
-au-dessus du prix vendeur, chaque plan non pris garde sa page. Le même jour : la Target au moins
-2 % au-dessus de B (#753), les niveaux clés écartés de 2 % (#752), l'appui
-Telegram répondu avant la carte (#749). Compte : 90,60 USDC, aucune position.
-Trois trades, trois stops (AAVE #3, DOGE #15, SUI #17) ; AVAX #24 non exécuté.
+**Toutes les stratégies actives recommandent par un seul moteur et un seul circuit d'exécution**
+(`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). **Campagne
+Testnet `strategies-testnet-2026-10-11` OUVERTE** au checkpoint du 2026-10-11 07:3x UTC (GO Vincent,
+sept entrées confirmées) sur `40a980820974785dab5301d56233744f6a09432b`, jusqu'au 2026-10-18 18:00 UTC ;
+empreinte = couche machine + fermeture complète du chemin d'ordre, scripts des unités, données et
+fichiers d'unités (198 entrées). Relu : porte de retrait `refused_permission`, `campaign_open`, compte
+`0x2e50…6ba7` 90,60 USDC, aucune position, aucun ordre. Actives : Momentum v6, Ttttt v3 (longs).
+Le tableau ci-dessous date du 2026-10-07 (historique : `git log -p docs/PILOTAGE.md`).
 
 | composant | état exact |
 |---|---|
@@ -105,9 +105,11 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 
 **Ce qui revient à Vincent, et rien d'autre :**
 
-1. Au 2026-10-09 18:00 UTC : prolonger, arrêter ou ajuster la campagne, sur
-   le bilan de ses trades.
-   Un chantier d'édition de stratégie suit (mandat #756).
+1. Le checkpoint de la campagne `strategies-testnet-2026-10-11` (jusqu'au
+   2026-10-18 18:00 UTC) : S1 une recommandation de Ttttt, S2 une de Momentum,
+   chacune Approve → Confirm → un ordre Testnet protégé suivi jusqu'à sa sortie ;
+   S3 les écrans réels en 400 et 1 280 px. Arrêt sur toute issue UNKNOWN, une
+   position non protégée, une empreinte différente ou le disjoncteur.
 2. Le Mainnet : une décision distincte, jamais une bascule.
 3. Une reprise automatique quand une détection échoue : l'alerte existe
    (#714), la détection ne réessaie toujours pas.
