@@ -724,6 +724,18 @@ def rec_fiches(root, approval_dir, now_ms: int, label=None) -> list:
     return out
 
 
+def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, label=None) -> list:
+    """THE PAGES WRITTEN AT ONCE (Vincent, 2026-10-11): Markets and the trade pages of the recommendations just
+    proposed, before their lists get their buttons — the minute's render no longer races the card."""
+    from . import ui
+    from ..paper import dashboard
+    files = render_live(root, load_fiches(root), rendered_ms=now_ms, marks=marks, approval_dir=approval_dir, label=label)
+    keep = {k: v for k, v in files.items()
+            if k in ("index.html", "screener.html") or (k.startswith("momentum-breakout/") and "/trade/" in k)}
+    dashboard.write_site(keep, site_dir)
+    return sorted(keep)
+
+
 def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the

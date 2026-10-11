@@ -292,7 +292,12 @@ class Desk:
                                divergence=DIVERGENCE)
 
     def state(self, plan_id) -> dict:
-        """What the plan's page shows in its decision panel, read now."""
+        """What the plan's page shows in its decision panel, read now — Testnet's prices for display may serve
+        again for a few seconds (`Service.display_reads`); a press always reads them afresh."""
+        with self.service.display_reads():
+            return self._state(plan_id)
+
+    def _state(self, plan_id) -> dict:
         from . import testnet as tn
         from . import telegram as tg
         from ..machine.l4.rendering import refus_d_entree
