@@ -1,0 +1,445 @@
+{
+ "messages": {
+  "scripts/machine/momentum_trader.py::edit": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "cycle-filled",
+      "cycle-position-open",
+      "cycle-closed",
+      "cycle-partly-filled",
+      "cycle-rejected",
+      "cycle-not-executed"
+     ]
+    }
+   ]
+  },
+  "scripts/machine/momentum_trader.py::messages": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "cycle-order-sent",
+      "cycle-filled"
+     ]
+    }
+   ]
+  },
+  "scripts/machine/momentum_trader.py::send": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "cycle-order-sent",
+      "no-trade",
+      "alert-not-protected",
+      "trader-stopped"
+     ]
+    }
+   ]
+  },
+  "scripts/machine/momentum_trader_watch.py::main": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "trader-stopped"
+     ]
+    }
+   ]
+  },
+  "scripts/machine/momentum_trader_watch.py::send": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "trader-stopped",
+      "alert-not-protected"
+     ]
+    }
+   ]
+  },
+  "scripts/machine/momentum_unit_alert.py::main": {
+   "debt": "a unit's failure alert — no pinned text yet"
+  },
+  "src/openinterests/research/machine/l4/emission.py::_void": {
+   "debt": "a card that could not be recorded is marked void — no pinned text"
+  },
+  "src/openinterests/research/machine/l4/emission.py::proposer": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "card-order-possible",
+      "card-orders-off"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/machine/l4/reponse.py::_afficher": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "decided-confirmed",
+      "decided-rejected"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/machine/l4/reponse.py::_ouvrir": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "card-order-possible",
+      "btc-card-order-possible",
+      "card-orders-off"
+     ]
+    },
+    {
+     "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",
+     "states": [
+      "rec-card",
+      "rec-card-order-possible"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/machine/l4/reponse.py::_rearmer": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "card-order-possible"
+     ]
+    },
+    {
+     "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",
+     "states": [
+      "rec-card-order-possible"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/machine/l4/reponse.py::repondre": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "confirmation",
+      "btc-confirmation",
+      "card-above-max-price"
+     ]
+    },
+    {
+     "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",
+     "states": [
+      "rec-confirmation"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/machine/l4/reponse.py::reprendre": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "decided-confirmed",
+      "decided-rejected"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/machine/l4/service.py::_commande": {
+   "debt": "the bot's command replies — no pinned text"
+  },
+  "src/openinterests/research/machine/l4/service.py::_lien_web": {
+   "debt": "the retired /web pairing link"
+  },
+  "src/openinterests/research/momentum_breakout/notify.py::_closed_entries": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "card-plan-closed"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/notify.py::_edit_expired": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "expired"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/notify.py::_positions": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "position-open"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/notify.py::_propose": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "list-orders-off",
+      "list-orders-on"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/notify.py::_refresh_lists": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "list-orders-on",
+      "btc-list-orders-on"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/notify.py::_send": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "exit",
+      "exit-closed-by-you"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/notify.py::_upgrade": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "card-replaced"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/web_decide.py::send_message": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "card-order-possible"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/web_decide.py::send_photo": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "card-order-possible"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/paper/pilot.py::_send": {
+   "debt": "the EMA paper pilot's messages (retired 2026-09-30)"
+  },
+  "src/openinterests/research/recommendations_telegram.py::_refresh": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",
+     "states": [
+      "rec-list-orders-on"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/recommendations_telegram.py::run": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",
+     "states": [
+      "rec-list",
+      "rec-list-orders-on"
+     ]
+    }
+   ]
+  }
+ },
+ "page_paths": {
+  "patterns": [
+   "fiche-{id}.html",
+   "index.html",
+   "journal.html",
+   "lwc.js",
+   "market-{id}.html",
+   "momentum-breakout/{coin}/index.html",
+   "momentum-breakout/{coin}/trade/{n}/index.html",
+   "oi.css",
+   "oi.js",
+   "pair.html",
+   "plan-{id}.html",
+   "positions.html",
+   "scan-{id}.html",
+   "screener.html",
+   "search.html"
+  ],
+  "rule": "every address the site renders, as a pattern (tests/ux_surfaces.page_pattern), from a full render of the path scene (Momentum and another strategy): a new pattern — a new page, even from a function already registered — fails the CI until Vincent validates it"
+ },
+ "pages": {
+  "src/openinterests/research/momentum_breakout/market.py::plan_view": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "plan-before-the-trade",
+      "plan-valid-again"
+     ]
+    },
+    {
+     "manifest": "tests/fixtures/strategies/web/VALIDATED.json",
+     "states": [
+      "rec-trade-page"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/market.py::running_view": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "plan-after-the-fill",
+      "position-sui"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/market.py::standard_view": {
+   "debt": "a market's page without a plan — no pinned reference yet"
+  },
+  "src/openinterests/research/momentum_breakout/pages.py::fiche_page": {
+   "debt": "the former plan journal page (v2), redirected since 2026-10-06"
+  },
+  "src/openinterests/research/momentum_breakout/pages.py::page_candidate": {
+   "debt": "former Screener candidate page (v2)"
+  },
+  "src/openinterests/research/momentum_breakout/pages.py::page_scans": {
+   "debt": "former scans index (v2)"
+  },
+  "src/openinterests/research/momentum_breakout/pages.py::page_strategy": {
+   "debt": "former strategy page (v2)"
+  },
+  "src/openinterests/research/momentum_breakout/pages.py::page_strategy_v3": {
+   "debt": "former strategy page (v3)"
+  },
+  "src/openinterests/research/momentum_breakout/pages.py::render": {
+   "debt": "the full render's former Screener (overwritten by the frozen one)"
+  },
+  "src/openinterests/research/momentum_breakout/pages.py::render_live": {
+   "debt": "the live render's former Screener (overwritten by the frozen one)"
+  },
+  "src/openinterests/research/momentum_breakout/pages.py::render_plan": {
+   "debt": "former plan page (v2), redirected since 2026-10-06"
+  },
+  "src/openinterests/research/momentum_breakout/pages.py::shell": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "scan-0600"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/trades.py::ended_page": {
+   "debt": "a plan not taken, its page — no pinned reference yet"
+  },
+  "src/openinterests/research/momentum_breakout/trades.py::pages": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "journal"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/trades.py::trade_page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "trade-closed"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/ui.py::pages": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "screener",
+      "screener-0601",
+      "search",
+      "positions"
+     ]
+    },
+    {
+     "manifest": "tests/fixtures/strategies/web/VALIDATED.json",
+     "states": [
+      "rec-markets"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/web.py::pair_page": {
+   "debt": "the retired /web pairing page"
+  },
+  "src/openinterests/research/momentum_breakout/web.py::plan_page": {
+   "debt": "former plan page with the web decision (2026-10-04), redirected"
+  },
+  "src/openinterests/research/paper/dashboard.py::_momentum_home": {
+   "debt": "the paper dashboard's former home"
+  },
+  "src/openinterests/research/paper/dashboard.py::page_catalogue": {
+   "debt": "the paper dashboard's catalogue (EMA pilot, retired 2026-09-30)"
+  },
+  "src/openinterests/research/paper/dashboard.py::page_home": {
+   "debt": "the paper dashboard's home (EMA pilot, retired)"
+  },
+  "src/openinterests/research/paper/dashboard.py::page_journal": {
+   "debt": "the paper dashboard's journal (EMA pilot, retired)"
+  },
+  "src/openinterests/research/paper/dashboard.py::page_performance": {
+   "debt": "Performance — its body is pinned by `performance`, its builder not exercised"
+  },
+  "src/openinterests/research/paper/dashboard.py::page_trade": {
+   "debt": "the paper dashboard's trade page (EMA pilot, retired)"
+  },
+  "src/openinterests/research/strategies/builder_page.py::builder_page": {
+   "debt": "the Builder — validated on real screens, no pinned reference"
+  },
+  "src/openinterests/research/strategies/edit_page.py::edit_page": {
+   "debt": "the Builder's former edit page"
+  },
+  "src/openinterests/research/strategies/pages.py::catalogue": {
+   "debt": "the Strategies list — validated on real screens, no pinned reference"
+  },
+  "src/openinterests/research/strategies/preview_page.py::preview_page": {
+   "debt": "the Builder's preview — validated on real screens, no pinned reference"
+  }
+ },
+ "rule": "Every function that builds a visible page, and every place that sends or edits a visible Telegram message, is here (tests/test_ux_coverage.py): with its references, each pinned in a manifest Vincent validated — or, for what existed on 2026-10-11 without one, as named debt that can only shrink. A new surface without a validated reference fails the CI (Vincent, 2026-10-11)."
+}

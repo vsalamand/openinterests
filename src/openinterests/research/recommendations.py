@@ -44,30 +44,6 @@ def rr(r: dict) -> "D | None":
     return None if w == s else (abs(t - w) / abs(w - s)).quantize(D("0.1"))
 
 
-def risk_text(r: dict) -> str:
-    """The risk, as a dated estimate while the base is the reference amount (never Mainnet capital)."""
-    k = r["risk"]
-    pct = (D(k["per_plan"]) * 100).normalize()
-    loss = D(k["loss"]).quantize(D("0.01"))
-    if k.get("estimate"):
-        return f"{pct:f} % · est. ${loss:f} on ${D(k['base_amount']).normalize():f} ref · set {k['base_set_at'][:10]}"
-    return f"{pct:f} % · ${loss:f}"
-
-
-def card(r: dict, url: "str | None" = None) -> str:
-    """The Telegram card (HTML), short: no order button, ever."""
-    side = "Long" if r["direction"] == "long" else "Short"
-    worst = ("Max buy " if r["direction"] == "long" else "Min sell ") + r["entry"]["worst_entry"]
-    lines = [f"<b>{r['instrument'].split(':')[-1]}</b> · {side} · {r['strategy']['name']}",
-             f"{worst} · Stop {r['stop']} · Target {r['target']['price']}" + (f" · {rr(r)} R" if rr(r) is not None else ""),
-             f"Risk {risk_text(r)}",
-             f"Valid until {r['valid_until'][:16].replace('T', ' ')} UTC",
-             f"Rules v{r['strategy']['version']} · {r['strategy']['sha256'][:8]}"]
-    if url:
-        lines.append(f'<a href="{url.rstrip("/")}/{page_name(r)}">Open</a>')
-    return "\n".join(lines)
-
-
 EVENTS = ".events.jsonl"
 
 
@@ -124,4 +100,54 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
                                                              "at_ms": fill["at_ms"]}},
         "approval": None if attempt is None else {"intention_id": attempt},
         "strategy": r["strategy"],
+    }
+
+
+def readable(value) -> str:
+    """A criterion's value as a trader reads it: each number to four significant digits after its point at
+    most (68.029470215… → 68.0295, 0.0546757… → 0.05468, 2085700.54 → 2,085,701) — never a float's tail."""
+    import re
+
+    def one(m):
+        x = D(m.group(0))
+        if abs(x) >= 1000:
+            return f"{x.quantize(D(1)):,}"
+        if abs(x) >= 1:
+            return format(x.quantize(D("0.0001")).normalize(), "f")
+        return format(x.quantize(D("0.00001")).normalize(), "f") if x else "0"
+    return re.sub(r"-?\d+\.\d+|-?\d{4,}", one, str(value))
+
+
+def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int | None" = None,
+             now_ms: "int | None" = None, label=None) -> dict:
+    """THE RECOMMENDATION IN MOMENTUM'S PLAN SHAPE FOR ITS TRADE PAGE (Vincent, 2026-10-11: « rends le parcours
+    de trade de Momentum commun à toutes les stratégies »): the frozen template — chart, trade block, Approve
+    then Confirm — reads it as it reads a plan. Built from the record at each render, never stored. `label`
+    words a criterion (an element id → its name) where the record does not."""
+    from datetime import datetime, timezone
+    iso = lambda ms_: datetime.fromtimestamp(ms_ / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    p = as_plan(r, now_ms, events, attempt)
+    fill = p["execution"]["declared"]
+    ref = r["entry"].get("reference_price") or r["entry"]["worst_entry"]
+    word = label or (lambda e: e)
+    return {
+        "plan_id": r["id"], "specialist": r["strategy"]["id"], "strategy": r["strategy"],
+        "instrument": r["instrument"], "direction": r["direction"], "status": p["status"],
+        "entry": {"price": ref, "at": r["issued_at"]},
+        "entry_window": {**p["entry_window"], "state": "waiting" if p["status"] == "active" else "expired before entry"},
+        "signal_expires_at": r["valid_until"], "initial_stop": r["stop"],
+        "target": {"price": r["target"]["price"], "kind": r["target"]["kind"], "obstacles": []},
+        "reference_capital_usd": p["reference_capital_usd"], "risk_fraction": p["risk_fraction"],
+        "size_ref": p["size_ref"], "risk_ref_usd": str(r["risk"]["loss"]),
+        "risk_pct": str((D(str(r["risk"]["per_plan"])) * 100).normalize()),
+        "signal": None, "levels": None, "trades": [], "events": [], "scan_id": None, "rank": None,
+        "filters": [{"name": v.get("label") or word(v["element"]), "value": readable(v.get("value")), "rule": "",
+                     "read_at": iso(v["at_ms"]) if v.get("at_ms") else r["issued_at"]}
+                    for v in r.get("verdicts", [])],
+        "decision": {"choice": "pending"},
+        "execution": {"state": "declared" if fill else "not entered",
+                      "suggested": {"entry_price": ref, "at": r["issued_at"], "size": p["size_ref"]},
+                      "declared": None if fill is None else {**fill, "at": iso(fill["at_ms"])},
+                      "sales": []},
+        "approval": None if attempt is None else {"intention_id": attempt, "number": number},
     }

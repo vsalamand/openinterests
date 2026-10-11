@@ -171,33 +171,6 @@ def test_web_presses_and_telegram_presses_never_interleave(tmp_path, sdk_types):
 
 # -- a recommendation becomes an order again (Vincent, 2026-10-04, BRENTOIL) -----------------
 
-def test_a_recommendation_proposed_while_closed_becomes_a_testnet_order_once_reopened(
-        tmp_path, sdk_types):
-    from tests.test_momentum_testnet_trader import CAMPAIGN, _unblock
-    from openinterests.research.momentum_breakout import telegram as tg
-    tn = TN(tmp_path, go=False)                        # the campaign is closed
-    tn.notify()
-    tn.sc.open(PID)
-    old_card = tn.sc.card(PID)
-    assert tn.sc.double.envoyes[old_card]["reply_markup"] is None   # no button
-    #: the campaign reopens (GO, the operator's disarming), the trader says it
-    tn.write_go()
-    _unblock()(journal_path=tn.p["journal"], candidate=tg.STRATEGY_ID, run=CAMPAIGN,
-               why="GO Vincent (test)")
-    tn.trader.open_campaign()
-    tn.cycle()
-    out = tn.notify()
-    assert out["upgraded"] == [(PID, 1, 2)]
-    assert "replaced by #2" in tn.sc.double.envoyes[old_card]["text"]
-    assert desk(tn).state(PID)["panel"] == "to_decide"
-    #: decided on the web, two presses: one order
-    assert desk(tn).press(PID, "approve")["ok"] and desk(tn).press(PID, "confirm")["ok"]
-    tn.cycle(dt=2)
-    assert len(tn.orders(buy=True)) == 1
-    assert tn.notify().get("upgraded") is None         # never twice
-
-
-
 def _reopen(tn):
     from tests.test_momentum_testnet_trader import CAMPAIGN, _unblock
     from openinterests.research.momentum_breakout import telegram as tg

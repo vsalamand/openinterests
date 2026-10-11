@@ -126,7 +126,7 @@ def test_a_recommendation_proposal_is_shown_never_decided():
     p = {**rt.proposal(SOL, 7, NOW_S, off="the Testnet campaign is not open", url=URL), "strategy_id": "rec:ttttt"}
     assert REND.carte_recommandation(p) and REND.carte_a_la_demande(p) and REND.recommandation_seule(p)
     assert REND.refus_d_entree(p).startswith("Recommendation only")
-    assert rt.rec_id_of(p) == SOL["id"] and rt.page_of(p) == f"{URL}/rec-{SOL['id']}.html"
+    assert rt.rec_id_of(p) == SOL["id"] and rt.page_of(p) == f"{URL}/momentum-breakout/sol/trade/7"
     assert p["order_type"] == "none — the Testnet campaign is not open" and p["side"] == "buy"
 
 
@@ -146,3 +146,18 @@ def test_no_other_file_beside_the_records_is_ever_read_as_one(tmp_path):
     (d / "half.json").write_text('{"schema": "strategy-rec')
     (d / f"{SOL['id']}.json").write_text(json.dumps(SOL))
     assert [r["id"] for r in recs.read(tmp_path)] == [SOL["id"]] == [r["id"] for r in engine.recommendations(tmp_path)]
+
+
+def test_the_list_s_no_order_line_only_when_no_recommendation_of_it_is_an_order():
+    """Vincent, 2026-10-11: the lists said « no order can be sent » while their cards were Testnet orders."""
+    paper = {"network": "paper", "order_type": "none — the Testnet campaign is not open"}
+    order = {"network": "testnet", "order_type": "limit IOC 0.2 % over the Testnet ask …"}
+    assert rt._list_off([paper, paper]) == "the Testnet campaign is not open"
+    assert rt._list_off([paper, order]) is None and rt._list_off([order]) is None and rt._list_off([]) is None
+
+
+def test_a_criterion_s_value_reads_without_a_float_s_tail():
+    from openinterests.research.recommendations import readable
+    assert readable("68.029470215305613") == "68.0295" and readable("-0.0546757712") == "-0.05468"
+    assert readable("2085700.540000 vs 1616793.42") == "2,085,701 vs 1,616,793"
+    assert readable("A 1.6457 · B 2.1726") == "A 1.6457 · B 2.1726"

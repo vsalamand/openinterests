@@ -332,6 +332,8 @@ STRATEGY_NAMES = {"momentum-breakout-swing": STRATEGY}
 
 
 def strategy_name(f: dict) -> str:
+    if f.get("strategy"):                                    # a recommendation's plan names its strategy
+        return f["strategy"]["name"]
     spec = f.get("specialist") or "momentum-breakout-swing"
     return STRATEGY_NAMES.get(spec) or spec.replace("-", " ").capitalize()
 
@@ -353,48 +355,7 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def _rec_row(r: dict, ctx: dict) -> str:
-    """A RECOMMENDATION'S ROW (activation mandate lot 3): its market, its strategy, its side —
-    no Approve, no order; its page."""
-    from openinterests.research import recommendations as recs
-    values = ctx.get(r["instrument"])
-    price = price_text(values[1]) if values else price_text(r["entry"]["reference_price"] or r["entry"]["worst_entry"])
-    volume = volume_text(values[4]) if values else ""
-    rr = recs.rr(r)
-    side = "Long" if r["direction"] == "long" else "Short"
-    pill = f'<span class="pill {"" if r["direction"] == "long" else "short"}">{side}</span>'
-    return (f'<a class="row" href="{h(recs.page_name(r))}" data-kind="recommendation" data-coin="{h(r["instrument"])}">'
-            f'{logo(r["instrument"])}<div class="mid"><div class="name">{name(r["instrument"])}{pill}</div>'
-            f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(r["strategy"]["name"])}</span></div></div>'
-            f'<span class="col st">{pill}</span><span class="col">{h(volume.replace(" Vol", ""))}</span>'
-            f'<span class="col">{h(price)}</span><span class="col">{h(price_text(r["target"]["price"]))}</span>'
-            f'<span class="col pos">{"RR " + str(rr) if rr is not None else ""}</span>'
-            f'<div class="end"><div class="px">{h(price)}</div><div class="fig pos">{"RR " + str(rr) if rr is not None else ""}</div></div></a>')
-
-
-def recommendation_page(r: dict) -> str:
-    """A RECOMMENDATION'S PAGE: what to do, the rules that said so — short labels, no order."""
-    from openinterests.research import recommendations as recs
-    side = "Long" if r["direction"] == "long" else "Short"
-    rows = [("Strategy", r["strategy"]["name"]), ("Side", side),
-            ("Max buy" if r["direction"] == "long" else "Min sell", r["entry"]["worst_entry"]),
-            ("Reference", r["entry"]["reference_price"]), ("Stop", r["stop"]),
-            ("Target", f'{r["target"]["price"]} · {r["target"]["kind"]}'), ("RR", f"{recs.rr(r)} R"),
-            ("Risk", recs.risk_text(r)), ("Valid until", r["valid_until"][:16].replace("T", " ") + " UTC"),
-            ("Issued", r["issued_at"][:16].replace("T", " ") + " UTC"),
-            ("Rules", f'v{r["strategy"]["version"]} · {r["strategy"]["sha256"][:12]}')]
-    rows += [("Beyond limits", x) for x in r.get("beyond_limits", [])]
-    from . import web
-    body = (web.CSS + f'<a class="back sec" href="screener.html">‹ Markets</a>'
-            f'<div class="ptitle">{name(r["instrument"])} <span class="pill">{side}</span></div>'
-            '<div class="recfig">' + "".join(f'<div class="row"><div class="mid"><div class="sub">{h(k)}</div></div>'
-                                              f'<div class="end"><div class="px">{h(v)}</div></div></div>' for k, v in rows) + "</div>"
-            #: APPROVE THEN CONFIRM HERE TOO (execution mandate lot 3): the plan page's panel, read live
-            + web.decision_panel({"plan_id": r["id"]}))
-    return shell(f"{r['instrument']} · recommendation", "Markets", body, network="Mainnet", tabs=False)
-
-
-def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, recommendations=()) -> str:
+def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int) -> str:
     """The home page's body: header, then the positions and the trade candidates."""
     ctx = (capture or {}).get("ctx", {})
     last = scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None
@@ -429,9 +390,6 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, re
             f, "plan", price=price_text(price), volume=volume_text(values[4]) if values else "",
             figure=f"RR {rr}" if rr is not None else "RR —", fig_class="mut" if grey else "pos",
             grey=grey, href=page_href(f), net="main")))
-    #: THE RECOMMENDATIONS of the active strategies, newest first, by strategy name (activation lot 3)
-    for i, r in enumerate(recommendations):
-        rows.append((2, i, _rec_row(r, ctx)))
     if not rows:
         return head + (f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} '
                        f'Paris.</div>')
@@ -470,14 +428,11 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, positions_html: str, recommendations=()) -> dict:
+def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, positions_html: str) -> dict:
     """The pages of the frozen UX this delivery writes: the Screener at the home
     page and at its former address, the search, and Positions at its own."""
     home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
-                                                       testnet_marks=testnet_marks, now_ms=now_ms,
-                                                       recommendations=recommendations))
-    from openinterests.research import recommendations as recs
+                                                       testnet_marks=testnet_marks, now_ms=now_ms))
     return {**assets(), "index.html": home, "screener.html": home,
-            **{recs.page_name(r): recommendation_page(r) for r in recommendations},
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture)),
             "positions.html": shell("Positions", "Positions", positions_html)}

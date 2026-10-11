@@ -482,6 +482,10 @@ class Notifier:
         order — a new number on the same list, whose button now opens it; its
         former card says so. The former proposal sends nothing (no order goes
         through a recommendation) and is expired at its own deadline."""
+        #: NO FORMER PLAN IS PROPOSED AGAIN (execution mandate, decision 1; Vincent's STOP of 2026-10-11): Momentum
+        #: recommends through the common path; a structure still valid is re-issued as a recommendation
+        return
+
         from ..machine.l4 import registry as reg
         from ..machine.l4.cards import CARTES, cartes_ouvertes
         fiches = [f for f in self.store.all() if f["status"] == "active" and f.get("entry_window")
@@ -524,6 +528,10 @@ class Notifier:
 
     def _again(self, out) -> None:
         """Each request to propose a plan again, handled once (module doc, 2b)."""
+        #: NO FORMER PLAN IS PROPOSED AGAIN (execution mandate, decision 1; Vincent's STOP of 2026-10-11): Momentum
+        #: recommends through the common path; a structure still valid is re-issued as a recommendation
+        return
+
         got = registry.read(self.approval / AGAIN)
         if got["verdict"] != registry.INTACT:
             if got["verdict"] != registry.ABSENT:
@@ -601,6 +609,10 @@ class Notifier:
     def _reenter(self, out) -> None:
         """Each plan whose trade was closed by hand, still valid: proposed anew
         (module doc, 2c)."""
+        #: NO FORMER PLAN IS PROPOSED AGAIN (execution mandate, decision 1; Vincent's STOP of 2026-10-11): Momentum
+        #: recommends through the common path; a structure still valid is re-issued as a recommendation
+        return
+
         fiches = [f for f in self.store.all() if f["status"] == "active" and f.get("entry_window")
                   and f["approval"] and f["execution"]["state"] == "declared"]
         if not fiches:

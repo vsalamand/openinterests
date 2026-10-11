@@ -1,0 +1,281 @@
+"""THE COMMON TRADE PATH, RUN END TO END (Vincent, 2026-10-11: « ajoute un test de parcours qui exécute, pour
+Momentum et une autre stratégie, Markets → page de trade avec graphique → Approve → Confirm, puis liste
+Telegram → Open → carte »), on the strict Testnet double, through the real proposer, approval service, web
+desk and trader. Checked for each strategy: the network shown (Testnet on the page, « Testnet order » on the
+card), the chart on the trade page, ONE Markets row per (strategy, market) leading to Momentum's frozen trade
+page — no page of its own —, a list whose every row has its Open button, no list when nothing is to decide,
+Approve then Confirm writing one decision and the trader sending one order. The visible texts are pinned as
+references (tests/fixtures/strategies/), validated by Vincent (tests/test_ux_coverage.py)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+from decimal import Decimal as D
+from pathlib import Path
+
+import pytest
+
+from openinterests.research import recommendations as recs
+from openinterests.research import recommendations_telegram as rt
+from openinterests.research.machine.l4 import registry
+from openinterests.research.momentum_breakout import chart, pages as mpages, ui
+from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+from tests.test_momentum_notify import CHAT, JETON
+from tests.test_momentum_testnet_trader import TN
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+HERE = Path(__file__).parent / "fixtures" / "strategies"
+H4 = 4 * 3600 * 1000
+STRATEGIES = {"momentum": ("momentum-breakout-swing", "Momentum Breakout Swing", "COINA", 6),
+              "other": ("fade", "Divergence fade", "COINB", 1)}
+
+
+def a_rec(ident, name, coin, version, t_s, n=1):
+    return {"schema": recs.SCHEMA, "id": f"{ident}--{coin}-{n}", "issued_at": _iso(t_s * 1000 - 30_000 * n),
+            "close": _iso((t_s * 1000 // H4) * H4),
+            "strategy": {"id": ident, "name": name, "version": version, "sha256": "ab" * 32},
+            "network": "mainnet", "instrument": coin, "direction": "long",
+            "entry": {"reference_price": "3.45", "worst_entry": "3.5333", "how": "the signal close"},
+            "stop": "3.180", "target": {"price": "3.620", "kind": "weekly swing high"},
+            "valid_until": _iso(t_s * 1000 + 2 * 86_400_000), "valid_until_ms": t_s * 1000 + 2 * 86_400_000,
+            "risk": {"base": "reference", "base_amount": "10000", "base_set_at": "2026-09-01T08:00:00.000Z",
+                     "estimate": True, "per_plan": "0.01", "size": "283", "loss": "100.00"},
+            "beyond_limits": [], "status": "open", "events": [],
+            "verdicts": [{"element": "m.rsi", "label": "RSI", "value": "28.4123456", "at_ms": t_s * 1000 - 60_000}]}
+
+
+def _capture(root, t_ms, **marks):
+    """The capture's full row per market (open interest, mark, oracle, funding, 24h volume), as Momentum's."""
+    import gzip
+    from openinterests.research.momentum_breakout import capture
+    with gzip.open(root / f"{capture.PREFIX}{capture._day(t_ms)}{capture.SUFFIX}", "at") as f:
+        f.write(json.dumps({"t_ms": t_ms, "ctx": {c: ["1000000", m, m, "0.0000125", "12000000"]
+                                                   for c, m in marks.items()}}) + "\n")
+
+
+def _iso(ms):
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def pinned(name: str, text: str, folder: str) -> None:
+    vendor = chart.VENDOR.read_text(encoding="utf-8")
+    text = text.replace(vendor, "/* lightweight-charts sha256 " + hashlib.sha256(vendor.encode()).hexdigest() + " */")
+    path = HERE / folder / name
+    if os.environ.get("OI_UX_GOLDENS") == "write":
+        path.write_text(text, encoding="utf-8")
+    assert text == path.read_text(encoding="utf-8"), f"« {folder}/{name} » changed — Vincent's validation"
+
+
+class Path_:
+    """The scene: Momentum's Testnet scene, the circuit open; a recommendation of Momentum on COINA and one of
+    another strategy on COINB; the Mainnet capture and the 4h candles behind the charts."""
+
+    def __init__(self, tmp_path):
+        self.tn = TN(tmp_path)
+        sc, book = self.tn.sc, self.tn.book
+        book.szd["COINB"], book.marks["COINB"] = 0, D("3.45")
+        self.tn.main.mids["COINB"] = "3.45"
+        (sc.root / "capital.json").write_text(json.dumps({"reference_usd": "10000", "set_at": "2026-09-01T08:00:00Z"}))
+        _capture(sc.root, sc.t * 1000 - 60_000, COINA="3.45", COINB="3.45")
+        close = (sc.t * 1000 // H4) * H4
+        bars = [{"t": close - (60 - i) * H4, "o": "3.3", "h": "3.5", "l": "3.2", "c": str(D("3.3") + D(i) / 400)}
+                for i in range(60)]
+        chart.save_candles(sc.root, {"COINA": bars, "COINB": bars}, close_ms=close)
+        self.recs = {k: a_rec(i, nm, c, v, sc.t) for k, (i, nm, c, v) in STRATEGIES.items()}
+        (sc.root / recs.DIR).mkdir(parents=True, exist_ok=True)
+        for r in self.recs.values():
+            self.write(r)
+        self.n = 0
+
+    def write(self, r):
+        (self.tn.sc.root / recs.DIR / f"{r['id']}.json").write_text(json.dumps(r))
+
+    def propose(self):
+        sc = self.tn.sc
+        before = len(sc.double.envoyes)
+        out = rt.Notifier(root=sc.root, approval_dir=sc.approval, transport=sc.double, jeton=JETON, chat=CHAT,
+                          now_ms=sc.t * 1000, testnet_info=self.tn.book.http, url="http://dash").run()
+        return out, list(sc.double.envoyes.items())[before:]
+
+    def proposal(self, rec_id):
+        return next(l for l in reversed(registry.read(self.tn.sc.approval / "intentions.jsonl")["lines"])
+                    if l.get("event") == "proposée" and rt.rec_id_of(l) == rec_id)
+
+    def tap(self, gesture, message_id, rec_id):
+        self.n += 1
+        p = self.proposal(rec_id)
+        appui = {"id": f"p{self.n}", "from": {"id": CHAT}, "message": {"message_id": message_id, "chat": {"id": CHAT}},
+                 "data": f"{gesture}:{p['nonce']}"}
+        return self.tn.sc.service.traiter({"update_id": 800 + self.n, "callback_query": appui})
+
+    def site(self):
+        sc = self.tn.sc
+        #: AS PRODUCTION RENDERS: with Momentum's fiches (scripts/machine/paper.py), former plans included
+        return mpages.render_live(sc.root, mpages.load_fiches(sc.root), rendered_ms=sc.t * 1000,
+                                  marks={"COINA": D("3.45"), "COINB": D("3.45")}, approval_dir=sc.approval)
+
+    def desk(self):
+        return Desk(self.tn.sc.service, Sessions(self.tn.sc.root / "sessions.json", clock=lambda: self.tn.sc.t))
+
+
+def _lists(sent):
+    return [m for _, m in sent if m["text"].startswith("<b>") and "Markets ›" in m["text"]]
+
+
+def _rows(text):
+    return re.findall(r"^<b>([A-Z:]+)</b> ·", text, re.M)
+
+
+@pytest.mark.parametrize("channel", ["web", "telegram"])
+@pytest.mark.parametrize("which", ["momentum", "other"])
+def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
+    s = Path_(tmp_path)
+    ident, name, coin, _ = STRATEGIES[which]
+    r = s.recs[which]
+    out, sent = s.propose()
+    #: TELEGRAM — one list per strategy's pass, every row with its Open button, « Testnet order » on the card
+    #: EXACTLY what the path sends: one list per strategy's pass, nothing else (a new message from a known place fails)
+    assert len(sent) == 2 and len(_lists(sent)) == 2, [m["text"][:60] for _, m in sent]
+    [lst] = [m for m in _lists(sent) if m["text"].startswith(f"<b>{name} ·")]
+    buttons = [b["text"] for row in (s.tn.sc.double.envoyes[[k for k, m in sent if m is lst][0]]["reply_markup"] or
+                                     {"inline_keyboard": []})["inline_keyboard"] for b in row]
+    assert _rows(lst["text"]) == [coin] and buttons == [f"Open {coin}"]
+    assert "no order can be sent" not in lst["text"]
+    before = len(s.tn.sc.double.envoyes)
+    s.tap("o", s.proposal(r["id"])["message_id"], r["id"])
+    assert len(s.tn.sc.double.envoyes) == before + 1                        # Open sends the card, and only it
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    text = s.tn.sc.double.envoyes[card]["text"]
+    assert text.splitlines()[0] == f"<b>{name}</b>" and "· Testnet order" in text.splitlines()[1]
+    assert [b["text"] for b in s.tn.sc.double.envoyes[card]["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
+    #: MARKETS — one row for this strategy and market, leading to Momentum's frozen trade page
+    files = s.site()
+    assert not [k for k in files if k.startswith("rec-")]
+    home = files["index.html"]
+    hrefs = re.findall(r'<a class="row[^"]*" href="([^"]+)"[^>]*data-coin="' + coin + '"', home)
+    number = s.proposal(r["id"])["intention_id"].split("-")[2]
+    assert hrefs == [ui.trade_href(coin, int(number))]
+    page = files[ui.file_of(hrefs[0])]
+    assert '<div class="tchart">' in page and '"bars": [' in page.replace('"bars":[', '"bars": [')    # the chart
+    assert '<span class="sec" style="font-size:13px">Testnet</span>' in page and ">Mainnet<" not in page
+    assert f'id="oidecide" data-plan="{r["id"]}"' in page
+    #: APPROVE → CONFIRM, on the page or on the card (Vincent: « les tests de parcours valent sur tous les
+    #: canaux »): one decision, then the trader sends one order on this market
+    d = s.desk()
+    assert d.state(r["id"])["panel"] == "to_decide"
+    if channel == "web":
+        assert d.press(r["id"], "approve")["state"]["panel"] == "confirming"
+        assert d.press(r["id"], "confirm")["state"]["panel"] == "approved"
+    else:
+        assert s.tap("a", card, r["id"])["verdict"] == "confirmation_demandee"
+        assert "Testnet order" in s.tn.sc.double.envoyes[card]["text"].splitlines()[1]
+        s.tap("c", card, r["id"])
+        assert s.tn.sc.double.envoyes[card]["reply_markup"] is None            # decided: no button left
+        assert d.state(r["id"])["panel"] == "approved"                          # the page says it too
+    decided = [l for l in registry.read(s.tn.sc.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
+    assert [x["intention_id"] for x in decided] == [s.proposal(r["id"])["intention_id"]]
+    s.tn.cycle(dt=2)
+    assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
+    if which == "other" and channel == "web":
+        pinned("rec-list-orders-on.html", lst["text"], "telegram")
+        pinned("rec-card-order-possible.html", text, "telegram")
+        pinned("rec-markets.html", home, "web")
+        pinned("rec-trade-page.html", page, "web")
+
+
+def test_nothing_to_decide_sends_no_list_and_no_row_waits_without_a_button(tmp_path, sdk_types):
+    s = Path_(tmp_path)
+    s.propose()
+    #: a later pass of the same strategy on the same market, its first proposal still to decide
+    later = a_rec("fade", "Divergence fade", "COINB", 1, s.tn.sc.t + 4 * 3600, n=2)
+    later["issued_at"] = _iso((s.tn.sc.t + 4 * 3600) * 1000)
+    s.write(later)
+    s.tn.sc.t += 60
+    out, sent = s.propose()
+    assert out["lists"] == [] and _lists(sent) == []                       # nothing to decide: no list
+    assert [e["kind"] for e in recs.events_of(s.tn.sc.root, later["id"])] == ["not proposed"]
+    home = s.site()["index.html"]                                          # Markets: still ONE row on COINB
+    assert len(re.findall(r'data-coin="COINB"', home)) == 1
+    for _, m in s.tn.sc.double.envoyes.items():                            # every list row has its button
+        if m["text"].startswith("<b>") and "Markets ›" in m["text"]:
+            rows = _rows(m["text"])
+            keys = [b["text"] for row in (m["reply_markup"] or {"inline_keyboard": []})["inline_keyboard"] for b in row]
+            assert keys == [f"Open {c}" for c in rows], (rows, keys)
+
+
+def test_the_confirmation_screen_names_the_strategy_and_the_testnet_order(tmp_path, sdk_types):
+    s = Path_(tmp_path)
+    r = s.recs["other"]
+    s.propose()
+    s.tap("o", s.proposal(r["id"])["message_id"], r["id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    s.tap("a", card, r["id"])
+    text = s.tn.sc.double.envoyes[card]["text"]
+    n = s.proposal(r["id"])["intention_id"].split("-")[2]
+    assert text.splitlines()[:2] == ["<b>Divergence fade</b>", f"<b>Confirm #{n} COINB?</b> · Testnet order"]
+    pinned("rec-confirmation.html", text, "telegram")
+
+
+def test_a_former_momentum_plan_on_the_same_market_is_no_second_row(tmp_path, sdk_types):
+    """BRENTOIL three times in Markets (Vincent, 2026-10-11): two former Momentum plans and the recommendation
+    re-issued for one of their structures. A former plan is no plan to decide any more: ONE row per
+    (strategy, market) — the recommendation's."""
+    s = Path_(tmp_path)
+    s.tn.notify()                                                           # the scene's former plan (COINA), proposed
+    s.propose()
+    home = s.site()["index.html"]
+    rows = re.findall(r'data-coin="COINA"[^>]*>', home)
+    assert len(rows) == 1
+    r = s.recs["momentum"]
+    assert ui.trade_href("COINA", int(s.proposal(r["id"])["intention_id"].split("-")[2])) in home
+
+
+def _num(pattern, text):
+    m = re.search(pattern, re.sub(r"<[^>]+>", "", text))
+    assert m, (pattern, text[:300])
+    return D(m.group(1).replace(",", ""))
+
+
+@pytest.mark.parametrize("channel", ["web", "telegram"])
+@pytest.mark.parametrize("which", ["momentum", "other"])
+def test_what_is_shown_is_what_is_sent(tmp_path, sdk_types, which, channel):
+    """After Confirm (review before validation, 2026-10-11): the size shown on the card, the page and the
+    confirmation screen is ONE size — a 40 against 258 gap fails here —; the order the Testnet double received
+    has the side shown, a quantity never above the size shown and within 5 % of it (the order is sized at its
+    IOC limit, 0.2 % over the ask, the page at the price read), a limit never above the entry shown, and the
+    protection placed at the stop shown."""
+    s = Path_(tmp_path)
+    ident, name, coin, _ = STRATEGIES[which]
+    r = s.recs[which]
+    s.propose()
+    s.tap("o", s.proposal(r["id"])["message_id"], r["id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    card_text = s.tn.sc.double.envoyes[card]["text"]
+    page_lines = "\n".join(s.desk().state(r["id"])["preview"]["lines"])
+    shown = {"card": _num(r"Size ≈ ([\d.,]+) " + coin, card_text), "page": _num(r"Size ≈ ([\d.,]+) " + coin, page_lines)}
+    entry_max, stop = _num(r"Entry ≤ ([\d.,]+)", card_text), _num(r"Stop loss ([\d.,]+)", card_text)
+    assert "· LONG" in card_text
+    d = s.desk()
+    if channel == "web":
+        d.press(r["id"], "approve")
+        confirmation = s.tn.sc.double.envoyes[card]["text"]
+        d.press(r["id"], "confirm")
+    else:
+        s.tap("a", card, r["id"])
+        confirmation = s.tn.sc.double.envoyes[card]["text"]
+        s.tap("c", card, r["id"])
+    shown["confirmation"] = _num(r"Order: buy ≈ ([\d.,]+) " + coin, confirmation)
+    assert len(set(shown.values())) == 1, f"the size shown differs between surfaces: {shown}"
+    s.tn.cycle(dt=2)
+    [order] = s.tn.orders(buy=True)
+    sent_qty, sent_px = D(str(order["sz"])), D(str(order["px"]))
+    size = shown["card"]
+    assert order["buy"] is True and order["coin"] == coin and not order["reduce_only"]
+    assert size * D("0.95") <= sent_qty <= size, (sent_qty, size)
+    assert sent_px <= entry_max, (sent_px, entry_max)
+    s.tn.cycle(dt=11)
+    [protection] = s.tn.stops().values()
+    assert protection["side"] == "A" and protection["trigger"] == stop and protection["sz"] == sent_qty

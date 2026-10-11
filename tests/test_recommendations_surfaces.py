@@ -8,7 +8,6 @@ import json
 import pytest
 
 from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_notify as rn
 from openinterests.research.momentum_breakout import ui
 
 NOW = 1791_500_000_000
@@ -35,51 +34,32 @@ def write(root, *rs):
         (d / f"{r['id']}.json").write_text(json.dumps(r))
 
 
-def test_the_screener_shows_each_open_one_by_strategy_name_with_its_page(tmp_path):
-    write(tmp_path, rec(), rec("DOGE", valid=NOW - 1), rec("SOL", "short", id="fade--SOL-1"))
-    open_ = recs.open_ones(tmp_path, NOW)
-    assert [r["instrument"] for r in open_] == ["AVAX", "SOL"]                 # the expired one gone
-    files = ui.pages([], scan=None, capture=None, testnet_marks={}, now_ms=NOW, positions_html="", recommendations=open_)
+def test_a_recommendation_is_a_markets_row_and_the_frozen_trade_page_like_a_momentum_plan(tmp_path):
+    """Vincent, 2026-10-11: no page of its own — Momentum's trade path, common to every strategy: the same
+    Markets row (by strategy name, its RR), the same trade page (chart, trade block, Approve then Confirm,
+    Testnet), at its trade's address; no `rec-` page any more."""
+    from openinterests.research import recommendations_telegram as rt
+    from openinterests.research.machine.l4.proposal import Proposer
+    from openinterests.research.momentum_breakout import market, pages as mpages
+    avax = rec(valid=NOW + 3_600_000)
+    write(tmp_path, avax, rec("DOGE", valid=NOW - 1), {**avax, "id": "fade--AVAX-2"})
+    approval = tmp_path / "approval"
+    approval.mkdir()
+    w = Proposer(approval / "intentions.jsonl", strategy_id="rec:fade")
+    w.propose(rt.proposal(avax, 7, NOW // 1000, off="the Testnet campaign is not open"), boundary=7)
+    w.close()
+    fs = mpages.rec_fiches(tmp_path, approval, NOW)
+    #: one plan per (strategy, market): the proposed one; the expired one and the one never proposed gone
+    assert [(f["instrument"], f["plan_id"], f["approval"]["number"]) for f in fs] == [("AVAX", avax["id"], 7)]
+    files = ui.pages(fs, scan=None, capture=None, testnet_marks={"AVAX": "11.2"}, now_ms=NOW, positions_html="")
     home = files["screener.html"]
-    assert home.count('data-kind="recommendation"') == 2 and "Divergence fade" in home
-    assert 'href="rec-fade--AVAX-1791496800000.html"' in home and 'class="pill short">Short' in home
-    page = files["rec-fade--AVAX-1791496800000.html"]
-    for want in ("Max buy", "11.295", "10.933", "12.019 · 2 R", "2.0 R", "1 % · est. $5.00 on $500 ref · set 2026-10-02", "v1 · 3f2a9c41aa00"):
+    assert home.count('data-kind="plan"') == 1 and "Divergence fade" in home and 'data-kind="recommendation"' not in home
+    assert not [k for k in files if k.startswith("rec-")]
+    page = market.pages(fs, root=None, capture=None, marks={"AVAX": "11.2"}, scan=None, now_ms=NOW)[
+        ui.file_of(ui.trade_href("AVAX", 7))]
+    for want in ('id="oidecide" data-plan="fade--AVAX-1791496800000"', "Testnet"):
         assert want in page, want
-    #: THE EXECUTION MANDATE (lot 3): no button on the Markets row; the page carries the live decision
-    #: panel, whose buttons the desk shows only for a Testnet order it can take
-    assert "Approve" not in home and 'id="oidecide" data-plan="fade--AVAX-1791496800000"' in page
-
-
-def test_no_recommendation_leaves_the_screener_as_it_was(tmp_path):
-    bare = ui.pages([], scan=None, capture=None, testnet_marks={}, now_ms=NOW, positions_html="")
-    assert bare == ui.pages([], scan=None, capture=None, testnet_marks={}, now_ms=NOW, positions_html="", recommendations=[])
-
-
-def test_each_card_sent_once_without_any_button(tmp_path):
-    write(tmp_path, rec(), rec("SOL", "short", id="fade--SOL-1"))
-    payloads = []
-    sender = lambda token, chat, text, **kw: payloads.append({"token": token, "chat": chat, "text": text, **kw})  # noqa: E731
-    assert sorted(rn.send_new(tmp_path, token="t", chat=1, now_ms=NOW, sender=sender)) == ["fade--AVAX-1791496800000", "fade--SOL-1"]
-    assert rn.send_new(tmp_path, token="t", chat=1, now_ms=NOW, sender=sender) == []          # never twice
-    assert all(set(p) == {"token", "chat", "text"} for p in payloads)                         # no reply_markup
-    avax = next(p["text"] for p in payloads if "AVAX" in p["text"])
-    assert avax.splitlines()[:2] == ["<b>AVAX</b> · Long · Divergence fade",
-                                                    "Max buy 11.295 · Stop 10.933 · Target 12.019 · 2.0 R"]
-    assert "est. $5.00 on $500 ref" in avax and "Rules v1 · 3f2a9c41" in avax
-
-
-def test_the_card_goes_through_send_message_which_sets_no_buttons():
-    import inspect
-    from openinterests.notify import telegram
-    src = inspect.getsource(telegram.send_message)
-    assert "reply_markup" not in src and "sendMessage" in src
-    #: THE EXECUTION MANDATE (ratified 2026-10-10) makes `recommendations.py` the circuit's input (its
-    #: plan view names the attempt's intention): the old card sender alone keeps this guard; the
-    #: engine keeps its own (`test_no_order_path_a_message_is_not_an_order`)
-    mine = inspect.getsource(rn)
-    for banned in ("reply_markup", "inline_keyboard", "/exchange", "intention", "trader", "hl_transport"):
-        assert banned not in mine, banned
+    assert ">Mainnet<" not in page
 
 
 def test_the_script_refuses_without_its_settings_and_sends_nothing_now(tmp_path):
