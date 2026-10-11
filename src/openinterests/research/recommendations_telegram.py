@@ -372,8 +372,12 @@ class Notifier:
     """One run: a list per pass of an active strategy, its recommendations proposed on it, the
     lists kept up to date. Writes `intentions.jsonl` through the shared proposer only."""
 
-    def __init__(self, *, root, approval_dir, transport, jeton, chat, now_ms: int, url=None, testnet_info=None):
+    def __init__(self, *, root, approval_dir, transport, jeton, chat, now_ms: int, url=None, testnet_info=None,
+                 render=None):
         self.root, self.approval = Path(root), Path(approval_dir)
+        #: THE PAGES BEFORE THE BUTTONS (Vincent, 2026-10-11: « Plan » opened a 404 — the card came before its page):
+        #: once proposals are written, their trade pages are written, and only then do the lists get their buttons
+        self._render = render
         self._testnet_info = testnet_info or _testnet_reader()
         self.transport, self.jeton, self.chat, self.now_ms, self.url = transport, jeton, chat, now_ms, url
         self.sent = []
@@ -613,6 +617,20 @@ class Notifier:
             tmp.write_text(json.dumps(handled))
             os.replace(tmp, path)
 
+    def _pages_written(self, out) -> bool:
+        """The trade pages written now, once per run, before any button is added (Vincent, 2026-10-11)."""
+        if self._render is None:
+            return True
+        if "pages" not in out:
+            try:
+                self._render()
+                out["pages"] = ["written"]
+            except Exception as exc:                       # noqa: BLE001
+                log.error("pages not written before the buttons: %s", exc)
+                out["errors"].append(("pages", str(exc)[:200]))
+                out["pages"] = []
+        return bool(out["pages"])
+
     def _refresh(self, lists, ours, by_id, off, out) -> None:
         """Each recent list says its recommendations' states and keeps a button only for one still
         to decide. Edited only when it changed."""
@@ -644,6 +662,8 @@ class Notifier:
                     shown["text"], shown["keys"] = _sha(text), None
                     changed = True
                 if _sha(keyboard) != shown["keys"]:
+                    if keyboard and not self._pages_written(out):
+                        continue                           # no button before its page: the next run retries
                     self.transport.edit_message_reply_markup(self.jeton, self.chat, shown["message_id"],
                                                              reply_markup=keyboard or {"inline_keyboard": []})
                     shown["keys"] = _sha(keyboard)

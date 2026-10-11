@@ -130,3 +130,45 @@ def test_on_the_page_a_recommendation_that_is_no_order_says_why_and_decides_noth
     out = d.press(SOL["id"], "approve")
     assert out["ok"] is False and "Recommendation only" in out["say"]
     assert d.state("nope--X-1") == {"panel": "none"}
+
+
+def test_the_page_reads_testnet_once_for_a_few_seconds_and_the_capture_once_per_file(tmp_path):
+    """Vincent, 2026-10-11: the web's trade button lagged (1.3 s on the VPS: two full Testnet reads, two capture
+    reads per page). One Testnet read serves for TESTNET_FRESH_MS, dated when read; the capture is re-read only
+    when its file changes."""
+    from openinterests.research.momentum_breakout import capture
+    s = Scene(tmp_path)
+    calls = []
+    real = s.service._testnet_info
+    s.service._testnet_info = lambda body: (calls.append(body["type"]), real(body))[1]
+    d = desk(s, tmp_path)
+    d.state(SOL["id"]); d.state(SOL["id"])
+    assert calls.count("metaAndAssetCtxs") == 1
+    s.t += S.TESTNET_FRESH_MS // 1000 + 1
+    d.state(SOL["id"])
+    assert calls.count("metaAndAssetCtxs") == 2
+    reads = []
+    real_latest = capture.latest
+    capture.latest = lambda *a, **k: (reads.append(1), real_latest(*a, **k))[1]
+    try:
+        s.service._capture_seen = (None, None)
+        d.state(SOL["id"]); d.state(SOL["id"])
+        assert len(reads) == 1
+        capture_at(s.root, s.t * 1000 - 1000, SOL="110.30")                 # the file changes
+        d.state(SOL["id"])
+        assert len(reads) == 2
+    finally:
+        capture.latest = real_latest
+
+
+def test_a_press_always_reads_testnet_afresh(tmp_path):
+    """The display's cache never serves a press: Confirm a second after Approve reads Testnet again."""
+    s = Scene(tmp_path)
+    calls = []
+    real = s.service._testnet_info
+    s.service._testnet_info = lambda body: (calls.append(body["type"]), real(body))[1]
+    d = desk(s, tmp_path)
+    d.state(SOL["id"])
+    n = calls.count("metaAndAssetCtxs")
+    d.press(SOL["id"], "approve")
+    assert calls.count("metaAndAssetCtxs") > n

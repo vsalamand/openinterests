@@ -159,6 +159,10 @@ def testnet_reader():
     return read
 
 
+#: A Testnet price read serves again this long (the web's panel and the card's refusals read it together)
+TESTNET_FRESH_MS = 5_000
+
+
 class Service:
     """Le récepteur assemblé sur un transport FOURNI.
 
@@ -173,6 +177,7 @@ class Service:
         #: LA LECTURE PUBLIQUE DE HYPERLIQUID TESTNET (aucune clé) : le prix
         #: d'une carte d'ordre Testnet, lu à l'appui.
         self._testnet_info = testnet_info or testnet_reader()
+        self._testnet_seen, self._capture_seen, self._display = {}, (None, None), False
         self._approbateur = config["approbateur"]
         self._momentum = config.get("momentum", MOMENTUM_DEFAUT)
         self._transport, self._pause = transport, pause
@@ -235,10 +240,19 @@ class Service:
         (« xyz:BRENTOIL ») is read on its own dex."""
         from ...paper.model import parse_utc
         dex = coin.split(":", 1)[0] if ":" in coin else None
-        meta, ctxs = self._testnet_info({"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})})
+        now_ms = parse_utc(self._now()) * 1000
+        #: ONE READ FOR A FEW SECONDS, FOR THE PAGE'S DISPLAY ONLY (Vincent, 2026-10-11: the web's trade button
+        #: lagged — two full reads of Testnet's markets per page, 0.9 s on the VPS): while the web panel reads
+        #: its state (`display_reads`), a price read within TESTNET_FRESH_MS serves again, dated when read. A
+        #: PRESS — Approve, Confirm — always reads Testnet afresh: a stop reached a second ago refuses it.
+        got = self._testnet_seen.get(dex) if self._display else None
+        if got is None or now_ms - got[0] > TESTNET_FRESH_MS:
+            got = (now_ms, self._testnet_info({"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}))
+            self._testnet_seen[dex] = got
+        at, (meta, ctxs) = got
         for asset, ctx in zip(meta["universe"], ctxs):
             if asset["name"] == coin and ctx.get("markPx") is not None:
-                return ctx["markPx"], parse_utc(self._now()) * 1000
+                return ctx["markPx"], at
         return None
 
     def _testnet_plans(self) -> frozenset:
@@ -291,6 +305,34 @@ class Service:
             out["testnet_busy"] = self._testnet_busy(proposition)
         return out
 
+    def display_reads(self):
+        """The web panel's state read: Testnet's prices may serve again for TESTNET_FRESH_MS (never a press's)."""
+        import contextlib
+
+        @contextlib.contextmanager
+        def scope():
+            self._display = True
+            try:
+                yield
+            finally:
+                self._display = False
+        return scope()
+
+    def _capture_now(self, now_ms: int):
+        """The capture's last row, re-read only when today's file changed (every five minutes): its 2.4 MB were
+        decompressed twice per page (0.3 s on the VPS)."""
+        from pathlib import Path as _Path
+        from ...momentum_breakout import capture
+        day = _Path(self._momentum) / f"{capture.PREFIX}{capture._day(now_ms)}{capture.SUFFIX}"
+        try:
+            st = day.stat()
+            key = (str(day), st.st_mtime_ns, st.st_size)
+        except OSError:
+            key = None
+        if key is None or self._capture_seen[0] != key:
+            self._capture_seen = (key, capture.latest(self._momentum, now_ms=now_ms))
+        return self._capture_seen[1]
+
     def _recommendation(self, rec_id: str, proposition=None):
         """A recommendation's record, read at the press — a local file — in the plan shape the Testnet
         circuit reads (`recommendations.as_plan`), with the last Mainnet price the capture wrote (no
@@ -306,7 +348,7 @@ class Service:
             return None
         price = None
         try:
-            c = capture.latest(self._momentum, now_ms=parse_utc(self._now()) * 1000)
+            c = self._capture_now(parse_utc(self._now()) * 1000)
             v = (c or {}).get("ctx", {}).get(r["instrument"])
             if v:
                 price = (v[1], c["t_ms"])

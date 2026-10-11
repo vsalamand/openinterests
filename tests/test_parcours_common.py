@@ -96,8 +96,27 @@ class Path_:
     def propose(self):
         sc = self.tn.sc
         before = len(sc.double.envoyes)
+        self.site_dir = sc.root.parent / "site"
+
+        def render():
+            mpages.write_now(sc.root, self.site_dir, now_ms=sc.t * 1000, approval_dir=sc.approval,
+                             marks={"COINA": D("3.45"), "COINB": D("3.45")})
+        #: EVERY BUTTON ADDED POINTS AT A PAGE THAT EXISTS (Vincent, 2026-10-11: « Plan » opened a 404)
+        real = sc.double.edit_message_reply_markup
+
+        def keyboard(jeton, chat, message_id, *, reply_markup=None):
+            for row in (reply_markup or {}).get("inline_keyboard", []):
+                for b in row:
+                    nonce = b["callback_data"].split(":", 1)[1]
+                    p = next(l for l in registry.read(sc.approval / "intentions.jsonl")["lines"]
+                             if l.get("event") == "proposée" and l.get("nonce") == nonce)
+                    page = self.site_dir / ui.file_of(ui.trade_href(p["coin"], int(p["intention_id"].split("-")[2])))
+                    assert page.exists(), f"a button before its page: {page}"
+            return real(jeton, chat, message_id, reply_markup=reply_markup)
+        sc.double.edit_message_reply_markup = keyboard
         out = rt.Notifier(root=sc.root, approval_dir=sc.approval, transport=sc.double, jeton=JETON, chat=CHAT,
-                          now_ms=sc.t * 1000, testnet_info=self.tn.book.http, url="http://dash").run()
+                          now_ms=sc.t * 1000, testnet_info=self.tn.book.http, url="http://dash", render=render).run()
+        sc.double.edit_message_reply_markup = real
         return out, list(sc.double.envoyes.items())[before:]
 
     def proposal(self, rec_id):

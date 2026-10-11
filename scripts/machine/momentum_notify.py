@@ -33,6 +33,24 @@ def dashboard_url(environ) -> "str | None":
     return environ.get("OI_DASHBOARD_URL") or environ.get("OI_PAPER_DASHBOARD_URL") or None
 
 
+def _pages_now(environ, now_ms):
+    """Writes Markets and the new trade pages into the dashboard's site, with Testnet's marks — or None when the
+    site is unknown (the minute's render then writes them)."""
+    site = environ.get("OI_PAPER_SITE") or (environ.get("OI_PAPER_DIR") and str(Path(environ["OI_PAPER_DIR"]) / "site"))
+    if not site:
+        return None
+
+    def render():
+        from openinterests.research import recommendations_telegram as rt
+        from openinterests.research.momentum_breakout import pages as mp
+        from openinterests.research.strategies import words
+        meta, ctxs = rt._testnet_reader()({"type": "metaAndAssetCtxs"})
+        marks = {a["name"]: c["markPx"] for a, c in zip(meta["universe"], ctxs) if c.get("markPx")}
+        mp.write_now(environ["OI_MOMENTUM_DIR"], site, now_ms=now_ms, approval_dir=environ["OI_APPROVAL_DIR"],
+                     marks=marks, label=lambda e: (words.LABELS.get(e) or (e,))[0])
+    return render
+
+
 def main(environ=None, *, transport=None, clock=None) -> int:
     environ = os.environ if environ is None else environ
     try:
@@ -57,9 +75,11 @@ def main(environ=None, *, transport=None, clock=None) -> int:
     #: each card opened on demand by the approval service
     from openinterests.research import recommendations_telegram as rt
     try:
+        now_ms = int(notifier.clock() * 1000)
         r = rt.Notifier(root=environ["OI_MOMENTUM_DIR"], approval_dir=environ["OI_APPROVAL_DIR"],
                         transport=notifier.transport, jeton=environ["OI_TG_TOKEN_AGENT"], chat=chat,
-                        now_ms=int(notifier.clock() * 1000), url=dashboard_url(environ)).run()
+                        now_ms=now_ms, url=dashboard_url(environ),
+                        render=_pages_now(environ, now_ms)).run()
         print("recommendations: " + ", ".join(f"{k} {len(v)}" for k, v in r.items()), flush=True)
     except Exception as exc:                                # noqa: BLE001 — Momentum's run is not held back
         print(f"recommendations: not sent this run ({type(exc).__name__}: {str(exc)[:200]})", file=sys.stderr)
