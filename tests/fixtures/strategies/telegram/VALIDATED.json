@@ -7,10 +7,10 @@
   "rec-list-orders-on": "c7b5550683bd69171724bb7a1dd79b75883b27c4a30a176501f4f8ef204d6e10",
   "rec-list": "8a201fa0ab9d19ff4f838d9a8da8fa480247712ff0dc5bde7f45ae0291ab95c5"
  },
- "validated": null,
- "submitted": {
+ "validated": {
+  "by": "Vincent",
   "at": "2026-10-11",
-  "to": "Vincent",
-  "with": "real screens and messages, #877"
+  "words": "\u00ab Oui je valide \u00bb (2026-10-11)",
+  "from": "The real screens and messages of #877 (49daefc1): Markets, ATOM #52 (Momentum), SOL #54 (Ttttt) at 400 and 1 280 px on a copy of the production data, and the Telegram cards, list and confirmation of a recommendation on Momentum's common path"
  }
 }
