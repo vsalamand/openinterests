@@ -469,3 +469,34 @@ def test_the_production_digest_pins_the_entry_points_and_the_binance_table():
               #: reached ONLY through the scripts own imports (the follow service, the paper pilot)
               "research/momentum_breakout/follow.py", "research/paper/pilot.py"):
         assert k in d, k
+
+
+
+# -- review before the Testnet GO, BLOCKER on 5f88b8f4: units changed while the trader runs ----------------
+
+@pytest.mark.parametrize("change", ["unit added", "execstart changed"])
+def test_a_unit_changed_while_running_refuses_the_former_go_without_clearing_the_cache(tmp_path, change):
+    """Same process, the closure's cache NOT cleared: the digest computed, a GO accepted; then a unit
+    added, or an ExecStart pointed at another script — the former GO is refused."""
+    from openinterests.research.machine.execution import ExecutionRefusal
+    repo = _repo_copy(tmp_path)
+    pkg = repo / "src" / "openinterests"
+    before = campaign.closure_digest(pkg, repo)
+    go = _go(tmp_path, before)
+    assert campaign.read_go(go, account="0xA", now_s=1.8e9, digest=before)["campaign"] == "c"
+    (repo / "scripts" / "machine" / "other_engine.py").write_text("print('another engine')\n")
+    if change == "unit added":
+        (repo / "deploy" / "openinterests-other.service").write_text(
+            "[Service]\nExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/other_engine.py\n")
+    else:
+        unit = repo / "deploy" / "openinterests-strategies-engine.service"
+        unit.write_text(unit.read_text().replace("scripts/machine/strategies_engine.py", "scripts/machine/other_engine.py"))
+    after = campaign.closure_digest(pkg, repo)                     # no _CLOSURES.clear()
+    assert after != before and "scripts/machine/other_engine.py" in after
+    with pytest.raises(ExecutionRefusal, match="another code than the one running"):
+        campaign.read_go(go, account="0xA", now_s=1.8e9, digest=after)
+
+
+def test_the_unit_files_themselves_are_in_the_digest():
+    d = campaign.modules_digest()
+    assert "deploy/openinterests-momentum-trader.service" in d and "deploy/openinterests-strategies-engine.service" in d

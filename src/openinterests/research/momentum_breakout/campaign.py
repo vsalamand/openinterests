@@ -139,13 +139,18 @@ def closure_digest(base: "Path | None" = None, repo: "Path | None" = None) -> di
     included — changes the digest."""
     base = Path(base) if base is not None else _PACKAGE
     repo = Path(repo) if repo is not None else (base.parents[1] if base != _PACKAGE else _REPO)
-    key = (base, repo)
+    #: THE UNITS ARE READ AT EVERY CALL, and their files are part of the digest (review before the Testnet
+    #: GO, BLOCKER on 5f88b8f4): a unit added, or an ExecStart changed, while the trader runs changes the
+    #: digest at once; only the import closure is cached, keyed by the very scripts the units run
+    units = sorted((repo / "deploy").glob("*.service"))
+    scripts = tuple(unit_scripts(repo))
+    key = (base, repo, scripts)
     if key not in _CLOSURES:
-        scripts = unit_scripts(repo)
         modules = order_path_closure(base, scripts=[repo / x for x in scripts])
         _CLOSURES[key] = ([(x, repo / x) for x in scripts] + [(m, base / m) for m in modules]
                           + [(f, base / f) for f in data_files(base, modules)])
-    return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in _CLOSURES[key]}
+    files = [(str(u.relative_to(repo)), u) for u in units] + _CLOSURES[key]
+    return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in files}
 
 
 def modules_digest() -> dict:
