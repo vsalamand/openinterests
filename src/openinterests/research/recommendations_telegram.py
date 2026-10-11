@@ -97,8 +97,17 @@ def strategy_name_of(proposee: dict) -> str:
 
 
 def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, testnet=None) -> str:
-    """THE CARD, in the validated grammar (`momentum_breakout/telegram.plan_card`): a header, the
-    validity, why no order can be sent, then Price, Entry, Stop loss, Target, RR, Size, Risk."""
+    """THE CARD — Momentum's validated card itself (`momentum_breakout/telegram.plan_card`), the strategy named
+    first (Vincent, 2026-10-10/11): the same figures as the trade page (the size rule at the price now). A short,
+    which Momentum's card does not know, keeps the same grammar on its own figures."""
+    if _long(r):
+        from openinterests.research import recommendations as _recs
+        view = _recs.as_fiche(r, number=number)
+        view["approval"] = None
+        body = tg.plan_card(view, number, page_url=page_url, price=price,
+                            testnet={"proposee": {}, "busy": testnet.get("busy")} if testnet else None,
+                            off=None if testnet else (off or tg.NO_ORDER_DEFAULT))
+        return "\n".join([_b(esc(r["strategy"]["name"])), body])
     d, coin, n = _decimals(r), r["instrument"], figures(r)
     side = "LONG" if _long(r) else "SHORT"
     #: THE STRATEGY FIRST, on its own line (Vincent, 2026-10-10: « identifier facilement la stratégie »)
@@ -135,7 +144,7 @@ def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, 
                  + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
     lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['risk_pct']:f} %)"))
     if page_url:
-        lines += ["", f'<a href="{esc(page_url)}">Recommendation ›</a>']
+        lines += ["", f'<a href="{esc(page_url)}">Plan ›</a>']
     return "\n".join(lines)
 
 
@@ -218,6 +227,12 @@ def list_text(group: dict, rows: list, *, off: "str | None", now_ms: int, url=No
     return "\n".join(lines)
 
 
+def _trade_href(coin: str, number: int) -> str:
+    """The trade page's address — Momentum's frozen template, every strategy's (Vincent, 2026-10-11)."""
+    from openinterests.research.momentum_breakout import ui
+    return ui.trade_href(coin, number)
+
+
 def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
     """The 23-field sealed proposal, from the recommendation alone (execution mandate §3.2)."""
     key, n = strategy_key(r["strategy"]["id"]), figures(r)
@@ -236,7 +251,7 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
         "notional_estimate": str(n["notional"]),
         "objective": (f"recommendation {r['id']} · {s['name']} v{s['version']} {s['sha256'][:12]}"
                       f" · valid until {r['valid_until']}"
-                      + (f" · page {str(url).rstrip('/')}/{recs.page_name(r)}" if url else "")),
+                      + (f" · page {str(url).rstrip('/')}{_trade_href(r['instrument'], number)}" if url else "")),
         "order_type": f"none — {off}", "quantity": str(r["risk"]["size"]),
         "reason": "\n".join([f"{s['name']} · {r['direction']}",
                              *[f"• {v['element']} {v.get('value')}" for v in r.get("verdicts", [])]]),
@@ -330,6 +345,16 @@ def no_order_reason(root, now_ms: int) -> str:
     if not state.get("open"):
         return "the Testnet campaign is not open"
     return "the common order circuit is not delivered yet"
+
+
+def _list_off(proposals) -> "str | None":
+    """THE LIST'S ⛔ LINE (Vincent, 2026-10-11: corrected): said only when NO recommendation of the list can
+    send an order — never while one of them is a Testnet order — with their reasons."""
+    ps = list(proposals)
+    if not ps or any(p.get("network") != NETWORK for p in ps):
+        return None
+    why = sorted({str(p.get("order_type", "")).partition(" — ")[2] for p in ps} - {""})
+    return "; ".join(why) or None
 
 
 def _testnet_reader():
@@ -443,15 +468,35 @@ class Notifier:
         numbers = [signal_number(l.get("intention_id", "")) or 0 for l in lines]
         for key, g in sorted(self._groups(fresh).items(), key=lambda kv: kv[1]["at_ms"]):
             g["recs"].sort(key=lambda r: r["instrument"])
+            #: ONLY WHAT CAN BE DECIDED IS LISTED (Momentum's frozen rule, Vincent 2026-10-11): a recommendation
+            #: waiting behind a live proposal of its strategy on its market is never a row without a button,
+            #: and a pass with nothing to decide sends no list
+            key_ = strategy_key(g["recs"][0]["strategy"]["id"])
+            free, taken = [], set()
+            for r in g["recs"]:
+                why = self._blocked(lines, key_, r["instrument"], r["id"]) or (
+                    f"another recommendation of this strategy on {r['instrument']} is on this list" if r["instrument"] in taken else None)
+                if why:
+                    if not any(e.get("kind") == "not proposed" for e in recs.events_of(self.root, r["id"])):
+                        recs.note(self.root, r["id"], {"kind": "not proposed", "why": why, "at_ms": self.now_ms})
+                    continue
+                taken.add(r["instrument"])
+                free.append(r)
+            if not free:
+                continue
+            g["recs"] = free
             n = max(numbers, default=0)
             planned = {}
             for r in g["recs"]:
                 n += 1
                 planned[r["id"]] = n
             numbers.append(n)
+            #: EACH PROPOSAL IS BUILT BEFORE THE LIST: the list says, as the cards, whether an order can be sent
+            built = {r["id"]: self._fiche(r, planned[r["id"]], circuit) for r in g["recs"]}
+            list_off = _list_off(built.values())
             if key not in lists:
                 rows = [{"r": r, "number": planned[r["id"]], "state": "to decide", "nonce": None} for r in g["recs"]]
-                text = list_text(g, rows, off=off, now_ms=self.now_ms, url=self.url)
+                text = list_text(g, rows, off=list_off, now_ms=self.now_ms, url=self.url)
                 rendu = self.transport.send_message(self.jeton, self.chat, text, html=True)
                 self.sent.append(text)
                 lists[key] = {"message_id": rendu["message_id"], "text": _sha(text), "keys": _sha(None),
@@ -465,16 +510,9 @@ class Notifier:
             try:
                 writer = Proposer(self.approval / INTENTIONS, strategy_id=strategy_key(g["recs"][0]["strategy"]["id"]),
                                   nonces=_nonce)
-                key_ = strategy_key(g["recs"][0]["strategy"]["id"])
                 for r in g["recs"]:
-                    blocked = self._blocked(lines, key_, r["instrument"], r["id"])
-                    if blocked:
-                        if not any(e.get("kind") == "not proposed" for e in recs.events_of(self.root, r["id"])):
-                            recs.note(self.root, r["id"], {"kind": "not proposed", "why": blocked,
-                                                           "at_ms": self.now_ms})
-                        continue
                     try:
-                        line = writer.propose(self._fiche(r, planned[r["id"]], circuit),
+                        line = writer.propose(built[r["id"]],
                                               boundary=planned[r["id"]], message_id=lists[key]["message_id"])
                     except Exception as exc:               # noqa: BLE001 — the next run proposes it
                         log.error("proposal of %s failed: %s", r["id"], exc)
@@ -583,19 +621,20 @@ class Notifier:
             if self.now_ms - shown["at"] > KEEP_MS:
                 continue
             rs = [by_id[i] for i in shown.get("recs", []) if i in by_id]
-            blocked = {i for i in shown.get("recs", []) if any(e.get("kind") == "not proposed" for e in recs.events_of(self.root, i))}
-            if not rs or any(i not in ours and i not in blocked for i in shown.get("recs", []) if i in by_id
-                             and by_id[i]["status"] == "open" and by_id[i]["valid_until_ms"] > self.now_ms):
-                continue                                   # a proposal is being written
+            #: A ROW ONLY FOR A RECOMMENDATION PROPOSED: one waiting behind another has none (Vincent, 2026-10-11)
+            rs = [r for r in rs if r["id"] in ours]
+            if not rs:
+                continue
             g = self._groups(rs)
             g = next(iter(g.values())) if len(g) == 1 else None
             if g is None:
                 continue
             rows = [{"r": r, "number": signal_number(ours[r["id"]]["intention_id"]) if r["id"] in ours else None,
-                     "state": "waiting" if r["id"] in blocked and r["id"] not in ours else _state(r, self.now_ms),
+                     "state": _state(r, self.now_ms),
                      "nonce": ours.get(r["id"], {}).get("nonce"),
                      "coin": r["instrument"]} for r in sorted(rs, key=lambda r: r["instrument"])]
-            text = list_text(g, rows, off=off, now_ms=self.now_ms, url=self.url)
+            text = list_text(g, rows, off=_list_off([ours[r["id"]] for r in rs if r["id"] in ours]) if any(
+                r["id"] in ours for r in rs) else off, now_ms=self.now_ms, url=self.url)
             keyboard = tg.list_keyboard([{**x, "number": x["number"]} for x in rows if x["nonce"]])
             if _sha(text) == shown["text"] and _sha(keyboard) == shown["keys"]:
                 continue

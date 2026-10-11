@@ -131,7 +131,8 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "risk": dict(base, per_plan=d["risk"]["risk_per_plan"], size=str(plan["size_ref"]),
                          loss=str(plan.get("loss") or plan.get("risk_ref_usd"))),
             "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
-            "verdicts": [{"element": v.element, "value": v.value, "at_ms": v.at_ms} for v in verdict["verdicts"] if v.state == ev.PASS],
+            "verdicts": [{"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms}
+                         for v in verdict["verdicts"] if v.state == ev.PASS],
             "status": "open", "events": [{"at": issued_at, "kind": "issued"}]})
     return out, why
 
@@ -142,6 +143,12 @@ def _name(root, d: dict) -> str:
         return store.name(root, d["id"])
     except store.StoreRefusal:
         return d["name"]
+
+
+def _label(element: str) -> str:
+    """A criterion's name as the Builder words it (the trade page's « Why this plan »)."""
+    from . import words
+    return (words.LABELS.get(element) or (element,))[0]
 
 
 def active_documents(root) -> list:

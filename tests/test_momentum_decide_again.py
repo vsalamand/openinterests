@@ -41,52 +41,6 @@ def rejected(tmp_path):
     return tn
 
 
-def test_a_rejected_plan_is_proposed_again_under_a_new_number_then_decided(tmp_path,
-                                                                           sdk_types):
-    tn = rejected(tmp_path)
-    d = desk(tn)
-    st = d.state(PID)
-    assert st["panel"] == "rejected" and st["again"] is True
-    out = d.press(PID, "again")
-    assert out["ok"] and out["state"]["panel"] == "reopening" and len(requests(tn)) == 1
-    tn.notify()
-    first, second = proposals(tn)
-    assert signal_number(second["intention_id"]) == signal_number(first["intention_id"]) + 1
-    assert second["message_id"] == first["message_id"]            # the same list
-    f = tn.sc.store.load(PID)
-    assert (f["approval"]["intention_id"], f["decision"]["choice"]) == (
-        second["intention_id"], "pending")
-    assert [e["kind"] for e in f["events"]][-1] == "sent"
-    #: the former decision stays as it was written
-    decisions = [l for l in tn.lines("decisions.jsonl") if l.get("event") in ("approuvée", "refusée")]
-    assert [(l["intention_id"], l["event"]) for l in decisions] == [(first["intention_id"], "refusée")]
-    assert d.state(PID)["panel"] == "to_decide"
-    assert d.press(PID, "approve")["ok"] and d.press(PID, "confirm")["ok"]
-    tn.cycle(dt=2)
-    assert len(tn.orders(buy=True)) == 1 and tn.held() == 361
-
-
-def test_an_approval_never_executed_is_proposed_again(tmp_path, sdk_types):
-    tn = TN(tmp_path)
-    tn.notify()
-    tn.confirm()
-    tn.tick("3.54")                                    # the ask above the buy limit: no trade
-    tn.cycle(dt=2)
-    assert tn.orders(buy=True) == []
-    tn.notify()
-    d = desk(tn)
-    st = d.state(PID)
-    assert st["panel"] == "not_executed" and st["again"] is True
-    assert "above the buy limit" in st["say"]
-    tn.tick("3.45")
-    assert d.press(PID, "again")["ok"]
-    tn.notify()
-    assert len(proposals(tn)) == 2
-    tn.confirm()
-    tn.cycle(dt=2)
-    assert len(tn.orders(buy=True)) == 1
-
-
 def test_an_approval_confirmed_while_the_trader_was_stopped_sends_nothing_then_again(
         tmp_path, sdk_types):
     """THE CONSUMPTION WINS: an approval not consumed in time is never sent —
@@ -114,63 +68,6 @@ def test_a_filled_trade_is_not_decided_again(tmp_path, sdk_types):
     d = desk(tn)
     assert "again" not in d.state(PID)
     assert not d.press(PID, "again")["ok"] and requests(tn) == []
-
-
-@pytest.mark.parametrize("change, why", [
-    (lambda tn, f: f.update(status="closed"), "the plan has ended"),
-    (lambda tn, f: setattr(tn.sc, "t", tn.sc.t + 3 * 86400), "the plan expired"),
-])
-def test_a_plan_no_longer_valid_is_not_proposed_again(tmp_path, sdk_types, change, why):
-    tn = rejected(tmp_path)
-    f = tn.sc.store.load(PID)
-    change(tn, f)
-    tn.sc.store.save(f)
-    st = desk(tn).state(PID)
-    assert st["again"] is False and why in st["again_why"]
-    assert not desk(tn).press(PID, "again")["ok"] and requests(tn) == []
-
-
-def test_pressed_twice_one_new_proposal(tmp_path, sdk_types):
-    tn = rejected(tmp_path)
-    d = desk(tn)
-    assert d.press(PID, "again")["ok"]
-    twice = d.press(PID, "again")
-    assert not twice["ok"] and "already asked" in twice["say"]
-    tn.notify()
-    tn.notify()
-    assert len(proposals(tn)) == 2 and len(requests(tn)) == 1
-
-
-def test_a_run_cut_after_the_proposal_adopts_it_never_proposes_twice(tmp_path, sdk_types,
-                                                                     monkeypatch):
-    tn = rejected(tmp_path)
-    desk(tn).press(PID, "again")
-    original = notify.Notifier._again_sent
-
-    def cut(self, f, line, *, adopted=False):
-        raise Crash()
-    monkeypatch.setattr(notify.Notifier, "_again_sent", cut)
-    with pytest.raises(Crash):
-        tn.notify()
-    monkeypatch.setattr(notify.Notifier, "_again_sent", original)
-    tn.notify()
-    first, second = proposals(tn)
-    assert tn.sc.store.load(PID)["approval"]["intention_id"] == second["intention_id"]
-
-
-def test_the_rejected_card_keeps_its_decision_and_the_list_opens_the_new_card(tmp_path,
-                                                                             sdk_types):
-    tn = rejected(tmp_path)
-    [card] = [m for m in tn.sc.double.envoyes.values() if m["text"].startswith("<b>#1 COINA")]
-    desk(tn).press(PID, "again")
-    tn.notify()
-    assert card["text"] == "<b>#1 COINA · rejected</b> · no order"
-    new = tn.sc.proposal(PID)
-    [listed] = [m for m in tn.sc.double.envoyes.values() if m["reply_markup"]
-                and "Open COINA" in json.dumps(m["reply_markup"])]
-    assert listed["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == f"o:{new['nonce']}"
-    tn.sc.open(PID)
-    assert tn.sc.card(PID) is not None and tn.sc.press("a", PID)["verdict"] == "confirmation_demandee"
 
 
 def test_again_needs_the_header_like_every_press(tmp_path, sdk_types):
@@ -216,17 +113,21 @@ def _declared_by_hand(tn):
                   now_ms=tn.sc.t * 1000)
 
 
-@pytest.mark.parametrize("scene, why", [
-    (_consumable, "its approval is still being carried out"),
-    (_filled, "a trade was taken on it"),
-    (_declared_by_hand, "a trade was taken on it"),
-])
-def test_the_notifier_judges_each_request_itself(tmp_path, sdk_types, scene, why):
-    tn = TN(tmp_path)
-    tn.notify()
-    scene(tn)
+
+
+def test_a_former_plan_is_never_proposed_again_nor_upgraded_nor_reentered(tmp_path, sdk_types):
+    """Execution mandate, decision 1 (Vincent's STOP of 2026-10-11, BRENTOIL listed three times): Momentum
+    recommends through the common path; a former plan sends no new order — rejected and asked again, its
+    proposal reopened, or its trade closed by hand, nothing new is proposed. Its structure, still valid, is a
+    recommendation (tests/test_recommendations_trader.py covers deciding again and the upgrade there)."""
+    tn = rejected(tmp_path)
+    before = proposals(tn)
     _forged(tn)
+    n = notify.Notifier(root=tn.sc.root, approval_dir=tn.sc.approval, transport=tn.sc.double, jeton="j", chat=1,
+                        clock=lambda: tn.sc.t, testnet_info=tn.book.http)
+    n.now_s, n.now_ms = int(tn.sc.t), int(tn.sc.t) * 1000
+    out = {"proposed": [], "not_sent": [], "decided": [], "closed": [], "notified": [], "busy": None}
+    for step in (n._upgrade, n._again, n._reenter):
+        step(out)
     tn.notify()
-    assert len(proposals(tn)) == 1
-    state = json.loads((tn.sc.root / notify.STATE).read_text())
-    assert state["again"]["forged"] == f"not proposed again: {why}"
+    assert proposals(tn) == before and "upgraded" not in out

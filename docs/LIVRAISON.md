@@ -104,7 +104,11 @@ l'exception de `deploy/run-qa.sh` ; `.claude/skills/checkpoint/` ; ce fichier ;
 visibles de Telegram validés par Vincent : tout changement visible attend sa
 validation (décision Vincent 2026-10-03, « un changement doit être validé,
 toujours ») ; `tests/fixtures/momentum/web/` — les pages du tableau de bord
-validées, au même titre (décision Vincent 2026-10-04).
+validées, au même titre (décision Vincent 2026-10-04) ; `tests/fixtures/strategies/` — les
+textes et pages des recommandations de toutes les stratégies sur le parcours commun ;
+`tests/fixtures/ux/` et `tests/test_ux_coverage.py` — le registre des surfaces visibles et sa
+dette figée : toute nouvelle page ou tout nouveau message visible exige une référence validée,
+sinon la CI échoue (décision Vincent 2026-10-11).
 
 **Une réécriture d'histoire** (`--amend`, `push --force`) se relit : la CI
 rejuge la nouvelle tête sur la PR, et c'est ce verdict-là qui compte.

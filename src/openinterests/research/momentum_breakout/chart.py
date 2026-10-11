@@ -120,9 +120,10 @@ def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = N
         "from": start // 1000, "dec": price_decimals(entry),
         "levels": [float(o["price"]) for o in t.get("obstacles", []) if o["price"] != t["price"]],
         "keys": key_levels(fiche, entry),
+        #: the structure's points, for a plan that has one (a recommendation of another strategy has none)
         "abc": [{"name": n, "price": float(s[p]), "time": _ms(s[a]) // H4_MS * H4_MS // 1000}
                 for n, p, a in (("A", "origin", "origin_at"), ("B", "entry", "entry_at"),
-                                ("C", "low", "low_at"))],
+                                ("C", "low", "low_at"))] if s else [],
     }
 
 

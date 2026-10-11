@@ -11,7 +11,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research import recommendations_notify as rn  # noqa: E402
 
 NAMES = ("OI_MOMENTUM_DIR", "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT")
 

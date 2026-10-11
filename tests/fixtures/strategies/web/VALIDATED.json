@@ -1,0 +1,13 @@
+{
+ "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
+ "states": {
+  "rec-markets": "199ad3dca3a72ce438ea96fbd2eeee387e3ca4ac395f562864ab1453c15f1859",
+  "rec-trade-page": "e914ffc79f8beedb3faea8e6d6cdf2cd4bf31b771e99cef86f4ac529b6cc5faf"
+ },
+ "validated": null,
+ "submitted": {
+  "at": "2026-10-11",
+  "to": "Vincent",
+  "with": "real screens and messages, #877"
+ }
+}

@@ -689,13 +689,42 @@ def write(root, site_dir, *, rendered_ms: int, marks=None) -> list:
     return sorted(files)
 
 
-def _recommendations(root, now_ms) -> list:
-    """The active strategies' open recommendations (activation lot 3); none without a root."""
+def rec_fiches(root, approval_dir, now_ms: int, label=None) -> list:
+    """EVERY STRATEGY'S RECOMMENDATION AS A PLAN OF THE FROZEN TRADE PAGE (Vincent, 2026-10-11): each open one,
+    or one whose trade runs, with its latest proposal's number — the page is then at its trade's address."""
     from openinterests.research import recommendations as recs
-    return recs.open_ones(root, now_ms) if root else []
+    from openinterests.research import recommendations_telegram as rt
+    from ..machine.l4 import registry
+    from ..paper.model import signal_number
+    import os
+    if root is None:
+        return []
+    folder = approval_dir or os.environ.get("OI_APPROVAL_DIR")
+    from ..machine.l4.lifecycle import EN_VOL, VIVANTE, fin_locale
+    etat = registry.read(Path(folder) / "intentions.jsonl") if folder else {"lines": ()}
+    lines = etat.get("lines", ())
+    last = {}
+    for l in lines:
+        if l.get("event") == "proposée" and rt.is_recommendation(l):
+            last[rt.rec_id_of(l)] = l
+    out = []
+    for r in recs.read(root):
+        ev = recs.events_of(root, r["id"])
+        filled = any(e.get("kind") == "filled" for e in ev)
+        exited = any(e.get("kind") == "exit" for e in ev)
+        l = last.get(r["id"])
+        #: ONE PLAN PER (STRATEGY, MARKET), as Momentum's: the recommendation whose proposal is to decide, or
+        #: whose trade runs — never every recommendation still valid (Markets showed seven ETH rows)
+        live = l is not None and fin_locale(etat, l["intention_id"])["fin"] in (VIVANTE, EN_VOL)
+        if not ((live and r["status"] == "open" and r["valid_until_ms"] > now_ms) or (filled and not exited)):
+            continue
+        out.append(recs.as_fiche(r, events=ev, attempt=None if l is None else l["intention_id"],
+                                 number=None if l is None else signal_number(l["intention_id"]),
+                                 now_ms=now_ms, label=label))
+    return out
 
 
-def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None) -> dict:
+def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the
     marks included (they were lost every minute before, 2026-10-04) — and
@@ -717,12 +746,17 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: THE FROZEN UX (2026-10-05): the Screener is the home page, Positions moves
     #: to its own address, the search lists the strategy's markets.
     scans_v3 = [r for r in load_scans(root) if r.get("rules_version") == 3]
+    recos = rec_fiches(root, approval_dir, rendered_ms, label)
+    #: ONE MARKETS, ONE POSITIONS: a recommendation is a row and a position like a Momentum plan; a FORMER plan
+    #: is never a plan to decide any more (execution mandate, decision 1: its structure, still valid, is a
+    #: recommendation) — only its trade, if one runs (Vincent, 2026-10-11: BRENTOIL three times)
+    former = [f for f in fiches if not ui.is_candidate(f, rendered_ms)]
     files.update(ui.pages(
-        fiches, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
+        former + recos, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
         capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
-        now_ms=rendered_ms, recommendations=_recommendations(root, rendered_ms),
+        now_ms=rendered_ms,
         positions_html=web.CSS + web.positions_body(
-            fiches, marks=marks or {}, candles_of=lambda f: chart.load_candles(root, f["instrument"]))))
+            fiches + recos, marks=marks or {}, candles_of=lambda f: chart.load_candles(root, f["instrument"]))))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     from . import market, trader
     #: THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does
@@ -737,11 +771,11 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     account = acct["value"] if acct else None
     latest = capture.latest(root, now_ms=rendered_ms)
     files.update(market.pages(
-        fiches, root=root, capture=latest, marks=marks or {},
+        former + recos, root=root, capture=latest, marks=marks or {},
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
         account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {},
         levs={f["instrument"]: market.asset_leverage(state.get("account"), f["instrument"])
-              for f in fiches if f.get("status") == "active" and f["execution"]["state"] == "not entered"
+              for f in fiches + recos if f.get("status") == "active" and f["execution"]["state"] == "not entered"
               and f.get("entry_window")}))
     #: POSITIONS, JOURNAL, TRADES AND ORDERS (frozen UX, boards 03 to 06).
     from . import trades
