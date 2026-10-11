@@ -65,11 +65,12 @@ graphique construit par OpenInterests.
 ## 2 · Position actuelle (2026-10-11)
 
 **Toutes les stratégies actives recommandent par un seul moteur et un seul circuit d'exécution**
-(`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). **Campagne
-Testnet `strategies-testnet-2026-10-11` OUVERTE** au checkpoint du 2026-10-11 07:3x UTC (GO Vincent,
-sept entrées confirmées) sur `40a980820974785dab5301d56233744f6a09432b`, jusqu'au 2026-10-18 18:00 UTC ;
-empreinte = couche machine + fermeture complète du chemin d'ordre, scripts des unités, données et
-fichiers d'unités (198 entrées). Relu : porte de retrait `refused_permission`, `campaign_open`, compte
+(`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
+trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
+contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-11 09:52 UTC (GO Vincent, sept
+entrées confirmées) sur `6f362799388c7b389307a7c34050f7cdbb7bc047`, jusqu'au 2026-10-18 18:00 UTC ;
+empreinte de 196 entrées. Relu : porte de retrait `refused_permission`, `campaign_open`, compte
 `0x2e50…6ba7` 90,60 USDC, aucune position, aucun ordre. Actives : Momentum v6, Ttttt v3 (longs).
 Le tableau ci-dessous date du 2026-10-07 (historique : `git log -p docs/PILOTAGE.md`).
 
