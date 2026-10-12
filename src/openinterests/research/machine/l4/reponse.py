@@ -256,10 +256,10 @@ class Repondeur:
                 if papiere:
                     self._premiers_papier[(nonce, auteur)] = self._now()
                 #: THE ONE SENTENCE, ONLY WHEN THE FIGURES CHANGED (Vincent, 2026-10-12)
-                ecran = texte_confirmation(proposition, confirmer_avant=limite, prix=self._prix_de(proposition),
-                                           fenetre=fenetre, cotation=cotation) + f"\n\n⚠️ {papier.esc(dit)}"
+                nouvel = texte_confirmation(proposition, confirmer_avant=limite, prix=self._prix_de(proposition),
+                                            fenetre=fenetre, cotation=cotation) + f"\n\n⚠️ {papier.esc(dit)}"
                 self._transport.answer_callback_query(self._jeton, appui_id, dit)
-                self._transport.edit_message_text(self._jeton, self._chat, message_id, ecran, html=papiere)
+                self._transport.edit_message_text(self._jeton, self._chat, message_id, nouvel, html=papiere)
                 self._transport.edit_message_reply_markup(self._jeton, self._chat, message_id,
                                                           reply_markup=_clavier_confirmation(nonce))
                 return {**verdict, "verdict": REFUSE, "condition": "cotation", "reponse": dit}
