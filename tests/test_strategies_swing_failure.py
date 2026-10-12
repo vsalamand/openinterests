@@ -341,3 +341,40 @@ def test_a_disabled_choice_does_not_look_choosable():
     from pathlib import Path
     from openinterests.research.strategies import builder_page
     assert ".seg button:disabled{opacity:.3;cursor:default}" in Path(builder_page.__file__).read_text()
+
+
+# -- the replay's findings, decided by Vincent (2026-10-12) ------------------------------------------------
+
+def _activate(root, ident, at_ms):
+    from openinterests.research import activations
+    p = Path(root) / activations.PATH
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a") as f:
+        f.write(json.dumps({"strategy": ident, "version": 1, "event": "activate", "sha256": "x",
+                            "at": engine.rec.iso(at_ms)}) + "\n")
+
+
+def test_a_rejection_before_the_activation_is_missed_never_issued_late(root):
+    """Replay finding 2: activated two candles after a rejection, the first pass issued it at its own prices.
+    Vincent: only rejections after the activation — one before is missed."""
+    cs, d = scene(), composed([sweep()])
+    _activate(root, d["id"], cs[B + 22]["t"])                                 # after the rejection's close
+    recs, why = engine.judge(d, {"X": at(cs, B + 23)}, root=root, sizes={"X": 2}, daily_full=lambda c: [],
+                             close_ms=cs[B + 23]["t"] + H4, issued_at="pass")
+    assert recs == [] and why["X"].startswith("rejection of ") and why["X"].endswith("before the strategy's activation")
+    _activate(root, d["id"], cs[B + 19]["t"])                                 # a new activation before it
+    recs, _ = engine.judge(d, {"X": at(cs, B + 23)}, root=root, sizes={"X": 2}, daily_full=lambda c: [],
+                           close_ms=cs[B + 23]["t"] + H4, issued_at="pass")
+    assert [r["id"] for r in recs] == [key(cs, B + 20)]
+
+
+def test_a_newer_rejection_carries_the_combined_signal(root):
+    """Replay finding 3, Vincent: the most recent rejection carries the signal — one signal, its stop beyond its
+    own wick; the older rejection is replaced."""
+    k = B + 25
+    cs = drop_at(k)
+    put(cs, B + 22, h="110.8", c="105")                                       # a second rejection of the same high
+    d = composed([sweep(), DROP])
+    got = passes(root, d, cs, range(B + 20, B + 30))
+    assert [(x[0], x[1], x[2]) for x in got] == [(k, key(cs, B + 22), True)]
+    assert engine.recommendations(root)[0]["stop"] == "110.81"

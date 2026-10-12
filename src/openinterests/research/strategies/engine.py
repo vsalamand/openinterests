@@ -98,12 +98,26 @@ def signal_key(coin: str, comp: dict, plan: dict) -> str:
     return f"{coin}-{plan['signal_close_ms']}"
 
 
+def _activated_ms(root, ident: str) -> "int | None":
+    """When the version of `ident` in service was activated (its last « activate », Apply included), or None
+    when the register has none (a strategy in service before the register)."""
+    from datetime import datetime
+    from openinterests.research import activations
+    at = next((e.get("at") for e in reversed(activations.entries(root))
+               if e.get("strategy") == ident and e.get("event") == "activate"), None)
+    try:
+        return int(datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp() * 1000) if at else None
+    except ValueError:
+        return None
+
+
 def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str) -> tuple:
     """(recommendations, {coin: why not}) for one active version on this close's readings — pure
     but for the capital read."""
     comp = composition.read(d)
     amount, base = _capital(root, d)
     out, why = [], {}
+    activated = _activated_ms(root, d["id"])
     for coin, r in sorted(readings.items()):
         verdict = ev.evaluate(d, r)
         if not verdict["selected"]:
@@ -120,6 +134,11 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
         plan = composer.plan(d, r, sz=sizes[coin], capital_usd=amount, daily_full=daily_full(coin))
         if isinstance(plan, str):
             why[coin] = plan
+            continue
+        #: A REJECTION BEFORE THE ACTIVATION IS MISSED, never issued late (Vincent, 2026-10-12, the replay's
+        #: finding 2): the activation of the version in service is the start
+        if plan.get("sweep") and activated is not None and int(plan["sweep"]["close_ms"]) <= activated:
+            why[coin] = f"rejection of {rec.iso(int(plan['sweep']['t']))} before the strategy's activation"
             continue
         key = signal_key(coin, comp, plan)
         worst = plan.get("worst_entry") or plan.get("buy_limit")
