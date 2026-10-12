@@ -62,7 +62,7 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-11)
+## 2 · Position actuelle (2026-10-12)
 
 **Toutes les stratégies actives recommandent par un seul moteur et un seul circuit d'exécution**
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
@@ -74,23 +74,8 @@ empreinte de 197 entrées. Montré = envoyé (#885) : l'ordre envoyé est la cot
 Apply (#884). Relu : porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7`
 90,94 USDC, positions WLD #56, ALGO #60, TIA #70 (longs) protégées en réduction seule (6 ordres).
 Actives : Momentum v6 (long), Ttttt v4 (short).
-Le tableau ci-dessous date du 2026-10-07 (historique : `git log -p docs/PILOTAGE.md`).
-
-| composant | état exact |
-|---|---|
-| détection v3 après chaque clôture 4h | en service depuis le 2026-10-02 13:23 UTC (#696) ; premier plan réel HBAR (14:36 UTC) ; défauts du premier cycle corrigés (#710, #712) |
-| règles du 2026-10-03 | en production (#715) : B pour la structure seulement, limite d'achat qui laisse 2R jusqu'à la Target, un seul RR par plan (prix de détection, puis remplissage) ; textes visibles épinglés et validés par Vincent |
-| parcours Telegram (liste, carte, confirmation, messages) | contrat mobile unique en production, GO Vincent (#711, #715, `docs/machine/MOMENTUM-TELEGRAM-UX.md`) |
-| alerte d'échec de détection | installée (#714) : une détection qui échoue est dite dans Telegram |
-| exécution Testnet | négociant démarré le 2026-10-02 16:54 UTC (#708, #709 ; `docs/machine/MOMENTUM-TESTNET.md`) : un ordre IOC à Confirm, un trade par contrat, risque 1 % du capital de référence (500 $) au stop ; compte public `0x2e50…6ba7`, agent « oi-bot-testnet » ; porte de retrait `refused_permission` ; GO jusqu'au 2026-10-09 18:00 UTC |
-| reprise après redémarrage du VPS | la clé vit dans `/run` : le négociant reste arrêté, le veilleur sans clé alerte ; reprise par `scripts/machine/momentum_testnet_key.sh` puis démarrage |
-| parcours AAVE (2026-10-04) | livré : taille à la limite IOC réellement envoyée (ask Testnet lu à l'envoi, plafonds scellés, risque et RR au remplissage), un seul message édité après Confirm, carte = graphique 4h avant le trade, tableau de bord graphique d'abord (Plan, Scan, Positions, Performance Momentum), rendus Telegram et web épinglés |
-| premier trade Testnet | AAVE #3 : 0,5 à 181,57 (règle d'avant : 0,37 % de risque), stop et vente posés ; sorti au stop 177,82 le 2026-10-04 21:19 UTC, −1,96 $ (−1,07R) |
-| BTC #2 (plan émis sous l'ancienne règle) | rejeté par Vincent |
-| gestes de trading sur le web (2026-10-05) | Close position (deux appuis, vente reduce-only, « closed by you »), Propose again (rejeté ou non exécuté, nouveau numéro), ré-entrée sur le même plan après « closed by you » seulement (après un stop, le plan est fini) ; aucun encore utilisé en réel |
-| revue SUI #17 (2026-10-06) | adresses `/momentum-breakout/<actif>/trade/<n>`, anciens liens redirigés ; bloc position aux chiffres d'Hyperliquid (levier réglé, marge, liquidation) ; un seul message Telegram par trade de l'ordre à la sortie, au style des cartes ; « incomplete » levé seulement sur preuve par bougies 1 minute couvrant toute la coupure |
-| éditeur de stratégies (2026-10-07) | mandat ratifié, **DÉPLOYÉ le 2026-10-07 à 21:37 UTC (84aaa476)** : onglet validé (#769), quatre écarts acceptés tels quels pour cette version, éditeur sur 127.0.0.1:8790 (#786) ; aucune stratégie activée, aucune alerte réelle, ordres Testnet inchangés (empreinte du GO vérifiée après déploiement) (`docs/machine/STRATEGY-EDITOR-MANDATE.md`, **sans activation, sans ordre, sans alerte réelle**). Lot 1 : format, garde « aucun chemin d'ordre ne lit un document », Momentum v1–v4 exportés, fixtures des 32 détections v3 (#760–#762). Lot 2 : évaluateur à trois états, modèle de plan, preuve d'équivalence — 2 194 premiers motifs identiques, 56 nommés non démontrables (lectures non enregistrées), 22 plans sur 24 au dernier chiffre, écart nommé = 4 cas d'avant #715 (décision Vincent « garder v3 / v4, écart nommé ») ; stockage des versions et brouillons (#764–#766). Lot 3 : vocabulaire et diff, pages Strategies à `/strategies/` (#767, #768) ; le cinquième onglet attend ta validation visuelle (#769, ouverte). Lot 4 : matrice des niveaux clés (6 périodes × 7 éléments, table AVAX du mandat reproduite) et critère « niveau » (#771, #772). Lot 5 : éditeur (opérations, enregistrer, abandonner, créer), processus d'éditeur hors ligne et renvoi du tableau de bord, page du brouillon, sélecteur de niveaux, « + New strategy », page d'aperçu (trois verdicts, plan, comparaison à la base) (#773–#778). Lot 6 : effet chiffré des règles de risque dans l'aperçu (référence et compte Testnet lu par adresse publique, levier implicite, minimum de 10 $ jamais rehaussé) et leur édition (#780, #781). Lot 7 : divergence RSI / CVD Binance USDⓈ‑M en aperçu Watch, liste de correspondance versionnée (173 contrats), alerte racontée et jamais envoyée, garde « aucun chemin de message » (#782–#785). Compléments du parcours §1 (#787, #788). Unité et installeur en brouillon, étiquette stop (#786). Écrans réels face aux maquettes : `openinterests-reviews/10-strategy-editor/real-screens/`. Budget : 22 PR de code, ≈ 4 950 lignes code et tests + 383 de données, contre 3 200–4 000 visées |
-| défaut `/api/state` 500 | PR #755 (test avant correction, CI verte) dans son circuit Testnet : fusion, déploiement et redémarrage du service d'approbation = checkpoint de campagne de Vincent |
+Le récit et l'état des composants avant cette campagne se lisent dans
+`git log -p docs/PILOTAGE.md`.
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
 le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
@@ -106,60 +91,25 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Ce qui revient à Vincent, et rien d'autre :**
+**Dans l'ordre :**
 
-1. Les scénarios de la campagne `strategies-testnet-2026-10-11` (jusqu'au
-   2026-10-18 18:00 UTC) : S1 une recommandation Short de Ttttt v4, Approve → Confirm → un ordre
-   identique aux chiffres confirmés, suivi jusqu'à sa sortie ; S2 TIA #70 suivi jusqu'à sa sortie ;
-   S3 les écrans réels en 400 et 1 280 px (bloc en place, carte Short). Arrêt sur toute issue
+1. **Terminer la campagne Testnet** `strategies-testnet-2026-10-11` (jusqu'au 2026-10-18 18:00 UTC) :
+   S1 un Short de Ttttt v4 (Approve → Confirm → l'ordre identique aux chiffres confirmés → protégé →
+   sortie) ; S2 TIA #70 jusqu'à sa sortie ; S3 les écrans réels en 400 et 1 280 px. Arrêt sur toute issue
    UNKNOWN, une position non protégée, un ordre différent des chiffres confirmés, une empreinte
-   différente ou le disjoncteur.
-2. Le Mainnet : une décision distincte, jamais une bascule.
-3. Une reprise automatique quand une détection échoue : l'alerte existe
-   (#714), la détection ne réessaie toujours pas.
-4. La limitation des propositions par détection (plafond de six du mandat,
-   non revalidé).
-5. **Éditeur de stratégies** (déployé 2026-10-07) : restent réservés la base de
-   capital relue et datée à Confirm (R1), le mode des plafonds (R2), le
-   plafond par plan (R3), toute alerte réelle, toute activation.
-7. **Strategy Builder v3** : écrans validés et DÉPLOYÉ le 2026-10-08 à 18:32 UTC
-   (741a2f9b ; lots #809–#822, checkpoint #824–#827). Mandat d'usage #829
-   RATIFIÉ et mergé le 2026-10-09 (lots 1–11 et 12a autorisés ; définition du
-   swing failure = checkpoint réservé). Lot 2 — plus de limite de plans par
-   détection — DÉPLOYÉ le 2026-10-09 (db163fd0, #830) : Momentum v6 en service
-   (v4 sans la limite). Aucune autre stratégie activée ; l'activation reste une
-   décision et un mandat distincts.
-   **Passe d'usage construite le 2026-10-09, NON déployée** (pages déployées après
-   la séance) : lots 1 #832, 3 #833, 4a #834, 4b #835, 5a #836, 5b #837, 6 #838,
-   9 #839, 10 #840, 11 #841, et la préparation de séance (swing failure nommé
-   dans « Not offered », phrase sans doublon), puis la revue UX (3/5 → 4/5 :
-   #843 en-tête et résumé, #844 mots et recettes, #845 Trade, #846 refus en
-   clair et vocabulaire ; graphiques de tous les marchés planifiés RATIFIÉS par
-   Vincent le 2026-10-09, mandat §2.2 révisé). Écrans réels :
-   `openinterests-reviews/13-strategy-builder-usability/real-screens/`. Étude
-   Short complétée (lot 7) : `13-strategy-builder-step0/short-abc-v2/` ; question
-   de taille minimale à trancher. **Checkpoint réservé** : la définition du swing
-   failure (`14-swing-failure-definition/`), à accepter ou amender avant le lot 12b.
-   **La séance (§8)**, sur la version locale du Builder : construire seule, en
-   moins de 5 minutes, la stratégie constructible choisie à l'étape 0 —
-   **« Divergence fade » (long)** : une divergence RSI haussière en 4h · Long ·
-   entrée à la clôture de la bougie signal 4h · stop au-delà de l'extrême des N
-   dernières bougies · Target 2 R — et dire en une ligne ce que fait chaque
-   module ; puis ouvrir le cas impossible **« Swing failure »**, dont le manque doit
-   se voir là où on le cherche.
-8. **Campagne Testnet ARRÊTÉE** le 2026-10-08 à 15:53 UTC (correction du RSI,
-   #817 déployé seul, VPS a0153d81) ; #818 étend l'empreinte du GO à
-   `indicators.py` : une reprise demande un nouveau GO.
-9. **Capital** (#810, décisions prises) : page Profil › Capital et risque à
-   construire (affichage seul) ; bascule de la base de risque et refus de marge
-   après #806 et le bilan, GO et checkpoint.
-6. PR #755 : la merger ; son déploiement et le redémarrage du service
-   d'approbation sont un checkpoint de campagne.
+   différente ou le disjoncteur. *Vincent* : Approve et Confirm. *Claude* : chaque envoi, protection et
+   sortie relus dans le journal du trader et sur Testnet.
+2. **Le bilan de campagne** — le livrable de la décision suivante : par trade, la décision, l'ordre
+   parti, le fill, la sortie et le résultat lus sur Testnet ; les écarts et les incidents. *Claude*.
+3. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
+   preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
+   de mutations sur le SHA candidat, revue indépendante, GO explicite).
 
-**Ce qui revient à Claude sans revenir vers Vincent** : suivre les trades
-Testnet ; relire dans le journal du trader la première clôture web et la
-première ré-entrée que Vincent décidera, et rapporter ; construire
-l'éditeur de stratégies dans les bornes du §10 de son mandat (déployé ; rien à faire sans nouvelle décision).
+**Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
+brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
+la page Profil › Capital (affichage seul) ; une reprise automatique quand une détection échoue
+(l'alerte existe, #714). La limite de plans par détection est retirée (décision Vincent, 2026-10-08) :
+aucun plafond ne la remplace dans les notifications.
 
 ### La métrique qui manquait
 
@@ -179,9 +129,8 @@ l'éditeur de stratégies dans les bornes du §10 de son mandat (déployé ; rie
 ## 5 · Qui agit
 
 **Vincent** : les décisions nommées au §4. **Claude, builder (Opus)**
-tient Momentum Breakout Swing en production et, une fois le mandat
-ratifié, construit l'éditeur de stratégies dans les bornes de
-`docs/LIVRAISON.md` et de `docs/machine/STRATEGY-EDITOR-MANDATE.md` §10,
+tient les stratégies actives et la campagne Testnet en production, suit
+chaque trade et rédige le bilan, dans les bornes de `docs/LIVRAISON.md`,
 sans revenir pour un choix ordinaire. **Fable** a cadré l'éditeur
 (2026-10-07) et sort de cette boucle. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
 demande de Vincent, à partir des artefacts de `openinterests-reviews`.
