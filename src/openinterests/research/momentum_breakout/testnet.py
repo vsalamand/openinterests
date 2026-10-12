@@ -501,10 +501,12 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")
-    lines.append(esc("Confirm sends exactly this order; if the price has moved past its limit, the new "
-                     "figures are shown first." if quote is not None else
-                     "Confirm reads the ask again and buys at that price at most; nothing "
-                     "above it, the rest cancelled."))
+    #: NO PERMANENT SENTENCE once the order is exact (Vincent, 2026-10-12)
+    if quote is None:
+        lines.append(esc("Confirm reads the ask again and buys at that price at most; nothing "
+                         "above it, the rest cancelled."))
+    elif lines[-1] == "":
+        lines.pop()
     return "\n".join(lines)
 
 

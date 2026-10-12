@@ -242,10 +242,22 @@ class Repondeur:
                 self._rearmer(proposition, message_id=message_id)
                 return {**verdict, "verdict": REFUSE, "condition": "cotation", "reponse": c["why"]}
             cotation = c["quote"]
+            fenetre = self._fenetre_de(proposition)
+            if fenetre is None:
+                #: THE SCREEN WOULD LACK THE FIGURES CONFIRM SENDS (review 2026-10-12): no screen, no Confirm
+                why = "the plan could not be read now — try again"
+                self._premiers.discard((nonce, auteur))
+                self._transport.answer_callback_query(self._jeton, appui_id, why)   # the card left as it is
+                return {**verdict, "verdict": REFUSE, "condition": "cotation", "reponse": why}
             if not c["ok"]:
-                dit = "The price moved: check the new figures and confirm again."
-                ecran = texte_confirmation(proposition, confirmer_avant=None, prix=self._prix_de(proposition),
-                                           fenetre=self._fenetre_de(proposition), cotation=cotation)
+                dit = "New figures — confirm again."
+                #: A NEW 60 s TO CONFIRM THE NEW FIGURES (review 2026-10-12)
+                limite = parse_utc(self._now()) + CONFIRM_S if papiere else None
+                if papiere:
+                    self._premiers_papier[(nonce, auteur)] = self._now()
+                #: THE ONE SENTENCE, ONLY WHEN THE FIGURES CHANGED (Vincent, 2026-10-12)
+                ecran = texte_confirmation(proposition, confirmer_avant=limite, prix=self._prix_de(proposition),
+                                           fenetre=fenetre, cotation=cotation) + f"\n\n⚠️ {papier.esc(dit)}"
                 self._transport.answer_callback_query(self._jeton, appui_id, dit)
                 self._transport.edit_message_text(self._jeton, self._chat, message_id, ecran, html=papiere)
                 self._transport.edit_message_reply_markup(self._jeton, self._chat, message_id,

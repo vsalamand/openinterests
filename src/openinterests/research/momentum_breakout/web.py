@@ -235,14 +235,18 @@ DECIDE_JS = r"""
       + (b ? '<button class="no" data-g="' + b[0] + '">' + b[1] + '</button>' : "") + "</div>";
   }
   //: SHOWN = SENT, IN PLACE (Vincent, 2026-10-12): the block's rows are the order's figures — the size rule's
-  //: now, then the ones shown at Approve and sent at Confirm; the chart's Limit line follows them; after
+  //: now, then the ones shown at Approve and sent at Confirm; the chart's Entry line follows them; after
   //: Confirm, Order · Stop · Target as Testnet holds them; then the position's block, in place — no reload.
-  var block = el.closest(".held"), timer = null;
-  function later(ms) { clearTimeout(timer); if (polls++ < 400) timer = setTimeout(load, ms); }
+  var block = el.closest(".held"), timer = null, shownAt = null, reloaded = false;
+  //: ONE PENDING READ AT A TIME, never stopped (review 2026-10-12: a cap left an open page on « Sending… »)
+  function later(ms) { clearTimeout(timer); timer = setTimeout(load, ms); }
+  //: A CLOSED POSITION'S PAGE IS RENDERED A MINUTE LATER: one reload then, never a periodic one
+  function once() { if (!reloaded) { reloaded = true; setTimeout(function () { location.reload(); }, 60000); } }
   function rows(s) {
+    shownAt = s.quote ? s.quote.id : null;
     var r = block && block.querySelector("[data-rows]");
     if (r && s.rows && r.innerHTML !== s.rows) r.innerHTML = s.rows;
-    if (s.limit && window.oiHeldLine) window.oiHeldLine("Limit", +s.limit);
+    if (s.limit && window.oiHeldLine) window.oiHeldLine("Entry", +s.limit);
   }
   function steps(st) {
     if (!st) return '<div class="hrs steps"><div class="hr"><span>Order</span><b class="wait">Sending…</b></div>'
@@ -261,10 +265,12 @@ DECIDE_JS = r"""
     var html = "";
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
     else if (s.panel === "filled" && !document.querySelector('[data-kind="held"]')) {
-      if (s.block) { swap(s); return draw(s, say, bad); }
+      if (s.block && block) { swap(s); return draw(s, say, bad); }
+      if (s.block) { once(); }
       html = steps(s.steps); later(1500);
     }
-    else if (s.panel === "none" || (s.panel === "filled" && !s.close)) { el.hidden = true; return; }
+    else if (s.panel === "none" || (s.panel === "filled" && !s.close)) {
+      el.hidden = true; if (s.panel === "filled") { once(); } return; }
     else if (s.panel === "filled") { html = closing(s); }
     else if (s.panel === "to_decide" || s.panel === "confirming") {
       rows(s);
@@ -302,6 +308,7 @@ DECIDE_JS = r"""
     if (c === "open" || c === "stalled") {
       //: NO SENTENCE ABOVE THE BUTTON (Vincent, 2026-10-06): what a close does is said
       //: where it is decided, at Confirm close.
+      later(10000);                                     //: the stop or the Target may close it: read it
       return (c === "stalled" ? '<p class="why">' + esc(s.say) + "</p>" : "")
         + '<div class="row2"><button class="cl" data-g="close">Close position</button></div>';
     }
@@ -309,7 +316,7 @@ DECIDE_JS = r"""
       return "<h3>Close the position?</h3><p>Sells what Testnet holds now at once, at most 1 % under the price; the stop and the Target sale stay until the position reads flat.</p>"
         + '<div class="row2"><button class="cl" data-g="close_confirm">Confirm close</button><button class="no" data-g="close_keep">Keep</button></div>';
     }
-    if (c === "closed") { return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }
+    if (c === "closed") { once(); return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }
     later(3000);
     return "<h3>" + esc(s.say) + "</h3>";
   }
@@ -330,7 +337,7 @@ DECIDE_JS = r"""
     });
     el.classList.add("busy");
     fetch("/api/" + g, {method: "POST", credentials: "same-origin",
-      headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan})})
+      headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan, quote_at: shownAt})})
       .then(function (r) { return r.json(); })
       .then(function (j) { el.classList.remove("busy"); if (j.state) draw(j.state, j.say, !j.ok); else draw(null, j.say, true); })
       .catch(function () { el.classList.remove("busy"); draw(null, "Unreachable — nothing was decided. Telegram still works."); });

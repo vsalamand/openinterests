@@ -31,7 +31,7 @@ def test_the_page_reads_the_decision_and_its_order_before_any_press(tmp_path, sd
     st = desk(tn).state(PID)
     assert st["panel"] == "to_decide" and st["refusal"] is None
     #: SHOWN = SENT (2026-10-12): the order the size rule gives now — the IOC limit 0.2 % over the ask 3.45
-    assert "<span>Limit</span><b>≤ $3.4569</b>" in st["rows"] and "<span>Size</span><b>361 COINA" in st["rows"]
+    assert "<span>Entry</span><b>≤ $3.4569</b>" in st["rows"] and "<span>Size</span><b>361 COINA" in st["rows"]
     assert tn.book.calls == []
 
 
@@ -62,8 +62,10 @@ def test_confirm_needs_approve_first_on_either_interface(tmp_path, sdk_types):
     out = desk(tn).press(PID, "confirm")
     assert not out["ok"] and "Press Approve first" in out["say"]
     tn.sc.press("a", PID)                              # Approve on Telegram
-    assert desk(tn).state(PID)["panel"] == "confirming"
-    assert desk(tn).press(PID, "confirm")["ok"]        # Confirm on the web
+    st = desk(tn).state(PID)
+    assert st["panel"] == "confirming"
+    #: the page's Confirm names the figures it shows (shown = sent, 2026-10-12)
+    assert desk(tn).press(PID, "confirm", quote_at=st["quote"]["id"])["ok"]        # Confirm on the web
     tn.cycle(dt=2)
     assert len(tn.orders(buy=True)) == 1
 

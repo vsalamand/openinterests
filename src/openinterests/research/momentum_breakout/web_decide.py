@@ -376,7 +376,7 @@ class Desk:
                 return {}
         view = dict(f, reference_capital_usd=q.get("base") or f["reference_capital_usd"])
         return {"rows": market.quote_rows(view, q), "limit": q["limit_px"],
-                "quote": {"limit_px": q["limit_px"], "qty": q["qty"]}}
+                "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id")}}
 
     def _account(self):
         from . import trader
@@ -415,7 +415,7 @@ class Desk:
         if not account:
             return {}
         try:
-            orders = self.service._testnet_info({"type": "frontendOpenOrders", "user": account})
+            orders = self.service._display_read({"type": "frontendOpenOrders", "user": account})
         except Exception:                                   # noqa: BLE001 — unread is not resting
             return {}
         mine = [o for o in orders if o.get("coin") == coin and o.get("reduceOnly")]
@@ -674,8 +674,9 @@ class Desk:
                 "message": {"chat": {"id": s._chat}, "message_id": message_id},
                 "data": f"{geste}:{proposition['nonce']}"}
 
-    def press(self, plan_id, gesture) -> dict:
-        """One press, as on the Telegram card; the page's new state with it."""
+    def press(self, plan_id, gesture, *, quote_at=None) -> dict:
+        """One press, as on the Telegram card; the page's new state with it. A Confirm names the figures the
+        page showed (`quote_at`): others shown since are shown here first (review 2026-10-12)."""
         from . import testnet as tn
         if gesture == AGAIN_GESTURE:
             return self.again(plan_id)
@@ -696,8 +697,12 @@ class Desk:
             if card is None:
                 return {"ok": False, "say": "The Telegram card could not be opened; nothing "
                                             "was decided.", "state": self.state(plan_id)}
-            verdict = self.service.repondeur.repondre(
-                self._appui(proposition, GESTURES[gesture], card))
+            self.service.web_quote = (proposition["intention_id"], quote_at) if gesture == "confirm" else None
+            try:
+                verdict = self.service.repondeur.repondre(
+                    self._appui(proposition, GESTURES[gesture], card))
+            finally:
+                self.service.web_quote = None
         say = muted.answers[-1] if muted.answers else verdict.get("reponse", "")
         log.info("web %s on %s: %s", gesture, plan_id, verdict.get("verdict"))
         from ..machine.l4.approval_click import REFUSE
@@ -756,7 +761,7 @@ def _handler(desk: Desk):
                                                     and url.path[5:] not in CLOSE_GESTURES):
                 return self._send(404, {"say": "Not found."})
             try:
-                out = desk.press(str(body.get("plan") or ""), url.path[5:])
+                out = desk.press(str(body.get("plan") or ""), url.path[5:], quote_at=body.get("quote_at"))
             except Exception as exc:                        # noqa: BLE001
                 log.exception("web press %s", url.path)
                 return self._send(500, {"say": f"Nothing decided: {type(exc).__name__}."})

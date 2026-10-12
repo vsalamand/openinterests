@@ -199,10 +199,11 @@ def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | 
     lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")
-    lines.append(esc("Confirm sends exactly this order; if the price has moved past its limit, the new "
-                     "figures are shown first." if quote is not None else
-                     "Confirm reads the bid again and sells at that price at least; nothing under it, "
-                     "the rest cancelled."))
+    if quote is None:
+        lines.append(esc("Confirm reads the bid again and sells at that price at least; nothing under it, "
+                         "the rest cancelled."))
+    elif lines[-1] == "":
+        lines.pop()
     return "\n".join(lines)
 
 

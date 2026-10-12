@@ -286,8 +286,8 @@ function oiDrawChart(el, p, o) {
       axisLabelVisible: true, title: k.title}); });
   //: A POSITION HELD (Vincent, 2026-10-06, SUI #17): its filled entry, the stop resting on
   //: Testnet and the Target sale — read from the orders, named, as on Hyperliquid.
-  //: EACH LINE BY ITS ROLE, MOVED IN PLACE (2026-10-12): the Limit follows the order's figures, then
-  //: becomes the Entry at the fill — `oiHeldLine`, kept across a timeframe switch
+  //: EACH LINE BY ITS ROLE, MOVED IN PLACE (2026-10-12): the Entry line follows the order's figures (its limit) until the fill, then
+  //: sits at the fill — `oiHeldLine`, kept across a timeframe switch
   c.oiHeld = {};
   if (web && p.held) p.held.forEach(function (l) {
     var o = (window.oiHeldOverride || {})[l.title] || {}, price = o.price || l.price, title = o.title || l.title;
@@ -326,7 +326,7 @@ function oiHeldLine(key, price, title) {
     if (l) { try { l.applyOptions({price: price, title: title || key}); } catch (e) {} } });
 }
 function oiHeldLines(lines) {
-  lines.forEach(function (l) { oiHeldLine(l.title === "Entry" ? "Limit" : l.title, l.price, l.title); });
+  lines.forEach(function (l) { oiHeldLine(l.title, l.price, l.title); });
 }
 window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines;
 function oiTimeframes(el, bar, p) {

@@ -117,9 +117,9 @@ def test_on_the_page_approve_then_confirm_writes_one_decision(tmp_path):
     s = Scene(tmp_path)
     d = desk(s, tmp_path)
     st = d.state(SOL["id"])
-    assert st["panel"] == "to_decide" and st["refusal"] is None and "<span>Limit</span>" in st["rows"]
+    assert st["panel"] == "to_decide" and st["refusal"] is None and "<span>Entry</span>" in st["rows"]
     assert d.press(SOL["id"], "approve")["state"]["panel"] == "confirming"
-    out = d.press(SOL["id"], "confirm")
+    out = d.press(SOL["id"], "confirm", quote_at=d.state(SOL["id"])["quote"]["id"])
     assert out["ok"] and out["state"]["panel"] == "approved"
     decisions = [l for l in registry.read(s.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
     assert [x["intention_id"] for x in decisions] == [s.proposal()["intention_id"]]

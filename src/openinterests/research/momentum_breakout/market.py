@@ -67,7 +67,7 @@ POSITION_CSS = """
 .held .hr{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #1C1C20;font-size:14.5px}
 .held .hr:last-child{border-bottom:0;padding-bottom:0}
 .held .hr span{color:#9A9A96}.held .hr b{font-weight:500;color:#F2F2F0;font-variant-numeric:tabular-nums;text-align:right}
-.held .hr b.pos{color:#4ADE80}.held .hr b.neg{color:#FB7185}
+.held .hr b.pos{color:#4ADE80}.held .hr b.neg{color:#FB7185}.held .hr b .ok{color:#4ADE80}
 .olink{display:flex;justify-content:space-between;align-items:center;margin:10px 16px 0;padding:14px 16px;min-height:44px;
  box-sizing:border-box;border-radius:14px;background:#121214;border:1px solid #26262B;color:#F2F2F0;text-decoration:none;font-size:15px}
 .olink .sec{display:flex;align-items:center;gap:8px;font-size:13.5px}
@@ -660,7 +660,7 @@ def _row(k, v, attr="") -> str:
     return f'<div class="hr"><span>{h(k)}</span><b{attr}>{v}</b></div>'
 
 
-def _tp_sl(f, *, entry, size, stop, sale_qty) -> str:
+def _tp_sl(f, *, entry, size, stop, sale_qty, rested=(False, False)) -> str:
     """TP and SL on the reference capital (Vincent, 2026-10-06): the TP's gain is what is
     really planned for sale there — the whole position since 2026-10-07 —; the SL's loss,
     the whole size at the stop. One line each, « TP » and « SL » only. Both sides (a short
@@ -669,8 +669,10 @@ def _tp_sl(f, *, entry, size, stop, sale_qty) -> str:
     target = D(f["target"]["price"])
     gain = abs(D(str(sale_qty))) * abs(target - D(str(entry)))
     loss = abs(D(str(size))) * abs(D(str(entry)) - D(str(stop)))
-    return (_row("TP", f"{h(price_text(target))} · +${_q(gain):,} · +{_q(gain / capital * 100, '0.1')} %")
-            + _row("SL", f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')} %"))
+    #: « ✓ » ON A PROTECTION RESTING ON TESTNET (Vincent, 2026-10-12: Stop ✓ · Target ✓ kept in the position)
+    ok = lambda on: ' <span class="ok">✓</span>' if on else ""
+    return (_row("TP", f"{h(price_text(target))} · +${_q(gain):,} · +{_q(gain / capital * 100, '0.1')} %{ok(rested[0])}")
+            + _row("SL", f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')} %{ok(rested[1])}"))
 
 
 def _side(lev, f=None) -> str:
@@ -688,7 +690,7 @@ def quote_rows(f, q) -> str:
     Confirm sends."""
     coin, short = f["instrument"], q.get("side") == "short"
     lim, qty = D(q["limit_px"]), D(q["qty"])
-    return (_row("Limit", f"{'≥' if short else '≤'} {h(price_text(lim))}")
+    return (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(lim))}")
             + _row("Size", f"{h(qty.normalize())} {h(ui.short(coin))} · ${_q(qty * lim, '1'):,}")
             + _tp_sl(f, entry=lim, size=qty, stop=D(str(f["initial_stop"])), sale_qty=qty))
 
@@ -707,8 +709,9 @@ def plan_block(f, *, n, lev, grey) -> str:
     from datetime import datetime, timezone
     until = datetime.fromtimestamp(ms(f["signal_expires_at"]) / 1000, timezone.utc).astimezone(ui.PARIS)
     coin = f["instrument"]
-    #: EACH PRICE BY ITS ROLE (Vincent, 2026-10-12): before a fill, the LIMIT the order would be sent at
-    rows = (_row("Limit", f"{'≥' if f.get('direction') == 'short' else '≤'} {h(price_text(n['basis']))}")
+    #: EACH PRICE BY ITS ROLE (Vincent, 2026-10-12): before a fill, « Entry ≤ » (≥ for a short) — the limit the
+    #: order would be sent at; after it, the fill
+    rows = (_row("Entry", f"{'≥' if f.get('direction') == 'short' else '≤'} {h(price_text(n['basis']))}")
             + _row("Size", f"{h(n['qty'].normalize())} {h(ui.short(coin))} · ${_q(n['qty'] * n['basis'], '1'):,}")
             + _tp_sl(f, entry=n["basis"], size=n["qty"], stop=n["stop"], sale_qty=n["qty"]))
     return (f'<div class="held plan{" off" if grey else ""}"><div class="ph"><span class="tag">{h(_side(lev, f))}</span>'
@@ -731,7 +734,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
         #: ONE PRICE PER PAGE (the chart reads the network its header reads), and the
         #: trade's own lines (2026-10-06)
         p = dict(p, net=net, keys=chart.key_levels(f, float(n["basis"])),
-                 held=[{"price": float(n["basis"]), "title": "Limit", "color": "#58a6ff"},
+                 held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
                                    {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
     body = (head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
@@ -772,7 +775,7 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
             + _row("Entry → Mark", f'{h(price_text(entry))} → <span data-px>'
                    f'{h(price_text(pos["mark"])) if pos["mark"] is not None else "—"}</span>')
             + _tp_sl(f, entry=entry, size=size, stop=stop,
-                     sale_qty=sale[0]["qty"] if sale else size)
+                     sale_qty=sale[0]["qty"] if sale else size, rested=(bool(sale), bool(stops)))
             + _row("Liq. · Margin", (f"{h(price_text(hl['liq']))} · ${_q(hl['margin']):,}"
                                      + (" cross" if hl["cross"] else "")) if hl and hl["liq"] is not None else "—")
             + _row("Funding", h(money(hl["funding"])) if hl else "—"))

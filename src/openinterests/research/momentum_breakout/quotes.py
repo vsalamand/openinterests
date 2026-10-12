@@ -14,6 +14,7 @@ from __future__ import annotations
 import fcntl
 import json
 import time
+import uuid
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -72,8 +73,11 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int) -> str:
 def record(approval_dir, ident: str, q: dict, event: str, *, via: str, now_ms=None) -> dict:
     """Appends one quote line, under an exclusive lock (the service's presses are serialized too)."""
     assert event in (SHOWN, CONFIRMED)
+    #: EACH SHOWN QUOTE HAS ITS OWN ID: the figures a page showed are named exactly (two may share a second);
+    #: a confirmed one keeps the id of the shown one it confirms
     line = {"intention_id": ident, "event": event, "via": via,
-            "at_ms": int(time.time() * 1000) if now_ms is None else int(now_ms), **q}
+            "at_ms": int(time.time() * 1000) if now_ms is None else int(now_ms),
+            "id": q.get("id") or uuid.uuid4().hex, **{k: v for k, v in q.items() if k != "id"}}
     p = Path(approval_dir) / FILE
     with p.open("a", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)

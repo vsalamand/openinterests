@@ -190,7 +190,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     assert d.state(r["id"])["panel"] == "to_decide"
     if channel == "web":
         assert d.press(r["id"], "approve")["state"]["panel"] == "confirming"
-        assert d.press(r["id"], "confirm")["state"]["panel"] == "approved"
+        assert d.press(r["id"], "confirm", quote_at=d.state(r["id"])["quote"]["id"])["state"]["panel"] == "approved"
     else:
         assert s.tap("a", card, r["id"])["verdict"] == "confirmation_demandee"
         assert "Testnet order" in s.tn.sc.double.envoyes[card]["text"].splitlines()[1]
@@ -285,10 +285,10 @@ def test_what_is_shown_is_what_is_sent(tmp_path, sdk_types, which, channel):
     confirmation = s.tn.sc.double.envoyes[card]["text"]
     order_shown = (_num(r"Order: buy ([\d.,]+) " + coin, confirmation), _num(r"Order: buy [\d.,]+ \S+ at ≤ ([\d.,]+)", confirmation))
     rows = d.state(r["id"])["rows"]
-    block_shown = (_num(r"Size([\d.,]+) ", rows), _num(r"Limit≤ \$([\d.,]+)", rows))
+    block_shown = (_num(r"Size([\d.,]+) ", rows), _num(r"Entry≤ \$([\d.,]+)", rows))
     assert order_shown == block_shown, (order_shown, block_shown)
     if channel == "web":
-        d.press(r["id"], "confirm")
+        d.press(r["id"], "confirm", quote_at=d.state(r["id"])["quote"]["id"])
     else:
         s.tap("c", card, r["id"])
     s.tn.cycle(dt=2)

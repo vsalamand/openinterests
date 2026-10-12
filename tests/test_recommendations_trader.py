@@ -576,3 +576,47 @@ def test_approve_without_a_base_is_refused_with_its_reason(tmp_path, sdk_types):
     out = s.tap("a", card)
     assert out["verdict"] == "refusé" and out["reponse"] == "the reference amount is not entered"
     assert _quotes(s, "shown") == []
+
+
+def test_a_web_confirm_on_figures_the_page_no_longer_shows_shows_the_new_ones_first(tmp_path, sdk_types):
+    """Review 2026-10-12: a requote on Telegram, then a Confirm on the page still showing the first figures —
+    nothing is decided; the page shows the new figures; a Confirm on them decides and sends them."""
+    s = RecTN(tmp_path)
+    s.tap("o", s.proposal()["message_id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    s.tap("a", card)
+    d = s.tn.sc.service.web
+    first = d.state(s.r["id"])["quote"]
+    s.tn.book.tick("COINA", "3.4700")
+    assert s.tap("c", card)["condition"] == "cotation"                  # requoted on Telegram
+    out = d.press(s.r["id"], "confirm", quote_at=first["id"])           # the page still showed the first
+    assert not out["ok"] and out["state"]["panel"] == "confirming"
+    assert not [l for l in registry.read(s.tn.sc.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
+    second = out["state"]["quote"]
+    assert second["id"] != first["id"]
+    assert d.press(s.r["id"], "confirm", quote_at=second["id"])["ok"]
+    s.tn.cycle(dt=2)
+    [order] = s.tn.orders(buy=True)
+    assert (D(str(order["sz"])), D(str(order["px"]))) == (D(second["qty"]), D(second["limit_px"]))
+
+
+def test_approve_is_refused_when_the_plan_cannot_be_read_at_the_press(tmp_path, sdk_types):
+    """Review 2026-10-12: a confirmation screen without the quoted figures is never shown."""
+    s = RecTN(tmp_path)
+    s.tap("o", s.proposal()["message_id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    s.tn.sc.service.repondeur._fenetre = lambda p: None                  # the plan file unreadable now
+    s.tap("a", card)
+    assert "Confirm" not in s.tn.sc.double.envoyes[card]["text"].splitlines()[1]
+    assert not [l for l in registry.read(s.tn.sc.approval / "decisions.jsonl").get("lines", ()) if l.get("event") == "approuvée"]
+
+
+def test_the_trade_page_follows_its_close_and_never_stops_reading():
+    """Review 2026-10-12: no periodic reload any more — a position's page reads its close (one reload then, to
+    its closed page), and the reads never stop after a count."""
+    from openinterests.research.momentum_breakout import web
+    js = web.DECIDE_JS
+    closing = js[js.index("function closing"):js.index("function load")]
+    assert "later(10000)" in closing and "once()" in closing
+    assert "polls++ <" not in js[js.index("function later"):js.index("function once")]
+    assert "quote_at: shownAt" in js

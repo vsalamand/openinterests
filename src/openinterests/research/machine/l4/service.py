@@ -181,6 +181,8 @@ class Service:
         #: d'une carte d'ordre Testnet, lu à l'appui.
         self._testnet_info = testnet_info or testnet_reader()
         self._testnet_seen, self._capture_seen, self._display = {}, (None, None), False
+        #: A WEB CONFIRM's figures, as the page showed them: `(intention, at_ms)` during its press, or None
+        self.web_quote = None
         self._approbateur = config["approbateur"]
         self._momentum = config.get("momentum", MOMENTUM_DEFAUT)
         self._transport, self._pause = transport, pause
@@ -344,8 +346,13 @@ class Service:
             return {"ok": False, "quote": None, "why": f"the order's figures could not be read ({type(exc).__name__})"}
         if phase == "confirm":
             shown = quotes.last(self._approval_dir, ident, quotes.SHOWN)
+            web = self.web_quote
+            if shown is not None and web is not None and web[0] == ident and web[1] != shown.get("id"):
+                #: THE PAGE SHOWED OTHER FIGURES than the latest shown (a requote on Telegram since): shown first
+                return {"ok": False, "quote": shown, "why": "the figures changed"}
             if shown is not None:
                 kept = {k: v for k, v in shown.items() if k not in ("intention_id", "event", "via", "at_ms")}
+                #: the confirmed line keeps the shown one's id: the trader sends the figures that were shown
                 moved = quotes.sendable(kept, plan, book=book, sz_decimals=szd)
                 if not moved:
                     return {"ok": True, "quote": quotes.record(self._approval_dir, ident, kept, quotes.CONFIRMED,

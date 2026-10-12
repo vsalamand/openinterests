@@ -216,7 +216,10 @@ def test_once_filled_the_page_is_told_the_fill_at_once(tmp_path, sdk_types):
     assert st["steps"]["protected"] and (st["steps"]["stop"][0], st["steps"]["target"][0]) == ("ok", "ok")
     assert 'data-kind="held"' in st["block"] and "Close position" not in st["block"].split('class="bact"')[0]
     assert [l["title"] for l in st["lines"]] == ["Entry", "Stop", "Target"]
-    assert "location.reload" not in web.DECIDE_JS and "Opening the position" not in web.DECIDE_JS
+    js = web.DECIDE_JS
+    #: ONE RELOAD ONLY, once a position has closed (to its closed page) — never a periodic one
+    assert js.count("location.reload") == 1 and "location.reload" in js[js.index("function once"):js.index("function rows")]
+    assert "Opening the position" not in js
 
 
 def test_a_stop_between_the_new_stop_and_the_old_ones_cancel_keeps_one_stop(tmp_path, sdk_types):
