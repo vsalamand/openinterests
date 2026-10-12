@@ -96,19 +96,23 @@ def render_live(snap, paper_dir) -> None:
     #: trade, the trailing state, the live price) — with their Testnet trade.
     if live:
         try:
-            from openinterests.research.strategies import words
+            from openinterests.research.momentum_breakout import capture
+            from openinterests.research.strategies import engine, words
+            dexes = engine.tradable_dexes(live["root"], capture.latest(live["root"], now_ms=int(maintenant * 1000)))
             fichiers.update(mb_pages.render_live(live["root"], live["fiches"],
                                                  rendered_ms=int(maintenant * 1000),
-                                                 marks=live["marks"],
+                                                 marks=live["marks"], strategy_dexes=dexes,
                                                  label=lambda e: (words.LABELS.get(e) or (e,))[0]))
         except Exception:                               # noqa: BLE001
             logging.getLogger(__name__).exception("momentum live pages not rendered")
         #: THE STRATEGIES PAGES (Strategy Editor): the store read, never written; reached at
         #: their address until the fifth tab is validated.
         try:
+            from openinterests.research.momentum_breakout import ui as mb_ui
             from openinterests.research.strategies import pages as strategy_pages
-            fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
-                                                  now_ms=int(maintenant * 1000)))
+            with mb_ui.account(mb_pages.trader_account(live["root"])):      # the account menu's address
+                fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
+                                                      now_ms=int(maintenant * 1000)))
         except Exception:                               # noqa: BLE001
             logging.getLogger(__name__).exception("strategies pages not rendered")
     dashboard.write_site(fichiers, site)

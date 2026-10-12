@@ -289,6 +289,7 @@
    "pair.html",
    "plan-{id}.html",
    "positions.html",
+   "profile/capital/index.html",
    "rec-{id}.html",
    "scan-{id}.html",
    "screener.html",
@@ -359,6 +360,19 @@
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
      "states": [
       "scan-0600"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/profile_page.py::capital_page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "profile-capital-above",
+      "profile-capital-within",
+      "profile-capital-not-set",
+      "profile-capital-unknown"
      ]
     }
    ]

@@ -182,6 +182,15 @@ def active_documents(root) -> list:
     return [store.load(root, ident, v) for ident, v in sorted(store.running(root).items())]
 
 
+def tradable_dexes(root, capture) -> set:
+    """The HIP-3 dexes the active strategies can trade at this close — their markets on the latest capture —
+    which Profile › Capital and risk shows even empty; empty when unread (display only, never an order)."""
+    try:
+        return {c.split(":")[0] for d in active_documents(root) for c in universe(d, capture) if ":" in c}
+    except Exception:                                   # noqa: BLE001
+        return set()
+
+
 def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None) -> dict:
     """One pass for the 4h close just passed; its record appended to closes.jsonl."""
     close_ms = now_ms // H4 * H4

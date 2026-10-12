@@ -810,13 +810,49 @@ def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, lab
     return sorted(keep)
 
 
-def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None) -> dict:
+def trader_account(root) -> "str | None":
+    """THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does not change)."""
+    from . import trader
+    try:
+        return json.loads(trader.paths(root)["state"].read_text()).get("account")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _with_trader_account(render):
+    """The render's pages name the trader's account in their account menu — for this render only."""
+    import functools
+
+    @functools.wraps(render)
+    def wrapped(root, *a, **kw):
+        from . import ui
+        with ui.account(trader_account(root)):
+            return render(root, *a, **kw)
+    return wrapped
+
+
+@_with_trader_account
+def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None,
+                strategy_dexes=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the
     marks included (they were lost every minute before, 2026-10-04) — and
     the page that pairs a phone for decisions."""
-    from . import capture, chart, ui, web
+    from . import capture, chart, profile_page, trader, ui, web
+    #: THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does
+    #: not change): the leverage's denominator, the fills' owner, and the account menu of every page.
+    try:
+        state = json.loads(trader.paths(root)["state"].read_text())
+    except (OSError, ValueError):
+        state = {}
     files = {"pair.html": web.pair_page(rendered_ms)}
+    #: PROFILE › CAPITAL AND RISK (capital profile mandate, lot 1): display only
+    try:
+        files.update(profile_page.render(root, address=state.get("account"), strategy_dexes=strategy_dexes,
+                                         now_ms=rendered_ms))
+    except Exception:                                   # noqa: BLE001 — the other pages never depend on it
+        import logging
+        logging.getLogger(__name__).exception("profile page not rendered")
     for f in fiches:
         files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms, root=root,
                                                          marks=marks)
@@ -844,13 +880,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         positions_html=web.CSS + web.positions_body(
             fiches + recos, marks=marks or {}, candles_of=lambda f: chart.load_candles(root, f["instrument"]))))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
-    from . import market, trader
-    #: THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does
-    #: not change): the leverage's denominator and the fills' owner.
-    try:
-        state = json.loads(trader.paths(root)["state"].read_text())
-    except (OSError, ValueError):
-        state = {}
+    from . import market
     #: THE ACCOUNT AS HYPERLIQUID STATES IT (2026-10-06): its value, and each
     #: position's size, entry, leverage, margin and result — a trade's page shows them.
     acct = market.account_state(state.get("account"))
