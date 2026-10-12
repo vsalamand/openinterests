@@ -68,11 +68,12 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-12 08:25 UTC (GO Vincent, sept
-entrées confirmées) sur `6ebaf305e46de7ceb9ced99e1be1272266314322`, jusqu'au 2026-10-18 18:00 UTC ;
-empreinte de 196 entrées. Relu : porte de retrait `refused_permission`, `campaign open`, compte
-`0x2e50…6ba7` 93,82 USDC, positions WLD #56 et ALGO #60 (longs Ttttt v3) protégées en réduction seule.
-Actives : Momentum v6 (long), Ttttt v4 (**short**, activée par Vincent le 2026-10-12 08:21 UTC).
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-12 10:42 UTC (GO Vincent, sept
+entrées confirmées) sur `cfa6bd6abd5e3b48001f19bff273a7b09cc225f3`, jusqu'au 2026-10-18 18:00 UTC ;
+empreinte de 197 entrées. Montré = envoyé (#885) : l'ordre envoyé est la cotation confirmée ; Builder
+Apply (#884). Relu : porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7`
+90,94 USDC, positions WLD #56, ALGO #60, TIA #70 (longs) protégées en réduction seule (6 ordres).
+Actives : Momentum v6 (long), Ttttt v4 (short).
 Le tableau ci-dessous date du 2026-10-07 (historique : `git log -p docs/PILOTAGE.md`).
 
 | composant | état exact |
@@ -108,12 +109,11 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 **Ce qui revient à Vincent, et rien d'autre :**
 
 1. Les scénarios de la campagne `strategies-testnet-2026-10-11` (jusqu'au
-   2026-10-18 18:00 UTC) : S1 une recommandation Short de Ttttt v4, S2 une Long de
-   Momentum v6, chacune Approve → Confirm → un ordre Testnet protégé suivi jusqu'à sa
-   sortie ; S3 les écrans réels en 400 et 1 280 px. Aucun Approve sur une
-   recommandation v3 de Ttttt (AVAX #62, ALGO #64). Arrêt sur toute issue UNKNOWN, une
-   position non protégée, une empreinte différente ou le disjoncteur. Ensuite : les deux
-   corrections du Builder (version active visible, cohérence divergence/sens), écran d'abord.
+   2026-10-18 18:00 UTC) : S1 une recommandation Short de Ttttt v4, Approve → Confirm → un ordre
+   identique aux chiffres confirmés, suivi jusqu'à sa sortie ; S2 TIA #70 suivi jusqu'à sa sortie ;
+   S3 les écrans réels en 400 et 1 280 px (bloc en place, carte Short). Arrêt sur toute issue
+   UNKNOWN, une position non protégée, un ordre différent des chiffres confirmés, une empreinte
+   différente ou le disjoncteur.
 2. Le Mainnet : une décision distincte, jamais une bascule.
 3. Une reprise automatique quand une détection échoue : l'alerte existe
    (#714), la détection ne réessaie toujours pas.
