@@ -38,9 +38,9 @@ def inventory() -> dict:
 
 def page_pattern(path: str) -> str:
     """A rendered file's address as a pattern: markets, numbers and identifiers abstracted —
-    `momentum-breakout/sol/trade/54/index.html` → `momentum-breakout/{coin}/trade/{n}/index.html`."""
+    `market/sol/index.html` → `market/{coin}/index.html`, `trade/54/index.html` → `trade/{n}/index.html`."""
     import re
-    p = re.sub(r"^momentum-breakout/[^/]+", "momentum-breakout/{coin}", path)
+    p = re.sub(r"^market/[^/]+", "market/{coin}", path)
     p = re.sub(r"/\d+(?=/|$)", "/{n}", p)
     p = re.sub(r"^([a-z]+)-[^/]*\.html$", r"\1-{id}.html", p)
     return p

@@ -731,7 +731,7 @@ def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, lab
     from ..paper import dashboard
     files = render_live(root, load_fiches(root), rendered_ms=now_ms, marks=marks, approval_dir=approval_dir, label=label)
     keep = {k: v for k, v in files.items()
-            if k in ("index.html", "screener.html") or (k.startswith("momentum-breakout/") and "/trade/" in k)}
+            if k in ("index.html", "screener.html") or k.startswith(("trade/", "market/"))}
     dashboard.write_site(keep, site_dir)
     return sorted(keep)
 

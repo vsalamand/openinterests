@@ -166,8 +166,8 @@ def journal_body(fiches, *, summary, closes) -> str:
 
 # -- Trade and Order -----------------------------------------------------------------------
 
-def _head(coin, back) -> str:
-    return market.head(coin, None, back=back).replace('<div class="end"><div class="px" data-px>—</div></div>', "")
+def _head(coin, back, f=None) -> str:
+    return market.head(coin, None, back=back, strategy=ui.strategy_name(f) if f else "").replace('<div class="end"><div class="px" data-px>—</div></div>', "")
 
 
 def trade_page(f, *, orders, known, candles, marks, closed_info) -> str:
@@ -191,7 +191,7 @@ def trade_page(f, *, orders, known, candles, marks, closed_info) -> str:
         stop=D(str(pos["stop"])), sale_qty=sale[-1]["qty"] if sale else D(str(pos["size"])),
         fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
         opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"])
-    body = (_head(coin, "journal.html") + '<div class="tgrid"><div class="tchart">'
+    body = (_head(coin, "journal.html", f) + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">' + block + "</div></div>")
     return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
 
@@ -208,7 +208,7 @@ def ended_page(f, *, candles) -> str:
         p = dict(p, held=[{"price": float(f["entry_window"]["max_price"]), "title": "Limit", "color": "#58a6ff"},
                           {"price": float(f["initial_stop"]), "title": "Stop", "color": "#ef5350"},
                           {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
-    body = (_head(coin, "journal.html") + '<div class="tgrid"><div class="tchart">'
+    body = (_head(coin, "journal.html", f) + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">'
             + market.ended_block(f) + "</div></div>")
     return ui.shell(f"{ui.short(coin)} plan", "Journal", body, tabs=False)

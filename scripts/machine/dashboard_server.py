@@ -14,6 +14,7 @@ decides.
 from __future__ import annotations
 
 import argparse
+import re
 import functools
 import http.client
 import json
@@ -21,6 +22,22 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide")
 RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
+
+
+#: THE FORMER ADDRESSES (until 2026-10-12, Telegram's older links): a market and a trade were under the first
+#: strategy's name; a market is now /market/<coin>, a trade /trade/<n> (its number is one for all strategies)
+_FORMER = re.compile(r"^/momentum-breakout/([a-z0-9-]+)(?:/trade/(\d+)(?:/orders/(\d+))?)?/?(?:[?#].*)?$")
+
+
+def former_address(path: str):
+    """A former address → its object's address now, or None."""
+    m = _FORMER.match(path)
+    if m is None:
+        return None
+    coin, n, oid = m.groups()
+    if n is None:
+        return f"/market/{coin}"
+    return f"/trade/{n}" + (f"/orders/{oid}" if oid else "")
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -64,6 +81,14 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/"):
             return self._forward("GET")
+        #: A FORMER ADDRESS (Telegram's older links) leads to its object's address now — before any file left there
+        now = former_address(self.path)
+        if now is not None:
+            self.send_response(301)
+            self.send_header("Location", now)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
         return super().do_GET()
 
     def do_POST(self):

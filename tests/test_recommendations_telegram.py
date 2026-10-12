@@ -126,7 +126,7 @@ def test_a_recommendation_proposal_is_shown_never_decided():
     p = {**rt.proposal(SOL, 7, NOW_S, off="the Testnet campaign is not open", url=URL), "strategy_id": "rec:ttttt"}
     assert REND.carte_recommandation(p) and REND.carte_a_la_demande(p) and REND.recommandation_seule(p)
     assert REND.refus_d_entree(p).startswith("Recommendation only")
-    assert rt.rec_id_of(p) == SOL["id"] and rt.page_of(p) == f"{URL}/momentum-breakout/sol/trade/7"
+    assert rt.rec_id_of(p) == SOL["id"] and rt.page_of(p) == f"{URL}/trade/7"
     assert p["order_type"] == "none — the Testnet campaign is not open" and p["side"] == "buy"
 
 

@@ -76,3 +76,17 @@ def test_the_script_refuses_without_its_settings_and_sends_nothing_now(tmp_path)
     assert m.main([], {"OI_MOMENTUM_DIR": str(tmp_path), "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "7"},
                   clock=lambda: NOW / 1000, sender=lambda *a, **k: got.append(a)) == 0
     assert got == []
+
+
+def test_a_trade_running_keeps_its_page_after_the_recommendation_s_validity():
+    """2026-10-12, WLD #56 (Ttttt): filled, its validity passed, its position's page led to the market. A filled
+    recommendation's fiche stays active until its exit; the circuit's view is unchanged."""
+    from openinterests.research import recommendations as recs
+    from openinterests.research.momentum_breakout import ui
+    r = rec(valid=1)
+    fill = [{"kind": "filled", "at_ms": 2, "entry_price": "1", "size": "3", "intention_id": "paper-rec-56-x"}]
+    f = recs.as_fiche(r, events=fill, attempt="paper-rec-56-x", number=56, now_ms=10)
+    assert ui.is_open(f)
+    assert recs.as_plan(r, 10, fill)["status"] == "closed"
+    gone = recs.as_fiche(r, events=fill + [{"kind": "exit", "at_ms": 3}], attempt="paper-rec-56-x", number=56, now_ms=10)
+    assert not ui.is_open(gone)
