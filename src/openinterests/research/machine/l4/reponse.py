@@ -91,7 +91,7 @@ class Repondeur:
 
     def __init__(self, transport, decideur, emetteur, *, jeton, chat, admis,
                  intentions_path, now, motifs=None, cartes=None, prix=None,
-                 fenetre=None, prix_testnet=None, photo=None):
+                 fenetre=None, prix_testnet=None, photo=None, coter=None):
         if transport is None or decideur is None or emetteur is None:
             raise ExecutionRefusal(
                 "répondeur sans transport, décideur ou émetteur — il n'ouvre "
@@ -132,6 +132,9 @@ class Repondeur:
         #: LA FICHE D'UN PLAN MOMENTUM (règles v3 : son entrée, sa Target, son
         #: état), lue au moment de l'appui (`proposition → dict` ou None).
         self._fenetre = fenetre
+        #: SHOWN = SENT (2026-10-12): a Testnet order's figures, quoted at Approve and checked at Confirm
+        #: (`Service.coter`), or None — then no Testnet order is confirmed here
+        self._coter = coter
 
     def _lire(self) -> tuple:
         return (registry.read(self._intentions),
@@ -226,13 +229,48 @@ class Repondeur:
                 return {**verdict, "verdict": REFUSE, "condition": "entree",
                         "reponse": refus}
 
+        #: SHOWN = SENT (Vincent, 2026-10-12): a Testnet order's figures are quoted when Approve shows
+        #: them; Confirm records them confirmed only while they can be sent as they are — else the new
+        #: figures are shown and Confirm is asked again, nothing decided
+        cotation = None
+        if est_testnet(proposition) and verdict["verdict"] in (CONFIRMATION_DEMANDEE, DECISION_APPROUVEE):
+            c = (self._coter(proposition, "show" if verdict["verdict"] == CONFIRMATION_DEMANDEE else "confirm")
+                 if self._coter is not None else {"ok": False, "quote": None, "why": "no figures can be read here"})
+            if c["quote"] is None:
+                self._premiers.discard((nonce, auteur))
+                self._transport.answer_callback_query(self._jeton, appui_id, c["why"][:200])
+                self._rearmer(proposition, message_id=message_id)
+                return {**verdict, "verdict": REFUSE, "condition": "cotation", "reponse": c["why"]}
+            cotation = c["quote"]
+            fenetre = self._fenetre_de(proposition)
+            if fenetre is None:
+                #: THE SCREEN WOULD LACK THE FIGURES CONFIRM SENDS (review 2026-10-12): no screen, no Confirm
+                why = "the plan could not be read now — try again"
+                self._premiers.discard((nonce, auteur))
+                self._transport.answer_callback_query(self._jeton, appui_id, why)   # the card left as it is
+                return {**verdict, "verdict": REFUSE, "condition": "cotation", "reponse": why}
+            if not c["ok"]:
+                dit = "New figures — confirm again."
+                #: A NEW 60 s TO CONFIRM THE NEW FIGURES (review 2026-10-12)
+                limite = parse_utc(self._now()) + CONFIRM_S if papiere else None
+                if papiere:
+                    self._premiers_papier[(nonce, auteur)] = self._now()
+                #: THE ONE SENTENCE, ONLY WHEN THE FIGURES CHANGED (Vincent, 2026-10-12)
+                nouvel = texte_confirmation(proposition, confirmer_avant=limite, prix=self._prix_de(proposition),
+                                            fenetre=fenetre, cotation=cotation) + f"\n\n⚠️ {papier.esc(dit)}"
+                self._transport.answer_callback_query(self._jeton, appui_id, dit)
+                self._transport.edit_message_text(self._jeton, self._chat, message_id, nouvel, html=papiere)
+                self._transport.edit_message_reply_markup(self._jeton, self._chat, message_id,
+                                                          reply_markup=_clavier_confirmation(nonce))
+                return {**verdict, "verdict": REFUSE, "condition": "cotation", "reponse": dit}
+
         #: PREMIER APPUI : aucune ligne. L'écran vient de la proposition
         #: RELUE, jamais du message affiché.
         if verdict["verdict"] == CONFIRMATION_DEMANDEE:
             limite = parse_utc(self._now()) + CONFIRM_S if papiere else None
             ecran = texte_confirmation(proposition, confirmer_avant=limite,
                                        prix=self._prix_de(proposition),
-                                       fenetre=self._fenetre_de(proposition))
+                                       fenetre=self._fenetre_de(proposition), cotation=cotation)
             self._premiers.add((nonce, auteur))
             if papiere:
                 self._premiers_papier[(nonce, auteur)] = self._now()

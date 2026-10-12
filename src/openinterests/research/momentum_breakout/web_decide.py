@@ -309,19 +309,30 @@ class Desk:
                "number": (f.get("approval") or {}).get("number")}
         if f["execution"]["state"] == "declared":
             d = f["execution"]["declared"]
-            #: THE FILL, AT ONCE (2026-10-06): the page still showing the plan says it and
-            #: turns into the position as soon as its page is rendered
-            return {**out, "panel": "filled", "say": "Filled — the position is followed below.",
-                    "fill": {"price": d["entry_price"], "size": d["size"]}, **self._close_view(f)}
+            #: THE FILL, AT ONCE (2026-10-06), then each protection as Testnet holds it (2026-10-12), then
+            #: the position's block in place — no page reload
+            proposition = self._proposal(f)
+            steps = self._steps(f, proposition) if proposition else None
+            got = {**out, "panel": "filled", "say": "Filled — the position is followed below.",
+                   "fill": {"price": d["entry_price"], "size": d["size"]}, **self._close_view(f)}
+            if steps:
+                got["steps"] = steps
+                if steps["protected"]:
+                    got.update(self._position_view(f, proposition))
+            return got
         proposition = self._proposal(f)
         if proposition is None:
             return {**out, "panel": "not_proposed", "say": "Not proposed yet."}
         ident = proposition["intention_id"]
         done = self._decided(ident)
         if done is not None:
-            return {**out, "panel": "approved" if done["event"] == "approuvée" else "rejected",
-                    "at": done.get("at") or done.get("decided_at"),
-                    **self._again_view(f, ident, done["event"], proposition)}
+            got = {**out, "panel": "approved" if done["event"] == "approuvée" else "rejected",
+                   "at": done.get("at") or done.get("decided_at"),
+                   **self._again_view(f, ident, done["event"], proposition)}
+            if done["event"] == "approuvée":
+                got.update(self._quote_view(f, proposition, "confirmed"))
+                got["steps"] = self._steps(f, proposition)
+            return got
         if f["status"] == "closed" or f["entry_window"]["state"] in tg.CLOSED_WHY:
             return {**out, "panel": "closed", "say": tg.approval_refusal(f, None) or "Closed."}
         from ..machine.l4.rendering import est_testnet
@@ -342,18 +353,103 @@ class Desk:
         refusal = (f"Testnet refuses this order now: {testnet}." if testnet
                    else refus_d_entree(proposition, prix=prix, fenetre=fenetre))
         pending = (proposition["nonce"], s._approbateur) in s.repondeur._premiers
-        preview = None
-        if prix is not None and f.get("direction") == "short":
-            from openinterests.research import recommendations_telegram as rt
-            r = (s._recommendation(plan_id) or {}).get("recommendation")
-            preview = None if r is None else {"price": str(prix[0]), "lines": rt.trade_lines(r, prix, testnet=True)}
-        elif prix is not None:
-            n = tg.numbers(f, price=prix)
-            preview = {"price": tg.price_text(n["price"], tg.plan_decimals(f)),
-                       "lines": tg.trade_lines(f, n, network=None)}
+        #: SHOWN = SENT (Vincent, 2026-10-12): before Approve, the order the size rule gives now (« peek »);
+        #: at Confirm, exactly the figures Approve showed — those Confirm submits
+        view = self._quote_view(f, proposition, "shown" if pending else "peek")
         return {**out, "panel": "confirming" if pending else "to_decide",
-                "refusal": refusal,
-                "preview": preview, "until": f["signal_expires_at"]}
+                "refusal": refusal, **view, "until": f["signal_expires_at"]}
+
+    # -- shown = sent: the block's figures, the steps, the position in place (2026-10-12) ---------------
+
+    def _quote_view(self, f, proposition, phase) -> dict:
+        """The block's rows from a quote — computed now (« peek »), or the one shown or confirmed."""
+        from . import market, quotes
+        if phase == "peek":
+            got = self.service.coter(proposition, "peek")
+            q = got["quote"]
+            if q is None:
+                return {"quote_why": got["why"]}
+        else:
+            q = quotes.last(self.service._approval_dir, proposition["intention_id"],
+                            quotes.SHOWN if phase == "shown" else quotes.CONFIRMED)
+            if q is None:
+                return {}
+        view = dict(f, reference_capital_usd=q.get("base") or f["reference_capital_usd"])
+        return {"rows": market.quote_rows(view, q), "limit": q["limit_px"],
+                "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id")}}
+
+    def _account(self):
+        from . import trader
+        try:
+            return json.loads(trader.paths(self.service._momentum)["state"].read_text()).get("account")
+        except (OSError, ValueError):
+            return None
+
+    def _steps(self, f, proposition) -> dict:
+        """ORDER, STOP, TARGET as they stand: from the trader's journal (sent, acknowledged, filled) and — for
+        the two protections — resting on Testnet now. Protected only when both are."""
+        from . import market, trader
+        from ..paper.model import signal_number
+        root, coin = self.service._momentum, f["instrument"]
+        ident = proposition["intention_id"]
+        number = signal_number(ident)
+        journal = market.read_lines(trader.paths(root)["journal"])
+        mine = lambda l, intent: (l.get("event") == "target" and l.get("coin") == coin and l.get("intent") == intent
+                                  and int(l.get("boundary", -1)) // trader.PER_TRADE == number)
+        stop_ids = {l["cloid"] for l in journal if mine(l, "protect")}
+        tp_ids = {l["cloid"] for l in journal if mine(l, "take_profit")}
+        d = f["execution"].get("declared")
+        stop_ok = any(l.get("event") == "stop" and l.get("cloid") in stop_ids for l in journal)
+        tp_ok = any(l.get("event") == "ack" and l.get("cloid") in tp_ids for l in journal)
+        resting = self._resting(coin) if (stop_ok or tp_ok) else {}
+        stop_ok, tp_ok = stop_ok and resting.get("stop", False), tp_ok and resting.get("target", False)
+        order = ("ok", f"✓ {d['size']} at ${d['entry_price']}") if d else ("wait", "Sending…")
+        stop = ("ok", f"✓ ${f['initial_stop']}") if stop_ok else (("wait", "Placing…") if d else ("no", "—"))
+        target = ("ok", f"✓ ${f['target']['price']}") if tp_ok else (("wait", "Placing…") if d else ("no", "—"))
+        return {"order": order, "stop": stop, "target": target, "protected": bool(d and stop_ok and tp_ok)}
+
+    def _resting(self, coin) -> dict:
+        """The trade's two protections as Testnet holds them now: a reduce-only trigger (the stop) and a
+        reduce-only limit (the Target sale) on this market."""
+        account = self._account()
+        if not account:
+            return {}
+        try:
+            orders = self.service._display_read({"type": "frontendOpenOrders", "user": account})
+        except Exception:                                   # noqa: BLE001 — unread is not resting
+            return {}
+        mine = [o for o in orders if o.get("coin") == coin and o.get("reduceOnly")]
+        return {"stop": any(o.get("isTrigger") for o in mine), "target": any(not o.get("isTrigger") for o in mine)}
+
+    def _position_view(self, f, proposition) -> dict:
+        """The position's block, rendered by the page's own renderer (`market.position_block`), and its chart
+        lines: swapped in place by the page once both protections rest."""
+        from openinterests.research import recommendations as recs
+        from . import market, testnet, trader, web
+        from ..paper.model import signal_number
+        root, coin, ident = Path(self.service._momentum), f["instrument"], proposition["intention_id"]
+        fiche = f
+        if f.get("is_recommendation"):
+            r = json.loads((root / recs.DIR / f"{f['plan_id']}.json").read_text())
+            fiche = recs.as_fiche(r, events=recs.events_of(root, r["id"]), attempt=ident, number=signal_number(ident),
+                                  now_ms=int(self.clock() * 1000))
+        got = self.service._prix_testnet(coin)
+        mark = None if got is None else Decimal(str(got[0]))
+        pos = web.position(fiche, mark)
+        if pos is None:
+            return {}
+        journal = market.read_lines(trader.paths(root)["journal"])
+        summary = testnet.by_intention(market.read_lines(trader.paths(root)["trades"]))
+        avg = ((summary.get(ident) or {}).get("entry") or {}).get("avg")
+        orders = market.orders_of(journal, fiche, entry_avg=avg)
+        try:                                                #: through the service's reader, as every read here
+            acct = market.parse_account(self.service._testnet_info({"type": "clearinghouseState",
+                                                                    "user": self._account()}))
+        except Exception:                                   # noqa: BLE001 — the block without Hyperliquid's figures
+            acct = None
+        hl = (acct or {}).get("positions", {}).get(coin)
+        return {"block": market.position_block(fiche, pos, hl, orders, coin=coin),
+                "lines": market.held_lines(pos, orders, fiche)}
 
     # -- deciding again -----------------------------------------------------------------
 
@@ -578,8 +674,9 @@ class Desk:
                 "message": {"chat": {"id": s._chat}, "message_id": message_id},
                 "data": f"{geste}:{proposition['nonce']}"}
 
-    def press(self, plan_id, gesture) -> dict:
-        """One press, as on the Telegram card; the page's new state with it."""
+    def press(self, plan_id, gesture, *, quote_at=None) -> dict:
+        """One press, as on the Telegram card; the page's new state with it. A Confirm names the figures the
+        page showed (`quote_at`): others shown since are shown here first (review 2026-10-12)."""
         from . import testnet as tn
         if gesture == AGAIN_GESTURE:
             return self.again(plan_id)
@@ -600,8 +697,12 @@ class Desk:
             if card is None:
                 return {"ok": False, "say": "The Telegram card could not be opened; nothing "
                                             "was decided.", "state": self.state(plan_id)}
-            verdict = self.service.repondeur.repondre(
-                self._appui(proposition, GESTURES[gesture], card))
+            self.service.web_quote = (proposition["intention_id"], quote_at) if gesture == "confirm" else None
+            try:
+                verdict = self.service.repondeur.repondre(
+                    self._appui(proposition, GESTURES[gesture], card))
+            finally:
+                self.service.web_quote = None
         say = muted.answers[-1] if muted.answers else verdict.get("reponse", "")
         log.info("web %s on %s: %s", gesture, plan_id, verdict.get("verdict"))
         from ..machine.l4.approval_click import REFUSE
@@ -660,7 +761,7 @@ def _handler(desk: Desk):
                                                     and url.path[5:] not in CLOSE_GESTURES):
                 return self._send(404, {"say": "Not found."})
             try:
-                out = desk.press(str(body.get("plan") or ""), url.path[5:])
+                out = desk.press(str(body.get("plan") or ""), url.path[5:], quote_at=body.get("quote_at"))
             except Exception as exc:                        # noqa: BLE001
                 log.exception("web press %s", url.path)
                 return self._send(500, {"say": f"Nothing decided: {type(exc).__name__}."})

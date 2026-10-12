@@ -471,13 +471,16 @@ def numbers(fiche: dict, *, price, quantity=None) -> dict:
     stop, limit, target = (Decimal(str(x)) for x in (fiche["initial_stop"], w["max_price"],
                                                       t["price"]))
     p = None if price is None else Decimal(str(price[0]))
-    basis = p if p is not None and stop < p <= limit else limit
+    #: BOTH SIDES (2026-10-12): a short's limit is a floor, its stop above
+    short = fiche.get("direction") == "short"
+    inside = (p is not None and (limit <= p < stop if short else stop < p <= limit))
+    basis = p if inside else limit
     if quantity is None:
         quantity = size_at(fiche, basis, _size_decimals(fiche))[0] or Decimal(0)
     qty = Decimal(str(quantity))
     out = {"limit": limit, "stop": stop, "target": target, "qty": qty, "basis": basis,
            "at_limit": basis == limit and p != limit, "notional": qty * basis,
-           "risk": qty * (basis - stop), "plan": targets.plan_rr(fiche),
+           "risk": qty * abs(basis - stop), "plan": targets.plan_rr(fiche),
            "stop_pct": ((stop - basis) / basis * 100).quantize(Decimal("0.1"))}
     if p is not None:
         out["price"], out["at_ms"] = p, price[1]

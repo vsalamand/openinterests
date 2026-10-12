@@ -200,9 +200,10 @@ def test_the_card_names_the_testnet_order_and_its_price(tmp_path, sdk_types):
     assert card["reply_markup"] is not None                # Approve trade / Reject
     tn.sc.press("a", PID)
     screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
-    assert "Order: buy <b>≈ 370.37 COINA</b> at ≤ <b>3.4500</b>" in screen
+    #: SHOWN = SENT (2026-10-12): the exact order — the IOC limit 0.2 % over the ask 3.45, the size at it
+    assert "Order: buy <b>361 COINA</b> at ≤ <b>3.4569</b>" in screen
     assert "Stop loss <b>3.1800</b>" in screen and "Target <b>3.6200</b>" in screen
-    assert "Risk <b>−$100.00</b> at 3.4500 (1 %)" in screen
+    assert "Risk <b>−$99.96</b> at 3.4569 (1 %)" in screen
     assert tn.book.calls == []                       # nothing before Confirm
 
 
@@ -280,8 +281,8 @@ def test_an_ask_above_the_buy_limit_when_the_order_leaves_sends_nothing(tmp_path
     tn.tick("3.54")                                    # above the buy limit after Confirm
     tn.cycle(dt=2)
     assert tn.orders(buy=True) == [] and tn.held() == 0
-    assert any("no trade" in t and "the Testnet ask 3.54 is above the buy limit 3.5333" in t
-               for t in tn.sent)
+    assert any("no trade" in t and "the Testnet ask 3.54 is above the confirmed limit 3.4569" in t
+               and "confirm again" in t for t in tn.sent)
 
 
 def test_a_partial_fill_is_protected_for_exactly_what_the_exchange_holds(tmp_path,

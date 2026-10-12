@@ -190,7 +190,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     assert d.state(r["id"])["panel"] == "to_decide"
     if channel == "web":
         assert d.press(r["id"], "approve")["state"]["panel"] == "confirming"
-        assert d.press(r["id"], "confirm")["state"]["panel"] == "approved"
+        assert d.press(r["id"], "confirm", quote_at=d.state(r["id"])["quote"]["id"])["state"]["panel"] == "approved"
     else:
         assert s.tap("a", card, r["id"])["verdict"] == "confirmation_demandee"
         assert "Testnet order" in s.tn.sc.double.envoyes[card]["text"].splitlines()[1]
@@ -264,11 +264,10 @@ def _num(pattern, text):
 @pytest.mark.parametrize("channel", ["web", "telegram"])
 @pytest.mark.parametrize("which", ["momentum", "other"])
 def test_what_is_shown_is_what_is_sent(tmp_path, sdk_types, which, channel):
-    """After Confirm (review before validation, 2026-10-11): the size shown on the card, the page and the
-    confirmation screen is ONE size — a 40 against 258 gap fails here —; the order the Testnet double received
-    has the side shown, a quantity never above the size shown and within 5 % of it (the order is sized at its
-    IOC limit, 0.2 % over the ask, the page at the price read), a limit never above the entry shown, and the
-    protection placed at the stop shown."""
+    """SHOWN = SENT (Vincent, 2026-10-12, TIA #70: the block showed 154.1, the trader sent 146.4). Before Approve, the
+    card and the page say the same estimate; from Approve on, the confirmation screen and the page's block show
+    ONE order — its exact size and limit — and the order the Testnet double received is exactly that order; its
+    protection is placed at the stop shown, for the size sent."""
     s = Path_(tmp_path)
     ident, name, coin, _ = STRATEGIES[which]
     r = s.recs[which]
@@ -276,28 +275,27 @@ def test_what_is_shown_is_what_is_sent(tmp_path, sdk_types, which, channel):
     s.tap("o", s.proposal(r["id"])["message_id"], r["id"])
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     card_text = s.tn.sc.double.envoyes[card]["text"]
-    page_lines = "\n".join(s.desk().state(r["id"])["preview"]["lines"])
-    shown = {"card": _num(r"Size ≈ ([\d.,]+) " + coin, card_text), "page": _num(r"Size ≈ ([\d.,]+) " + coin, page_lines)}
-    entry_max, stop = _num(r"Entry ≤ ([\d.,]+)", card_text), _num(r"Stop loss ([\d.,]+)", card_text)
+    stop = _num(r"Stop loss ([\d.,]+)", card_text)
     assert "· LONG" in card_text
     d = s.desk()
     if channel == "web":
         d.press(r["id"], "approve")
-        confirmation = s.tn.sc.double.envoyes[card]["text"]
-        d.press(r["id"], "confirm")
     else:
         s.tap("a", card, r["id"])
-        confirmation = s.tn.sc.double.envoyes[card]["text"]
+    confirmation = s.tn.sc.double.envoyes[card]["text"]
+    order_shown = (_num(r"Order: buy ([\d.,]+) " + coin, confirmation), _num(r"Order: buy [\d.,]+ \S+ at ≤ ([\d.,]+)", confirmation))
+    rows = d.state(r["id"])["rows"]
+    block_shown = (_num(r"Size([\d.,]+) ", rows), _num(r"Entry≤ \$([\d.,]+)", rows))
+    assert order_shown == block_shown, (order_shown, block_shown)
+    if channel == "web":
+        d.press(r["id"], "confirm", quote_at=d.state(r["id"])["quote"]["id"])
+    else:
         s.tap("c", card, r["id"])
-    shown["confirmation"] = _num(r"Order: buy ≈ ([\d.,]+) " + coin, confirmation)
-    assert len(set(shown.values())) == 1, f"the size shown differs between surfaces: {shown}"
     s.tn.cycle(dt=2)
     [order] = s.tn.orders(buy=True)
     sent_qty, sent_px = D(str(order["sz"])), D(str(order["px"]))
-    size = shown["card"]
     assert order["buy"] is True and order["coin"] == coin and not order["reduce_only"]
-    assert size * D("0.95") <= sent_qty <= size, (sent_qty, size)
-    assert sent_px <= entry_max, (sent_px, entry_max)
+    assert (sent_qty, sent_px) == order_shown, ((sent_qty, sent_px), order_shown)
     s.tn.cycle(dt=11)
     [protection] = s.tn.stops().values()
     assert protection["side"] == "A" and protection["trigger"] == stop and protection["sz"] == sent_qty

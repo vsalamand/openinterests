@@ -354,7 +354,7 @@ def refus_d_entree(proposee, *, prix=None, fenetre=None) -> "str | None":
     return refus
 
 
-def texte_confirmation(proposee, *, confirmer_avant=None, prix=None, fenetre=None) -> str:
+def texte_confirmation(proposee, *, confirmer_avant=None, prix=None, fenetre=None, cotation=None) -> str:
     """Le second écran, RECONSTRUIT depuis la proposition durable.
 
     Jamais depuis le message affiché : un jeton de bot détenu ailleurs
@@ -374,9 +374,9 @@ def texte_confirmation(proposee, *, confirmer_avant=None, prix=None, fenetre=Non
         if fenetre.get("direction") == "short" and "recommendation" in fenetre:
             from ... import recommendations_telegram as rt
             return _borne(head + rt.short_confirmation(fenetre["recommendation"], momentum.number_of(proposee),
-                                                       price=prix, until_ts=confirmer_avant))
+                                                       price=prix, until_ts=confirmer_avant, quote=cotation))
         return _borne(head + testnet.confirmation(fenetre, proposee, momentum.number_of(proposee),
-                                                  price=prix, until_ts=confirmer_avant))
+                                                  price=prix, until_ts=confirmer_avant, quote=cotation))
     if carte_momentum(proposee):
         return _borne(momentum.confirmation_view(
             _vue(proposee), momentum.number_of(proposee), until_ts=confirmer_avant))

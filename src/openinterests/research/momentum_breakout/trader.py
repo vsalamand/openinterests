@@ -429,29 +429,7 @@ class Trader:
         """The plan the circuit reads: a Momentum plan's fiche, or a recommendation's plan view — built
         from its record and its events at each read, never stored. AT THE SEND, a recommendation's base
         is RE-READ AND DATED (mandate §3.3): the reference amount entered now, refused when unreadable."""
-        if not rt.is_recommendation(prop):
-            return self.store.load(l4.plan_id_of(prop))
-        rid = rt.rec_id_of(prop)
-        r = json.loads((Path(self.root) / recs.DIR / f"{rid}.json").read_text())
-        if r.get("schema") != recs.SCHEMA:
-            raise ValueError(f"{rid} is not a recommendation record")
-        plan = recs.as_plan(r, self._now_ms(), recs.events_of(self.root, rid), attempt=prop["intention_id"])
-        if at_send:
-            cap = rec.read_capital(self.root)
-            if not cap or not cap.get("reference_usd"):
-                raise BaseUnread("the reference amount is not entered")
-            #: DATED, or no order (review before the Testnet GO, 2026-10-10): the reference amount is a
-            #: figure Vincent enters, not a market reading — no age limit is set (his decision to make);
-            #: an amount without a readable date, or dated after now, is refused
-            set_ms = _iso_ms(cap.get("set_at"))
-            if set_ms is None:
-                raise BaseUnread("the reference amount is undated")
-            if set_ms > self._now_ms():
-                raise BaseUnread("the reference amount is dated in the future")
-            plan["reference_capital_usd"] = str(cap["reference_usd"])
-            plan["base_read"] = {"amount": str(cap["reference_usd"]), "set_at": cap.get("set_at"),
-                                 "read_ms": self._now_ms()}
-        return plan
+        return plan_of(self.root, self.store, prop, self._now_ms(), at_send=at_send)
 
     def _page(self, prop):
         return rt.page_of(prop) if rt.is_recommendation(prop) else tn.page_of(prop)
@@ -526,32 +504,29 @@ class Trader:
                               divergence=SEND_DIVERGENCE)
         if why:
             return self._no_trade(prop, why, out)
-        #: THE SIZE RULE (Vincent, 2026-10-04): the order's limit is the Testnet
-        #: ask read now — 0.2 % over it since 2026-10-07 —, never above the buy limit
-        #: the fiche seals; the size, 1 % of the reference capital at that limit.
+        #: SHOWN = SENT (Vincent, 2026-10-12, TIA #70): the order is exactly the quote Confirm submitted —
+        #: its limit and its size, computed by the size rule when Approve showed them — re-checked against
+        #: the book now; one that would change is not sent: Confirm again
+        from . import quotes
+        q = quotes.last(self.approval, ident, quotes.CONFIRMED)
+        if q is None:
+            return self._no_trade(prop, "no confirmed figures — confirm again", out)
         short = tn.is_short(plan)
+        if q.get("side", "long") != ("short" if short else "long"):
+            return self._no_trade(prop, "the confirmed figures are another side's — confirm again", out)
         try:
             ask = self._bid(coin) if short else self._ask(coin)
         except Exception as exc:                            # noqa: BLE001
             return self._no_trade(prop, f"the Testnet book could not be read ({type(exc).__name__})",
                                   out)
         szd = self._meta()[coin][0]
-        if short:
-            #: A SHORT (execution mandate lot 5): the bid read, never under the minimum sell price
-            limit = tn.short_order_limit(ask, szd)
-            if limit is None or limit < float(prop["limit_px"]):
-                return self._no_trade(prop, f"the Testnet bid {tn._px(ask)} is under the sell limit "
-                                            f"{tn._px(prop['limit_px'])}", out)
-            limit = tn.short_entry_limit(ask, szd, prop["limit_px"])
-        else:
-            limit = tn.order_limit(ask, szd)
-            if limit is None or limit > float(prop["limit_px"]):
-                return self._no_trade(prop, f"the Testnet ask {tn._px(ask)} is above the buy limit "
-                                            f"{tn._px(prop['limit_px'])}", out)
-            limit = tn.entry_limit(ask, szd, prop["limit_px"])
-        size, why = tn.size_at(plan, limit, szd)
-        if size is None:
-            return self._no_trade(prop, why, out)
+        moved = quotes.sendable(q, plan, book=ask, sz_decimals=szd)
+        if moved:
+            return self._no_trade(prop, f"{moved} — confirm again", out)
+        limit, size = float(q["limit_px"]), Decimal(q["qty"])
+        if (limit < float(prop["limit_px"])) if short else (limit > float(prop["limit_px"])):
+            return self._no_trade(prop, f"the confirmed limit {tn._px(limit)} is beyond the plan's "
+                                        f"{tn._px(prop['limit_px'])}", out)
         try:
             runner = self._runner_factory()
         except ExecutionRefusal:
@@ -1032,6 +1007,35 @@ class Trader:
 
     def close(self) -> None:
         self.log.close()
+
+
+def plan_of(root, store, prop, now_ms: int, *, at_send: bool = False) -> dict:
+    """The plan the circuit reads — the trader at the send, the approval service when it quotes (shown =
+    sent, 2026-10-12): a Momentum plan's fiche, or a recommendation's plan view built from its record and
+    events. AT THE SEND, a recommendation's base is RE-READ AND DATED (mandate §3.3)."""
+    if not rt.is_recommendation(prop):
+        return store.load(l4.plan_id_of(prop))
+    rid = rt.rec_id_of(prop)
+    r = json.loads((Path(root) / recs.DIR / f"{rid}.json").read_text())
+    if r.get("schema") != recs.SCHEMA:
+        raise ValueError(f"{rid} is not a recommendation record")
+    plan = recs.as_plan(r, now_ms, recs.events_of(root, rid), attempt=prop["intention_id"])
+    if at_send:
+        cap = rec.read_capital(root)
+        if not cap or not cap.get("reference_usd"):
+            raise BaseUnread("the reference amount is not entered")
+        #: DATED, or no order (review before the Testnet GO, 2026-10-10): the reference amount is a
+        #: figure Vincent enters, not a market reading — no age limit is set (his decision to make);
+        #: an amount without a readable date, or dated after now, is refused
+        set_ms = _iso_ms(cap.get("set_at"))
+        if set_ms is None:
+            raise BaseUnread("the reference amount is undated")
+        if set_ms > now_ms:
+            raise BaseUnread("the reference amount is dated in the future")
+        plan["reference_capital_usd"] = str(cap["reference_usd"])
+        plan["base_read"] = {"amount": str(cap["reference_usd"]), "set_at": cap.get("set_at"),
+                             "read_ms": now_ms}
+    return plan
 
 
 def _iso_ms(text) -> "int | None":
