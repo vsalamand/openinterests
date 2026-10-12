@@ -177,12 +177,37 @@ def discard(root, ident) -> None:
             path.unlink()
 
 
+#: A CRITERION THAT READS ONE SIDE ONLY (the Builder's tags, `builder_page.dirOf`)
+_SIDE_OF = {"m.structure_abc": "long", "m.breakout_high": "long", "m.breakdown_low": "short"}
+
+
+def contradiction(d: dict) -> "str | None":
+    """A plan whose side is not the one its conditions read (Vincent, 2026-10-12: Ttttt, a bearish divergence
+    with a Long plan) — « Divergence is Short, the plan Long » — or None."""
+    from . import composition, words
+    comp = composition.read(d)
+    if comp is None:
+        return None
+    for c in d["selection"]["criteria"]:
+        if c.get("enabled") is False:
+            continue
+        side = ({"bearish": "short", "bullish": "long"}.get(c.get("comparison")) if c["element"] == "divergence"
+                else _SIDE_OF.get(c["element"]))
+        if side and side != comp["direction"]:
+            name = (words.LABELS.get(c["element"]) or (c["element"],))[0]
+            return f"{name} is {side.capitalize()}, the plan {comp['direction'].capitalize()}"
+    return None
+
+
 def save(root, ident, *, now: str) -> dict:
     """The version holding the draft's rules: its base version when nothing changed (no new
     version), else the next one. The draft is removed either way."""
     d = draft(root, ident)
     if d is None:
         raise StoreRefusal(f"{ident} has no draft to save")
+    why = contradiction(d)
+    if why:
+        raise StoreRefusal(why)
     vs = versions(root, ident)
     if vs and doc.fingerprint(vs[-1]) == doc.fingerprint(d):
         discard(root, ident)
@@ -308,6 +333,9 @@ def activate(root, ident, *, now: str, via: str = "builder") -> dict:
     v = vs[-1]
     if composition.read(v) is None:
         raise StoreRefusal("this strategy builds no plan: there is nothing to recommend")
+    why = contradiction(v)
+    if why:
+        raise StoreRefusal(why)
     why = cadence(v)
     if why:
         raise StoreRefusal(why)
@@ -322,6 +350,18 @@ def activate(root, ident, *, now: str, via: str = "builder") -> dict:
              "by": "Vincent", "via": via, "at": now}
     _append(root, entry)
     return entry
+
+
+def apply(root, ident, *, now: str, via: str = "builder") -> dict:
+    """APPLY (Vincent, 2026-10-12): an active strategy's latest saved version put in service in one act — the
+    register's activation of that version, with every check of `activate`."""
+    live = running(root).get(ident)
+    if live is None:
+        raise StoreRefusal("this strategy is not active")
+    vs = versions(root, ident)
+    if not vs or vs[-1]["version"] == live:
+        raise StoreRefusal("the version in service is the latest saved")
+    return activate(root, ident, now=now, via=via)
 
 
 def _circuit_open(root, now: str) -> bool:
