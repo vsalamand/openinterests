@@ -5,6 +5,10 @@ Wants=network-online.target
 # ONE PASS PER CLOSE: a passed close is skipped, a missed one recorded, never caught up
 # (strategies/engine.py). No key in its environment: the script refuses one — a
 # recommendation is not an order.
+# A FAILED PASS IS SAID IN TELEGRAM (Vincent, 2026-10-12: the engine, every strategy's source since
+# lot 1, had no alert): one message per failure — which close, how many recommendations were written
+# before it, the last error. No automatic retry: a separate decision.
+OnFailure=openinterests-momentum-alert@%n.service
 
 [Service]
 Type=oneshot
