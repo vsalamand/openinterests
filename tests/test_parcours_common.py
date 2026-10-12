@@ -172,7 +172,10 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     assert [b["text"] for b in s.tn.sc.double.envoyes[card]["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
     #: MARKETS — one row for this strategy and market, leading to Momentum's frozen trade page
     files = s.site()
-    assert not [k for k in files if k.startswith("rec-")]
+    #: no page of its own (2026-10-11): a card's former « Recommendation › » link only leads to the trade's page
+    for k in (k for k in files if k.startswith("rec-")):
+        assert files[k].startswith("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\"") \
+            and 'url=/trade/' in files[k], k
     home = files["index.html"]
     hrefs = re.findall(r'<a class="row[^"]*" href="([^"]+)"[^>]*data-coin="' + coin + '"', home)
     number = s.proposal(r["id"])["intention_id"].split("-")[2]
