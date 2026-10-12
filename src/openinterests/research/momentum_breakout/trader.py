@@ -78,6 +78,7 @@ from openinterests.research import recommendations_telegram as rt
 
 from . import campaign
 from . import intention as l4
+from . import margin as mg
 from . import record as rec
 from . import telegram as tg
 from . import testnet as tn
@@ -166,6 +167,8 @@ class Trader:
         self._closing = {}
         self._closes_seen = None
         self._meta_cache = None
+        #: {coin: the contract's max leverage on Testnet}, read with the meta (margin.py)
+        self._max_leverage = {}
         self.go = None
         self.opened = False
         self.why_closed = "the campaign is not open"
@@ -299,6 +302,7 @@ class Trader:
         if self._meta_cache is None:
             meta, ctxs = self.tx._info({"type": "metaAndAssetCtxs"})
             out = {}
+            self._max_leverage = {a["name"]: int(a.get("maxLeverage") or 0) for a in meta["universe"]}
             for asset, ctx in zip(meta["universe"], ctxs):
                 mark = ctx.get("markPx")
                 out[asset["name"]] = (int(asset["szDecimals"]),
@@ -527,6 +531,10 @@ class Trader:
         if (limit < float(prop["limit_px"])) if short else (limit > float(prop["limit_px"])):
             return self._no_trade(prop, f"the confirmed limit {tn._px(limit)} is beyond the plan's "
                                         f"{tn._px(prop['limit_px'])}", out)
+        #: ISOLATED MARGIN (margin.py): set and read back before the order — the quote unchanged
+        why = self._isolate(ident, coin, size * D(str(limit)), limit, plan, short)
+        if why:
+            return self._no_trade(prop, why, out)
         try:
             runner = self._runner_factory()
         except ExecutionRefusal:
@@ -557,6 +565,73 @@ class Trader:
         self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
                     capital=plan["reference_capital_usd"], page=self._page(prop))
+
+    def _isolate(self, ident, coin, notional, limit, plan, short) -> "str | None":
+        """THE NEW POSITION'S MARGIN (margin.py, Vincent 2026-10-08): isolated, at the smallest whole
+        leverage the free margin covers with 2 % kept, its estimated liquidation at the safety distance
+        from the stop — set on Testnet and READ BACK before any order. Why not, or None."""
+        try:
+            free = D(str(self.tx._info({"type": "clearinghouseState",
+                                        "user": self.account})["withdrawable"]))
+        except Exception as exc:                            # noqa: BLE001
+            return f"the free margin could not be read ({type(exc).__name__})"
+
+        def read_leverage(c):
+            got = self.tx._info({"type": "activeAssetData", "user": self.account, "coin": c})["leverage"]
+            return got["type"], got["value"]
+        facts, why = mg.isolate(coin=coin, notional=notional, limit=limit, stop=plan["initial_stop"],
+                                short=short, free=free, max_leverage=self._max_leverage.get(coin, 0),
+                                set_leverage=self.tx.set_isolated_leverage,
+                                read_leverage=read_leverage)
+        if why:
+            return why
+        self._note("margin", intention_id=ident, coin=coin, mode=facts["mode"],
+                   leverage=facts["leverage"], free=str(free), notional=str(notional),
+                   liquidation=str(facts["liquidation"]), stop=str(plan["initial_stop"]))
+        return None
+
+    def _margin_holds(self, t, level, short) -> bool:
+        """THE FILLED POSITION'S MARGIN, read once its stop protects it: isolated, and the liquidation
+        Hyperliquid reports at the safety distance from the stop. A position without it is closed,
+        with an alert, the close tried again while some is held. A failed read is read again next
+        cycle — the stop already protects."""
+        checked = [l for l in t["log"] if l["event"] == "margin_checked"]
+        if checked and checked[-1]["holds"]:
+            return True
+        if not checked:
+            try:
+                state = self.tx._info({"type": "clearinghouseState", "user": self.account})
+                pos = next(p["position"] for p in state["assetPositions"]
+                           if p["position"]["coin"] == t["coin"])
+                why = mg.position_fault(pos, stop=level, short=short)
+            except Exception as exc:                        # noqa: BLE001
+                log.error("margin of %s unread: %s", t["ident"], exc)
+                return True
+            line = self._note("margin_checked", intention_id=t["ident"], coin=t["coin"],
+                              mode=pos["leverage"]["type"], liquidation=pos.get("liquidationPx"),
+                              stop=str(level), entry=str(pos["entryPx"]), holds=why is None, why=why)
+            t["log"].append(line)
+            if why is None:
+                return True
+            self._say(f"{t['ident']}:margin", tn.alert(t["number"], t["coin"], (
+                f"{why} — the position is closed")), alert=True)
+        why = [l for l in t["log"] if l["event"] == "margin_checked"][-1]["why"]
+        tries = [l for l in t["log"] if l["event"] == "close" and l.get("why", "").startswith("margin: ")]
+        in_flight = any(o.get("intent") == "close" and o["closed"] is None and o["phase"] != RECONCILED
+                        for c, o in self.ex.orders().items() if c in t["own"])
+        if not in_flight and len(tries) < MAX_CLOSE_ATTEMPTS:
+            boundary = self._close_boundary(t)
+            t["log"].append(self._note("close", intention_id=t["ident"], why=f"margin: {why}",
+                                       boundary=boundary))
+            try:
+                self.ex.close_position(coin=t["coin"], boundary=boundary)
+            except ExecutionRefusal as exc:
+                log.error("close of %s refused: %s", t["ident"], exc)
+        elif not in_flight:
+            self._say(f"{t['ident']}:margin_stalled", tn.alert(t["number"], t["coin"], (
+                f"the margin close is not complete after {MAX_CLOSE_ATTEMPTS} attempts — the position "
+                f"stays under its stop; close it")), alert=True)
+        return False
 
     def _runner(self) -> ApprovedOrderRunner:
         return ApprovedOrderRunner(self.approval / INTENTIONS,
@@ -638,7 +713,9 @@ class Trader:
         entry_fill = self._entry(t, entry, plan)
         if abs(net) > _EPS:
             level = self._level(t, plan)
-            if self._protect(t, net, level, szd, mark, short=tn.is_short(plan)):
+            short = tn.is_short(plan)
+            if self._protect(t, net, level, szd, mark, short=short) and \
+                    self._margin_holds(t, level, short):
                 self._target_sale(t, orders, entry["filled"], plan, szd)
             return
         self._exit(t, orders, plan)

@@ -986,7 +986,8 @@ def test_every_canonical_key_resolves_to_a_file_that_exists():
     machine = repo / "src/openinterests/research/machine"
     for mutation in mutate_execution.MUTATIONS:
         nom = mutate_execution.canonical(mutation["file"])
-        chemin = machine / nom if not nom.startswith("scripts/") \
+        #: a file outside `machine/` keeps its repository path (`canonical`)
+        chemin = machine / nom if not nom.startswith(("scripts/", "src/")) \
             else repo / nom
         assert chemin.is_file(), f"{nom} ne désigne aucun fichier"
 

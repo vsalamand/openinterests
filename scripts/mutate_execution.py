@@ -237,6 +237,14 @@ CARRIED = [
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
     "tests/l4_second_writer.py",
+    # ISOLATED MARGIN FOR EVERY NEW TESTNET POSITION (Vincent, 2026-10-08,
+    # re-confirmed 2026-10-12). Its rules and its set-then-read-back protocol
+    # are pure, in `margin.py`, with their suite on values: they are carried
+    # and mutated here without the trader's closure. The trader's scenes on
+    # the strict double stay in the ordinary suite.
+    "src/openinterests/research/momentum_breakout/__init__.py",
+    "src/openinterests/research/momentum_breakout/margin.py",
+    "tests/test_momentum_margin.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -258,6 +266,7 @@ CX = f"{MODULE}/l4/canary_exit.py"
 CQ = f"{MODULE}/l4/canary_policy.py"
 CM = "scripts/machine/canary.py"
 SV = f"{MODULE}/l4/service.py"
+MG = "src/openinterests/research/momentum_breakout/margin.py"
 TT = f"{MODULE}/l4/telegram_transport.py"
 J = f"{MODULE}/l4/registry.py"
 V = f"{MODULE}/l4/decision.py"
@@ -5456,6 +5465,63 @@ def _departures(tree) -> list:"""},
      "what": "un plan qui n'est pas un objet est lu",
      "old": '    if not isinstance(plan, dict):',
      "new": '    if False:'},
+    # --- isolated margin for every new Testnet position (Vincent, 2026-10-08) ---
+    {"property": "MARGIN", "file": T,
+     "what": "the leverage setting is sent in cross margin",
+     "old": "            answer = signer.update_leverage(int(leverage), coin, is_cross=False)",
+     "new": "            answer = signer.update_leverage(int(leverage), coin, is_cross=True)"},
+    {"property": "MARGIN", "file": MG,
+     "what": "the setting is not sent: the market's existing setting is reused",
+     "old": "        res = set_leverage(coin, lev) or {}",
+     "new": "        res = {}"},
+    {"property": "MARGIN", "file": MG,
+     "what": "the read-back is skipped",
+     "old": "        kind, value = read_leverage(coin)\n        value = int(value)",
+     "new": "        kind, value = ISOLATED, lev"},
+    {"property": "MARGIN", "file": MG,
+     "what": "the read-back is not compared",
+     "old": "    if (kind, value) != (ISOLATED, lev):",
+     "new": "    if False:"},
+    {"property": "MARGIN", "file": MG,
+     "what": "a read-back in cross at the chosen leverage is accepted",
+     "old": "    if (kind, value) != (ISOLATED, lev):",
+     "new": "    if value != lev:"},
+    {"property": "MARGIN", "file": MG,
+     "what": "the safety distance is not checked before the order",
+     "old": "    why = too_close(limit, stop, liq, short=short)",
+     "new": "    why = None"},
+    {"property": "MARGIN", "file": MG,
+     "what": "a short's liquidation is estimated by the long's formula",
+     "old": "        return entry * (1 + inv) / (1 + l)",
+     "new": "        return entry * (1 - inv) / (1 - l)"},
+    {"property": "MARGIN", "file": MG,
+     "what": "a short's safety distance is measured as a long's",
+     "old": "    side = -1 if short else 1",
+     "new": "    side = 1"},
+    {"property": "MARGIN", "file": MG,
+     "what": "the 2 % of the free margin are not kept",
+     "old": 'HEADROOM = D("0.98")',
+     "new": 'HEADROOM = D("1")'},
+    {"property": "MARGIN", "file": MG,
+     "what": "the leverage is the contract's maximum, not the smallest that fits",
+     "old": "    lev = max(1, math.ceil(notional / room))",
+     "new": "    lev = top"},
+    {"property": "MARGIN", "file": MG,
+     "what": "a leverage beyond the contract's maximum is chosen",
+     "old": "    return lev if lev <= top else None",
+     "new": "    return lev"},
+    {"property": "MARGIN", "file": MG,
+     "what": "a filled position in cross margin is kept",
+     "old": "    if kind != ISOLATED:",
+     "new": "    if False:"},
+    {"property": "MARGIN", "file": MG,
+     "what": "the safety distance is not checked on the filled position",
+     "old": '    return too_close(D(str(position["entryPx"])), stop, liq, short=short)',
+     "new": "    return None"},
+    {"property": "MARGIN", "file": MG,
+     "what": "a short without a reported liquidation is taken as safe",
+     "old": "        if short:\n            raise ValueError",
+     "new": "        if False:\n            raise ValueError"},
 ]
 
 
