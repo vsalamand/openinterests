@@ -49,7 +49,9 @@ def test_every_computed_builder_criterion_judges_as_its_engine_element():
     #: a comparison the engine element does not have is the builder's own judge (lot 11: underperforms)
     own = {(e, cmp) for (e, w), (engine, _p) in ENGINE.items() for cmp in doc.CATALOGUE[e][2]
            if cmp not in doc.CATALOGUE[engine][2]}
-    assert own == {("m.relative_strength", "underperforms")}
+    #: and the sweeps of a key level, the swing failure's block (`sweep`, 2026-10-12)
+    assert own == {("m.relative_strength", "underperforms"), ("level.condition", "swept_above"),
+                   ("level.condition", "swept_below")}
     for (e, w), (engine, params) in ENGINE.items():
         for cmp in (x for x in doc.CATALOGUE[e][2] if (e, x) not in own):
             mine = _criterion(e, w, cmp)

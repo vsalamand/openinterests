@@ -185,7 +185,7 @@ _SIDE_OF = {"m.structure_abc": "long", "4h.structure_abc": "long", "m.breakout_h
 def contradiction(d: dict) -> "str | None":
     """A plan whose side is not the one its conditions read (Vincent, 2026-10-12: Ttttt, a bearish divergence
     with a Long plan) — « Divergence is Short, the plan Long » — or None."""
-    from . import composition, words
+    from . import composition, sweep, words
     comp = composition.read(d)
     if comp is None:
         return None
@@ -193,9 +193,11 @@ def contradiction(d: dict) -> "str | None":
         if c.get("enabled") is False:
             continue
         side = ({"bearish": "short", "bullish": "long"}.get(c.get("comparison")) if c["element"] == "divergence"
+                else sweep.SIDE.get(c.get("comparison")) if c["element"] == "level.condition"
                 else _SIDE_OF.get(c["element"]))
         if side and side != comp["direction"]:
-            name = (words.LABELS.get(c["element"]) or (c["element"],))[0]
+            name = (c["comparison"].replace("_", " ").capitalize() if c["element"] == "level.condition"
+                    else (words.LABELS.get(c["element"]) or (c["element"],))[0])
             return f"{name} is {side.capitalize()}, the plan {comp['direction'].capitalize()}"
     return None
 
@@ -302,7 +304,9 @@ def cadence(d: dict) -> "str | None":
             continue
         p = c.get("params") or {}
         if c["element"] == "level.condition" and p.get("candle") in FAST:
-            return "a level on the 1H candle needs a clock faster than the 4h close"
+            #: a sweep is read at the 4h close only: 4H and Daily (Vincent, 2026-10-12)
+            what = "a sweep" if c.get("comparison") in ("swept_above", "swept_below") else "a level"
+            return f"{what} on the 1H candle needs a clock faster than the 4h close"
         if p.get("window") in FAST or (c["element"] == "divergence" and p.get("timeframe") in FAST):
             return f"a criterion on {p.get('window') or p.get('timeframe')} needs a clock faster than the 4h close"
     comp = composition.read(d)

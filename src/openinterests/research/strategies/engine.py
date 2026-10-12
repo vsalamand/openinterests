@@ -88,8 +88,11 @@ def _capital(root, d: dict):
 
 
 def signal_key(coin: str, comp: dict, plan: dict) -> str:
-    """One recommendation per (strategy, market, signal): the structure's identity, or the
-    signal candle's close."""
+    """One recommendation per (strategy, market, signal): the rejection candle's close when a sweep
+    anchors the signal (one rejection, one signal — its later passes within its life are the same),
+    the structure's identity, or the signal candle's close."""
+    if plan.get("sweep"):
+        return f"{coin}-{plan['sweep']['close_ms']}"
     if comp["entry"]["kind"] == "structure" and plan.get("structure"):
         return pivot4h.identity(coin, {k: (int(v) if k.endswith("_at") else v) for k, v in plan["structure"].items()})
     return f"{coin}-{plan['signal_close_ms']}"

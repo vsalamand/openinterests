@@ -107,6 +107,8 @@ def rule(c: dict) -> str:
     if e in ("m.volume", "m.volume_change"):
         how = "over" if cmp == "above" else "under"
         return f"{how} {_money(v[0])}" if e == "m.volume" else f"{how} {_pct(v[0], False)} against the window before"
+    if e == "level.condition" and cmp in ("swept_above", "swept_below"):
+        return _sweep(c)
     if e == "level.condition":
         p = c["params"]
         return rule(dict(c, element="level.key", params={"timeframe": p["period"], "element": p["level"]}))
@@ -129,6 +131,17 @@ def rule(c: dict) -> str:
             "at_least": lambda: f"≥ {fmt(v[0])}"}[cmp]()
 
 
+def _sweep(c: dict) -> str:
+    """« swing high swept above · confirmed by 2 · valid 12 candles · fires again » — a period level
+    « Previous High · Weekly swept above · … »."""
+    from . import sweep
+    from .levels import NAMES
+    p, how = c["params"], c["comparison"].replace("_", " ")
+    level = (f"swing {p['side']} {how} · confirmed by {p['strength']}" if sweep.kind(c) == "pivot"
+             else f"{NAMES[p['level']]} · {p['period']} {how}")
+    return f"{level} · valid {sweep.life(c)} candles · fires {'again' if sweep.again(c) else 'once'}"
+
+
 def criterion(c: dict) -> tuple:
     """(label, where, rule) — an inactive one's rule ends « · off »."""
     label, where, said = _criterion(c)
@@ -143,6 +156,8 @@ def _criterion(c: dict) -> tuple:
     label, where = LABELS[c["element"]]
     if c["element"] == "divergence":
         where = c["params"]["timeframe"]
+    elif c["element"] == "level.condition" and c["comparison"] in ("swept_above", "swept_below"):
+        where = c["params"]["candle"]                     # a sweep reads the candle's wick and close
     elif c["element"] == "level.condition":
         where = f"{WINDOW_NAMES.get(c['params']['candle'], c['params']['candle'])} close"
     elif c["element"].startswith("m."):
@@ -312,6 +327,8 @@ def _like(x: Decimal, model: Decimal) -> Decimal:
 
 def shown(element: str, value) -> str:
     """A verdict's value as the preview shows it (« 68.9 », « −3.9 % », « 11.615 › EMA 9.162 »)."""
+    if element == "level.condition" and value is not None and " vs " not in str(value):
+        return str(value)                                 # a sweep's rejection, already in words
     element = AS_ENGINE.get(element, element)
     if value is None:
         return "none"
@@ -381,8 +398,11 @@ def _plan(doc: dict, comp: dict) -> list:
     else:
         entry = (f"{'buy up to' if long_ else 'sell down to'} {_pct(e['max_over'], False)} "
                  f"{'above' if long_ else 'below'} the {e['timeframe']} signal candle's close")
+    swept = any(c.get("enabled") is not False and c["element"] == "level.condition"
+                and c["comparison"] in ("swept_above", "swept_below") for c in doc["selection"]["criteria"])
     stop = {"c": lambda: "stop one step under C" if long_ else "stop one step above C′",
-            "signal_extreme": lambda: f"stop one step {under} the signal candle",
+            "signal_extreme": lambda: (f"stop one step {under} the rejection candle's wick" if swept
+                                       else f"stop one step {under} the signal candle"),
             "extreme_n": lambda: f"stop one step {under} the {'lowest low' if long_ else 'highest high'} "
                                  f"of the last {st['n']} candles",
             "level": lambda: f"stop one step {under} the {st['period']} {NAMES[st['level']]}",

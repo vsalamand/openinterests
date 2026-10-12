@@ -13,7 +13,7 @@ from __future__ import annotations
 from . import composition
 from .levels import NAMES as LEVEL_NAMES
 from . import document as doc
-from . import limits, registry, words
+from . import limits, registry, sweep, words
 
 FAMILIES = ("Trend", "Momentum", "Price change", "Volume", "Open interest", "Funding", "Structure",
             "Relative strength", "Candle", "Divergence")
@@ -166,7 +166,11 @@ def payload() -> dict:
                        {"element": "level.condition", "params": {"candle": w}, "comparison": "", "values": []})}
                                for w in lv["candle"]],
                    "levels": lv["level"], "periods": lv["period"],
-                   "comparisons": list(doc.CATALOGUE["level.condition"][2])},
+                   "comparisons": list(doc.CATALOGUE["level.condition"][2]),
+                   #: THE SWING FAILURE'S BLOCK (Vincent, 2026-10-12): two kinds of level, a sweep's settings
+                   "kinds": list(lv["kind"]), "sides": list(lv["side"]), "strengths": list(lv["strength"]),
+                   "sweeps": list(sweep.SWEEPS), "life": sweep.LIFE, "life_range": list(sweep.LIFE_RANGE),
+                   "hours": {k: v // 3_600_000 for k, v in sweep.STEP.items()}},
         "limits": {k: [str(v), how, limits.KIND[k]] for k, (v, how) in limits.EXECUTION.items()},
         #: THE COMPOSER'S OPTIONS (Builder v3 §1bis.1) and its exploration defaults
         "composer": {"entries": composition.ENTRIES, "timeframes": list(composition.SIGNAL_TIMEFRAMES),
