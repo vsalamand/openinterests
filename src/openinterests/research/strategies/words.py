@@ -26,7 +26,8 @@ LABELS = {
     "m.ema_vs_ema": ("EMA against EMA", ""), "m.rsi": ("RSI 14", ""),
     "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.volume": ("Volume", ""),
     "m.volume_change": ("Volume change", ""), "m.oi_change": ("Open interest", ""), "m.funding": ("Funding", ""),
-    "m.structure_abc": ("Pullback in an uptrend (A–B–C)", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
+    "m.structure_abc": ("Pullback in an uptrend (A–B–C)", ""),
+    "m.structure_abc_short": ("Pullback in a downtrend (A′–B′–C′)", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
     "m.upper_wick": ("Closed near its high", ""), "level.condition": ("Level", ""),
 }
 #: A builder criterion reads as the engine element of the same kind (Strategy Builder v2).
@@ -77,6 +78,8 @@ def rule(c: dict) -> str:
         return "24h and 7-day changes beat BTC or ETH"
     if e == "4h.structure_abc":
         return "A‑B‑C confirmed"
+    if e == "m.structure_abc_short":
+        return "B′→C′ ≥ 1 × ATR 14"
     if e in ("ctx.oi_vs_72h", "ctx.oi_vs_24h"):
         hours = "72 h" if e.endswith("72h") else "24 h"
         return f"{'higher' if cmp == 'rising' else 'lower'} than {hours} before"
@@ -248,6 +251,7 @@ HELP = {
         ("m.oi_change", "Open interest now against the window before, from the 5-minute captures.", "no capture in the window"),
         ("m.funding", "The hourly funding rate.", "the funding not read"),
         ("m.structure_abc", "A high B, a higher low C, price between them: the uptrend held its pullback. B and C are pivots confirmed two candles later; the close sits between C and B.", "too few closed candles"),
+        ("m.structure_abc_short", "A high A′, a low B′, a lower high C′, price between B′ and C′; B′→C′ at least 1 × ATR 14. Pivots confirmed two candles later.", "fewer than 43 closed 4h candles"),
         ("m.relative_strength", "The change over the window beats BTC's or ETH's.", "a comparator's candle not served"),
         ("m.body", "A candle whose body fills most of its range — a rise or a fall, the direction is not read. The closed candle's body (|close − open|) as a share of its high–low range; the direction is not read.", "the candle not served"),
         ("m.upper_wick", "The close sits near the top of the candle, rise or fall: the closed candle's upper wick (high − the higher of open and close) as a share of its range.", "the candle not served"),
@@ -272,6 +276,7 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "m.change": ("at_most", ["0.30"], {"window": "24h"}), "m.volume": ("above", ["5000000"], {"window": "24h"}),
             "m.volume_change": ("above", ["0.5"], {"window": "24h"}), "m.oi_change": ("rising", [], {"window": "72h"}),
             "m.funding": ("below", ["0.0001"], {"window": "now"}), "m.structure_abc": ("confirmed", [], {"window": "4h"}),
+            "m.structure_abc_short": ("confirmed", [], {"window": "4h"}),
             "m.relative_strength": ("outperforms", [], {"window": "7d"}),
             "m.body": ("at_least", ["0.60"], {"window": "1D"}), "m.upper_wick": ("at_most", ["0.30"], {"window": "1D"}),
             "level.condition": ("closes_above", [], {"candle": "4H", "level": "prev_high", "period": "Weekly"})}
@@ -371,11 +376,12 @@ def _plan(doc: dict, comp: dict) -> list:
     long_ = comp["direction"] == "long"
     under, e, st, t = ("under" if long_ else "above"), comp["entry"], comp["stop"], comp["target"]
     if e["kind"] == "structure":
-        entry = "a limit buy at Confirm, at most the maximum buy price"
+        entry = ("a limit buy at Confirm, at most the maximum buy price" if long_ else
+                 "a limit sell at Confirm, at least the minimum sell price")
     else:
         entry = (f"{'buy up to' if long_ else 'sell down to'} {_pct(e['max_over'], False)} "
                  f"{'above' if long_ else 'below'} the {e['timeframe']} signal candle's close")
-    stop = {"c": lambda: "stop one step under C",
+    stop = {"c": lambda: "stop one step under C" if long_ else "stop one step above C′",
             "signal_extreme": lambda: f"stop one step {under} the signal candle",
             "extreme_n": lambda: f"stop one step {under} the {'lowest low' if long_ else 'highest high'} "
                                  f"of the last {st['n']} candles",

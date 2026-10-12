@@ -15,7 +15,7 @@ from decimal import Decimal, InvalidOperation
 from .levels import NAMES
 
 DIRECTIONS = ("long", "short")
-ENTRIES = {"structure": "4h structure confirmed (A–B–C, the close between C and B)",
+ENTRIES = {"structure": "4h structure confirmed (A–B–C, the close between C and B; a short's A′–B′–C′)",
            "signal_candle": "the close of a signal candle, every active criterion passing"}
 SIGNAL_TIMEFRAMES = ("1h", "4h", "Daily")
 STOPS = {"c": "one price step beyond C", "signal_extreme": "one price step beyond the signal candle",
@@ -52,8 +52,9 @@ def _num(x, lo, hi, *, whole=False) -> bool:
     return lo <= v <= hi and (not whole or v == v.to_integral_value())
 
 
-def check(comp, *, has_structure: bool) -> list:
-    """Every way `comp` departs from the composer's options; empty when it conforms."""
+def check(comp, *, has_structure: bool, has_short_structure: bool = False) -> list:
+    """Every way `comp` departs from the composer's options; empty when it conforms. The
+    structure entry reads the side's own structure: a long the A–B–C, a short the A′–B′–C′."""
     p = "$.result.composition"
     if not isinstance(comp, dict) or set(comp) != {"direction", "entry", "stop", "target", "validity"}:
         return [f"{p}: direction, entry, stop, target and validity"]
@@ -68,8 +69,9 @@ def check(comp, *, has_structure: bool) -> list:
         if set(e) != {"kind"}:
             errors.append(f"{p}.entry: the structure entry takes no parameter")
         if d == "short":
-            errors.append(f"{p}.entry: the structure entry is Momentum Long's — a short has no A–B–C defined")
-        if not has_structure:
+            if not has_short_structure:
+                errors.append(f"{p}.entry: the structure entry of a short needs the 4h A′–B′–C′ criterion")
+        elif not has_structure:
             errors.append(f"{p}.entry: the structure entry needs the 4h structure criterion")
     elif e.get("kind") == "signal_candle":
         if set(e) != {"kind", "timeframe", "max_over"} or e["timeframe"] not in SIGNAL_TIMEFRAMES \

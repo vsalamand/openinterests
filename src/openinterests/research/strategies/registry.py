@@ -50,7 +50,7 @@ WINDOW_SOURCE = {("m.change", "1h"): ("1h", 1), ("m.change", "4h"): ("4h", 1), (
 #: Computed by the evaluator from a value the engine already reads, or from closed candles.
 DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h"), ("m.relative_strength", "24h"),
           ("m.relative_strength", "4h"), ("m.oi_change", "1h"), ("m.oi_change", "4h"), ("m.funding", "24h avg"),
-          ("level.condition", "1H"), ("level.condition", "1D")} | {(e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS} | set(WINDOW_SOURCE) \
+          ("level.condition", "1H"), ("level.condition", "1D"), ("m.structure_abc_short", "4h")} | {(e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS} | set(WINDOW_SOURCE) \
     | {(e, w) for e in ("m.breakdown_low", "m.ema_vs_ema")
        for w in ("15m", "1h", "4h", "12h", "1D", "1W")}                                  # closed candles, any timeframe
 
@@ -64,8 +64,6 @@ UNAVAILABLE = {
     "oi_market_cap": {"now": ("brick", "needs the market cap, whose data source must be connected again")},
     "long_short": {w: ("brick", "its data source must be connected again") for w in ("1h", "4h", "24h")},
     #: Swing failure is not here: a strategy (a signal and its plan), not a criterion (Vincent, 2026-10-09)
-    #: the Short A-B-C: a study, its minimum size awaiting Vincent's decision (usability mandate §4)
-    "structure_short": {"4h": ("signal", "its definition awaits your agreement")},
     "liquidations": {w: ("source", "needs a new data source") for w in ("1h", "4h", "24h")},
 }
 

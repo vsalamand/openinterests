@@ -28,7 +28,7 @@ def test_every_builder_metric_once_with_the_registry_s_statuses():
     abc = next(m for f in p["families"] for m in f["metrics"] if m["id"] == "m.structure_abc")
     assert {w["window"]: w["status"] for w in abc["windows"]} == {"15m": "signal", "1h": "signal", "4h": "computed",
                                                                   "12h": "signal", "1D": "signal", "1W": "signal"}
-    assert {u["name"] for u in p["unavailable"]} == {"Market cap", "Open interest / market cap", "Long / short ratio", "Liquidations", "Pullback A-B-C · Short"}
+    assert {u["name"] for u in p["unavailable"]} == {"Market cap", "Open interest / market cap", "Long / short ratio", "Liquidations"}
     assert p["limits"] == {k: [str(v), how, limits.KIND[k]] for k, (v, how) in limits.EXECUTION.items()}
 
 

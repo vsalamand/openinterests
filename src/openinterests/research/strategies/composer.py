@@ -20,7 +20,7 @@ from openinterests.research.momentum_breakout import pivot4h, plans, targets
 from . import composition as cp
 from . import evaluate as ev
 from . import levels as lv
-from . import limits, template
+from . import limits, short_abc, template
 
 D = Decimal
 STEP_MS = {"1h": 3_600_000, "4h": ev.H4, "Daily": ev.DAY}
@@ -64,6 +64,34 @@ def statuses(doc: dict, comp: dict, worst, stop) -> dict:
     return {"exploration": EXPLORATION, "executable": not reasons, "reasons": reasons}
 
 
+def _short_structure_plan(doc: dict, comp: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) -> "dict | str":
+    """THE SHORT A′–B′–C′ WITH ITS OWN COMPANIONS (Vincent, 2026-10-12): stop one step above
+    C′, the key-level Target under B′, the minimum sell price leaving the R at the limit
+    (`short_abc.plan`) — from the 4h close, as the study defines it."""
+    st = ev.short_structure(r)
+    if isinstance(st, str):
+        return f"no confirmed structure: {st}"
+    risk = doc["risk"]
+    got = short_abc.plan(st, daily_full, decision_ms=r.at_ms, sz=sz, stop_max=risk["stop_max"],
+                         r_at_limit=risk.get("r_at_limit") or "2")
+    if isinstance(got, str):
+        return got
+    stop, worst, tp = got["stop"], got["min_sell"], D(got["target"]["price"])
+    distance = stop - worst
+    size = template.size_at(capital_usd, D(risk["risk_per_plan"]), distance, sz)
+    if size <= 0:
+        return "size below the asset's minimum step"
+    close_ms = r.signal_candle_ms + ev.H4
+    return {"direction": "short", "reference_price": str(got["close"]), "worst_entry": str(worst),
+            "reference_how": "the close of the signal candle", "initial_stop": str(stop),
+            "target": got["target"], "zone_bottom": str(got["zone_bottom"]),
+            "valid_until_ms": close_ms + int(comp["validity"]["hours"]) * 3_600_000, "size_ref": str(size),
+            "loss": str(size * distance), "rr": str(((worst - tp) / distance).quantize(D("0.1"))),
+            "status": statuses(doc, comp, worst, stop), "entry_tf": "4h", "signal_close_ms": close_ms,
+            "structure": {k: st[k] for k in ("side", "origin", "origin_at", "entry", "entry_at", "low", "low_at",
+                                             "confirmed_at")}}
+
+
 def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) -> "dict | str":
     """The composed plan's numbers, or the reason the arithmetic cannot build one."""
     comp = cp.read(doc)
@@ -71,6 +99,8 @@ def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) ->
         return "no plan: this result builds none"
     long = comp["direction"] == "long"
     e, s, t, v = comp["entry"], comp["stop"], comp["target"], comp["validity"]
+    if not long and e["kind"] == "structure" and s["kind"] == "c" and t["kind"] == "key_level":
+        return _short_structure_plan(doc, comp, r, sz=sz, capital_usd=capital_usd, daily_full=daily_full)
     if e["kind"] == "structure" and s["kind"] == "c" and t["kind"] == "key_level":
         #: MOMENTUM LONG'S OWN COMPOSITION: the template in service's arithmetic, unchanged
         facts = pivot4h.structure_facts([k for k in r.four_hours if k["t"] <= r.signal_candle_ms])
@@ -94,7 +124,11 @@ def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) ->
         tf = e["timeframe"]
         raw = ref * (1 + D(e["max_over"])) if long else ref * (1 - D(e["max_over"]))
     else:                                                   # the structure entry, other companions
-        facts = pivot4h.structure_facts([k for k in r.four_hours if k["t"] <= r.signal_candle_ms])
+        if long:
+            facts = pivot4h.structure_facts([k for k in r.four_hours if k["t"] <= r.signal_candle_ms])
+        else:                                               # the short's A′–B′–C′, in the long's slots
+            got = ev.short_structure(r)
+            facts = {"structure": got if isinstance(got, dict) else None}
         if facts["structure"] is None:
             return "no confirmed structure"
         candle, cs, tf = None, [k for k in r.four_hours if k["t"] <= r.signal_candle_ms], "4h"
@@ -103,9 +137,9 @@ def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) ->
     step = plans.price_step(ref, sz)
     worst = (raw.quantize(step, rounding=ROUND_DOWN) if long else raw.quantize(step, rounding=ROUND_UP))
     # -- the stop ------------------------------------------------------------------------------
-    if s["kind"] == "c":
+    if s["kind"] == "c":                                    # C, or the short's C′: one step beyond it
         low = D(str(facts["structure"]["low"]))
-        stop = low - plans.price_step(low, sz)
+        stop = low - plans.price_step(low, sz) if long else low + plans.price_step(low, sz)
     elif s["kind"] == "signal_extreme":
         stop = D(str(candle["l"])) - step if long else D(str(candle["h"])) + step
     elif s["kind"] == "extreme_n":

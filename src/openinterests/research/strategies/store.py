@@ -178,7 +178,8 @@ def discard(root, ident) -> None:
 
 
 #: A CRITERION THAT READS ONE SIDE ONLY (the Builder's tags, `builder_page.dirOf`)
-_SIDE_OF = {"m.structure_abc": "long", "m.breakout_high": "long", "m.breakdown_low": "short"}
+_SIDE_OF = {"m.structure_abc": "long", "m.breakout_high": "long", "m.breakdown_low": "short",
+            "m.structure_abc_short": "short"}
 
 
 def contradiction(d: dict) -> "str | None":
