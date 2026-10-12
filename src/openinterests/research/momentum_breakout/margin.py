@@ -120,6 +120,9 @@ def position_fault(position: dict, *, stop, short: bool = False) -> "str | None"
     if liq is None:
         if short:
             raise ValueError("a short's liquidation price is not reported")
+        #: only a long at 1× has no liquidation above zero (review of #894): above it, read again
+        if int(position["leverage"].get("value") or 0) > 1:
+            raise ValueError(f"a long at {position['leverage']['value']}× has a liquidation price; it is not reported")
         return None
     return too_close(D(str(position["entryPx"])), stop, liq, short=short)
 

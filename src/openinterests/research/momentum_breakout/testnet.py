@@ -51,6 +51,7 @@ CONFIRM_TO_SEND_S = 60
 #: WHY A TRADE ENDS, in the words of the messages.
 EXIT_WORDS = {"stop": "Stop", "target": "Target", "trailing stop": "Trailing stop",
               "stop crossed before protection": "Stop crossed before the protection",
+              "margin": "Margin",
               "closed by you": "Closed by you"}
 
 

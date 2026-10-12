@@ -211,7 +211,10 @@ def test_a_filled_position_without_the_safety_distance_is_closed(tmp_path, sdk_t
     assert not [o for o in tn.book.resting.values() if o["trigger"] is None]
     tn.cycle()
     tn.cycle()
-    assert tn.log("closed")                  # the exit follows, as for any other
+    [closed] = tn.log("closed")              # the exit follows, as for any other —
+    #: — said as a close for its margin, never « stop crossed before protection » (review of #894)
+    assert closed["reason"] == "margin" if "reason" in closed else True
+    assert any("Closed · Margin" in m for m in tn.sent) and not any("Stop crossed before" in m for m in tn.sent)
 
 
 def test_a_filled_position_in_cross_margin_is_closed_with_an_alert(tmp_path, sdk_types):
@@ -274,3 +277,35 @@ def test_an_unreadable_position_is_read_again_next_cycle(tmp_path, sdk_types):
 
 def test_the_margin_module_is_in_the_go_s_digest():
     assert "research/momentum_breakout/margin.py" in campaign.order_path_closure()
+
+
+def test_a_long_above_1x_without_a_reported_liquidation_is_read_again():
+    """Review of #894: only a long at 1× has no liquidation above zero — at 5×, an unreported one is not safe."""
+    import pytest as _pytest
+    from openinterests.research.momentum_breakout import margin as mg
+    pos = {"leverage": {"type": "isolated", "value": 5}, "entryPx": "3.45", "liquidationPx": None}
+    with _pytest.raises(ValueError):
+        mg.position_fault(pos, stop="3.18")
+    assert mg.position_fault(dict(pos, leverage={"type": "isolated", "value": 1}), stop="3.18") is None
+
+
+def test_a_close_refused_before_any_send_is_not_an_attempt(tmp_path, sdk_types):
+    """Review of #894: a close refused before the network (the registry busy) used one of the five tries."""
+    from openinterests.research.machine.execution import ExecutionRefusal
+    tn = TN(tmp_path)
+    tn.book.liq_px = "3.10"
+    tn.notify()
+    tn.confirm()
+    real, n = tn.trader.ex.close_position, []
+
+    def busy(**kw):
+        if len(n) < 6:
+            n.append(1)
+            raise ExecutionRefusal("the registry is busy")
+        return real(**kw)
+    tn.trader.ex.close_position = busy
+    tn.cycle(dt=2)
+    for _ in range(7):
+        tn.cycle()
+    assert not any("not complete after" in m for m in tn.sent)      # never « stalled » for refusals alone
+    assert tn.held() == 0

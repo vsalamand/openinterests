@@ -219,7 +219,8 @@ def position(mode="isolated", liq="1.8", entry="3.45", szi="361"):
 
 def test_a_filled_position_holds_isolated_at_the_safety_distance():
     assert mg.position_fault(position(), stop=D("3.18")) is None
-    assert mg.position_fault(position(liq=None), stop=D("3.18")) is None   # a long at 1×
+    at_1x = dict(position(liq=None), leverage={"type": "isolated", "value": 1})
+    assert mg.position_fault(at_1x, stop=D("3.18")) is None                 # a long at 1× has none above zero
     assert mg.position_fault(position(liq="4.9", szi="-389"), stop=D("3.70"), short=True) is None
 
 

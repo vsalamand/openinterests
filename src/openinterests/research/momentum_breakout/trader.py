@@ -616,7 +616,10 @@ class Trader:
             self._say(f"{t['ident']}:margin", tn.alert(t["number"], t["coin"], (
                 f"{why} — the position is closed")), alert=True)
         why = [l for l in t["log"] if l["event"] == "margin_checked"][-1]["why"]
-        tries = [l for l in t["log"] if l["event"] == "close" and l.get("why", "").startswith("margin: ")]
+        #: A CLOSE REFUSED BEFORE ANY SEND IS NOT AN ATTEMPT (review of #894): only those that left count
+        refused = {l.get("boundary") for l in t["log"] if l["event"] == "close_refused"}
+        tries = [l for l in t["log"] if l["event"] == "close" and l.get("why", "").startswith("margin: ")
+                 and l.get("boundary") not in refused]
         in_flight = any(o.get("intent") == "close" and o["closed"] is None and o["phase"] != RECONCILED
                         for c, o in self.ex.orders().items() if c in t["own"])
         if not in_flight and len(tries) < MAX_CLOSE_ATTEMPTS:
@@ -627,6 +630,8 @@ class Trader:
                 self.ex.close_position(coin=t["coin"], boundary=boundary)
             except ExecutionRefusal as exc:
                 log.error("close of %s refused: %s", t["ident"], exc)
+                t["log"].append(self._note("close_refused", intention_id=t["ident"], boundary=boundary,
+                                           why=str(exc)[:200]))
         elif not in_flight:
             self._say(f"{t['ident']}:margin_stalled", tn.alert(t["number"], t["coin"], (
                 f"the margin close is not complete after {MAX_CLOSE_ATTEMPTS} attempts — the position "
@@ -899,12 +904,18 @@ class Trader:
         res = tn.result(fills, stop=plan["initial_stop"], short=short)
         yours = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
         by_you = [o for c, o in orders.items() if c in yours and o["filled"]]
+        #: A CLOSE FOR ITS MARGIN IS SAID SO (review of #894: it read « stop crossed before protection »)
+        margin_bounds = {int(l["boundary"]) for l in t["log"] if l["event"] == "close"
+                         and str(l.get("why", "")).startswith("margin: ") and l.get("boundary") is not None}
+        for_margin = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"] and c not in yours
+                      and o.get("boundary") is not None and int(o["boundary"]) in margin_bounds]
         closers = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"]
-                   and c not in yours]
+                   and c not in yours and o not in for_margin]
         stops = [o for o in orders.values() if is_a_stop(o) and o["filled"]]
         #: THE TARGET SALE IS THE EXIT (Vincent, 2026-10-07: « tout vendre à la Target »)
         sold_at_target = [o for o in orders.values() if o.get("kind") == "take_profit" and o["filled"]]
         reason = ("closed by you" if by_you else
+                  "margin" if for_margin else
                   "stop crossed before protection" if closers else
                   "target" if sold_at_target and not stops else
                   "trailing stop" if (self._level(t, plan) < D(plan["initial_stop"]) if short
