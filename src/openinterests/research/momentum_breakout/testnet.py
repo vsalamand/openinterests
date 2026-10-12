@@ -465,7 +465,7 @@ def summary(lines: list) -> dict:
 
 # -- the confirmation card ---------------------------------------------------------------
 
-def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts) -> str:
+def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, quote: "dict | None" = None) -> str:
     """The second screen of a Testnet order (the AAVE journey, Vincent
     2026-10-04): the Testnet price read now, the order it would make at that
     price — limit, size 1 % at risk there, value — the stop, the Target, the
@@ -475,13 +475,18 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts) -
     d, coin = tg.plan_decimals(fiche), fiche["instrument"]
     lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), ""]
     n = tg.numbers(fiche, price=price)
+    if quote is not None:
+        #: SHOWN = SENT (2026-10-12): the order's exact limit and size, those Confirm sends
+        q = tg.numbers(fiche, price=(D(quote["limit_px"]), n.get("at_ms", 0)), quantity=quote["qty"])
+        q.pop("price", None)
+        n = {**q, **({"price": n["price"], "at_ms": n["at_ms"]} if "price" in n else {})}
     if "price" in n:
         lines.append(f"Price {_b(tg.price_text(n['price'], d))} "
                      + esc(f"· {local_time(n['at_ms'] // 1000, seconds=True)}"))
     else:
         lines.append(esc("Price unavailable"))
     at = tg.price_text(n["basis"], d)
-    size = f"≈ {qty_text(n['qty'])} {coin}"
+    size = f"{qty_text(n['qty'])} {coin}" if quote is not None else f"≈ {qty_text(n['qty'])} {coin}"
     lines.append(f"Order: buy {_b(esc(size))} "
                  + esc("at ≤ ") + _b(at)
                  + esc(f" · ${D(str(n['notional'])).quantize(D(1)):,}"))
@@ -496,7 +501,9 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts) -
     lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")
-    lines.append(esc("Confirm reads the ask again and buys at that price at most; nothing "
+    lines.append(esc("Confirm sends exactly this order; if the price has moved past its limit, the new "
+                     "figures are shown first." if quote is not None else
+                     "Confirm reads the ask again and buys at that price at most; nothing "
                      "above it, the rest cancelled."))
     return "\n".join(lines)
 

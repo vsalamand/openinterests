@@ -30,7 +30,8 @@ def test_the_page_reads_the_decision_and_its_order_before_any_press(tmp_path, sd
     tn.notify()
     st = desk(tn).state(PID)
     assert st["panel"] == "to_decide" and st["refusal"] is None
-    assert any("Size <b>≈ 370.37 COINA</b>" in l for l in st["preview"]["lines"])
+    #: SHOWN = SENT (2026-10-12): the order the size rule gives now — the IOC limit 0.2 % over the ask 3.45
+    assert "<span>Limit</span><b>≤ $3.4569</b>" in st["rows"] and "<span>Size</span><b>361 COINA" in st["rows"]
     assert tn.book.calls == []
 
 

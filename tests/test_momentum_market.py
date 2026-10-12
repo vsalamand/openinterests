@@ -53,7 +53,7 @@ def test_a_plan_to_decide_is_the_trade_block_with_approve_inside():
                             account=D("99.92"), now_ms=SUN_0601, history=[])
     block = page[page.index('class="held plan'):page.index("Why this plan")]
     assert '<span class="tag">Long</span>' in block and "valid until Tue 06:00" in block
-    for k, v in (("Entry", "$182.23"), ("Size", "1.15 AAVE · $210"),
+    for k, v in (("Limit", "≤ $182.23"), ("Size", "1.15 AAVE · $210"),
                  ("TP", "$207.77 · +$29.37 · +5.9 %"), ("SL", "$177.91 · −$4.97 · −1.0 %")):
         assert f"<span>{k}</span><b>{v}</b>" in block, k
     assert 'class="bact"' in block and 'id="oidecide"' in block

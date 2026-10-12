@@ -39,6 +39,7 @@ class Scene:
         p = trader.paths(self.root)["state"]
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"at_ms": NOW_S * 1000, **state}))
+        (self.root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-09-29T18:51:36.375Z"}))
         self.mark = mark
         self.double = TelegramDouble(jeton=JETON, chat=CHAT)
         info = self.info
@@ -51,6 +52,8 @@ class Scene:
 
     def info(self, body):
         meta = {"universe": [{"name": "SOL", "szDecimals": 2}]}
+        if body["type"] == "l2Book":                                     # the book at the mark, one tick each side
+            return {"levels": [[{"px": self.mark}], [{"px": self.mark}]]}
         return meta if body["type"] == "meta" else (meta, [{"markPx": self.mark}])
 
     def proposal(self):
@@ -114,7 +117,7 @@ def test_on_the_page_approve_then_confirm_writes_one_decision(tmp_path):
     s = Scene(tmp_path)
     d = desk(s, tmp_path)
     st = d.state(SOL["id"])
-    assert st["panel"] == "to_decide" and st["refusal"] is None and st["preview"]["lines"]
+    assert st["panel"] == "to_decide" and st["refusal"] is None and "<span>Limit</span>" in st["rows"]
     assert d.press(SOL["id"], "approve")["state"]["panel"] == "confirming"
     out = d.press(SOL["id"], "confirm")
     assert out["ok"] and out["state"]["panel"] == "approved"

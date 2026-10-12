@@ -86,9 +86,9 @@ def test_a_confirmed_recommendation_is_sent_once_at_the_strategy_s_risk_on_the_b
 
 
 def test_without_a_base_no_order(tmp_path, sdk_types):
-    s = RecTN(tmp_path, capital=None)
-    (s.tn.sc.root / "capital.json").unlink(missing_ok=True)
+    s = RecTN(tmp_path)
     s.confirm()
+    (s.tn.sc.root / "capital.json").unlink(missing_ok=True)       # gone between Confirm and the send
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == []
     assert [l["why"] for l in s.tn.log("no_trade")] == ["the reference amount is not entered"]
@@ -398,9 +398,9 @@ def test_an_absent_or_unreadable_momentum_document_closes_the_campaign_like_any(
                                          ("2099-01-01T00:00:00Z", "the reference amount is dated in the future")])
 def test_an_undated_base_or_one_dated_ahead_gives_no_order(tmp_path, sdk_types, set_at, why):
     s = RecTN(tmp_path)
-    cap = {"reference_usd": "10000", **({"set_at": set_at} if set_at else {})}
-    (s.tn.sc.root / "capital.json").write_text(json.dumps(cap))
     s.confirm()
+    cap = {"reference_usd": "10000", **({"set_at": set_at} if set_at else {})}
+    (s.tn.sc.root / "capital.json").write_text(json.dumps(cap))   # changed between Confirm and the send
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == [] and [l["why"] for l in s.tn.log("no_trade")] == [why]
 
@@ -500,3 +500,79 @@ def test_a_unit_changed_while_running_refuses_the_former_go_without_clearing_the
 def test_the_unit_files_themselves_are_in_the_digest():
     d = campaign.modules_digest()
     assert "deploy/openinterests-momentum-trader.service" in d and "deploy/openinterests-strategies-engine.service" in d
+
+
+# -- SHOWN = SENT (Vincent, 2026-10-12, TIA #70: the block showed 154.1 TIA, the trader sent 146.4) ------------
+
+def _quotes(s, event):
+    from openinterests.research.momentum_breakout import quotes
+    p = s.tn.sc.approval / quotes.FILE
+    return [json.loads(l) for l in p.read_text().splitlines() if json.loads(l)["event"] == event] if p.exists() else []
+
+
+def _order_line(text):
+    import re
+    m = re.search(r"Order: buy <b>([\d.,]+) COINA</b> at ≤ <b>([\d.]+)</b>", text)
+    assert m, text
+    return D(m.group(1).replace(",", "")), D(m.group(2))
+
+
+def test_confirm_sends_exactly_the_figures_approve_showed(tmp_path, sdk_types):
+    s = RecTN(tmp_path)
+    s.tap("o", s.proposal()["message_id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    s.tap("a", card)
+    qty, limit = _order_line(s.tn.sc.double.envoyes[card]["text"])
+    s.tn.book.tick("COINA", "3.4520")                                # the ask moves, under the limit shown
+    assert s.tap("c", card)["verdict"] == "approuvée"
+    s.tn.cycle(dt=2)
+    [order] = s.tn.orders(buy=True)
+    assert (D(str(order["sz"])), D(str(order["px"]))) == (qty, limit)
+
+
+def test_a_price_moved_past_the_limit_at_confirm_shows_new_figures_and_asks_again(tmp_path, sdk_types):
+    s = RecTN(tmp_path)
+    s.tap("o", s.proposal()["message_id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    s.tap("a", card)
+    first = _order_line(s.tn.sc.double.envoyes[card]["text"])
+    s.tn.book.tick("COINA", "3.4700")                                # beyond the limit shown (3.4569)
+    out = s.tap("c", card)
+    assert out["condition"] == "cotation" and "confirm again" in out["reponse"]
+    assert not [l for l in registry.read(s.tn.sc.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
+    second = _order_line(s.tn.sc.double.envoyes[card]["text"])
+    assert second != first and second[1] > D("3.47")
+    assert [b["text"] for b in s.tn.sc.double.envoyes[card]["reply_markup"]["inline_keyboard"][0]] == ["Confirm", "Reject"]
+    assert s.tap("c", card)["verdict"] == "approuvée"
+    s.tn.cycle(dt=2)
+    [order] = s.tn.orders(buy=True)
+    assert (D(str(order["sz"])), D(str(order["px"]))) == second
+
+
+def test_a_price_moved_between_confirm_and_the_send_sends_nothing(tmp_path, sdk_types):
+    s = RecTN(tmp_path)
+    s.confirm()
+    s.tn.book.tick("COINA", "3.4700")
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=True) == []
+    [why] = [l["why"] for l in s.tn.log("no_trade")]
+    assert "above the confirmed limit" in why and why.endswith("confirm again")
+
+
+def test_without_confirmed_figures_nothing_is_sent(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import quotes
+    s = RecTN(tmp_path)
+    s.confirm()
+    (s.tn.sc.approval / quotes.FILE).unlink()
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=True) == [] and [l["why"] for l in s.tn.log("no_trade")] == ["no confirmed figures — confirm again"]
+
+
+def test_approve_without_a_base_is_refused_with_its_reason(tmp_path, sdk_types):
+    s = RecTN(tmp_path, capital=None)
+    (s.tn.sc.root / "capital.json").unlink(missing_ok=True)
+    s.tap("o", s.proposal()["message_id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    out = s.tap("a", card)
+    assert out["verdict"] == "refusé" and out["reponse"] == "the reference amount is not entered"
+    assert _quotes(s, "shown") == []

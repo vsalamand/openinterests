@@ -286,10 +286,15 @@ function oiDrawChart(el, p, o) {
       axisLabelVisible: true, title: k.title}); });
   //: A POSITION HELD (Vincent, 2026-10-06, SUI #17): its filled entry, the stop resting on
   //: Testnet and the Target sale — read from the orders, named, as on Hyperliquid.
+  //: EACH LINE BY ITS ROLE, MOVED IN PLACE (2026-10-12): the Limit follows the order's figures, then
+  //: becomes the Entry at the fill — `oiHeldLine`, kept across a timeframe switch
+  c.oiHeld = {};
   if (web && p.held) p.held.forEach(function (l) {
-    c.oiLines.push({price: l.price, axis: true, title: l.title});
-    s.createPriceLine({price: l.price, color: l.color, lineWidth: 1, lineStyle: 2, lineVisible: true,
-      axisLabelVisible: true, title: l.title}); });
+    var o = (window.oiHeldOverride || {})[l.title] || {}, price = o.price || l.price, title = o.title || l.title;
+    c.oiLines.push({price: price, axis: true, title: title});
+    c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: 1, lineStyle: 2, lineVisible: true,
+      axisLabelVisible: true, title: title}); });
+  (window.oiCharts = window.oiCharts || []).push(c);
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   if (!small && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
     lines: [{text: (web ? (p.net === "test" ? "Hyperliquid Testnet · " : "Hyperliquid · ") : "")
@@ -314,6 +319,16 @@ function oiDrawChart(el, p, o) {
 TIMEFRAMES = (("15M", "15m", 900), ("1H", "1h", 3600), ("4H", "4h", 14400), ("1D", "1d", 86400),
               ("1W", "1w", 604800))
 SWITCH_JS = r"""
+window.oiHeldOverride = window.oiHeldOverride || {};
+function oiHeldLine(key, price, title) {
+  window.oiHeldOverride[key] = {price: price, title: title || key};
+  (window.oiCharts || []).forEach(function (c) { var l = c.oiHeld && c.oiHeld[key];
+    if (l) { try { l.applyOptions({price: price, title: title || key}); } catch (e) {} } });
+}
+function oiHeldLines(lines) {
+  lines.forEach(function (l) { oiHeldLine(l.title === "Entry" ? "Limit" : l.title, l.price, l.title); });
+}
+window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines;
 function oiTimeframes(el, bar, p) {
   //: A TESTNET TRADE'S CHART IS TESTNET'S (2026-10-06, SUI #17: its header, its position
   //: and Hyperliquid's own Testnet screen read 1.2065; Mainnet's candles, 1.1940).
