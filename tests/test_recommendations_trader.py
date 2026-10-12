@@ -106,6 +106,9 @@ def test_a_short_strategy_active_closes_the_campaign_and_cannot_be_activated_whi
     ed.Editor(root).create("shorty", "Shorty")
     rules = doc.rules(momentum.version(6))
     from openinterests.research.strategies import composition
+    #: a coherent short: its conditions read Short (#884's rule refuses a short on Momentum's long structure)
+    rules["selection"]["criteria"] = [{"element": "divergence", "comparison": "bearish", "values": [],
+                                       "params": {"indicator": "rsi", "pivot": "2", "timeframe": "Daily"}}]
     rules["result"] = {"kind": "plan:composed", "template": {}, "composition": dict(composition.DEFAULTS, direction="short")}
     store.edit(root, "shorty", rules=rules, now="2026-10-10T12:00:00.000Z")
     store.save(root, "shorty", now="2026-10-10T12:00:00.000Z")

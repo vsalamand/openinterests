@@ -1,7 +1,7 @@
 """A PLAN COMPOSED OF SEPARATE MODULES, IN THE DOCUMENT (Strategy Builder v3 mandate §1bis,
 lot 6a): the versions saved before read as their composition, never rewritten; a composed
-plan stores its own; the structure entry needs the 4h structure criterion and is Momentum
-Long's — a short cannot take it; « beyond C » needs the structure entry; no order path reads
+plan stores its own; the structure entry needs the 4h structure criterion of its side — a
+short's the A′–B′–C′ (2026-10-12); « beyond C » needs the structure entry; no order path reads
 a composition."""
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def test_a_composed_plan_with_its_defaults_conforms():
     ({"entry": {"kind": "structure"}, "stop": {"kind": "c"}, "validity": {"kind": "hours", "hours": "48"}}, (),
      "$.result.composition.entry: the structure entry needs the 4h structure criterion"),
     ({"direction": "short", "entry": {"kind": "structure"}, "stop": {"kind": "c"}, "validity": {"kind": "hours", "hours": "48"}},
-     (STRUCT,), "$.result.composition.entry: the structure entry is Momentum Long's — a short has no A–B–C defined"),
+     (STRUCT,), "$.result.composition.entry: the structure entry of a short needs the 4h A′–B′–C′ criterion"),
     ({"stop": {"kind": "c"}}, (), "$.result.composition.stop: « beyond C » needs the structure entry"),
     ({"stop": {"kind": "extreme_n", "n": "0"}}, (), "$.result.composition.stop.n: a whole number of candles, 1 to 299"),
     ({"target": {"kind": "r_multiple", "r": "0"}}, (), "$.result.composition.target.r: a multiple of the risk above 0"),

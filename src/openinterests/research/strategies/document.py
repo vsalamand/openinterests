@@ -102,6 +102,9 @@ CATALOGUE.update({
     "m.funding": ("Funding", "the hourly funding rate", ("below", "above"), {"window": ("now", "24h avg")}),
     "m.structure_abc": ("Structure", "a confirmed A–B–C structure, the close between C and B", ("confirmed",),
                         {"window": TIMEFRAMES}),
+    #: THE SHORT A′–B′–C′ (Vincent, 2026-10-12): the mirror of the long's, 4h only, its B′→C′ leg ≥ 1 × ATR 14
+    "m.structure_abc_short": ("Structure", "a confirmed A′–B′–C′ structure, the close between B′ and C′, "
+                              "B′→C′ at least 1 × ATR 14", ("confirmed",), {"window": ("4h",)}),
     "m.relative_strength": ("Relative strength", "the change against BTC's or ETH's", ("outperforms", "underperforms"),
                             {"window": ("4h", "24h", "7d")}),
     "m.body": ("Candle", "the closed candle's body over its range", ("at_least",), {"window": TIMEFRAMES}),
@@ -244,7 +247,9 @@ def validate(doc: dict, *, editable: bool = False) -> list:
             structure = any(isinstance(c, dict) and c.get("enabled") is not False and (
                 c.get("element") == "4h.structure_abc" or (c.get("element") == "m.structure_abc" and (
                     c.get("params") or {}).get("window") == "4h")) for c in doc["selection"].get("criteria") or [])
-            errors += composition.check(comp, has_structure=structure)
+            short = any(isinstance(c, dict) and c.get("enabled") is not False
+                        and c.get("element") == "m.structure_abc_short" for c in doc["selection"].get("criteria") or [])
+            errors += composition.check(comp, has_structure=structure, has_short_structure=short)
     template = doc["result"].get("template")
     if not isinstance(template, dict) or any(not isinstance(v, str) for v in template.values()):
         errors.append("$.result.template: an object of strings")

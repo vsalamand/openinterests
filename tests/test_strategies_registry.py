@@ -101,7 +101,8 @@ def test_the_registry_covers_the_catalogue_and_offers_nothing_unavailable():
         assert w in doc.CATALOGUE[e][3][registry.WINDOW.get(e, "window")], (e, w)
     assert set(registry.UNAVAILABLE["m.oi_change"]).isdisjoint(doc.CATALOGUE["m.oi_change"][3]["window"])
     assert not any(k in doc.CATALOGUE for k in ("market_cap", "long_short", "liquidations"))
-    assert {v[0] for w in registry.UNAVAILABLE.values() for v in w.values()} == {"history", "brick", "source", "signal"}
+    #: the Short A′–B′–C′ left the pending signals on 2026-10-12 (Vincent): it is a criterion
+    assert {v[0] for w in registry.UNAVAILABLE.values() for v in w.values()} == {"history", "brick", "source"}
 
 
 def test_the_builder_criteria_read_in_the_product_s_words():

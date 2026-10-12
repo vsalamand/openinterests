@@ -279,13 +279,14 @@ SCRIPT = r"""
     if (!m) return "both";
     if (m.id === "divergence") return c.comparison === "bearish" ? "short" : "long";
     if (m.id === "m.structure_abc" || m.id === "m.breakout_high") return "long";
-    if (m.id === "m.breakdown_low") return "short";
+    if (m.id === "m.breakdown_low" || m.id === "m.structure_abc_short") return "short";
     return "both"; }
   function dirTag(d) { return '<span class="dir ' + (d === "long" ? "d-long" : d === "short" ? "d-short" : "d-both") + '">' +
     (d === "both" ? "Long · Short" : d === "long" ? "Long" : "Short") + "</span>"; }
   function cardVal(m, c, w) {
     if (m && m.id === "divergence") return SHORT[c.comparison] + " · " + (OPT[c.params.indicator] || c.params.indicator) + " · " + (WN[c.params.timeframe] || c.params.timeframe);
     var v = w[1] + " · " + w[2];
+    if (m && m.id === "m.structure_abc_short") v = "4H · " + w[2];
     if (m && m.id === "m.funding" && c.values.length) v = w[2].replace(/ \(.*\)$/, "") + " · " + yearly(shift(c.values[0], 2)) + " · " + (WN[winOf(m, c)] || winOf(m, c));
     return v; }
   function criteria() {
@@ -543,8 +544,8 @@ SCRIPT = r"""
   function modVal(comp, m) {
     var long_ = comp.direction === "long", e = comp.entry, s = comp.stop, t = comp.target, v = comp.validity;
     if (m === "direction") return long_ ? "Long" : "Short";
-    if (m === "entry") return e.kind === "structure" ? "Structure A-B-C" : "Signal close " + (WN[e.timeframe] || e.timeframe) + " · " + (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
-    if (m === "stop") return {c: "Under C", signal_extreme: "Signal candle", extreme_n: (long_ ? "Low" : "High") + " of last " + s.n + " candles",
+    if (m === "entry") return e.kind === "structure" ? (long_ ? "Structure A-B-C" : "Structure A′-B′-C′") : "Signal close " + (WN[e.timeframe] || e.timeframe) + " · " + (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
+    if (m === "stop") return {c: long_ ? "Under C" : "Above C′", signal_extreme: "Signal candle", extreme_n: (long_ ? "Low" : "High") + " of last " + s.n + " candles",
       level: s.period + " " + (K.names[s.level] || s.level), share: pctOf(s.share) + " % from entry"}[s.kind];
     if (m === "target") return {key_level: "Key level", r_multiple: t.r + " R", level: t.period + " " + (K.names[t.level] || t.level)}[t.kind];
     if (m === "validity") return v.kind === "hours" ? v.hours + " h" : v.n + " candles";
@@ -604,7 +605,9 @@ SCRIPT = r"""
   function moduleForm(m, cur, comp) {
     if (m === "direction") return field("Direction", segH("dir", [["long", "Long"], ["short", "Short"]], comp.direction));
     var kinds = KINDS[m].filter(function (k) { return !(m === "stop" && k[0] === "c" && comp.entry.kind !== "structure") &&
-      !(m === "stop" && k[0] === "signal_extreme" && comp.entry.kind === "structure") && !(m === "entry" && k[0] === "structure" && comp.direction === "short"); });
+      !(m === "stop" && k[0] === "signal_extreme" && comp.entry.kind === "structure") && !(m === "entry" && k[0] === "structure" && comp.direction === "short" && !holds("m.structure_abc_short").length); });
+    //: a short's structure is A′–B′–C′, its stop above C′
+    if (comp.direction === "short") kinds = kinds.map(function (k) { return k[0] === "structure" ? [k[0], "Structure A′-B′-C′"] : m === "stop" && k[0] === "c" ? [k[0], "Above C′"] : k; });
     var h = field(m === "entry" ? "Entry" : m === "stop" ? "Stop" : m === "target" ? "Target" : "Unit", segH("kind", kinds, cur.kind));
     var p = Object.assign({}, PARAMS[m][cur.kind], cur), C = K.cat.composer;
     var parts = {timeframe: function () { return field("Timeframe", segH("timeframe", C.timeframes.map(function (x) { return [x, WN[x] || x]; }), p.timeframe)); },
@@ -622,7 +625,7 @@ SCRIPT = r"""
     var title = {direction: "Direction", entry: "Entry", stop: "Stop", target: "Target", validity: "Validity"}[m];
     sheet(title, moduleForm(m, cur || {}, comp), [["Cancel", closeSheet], ["Done", function () {
       var mods = {};
-      if (m === "direction") { mods.direction = segVal("dir"); if (mods.direction === "short" && comp.entry.kind === "structure") return refuse("Structure A-B-C: Long only"); }
+      if (m === "direction") { mods.direction = segVal("dir"); if (mods.direction === "short" && comp.entry.kind === "structure" && !holds("m.structure_abc_short").length) return refuse("Structure A-B-C: Long only"); }
       else {
         var kind = segVal("kind"), v = {kind: kind};
         Object.keys(PARAMS[m][kind]).forEach(function (k) {

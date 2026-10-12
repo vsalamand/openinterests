@@ -103,3 +103,15 @@ def test_apply_is_served_behind_the_press_header(tmp_path):
         assert call("/api/strategies/tst/apply")[0] == 422                  # nothing newer to apply
     finally:
         server.shutdown()
+
+
+def test_momentum_s_own_structure_reads_long():
+    """Review of #889: Momentum's criterion is `4h.structure_abc`, not `m.structure_abc` — a Short plan on it is a
+    contradiction too."""
+    from openinterests.research.strategies import momentum
+    v6 = momentum.version(6)
+    assert store.contradiction(v6) is None
+    short = json.loads(json.dumps(v6))
+    short["result"] = {"kind": "plan:composed", "template": {}, "composition": dict(
+        json.loads(json.dumps(edmod.NEW_RULES))["result"]["composition"], direction="short")}
+    assert store.contradiction(short) == "Pullback in an uptrend (A–B–C) is Long, the plan Short"

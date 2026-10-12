@@ -48,13 +48,13 @@ PRESETS = {
     "m.relative_strength": [_p("beats BTC or ETH", "outperforms"), _p("trails BTC or ETH", "underperforms")],
     "divergence": [_p("bearish RSI", "bearish", indicator="rsi"), _p("bullish RSI", "bullish", indicator="rsi")],
     "m.structure_abc": [_p("confirmed", "confirmed")],
+    "m.structure_abc_short": [_p("confirmed", "confirmed")],
 }
 STATUS_WORDS = {registry.COMPUTED: "Computed today", registry.CONFIGURABLE: "Not computed yet",
                 registry.SIGNAL: "A signal to define", "history": "Needs longer history",
                 "brick": "Not available yet", "source": "Not available yet"}
 UNAVAILABLE_NAMES = {"market_cap": "Market cap", "oi_market_cap": "Open interest / market cap",
-                     "long_short": "Long / short ratio", "liquidations": "Liquidations",
-                     "structure_short": "Pullback A-B-C · Short"}
+                     "long_short": "Long / short ratio", "liquidations": "Liquidations"}
 
 
 #: WHAT ONE TYPES TO FIND A CRITERION, beyond its label and family (Vincent, 2026-10-08:
@@ -64,7 +64,8 @@ SYNONYMS = {"m.oi_change": "OI open interest change", "m.close_vs_ema": "EMA mov
             "m.upper_wick": "candle wick", "divergence": "RSI CVD divergence pivot",
             "m.rsi": "RSI momentum", "m.adx": "ADX trend strength", "m.change": "price change percent",
             "m.volume": "volume notional liquidity", "m.volume_change": "volume change",
-            "m.structure_abc": "ABC A-B-C structure pivot higher low", "m.breakout_high": "breakout high", "m.breakdown_low": "breakdown low short", "m.ema_vs_ema": "EMA cross moving average fast slow",
+            "m.structure_abc": "ABC A-B-C structure pivot higher low",
+            "m.structure_abc_short": "ABC A-B-C structure pivot lower high short downtrend", "m.breakout_high": "breakout high", "m.breakdown_low": "breakdown low short", "m.ema_vs_ema": "EMA cross moving average fast slow",
             "m.relative_strength": "relative strength outperformance BTC ETH"}
 #: WHAT THE DATA ALLOWS, said where a value is free (Builder v3 §1: « EMA libre » never hides it)
 LIMITS = {"m.close_vs_ema": "Computed on the last 300 closed candles at most: an EMA of N needs N of them; "
@@ -81,7 +82,7 @@ PARAM_LABELS = {"pivot": "pivot confirmed after (candles)", "indicator": "indica
 #: THE DIRECTION A CRITERION SERVES (usability mandate §2.4) — the structure's describes
 #: today's engine, never a choice: its Short is under study.
 BADGES = {"divergence": "Bearish → Short · Bullish → Long", "m.body": "Long or Short",
-          "m.upper_wick": "Long or Short", "m.structure_abc": "Long today — Short under study"}
+          "m.upper_wick": "Long or Short", "m.structure_abc": "Long"}
 _SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 44" width="120" height="44" '
         'fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">{}</svg>')
 #: ONE SMALL DRAWING EACH (≤ 1 KB): what the criterion looks for, not a chart.

@@ -108,9 +108,41 @@ def test_what_is_not_available_is_listed_and_named_pending_or_without_data(page)
     p, _root, _w = page
     p.click("#baddc")
     assert p.locator("#blayer .pick", has_text="Swing failure").count() == 0      # a strategy, not a criterion
-    for name, tag in (("Pullback A-B-C · Short", "Definition pending"), ("Liquidations", "No data")):
+    for name, tag in (("Liquidations", "No data"),):
         pick = p.locator("#blayer .pick.na", has_text=name)
         assert pick.is_disabled() and pick.locator(".dir").inner_text().lower() == tag.lower()
+    #: the Short A′–B′–C′ is defined since 2026-10-12 (Vincent): no longer pending
+    assert p.locator("#blayer .pick.na", has_text="Pullback A-B-C · Short").count() == 0
+
+
+@pytest.mark.parametrize("page", WIDTHS, indirect=True)
+def test_the_short_pullback_is_a_short_criterion_and_composes_short_above_c(page):
+    """Vincent, 2026-10-12: « Pullback in a downtrend (A′–B′–C′) », tagged Short beside the long, its card
+    « 4H · B′→C′ ≥ 1 × ATR 14 », and a plan « Short · Above C′ · Key level » on its structure."""
+    p, root, _w = page
+    p.click("#baddc")
+    picks = p.locator("#blayer .pick:not(.na)")
+    names = picks.locator(".knm").all_inner_texts()
+    i = names.index("Pullback in a downtrend (A′–B′–C′)")
+    assert names[i - 1] == "Pullback in an uptrend (A–B–C)"
+    assert [picks.nth(j).locator(".dir").inner_text().lower() for j in (i - 1, i)] == ["long", "short"]   # SHORT, by its CSS
+    p.click("#blayer .pick[data-pick='m.structure_abc_short']")
+    p.click("#blayer [data-sa='1']")                                            # « Add »
+    closed(p)
+    assert draft(root)["selection"]["criteria"][-1] == {"element": "m.structure_abc_short", "comparison": "confirmed",
+                                                         "values": [], "params": {"window": "4h"}}
+    card = p.locator("#bcrit .kcard", has_text="downtrend")
+    assert card.locator(".kval").inner_text() == "4H · B′→C′ ≥ 1 × ATR 14" and card.locator(".d-short").count() == 1
+    sec(p, "trade")
+    p.locator("#btrade .card .prow", has_text="Direction").click()
+    p.click('#blayer [data-seg="dir"] [data-v="short"]')
+    p.click("#blayer [data-sa='1']")
+    closed(p)
+    comp = draft(root)["result"]["composition"]
+    assert (comp["direction"], comp["entry"], comp["stop"], comp["target"]) == (
+        "short", {"kind": "structure"}, {"kind": "c"}, {"kind": "key_level"})
+    assert p.locator("#btrade .card .prow", has_text="Entry").locator(".pv").inner_text() == "Structure A′-B′-C′"
+    assert p.inner_text("#bsummary .sv >> nth=2") == "Short · Above C′ · Key level"
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)

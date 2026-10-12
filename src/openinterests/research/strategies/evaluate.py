@@ -22,7 +22,7 @@ from openinterests.research.momentum_breakout import indicators, pivot4h
 from . import binance
 from . import divergence as dv
 from . import levels as lv
-from . import registry
+from . import registry, short_abc
 
 D = Decimal
 PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"
@@ -354,6 +354,31 @@ def _utc(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%-d %b %H:%M UTC")
 
 
+def short_structure(r: Reading) -> "dict | str":
+    """The short A′–B′–C′ on the reading's 4h candles closed by its 4h close — the candles the
+    long's structure reads — or why there is none."""
+    got = _short_candles(r)
+    return got if isinstance(got, str) else short_abc.structure(got)
+
+
+def _short_candles(r: Reading) -> "list | str":
+    cs = r.four_hours
+    if isinstance(cs, str):
+        return cs
+    cs = [k for k in cs if k["t"] <= r.signal_candle_ms]
+    return cs if len(cs) >= pivot4h.BACK_7D + 1 else "4h history too short"
+
+
+def _short_structure(r: Reading):
+    cs = _short_candles(r)
+    if isinstance(cs, str):                              # unknown is never a fail
+        return UNDECIDABLE, None, None, cs
+    s, at = short_abc.structure(cs), r.signal_candle_ms + H4
+    if isinstance(s, str):
+        return FAIL, None, at, s
+    return PASS, f"A′ {s['origin']} · B′ {s['entry']} · C′ {s['low']}", at, None
+
+
 def _generic(f, c, r):
     """A builder criterion: its engine judge when it has the same definition, its value when
     the engine already reads it, otherwise no verdict."""
@@ -361,6 +386,8 @@ def _generic(f, c, r):
     if st != registry.COMPUTED:
         return NOT_COMPUTED, None, None, ("a signal to define" if st == registry.SIGNAL else "not computed yet")
     e, w = c["element"], registry.window(c)
+    if e == "m.structure_abc_short":                    # the short A′–B′–C′, on the 4h candles the long reads
+        return _short_structure(r)
     if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:
         return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
                           "params": {"n": c["params"].get("n", "20" if e == "m.breakout_high" else "14")}},

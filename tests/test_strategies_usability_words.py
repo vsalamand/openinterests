@@ -40,7 +40,7 @@ def test_each_carries_its_direction_badge_and_a_small_schematic():
     """The structure's badge describes today's engine, never a choice: « Long only » is never said."""
     ms = _metrics()
     want = {"divergence": "Bearish → Short · Bullish → Long", "m.body": "Long or Short",
-            "m.upper_wick": "Long or Short", "m.structure_abc": "Long today — Short under study"}
+            "m.upper_wick": "Long or Short", "m.structure_abc": "Long"}
     assert {e: ms[e][1]["badge"] for e in want} == want
     for e in want:
         svg = ms[e][1]["schematic"]
