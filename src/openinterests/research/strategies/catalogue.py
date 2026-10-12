@@ -82,7 +82,7 @@ PARAM_LABELS = {"pivot": "pivot confirmed after (candles)", "indicator": "indica
 #: THE DIRECTION A CRITERION SERVES (usability mandate §2.4) — the structure's describes
 #: today's engine, never a choice: its Short is under study.
 BADGES = {"divergence": "Bearish → Short · Bullish → Long", "m.body": "Long or Short",
-          "m.upper_wick": "Long or Short", "m.structure_abc": "Long today — Short under study"}
+          "m.upper_wick": "Long or Short", "m.structure_abc": "Long"}
 _SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 44" width="120" height="44" '
         'fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">{}</svg>')
 #: ONE SMALL DRAWING EACH (≤ 1 KB): what the criterion looks for, not a chart.
