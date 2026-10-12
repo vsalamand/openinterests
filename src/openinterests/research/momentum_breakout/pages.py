@@ -724,6 +724,79 @@ def rec_fiches(root, approval_dir, now_ms: int, label=None) -> list:
     return out
 
 
+def rec_numbers(approval_dir) -> dict:
+    """`{recommendation id: [card numbers, in order]}` of every recommendation proposed (approval registry)."""
+    import os
+    from openinterests.research import recommendations_telegram as rt
+    from ..machine.l4 import registry
+    from ..paper.model import signal_number
+    folder = approval_dir or os.environ.get("OI_APPROVAL_DIR")
+    if not folder:
+        return {}
+    out = {}
+    for l in registry.read(Path(folder) / "intentions.jsonl").get("lines") or ():
+        if l.get("event") == "proposée" and rt.is_recommendation(l):
+            n = signal_number(l["intention_id"])
+            if n:
+                out.setdefault(rt.rec_id_of(l), []).append((n, l["intention_id"]))
+    return out
+
+
+def rec_ended(root, approval_dir, now_ms: int, live_ids, label=None) -> list:
+    """EVERY RECOMMENDATION ONCE PROPOSED KEEPS A PAGE (Vincent, 2026-10-12: the cards' « Recommendation › »
+    links, `rec-<id>.html`, answered 404): one not open any more is a plan of the frozen template, ended — its
+    closed trade if it was filled, else « Not taken », with no decision — at its trade's address: the number
+    that was filled, else its latest card's."""
+    from datetime import datetime, timezone
+    from openinterests.research import recommendations as recs
+    from ..paper.model import signal_number
+    if root is None:
+        return []
+    numbers, out = rec_numbers(approval_dir), []
+    for r in recs.read(root):
+        cards = numbers.get(r["id"])
+        if not cards or r["id"] in live_ids:
+            continue
+        ev = recs.events_of(root, r["id"])
+        fill = next((e for e in ev if e.get("kind") == "filled"), None)
+        n, attempt = cards[-1]
+        if fill is not None and signal_number(fill.get("intention_id", "")):
+            n, attempt = signal_number(fill["intention_id"]), fill["intention_id"]
+        f = recs.as_fiche(r, events=ev, attempt=attempt, number=n, now_ms=now_ms, label=label)
+        if f["execution"]["state"] == "not entered":
+            expired = r["valid_until_ms"] <= now_ms
+            at = datetime.fromtimestamp(min(now_ms, r["valid_until_ms"]) / 1000, timezone.utc)
+            f = dict(f, status="closed", entry_window=dict(
+                f["entry_window"], state="expired" if expired else "ended",
+                closed_at=at.strftime("%Y-%m-%dT%H:%M:%S.000Z")))
+        out.append(f)
+    return out
+
+
+def rec_href(f, taken) -> str:
+    """A recommendation's trade address; a number Momentum's cards also used — before one number source for
+    all strategies (#35 and #36, 2026-10-10) — gets its market beside it: `/trade/35-eth`."""
+    from . import ui
+    n = f["approval"]["number"]
+    return ui.trade_href(f["instrument"], n) + (f"-{ui.slug(f['instrument'])}" if n in taken else "")
+
+
+def rec_addresses(recos, ended, approval_dir, taken=()) -> dict:
+    """Each recommendation's former page (`rec-<id>.html`) and each of its card numbers lead to its page."""
+    from . import ui
+    files, numbers = {}, rec_numbers(approval_dir)
+    for f in list(recos) + list(ended):
+        n = (f.get("approval") or {}).get("number")
+        if not n:
+            continue
+        href = rec_href(f, taken)
+        files[f"rec-{f['plan_id']}.html"] = ui.redirect(href)
+        for other, _ in numbers.get(f["plan_id"], ()):
+            if other != n and other not in taken:
+                files.setdefault(ui.file_of(ui.trade_href(f["instrument"], other)), ui.redirect(href))
+    return files
+
+
 def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, label=None) -> list:
     """THE PAGES WRITTEN AT ONCE (Vincent, 2026-10-11): Markets and the trade pages of the recommendations just
     proposed, before their lists get their buttons — the minute's render no longer races the card."""
@@ -793,6 +866,26 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     from . import trades
     files.update(trades.pages(fiches, root=root, capture=latest, marks=marks or {}, account=account,
                               address=state.get("account")))
+    #: THE RECOMMENDATIONS ENDED keep their trade's page — only those pages: Positions and the Journal unchanged
+    ended = rec_ended(root, approval_dir, rendered_ms, {f["plan_id"] for f in recos}, label)
+    taken = set(card_numbers(approval_dir))
+    for group in [[f for f in ended if f["approval"]["number"] not in taken]] + \
+            [[f] for f in ended if f["approval"]["number"] in taken]:
+        if not group:
+            continue
+        done = trades.pages(group, root=root, capture=latest, marks=marks or {}, account=account,
+                            address=state.get("account"))
+        for k, v in done.items():
+            if not k.startswith("trade/"):
+                continue
+            if group[0]["approval"]["number"] in taken and len(group) == 1:
+                own = ui.file_of(ui.trade_href(group[0]["instrument"], group[0]["approval"]["number"]))
+                if k != own:
+                    continue
+                k = ui.file_of(rec_href(group[0], taken))
+            files.setdefault(k, v)
+    for k, v in rec_addresses(recos, ended, approval_dir, taken).items():
+        files.setdefault(k, v)
     #: THE PLAN'S FORMER JOURNAL PAGE — Telegram's « View position » until
     #: 2026-10-06 — leads to its trade.
     for f in fiches:

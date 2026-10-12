@@ -90,3 +90,37 @@ def test_a_trade_running_keeps_its_page_after_the_recommendation_s_validity():
     assert recs.as_plan(r, 10, fill)["status"] == "closed"
     gone = recs.as_fiche(r, events=fill + [{"kind": "exit", "at_ms": 3}], attempt="paper-rec-56-x", number=56, now_ms=10)
     assert not ui.is_open(gone)
+
+
+def _proposed(approval, *pairs):
+    from openinterests.research.machine.l4 import registry
+    approval.mkdir(parents=True, exist_ok=True)
+    w = registry.Writer(approval / "intentions.jsonl")
+    for n, rid, coin, sid in pairs:
+        w.append({"event": "proposée", "strategy_id": sid, "coin": coin,
+                  "intention_id": f"paper-{'rec' if sid.startswith('rec:') else 'momentum-breakout-swing'}-{n}-20261010T1605Z",
+                  "objective": (f"recommendation {rid} · page http://dash/rec-{rid}.html" if sid.startswith("rec:")
+                                else f"x · plan {rid}")})
+    w.close()
+
+
+def test_every_recommendation_once_proposed_keeps_its_page_and_its_former_link(tmp_path):
+    """Vincent, 2026-10-12: the cards' « Recommendation › » links (`rec-<id>.html`) answered 404. Each leads to
+    its trade's page; an expired one not taken is « Not taken · expired » with no decision; a number Momentum's
+    cards also used (before one number source) gets its market beside it."""
+    from openinterests.research.momentum_breakout import pages as mp
+    root, approval = tmp_path / "m", tmp_path / "a"
+    old, eth = rec("CRV", valid=NOW - 1000), rec("ETH", valid=NOW - 1000)
+    write(root, old, eth)
+    _proposed(approval, (37, old["id"], "CRV", "rec:fade"), (35, eth["id"], "ETH", "rec:fade"),
+              (35, "mbs-BRENTOIL-x", "xyz:BRENTOIL", "paper:momentum-breakout-swing"))
+    ended = mp.rec_ended(root, approval, NOW, set())
+    assert {f["approval"]["number"] for f in ended} == {37, 35}
+    taken = set(mp.card_numbers(approval))
+    links = mp.rec_addresses([], ended, approval, taken)
+    assert 'url=/trade/37"' in links[f"rec-{old['id']}.html"]
+    assert 'url=/trade/35-eth"' in links[f"rec-{eth['id']}.html"]
+    from openinterests.research.momentum_breakout import trades
+    page = trades.pages([f for f in ended if f["approval"]["number"] == 37], root=None, capture=None, marks={},
+                        account=None, address=None)["trade/37/index.html"]
+    assert "Not taken · expired" in page and "data-plan=" not in page and ">Approve" not in page
