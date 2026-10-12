@@ -1012,7 +1012,19 @@ class Trader:
 def plan_of(root, store, prop, now_ms: int, *, at_send: bool = False) -> dict:
     """The plan the circuit reads — the trader at the send, the approval service when it quotes (shown =
     sent, 2026-10-12): a Momentum plan's fiche, or a recommendation's plan view built from its record and
-    events. AT THE SEND, a recommendation's base is RE-READ AND DATED (mandate §3.3)."""
+    events. AT THE SEND, a recommendation's base is RE-READ AND DATED (mandate §3.3), and the order's risk
+    is READ FROM THE PROFILE (Vincent, 2026-10-12): none set, no figures and no order."""
+    plan = _plan_of(root, store, prop, now_ms, at_send=at_send)
+    if not at_send:
+        return plan
+    from . import profile
+    plan = profile.attach(root, plan)
+    if plan.get("risk_unset"):
+        raise BaseUnread(plan["risk_unset"])
+    return plan
+
+
+def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
     if not rt.is_recommendation(prop):
         return store.load(l4.plan_id_of(prop))
     rid = rt.rec_id_of(prop)

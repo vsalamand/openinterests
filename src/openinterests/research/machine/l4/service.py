@@ -311,7 +311,12 @@ class Service:
             store.all(), fiche, self._testnet_plans())}
         if proposition.get("network") == "testnet":
             out["testnet_busy"] = self._testnet_busy(proposition)
-        return out
+        return self._with_budget(out)
+
+    def _with_budget(self, plan):
+        """A card states the risk its order would take, from the profile read now (Vincent, 2026-10-12)."""
+        from ...momentum_breakout import profile
+        return profile.attach(self._momentum, plan)
 
     def _display_read(self, body):
         """A Testnet read for the page's display, served again for TESTNET_FRESH_MS (a press never uses it)."""
@@ -422,7 +427,7 @@ class Service:
                "entry": {"at": r["issued_at"]}, "recommendation": r, "price": price}
         if (proposition or {}).get("network") == "testnet":
             out["testnet_busy"] = self._testnet_busy(proposition)
-        return out
+        return self._with_budget(out)
 
     def fermer(self) -> None:
         self._decideur.close()

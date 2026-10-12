@@ -1,9 +1,11 @@
-"""PROFILE › CAPITAL AND RISK, ITS DATA (capital profile mandate, lot 1; Vincent, 2026-10-12): display only.
+"""PROFILE › CAPITAL AND RISK, ITS DATA (capital profile mandate; Vincent, 2026-10-12).
 
-- THE ALLOCATED CAPITAL, typed by Vincent: `profile.json` `{"allocated_usd", "set_at"}`, written atomically, a
-  positive amount. Stored and shown, never read by the plans or the trader: they keep sizing on `capital.json`
-  (`record.read_capital`) until the switch Vincent decides (mandate §6, lot 2). Not in `record.py`, which is
-  pinned by the campaign's GO.
+- THE ALLOCATED CAPITAL AND THE MAX RISK PER TRADE, typed by Vincent: `profile.json` `{"allocated_usd", "risk":
+  {"mode": "usd" | "pct", "value"}, "set_at"}`, written atomically, positive values only. THEY SIZE THE ORDERS
+  (Vincent, 2026-10-12): an order's risk in dollars is the smaller of the strategy's — its risk fraction of the
+  allocated capital — and the max (`budget`), read when the order's figures are computed; neither set, no
+  figures and no order. The position's value stays capped at the reference capital (`capital.json`) — the
+  allocated capital is a risk base, never a notional cap. Not in `record.py`, pinned by the campaign's GO.
 - THE ACCOUNT AS HYPERLIQUID STATES IT, on the trader's network: the account mode (`userAbstraction`), every
   perp dex's balance (`clearinghouseState`, with `dex` for HIP-3), the spot USDC (`spotClearinghouseState`).
   One full read per five minutes at most, kept in `profile-account.json`; a failed read is never a zero — the
@@ -41,14 +43,45 @@ def _atomic(path: Path, doc: dict) -> None:
 
 # -- the allocated capital -------------------------------------------------------------------
 
-def write_profile(root, amount, *, at_ms: int) -> dict:
+def _positive(text, what: str) -> D:
     try:
-        value = D(str(amount).strip().replace(",", ""))
-    except ArithmeticError:
-        raise ValueError("the allocated capital is a positive amount in dollars") from None
+        value = D(str(text).strip().replace(",", ""))
+    except (ArithmeticError, ValueError):
+        raise ValueError(what) from None
     if not value.is_finite() or value <= 0 or value > D("1e9"):
-        raise ValueError("the allocated capital is a positive amount in dollars")
-    doc = {"allocated_usd": format(value, "f"), "set_at": iso(at_ms)}
+        raise ValueError(what)
+    return value
+
+
+def _doc(root) -> dict:
+    """The file as written (an unreadable one is empty: never a default figure)."""
+    try:
+        doc = json.loads((Path(root) / PROFILE).read_text())
+        return doc if isinstance(doc, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_profile(root, amount, *, at_ms: int) -> dict:
+    """The allocated capital; the max risk already set is kept."""
+    value = _positive(amount, "the allocated capital is a positive amount in dollars")
+    doc = {**_doc(root), "allocated_usd": format(value, "f"), "set_at": iso(at_ms)}
+    _atomic(Path(root) / PROFILE, doc)
+    return doc
+
+
+#: THE MAX RISK PER TRADE (Vincent, 2026-10-12): a fixed amount in dollars, or a share of the allocated capital
+RISK_MODES = ("usd", "pct")
+
+
+def write_risk(root, mode: str, value, *, at_ms: int) -> dict:
+    """The max risk per trade — `usd`: a positive amount; `pct`: within (0, 100] of the allocated capital."""
+    if mode not in RISK_MODES:
+        raise ValueError("the max risk is a dollar amount or a percentage")
+    v = _positive(value, "the max risk is a positive value")
+    if mode == "pct" and v > 100:
+        raise ValueError("the max risk is at most 100 % of the allocated capital")
+    doc = {**_doc(root), "risk": {"mode": mode, "value": format(v, "f")}, "set_at": iso(at_ms)}
     _atomic(Path(root) / PROFILE, doc)
     return doc
 
@@ -60,6 +93,69 @@ def read_profile(root) -> "dict | None":
         return doc if D(str(doc["allocated_usd"])) > 0 else None
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError):
         return None
+
+
+def read_risk(root) -> "dict | None":
+    """The max risk as set — `{"mode", "value"}` — or None (not set, or not readable as one)."""
+    try:
+        r = _doc(root)["risk"]
+        v = D(str(r["value"]))
+        ok = r["mode"] in RISK_MODES and v.is_finite() and v > 0 and (r["mode"] == "usd" or v <= 100)
+        return {"mode": r["mode"], "value": str(r["value"])} if ok else None
+    except (KeyError, TypeError, ArithmeticError, ValueError):
+        return None
+
+
+# -- the risk an order takes (Vincent, 2026-10-12) ---------------------------------------------
+
+NOT_ALLOCATED, NO_MAX = "Allocated capital not set", "Max risk not set"
+#: A Momentum plan carries no risk fraction: the rule's 1 % (`testnet.RISK_FRACTION`)
+DEFAULT_FRACTION = D("0.01")
+
+
+def money(x) -> str:
+    x = D(str(x))
+    return f"${x:,.0f}" if x == x.to_integral() else f"${x:,.2f}"
+
+
+def pct_text(x) -> str:
+    return f"{D(str(x)).normalize():f} %"
+
+
+def max_usd(risk: dict, allocated) -> D:
+    return D(risk["value"]) if risk["mode"] == "usd" else D(risk["value"]) / 100 * D(str(allocated))
+
+
+def budget(root, fraction=None) -> "tuple[dict | None, str]":
+    """`(budget, "")` — the risk in dollars an order of a plan with this risk `fraction` takes: the smaller of
+    the strategy's (its fraction of the ALLOCATED capital) and the profile's max — or `(None, why)`: no
+    allocated capital, no max risk, an unreadable profile. Never a default figure."""
+    p, r = read_profile(root), read_risk(root)
+    if p is None:
+        return None, NOT_ALLOCATED
+    if r is None:
+        return None, NO_MAX
+    allocated = D(str(p["allocated_usd"]))
+    f = D(str(fraction)) if fraction else DEFAULT_FRACTION
+    strategy = allocated * f
+    cap = max_usd(r, allocated)
+    by_max = cap < strategy
+    usd = (cap if by_max else strategy).quantize(D("0.01"))
+    if by_max:
+        basis = f"max {money(cap)}" if r["mode"] == "usd" else f"max {pct_text(r['value'])} of {money(allocated)}"
+    else:
+        basis = f"{pct_text(f * 100)} of {money(allocated)}"
+    return {"usd": str(usd), "source": "max" if by_max else "strategy", "basis": basis,
+            "strategy_usd": str(strategy.quantize(D("0.01"))), "max_usd": str(cap.quantize(D("0.01"))),
+            "allocated_usd": format(allocated, "f"), "fraction": format(f, "f")}, ""
+
+
+def attach(root, plan: dict) -> dict:
+    """The plan with the risk its order takes (`risk_budget`), read now — or why none (`risk_unset`)."""
+    b, why = budget(root, plan.get("risk_fraction"))
+    out = {k: v for k, v in plan.items() if k not in ("risk_budget", "risk_unset")}
+    out.update({"risk_budget": b} if b else {"risk_unset": why})
+    return out
 
 
 # -- the account's read ------------------------------------------------------------------------

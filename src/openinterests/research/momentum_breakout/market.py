@@ -644,7 +644,7 @@ def again_block(f, n, summary) -> str:
     title = f"Plan #{first} is valid until {until} · {k} trade{'s' if k != 1 else ''} closed"
     said = "A new trade is a new risk."
     known = [((summary or {}).get(t["intention_id"]) or {}).get("closed") for t in past]
-    if all(c is not None for c in known):
+    if all(c is not None for c in known) and n["qty"] is not None:
         done = sum((D(c["pnl_usd"]) for c in known), D(0))
         total = done - n["qty"] * (n["basis"] - n["stop"])
         capital = D(f["reference_capital_usd"])
@@ -660,12 +660,30 @@ def _row(k, v, attr="") -> str:
     return f'<div class="hr"><span>{h(k)}</span><b{attr}>{v}</b></div>'
 
 
-def _tp_sl(f, *, entry, size, stop, sale_qty, rested=(False, False)) -> str:
+def _risk_row(f, q=None) -> str:
+    """THE ORDER'S RISK AND ITS BASIS (Vincent, 2026-10-12): « $4.00 · 1 % of $400 », « $5.00 · max $5 » —
+    the figures the size was computed on; without a profile, why there is no size."""
+    if q is not None and q.get("risk_budget_usd"):
+        return _row("Risk", f"${_q(D(q['risk_budget_usd'])):,} · {h(q['risk_basis'])}")
+    b = f.get("risk_budget")
+    if b:
+        return _row("Risk", f"${_q(D(b['usd'])):,} · {h(b['basis'])}")
+    return _row("Risk", h(f["risk_unset"])) if f.get("risk_unset") else ""
+
+
+def _base(f, q=None):
+    """THE CAPITAL A TP OR A SL IS A SHARE OF: the allocated capital the risk is taken on, once the profile is
+    read with the figures (2026-10-12); the reference capital otherwise (a position before the switch)."""
+    got = (q or {}).get("risk_allocated_usd") or (f.get("risk_budget") or {}).get("allocated_usd")
+    return D(str(got or f["reference_capital_usd"]))
+
+
+def _tp_sl(f, *, entry, size, stop, sale_qty, rested=(False, False), q=None) -> str:
     """TP and SL on the reference capital (Vincent, 2026-10-06): the TP's gain is what is
     really planned for sale there — the whole position since 2026-10-07 —; the SL's loss,
     the whole size at the stop. One line each, « TP » and « SL » only. Both sides (a short
     gains below its entry)."""
-    capital = D(f["reference_capital_usd"])
+    capital = _base(f, q)
     target = D(f["target"]["price"])
     gain = abs(D(str(sale_qty))) * abs(target - D(str(entry)))
     loss = abs(D(str(size))) * abs(D(str(entry)) - D(str(stop)))
@@ -691,8 +709,9 @@ def quote_rows(f, q) -> str:
     coin, short = f["instrument"], q.get("side") == "short"
     lim, qty = D(q["limit_px"]), D(q["qty"])
     return (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(lim))}")
-            + _row("Size", f"{h(qty.normalize())} {h(ui.short(coin))} · ${_q(qty * lim, '1'):,}")
-            + _tp_sl(f, entry=lim, size=qty, stop=D(str(f["initial_stop"])), sale_qty=qty))
+            + _row("Size", f"{h(format(qty.normalize(), 'f'))} {h(ui.short(coin))} · ${_q(qty * lim, '1'):,}")
+            + _risk_row(f, q)
+            + _tp_sl(f, entry=lim, size=qty, stop=D(str(f["initial_stop"])), sale_qty=qty, q=q))
 
 
 def decision_in_block(f) -> str:
@@ -711,9 +730,16 @@ def plan_block(f, *, n, lev, grey) -> str:
     coin = f["instrument"]
     #: EACH PRICE BY ITS ROLE (Vincent, 2026-10-12): before a fill, « Entry ≤ » (≥ for a short) — the limit the
     #: order would be sent at; after it, the fill
-    rows = (_row("Entry", f"{'≥' if f.get('direction') == 'short' else '≤'} {h(price_text(n['basis']))}")
-            + _row("Size", f"{h(n['qty'].normalize())} {h(ui.short(coin))} · ${_q(n['qty'] * n['basis'], '1'):,}")
-            + _tp_sl(f, entry=n["basis"], size=n["qty"], stop=n["stop"], sale_qty=n["qty"]))
+    entry = _row("Entry", f"{'≥' if f.get('direction') == 'short' else '≤'} {h(price_text(n['basis']))}")
+    if n["qty"] is None:
+        #: NO SIZE, NO FIGURE (Vincent, 2026-10-12): what is missing, never a zero
+        rows = (entry + _row("Size", "—") + _risk_row(f)
+                + _row("TP", h(price_text(D(f["target"]["price"])))) + _row("SL", h(price_text(n["stop"]))))
+    else:
+        rows = (entry
+                + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * n['basis'], '1'):,}")
+                + _risk_row(f)
+                + _tp_sl(f, entry=n["basis"], size=n["qty"], stop=n["stop"], sale_qty=n["qty"]))
     return (f'<div class="held plan{" off" if grey else ""}"><div class="ph"><span class="tag">{h(_side(lev, f))}</span>'
             f'<span class="until">valid until {h(until.strftime("%a %H:%M"))}</span></div>'
             f'<div class="hrs" data-rows>{rows}</div>{decision_in_block(f)}</div>')
@@ -771,7 +797,7 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
     r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
     value = hl["value"] if hl else size * entry
-    rows = (_row("Size", f"{h(abs(size).normalize())} {h(ui.short(coin))} · ${_q(value, '1'):,}")
+    rows = (_row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(value, '1'):,}")
             + _row("Entry → Mark", f'{h(price_text(entry))} → <span data-px>'
                    f'{h(price_text(pos["mark"])) if pos["mark"] is not None else "—"}</span>')
             + _tp_sl(f, entry=entry, size=size, stop=stop,
@@ -799,7 +825,7 @@ def closed_block(f, *, coin, size, entry, exit_, stop, sale_qty, fees, outcome, 
     when = day(closed_ms) if closed_ms else "—"
     if opened_ms and closed_ms and day(opened_ms)[:-6] == when[:-6]:
         when = when[-5:]                                # the same day: its time only
-    rows = (_row("Size", f"{h(size.normalize())} {h(ui.short(coin))} · ${_q(size * entry, '1'):,}")
+    rows = (_row("Size", f"{h(format(size.normalize(), 'f'))} {h(ui.short(coin))} · ${_q(size * entry, '1'):,}")
             + _row("Entry → Exit", f"{h(price_text(entry))} → {h(price_text(exit_)) if exit_ is not None else '—'}")
             + _tp_sl(f, entry=entry, size=size, stop=stop, sale_qty=sale_qty)
             + _row("Fees", f"−${_q(fees):,}" if fees is not None else "—")

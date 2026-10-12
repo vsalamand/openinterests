@@ -886,8 +886,10 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     acct = market.account_state(state.get("account"))
     account = acct["value"] if acct else None
     latest = capture.latest(root, now_ms=rendered_ms)
+    from . import profile
+    #: A PLAN'S BLOCK STATES THE RISK ITS ORDER WOULD TAKE, from the profile read now (Vincent, 2026-10-12)
     files.update(market.pages(
-        former + recos, root=root, capture=latest, marks=marks or {},
+        [profile.attach(root, f) for f in former + recos], root=root, capture=latest, marks=marks or {},
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
         account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {},
         levs={f["instrument"]: market.asset_leverage(state.get("account"), f["instrument"])

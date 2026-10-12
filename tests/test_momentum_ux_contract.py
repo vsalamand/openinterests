@@ -17,6 +17,7 @@ leaves them untouched.
 """
 from __future__ import annotations
 
+from tests.profile_scene import budgeted
 import copy
 import json
 import os
@@ -86,7 +87,7 @@ NOW = ("0.10532", OPENED_MS)
 def plan(**over):
     f = copy.deepcopy(PLAN)
     f.update(over)
-    return f
+    return budgeted(f)
 
 
 def order(f=None, number=1, szd=0):
@@ -97,7 +98,7 @@ def order(f=None, number=1, szd=0):
 
 
 def btc():
-    return copy.deepcopy(BTC)
+    return budgeted(copy.deepcopy(BTC))
 
 
 def rows(no_order, scan=None, f=None, number=1):

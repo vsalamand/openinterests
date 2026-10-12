@@ -281,7 +281,7 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
                                   testnet={"plan": fenetre, "busy": fenetre.get("testnet_busy")}))
         return _borne(rt.card(fenetre["recommendation"], momentum.number_of(proposee),
                               price=prix or fenetre.get("price"), off=momentum.no_order_reason(proposee),
-                              page_url=rt.page_of(proposee)))
+                              page_url=rt.page_of(proposee), plan=fenetre))
     if carte_momentum(proposee):
         #: RULES v3: the card from the plan's fiche, the dashboard's source.
         if fenetre is not None and fenetre.get("entry_window") is not None:

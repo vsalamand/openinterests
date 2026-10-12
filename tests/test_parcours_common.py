@@ -79,6 +79,8 @@ class Path_:
         book.szd["COINB"], book.marks["COINB"] = 0, D("3.45")
         self.tn.main.mids["COINB"] = "3.45"
         (sc.root / "capital.json").write_text(json.dumps({"reference_usd": "10000", "set_at": "2026-09-01T08:00:00Z"}))
+        from tests.profile_scene import set_profile
+        set_profile(sc.root, "10000")
         _capture(sc.root, sc.t * 1000 - 60_000, COINA="3.45", COINB="3.45")
         close = (sc.t * 1000 // H4) * H4
         bars = [{"t": close - (60 - i) * H4, "o": "3.3", "h": "3.5", "l": "3.2", "c": str(D("3.3") + D(i) / 400)}

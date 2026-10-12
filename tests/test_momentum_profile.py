@@ -10,6 +10,8 @@ import types
 
 import pytest
 
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types the trader signs with
+
 from openinterests.research.momentum_breakout import profile, profile_page, record, ui
 
 ADDR = "0x2e5000000000000000000000000000000000006ba7"
@@ -43,17 +45,20 @@ def fake_info(*, mode="disabled", main=("81.03", "81.03"), dexes=None, spot="12.
     return post
 
 
-def render(tmp_path, *, allocated=None, post=None, now_ms=NOW, dexes=frozenset({"xyz"}), capital=CAPITAL):
+def render(tmp_path, *, allocated=None, risk=("pct", "1"), post=None, now_ms=NOW, dexes=frozenset({"xyz"})):
     if allocated is not None:
         profile.write_profile(tmp_path, allocated, at_ms=now_ms - 60_000)
+    if risk is not None:
+        profile.write_risk(tmp_path, *risk, at_ms=now_ms - 60_000)
     acct = profile.account(tmp_path, ADDR, now_ms=now_ms, post=post or fake_info())
-    return profile_page.capital_page(capital=capital, profile=profile.read_profile(tmp_path), account=acct,
-                                     strategy_dexes=set(dexes))
+    return profile_page.capital_page(profile=profile.read_profile(tmp_path), risk=profile.read_risk(tmp_path),
+                                     account=acct, strategy_dexes=set(dexes))
 
 
 def text(html):
     import re
     body = re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", html.split('<div class="page">', 1)[1], flags=re.S)
+    body = re.sub(r"<span[^>]* hidden>[^<]*</span>", " ", body)            # what the screen does not show
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip().replace("&gt;", ">")
 
 
@@ -77,38 +82,48 @@ def test_only_a_positive_amount_is_stored(tmp_path, bad):
 
 # -- the page's states --------------------------------------------------------------------------
 
-def test_the_hero_is_the_global_cap_in_use(tmp_path):
-    t = text(render(tmp_path))
-    assert "Max risk per trade $5 IN USE 1 % · reference $500 · 29 Sep" in t
+def test_the_hero_is_the_max_risk_in_percent_of_the_allocated_capital(tmp_path):
+    t = text(render(tmp_path, allocated="400"))
+    assert "Max risk per trade $4 1 % of allocated capital Change max risk" in t
+    assert "IN USE" not in t and "FUTURE RULE" not in t and "Risk base" not in t
+
+
+def test_the_hero_is_the_max_risk_as_a_fixed_amount(tmp_path):
+    t = text(render(tmp_path, allocated="400", risk=("usd", "5")))
+    assert "Max risk per trade $5 Fixed Change max risk" in t
+
+
+def test_the_max_risk_not_set_or_without_its_base_is_a_dash(tmp_path):
+    assert "Max risk per trade — Change max risk" in text(render(tmp_path, allocated="400", risk=None))
+    assert "Max risk per trade — 1 % of allocated capital" in text(render(tmp_path / "b", risk=("pct", "1")))
 
 
 def test_allocated_above_the_account(tmp_path):
     t = text(render(tmp_path, allocated="400"))
     assert "Allocated capital ABOVE ACCOUNT $400 > $81.03" in t
-    assert "Risk base FUTURE RULE $81.03" in t
     assert "Change allocated capital" in t
     assert "1R" not in t
 
 
 def test_allocated_within_the_account(tmp_path):
     t = text(render(tmp_path, allocated="50"))
-    assert "Allocated capital NOT IN USE $50" in t and "ABOVE ACCOUNT" not in t
-    assert "Risk base FUTURE RULE $50" in t
+    assert "Allocated capital $50" in t and "ABOVE ACCOUNT" not in t and "NOT IN USE" not in t
 
 
 def test_allocated_not_set(tmp_path):
     t = text(render(tmp_path))
     assert "Allocated capital — " in t and "NOT IN USE" not in t
-    assert "Risk base FUTURE RULE —" in t
 
 
 def test_the_hyperliquid_block_lists_where_trading_can_happen(tmp_path):
     t = text(render(tmp_path))
     assert "Hyperliquid Standard · 12 Oct 16:30" in t
-    assert "Perps · Hyperliquid READY $81.03 usable $81.03" in t
-    assert "Perps · xyz EMPTY $0.00" in t
-    assert "Spot NOT TRADING $12.50" in t
+    assert "Perps · Hyperliquid $81.03 usable $81.03" in t
+    assert "Perps · xyz $0.00" in t
+    assert "Spot $12.50" in t
     assert "Total perps $81.03" in t
+    for label in ("READY", "EMPTY", "NOT TRADING"):                     # amounts only (Vincent, 2026-10-12)
+        assert label not in t
 
 
 def test_the_empty_test_dexes_are_never_shown_but_a_balance_is(tmp_path):
@@ -116,7 +131,7 @@ def test_the_empty_test_dexes_are_never_shown_but_a_balance_is(tmp_path):
     t = text(html)
     for empty in ("flx", "test1", "test3"):
         assert f"Perps · {empty}" not in t
-    assert "Perps · test2 READY $7.50" in t and "Perps · xyz" in t
+    assert "Perps · test2 $7.50" in t and "Perps · xyz" in t
     assert "Total perps $88.53" in t
 
 
@@ -132,9 +147,9 @@ def test_the_account_mode_labels(tmp_path, mode, label):
     t = text(render(tmp_path, post=fake_info(mode=mode)))
     assert f"Hyperliquid {label} · 12 Oct 16:30" in t
     if mode in ("unifiedAccount", "portfolioMargin"):
-        assert "Spot · trading READY $12.50" in t and "NOT TRADING" not in t
+        assert "Spot · trading $12.50" in t
     else:
-        assert "Spot NOT TRADING $12.50" in t
+        assert "Spot $12.50" in t
     assert "isolated" not in t.lower()
 
 
@@ -144,8 +159,7 @@ def test_the_account_mode_labels(tmp_path, mode, label):
 def test_a_failed_read_is_unknown_never_zero(tmp_path, fail):
     t = text(render(tmp_path, allocated="400", post=fake_info(fail=fail)))
     assert "Unknown" in t and "$0" not in t and "0.00" not in t
-    assert "Risk base FUTURE RULE Unknown" in t and "Total perps Unknown" in t
-    assert "ABOVE ACCOUNT" not in t and "READY" not in t and "EMPTY" not in t
+    assert "Total perps Unknown" in t and "ABOVE ACCOUNT" not in t
 
 
 def test_an_older_read_dates_the_unknown_without_its_figures(tmp_path):
@@ -157,7 +171,7 @@ def test_an_older_read_dates_the_unknown_without_its_figures(tmp_path):
 
 def test_no_trader_address_is_unknown(tmp_path):
     acct = profile.account(tmp_path, None, now_ms=NOW, post=fake_info())
-    t = text(profile_page.capital_page(capital=CAPITAL, profile=None, account=acct, strategy_dexes=set()))
+    t = text(profile_page.capital_page(profile=None, risk=None, account=acct, strategy_dexes=set()))
     assert "Total perps Unknown" in t and "$0" not in t
 
 
@@ -221,14 +235,8 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     monkeypatch.setattr("openinterests.research.momentum_breakout.market.account_state", lambda a: None)
     files = pages.render_live(tmp_path, [], rendered_ms=NOW, strategy_dexes={"xyz"})
     t = text(files["profile/capital/index.html"])
-    assert "$5" in t and "Perps · Hyperliquid READY" in t and "Perps · xyz EMPTY" in t
+    assert "Perps · Hyperliquid $81.03" in t and "Perps · xyz $0.00" in t
     assert "Testnet · 0x2e50…6ba7" in files["index.html"]
-
-
-def test_the_admin_form_s_date_without_milliseconds_reads():
-    page = profile_page.capital_page(capital={"reference_usd": "500", "set_at": "2026-09-01T08:00:00Z"},
-                                     profile=None, account={"ok": False, "read": None}, strategy_dexes=set())
-    assert "reference $500 · 1 Sep" in text(page)
 
 
 def test_the_dexes_the_active_strategies_can_trade():
@@ -282,12 +290,236 @@ def test_the_endpoint_writes_profile_json_only(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "profile.json"]
 
 
-def test_sizing_still_reads_capital_json_and_never_profile_json():
-    """Nothing here acts on orders: the plans and the trader keep `capital.json` (lot 2 waits for a GO)."""
+def test_the_risk_endpoint_writes_the_max_risk_only(tmp_path):
+    from openinterests.research.momentum_breakout import web_decide as W
+    profile.write_profile(tmp_path, "400", at_ms=NOW)
+    server = W.serve(_desk(tmp_path), 0)
+    port = server.server_address[1]
+    try:
+        assert _call(port, "/api/profile/risk", {"mode": "usd", "value": "5"}, header=False)[0] == 403
+        for bad in ({"mode": "usd", "value": "0"}, {"mode": "pct", "value": "101"}, {"mode": "eur", "value": "5"},
+                    {"mode": "pct", "value": None}, {"mode": None, "value": "1"}):
+            status, got = _call(port, "/api/profile/risk", bad)
+            assert status == 400 and not got["ok"]
+        assert profile.read_risk(tmp_path) is None
+        status, got = _call(port, "/api/profile/risk", {"mode": "pct", "value": "1.5"})
+        assert status == 200 and got["risk"] == {"mode": "pct", "value": "1.5"}
+    finally:
+        server.shutdown()
+    #: the allocated capital is kept, and the max risk is read back
+    assert profile.read_profile(tmp_path)["allocated_usd"] == "400"
+    assert profile.read_risk(tmp_path) == {"mode": "pct", "value": "1.5"}
+    profile.write_profile(tmp_path, "500", at_ms=NOW)
+    assert profile.read_risk(tmp_path) == {"mode": "pct", "value": "1.5"}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["profile.json"]
+
+
+# -- THE ORDER'S RISK (Vincent, 2026-10-12): min(strategy share of the allocated capital, profile max) ---------
+
+def _set(root, allocated="400", risk=("pct", "1")):
+    if allocated is not None:
+        profile.write_profile(root, allocated, at_ms=NOW)
+    if risk is not None:
+        profile.write_risk(root, *risk, at_ms=NOW)
+
+
+@pytest.mark.parametrize("allocated, risk, fraction, usd, source, basis", [
+    ("400", ("usd", "5"), None, "4.00", "strategy", "1 % of $400"),           # strategy 1 % = $4 < max $5
+    ("400", ("usd", "3"), None, "3.00", "max", "max $3"),                     # max $3 < strategy $4
+    ("400", ("pct", "1"), "0.02", "4.00", "max", "max 1 % of $400"),         # strategy 2 % = $8 > max 1 % = $4
+    ("400", ("pct", "3"), "0.02", "8.00", "strategy", "2 % of $400"),         # strategy 2 % = $8 < max 3 % = $12
+    ("81.03", ("usd", "5"), None, "0.81", "strategy", "1 % of $81.03"),
+])
+def test_the_risk_is_the_smaller_of_the_strategy_and_the_max(tmp_path, allocated, risk, fraction, usd, source, basis):
+    _set(tmp_path, allocated, risk)
+    b, why = profile.budget(tmp_path, fraction)
+    assert why == "" and (b["usd"], b["source"], b["basis"]) == (usd, source, basis)
+
+
+@pytest.mark.parametrize("allocated, risk, why", [(None, ("usd", "5"), "Allocated capital not set"),
+                                                  ("400", None, "Max risk not set"),
+                                                  (None, None, "Allocated capital not set")])
+def test_no_allocated_capital_or_no_max_is_no_figure_never_a_default(tmp_path, allocated, risk, why):
+    _set(tmp_path, allocated, risk)
+    assert profile.budget(tmp_path, None) == (None, why)
+    plan = profile.attach(tmp_path, {"initial_stop": "90", "reference_capital_usd": "500"})
+    assert plan["risk_unset"] == why and "risk_budget" not in plan
+    from openinterests.research.momentum_breakout import testnet as tn
+    assert tn.size_at(plan, "100", 2) == (None, why)
+
+
+def test_an_unreadable_profile_is_no_figure(tmp_path):
+    (tmp_path / "profile.json").write_text("{not json")
+    assert profile.budget(tmp_path, None) == (None, "Allocated capital not set")
+
+
+def _plan(root, *, short=False, stop="95", capital="500", fraction=None):
+    p = {"initial_stop": stop, "reference_capital_usd": capital, **({"risk_fraction": fraction} if fraction else {}),
+         **({"direction": "short"} if short else {})}
+    return profile.attach(root, p)
+
+
+@pytest.mark.parametrize("short, limit, stop, size", [(False, "100", "95", "0.8"),   # $4 / 5 = 0.8
+                                                      (True, "100", "105", "0.8")])
+def test_the_size_takes_the_risk_both_sides(tmp_path, short, limit, stop, size):
+    from decimal import Decimal as D
+    from openinterests.research.momentum_breakout import testnet as tn
+    _set(tmp_path, "400", ("usd", "5"))
+    got, why = tn.size_at(_plan(tmp_path, short=short, stop=stop), limit, 2)
+    assert why == "" and got == D(size)
+
+
+def test_the_500_notional_cap_still_binds(tmp_path):
+    """The allocated capital is a risk base, never a notional cap: the reference $500 stays the position's cap."""
+    from decimal import Decimal as D
+    from openinterests.research.momentum_breakout import testnet as tn
+    _set(tmp_path, "10000", ("usd", "100"))
+    #: risk $100 over a 1 % stop would be 100 units ($10,000): capped at $500 / 100 = 5 units
+    assert tn.size_at(_plan(tmp_path, stop="99"), "100", 2) == (D("5"), "")
+    #: the cap is the reference capital, not the allocated one
+    assert tn.size_at(_plan(tmp_path, stop="99", capital="300"), "100", 2) == (D("3"), "")
+
+
+def test_under_hyperliquid_s_10_dollar_minimum_no_order(tmp_path):
+    from openinterests.research.momentum_breakout import testnet as tn
+    _set(tmp_path, "81.03", ("usd", "5"))
+    size, why = tn.size_at(_plan(tmp_path, stop="90"), "100", 3)        # $0.81 / 10 = 0.081 → $8.10
+    assert size is None and "$0.81 risk is worth under Hyperliquid's" in why
+
+
+def test_the_quote_records_the_risk_and_its_source(tmp_path):
+    from openinterests.research.momentum_breakout import quotes
+    _set(tmp_path, "400", ("usd", "3"))
+    plan = dict(_plan(tmp_path), entry_window={"max_price": "101"})
+    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101")
+    assert why == "" and q["risk_budget_usd"] == "3.00" and q["risk_source"] == "max" and q["risk_basis"] == "max $3"
+    #: the max changes before Confirm: the quote is no longer sendable as it is
+    profile.write_risk(tmp_path, "usd", "2", at_ms=NOW)
+    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2).startswith("the size at the limit is now")
+    profile.write_risk(tmp_path, "usd", "3", at_ms=NOW)
+    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2) == ""
+
+
+def test_no_order_path_reads_capital_json_for_the_risk_any_more():
+    """The size rule takes its risk from the profile; `capital.json` only caps the position's value."""
     from pathlib import Path
-    src = Path(profile.__file__).parent
-    for name in ("plans.py", "testnet.py", "trader.py", "record.py"):
-        code = (src / name).read_text()
-        assert "profile.json" not in code and "read_profile" not in code and "allocated_usd" not in code
-    for name in ("detect.py", "trader.py"):                  # the plans are priced and the orders sized on it
-        assert "read_capital(root)" in (src / name).read_text()
+    src = (Path(profile.__file__).parent / "testnet.py").read_text()
+    body = src[src.index("def size_at"):src.index("def size_for")]
+    assert 'plan.get("risk_budget")' in body and "RISK_FRACTION" not in body
+
+
+# -- the order path, end to end on the Testnet double (shown = sent, both sides) ----------------------------------
+
+def _quotes(tn, event):
+    from openinterests.research.momentum_breakout import quotes
+    return [l for l in map(json.loads, (tn.sc.approval / quotes.FILE).read_text().splitlines()) if l["event"] == event]
+
+
+def test_a_long_is_sized_on_the_profile_max_and_sends_exactly_the_quote_shown(tmp_path, sdk_types):
+    """$10,000 allocated, max $50: the strategy's 1 % ($100) is above the max — $50 between the IOC limit 3.4569
+    and the stop 3.18 → 50 / 0.2769 = 180.57 → 180 (without the max: 361)."""
+    from decimal import Decimal as D
+    from tests.momentum_v3_example import PID
+    from tests.test_momentum_testnet_trader import TN
+    tn = TN(tmp_path)
+    _set(tn.sc.root, "10000", ("usd", "50"))
+    tn.notify()
+    tn.sc.press("a", PID)
+    screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
+    assert "Order: buy <b>180 COINA</b> at ≤ <b>3.4569</b>" in screen and "(max $50)" in screen
+    [shown] = _quotes(tn, "shown")
+    assert (shown["qty"], shown["risk_budget_usd"], shown["risk_source"], shown["risk_basis"]) == \
+        ("180", "50.00", "max", "max $50")
+    assert tn.sc.press("c", PID)["verdict"] == "approuvée"
+    tn.cycle(dt=2)
+    [order] = tn.orders(buy=True)
+    assert (D(str(order["sz"])), D(str(order["px"]))) == (D(shown["qty"]), D(shown["limit_px"]))
+
+
+def test_the_profile_changed_between_approve_and_confirm_shows_a_new_quote(tmp_path, sdk_types):
+    """Max $50 at Approve (180), $40 before Confirm: Confirm shows the new order — 40 / 0.2769 = 144.45 → 144 —
+    and asks again; nothing is sent until it is confirmed, then exactly 144."""
+    from decimal import Decimal as D
+    from tests.momentum_v3_example import PID
+    from tests.test_momentum_testnet_trader import TN
+    tn = TN(tmp_path)
+    _set(tn.sc.root, "10000", ("usd", "50"))
+    tn.notify()
+    tn.sc.press("a", PID)
+    profile.write_risk(tn.sc.root, "usd", "40", at_ms=NOW)
+    assert tn.sc.press("c", PID)["verdict"] != "approuvée"
+    screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
+    assert "Order: buy <b>144 COINA</b>" in screen and "(max $40)" in screen
+    tn.cycle(dt=2)
+    assert tn.orders(buy=True) == []
+    assert tn.sc.press("c", PID)["verdict"] == "approuvée"
+    tn.cycle(dt=2)
+    [order] = tn.orders(buy=True)
+    assert D(str(order["sz"])) == 144 and _quotes(tn, "confirmed")[-1]["qty"] == "144"
+
+
+def test_without_an_allocated_capital_approve_shows_why_and_nothing_is_sent(tmp_path, sdk_types):
+    from tests.momentum_v3_example import PID
+    from tests.test_momentum_testnet_trader import TN
+    tn = TN(tmp_path)
+    (tn.sc.root / "profile.json").unlink()
+    tn.notify()
+    tn.sc.press("a", PID)
+    tn.sc.press("c", PID)
+    tn.cycle(dt=2)
+    assert tn.orders(buy=True) == []
+    texts = " ".join(m.get("text", "") for m in tn.sc.double.envoyes.values() if isinstance(m, dict))
+    assert "Allocated capital not set" in texts
+
+
+def test_a_short_is_sized_on_the_profile_max_and_sends_exactly_the_quote_shown(tmp_path, sdk_types):
+    """The short: 0.2 % under the bid 3.45 → 3.4431; max $50 under the strategy's 1 % of $10,000 ($100):
+    50 / (3.70 − 3.4431) = 194.63 → 194 (without the max: 389)."""
+    from decimal import Decimal as D
+    from tests.test_recommendations_trader import ShortTN
+    s = ShortTN(tmp_path)
+    _set(s.tn.sc.root, "10000", ("usd", "50"))
+    s.confirm()
+    s.tn.cycle(dt=2)
+    [entry] = s.tn.orders(buy=False)
+    [shown] = _quotes(s.tn, "shown")
+    assert shown["risk_source"] == "max" and shown["qty"] == "194"
+    assert (D(str(entry["sz"])), D(str(entry["px"]))) == (D("194"), D(shown["limit_px"]))
+
+
+def test_the_strategy_s_share_decides_when_under_the_max(tmp_path, sdk_types):
+    """$400 allocated, max $5: the strategy's 1 % is $4 — $4 / 0.2769 = 14.44 → 14 COINA ($48)."""
+    from decimal import Decimal as D
+    from tests.momentum_v3_example import PID
+    from tests.test_momentum_testnet_trader import TN
+    tn = TN(tmp_path)
+    _set(tn.sc.root, "400", ("usd", "5"))
+    tn.notify()
+    tn.sc.press("a", PID)
+    [shown] = _quotes(tn, "shown")
+    assert (shown["qty"], shown["risk_source"], shown["risk_basis"]) == ("14", "strategy", "1 % of $400")
+    tn.sc.press("c", PID)
+    tn.cycle(dt=2)
+    [order] = tn.orders(buy=True)
+    assert D(str(order["sz"])) == 14
+
+
+def test_without_a_profile_a_card_and_a_block_say_what_is_missing_never_a_zero(tmp_path):
+    """UNKNOWN is never FLAT: no allocated capital, no size — the card and the trade block say why, no « 0 »."""
+    from openinterests.research.momentum_breakout import market, telegram as tg
+    from tests.momentum_v3_example import v3_fiche
+    f = profile.attach(tmp_path, v3_fiche())
+    card = tg.plan_card(f, 1, price=("3.45", NOW))
+    assert "Size <b>—</b> · Allocated capital not set" in card and "≈ 0" not in card and "$0" not in card
+    n = tg.numbers(f, price=("3.45", NOW))
+    block = market.plan_block(f, n=n, lev=None, grey=False)
+    assert "<span>Size</span><b>—</b>" in block and "<span>Risk</span><b>Allocated capital not set</b>" in block
+    assert "$0" not in block
+
+
+def test_a_round_size_reads_as_a_number_never_in_exponent_form():
+    """Found on the lot-2 screens: a quote of 10 COINA read « 1E+1 COINA » (`Decimal.normalize`)."""
+    from openinterests.research.momentum_breakout import market
+    f = {"instrument": "COINA", "initial_stop": "3.18", "target": {"price": "3.62"}, "reference_capital_usd": "500"}
+    rows = market.quote_rows(f, {"limit_px": "3.4569", "qty": "10", "side": "long"})
+    assert "10 COINA" in rows and "E+" not in rows

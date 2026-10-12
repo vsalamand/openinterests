@@ -62,7 +62,8 @@ def _before_the_trade():
                           risk_taken_usd=None, risk_taken_pct=None)
     f["entry_window"] = dict(f["entry_window"], state="waiting", triggered_at=None,
                              triggered_price=None)
-    return dict(f, testnet_trade=None)
+    from tests.profile_scene import budgeted
+    return budgeted(dict(f, testnet_trade=None))
 
 
 def _valid_again():

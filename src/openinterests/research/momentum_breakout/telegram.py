@@ -475,16 +475,29 @@ def numbers(fiche: dict, *, price, quantity=None) -> dict:
     short = fiche.get("direction") == "short"
     inside = (p is not None and (limit <= p < stop if short else stop < p <= limit))
     basis = p if inside else limit
+    #: NO SIZE, NO FIGURE (Vincent, 2026-10-12): without a profile the size is unknown — never 0
+    why = ""
     if quantity is None:
-        quantity = size_at(fiche, basis, _size_decimals(fiche))[0] or Decimal(0)
-    qty = Decimal(str(quantity))
-    out = {"limit": limit, "stop": stop, "target": target, "qty": qty, "basis": basis,
-           "at_limit": basis == limit and p != limit, "notional": qty * basis,
-           "risk": qty * abs(basis - stop), "plan": targets.plan_rr(fiche),
+        quantity, why = size_at(fiche, basis, _size_decimals(fiche))
+    qty = None if quantity is None else Decimal(str(quantity))
+    out = {"limit": limit, "stop": stop, "target": target, "qty": qty, "basis": basis, "no_size": why,
+           "at_limit": basis == limit and p != limit, "notional": None if qty is None else qty * basis,
+           "risk": None if qty is None else qty * abs(basis - stop), "plan": targets.plan_rr(fiche),
            "stop_pct": ((stop - basis) / basis * 100).quantize(Decimal("0.1"))}
     if p is not None:
         out["price"], out["at_ms"] = p, price[1]
     return out
+
+
+def risk_basis(fiche: dict, risk) -> str:
+    """WHAT THE ORDER'S RISK IS MEASURED ON (Vincent, 2026-10-12): « 1 % of $400 », « max $5 » — the profile's
+    budget read with the figures; without one, why no size (never a default); a plan read without the profile
+    (a Mainnet recommendation), its share of the reference capital."""
+    if fiche.get("risk_budget"):
+        return fiche["risk_budget"]["basis"]
+    if fiche.get("risk_unset"):
+        return fiche["risk_unset"]
+    return f"{risk_pct_text(fiche, risk)} %"
 
 
 def risk_pct_text(fiche: dict, risk) -> str:
@@ -525,13 +538,17 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
                + esc(f"· from {RR_FROM[rr['basis']]} {price_text(rr['price'], d)}"))
     #: THE SIZE RULE (Vincent, 2026-10-04): an estimate at the price shown;
     #: Confirm sets the size at the ask read then.
+    if n["qty"] is None:
+        #: no size: what is missing, never a zero (Vincent, 2026-10-12)
+        out.append(f"Size {_b('—')} " + esc(f"· {n['no_size'] or risk_basis(fiche, 0)}"))
+        return out
     size = f"≈ {qty_text(n['qty'])} {coin}"
     notional = f"${Decimal(str(n['notional'])).quantize(Decimal(1)):,}"
     #: « set at Confirm » only where a Confirm exists: an order card, not a recommendation.
     out.append(f"Size {_b(esc(size))} " + esc(f"· {notional}" + ("" if network else " · set at Confirm")))
     where = "the buy limit" if n["at_limit"] else price_text(n["basis"], d)
     out.append(f"Risk {_b(esc('−' + _money(n['risk'])))} "
-               + esc(f"at {where} ({risk_pct_text(fiche, n['risk'])} %)"))
+               + esc(f"at {where} ({risk_basis(fiche, n['risk'])})"))
     return out
 
 

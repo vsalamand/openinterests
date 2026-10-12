@@ -42,7 +42,8 @@ def before_the_trade():
     f = copy.deepcopy(AAVE)
     f["decision"] = dict(f["decision"], choice="pending", at=None)
     f["execution"] = dict(f["execution"], state="not entered", declared=None)
-    return f
+    from tests.profile_scene import budgeted
+    return budgeted(f)
 
 
 def test_a_plan_to_decide_is_the_trade_block_with_approve_inside():
