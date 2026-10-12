@@ -111,15 +111,19 @@ def test_every_recommendation_once_proposed_keeps_its_page_and_its_former_link(t
     from openinterests.research.momentum_breakout import pages as mp
     root, approval = tmp_path / "m", tmp_path / "a"
     old, eth = rec("CRV", valid=NOW - 1000), rec("ETH", valid=NOW - 1000)
-    write(root, old, eth)
+    oil = rec("xyz:BRENTOIL", valid=NOW - 1000)
+    write(root, old, eth, oil)
     _proposed(approval, (37, old["id"], "CRV", "rec:fade"), (35, eth["id"], "ETH", "rec:fade"),
-              (35, "mbs-BRENTOIL-x", "xyz:BRENTOIL", "paper:momentum-breakout-swing"))
+              (35, "mbs-BRENTOIL-x", "xyz:BRENTOIL", "paper:momentum-breakout-swing"),
+              (44, oil["id"], "xyz:BRENTOIL", "rec:fade"))
     ended = mp.rec_ended(root, approval, NOW, set())
-    assert {f["approval"]["number"] for f in ended} == {37, 35}
+    assert {f["approval"]["number"] for f in ended} == {37, 35, 44}
     taken = set(mp.card_numbers(approval))
     links = mp.rec_addresses([], ended, approval, taken)
     assert 'url=/trade/37"' in links[f"rec-{old['id']}.html"]
     assert 'url=/trade/35-eth"' in links[f"rec-{eth['id']}.html"]
+    #: the name the cards carry: « : » became « - » (rec-fade--xyz-BRENTOIL-….html)
+    assert 'url=/trade/44"' in links["rec-fade--xyz-BRENTOIL-1791496800000.html"]
     from openinterests.research.momentum_breakout import trades
     page = trades.pages([f for f in ended if f["approval"]["number"] == 37], root=None, capture=None, marks={},
                         account=None, address=None)["trade/37/index.html"]
