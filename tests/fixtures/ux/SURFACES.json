@@ -283,8 +283,7 @@
    "journal.html",
    "lwc.js",
    "market-{id}.html",
-   "momentum-breakout/{coin}/index.html",
-   "momentum-breakout/{coin}/trade/{n}/index.html",
+   "market/{coin}/index.html",
    "oi.css",
    "oi.js",
    "pair.html",
@@ -292,7 +291,8 @@
    "positions.html",
    "scan-{id}.html",
    "screener.html",
-   "search.html"
+   "search.html",
+   "trade/{n}/index.html"
   ],
   "rule": "every address the site renders, as a pattern (tests/ux_surfaces.page_pattern), from a full render of the path scene (Momentum and another strategy): a new pattern — a new page, even from a function already registered — fails the CI until Vincent validates it"
  },
