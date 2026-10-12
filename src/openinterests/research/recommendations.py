@@ -130,9 +130,14 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
     fill = p["execution"]["declared"]
     ref = r["entry"].get("reference_price") or r["entry"]["worst_entry"]
     word = label or (lambda e: e)
+    #: A TRADE RUNNING KEEPS ITS PAGE (2026-10-12, WLD #56: once its validity passed, the position's page led to
+    #: the market): as a Momentum plan, a filled recommendation stays active until its exit — for its page only;
+    #: the circuit's view (`as_plan`) is unchanged
+    running = fill is not None and not any(e.get("kind") == "exit" for e in events)
+    status = "active" if running else p["status"]
     return {
         "plan_id": r["id"], "specialist": r["strategy"]["id"], "strategy": r["strategy"],
-        "instrument": r["instrument"], "direction": r["direction"], "status": p["status"],
+        "instrument": r["instrument"], "direction": r["direction"], "status": status,
         "entry": {"price": ref, "at": r["issued_at"]},
         "entry_window": {**p["entry_window"], "state": "waiting" if p["status"] == "active" else "expired before entry"},
         "signal_expires_at": r["valid_until"], "initial_stop": r["stop"],

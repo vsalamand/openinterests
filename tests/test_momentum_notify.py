@@ -469,7 +469,7 @@ def test_a_taken_trade_gets_plus_2r_and_its_outcome_once_each(tmp_path):
     scene.run()
     ended = [t for t in scene.texts() if t.startswith("<b>ENDED")]
     assert len(ended) == 1 and "COINA-PERP" in ended[0] and "1.51" in ended[0]
-    assert "/momentum-breakout/coina/trade/1" in ended[0]
+    assert "/trade/1" in ended[0]
     assert len([t for t in scene.texts() if t.startswith("<b>+2R REACHED")]) == 1
 
 
@@ -622,7 +622,7 @@ def test_the_opened_card_links_its_plan_page_on_the_dashboard(tmp_path):
     text = scene.double.envoyes[scene.card("mbs-asia-2026-10-02-COINB")]["text"]
     assert text.startswith("<b>#2 COINB · LONG</b>")
     assert ('nothing sold · exit at the stop or after 14 days\n'
-            '<a href="http://h:8787/momentum-breakout/coinb/trade/2">Plan ›</a>\n\n'
+            '<a href="http://h:8787/trade/2">Plan ›</a>\n\n'
             '<b>Market</b>') in text
 
 
@@ -661,7 +661,7 @@ def test_a_declared_execution_turns_the_card_into_its_position_once(tmp_path):
     assert card["text"].startswith("<b>#1 COINA · Position open</b> · Hyperliquid Mainnet\n\n"
                                    "Entry <b>3.512</b> · size <b>250.00</b>")
     assert card["text"].endswith(
-        '<a href="http://h:8787/momentum-breakout/coina/trade/1">View position ›</a>')
+        '<a href="http://h:8787/trade/1">View position ›</a>')
     scene.t += 60
     assert "positions" not in scene.run()
 

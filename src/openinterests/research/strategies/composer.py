@@ -49,9 +49,7 @@ def _level(r: ev.Reading, spec: dict) -> "D | str":
 
 def statuses(doc: dict, comp: dict, worst, stop) -> dict:
     """§1bis.5: the exploration status, and the execution status with every reason."""
-    reasons = []
-    if comp["direction"] == "short":
-        reasons.append("short — the trader executes long only")
+    reasons = []                                        # a short is executed since #861 (lot 5): no reason
     distance = abs(D(str(worst)) - D(str(stop))) / D(str(worst))
     top, _how = limits.EXECUTION["stop_max"]
     if distance > top:

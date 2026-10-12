@@ -24,12 +24,12 @@ JOURNAL = json.loads((DATA / "journal-SUI.json").read_text())
 
 
 def test_each_object_has_its_readable_address():
-    assert ui.market_href("SUI") == "/momentum-breakout/sui"
-    assert ui.trade_href("SUI", 17) == "/momentum-breakout/sui/trade/17"
-    assert ui.order_href("SUI", 17, 61800000001) == "/momentum-breakout/sui/trade/17/orders/61800000001"
-    assert ui.market_href("xyz:BRENTOIL") == "/momentum-breakout/xyz-brentoil"
-    assert ui.file_of(ui.trade_href("SUI", 17)) == "momentum-breakout/sui/trade/17/index.html"
-    assert ui.page_href(SUI) == "/momentum-breakout/sui/trade/17"
+    assert ui.market_href("SUI") == "/market/sui"
+    assert ui.trade_href("SUI", 17) == "/trade/17"
+    assert ui.order_href("SUI", 17, 61800000001) == "/trade/17/orders/61800000001"
+    assert ui.market_href("xyz:BRENTOIL") == "/market/xyz-brentoil"
+    assert ui.file_of(ui.trade_href("SUI", 17)) == "trade/17/index.html"
+    assert ui.page_href(SUI) == "/trade/17"
 
 
 def test_every_page_resolves_its_links_from_the_root():
@@ -38,9 +38,9 @@ def test_every_page_resolves_its_links_from_the_root():
 
 
 def test_a_former_address_leads_to_the_new_one():
-    page = ui.redirect("/momentum-breakout/sui/trade/17")
-    assert 'http-equiv="refresh" content="0; url=/momentum-breakout/sui/trade/17"' in page
-    assert 'location.replace("/momentum-breakout/sui/trade/17")' in page
+    page = ui.redirect("/trade/17")
+    assert 'http-equiv="refresh" content="0; url=/trade/17"' in page
+    assert 'location.replace("/trade/17")' in page
 
 
 def test_a_number_proposed_again_leads_to_its_plan_s_trade_now(tmp_path):
@@ -56,7 +56,7 @@ def test_a_number_proposed_again_leads_to_its_plan_s_trade_now(tmp_path):
     f = dict(SUI, approval=dict(SUI["approval"], number=9))
     files = market.pages([f], root=None, capture=None, marks={}, scan=None, now_ms=1791277025012,
                          numbers=numbers)
-    assert 'url=/momentum-breakout/sui/trade/9"' in files["momentum-breakout/sui/trade/5/index.html"]
+    assert 'url=/trade/9"' in files["trade/5/index.html"]
 
 
 def test_the_position_is_first_as_hyperliquid_states_it():
@@ -193,3 +193,25 @@ def test_doge_s_six_levels_are_two():
                     + [{"kind": "previous month high", "price": "0.10597"}], "projected": {}}}
     assert [(k["title"], k["price"]) for k in chart.key_levels(f, 0.095)] == [
         ("Swing high", 0.09985), ("Month high", 0.10597)]
+
+
+def test_no_strategy_in_an_address_and_every_former_one_leads_to_the_new():
+    """Vincent, 2026-10-12: Ttttt's ALGO trade was under /momentum-breakout/. A market is /market/<coin>, a trade
+    /trade/<n>; Telegram's older links lead there (the dashboard's server, before any file left at the old path)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("srv", Path(__file__).parents[1] / "scripts/machine/dashboard_server.py")
+    srv = importlib.util.module_from_spec(spec); spec.loader.exec_module(srv)
+    assert srv.former_address("/momentum-breakout/algo/trade/60") == "/trade/60"
+    assert srv.former_address("/momentum-breakout/algo/trade/60/") == "/trade/60"
+    assert srv.former_address("/momentum-breakout/sui/trade/17/orders/618") == "/trade/17/orders/618"
+    assert srv.former_address("/momentum-breakout/xyz-brentoil") == "/market/xyz-brentoil"
+    assert srv.former_address("/momentum-breakout/sui/?x=1") == "/market/sui"
+    assert srv.former_address("/trade/60") is None and srv.former_address("/market/sui") is None
+    assert srv.former_address("/momentum-breakout-swing/x") is None
+
+
+def test_a_plan_s_and_a_trade_s_page_name_their_strategy_under_the_market():
+    files = market.pages([SUI], root=None, capture=None, marks={}, scan=None, now_ms=1791277025012)
+    page = files[ui.file_of(ui.page_href(SUI))]
+    assert '<div class="sub">Momentum Breakout Swing · Hyperliquid perp</div>' in page
+    assert '<div class="sub">Hyperliquid perp</div>' in market.head("ETH", None, back="index.html")

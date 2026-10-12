@@ -68,8 +68,8 @@ def test_a_closed_trade_is_the_trade_block_with_its_real_exit_and_fees(tmp_path)
     no banner, no former risk card, no orders."""
     files = trades.pages([AAVE], root=a_root(tmp_path), capture=None, marks={}, account=D("99.92"),
                          address="0xabc", read=lambda a: FILLS)
-    page = files["momentum-breakout/aave/trade/3/index.html"]
-    assert files[f"trade-{AAVE['plan_id']}.html"].count('url=/momentum-breakout/aave/trade/3"') == 1      # its former address
+    page = files["trade/3/index.html"]
+    assert files[f"trade-{AAVE['plan_id']}.html"].count('url=/trade/3"') == 1      # its former address
     block = page[page.index('data-kind="closed"'):]
     assert '<div class="held off loss" data-kind="closed">' in page and '<span class="tag">Closed · stop</span>' in block
     assert "<b>−$1.96</b><em>−1.1R</em>" in block
@@ -86,7 +86,7 @@ def test_no_order_has_a_page_and_its_former_address_leads_to_the_trade(tmp_path)
     files = trades.pages([AAVE], root=a_root(tmp_path), capture=None, marks={}, account=None,
                          address="0xabc", read=lambda a: FILLS)
     assert not [k for k in files if "/orders" in k]
-    assert 'url=/momentum-breakout/aave/trade/3"' in files["order-61797978783.html"]
+    assert 'url=/trade/3"' in files["order-61797978783.html"]
 
 
 def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tmp_path):
@@ -140,7 +140,7 @@ def test_a_plan_not_taken_keeps_its_page_in_the_one_template(tmp_path):
     « No plan now »; it is the plan, ended, as a closed trade is — its reference outcome."""
     files = trades.pages([not_taken()], root=a_root(tmp_path), capture=None, marks={}, account=None,
                          address=None, read=lambda a: [])
-    page = files["momentum-breakout/aave/trade/3/index.html"]
+    page = files["trade/3/index.html"]
     block = page[page.index('data-kind="ended"'):]
     assert '<span class="tag">Not taken · stop</span>' in block
     #: the reference size 0.50 × (177.91 − 182.00) = −2.045 → −$2.05; −1.0R from 182.00 to the stop 177.91
@@ -159,9 +159,9 @@ def test_a_plan_closed_by_its_target_before_any_entry_ends_then_not_at_its_expir
     f["result"] = {"state": "open", "exit": None}
     body = trades.journal_body([f], summary={}, closes={})
     assert "Plan ended · Sun 4 Oct 14:00" in body and "Tue 6 Oct" not in body
-    assert f'<a class="row" href="/momentum-breakout/aave/trade/3">' in body
+    assert f'<a class="row" href="/trade/3">' in body
     files = trades.pages([f], root=None, capture=None, marks={}, account=None, address=None)
-    page = files["momentum-breakout/aave/trade/3/index.html"]
+    page = files["trade/3/index.html"]
     assert '<span class="tag">Not taken · Target before entry</span><div class="pr"></div>' in page
 
 
@@ -176,5 +176,5 @@ def test_a_plan_not_taken_s_chart_is_framed_from_its_issuance_to_its_end(tmp_pat
                        close_ms=doc["candles"][-1][0] + chart.H4_MS)
     files = trades.pages([not_taken()], root=root, capture=None, marks={}, account=None,
                          address=None, read=lambda a: [])
-    page = files["momentum-breakout/aave/trade/3/index.html"]
+    page = files["trade/3/index.html"]
     assert 'class="chartbox"' in page and '"title":"Limit"' in page and 'data-kind="ended"' in page

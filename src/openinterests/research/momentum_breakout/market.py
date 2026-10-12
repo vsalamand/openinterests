@@ -314,11 +314,13 @@ def account_value(address: "str | None", *, timeout=5) -> "Decimal | None":
 
 # -- the blocks --------------------------------------------------------------------------
 
-def head(coin: str, price, *, back: str, chip: str = "") -> str:
+def head(coin: str, price, *, back: str, chip: str = "", strategy: str = "") -> str:
+    """The page's head; a plan's or a trade's names its strategy under the market (Vincent, 2026-10-12)."""
     dex = f'<span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
+    sub = f"{h(strategy)} · Hyperliquid perp" if strategy else "Hyperliquid perp"
     return (f'<a class="backbtn" href="{h(back)}" aria-label="Back">{BACK}</a>'
             f'<div class="hrow">{ui.logo(coin)}<div class="mid"><div class="name">{h(market_name(coin))}{dex}</div>'
-            f'<div class="sub">Hyperliquid perp</div></div><div class="end"><div class="px" data-px>'
+            f'<div class="sub">{sub}</div></div><div class="end"><div class="px" data-px>'
             f'{h(price_text(price)) if price is not None else "—"}</div>{chip}</div></div>')
 
 
@@ -713,7 +715,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                  held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
                                    {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
-    body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms)
+    body = (head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + again_block(f, n, summary)
             + plan_block(f, n=n, lev=lev, grey=grey) + "</div></div>"
@@ -844,7 +846,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
     p = chart.payload(f, candles, mode="post") if candles else None
     if p:
         p = dict(p, held=held_lines(pos, orders, f), net="test")
-    body = (head(coin, mark, back="index.html") + stats(coin, capture, now_ms=now_ms)
+    body = (head(coin, mark, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + position_block(f, pos, hl, orders, coin=coin)
             + "</div></div>" + criteria(f, now=now))

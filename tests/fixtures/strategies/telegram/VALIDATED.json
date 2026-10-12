@@ -1,16 +1,22 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-card-order-possible": "3f17de4ef71c98b28ff3633d9da2fe000d4ec00fdd84508a7d476272b08c8a2f",
-  "rec-card": "821029bd664eaeb0b1a2ee2e0aef6c282a61e3dc1c0f29d0afd74cb0f35ee6ea",
+  "rec-card-order-possible": "c638b3ae60258fa895dff3c14f5aa92c22fdf8843cba07bc532466ba3a0a7727",
+  "rec-card": "f295a4f9a481619614d7f4e9d245b73beda273ae3e53a4b0ec9a31ef5ae8c3de",
   "rec-confirmation": "8e9347c9e6cc22e66ca4d43c5a14ed0754388c09956dff6a56f677a7333028ce",
   "rec-list-orders-on": "c7b5550683bd69171724bb7a1dd79b75883b27c4a30a176501f4f8ef204d6e10",
   "rec-list": "8a201fa0ab9d19ff4f838d9a8da8fa480247712ff0dc5bde7f45ae0291ab95c5"
  },
  "validated": {
   "by": "Vincent",
-  "at": "2026-10-11",
-  "words": "\u00ab Oui je valide \u00bb (2026-10-11)",
-  "from": "The real screens and messages of #877 (49daefc1): Markets, ATOM #52 (Momentum), SOL #54 (Ttttt) at 400 and 1 280 px on a copy of the production data, and the Telegram cards, list and confirmation of a recommendation on Momentum's common path"
+  "at": "2026-10-12",
+  "words": "« ok je valide » (2026-10-12, #880)",
+  "from": "Addresses: a market /market/<coin>, a trade /trade/<n> (former /momentum-breakout/… addresses redirect); a plan's and a trade's page read « <strategy> · Hyperliquid perp » under the market's name. Nothing else changes (references diffed file by file).",
+  "previous": {
+   "by": "Vincent",
+   "at": "2026-10-11",
+   "words": "« Oui je valide » (2026-10-11)",
+   "from": "The real screens and messages of #877 (49daefc1): Markets, ATOM #52 (Momentum), SOL #54 (Ttttt) at 400 and 1 280 px on a copy of the production data, and the Telegram cards, list and confirmation of a recommendation on Momentum's common path"
+  }
  }
 }

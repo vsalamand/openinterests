@@ -59,7 +59,9 @@ def test_long_signal_candle_beyond_its_low_two_r_six_candles():
     assert got["status"]["reasons"] == ["this composition is not the one in service"] and not got["status"]["executable"]
 
 
-def test_short_mirrors_beyond_the_high_and_says_why_not_executable():
+def test_short_mirrors_beyond_the_high_and_is_not_refused_for_its_direction():
+    """The circuit executes shorts since #861 (lot 5): « short — the trader executes long only » was false
+    (Vincent, 2026-10-12)."""
     r = reading("AVAX")
     k = last4h(r)
     got = composer.plan(doc(comp(direction="short")), r, sz=SZ, capital_usd=CAPITAL, daily_full=r.daily)
@@ -68,7 +70,7 @@ def test_short_mirrors_beyond_the_high_and_says_why_not_executable():
     stop = (k["h"] + step).quantize(step)
     assert (got["worst_entry"], got["initial_stop"]) == (str(worst), str(stop))
     assert got["target"]["price"] == str((worst - 2 * (stop - worst)).quantize(step))
-    assert got["status"]["reasons"] == ["short — the trader executes long only", "this composition is not the one in service"]
+    assert got["status"]["reasons"] == ["this composition is not the one in service"]
 
 
 def test_the_lowest_low_of_n_daily_candles_and_a_fixed_share():

@@ -118,12 +118,12 @@ def test_the_trade_s_message_links_its_page_as_the_card_named_it(tmp_path, sdk_t
     tn.confirm()
     tn.cycle(dt=2)
     [msg] = tn.tg.envoyes.values()
-    assert msg["text"].endswith('<a href="http://h:8787/momentum-breakout/coina/trade/1">View position ›</a>')
+    assert msg["text"].endswith('<a href="http://h:8787/trade/1">View position ›</a>')
     tn.tick("3.17")
     for _ in range(3):
         tn.cycle()
     [end] = [m for m in tn.tg.envoyes.values() if "Closed · Stop" in m["text"]]
-    assert end["text"].endswith('<a href="http://h:8787/momentum-breakout/coina/trade/1">View trade ›</a>')
+    assert end["text"].endswith('<a href="http://h:8787/trade/1">View trade ›</a>')
 
 
 def test_a_testnet_trade_is_one_telegram_object(tmp_path, sdk_types):
@@ -187,7 +187,7 @@ def test_an_exit_whose_edit_fails_is_said_apart_never_lost(tmp_path, sdk_types):
     assert tn.held() == 0
     ends = [m for m in tn.tg.envoyes.values() if "Closed · Stop" in m["text"]]
     assert len(ends) == 1                               # said apart, once
-    assert ends[0]["text"].endswith('<a href="http://h:8787/momentum-breakout/coina/trade/1">View trade ›</a>')
+    assert ends[0]["text"].endswith('<a href="http://h:8787/trade/1">View trade ›</a>')
 
 
 def test_the_ask_and_the_limit_stay_in_the_trader_s_log(tmp_path, sdk_types):

@@ -162,7 +162,7 @@ def states(root) -> dict:
     (tdir / "trades.jsonl").write_text("".join(json.dumps(e) + "\n" for e in TRADES))
     fills = json.loads((DATA / "testnet-fills-AAVE.json").read_text())
     closed_trade = trades.pages([AAVE], root=alone, capture=None, marks={}, account=None, address="0xabc",
-                                read=lambda a: fills)["momentum-breakout/aave/trade/3/index.html"]
+                                read=lambda a: fills)["trade/3/index.html"]
     return {"plan-before-the-trade": pre, "plan-after-the-fill": post, "plan-valid-again": valid_again,
             "position-sui": position, "trade-closed": closed_trade,
             "screener": screener,
@@ -244,8 +244,8 @@ def test_the_live_render_keeps_the_testnet_trade_on_the_plan_page(root, monkeypa
     (root / "scans").mkdir(exist_ok=True)
     shutil.copy(DATA / "scan-h4-2026-10-04T04.json", root / "scans")
     files = pages.render_live(root, FICHES, rendered_ms=NOW, marks={"AAVE": AAVE_MARK})
-    page = files["momentum-breakout/aave/trade/3/index.html"]
+    page = files["trade/3/index.html"]
     assert 'class="held' in page and "+0.3R" in page
     #: TELEGRAM'S FORMER « View position » (the reference follow's page) leads to the trade
-    assert 'url=/momentum-breakout/aave/trade/3"' in files[f"fiche-{AAVE['plan_id']}.html"]
+    assert 'url=/trade/3"' in files[f"fiche-{AAVE['plan_id']}.html"]
     assert "screener.html" in files

@@ -132,7 +132,7 @@ def test_a_closed_trade_is_in_its_market_s_history_and_opens_its_page():
     rows = market.history_rows([AAVE], "AAVE", summary=summary, closes=closes, now_ms=SUN_1000)
     assert rows[0]["title"] == "#3 · Close long" and rows[0]["when"] == "Sun 4 Oct 23:20"
     assert rows[0]["result"] == "−$1.96" and rows[0]["r"] == "−1.1R"
-    assert rows[0]["href"] == "/momentum-breakout/aave/trade/3"
+    assert rows[0]["href"] == "/trade/3"
 
 
 def test_every_plan_and_every_market_has_its_page_and_the_library_is_served_once(tmp_path):
@@ -141,15 +141,15 @@ def test_every_plan_and_every_market_has_its_page_and_the_library_is_served_once
     files = market.pages([before_the_trade(), ended], root=None, capture=CAPTURE, marks={"AAVE": D("182.23")},
                          scan=SCAN, now_ms=SUN_0601, account=D("99.92"))
     assert "TradingView Lightweight Charts" in files[chart.LIBRARY_FILE]
-    assert {"momentum-breakout/aave/index.html", "momentum-breakout/btc/index.html"} <= set(files)
-    assert files["momentum-breakout/aave/index.html"] == files["momentum-breakout/aave/trade/3/index.html"]
+    assert {"market/aave/index.html", "market/btc/index.html"} <= set(files)
+    assert files["market/aave/index.html"] == files["trade/3/index.html"]
     #: THE FORMER ADDRESSES lead to the new ones
-    assert 'url=/momentum-breakout/aave/trade/3"' in files[f"plan-{AAVE['plan_id']}.html"]
-    assert 'url=/momentum-breakout/btc"' in files["market-BTC.html"]
-    assert 'id="oidecide"' in files["momentum-breakout/aave/index.html"]  # the plan to decide is AAVE's view now
+    assert 'url=/trade/3"' in files[f"plan-{AAVE['plan_id']}.html"]
+    assert 'url=/market/btc"' in files["market-BTC.html"]
+    assert 'id="oidecide"' in files["market/aave/index.html"]  # the plan to decide is AAVE's view now
     assert all("TradingView Lightweight Charts" not in page for name, page in files.items() if name.endswith(".html"))
 
 
 def test_the_search_opens_each_market_s_page():
     body = ui.search_body([], capture=CAPTURE)
-    assert 'href="/momentum-breakout/btc"' in body and 'href="/momentum-breakout/aave"' in body
+    assert 'href="/market/btc"' in body and 'href="/market/aave"' in body

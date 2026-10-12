@@ -262,7 +262,9 @@ def name(coin: str) -> str:
 #: the plan to decide to the trade closed —, and each of its orders, whose
 #: address stays when it moves from open to filled. The pages are files under
 #: these paths (`file_of`); every page resolves its links from the root (`<base>`).
-STRATEGY_PATH = "momentum-breakout"
+#: NO STRATEGY IN AN ADDRESS (Vincent, 2026-10-12: Ttttt's ALGO trade was under /momentum-breakout/): a market
+#: belongs to no strategy, a trade's number is one for all strategies. The former addresses under
+#: /momentum-breakout/ lead to these (`scripts/machine/dashboard_server.py`, `former_address`).
 
 
 def slug(coin: str) -> str:
@@ -271,11 +273,11 @@ def slug(coin: str) -> str:
 
 
 def market_href(coin: str) -> str:
-    return f"/{STRATEGY_PATH}/{slug(coin)}"
+    return f"/market/{slug(coin)}"
 
 
 def trade_href(coin: str, number: int) -> str:
-    return f"{market_href(coin)}/trade/{int(number)}"
+    return f"/trade/{int(number)}"
 
 
 def order_href(coin: str, number: int, oid) -> str:

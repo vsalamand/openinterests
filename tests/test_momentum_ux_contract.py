@@ -116,7 +116,7 @@ def declared(f):
     return f
 
 
-TRADE_PAGE = "http://192.168.1.6:8787/momentum-breakout/hbar/trade/1"
+TRADE_PAGE = "http://192.168.1.6:8787/trade/1"
 CYCLE = {"ask": "0.10532", "limit": 0.10532, "qty": "1347", "stop_plan": "0.10161",
          "target": "0.13096", "capital": "500", "page": TRADE_PAGE}
 FILL = {"avg": "0.10532", "filled": "1347", "fill_ms": OPENED_MS + 140_000}
