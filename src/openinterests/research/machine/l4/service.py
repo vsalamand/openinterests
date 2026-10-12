@@ -49,6 +49,9 @@ son nom. Le test « aucun jeton dans les journaux » en fait une scène.
 """
 from __future__ import annotations
 
+from decimal import Decimal as D
+
+import json
 import logging
 import signal
 import time
@@ -178,11 +181,14 @@ class Service:
         #: d'une carte d'ordre Testnet, lu à l'appui.
         self._testnet_info = testnet_info or testnet_reader()
         self._testnet_seen, self._capture_seen, self._display = {}, (None, None), False
+        #: A WEB CONFIRM's figures, as the page showed them: `(intention, at_ms)` during its press, or None
+        self.web_quote = None
         self._approbateur = config["approbateur"]
         self._momentum = config.get("momentum", MOMENTUM_DEFAUT)
         self._transport, self._pause = transport, pause
         self._now = now
         repertoire = Path(config["repertoire"])
+        self._approval_dir = repertoire
         self._decideur = Decideur(repertoire / DECISIONS, now=now)
         #: L'ÉCRIVAIN UNIQUE DES MOTIFS DE REFUS PAPER (contrat MVP 1) : un
         #: fichier à part, jamais `decisions.jsonl`.
@@ -200,7 +206,7 @@ class Service:
             admis={"from_id": config["approbateur"], "chat_id": self._chat},
             intentions_path=repertoire / INTENTIONS, now=now,
             motifs=self._motifs, cartes=self._cartes, prix=self._prix,
-            fenetre=self._fenetre, prix_testnet=self._prix_testnet, photo=self._photo)
+            fenetre=self._fenetre, prix_testnet=self._prix_testnet, photo=self._photo, coter=self.coter)
         self._arret = False
         self.offset = None
         #: ONE PRESS AT A TIME, from Telegram or the web: the responder keeps
@@ -245,11 +251,13 @@ class Service:
         #: lagged — two full reads of Testnet's markets per page, 0.9 s on the VPS): while the web panel reads
         #: its state (`display_reads`), a price read within TESTNET_FRESH_MS serves again, dated when read. A
         #: PRESS — Approve, Confirm — always reads Testnet afresh: a stop reached a second ago refuses it.
-        got = self._testnet_seen.get(dex) if self._display else None
-        if got is None or now_ms - got[0] > TESTNET_FRESH_MS:
-            got = (now_ms, self._testnet_info({"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}))
-            self._testnet_seen[dex] = got
-        at, (meta, ctxs) = got
+        body = {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}
+        if self._display:
+            meta, ctxs = self._display_read(body)
+            at = self._testnet_seen[json.dumps(body, sort_keys=True)][0]
+        else:
+            meta, ctxs = self._testnet_info(body)
+            at = now_ms
         for asset, ctx in zip(meta["universe"], ctxs):
             if asset["name"] == coin and ctx.get("markPx") is not None:
                 return ctx["markPx"], at
@@ -304,6 +312,59 @@ class Service:
         if proposition.get("network") == "testnet":
             out["testnet_busy"] = self._testnet_busy(proposition)
         return out
+
+    def _display_read(self, body):
+        """A Testnet read for the page's display, served again for TESTNET_FRESH_MS (a press never uses it)."""
+        from ...paper.model import parse_utc
+        key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
+        got = self._testnet_seen.get(key) if self._display else None
+        if got is None or now_ms - got[0] > TESTNET_FRESH_MS:
+            got = (now_ms, self._testnet_info(body))
+            self._testnet_seen[key] = got
+        return got[1]
+
+    def coter(self, proposition, phase: str) -> dict:
+        """SHOWN = SENT (Vincent, 2026-10-12): a Testnet order's figures by the trader's own rule.
+        `phase`: « peek » (the page before Approve: computed, not recorded), « show » (Approve: recorded as
+        shown), « confirm » (Confirm: the quote shown is recorded CONFIRMED while it can be sent as it is;
+        else a new one is shown and Confirm is asked again). Returns {ok, quote, why}."""
+        from ...momentum_breakout import quotes, record as mb_record, testnet as tn, trader as mb_trader
+        from ...paper.model import parse_utc
+        ident, coin = proposition["intention_id"], proposition.get("coin")
+        now_ms = parse_utc(self._now()) * 1000
+        try:
+            plan = mb_trader.plan_of(self._momentum, mb_record.Store(self._momentum), proposition, now_ms,
+                                     at_send=True)
+            read = self._display_read if phase == "peek" else self._testnet_info
+            meta, _ctx = read({"type": "metaAndAssetCtxs"})
+            szd = next(int(a["szDecimals"]) for a in meta["universe"] if a["name"] == coin)
+            levels = read({"type": "l2Book", "coin": coin})["levels"]
+            book = D(str(levels[0][0]["px"] if tn.is_short(plan) else levels[1][0]["px"]))
+        except mb_trader.BaseUnread as exc:                 # the reference amount, said as the trader says it
+            return {"ok": False, "quote": None, "why": str(exc)}
+        except Exception as exc:                            # noqa: BLE001 — no figures, no Confirm
+            return {"ok": False, "quote": None, "why": f"the order's figures could not be read ({type(exc).__name__})"}
+        if phase == "confirm":
+            shown = quotes.last(self._approval_dir, ident, quotes.SHOWN)
+            web = self.web_quote
+            if shown is not None and web is not None and web[0] == ident and web[1] != shown.get("id"):
+                #: THE PAGE SHOWED OTHER FIGURES than the latest shown (a requote on Telegram since): shown first
+                return {"ok": False, "quote": shown, "why": "the figures changed"}
+            if shown is not None:
+                kept = {k: v for k, v in shown.items() if k not in ("intention_id", "event", "via", "at_ms")}
+                #: the confirmed line keeps the shown one's id: the trader sends the figures that were shown
+                moved = quotes.sendable(kept, plan, book=book, sz_decimals=szd)
+                if not moved:
+                    return {"ok": True, "quote": quotes.record(self._approval_dir, ident, kept, quotes.CONFIRMED,
+                                                               via="press", now_ms=now_ms), "why": ""}
+        q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=proposition["limit_px"])
+        if q is None:
+            return {"ok": False, "quote": None, "why": why}
+        if phase == "peek":
+            return {"ok": True, "quote": q, "why": ""}
+        line = quotes.record(self._approval_dir, ident, q, quotes.SHOWN, via="press", now_ms=now_ms)
+        #: CONFIRM AGAIN: the figures shown could not be sent as they are; the new ones are shown
+        return {"ok": phase == "show", "quote": line, "why": "" if phase == "show" else "the price moved"}
 
     def display_reads(self):
         """The web panel's state read: Testnet's prices may serve again for TESTNET_FRESH_MS (never a press's)."""

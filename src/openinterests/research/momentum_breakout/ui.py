@@ -242,7 +242,10 @@ function fund(){if(!fd)return;var l=3600000-Date.now()%3600000,p=function(x){ret
   fd.textContent=p(Math.floor(l/3600000))+":"+p(Math.floor(l/60000)%60)+":"+p(Math.floor(l/1000)%60);}
 fund();setInterval(fund,1000);
 //: a page being edited (the builder, a preview) never reloads under its user's hands
-if(!document.querySelector("[data-still]"))setTimeout(function(){location.reload();},60000);
+//: A TRADE'S PAGE NEVER RELOADS (Vincent, 2026-10-12: the chart and the block jumped every minute): its
+//: block and its chart are updated in place
+if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")&&!/^\/trade\//.test(location.pathname))
+  setTimeout(function(){location.reload();},60000);
 })();
 """
 

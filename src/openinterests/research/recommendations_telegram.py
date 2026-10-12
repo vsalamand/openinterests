@@ -76,11 +76,15 @@ def _long(r: dict) -> bool:
     return r["direction"] == "long"
 
 
-def figures(r: dict) -> dict:
-    """The recommendation's own figures, at its worst entry (its size and risk as computed)."""
+def figures(r: dict, quote: "dict | None" = None) -> dict:
+    """The recommendation's own figures, at its worst entry (its size and risk as computed) — or, once
+    quoted (shown = sent, 2026-10-12), the order's exact limit, size and risk."""
     limit, stop, target = D(r["entry"]["worst_entry"]), D(r["stop"]), D(r["target"]["price"])
     qty, loss = D(r["risk"]["size"]), D(r["risk"]["loss"])
     rr = recs.rr(r)
+    if quote is not None:
+        limit, qty, loss = D(quote["limit_px"]), D(quote["qty"]), D(quote["risk_usd"])
+        rr = None if limit == stop else (abs(target - limit) / abs(limit - stop)).quantize(D("0.1"))
     return {"limit": limit, "stop": stop, "target": target, "qty": qty, "loss": loss, "rr": rr,
             "notional": qty * limit, "stop_pct": ((stop - limit) / limit * 100).quantize(D("0.1")),
             "risk_pct": (D(r["risk"]["per_plan"]) * 100).normalize()}
@@ -156,9 +160,10 @@ def page_of(proposee: dict) -> "str | None":
     return m.group(1) if m else None
 
 
-def trade_lines(r: dict, price=None, *, testnet: bool = False) -> list:
-    """The card's figures, both directions: Price, Entry, Stop loss, Target, RR, Size, Risk."""
-    d, coin, n = _decimals(r), r["instrument"], figures(r)
+def trade_lines(r: dict, price=None, *, testnet: bool = False, quote: "dict | None" = None) -> list:
+    """The card's figures, both directions: Price, Entry, Stop loss, Target, RR, Size, Risk — the quote's
+    exact ones once quoted."""
+    d, coin, n = _decimals(r), r["instrument"], figures(r, quote)
     lines = []
     if price is not None:
         lines.append(f"Price {_b(tg.price_text(price[0], d))} "
@@ -173,26 +178,32 @@ def trade_lines(r: dict, price=None, *, testnet: bool = False) -> list:
     if n["rr"] is not None:
         lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.price_text(n['limit'], d)}"))
     notional = f"${n['notional'].quantize(D(1)):,}"
-    lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
-                 + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
+    if quote is not None:
+        lines.append(f"Size {_b(esc(f'{tg.qty_text(n['qty'])} {coin}'))} " + esc(f"· {notional}"))
+    else:
+        lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
+                     + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
     lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['risk_pct']:f} %)"))
     return lines
 
 
-def short_confirmation(r: dict, number: int, *, price, until_ts) -> str:
+def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | None" = None) -> str:
     """A SHORT's confirmation screen, in Momentum's grammar (`testnet.confirmation`): the order Confirm
-    sends — a sale at the bid read again, at least the sell limit."""
-    d, coin, n = _decimals(r), r["instrument"], figures(r)
+    sends — exactly the quote shown (2026-10-12), a sale at its limit at least."""
+    d, coin, n = _decimals(r), r["instrument"], figures(r, quote)
     lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), ""]
-    lines += trade_lines(r, price, testnet=True)[:1]
-    lines.append(f"Order: sell {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
-                 + esc("at ≥ ") + _b(tg.price_text(n["limit"], d)))
-    lines += trade_lines(r, price, testnet=True)[2:]
+    lines += trade_lines(r, price, testnet=True, quote=quote)[:1]
+    size = f"{tg.qty_text(n['qty'])} {coin}" if quote is not None else f"≈ {tg.qty_text(n['qty'])} {coin}"
+    lines.append(f"Order: sell {_b(esc(size))} " + esc("at ≥ ") + _b(tg.price_text(n["limit"], d)))
+    lines += trade_lines(r, price, testnet=True, quote=quote)[2:]
     lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")
-    lines.append(esc("Confirm reads the bid again and sells at that price at least; nothing under it, "
-                     "the rest cancelled."))
+    if quote is None:
+        lines.append(esc("Confirm reads the bid again and sells at that price at least; nothing under it, "
+                         "the rest cancelled."))
+    elif lines[-1] == "":
+        lines.pop()
     return "\n".join(lines)
 
 

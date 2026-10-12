@@ -69,12 +69,14 @@ def position(f, mark=None) -> "dict | None":
     if not d or not f.get("target"):
         return None
     entry, size, stop = D(d["entry_price"]), D(d["size"]), D(f["initial_stop"])
-    risk = size * (entry - stop)
+    #: BOTH SIDES (2026-10-12): a short gains as the price falls; its risk is above its entry
+    sign = -1 if f.get("direction") == "short" else 1
+    risk = size * abs(entry - stop)
     out = {"entry": entry, "size": size, "stop": stop, "target": D(f["target"]["price"]),
            "risk": risk, "rr": targets.plan_rr(f)["rr"], "plus_2r": entry + 2 * (entry - stop),
-           "at": d["at"], "mark": mark, "pnl": None, "r": None}
+           "at": d["at"], "mark": mark, "pnl": None, "r": None, "sign": sign}
     if mark is not None and risk > 0:
-        out["pnl"] = (D(mark) - entry) * size
+        out["pnl"] = (D(mark) - entry) * size * sign
         out["r"] = (out["pnl"] / risk).quantize(D("0.1"), rounding=ROUND_HALF_UP)
     return out
 
@@ -232,39 +234,63 @@ DECIDE_JS = r"""
     return '<div class="row2">' + (a ? '<button class="go" data-g="' + a[0] + '"' + (a[2] ? " disabled" : "") + '>' + a[1] + '</button>' : "")
       + (b ? '<button class="no" data-g="' + b[0] + '">' + b[1] + '</button>' : "") + "</div>";
   }
+  //: SHOWN = SENT, IN PLACE (Vincent, 2026-10-12): the block's rows are the order's figures — the size rule's
+  //: now, then the ones shown at Approve and sent at Confirm; the chart's Entry line follows them; after
+  //: Confirm, Order · Stop · Target as Testnet holds them; then the position's block, in place — no reload.
+  var block = el.closest(".held"), timer = null, shownAt = null, reloaded = false;
+  //: ONE PENDING READ AT A TIME, never stopped (review 2026-10-12: a cap left an open page on « Sending… »)
+  function later(ms) { clearTimeout(timer); timer = setTimeout(load, ms); }
+  //: A CLOSED POSITION'S PAGE IS RENDERED A MINUTE LATER: one reload then, never a periodic one
+  function once() { if (!reloaded) { reloaded = true; setTimeout(function () { location.reload(); }, 60000); } }
+  function rows(s) {
+    shownAt = s.quote ? s.quote.id : null;
+    var r = block && block.querySelector("[data-rows]");
+    if (r && s.rows && r.innerHTML !== s.rows) r.innerHTML = s.rows;
+    if (s.limit && window.oiHeldLine) window.oiHeldLine("Entry", +s.limit);
+  }
+  function steps(st) {
+    if (!st) return '<div class="hrs steps"><div class="hr"><span>Order</span><b class="wait">Sending…</b></div>'
+      + '<div class="hr"><span>Stop</span><b class="no">—</b></div><div class="hr"><span>Target</span><b class="no">—</b></div></div>';
+    var row = function (k, v) { return '<div class="hr"><span>' + k + '</span><b class="' + v[0] + '">' + esc(v[1]) + "</b></div>"; };
+    return '<div class="hrs steps">' + row("Order", st.order) + row("Stop", st.stop) + row("Target", st.target) + "</div>";
+  }
+  function swap(s) {
+    var t = document.createElement("div"); t.innerHTML = s.block;
+    var nb = t.firstElementChild, keep = block.querySelector(".bact"), slot = nb.querySelector(".bact");
+    if (keep && slot) slot.replaceWith(keep);
+    block.replaceWith(nb); block = nb;
+    if (window.oiHeldLines && s.lines) window.oiHeldLines(s.lines);
+  }
   function draw(s, say, bad) {
     var html = "";
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
-    else if (s.panel === "filled" && s.fill && !document.querySelector('[data-kind="held"]')) {
-      //: NO DEAD TIME AFTER CONFIRM (2026-10-06): the fill at once, then the position's page
-      html = '<h3 class="ok">Filled · ' + esc(s.fill.size) + " at $" + esc(s.fill.price) + "</h3><p>Opening the position…</p>";
-      opening();
+    else if (s.panel === "filled" && !document.querySelector('[data-kind="held"]')) {
+      if (s.block && block) { swap(s); return draw(s, say, bad); }
+      if (s.block) { once(); }
+      html = steps(s.steps); later(1500);
     }
-    else if (s.panel === "none" || (s.panel === "filled" && !s.close)) { el.hidden = true; return; }
+    else if (s.panel === "none" || (s.panel === "filled" && !s.close)) {
+      el.hidden = true; if (s.panel === "filled") { once(); } return; }
     else if (s.panel === "filled") { html = closing(s); }
     else if (s.panel === "to_decide" || s.panel === "confirming") {
-      var lines = s.preview ? '<div class="lines">' + s.preview.lines.map(function (l) { return "<div>" + l + "</div>"; }).join("") + "</div>" : "";
+      rows(s);
       //: IN THE TRADE BLOCK, APPROVE THEN CONFIRM — no Reject, no sentence (Vincent, 2026-10-06):
       //: a plan not confirmed sends nothing.
-      if (s.panel === "to_decide") {
-        html = (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
-          + buttons(["approve", "Approve trade", !!s.refusal]);
-      } else {
-        html = (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
-          + buttons(["confirm", "Confirm trade", !!s.refusal]);
-      }
+      html = (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
+        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", !!s.refusal]) : buttons(["confirm", "Confirm trade", !!s.refusal]));
+      later(5000);
     } else if (s.panel === "approved") {
-      html = '<h3 class="ok">Confirmed</h3><p>Sending the order…</p>';
-      if (polls++ < 60) setTimeout(load, 2000);
+      rows(s); html = steps(s.steps); later(1500);
     } else if (s.panel === "rejected") { html = "<h3>Rejected</h3><p>No order. Decided here or on Telegram.</p>" + again(s); }
     else if (s.panel === "not_executed") { html = "<h3>Not executed</h3><p>" + esc(s.say) + "</p>" + again(s); }
     else if (s.panel === "reopening") {
       html = "<h3>Proposing it again…</h3><p>A new card under a new number, within a minute; Approve and Confirm decide it.</p>";
-      if (polls++ < 40) setTimeout(load, 5000);
+      later(5000);
     }
     else if (s.panel === "recommendation") { html = "<h3>No order can be sent</h3><p>" + esc(s.say) + "</p>" + (s.testnet ? '<p class="why">Testnet would refuse it too: ' + esc(s.testnet) + "</p>" : ""); }
     else { html = "<h3>No decision here</h3><p>" + esc(s.say) + "</p>"; }
-    if (say) html += '<p class="' + (bad ? "why" : "muted") + '">' + esc(say) + "</p>";
+    //: NO SENTENCE WHEN ALL WENT WELL (Vincent, 2026-10-09 and 2026-10-12): a press's answer shows only when refused
+    if (say && bad) html += '<p class="why">' + esc(say) + "</p>";
     el.innerHTML = html;
     el.querySelectorAll("button[data-g]").forEach(function (b) { b.addEventListener("click", function () { press(b.dataset.g); }); });
   }
@@ -282,6 +308,7 @@ DECIDE_JS = r"""
     if (c === "open" || c === "stalled") {
       //: NO SENTENCE ABOVE THE BUTTON (Vincent, 2026-10-06): what a close does is said
       //: where it is decided, at Confirm close.
+      later(10000);                                     //: the stop or the Target may close it: read it
       return (c === "stalled" ? '<p class="why">' + esc(s.say) + "</p>" : "")
         + '<div class="row2"><button class="cl" data-g="close">Close position</button></div>';
     }
@@ -289,19 +316,9 @@ DECIDE_JS = r"""
       return "<h3>Close the position?</h3><p>Sells what Testnet holds now at once, at most 1 % under the price; the stop and the Target sale stay until the position reads flat.</p>"
         + '<div class="row2"><button class="cl" data-g="close_confirm">Confirm close</button><button class="no" data-g="close_keep">Keep</button></div>';
     }
-    if (c === "closed") { return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }
-    if (polls++ < 200) setTimeout(load, 3000);
+    if (c === "closed") { once(); return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }
+    later(3000);
     return "<h3>" + esc(s.say) + "</h3>";
-  }
-  // THE POSITION'S PAGE IS RENDERED EVERY MINUTE: read until it shows the position, then open it.
-  var waits = 0;
-  function opening() {
-    if (waits++ > 40) return;
-    setTimeout(function () {
-      fetch(location.pathname, {cache: "no-store"}).then(function (r) { return r.text(); })
-        .then(function (t) { if (t.indexOf('data-kind="held"') >= 0) location.reload(); else opening(); })
-        .catch(opening);
-    }, 3000);
   }
   function load() {
     fetch("/api/state?plan=" + encodeURIComponent(plan), {credentials: "same-origin"})
@@ -320,7 +337,7 @@ DECIDE_JS = r"""
     });
     el.classList.add("busy");
     fetch("/api/" + g, {method: "POST", credentials: "same-origin",
-      headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan})})
+      headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan, quote_at: shownAt})})
       .then(function (r) { return r.json(); })
       .then(function (j) { el.classList.remove("busy"); if (j.state) draw(j.state, j.say, !j.ok); else draw(null, j.say, true); })
       .catch(function () { el.classList.remove("busy"); draw(null, "Unreachable — nothing was decided. Telegram still works."); });
