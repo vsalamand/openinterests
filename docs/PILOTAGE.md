@@ -68,12 +68,12 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-12 13:38 UTC (GO Vincent, sept
-entrées confirmées) sur `654dae197021c7daa7a8e1dfc9230e0c5f676865`, jusqu'au 2026-10-18 18:00 UTC ;
-empreinte de 197 entrées. Livré avant : l'alerte d'échec du moteur des stratégies (#888, sans reprise).
-Relu : porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7` 83,48 USDC,
-positions TIA #70 et ALGO #60 (longs) protégées en réduction seule (4 ordres) ; WLD #56 sorti au stop
-(−5,49 $, −1,28 R). Actives : Momentum v6 (long), Ttttt v4 (short).
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-12 14:03 UTC (GO Vincent, sept
+entrées confirmées) sur `7cb115a8b4b555c851ca997728b86c555e043b1f`, jusqu'au 2026-10-18 18:00 UTC ;
+empreinte de 199 entrées. Livrés : l'alerte d'échec du moteur (#888), le Short A′–B′–C′ (#889) et le
+swing failure (#890) dans le Builder — aucune nouvelle stratégie activée. Relu : porte de retrait
+`refused_permission`, `campaign open`, compte `0x2e50…6ba7` 82,18 USDC, positions TIA #70 et ALGO #60
+(longs) protégées en réduction seule (4 ordres). Actives : Momentum v6 (long), Ttttt v4 (short).
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
@@ -105,10 +105,6 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 3. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
    preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
    de mutations sur le SHA candidat, revue indépendante, GO explicite).
-
-**Ensuite, dans le Builder :** le Short A′–B′–C′ (#889) attend la validation visuelle finale de Vincent ;
-le swing failure (#890, empilé) suit son merge et une CI verte sur `main` ; les deux se déploient ensemble,
-avec un nouveau checkpoint.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
