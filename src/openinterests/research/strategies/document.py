@@ -109,16 +109,21 @@ CATALOGUE.update({
                             {"window": ("4h", "24h", "7d")}),
     "m.body": ("Candle", "the closed candle's body over its range", ("at_least",), {"window": TIMEFRAMES}),
     "m.upper_wick": ("Candle", "the closed candle's upper wick over its range", ("at_most",), {"window": TIMEFRAMES}),
+    #: THE SWING FAILURE'S BLOCK (Vincent, 2026-10-12): a period level or a swing pivot, swept (`sweep`)
     "level.condition": ("Key levels", "a candle's close against a named level",
-                        ("closes_above", "closes_below", "within_pct", "crossed_up", "crossed_down"),
-                        {"candle": ("4H", "1H", "1D"), "level": LEVEL_ELEMENTS, "period": LEVEL_PERIODS}),
+                        ("closes_above", "closes_below", "within_pct", "crossed_up", "crossed_down",
+                         "swept_above", "swept_below"),
+                        {"candle": ("4H", "1H", "1D"), "level": LEVEL_ELEMENTS, "period": LEVEL_PERIODS,
+                         "kind": ("period", "pivot"), "side": ("high", "low"), "strength": ("2", "3", "5"),
+                         "life": (), "again": ("yes", "no")}),
 })
 EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired")
 #: How many values each comparison takes. « above » and « below » are strict; « at_most »,
 #: « at_least » and « between » include their bounds — as the engine judges them.
 ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "outperforms": 0, "underperforms": 0, "fast_above": 0, "fast_below": 0,
          "confirmed": 0, "rising": 0, "falling": 0, "closes_above": 0, "closes_below": 0,
-         "within_pct": 1, "crossed_up": 0, "crossed_down": 0, "bearish": 0, "bullish": 0}
+         "within_pct": 1, "crossed_up": 0, "crossed_down": 0, "bearish": 0, "bullish": 0,
+         "swept_above": 0, "swept_below": 0}
 
 #: THE RISK BOUNDS, written in code (mandate §6): (lowest, highest) allowed.
 #: THE RISK A DRAFT MAY HOLD (Strategy Builder v2 mandate §2.5): any positive value — the
@@ -146,10 +151,17 @@ def _dec(x) -> "Decimal | None":
 #: catalogue's own values only suggestions. The EMA reads at most `indicators.WINDOW` (300)
 #: closed candles; the breakout compares with the N candles before the last.
 FREE = {("m.close_vs_ema", "n"): (2, 300), ("m.breakout_high", "n"): (2, 299), ("m.breakdown_low", "n"): (2, 299),
-        ("m.ema_vs_ema", "fast"): (2, 300), ("m.ema_vs_ema", "slow"): (2, 300)}
+        ("m.ema_vs_ema", "fast"): (2, 300), ("m.ema_vs_ema", "slow"): (2, 300),
+        #: a sweep's life, in whole candles of its own timeframe (Vincent, 2026-10-12)
+        ("level.condition", "life"): (1, 100)}
 #: OPTIONAL PARAMETERS, read at their default when absent — a saved criterion is never
 #: rewritten, its fingerprint never moves.
-OPTIONAL = {("m.breakout_high", "n"): "20", ("m.breakdown_low", "n"): "20"}
+OPTIONAL = {("m.breakout_high", "n"): "20", ("m.breakdown_low", "n"): "20",
+            #: the key-level condition's kind and its sweep's settings — and the period level's own, which a
+            #: swing pivot does not name; `sweep.check` says which belong together
+            ("level.condition", "kind"): "period", ("level.condition", "life"): "12", ("level.condition", "again"): "yes",
+            ("level.condition", "level"): None, ("level.condition", "period"): None,
+            ("level.condition", "side"): None, ("level.condition", "strength"): None}
 
 
 def _criterion(c, path, errors):
@@ -179,6 +191,9 @@ def _criterion(c, path, errors):
                     errors.append(f"{path}.params.{k}: {v!r} is a whole number from {free[0]} to {free[1]}")
             elif v not in params[k]:
                 errors.append(f"{path}.params.{k}: {v!r} not in {list(params[k])}")
+    if c["element"] == "level.condition" and isinstance(c["params"], dict) and c["comparison"] in comparisons:
+        from . import sweep
+        errors += [f"{path}.params: {why}" for why in sweep.check(c)]
     values = c["values"]
     if not isinstance(values, list) or any(_dec(v) is None for v in values):
         errors.append(f"{path}.values: a list of decimal strings")

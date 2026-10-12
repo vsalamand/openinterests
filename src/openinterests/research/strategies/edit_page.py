@@ -22,6 +22,7 @@ CMP = {"between": "between", "above": "over", "below": "under", "at_most": "at m
        "fast_below": "fast below slow",
        "confirmed": "confirmed", "rising": "higher than before", "falling": "lower than before",
        "within_pct": "within x % of", "crossed_up": "crossed up", "crossed_down": "crossed down",
+       "swept_above": "swept above", "swept_below": "swept below",
        "bearish": "bearish: higher high, lower indicator", "bullish": "bullish: lower low, higher indicator"}
 PERCENT = ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d", "daily.body",
            "daily.upper_wick", "ctx.funding")

@@ -84,6 +84,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".seg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font:inherit;font-weight:500;padding:4px 8px;"
        "white-space:nowrap;line-height:1.15;cursor:pointer}.seg button small{display:block;font-size:11px;color:#6E6E6A;font-weight:400}"
        ".seg button[aria-pressed=true]{background:#232327;color:#F2F2F0}.seg.many{flex-wrap:wrap}.seg.many button{flex:1 1 45%}"
+       ".seg button:disabled{opacity:.3;cursor:default}"                 # never looks choosable (Vincent, 2026-10-12)
        ".field{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}.field>label{font-size:12.5px;color:#9A9A96}"
        ".bnum{width:110px;min-height:42px;border-radius:10px;border:1px solid #2A2A2F;background:#0E0E10;color:#F2F2F0;padding:0 10px;font:inherit}"
        ".vals{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.yr,.rng{color:#9A9A96;font-size:13px}"
@@ -278,6 +279,8 @@ SCRIPT = r"""
   function dirOf(m, c) {
     if (!m) return "both";
     if (m.id === "divergence") return c.comparison === "bearish" ? "short" : "long";
+    //: a sweep reads one side (Vincent, 2026-10-12): swept above Short, swept below Long
+    if (m.id === "level.condition") return c.comparison === "swept_above" ? "short" : c.comparison === "swept_below" ? "long" : "both";
     if (m.id === "m.structure_abc" || m.id === "m.breakout_high") return "long";
     if (m.id === "m.breakdown_low" || m.id === "m.structure_abc_short") return "short";
     return "both"; }
@@ -347,7 +350,7 @@ SCRIPT = r"""
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
   function segH(name, opts, cur) {
     return '<div class="seg' + (opts.length > 3 ? " many" : "") + '" role="group" data-seg="' + name + '">' + opts.map(function (o) {
-      return '<button type="button" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(o[0]) === String(cur)) + '">' + esc(o[1]) +
+      return '<button type="button" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(o[0]) === String(cur)) + '"' + (o[3] ? " disabled" : "") + ">" + esc(o[1]) +
         (o[2] ? "<small>" + esc(o[2]) + "</small>" : "") + "</button>"; }).join("") + "</div>"; }
   function field(label, inner, id) { return '<div class="field"' + (id ? ' id="' + id + '"' : "") + "><label>" + esc(label) + "</label>" + inner + "</div>"; }
   function segVal(name) { var g = document.querySelector('#blayer [data-seg="' + name + '"] [aria-pressed="true"]'); return g ? g.dataset.v : null; }
@@ -461,37 +464,73 @@ SCRIPT = r"""
   function pctOf(x) { return shift(String(x), 2); }
 
   // ---- KEY LEVELS: cards with a switch, + Add level ---------------------------------------------------------------
+  //: THE SWING FAILURE'S BLOCK (Vincent, 2026-10-12): a period level or a swing pivot, swept above or below
+  var SW = {swept_above: 1, swept_below: 1};
+  function swept() { return S.doc.selection.criteria.some(function (c) { return c.enabled !== false && c.element === "level.condition" && SW[c.comparison]; }); }
+  function sweepCard(b) {
+    var p = b.params, cn = WN[p.candle] || p.candle, how = b.comparison === "swept_above" ? "swept above" : "swept below";
+    var tail = "valid " + (p.life || K.cat.levels.life) + " candles · " + ((p.again || "yes") === "yes" ? "fires again" : "fires once");
+    if (p.kind === "pivot") return ["Swing " + p.side + " " + cn + " · " + how, "Pivot confirmed by " + p.strength + " · " + tail];
+    return [(K.names[p.level] || p.level) + " · " + p.period + " · " + how, cn + " · " + tail]; }
   function levels() {
     var w = S.words.criteria, h = "";
     S.builder.forEach(function (b, i) { if (!b || b.element !== "level.condition") return;
-      var c = S.doc.selection.criteria[i], on = c.enabled !== false, p = b.params;
+      var c = S.doc.selection.criteria[i], on = c.enabled !== false, p = b.params, sc = SW[b.comparison] ? sweepCard(b) : null;
       h += '<div class="kcard' + (on ? "" : " off") + '" data-li="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' +
-        esc(p.period + " · " + (K.names[p.level] || p.level)) + ' <span class="dir d-both">' + esc(WN[p.candle] || p.candle) + '</span></div><div class="kval">' +
-        esc(w[i][1] + " · " + w[i][2]) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' + (on ? "On" : "Paused") +
+        (sc ? esc(sc[0]) + " " + dirTag(dirOf({id: "level.condition"}, b)) :
+         esc(p.period + " · " + (K.names[p.level] || p.level)) + ' <span class="dir d-both">' + esc(WN[p.candle] || p.candle) + "</span>") + '</div><div class="kval">' +
+        esc(sc ? sc[1] : w[i][1] + " · " + w[i][2]) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' + (on ? "On" : "Paused") +
         '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="Level ' + i + '" data-swl="' + i + '"></button></div>'; });
     el("blevels").innerHTML = h;
     Array.prototype.forEach.call(document.querySelectorAll("[data-swl]"), function (b) { b.onclick = function (ev) { ev.stopPropagation();
       op({op: "toggle", index: +b.dataset.swl, enabled: b.getAttribute("aria-checked") !== "true"}); }; });
     Array.prototype.forEach.call(document.querySelectorAll(".kcard[data-li]"), function (r) { r.onclick = function () { editLevel(+r.dataset.li); }; });
   }
+  function lifeH(p) { var L = K.cat.levels; return "candles · " + (parseInt(p.life, 10) || 0) * L.hours[p.candle] + " h"; }
   function levelForm(c) {
-    var L = K.cat.levels;
-    return field("Candle", segH("candle", L.candles.filter(function (x) { return USABLE[x.status]; }).map(function (x) { return [x.window, WN[x.window] || x.window]; }), c.params.candle)) +
-      field("Condition", segH("cmp", L.comparisons.map(function (x) { return [x, x === "within_pct" ? "Within %" : (SHORT[x] || K.cmp[x] || x).replace(/^./, function (y) { return y.toUpperCase(); })]; }), c.comparison)) +
-      '<div id="bwithin"' + (c.comparison === "within_pct" ? "" : " hidden") + ">" + field("Within", numH("pct", c.values[0] || "1", "%")) + "</div>" +
-      field("Level", segH("level", L.levels.map(function (x) { return [x, K.names[x] || x]; }), c.params.level)) +
-      field("Period", segH("period", L.periods.map(function (x) { return [x, x]; }), c.params.period)); }
+    var L = K.cat.levels, p = c.params, pivot = p.kind === "pivot", sw = !!SW[c.comparison];
+    var h = field("Kind", segH("kind", [["period", "Period level"], ["pivot", "Swing pivot"]], pivot ? "pivot" : "period")) +
+      //: the engine passes at the 4h close: a sweep is read on 4H or Daily candles, never 1H
+      field("Candle", segH("candle", L.candles.filter(function (x) { return USABLE[x.status]; }).map(function (x) { return [x.window, WN[x.window] || x.window, "", sw && x.window === "1H"]; }), p.candle)) +
+      field("Condition", segH("cmp", L.comparisons.map(function (x) { return [x, x === "within_pct" ? "Within %" : (SHORT[x] || K.cmp[x] || x).replace(/^./, function (y) { return y.toUpperCase(); }), "", pivot && !SW[x]]; }), c.comparison)) +
+      '<div id="bwithin"' + (c.comparison === "within_pct" ? "" : " hidden") + ">" + field("Within", numH("pct", c.values[0] || "1", "%")) + "</div>";
+    if (pivot) h += field("Pivot", segH("side", [["high", "Swing high"], ["low", "Swing low"]], p.side)) +
+      field("Confirmed by", segH("strength", L.strengths.map(function (x) { return [x, x]; }), p.strength));
+    else h += field("Level", segH("level", L.levels.map(function (x) { return [x, K.names[x] || x]; }), p.level)) +
+      field("Period", segH("period", L.periods.map(function (x) { return [x, x]; }), p.period));
+    if (sw) h += field("Valid", '<div class="vals"><input class="bnum" data-num="life" inputmode="numeric" value="' + esc(p.life) + '"><span data-hrs>' + esc(lifeH(p)) + "</span></div>") +
+      field("Fires again", segH("again", [["yes", "Yes"], ["no", "No"]], p.again));
+    return '<div id="blvlf">' + h + "</div>"; }
+  function lvlRead(c) {
+    ["kind", "candle", "cmp", "side", "strength", "level", "period", "again"].forEach(function (g) { var v = segVal(g);
+      if (v != null) { if (g === "cmp") c.comparison = v; else c.params[g] = v; } });
+    var life = numVal("life"), pct = numVal("pct"); if (life != null) c.params.life = life; if (pct != null) c.values = [pct]; }
   function levelOf(c) {
-    var out = {element: "level.condition", comparison: segVal("cmp"), values: [],
-               params: {candle: segVal("candle"), level: segVal("level"), period: segVal("period")}};
+    lvlRead(c);
+    var p = c.params, out = {element: "level.condition", comparison: c.comparison, values: [], params: {candle: p.candle}};
+    if (p.kind === "pivot") { out.params.kind = "pivot"; out.params.side = p.side; out.params.strength = p.strength; }
+    else { out.params.level = p.level; out.params.period = p.period; }
+    if (SW[c.comparison]) { out.params.life = String(p.life).trim(); out.params.again = p.again; }
     if (out.comparison === "within_pct") out.values = [numVal("pct") || "1"];
     return out; }
+  function wireLevel(c) {
+    wireSegs(function (g, v) {
+      lvlRead(c); var p = c.params;
+      if (g === "kind" && v === "pivot" && !SW[c.comparison]) c.comparison = p.side === "low" ? "swept_below" : "swept_above";
+      if (g === "side") c.comparison = v === "low" ? "swept_below" : "swept_above";
+      if (SW[c.comparison] && p.candle === "1H") p.candle = "4H";
+      if (SW[c.comparison]) p.side = c.comparison === "swept_below" ? "low" : "high";
+      el("blvlf").outerHTML = levelForm(c); wireLevel(c); });
+    var life = document.querySelector('#blayer [data-num="life"]');
+    if (life) life.oninput = function () { c.params.life = life.value.trim(); document.querySelector("#blayer [data-hrs]").textContent = lifeH(c.params); }; }
   function editLevel(i) {
-    var add = i < 0, c = add ? {element: "level.condition", comparison: "closes_above", values: [], params: {candle: "4H", level: "prev_high", period: "Weekly"}}
+    var L = K.cat.levels, add = i < 0, c = add ? {element: "level.condition", comparison: "closes_above", values: [], params: {candle: "4H", level: "prev_high", period: "Weekly"}}
       : JSON.parse(JSON.stringify(S.builder[i]));
+    //: the defaults a kind or a sweep shows when first chosen — written only for the kind and the comparison that use them
+    c.params = Object.assign({level: "prev_high", period: "Weekly", side: "high", strength: "2", life: L.life, again: "yes"}, c.params);
     sheet(add ? "Add level" : "Level", levelForm(c), [[add ? "Cancel" : "Remove", add ? closeSheet : function () { confirmOp({op: "remove", index: i}, "Removed"); }],
       [add ? "Add" : "Done", function () { var n = levelOf(c); confirmOp(add ? {op: "add", criterion: n} : {op: "replace", index: i, criterion: n}, add ? "Added" : "Saved"); }, true]]);
-    wireSegs(function (g, v) { if (g === "cmp") el("bwithin").hidden = v !== "within_pct"; });
+    wireLevel(c);
   }
 
   // ---- UNIVERSE and RISK: rows that open a sheet -------------------------------------------------------------------
@@ -545,6 +584,7 @@ SCRIPT = r"""
     var long_ = comp.direction === "long", e = comp.entry, s = comp.stop, t = comp.target, v = comp.validity;
     if (m === "direction") return long_ ? "Long" : "Short";
     if (m === "entry") return e.kind === "structure" ? (long_ ? "Structure A-B-C" : "Structure A′-B′-C′") : "Signal close " + (WN[e.timeframe] || e.timeframe) + " · " + (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
+    if (m === "stop" && s.kind === "signal_extreme" && swept()) return long_ ? "Under the wick" : "Above the wick";
     if (m === "stop") return {c: long_ ? "Under C" : "Above C′", signal_extreme: "Signal candle", extreme_n: (long_ ? "Low" : "High") + " of last " + s.n + " candles",
       level: s.period + " " + (K.names[s.level] || s.level), share: pctOf(s.share) + " % from entry"}[s.kind];
     if (m === "target") return {key_level: "Key level", r_multiple: t.r + " R", level: t.period + " " + (K.names[t.level] || t.level)}[t.kind];
@@ -608,6 +648,8 @@ SCRIPT = r"""
       !(m === "stop" && k[0] === "signal_extreme" && comp.entry.kind === "structure") && !(m === "entry" && k[0] === "structure" && comp.direction === "short" && !holds("m.structure_abc_short").length); });
     //: a short's structure is A′–B′–C′, its stop above C′
     if (comp.direction === "short") kinds = kinds.map(function (k) { return k[0] === "structure" ? [k[0], "Structure A′-B′-C′"] : m === "stop" && k[0] === "c" ? [k[0], "Above C′"] : k; });
+    //: with a sweep, the signal candle's stop is beyond the rejection's wick
+    if (m === "stop" && swept()) kinds = kinds.map(function (k) { return k[0] === "signal_extreme" ? [k[0], comp.direction === "long" ? "Under the wick" : "Above the wick"] : k; });
     var h = field(m === "entry" ? "Entry" : m === "stop" ? "Stop" : m === "target" ? "Target" : "Unit", segH("kind", kinds, cur.kind));
     var p = Object.assign({}, PARAMS[m][cur.kind], cur), C = K.cat.composer;
     var parts = {timeframe: function () { return field("Timeframe", segH("timeframe", C.timeframes.map(function (x) { return [x, WN[x] || x]; }), p.timeframe)); },

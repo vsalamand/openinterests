@@ -23,6 +23,7 @@ from . import binance
 from . import divergence as dv
 from . import levels as lv
 from . import registry, short_abc
+from . import sweep as sw
 
 D = Decimal
 PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"
@@ -238,6 +239,45 @@ def _level(r: Reading, c, candle: str = "4H"):
     return (PASS if got else FAIL), value, close_ms, None if got else f"{said} close not {_how(cmp, c['values'])} {name}"
 
 
+def _sweep_candles(r: Reading, candle: str) -> "list | str":
+    """The closed candles a key-level condition reads: 4H and Daily closed by the 4h close, 1H by the read."""
+    step = sw.STEP[candle]
+    src = r.four_hours if candle == "4H" else r.daily if candle == "1D" else (r.candles or {}).get("1h", "1h candles not read")
+    if isinstance(src, str):
+        return src
+    end = r.at_ms if candle == "1H" else r.signal_candle_ms + H4
+    return [k for k in src if k["t"] + step <= end]
+
+
+def _sweep_judged(r: Reading, c: dict) -> dict:
+    candle = c["params"]["candle"]
+    cs = _sweep_candles(r, candle)
+    if isinstance(cs, str):
+        return {"state": UNDECIDABLE, "reason": cs, "anchor": None}
+    return sw.judge(c, cs, daily=[] if isinstance(r.daily, str) else r.daily,
+                    four=[] if isinstance(r.four_hours, str) else r.four_hours, candle=candle)
+
+
+def _sweep(r: Reading, c: dict):
+    """A SWEEP OF A KEY LEVEL (the swing failure's block, `sweep`): dated at the close the level is read at."""
+    got = _sweep_judged(r, c)
+    candle = c["params"]["candle"]
+    cs = _sweep_candles(r, candle)
+    at = None if isinstance(cs, str) or not cs else (cs[-1]["t"] + sw.STEP[candle] if candle == "1H" else r.signal_candle_ms + H4)
+    return got["state"], got.get("value"), at, got["reason"]
+
+
+def sweep_anchor(doc: dict, r: Reading) -> "dict | None":
+    """The rejection candle of the strategy's first active sweep that passes — the signal's identity
+    and the wick a signal-candle stop stays beyond — or None."""
+    for c in doc["selection"]["criteria"]:
+        if c.get("enabled") is not False and sw.is_sweep(c):
+            got = _sweep_judged(r, c)
+            if got["state"] == PASS:
+                return got["anchor"]
+    return None
+
+
 def _how(cmp: str, values: list) -> str:
     return {"closes_above": "above", "closes_below": "below", "crossed_up": "crossing up",
             "crossed_down": "crossing down"}.get(cmp) or f"within {values[0]} % of"
@@ -386,6 +426,8 @@ def _generic(f, c, r):
     if st != registry.COMPUTED:
         return NOT_COMPUTED, None, None, ("a signal to define" if st == registry.SIGNAL else "not computed yet")
     e, w = c["element"], registry.window(c)
+    if e == "level.condition" and (sw.is_sweep(c) or sw.kind(c) == "pivot"):
+        return _sweep(r, c)
     if e == "m.structure_abc_short":                    # the short A′–B′–C′, on the 4h candles the long reads
         return _short_structure(r)
     if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:

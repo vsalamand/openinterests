@@ -93,7 +93,17 @@ def _short_structure_plan(doc: dict, comp: dict, r: ev.Reading, *, sz: int, capi
 
 
 def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) -> "dict | str":
-    """The composed plan's numbers, or the reason the arithmetic cannot build one."""
+    """The composed plan's numbers, or the reason the arithmetic cannot build one. A strategy whose
+    sweep of a key level passes carries its REJECTION candle (`sweep`): the signal's identity, and
+    the wick a signal-candle stop stays one step beyond (Vincent, 2026-10-12)."""
+    anchor = ev.sweep_anchor(doc, r)
+    got = _plan(doc, r, sz=sz, capital_usd=capital_usd, daily_full=daily_full, anchor=anchor)
+    if isinstance(got, dict) and anchor is not None:
+        got = dict(got, sweep=anchor)
+    return got
+
+
+def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, anchor: "dict | None") -> "dict | str":
     comp = cp.read(doc)
     if comp is None:
         return "no plan: this result builds none"
@@ -141,7 +151,9 @@ def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) ->
         low = D(str(facts["structure"]["low"]))
         stop = low - plans.price_step(low, sz) if long else low + plans.price_step(low, sz)
     elif s["kind"] == "signal_extreme":
-        stop = D(str(candle["l"])) - step if long else D(str(candle["h"])) + step
+        #: WITH A SWEEP, BEYOND THE REJECTION'S WICK — not the emission candle's (Vincent, 2026-10-12)
+        wick = anchor if anchor is not None else candle
+        stop = D(str(wick["low" if anchor else "l"])) - step if long else D(str(wick["high" if anchor else "h"])) + step
     elif s["kind"] == "extreme_n":
         last = cs[-int(s["n"]):]
         stop = min(D(str(k["l"])) for k in last) - step if long else max(D(str(k["h"])) for k in last) + step
