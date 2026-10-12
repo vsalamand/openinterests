@@ -84,6 +84,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".seg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font:inherit;font-weight:500;padding:4px 8px;"
        "white-space:nowrap;line-height:1.15;cursor:pointer}.seg button small{display:block;font-size:11px;color:#6E6E6A;font-weight:400}"
        ".seg button[aria-pressed=true]{background:#232327;color:#F2F2F0}.seg.many{flex-wrap:wrap}.seg.many button{flex:1 1 45%}"
+       ".seg button:disabled{opacity:.3;cursor:default}"                 # never looks choosable (Vincent, 2026-10-12)
        ".field{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}.field>label{font-size:12.5px;color:#9A9A96}"
        ".bnum{width:110px;min-height:42px;border-radius:10px;border:1px solid #2A2A2F;background:#0E0E10;color:#F2F2F0;padding:0 10px;font:inherit}"
        ".vals{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.yr,.rng{color:#9A9A96;font-size:13px}"
