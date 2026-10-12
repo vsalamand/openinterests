@@ -160,3 +160,25 @@ def test_the_log_waits_for_journald_to_hold_the_traceback(tmp_path):
                   sleep=lambda s: None) == 0
     row = __import__("json").loads((tmp_path / "failures.jsonl").read_text())
     assert row["traceback"][-1].startswith("FileNotFoundError: [Errno 2]")
+
+
+def test_a_failed_engine_pass_names_its_close_what_it_wrote_and_its_last_error(tmp_path):
+    """Vincent, 2026-10-12: the strategy engine — every recommendation's source since lot 1 — failed silently.
+    Its unit names the alert; the message says the close, the recommendations written before the failure, the
+    last error; no automatic retry (a separate decision)."""
+    import json
+    unit = (DEPLOY / "openinterests-strategies-engine.service").read_text()
+    assert "OnFailure=openinterests-momentum-alert@%n.service" in unit and "Restart=" not in unit
+    recs = tmp_path / "recommendations"
+    recs.mkdir()
+    for coin, close in (("ETH", "2026-10-12T12:00:00.000Z"), ("SOL", "2026-10-12T12:00:00.000Z"), ("BTC", "2026-10-12T08:00:00.000Z")):
+        (recs / f"x--{coin}.json").write_text(json.dumps({"schema": "strategy-recommendation/1", "close": close}))
+    (recs / "x--ETH.events.jsonl").write_text("{}\n")
+    double = TelegramDouble(jeton=JETON, chat=CHAT)
+    show = {"Result": "exit-code", "ExecMainStartTimestamp": "@1791816120", "Description": "OpenInterests - engine"}
+    assert script().main(["openinterests-strategies-engine.service"], env(OI_MOMENTUM_DIR=str(tmp_path)),
+                         show=lambda u: show, journal=lambda u: ["RuntimeError: the read failed"], transport=double) == 0
+    [sent] = [x["text"] for x in double.envoyes.values()]
+    assert sent.splitlines() == ["⚠️ <b>Strategy engine failed</b> · 4h close of 14:00 Paris",
+                                 "2 recommendations written before the failure; the rest of this close is not judged.",
+                                 "Last error: RuntimeError: the read failed"]
