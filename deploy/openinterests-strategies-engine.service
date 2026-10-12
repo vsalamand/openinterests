@@ -5,10 +5,14 @@ Wants=network-online.target
 # ONE PASS PER CLOSE: a passed close is skipped, a missed one recorded, never caught up
 # (strategies/engine.py). No key in its environment: the script refuses one — a
 # recommendation is not an order.
-# A FAILED PASS IS SAID IN TELEGRAM (Vincent, 2026-10-12: the engine, every strategy's source since
-# lot 1, had no alert): one message per failure — which close, how many recommendations were written
-# before it, the last error. No automatic retry: a separate decision.
+# A FAILED PASS IS RETRIED BY ITSELF, THEN SAID IN TELEGRAM (Vincent, 2026-10-12): three attempts three
+# minutes apart, all on the same 4h close (three attempts at their 40-minute timeout end by 2 h 06 min),
+# so a retry duplicates nothing (a recommendation's id is its signal's, the first record kept) and never
+# catches up a missed close. Only when the three fail does the unit fail, and Telegram hears it once —
+# RestartMode=direct keeps the attempts in between out of the failed state.
 OnFailure=openinterests-momentum-alert@%n.service
+StartLimitIntervalSec=7800
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
@@ -21,5 +25,10 @@ ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machi
 # THE CARDS, once the recommendations are written: a separate unit, the only one reading the bot's token
 ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service
 TimeoutStartSec=2400
+Restart=on-failure
+RestartSec=180
+RestartMode=direct
+# EVERY FAILED ATTEMPT IS LOGGED FOR THE FIX, with its traceback; the leading « - »: the log never fails the unit
+ExecStopPost=-/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_unit_failure_log.py %n
 Nice=10
 MemoryMax=300M
