@@ -87,7 +87,7 @@ def text(unit: str, info: dict, error: "str | None", *, root=MOMENTUM_DIR) -> st
         close = int(started) // FOUR_HOURS_S * FOUR_HOURS_S
         n = written(root, close)
         lines.append("⚠️ " + _b("Strategy engine failed") + esc(f" · 4h close of {local_time(close)} Paris"))
-        lines.append(esc(f"{n} recommendation{'s' if n != 1 else ''} written before the failure; "
+        lines.append(esc(f"{ATTEMPTS} attempts failed · {n} recommendation{'s' if n != 1 else ''} written; "
                          "the rest of this close is not judged."))
         lines.append(esc(f"Last error: {error or 'none read'}"))
         return "\n".join(lines)
