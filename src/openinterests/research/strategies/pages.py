@@ -61,7 +61,10 @@ def catalogue(root, *, fiches=()) -> str:
         on = sum(1 for c in shown["selection"]["criteria"] if c.get("enabled") is not False)
         comp = composition.read(shown)
         sub = f"{on} condition{'s' if on != 1 else ''}" + (f" · {comp['direction'].capitalize()}" if comp else "")
-        pills = ([("Active", "on")] if live else []) + ([("Draft", "draft")] if d else []) or [("Saved", "")]
+        #: A NEWER VERSION SAVED, NOT IN SERVICE (Vincent, 2026-10-12): « Update »
+        update = bool(live and vs and vs[-1]["version"] != live)
+        pills = (([("Active", "on")] if live else []) + ([("Update", "draft")] if update else [])
+                 + ([("Draft", "draft")] if d else []) or [("Saved", "")])
         title = next((s["name"] for s in known if s["id"] == ident), shown["name"])
         rows.append(f'<a class="row" data-sid="{h(ident)}" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
                     f'<div class="sub">{h(sub)}</div></div><div class="end">'
@@ -85,7 +88,7 @@ def catalogue(root, *, fiches=()) -> str:
     #: THE STATES AS THEY ARE NOW (Vincent, 2026-10-10): the rows re-read from the editor at each visit
     live_js = ('<script>(function(){fetch("/api/strategies",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){'
                '(j.strategies||[]).forEach(function(s){var a=document.querySelector(\'[data-sid="\'+s.id+\'"]\');if(!a)return;'
-               'a.querySelector(".name").textContent=s.name;var p=[];if(s.running)p.push(["Active","on"]);if(s.draft)p.push(["Draft","draft"]);'
+               'a.querySelector(".name").textContent=s.name;var p=[];if(s.running)p.push(["Active","on"]);var n=s.versions||[];if(s.running&&n.length&&n[n.length-1]!==s.running)p.push(["Update","draft"]);if(s.draft)p.push(["Draft","draft"]);'
                'if(!p.length)p.push(["Saved",""]);a.querySelector(".end").innerHTML=p.map(function(x){return \'<span class="pill \'+x[1]+\'">\'+x[0]+"</span>";}).join(" ");});'
                '}).catch(function(){});})();</script>')
     body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows) + new + live_js

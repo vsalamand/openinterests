@@ -58,7 +58,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "font-weight:400;font-size:13px}.bmet{border:1px solid #1E1E22;border-radius:12px;margin:0 0 8px;padding:11px 13px;background:#111114}"
        ".bmet label{display:flex;gap:10px;cursor:pointer}.bmet input[type=checkbox]{width:18px;height:18px;accent-color:#58A6FF}"
        ".bstatus{margin:4px 0 0;font-size:12.5px;color:#9A9A96;min-height:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-       ".bstatus.no{color:#FB7185}"
+       ".bstatus.no{color:#FB7185}.bsum .sb.against{border-color:#FB7185}.sv .bad{color:#FB7185}.sv s{color:#9A9A96}"
        ".btitle{font-size:14px;margin:12px 0 6px}.bchart{height:300px;border:1px solid #1E1E22;border-radius:12px;overflow:hidden}"
        ".bfig{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}.bfig td{padding:5px 6px;border-top:1px solid #1E1E22;vertical-align:top}"
        ".bfig td:nth-child(2){font-variant-numeric:tabular-nums;white-space:nowrap}.bfig td:nth-child(3){color:#9A9A96}"
@@ -181,7 +181,7 @@ SCRIPT = r"""
     return fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
-  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.draft = isDraft;
+  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.live = j.live || null; S.draft = isDraft;
     if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; if ("scannable" in j) S.scannable = j.scannable; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
@@ -199,11 +199,13 @@ SCRIPT = r"""
     //: THE STATES BY THE NAME, never merged: draft · saved version · in service (Builder v2) — short pills
     if (S.draft) { st += '<span class="dir d-wait">Draft</span>'; }
     //: NO VERSION ON SCREEN (Vincent, 2026-10-09): each Save still freezes its rules underneath, for the plans' record
-    if (!S.draft && v) st += '<span class="dir d-both">Saved</span>';
+    //: A NEWER VERSION SAVED THAN THE ONE IN SERVICE (Vincent, 2026-10-12): « Not live », and Apply puts it in service
+    if (!S.draft && v) st += S.running && S.live ? '<span class="dir d-wait">Not live</span>' : '<span class="dir d-both">Saved</span>';
     //: ACTIVE / INACTIVE, the strategy's control (activation mandate §2.1): confirmed in a sheet, Builder only
     st += '<button class="actsw' + (S.running ? " on" : "") + '" id="bact" role="switch" aria-checked="' + !!S.running + '"><span class="sw" aria-hidden="true"></span>' +
       (S.running ? "Active" : "Inactive") + "</button>";
     //: SCAN NOW (Vincent, 2026-10-10): an active strategy judged on the last close, at once
+    if (S.running && S.live && !S.archived) st += '<button class="bbtn pri" id="bapply">Apply</button>';
     if (S.running && S.scannable && !S.archived) st += '<button class="bbtn" id="bscan"' + (S.scanBusy ? " disabled" : "") + ">" + (S.scanBusy ? "Scanning…" : "Scan") + "</button>";
     if (S.archived) { st += '<span class="dir d-both">Archived</span>'; }
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
@@ -216,6 +218,14 @@ SCRIPT = r"""
           if (r[0] !== 200) return status((on ? "Not deactivated: " : "Not activated: ") + (r[1].say || "nothing written"), true);
           closeSheet(); take(r[1], !!r[1].draft); render(); status((on ? "Inactive · " : "Active · ") + paris(Date.now(), true)); }); }, true]]); };
     if (el("bscan")) el("bscan").onclick = scanNow;
+    if (el("bapply")) el("bapply").onclick = function () {
+      var row = function (k, d) { var c = compOfDoc(d); return '<div class="sb"><div class="sk">' + k + '</div><div class="sv">' +
+        esc(c ? [modVal(c, "direction"), modVal(c, "stop"), modVal(c, "target")].join(" · ") : "No plan") + "</div></div>"; };
+      sheet("Apply", '<div class="bsum">' + row("Live", S.live) + row("New", S.doc) + "</div>", [["Cancel", closeSheet], ["Apply", function () {
+        status("Applying…");
+        post("apply").then(function (r) {
+          if (r[0] !== 200) return status("Not applied: " + (r[1].say || "nothing written"), true);
+          closeSheet(); take(r[1], !!r[1].draft); render(); status("Active · " + paris(Date.now(), true)); }); }, true]]); };
     el("bname").textContent = S.name || d.name; document.title = S.name || d.name;
     //: RENAME (Vincent, 2026-10-10): the name opens its sheet; the id, its pages and its records stay
     el("bname").onclick = function () {
@@ -227,11 +237,22 @@ SCRIPT = r"""
     //: THE SUMMARY IN FOUR LINES (UX review 2026-10-09), the conditions folded — kept open once opened
     //: THE STRATEGY IN FOUR SHORT VALUES (the validated mockup): markets · conditions on · plan · size
     var u = d.selection.universe, on = d.selection.criteria.filter(function (c) { return c.enabled !== false; }).length, comp = compOf();
+    //: THE PLAN'S SIDE AGAINST ITS CONDITIONS (Vincent, 2026-10-12): a contradiction is red, and Save refuses it
+    var against = comp && d.selection.criteria.some(function (c) {
+      var s = c.enabled !== false ? dirOf({id: c.element}, c) : "both"; return s !== "both" && s !== comp.direction; });
+    var liveComp = S.running && S.live ? compOfDoc(S.live) : null;
     var sum = [["Markets", (u.allow && u.allow.length ? u.allow.length + " listed" : u.markets === "first" ? "Hyperliquid's own" : "All") + " · > $" + (Number(u.notional_24h_floor) / 1e6) + "M"],
                ["When", on + (on === 1 ? " condition" : " conditions")],
-               ["Plan", comp ? [modVal(comp, "direction"), modVal(comp, "stop"), modVal(comp, "target")].join(" · ") : "No plan"],
+               ["Plan", comp ? [modVal(comp, "direction"), modVal(comp, "stop"), modVal(comp, "target")].join(" · ") : "No plan", true],
                ["Size", modVal(comp || {}, "size")]];
-    el("bsummary").innerHTML = sum.map(function (r) { return '<div class="sb"><div class="sk">' + r[0] + '</div><div class="sv">' + esc(r[1]) + "</div></div>"; }).join("");
+    el("bsummary").innerHTML = sum.map(function (r) {
+      var v = esc(r[1]);
+      if (r[2] && comp) {
+        var side = esc(modVal(comp, "direction")), rest = esc(r[1].slice(modVal(comp, "direction").length));
+        side = against ? '<span class="bad">' + side + "</span>" : side;
+        v = "<span>" + (liveComp && liveComp.direction !== comp.direction ? "<s>" + esc(modVal(liveComp, "direction")) + "</s> → " : "") + side + rest + "</span>";
+      }
+      return '<div class="sb' + (r[2] && against ? " against" : "") + '"><div class="sk">' + r[0] + '</div><div class="sv">' + v + "</div></div>"; }).join("");
     el("bsave").disabled = !S.draft; el("bsave").textContent = S.draft ? "Save" : "Saved";
     el("bsave").className = "bbtn" + (S.draft ? " pri" : "");
 
@@ -513,10 +534,11 @@ SCRIPT = r"""
   }
 
   // ---- PLAN: the chart, four figures, the Trade card of six rows ----------------------------------------------------
-  function compOf() {
-    var k = S.doc.result.kind, C = K.cat.composer;
-    if (k === "plan:composed") return S.doc.result.composition;
-    if (k === "plan:4h-structure-long") return Object.assign({}, C.momentum, {validity: {kind: "hours", hours: String(S.doc.risk.validity_hours)}});
+  function compOf() { return compOfDoc(S.doc); }
+  function compOfDoc(d) {
+    var k = d.result.kind, C = K.cat.composer;
+    if (k === "plan:composed") return d.result.composition;
+    if (k === "plan:4h-structure-long") return Object.assign({}, C.momentum, {validity: {kind: "hours", hours: String(d.risk.validity_hours)}});
     return null; }
   function modVal(comp, m) {
     var long_ = comp.direction === "long", e = comp.entry, s = comp.stop, t = comp.target, v = comp.validity;

@@ -93,6 +93,7 @@ def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
     store.seed(root)
     rules = json.loads(json.dumps(edmod.NEW_RULES))
     rules["selection"]["criteria"] = [crit(indicator="both")]
+    rules["result"]["composition"]["direction"] = "short"            # a bearish divergence plans a short
     store.create(root, ident="rsi-cvd-divergence", name="RSI · CVD divergence 4h", rules=rules, now="2026-10-07T12:30:00.000Z")
     store.save(root, "rsi-cvd-divergence", now="2026-10-07T12:31:00.000Z")
     for rel, html in pages.render(root).items():

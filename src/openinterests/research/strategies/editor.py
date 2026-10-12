@@ -42,7 +42,12 @@ def _builder(ident: str, d: dict, root=None) -> dict:
     """What the builder page reads beside the words: each criterion's builder twin (None when it
     has none: kept as it is) and the version in service."""
     from . import catalogue
-    return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": store.running(root).get(ident) if root is not None else None}
+    running = store.running(root).get(ident) if root is not None else None
+    latest = (store.versions(root, ident) or [{}])[-1].get("version") if root is not None else None
+    #: THE VERSION IN SERVICE when a newer one is saved (Vincent, 2026-10-12): « Not live », Apply
+    live = store.load(root, ident, running) if running is not None and latest is not None and running != latest else None
+    return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": running,
+            "latest": latest, "live": live}
 
 
 class Refused(Exception):
@@ -225,6 +230,13 @@ class Editor:
             raise Refused(str(exc)) from None
         return self.draft(ident)
 
+    def apply(self, ident) -> dict:
+        try:
+            store.apply(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return self.draft(ident)
+
     def deactivate(self, ident) -> dict:
         try:
             store.deactivate(self.root, ident, now=_now(self.clock))
@@ -272,7 +284,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|rename|scan))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|apply|rename|scan))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -326,11 +338,12 @@ def handler(editor: Editor, *, preview=None, levels=None):
                 if path == "/api/strategies/levels" and levels is not None:
                     return self._send(200, levels(body))
                 m = ROUTE.match(path)
-                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "rename", "scan"):
+                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename",
+                                                    "scan"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
                        "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
-                       "restore": lambda: editor.restore(m["id"]), "activate": lambda: editor.activate(m["id"]),
+                       "restore": lambda: editor.restore(m["id"]), "activate": lambda: editor.activate(m["id"]), "apply": lambda: editor.apply(m["id"]),
                        "deactivate": lambda: editor.deactivate(m["id"]),
                        "rename": lambda: editor.rename(m["id"], body),
                        "scan": lambda: editor.scan(m["id"], body)}[m["verb"]]()
