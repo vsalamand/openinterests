@@ -31,6 +31,9 @@ from openinterests.research.paper.telegram_text import _b, esc  # noqa: E402
 
 NAMES = ("OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT")
 DETECT = "openinterests-momentum-detect.service"
+ENGINE = "openinterests-strategies-engine.service"
+#: where the engine writes its recommendations (the alert unit has no OI_MOMENTUM_DIR of its own)
+MOMENTUM_DIR = "/var/lib/openinterests/momentum-breakout"
 FOUR_HOURS_S = 4 * 3600
 #: THE DETECTION'S ATTEMPTS before it fails (its unit's StartLimitBurst).
 ATTEMPTS = 3
@@ -60,10 +63,34 @@ def last_error(lines: list) -> "str | None":
     return None if found is None else found[:240]
 
 
-def text(unit: str, info: dict, error: "str | None") -> str:
+def written(root, close_s: int) -> int:
+    """The recommendations of this close already written when the pass failed — kept, never rewritten."""
+    import json
+    from pathlib import Path
+    from datetime import datetime, timezone
+    at = datetime.fromtimestamp(close_s, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    n = 0
+    for p in (Path(root) / "recommendations").glob("*.json"):
+        try:
+            r = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        n += isinstance(r, dict) and r.get("schema") == "strategy-recommendation/1" and r.get("close") == at
+    return n
+
+
+def text(unit: str, info: dict, error: "str | None", *, root=MOMENTUM_DIR) -> str:
     started = info.get("ExecMainStartTimestamp", "").lstrip("@")
     result = info.get("Result") or "unknown"
     lines = []
+    if unit == ENGINE and started.isdigit():
+        close = int(started) // FOUR_HOURS_S * FOUR_HOURS_S
+        n = written(root, close)
+        lines.append("⚠️ " + _b("Strategy engine failed") + esc(f" · 4h close of {local_time(close)} Paris"))
+        lines.append(esc(f"{n} recommendation{'s' if n != 1 else ''} written before the failure; "
+                         "the rest of this close is not judged."))
+        lines.append(esc(f"Last error: {error or 'none read'}"))
+        return "\n".join(lines)
     if unit == DETECT and started.isdigit():
         close = int(started) // FOUR_HOURS_S * FOUR_HOURS_S
         lines.append("⚠️ " + _b("Momentum detection failed")
@@ -95,7 +122,7 @@ def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail,
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     unit = argv[0]
-    message = text(unit, show(unit), last_error(journal(unit)))
+    message = text(unit, show(unit), last_error(journal(unit)), root=environ.get("OI_MOMENTUM_DIR") or MOMENTUM_DIR)
     if dry:
         print(message, flush=True)
         return 0
