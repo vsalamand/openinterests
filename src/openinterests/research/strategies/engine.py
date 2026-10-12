@@ -137,7 +137,12 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             continue
         #: A REJECTION BEFORE THE ACTIVATION IS MISSED, never issued late (Vincent, 2026-10-12, the replay's
         #: finding 2): the activation of the version in service is the start
-        if plan.get("sweep") and activated is not None and int(plan["sweep"]["close_ms"]) <= activated:
+        if plan.get("sweep") and activated is None:
+            #: FAIL CLOSED (Vincent, 2026-10-12): without a readable activation, no rejection can be shown to
+            #: come after it — none is issued
+            why[coin] = "the strategy's activation time is not readable: no rejection is issued"
+            continue
+        if plan.get("sweep") and int(plan["sweep"]["close_ms"]) <= activated:
             why[coin] = f"rejection of {rec.iso(int(plan['sweep']['t']))} before the strategy's activation"
             continue
         key = signal_key(coin, comp, plan)

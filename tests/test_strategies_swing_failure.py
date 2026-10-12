@@ -130,6 +130,10 @@ def scene(n=B + 40):
 
 
 def at(cs, i):
+    return at_(cs, i)
+
+
+def at_(cs, i):
     return ev.Reading(coin="X", signal_candle_ms=cs[i]["t"], at_ms=cs[i]["t"] + H4, daily=[], four_hours=cs[:i + 1],
                       ctx={"day_notional": "1000000000", "mark": str(cs[i]["c"]), "funding": "0", "oi_now": "1"})
 
@@ -137,6 +141,7 @@ def at(cs, i):
 @pytest.fixture
 def root(tmp_path):
     (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _activate(tmp_path, "sfp", T0)                                      # activated before every scene's candle
     return tmp_path
 
 
@@ -188,6 +193,7 @@ def test_a_new_rejection_of_the_same_level_is_a_new_signal_unless_the_level_is_s
     for name in ("again", "once"):
         (root / name).mkdir()
         (root / name / "capital.json").write_text((root / "capital.json").read_text())
+        _activate(root / name, "sfp", T0)
     got = passes(root / "again", composed([sweep(again="yes")]), cs, [B + 20, B + 30])
     assert [x[1] for x in got if x[2]] == [key(cs, B + 20), key(cs, B + 30)]
     got = passes(root / "once", composed([sweep(again="no")]), cs, [B + 20, B + 30])
@@ -378,3 +384,19 @@ def test_a_newer_rejection_carries_the_combined_signal(root):
     got = passes(root, d, cs, range(B + 20, B + 30))
     assert [(x[0], x[1], x[2]) for x in got] == [(k, key(cs, B + 22), True)]
     assert engine.recommendations(root)[0]["stop"] == "110.81"
+
+
+@pytest.mark.parametrize("at", [None, "not a date"])
+def test_without_a_readable_activation_no_rejection_is_issued(tmp_path, at):
+    """Vincent, 2026-10-12: the activation filter must not be skipped when its date is absent or unreadable —
+    a newly activated strategy never issues an old rejection."""
+    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    if at is not None:
+        from openinterests.research import activations
+        p = Path(tmp_path) / activations.PATH
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"strategy": "sfp", "version": 1, "event": "activate", "sha256": "x", "at": at}) + "\n")
+    cs, d = scene(), composed([sweep()])
+    recs, why = engine.judge(d, {"X": at_(cs, B + 20)}, root=tmp_path, sizes={"X": 2}, daily_full=lambda c: [],
+                             close_ms=cs[B + 20]["t"] + H4, issued_at="pass")
+    assert recs == [] and why["X"] == "the strategy's activation time is not readable: no rejection is issued"
