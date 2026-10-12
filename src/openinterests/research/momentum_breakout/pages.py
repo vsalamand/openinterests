@@ -783,6 +783,7 @@ def rec_href(f, taken) -> str:
 
 def rec_addresses(recos, ended, approval_dir, taken=()) -> dict:
     """Each recommendation's former page (`rec-<id>.html`) and each of its card numbers lead to its page."""
+    from openinterests.research import recommendations as _recs
     from . import ui
     files, numbers = {}, rec_numbers(approval_dir)
     for f in list(recos) + list(ended):
@@ -790,7 +791,7 @@ def rec_addresses(recos, ended, approval_dir, taken=()) -> dict:
         if not n:
             continue
         href = rec_href(f, taken)
-        files[f"rec-{f['plan_id']}.html"] = ui.redirect(href)
+        files[_recs.page_name({"id": f["plan_id"]})] = ui.redirect(href)    # the name the cards carry
         for other, _ in numbers.get(f["plan_id"], ()):
             if other != n and other not in taken:
                 files.setdefault(ui.file_of(ui.trade_href(f["instrument"], other)), ui.redirect(href))
