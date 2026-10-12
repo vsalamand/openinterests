@@ -914,8 +914,10 @@ class Trader:
         stops = [o for o in orders.values() if is_a_stop(o) and o["filled"]]
         #: THE TARGET SALE IS THE EXIT (Vincent, 2026-10-07: « tout vendre à la Target »)
         sold_at_target = [o for o in orders.values() if o.get("kind") == "take_profit" and o["filled"]]
+        margin_why = next((str(l.get("why", "")) for l in reversed(t["log"]) if l["event"] == "close"
+                           and str(l.get("why", "")).startswith("margin: ")), "")
         reason = ("closed by you" if by_you else
-                  "margin" if for_margin else
+                  ("cross margin" if "cross margin" in margin_why else "liquidation too close") if for_margin else
                   "stop crossed before protection" if closers else
                   "target" if sold_at_target and not stops else
                   "trailing stop" if (self._level(t, plan) < D(plan["initial_stop"]) if short

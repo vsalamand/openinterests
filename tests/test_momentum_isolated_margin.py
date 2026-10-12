@@ -213,8 +213,7 @@ def test_a_filled_position_without_the_safety_distance_is_closed(tmp_path, sdk_t
     tn.cycle()
     [closed] = tn.log("closed")              # the exit follows, as for any other —
     #: — said as a close for its margin, never « stop crossed before protection » (review of #894)
-    assert closed["reason"] == "margin" if "reason" in closed else True
-    assert any("Closed · Margin" in m for m in tn.sent) and not any("Stop crossed before" in m for m in tn.sent)
+    assert any("Closed · Liquidation too close" in m for m in tn.sent) and not any("Stop crossed before" in m for m in tn.sent)
 
 
 def test_a_filled_position_in_cross_margin_is_closed_with_an_alert(tmp_path, sdk_types):
@@ -232,6 +231,9 @@ def test_a_filled_position_in_cross_margin_is_closed_with_an_alert(tmp_path, sdk
     assert tn.held() == 0
     assert any("the position is in cross margin, not isolated — the position is closed" in m
                for m in tn.sent)
+    tn.cycle()
+    tn.cycle()
+    assert any("Closed · Cross margin" in m for m in tn.sent)
 
 
 def test_a_margin_close_that_does_not_fill_is_tried_again(tmp_path, sdk_types):
