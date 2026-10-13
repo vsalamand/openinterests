@@ -36,7 +36,7 @@ def site(s, marks=None):
 
 
 def journal_rows(html):
-    return re.findall(r'<a class="row" href="([^"]+)">.*?<div class="name">.*?</div><div class="sub">([^<]+)</div>'
+    return re.findall(r'<a class="row ledger" href="([^"]+)">.*?<div class="name">.*?</div><div class="sub">([^<]+)</div>'
                       r'.*?<div class="px (pos|neg)">([^<]+)</div><div class="fig sec">([^<]*)</div>', html)
 
 
@@ -129,6 +129,16 @@ def test_performance_body_on_values():
     assert re.search(r"<i>Realized P&amp;L</i><b class=\"pos\">\+\$20\.00</b></div><span>2 trades · \+0\.5R</span>", body)
     assert re.search(r"<i>Win rate</i><b[^>]*>50 %</b></div><span>1 won · 1 lost</span>", body)
     assert "Momentum" in body and "Divergence fade" in body
+
+
+def test_the_journal_and_performance_rows_keep_their_line_and_p_and_l_on_the_desktop():
+    """The desktop hides a row's line and its end where Markets has its columns: the Journal's and
+    Performance's rows have none — they showed the asset's name alone at 1280 px."""
+    desk = ui.CSS.split("@media(min-width:900px)")[1]
+    assert ".row.ledger .sub,.row.ledger .end{display:block}" in desk
+    body = trades.journal_body([AAVE], summary={AAVE["approval"]["intention_id"]: {
+        "closed": {"pnl_usd": "1", "r": "0.1", "outcome": "target"}}}, closes={})
+    assert '<a class="row ledger" href=' in body
 
 
 def test_a_short_plan_not_taken_gains_as_the_price_falls():

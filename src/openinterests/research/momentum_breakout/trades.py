@@ -146,14 +146,14 @@ def journal_body(fiches, *, summary, closes) -> str:
     card = _card
 
     rows_t = "".join(
-        f'<a class="row" href="{h(f["href"])}">{ui.logo(f["instrument"])}<div class="mid">'
+        f'<a class="row ledger" href="{h(f["href"])}">{ui.logo(f["instrument"])}<div class="mid">'
         f'<div class="name">{ui.name(f["instrument"])}</div><div class="sub">{market.close_word(f)} · '
         f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px {"neg" if pnl < 0 else "pos"}">'
         f'{h(money(pnl))}</div><div class="fig sec">{h(market.r_text(r)) if r is not None else ""}</div></div></a>'
         for at, f, pnl, r in taken) or '<div class="empty">No trade closed yet.</div>'
     #: A PLAN NOT TAKEN OPENS ITS PAGE when it was sent with a number (2026-10-07)
-    open_ = lambda f: (f'<a class="row" href="{h(ui.page_href(f))}">' if (f.get("approval") or {}).get("number")
-                       else '<div class="row">')
+    open_ = lambda f: (f'<a class="row ledger" href="{h(ui.page_href(f))}">' if (f.get("approval") or {}).get("number")
+                       else '<div class="row ledger">')
     close_ = lambda f: "</a>" if (f.get("approval") or {}).get("number") else "</div>"
     rows_n = "".join(
         f'{open_(f)}{ui.logo(f["instrument"])}<div class="mid"><div class="name">{ui.name(f["instrument"])}</div>'
@@ -203,7 +203,7 @@ def performance_body(fiches, *, summary, closes, positions) -> str:
         pnl = sum((x[2] for x in xs), D(0))
         r = sum((D(str(x[3])) for x in xs if x[3] is not None), D(0))
         n, w = len(xs), sum(1 for x in xs if x[2] > 0)
-        body += (f'<div class="row"><div class="mid"><div class="name">{h(name)}</div>'
+        body += (f'<div class="row ledger"><div class="mid"><div class="name">{h(name)}</div>'
                  f'<div class="sub">{n} trade{"s" if n != 1 else ""} · {round(100 * w / n)} % won</div></div>'
                  f'<div class="end"><div class="px {"neg" if pnl < 0 else "pos" if pnl > 0 else "sec"}">'
                  f'{h(money(pnl))}</div><div class="fig sec">{h(market.r_text(r))}</div></div></div>')
