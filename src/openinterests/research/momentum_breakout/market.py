@@ -903,6 +903,11 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
     if p:
         #: ONE PRICE PER PAGE (the chart reads the network its header reads), and the
         #: trade's own lines (2026-10-06)
+        if top is not None and f.get("rec_signal") is not None:
+            #: THE SIGNAL'S TIMEFRAME FIRST AND ITS TRIGGER DRAWN (Vincent, 2026-10-13)
+            trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
+            p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
+                     abc=(trig or {}).get("abc") or p["abc"])
         p = dict(p, net=net, keys=chart.key_levels(f, float(n["basis"])),
                  held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
