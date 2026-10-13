@@ -133,7 +133,25 @@ TOP_CSS = """
 .sig .end small{display:block;font-size:12.5px;color:#9A9A96;margin-top:2px}
 .flags{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 16px 0;font-size:13px;font-variant-numeric:tabular-nums}
 .flags .ko{color:#FB7185}.flags .st{color:#F0A93B}
-@media(min-width:900px){.sig{margin:14px 16px 0}"""
+/* v5's harmonization (Vincent, 2026-10-13): four identical tiles, one label, one value, one sub-line, neutral */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 16px 0}
+.tile{padding:10px 12px;border-radius:12px;background:#111113;border:1px solid #232327;min-width:0}
+.tile span{display:block;font-size:11.5px;color:#9A9A96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile b{display:block;font-size:16px;font-weight:600;color:#F2F2F0;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tile small{display:block;font-size:12px;color:#9A9A96;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile b.abs{color:#55555A;font-weight:400}.tile.stale b,.tile.stale small{color:#F0A93B}
+.chk{margin:12px 16px 0;border:1px solid #232327;border-radius:12px;background:#111113;overflow:hidden}
+.chk .ch,.chk .cr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:14px;align-items:baseline;padding:8px 14px}
+.chk .ch{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#7A7A76;padding-top:12px}
+.chk .ch h3{margin:0;font-size:13px;font-weight:600;letter-spacing:.08em;color:#9A9A96}
+.chk .cr{border-top:1px solid #1C1C20;font-size:14px}
+.chk .cr .d,.chk .cr .n,.chk .ch .d,.chk .ch .n{text-align:right;min-width:72px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chk .cr .d{color:#9A9A96}.chk .cr .n{color:#F2F2F0}.chk .cr .n.fail{color:#FB7185}.chk .cr .n.stale{color:#F0A93B}
+.chk .cr .n.unknown{color:#55555A}.chk .prov{border-top:1px solid #1C1C20;padding:10px 14px;font-size:12px;color:#7A7A76}
+@media(max-width:480px){.chk .cr{font-size:13px}}
+/* THE PHONE'S CHART LESS TALL: the plan block nearer (Vincent, 2026-10-13) */
+@media(max-width:899px){.chartbox{height:232px}}
+@media(min-width:900px){.sig{margin:14px 16px 0}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}"""
 DOCK_LAST = ".dock .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:#F0A93B;font-size:12.5px;text-align:center}"
 
 

@@ -175,3 +175,9 @@ def test_the_perps_values_from_the_capture_and_the_shown_texts():
     assert market.perps(values, before=None)["oi_24h_pct"] is None and market.perps(None, before=None) is None
     assert market.money_signed(D("-2412345")) == "−$2.4M" and market.money_signed(D("349700")) == "+$349.7K"
     assert market.pct_signed(D("0.3712")) == "+37 %" and market.pct_signed(D("-0.004")) == "0 %"
+
+
+def test_the_styles_of_the_tiles_the_checklist_and_the_phone_s_chart_are_served():
+    css = market.CSS
+    assert ".tiles{" in css and ".tile b{" in css and ".chk .cr .n.fail{" in css
+    assert "@media(max-width:899px){.chartbox{height:232px}}" in css
