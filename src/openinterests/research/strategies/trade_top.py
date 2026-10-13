@@ -9,6 +9,8 @@ v3, the main view validated):
   funding, the open interest against 72 h or 24 h before), judged by the evaluator's own judges and said
   « ✗ name · now · rule »; and the kept 4h candles older than the last close, « Stale · name · as-of ».
 
+- the SPOT values of the overview, read live (`spot.live`).
+
 Outside the order path (the pages receive what this computes, `pages.render_live(top=…)`): read only, nothing
 here judges a recommendation again or changes one."""
 from __future__ import annotations
@@ -133,11 +135,18 @@ def alerts(f, doc, *, capture, oi_72h=None, oi_24h=None, candles_close_ms=None, 
 
 
 def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
-    """`{plan_id: {"sig", "alerts"}}` of each recommendation's plan among `fiches` — its version read from the
-    store, the open interests 72 h and 24 h before from the captures, its kept candles' close."""
+    """`{plan_id: {"sig", "alerts", "spot"}}` of each recommendation's plan among `fiches` — its version read from
+    the store, the open interests 72 h and 24 h before from the captures, its kept candles' close, the spot values
+    of the markets with a recommendation or a position (`spot.live.read`)."""
     from openinterests.research.momentum_breakout import capture as cap
+    from openinterests.research.spot import live
     from . import store
     recs = [f for f in fiches if f.get("rec_signal") is not None]
+    coins = [f["instrument"] for f in recs] + sorted(positions)
+    try:
+        spot = live.read(root, coins, now_ms=now_ms, **({"get": get} if get else {}))
+    except Exception:                                   # noqa: BLE001 — unknown, never the page unrendered
+        spot = {}
     oi_72h, oi_24h = (cap.open_interests_at(root, now_ms - cap.D_MINUS_3_MS),
                       cap.open_interests_at(root, now_ms - cap.D_MINUS_1_MS))
     out = {}
@@ -147,7 +156,7 @@ def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
             doc = store.load(root, s.get("id"), s.get("version"))
         except Exception:                               # noqa: BLE001 — the record's own words then
             doc = None
-        out[f["plan_id"]] = {"sig": of(f, doc),
+        out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]),
                              "alerts": alerts(f, doc, capture=capture, oi_72h=oi_72h, oi_24h=oi_24h,
                                               candles_close_ms=chart.kept_close(root, f["instrument"]), now_ms=now_ms)}
     return out

@@ -3,7 +3,8 @@ validated): under the header, the SIGNAL line — the side's pill, the trigger i
 timeframe and the signal candle's close; at the right the RR at the price shown and the distance to the stop, both
 live; no amber until Vincent fixes its threshold —, the ALERTS only when there is one — a criterion failing now
 (« ✗ name · now · rule », judged by the engine's own judge on the capture) or a datum stale (« Stale · name ·
-as-of »)."""
+as-of ») —, then the overview's four values: Spot CVD 24h and Book ±5 %, Perps OI · 24h and Funding; « — » when
+absent, amber and dated when stale; no « Details », nothing folded."""
 from __future__ import annotations
 
 import re
@@ -90,6 +91,24 @@ def test_alerts_only_when_a_criterion_fails_now_or_a_datum_is_stale():
     assert got == [("fail", "✗ 24h volume · $2.9M · over $5M"), ("stale", "Stale · Divergence · 13 Oct 02:00")]
 
 
+def test_the_overview_four_values_absent_is_a_dash_stale_is_dated():
+    spot = {"covered": True, "cvd": {"usd": "-2412345", "close_ms": NOW // H4 * H4},
+            "book": {"imbalance": "0.3712", "at_ms": NOW}}
+    perps = {"oi_usd": D("82297996"), "oi_24h_pct": D("-4.598"), "funding_h_pct": D("-0.0016"),
+             "funding_yr_pct": D("-14.016")}
+    html = market.overview(spot, perps, now_ms=NOW, perps_at_ms=NOW)
+    text = [t.strip() for t in re.sub(r"<[^>]+>", "|", html).split("|") if t.strip()]
+    assert text == ["Spot", "CVD 24h", "−$2.4M", "Book ±5 %", "+37 %",
+                    "Perps", "OI · 24h", "$82.3M", "−4.6 %", "Funding", "−0.0016 %/h", "−14 %/yr"]
+    assert "Details" not in html and "<details" not in html
+    none = market.overview({"covered": False, "cvd": None, "book": None}, None, now_ms=NOW, perps_at_ms=None)
+    assert [t for t in re.sub(r"<[^>]+>", "|", none).split("|") if t.strip()] == [
+        "Spot", "CVD 24h", "—", "Book ±5 %", "—", "Perps", "OI · 24h", "—", "Funding", "—"]
+    old = dict(spot, cvd={"usd": "-2412345", "close_ms": NOW // H4 * H4 - 3 * H4})
+    stale = market.overview(old, perps, now_ms=NOW, perps_at_ms=NOW)
+    assert 'class="stale' in stale and "13 Oct 02:00" in stale
+
+
 def test_the_stop_distance_follows_the_live_price_in_the_browser():
     from openinterests.research.momentum_breakout import ui
     js = ui.LIVE_JS
@@ -109,12 +128,23 @@ def test_a_recommendation_s_page_has_the_new_top_and_no_market_bar(tmp_path):
     def down(url):
         raise OSError("down")
     tops = signal.tops(tmp_path, [f], now_ms=NOW, capture=capture, get=down)
+    assert tops[f["plan_id"]]["spot"] == {"covered": True, "cvd": None, "book": None}
     files = m.pages([f], root=tmp_path, capture=capture, marks={}, scan=None, now_ms=NOW, tops=tops)
     page = files["market/io/index.html"]
     assert 'class="sig"' in page and "Bearish divergence" in page and "Daily · 12 Oct 18:00" in page
-    assert 'class="mstrip"' not in page and "Countdown" not in page
+    assert 'class="ov3"' in page and 'class="mstrip"' not in page and "Countdown" not in page
     assert "✗ 24h volume · $2.9M · over $5M" in page and "−5.7 %" in page
     assert "Why this plan" in page                                     # the bottom block, as it is
     #: without the caller's `top` (a page rendered by the order path's own tests), the former top
     plain = m.pages([f], root=tmp_path, capture=capture, marks={}, scan=None, now_ms=NOW)["market/io/index.html"]
     assert 'class="mstrip"' in plain and 'class="sig"' not in plain
+
+
+def test_the_perps_values_from_the_capture_and_the_shown_texts():
+    values = ["40645000", "2.0248", "2.03", "-0.000016", "43200000"]
+    got = market.perps(values, before=D("42604000"))
+    assert (got["oi_usd"], got["oi_24h_pct"], got["funding_h_pct"], got["funding_yr_pct"]) == (
+        D("82297996.0000"), D("-4.598"), D("-0.0016"), D("-14.016"))
+    assert market.perps(values, before=None)["oi_24h_pct"] is None and market.perps(None, before=None) is None
+    assert market.money_signed(D("-2412345")) == "−$2.4M" and market.money_signed(D("349700")) == "+$349.7K"
+    assert market.pct_signed(D("0.3712")) == "+37 %" and market.pct_signed(D("-0.004")) == "0 %"
