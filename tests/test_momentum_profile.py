@@ -154,7 +154,7 @@ def test_the_account_mode_labels(tmp_path, mode, label):
 
 # -- unknown is never zero ----------------------------------------------------------------------
 
-@pytest.mark.parametrize("fail", ["userAbstraction", "clearinghouseState", "spotClearinghouseState"])
+@pytest.mark.parametrize("fail", ["userAbstraction", "perpDexs", "clearinghouseState", "spotClearinghouseState"])
 def test_a_failed_read_is_unknown_never_zero(tmp_path, fail):
     t = text(render(tmp_path, allocated="400", post=fake_info(fail=fail)))
     assert "Unknown" in t and "$0" not in t and "0.00" not in t
@@ -178,7 +178,7 @@ def test_one_full_read_per_five_minutes_at_most(tmp_path):
     post = fake_info()
     profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW, post=post)
     n = len(post.calls)
-    assert n == 1 + 2 + 1                                   # mode, the main dex and xyz, spot
+    assert n == 1 + 1 + 2 + 1                               # mode, the dex list, the main dex and xyz, spot
     profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW + 4 * 60_000, post=post)
     assert len(post.calls) == n
     profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW + 5 * 60_000, post=post)
@@ -196,7 +196,16 @@ def test_only_the_main_dex_and_the_strategies_dexes_are_read(tmp_path):
     post = fake_info()
     profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW, post=post)
     read = [b.get("dex", "") for b in post.calls if b["type"] == "clearinghouseState"]
-    assert read == ["", "xyz"] and not any(b["type"] == "perpDexs" for b in post.calls)
+    assert read == ["", "xyz"]
+
+
+def test_a_strategy_dex_the_network_does_not_list_is_not_read(tmp_path):
+    """VPS, 2026-10-13: the strategies' dexes come from Mainnet's markets; « io » is not a Testnet dex, its read
+    answered HTTP 500 and the whole block read Unknown."""
+    post = fake_info()
+    got = profile.account(tmp_path, ADDR, dexes={"xyz", "io"}, now_ms=NOW, post=post)
+    assert got["ok"] and set(got["read"]["perps"]) == {"", "xyz"}
+    assert "io" not in [b.get("dex") for b in post.calls if b["type"] == "clearinghouseState"]
 
 
 def test_a_new_strategy_dex_is_read_without_waiting_five_minutes(tmp_path):

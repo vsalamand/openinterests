@@ -183,8 +183,11 @@ def read_account(address: str, dexes=(), *, post=_post, now_ms: int) -> dict:
     mode = post({"type": "userAbstraction", "user": address})
     if not isinstance(mode, str):
         raise ValueError("userAbstraction: not a mode")
+    #: ONLY THE DEXES THIS NETWORK LISTS: the strategies' dexes come from Mainnet's markets (« io » is not a
+    #: Testnet dex, its read answers HTTP 500)
+    listed = {d["name"] for d in post({"type": "perpDexs"}) if isinstance(d, dict) and d.get("name")}
     perps = {}
-    for dex in ["", *sorted(d for d in set(dexes) if d)]:
+    for dex in ["", *sorted(d for d in set(dexes) if d and d in listed)]:
         state = post({"type": "clearinghouseState", "user": address, **({"dex": dex} if dex else {})})
         perps[dex] = {"value": str(D(state["marginSummary"]["accountValue"])),
                       "usable": str(D(state["withdrawable"]))}
