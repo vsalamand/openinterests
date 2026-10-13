@@ -203,14 +203,14 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     _expire(root, now_ms)
     docs = active_documents(root)
     if not docs:
-        keep_candles(root, now_ms=now_ms, read=read, pacer=pacer)
+        recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at)
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0}
         _note_close(root, entry)
         return entry
     kept = {}
     issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines,
                              kept=kept)
-    keep_candles(root, now_ms=now_ms, read=read, pacer=pacer, have=kept)
+    recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
              "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
              "not_issued": why}
@@ -321,7 +321,7 @@ def last_scan(root, ident: str) -> "dict | None":
 def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True,
                kept=None) -> tuple:
     """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`);
-    `kept`, when given, receives each market's closed 4h candles as read."""
+    `kept`, when given, receives each market's reading."""
     from . import preview
     close_ms = now_ms // H4 * H4
     issued_at = rec.iso(now_ms)
@@ -344,7 +344,7 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             comparators_4h=preview.needs_4h_comparators(*docs), oi_windows=preview.capture_needs(*docs)[0],
             funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, **extra)
     if kept is not None:
-        kept.update({c: r.four_hours for c, r in readings.items() if isinstance(r.four_hours, list) and r.four_hours})
+        kept.update(readings)
     full = {}
 
     def daily_full(coin):
@@ -378,23 +378,28 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
 KEPT_DAYS = 40
 
 
-def keep_candles(root, *, now_ms: int, read, pacer=None, have=None) -> list:
-    """THE CANDLES OF EVERY MARKET WITH AN OPEN RECOMMENDATION OR A TRADE RUNNING (2026-10-13: IO's page read the
-    candles Momentum's detection had stopped writing): the closed 4h candles, from `have` (this close's reads) or
-    one read each, kept where the pages read them (`chart.save_candles`). A failed read keeps the former file."""
+def live_recommendations(root, now_ms: int) -> list:
+    """The recommendations open and still valid, or filled and not exited (a trade running)."""
     from openinterests.research import recommendations as _recs
-    from openinterests.research.momentum_breakout import chart
-    close_ms = now_ms // H4 * H4
-    wanted = set()
+    out = []
     for r in recommendations(root):
         if r.get("status") != "open":
             continue
         ev_ = _recs.events_of(root, r["id"])
         running = any(e.get("kind") == "filled" for e in ev_) and not any(e.get("kind") == "exit" for e in ev_)
         if r["valid_until_ms"] > now_ms or running:
-            wanted.add(r["instrument"])
+            out.append(r)
+    return out
+
+
+def keep_candles(root, *, now_ms: int, read, pacer=None, have=None) -> list:
+    """THE CANDLES OF EVERY MARKET WITH AN OPEN RECOMMENDATION OR A TRADE RUNNING (2026-10-13: IO's page read the
+    candles Momentum's detection had stopped writing): the closed 4h candles, from `have` (this close's reads) or
+    one read each, kept where the pages read them (`chart.save_candles`). A failed read keeps the former file."""
+    from openinterests.research.momentum_breakout import chart
+    close_ms = now_ms // H4 * H4
     done = []
-    for coin in sorted(wanted):
+    for coin in sorted({r["instrument"] for r in live_recommendations(root, now_ms)}):
         cs = (have or {}).get(coin)
         if not cs:
             try:
@@ -406,6 +411,57 @@ def keep_candles(root, *, now_ms: int, read, pacer=None, have=None) -> list:
             chart.save_candles(root, {coin: cs}, close_ms=close_ms)
             done.append(coin)
     return done
+
+
+#: WHAT EACH LIVE RECOMMENDATION'S RULES READ AT THE LAST CLOSE (Vincent, 2026-10-13, the trade page's Checklist):
+#: its version's criteria judged again on this close's reads — a page shows the CONDITIONS among them, never an
+#: event again (`trade_top.ROLES`); nothing here changes a recommendation, a plan or an order
+NOW_FILE = "now.json"
+
+
+def recheck(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, readings=None) -> dict:
+    """`{"close_ms", "recs": {rec id: [{element, state, value, at_ms}]}}`, written to `recommendations/now.json`,
+    from this close's `readings` or one bounded read of the markets they miss; the candles kept too
+    (`keep_candles`). A market unread has no entry: the page says its rules stale, never a guess."""
+    from . import preview
+    close_ms = now_ms // H4 * H4
+    live = live_recommendations(root, now_ms)
+    docs = {}
+    for r in live:
+        try:
+            docs[r["id"]] = store.load(root, r["strategy"]["id"], r["strategy"]["version"])
+        except Exception:                                # noqa: BLE001 — no version, no rule to read
+            continue
+    have = dict(readings or {})
+    missing = sorted({r["instrument"] for r in live if r["id"] in docs} - set(have))
+    if missing:
+        ds = list(docs.values())
+        try:
+            got, _i, _c = preview.readings(
+                missing, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
+                intraday=preview.candle_intervals(*ds), comparators_4h=preview.needs_4h_comparators(*ds),
+                oi_windows=preview.capture_needs(*ds)[0], funding_24h=preview.capture_needs(*ds)[1], limit=len(missing))
+            have.update(got)
+        except Exception:                                # noqa: BLE001 — unread: no entry
+            pass
+    out = {}
+    for r in live:
+        rd, d = have.get(r["instrument"]), docs.get(r["id"])
+        if rd is None or d is None:
+            continue
+        got = ev.evaluate(d, rd)
+        out[r["id"]] = [{"element": v.element, "state": v.state, "value": v.value, "at_ms": v.at_ms}
+                        for v in [got["universe"], *got["verdicts"]] if v.state != ev.OFF]
+    doc_ = {"close_ms": close_ms, "recs": out}
+    p = _dir(root) / NOW_FILE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(doc_, sort_keys=True, default=str))
+    import os
+    os.replace(tmp, p)
+    keep_candles(root, now_ms=now_ms, read=read, pacer=pacer,
+                 have={c: x.four_hours for c, x in have.items() if isinstance(x.four_hours, list) and x.four_hours})
+    return doc_
 
 
 def _write_new(root, r: dict) -> bool:
