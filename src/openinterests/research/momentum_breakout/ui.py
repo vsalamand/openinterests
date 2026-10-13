@@ -222,7 +222,7 @@ nav.desk{display:none}
  .col{display:block;width:130px;text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
  .col.st{width:110px;text-align:left}
  /* MARKETS BY OPEN INTEREST (2026-10-13): seven figures beside the asset */
- .col.n{width:104px}
+ .col.n{width:94px}
  .lh .col{font-size:11.5px}
  .row .logo{width:28px;height:28px}.row .name{font-size:15px}
 }
