@@ -68,15 +68,14 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-13 09:25 UTC (GO Vincent, sept
-entrées confirmées) sur `f74d1d27687314281c01c5d429f638a7099f2b92`, jusqu'au 2026-10-18 18:00 UTC ;
-empreinte de 202 entrées. Livrés : reprise automatique du moteur (#893), marge isolée (#894), page
-Profil › Capital and risk dont le risque max dimensionne les ordres (#895, #896, #897) ; profil saisi par
-Vincent : capital alloué 500 $, risque max 1 %. Relu : porte de retrait `refused_permission`, `campaign
-open`, compte `0x2e50…6ba7` 73,54 USDC en perps, 0 position, 0 ordre. S1 (premier Short Ttttt, PYTH #76)
-acquis par Vincent ; restent S2 (un trade jusqu'à sa sortie naturelle, en marge isolée), S3 (écrans 400/1280,
-page Profil comprise), S4 (taille au risque du profil, chiffres du Confirm = ordre envoyé). Actives :
-Momentum v6 (long), Ttttt v4 (short).
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-13 11:22 UTC (GO Vincent, sept
+entrées confirmées) sur `737fb4bafe57797394db3fd0f5b362a2edac4c82`, jusqu'au 2026-10-18 18:00 UTC ;
+empreinte de 202 entrées. Livrés depuis le précédent : Markets limité aux plans tradables, Positions avec
+toutes les positions, pastilles Long/Short, levier de la cotation au Confirm (#899), listes rafraîchies sur
+place (#900). Profil : 500 $ alloués, risque max 1 %. Relu : porte de retrait `refused_permission`,
+`campaign open`, compte `0x2e50…6ba7` 75,46 USDC en perps, PYTH #77 (Short, isolé 4×) protégé par 2 ordres.
+S1 acquis ; restent S2 (sortie naturelle, PYTH #77 éligible), S3 (écrans réels), S4 (taille au risque du
+profil, levier et chiffres du Confirm = ordre envoyé). Actives : Momentum v6 (long), Ttttt v4 (short).
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
