@@ -257,6 +257,9 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
   else if(r.dataset.kind==="position"){var e=+r.dataset.entry,c=(sh?-1:1)*(p/e-1)*100;
     f.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(2)+" %";
     f.classList.toggle("pos",c>0);f.classList.toggle("neg",c<0);}});
+  //: THE DISTANCE TO THE STOP FOLLOWS THE PRICE TOO (2026-10-13, the trade page's Signal line)
+  if(r.dataset.kind==="plan")r.querySelectorAll("[data-stopd]").forEach(function(e){var s=+r.dataset.stop,
+    d=(r.dataset.side==="short"?s-p:p-s)/p;e.textContent=d>0?"stop −"+(d*100).toFixed(1)+" %":"stop —";});
 });}
 function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="'+net+'"]').forEach(function(b){
   var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size,k=+b.dataset.risk;

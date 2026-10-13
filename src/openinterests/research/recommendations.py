@@ -155,4 +155,16 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
                       "declared": None if fill is None else {**fill, "at": iso(fill["at_ms"])},
                       "sales": []},
         "approval": None if attempt is None else {"intention_id": attempt, "number": number},
+        #: THE SIGNAL THE PAGE SHOWS AND DRAWS (lot 1, 2026-10-13): the signal candle's close, the verdicts as
+        #: recorded, the trigger the engine recorded (none on a record written before)
+        "rec_signal": {"close_ms": _ms(r.get("close")), "verdicts": r.get("verdicts") or [],
+                       "trigger": r.get("trigger")},
     }
+
+
+def _ms(iso) -> "int | None":
+    from datetime import datetime
+    try:
+        return int(datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp() * 1000) if iso else None
+    except ValueError:
+        return None

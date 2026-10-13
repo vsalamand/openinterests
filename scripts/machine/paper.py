@@ -97,12 +97,13 @@ def render_live(snap, paper_dir) -> None:
     if live:
         try:
             from openinterests.research.momentum_breakout import capture
-            from openinterests.research.strategies import engine, words
+            from openinterests.research.strategies import engine, trade_top, words
             dexes = engine.tradable_dexes(live["root"], capture.latest(live["root"], now_ms=int(maintenant * 1000)))
             fichiers.update(mb_pages.render_live(live["root"], live["fiches"],
                                                  rendered_ms=int(maintenant * 1000),
                                                  marks=live["marks"], strategy_dexes=dexes,
-                                                 label=lambda e: (words.LABELS.get(e) or (e,))[0]))
+                                                 label=lambda e: (words.LABELS.get(e) or (e,))[0],
+                                                 top=trade_top.tops))
         except Exception:                               # noqa: BLE001
             logging.getLogger(__name__).exception("momentum live pages not rendered")
         #: THE STRATEGIES PAGES (Strategy Editor): the store read, never written; reached at

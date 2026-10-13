@@ -1,0 +1,120 @@
+"""THE TOP OF A RECOMMENDATION'S TRADE PAGE (Vincent, 2026-10-13, reviews 17-designer-review v3, the main view
+validated): under the header, the SIGNAL line — the side's pill, the trigger in the engine's words, its values, its
+timeframe and the signal candle's close; at the right the RR at the price shown and the distance to the stop, both
+live; no amber until Vincent fixes its threshold —, the ALERTS only when there is one — a criterion failing now
+(« ✗ name · now · rule », judged by the engine's own judge on the capture) or a datum stale (« Stale · name ·
+as-of »)."""
+from __future__ import annotations
+
+import re
+from decimal import Decimal as D
+
+from openinterests.research import recommendations as recs
+from openinterests.research.momentum_breakout import market
+from openinterests.research.strategies import trade_top as signal
+from tests.test_recommendations_surfaces import rec
+
+H4 = 4 * 3_600_000
+CLOSE = 1791820800000                                     # 12 Oct 16:00 UTC, 18:00 Paris
+NOW = 1791898800000                                       # 13 Oct 14:20 UTC
+
+TTTTT = {"selection": {"universe": {"markets": "first", "notional_24h_floor": "5000000"}, "criteria": [
+    {"comparison": "bearish", "element": "divergence", "params": {"indicator": "rsi", "pivot": "2", "timeframe": "Daily"},
+     "values": []}]}}
+MOMENTUM = {"selection": {"universe": {"markets": "all", "notional_24h_floor": "5000000"}, "criteria": [
+    {"comparison": "closes_above", "element": "daily.close_vs_ema", "params": {"n": "50"}, "values": []},
+    {"comparison": "confirmed", "element": "4h.structure_abc", "params": {}, "values": []},
+    {"comparison": "rising", "element": "ctx.oi_vs_72h", "params": {}, "values": []},
+    {"comparison": "below", "element": "ctx.funding", "params": {}, "values": ["0.0001"]}]}}
+SWEEP = {"selection": {"universe": {"markets": "all", "notional_24h_floor": "5000000"}, "criteria": [
+    {"element": "level.condition", "comparison": "swept_above", "values": [],
+     "params": {"candle": "4H", "kind": "pivot", "side": "high", "strength": "2"}}]}}
+
+
+def io():
+    return recs.as_fiche(rec("IO", side="short", close="2026-10-12T16:00:00.000Z", stop="0.17951",
+                             target={"price": "0.13022", "kind": "2 R"},
+                             entry={"reference_price": "0.16472", "worst_entry": "0.16308", "how": "x"},
+                             valid_until="2026-10-13T16:00:00.000Z", valid_until_ms=NOW + H4,
+                             verdicts=[{"at_ms": CLOSE, "element": "divergence", "label": "Divergence",
+                                        "value": "0.17964 → 0.1832 · RSI 67.7 → 64.1"}]), now_ms=NOW)
+
+
+def zro(**over):
+    return recs.as_fiche(rec("ZRO", close="2026-10-13T12:00:00.000Z", stop="1.9727",
+                             target={"price": "2.575", "kind": "weekly swing high"}, valid_until_ms=NOW + H4,
+                             verdicts=[{"at_ms": CLOSE, "element": "4h.structure_abc",
+                                        "label": "Pullback in an uptrend (A–B–C)", "value": "A 1.9641 · B 2.49 · C 1.9728"},
+                                       {"at_ms": CLOSE, "element": "ctx.oi_vs_72h", "label": "Open interest",
+                                        "value": "41715820 vs 38342693"}], **over), now_ms=NOW)
+
+
+def test_the_trigger_in_the_engine_s_words_its_values_its_timeframe_and_its_candle():
+    s = signal.of(io(), TTTTT)
+    assert (s["words"], s["values"], s["timeframe"], s["chart_tf"], s["when"]) == (
+        "Bearish divergence", "RSI 67.7 → 64.1", "Daily", "1d", "12 Oct 18:00")
+    s = signal.of(zro(), MOMENTUM)
+    assert (s["words"], s["values"], s["timeframe"], s["chart_tf"], s["when"]) == (
+        "Pullback in an uptrend", "A 1.9641 · B 2.49 · C 1.9728", "4h", "4h", "13 Oct 14:00")
+
+
+def test_a_sweep_reads_its_wick_beyond_its_level():
+    f = recs.as_fiche(rec("RENDER", side="short", verdicts=[{"at_ms": CLOSE, "element": "level.condition", "label": "Level",
+                     "value": "rejected 13 Oct 08:00 UTC: high 2.2299 above 2.2042 (swing high of 9 Oct 04:00 UTC), "
+                              "close 2.1186 back under"}]), now_ms=NOW)
+    s = signal.of(f, SWEEP)
+    assert (s["words"], s["values"], s["timeframe"]) == ("Swing high swept", "2.2299 > 2.2042", "4h")
+
+
+def test_the_signal_line_holds_the_live_rr_and_the_stop_distance_never_amber():
+    html = market.signal_block(io(), signal.of(io(), TTTTT), price=D("0.16493"))
+    text = re.sub(r"<[^>]+>", "|", html)
+    assert [t for t in text.split("|") if t.strip()] == [
+        "Short", "Bearish divergence", "RSI 67.7 → 64.1", " · Daily · 12 Oct 18:00", "RR 2.4", "stop −8.8 %"]
+    assert 'data-kind="plan"' in html and 'data-side="short"' in html and "data-fig" in html and "data-stopd" in html
+    assert market.AMBER_STOP_SHARE is None and "amb" not in html
+
+
+def test_alerts_only_when_a_criterion_fails_now_or_a_datum_is_stale():
+    f = zro()
+    capture = {"t_ms": NOW, "ctx": {"ZRO": ["37000000", "2.0248", "2.03", "-0.000016", "43200000"]}}
+    got = signal.alerts(f, MOMENTUM, capture=capture, oi_72h={"ZRO": D("38342693")}, candles_close_ms=NOW // H4 * H4,
+                        now_ms=NOW)
+    assert got == [("fail", "✗ Open interest · −3.5 % · higher than 72 h before")]
+    capture["ctx"]["ZRO"][0] = "40000000"
+    assert signal.alerts(f, MOMENTUM, capture=capture, oi_72h={"ZRO": D("38342693")},
+                         candles_close_ms=NOW // H4 * H4, now_ms=NOW) == []
+    io_ = io()
+    small = {"t_ms": NOW, "ctx": {"IO": ["6700000", "0.16493", "0.165", "0.000013", "2880000"]}}
+    got = signal.alerts(io_, TTTTT, capture=small, oi_72h={}, candles_close_ms=1791849600000, now_ms=NOW)
+    assert got == [("fail", "✗ 24h volume · $2.9M · over $5M"), ("stale", "Stale · Divergence · 13 Oct 02:00")]
+
+
+def test_the_stop_distance_follows_the_live_price_in_the_browser():
+    from openinterests.research.momentum_breakout import ui
+    js = ui.LIVE_JS
+    assert '[data-stopd]' in js and 'r.dataset.kind==="plan"' in js and '"stop −"' in js
+
+
+def test_a_recommendation_s_page_has_the_new_top_and_no_market_bar(tmp_path):
+    import json
+    from openinterests.research.momentum_breakout import market as m
+    (tmp_path / "strategies" / "ttttt").mkdir(parents=True)
+    (tmp_path / "strategies" / "ttttt" / "v4.json").write_text(json.dumps(TTTTT))
+    f = io()
+    f["strategy"] = {"id": "ttttt", "name": "Ttttt", "version": 4}
+    capture = {"t_ms": NOW, "ctx": {"IO": ["6700000", "0.16493", "0.165", "0.000013", "2880000"]},
+               "prev_day": {"IO": "0.1749"}}
+
+    def down(url):
+        raise OSError("down")
+    tops = signal.tops(tmp_path, [f], now_ms=NOW, capture=capture, get=down)
+    files = m.pages([f], root=tmp_path, capture=capture, marks={}, scan=None, now_ms=NOW, tops=tops)
+    page = files["market/io/index.html"]
+    assert 'class="sig"' in page and "Bearish divergence" in page and "Daily · 12 Oct 18:00" in page
+    assert 'class="mstrip"' not in page and "Countdown" not in page
+    assert "✗ 24h volume · $2.9M · over $5M" in page and "−5.7 %" in page
+    assert "Why this plan" in page                                     # the bottom block, as it is
+    #: without the caller's `top` (a page rendered by the order path's own tests), the former top
+    plain = m.pages([f], root=tmp_path, capture=capture, marks={}, scan=None, now_ms=NOW)["market/io/index.html"]
+    assert 'class="mstrip"' in plain and 'class="sig"' not in plain

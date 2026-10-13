@@ -122,6 +122,18 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #58
 @media(max-width:480px){.crit2{font-size:13px}.crit2 .val{font-size:12.5px}}
 .crit2 .now small{display:block;font-size:11px;color:#6E6E6A}
 """
+TOP_CSS = """
+/* THE TOP OF A RECOMMENDATION'S TRADE PAGE (Vincent, 2026-10-13, reviews 17-designer-review v3) */
+.hrow .end .chg{font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
+.sig{display:flex;align-items:center;gap:12px;margin:12px 16px 0;padding:12px 14px;border-radius:12px;background:#111113;border:1px solid #232327}
+.sig .mid{flex:1;min-width:0}.sig .what{font-size:16px;font-weight:600}
+.sig .vals{font-size:13.5px;color:#C8C8C4;font-variant-numeric:tabular-nums;margin-top:2px}.sig .vals i{font-style:normal;color:#6E6E6A}
+.sig .end{text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.sig .end b{display:block;font-size:22px;font-weight:600;line-height:1.1}
+.sig .end small{display:block;font-size:12.5px;color:#9A9A96;margin-top:2px}
+.flags{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 16px 0;font-size:13px;font-variant-numeric:tabular-nums}
+.flags .ko{color:#FB7185}.flags .st{color:#F0A93B}
+@media(min-width:900px){.sig{margin:14px 16px 0}"""
 DOCK_LAST = ".dock .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:#F0A93B;font-size:12.5px;text-align:center}"
 
 
@@ -235,7 +247,7 @@ a.ord{color:inherit}
 .crit .val{font-variant-numeric:tabular-nums;text-align:right}
 .crit .rule{grid-column:2/4;font-size:12px;color:#6E6E6A;margin-top:-6px}
 '''
-CSS = CSS + MOCK_CSS + POSITION_CSS + DOCK_LAST
+CSS = CSS + MOCK_CSS + POSITION_CSS + TOP_CSS + DOCK_LAST
 
 
 def _q(x, places="0.01") -> Decimal:
@@ -738,8 +750,68 @@ def plan_block(f, *, n, grey) -> str:
             f'<div class="hrs" data-rows>{rows}</div>{decision_in_block(f)}</div>')
 
 
+# -- the top of a recommendation's trade page (Vincent, 2026-10-13, reviews 17-designer-review v3) -------------
+
+#: THE DISTANCE TO THE STOP IN AMBER: not fixed before Vincent decides it on real cases (mandate rev. 4, §0bis.6)
+AMBER_STOP_SHARE = None
+
+
+def paris_day(ms_: int) -> str:
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%-d %b %H:%M")
+
+
+def stop_distance(f, price) -> "Decimal | None":
+    """The distance from `price` to the plan's stop, in % of the price; None once the stop is crossed."""
+    price, stop = D(str(price)), D(str(f["initial_stop"]))
+    room = (stop - price) if ui.is_short(f) else (price - stop)
+    return None if room <= 0 or price <= 0 else (room / price * 100)
+
+
+def change_line(coin: str, capture: "dict | None") -> str:
+    """Under the header's price: « −5.7 % 24h · $2.9M » — the 24h change and volume of the capture; nothing
+    when it is not read."""
+    values = (capture or {}).get("ctx", {}).get(coin)
+    if values is None:
+        return ""
+    change = cap.day_change(capture, coin)
+    vol = h(volume_text(values[4]).replace(" Vol", ""))
+    if change is None:
+        return f'<div class="chg"><span class="mut">24h · {vol}</span></div>'
+    c = change * 100
+    return (f'<div class="chg {"pos" if c > 0 else "neg" if c < 0 else ""}">{h(pct_text(c))} '
+            f'<span class="mut">24h · {vol}</span></div>')
+
+
+def signal_block(f, sig: "dict | None", *, price) -> str:
+    """THE SIGNAL LINE: the side's pill, the trigger in the engine's words, its values, its timeframe and the
+    signal candle's close; at the right the RR at the price shown and the distance to the stop — both follow the
+    live price (`ui.LIVE_JS`). Never amber until its threshold is fixed (`AMBER_STOP_SHARE`)."""
+    rr = ui.rr_now(f, price) if price is not None else None
+    dist = stop_distance(f, price) if price is not None else None
+    data = (f' data-net="main" data-coin="{h(f["instrument"])}" data-kind="plan"'
+            f' data-side="{"short" if ui.is_short(f) else "long"}" data-stop="{h(f["initial_stop"])}"'
+            f' data-target="{h(f["target"]["price"])}"')
+    what = vals = ""
+    if sig:
+        what = f'<div class="what">{h(sig["words"])}</div>'
+        tail = " · ".join(x for x in (sig["timeframe"], sig["when"]) if x)
+        vals = f'<div class="vals">{h(sig["values"])}<i> · {h(tail)}</i></div>'
+    return (f'<div class="sig"{data}>{ui.side_pill(f)}<div class="mid">{what}{vals}</div><div class="end">'
+            f'<b data-fig>{"RR " + str(rr) if rr is not None else "RR —"}</b>'
+            f'<small data-stopd>stop {"−" + str(_q(dist, "0.1")) + " %" if dist is not None else "—"}</small></div></div>')
+
+
+def flags(found: list) -> str:
+    """THE ALERTS, only when there is one: a criterion failing now in red, a stale datum in amber."""
+    if not found:
+        return ""
+    return '<div class="flags">' + "".join(
+        f'<span class="{"ko" if kind == "fail" else "st"}">{h(text)}</span>' for kind, text in found) + "</div>"
+
+
 def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summary=None,
-              now=None) -> str:
+              now=None, top=None) -> str:
     """A PLAN TO DECIDE, in the template of a trade (Vincent, 2026-10-06): its chart with
     the entry, stop and Target and the key levels that matter, the strategy, the trade
     block with Approve then Confirm, the plan's reasons at detection and now."""
@@ -756,7 +828,14 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                  held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
                                    {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
-    body = (head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
+    if top is not None and f.get("rec_signal") is not None:
+        #: A RECOMMENDATION'S TOP (Vincent, 2026-10-13, v3): the header with its 24h change, the Signal, the
+        #: alerts when there is one — Hyperliquid's bar is not on this page any more
+        upper = (head(coin, price, back="index.html", chip=change_line(coin, capture), strategy=ui.strategy_name(f))
+                 + signal_block(f, top.get("sig"), price=price) + flags(top.get("alerts") or []))
+    else:
+        upper = head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
+    body = (upper
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + again_block(f, n, summary)
             + plan_block(f, n=n, grey=grey) + "</div></div>"
@@ -913,7 +992,8 @@ def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
     return ui.shell(market_name(coin), "Markets", _live(body, coin, net), tabs=False)
 
 
-def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None) -> dict:
+def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None,
+          tops=None) -> dict:
     """Every market page, at its address (`ui.market_href`): a plan to decide, a trade
     running, or the standard view — for each plan's market and each captured market
     (reached from the search). A plan with a number is also at its trade's address
@@ -941,7 +1021,8 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):
             page = plan_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
                              now_ms=now_ms, history=hist(coin), summary=summary,
-                             now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms))
+                             now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
+                             top=(tops or {}).get(f["plan_id"]))
             current.setdefault(coin, page)
         else:
             continue
