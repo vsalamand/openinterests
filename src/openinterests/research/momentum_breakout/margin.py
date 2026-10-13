@@ -78,15 +78,28 @@ def choose(*, notional, limit, stop, short: bool, free, max_leverage) -> "tuple[
 _SHORT = re.compile(r"the free margin \$([\d.]+) does not cover the \$([\d.]+) position even at (\d+)× isolated")
 
 
-def short_line(why) -> "str | None":
-    """THE MARGIN REFUSAL IN ONE SHORT LINE (Vincent, 2026-10-13, the trade page beside Approve), from `choose`'s
-    own sentence and figures: « Free margin $5.37 · $18.85 needed at 3× » — the needed margin is the notional over
-    the rule's leverage; None for any other reason."""
+def figures(why) -> "tuple | None":
+    """(free margin, margin needed, leverage) of `choose`'s margin refusal, or None for any other reason."""
     m = _SHORT.search(why or "")
     if m is None:
         return None
     free, notional, lev = D(m.group(1)), D(m.group(2)), int(m.group(3))
-    return f"Free margin ${free:.2f} · ${(notional / lev).quantize(D('0.01')):.2f} needed at {lev}×"
+    return free, (notional / lev).quantize(D("0.01")), lev
+
+
+def short_line(why) -> "str | None":
+    """THE MARGIN REFUSAL IN ONE SHORT LINE (Vincent, 2026-10-13, the trade page beside Approve), from `choose`'s
+    own sentence and figures: « Free margin $5.37 · $18.85 needed at 3× » — the needed margin is the notional over
+    the rule's leverage; None for any other reason."""
+    got = figures(why)
+    return None if got is None else f"Free margin ${got[0]:.2f} · ${got[1]:.2f} needed at {got[2]}×"
+
+
+def status_words(why) -> "str | None":
+    """The same refusal in the decision header's words (v6, Vincent 2026-10-13): « free margin $5.37, $38.84
+    needed »; None for any other reason."""
+    got = figures(why)
+    return None if got is None else f"free margin ${got[0]:.2f}, ${got[1]:.2f} needed"
 
 
 def liquidation(entry, lev: int, max_leverage: int, *, short: bool = False) -> Decimal:

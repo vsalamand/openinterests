@@ -264,6 +264,22 @@ DECIDE_JS = r"""
     block.replaceWith(nb); block = nb;
     if (window.oiHeldLines && s.lines) window.oiHeldLines(s.lines);
   }
+  //: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason, in order — not a
+  //: recommendation · not listed on Testnet · the page's own (window passed, stale data) · the desk's (margin…) —
+  //: else « Takeable »; the trade card's leverage from the margin rule. A page without it keeps its line.
+  var st = document.getElementById("oistatus");
+  function status(s) {
+    if (!st) return false;
+    var why = null, own = st.dataset.block || "";
+    if (s.panel === "recommendation" && s.short && s.short !== "Not listed on Testnet") why = s.short.charAt(0).toLowerCase() + s.short.slice(1);
+    else if (own) why = own;
+    else if (s.panel === "recommendation") why = "not listed on Testnet";
+    else if (s.block) why = s.block;
+    st.textContent = why ? "Not takeable · " + why : "Takeable";
+    st.className = why ? "no" : "ok";
+    if (s.lev) document.querySelectorAll("[data-lev]").forEach(function (e) { e.textContent = s.lev + "\u00d7 isolated"; });
+    return !!why;
+  }
   function draw(s, say, bad) {
     var html = "";
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
@@ -279,8 +295,9 @@ DECIDE_JS = r"""
       rows(s);
       //: IN THE TRADE BLOCK, APPROVE THEN CONFIRM — no Reject, no sentence (Vincent, 2026-10-06):
       //: a plan not confirmed sends nothing.
-      html = (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
-        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", !!s.refusal]) : buttons(["confirm", "Confirm trade", !!s.refusal]));
+      var off = status(s) || !!s.refusal;
+      html = (s.refusal && !st ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
+        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
       later(5000);
     } else if (s.panel === "approved") {
       rows(s); html = steps(s.steps); later(1500);
@@ -291,7 +308,7 @@ DECIDE_JS = r"""
       later(5000);
     }
     //: NO ORDER CAN LEAVE: the reason in one line beside Approve, unmistakably off (Vincent, 2026-10-13)
-    else if (s.panel === "recommendation") { html = '<p class="why">⛔ ' + esc(s.short || s.say) + "</p>" + buttons(["approve", "Approve trade", true]); }
+    else if (s.panel === "recommendation") { status(s); html = (st ? "" : '<p class="why">⛔ ' + esc(s.short || s.say) + "</p>") + buttons(["approve", "Approve trade", true]); }
     else { html = "<h3>No decision here</h3><p>" + esc(s.say) + "</p>"; }
     //: NO SENTENCE WHEN ALL WENT WELL (Vincent, 2026-10-09 and 2026-10-12): a press's answer shows only when refused
     if (say && bad) html += '<p class="why">' + esc(say) + "</p>";

@@ -38,3 +38,22 @@ def test_an_order_that_cannot_leave_shows_its_reason_beside_a_neutral_disabled_a
     assert ".bact .decide .go:disabled" in market.CSS and "#1F1F23" in market.CSS
     #: after the state's other rules: the grey wins over the opacity of every disabled button
     assert market.CSS.index(market.OFF_CSS) > market.CSS.index(".bact .decide button:disabled{opacity:.35")
+
+
+def test_the_decision_header_s_status_words_and_leverage(tmp_path, sdk_types):
+    from tests.test_parcours_common import Path_
+    from openinterests.research.momentum_breakout import web
+    assert mg.status_words("the free margin $5.37 does not cover the $194.20 position even at 5× isolated, 2 % kept") \
+        == "free margin $5.37, $38.84 needed"
+    s = Path_(tmp_path)
+    r = s.recs["other"]
+    s.propose()
+    st = s.desk().state(r["id"])
+    assert st["block"] is None and st["lev"] == 7                          # the quote's leverage, nothing blocks
+    s.tn.sc.t += 60
+    s.tn.book.withdrawable = D("5.37")
+    st = s.desk().state(r["id"])
+    assert re.fullmatch(r"free margin \$5\.37, \$\d+\.\d\d needed", st["block"]) and st["lev"] == 7
+    js = web.DECIDE_JS
+    assert 'getElementById("oistatus")' in js and '"Not takeable · " + why' in js and '"Takeable"' in js
+    assert "s.refusal && !st" in js                                       # no second message beside the button
