@@ -451,7 +451,7 @@ def test_a_long_is_sized_on_the_profile_max_and_sends_exactly_the_quote_shown(tm
     tn.notify()
     tn.sc.press("a", PID)
     screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
-    assert "Order: buy <b>180 COINA</b> at ≤ <b>3.4569</b>" in screen and "(max $50)" in screen
+    assert "Entry <b>≤ 3.4569</b>\nSize <b>180 COINA</b>" in screen
     [shown] = _quotes(tn, "shown")
     assert (shown["qty"], shown["risk_budget_usd"], shown["risk_source"], shown["risk_basis"]) == \
         ("180", "50.00", "max", "max $50")
@@ -474,7 +474,7 @@ def test_the_profile_changed_between_approve_and_confirm_shows_a_new_quote(tmp_p
     profile.write_risk(tn.sc.root, "usd", "40", at_ms=NOW)
     assert tn.sc.press("c", PID)["verdict"] != "approuvée"
     screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
-    assert "Order: buy <b>144 COINA</b>" in screen and "(max $40)" in screen
+    assert "Size <b>144 COINA</b>" in screen
     tn.cycle(dt=2)
     assert tn.orders(buy=True) == []
     assert tn.sc.press("c", PID)["verdict"] == "approuvée"

@@ -203,9 +203,10 @@ def test_the_card_names_the_testnet_order_and_its_price(tmp_path, sdk_types):
     tn.sc.press("a", PID)
     screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
     #: SHOWN = SENT (2026-10-12): the exact order — the IOC limit 0.2 % over the ask 3.45, the size at it
-    assert "Order: buy <b>361 COINA</b> at ≤ <b>3.4569</b>" in screen
-    assert "Stop loss <b>3.1800</b>" in screen and "Target <b>3.6200</b>" in screen
-    assert "Risk <b>−$99.96</b> at 3.4569 (1 % of $10,000)" in screen
+    assert "Entry <b>≤ 3.4569</b>\nSize <b>361 COINA</b> · $1,248" in screen
+    assert "Stop loss <b>3.1800</b>" in screen and "Target <b>3.6200</b> · weekly swing high\n" in screen
+    #: no Risk line (Vincent, 2026-10-13): the stop loss states it
+    assert "Risk " not in screen and "Order: " not in screen
     assert tn.book.calls == []                       # nothing before Confirm
 
 
