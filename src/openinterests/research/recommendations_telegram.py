@@ -121,7 +121,7 @@ def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, 
                             off=None if testnet else (off or tg.NO_ORDER_DEFAULT))
         return "\n".join([_b(esc(r["strategy"]["name"])), body])
     d, coin, n = _decimals(r), r["instrument"], figures(r)
-    side = "LONG" if _long(r) else "SHORT"
+    side = tg.side_word(r)
     #: THE STRATEGY FIRST, on its own line (Vincent, 2026-10-10: « identifier facilement la stratégie »)
     lines = [_b(esc(r["strategy"]["name"])),
              _b(f"{label(number)} {coin} · {side}") + esc(" · Testnet order" if testnet else " · recommendation"),
@@ -199,7 +199,7 @@ def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | 
     """A SHORT's confirmation screen, in Momentum's grammar (`testnet.confirmation`): the order Confirm
     sends — exactly the quote shown (2026-10-12), a sale at its limit at least."""
     d, coin, n = _decimals(r), r["instrument"], figures(r, quote)
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), ""]
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), "", esc(tg.side_word(r, quote))]
     lines += trade_lines(r, price, testnet=True, quote=quote)[:1]
     size = f"{tg.qty_text(n['qty'])} {coin}" if quote is not None else f"≈ {tg.qty_text(n['qty'])} {coin}"
     lines.append(f"Order: sell {_b(esc(size))} " + esc("at ≥ ") + _b(tg.price_text(n["limit"], d)))

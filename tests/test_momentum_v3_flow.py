@@ -65,7 +65,7 @@ def test_the_detection_sends_one_list_that_says_no_order_can_be_sent(tmp_path):
     assert "<i>" not in text
 
 
-CARD = """<b>#1 COINA · LONG</b> · recommendation
+CARD = """<b>#1 COINA · 🟢 Long</b> · recommendation
 ⏰ Valid until <b>Sun 4 Oct, 02:00</b>
 <b>⛔ No order can be sent: Testnet orders are off.</b>
 

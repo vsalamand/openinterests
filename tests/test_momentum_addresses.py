@@ -102,16 +102,16 @@ def test_the_market_is_one_strip_under_its_name_and_the_orders_one_link():
     assert '"net":"test"' in page
 
 
-def test_hyperliquid_s_own_leverage_before_the_order_never_the_exposure():
+def test_no_leverage_before_the_order_the_side_alone():
+    """THE LEVERAGE ONLY WHEN TRUE (Vincent, 2026-10-13): the account's setting for the market is not the one
+    the order is sent at — the quote's, from Approve on (`market.side_text`)."""
     f = json.loads((DATA.parent.parent / "web" / "data" / "mbs-AAVE-2026100308-2026100316.json").read_text())
     f["execution"] = dict(f["execution"], state="not entered", declared=None)
     f["decision"] = dict(f["decision"], choice="pending")
-    page = market.plan_view(f, candles=[], capture=None, marks={"AAVE": D("182.23")}, account=D("99.07"),
-                            now_ms=1791086460000, lev={"value": 10, "cross": True})
-    assert '<span class="tag">Long · 10× cross</span>' in page
     bare = market.plan_view(f, candles=[], capture=None, marks={"AAVE": D("182.23")}, account=D("99.07"),
                             now_ms=1791086460000)
-    assert '<span class="tag">Long</span>' in bare
+    assert '<span class="tag">Long</span>' in bare and "× cross" not in bare
+    assert not hasattr(market, "asset_leverage")
 
 
 def test_the_chart_names_the_important_levels_above_the_target_only():
@@ -144,26 +144,6 @@ def test_the_chart_never_frames_before_its_first_candle_and_reads_more_when_shor
     from openinterests.research.momentum_breakout import chart
     assert "Math.max(0, n - shown)" in chart.DRAW_JS
     assert "p.bars.length < %d" % (chart.FRAMES[14400] + 10) in chart.SWITCH_JS
-
-
-def test_the_leverage_is_read_from_hyperliquid_s_active_asset_data(monkeypatch):
-    import io
-    asked = []
-
-    class Reply(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    def urlopen(req, timeout):
-        asked.append(json.loads(req.data))
-        return Reply(json.dumps({"leverage": {"type": "cross", "value": 10}}).encode())
-    monkeypatch.setattr(market.urllib.request, "urlopen", urlopen)
-    assert market.asset_leverage("0xabc", "SUI") == {"value": 10, "cross": True}
-    assert asked == [{"type": "activeAssetData", "user": "0xabc", "coin": "SUI"}]
-    assert market.asset_leverage(None, "SUI") is None and len(asked) == 1     # no account, no read
 
 
 def test_levels_within_2_percent_are_one_line_the_more_important_kept():

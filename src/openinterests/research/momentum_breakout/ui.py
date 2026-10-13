@@ -2,11 +2,12 @@
 `UX-FIGEE.md`): the Screener as the home page, the same on the phone and the desktop.
 
 - The Screener lists only the trade candidates — the plans in their window, still
-  to decide — under the open positions; a plan that cannot be executed on Testnet
+  to decide, tradable now (Vincent, 2026-10-13): no position (Positions lists them), no plan whose
+  stop the price has crossed, none on a market in position; a plan that cannot be executed on Testnet
   (not listed there, a builder-deployed « xyz: » market) stays visible in grey, as
-  in Telegram, and never looks approvable. Each row: logo, name, 24h volume, the
-  price, and the one figure that matters — the RR at the price now for a plan, the
-  P&L since the fill for a position.
+  in Telegram, and never looks approvable. Each row: logo, name, its side (« Long » green, « Short »
+  red), 24h volume, the price, and the one figure that matters — the RR at the price now for a plan, in
+  neutral white, the change since the fill for a position, a short's gaining as the price falls.
 - The header: the strategy, a small search icon, « Last scan HH:MM Paris » and a
   countdown to the next scheduled scan (no scan button: a scan costs 501 to 1,102
   of Hyperliquid's weight, Vincent 2026-10-05).
@@ -101,12 +102,32 @@ def executable(f, testnet_marks: dict) -> bool:
     return ":" not in f["instrument"] and f["instrument"] in testnet_marks
 
 
+def is_short(f) -> bool:
+    return f.get("direction") == "short"
+
+
 def rr_now(f, price) -> "Decimal | None":
-    """The RR of an order sent at `price`: to the plan's Target over to its stop."""
+    """The RR of an order sent at `price`: to the plan's Target over to its stop, both sides (Vincent,
+    2026-10-13). None once the price has crossed the stop — at or under a long's, at or above a short's."""
     price, stop, target = D(str(price)), D(f["initial_stop"]), D(f["target"]["price"])
-    if price <= stop:
+    gain, loss = (price - target, stop - price) if is_short(f) else (target - price, price - stop)
+    if loss <= 0:
         return None
-    return ((target - price) / (price - stop)).quantize(D("0.1"), rounding=ROUND_HALF_UP)
+    return (gain / loss).quantize(D("0.1"), rounding=ROUND_HALF_UP)
+
+
+def change_pct(f, mark) -> "Decimal | None":
+    """A position's change since its fill, in %, as the position gains: a short gains as the price falls."""
+    if mark is None:
+        return None
+    change = (D(str(mark)) / D(f["execution"]["declared"]["entry_price"]) - 1) * 100
+    return (-change if is_short(f) else change).quantize(D("0.01"))
+
+
+def side_pill(f) -> str:
+    """LONG AND SHORT AT A GLANCE (Vincent, 2026-10-13): « Long » green, « Short » red."""
+    return ('<span class="pill side short">Short</span>' if is_short(f)
+            else '<span class="pill side">Long</span>')
 
 
 # -- the page ------------------------------------------------------------------------
@@ -193,7 +214,7 @@ nav.desk{display:none}
  .page{max-width:976px;margin:0 auto}
  .stratrow{margin:16px 0 0;justify-content:flex-start}.strat{flex:none}
  .scanline,.lh,.row,.empty{padding-left:12px;padding-right:12px}
- .lh.m,.row .sub,.row .end,.row .name .pill{display:none}
+ .lh.m,.row .sub,.row .end,.row .name .pill:not(.side){display:none}
  .row .sub.named{display:block}.row .sub.named .vol{display:none}.row .sub.named .by::before{content:none}
  .lh.d{display:flex}
  .col{display:block;width:130px;text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
@@ -225,9 +246,10 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
   var v=mids[r.dataset.coin];if(v===undefined)return;var p=+v;
   r.querySelectorAll("[data-px]").forEach(function(e){e.textContent=money(p);});
   r.querySelectorAll("[data-fig]").forEach(function(f){
+  var sh=r.dataset.side==="short";
   if(r.dataset.kind==="plan"){var s=+r.dataset.stop,t=+r.dataset.target;
-    f.textContent=p>s?"RR "+((t-p)/(p-s)).toFixed(1):"RR —";}
-  else if(r.dataset.kind==="position"){var e=+r.dataset.entry,c=(p/e-1)*100;
+    f.textContent=sh?(p<s?"RR "+((p-t)/(s-p)).toFixed(1):"RR —"):(p>s?"RR "+((t-p)/(p-s)).toFixed(1):"RR —");}
+  else if(r.dataset.kind==="position"){var e=+r.dataset.entry,c=(sh?-1:1)*(p/e-1)*100;
     f.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(2)+" %";
     f.classList.toggle("pos",c>0);f.classList.toggle("neg",c<0);}});
 });}
@@ -386,11 +408,12 @@ def strategy_name(f: dict) -> str:
 def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None):
     extra_cols = _cols(f, kind, price=price, volume=volume, figure=figure, fig_class=fig_class)
     data = (f' data-net="{net}" data-coin="{h(f["instrument"])}" data-kind="{kind}"'
+            f' data-side="{"short" if is_short(f) else "long"}"'
             + (f' data-stop="{h(f["initial_stop"])}" data-target="{h(f["target"]["price"])}"'
                if kind == "plan" else
                f' data-entry="{h(f["execution"]["declared"]["entry_price"])}"'))
     pill = '<span class="pill">● Open</span>' if kind == "position" else ""
-    inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{pill}</div>'
+    inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{side_pill(f)}{pill}</div>'
              f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_name(f))}</span></div></div>'
              f'{extra_cols}'
              f'<div class="end"><div class="px" data-px>{h(price)}</div>'
@@ -400,8 +423,10 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int) -> str:
-    """The home page's body: header, then the positions and the trade candidates."""
+def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset()) -> str:
+    """The home page's body: header, then the plans tradable now (Vincent, 2026-10-13): no position — Positions
+    lists them —, no plan whose stop the price has crossed, none on a market where a position is open, whatever
+    its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's."""
     ctx = (capture or {}).get("ctx", {})
     last = scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None
     nxt = next_scan_ms(now_ms)
@@ -414,31 +439,23 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int) ->
             '<div class="lh d"><span class="grow">Asset</span><span class="col st">Status</span>'
             '<span class="col">24h vol</span><span class="col">Last price</span>'
             '<span class="col">Target</span><span class="col">RR</span></div>')
+    in_position = set(held) | {f["instrument"] for f in fiches if is_open(f)}
     rows = []
-    for f in sorted((f for f in fiches if is_open(f)), key=lambda x: x["execution"]["declared"]["at"]):
-        mark = testnet_marks.get(f["instrument"])
-        entry = D(f["execution"]["declared"]["entry_price"])
-        change = None if mark is None else ((D(mark) / entry - 1) * 100).quantize(D("0.01"))
-        rows.append((0, 0, _row(
-            f, "position", price=price_text(mark) if mark is not None else "price unavailable",
-            volume=volume_text(ctx[f["instrument"]][4]) if f["instrument"] in ctx else "",
-            figure=("—" if change is None else f'{"+" if change > 0 else "−" if change < 0 else ""}'
-                    f'{abs(change)} %'),
-            fig_class="pos" if change and change > 0 else "neg" if change and change < 0 else "",
-            grey=False, href=page_href(f), net="test")))
-    for f in (f for f in fiches if is_candidate(f, now_ms)):
+    for f in (f for f in fiches if is_candidate(f, now_ms) and f["instrument"] not in in_position):
         values = ctx.get(f["instrument"])
         price = D(values[1]) if values else D(f["execution"]["suggested"]["entry_price"])
         rr = rr_now(f, price)
+        if rr is None:                                  # its stop crossed: not tradable now
+            continue
         grey = not executable(f, testnet_marks)
-        rows.append((1, -(rr or D(-1)), _row(
+        rows.append((-rr, _row(
             f, "plan", price=price_text(price), volume=volume_text(values[4]) if values else "",
-            figure=f"RR {rr}" if rr is not None else "RR —", fig_class="mut" if grey else "pos",
+            figure=f"RR {rr}", fig_class="mut" if grey else "",
             grey=grey, href=page_href(f), net="main")))
     if not rows:
         return head + (f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} '
                        f'Paris.</div>')
-    return head + "".join(r for _a, _b, r in sorted(rows, key=lambda x: (x[0], x[1])))
+    return head + "".join(r for _k, r in sorted(rows, key=lambda x: x[0]))
 
 
 def search_body(fiches, *, capture) -> str:
@@ -473,11 +490,10 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, positions_html: str) -> dict:
-    """The pages of the frozen UX this delivery writes: the Screener at the home
-    page and at its former address, the search, and Positions at its own."""
+def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset()) -> dict:
+    """The pages of the frozen UX this delivery writes: the Screener at the home page and at its former
+    address, and the search. Positions is `trades.pages`' — one source (2026-10-13)."""
     home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
-                                                       testnet_marks=testnet_marks, now_ms=now_ms))
+                                                       testnet_marks=testnet_marks, now_ms=now_ms, held=held))
     return {**assets(), "index.html": home, "screener.html": home,
-            "search.html": shell("Search", "Markets", search_body(fiches, capture=capture)),
-            "positions.html": shell("Positions", "Positions", positions_html)}
+            "search.html": shell("Search", "Markets", search_body(fiches, capture=capture))}

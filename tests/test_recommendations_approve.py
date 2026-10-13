@@ -53,9 +53,11 @@ class Scene:
         self.n = 0
 
     def info(self, body):
-        meta = {"universe": [{"name": "SOL", "szDecimals": 2}]}
+        meta = {"universe": [{"name": "SOL", "szDecimals": 2, "maxLeverage": 10}]}
         if body["type"] == "l2Book":                                     # the book at the mark, one tick each side
             return {"levels": [[{"px": self.mark}], [{"px": self.mark}]]}
+        if body["type"] == "clearinghouseState":                         # the free margin the quote's leverage reads
+            return {"withdrawable": "1000"}
         return meta if body["type"] == "meta" else (meta, [{"markPx": self.mark}])
 
     def proposal(self):
@@ -78,7 +80,7 @@ def test_approve_then_confirm_on_a_recommendation_writes_one_decision(tmp_path):
     assert s.proposal()["network"] == "testnet"
     s.tap("o", s.proposal()["message_id"])
     mid, card = s.card()
-    assert card["text"].splitlines()[:2] == ["<b>Ttttt</b>", "<b>#1 SOL · LONG</b> · Testnet order"]
+    assert card["text"].splitlines()[:2] == ["<b>Ttttt</b>", "<b>#1 SOL · 🟢 Long</b> · Testnet order"]
     assert [b["text"] for b in card["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
     s.tap("a", mid)
     text = s.double.envoyes[mid]["text"]

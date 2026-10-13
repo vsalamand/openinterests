@@ -57,8 +57,10 @@ def test_the_home_lists_a_plan_still_to_decide_with_its_rr_at_the_price_now():
 
 
 def test_a_position_shows_its_p_and_l_since_the_fill_at_testnet_s_price():
-    body = ui.screener_body([AAVE], scan=SCAN, capture=capture_of(AAVE=("182.3", 10488289)),
-                            testnet_marks={"AAVE": D("182.565")}, now_ms=SUN_1000)
+    """On Positions — Markets lists the plans tradable now only (Vincent, 2026-10-13)."""
+    from openinterests.research.momentum_breakout import trades
+    body = trades.positions_body([AAVE], capture=capture_of(AAVE=("182.3", 10488289)),
+                                 marks={"AAVE": D("182.565")})
     assert rows(body) == ["AAVE"] and "● Open" in body
     assert "$182.57" in body or "$182.565" in body
     assert "+0.55 %" in body and 'data-net="test"' in body
@@ -72,13 +74,13 @@ def test_a_plan_testnet_cannot_execute_is_grey(coin, marks):
     assert 'class="row grey"' in body and 'class="fig mut"' in body and "RR 1.7" in body
 
 
-def test_positions_come_first_then_the_plans_by_rr():
+def test_the_plans_by_rr_and_no_position():
     low = a_plan("ETH", stop="2600", target="2800", price="2700")           # RR 1.0
     high = a_plan("SOL", stop="118", target="140", price="120")             # RR 10.0
     body = ui.screener_body([low, AAVE, high], scan=SCAN,
                             capture=capture_of(ETH=("2700", 9e8), SOL=("120", 1e8), AAVE=("182.3", 1e7)),
                             testnet_marks={"AAVE": D("182.565"), "ETH": D(1), "SOL": D(1)}, now_ms=SUN_1000)
-    assert rows(body) == ["AAVE", "SOL", "ETH"]
+    assert rows(body) == ["SOL", "ETH"]
 
 
 def test_without_a_candidate_the_list_says_when_the_next_scan_runs():
@@ -126,7 +128,7 @@ def test_the_screener_is_the_home_page_and_keeps_its_former_address(tmp_path):
     cap.append(tmp_path, {**capture_of(AAVE=("182.3", 10488289)), "t_ms": SUN_1000 - 60_000})
     files = pages.render_live(tmp_path, [AAVE], rendered_ms=SUN_1000, marks={"AAVE": D("182.565")})
     assert files["index.html"] == files["screener.html"]
-    assert "Last scan 10:00 Paris" in files["index.html"] and "$10.5M Vol" in files["index.html"]
+    assert "Last scan 10:00 Paris" in files["index.html"] and "$10.5M Vol" in files["positions.html"]
     assert {"search.html", "positions.html"} <= set(files)
     assert 'href="positions.html"' in files["index.html"] and "+0.55 %" in files["positions.html"]
 

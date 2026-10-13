@@ -415,13 +415,14 @@ def test_the_quote_records_the_risk_and_its_source(tmp_path):
     from openinterests.research.momentum_breakout import quotes
     _set(tmp_path, "400", ("usd", "3"))
     plan = dict(_plan(tmp_path), entry_window={"max_price": "101"})
-    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101")
+    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="1000", max_leverage=10)
     assert why == "" and q["risk_budget_usd"] == "3.00" and q["risk_source"] == "max" and q["risk_basis"] == "max $3"
     #: the max changes before Confirm: the quote is no longer sendable as it is
     profile.write_risk(tmp_path, "usd", "2", at_ms=NOW)
-    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2).startswith("the size at the limit is now")
+    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2, free="1000", max_leverage=10).startswith(
+        "the size at the limit is now")
     profile.write_risk(tmp_path, "usd", "3", at_ms=NOW)
-    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2) == ""
+    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2, free="1000", max_leverage=10) == ""
 
 
 def test_no_order_path_reads_capital_json_for_the_risk_any_more():
@@ -536,7 +537,7 @@ def test_without_a_profile_a_card_and_a_block_say_what_is_missing_never_a_zero(t
     card = tg.plan_card(f, 1, price=("3.45", NOW))
     assert "Size <b>—</b> · Allocated capital not set" in card and "≈ 0" not in card and "$0" not in card
     n = tg.numbers(f, price=("3.45", NOW))
-    block = market.plan_block(f, n=n, lev=None, grey=False)
+    block = market.plan_block(f, n=n, grey=False)
     assert "<span>Size</span><b>— · Allocated capital not set</b>" in block
     #: NO RISK LINE IN THE BLOCK (Vincent, 2026-10-13: it repeated the SL)
     assert "<span>Risk</span>" not in block
@@ -547,7 +548,7 @@ def test_the_trade_block_has_no_risk_line_before_or_at_confirm(tmp_path):
     from tests.momentum_v3_example import v3_fiche
     _set(tmp_path, "400", ("usd", "3"))
     f = profile.attach(tmp_path, v3_fiche())
-    block = market.plan_block(f, n=tg.numbers(f, price=("3.45", NOW)), lev=None, grey=False)
+    block = market.plan_block(f, n=tg.numbers(f, price=("3.45", NOW)), grey=False)
     rows = market.quote_rows(f, {"limit_px": "3.4569", "qty": "10", "side": "long", "risk_budget_usd": "3.00",
                                  "risk_basis": "max $3", "risk_allocated_usd": "400"})
     for html in (block, rows):

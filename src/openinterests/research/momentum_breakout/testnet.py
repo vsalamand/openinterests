@@ -481,7 +481,8 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     and buy at it at most."""
     from .targets import rr as rr_of
     d, coin = tg.plan_decimals(fiche), fiche["instrument"]
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), ""]
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), "",
+             esc(tg.side_word(fiche, quote))]
     n = tg.numbers(fiche, price=price)
     if quote is not None:
         #: SHOWN = SENT (2026-10-12): the order's exact limit and size, those Confirm sends

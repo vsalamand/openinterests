@@ -77,16 +77,19 @@ def too_close(entry, stop, liq, *, short: bool = False) -> "str | None":
 
 
 def isolate(*, coin: str, notional, limit, stop, short: bool, free, max_leverage,
-            set_leverage, read_leverage) -> "tuple[dict | None, str]":
+            set_leverage, read_leverage, confirmed=None) -> "tuple[dict | None, str]":
     """BEFORE THE ORDER: the leverage, the estimate at the order's limit and its safety distance,
     then the setting sent (`set_leverage(coin, lev)`, isolated) and READ BACK
     (`read_leverage(coin) -> (mode, value)`). `(facts, "")` when the order may leave, else
-    `(None, why)` — nothing is set when the rules refuse, no order without the read-back."""
+    `(None, why)` — nothing is set when the rules refuse, no order without the read-back. `confirmed`: the
+    leverage the confirmed quote showed — another one now is refused, never set (shown = sent, 2026-10-13)."""
     notional, free = D(str(notional)), D(str(free))
     lev = leverage(notional, free, max_leverage)
     if lev is None:
         return None, (f"the free margin ${free:.2f} does not cover the ${notional:.2f} position even "
                       f"at the contract's {int(max_leverage or 0)}× maximum, 2 % kept")
+    if confirmed is not None and lev != int(confirmed):
+        return None, f"the leverage is now {lev}× isolated, not {int(confirmed)}×"
     liq = liquidation(limit, lev, max_leverage, short=short)
     why = too_close(limit, stop, liq, short=short)
     if why:

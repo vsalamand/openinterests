@@ -572,13 +572,21 @@ def no_order_reason(proposee: dict) -> str:
     return NO_ORDER_DEFAULT
 
 
+def side_word(f: dict, quote: "dict | None" = None) -> str:
+    """LONG AND SHORT AT A GLANCE (Vincent, 2026-10-13) — Telegram has no colours: 🟢 Long, 🔴 Short; with a
+    quote, its isolated leverage (the one the order is sent at)."""
+    word = "🔴 Short" if f.get("direction") == "short" else "🟢 Long"
+    lev = (quote or {}).get("leverage")
+    return f"{word} · {lev}× isolated" if lev else word
+
+
 def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=None,
               off=None) -> str:
     """THE RULES-v3 CARD, in the message grammar. `price` is `(mark, at_ms)`:
     Testnet's for a Testnet order (`testnet = {"proposee", "busy"}`), else
     Mainnet's; `off` says why no order can be sent (no button then)."""
     head = "Testnet order" if testnet else "recommendation"
-    lines = [_b(f"{label(number)} {fiche['instrument']} · LONG") + esc(f" · {head}"),
+    lines = [_b(f"{label(number)} {fiche['instrument']} · {side_word(fiche)}") + esc(f" · {head}"),
              f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}"]
     state = approval_refusal(fiche, price, testnet=bool(testnet))
     if state and state.startswith("Closed"):

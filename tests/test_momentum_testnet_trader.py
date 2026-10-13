@@ -866,7 +866,7 @@ def test_the_card_opens_as_its_4h_chart_and_its_screens_follow_in_its_caption(tm
     picture.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 64)
     tn.sc.open(PID)
     card = tn.sc.double.envoyes[tn.sc.card(PID)]
-    assert card["photo"] == str(picture) and card["text"].startswith("<b>#1 COINA · LONG</b>")
+    assert card["photo"] == str(picture) and card["text"].startswith("<b>#1 COINA · 🟢 Long</b>")
     assert card["reply_markup"] is not None
     tn.sc.press("a", PID)
     assert tn.sc.double.envoyes[tn.sc.card(PID)]["text"].startswith("<b>Confirm #1 COINA?</b>")

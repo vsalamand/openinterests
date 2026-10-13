@@ -342,9 +342,14 @@ class Service:
                                      at_send=True)
             read = self._display_read if phase == "peek" else self._testnet_info
             meta, _ctx = read({"type": "metaAndAssetCtxs"})
-            szd = next(int(a["szDecimals"]) for a in meta["universe"] if a["name"] == coin)
+            asset = next(a for a in meta["universe"] if a["name"] == coin)
+            szd, top = int(asset["szDecimals"]), int(asset.get("maxLeverage") or 0)
             levels = read({"type": "l2Book", "coin": coin})["levels"]
             book = D(str(levels[0][0]["px"] if tn.is_short(plan) else levels[1][0]["px"]))
+            #: THE QUOTE'S ISOLATED LEVERAGE (Vincent, 2026-10-13): on the account's free margin, read as the
+            #: trader reads it before the order (`trader._free_margin`)
+            account = json.loads(mb_trader.paths(self._momentum)["state"].read_text())["account"]
+            free = D(str(read({"type": "clearinghouseState", "user": account})["withdrawable"]))
         except mb_trader.BaseUnread as exc:                 # the reference amount, said as the trader says it
             return {"ok": False, "quote": None, "why": str(exc)}
         except Exception as exc:                            # noqa: BLE001 — no figures, no Confirm
@@ -358,11 +363,12 @@ class Service:
             if shown is not None:
                 kept = {k: v for k, v in shown.items() if k not in ("intention_id", "event", "via", "at_ms")}
                 #: the confirmed line keeps the shown one's id: the trader sends the figures that were shown
-                moved = quotes.sendable(kept, plan, book=book, sz_decimals=szd)
+                moved = quotes.sendable(kept, plan, book=book, sz_decimals=szd, free=free, max_leverage=top)
                 if not moved:
                     return {"ok": True, "quote": quotes.record(self._approval_dir, ident, kept, quotes.CONFIRMED,
                                                                via="press", now_ms=now_ms), "why": ""}
-        q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=proposition["limit_px"])
+        q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=proposition["limit_px"], free=free,
+                              max_leverage=top)
         if q is None:
             return {"ok": False, "quote": None, "why": why}
         if phase == "peek":

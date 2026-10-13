@@ -278,7 +278,7 @@ def test_what_is_shown_is_what_is_sent(tmp_path, sdk_types, which, channel):
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     card_text = s.tn.sc.double.envoyes[card]["text"]
     stop = _num(r"Stop loss ([\d.,]+)", card_text)
-    assert "· LONG" in card_text
+    assert "· 🟢 Long" in card_text
     d = s.desk()
     if channel == "web":
         d.press(r["id"], "approve")

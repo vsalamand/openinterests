@@ -364,13 +364,14 @@ class Desk:
     # -- shown = sent: the block's figures, the steps, the position in place (2026-10-12) ---------------
 
     def _quote_view(self, f, proposition, phase) -> dict:
-        """The block's rows from a quote — computed now (« peek »), or the one shown or confirmed."""
+        """The block's rows from a quote — computed now (« peek »), or the one shown or confirmed — and its side
+        tag: the side alone before Approve, with the quote's isolated leverage from Approve on (2026-10-13)."""
         from . import market, quotes
         if phase == "peek":
             got = self.service.coter(proposition, "peek")
             q = got["quote"]
             if q is None:
-                return {"quote_why": got["why"]}
+                return {"quote_why": got["why"], "side": market.side_text(f)}
         else:
             q = quotes.last(self.service._approval_dir, proposition["intention_id"],
                             quotes.SHOWN if phase == "shown" else quotes.CONFIRMED)
@@ -378,6 +379,7 @@ class Desk:
                 return {}
         view = dict(f, reference_capital_usd=q.get("base") or f["reference_capital_usd"])
         return {"rows": market.quote_rows(view, q), "limit": q["limit_px"],
+                "side": market.side_text(f, None if phase == "peek" else q),
                 "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id")}}
 
     def _account(self):

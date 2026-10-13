@@ -1,7 +1,8 @@
 """POSITIONS, JOURNAL, TRADE AND ORDER — the frozen UX of 2026-10-05 (reviews
 `09-screener-home`, boards 03, 04, 04b, 05, 06).
 
-- Positions: the open trades as the Screener lists them — price and P&L.
+- Positions: every open trade — a recommendation's as a Momentum plan's (2026-10-13) —, its side, its
+  price and its change since the fill, a short's gaining as the price falls.
 - Journal: two views, « Taken » by default and « Not taken » (Vincent: to compare);
   a plan not taken shows the same figures as a trade, from its reference follow.
 - Trade: one trade, running or closed — a closed one frozen at its entry, its exit
@@ -89,8 +90,7 @@ def positions_body(fiches, *, marks, capture) -> str:
             '<div class="lh"><span>Asset · 24h volume</span><span>Price · PnL</span></div>')
     for f in held:
         mark = marks.get(f["instrument"])
-        entry = D(f["execution"]["declared"]["entry_price"])
-        change = None if mark is None else ((D(str(mark)) / entry - 1) * 100).quantize(D("0.01"))
+        change = ui.change_pct(f, mark)
         body += ui._row(f, "position", price=price_text(mark) if mark is not None else "price unavailable",
                         volume=ui.volume_text(ctx[f["instrument"]][4]) if f["instrument"] in ctx else "",
                         figure="—" if change is None else market.pct_text(change, "0.01"),
@@ -141,7 +141,8 @@ def journal_body(fiches, *, summary, closes) -> str:
     close_ = lambda f: "</a>" if (f.get("approval") or {}).get("number") else "</div>"
     rows_n = "".join(
         f'{open_(f)}{ui.logo(f["instrument"])}<div class="mid"><div class="name">{ui.name(f["instrument"])}</div>'
-        f'<div class="sub">Plan ended · {h(market._day(end))}</div></div><div class="end">'
+        f'<div class="sub">{"Stop crossed" if (f.get("entry_window") or {}).get("state") == "invalidated" else "Plan ended"}'
+        f' · {h(market._day(end))}</div></div><div class="end">'
         f'<div class="px {"neg" if ref and ref[0] < 0 else "pos" if ref and ref[0] > 0 else "sec"}">'
         f'{h(money(ref[0])) if ref else "—"}</div><div class="fig sec">'
         f'{h(market.r_text(ref[1])) if ref and ref[1] is not None else ""}{" · incomplete" if ref and ref[2] else ""}'
@@ -214,17 +215,19 @@ def ended_page(f, *, candles) -> str:
     return ui.shell(f"{ui.short(coin)} plan", "Journal", body, tabs=False)
 
 
-def pages(fiches, *, root, capture, marks, account, address, read=_read_fills) -> dict:
+def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, positions=None) -> dict:
     """Positions, the Journal, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
-    former addresses (`trade-…`, `order-…`) leading to them."""
+    former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
+    trades of `positions` — every plan and recommendation (2026-10-13) —, `fiches` by default."""
     from . import testnet, trader
     journal = market.read_lines(trader.paths(root)["journal"]) if root else []
     trades_log = market.read_lines(trader.paths(root)["trades"]) if root else []
     summary, closes = testnet.by_intention(trades_log), market.closed_at(trades_log)
     known = fills(root, address, journal, read=read)
     files = {"positions.html": ui.shell("Positions", "Positions",
-                                        positions_body(fiches, marks=marks, capture=capture)),
+                                        positions_body(fiches if positions is None else positions,
+                                                       marks=marks, capture=capture)),
              "journal.html": ui.shell("Journal", "Journal", journal_body(fiches, summary=summary, closes=closes))}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):
