@@ -14,8 +14,10 @@ from decimal import Decimal, InvalidOperation
 
 from openinterests.research.spot import lists, store
 
-NAMES = {"binance-usdm": "Binance USDⓈ-M", **{v: n for v, (n, _) in lists.VENUES.items()}}
+NAMES = {"binance-usdm": "Binance USDⓈ-M", "coinbase-candles": "Coinbase candles",
+         **{v: n for v, (n, _) in lists.VENUES.items()}}
 WEIGHTED = "Spot, volume-weighted sum of {}"
+NO_SIDE = "no taker side in these candles"
 NO_OI = "no comparable open interest for this period (Hyperliquid captures are kept seven days)"
 
 
@@ -26,7 +28,7 @@ def venue_delta(m: dict) -> dict:
     try:
         out["volume_usd"] = None if m.get("quote_volume") is None else Decimal(m["quote_volume"])
         if m.get("taker_buy") is None or m.get("taker_sell") is None:
-            out["why"] = f"{NAMES[m['venue']]} candles carry no taker side"
+            out["why"] = NO_SIDE
             return out
         buy, sell = Decimal(m["taker_buy"]), Decimal(m["taker_sell"])
     except (InvalidOperation, TypeError):
