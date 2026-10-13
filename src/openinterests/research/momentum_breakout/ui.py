@@ -221,6 +221,8 @@ nav.desk{display:none}
  .lh.d{display:flex}
  .col{display:block;width:130px;text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
  .col.st{width:110px;text-align:left}
+ /* MARKETS BY OPEN INTEREST (2026-10-13): seven figures beside the asset */
+ .col.n{width:104px}
  .lh .col{font-size:11.5px}
  .row .logo{width:28px;height:28px}.row .name{font-size:15px}
 }
@@ -420,8 +422,41 @@ def strategy_name(f: dict) -> str:
     return STRATEGY_NAMES.get(spec) or spec.replace("-", " ").capitalize()
 
 
-def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None):
-    extra_cols = _cols(f, kind, price=price, volume=volume, figure=figure, fig_class=fig_class)
+def money_short(x) -> str:
+    """« $82.3M », « $950.0K », « $12 »: a dollar amount in a list's cell."""
+    return volume_text(x).replace(" Vol", "")
+
+
+def signed_pct(x, places="0.1") -> str:
+    """« −4.6 % », « +12.8 % »: a change already in percent, its sign spelled."""
+    x = D(str(x)).quantize(D(places), rounding=ROUND_HALF_UP)
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)} %'
+
+
+def plan_cols(f, *, values, before, price, volume, figure, fig_class) -> str:
+    """MARKETS' DESKTOP COLUMNS (Vincent, 2026-10-13, Markets by OI level): Open interest · OI 24h · Funding ·
+    24h vol · Last price · Target · RR — « — » where a figure is not read, never a zero."""
+    oi = change = fund = None
+    if values:
+        oi = D(values[0]) * D(values[1])
+        if before is not None and D(str(before)) > 0:
+            change = (D(values[0]) / D(str(before)) - 1) * 100
+        fund = (D(values[3]) * 100).quantize(D("0.0001"))
+    tone = lambda x: "" if x is None or x == 0 else " pos" if x > 0 else " neg"          # noqa: E731
+    target = price_text(f["target"]["price"]) if f.get("target") else ""
+    #: FUNDING AS HYPERLIQUID SHOWS IT: per hour, the minus spelled, red when negative
+    fund_text = "—" if fund is None else ("−" if fund < 0 else "") + f"{abs(fund)} %"
+    return (f'<span class="col n">{h(money_short(oi)) if oi is not None else "—"}</span>'
+            f'<span class="col n{tone(change)}">{h(signed_pct(change)) if change is not None else "—"}</span>'
+            f'<span class="col n{" neg" if fund is not None and fund < 0 else ""}">{h(fund_text)}</span>'
+            f'<span class="col n">{h(volume.replace(" Vol", "")) if volume else "—"}</span>'
+            f'<span class="col n" data-px>{h(price)}</span><span class="col n">{h(target)}</span>'
+            f'<span class="col n {fig_class}" data-fig>{h(figure)}</span>')
+
+
+def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None):
+    extra_cols = extra_cols if extra_cols is not None else _cols(f, kind, price=price, volume=volume, figure=figure,
+                                                                   fig_class=fig_class)
     data = (f' data-net="{net}" data-coin="{h(f["instrument"])}" data-kind="{kind}"'
             f' data-side="{"short" if is_short(f) else "long"}"'
             + (f' data-stop="{h(f["initial_stop"])}" data-target="{h(f["target"]["price"])}"'
@@ -429,7 +464,8 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
                f' data-entry="{h(f["execution"]["declared"]["entry_price"])}"'))
     pill = '<span class="pill">● Open</span>' if kind == "position" else ""
     inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{side_pill(f)}{pill}</div>'
-             f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_name(f))}</span></div></div>'
+             f'<div class="sub named"><span class="vol">{h(volume if sub is None else sub)}</span>'
+             f'<span class="by">{h(strategy_name(f))}</span></div></div>'
              f'{extra_cols}'
              f'<div class="end"><div class="px" data-px>{h(price)}</div>'
              f'<div class="fig {fig_class}" data-fig>{h(figure)}</div></div>')
@@ -438,10 +474,12 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset()) -> str:
+def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None) -> str:
     """The home page's body: header, then the plans tradable now (Vincent, 2026-10-13): no position — Positions
     lists them —, no plan whose stop the price has crossed, none on a market where a position is open, whatever
-    its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's."""
+    its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's.
+    ORDERED BY OPEN INTEREST IN DOLLARS (Vincent, 2026-10-13, never by RR), a Long before a Short at equal level;
+    `oi_before`: `{coin: open interest}` of the capture 24 hours before, the OI 24h column's base."""
     ctx = (capture or {}).get("ctx", {})
     last = scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None
     nxt = next_scan_ms(now_ms)
@@ -450,10 +488,11 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
             f'<div class="scanline"><span><i class="dot"></i>Last scan '
             f'{paris(last) + " Paris" if last else "—"}</span><span class="grow"></span>'
             f'<span id="nextscan" data-at="{nxt}">Next scan in {left_text(nxt - now_ms)}</span></div>'
-            '<div class="lh m"><span>Asset · 24h volume</span><span>Last price · RR</span></div>'
-            '<div class="lh d"><span class="grow">Asset</span><span class="col st">Status</span>'
-            '<span class="col">24h vol</span><span class="col">Last price</span>'
-            '<span class="col">Target</span><span class="col">RR</span></div>')
+            '<div class="lh m"><span>Asset · Open interest</span><span>Last price · RR</span></div>'
+            '<div class="lh d"><span class="grow">Asset</span><span class="col n">Open interest</span>'
+            '<span class="col n">OI 24h</span><span class="col n">Funding</span>'
+            '<span class="col n">24h vol</span><span class="col n">Last price</span>'
+            '<span class="col n">Target</span><span class="col n">RR</span></div>')
     in_position = set(held) | {f["instrument"] for f in fiches if is_open(f)}
     rows = []
     for f in (f for f in fiches if is_candidate(f, now_ms) and f["instrument"] not in in_position):
@@ -463,10 +502,16 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
         if rr is None:                                  # its stop crossed: not tradable now
             continue
         grey = not executable(f, testnet_marks)
-        rows.append((-rr, _row(
-            f, "plan", price=price_text(price), volume=volume_text(values[4]) if values else "",
-            figure=f"RR {rr}", fig_class="mut" if grey else "",
-            grey=grey, href=page_href(f), net="main")))
+        oi = D(values[0]) * D(values[1]) if values else None
+        volume = volume_text(values[4]) if values else ""
+        figure, cls = f"RR {rr}", "mut" if grey else ""
+        cols = plan_cols(f, values=values, before=(oi_before or {}).get(f["instrument"]), price=price_text(price),
+                         volume=volume, figure=figure, fig_class=cls)
+        key = (oi is None, -(oi or 0), is_short(f), f["instrument"])
+        rows.append((key, _row(
+            f, "plan", price=price_text(price), volume=volume, figure=figure, fig_class=cls,
+            grey=grey, href=page_href(f), net="main", extra_cols=cols,
+            sub=f"OI {money_short(oi) if oi is not None else '—'}")))
     if not rows:
         return head + (f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} '
                        f'Paris.</div>')
@@ -505,10 +550,11 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset()) -> dict:
+def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None) -> dict:
     """The pages of the frozen UX this delivery writes: the Screener at the home page and at its former
     address, and the search. Positions is `trades.pages`' — one source (2026-10-13)."""
     home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
-                                                       testnet_marks=testnet_marks, now_ms=now_ms, held=held))
+                                                       testnet_marks=testnet_marks, now_ms=now_ms, held=held,
+                                                       oi_before=oi_before))
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture))}

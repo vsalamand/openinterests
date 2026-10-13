@@ -883,7 +883,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     files.update(ui.pages(
         former + recos, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
         capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
-        now_ms=rendered_ms, held=set(acct["positions"]) if acct else set()))
+        now_ms=rendered_ms, held=set(acct["positions"]) if acct else set(),
+        oi_before=capture.open_interests_at(root, rendered_ms - capture.D_MINUS_1_MS)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile
