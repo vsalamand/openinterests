@@ -240,6 +240,7 @@ TAB_ICONS = {
 #: P&L follow the price. The next-scan countdown follows the clock.
 LIVE_JS = r"""
 (function(){
+var last={main:null,test:null};
 function dec(x){x=Math.abs(x);if(!x)return 2;var e=Math.floor(Math.log10(x));return Math.max(0,Math.min(6,4-e));}
 function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
 function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach(function(r){
@@ -261,24 +262,33 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
   b.classList.toggle("loss",pnl<0);});}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};
-  ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids"){upd(net,d.data.mids);held(net,d.data.mids);
+  ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids"){last[net]=d.data.mids;upd(net,d.data.mids);held(net,d.data.mids);
     document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:d.data.mids}}));}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
 if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
 if(document.querySelector('[data-net="test"]'))stream("test","wss://api.hyperliquid-testnet.xyz/ws");
-var n=document.getElementById("nextscan");
-function tick(){if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));
+function tick(){var n=document.getElementById("nextscan");if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));
   n.textContent="Next scan in "+(m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min");}
 tick();setInterval(tick,30000);
-var fd=document.querySelector("[data-funding]");
-function fund(){if(!fd)return;var l=3600000-Date.now()%3600000,p=function(x){return String(x).padStart(2,"0");};
+function fund(){var fd=document.querySelector("[data-funding]");if(!fd)return;var l=3600000-Date.now()%3600000,p=function(x){return String(x).padStart(2,"0");};
   fd.textContent=p(Math.floor(l/3600000))+":"+p(Math.floor(l/60000)%60)+":"+p(Math.floor(l/1000)%60);}
 fund();setInterval(fund,1000);
 //: a page being edited (the builder, a preview) never reloads under its user's hands
 //: A TRADE'S PAGE NEVER RELOADS (Vincent, 2026-10-12: the chart and the block jumped every minute): its
 //: block and its chart are updated in place
-//: a sheet open (`data-still` set while it is) holds the reload until it closes; the account menu closes outside
-function again(){if(document.querySelector("[data-still]"))return setTimeout(again,60000);location.reload();}
+//: a sheet open (`data-still` set while it is) holds the refresh until it closes; the account menu closes outside
+//: THE LISTS REFRESH IN PLACE (Vincent, 2026-10-13: the page jumped every minute): the new version is read in the
+//: background; unchanged, nothing moves; changed, its content is swapped in place (the scroll kept, the last
+//: prices applied again); a content holding its own script (the Profile's sheets) still reloads, only when changed
+var pg=document.querySelector(".page"),served=pg?pg.innerHTML:null;
+function again(){if(document.querySelector("[data-still]"))return setTimeout(again,60000);
+  fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
+    var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
+    if(!nw||!pg||nw.innerHTML===served)return;
+    if(nw.innerHTML.indexOf("<script")>=0){location.reload();return;}
+    served=nw.innerHTML;pg.innerHTML=served;
+    ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});tick();fund();
+  }).catch(function(){}).then(function(){setTimeout(again,60000);});}
 if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")&&!/^\/trade\//.test(location.pathname))
   setTimeout(again,60000);
 document.addEventListener("click",function(e){document.querySelectorAll("details.acctm[open]").forEach(function(d){

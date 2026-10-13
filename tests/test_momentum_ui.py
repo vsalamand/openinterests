@@ -118,7 +118,8 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     page, script = ui.shell("Screener", "Screener", ""), ui.assets()[ui.SCRIPT_FILE]
     assert 'src="oi.js"' in page and 'href="oi.css"' in page
     assert "wss://api.hyperliquid.xyz/ws" in script and "wss://api.hyperliquid-testnet.xyz/ws" in script
-    assert "allMids" in script and "fetch(" not in script
+    #: the one read from the VPS is the page's own new version (the in-place refresh, 2026-10-13), never a price
+    assert "allMids" in script and script.count("fetch(") == 1 and "fetch(location.href" in script
     assert "OpenInterests</span>" not in page and "<summary>Testnet<svg" in page
 
 
