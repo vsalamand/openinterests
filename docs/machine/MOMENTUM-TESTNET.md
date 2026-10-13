@@ -34,6 +34,41 @@ The tests that prove each point are in `tests/test_momentum_testnet_trader.py`.
 - **A stale confirmation sends nothing** and asks for a new card. Stale means confirmed while
   the trader was stopped, or paused more than 60 s.
 
+### 1bis · Isolated margin for every new position (Vincent, 2026-10-08, re-confirmed 2026-10-12)
+
+Every new position opens in isolated margin, never cross, long or short. Positions already
+open are not converted. A market's existing setting is never reused (`xyz:BRENTOIL` reads
+cross 20× today): the setting is sent before every order. The rules live in
+`momentum_breakout/margin.py`; its tests are `tests/test_momentum_margin.py` and
+`tests/test_momentum_isolated_margin.py`.
+
+Before the order, after the confirmed quote is re-checked:
+
+1. **The leverage** is the smallest whole leverage whose initial margin the account's free
+   margin (`withdrawable`) covers, keeping 2 % of it for the entry's fee and the price moving
+   before the fill. When even the contract's maximum leverage does not fit, there is no trade,
+   with its reason.
+2. **The safety distance**, measurable: `|stop − liquidation| ≥ |entry − stop|`, the
+   liquidation beyond the stop on the losing side (under a long's stop, above a short's). It is
+   checked on the estimate at the order's limit: Hyperliquid's published isolated formula,
+   `liq = price − side × margin_available / size / (1 − l × side)`, `l = 1 / (2 × max
+   leverage)`, without funding or fees — `price × (1 − 1/L) / (1 − l)` for a long,
+   `price × (1 + 1/L) / (1 + l)` for a short. When it does not hold, there is no trade.
+3. **The setting** goes to Testnet (`update_leverage(leverage, name, is_cross=False)`) and is
+   **read back** (`activeAssetData`). Without a read-back of isolated at that leverage, no
+   order is sent.
+
+**The quote is unchanged**: the order is the limit and the size Confirm submitted. A margin
+refusal is a « no trade » with its reason, nothing filled.
+
+After the fill, once the stop protects it, the position is read: its mode must be isolated,
+and the liquidation price Hyperliquid reports must keep the safety distance from the stop. A
+position without it is closed — the close tried again while some is held, at most five
+times — and an alert says why. A position that cannot be read is read again next cycle.
+
+HIP-3 markets (`xyz:`) stay out: they are not listed on Testnet's main market, and their
+collateral is a later decision.
+
 ## 2 · One active trade per contract and account
 
 Before sending, the trader reads the Testnet account and the execution journal. The contract

@@ -410,6 +410,28 @@ class HyperliquidTransport:
                     "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
         return read_order_answer(answer, verb=CANCEL)
 
+    def set_isolated_leverage(self, coin: str, leverage: int) -> dict:
+        """Sets the contract to ISOLATED margin at this leverage (Vincent,
+        2026-10-08: every new position is isolated, never cross).
+
+        `updateLeverage` neither opens nor changes a position: it sets the
+        mode and the leverage of the NEXT opening. The same classification as
+        `place`: an exception is an unknown outcome — the read-back
+        (`activeAssetData`) decides, never this answer alone.
+        """
+        signer = self._signing()
+        try:
+            answer = signer.update_leverage(int(leverage), coin, is_cross=False)
+        except Exception as exc:
+            return {"outcome": UNKNOWN,
+                    "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
+        if isinstance(answer, dict) and answer.get("status") == "ok":
+            return {"outcome": ACCEPTED}
+        if isinstance(answer, dict) and answer.get("status") == "err":
+            return {"outcome": REJECTED,
+                    "why": _redact(str(answer.get("response")))[:300]}
+        return {"outcome": UNKNOWN, "why": "unexpected answer shape"}
+
     def order_status(self, cloid: str) -> dict:
         """`orderStatus(user, cloid)` — RETROUVER un ordre par l'identité de
         l'intention, quand l'accusé s'est perdu (§2ter.2.3).
