@@ -267,6 +267,8 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
   var q=b.querySelector("[data-pnl]"),r=b.querySelector("[data-r]");
   if(q)q.textContent=(pnl>0?"+":pnl<0?"−":"")+"$"+Math.abs(pnl).toFixed(2);
   if(r&&k>0){var x=pnl/k;r.textContent=(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
+  var g=b.querySelector("[data-pct]");if(g){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1);
+    g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+" %";}
   b.classList.toggle("loss",pnl<0);});}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};

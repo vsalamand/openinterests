@@ -946,6 +946,18 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
     p = chart.payload(f, candles, mode="post") if candles else None
     if p:
         p = dict(p, held=held_lines(pos, orders, f), net="test")
+    if top is not None and f.get("rec_signal") is not None:
+        #: A POSITION'S PAGE, v6 (Vincent, 2026-10-13): its status, its card with Close position, then WHY — the
+        #: conditions read again for information, never an exit — and CONTEXT
+        from . import trade_view
+        if p:
+            trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
+            p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
+                     abc=(trig or {}).get("abc") or p["abc"])
+        values = (capture or {}).get("ctx", {}).get(coin)
+        body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,
+                                        perps=perps(values, before=(oi_24h or {}).get(coin)))
+        return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
     body = (head(coin, mark, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + position_block(f, pos, hl, orders, coin=coin)
