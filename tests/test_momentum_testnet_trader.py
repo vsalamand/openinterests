@@ -75,6 +75,8 @@ class TN:
                                max_interval_s="1.5")
         self.sc = Scene(tmp_path, *plans)
         sc = self.sc
+        from tests.profile_scene import set_profile
+        set_profile(sc.root, plans[0]["reference_capital_usd"])
         (sc.root / "scans").mkdir(parents=True, exist_ok=True)
         for f in plans:
             (sc.root / "scans" / f"scan-{f['scan_id']}.json").write_text(
@@ -203,7 +205,7 @@ def test_the_card_names_the_testnet_order_and_its_price(tmp_path, sdk_types):
     #: SHOWN = SENT (2026-10-12): the exact order — the IOC limit 0.2 % over the ask 3.45, the size at it
     assert "Order: buy <b>361 COINA</b> at ≤ <b>3.4569</b>" in screen
     assert "Stop loss <b>3.1800</b>" in screen and "Target <b>3.6200</b>" in screen
-    assert "Risk <b>−$99.96</b> at 3.4569 (1 %)" in screen
+    assert "Risk <b>−$99.96</b> at 3.4569 (1 % of $10,000)" in screen
     assert tn.book.calls == []                       # nothing before Confirm
 
 
@@ -650,14 +652,18 @@ def test_each_reason_to_send_nothing(change, why):
     assert (got is None) if why is None else (why in got), got
 
 
-def test_the_size_at_the_buy_limit_is_the_smallest_the_rule_gives():
+def test_the_size_at_the_buy_limit_is_the_smallest_the_rule_gives(tmp_path):
     """The plan is executable at any limit when it is at the buy limit:
     100 / (3.5333 − 3.18) → 283; the value cap binds only near the stop."""
-    assert TNM.size_for(v3_fiche(), 0) == (D(283), "")
-    assert TNM.size_for(v3_fiche(), 2) == (D("283.04"), "")
-    assert TNM.size_at(v3_fiche(), D("3.45"), 0) == (D(370), "")
+    from openinterests.research.momentum_breakout import profile
+    from tests.profile_scene import set_profile
+    set_profile(tmp_path, "10000")
+    plan = profile.attach(tmp_path, v3_fiche())
+    assert TNM.size_for(plan, 0) == (D(283), "")
+    assert TNM.size_for(plan, 2) == (D("283.04"), "")
+    assert TNM.size_at(plan, D("3.45"), 0) == (D(370), "")
     #: a limit one tick over the stop: the reference capital's worth, not more
-    assert TNM.size_at(v3_fiche(), D("3.1801"), 0) == (D(3144), "")
+    assert TNM.size_at(plan, D("3.1801"), 0) == (D(3144), "")
 
 
 def test_a_go_window_that_ended_sends_nothing(tmp_path, sdk_types):

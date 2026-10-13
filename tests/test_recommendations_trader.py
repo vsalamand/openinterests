@@ -6,6 +6,7 @@ store; no base, no order; the direction invariant closes the campaign while a sh
 and refuses its activation while open; the circuit's research modules are in the GO's digest."""
 from __future__ import annotations
 
+from tests.profile_scene import set_profile
 import json
 from decimal import Decimal as D
 
@@ -43,6 +44,7 @@ class RecTN:
         sc = self.tn.sc
         if capital:
             (sc.root / "capital.json").write_text(json.dumps({"reference_usd": capital, "set_at": "2026-09-01T08:00:00Z"}))
+            set_profile(sc.root, capital)
         self.r = a_rec(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
         (sc.root / "recommendations" / f"{self.r['id']}.json").write_text(json.dumps(self.r))
@@ -236,6 +238,7 @@ class ShortTN(RecTN):
         self.tn = TN(tmp_path, **kw)
         sc = self.tn.sc
         (sc.root / "capital.json").write_text(json.dumps({"reference_usd": "10000", "set_at": "2026-09-01T08:00:00Z"}))
+        set_profile(sc.root, "10000")
         self.r = a_short(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
         (sc.root / "recommendations" / f"{self.r['id']}.json").write_text(json.dumps(self.r))

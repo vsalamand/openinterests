@@ -79,6 +79,8 @@ class Path_:
         book.szd["COINB"], book.marks["COINB"] = 0, D("3.45")
         self.tn.main.mids["COINB"] = "3.45"
         (sc.root / "capital.json").write_text(json.dumps({"reference_usd": "10000", "set_at": "2026-09-01T08:00:00Z"}))
+        from tests.profile_scene import set_profile
+        set_profile(sc.root, "10000")
         _capture(sc.root, sc.t * 1000 - 60_000, COINA="3.45", COINB="3.45")
         close = (sc.t * 1000 // H4) * H4
         bars = [{"t": close - (60 - i) * H4, "o": "3.3", "h": "3.5", "l": "3.2", "c": str(D("3.3") + D(i) / 400)}
@@ -182,7 +184,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     assert hrefs == [ui.trade_href(coin, int(number))]
     page = files[ui.file_of(hrefs[0])]
     assert '<div class="tchart">' in page and '"bars": [' in page.replace('"bars":[', '"bars": [')    # the chart
-    assert '<span class="sec" style="font-size:13px">Testnet</span>' in page and ">Mainnet<" not in page
+    assert '<summary>Testnet<svg' in page and ">Mainnet<" not in page
     assert f'id="oidecide" data-plan="{r["id"]}"' in page
     #: APPROVE → CONFIRM, on the page or on the card (Vincent: « les tests de parcours valent sur tous les
     #: canaux »): one decision, then the trader sends one order on this market

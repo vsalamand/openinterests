@@ -561,6 +561,8 @@ class Trader:
         #: and — later — the fill.
         self._note("sent", intention_id=ident, coin=coin, plan_id=plan_id, number=number,
                    issue=issue.get("issue"), ask=str(ask), limit_px=str(limit), quantity=str(size),
+                   #: THE ALLOCATED CAPITAL THE ORDER'S RISK WAS TAKEN ON (2026-10-13): the fill's share is of it
+                   allocated_usd=plan["risk_budget"]["allocated_usd"],
                    **({"base": plan["base_read"]} if plan.get("base_read") else {}))
         self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
@@ -1053,12 +1055,19 @@ class Trader:
         values = {"at_ms": at_ms, "entry_price": str(avg.quantize(D("0.00000001")).normalize()),
                   "size": tn.qty_text(size), "venue": tn.VENUE, "off_plan": off,
                   "risk_taken_usd": str(risk),
-                  "risk_taken_pct": str((risk / D(plan["reference_capital_usd"]) * 100)
+                  #: A SHARE OF THE ALLOCATED CAPITAL the order was sized on (Vincent, 2026-10-13); an order sent
+                  #: before the profile carried none: its own reference capital, as it was sized then
+                  "risk_taken_pct": str((risk / self._allocated_of(t["ident"], plan) * 100)
                                         .quantize(D("0.01")))}
         try:
             admin.declare(self.store, t["plan_id"], values, now_ms=self._now_ms())
         except Exception as exc:                            # noqa: BLE001
             log.error("declaration of %s not recorded: %s", t["plan_id"], exc)
+
+    def _allocated_of(self, ident, plan) -> D:
+        sent = next((l for l in reversed(self._lines()) if l["event"] == "sent" and l.get("intention_id") == ident),
+                    None)
+        return D(str((sent or {}).get("allocated_usd") or plan["reference_capital_usd"]))
 
     def _declare_sale(self, t, avg, size, at_ms) -> None:
         from openinterests.specialists import momentum_admin as admin
@@ -1102,7 +1111,19 @@ class Trader:
 def plan_of(root, store, prop, now_ms: int, *, at_send: bool = False) -> dict:
     """The plan the circuit reads — the trader at the send, the approval service when it quotes (shown =
     sent, 2026-10-12): a Momentum plan's fiche, or a recommendation's plan view built from its record and
-    events. AT THE SEND, a recommendation's base is RE-READ AND DATED (mandate §3.3)."""
+    events. AT THE SEND, a recommendation's base is RE-READ AND DATED (mandate §3.3), and the order's risk
+    is READ FROM THE PROFILE (Vincent, 2026-10-12): none set, no figures and no order."""
+    plan = _plan_of(root, store, prop, now_ms, at_send=at_send)
+    if not at_send:
+        return plan
+    from . import profile
+    plan = profile.attach(root, plan)
+    if plan.get("risk_unset"):
+        raise BaseUnread(plan["risk_unset"])
+    return plan
+
+
+def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
     if not rt.is_recommendation(prop):
         return store.load(l4.plan_id_of(prop))
     rid = rt.rec_id_of(prop)

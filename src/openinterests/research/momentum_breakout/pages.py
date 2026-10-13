@@ -567,7 +567,7 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("Exit", "at the Target or at the stop · no trailing stop, no time limit"),
             ("Shown while it runs", "time held and funding paid so far")]),
         _rules("Risk", [
-            ("At the stop", "1 % of reference capital · 1R, after the size is rounded down"),
+            ("At the stop", "1 % of allocated capital, at most the max risk · 1R, after the size is rounded down"),
             ("Mainnet risk alerts", "1.5 % per instrument, 3 % overall — benchmarks, never a "
                                     "refusal; positions and plans waiting shown apart"),
             ("Reference capital", cap)],
@@ -810,13 +810,49 @@ def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, lab
     return sorted(keep)
 
 
-def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None) -> dict:
+def trader_account(root) -> "str | None":
+    """THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does not change)."""
+    from . import trader
+    try:
+        return json.loads(trader.paths(root)["state"].read_text()).get("account")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _with_trader_account(render):
+    """The render's pages name the trader's account in their account menu — for this render only."""
+    import functools
+
+    @functools.wraps(render)
+    def wrapped(root, *a, **kw):
+        from . import ui
+        with ui.account(trader_account(root)):
+            return render(root, *a, **kw)
+    return wrapped
+
+
+@_with_trader_account
+def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None,
+                strategy_dexes=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the
     marks included (they were lost every minute before, 2026-10-04) — and
     the page that pairs a phone for decisions."""
-    from . import capture, chart, ui, web
+    from . import capture, chart, profile_page, trader, ui, web
+    #: THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does
+    #: not change): the leverage's denominator, the fills' owner, and the account menu of every page.
+    try:
+        state = json.loads(trader.paths(root)["state"].read_text())
+    except (OSError, ValueError):
+        state = {}
     files = {"pair.html": web.pair_page(rendered_ms)}
+    #: PROFILE › CAPITAL AND RISK (capital profile mandate, lot 1): display only
+    try:
+        files.update(profile_page.render(root, address=state.get("account"), strategy_dexes=strategy_dexes,
+                                         now_ms=rendered_ms))
+    except Exception:                                   # noqa: BLE001 — the other pages never depend on it
+        import logging
+        logging.getLogger(__name__).exception("profile page not rendered")
     for f in fiches:
         files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms, root=root,
                                                          marks=marks)
@@ -844,20 +880,16 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         positions_html=web.CSS + web.positions_body(
             fiches + recos, marks=marks or {}, candles_of=lambda f: chart.load_candles(root, f["instrument"]))))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
-    from . import market, trader
-    #: THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does
-    #: not change): the leverage's denominator and the fills' owner.
-    try:
-        state = json.loads(trader.paths(root)["state"].read_text())
-    except (OSError, ValueError):
-        state = {}
+    from . import market
     #: THE ACCOUNT AS HYPERLIQUID STATES IT (2026-10-06): its value, and each
     #: position's size, entry, leverage, margin and result — a trade's page shows them.
     acct = market.account_state(state.get("account"))
     account = acct["value"] if acct else None
     latest = capture.latest(root, now_ms=rendered_ms)
+    from . import profile
+    #: A PLAN'S BLOCK STATES THE RISK ITS ORDER WOULD TAKE, from the profile read now (Vincent, 2026-10-12)
     files.update(market.pages(
-        former + recos, root=root, capture=latest, marks=marks or {},
+        [profile.attach(root, f) for f in former + recos], root=root, capture=latest, marks=marks or {},
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
         account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {},
         levs={f["instrument"]: market.asset_leverage(state.get("account"), f["instrument"])
@@ -972,7 +1004,9 @@ BEFORE_FEES = "before fees, funding and gaps"
 
 
 def risk_line(f) -> str:
-    return f"{f['risk_pct']} % of reference capital · 1R {usd(f['risk_ref_usd'])}, {BEFORE_FEES}"
+    """The plan's 1R as a share of the allocated capital, read with the plan (Vincent, 2026-10-13)."""
+    from .profile import share_text
+    return f"{share_text(f, f['risk_ref_usd'])} · 1R {usd(f['risk_ref_usd'])}, {BEFORE_FEES}"
 
 
 def _plus_2r_event(f):
@@ -1185,6 +1219,12 @@ def _criteria_rows(f) -> str:
                    (line.partition(": ") for line in facts.criteria(f)))
 
 
+def _share(f, root) -> str:
+    """The plan's 1R as a share of the allocated capital in the profile under `root` (Vincent, 2026-10-13)."""
+    from . import profile
+    return profile.share_text(profile.attach(root, f) if root is not None else f, f["risk_ref_usd"])
+
+
 def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
     """The plan's detail, reached from the Screener (mandate §7). Rules v3:
     the chart-first page of the AAVE journey (`web.plan_page`, Vincent
@@ -1214,7 +1254,7 @@ def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
         f'<div style="padding:0 20px 18px">{levels(f["initial_stop"], f["entry"]["price"], f["activation_2r_price"])}</div>',
         *(_entry_rows(f) if f.get("entry_window") else [kv("Entry", f["entry"]["price"])]),
         kv("Stop", f["initial_stop"]),
-        kv("Risk at stop", f'{f["risk_pct"]} % of reference capital · 1R {usd(f["risk_ref_usd"])}'),
+        kv("Risk at stop", f'{_share(f, root)} · 1R {usd(f["risk_ref_usd"])}'),
         f'<p class="note" style="padding-top:0">The risk at the stop is {BEFORE_FEES}: not a maximum '
         f'net loss.</p>',
         *_target_rows(f),
@@ -1395,7 +1435,7 @@ def fiche_page(f, snap, ctx) -> str:
         body.append(kv("Execution declared", f'{at(d["at"])} · {d["entry_price"]} · '
                                              f'{d["size"]} {coin}'))
         body.append(kv("Venue", d["venue"]))
-        body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]} % of reference capital · '
+        body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]} % of allocated capital · '
                                              f'${_d(ex["risk_taken_usd"]):,.2f}, {BEFORE_FEES}'))
         stop = _d(f["initial_stop"])
         fill = _d(d["entry_price"])

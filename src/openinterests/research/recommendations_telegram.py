@@ -87,7 +87,10 @@ def figures(r: dict, quote: "dict | None" = None) -> dict:
         rr = None if limit == stop else (abs(target - limit) / abs(limit - stop)).quantize(D("0.1"))
     return {"limit": limit, "stop": stop, "target": target, "qty": qty, "loss": loss, "rr": rr,
             "notional": qty * limit, "stop_pct": ((stop - limit) / limit * 100).quantize(D("0.1")),
-            "risk_pct": (D(r["risk"]["per_plan"]) * 100).normalize()}
+            "risk_pct": (D(r["risk"]["per_plan"]) * 100).normalize(),
+            #: WHAT THE RISK IS MEASURED ON: once quoted, the order's own basis (« 1 % of $400 », « max $5 »,
+            #: Vincent 2026-10-12); before, the recommendation's share of its base
+            "basis": (quote or {}).get("risk_basis") or f"{(D(r['risk']['per_plan']) * 100).normalize():f} %"}
 
 
 def _signed_pct(x: D) -> str:
@@ -100,7 +103,7 @@ def strategy_name_of(proposee: dict) -> str:
     return m.group(1) if m else ""
 
 
-def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, testnet=None) -> str:
+def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, testnet=None, plan=None) -> str:
     """THE CARD — Momentum's validated card itself (`momentum_breakout/telegram.plan_card`), the strategy named
     first (Vincent, 2026-10-10/11): the same figures as the trade page (the size rule at the price now). A short,
     which Momentum's card does not know, keeps the same grammar on its own figures."""
@@ -108,6 +111,11 @@ def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, 
         from openinterests.research import recommendations as _recs
         view = _recs.as_fiche(r, number=number)
         view["approval"] = None
+        #: THE ORDER'S RISK, as the service read it from the profile with the card (Vincent, 2026-10-12)
+        read = (testnet or {}).get("plan") or plan or {}
+        for k in ("risk_budget", "risk_unset"):
+            if read.get(k):
+                view[k] = read[k]
         body = tg.plan_card(view, number, page_url=page_url, price=price,
                             testnet={"proposee": {}, "busy": testnet.get("busy")} if testnet else None,
                             off=None if testnet else (off or tg.NO_ORDER_DEFAULT))
@@ -146,7 +154,7 @@ def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, 
     notional = f"${n['notional'].quantize(D(1)):,}"
     lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
                  + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
-    lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['risk_pct']:f} %)"))
+    lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['basis']})"))
     if page_url:
         lines += ["", f'<a href="{esc(page_url)}">Plan ›</a>']
     return "\n".join(lines)
@@ -183,7 +191,7 @@ def trade_lines(r: dict, price=None, *, testnet: bool = False, quote: "dict | No
     else:
         lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
                      + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
-    lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['risk_pct']:f} %)"))
+    lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['basis']})"))
     return lines
 
 
@@ -275,7 +283,7 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
 from openinterests.research.activations import DIRECTIONS  # noqa: E402 — the circuit's, one definition
 
 
-def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decimals: int, url=None):
+def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decimals: int, url=None, root=None):
     """THE TESTNET ORDER PROPOSAL of a recommendation, typed as Momentum's (`testnet.fiche_for`): the
     caps the order is sent within — a float limit (the worst entry, representable, rounded down) and a
     float quantity cap — or `(None, why)`. Its size is re-computed at the send (lot 4)."""
@@ -283,7 +291,9 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     from openinterests.research.paper.model import fmt_usd
     if r["direction"] not in DIRECTIONS:
         return None, f"{r['direction']} orders are not delivered yet"
-    plan = recs.as_plan(r)
+    from openinterests.research.momentum_breakout import profile
+    #: THE ORDER'S RISK, READ FROM THE PROFILE (Vincent, 2026-10-12): none set, no order proposed
+    plan = profile.attach(root, recs.as_plan(r)) if root is not None else recs.as_plan(r)
     size, why = tn.size_for(plan, sz_decimals)
     if size is None:
         return None, why
@@ -439,7 +449,7 @@ class Notifier:
             why = "Testnet could not be read"
         else:
             fiche, why = testnet_proposal(r, number, now_s, account=state["account"],
-                                          sz_decimals=sizes[r["instrument"]], url=self.url)
+                                          sz_decimals=sizes[r["instrument"]], url=self.url, root=self.root)
             if fiche is not None:
                 return fiche
         return proposal(r, number, now_s, off=why, url=self.url)

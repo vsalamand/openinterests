@@ -55,6 +55,8 @@ class Scene:
         self.approval.mkdir(parents=True)
         d = self.root / "recommendations"
         d.mkdir(parents=True)
+        from tests.profile_scene import set_profile
+        set_profile(self.root, "500")
         for r in rs:
             (d / f"{r['id']}.json").write_text(json.dumps(r))
         if scan:                                            # a scan, as the engine records it

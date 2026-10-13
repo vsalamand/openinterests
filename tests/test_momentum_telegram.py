@@ -19,6 +19,7 @@ from decimal import Decimal
 
 from openinterests.research.momentum_breakout import record as rec
 from openinterests.research.momentum_breakout import telegram as tg
+from tests.profile_scene import budgeted
 
 EXAMPLE = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
                       "plan_example.json").read_text())
@@ -136,7 +137,7 @@ CARD = """<b>#21 COINA · LONG</b>
 Price <b>3.6205</b> at 02:01:40 · +3.44 % vs entry
 Entry ≈ <b>3.500</b>
 SL <b>3.180</b> (−9.14 %)
-Risk −$75 · 0.75 % of capital
+Risk −$75 · 0.75 % of allocated capital
 +2R <b>4.140</b>: trailing stop starts, nothing sold · exit at the stop or after 14 days
 <a href="http://h:8787/plan-mbs-asia-2026-10-02-COINA.html">Plan ›</a>
 
@@ -154,29 +155,29 @@ OI 72 h +6 % (filter: rising) · funding 0.004 %/h"""
 
 
 def test_the_card_on_the_reviews_example():
-    assert tg.card(fiche(), 21, "http://h:8787/plan-mbs-asia-2026-10-02-COINA.html",
+    assert tg.card(budgeted(fiche()), 21, "http://h:8787/plan-mbs-asia-2026-10-02-COINA.html",
                    price=(Decimal("3.6205"), 1_790_899_300_000)) == CARD
 
 
 def test_without_a_fresh_price_the_card_says_so():
-    assert "\nPrice unavailable\nEntry ≈" in tg.card(fiche(), 21)
+    assert "\nPrice unavailable\nEntry ≈" in tg.card(budgeted(fiche()), 21)
 
 
 def test_the_card_names_no_target_and_states_what_plus_2r_does():
     """Vincent, 2026-09-30: the target is a separate chantier; the exit stays
     as decided — +2R starts the trailing stop and sells nothing."""
-    text = tg.card(fiche(), 21)
+    text = tg.card(budgeted(fiche()), 21)
     assert "TP" not in text and "Target" not in text
     assert "+2R <b>4.140</b>: trailing stop starts, nothing sold" in text
 
 
 def test_the_card_shows_the_plans_own_risk_after_the_size_was_rounded():
-    text = tg.card(fiche(risk_ref_usd="3.52", risk_pct="0.70", reference_capital_usd="500"), 21)
-    assert "SL <b>3.180</b> (−9.14 %)\nRisk −$3.52 · 0.70 % of capital" in text
+    text = tg.card(budgeted(fiche(risk_ref_usd="3.52", risk_pct="0.70", reference_capital_usd="500")), 21)
+    assert "SL <b>3.180</b> (−9.14 %)\nRisk −$3.52 · 0.70 % of allocated capital" in text
 
 
 def test_the_card_never_shows_the_size_a_score_or_a_fixed_width_block():
-    text = tg.card(fiche(), 21)
+    text = tg.card(budgeted(fiche()), 21)
     assert "<pre>" not in text and EXAMPLE["size_ref"] not in text and "/100" not in text
     assert "Plan ›" not in text                         # no address, no link
 
@@ -283,7 +284,7 @@ def all_texts():
     f2 = fiche()
     f2["trailing"] = dict(f2["trailing"], active=True, level="3.980",
                           updated_at="2026-10-05T12:00:00.000Z")
-    return [tg.scan_list(scan(), ROWS), tg.card(fiche(), 21),
+    return [tg.scan_list(scan(), ROWS), tg.card(budgeted(fiche()), 21),
             tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY), tg.plus_2r(f2, 21),
             tg.ended(closed("final", net_usd="125.40", final_r_net="1.51"), 21),
             tg.scan_reply(scan())]
@@ -314,5 +315,5 @@ def test_the_risk_is_never_presented_as_a_maximum_net_loss():
     gaps, not a maximum net loss. 2026-09-30: the card says « Loss » as
     trading platforms do, without the caveat; the confirmation — where the
     decision is taken — keeps it."""
-    assert "Risk −$75 · 0.75 % of capital" in tg.card(fiche(), 21)
+    assert "Risk −$75 · 0.75 % of allocated capital" in tg.card(budgeted(fiche()), 21)
     assert "before fees, funding and gaps" in tg.confirmation(fiche(), 21, until_ts=CONFIRM_BY)

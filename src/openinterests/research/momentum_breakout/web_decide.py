@@ -65,6 +65,8 @@ AGAIN_GESTURE = "again"
 #: THE CLOSE'S TWO PRESSES, and the press that withdraws the first.
 CLOSE_GESTURES = ("close", "close_confirm", "close_keep")
 CLOSE_CONFIRM_S = 60
+#: THE ALLOCATED CAPITAL'S ONE WRITE (Profile › Capital and risk), behind the same header
+ALLOCATED_PATH, RISK_PATH = "/api/profile/allocated", "/api/profile/risk"
 #: What the page says of a close, at each step the trader reports.
 CLOSING = "Closing…"
 UNKNOWN = "Outcome unknown — protection kept; nothing new until Testnet confirms"
@@ -674,6 +676,28 @@ class Desk:
                 "message": {"chat": {"id": s._chat}, "message_id": message_id},
                 "data": f"{geste}:{proposition['nonce']}"}
 
+    def set_allocated(self, amount) -> tuple:
+        """PROFILE › CAPITAL AND RISK (capital profile mandate, lot 1): the allocated capital, a positive amount,
+        written to `profile.json` and nowhere else — no order, no plan, no size reads it."""
+        from . import profile
+        try:
+            doc = profile.write_profile(self.service._momentum, "" if amount is None else amount,
+                                        at_ms=int(self.clock() * 1000))
+        except ValueError:
+            return 400, {"ok": False, "say": "Positive amount only"}
+        return 200, {"ok": True, **doc}
+
+    def set_risk(self, mode, value) -> tuple:
+        """THE MAX RISK PER TRADE (Vincent, 2026-10-12): `usd` a positive amount, `pct` within (0, 100] of the
+        allocated capital — written to `profile.json`; the next quote reads it."""
+        from . import profile
+        try:
+            doc = profile.write_risk(self.service._momentum, str(mode or ""), "" if value is None else value,
+                                     at_ms=int(self.clock() * 1000))
+        except ValueError:
+            return 400, {"ok": False, "say": "$ amount, or % up to 100"}
+        return 200, {"ok": True, **doc}
+
     def press(self, plan_id, gesture, *, quote_at=None) -> dict:
         """One press, as on the Telegram card; the page's new state with it. A Confirm names the figures the
         page showed (`quote_at`): others shown since are shown here first (review 2026-10-12)."""
@@ -756,6 +780,10 @@ def _handler(desk: Desk):
             if self.headers.get(HEADER) != "1":
                 return self._send(403, {"say": "Refused."})
             body = self._body()
+            if url.path == ALLOCATED_PATH:
+                return self._send(*desk.set_allocated(body.get("amount")))
+            if url.path == RISK_PATH:
+                return self._send(*desk.set_risk(body.get("mode"), body.get("value")))
             if not url.path.startswith("/api/") or (url.path[5:] not in GESTURES
                                                     and url.path[5:] != AGAIN_GESTURE
                                                     and url.path[5:] not in CLOSE_GESTURES):

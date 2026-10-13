@@ -117,7 +117,7 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     assert 'src="oi.js"' in page and 'href="oi.css"' in page
     assert "wss://api.hyperliquid.xyz/ws" in script and "wss://api.hyperliquid-testnet.xyz/ws" in script
     assert "allMids" in script and "fetch(" not in script
-    assert "OpenInterests</span>" not in page and ">Testnet</span>" in page
+    assert "OpenInterests</span>" not in page and "<summary>Testnet<svg" in page
 
 
 def test_the_screener_is_the_home_page_and_keeps_its_former_address(tmp_path):

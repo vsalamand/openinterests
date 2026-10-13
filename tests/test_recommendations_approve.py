@@ -40,6 +40,8 @@ class Scene:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"at_ms": NOW_S * 1000, **state}))
         (self.root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-09-29T18:51:36.375Z"}))
+        from tests.profile_scene import set_profile
+        set_profile(self.root, "500")
         self.mark = mark
         self.double = TelegramDouble(jeton=JETON, chat=CHAT)
         info = self.info

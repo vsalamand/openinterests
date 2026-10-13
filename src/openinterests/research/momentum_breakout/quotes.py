@@ -49,13 +49,17 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px) -> "tuple[dict | None
     return {"limit_px": str(limit), "qty": str(size), "book": str(book), "side": "short" if short else "long",
             "base": str(plan["reference_capital_usd"]), "stop": str(stop),
             "risk_usd": str((size * abs(lim - stop)).quantize(D("0.01"))),
-            "notional_usd": str((size * lim).quantize(D("0.01")))}, ""
+            "notional_usd": str((size * lim).quantize(D("0.01"))),
+            #: THE RISK THE SIZE WAS COMPUTED ON, and where it comes from (Vincent, 2026-10-12): the strategy's
+            #: share of the allocated capital, or the profile's max when smaller
+            "risk_budget_usd": plan["risk_budget"]["usd"], "risk_source": plan["risk_budget"]["source"],
+            "risk_basis": plan["risk_budget"]["basis"], "risk_allocated_usd": plan["risk_budget"]["allocated_usd"]}, ""
 
 
 def sendable(q: dict, plan: dict, *, book, sz_decimals: int) -> str:
     """"" when the quote can be sent AS IT IS now, else why not: the book has moved past its limit
-    (an IOC there would not fill), or the size the rule gives at its limit is not its size (the base or
-    the stop changed)."""
+    (an IOC there would not fill), or the size the rule gives at its limit is not its size (the base, the
+    profile's allocated capital or max risk — read with `plan` —, or the stop changed)."""
     lim = float(q["limit_px"])
     if q.get("side") == "short":
         if float(book) < lim:

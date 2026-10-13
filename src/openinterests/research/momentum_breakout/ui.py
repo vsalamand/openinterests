@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from html import escape
@@ -172,6 +173,16 @@ nav.tabs a{flex:1;min-height:62px;display:flex;flex-direction:column;align-items
 nav.tabs a.on{color:#F2F2F0;font-weight:600}
 nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 nav.desk{display:none}
+.acctm{position:relative;font-size:13px}
+.acctm summary{list-style:none;display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 10px;
+ border-radius:10px;color:#9A9A96;cursor:pointer}.acctm summary::-webkit-details-marker{display:none}
+.acctm summary svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.acctm[open] summary{background:#1B1B1F;color:#F2F2F0}
+.acctmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:220px;padding:6px;border-radius:12px;
+ background:#141416;border:1px solid #2A2A2F;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.acctid{padding:8px 10px;color:#6E6E6A;white-space:nowrap;font-variant-numeric:tabular-nums}
+.acctmenu a{display:flex;align-items:center;min-height:44px;padding:0 10px;border-radius:8px;font-size:15px;color:#F2F2F0}
+@media(hover:hover){.acctmenu a:hover{background:#1F1F24}}
 @media(min-width:900px){
  body{padding-bottom:40px}
  nav.tabs{display:none}
@@ -244,8 +255,12 @@ fund();setInterval(fund,1000);
 //: a page being edited (the builder, a preview) never reloads under its user's hands
 //: A TRADE'S PAGE NEVER RELOADS (Vincent, 2026-10-12: the chart and the block jumped every minute): its
 //: block and its chart are updated in place
+//: a sheet open (`data-still` set while it is) holds the reload until it closes; the account menu closes outside
+function again(){if(document.querySelector("[data-still]"))return setTimeout(again,60000);location.reload();}
 if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")&&!/^\/trade\//.test(location.pathname))
-  setTimeout(function(){location.reload();},60000);
+  setTimeout(again,60000);
+document.addEventListener("click",function(e){document.querySelectorAll("details.acctm[open]").forEach(function(d){
+  if(!d.contains(e.target))d.removeAttribute("open");});});
 })();
 """
 
@@ -305,6 +320,31 @@ def redirect(href: str) -> str:
             f'<a href="{h(href)}">{h(href)}</a>')
 
 
+#: THE TRADER'S PUBLIC ACCOUNT, shown in the account menu: set by the every-minute render from the trader's
+#: state (`pages.render_live`); None when unread — the menu then names the network alone.
+ACCOUNT = None
+
+
+@contextmanager
+def account(address):
+    """The account menu names `address` for the pages rendered within; the former one after."""
+    global ACCOUNT
+    previous, ACCOUNT = ACCOUNT, address
+    try:
+        yield
+    finally:
+        ACCOUNT = previous
+
+
+def account_menu(network: str) -> str:
+    """THE ACCOUNT MENU (Vincent, 2026-10-08 and 2026-10-12): the network label at the top right opens the
+    trader's account, shortened, and « Capital and risk » — never a main tab."""
+    from .profile import short_address
+    who = f"{network} · {short_address(ACCOUNT)}" if ACCOUNT else network
+    return (f'<details class="acctm"><summary>{h(network)}{ICON_DOWN}</summary><div class="acctmenu">'
+            f'<div class="acctid">{h(who)}</div><a href="profile/capital/">Capital and risk</a></div></details>')
+
+
 def shell(title: str, active: str, body: str, *, network: str = "Testnet", tabs: bool = True) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
     its buttons held at the bottom, no tab bar (Vincent, 2026-10-05)."""
@@ -317,7 +357,7 @@ def shell(title: str, active: str, body: str, *, network: str = "Testnet", tabs:
             f'<base href="/"><title>{h(title)} · OpenInterests</title><link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top"><nav class="desk">{desk}</nav><span class="grow"></span>'
-            f'<span class="sec" style="font-size:13px">{h(network)}</span></div>'
+            f'{account_menu(network)}</div>'
             f'<div class="page">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
             + f'<script src="{SCRIPT_FILE}"></script></body></html>')
 

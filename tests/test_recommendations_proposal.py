@@ -19,6 +19,7 @@ from openinterests.research.machine.l4.approved_order import _ordre_de_la_fiche
 from openinterests.research.momentum_breakout import testnet as tn
 from openinterests.research.momentum_breakout import trader
 from tests.l4_telegram_double import TelegramDouble
+from tests.profile_scene import set_profile
 from tests.test_recommendations_telegram import CHAT, ETH, JETON, NOW_S, SOL, URL, rec
 
 META = {"universe": [{"name": "SOL", "szDecimals": 2}, {"name": "ETH", "szDecimals": 4}]}
@@ -29,6 +30,7 @@ def scene(tmp_path, *rs, state=None):
     approval.mkdir(parents=True)
     d = root / "recommendations"
     d.mkdir(parents=True)
+    set_profile(root, "500")
     for r in rs:
         (d / f"{r['id']}.json").write_text(json.dumps(r))
     if state is not None:
@@ -96,11 +98,14 @@ def test_one_number_source_for_every_strategy(tmp_path):
     assert max(int(p["intention_id"].split("-")[2]) for p in proposals(approval) if rt.is_recommendation(p)) == 41
 
 
-def test_the_strategy_s_own_risk_sizes_the_order_momentum_s_unchanged():
-    plan = recs.as_plan(SOL)
+def test_the_strategy_s_own_risk_sizes_the_order_momentum_s_unchanged(tmp_path):
+    from openinterests.research.momentum_breakout import profile
+    set_profile(tmp_path, "500")
+    attach = lambda p: profile.attach(tmp_path, p)                     # noqa: E731 — the risk read with the plan
+    plan = attach(recs.as_plan(SOL))
     one, _ = tn.size_at(plan, 110.93, 2)
-    half, _ = tn.size_at({**plan, "risk_fraction": "0.005"}, 110.93, 2)
-    momentum, _ = tn.size_at({k: v for k, v in plan.items() if k != "risk_fraction"}, 110.93, 2)
+    half, _ = tn.size_at(attach({**plan, "risk_fraction": "0.005"}), 110.93, 2)
+    momentum, _ = tn.size_at(attach({k: v for k, v in plan.items() if k != "risk_fraction"}), 110.93, 2)
     assert half == (one / 2).quantize(D("0.01"), rounding="ROUND_DOWN") and momentum == one
 
 

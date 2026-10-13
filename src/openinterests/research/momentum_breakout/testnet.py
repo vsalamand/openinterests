@@ -143,16 +143,22 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     short = is_short(plan)
     if (limit >= stop) if short else (limit <= stop):
         return None, f"the price is not {'below' if short else 'above'} the stop {plan['initial_stop']}"
+    #: THE RISK IN DOLLARS (Vincent, 2026-10-12): the smaller of the strategy's — its risk fraction (1 % for a
+    #: Momentum plan) of the ALLOCATED capital — and the profile's max, read when the order's figures are
+    #: computed (`profile.attach`); none read, no size — never a default figure
+    budget = plan.get("risk_budget")
+    if not budget:
+        return None, plan.get("risk_unset") or "Allocated capital not set"
+    risk = D(str(budget["usd"]))
+    #: THE POSITION'S VALUE stays capped at the reference capital (Vincent: the per-position cap is decided
+    #: after the campaign review) — the allocated capital is a risk base, never a notional cap
     capital = D(plan["reference_capital_usd"])
-    #: THE STRATEGY'S RISK PER PLAN (execution mandate §3.3): a recommendation says its own; a
-    #: Momentum plan carries none — 1 %, as always
-    fraction = D(str(plan.get("risk_fraction") or RISK_FRACTION))
-    size = min(floor_size(capital * fraction / abs(limit - stop), sz_decimals),
+    size = min(floor_size(risk / abs(limit - stop), sz_decimals),
                floor_size(capital / limit, sz_decimals))
     if size <= 0:
-        return None, "the size at 1 % risk rounds to zero on this contract"
+        return None, f"the size at ${risk:,.2f} risk rounds to zero on this contract"
     if size * limit < MIN_NOTIONAL_USD:
-        return None, (f"the size at 1 % risk is worth under Hyperliquid's "
+        return None, (f"the size at ${risk:,.2f} risk is worth under Hyperliquid's "
                       f"{fmt_usd(MIN_NOTIONAL_USD)} minimum")
     return size, ""
 
@@ -199,7 +205,7 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
         return None, reason
     limit = max_price(plan, sz_decimals)
     cap = quantity_cap(plan, sz_decimals)
-    risk = (D(plan["reference_capital_usd"]) * RISK_FRACTION).quantize(D("0.01"))
+    risk = D(str(plan["risk_budget"]["usd"]))
     base = l4.fiche_for(plan, number, now_ts, page_url=page_url)
     fiche = dict(base, hash="")
     t = plan.get("target")
@@ -208,8 +214,8 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
         #: THE FICHE SEALS CAPS (2026-10-04): the order is sent within them,
         #: at the Testnet ask read when it leaves (`dans_les_plafonds`).
         "order_type": "limit IOC 0.2 % over the Testnet ask read when the order leaves, at "
-                      "most the buy limit; sized 1 % at risk at that limit; any quantity not "
-                      "filled at once is cancelled",
+                      f"most the buy limit; sized at ${risk:,.2f} risk ({plan['risk_budget']['basis']}) at that "
+                      "limit; any quantity not filled at once is cancelled",
         "limit_px": limit, "quantity": float(cap),
         "notional_estimate": f"at most {fmt_usd(D(plan['reference_capital_usd']))}",
         "risk_to_stop": str(risk),
@@ -488,6 +494,10 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     else:
         lines.append(esc("Price unavailable"))
     at = tg.price_text(n["basis"], d)
+    if n["qty"] is None:
+        #: no size before the quote: what is missing, never a zero (Vincent, 2026-10-12)
+        lines.append(f"Order: {_b('—')} " + esc(f"· {n['no_size']}"))
+        return "\n".join(lines)
     size = f"{qty_text(n['qty'])} {coin}" if quote is not None else f"≈ {qty_text(n['qty'])} {coin}"
     lines.append(f"Order: buy {_b(esc(size))} "
                  + esc("at ≤ ") + _b(at)
@@ -499,7 +509,7 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     lines.append(f"Target {_b(tg.price_text(n['target'], d))} " + esc(f"· {kind} · sell all"))
     lines.append(f"RR {_b(esc(str(rr_of(n['target'], n['basis'], n['stop']))))} " + esc(f"at {at}"))
     lines.append(f"Risk {_b(esc('−' + tg._money(n['risk'])))} "
-                 + esc(f"at {at} ({tg.risk_pct_text(fiche, n['risk'])} %)"))
+                 + esc(f"at {at} ({tg.risk_basis(fiche, n['risk'])})"))
     lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")

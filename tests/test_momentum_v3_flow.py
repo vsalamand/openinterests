@@ -34,6 +34,8 @@ def scene(tmp_path, mark=None, **over):
     f = v3_fiche(**over)
     f["follow"] = dict(f["follow"], observations=3, median_interval_s="1.0", max_interval_s="1.5")
     sc = Scene(tmp_path, f)
+    from tests.profile_scene import set_profile
+    set_profile(sc.root, f["reference_capital_usd"])
     (sc.root / "scans").mkdir(parents=True, exist_ok=True)
     (sc.root / "scans" / f"scan-{f['scan_id']}.json").write_text(json.dumps(detection(f)))
     sc.service.fermer()
@@ -73,7 +75,7 @@ Stop loss <b>3.1800</b> · −7.8 %
 Target <b>3.6200</b> · weekly swing high · sell all
 RR <b>0.6</b> · from the detection price 3.4500
 Size <b>≈ 370.37 COINA</b> · $1,278
-Risk <b>−$100.00</b> at 3.4500 (1 %)"""
+Risk <b>−$100.00</b> at 3.4500 (1 % of $10,000)"""
 
 
 def test_a_recommendation_s_card_is_short_and_has_no_button(tmp_path):

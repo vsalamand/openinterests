@@ -362,7 +362,9 @@ class Notifier:
         if sizes is None:
             return paper("Testnet could not be read")
         szd = sizes[f["instrument"]]
-        fiche, why_not = tn.fiche_for(f, number, self.now_s, account=state["account"],
+        from . import profile
+        #: THE ORDER'S RISK, READ FROM THE PROFILE (Vincent, 2026-10-12): none set, a recommendation saying why
+        fiche, why_not = tn.fiche_for(profile.attach(self.root, f), number, self.now_s, account=state["account"],
                                       sz_decimals=szd, page_url=self._page_url(f, number))
         return fiche if fiche is not None else paper(why_not)
 
