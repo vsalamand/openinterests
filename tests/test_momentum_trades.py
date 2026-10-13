@@ -159,7 +159,7 @@ def test_a_plan_closed_by_its_target_before_any_entry_ends_then_not_at_its_expir
     f["result"] = {"state": "open", "exit": None}
     body = trades.journal_body([f], summary={}, closes={})
     assert "Plan ended · Sun 4 Oct 14:00" in body and "Tue 6 Oct" not in body
-    assert f'<a class="row" href="/trade/3">' in body
+    assert f'<a class="row ledger" href="/trade/3">' in body
     files = trades.pages([f], root=None, capture=None, marks={}, account=None, address=None)
     page = files["trade/3/index.html"]
     assert '<span class="tag">Not taken · Target before entry</span><div class="pr"></div>' in page
