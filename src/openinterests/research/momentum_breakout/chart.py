@@ -286,7 +286,9 @@ function oiTriggerLines(c, L, t, bars, tfs) {
   if (!t || !bars.length || !L.LineSeries) return;
   var opts = {color: "#d2a8ff", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false};
   if (t.pivots && t.pivots_tf_s === tfs) {
-    var pts = t.pivots.map(function (v) { var b = oiTriggerAt(bars, v.time, tfs); return b ? {time: b.time, value: v.price} : null; })
+    //: joined at the extremes of the candles shown (a Testnet chart's candles are not Mainnet's): the line meets its dots
+    var pts = t.pivots.map(function (v) { var b = oiTriggerAt(bars, v.time, tfs);
+      return b ? {time: b.time, value: Math.abs(b.high - v.price) <= Math.abs(b.low - v.price) ? b.high : b.low} : null; })
                       .filter(function (x) { return x; });
     if (pts.length === 2) c.addSeries(L.LineSeries, opts).setData(pts);
   }
