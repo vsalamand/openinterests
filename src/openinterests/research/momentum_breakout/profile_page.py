@@ -7,8 +7,8 @@
 2. Budget: the allocated capital (`profile.json`), the base every order's risk is taken on; above the account it
    reads « $A > $V », ABOVE ACCOUNT.
 3. Hyperliquid: the account mode and the read's time, amounts only, one row per balance where trading can
-   happen — the main perp dex, the HIP-3 dexes the active strategies can trade or that hold a balance (never
-   Testnet's empty test dexes), the spot USDC — and the total of the perp dexes shown. A failed read is
+   happen — the main perp dex, the HIP-3 dexes the active strategies can trade (the only dexes read), the spot
+   USDC — and the total of the perp dexes shown. A failed read is
    « Unknown », never 0.
 """
 from __future__ import annotations
@@ -197,6 +197,6 @@ def render(root, *, address, strategy_dexes, now_ms: int) -> dict:
     """The page's file, at its address, for the every-minute render."""
     from . import profile
     page = capital_page(profile=profile.read_profile(root), risk=profile.read_risk(root),
-                        account=profile.account(root, address, now_ms=now_ms),
+                        account=profile.account(root, address, dexes=strategy_dexes or (), now_ms=now_ms),
                         strategy_dexes=set(strategy_dexes or ()))
     return {ui.file_of(HREF): page}

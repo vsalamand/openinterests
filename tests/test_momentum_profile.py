@@ -50,7 +50,7 @@ def render(tmp_path, *, allocated=None, risk=("pct", "1"), post=None, now_ms=NOW
         profile.write_profile(tmp_path, allocated, at_ms=now_ms - 60_000)
     if risk is not None:
         profile.write_risk(tmp_path, *risk, at_ms=now_ms - 60_000)
-    acct = profile.account(tmp_path, ADDR, now_ms=now_ms, post=post or fake_info())
+    acct = profile.account(tmp_path, ADDR, dexes=dexes, now_ms=now_ms, post=post or fake_info())
     return profile_page.capital_page(profile=profile.read_profile(tmp_path), risk=profile.read_risk(tmp_path),
                                      account=acct, strategy_dexes=set(dexes))
 
@@ -126,13 +126,12 @@ def test_the_hyperliquid_block_lists_where_trading_can_happen(tmp_path):
         assert label not in t
 
 
-def test_the_empty_test_dexes_are_never_shown_but_a_balance_is(tmp_path):
+def test_a_dex_no_strategy_trades_is_not_read_nor_shown(tmp_path):
     html = render(tmp_path, post=fake_info(dexes={"test2": ("7.5", "7.5")}))
     t = text(html)
-    for empty in ("flx", "test1", "test3"):
-        assert f"Perps · {empty}" not in t
-    assert "Perps · test2 $7.50" in t and "Perps · xyz" in t
-    assert "Total perps $88.53" in t
+    for other in ("flx", "test1", "test2", "test3"):
+        assert f"Perps · {other}" not in t
+    assert "Perps · xyz" in t and "Total perps $81.03" in t
 
 
 def test_without_a_strategy_dex_only_the_main_dex_and_balances(tmp_path):
@@ -155,7 +154,7 @@ def test_the_account_mode_labels(tmp_path, mode, label):
 
 # -- unknown is never zero ----------------------------------------------------------------------
 
-@pytest.mark.parametrize("fail", ["userAbstraction", "perpDexs", "clearinghouseState", "spotClearinghouseState"])
+@pytest.mark.parametrize("fail", ["userAbstraction", "clearinghouseState", "spotClearinghouseState"])
 def test_a_failed_read_is_unknown_never_zero(tmp_path, fail):
     t = text(render(tmp_path, allocated="400", post=fake_info(fail=fail)))
     assert "Unknown" in t and "$0" not in t and "0.00" not in t
@@ -163,7 +162,7 @@ def test_a_failed_read_is_unknown_never_zero(tmp_path, fail):
 
 
 def test_an_older_read_dates_the_unknown_without_its_figures(tmp_path):
-    profile.account(tmp_path, ADDR, now_ms=NOW - 10 * 60_000, post=fake_info())        # 16:20, read
+    profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW - 10 * 60_000, post=fake_info())   # 16:20, read
     t = text(render(tmp_path, post=fake_info(fail="clearinghouseState")))
     assert "Hyperliquid Unknown · last 12 Oct 16:20" in t
     assert "81.03" not in t and "Perps · xyz Unknown" in t
@@ -177,18 +176,34 @@ def test_no_trader_address_is_unknown(tmp_path):
 
 def test_one_full_read_per_five_minutes_at_most(tmp_path):
     post = fake_info()
-    profile.account(tmp_path, ADDR, now_ms=NOW, post=post)
+    profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW, post=post)
     n = len(post.calls)
-    assert n == 2 + 1 + len(TESTNET_DEXES) + 1
-    profile.account(tmp_path, ADDR, now_ms=NOW + 4 * 60_000, post=post)
+    assert n == 1 + 2 + 1                                   # mode, the main dex and xyz, spot
+    profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW + 4 * 60_000, post=post)
     assert len(post.calls) == n
-    profile.account(tmp_path, ADDR, now_ms=NOW + 5 * 60_000, post=post)
+    profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW + 5 * 60_000, post=post)
     assert len(post.calls) == 2 * n
     #: a failure is not retried every minute either
-    bad = fake_info(fail="perpDexs")
-    assert not profile.account(tmp_path, ADDR, now_ms=NOW + 10 * 60_000, post=bad)["ok"]
-    assert not profile.account(tmp_path, ADDR, now_ms=NOW + 11 * 60_000, post=bad)["ok"]
-    assert len(bad.calls) == 2
+    bad = fake_info(fail="userAbstraction")
+    assert not profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW + 10 * 60_000, post=bad)["ok"]
+    assert not profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW + 11 * 60_000, post=bad)["ok"]
+    assert len(bad.calls) == 1
+
+
+def test_only_the_main_dex_and_the_strategies_dexes_are_read(tmp_path):
+    """VPS, 2026-10-13: Testnet lists ~270 perp dexes; reading each one took 73 s and the every-minute render
+    (50 s limit) was killed before it could cache the read — no page was rendered at all."""
+    post = fake_info()
+    profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW, post=post)
+    read = [b.get("dex", "") for b in post.calls if b["type"] == "clearinghouseState"]
+    assert read == ["", "xyz"] and not any(b["type"] == "perpDexs" for b in post.calls)
+
+
+def test_a_new_strategy_dex_is_read_without_waiting_five_minutes(tmp_path):
+    post = fake_info()
+    profile.account(tmp_path, ADDR, dexes={"xyz"}, now_ms=NOW, post=post)
+    got = profile.account(tmp_path, ADDR, dexes={"xyz", "flx"}, now_ms=NOW + 60_000, post=post)
+    assert set(got["read"]["perps"]) == {"", "xyz", "flx"}
 
 
 def test_no_explanatory_sentence_on_the_page(tmp_path):
