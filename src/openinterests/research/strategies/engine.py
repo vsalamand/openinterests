@@ -203,10 +203,14 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     _expire(root, now_ms)
     docs = active_documents(root)
     if not docs:
+        keep_candles(root, now_ms=now_ms, read=read, pacer=pacer)
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0}
         _note_close(root, entry)
         return entry
-    issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines)
+    kept = {}
+    issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines,
+                             kept=kept)
+    keep_candles(root, now_ms=now_ms, read=read, pacer=pacer, have=kept)
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
              "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
              "not_issued": why}
@@ -314,8 +318,10 @@ def last_scan(root, ident: str) -> "dict | None":
     return next((c for c in reversed(closes(root)) if c["status"] == "manual" and c.get("strategy") == ident), None)
 
 
-def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True) -> tuple:
-    """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`)."""
+def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True,
+               kept=None) -> tuple:
+    """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`);
+    `kept`, when given, receives each market's closed 4h candles as read."""
     from . import preview
     close_ms = now_ms // H4 * H4
     issued_at = rec.iso(now_ms)
@@ -337,6 +343,8 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             cvd=preview.cvd_intervals(*docs), intraday=preview.candle_intervals(*docs),
             comparators_4h=preview.needs_4h_comparators(*docs), oi_windows=preview.capture_needs(*docs)[0],
             funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, **extra)
+    if kept is not None:
+        kept.update({c: r.four_hours for c, r in readings.items() if isinstance(r.four_hours, list) and r.four_hours})
     full = {}
 
     def daily_full(coin):
@@ -364,6 +372,40 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             if _write_new(root, r):                      # a scan or a pass at the same time: the first kept
                 issued += 1
     return issued, why
+
+
+#: THE 4H CANDLES KEPT FOR A RECOMMENDATION'S PAGE: as many days as the engine reads
+KEPT_DAYS = 40
+
+
+def keep_candles(root, *, now_ms: int, read, pacer=None, have=None) -> list:
+    """THE CANDLES OF EVERY MARKET WITH AN OPEN RECOMMENDATION OR A TRADE RUNNING (2026-10-13: IO's page read the
+    candles Momentum's detection had stopped writing): the closed 4h candles, from `have` (this close's reads) or
+    one read each, kept where the pages read them (`chart.save_candles`). A failed read keeps the former file."""
+    from openinterests.research import recommendations as _recs
+    from openinterests.research.momentum_breakout import chart
+    close_ms = now_ms // H4 * H4
+    wanted = set()
+    for r in recommendations(root):
+        if r.get("status") != "open":
+            continue
+        ev_ = _recs.events_of(root, r["id"])
+        running = any(e.get("kind") == "filled" for e in ev_) and not any(e.get("kind") == "exit" for e in ev_)
+        if r["valid_until_ms"] > now_ms or running:
+            wanted.add(r["instrument"])
+    done = []
+    for coin in sorted(wanted):
+        cs = (have or {}).get(coin)
+        if not cs:
+            try:
+                cs = read(coin, "4h", now_ms - KEPT_DAYS * DAY, now_ms, pacer=pacer)
+            except Exception:                            # noqa: BLE001 — the former file stays, said stale on the page
+                continue
+        cs = [k for k in cs if k["t"] + H4 <= close_ms]
+        if cs:
+            chart.save_candles(root, {coin: cs}, close_ms=close_ms)
+            done.append(coin)
+    return done
 
 
 def _write_new(root, r: dict) -> bool:
