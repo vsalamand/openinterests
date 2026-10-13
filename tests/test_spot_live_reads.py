@@ -54,7 +54,7 @@ def fake(calls, fail=()):
 def test_cvd_is_the_six_closed_candles_in_dollars_the_forming_one_never():
     got = pos.read("/nonexistent-root", ["ZRO"], now_ms=NOW, get=fake([]), cache=False)["ZRO"]
     #: five at 2 × 40 − 100 = −20, the last at 2 × 70 − 100 = +40
-    assert got["cvd"] == {"usd": "-60", "close_ms": LAST_CLOSE}
+    assert got["cvd"] == {"usd": "-60", "volume": "600", "close_ms": LAST_CLOSE}
 
 
 def test_book_is_the_imbalance_within_five_percent_both_venues_summed():
@@ -62,7 +62,8 @@ def test_book_is_the_imbalance_within_five_percent_both_venues_summed():
     bids = D("9.9") * 100 + D("9.6") * 100 + D("19.9") * 10
     asks = D("10.1") * 50 + D("10.4") * 50 + D("20.1") * 5
     assert D(got["book"]["imbalance"]) == ((bids - asks) / (bids + asks)).quantize(D("0.0001"))
-    assert got["book"]["at_ms"] == NOW
+    assert got["book"]["at_ms"] == NOW and (D(got["book"]["bids"]), D(got["book"]["asks"])) == (
+        bids.quantize(D(1)), asks.quantize(D(1)))
 
 
 def test_a_market_without_a_spot_venue_reads_nothing():

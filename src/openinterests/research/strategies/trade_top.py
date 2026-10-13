@@ -15,11 +15,13 @@ Outside the order path (the pages receive what this computes, `pages.render_live
 here judges a recommendation again or changes one."""
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 from decimal import Decimal
 
-from openinterests.research.momentum_breakout import chart, ui
+from openinterests.research.momentum_breakout import ui
 
 D = Decimal
 H4 = 4 * 3_600_000
@@ -100,37 +102,131 @@ def _now_reading(f, capture, oi_72h, oi_24h):
                       oi_d1=None if (oi_24h or {}).get(f["instrument"]) is None else (oi_24h[f["instrument"]], t))
 
 
-def alerts(f, doc, *, capture, oi_72h=None, oi_24h=None, candles_close_ms=None, now_ms: int) -> list:
-    """`[(kind, text)]`: « fail » for a criterion the capture judges failing now, « stale » for kept candles older
-    than the last 4h close — [] when everything passes and is fresh, or cannot be judged (never a guess)."""
-    from openinterests.research.strategies import evaluate as ev
-    from openinterests.research.strategies import words as w
-    out = []
+#: A CONDITION IN THE CHECKLIST'S SHORT WORDS (the designer's v5, Vincent 2026-10-13): element → label
+SHORT = {"universe": "Vol 24h", "daily.close_vs_ema": "Trend", "m.close_vs_ema": "Trend", "daily.rsi": "RSI D",
+         "daily.adx": "ADX D", "daily.relative_strength_7d": "Strength 7d", "daily.relative_strength_24h_7d": "Strength",
+         "daily.change_24h": "Δ 24h", "4h.change_24h": "Δ 24h", "daily.change_7d": "Δ 7d", "4h.change_7d": "Δ 7d",
+         "ctx.oi_vs_72h": "OI vs 72h", "ctx.oi_vs_24h": "OI vs 24h", "ctx.funding": "Funding", "m.funding": "Funding",
+         "m.rsi": "RSI", "m.adx": "ADX", "m.volume": "Vol", "m.relative_strength": "Strength",
+         "m.ema_vs_ema": "EMA", "m.change": "Δ", "m.volume_change": "Vol change", "m.oi_change": "OI change",
+         "level.key": "Level", "level.condition": "Level"}
+_PCT = ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d", "m.change", "m.volume_change",
+        "m.oi_change")
+_FUND = ("ctx.funding", "m.funding")
+_MONEY = ("universe", "m.volume")
+
+
+def _pct(x, sign=True) -> str:
+    return ui.signed_pct(D(str(x)) * 100) if sign else f"{(D(str(x)) * 100).quantize(D('0.1'))} %"
+
+
+def _money(x) -> str:
+    return ui.money_short(D(str(x)))
+
+
+def _value(c: dict, raw, *, short: bool) -> str:
+    """A rule's value as the Checklist shows it: the trend as the distance to its EMA, the strength as both, ETH,
+    BTC or none, a change in %, an amount abbreviated; « — » when none was read."""
+    from openinterests.research.recommendations import readable
+    e = c["element"]
+    if raw is None or raw == "":
+        return "none" if "relative_strength" in e else "—"
+    raw = str(raw)
+    try:
+        if e in ("daily.close_vs_ema", "m.close_vs_ema", "ctx.oi_vs_72h", "ctx.oi_vs_24h"):
+            a, b = raw.split(" vs ")
+            return ui.signed_pct((D(a) / D(b.split()[0]) - 1) * 100)
+        if "relative_strength" in e:
+            who = [x.strip() for x in raw.replace(",", "·").split("·") if x.strip()]
+            return "both" if len(who) >= 2 else (who[0] if who else "none")
+        if e in _PCT:
+            return _pct(raw)
+        if e in _FUND:
+            f = D(raw) * 100
+            return ("−" if f < 0 else "") + f"{abs(f):.4f} %/h"
+        if e in _MONEY:
+            return _money(raw)
+        if e in ("daily.rsi", "daily.adx", "m.rsi", "m.adx"):
+            return f"{D(raw).quantize(D('0.1'))}"
+    except Exception:                                   # noqa: BLE001 — the value as read
+        pass
+    return readable(raw)
+
+
+def _rule(c: dict, floor=None) -> str:
+    """The rule in a few signs: « > $5M », « D close > EMA 50 », « 55–75 », « > 22 », « > BTC or ETH », « ≤ +30 % »."""
+    e, cmp, v = c["element"], c.get("comparison"), c.get("values") or []
+    from . import words
+    if e == "universe":
+        return f"> {words._money(floor)}"
+    if e in ("daily.close_vs_ema", "m.close_vs_ema"):
+        return f"D close {'>' if cmp == 'closes_above' else '<'} EMA {c['params'].get('n', '50')}"
+    if "relative_strength" in e:
+        return "> BTC or ETH" if cmp != "underperforms" else "< BTC or ETH"
+    if cmp in ("rising", "falling"):
+        return cmp
+    fmt = (lambda x: _pct(x)) if e in _PCT else (lambda x: ("−" if D(x) < 0 else "") + f"{abs(D(x)) * 100:.2f} %/h") \
+        if e in _FUND else (lambda x: words._money(x)) if e in _MONEY else (lambda x: f"{D(x).normalize():f}")
+    try:
+        return {"between": lambda: f"{fmt(v[0])}–{fmt(v[1])}", "above": lambda: f"> {fmt(v[0])}",
+                "below": lambda: f"< {fmt(v[0])}", "at_most": lambda: f"≤ {fmt(v[0])}",
+                "at_least": lambda: f"≥ {fmt(v[0])}"}[cmp]()
+    except (KeyError, IndexError, ArithmeticError):
+        return words.rule(c).split(" (")[0]
+
+
+def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detection_volume=None, now_ms: int) -> dict:
+    """THE CHECKLIST (Vincent, 2026-10-13, the designer's v5 with his corrections): the CONDITIONS of the version
+    only (`roles`), one row each — `{label, rule, detection, now, state}`, state `pass` (white), `fail` (red),
+    `stale` (amber) or `unknown` — the 24h volume and the capture's rules read at the capture, the others at the
+    engine's last close (`engine.recheck`), stale when that close is not the last one. Never an event: the trigger
+    is the Signal's. `{"rows", "at_ms"}`."""
+    from . import evaluate as ev, roles
+    if not doc:
+        return {"rows": [], "at_ms": (capture or {}).get("t_ms")}
+    floor = D(str(doc["selection"]["universe"]["notional_24h_floor"]))
+    crits = [{"element": "universe", "comparison": "above", "values": [str(floor)], "params": {}}] + [
+        c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
+    detected = {v.get("element"): v.get("value") for v in (f.get("rec_signal") or {}).get("verdicts") or ()}
+    detected["universe"] = detection_volume
     r = _now_reading(f, capture, oi_72h, oi_24h)
-    if r is not None and doc:
-        floor = D(str(doc["selection"]["universe"]["notional_24h_floor"]))
-        if D(str(r.ctx["day_notional"])) <= floor:
-            out.append(("fail", f"✗ 24h volume · {ui.volume_text(r.ctx['day_notional']).replace(' Vol', '')} · "
-                                f"over {w._money(floor)}"))
-        for c in doc["selection"]["criteria"]:
-            if c.get("enabled") is False or c.get("element") not in ("ctx.funding", "ctx.oi_vs_72h", "ctx.oi_vs_24h"):
-                continue
-            state, _value, _at, _why = ev._context(r, c)
-            if state != ev.FAIL:
-                continue
-            label = (w.LABELS.get(c["element"]) or (c["element"],))[0]
-            if c["element"] == "ctx.funding":
-                now = f"{D(str(r.ctx['funding'])) * 100:.4f} %/h"
+    last = now_ms // H4 * H4
+    nd = now_doc or {}
+    fresh = nd.get("close_ms") == last
+    later = {v["element"]: v for v in (nd.get("recs") or {}).get(f["plan_id"]) or ()}
+    rows = []
+    for c in crits:
+        e = c["element"]
+        if e == "universe" or e.startswith("ctx."):
+            if r is None:
+                now, state = "—", "unknown"
+            elif e == "universe":
+                ntl = D(str(r.ctx["day_notional"]))
+                now, state = _money(ntl), ("pass" if ntl > floor else "fail")
             else:
-                before = (r.oi_d3 if c["element"] == "ctx.oi_vs_72h" else r.oi_d1)[0]
-                now = ui.signed_pct((D(str(r.ctx["oi_now"])) / D(str(before)) - 1) * 100)
-            out.append(("fail", f"✗ {label} · {now} · {w.rule(c).split(' (')[0]}"))
-    last_close = now_ms // H4 * H4
-    if candles_close_ms is not None and candles_close_ms < last_close:
-        v = (of(f, doc) or {})
-        label = next((x.get("label") for x in (f.get("rec_signal") or {}).get("verdicts") or ()
-                      if x.get("element") == v.get("element")), None) or v.get("words") or "Candles"
-        out.append(("stale", f"Stale · {re.sub(r'[ ]*[(].*[)]$', '', label)} · {paris_day(candles_close_ms)}"))
+                st, val, _at, _why = ev._context(r, c)
+                now = _value(c, val, short=True) if val is not None else "—"
+                state = {ev.PASS: "pass", ev.FAIL: "fail"}.get(st, "unknown")
+        else:
+            v = later.get(e)
+            if v is None:
+                now, state = "—", "stale" if nd else "unknown"
+            else:
+                now = _value(c, v.get("value"), short=True)
+                state = ("stale" if not fresh else {ev.PASS: "pass", ev.FAIL: "fail"}.get(v.get("state"), "unknown"))
+        rows.append({"label": SHORT.get(e) or (e,)[0], "rule": _rule(c, floor), "state": state,
+                     "detection": _value(c, detected.get(e), short=True), "now": now})
+    return {"rows": rows, "at_ms": (capture or {}).get("t_ms"), "stale_close_ms": None if fresh else nd.get("close_ms")}
+
+
+def alerts_of(check: dict) -> list:
+    """THE ALERTS UNDER THE SIGNAL, in the Checklist's own words: a condition failing now « ✗ Vol 24h · > $5M ·
+    $2.9M », a rule read at an older close « Stale · RSI D · 13 Oct 02:00 » — information only, never an exit."""
+    out = [("fail", f"✗ {x['label']} · {x['rule']} · {x['now']}") for x in check["rows"] if x["state"] == "fail"]
+    stale = [x["label"] for x in check["rows"] if x["state"] == "stale"]
+    if stale:
+        when = check.get("stale_close_ms")
+        out.append(("stale", "Stale · " + ", ".join(stale) + (f" · {paris_day(when)}" if when else "")))
     return out
 
 
@@ -149,6 +245,10 @@ def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
         spot = {}
     oi_72h, oi_24h = (cap.open_interests_at(root, now_ms - cap.D_MINUS_3_MS),
                       cap.open_interests_at(root, now_ms - cap.D_MINUS_1_MS))
+    try:
+        now_doc = json.loads((Path(root) / "recommendations" / "now.json").read_text())
+    except (OSError, ValueError):
+        now_doc = None
     out = {}
     for f in recs:
         s = f.get("strategy") or {}
@@ -156,7 +256,16 @@ def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
             doc = store.load(root, s.get("id"), s.get("version"))
         except Exception:                               # noqa: BLE001 — the record's own words then
             doc = None
-        out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]),
-                             "alerts": alerts(f, doc, capture=capture, oi_72h=oi_72h, oi_24h=oi_24h,
-                                              candles_close_ms=chart.kept_close(root, f["instrument"]), now_ms=now_ms)}
+        issued = (f.get("entry") or {}).get("at")
+        vol = cap.value_at(root, f["instrument"], _ms(issued), cap.DAY_NOTIONAL) if issued else None
+        check = checklist(f, doc, capture=capture, now_doc=now_doc, oi_72h=oi_72h, oi_24h=oi_24h,
+                          detection_volume=None if vol is None else vol[0], now_ms=now_ms)
+        from openinterests.research.spot import lists
+        venues = ", ".join(lists.VENUES[v][0].split()[0] for v in lists.sources(f["instrument"])) or "—"
+        out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]), "check": check, "venues": venues,
+                             "alerts": alerts_of(check)}
     return out
+
+
+def _ms(iso) -> int:
+    return int(datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp() * 1000)

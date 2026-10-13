@@ -76,37 +76,64 @@ def test_the_signal_line_holds_the_live_rr_and_the_stop_distance_never_amber():
     assert market.AMBER_STOP_SHARE is None and "amb" not in html
 
 
-def test_alerts_only_when_a_criterion_fails_now_or_a_datum_is_stale():
+def test_the_checklist_holds_the_conditions_only_and_alerts_say_what_fails_or_is_stale():
     f = zro()
     capture = {"t_ms": NOW, "ctx": {"ZRO": ["37000000", "2.0248", "2.03", "-0.000016", "43200000"]}}
-    got = signal.alerts(f, MOMENTUM, capture=capture, oi_72h={"ZRO": D("38342693")}, candles_close_ms=NOW // H4 * H4,
-                        now_ms=NOW)
-    assert got == [("fail", "✗ Open interest · −3.5 % · higher than 72 h before")]
+    last = NOW // H4 * H4
+    now_doc = {"close_ms": last, "recs": {f["plan_id"]: [
+        {"element": "daily.close_vs_ema", "state": "pass", "value": "2.0248 vs 1.5"},
+        {"element": "4h.structure_abc", "state": "fail", "value": None}]}}
+    check = signal.checklist(f, MOMENTUM, capture=capture, now_doc=now_doc, oi_72h={"ZRO": D("38342693")},
+                             detection_volume=D("42800000"), now_ms=NOW)
+    assert [(x["label"], x["rule"], x["detection"], x["now"], x["state"]) for x in check["rows"]] == [
+        ("Vol 24h", "> $5M", "$42.8M", "$43.2M", "pass"),
+        ("Trend", "D close > EMA 50", "—", "+35.0 %", "pass"),
+        ("OI vs 72h", "rising", "+8.8 %", "−3.5 %", "fail"),
+        ("Funding", "< 0.01 %/h", "—", "−0.0016 %/h", "pass")]                    # the A-B-C event is not a row
+    assert signal.alerts_of(check) == [("fail", "✗ OI vs 72h · rising · −3.5 %")]
     capture["ctx"]["ZRO"][0] = "40000000"
-    assert signal.alerts(f, MOMENTUM, capture=capture, oi_72h={"ZRO": D("38342693")},
-                         candles_close_ms=NOW // H4 * H4, now_ms=NOW) == []
+    old = dict(now_doc, close_ms=last - H4)
+    check = signal.checklist(f, MOMENTUM, capture=capture, now_doc=old, oi_72h={"ZRO": D("38342693")}, now_ms=NOW)
+    assert [x["state"] for x in check["rows"]] == ["pass", "stale", "pass", "pass"]
+    assert signal.alerts_of(check) == [("stale", "Stale · Trend · 13 Oct 10:00")]
     io_ = io()
     small = {"t_ms": NOW, "ctx": {"IO": ["6700000", "0.16493", "0.165", "0.000013", "2880000"]}}
-    got = signal.alerts(io_, TTTTT, capture=small, oi_72h={}, candles_close_ms=1791849600000, now_ms=NOW)
-    assert got == [("fail", "✗ 24h volume · $2.9M · over $5M"), ("stale", "Stale · Divergence · 13 Oct 02:00")]
+    check = signal.checklist(io_, TTTTT, capture=small, now_ms=NOW)
+    assert [(x["label"], x["now"], x["state"]) for x in check["rows"]] == [("Vol 24h", "$2.9M", "fail")]
+    assert signal.alerts_of(check) == [("fail", "✗ Vol 24h · > $5M · $2.9M")]
 
 
-def test_the_overview_four_values_absent_is_a_dash_stale_is_dated():
-    spot = {"covered": True, "cvd": {"usd": "-2412345", "close_ms": NOW // H4 * H4},
-            "book": {"imbalance": "0.3712", "at_ms": NOW}}
+def test_the_overview_four_identical_tiles_neutral_absent_is_a_dash_with_its_cause_stale_is_dated():
+    spot = {"covered": True, "cvd": {"usd": "-2412345", "volume": "25700000", "close_ms": NOW // H4 * H4},
+            "book": {"imbalance": "0.3712", "at_ms": NOW, "bids": "586200", "asks": "270400"}}
     perps = {"oi_usd": D("82297996"), "oi_24h_pct": D("-4.598"), "funding_h_pct": D("-0.0016"),
              "funding_yr_pct": D("-14.016")}
     html = market.overview(spot, perps, now_ms=NOW, perps_at_ms=NOW)
     text = [t.strip() for t in re.sub(r"<[^>]+>", "|", html).split("|") if t.strip()]
-    assert text == ["Spot", "CVD 24h", "−$2.4M", "Book ±5 %", "+37 %",
-                    "Perps", "OI · 24h", "$82.3M", "−4.6 %", "Funding", "−0.0016 %/h", "−14 %/yr"]
-    assert "Details" not in html and "<details" not in html
+    assert text == ["CVD 24h · spot buys − sells", "−$2.4M", "of $25.7M", "Book ±5 % · bids − asks", "+37 %",
+                    "$586.2K · $270.4K", "OI 24h", "$82.3M", "−4.6 %", "Funding · shorts pay", "−0.0016 %/h", "−14 %/yr"]
+    assert html.count('class="tile"') == 4 and "pos" not in html and "neg" not in html       # no vote colour
+    assert "Funding · longs pay" in market.overview(spot, dict(perps, funding_h_pct=D("0.0013"), funding_yr_pct=D("11.4")),
+                                                    now_ms=NOW, perps_at_ms=NOW)
     none = market.overview({"covered": False, "cvd": None, "book": None}, None, now_ms=NOW, perps_at_ms=None)
     assert [t for t in re.sub(r"<[^>]+>", "|", none).split("|") if t.strip()] == [
-        "Spot", "CVD 24h", "—", "Book ±5 %", "—", "Perps", "OI · 24h", "—", "Funding", "—"]
-    old = dict(spot, cvd={"usd": "-2412345", "close_ms": NOW // H4 * H4 - 3 * H4})
+        "CVD 24h · spot buys − sells", "—", "no spot venue", "Book ±5 % · bids − asks", "—", "no spot venue",
+        "OI 24h", "—", "not captured", "Funding", "—", "not captured"]
+    old = dict(spot, cvd=dict(spot["cvd"], close_ms=NOW // H4 * H4 - 3 * H4))
     stale = market.overview(old, perps, now_ms=NOW, perps_at_ms=NOW)
-    assert 'class="stale' in stale and "13 Oct 02:00" in stale
+    assert 'class="tile stale"' in stale and "13 Oct 02:00" in stale
+
+
+def test_the_checklist_block_one_line_per_rule_the_state_by_the_now_value():
+    check = {"at_ms": NOW, "rows": [{"label": "Vol 24h", "rule": "> $5M", "detection": "$5.2M", "now": "$2.9M",
+                                     "state": "fail"}]}
+    import html as _h
+    html = market.checklist_block(check, venues="Binance, Coinbase")
+    text = [_h.unescape(t.strip()) for t in re.sub(r"<[^>]+>", "|", html).split("|") if t.strip()]
+    assert text == ["Checklist", "Detection", "Now · 15:40", "Vol 24h · > $5M", "$5.2M", "$2.9M",
+                    "Spot · Binance, Coinbase · Perps · Hyperliquid · 15:40"]
+    assert 'class="n fail"' in html and "✓" not in html and market.CHECKLIST == "Checklist"
+    assert "Checklist · entry" in market.checklist_block(check, entry=True)
 
 
 def test_the_stop_distance_follows_the_live_price_in_the_browser():
@@ -132,9 +159,9 @@ def test_a_recommendation_s_page_has_the_new_top_and_no_market_bar(tmp_path):
     files = m.pages([f], root=tmp_path, capture=capture, marks={}, scan=None, now_ms=NOW, tops=tops)
     page = files["market/io/index.html"]
     assert 'class="sig"' in page and "Bearish divergence" in page and "Daily · 12 Oct 18:00" in page
-    assert 'class="ov3"' in page and 'class="mstrip"' not in page and "Countdown" not in page
-    assert "✗ 24h volume · $2.9M · over $5M" in page and "−5.7 %" in page
-    assert "Why this plan" in page                                     # the bottom block, as it is
+    assert 'class="mstrip"' not in page and "Countdown" not in page and 'class="tiles"' in page
+    assert "✗ Vol 24h · &gt; $5M · $2.9M" in page and "−5.7 %" in page
+    assert "Checklist" in page and "Why this plan" not in page and "Divergence" not in page.split('class="chk"')[1]
     #: without the caller's `top` (a page rendered by the order path's own tests), the former top
     plain = m.pages([f], root=tmp_path, capture=capture, marks={}, scan=None, now_ms=NOW)["market/io/index.html"]
     assert 'class="mstrip"' in plain and 'class="sig"' not in plain
