@@ -530,7 +530,7 @@ class Trader:
         except Exception as exc:                            # noqa: BLE001
             return self._no_trade(prop, f"the free margin could not be read ({type(exc).__name__})", out)
         moved = quotes.sendable(q, plan, book=ask, sz_decimals=szd, free=free,
-                                max_leverage=self._max_leverage.get(coin, 0))
+                                max_leverage=self._max_leverage.get(coin, 0), sealed_qty=prop.get("quantity"))
         if moved:
             return self._no_trade(prop, f"{moved} — confirm again", out)
         limit, size = float(q["limit_px"]), Decimal(q["qty"])

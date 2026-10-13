@@ -316,7 +316,8 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
                        + f"limit; sized {pct:f} % at risk at that limit on the base re-read then; any quantity "
                          f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),
-        "notional_estimate": f"at most {fmt_usd(D(r['risk']['base_amount']))}",
+        #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it
+        "notional_estimate": f"at most {fmt_usd(tn.allocated(plan))}",
         "risk_to_stop": str(risk),
         "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on Testnet",
         "expected_return": (f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "

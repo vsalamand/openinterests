@@ -17,9 +17,10 @@ is still uncertain, on the Testnet account and in the execution journal;
 otherwise nothing is sent and the reason is said. Once the exit and every
 order are confirmed, a new trade on the contract is possible at once.
 
-THE SIZE: 1 % of the reference capital at risk AT THE MAXIMUM PRICE —
-`risk / (max − stop)`, rounded down to the contract's size step. A fill
-lower in the zone risks less; the order can never risk more.
+THE SIZE: the profile's risk AT THE ORDER'S LIMIT — `risk / (limit − stop)`,
+rounded down to the contract's size step, worth at most the allocated
+capital (Profile › Capital and risk). A fill lower in the zone risks less;
+the order can never risk more.
 
 Pure: no network, no clock, no key. `trader.py` reads, sends and writes.
 """
@@ -100,8 +101,8 @@ def stop_price(level, sz_decimals: int, *, short: bool = False) -> "float | None
 #: THE SIZE RULE (Vincent, 2026-10-04, review 1dda0be): the size is computed
 #: at the IOC limit really sent — the Testnet ask read when the order leaves,
 #: to the tick, never above the buy limit — 1 % of the reference capital
-#: between that limit and the stop, rounded down; at most the reference
-#: capital in value. The risk is then 1 % at most: exactly 1 % only for a
+#: between that limit and the stop, rounded down; at most the ALLOCATED
+#: capital in value (Vincent, 2026-10-13: no longer the reference capital). The risk is then 1 % at most: exactly 1 % only for a
 #: fill at the limit. Risk and RR are recomputed on the fill.
 RISK_FRACTION = D("0.01")
 
@@ -136,9 +137,9 @@ def short_entry_limit(bid, sz_decimals: int, sell_limit) -> "float | None":
 
 
 def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
-    """`(size, "")` at the order's limit, or `(None, why)`: 1 % of the
-    reference capital between the limit and the stop, rounded down, worth at
-    most the reference capital."""
+    """`(size, "")` at the order's limit, or `(None, why)`: the profile's risk
+    between the limit and the stop, rounded down, worth at most the ALLOCATED
+    capital the risk was read with."""
     limit, stop = D(str(limit)), D(plan["initial_stop"])
     short = is_short(plan)
     if (limit >= stop) if short else (limit <= stop):
@@ -150,9 +151,9 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     if not budget:
         return None, plan.get("risk_unset") or "Allocated capital not set"
     risk = D(str(budget["usd"]))
-    #: THE POSITION'S VALUE stays capped at the reference capital (Vincent: the per-position cap is decided
-    #: after the campaign review) — the allocated capital is a risk base, never a notional cap
-    capital = D(plan["reference_capital_usd"])
+    #: THE POSITION'S VALUE IS CAPPED AT THE ALLOCATED CAPITAL (Vincent, 2026-10-13; swing product mandate §0bis
+    #: point 4): read with the risk, at the same moment — no longer the reference capital, never a fallback
+    capital = allocated(plan)
     size = min(floor_size(risk / abs(limit - stop), sz_decimals),
                floor_size(capital / limit, sz_decimals))
     if size <= 0:
@@ -172,13 +173,19 @@ def size_for(fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
     return size_at(fiche, limit, sz_decimals)
 
 
+def allocated(plan: dict) -> D:
+    """THE PER-POSITION VALUE CAP (Vincent, 2026-10-13): the allocated capital the plan's risk was read with
+    (`profile.attach`). A plan read without it has no size: the caller says « Allocated capital not set »."""
+    return D(str(plan["risk_budget"]["allocated_usd"]))
+
+
 def quantity_cap(plan: dict, sz_decimals: int) -> D:
-    """The most any order of this plan can buy: the reference capital's
+    """The most any order of this plan can buy: the allocated capital's
     worth at the stop — above every size the rule gives at a limit over the
-    stop. The sealed fiche binds it."""
+    stop, on that allocated capital. The sealed fiche binds it."""
     #: a SHORT's: the capital's worth at its minimum sell price (above every size the rule gives there)
     basis = D(plan["entry_window"]["max_price"]) if is_short(plan) else D(plan["initial_stop"])
-    return floor_size(D(plan["reference_capital_usd"]) / basis, sz_decimals)
+    return floor_size(allocated(plan) / basis, sz_decimals)
 
 
 def target_share(filled: D, fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
@@ -217,7 +224,7 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
                       f"most the buy limit; sized at ${risk:,.2f} risk ({plan['risk_budget']['basis']}) at that "
                       "limit; any quantity not filled at once is cancelled",
         "limit_px": limit, "quantity": float(cap),
-        "notional_estimate": f"at most {fmt_usd(D(plan['reference_capital_usd']))}",
+        "notional_estimate": f"at most {fmt_usd(allocated(plan))}",
         "risk_to_stop": str(risk),
         "exposure_after": f"at most {cap} {plan['instrument']} long, on Testnet",
         "expected_return": ("the position sold at the Target " + t["price"] if t else "no Target")
