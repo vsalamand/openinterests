@@ -22,7 +22,8 @@ from openinterests.research.spot import lists, store
 
 VENUE = "binance-spot"
 KLINES = "https://api.binance.com/api/v3/klines"
-INFO = "https://api.binance.com/api/v3/exchangeInfo"
+#: one symbol's exchangeInfo carries the same rateLimits; the full one is 17.7 MB (measured 2026-10-13)
+INFO = "https://api.binance.com/api/v3/exchangeInfo?symbol=BTCUSDT"
 PERIODS = ("1d", "4h", "1h")
 LIMIT, WEIGHT, SHARE = 1000, 2, 4
 WHY = "not served by Binance spot"
