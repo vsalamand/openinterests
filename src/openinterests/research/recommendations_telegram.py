@@ -201,6 +201,12 @@ def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | 
     #: THE ORDER IN THE CARD'S LINES, as a long's confirmation (Vincent, 2026-10-13): Price, Entry, Size, then
     #: Stop loss, Target, RR — the size once
     got = trade_lines(r, price, testnet=True, quote=quote)
+    n = figures(r, quote)
+    #: AS A LONG'S CONFIRMATION (Vincent, 2026-10-13): the price's time to the second, the RR « at » the limit
+    if price is not None:
+        got[0] = f"Price {_b(tg.px(price[0]))} " + esc(f"· {local_time(price[1] // 1000, seconds=True)}")
+    got = [f"RR {_b(esc(str(n['rr'])))} " + esc(f"at {tg.px(n['limit'])}") if l.startswith("RR ") else l
+           for l in got]
     lines += got[:2] + got[-1:] + got[2:-1]
     lines.append("")
     if until_ts:
