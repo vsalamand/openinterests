@@ -199,6 +199,7 @@ def test_a_contract_absent_from_testnet_says_so_even_while_the_campaign_is_close
     st = desk(tn).state(PID)
     assert st["say"] == ("Recommendation only — no order can be sent: "
                          "COINA is not listed on Testnet.")
+    assert st["short"] == "Not listed on Testnet"                 # the one line beside the disabled Approve
 
 
 def test_a_recommendation_says_the_reason_now_once_the_campaign_reopened(tmp_path,
@@ -214,6 +215,7 @@ def test_a_recommendation_says_the_reason_now_once_the_campaign_reopened(tmp_pat
     assert st["panel"] == "recommendation"
     assert st["say"] == ("Recommendation only — no order can be sent: "
                          "COINA is not listed on Testnet.")
+    assert st["short"] == "Not listed on Testnet"                 # the one line beside the disabled Approve
 
 
 def test_a_builder_market_says_it_is_not_executed_and_why_testnet_would_refuse(tmp_path,
@@ -229,4 +231,4 @@ def test_a_builder_market_says_it_is_not_executed_and_why_testnet_would_refuse(t
     tn.book.marks["xyz:COINA"] = tn.book.marks["COINA"]
     st = desk(tn).state(PID)
     assert st["panel"] == "recommendation"
-    assert "builder-deployed markets" in st["say"]
+    assert "builder-deployed markets" in st["say"] and st["short"] == "Not listed on Testnet"

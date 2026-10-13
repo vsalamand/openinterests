@@ -134,6 +134,7 @@ def test_on_the_page_a_recommendation_that_is_no_order_says_why_and_decides_noth
     d = desk(s, tmp_path)
     st = d.state(SOL["id"])
     assert st["panel"] == "recommendation" and "campaign is not open" in st["say"]
+    assert st["short"] == "The campaign is not open (no GO)"
     out = d.press(SOL["id"], "approve")
     assert out["ok"] is False and "Recommendation only" in out["say"]
     assert d.state("nope--X-1") == {"panel": "none"}

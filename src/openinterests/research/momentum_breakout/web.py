@@ -290,7 +290,8 @@ DECIDE_JS = r"""
       html = "<h3>Proposing it again…</h3><p>A new card under a new number, within a minute; Approve and Confirm decide it.</p>";
       later(5000);
     }
-    else if (s.panel === "recommendation") { html = "<h3>No order can be sent</h3><p>" + esc(s.say) + "</p>" + (s.testnet ? '<p class="why">Testnet would refuse it too: ' + esc(s.testnet) + "</p>" : ""); }
+    //: NO ORDER CAN LEAVE: the reason in one line beside Approve, unmistakably off (Vincent, 2026-10-13)
+    else if (s.panel === "recommendation") { html = '<p class="why">⛔ ' + esc(s.short || s.say) + "</p>" + buttons(["approve", "Approve trade", true]); }
     else { html = "<h3>No decision here</h3><p>" + esc(s.say) + "</p>"; }
     //: NO SENTENCE WHEN ALL WENT WELL (Vincent, 2026-10-09 and 2026-10-12): a press's answer shows only when refused
     if (say && bad) html += '<p class="why">' + esc(say) + "</p>";

@@ -346,7 +346,10 @@ class Desk:
                        "the plan stays a recommendation")
             else:
                 now = self._recommendation_reason(f, proposition)
-            return {**out, "panel": "recommendation",
+            #: ONE SHORT LINE BESIDE THE DISABLED APPROVE (Vincent, 2026-10-13)
+            short = ("Not listed on Testnet" if ":" in f["instrument"] or "not listed on Testnet" in now
+                     else now[:1].upper() + now[1:])
+            return {**out, "panel": "recommendation", "short": short,
                     "say": f"Recommendation only — no order can be sent: {now}.",
                     "testnet": self._testnet_price_refusal(f)}
         prix = s.repondeur._prix_de(proposition)
