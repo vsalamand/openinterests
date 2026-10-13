@@ -480,8 +480,9 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     RR and the risk at that price, and what Confirm does: read the ask again
     and buy at it at most."""
     from .targets import rr as rr_of
-    d, coin = tg.plan_decimals(fiche), fiche["instrument"]
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), ""]
+    coin = fiche["instrument"]
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), "",
+             esc(tg.side_word(fiche, quote))]
     n = tg.numbers(fiche, price=price)
     if quote is not None:
         #: SHOWN = SENT (2026-10-12): the order's exact limit and size, those Confirm sends
@@ -489,27 +490,25 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
         q.pop("price", None)
         n = {**q, **({"price": n["price"], "at_ms": n["at_ms"]} if "price" in n else {})}
     if "price" in n:
-        lines.append(f"Price {_b(tg.price_text(n['price'], d))} "
+        lines.append(f"Price {_b(tg.px(n['price']))} "
                      + esc(f"· {local_time(n['at_ms'] // 1000, seconds=True)}"))
     else:
         lines.append(esc("Price unavailable"))
-    at = tg.price_text(n["basis"], d)
+    at = tg.px(n["basis"])
+    #: THE ORDER IN THE CARD'S TWO LINES (Vincent, 2026-10-13): Entry, then Size
+    lines.append(f"Entry {_b(esc('≤ ' + at))}")
     if n["qty"] is None:
         #: no size before the quote: what is missing, never a zero (Vincent, 2026-10-12)
-        lines.append(f"Order: {_b('—')} " + esc(f"· {n['no_size']}"))
+        lines.append(f"Size {_b('—')} " + esc(f"· {n['no_size']}"))
         return "\n".join(lines)
     size = f"{qty_text(n['qty'])} {coin}" if quote is not None else f"≈ {qty_text(n['qty'])} {coin}"
-    lines.append(f"Order: buy {_b(esc(size))} "
-                 + esc("at ≤ ") + _b(at)
-                 + esc(f" · ${D(str(n['notional'])).quantize(D(1)):,}"))
-    lines.append(f"Stop loss {_b(tg.price_text(n['stop'], d))} "
+    lines.append(f"Size {_b(esc(size))} " + esc(f"· ${D(str(n['notional'])).quantize(D(1)):,}"))
+    lines.append(f"Stop loss {_b(tg.px(n['stop']))} "
                  + esc(f"· {tg._signed_pct(n['stop_pct'])}"))
     t = fiche["target"]
     kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure" else "")
-    lines.append(f"Target {_b(tg.price_text(n['target'], d))} " + esc(f"· {kind} · sell all"))
+    lines.append(f"Target {_b(tg.px(n['target']))} " + esc(f"· {kind}"))
     lines.append(f"RR {_b(esc(str(rr_of(n['target'], n['basis'], n['stop']))))} " + esc(f"at {at}"))
-    lines.append(f"Risk {_b(esc('−' + tg._money(n['risk'])))} "
-                 + esc(f"at {at} ({tg.risk_basis(fiche, n['risk'])})"))
     lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")

@@ -873,32 +873,30 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: is never a plan to decide any more (execution mandate, decision 1: its structure, still valid, is a
     #: recommendation) — only its trade, if one runs (Vincent, 2026-10-11: BRENTOIL three times)
     former = [f for f in fiches if not ui.is_candidate(f, rendered_ms)]
-    files.update(ui.pages(
-        former + recos, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
-        capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
-        now_ms=rendered_ms,
-        positions_html=web.CSS + web.positions_body(
-            fiches + recos, marks=marks or {}, candles_of=lambda f: chart.load_candles(root, f["instrument"]))))
-    #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     from . import market
     #: THE ACCOUNT AS HYPERLIQUID STATES IT (2026-10-06): its value, and each
     #: position's size, entry, leverage, margin and result — a trade's page shows them.
     acct = market.account_state(state.get("account"))
     account = acct["value"] if acct else None
+    #: MARKETS LISTS THE PLANS TRADABLE NOW (Vincent, 2026-10-13): none on a market in position — the account's
+    #: own positions too
+    files.update(ui.pages(
+        former + recos, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
+        capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
+        now_ms=rendered_ms, held=set(acct["positions"]) if acct else set()))
+    #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile
     #: A PLAN'S BLOCK STATES THE RISK ITS ORDER WOULD TAKE, from the profile read now (Vincent, 2026-10-12)
     files.update(market.pages(
         [profile.attach(root, f) for f in former + recos], root=root, capture=latest, marks=marks or {},
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
-        account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {},
-        levs={f["instrument"]: market.asset_leverage(state.get("account"), f["instrument"])
-              for f in fiches + recos if f.get("status") == "active" and f["execution"]["state"] == "not entered"
-              and f.get("entry_window")}))
-    #: POSITIONS, JOURNAL, TRADES AND ORDERS (frozen UX, boards 03 to 06).
+        account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {}))
+    #: POSITIONS, JOURNAL, TRADES AND ORDERS (frozen UX, boards 03 to 06). POSITIONS LISTS EVERY OPEN POSITION,
+    #: a recommendation's as a plan's — one source (2026-10-13: it listed the Momentum plans alone)
     from . import trades
     files.update(trades.pages(fiches, root=root, capture=latest, marks=marks or {}, account=account,
-                              address=state.get("account")))
+                              address=state.get("account"), positions=fiches + recos))
     #: THE RECOMMENDATIONS ENDED keep their trade's page — only those pages: Positions and the Journal unchanged
     ended = rec_ended(root, approval_dir, rendered_ms, {f["plan_id"] for f in recos}, label)
     taken = set(card_numbers(approval_dir))

@@ -61,6 +61,7 @@ POSITION_CSS = """
 .held{margin:10px 16px 0;padding:16px;border-radius:16px;background:#121214;border:1px solid #26262B}
 .held .ph{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .held .tag{font-size:13px;font-weight:600;color:#4ADE80;background:#12301D;border-radius:6px;padding:3px 8px}
+.held .tag.short{color:#FB7185;background:#2A1418}
 .held .ph b{font-size:28px;font-weight:600;color:#4ADE80;font-variant-numeric:tabular-nums}
 .held.loss .ph b{color:#FB7185}
 .held .hrs{margin-top:12px;border-top:1px solid #26262B}
@@ -289,22 +290,6 @@ def account_state(address: "str | None", *, timeout=5) -> "dict | None":
             headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return parse_account(json.loads(r.read()))
-    except Exception:                                   # noqa: BLE001
-        return None
-
-
-def asset_leverage(address: "str | None", coin: str, *, timeout=5) -> "dict | None":
-    """THE LEVERAGE HYPERLIQUID WILL USE for this market on the account (`activeAssetData`),
-    before any order: `{"value", "cross"}`, or None when unread — never the exposure."""
-    if not address or ":" in coin:
-        return None
-    try:
-        req = urllib.request.Request(TESTNET_INFO, data=json.dumps(
-            {"type": "activeAssetData", "user": address, "coin": coin}).encode(),
-            headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            lev = json.loads(r.read()).get("leverage") or {}
-        return {"value": lev["value"], "cross": lev.get("type") == "cross"} if lev.get("value") else None
     except Exception:                                   # noqa: BLE001
         return None
 
@@ -683,12 +668,24 @@ def _tp_sl(f, *, entry, size, stop, sale_qty, rested=(False, False), q=None) -> 
 
 
 def _side(lev, f=None) -> str:
-    """« Long » or « Short » — the plan's own side —, and Hyperliquid's own leverage when it was read
-    (never the exposure)."""
-    side = "Short" if (f or {}).get("direction") == "short" else "Long"
+    """« Long » or « Short » — the plan's own side —, and the leverage when it is true: a position's as
+    Hyperliquid states it (never the exposure)."""
+    side = "Short" if ui.is_short(f or {}) else "Long"
     if lev and lev.get("value"):
         return f'{side} · {lev["value"]}× {"cross" if lev.get("cross", lev.get("type") == "cross") else "isolated"}'
     return side
+
+
+def side_text(f, q=None) -> str:
+    """THE LEVERAGE ONLY WHEN TRUE (Vincent, 2026-10-13): before Approve, the side alone; from Approve on, the
+    isolated leverage the QUOTE carries — the one the trader sends, or refuses (Confirm again)."""
+    lev = (q or {}).get("leverage")
+    return _side({"value": lev, "cross": False} if lev else None, f)
+
+
+def _tag(f, text) -> str:
+    """The trade block's side tag: green for a long, red for a short."""
+    return f'<span class="tag{" short" if ui.is_short(f) else ""}">{h(text)}</span>'
 
 
 def quote_rows(f, q) -> str:
@@ -709,9 +706,9 @@ def decision_in_block(f) -> str:
     return f'<div class="bact">{web.decision_panel(f)}</div>'
 
 
-def plan_block(f, *, n, lev, grey) -> str:
+def plan_block(f, *, n, grey) -> str:
     """THE TRADE BLOCK BEFORE THE ORDER — the template of a position (Vincent, 2026-10-06):
-    the side and Hyperliquid's leverage, its validity; the entry, the size, the TP on the
+    the side alone — the leverage comes with the quote, at Approve (2026-10-13) —, its validity; the entry, the size, the TP on the
     third sold there and the SL, both on the reference capital; Approve then Confirm."""
     from datetime import datetime, timezone
     until = datetime.fromtimestamp(ms(f["signal_expires_at"]) / 1000, timezone.utc).astimezone(ui.PARIS)
@@ -728,13 +725,13 @@ def plan_block(f, *, n, lev, grey) -> str:
                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * n['basis'], '1'):,}")
                 #: NO RISK LINE (Vincent, 2026-10-13): the SL states the loss at the stop
                 + _tp_sl(f, entry=n["basis"], size=n["qty"], stop=n["stop"], sale_qty=n["qty"]))
-    return (f'<div class="held plan{" off" if grey else ""}"><div class="ph"><span class="tag">{h(_side(lev, f))}</span>'
+    return (f'<div class="held plan{" off" if grey else ""}"><div class="ph">{_tag(f, side_text(f))}'
             f'<span class="until">valid until {h(until.strftime("%a %H:%M"))}</span></div>'
             f'<div class="hrs" data-rows>{rows}</div>{decision_in_block(f)}</div>')
 
 
 def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summary=None,
-              now=None, lev=None) -> str:
+              now=None) -> str:
     """A PLAN TO DECIDE, in the template of a trade (Vincent, 2026-10-06): its chart with
     the entry, stop and Target and the key levels that matter, the strategy, the trade
     block with Approve then Confirm, the plan's reasons at detection and now."""
@@ -754,7 +751,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
     body = (head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + again_block(f, n, summary)
-            + plan_block(f, n=n, lev=lev, grey=grey) + "</div></div>"
+            + plan_block(f, n=n, grey=grey) + "</div></div>"
             + criteria(f, now=now))
     return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
 
@@ -797,7 +794,7 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
     lev = {"value": hl["leverage"], "cross": hl["cross"]} if hl else None
     return (f'<div class="held{" loss" if loss else ""}" data-net="test" data-coin="{h(coin)}" data-kind="held" '
             f'data-entry="{entry}" data-size="{abs(size) * pos.get("sign", 1)}" data-risk="{pos["risk"]}">'
-            f'<div class="ph"><span class="tag">{h(_side(lev, f))}</span>'
+            f'<div class="ph">{_tag(f, _side(lev, f))}'
             f'<div class="pr"><b data-pnl>{h(money(pnl)) if pnl is not None else "—"}</b>'
             f'<em data-r>{h(r_text(r)) if r is not None else ""}</em></div></div>'
             f'<div class="hrs">{rows}</div>{decision_in_block(f)}</div>')
@@ -908,8 +905,7 @@ def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
     return ui.shell(market_name(coin), "Markets", _live(body, coin, net), tabs=False)
 
 
-def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None,
-          levs=None) -> dict:
+def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None) -> dict:
     """Every market page, at its address (`ui.market_href`): a plan to decide, a trade
     running, or the standard view — for each plan's market and each captured market
     (reached from the search). A plan with a number is also at its trade's address
@@ -937,8 +933,7 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):
             page = plan_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
                              now_ms=now_ms, history=hist(coin), summary=summary,
-                             now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
-                             lev=(levs or {}).get(coin))
+                             now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms))
             current.setdefault(coin, page)
         else:
             continue

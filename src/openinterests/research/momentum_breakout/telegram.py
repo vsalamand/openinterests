@@ -452,6 +452,13 @@ def price_text(value, decimals: int) -> str:
     return f"{q:,.{decimals}f}"
 
 
+def px(value) -> str:
+    """A PRICE ON TELEGRAM AS ON THE WEB PAGES (Vincent, 2026-10-13): its decimals adapt to the price —
+    five significant figures, six decimals at most (`chart.price_decimals`) —, thousands separated."""
+    from .chart import price_decimals
+    return price_text(value, price_decimals(value))
+
+
 def plan_decimals(fiche: dict) -> int:
     w, t = fiche["entry_window"], fiche.get("target") or {}
     return _decimals(w["level"], w["max_price"], fiche["initial_stop"], t.get("price"))
@@ -522,26 +529,26 @@ def _money(x: Decimal) -> str:
 def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
     """The slots, in their order. `network` names the price's source when the
     header does not already say it."""
-    d, coin = plan_decimals(fiche), fiche["instrument"]
+    coin = fiche["instrument"]
     out = []
     if "price" in n:
-        out.append(f"Price {_b(price_text(n['price'], d))} "
+        out.append(f"Price {_b(px(n['price']))} "
                    + esc(f"· {local_time(n['at_ms'] // 1000)}" + (f" · {network}" if network else "")))
     else:
         out.append(esc("Price unavailable"))
-    entry = "≤ " + price_text(n["limit"], d)
+    entry = "≤ " + px(n["limit"])
     out.append(f"Entry {_b(esc(entry))}")
-    out.append(f"Stop loss {_b(price_text(n['stop'], d))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
+    out.append(f"Stop loss {_b(px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
     #: THE KEY LEVEL NAMED, short (Vincent, 2026-10-03); a projection says it is one.
     t = fiche["target"]
     kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure"
                         else "")
-    out.append(f"Target {_b(price_text(n['target'], d))} " + esc(f"· {kind} · sell all"))
+    out.append(f"Target {_b(px(n['target']))} " + esc(f"· {kind}"))
     #: ONE RR PER PLAN, named by the price it is measured from (Vincent, 2026-10-03).
     from .targets import RR_FROM
     rr = n["plan"]
     out.append(f"RR {_b(esc(str(rr['rr'])))} "
-               + esc(f"· from {RR_FROM[rr['basis']]} {price_text(rr['price'], d)}"))
+               + esc(f"· from {RR_FROM[rr['basis']]} {px(rr['price'])}"))
     #: THE SIZE RULE (Vincent, 2026-10-04): an estimate at the price shown;
     #: Confirm sets the size at the ask read then.
     if n["qty"] is None:
@@ -552,9 +559,7 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
     notional = f"${Decimal(str(n['notional'])).quantize(Decimal(1)):,}"
     #: « set at Confirm » only where a Confirm exists: an order card, not a recommendation.
     out.append(f"Size {_b(esc(size))} " + esc(f"· {notional}" + ("" if network else " · set at Confirm")))
-    where = "the buy limit" if n["at_limit"] else price_text(n["basis"], d)
-    out.append(f"Risk {_b(esc('−' + _money(n['risk'])))} "
-               + esc(f"at {where} ({risk_basis(fiche, n['risk'])})"))
+    #: NO RISK LINE (Vincent, 2026-10-13): the stop loss states it, as on the web block
     return out
 
 
@@ -572,13 +577,21 @@ def no_order_reason(proposee: dict) -> str:
     return NO_ORDER_DEFAULT
 
 
+def side_word(f: dict, quote: "dict | None" = None) -> str:
+    """LONG AND SHORT AT A GLANCE (Vincent, 2026-10-13) — Telegram has no colours: 🟢 Long, 🔴 Short; with a
+    quote, its isolated leverage (the one the order is sent at)."""
+    word = "🔴 Short" if f.get("direction") == "short" else "🟢 Long"
+    lev = (quote or {}).get("leverage")
+    return f"{word} · {lev}× isolated" if lev else word
+
+
 def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=None,
               off=None) -> str:
     """THE RULES-v3 CARD, in the message grammar. `price` is `(mark, at_ms)`:
     Testnet's for a Testnet order (`testnet = {"proposee", "busy"}`), else
     Mainnet's; `off` says why no order can be sent (no button then)."""
     head = "Testnet order" if testnet else "recommendation"
-    lines = [_b(f"{label(number)} {fiche['instrument']} · LONG") + esc(f" · {head}"),
+    lines = [_b(f"{label(number)} {fiche['instrument']} · {side_word(fiche)}") + esc(f" · {head}"),
              f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}"]
     state = approval_refusal(fiche, price, testnet=bool(testnet))
     if state and state.startswith("Closed"):
@@ -608,7 +621,7 @@ def _r1(r) -> str:
 
 def limit_text(proposee: dict, fiche: dict) -> str:
     """The order's limit at the plan's precision (0.1129 → 0.11290)."""
-    return price_text(proposee["limit_px"], plan_decimals(fiche))
+    return px(proposee["limit_px"])
 
 
 def confirmation(fiche: dict, number: int, *, until_ts) -> str:

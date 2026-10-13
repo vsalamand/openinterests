@@ -278,14 +278,14 @@ def test_what_is_shown_is_what_is_sent(tmp_path, sdk_types, which, channel):
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     card_text = s.tn.sc.double.envoyes[card]["text"]
     stop = _num(r"Stop loss ([\d.,]+)", card_text)
-    assert "· LONG" in card_text
+    assert "· 🟢 Long" in card_text
     d = s.desk()
     if channel == "web":
         d.press(r["id"], "approve")
     else:
         s.tap("a", card, r["id"])
     confirmation = s.tn.sc.double.envoyes[card]["text"]
-    order_shown = (_num(r"Order: buy ([\d.,]+) " + coin, confirmation), _num(r"Order: buy [\d.,]+ \S+ at ≤ ([\d.,]+)", confirmation))
+    order_shown = (_num(r"Size ([\d.,]+) " + coin, confirmation), _num(r"Entry ≤ ([\d.,]+)", confirmation))
     rows = d.state(r["id"])["rows"]
     block_shown = (_num(r"Size([\d.,]+) ", rows), _num(r"Entry≤ \$([\d.,]+)", rows))
     assert order_shown == block_shown, (order_shown, block_shown)

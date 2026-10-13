@@ -6,6 +6,10 @@ Confirm submits that quote; the service re-reads the book at the press and recor
 while it can still be sent as it is — else it shows a new quote and asks Confirm again, nothing decided.
 The trader sends exactly the confirmed quote, or nothing.
 
+THE QUOTE CARRIES ITS ISOLATED LEVERAGE (Vincent, 2026-10-13): the margin rule's (`margin.leverage`) on the
+account's free margin read at that moment, as the trader reads it — the leverage the block and the Telegram
+confirmation show, and the one the order is sent at; another one at Confirm or at the send is Confirm again.
+
 The quotes live in `<approval>/quotes.jsonl`, appended by the approval service (one writer), read by
 the trader. A quote is never recomputed silently: a figure that would change is a new confirmation.
 """
@@ -18,16 +22,27 @@ import uuid
 from decimal import Decimal as D
 from pathlib import Path
 
+from . import margin as mg
 from . import testnet as tn
 
 FILE = "quotes.jsonl"
 SHOWN, CONFIRMED = "shown", "confirmed"
 
 
-def quote(plan: dict, *, book, sz_decimals: int, limit_px) -> "tuple[dict | None, str]":
+def _leverage(qty, limit, free, max_leverage) -> "tuple[int | None, str]":
+    """The isolated leverage of an order of `qty` at `limit` on `free` (`margin.leverage`), or (None, why)."""
+    notional, free = D(str(qty)) * D(str(limit)), D(str(free))
+    lev = mg.leverage(notional, free, max_leverage)
+    if lev is None:
+        return None, (f"the free margin ${free:.2f} does not cover the ${notional:.2f} position even "
+                      f"at the contract's {int(max_leverage or 0)}× maximum, 2 % kept")
+    return lev, ""
+
+
+def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage) -> "tuple[dict | None, str]":
     """`(quote, "")` at the book price read now (the ask for a long, the bid for a short), or
     `(None, why)` — the trader's rule exactly: limit 0.2 % beyond the book, never beyond the plan's
-    limit; the size at that limit."""
+    limit; the size at that limit; the isolated leverage on the free margin `free` (`margin.leverage`)."""
     short = tn.is_short(plan)
     if short:
         first = tn.short_order_limit(book, sz_decimals)
@@ -44,9 +59,13 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px) -> "tuple[dict | None
     size, why = tn.size_at(plan, limit, sz_decimals)
     if size is None:
         return None, why
+    lev, why = _leverage(size, limit, free, max_leverage)
+    if lev is None:
+        return None, why
     stop = D(str(plan["initial_stop"]))
     lim = D(str(limit))
     return {"limit_px": str(limit), "qty": str(size), "book": str(book), "side": "short" if short else "long",
+            "leverage": lev, "margin": mg.ISOLATED,
             "base": str(plan["reference_capital_usd"]), "stop": str(stop),
             "risk_usd": str((size * abs(lim - stop)).quantize(D("0.01"))),
             "notional_usd": str((size * lim).quantize(D("0.01"))),
@@ -56,10 +75,11 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px) -> "tuple[dict | None
             "risk_basis": plan["risk_budget"]["basis"], "risk_allocated_usd": plan["risk_budget"]["allocated_usd"]}, ""
 
 
-def sendable(q: dict, plan: dict, *, book, sz_decimals: int) -> str:
+def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage) -> str:
     """"" when the quote can be sent AS IT IS now, else why not: the book has moved past its limit
     (an IOC there would not fill), or the size the rule gives at its limit is not its size (the base, the
-    profile's allocated capital or max risk — read with `plan` —, or the stop changed)."""
+    profile's allocated capital or max risk — read with `plan` —, or the stop changed), or the isolated
+    leverage the free margin `free` gives now is not its leverage."""
     lim = float(q["limit_px"])
     if q.get("side") == "short":
         if float(book) < lim:
@@ -71,6 +91,11 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int) -> str:
         return why
     if D(str(size)) != D(q["qty"]):
         return f"the size at the limit is now {size}, not {q['qty']}"
+    lev, why = _leverage(q["qty"], lim, free, max_leverage)
+    if lev is None:
+        return why
+    if lev != q.get("leverage"):
+        return f"the leverage is now {lev}× isolated, not {q.get('leverage') or '—'}×"
     return ""
 
 

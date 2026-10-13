@@ -232,10 +232,11 @@ def test_no_card_tells_to_enter_by_hand_above_the_pivot():
         assert "declare your fill" not in text, state
 
 
-def test_the_card_holds_the_seven_slots_in_their_order_and_nothing_else():
+def test_the_card_holds_the_six_slots_in_their_order_and_nothing_else():
+    """No Risk line since 2026-10-13 (Vincent): the stop loss states it."""
     card = STATES["btc-card-order-possible"]()
     slots = [l.split(" ")[0] for l in card.splitlines()[3:10]]
-    assert slots == ["Price", "Entry", "Stop", "Target", "RR", "Size", "Risk"]
+    assert slots == ["Price", "Entry", "Stop", "Target", "RR", "Size", ""]
     for moved in ("Structure (4h)", "Context (Daily)", "EMA 50", "RSI", "Before it:",
                   "+2R", "convention", "weekly swing", "R to the Target", "Risk ≤"):
         assert moved not in card, f"{moved} belongs to the plan's page"

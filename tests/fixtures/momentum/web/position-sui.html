@@ -19,6 +19,9 @@
     shownAt = s.quote ? s.quote.id : null;
     var r = block && block.querySelector("[data-rows]");
     if (r && s.rows && r.innerHTML !== s.rows) r.innerHTML = s.rows;
+    //: THE LEVERAGE ONLY WHEN TRUE (2026-10-13): the side alone, then the quote's isolated leverage
+    var g = block && block.querySelector(".ph .tag");
+    if (g && s.side && g.textContent !== s.side) g.textContent = s.side;
     if (s.limit && window.oiHeldLine) window.oiHeldLine("Entry", +s.limit);
   }
   function steps(st) {

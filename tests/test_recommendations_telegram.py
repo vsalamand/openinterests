@@ -136,7 +136,8 @@ def test_the_card_says_the_strategy_s_own_risk_and_a_short_s_side():
     short = rec("BTC", "62000", "63200", "59600", "0.004", "4.80", direction="short")
     short["risk"]["per_plan"] = "0.0075"
     text = rt.card(short, 9, price=None, off="the Testnet campaign is not open")
-    assert "BTC · SHORT" in text and "Entry <b>≥ 62,000</b>" in text and "(0.75 %)" in text and "the sell limit" in text
+    assert "BTC · 🔴 Short" in text and "Entry <b>≥ 62,000</b>" in text and "from the sell limit 62,000" in text
+    assert "Risk " not in text and "buy back all" not in text
 
 
 def test_no_other_file_beside_the_records_is_ever_read_as_one(tmp_path):

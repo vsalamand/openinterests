@@ -97,13 +97,16 @@ def test_a_market_already_isolated_at_the_leverage_is_set_again(tmp_path, sdk_ty
      "the entry 3.4569, at 8× isolated"),
     (lambda b: setattr(b, "withdrawable", D("100")),
      "the free margin $100.00 does not cover the $1247.94 position even at the contract's 10× "
-     "maximum, 2 % kept"),
+     "maximum, 2 % kept — confirm again"),
 ], ids=["not-read-back", "rejected", "too-close", "not-covered"])
 def test_no_order_leaves_without_its_isolated_margin(tmp_path, sdk_types, setup, why):
     tn = TN(tmp_path)
-    setup(tn.book)
+    if "free margin" not in why:
+        setup(tn.book)
     tn.notify()
     tn.confirm()
+    if "free margin" in why:                            # the free margin falls after Confirm (2026-10-13)
+        setup(tn.book)
     tn.cycle(dt=2)
     assert tn.orders() == [] and tn.held() == 0 and not tn.book.fills
     assert tn.log("no_trade")[-1]["why"] == why

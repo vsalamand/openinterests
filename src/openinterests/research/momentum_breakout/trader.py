@@ -524,15 +524,22 @@ class Trader:
             return self._no_trade(prop, f"the Testnet book could not be read ({type(exc).__name__})",
                                   out)
         szd = self._meta()[coin][0]
-        moved = quotes.sendable(q, plan, book=ask, sz_decimals=szd)
+        #: THE FREE MARGIN, read once: the quote's leverage is checked on it, then set on it (2026-10-13)
+        try:
+            free = self._free_margin()
+        except Exception as exc:                            # noqa: BLE001
+            return self._no_trade(prop, f"the free margin could not be read ({type(exc).__name__})", out)
+        moved = quotes.sendable(q, plan, book=ask, sz_decimals=szd, free=free,
+                                max_leverage=self._max_leverage.get(coin, 0))
         if moved:
             return self._no_trade(prop, f"{moved} — confirm again", out)
         limit, size = float(q["limit_px"]), Decimal(q["qty"])
         if (limit < float(prop["limit_px"])) if short else (limit > float(prop["limit_px"])):
             return self._no_trade(prop, f"the confirmed limit {tn._px(limit)} is beyond the plan's "
                                         f"{tn._px(prop['limit_px'])}", out)
-        #: ISOLATED MARGIN (margin.py): set and read back before the order — the quote unchanged
-        why = self._isolate(ident, coin, size * D(str(limit)), limit, plan, short)
+        #: ISOLATED MARGIN (margin.py): set at the quote's leverage and read back before the order — the quote unchanged
+        why = self._isolate(ident, coin, size * D(str(limit)), limit, plan, short, free=free,
+                            confirmed=q["leverage"])
         if why:
             return self._no_trade(prop, why, out)
         try:
@@ -568,15 +575,15 @@ class Trader:
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
                     capital=plan["reference_capital_usd"], page=self._page(prop))
 
-    def _isolate(self, ident, coin, notional, limit, plan, short) -> "str | None":
+    def _free_margin(self) -> D:
+        """The account's free margin, as Testnet states it (`withdrawable`)."""
+        return D(str(self.tx._info({"type": "clearinghouseState", "user": self.account})["withdrawable"]))
+
+    def _isolate(self, ident, coin, notional, limit, plan, short, *, free, confirmed) -> "str | None":
         """THE NEW POSITION'S MARGIN (margin.py, Vincent 2026-10-08): isolated, at the smallest whole
-        leverage the free margin covers with 2 % kept, its estimated liquidation at the safety distance
-        from the stop — set on Testnet and READ BACK before any order. Why not, or None."""
-        try:
-            free = D(str(self.tx._info({"type": "clearinghouseState",
-                                        "user": self.account})["withdrawable"]))
-        except Exception as exc:                            # noqa: BLE001
-            return f"the free margin could not be read ({type(exc).__name__})"
+        leverage the free margin covers with 2 % kept — the confirmed quote's (2026-10-13) —, its estimated
+        liquidation at the safety distance from the stop — set on Testnet and READ BACK before any order.
+        Why not, or None."""
 
         def read_leverage(c):
             got = self.tx._info({"type": "activeAssetData", "user": self.account, "coin": c})["leverage"]
@@ -584,7 +591,7 @@ class Trader:
         facts, why = mg.isolate(coin=coin, notional=notional, limit=limit, stop=plan["initial_stop"],
                                 short=short, free=free, max_leverage=self._max_leverage.get(coin, 0),
                                 set_leverage=self.tx.set_isolated_leverage,
-                                read_leverage=read_leverage)
+                                read_leverage=read_leverage, confirmed=confirmed)
         if why:
             return why
         self._note("margin", intention_id=ident, coin=coin, mode=facts["mode"],

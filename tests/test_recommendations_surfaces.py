@@ -51,7 +51,7 @@ def test_a_recommendation_is_a_markets_row_and_the_frozen_trade_page_like_a_mome
     fs = mpages.rec_fiches(tmp_path, approval, NOW)
     #: one plan per (strategy, market): the proposed one; the expired one and the one never proposed gone
     assert [(f["instrument"], f["plan_id"], f["approval"]["number"]) for f in fs] == [("AVAX", avax["id"], 7)]
-    files = ui.pages(fs, scan=None, capture=None, testnet_marks={"AVAX": "11.2"}, now_ms=NOW, positions_html="")
+    files = ui.pages(fs, scan=None, capture=None, testnet_marks={"AVAX": "11.2"}, now_ms=NOW)
     home = files["screener.html"]
     assert home.count('data-kind="plan"') == 1 and "Divergence fade" in home and 'data-kind="recommendation"' not in home
     assert not [k for k in files if k.startswith("rec-")]

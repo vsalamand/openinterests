@@ -518,9 +518,9 @@ def _quotes(s, event):
 
 def _order_line(text):
     import re
-    m = re.search(r"Order: buy <b>([\d.,]+) COINA</b> at ≤ <b>([\d.]+)</b>", text)
+    m = re.search(r"Entry <b>≤ ([\d.]+)</b>\nSize <b>([\d.,]+) COINA</b>", text)
     assert m, text
-    return D(m.group(1).replace(",", "")), D(m.group(2))
+    return D(m.group(2).replace(",", "")), D(m.group(1))
 
 
 def test_confirm_sends_exactly_the_figures_approve_showed(tmp_path, sdk_types):

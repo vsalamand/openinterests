@@ -121,7 +121,7 @@ def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, 
                             off=None if testnet else (off or tg.NO_ORDER_DEFAULT))
         return "\n".join([_b(esc(r["strategy"]["name"])), body])
     d, coin, n = _decimals(r), r["instrument"], figures(r)
-    side = "LONG" if _long(r) else "SHORT"
+    side = tg.side_word(r)
     #: THE STRATEGY FIRST, on its own line (Vincent, 2026-10-10: « identifier facilement la stratégie »)
     lines = [_b(esc(r["strategy"]["name"])),
              _b(f"{label(number)} {coin} · {side}") + esc(" · Testnet order" if testnet else " · recommendation"),
@@ -141,20 +141,20 @@ def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, 
         lines.append(_b("⛔ " + esc(f"No order can be sent: {off}.")))
     lines.append("")
     if price is not None:
-        lines.append(f"Price {_b(tg.price_text(price[0], d))} "
+        lines.append(f"Price {_b(tg.px(price[0]))} "
                      + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet else " · Mainnet")))
     else:
         lines.append(esc("Price unavailable"))
-    lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.price_text(n['limit'], d)))}")
-    lines.append(f"Stop loss {_b(tg.price_text(n['stop'], d))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
-    lines.append(f"Target {_b(tg.price_text(n['target'], d))} " + esc(f"· {r['target']['kind']} · sell all"))
+    lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.px(n['limit'])))}")
+    lines.append(f"Stop loss {_b(tg.px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
+    lines.append(f"Target {_b(tg.px(n['target']))} " + esc(f"· {r['target']['kind']}"))
     where = "the buy limit" if _long(r) else "the sell limit"
     if n["rr"] is not None:
-        lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.price_text(n['limit'], d)}"))
+        lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.px(n['limit'])}"))
     notional = f"${n['notional'].quantize(D(1)):,}"
     lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
                  + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
-    lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['basis']})"))
+    #: NO RISK LINE (Vincent, 2026-10-13): the stop loss states it, as on the web block
     if page_url:
         lines += ["", f'<a href="{esc(page_url)}">Plan ›</a>']
     return "\n".join(lines)
@@ -174,36 +174,40 @@ def trade_lines(r: dict, price=None, *, testnet: bool = False, quote: "dict | No
     d, coin, n = _decimals(r), r["instrument"], figures(r, quote)
     lines = []
     if price is not None:
-        lines.append(f"Price {_b(tg.price_text(price[0], d))} "
+        lines.append(f"Price {_b(tg.px(price[0]))} "
                      + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet else " · Mainnet")))
     else:
         lines.append(esc("Price unavailable"))
-    lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.price_text(n['limit'], d)))}")
-    lines.append(f"Stop loss {_b(tg.price_text(n['stop'], d))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
-    lines.append(f"Target {_b(tg.price_text(n['target'], d))} "
-                 + esc(f"· {r['target']['kind']} · {'sell all' if _long(r) else 'buy back all'}"))
+    lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.px(n['limit'])))}")
+    lines.append(f"Stop loss {_b(tg.px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
+    lines.append(f"Target {_b(tg.px(n['target']))} " + esc(f"· {r['target']['kind']}"))
     where = "the buy limit" if _long(r) else "the sell limit"
     if n["rr"] is not None:
-        lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.price_text(n['limit'], d)}"))
+        lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.px(n['limit'])}"))
     notional = f"${n['notional'].quantize(D(1)):,}"
     if quote is not None:
         lines.append(f"Size {_b(esc(f'{tg.qty_text(n['qty'])} {coin}'))} " + esc(f"· {notional}"))
     else:
         lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
                      + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
-    lines.append(f"Risk {_b(esc('−' + tg._money(n['loss'])))} " + esc(f"at {where} ({n['basis']})"))
     return lines
 
 
 def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | None" = None) -> str:
     """A SHORT's confirmation screen, in Momentum's grammar (`testnet.confirmation`): the order Confirm
     sends — exactly the quote shown (2026-10-12), a sale at its limit at least."""
-    d, coin, n = _decimals(r), r["instrument"], figures(r, quote)
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), ""]
-    lines += trade_lines(r, price, testnet=True, quote=quote)[:1]
-    size = f"{tg.qty_text(n['qty'])} {coin}" if quote is not None else f"≈ {tg.qty_text(n['qty'])} {coin}"
-    lines.append(f"Order: sell {_b(esc(size))} " + esc("at ≥ ") + _b(tg.price_text(n["limit"], d)))
-    lines += trade_lines(r, price, testnet=True, quote=quote)[2:]
+    coin = r["instrument"]
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), "", esc(tg.side_word(r, quote))]
+    #: THE ORDER IN THE CARD'S LINES, as a long's confirmation (Vincent, 2026-10-13): Price, Entry, Size, then
+    #: Stop loss, Target, RR — the size once
+    got = trade_lines(r, price, testnet=True, quote=quote)
+    n = figures(r, quote)
+    #: AS A LONG'S CONFIRMATION (Vincent, 2026-10-13): the price's time to the second, the RR « at » the limit
+    if price is not None:
+        got[0] = f"Price {_b(tg.px(price[0]))} " + esc(f"· {local_time(price[1] // 1000, seconds=True)}")
+    got = [f"RR {_b(esc(str(n['rr'])))} " + esc(f"at {tg.px(n['limit'])}") if l.startswith("RR ") else l
+           for l in got]
+    lines += got[:2] + got[-1:] + got[2:-1]
     lines.append("")
     if until_ts:
         lines.append(f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}")

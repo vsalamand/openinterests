@@ -236,9 +236,9 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     assert "181.57" not in pre.split("oiTimeframes(document")[1]
     assert "+0.3R" in s["plan-after-the-fill"]
     assert "+0.55 %" in s["positions"] and "● Open" in s["positions"]
-    #: the Screener (frozen UX): AAVE held at +0.55 % (182.565 against the 181.57 fill),
+    #: the Screener (frozen UX): AAVE held is on Positions only (Vincent, 2026-10-13),
     #: and at 06:01 AAVE #3 to decide at RR 5.9 from 182.23 — the card's own figures
-    assert "● Open" in s["screener"] and "+0.55 %" in s["screener"]
+    assert "● Open" not in s["screener"] and 'data-coin="AAVE"' not in s["screener"]
     assert "RR 5.9" in s["screener-0601"] and "$182.23" in s["screener-0601"]
     assert "AAVE #3" in s["performance"] and "rejected by you" in s["performance"]
 

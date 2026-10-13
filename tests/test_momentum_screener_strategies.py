@@ -10,7 +10,7 @@ import copy
 import pytest
 import re
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.research.momentum_breakout import trades, ui
 from tests.test_momentum_web_contract import FICHES, SCAN_04, _before_the_trade
 
 
@@ -33,7 +33,8 @@ def test_two_strategies_on_one_asset_make_two_rows_each_named():
 
 
 def test_an_open_position_names_its_strategy():
-    html = ui.screener_body(FICHES, scan=SCAN_04, capture=None, testnet_marks={"AAVE": "182.5"}, now_ms=1791108000000)
+    #: a position is listed on Positions, not on Markets (Vincent, 2026-10-13)
+    html = trades.positions_body(FICHES, marks={"AAVE": "182.5"}, capture=None)
     assert '● Open' in html and '<span class="by">Momentum Breakout Swing</span>' in html
     assert ui.strategy_name({"specialist": "momentum-breakout-swing"}) == "Momentum Breakout Swing"
     assert ui.strategy_name({}) == "Momentum Breakout Swing" and ui.strategy_name({"specialist": "range-reclaim"}) == "Range reclaim"
@@ -60,8 +61,7 @@ def test_the_strategy_s_name_and_the_list_s_states_are_seen_at_both_widths(tmp_p
     cap = {"t_ms": 1791101000000, "ctx": {"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866", "10488289.26"]}}
     screener = ui.shell("Screener", "Screener", ui.screener_body([mp, other], scan=SCAN_04, capture=cap,
                                                                  testnet_marks={}, now_ms=1791101000000))
-    held = ui.shell("Screener", "Screener", ui.screener_body(FICHES, scan=SCAN_04, capture=None,
-                                                             testnet_marks={"AAVE": "182.5"}, now_ms=1791108000000))
+    held = ui.shell("Positions", "Positions", trades.positions_body(FICHES, marks={"AAVE": "182.5"}, capture=None))
     store.seed(tmp_path)
     listing = pages.render(tmp_path)["strategies/index.html"]
     with playwright.sync_playwright() as pw:
