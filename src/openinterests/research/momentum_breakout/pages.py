@@ -892,28 +892,23 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         [profile.attach(root, f) for f in former + recos], root=root, capture=latest, marks=marks or {},
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
         account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {}))
-    #: POSITIONS, JOURNAL, TRADES AND ORDERS (frozen UX, boards 03 to 06). POSITIONS LISTS EVERY OPEN POSITION,
-    #: a recommendation's as a plan's — one source (2026-10-13: it listed the Momentum plans alone)
+    #: POSITIONS, JOURNAL, PERFORMANCE, TRADES AND ORDERS (frozen UX, boards 03 to 06). POSITIONS LISTS EVERY OPEN
+    #: POSITION, a recommendation's as a plan's — one source (2026-10-13: it listed the Momentum plans alone); THE
+    #: JOURNAL AND PERFORMANCE EVERY TRADE, the recommendations ended included (2026-10-13: the same family)
     from . import trades
-    files.update(trades.pages(fiches, root=root, capture=latest, marks=marks or {}, account=account,
-                              address=state.get("account"), positions=fiches + recos))
-    #: THE RECOMMENDATIONS ENDED keep their trade's page — only those pages: Positions and the Journal unchanged
     ended = rec_ended(root, approval_dir, rendered_ms, {f["plan_id"] for f in recos}, label)
     taken = set(card_numbers(approval_dir))
-    for group in [[f for f in ended if f["approval"]["number"] not in taken]] + \
-            [[f] for f in ended if f["approval"]["number"] in taken]:
-        if not group:
-            continue
-        done = trades.pages(group, root=root, capture=latest, marks=marks or {}, account=account,
-                            address=state.get("account"))
-        for k, v in done.items():
-            if not k.startswith("trade/"):
-                continue
-            if group[0]["approval"]["number"] in taken and len(group) == 1:
-                own = ui.file_of(ui.trade_href(group[0]["instrument"], group[0]["approval"]["number"]))
-                if k != own:
-                    continue
-                k = ui.file_of(rec_href(group[0], taken))
+    #: A RECOMMENDATION NUMBERED AS AN EARLIER MOMENTUM CARD keeps its own address (`rec_href`) everywhere
+    ended = [dict(f, href=rec_href(f, taken)) if f["approval"]["number"] in taken else f for f in ended]
+    files.update(trades.pages(fiches + recos, root=root, capture=latest, marks=marks or {}, account=account,
+                              address=state.get("account"), positions=fiches + recos,
+                              journal=fiches + recos + ended))
+    #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
+    #: lists above already hold them
+    done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,
+                        address=state.get("account"))
+    for k, v in done.items():
+        if k.startswith(("trade/", "order-")):
             files.setdefault(k, v)
     for k, v in rec_addresses(recos, ended, approval_dir, taken).items():
         files.setdefault(k, v)

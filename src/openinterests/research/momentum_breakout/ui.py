@@ -335,7 +335,10 @@ def order_href(coin: str, number: int, oid) -> str:
 
 
 def page_href(f) -> str:
-    """A plan's page: its trade once it has a number, else its market."""
+    """A plan's page: its own address when given (`pages.rec_href`: a recommendation numbered as an earlier
+    Momentum card), else its trade once it has a number, else its market."""
+    if f.get("href"):
+        return f["href"]
     n = (f.get("approval") or {}).get("number")
     return trade_href(f["instrument"], n) if n else market_href(f["instrument"])
 

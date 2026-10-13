@@ -534,18 +534,25 @@ def closed_at(trades: list) -> dict:
     return {l["intention_id"]: l["at_ms"] for l in trades if l.get("event") == "closed"}
 
 
+def close_word(f) -> str:
+    """A closed trade's line: « Close long », « Close short » (2026-10-13: a short said « Close long »)."""
+    return "Close short" if ui.is_short(f) else "Close long"
+
+
 def reference_outcome(f) -> "tuple | None":
     """(P&L in dollars, R, incomplete) of a plan not taken, from its reference
     follow: its size at the reference entry, out at the follow's exit — gross,
-    marked incomplete when the follow says so. None without an exit."""
+    marked incomplete when the follow says so; a short gains as the price falls.
+    None without an exit."""
     res, w = f.get("result") or {}, f.get("entry_window") or {}
     exit_ = (res.get("exit") or {}).get("price")
     entry = w.get("triggered_price")
     if exit_ is None or entry is None:
         return None
     entry, exit_, stop = D(str(entry)), D(str(exit_)), D(f["initial_stop"])
-    pnl = D(f["size_ref"]) * (exit_ - entry)
-    r = _q((exit_ - entry) / (entry - stop), "0.1") if entry > stop else None
+    side = -1 if ui.is_short(f) else 1
+    pnl = D(f["size_ref"]) * (exit_ - entry) * side
+    r = _q((exit_ - entry) / (entry - stop), "0.1") if (entry - stop) * side > 0 else None
     return pnl, r, res.get("state") == "incomplete"
 
 
@@ -562,7 +569,8 @@ def trade_views(f) -> list:
                         execution=t["execution"], trade_result=t["trade_result"], trades=[],
                         href=ui.trade_href(f["instrument"], t["number"])))
     if f["execution"]["state"] == "declared" and f.get("approval"):
-        out.append(dict(f, href=ui.trade_href(f["instrument"], f["approval"]["number"])))
+        #: ITS OWN ADDRESS when given (`pages.rec_href`), else its number's
+        out.append(dict(f, href=f.get("href") or ui.trade_href(f["instrument"], f["approval"]["number"])))
     return out
 
 
@@ -578,7 +586,7 @@ def history_rows(fiches, coin, *, summary, closes, now_ms) -> list:
             if t.get("closed"):
                 pnl, r = D(t["closed"]["pnl_usd"]), t["closed"].get("r")
                 at = closes.get(intention)
-                rows.append({"t": at or 0, "title": f"#{v['approval']['number']} · Close long",
+                rows.append({"t": at or 0, "title": f"#{v['approval']['number']} · {close_word(v)}",
                              "when": _day(at) if at else "", "result": money(pnl),
                              "r": r_text(r) if r is not None else "",
                              "cls": "neg" if pnl < 0 else "ok", "href": v["href"]})
