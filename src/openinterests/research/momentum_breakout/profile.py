@@ -7,7 +7,7 @@
   figures and no order. The position's value stays capped at the reference capital (`capital.json`) — the
   allocated capital is a risk base, never a notional cap. Not in `record.py`, pinned by the campaign's GO.
 - THE ACCOUNT AS HYPERLIQUID STATES IT, on the trader's network: the account mode (`userAbstraction`), every
-  perp dex's balance (`clearinghouseState`, with `dex` for HIP-3), the spot USDC (`spotClearinghouseState`).
+  the main perp dex's and the strategies' HIP-3 dexes' balances (`clearinghouseState`, with `dex`), the spot USDC (`spotClearinghouseState`).
   One full read per five minutes at most, kept in `profile-account.json`; a failed read is never a zero — the
   page says « Unknown », with the last good read's date when there is one (UNKNOWN is never FLAT).
 """
@@ -176,14 +176,15 @@ def _post(body: dict, *, url=TESTNET_INFO, timeout=5):
         return json.loads(r.read())
 
 
-def read_account(address: str, *, post=_post, now_ms: int) -> dict:
-    """One full read; raises on any failed or unexpected answer (the caller keeps it as unknown)."""
+def read_account(address: str, dexes=(), *, post=_post, now_ms: int) -> dict:
+    """One full read of the main perp dex and `dexes` (the HIP-3 dexes the active strategies can trade) — never
+    every dex Hyperliquid lists: Testnet lists ~270, 73 s of reads that the every-minute render (50 s) could
+    not survive (VPS, 2026-10-13). Raises on any failed or unexpected answer (the caller keeps it unknown)."""
     mode = post({"type": "userAbstraction", "user": address})
     if not isinstance(mode, str):
         raise ValueError("userAbstraction: not a mode")
-    names = [d["name"] for d in post({"type": "perpDexs"}) if isinstance(d, dict) and d.get("name")]
     perps = {}
-    for dex in ["", *names]:
+    for dex in ["", *sorted(d for d in set(dexes) if d)]:
         state = post({"type": "clearinghouseState", "user": address, **({"dex": dex} if dex else {})})
         perps[dex] = {"value": str(D(state["marginSummary"]["accountValue"])),
                       "usable": str(D(state["withdrawable"]))}
@@ -192,25 +193,28 @@ def read_account(address: str, *, post=_post, now_ms: int) -> dict:
     return {"at_ms": int(now_ms), "mode": mode, "perps": perps, "spot_usdc": str(usdc)}
 
 
-def account(root, address: "str | None", *, now_ms: int, post=None) -> dict:
+def account(root, address: "str | None", *, dexes=(), now_ms: int, post=None) -> dict:
     """`{"ok": bool, "read": the latest good read or None}` — a new read only when the last attempt is five
-    minutes old; a failure keeps the last good read for its date, never its figures as current."""
+    minutes old or the dexes to read changed; a failure keeps the last good read for its date, never its
+    figures as current."""
     path = Path(root) / ACCOUNT_CACHE
+    wanted = sorted(d for d in set(dexes) if d)
     try:
         cache = json.loads(path.read_text())
     except (OSError, ValueError):
         cache = {}
     if not address:
         return {"ok": False, "read": cache.get("read")}
-    if cache.get("address") == address and now_ms - int(cache.get("attempt_ms", 0)) < READ_EVERY_MS:
+    same = cache.get("address") == address and cache.get("dexes", []) == wanted
+    if same and now_ms - int(cache.get("attempt_ms", 0)) < READ_EVERY_MS:
         return {"ok": bool(cache.get("ok")), "read": cache.get("read")}
     previous = cache.get("read") if cache.get("address") == address else None
     try:
-        got, ok = read_account(address, post=post or _post, now_ms=now_ms), True
+        got, ok = read_account(address, wanted, post=post or _post, now_ms=now_ms), True
     except Exception:                                   # noqa: BLE001 — any failure is an unknown, never a zero
         got, ok = previous, False
     try:
-        _atomic(path, {"address": address, "attempt_ms": int(now_ms), "ok": ok, "read": got})
+        _atomic(path, {"address": address, "dexes": wanted, "attempt_ms": int(now_ms), "ok": ok, "read": got})
     except OSError:
         pass
     return {"ok": ok, "read": got}

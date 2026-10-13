@@ -190,9 +190,9 @@ def profile_states(base) -> dict:
             profile.write_profile(r, allocated, at_ms=P_NOW - 60_000)
         profile.write_risk(r, "pct", "1", at_ms=P_NOW - 60_000)
         if post is None:                                       # a good read at 16:20, then a cut one
-            profile.account(r, ADDR, now_ms=P_NOW - 10 * 60_000, post=fake_info())
+            profile.account(r, ADDR, dexes={"xyz"}, now_ms=P_NOW - 10 * 60_000, post=fake_info())
             post = fake_info(fail="clearinghouseState")
-        acct = profile.account(r, ADDR, now_ms=P_NOW, post=post)
+        acct = profile.account(r, ADDR, dexes={"xyz"}, now_ms=P_NOW, post=post)
         with ui.account(ADDR):
             out[f"profile-capital-{name}"] = profile_page.capital_page(
                 profile=profile.read_profile(r), risk=profile.read_risk(r), account=acct, strategy_dexes={"xyz"})
