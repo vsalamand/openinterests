@@ -45,7 +45,8 @@ def cvd(pair: str, *, now_ms: int, get) -> "dict | None":
     if len(rows) < 6 or any(int(b[0]) - int(a[0]) != H4 for a, b in zip(rows, rows[1:])):
         return None
     usd = sum((2 * D(str(k[10])) - D(str(k[7])) for k in rows), D(0))
-    return {"usd": f"{usd.normalize():f}", "close_ms": int(rows[-1][0]) + H4}
+    volume = sum((D(str(k[7])) for k in rows), D(0))
+    return {"usd": f"{usd.normalize():f}", "volume": f"{volume.normalize():f}", "close_ms": int(rows[-1][0]) + H4}
 
 
 def band(book: dict) -> tuple:
@@ -71,7 +72,8 @@ def _read_one(coin: str, *, now_ms: int, get) -> dict:
                  for venue, (pair, _scale) in sorted(found.items())]
         b, a = sum((x[0] for x in sides), D(0)), sum((x[1] for x in sides), D(0))
         if b + a > 0:
-            out["book"] = {"imbalance": f"{((b - a) / (b + a)).quantize(D('0.0001'))}", "at_ms": int(now_ms)}
+            out["book"] = {"imbalance": f"{((b - a) / (b + a)).quantize(D('0.0001'))}", "at_ms": int(now_ms),
+                           "bids": f"{b.quantize(D(1))}", "asks": f"{a.quantize(D(1))}"}
     except Exception:                                       # noqa: BLE001 — one venue unread: unknown
         pass
     return out
