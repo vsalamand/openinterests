@@ -68,14 +68,14 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-13 11:22 UTC (GO Vincent, sept
-entrées confirmées) sur `737fb4bafe57797394db3fd0f5b362a2edac4c82`, jusqu'au 2026-10-18 18:00 UTC ;
-empreinte de 202 entrées. Livrés depuis le précédent : Markets limité aux plans tradables, Positions avec
-toutes les positions, pastilles Long/Short, levier de la cotation au Confirm (#899), listes rafraîchies sur
-place (#900). Profil : 500 $ alloués, risque max 1 %. Relu : porte de retrait `refused_permission`,
-`campaign open`, compte `0x2e50…6ba7` 75,46 USDC en perps, PYTH #77 (Short, isolé 4×) protégé par 2 ordres.
-S1 acquis ; restent S2 (sortie naturelle, PYTH #77 éligible), S3 (écrans réels), S4 (taille au risque du
-profil, levier et chiffres du Confirm = ordre envoyé). Actives : Momentum v6 (long), Ttttt v4 (short).
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-13 12:15 UTC (GO Vincent, sept
+entrées confirmées) sur `619223d5f34548f3f21be1aa5971396731adceeb`, jusqu'au 2026-10-18 18:00 UTC ;
+empreinte de 202 entrées. Livré depuis le précédent : levier = le plus grand ≤ 10× et ≤ maximum du contrat
+avec la liquidation au-delà du stop ; Journal et Performance avec tous les trades clos (#902). Profil :
+500 $ alloués, risque max 1 %. Relu : porte de retrait `refused_permission`, `campaign open`, compte
+`0x2e50…6ba7` 74,65 USDC en perps, PYTH #77 (Short, isolé 4×) protégé par 2 ordres. S1 et S3 acquis ;
+restent S2 (sortie naturelle, PYTH #77 éligible) et S4 (taille au risque du profil, levier et chiffres du
+Confirm = ordre envoyé). Actives : Momentum v6 (long), Ttttt v4 (short).
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
