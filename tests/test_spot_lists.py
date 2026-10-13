@@ -43,7 +43,8 @@ def test_the_match_takes_usdt_then_usdc_scales_thousands_and_refuses_another_ass
     assert sl.match("coinbase", {"TIA": "0.594"}, {"TIA-USD": "0.629"}) == ({}, ["TIA"])   # 5.9 % apart
 
 
-def test_the_spot_code_is_outside_the_campaign_footprint():
-    """Collected and stored only: no module of the order path, of the engine or of the pages reads
-    the spot package, and its files are not in the GO's digest."""
-    assert not [name for name in campaign.modules_digest() if "spot" in name]
+def test_no_module_of_the_order_path_reads_the_spot_package():
+    """Collected and stored only: no module of the order path, of the engine or of the pages imports
+    the spot package; it enters the GO's digest only through its own collector unit
+    (`tests/test_spot_deploy_unit.py`)."""
+    assert not [name for name in campaign.order_path_closure() if "spot" in name]
