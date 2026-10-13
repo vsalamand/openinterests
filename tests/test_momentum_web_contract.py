@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 import os
 from decimal import Decimal as D
 from pathlib import Path
@@ -119,11 +120,9 @@ def states(root) -> dict:
     lines = [json.loads(l) for l in (DATA / "trades.jsonl").read_text().splitlines()]
     journal = ui.shell("Journal", "Journal", trades.journal_body(FICHES, summary=SUMMARY,
                                                                  closes=market.closed_at(lines)))
-    performance = dashboard.shell("Performance", "Performance",
-                                  '<div class="hero" style="padding-bottom:10px"><h1>Performance</h1>'
-                                  '<div class="kpi"><span class="k">Momentum Breakout</span></div></div>'
-                                  + web.CSS + web.performance_body(FICHES, testnet.summary(LOG))
-                                  + '<div class="tail"></div>', snap, ctx)
+    #: PERFORMANCE IN THE APP'S SHELL (Vincent, 2026-10-13): the Journal's trades, one source
+    performance = ui.shell("Performance", "Performance", trades.performance_body(
+        FICHES, summary=SUMMARY, closes=market.closed_at(lines), positions=FICHES))
     again = _valid_again()
     monday = 1791196320000                         # Mon 5 Oct 12:32 Paris
     #: AAVE #3's real outcome (−$1.96, −1.07 R at 23:20), here closed by hand: the
@@ -240,7 +239,9 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     #: and at 06:01 AAVE #3 to decide at RR 5.9 from 182.23 — the card's own figures
     assert "● Open" not in s["screener"] and 'data-coin="AAVE"' not in s["screener"]
     assert "RR 5.9" in s["screener-0601"] and "$182.23" in s["screener-0601"]
-    assert "AAVE #3" in s["performance"] and "rejected by you" in s["performance"]
+    #: Performance counts the position Positions shows (one source, 2026-10-13); the plans' reference list is gone
+    perf = " ".join(re.sub(r"<[^>]+>", " ", s["performance"]).split())
+    assert "Open 1 position" in perf and "rejected by you" not in perf
 
 
 def _snap():

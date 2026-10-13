@@ -9,7 +9,8 @@
    🟢 Long / 🔴 Short on the Telegram card and confirmation.
 4. The RR of a short is (price − Target) / (stop − price), in neutral white.
 5. The leverage only when true: none before Approve; from Approve, the quote's isolated leverage — the margin
-   rule's at that moment — which the trader sends or refuses (Confirm again), never changes silently."""
+   rule's at that moment (2026-10-13: the highest, at most 10×, whose liquidation lies beyond the stop) — which
+   the trader sends or refuses (Confirm again), never changes silently."""
 from __future__ import annotations
 
 import json
@@ -168,37 +169,48 @@ def test_the_quote_carries_the_isolated_leverage_of_the_margin_rule(tmp_path):
     from tests.test_momentum_profile import _plan, _set
     _set(tmp_path, "400", ("usd", "5"))
     plan = dict(_plan(tmp_path), entry_window={"max_price": "101"})
-    #: 0.76 at 100.2 = $76.15; $50 free, 2 % kept: 76.15 / 49 = 1.55 → 2×
+    #: 0.76 at 100.2 = $76.15, stop 95: 10× puts the liquidation at 94.93, under the stop — 10× ($7.62 of margin)
     q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="50", max_leverage=10)
-    assert why == "" and (q["qty"], q["leverage"], q["margin"]) == ("0.76", 2, "isolated")
+    assert why == "" and (q["qty"], q["leverage"], q["margin"]) == ("0.76", 10, "isolated")
     assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="50", max_leverage=10) == ""
-    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="100", max_leverage=10) == \
-        "the leverage is now 1× isolated, not 2×"
-    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="5", max_leverage=10).startswith(
-        "the free margin $5.00 does not cover")
+    #: more free margin never changes it; a contract allowing 5× does
+    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="5000", max_leverage=10) == ""
+    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="50", max_leverage=5) == \
+        "the leverage is now 5× isolated, not 10×"
+    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="7", max_leverage=10) == (
+        "the free margin $7.00 does not cover the $76.15 position even at 10× isolated, 2 % kept")
     #: none fits: no quote
     q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="5", max_leverage=10)
-    assert q is None and why == ("the free margin $5.00 does not cover the $76.15 position even at the "
-                                 "contract's 10× maximum, 2 % kept")
+    assert q is None and why == ("the free margin $5.00 does not cover the $76.15 position even at 10× "
+                                 "isolated, 2 % kept")
+
+
+def test_a_short_s_quote_steps_its_leverage_down_until_the_liquidation_is_above_its_stop(tmp_path):
+    from tests.test_momentum_profile import _plan, _set
+    _set(tmp_path, "400", ("usd", "5"))
+    plan = dict(_plan(tmp_path, short=True, stop="105"), entry_window={"max_price": "99"})
+    #: sold at 99.8 (0.2 % under the bid 100): 10× puts the liquidation at 104.55, 9× at 105.61 — above 105
+    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="99", free="50", max_leverage=10)
+    assert why == "" and (q["side"], q["leverage"]) == ("short", 9)
 
 
 def _quote_lines(tn, event):
     return [l for l in map(json.loads, (tn.sc.approval / quotes.FILE).read_text().splitlines()) if l["event"] == event]
 
 
-def test_confirm_with_another_free_margin_shows_a_new_quote(tmp_path, sdk_types):
+def test_confirm_with_another_leverage_shows_a_new_quote(tmp_path, sdk_types):
     from tests.momentum_v3_example import PID
     from tests.test_momentum_testnet_trader import TN
     tn = TN(tmp_path)
     tn.notify()
     assert tn.sc.press("a", PID)["verdict"] == "confirmation_demandee"
     [shown] = _quote_lines(tn, "shown")
-    assert (shown["leverage"], shown["margin"]) == (2, "isolated")
-    tn.book.withdrawable = D("400")                    # 1247.94 / 392 = 3.18 → 4×
+    assert (shown["leverage"], shown["margin"]) == (7, "isolated")
+    tn.book.max_leverage["COINA"] = 5                  # the contract now allows 5×: its liquidation 3.07280
     out = tn.sc.press("c", PID)
     assert out["condition"] == "cotation" and _quote_lines(tn, "confirmed") == []
-    assert [q["leverage"] for q in _quote_lines(tn, "shown")] == [2, 4]
-    assert "4× isolated" in tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
+    assert [q["leverage"] for q in _quote_lines(tn, "shown")] == [7, 5]
+    assert "5× isolated" in tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
 
 
 def test_the_trader_refuses_a_quote_whose_leverage_no_longer_holds(tmp_path, sdk_types):
@@ -206,10 +218,10 @@ def test_the_trader_refuses_a_quote_whose_leverage_no_longer_holds(tmp_path, sdk
     tn = TN(tmp_path)
     tn.notify()
     tn.confirm()
-    tn.book.withdrawable = D("400")
+    tn.book.max_leverage["COINA"] = 5
     tn.cycle(dt=2)
     assert tn.orders() == [] and not [c for c in tn.book.calls if c["verb"] == "update_leverage"]
-    assert tn.log("no_trade")[-1]["why"] == "the leverage is now 4× isolated, not 2× — confirm again"
+    assert tn.log("no_trade")[-1]["why"] == "the leverage is now 5× isolated, not 7× — confirm again"
 
 
 def test_the_order_is_sent_at_the_quote_s_leverage_in_isolated(tmp_path, sdk_types):
@@ -231,7 +243,7 @@ def test_the_telegram_confirmation_names_the_side_and_the_quote_s_leverage(tmp_p
     assert "COINA · 🟢 Long</b>" in card and "LONG" not in card
     tn.sc.press("a", PID)
     text = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
-    assert "🟢 Long · 2× isolated" in text.splitlines()
+    assert "🟢 Long · 7× isolated" in text.splitlines()
 
 
 def test_the_short_confirmation_names_the_side_and_the_quote_s_leverage(tmp_path, sdk_types):
@@ -243,7 +255,7 @@ def test_the_short_confirmation_names_the_side_and_the_quote_s_leverage(tmp_path
     assert "COINA · 🔴 Short</b>" in s.tn.sc.double.envoyes[card]["text"]
     s.tap("a", card)
     text = s.tn.sc.double.envoyes[card]["text"]
-    assert "🔴 Short · 2× isolated" in text.splitlines()
+    assert "🔴 Short · 7× isolated" in text.splitlines()
 
 
 def test_the_page_s_block_names_the_leverage_from_the_quote_shown_at_approve(tmp_path, sdk_types):
@@ -256,5 +268,5 @@ def test_the_page_s_block_names_the_leverage_from_the_quote_shown_at_approve(tmp
     assert before["panel"] == "to_decide" and before["side"] == "Long"
     d.press(r["id"], "approve")
     at_confirm = d.state(r["id"])
-    assert at_confirm["panel"] == "confirming" and at_confirm["side"] == "Long · 2× isolated"
+    assert at_confirm["panel"] == "confirming" and at_confirm["side"] == "Long · 7× isolated"
     assert "s.side" in __import__("openinterests.research.momentum_breakout.web", fromlist=["DECIDE_JS"]).DECIDE_JS

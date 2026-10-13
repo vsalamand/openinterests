@@ -216,6 +216,8 @@ nav.desk{display:none}
  .scanline,.lh,.row,.empty{padding-left:12px;padding-right:12px}
  .lh.m,.row .sub,.row .end,.row .name .pill:not(.side){display:none}
  .row .sub.named{display:block}.row .sub.named .vol{display:none}.row .sub.named .by::before{content:none}
+ /* THE JOURNAL AND PERFORMANCE have no desktop columns: their line and their P&L stay (2026-10-13) */
+ .row.ledger .sub,.row.ledger .end{display:block}
  .lh.d{display:flex}
  .col{display:block;width:130px;text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
  .col.st{width:110px;text-align:left}
@@ -335,7 +337,10 @@ def order_href(coin: str, number: int, oid) -> str:
 
 
 def page_href(f) -> str:
-    """A plan's page: its trade once it has a number, else its market."""
+    """A plan's page: its own address when given (`pages.rec_href`: a recommendation numbered as an earlier
+    Momentum card), else its trade once it has a number, else its market."""
+    if f.get("href"):
+        return f["href"]
     n = (f.get("approval") or {}).get("number")
     return trade_href(f["instrument"], n) if n else market_href(f["instrument"])
 

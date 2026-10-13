@@ -287,6 +287,7 @@
    "oi.css",
    "oi.js",
    "pair.html",
+   "performance.html",
    "plan-{id}.html",
    "positions.html",
    "profile/capital/index.html",
@@ -385,7 +386,8 @@
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
      "states": [
-      "journal"
+      "journal",
+      "performance"
      ]
     }
    ]
@@ -438,7 +440,7 @@
    "debt": "the paper dashboard's journal (EMA pilot, retired)"
   },
   "src/openinterests/research/paper/dashboard.py::page_performance": {
-   "debt": "Performance — its body is pinned by `performance`, its builder not exercised"
+   "debt": "the former Performance page, served only if the every-minute render fails (2026-10-13)"
   },
   "src/openinterests/research/paper/dashboard.py::page_trade": {
    "debt": "the paper dashboard's trade page (EMA pilot, retired)"

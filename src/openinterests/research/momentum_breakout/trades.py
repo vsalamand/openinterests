@@ -103,41 +103,57 @@ def positions_body(fiches, *, marks, capture) -> str:
 
 # -- Journal -----------------------------------------------------------------------------
 
-def journal_body(fiches, *, summary, closes) -> str:
-    """Taken by default, Not taken beside it — the same figures on both."""
-    taken, not_taken = [], []
+def closed_trades(fiches, *, summary, closes) -> list:
+    """EVERY CLOSED TRADE, newest first — a recommendation's as a Momentum plan's (2026-10-13): `(close instant,
+    the trade's view, P&L in dollars, R or None)`, as the trader measured them. The Journal and Performance read
+    this one list."""
+    out = []
     for f in fiches:
         for v in market.trade_views(f):
             intention = v["approval"]["intention_id"]
             t = summary.get(intention) or {}
             if t.get("closed"):
                 at = closes.get(intention) or 0
-                taken.append((at, v, D(t["closed"]["pnl_usd"]), t["closed"].get("r")))
+                out.append((at, v, D(t["closed"]["pnl_usd"]), t["closed"].get("r")))
+    return sorted(out, key=lambda x: -x[0])
+
+
+def _card(label, total, n, word, r_sum, incomplete=False, unknown=0):
+    """A sum over the known outcomes only; none known: « — », never zero."""
+    if total is None:
+        return (f'<div class="acct"><div><i>{label}</i><b>—</b></div>'
+                f'<span>{n} {word}{"s" if n != 1 else ""} · outcome unknown</span></div>')
+    cls = "neg" if total < 0 else "pos" if total > 0 else ""
+    return (f'<div class="acct"><div><i>{label}</i><b class="{cls}">{money(total)}</b></div>'
+            f'<span>{n} {word}{"s" if n != 1 else ""} · {market.r_text(r_sum)}'
+            f'{" · incomplete" if incomplete else ""}{f" · {unknown} unknown" if unknown else ""}</span></div>')
+
+
+def _realized(taken) -> str:
+    """The realized P&L card of these closed trades."""
+    return _card("Realized P&amp;L", sum((x[2] for x in taken), D(0)) if taken else None, len(taken), "trade",
+                 sum((D(str(x[3])) for x in taken if x[3] is not None), D(0)))
+
+
+def journal_body(fiches, *, summary, closes) -> str:
+    """Taken by default, Not taken beside it — the same figures on both."""
+    taken, not_taken = closed_trades(fiches, summary=summary, closes=closes), []
+    for f in fiches:
         if f["status"] == "closed" and f["execution"]["state"] == "not entered" \
                 and not f.get("trades"):
             not_taken.append((market.ended_at(f), f, market.reference_outcome(f)))
-    taken.sort(key=lambda x: -x[0])
     not_taken.sort(key=lambda x: -x[0])
-
-    def card(label, total, n, word, r_sum, incomplete=False, unknown=0):
-        """A sum over the known outcomes only; none known: « — », never zero."""
-        if total is None:
-            return (f'<div class="acct"><div><i>{label}</i><b>—</b></div>'
-                    f'<span>{n} {word}{"s" if n != 1 else ""} · outcome unknown</span></div>')
-        cls = "neg" if total < 0 else "pos" if total > 0 else ""
-        return (f'<div class="acct"><div><i>{label}</i><b class="{cls}">{money(total)}</b></div>'
-                f'<span>{n} {word}{"s" if n != 1 else ""} · {market.r_text(r_sum)}'
-                f'{" · incomplete" if incomplete else ""}{f" · {unknown} unknown" if unknown else ""}</span></div>')
+    card = _card
 
     rows_t = "".join(
-        f'<a class="row" href="{h(f["href"])}">{ui.logo(f["instrument"])}<div class="mid">'
-        f'<div class="name">{ui.name(f["instrument"])}</div><div class="sub">Close long · '
+        f'<a class="row ledger" href="{h(f["href"])}">{ui.logo(f["instrument"])}<div class="mid">'
+        f'<div class="name">{ui.name(f["instrument"])}</div><div class="sub">{market.close_word(f)} · '
         f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px {"neg" if pnl < 0 else "pos"}">'
         f'{h(money(pnl))}</div><div class="fig sec">{h(market.r_text(r)) if r is not None else ""}</div></div></a>'
         for at, f, pnl, r in taken) or '<div class="empty">No trade closed yet.</div>'
     #: A PLAN NOT TAKEN OPENS ITS PAGE when it was sent with a number (2026-10-07)
-    open_ = lambda f: (f'<a class="row" href="{h(ui.page_href(f))}">' if (f.get("approval") or {}).get("number")
-                       else '<div class="row">')
+    open_ = lambda f: (f'<a class="row ledger" href="{h(ui.page_href(f))}">' if (f.get("approval") or {}).get("number")
+                       else '<div class="row ledger">')
     close_ = lambda f: "</a>" if (f.get("approval") or {}).get("number") else "</div>"
     rows_n = "".join(
         f'{open_(f)}{ui.logo(f["instrument"])}<div class="mid"><div class="name">{ui.name(f["instrument"])}</div>'
@@ -149,8 +165,7 @@ def journal_body(fiches, *, summary, closes) -> str:
         f'</div></div>{close_(f)}'
         for end, f, ref in not_taken) or '<div class="empty">No plan ended without a trade.</div>'
     refs = [x[2] for x in not_taken if x[2]]
-    t_card = card("Realized P&amp;L", sum((x[2] for x in taken), D(0)) if taken else None, len(taken), "trade",
-                  sum((D(str(x[3])) for x in taken if x[3] is not None), D(0)))
+    t_card = _realized(taken)
     n_card = card("Reference P&amp;L", sum((r[0] for r in refs), D(0)) if refs else None, len(not_taken), "plan",
                   sum((r[1] for r in refs if r[1] is not None), D(0)), any(r[2] for r in refs),
                   unknown=len(not_taken) - len(refs))
@@ -163,6 +178,38 @@ def journal_body(fiches, *, summary, closes) -> str:
             f'<div data-view="taken">{t_card}<div class="lh"><span>Asset · Close</span><span>P&amp;L</span></div>{rows_t}</div>'
             f'<div data-view="not" hidden>{n_card}<div class="lh"><span>Asset · End</span><span>P&amp;L</span></div>{rows_n}</div>'
             + js)
+
+
+# -- Performance -------------------------------------------------------------------------
+
+def performance_body(fiches, *, summary, closes, positions) -> str:
+    """PERFORMANCE IN THE CURRENT DESIGN (Vincent, 2026-10-13): the Journal's closed trades (`closed_trades`, one
+    source) — their realized P&L in dollars and R, their win rate —, the positions open now (`positions`, as
+    Positions lists them), and the closed trades split by strategy."""
+    taken = closed_trades(fiches, summary=summary, closes=closes)
+    held = sum(1 for f in positions if ui.is_open(f))
+    won = sum(1 for x in taken if x[2] > 0)
+    rate = f"{round(100 * won / len(taken))} %" if taken else "—"
+    body = ('<div class="ptitle">Performance</div>' + _realized(taken)
+            + f'<div class="acct"><div><i>Win rate</i><b>{rate}</b></div>'
+              f'<span>{won} won · {len(taken) - won} lost</span></div>'
+            + f'<div class="acct"><div><i>Open</i><b>{held}</b></div>'
+              f'<span>{"position" if held == 1 else "positions"}</span></div>'
+            + '<div class="lh"><span>Strategy · Trades</span><span>P&amp;L</span></div>')
+    by = {}
+    for x in taken:
+        by.setdefault(ui.strategy_name(x[1]), []).append(x)
+    for name, xs in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        pnl = sum((x[2] for x in xs), D(0))
+        r = sum((D(str(x[3])) for x in xs if x[3] is not None), D(0))
+        n, w = len(xs), sum(1 for x in xs if x[2] > 0)
+        body += (f'<div class="row ledger"><div class="mid"><div class="name">{h(name)}</div>'
+                 f'<div class="sub">{n} trade{"s" if n != 1 else ""} · {round(100 * w / n)} % won</div></div>'
+                 f'<div class="end"><div class="px {"neg" if pnl < 0 else "pos" if pnl > 0 else "sec"}">'
+                 f'{h(money(pnl))}</div><div class="fig sec">{h(market.r_text(r))}</div></div></div>')
+    if not taken:
+        body += '<div class="empty">No trade closed yet.</div>'
+    return body
 
 
 # -- Trade and Order -----------------------------------------------------------------------
@@ -215,20 +262,27 @@ def ended_page(f, *, candles) -> str:
     return ui.shell(f"{ui.short(coin)} plan", "Journal", body, tabs=False)
 
 
-def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, positions=None) -> dict:
-    """Positions, the Journal, each CLOSED trade at its address (a trade running is
+def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, positions=None,
+          journal=None) -> dict:
+    """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
-    trades of `positions` — every plan and recommendation (2026-10-13) —, `fiches` by default."""
+    trades of `positions` — every plan and recommendation (2026-10-13) —, `fiches` by default; the Journal
+    and Performance every trade of `journal` — the recommendations ended included (2026-10-13) —, `fiches`
+    by default."""
     from . import testnet, trader
-    journal = market.read_lines(trader.paths(root)["journal"]) if root else []
+    positions = fiches if positions is None else positions
+    listed = fiches if journal is None else journal
+    log = market.read_lines(trader.paths(root)["journal"]) if root else []
     trades_log = market.read_lines(trader.paths(root)["trades"]) if root else []
     summary, closes = testnet.by_intention(trades_log), market.closed_at(trades_log)
-    known = fills(root, address, journal, read=read)
+    known = fills(root, address, log, read=read)
+    journal = log
     files = {"positions.html": ui.shell("Positions", "Positions",
-                                        positions_body(fiches if positions is None else positions,
-                                                       marks=marks, capture=capture)),
-             "journal.html": ui.shell("Journal", "Journal", journal_body(fiches, summary=summary, closes=closes))}
+                                        positions_body(positions, marks=marks, capture=capture)),
+             "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes)),
+             "performance.html": ui.shell("Performance", "Performance", performance_body(
+                 listed, summary=summary, closes=closes, positions=positions))}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):
         coin, n = f["instrument"], f["approval"]["number"]

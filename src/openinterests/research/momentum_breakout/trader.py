@@ -580,9 +580,9 @@ class Trader:
         return D(str(self.tx._info({"type": "clearinghouseState", "user": self.account})["withdrawable"]))
 
     def _isolate(self, ident, coin, notional, limit, plan, short, *, free, confirmed) -> "str | None":
-        """THE NEW POSITION'S MARGIN (margin.py, Vincent 2026-10-08): isolated, at the smallest whole
-        leverage the free margin covers with 2 % kept — the confirmed quote's (2026-10-13) —, its estimated
-        liquidation at the safety distance from the stop — set on Testnet and READ BACK before any order.
+        """THE NEW POSITION'S MARGIN (margin.py, Vincent 2026-10-08): isolated, at the highest whole leverage
+        (at most 10×) whose estimated liquidation lies beyond the stop, its margin covered by the free margin
+        with 2 % kept (2026-10-13) — the confirmed quote's —, set on Testnet and READ BACK before any order.
         Why not, or None."""
 
         def read_leverage(c):
@@ -601,7 +601,7 @@ class Trader:
 
     def _margin_holds(self, t, level, short) -> bool:
         """THE FILLED POSITION'S MARGIN, read once its stop protects it: isolated, and the liquidation
-        Hyperliquid reports at the safety distance from the stop. A position without it is closed,
+        Hyperliquid reports strictly beyond the stop (2026-10-13). A position without it is closed,
         with an alert, the close tried again while some is held. A failed read is read again next
         cycle — the stop already protects."""
         checked = [l for l in t["log"] if l["event"] == "margin_checked"]
