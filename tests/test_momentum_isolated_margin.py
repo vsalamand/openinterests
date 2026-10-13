@@ -1,11 +1,11 @@
 """ISOLATED MARGIN FOR EVERY NEW POSITION, END TO END (Vincent, 2026-10-08, re-confirmed
 2026-10-12; margin.py).
 
-Before the order: the smallest whole leverage the free margin covers (2 % kept), the estimated
-liquidation at the safety distance from the stop — a long's and a short's — the contract set in
-isolated margin on Testnet and READ BACK; without it, no order. Once the fill is protected: the
-position's real mode and liquidation read; a position without the safety distance is closed, with
-an alert. The quote Confirm submitted is unchanged: margin never changes its limit or its size.
+Before the order (the leverage rule of 2026-10-13): the highest whole leverage, at most 10× and the
+contract's maximum, whose estimated liquidation lies beyond the stop — under a long's, above a short's —,
+its margin covered by the free margin (2 % kept); the contract set in isolated margin on Testnet and READ
+BACK; without it, no order. Once the fill is protected: the position's real mode and liquidation read; a
+position whose liquidation is not beyond its stop is closed, with an alert. The quote Confirm submitted is unchanged: margin never changes its limit or its size.
 
 The long (`tests/momentum_v3_example.py`): stop 3.18, the order 361 at 3.4569 = $1 247.94. The
 short (`tests/test_recommendations_trader.py`): stop 3.70, the order 389 at 3.4431 = $1 339.37.
@@ -38,17 +38,18 @@ def sent_orders(book):
 
 # -- before the order -----------------------------------------------------------------------------
 
-def test_every_new_position_is_isolated_at_the_smallest_leverage_read_back_first(
+def test_every_new_position_is_isolated_at_the_highest_leverage_beyond_the_stop_read_back_first(
         tmp_path, sdk_types):
     tn = opened(tmp_path)
     verbs = [c["verb"] for c in tn.book.calls]
     assert verbs.index("update_leverage") < verbs.index("order")
+    #: 8× would put the liquidation at 3.18399, inside the stop 3.18; 7× puts it at 3.11901
     assert levers(tn.book) == [
-        {"verb": "update_leverage", "leverage": 2, "coin": "COINA", "cross": False}]
+        {"verb": "update_leverage", "leverage": 7, "coin": "COINA", "cross": False}]
     [m] = tn.log("margin")
     assert (m["mode"], m["leverage"], m["free"], m["notional"]) == (
-        "isolated", 2, "1000", "1247.9409")
-    assert D(m["liquidation"]) == mg.liquidation(D("3.4569"), 2, 10)
+        "isolated", 7, "1000", "1247.9409")
+    assert D(m["liquidation"]) == mg.liquidation(D("3.4569"), 7, 10) < D("3.18")
     assert tn.held() == 361
     #: the filled position read once protected: isolated, Hyperliquid's liquidation far under the stop
     [c] = tn.log("margin_checked")
@@ -72,14 +73,15 @@ def test_an_existing_cross_setting_is_never_reused(tmp_path, sdk_types):
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
+    #: a 20× contract: 10× puts the liquidation at 3.19098, inside the stop; 9× at 3.15159
     assert levers(tn.book) == [
-        {"verb": "update_leverage", "leverage": 2, "coin": "COINA", "cross": False}]
-    assert tn.book.leverage["COINA"] == ("isolated", 2) and tn.held() == 361
+        {"verb": "update_leverage", "leverage": 9, "coin": "COINA", "cross": False}]
+    assert tn.book.leverage["COINA"] == ("isolated", 9) and tn.held() == 361
 
 
 def test_a_market_already_isolated_at_the_leverage_is_set_again(tmp_path, sdk_types):
     tn = TN(tmp_path)
-    tn.book.leverage["COINA"] = ("isolated", 2)
+    tn.book.leverage["COINA"] = ("isolated", 7)
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
@@ -88,31 +90,31 @@ def test_a_market_already_isolated_at_the_leverage_is_set_again(tmp_path, sdk_ty
 
 @pytest.mark.parametrize("setup,why", [
     (lambda b: setattr(b, "ignore_leverage", True),
-     "isolated margin at 2× not confirmed by Testnet: it reads cross 10×"),
+     "isolated margin at 7× not confirmed by Testnet: it reads cross 10×"),
     (lambda b: setattr(b, "reject_leverage", "Cannot switch leverage type with open position."),
-     "isolated margin at 2× not confirmed by Testnet: it reads cross 10×; "
+     "isolated margin at 7× not confirmed by Testnet: it reads cross 10×; "
      "Cannot switch leverage type with open position."),
-    (lambda b: setattr(b, "withdrawable", D("160")),
-     "the liquidation 3.18399 is at or above the stop 3.18, less than the stop's own 8.0 % from "
-     "the entry 3.4569, at 8× isolated"),
+    (lambda b: b.max_leverage.__setitem__("COINA", 5),
+     "the leverage is now 5× isolated, not 7× — confirm again"),
     (lambda b: setattr(b, "withdrawable", D("100")),
-     "the free margin $100.00 does not cover the $1247.94 position even at the contract's 10× "
-     "maximum, 2 % kept — confirm again"),
-], ids=["not-read-back", "rejected", "too-close", "not-covered"])
+     "the free margin $100.00 does not cover the $1247.94 position even at 7× isolated, 2 % kept "
+     "— confirm again"),
+], ids=["not-read-back", "rejected", "other-leverage", "not-covered"])
 def test_no_order_leaves_without_its_isolated_margin(tmp_path, sdk_types, setup, why):
     tn = TN(tmp_path)
-    if "free margin" not in why:
+    after = "confirm again" in why                      # the free margin or the contract changes after Confirm
+    if not after:
         setup(tn.book)
     tn.notify()
     tn.confirm()
-    if "free margin" in why:                            # the free margin falls after Confirm (2026-10-13)
+    if after:
         setup(tn.book)
     tn.cycle(dt=2)
     assert tn.orders() == [] and tn.held() == 0 and not tn.book.fills
     assert tn.log("no_trade")[-1]["why"] == why
     assert not tn.log("margin")
     #: a refusal before the setting sends nothing at all
-    if "liquidation" in why or "free margin" in why:
+    if after:
         assert levers(tn.book) == []
 
 
@@ -131,12 +133,12 @@ def test_without_a_read_back_no_order(tmp_path, sdk_types):
     tn.cycle(dt=2)
     assert len(levers(tn.book)) == 1 and tn.orders() == []
     assert tn.log("no_trade")[-1]["why"] == (
-        "isolated margin at 2× not confirmed: the setting could not be read back (TimeoutError)")
+        "isolated margin at 7× not confirmed: the setting could not be read back (TimeoutError)")
 
 
 @pytest.mark.parametrize("reads,said", [
     (("isolated", 5), "it reads isolated 5×"),
-    (("cross", 2), "it reads cross 2×"),
+    (("cross", 7), "it reads cross 7×"),
 ], ids=["other-leverage", "cross-same-leverage"])
 def test_the_read_back_must_be_both_isolated_and_the_leverage_chosen(
         tmp_path, sdk_types, reads, said):
@@ -153,7 +155,7 @@ def test_the_read_back_must_be_both_isolated_and_the_leverage_chosen(
     tn.cycle(dt=2)
     assert tn.orders() == []
     assert tn.log("no_trade")[-1]["why"] == (
-        f"isolated margin at 2× not confirmed by Testnet: {said}")
+        f"isolated margin at 7× not confirmed by Testnet: {said}")
 
 
 # -- a short ------------------------------------------------------------------------------------
@@ -162,53 +164,75 @@ def test_a_short_is_isolated_its_liquidation_estimated_above_its_stop(tmp_path, 
     s = ShortTN(tmp_path)
     s.confirm()
     s.tn.cycle(dt=2)
+    #: 8× would put the liquidation at 3.68904, under the stop 3.70; 7× puts it at 3.74759
     assert levers(s.tn.book) == [
-        {"verb": "update_leverage", "leverage": 2, "coin": "COINA", "cross": False}]
+        {"verb": "update_leverage", "leverage": 7, "coin": "COINA", "cross": False}]
     [m] = s.tn.log("margin")
-    assert D(m["liquidation"]) == mg.liquidation(D("3.4431"), 2, 10, short=True) > D("3.70")
+    assert D(m["liquidation"]) == mg.liquidation(D("3.4431"), 7, 10, short=True) > D("3.70")
     s.tn.cycle(dt=11)
     assert s.tn.held() == -389
     [c] = s.tn.log("margin_checked")
     assert (c["mode"], c["holds"]) == ("isolated", True) and D(c["liquidation"]) > D("3.70")
 
 
-def test_a_short_whose_liquidation_would_sit_under_its_stop_is_no_trade(tmp_path, sdk_types):
+def test_a_short_whose_margin_at_its_leverage_is_not_covered_is_no_trade(tmp_path, sdk_types):
     s = ShortTN(tmp_path)
-    s.tn.book.withdrawable = D("150")                       # 1339.37 / 147 → 10×: 3.60706
     s.confirm()
+    s.tn.book.withdrawable = D("150")                       # 1339.37 / 7 = $191.34 of margin, $147 usable
     s.tn.cycle(dt=2)
     assert s.tn.orders() == [] and levers(s.tn.book) == []
     assert s.tn.log("no_trade")[-1]["why"] == (
-        "the liquidation 3.60706 is at or under the stop 3.7, less than the stop's own 7.5 % from "
-        "the entry 3.4431, at 10× isolated")
+        "the free margin $150.00 does not cover the $1339.37 position even at 7× isolated, 2 % kept "
+        "— confirm again")
 
 
-def test_a_filled_short_too_close_to_its_reported_liquidation_is_closed(tmp_path, sdk_types):
+def test_a_filled_short_whose_reported_liquidation_is_at_its_stop_is_closed(tmp_path, sdk_types):
     s = ShortTN(tmp_path)
-    s.tn.book.liq_px = "3.75"                               # reported: 0.05 above the stop
+    s.tn.book.liq_px = "3.70"                               # reported: AT the stop, not beyond
     s.confirm()
     s.tn.cycle(dt=2)
     s.tn.cycle(dt=11)
     [c] = s.tn.log("margin_checked")
-    assert (c["holds"], c["liquidation"]) == (False, "3.75")
+    assert (c["holds"], c["liquidation"]) == (False, "3.70")
     assert s.tn.held() == 0
-    assert any("the liquidation 3.75 is 1.4 % above the stop 3.7" in m
+    assert any("the liquidation 3.7 is at or under the stop 3.7" in m
                and "the position is closed" in m for m in s.tn.sent)
 
 
 # -- on the position really filled ----------------------------------------------------------------
 
-def test_a_filled_position_without_the_safety_distance_is_closed(tmp_path, sdk_types):
+def test_a_filled_short_whose_reported_liquidation_is_beyond_its_stop_holds(tmp_path, sdk_types):
+    s = ShortTN(tmp_path)
+    s.tn.book.liq_px = "3.71"                               # reported: just above the stop — beyond it
+    s.confirm()
+    s.tn.cycle(dt=2)
+    s.tn.cycle(dt=11)
+    [c] = s.tn.log("margin_checked")
+    assert (c["holds"], c["liquidation"]) == (True, "3.71") and s.tn.held() == -389
+
+
+def test_a_filled_long_whose_reported_liquidation_is_beyond_its_stop_holds(tmp_path, sdk_types):
     tn = TN(tmp_path)
-    tn.book.liq_px = "3.10"                  # reported by Hyperliquid: 0.08 under the stop
+    tn.book.liq_px = "3.17"                  # reported: just under the stop 3.18 — beyond it
     tn.notify()
     tn.confirm()
     tn.cycle(dt=2)
     tn.cycle()
     [c] = tn.log("margin_checked")
-    assert (c["holds"], c["liquidation"]) == (False, "3.10")
+    assert (c["holds"], c["liquidation"]) == (True, "3.17") and tn.held() == 361
+
+
+def test_a_filled_position_liquidated_at_or_inside_its_stop_is_closed(tmp_path, sdk_types):
+    tn = TN(tmp_path)
+    tn.book.liq_px = "3.20"                  # reported by Hyperliquid: above the stop 3.18
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    tn.cycle()
+    [c] = tn.log("margin_checked")
+    assert (c["holds"], c["liquidation"]) == (False, "3.20")
     assert tn.held() == 0
-    assert any("the liquidation 3.1 is 2.3 % under the stop 3.18" in m
+    assert any("the liquidation 3.2 is at or above the stop 3.18" in m
                and "the position is closed" in m for m in tn.sent)
     #: no Target sale left resting on a closed position
     assert not [o for o in tn.book.resting.values() if o["trigger"] is None]
@@ -241,7 +265,7 @@ def test_a_filled_position_in_cross_margin_is_closed_with_an_alert(tmp_path, sdk
 
 def test_a_margin_close_that_does_not_fill_is_tried_again(tmp_path, sdk_types):
     tn = TN(tmp_path)
-    tn.book.liq_px = "3.10"
+    tn.book.liq_px = "3.20"
     real, refused = tn.book.order, []
 
     def first_close_unmatched(name, is_buy, sz, px, order_type, reduce_only, cloid):
@@ -298,7 +322,7 @@ def test_a_close_refused_before_any_send_is_not_an_attempt(tmp_path, sdk_types):
     """Review of #894: a close refused before the network (the registry busy) used one of the five tries."""
     from openinterests.research.machine.execution import ExecutionRefusal
     tn = TN(tmp_path)
-    tn.book.liq_px = "3.10"
+    tn.book.liq_px = "3.20"
     tn.notify()
     tn.confirm()
     real, n = tn.trader.ex.close_position, []

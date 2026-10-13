@@ -44,16 +44,17 @@ cross 20× today): the setting is sent before every order. The rules live in
 
 Before the order, after the confirmed quote is re-checked:
 
-1. **The leverage** is the smallest whole leverage whose initial margin the account's free
-   margin (`withdrawable`) covers, keeping 2 % of it for the entry's fee and the price moving
-   before the fill. When even the contract's maximum leverage does not fit, there is no trade,
-   with its reason.
-2. **The safety distance**, measurable: `|stop − liquidation| ≥ |entry − stop|`, the
-   liquidation beyond the stop on the losing side (under a long's stop, above a short's). It is
-   checked on the estimate at the order's limit: Hyperliquid's published isolated formula,
+1. **The leverage** (Vincent, 2026-10-13) is the highest whole leverage, at most 10× (`MAX_LEVERAGE`,
+   to optimize later) and the contract's maximum, whose estimated liquidation at the order's limit
+   lies strictly beyond the stop on the losing side (under a long's stop, above a short's). The
+   estimate is Hyperliquid's published isolated formula,
    `liq = price − side × margin_available / size / (1 − l × side)`, `l = 1 / (2 × max
    leverage)`, without funding or fees — `price × (1 − 1/L) / (1 − l)` for a long,
-   `price × (1 + 1/L) / (1 + l)` for a short. When it does not hold, there is no trade.
+   `price × (1 + 1/L) / (1 + l)` for a short. When even 1× does not put it beyond the stop, there
+   is no trade, with its reason.
+2. **The margin** at that leverage, `notional / L`, must be covered by the account's free margin
+   (`withdrawable`), 2 % of it kept for the entry's fee and the price moving before the fill —
+   else no trade; the leverage never rises to fit the margin.
 3. **The setting** goes to Testnet (`update_leverage(leverage, name, is_cross=False)`) and is
    **read back** (`activeAssetData`). Without a read-back of isolated at that leverage, no
    order is sent.
@@ -62,7 +63,7 @@ Before the order, after the confirmed quote is re-checked:
 refusal is a « no trade » with its reason, nothing filled.
 
 After the fill, once the stop protects it, the position is read: its mode must be isolated,
-and the liquidation price Hyperliquid reports must keep the safety distance from the stop. A
+and the liquidation price Hyperliquid reports must lie strictly beyond the stop. A
 position without it is closed — the close tried again while some is held, at most five
 times — and an alert says why. A position that cannot be read is read again next cycle.
 

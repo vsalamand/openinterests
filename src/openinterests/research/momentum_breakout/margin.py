@@ -5,14 +5,14 @@ given to it, and its liquidation does not touch the rest of the account. Positio
 not converted. A market's existing setting is never reused: the setting is sent before every order,
 then read back.
 
-THE LEVERAGE is the smallest whole leverage whose initial margin the account's free margin covers,
-keeping 2 % of the free margin (`HEADROOM`) for the entry's fee and the price moving before the fill.
-None fits even at the contract's maximum: no trade.
+THE LEVERAGE (Vincent, 2026-10-13): the HIGHEST whole leverage, at most `MAX_LEVERAGE` (10×) and the
+contract's maximum, whose estimated liquidation at the order's limit lies strictly BEYOND the stop on the
+losing side — under a long's stop, above a short's: the stop always comes first. None puts it beyond, even
+1×: no trade. Then the margin: `notional / L ≤ free × HEADROOM`, 2 % of the free margin kept for the entry's
+fee and the price moving before the fill — else no trade; the leverage never rises to fit the margin.
 
-THE SAFETY DISTANCE, measurable: `|stop − liquidation| ≥ |entry − stop|`, the liquidation beyond the
-stop on the losing side — under a long's stop, above a short's. Checked before the order on the
-estimate below, at the order's limit; and on the position really filled, on the liquidation price
-Hyperliquid reports. An entry without it is refused; a position without it is closed.
+THE FILLED POSITION is held to the same criterion: isolated, and the liquidation Hyperliquid reports
+strictly beyond the stop. A position without it is closed.
 
 THE ESTIMATE is Hyperliquid's published isolated liquidation formula (docs, « Liquidations »),
 without funding or fees:
@@ -31,27 +31,47 @@ Pure: the trader passes what it read and its two Testnet verbs (`isolate`).
 """
 from __future__ import annotations
 
-import math
 from decimal import Decimal
 
 D = Decimal
 #: The share of the free margin an entry may use — 2 % is kept for the entry's fee and the move
 #: before the fill.
 HEADROOM = D("0.98")
-#: |stop − liquidation| ≥ SAFETY × |entry − stop|
-SAFETY = D(1)
+#: THE LEVERAGE'S CAP (Vincent 2026-10-13, to optimize later), under the contract's own maximum.
+MAX_LEVERAGE = 10
 ISOLATED = "isolated"
 
 
-def leverage(notional, free, max_leverage) -> "int | None":
-    """The smallest whole leverage with `notional / L ≤ free × HEADROOM`, or None when even the
-    contract's max leverage does not fit (or nothing is free, or the maximum is unread)."""
-    notional, room = D(str(notional)), D(str(free)) * HEADROOM
+def beyond(stop, liq, *, short: bool = False) -> bool:
+    """The liquidation strictly beyond the stop on the losing side: under a long's, above a short's."""
+    stop, liq = D(str(stop)), D(str(liq))
+    return liq > stop if short else liq < stop
+
+
+def leverage(limit, stop, max_leverage, *, short: bool = False) -> "int | None":
+    """The highest whole leverage, at most `MAX_LEVERAGE` and the contract's `max_leverage`, whose estimated
+    liquidation at `limit` lies beyond `stop`; None when even 1× does not (or the maximum is unread)."""
     top = int(max_leverage or 0)
-    if room <= 0 or notional <= 0 or top < 1:
-        return None
-    lev = max(1, math.ceil(notional / room))
-    return lev if lev <= top else None
+    for lev in range(min(MAX_LEVERAGE, top), 0, -1):
+        if beyond(stop, liquidation(limit, lev, top, short=short), short=short):
+            return lev
+    return None
+
+
+def choose(*, notional, limit, stop, short: bool, free, max_leverage) -> "tuple[int | None, str]":
+    """`(leverage, "")` by the rule — the leverage, then the margin it needs — or `(None, why)`."""
+    notional, free = D(str(notional)), D(str(free))
+    if int(max_leverage or 0) < 1:
+        return None, "the contract's maximum leverage is unread"
+    lev = leverage(limit, stop, max_leverage, short=short)
+    if lev is None:
+        at_1x = liquidation(limit, 1, int(max_leverage), short=short)
+        return None, (f"no leverage puts the liquidation beyond the stop {_px(stop)}: at 1× isolated it is "
+                      f"{_px(at_1x)}, at or {'under' if short else 'above'} it")
+    if notional <= 0 or free <= 0 or notional / lev > free * HEADROOM:
+        return None, (f"the free margin ${free:.2f} does not cover the ${notional:.2f} position even "
+                      f"at {lev}× isolated, 2 % kept")
+    return lev, ""
 
 
 def liquidation(entry, lev: int, max_leverage: int, *, short: bool = False) -> Decimal:
@@ -63,37 +83,29 @@ def liquidation(entry, lev: int, max_leverage: int, *, short: bool = False) -> D
     return max(D(0), entry * (1 - inv) / (1 - l))
 
 
-def too_close(entry, stop, liq, *, short: bool = False) -> "str | None":
-    """Why the liquidation is too close to the stop, or None when the safety distance holds."""
-    entry, stop, liq = D(str(entry)), D(str(stop)), D(str(liq))
-    side = -1 if short else 1
-    room, need = (stop - liq) * side, SAFETY * (entry - stop) * side
-    if room >= need:
+def not_beyond(stop, liq, *, short: bool = False) -> "str | None":
+    """Why the liquidation is not beyond the stop, or None when it is."""
+    if beyond(stop, liq, short=short):
         return None
-    where = (f"{_pct(room, entry)} {'above' if short else 'under'} the stop {_px(stop)}" if room > 0
-             else f"at or {'under' if short else 'above'} the stop {_px(stop)}")
-    return (f"the liquidation {_px(liq)} is {where}, less than the stop's own "
-            f"{_pct(abs(entry - stop), entry)} from the entry {_px(entry)}")
+    return f"the liquidation {_px(liq)} is at or {'under' if short else 'above'} the stop {_px(stop)}"
 
 
 def isolate(*, coin: str, notional, limit, stop, short: bool, free, max_leverage,
             set_leverage, read_leverage, confirmed=None) -> "tuple[dict | None, str]":
-    """BEFORE THE ORDER: the leverage, the estimate at the order's limit and its safety distance,
-    then the setting sent (`set_leverage(coin, lev)`, isolated) and READ BACK
-    (`read_leverage(coin) -> (mode, value)`). `(facts, "")` when the order may leave, else
-    `(None, why)` — nothing is set when the rules refuse, no order without the read-back. `confirmed`: the
-    leverage the confirmed quote showed — another one now is refused, never set (shown = sent, 2026-10-13)."""
+    """BEFORE THE ORDER: the leverage by the rule (`choose`: the highest whose estimated liquidation at the
+    order's limit lies beyond the stop, then the margin it needs), then the setting sent
+    (`set_leverage(coin, lev)`, isolated) and READ BACK (`read_leverage(coin) -> (mode, value)`).
+    `(facts, "")` when the order may leave, else `(None, why)` — nothing is set when the rules refuse, no
+    order without the read-back. `confirmed`: the leverage the confirmed quote showed — another one now is
+    refused, never set (shown = sent, 2026-10-13)."""
     notional, free = D(str(notional)), D(str(free))
-    lev = leverage(notional, free, max_leverage)
+    lev, why = choose(notional=notional, limit=limit, stop=stop, short=short, free=free,
+                      max_leverage=max_leverage)
     if lev is None:
-        return None, (f"the free margin ${free:.2f} does not cover the ${notional:.2f} position even "
-                      f"at the contract's {int(max_leverage or 0)}× maximum, 2 % kept")
+        return None, why
     if confirmed is not None and lev != int(confirmed):
         return None, f"the leverage is now {lev}× isolated, not {int(confirmed)}×"
     liq = liquidation(limit, lev, max_leverage, short=short)
-    why = too_close(limit, stop, liq, short=short)
-    if why:
-        return None, f"{why}, at {lev}× isolated"
     try:
         res = set_leverage(coin, lev) or {}
     except Exception as exc:                            # noqa: BLE001 — the read back decides
@@ -113,7 +125,7 @@ def isolate(*, coin: str, notional, limit, stop, short: bool, free, max_leverage
 
 def position_fault(position: dict, *, stop, short: bool = False) -> "str | None":
     """AFTER THE FILL, on a position as `clearinghouseState` states it: why it must be closed (cross
-    margin, or the liquidation Hyperliquid reports too close to the stop), or None when it holds.
+    margin, or the liquidation Hyperliquid reports at or inside the stop), or None when it holds.
     Raises (KeyError, ValueError…) when it cannot be judged — read again, never assumed safe: a
     long without a liquidation price has none above zero; a short always has one."""
     kind = position["leverage"]["type"]
@@ -127,13 +139,10 @@ def position_fault(position: dict, *, stop, short: bool = False) -> "str | None"
         if int(position["leverage"].get("value") or 0) > 1:
             raise ValueError(f"a long at {position['leverage']['value']}× has a liquidation price; it is not reported")
         return None
-    return too_close(D(str(position["entryPx"])), stop, liq, short=short)
+    return not_beyond(stop, liq, short=short)
 
 
 def _px(x) -> str:
     """A price at six significant digits, as the exchange shows one."""
     return f"{D(f'{D(str(x)):.6g}').normalize():f}"
 
-
-def _pct(x, of) -> str:
-    return f"{(D(str(x)) / D(str(of)) * 100).quantize(D('0.1'))} %"
