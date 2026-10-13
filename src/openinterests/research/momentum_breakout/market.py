@@ -17,6 +17,7 @@ import urllib.request
 from decimal import ROUND_HALF_UP, Decimal
 
 from . import capture as cap, chart, ui
+from .trade_view import CSS as _V6_CSS
 from .record import ms
 
 D = Decimal
@@ -122,36 +123,6 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #58
 @media(max-width:480px){.crit2{font-size:13px}.crit2 .val{font-size:12.5px}}
 .crit2 .now small{display:block;font-size:11px;color:#6E6E6A}
 """
-TOP_CSS = """
-/* THE TOP OF A RECOMMENDATION'S TRADE PAGE (Vincent, 2026-10-13, reviews 17-designer-review v3) */
-.hrow .end .chg{font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
-.sig{display:flex;align-items:center;gap:12px;margin:12px 16px 0;padding:12px 14px;border-radius:12px;background:#111113;border:1px solid #232327}
-.sig .mid{flex:1;min-width:0}.sig .what{font-size:16px;font-weight:600}
-.sig .vals{font-size:13.5px;color:#C8C8C4;font-variant-numeric:tabular-nums;margin-top:2px}.sig .vals i{font-style:normal;color:#6E6E6A}
-.sig .end{text-align:right;flex:none;font-variant-numeric:tabular-nums}
-.sig .end b{display:block;font-size:22px;font-weight:600;line-height:1.1}
-.sig .end small{display:block;font-size:12.5px;color:#9A9A96;margin-top:2px}
-.flags{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 16px 0;font-size:13px;font-variant-numeric:tabular-nums}
-.flags .ko{color:#FB7185}.flags .st{color:#F0A93B}
-/* v5's harmonization (Vincent, 2026-10-13): four identical tiles, one label, one value, one sub-line, neutral */
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 16px 0}
-.tile{padding:10px 12px;border-radius:12px;background:#111113;border:1px solid #232327;min-width:0}
-.tile span{display:block;font-size:11.5px;color:#9A9A96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile b{display:block;font-size:16px;font-weight:600;color:#F2F2F0;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tile small{display:block;font-size:12px;color:#9A9A96;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile b.abs{color:#55555A;font-weight:400}.tile.stale b,.tile.stale small{color:#F0A93B}
-.chk{margin:12px 16px 0;border:1px solid #232327;border-radius:12px;background:#111113;overflow:hidden}
-.chk .ch,.chk .cr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:14px;align-items:baseline;padding:8px 14px}
-.chk .ch{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#7A7A76;padding-top:12px}
-.chk .ch h3{margin:0;font-size:13px;font-weight:600;letter-spacing:.08em;color:#9A9A96}
-.chk .cr{border-top:1px solid #1C1C20;font-size:14px}
-.chk .cr .d,.chk .cr .n,.chk .ch .d,.chk .ch .n{text-align:right;min-width:72px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.chk .cr .d{color:#9A9A96}.chk .cr .n{color:#F2F2F0}.chk .cr .n.fail{color:#FB7185}.chk .cr .n.stale{color:#F0A93B}
-.chk .cr .n.unknown{color:#55555A}.chk .prov{border-top:1px solid #1C1C20;padding:10px 14px;font-size:12px;color:#7A7A76}
-@media(max-width:480px){.chk .cr{font-size:13px}}
-/* THE PHONE'S CHART LESS TALL: the plan block nearer (Vincent, 2026-10-13) */
-@media(max-width:899px){.chartbox{height:232px}}
-@media(min-width:900px){.sig{margin:14px 16px 0}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}"""
 DOCK_LAST = ".dock .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:#F0A93B;font-size:12.5px;text-align:center}"
 
 
@@ -265,7 +236,7 @@ a.ord{color:inherit}
 .crit .val{font-variant-numeric:tabular-nums;text-align:right}
 .crit .rule{grid-column:2/4;font-size:12px;color:#6E6E6A;margin-top:-6px}
 '''
-CSS = CSS + MOCK_CSS + POSITION_CSS + TOP_CSS + DOCK_LAST
+CSS = CSS + MOCK_CSS + POSITION_CSS + DOCK_LAST + _V6_CSS
 
 
 def _q(x, places="0.01") -> Decimal:
@@ -770,21 +741,12 @@ def plan_block(f, *, n, grey) -> str:
 
 # -- the top of a recommendation's trade page (Vincent, 2026-10-13, reviews 17-designer-review v3) -------------
 
-#: THE DISTANCE TO THE STOP IN AMBER: not fixed before Vincent decides it on real cases (mandate rev. 4, §0bis.6)
-AMBER_STOP_SHARE = None
 HOURS_A_YEAR = 24 * 365
 
 
 def paris_day(ms_: int) -> str:
     from datetime import datetime, timezone
     return datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%-d %b %H:%M")
-
-
-def stop_distance(f, price) -> "Decimal | None":
-    """The distance from `price` to the plan's stop, in % of the price; None once the stop is crossed."""
-    price, stop = D(str(price)), D(str(f["initial_stop"]))
-    room = (stop - price) if ui.is_short(f) else (price - stop)
-    return None if room <= 0 or price <= 0 else (room / price * 100)
 
 
 def perps(values, *, before) -> "dict | None":
@@ -816,106 +778,6 @@ def pct_signed(share) -> str:
     return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x)} %"
 
 
-def change_line(coin: str, capture: "dict | None") -> str:
-    """Under the header's price: « −5.7 % 24h · $2.9M » — the 24h change and volume of the capture; nothing
-    when it is not read."""
-    values = (capture or {}).get("ctx", {}).get(coin)
-    if values is None:
-        return ""
-    change = cap.day_change(capture, coin)
-    vol = h(volume_text(values[4]).replace(" Vol", ""))
-    if change is None:
-        return f'<div class="chg"><span class="mut">24h · {vol}</span></div>'
-    c = change * 100
-    return (f'<div class="chg {"pos" if c > 0 else "neg" if c < 0 else ""}">{h(pct_text(c))} '
-            f'<span class="mut">24h · {vol}</span></div>')
-
-
-def signal_block(f, sig: "dict | None", *, price) -> str:
-    """THE SIGNAL LINE: the side's pill, the trigger in the engine's words, its values, its timeframe and the
-    signal candle's close; at the right the RR at the price shown and the distance to the stop — both follow the
-    live price (`ui.LIVE_JS`). Never amber until its threshold is fixed (`AMBER_STOP_SHARE`)."""
-    rr = ui.rr_now(f, price) if price is not None else None
-    dist = stop_distance(f, price) if price is not None else None
-    data = (f' data-net="main" data-coin="{h(f["instrument"])}" data-kind="plan"'
-            f' data-side="{"short" if ui.is_short(f) else "long"}" data-stop="{h(f["initial_stop"])}"'
-            f' data-target="{h(f["target"]["price"])}"')
-    what = vals = ""
-    if sig:
-        what = f'<div class="what">{h(sig["words"])}</div>'
-        tail = " · ".join(x for x in (sig["timeframe"], sig["when"]) if x)
-        vals = f'<div class="vals">{h(sig["values"])}<i> · {h(tail)}</i></div>'
-    return (f'<div class="sig"{data}>{ui.side_pill(f)}<div class="mid">{what}{vals}</div><div class="end">'
-            f'<b data-fig>{"RR " + str(rr) if rr is not None else "RR —"}</b>'
-            f'<small data-stopd>stop {"−" + str(_q(dist, "0.1")) + " %" if dist is not None else "—"}</small></div></div>')
-
-
-def flags(found: list) -> str:
-    """THE ALERTS, only when there is one: a criterion failing now in red, a stale datum in amber."""
-    if not found:
-        return ""
-    return '<div class="flags">' + "".join(
-        f'<span class="{"ko" if kind == "fail" else "st"}">{h(text)}</span>' for kind, text in found) + "</div>"
-
-
-def overview(spot: "dict | None", perps: "dict | None", *, now_ms: int, perps_at_ms: "int | None") -> str:
-    """THE FOUR MEASURES, FOUR IDENTICAL TILES, NO VERDICT (Vincent, 2026-10-13): each label says literally what
-    its sign measures — « CVD 24h · spot buys − sells », « Book ±5 % · bids − asks », « OI 24h », « Funding · longs
-    pay » or « · shorts pay » —, one value, one sub-line, neutral (no green or red vote). « — » when absent with its
-    cause in the sub-line; amber with its instant when stale (a CVD older than the last 4h close, a book or a
-    capture older than 15 minutes)."""
-    fresh, h4 = 15 * 60_000, 4 * 3_600_000
-
-    def tile(name, value, sub="", at=None, stale=False):
-        if value is None:
-            return f'<div class="tile"><span>{h(name)}</span><b class="abs">—</b><small>{h(sub)}</small></div>'
-        if stale and at:
-            sub = f"{sub} · {paris_day(at)}" if sub else paris_day(at)
-        return (f'<div class="tile{" stale" if stale else ""}"><span>{h(name)}</span><b>{h(value)}</b>'
-                f'<small>{h(sub)}</small></div>')
-    spot = spot or {}
-    c, b = spot.get("cvd"), spot.get("book")
-    why = "no spot venue" if spot.get("covered") is False else "not read"
-    cvd = (tile("CVD 24h · spot buys − sells", money_signed(c["usd"]),
-                f"of {money_short(c['volume'])}" if c.get("volume") else "", at=c["close_ms"],
-                stale=c["close_ms"] < now_ms // h4 * h4) if c else tile("CVD 24h · spot buys − sells", None, why))
-    book = (tile("Book ±5 % · bids − asks", pct_signed(b["imbalance"]),
-                 f"{money_short(b['bids'])} · {money_short(b['asks'])}" if b.get("bids") else "", at=b["at_ms"],
-                 stale=b["at_ms"] < now_ms - fresh) if b else tile("Book ±5 % · bids − asks", None, why))
-    old = perps_at_ms is not None and perps_at_ms < now_ms - fresh
-    if perps:
-        ch = perps["oi_24h_pct"]
-        oi = tile("OI 24h", money_short(perps["oi_usd"]), ui.signed_pct(ch) if ch is not None else "—",
-                  at=perps_at_ms, stale=old)
-        fh, fy = perps["funding_h_pct"], perps["funding_yr_pct"]
-        fund = tile(f"Funding · {'shorts pay' if fh < 0 else 'longs pay'}", f'{"−" if fh < 0 else ""}{abs(fh):.4f} %/h',
-                    f'{"−" if fy < 0 else ""}{abs(fy).quantize(D(1))} %/yr', at=perps_at_ms, stale=old)
-    else:
-        oi, fund = tile("OI 24h", None, "not captured"), tile("Funding", None, "not captured")
-    return f'<div class="tiles">{cvd}{book}{oi}{fund}</div>'
-
-
-#: THE BOTTOM BLOCK'S NAME — one constant until Vincent validates it (2026-10-13)
-CHECKLIST = "Checklist"
-
-
-def checklist_block(check: "dict | None", *, venues: str = "—", entry: bool = False) -> str:
-    """THE CHECKLIST (the designer's v5 with Vincent's corrections, 2026-10-13): the conditions only, one line per
-    rule — « label · rule », Detection, Now — the state carried by the Now value alone (white holds, red fails,
-    amber stale), no checkmark; one reading time in the header; one provenance line. On a position's page it is the
-    entry thesis read again (« Checklist · entry »), never an exit rule."""
-    if not check or not check.get("rows"):
-        return ""
-    at = check.get("at_ms")
-    when = paris(at) if at else "—"
-    title = f"{CHECKLIST} · entry" if entry else CHECKLIST
-    rows = "".join(f'<div class="cr"><span>{h(x["label"])} · {h(x["rule"])}</span><span class="d">{h(x["detection"])}</span>'
-                   f'<span class="n {h(x["state"])}">{h(x["now"])}</span></div>' for x in check["rows"])
-    return (f'<div class="chk"><div class="ch"><h3>{h(title)}</h3><span class="d">Detection</span>'
-            f'<span class="n">Now · {h(when)}</span></div>{rows}'
-            f'<div class="prov">Spot · {h(venues)} · Perps · Hyperliquid · {h(when)}</div></div>')
-
-
 def money_short(x) -> str:
     return volume_text(x).replace(" Vol", "")
 
@@ -944,21 +806,17 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
                                    {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
     if top is not None and f.get("rec_signal") is not None:
-        #: A RECOMMENDATION'S TOP (Vincent, 2026-10-13, v3): the header with its 24h change, the Signal, the
-        #: alerts when there is one, the four values — Hyperliquid's bar is not on this page any more
+        #: A RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13): the answer first, the proofs after
+        from . import trade_view
         values = (capture or {}).get("ctx", {}).get(coin)
-        upper = (head(coin, price, back="index.html", chip=change_line(coin, capture), strategy=ui.strategy_name(f))
-                 + signal_block(f, top.get("sig"), price=price) + flags(top.get("alerts") or [])
-                 + overview(top.get("spot"), perps(values, before=(oi_24h or {}).get(coin)),
-                            now_ms=now_ms, perps_at_ms=(capture or {}).get("t_ms")))
-    else:
-        upper = head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
-    body = (upper
+        body = trade_view.decide_page(f, n, top=top, p=p, capture=capture, now_ms=now_ms, executable=not grey,
+                                      perps=perps(values, before=(oi_24h or {}).get(coin)), base=_base(f),
+                                      price=price)
+        return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
+    body = (head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + again_block(f, n, summary)
-            + plan_block(f, n=n, grey=grey) + "</div></div>"
-            + (checklist_block(top.get("check"), venues=top.get("venues") or "—")
-               if top is not None and f.get("rec_signal") is not None else criteria(f, now=now)))
+            + plan_block(f, n=n, grey=grey) + "</div></div>" + criteria(f, now=now))
     return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
 
 
@@ -995,10 +853,7 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
                      sale_qty=sale[0]["qty"] if sale else size, rested=(bool(sale), bool(stops)))
             + _row("Liq. · Margin", (f"{h(price_text(hl['liq']))} · ${_q(hl['margin']):,}"
                                      + (" cross" if hl["cross"] else "")) if hl and hl["liq"] is not None else "—")
-            + _row("Funding", h(money(hl["funding"])) if hl else "—")
-            #: THE EXIT RULE IN FORCE (Vincent, 2026-10-13): the version carries none of its own today — the stop or
-            #: the Target ends the trade
-            + _row("Exit", f"Stop {h(price_text(stop))} · Target {h(price_text(f['target']['price']))}"))
+            + _row("Funding", h(money(hl["funding"])) if hl else "—"))
     loss = pnl is not None and pnl < 0
     lev = {"value": hl["leverage"], "cross": hl["cross"]} if hl else None
     return (f'<div class="held{" loss" if loss else ""}" data-net="test" data-coin="{h(coin)}" data-kind="held" '
@@ -1077,7 +932,7 @@ def ended_block(f) -> str:
 
 
 def running_view(f, *, candles, capture, marks, account, now_ms, orders, history=None, hl=None,
-                 now=None, top=None) -> str:
+                 now=None, top=None, oi_24h=None) -> str:
     """A TRADE RUNNING, in the same template: the chart with its entry, stop and Target and
     the key levels that matter — Testnet's candles, as the position —, the strategy, the
     trade block with Close position, the plan's reasons at detection and now."""
@@ -1091,10 +946,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
     body = (head(coin, mark, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + position_block(f, pos, hl, orders, coin=coin)
-            + "</div></div>"
-            #: A POSITION'S CHECKLIST IS THE ENTRY THESIS READ AGAIN, never an exit rule (Vincent, 2026-10-13)
-            + (checklist_block(top.get("check"), venues=top.get("venues") or "—", entry=True)
-               if top is not None and f.get("rec_signal") is not None else criteria(f, now=now)))
+            + "</div></div>" + criteria(f, now=now))
     return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
 
 
@@ -1143,7 +995,7 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
                                 now_ms=now_ms, orders=orders_of(journal, f, entry_avg=entry.get("avg")),
                                 history=hist(coin), hl=(held or {}).get(coin),
                                 now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
-                                top=(tops or {}).get(f["plan_id"]))
+                                top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h)
             current[coin] = page
         elif f.get("status") == "active" and f.get("entry_window") and f.get("target") \
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):

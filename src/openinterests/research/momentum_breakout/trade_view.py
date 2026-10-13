@@ -1,0 +1,205 @@
+"""A RECOMMENDATION'S TRADE PAGE, v6 (validated by Vincent on 2026-10-13, reviews 17-designer-review « Révision 6 »,
+with his three retouches): the answer first, the proofs after, one skeleton for three states.
+
+1. The decision header: the market, the side's pill, the strategy; under it the STATUS the product's rules give —
+   to decide: « Not takeable · <the first blocking reason> » or « Takeable », with the signal's age and the time
+   left; in position: « Open · #n · open 7 h · 10× isolated »; closed: « Closed · #n · <reason> · time · held N h ».
+2. The trade card, the only button: to decide Entry · Stop · Target · RR (live, once) · Risk · Size; in position
+   P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, Close position; closed Net · Entry · Exit ·
+   Stop · Target · Size.
+3. WHY: the trigger EVENT and its candle (never read again), the chart at the signal's timeframe, the CONDITIONS
+   read again (Detection, Now — red failing, amber stale; a closed trade's Detection alone).
+4. CONTEXT: four measures, neutral, literal sign labels, one provenance line.
+
+Rendered from what the caller computed outside the order path (`strategies.trade_top`): nothing here judges."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
+
+from . import ui
+
+D = Decimal
+h, price_text = ui.h, ui.price_text
+#: THE BLOCK'S NAME, validated by Vincent (2026-10-13)
+CONDITIONS = "Conditions"
+H = 3_600_000
+
+CSS = """
+.v6 .dh{margin:12px 16px 0}.v6 .dh .hrow{padding:0;margin:0}
+.v6 .dh .st{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}
+.v6 .dh .st span{white-space:nowrap;color:#9A9A96}.v6 .dh .st i{font-style:normal;color:#55555A}
+.v6 .dh .st b{font-weight:600;color:#F2F2F0}.v6 .dh .st b.no{color:#9A9A96}.v6 .dh .st b.ok{color:#4ADE80}
+.v6 .tb{margin:10px 16px 0;padding:14px 16px;border-radius:16px;background:#121214;border:1px solid #26262B}
+.v6 .tb .hr{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #1C1C20;font-size:14.5px}
+.v6 .tb .hr>span{color:#9A9A96;white-space:nowrap}
+.v6 .tb .hr b{font-weight:500;color:#F2F2F0;font-variant-numeric:tabular-nums;text-align:right}
+.v6 .tb .hr b em{font-style:normal;color:#9A9A96;font-weight:400}
+.v6 .tb .hr b.pos{color:#4ADE80}.v6 .tb .hr b.neg{color:#FB7185}
+.v6 .tb .bact{margin-top:12px}
+.v6 .tb .bact .decide .go:disabled{background:#1F1F24;border-color:#2A2A2F;color:#6E6E6A;opacity:1}
+.v6 .ev{margin:10px 16px 0;padding:12px 14px;border-radius:12px;background:#111113;border:1px solid #232327}
+.v6 .ev .what{font-size:16px;font-weight:600}
+.v6 .ev .vals{font-size:13.5px;color:#C8C8C4;font-variant-numeric:tabular-nums;margin-top:2px}.v6 .ev .vals i{font-style:normal;color:#6E6E6A}
+.v6 .sec{margin:16px 16px 0;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96}
+.v6 .chartbox{height:240px;margin-top:10px}
+.v6 .cond{margin:10px 16px 0;border-radius:12px;background:#111113;border:1px solid #232327}
+.v6 .cond .rows{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 14px;padding:10px 14px 6px;font-size:14px;align-items:baseline}
+.v6 .cond.two .rows{grid-template-columns:minmax(0,1fr) auto}
+.v6 .cond .ch{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96;padding-bottom:6px;font-weight:600}
+.v6 .cond .ch.r{text-align:right;color:#6E6E6A;font-weight:500}
+.v6 .cond .lb{color:#C8C8C4;padding:6px 0;border-top:1px solid #1C1C20}
+.v6 .cond .v{padding:6px 0;border-top:1px solid #1C1C20;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:#9A9A96}
+.v6 .cond .v.now{color:#F2F2F0}.v6 .cond .v.now.fail{color:#FB7185}.v6 .cond .v.now.stale{color:#F0A93B}
+.v6 .cond .v.now.unknown{color:#55555A}
+.v6 .ctx{margin:10px 16px 0;padding:10px 14px 8px;border-radius:12px;background:#111113;border:1px solid #232327}
+.v6 .ctx .row4{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.v6 .ctx .row4 div{min-width:0}
+.v6 .ctx .row4 span{display:block;font-size:11.5px;color:#9A9A96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}.v6 .ctx .row4 b.stale{color:#F0A93B}
+.v6 .ctx .foot{margin-top:8px;padding-top:6px;border-top:1px solid #1F1F24;font-size:12px;color:#6E6E6A}
+@media(max-width:480px){.v6 .cond .rows{font-size:13px;gap:0 10px}}
+@media(min-width:900px){.v6 .dh,.v6 .tb,.v6 .ev,.v6 .cond,.v6 .ctx,.v6 .sec,.v6 .tfbar{margin-left:0;margin-right:0}
+ .v6 .chartbox{height:380px}.v6 .ctx .row4{grid-template-columns:repeat(4,1fr)}.v6 .tfbar{padding-left:0}}
+"""
+
+
+def _q(x, places="0.01") -> Decimal:
+    return D(str(x)).quantize(D(places), rounding=ROUND_HALF_UP)
+
+
+def pct(x) -> str:
+    """« −2.6 % », « +27.2 % »."""
+    return ui.signed_pct(x)
+
+
+def when(ms_: int) -> str:
+    return datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%-d %b %H:%M")
+
+
+def hours(ms_: int) -> str:
+    """« 2 h », « 46 h », « 35 min »."""
+    m = max(0, int(ms_)) // 60_000
+    return f"{m // 60} h" if m >= 60 else f"{m} min"
+
+
+def _row(k, v, em="", cls="", attrs="") -> str:
+    return (f'<div class="hr"><span>{h(k)}</span><b class="{cls}"{attrs}>{v}'
+            + (f" <em>{em}</em>" if em else "") + "</b></div>")
+
+
+def header(f, status: str) -> str:
+    """The decision header: back, the logo, the market and the side's pill, the strategy; the status line."""
+    from .market import BACK, market_name
+    coin = f["instrument"]
+    dex = f'<span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
+    return (f'<a class="backbtn" href="index.html" aria-label="Back">{BACK}</a><div class="dh"><div class="hrow">'
+            f'{ui.logo(coin)}<div class="mid"><div class="name">{h(market_name(coin))}{dex}{ui.side_pill(f)}</div>'
+            f'<div class="sub">{h(ui.strategy_name(f))}</div></div></div><div class="st">{status}</div></div>')
+
+
+def _sep(*parts) -> str:
+    return "<i>·</i>".join(p for p in parts if p)
+
+
+def decide_status(f, *, own: "str | None", now_ms: int) -> str:
+    """« Not takeable · <reason> · signal 2 h ago · 46 h left »: the page's own reason (not listed on Testnet,
+    stale data) now, the desk's when it answers (`web.DECIDE_JS`)."""
+    close = (f.get("rec_signal") or {}).get("close_ms")
+    until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
+    text = f"Not takeable · {own}" if own else ""
+    return _sep(f'<b id="oistatus" class="no" data-block="{h(own or "")}">{h(text)}</b>',
+                f"<span>signal {hours(now_ms - close)} ago</span>" if close else "",
+                f"<span>{hours(until - now_ms)} left</span>")
+
+
+def decide_card(f, n, *, base, price=None) -> str:
+    """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button."""
+    from . import web
+    coin, basis, stop, target = f["instrument"], D(str(n["basis"])), D(str(n["stop"])), D(f["target"]["price"])
+    short = ui.is_short(f)
+    #: THE RR AT THE PRICE SHOWN, live (`ui.LIVE_JS`); « — » once the price has crossed the stop
+    rr = ui.rr_now(f, price if price is not None else basis)
+    data = (f' data-net="main" data-coin="{h(coin)}" data-kind="plan" data-side="{"short" if short else "long"}"'
+            f' data-stop="{h(f["initial_stop"])}" data-target="{h(f["target"]["price"])}"')
+    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(basis))}")
+            + _row("Stop", h(price_text(stop)), pct((stop / basis - 1) * 100))
+            + _row("Target", h(price_text(target)), pct((target / basis - 1) * 100))
+            + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare"))
+    if n["qty"] is None:
+        rows += _row("Risk", "—") + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
+    else:
+        risk = n["qty"] * abs(basis - stop)
+        rows += (_row("Risk", f"${_q(risk):,}", f"{_q(risk / base * 100)} % of ${base.normalize():f}")
+                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
+                        '<span data-lev></span>'))
+    return f'<div class="tb"{data}>{rows}<div class="bact">{web.decision_panel(f)}</div></div>'
+
+
+def event(sig: "dict | None") -> str:
+    """The trigger EVENT and its candle — never read again."""
+    if not sig:
+        return ""
+    tail = " · ".join(x for x in (sig.get("timeframe"), sig.get("when")) if x)
+    return (f'<div class="ev"><div class="what">{h(sig["words"])}</div>'
+            f'<div class="vals">{h(sig["values"])}<i> · {h(tail)}</i></div></div>')
+
+
+def conditions(check: "dict | None", *, closed: bool = False) -> str:
+    """CONDITIONS: one line per rule read again, Detection and Now (a closed trade's: Detection alone)."""
+    if not check or not check.get("rows"):
+        return ""
+    at = check.get("at_ms")
+    head = (f'<span class="ch">{h(CONDITIONS)}</span><span class="ch r">Detection</span>'
+            + ("" if closed else f'<span class="ch r">Now · {h(ui.paris(at)) if at else "—"}</span>'))
+    rows = "".join(f'<span class="lb">{h(x["label"])} · {h(x["rule"])}</span><span class="v">{h(x["detection"])}</span>'
+                   + ("" if closed else f'<span class="v now {h(x["state"])}">{h(x["now"])}</span>')
+                   for x in check["rows"])
+    return f'<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
+
+
+def why(sig, chart: str, check, *, closed: bool = False) -> str:
+    """WHY: its title, the event, the chart, the conditions."""
+    return f'<div class="sec">Why</div>{event(sig)}{chart}{conditions(check, closed=closed)}'
+
+
+def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "int | None", now_ms: int) -> str:
+    """CONTEXT: four measures, neutral, their labels saying what their sign measures; one provenance line."""
+    from .market import money_short, money_signed, pct_signed
+    fresh = 15 * 60_000
+
+    def cell(name, value, stale=False, why=""):
+        if value is None:
+            return f'<div><span>{h(name)}</span><b class="abs">— {h(why)}</b></div>'
+        return f'<div><span>{h(name)}</span><b class="{"stale" if stale else ""}">{h(value)}</b></div>'
+    spot = spot or {}
+    c, b = spot.get("cvd"), spot.get("book")
+    why_ = "no spot venue" if spot.get("covered") is False else "not read"
+    old = at_ms is not None and at_ms < now_ms - fresh
+    cells = [cell("CVD 24h spot · buys − sells", money_signed(c["usd"]) if c else None,
+                  bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_),
+             cell("Book ±5 % · bids − asks", pct_signed(b["imbalance"]) if b else None,
+                  bool(b) and b["at_ms"] < now_ms - fresh, why_)]
+    if perps:
+        ch, fh = perps["oi_24h_pct"], perps["funding_h_pct"]
+        cells += [cell("OI · 24h", money_short(perps["oi_usd"]) + (f" · {pct(ch)}" if ch is not None else ""), old),
+                  cell(f"Funding · {'shorts pay' if fh < 0 else 'longs pay'}",
+                       f'{"−" if fh < 0 else ""}{abs(fh):.4f} %/h', old)]
+    else:
+        cells += [cell("OI · 24h", None, why="not captured"), cell("Funding", None, why="not captured")]
+    return (f'<div class="sec">Context</div><div class="ctx"><div class="row4">{"".join(cells)}</div>'
+            f'<div class="foot">Spot · {h(venues)} · Perps · Hyperliquid · {h(ui.paris(at_ms)) if at_ms else "—"}</div></div>')
+
+
+def chart_block(p) -> str:
+    from .market import chart_html
+    return chart_html(p) if p else ""
+
+
+def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base, price=None) -> str:
+    own = "not listed on Testnet" if not executable else (
+        f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None)
+    return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms)) + decide_card(f, n, base=base, price=price)
+            + why(top.get("sig"), chart_block(p), top.get("check"))
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", at_ms=(capture or {}).get("t_ms"),
+                      now_ms=now_ms) + "</div>")

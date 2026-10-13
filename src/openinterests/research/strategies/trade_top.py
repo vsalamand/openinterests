@@ -81,6 +81,10 @@ def of(f: dict, doc: "dict | None") -> "dict | None":
         m = re.search(r"(high|low) (\S+) (above|under) (\S+) ", value)
         if m:
             values = f"{m.group(2)} {'>' if m.group(3) == 'above' else '<'} {m.group(4)}"
+    elif e in ("4h.structure_abc", "m.structure_abc"):
+        words = "A-B-C confirmed"                            # the event, in the v6 words (Vincent, 2026-10-13)
+    elif e == "m.structure_abc_short":
+        words = "A′-B′-C′ confirmed"
     elif e.startswith("daily."):
         tf = "Daily"
     elif e == "level.key" and c is not None:
@@ -118,6 +122,12 @@ _MONEY = ("universe", "m.volume")
 
 def _pct(x, sign=True) -> str:
     return ui.signed_pct(D(str(x)) * 100) if sign else f"{(D(str(x)) * 100).quantize(D('0.1'))} %"
+
+
+def _pct_rule(x) -> str:
+    """A rule's bound in %: « +30 % », « −1 % », « +2.5 % » — no trailing zero."""
+    v = (D(str(x)) * 100).normalize()
+    return f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v):f} %"
 
 
 def _money(x) -> str:
@@ -165,7 +175,7 @@ def _rule(c: dict, floor=None) -> str:
         return "> BTC or ETH" if cmp != "underperforms" else "< BTC or ETH"
     if cmp in ("rising", "falling"):
         return cmp
-    fmt = (lambda x: _pct(x)) if e in _PCT else (lambda x: ("−" if D(x) < 0 else "") + f"{abs(D(x)) * 100:.2f} %/h") \
+    fmt = (lambda x: _pct_rule(x)) if e in _PCT else (lambda x: ("−" if D(x) < 0 else "") + f"{abs(D(x)) * 100:.2f} %/h") \
         if e in _FUND else (lambda x: words._money(x)) if e in _MONEY else (lambda x: f"{D(x).normalize():f}")
     try:
         return {"between": lambda: f"{fmt(v[0])}–{fmt(v[1])}", "above": lambda: f"> {fmt(v[0])}",
@@ -219,17 +229,6 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
     return {"rows": rows, "at_ms": (capture or {}).get("t_ms"), "stale_close_ms": None if fresh else nd.get("close_ms")}
 
 
-def alerts_of(check: dict) -> list:
-    """THE ALERTS UNDER THE SIGNAL, in the Checklist's own words: a condition failing now « ✗ Vol 24h · > $5M ·
-    $2.9M », a rule read at an older close « Stale · RSI D · 13 Oct 02:00 » — information only, never an exit."""
-    out = [("fail", f"✗ {x['label']} · {x['rule']} · {x['now']}") for x in check["rows"] if x["state"] == "fail"]
-    stale = [x["label"] for x in check["rows"] if x["state"] == "stale"]
-    if stale:
-        when = check.get("stale_close_ms")
-        out.append(("stale", "Stale · " + ", ".join(stale) + (f" · {paris_day(when)}" if when else "")))
-    return out
-
-
 def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
     """`{plan_id: {"sig", "alerts", "spot"}}` of each recommendation's plan among `fiches` — its version read from
     the store, the open interests 72 h and 24 h before from the captures, its kept candles' close, the spot values
@@ -262,8 +261,13 @@ def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
                           detection_volume=None if vol is None else vol[0], now_ms=now_ms)
         from openinterests.research.spot import lists
         venues = ", ".join(lists.VENUES[v][0].split()[0] for v in lists.sources(f["instrument"])) or "—"
+        from openinterests.research.momentum_breakout import chart
+        kept, last = chart.kept_close(root, f["instrument"]), now_ms // H4 * H4
+        #: THE PAGE'S DATA STALE (a blocking reason, v6): the candles or the rules read before the last close
+        stale = [x for x in (kept if kept is not None and kept < last else None, check.get("stale_close_ms"))
+                 if x is not None]
         out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]), "check": check, "venues": venues,
-                             "alerts": alerts_of(check)}
+                             "stale_ms": min(stale) if stale else None}
     return out
 
 

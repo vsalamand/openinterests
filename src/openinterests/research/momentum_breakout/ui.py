@@ -253,7 +253,8 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
   r.querySelectorAll("[data-fig]").forEach(function(f){
   var sh=r.dataset.side==="short";
   if(r.dataset.kind==="plan"){var s=+r.dataset.stop,t=+r.dataset.target;
-    f.textContent=sh?(p<s?"RR "+((p-t)/(s-p)).toFixed(1):"RR —"):(p>s?"RR "+((t-p)/(p-s)).toFixed(1):"RR —");}
+    var pre=f.hasAttribute("data-bare")?"":"RR ";
+    f.textContent=sh?(p<s?pre+((p-t)/(s-p)).toFixed(1):pre+"—"):(p>s?pre+((t-p)/(p-s)).toFixed(1):pre+"—");}
   else if(r.dataset.kind==="position"){var e=+r.dataset.entry,c=(sh?-1:1)*(p/e-1)*100;
     f.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(2)+" %";
     f.classList.toggle("pos",c>0);f.classList.toggle("neg",c<0);}});
