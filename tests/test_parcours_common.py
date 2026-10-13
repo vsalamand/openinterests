@@ -185,7 +185,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     number = s.proposal(r["id"])["intention_id"].split("-")[2]
     assert hrefs == [ui.trade_href(coin, int(number))]
     page = files[ui.file_of(hrefs[0])]
-    assert '<div class="tchart">' in page and '"bars": [' in page.replace('"bars":[', '"bars": [')    # the chart
+    assert 'id="oichart"' in page and '"bars": [' in page.replace('"bars":[', '"bars": [')    # the chart
     assert '<summary>Testnet<svg' in page and ">Mainnet<" not in page
     assert f'id="oidecide" data-plan="{r["id"]}"' in page
     #: APPROVE → CONFIRM, on the page or on the card (Vincent: « les tests de parcours valent sur tous les

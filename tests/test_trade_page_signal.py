@@ -1,10 +1,6 @@
-"""THE TOP OF A RECOMMENDATION'S TRADE PAGE (Vincent, 2026-10-13, reviews 17-designer-review v3, the main view
-validated): under the header, the SIGNAL line — the side's pill, the trigger in the engine's words, its values, its
-timeframe and the signal candle's close; at the right the RR at the price shown and the distance to the stop, both
-live; no amber until Vincent fixes its threshold —, the ALERTS only when there is one — a criterion failing now
-(« ✗ name · now · rule », judged by the engine's own judge on the capture) or a datum stale (« Stale · name ·
-as-of ») —, then the overview's four values: Spot CVD 24h and Book ±5 %, Perps OI · 24h and Funding; « — » when
-absent, amber and dated when stale; no « Details », nothing folded."""
+"""WHAT A RECOMMENDATION'S TRADE PAGE READS (Vincent, 2026-10-13, reviews 17-designer-review v6): the trigger EVENT
+in the engine's words — its values, its timeframe and the signal candle's close —, and the CONDITIONS read again, one
+row each (Detection, Now; failing, stale), the events never among them."""
 from __future__ import annotations
 
 import re
@@ -56,7 +52,7 @@ def test_the_trigger_in_the_engine_s_words_its_values_its_timeframe_and_its_cand
         "Bearish divergence", "RSI 67.7 → 64.1", "Daily", "1d", "12 Oct 18:00")
     s = signal.of(zro(), MOMENTUM)
     assert (s["words"], s["values"], s["timeframe"], s["chart_tf"], s["when"]) == (
-        "Pullback in an uptrend", "A 1.9641 · B 2.49 · C 1.9728", "4h", "4h", "13 Oct 14:00")
+        "A-B-C confirmed", "A 1.9641 · B 2.49 · C 1.9728", "4h", "4h", "13 Oct 14:00")
 
 
 def test_a_sweep_reads_its_wick_beyond_its_level():
@@ -67,16 +63,7 @@ def test_a_sweep_reads_its_wick_beyond_its_level():
     assert (s["words"], s["values"], s["timeframe"]) == ("Swing high swept", "2.2299 > 2.2042", "4h")
 
 
-def test_the_signal_line_holds_the_live_rr_and_the_stop_distance_never_amber():
-    html = market.signal_block(io(), signal.of(io(), TTTTT), price=D("0.16493"))
-    text = re.sub(r"<[^>]+>", "|", html)
-    assert [t for t in text.split("|") if t.strip()] == [
-        "Short", "Bearish divergence", "RSI 67.7 → 64.1", " · Daily · 12 Oct 18:00", "RR 2.4", "stop −8.8 %"]
-    assert 'data-kind="plan"' in html and 'data-side="short"' in html and "data-fig" in html and "data-stopd" in html
-    assert market.AMBER_STOP_SHARE is None and "amb" not in html
-
-
-def test_the_checklist_holds_the_conditions_only_and_alerts_say_what_fails_or_is_stale():
+def test_the_conditions_hold_the_re_readable_rules_only_failing_or_stale():
     f = zro()
     capture = {"t_ms": NOW, "ctx": {"ZRO": ["37000000", "2.0248", "2.03", "-0.000016", "43200000"]}}
     last = NOW // H4 * H4
@@ -85,17 +72,15 @@ def test_the_checklist_holds_the_conditions_only_and_alerts_say_what_fails_or_is
         {"element": "4h.structure_abc", "state": "fail", "value": None}]}}
     check = signal.checklist(f, MOMENTUM, capture=capture, now_doc=now_doc, oi_72h={"ZRO": D("38342693")},
                              detection_volume=D("42800000"), now_ms=NOW)
-    #: the 24h volume floor is the universe's rule, not the strategy's: no row (Vincent, 2026-10-14)
     assert [(x["label"], x["rule"], x["detection"], x["now"], x["state"]) for x in check["rows"]] == [
         ("Trend", "D close > EMA 50", "—", "+35.0 %", "pass"),
         ("OI vs 72h", "rising", "+8.8 %", "−3.5 %", "fail"),
         ("Funding", "< 0.01 %/h", "—", "−0.0016 %/h", "pass")]                    # the A-B-C event is not a row
-    assert signal.alerts_of(check) == [("fail", "✗ OI vs 72h · rising · −3.5 %")]
     capture["ctx"]["ZRO"][0] = "40000000"
     old = dict(now_doc, close_ms=last - H4)
     check = signal.checklist(f, MOMENTUM, capture=capture, now_doc=old, oi_72h={"ZRO": D("38342693")}, now_ms=NOW)
     assert [x["state"] for x in check["rows"]] == ["stale", "pass", "pass"]
-    assert signal.alerts_of(check) == [("stale", "Stale · Trend · 13 Oct 10:00")]
+    assert check["stale_close_ms"] == last - H4
     io_ = io()
     small = {"t_ms": NOW, "ctx": {"IO": ["6700000", "0.16493", "0.165", "0.000013", "2880000"]}}
     check = signal.checklist(io_, TTTTT, capture=small, now_ms=NOW)
@@ -210,5 +195,6 @@ def test_the_strength_reads_one_row_per_comparator_its_gap_in_points_coloured_by
     old = zro()
     old["rec_signal"]["verdicts"] = [{"at_ms": CLOSE, "element": "daily.relative_strength_7d", "label": "Strength",
                                       "value": "ETH"}]
+<<<<<<< HEAD
     [row] = signal.checklist(old, doc, capture=None, now_doc=None, now_ms=NOW)["rows"]
     assert row["rule"] == "> BTC or ETH" and row["detection"] == "ETH"

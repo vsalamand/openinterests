@@ -1,0 +1,72 @@
+"""A RECOMMENDATION'S TRADE PAGE, v6 (validated by Vincent on 2026-10-13, reviews 17-designer-review « Révision 6 »):
+the decision header and its status, the trade card and its only button, WHY (the event, the chart, the Conditions),
+CONTEXT (four neutral measures, one provenance line) — to decide, in position, closed. Price, side and RR once."""
+from __future__ import annotations
+
+import html as _h
+import json
+import re
+from decimal import Decimal as D
+
+from openinterests.research.momentum_breakout import market, trade_view
+from openinterests.research.strategies import trade_top
+from tests.test_trade_page_signal import H4, NOW, TTTTT, io, zro
+
+
+def text(page):
+    page = re.sub(r"<script.*?</script>", "", page, flags=re.S)
+    return [_h.unescape(t.strip()) for t in re.sub(r"<[^>]+>", "|", page).split("|") if t.strip()]
+
+
+def _decide(tmp_path, f, capture, *, top_extra=None, marks=None):
+    marks = {"IO": D("0.165")} if marks is None else marks
+    (tmp_path / "strategies" / "ttttt").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "strategies" / "ttttt" / "v4.json").write_text(json.dumps(TTTTT))
+    f["strategy"] = {"id": "ttttt", "name": "Ttttt", "version": 4}
+    tops = trade_top.tops(tmp_path, [f], now_ms=NOW, capture=capture, get=lambda u: (_ for _ in ()).throw(OSError()))
+    tops[f["plan_id"]].update(top_extra or {})
+    return market.pages([f], root=tmp_path, capture=capture, marks=marks, scan=None,
+                        now_ms=NOW, tops=tops)["market/io/index.html"]
+
+
+CAP = {"t_ms": NOW, "ctx": {"IO": ["6700000", "0.16493", "0.165", "0.000013", "2880000"]}, "prev_day": {"IO": "0.1749"}}
+
+
+def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
+    page = _decide(tmp_path, io(), CAP)
+    t = text(page)
+    assert t[t.index("IO-USD"):t.index("Entry")] == ["IO-USD", "Short", "Ttttt", "·", "signal 21 h ago", "·", "2 h left"]
+    #: the order's limit at the Testnet price the page reads (0.165), the stop and Target from it, the RR once
+    card = t[t.index("Entry"):t.index("Reading the decision…")]
+    assert card == ["Entry", "≥ $0.16500", "Stop", "$0.17951", "+8.8 %", "Target", "$0.13022", "−21.1 %",
+                    "RR", "2.4", "Risk", "—", "Size", "— · unavailable"]                # no profile read: no size
+    why = t[t.index("Why"):t.index("Context")]
+    assert why[:4] == ["Why", "Bearish divergence", "RSI 67.7 → 64.1", "· Daily · 12 Oct 18:00"]
+    assert why[-6:] == ["Conditions", "Detection", "Now · 15:40", "Vol 24h · > $5M", "—", "$2.9M"]
+    ctx = t[t.index("Context"):]
+    assert ctx[:5] == ["Context", "CVD 24h spot · buys − sells", "— not read", "Book ±5 % · bids − asks", "— not read"]
+    assert "OI · 24h" in ctx and "Funding · longs pay" in ctx and ctx[-1] == "Spot · Binance, Coinbase · Perps · Hyperliquid · 15:40"
+    #: price, side and RR once; no Signal line, no alert line, no folding, no Why this plan
+    assert page.count("data-fig") == 1 and t.count("Short") == 1 and "<details" not in page.split('class="v6"')[1]
+    assert "Why this plan" not in page and 'class="sig"' not in page and 'class="flags"' not in page
+    assert 'class="v now fail"' in page                                      # the failing condition in red
+
+
+def test_the_page_s_own_blocking_reasons_not_listed_then_stale(tmp_path):
+    page = _decide(tmp_path, io(), CAP, marks={})
+    assert 'data-block="not listed on Testnet">Not takeable · not listed on Testnet<' in page
+    page = _decide(tmp_path, io(), CAP, top_extra={"stale_ms": NOW // H4 * H4 - 3 * H4})
+    assert "Not takeable · stale data · 13 Oct 02:00" in page
+
+
+def test_a_rule_s_bound_reads_without_a_trailing_zero_and_the_card_s_figures_keep_their_colour():
+    assert trade_top._rule({"element": "4h.change_24h", "comparison": "at_most", "values": ["0.30"]}) == "≤ +30 %"
+    assert ".v6 .tb .hr>span{" in trade_view.CSS and ".v6 .tb .hr span{" not in trade_view.CSS
+
+
+def test_the_rr_is_at_the_price_shown_and_a_dash_once_the_stop_is_crossed():
+    from openinterests.research.momentum_breakout import telegram as tg
+    f = io()
+    n = tg.numbers(f, price=(D("0.165"), NOW))
+    assert ">2.4</b>" in trade_view.decide_card(f, n, base=D(500), price=D("0.165"))
+    assert ">—</b>" in trade_view.decide_card(f, n, base=D(500), price=D("0.18"))
