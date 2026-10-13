@@ -27,7 +27,7 @@ from pathlib import Path
 from openinterests.research.momentum_breakout import pivot4h
 from openinterests.research.momentum_breakout import record as rec
 
-from . import composer, composition, document as doc, momentum, store
+from . import composer, composition, document as doc, momentum, store, trigger
 from . import evaluate as ev
 
 H4, DAY = ev.H4, ev.DAY
@@ -160,6 +160,8 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
             "verdicts": [{"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms}
                          for v in verdict["verdicts"] if v.state == ev.PASS],
+            #: WHAT THE CHART DRAWS (lot 1, 2026-10-13): the signal candle, a swept level, a divergence's pivots
+            "trigger": trigger.drawing(d, r, plan),
             "status": "open", "events": [{"at": issued_at, "kind": "issued"}]})
     return out, why
 
