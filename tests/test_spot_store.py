@@ -69,7 +69,7 @@ def test_the_delta_is_normalized_by_the_candle_volume_per_venue():
     assert got == {"source": "Binance spot HBARUSDT", "venue": "binance-spot", "period": "1h", "close_ms": T0 + H,
                    "volume_usd": Decimal("19"), "delta": Decimal("0.5"), "why": None}
     sideless = store.measure("coinbase", "HBAR-USD", "1h", T0, volume="10", quote_volume="7")
-    assert cmp.venue_delta(sideless)["why"] == "Coinbase candles carry no taker side"
+    assert cmp.venue_delta(sideless)["why"] == "no taker side in these candles"
     assert cmp.venue_delta(store.measure("coinbase", "X-USD", "1h", T0, **_vals(0, 0)))["why"] == \
         "no volume in this candle"
 
