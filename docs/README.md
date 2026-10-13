@@ -29,6 +29,7 @@ Trois états, et un seul compte pour décider :
 | `EXPERIMENT-3-CANDIDATE.md` | Le candidat M1-C1, gelé à T0 : ses règles exactes | À lire avec le protocole d'Experiment #3 |
 | **`MACHINE-V2.md`** | **L'architecture Machine V2** : l'usine à challengers, le micro-live, l'approbation humaine. **Document de conception vivant** depuis le 2026-09-21, journal des révisions en tête ; seul le contrat de capital reste gelé, dans `CONTRAT-CAPITAL.md` | [`PILOTAGE.md`](PILOTAGE.md) dit ce qui est livré |
 | **`machine/`** | Les dossiers de la Machine V2 : tour de contrôle, registres, propriétés d'exécution, contrats et plans du premier contact, artefact de la campagne de mutations | `CONTROL-TOWER.md`, puis le dossier que `PILOTAGE.md` désigne |
+| `strategies/` | Les six fiches comparables des candidates swing (lot 2 du mandat produit swing) : même plan, règle d'abstention, règle quand la thèse vieillit, ce qui est composable et ce qui manque. Candidates, jamais une présélection | `strategies/README.md` |
 | `tranches/` | Les briefs de cadrage des livraisons du 2026-09-08 au 2026-09-21 — histoire, plus exigés depuis la réforme | `LIVRAISON.md` dit ce qu'une PR déclare désormais |
 | `VPS-INVENTAIRE.md` | Constat daté du VPS (2026-09-01) : crons, services, collectes. **Pas un plan d'arrêt** | Avec `BRIQUES.md` sous les yeux |
 | **`v5/`** | Les sorties de la machine : verdicts, regards, recensements, gel | Voir ci-dessous |
