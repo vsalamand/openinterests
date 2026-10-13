@@ -135,8 +135,10 @@ class Path_:
     def site(self):
         sc = self.tn.sc
         #: AS PRODUCTION RENDERS: with Momentum's fiches (scripts/machine/paper.py), former plans included
+        from openinterests.research.strategies import trade_top
         return mpages.render_live(sc.root, mpages.load_fiches(sc.root), rendered_ms=sc.t * 1000,
-                                  marks={"COINA": D("3.45"), "COINB": D("3.45")}, approval_dir=sc.approval)
+                                  marks={"COINA": D("3.45"), "COINB": D("3.45")}, approval_dir=sc.approval,
+                                  top=trade_top.tops)
 
     def desk(self):
         return Desk(self.tn.sc.service, Sessions(self.tn.sc.root / "sessions.json", clock=lambda: self.tn.sc.t))

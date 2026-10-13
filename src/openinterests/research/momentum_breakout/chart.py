@@ -72,6 +72,15 @@ def load_candles(root, coin: str) -> list:
             for t, o, h, l, c in doc["candles"]]
 
 
+def kept_close(root, coin: str) -> "int | None":
+    """The close the kept 4h candles of `coin` run to (`save_candles`' `close_ms`); None when none are kept."""
+    path = Path(root) / CANDLES_DIR / f"{_safe(coin)}.json.gz"
+    try:
+        return int(json.loads(gzip.decompress(path.read_bytes()))["close_ms"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 # -- what a chart shows ------------------------------------------------------------------
 
 def _ms(iso: str) -> int:

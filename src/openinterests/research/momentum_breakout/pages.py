@@ -798,12 +798,13 @@ def rec_addresses(recos, ended, approval_dir, taken=()) -> dict:
     return files
 
 
-def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, label=None) -> list:
+def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, label=None, top=None) -> list:
     """THE PAGES WRITTEN AT ONCE (Vincent, 2026-10-11): Markets and the trade pages of the recommendations just
     proposed, before their lists get their buttons — the minute's render no longer races the card."""
     from . import ui
     from ..paper import dashboard
-    files = render_live(root, load_fiches(root), rendered_ms=now_ms, marks=marks, approval_dir=approval_dir, label=label)
+    files = render_live(root, load_fiches(root), rendered_ms=now_ms, marks=marks, approval_dir=approval_dir, label=label,
+                        top=top)
     keep = {k: v for k, v in files.items()
             if k in ("index.html", "screener.html") or k.startswith(("trade/", "market/"))}
     dashboard.write_site(keep, site_dir)
@@ -833,7 +834,7 @@ def _with_trader_account(render):
 
 @_with_trader_account
 def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None,
-                strategy_dexes=None) -> dict:
+                strategy_dexes=None, top=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the
     marks included (they were lost every minute before, 2026-10-04) — and
@@ -889,8 +890,18 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile
     #: A PLAN'S BLOCK STATES THE RISK ITS ORDER WOULD TAKE, from the profile read now (Vincent, 2026-10-12)
+    #: A RECOMMENDATION'S TOP (2026-10-13): its Signal, alerts and spot values, computed by the caller's `top`
+    #: (outside the order path); a failure leaves the page without them, never unrendered
+    try:
+        tops = top(root, recos, now_ms=rendered_ms, capture=latest,
+                   positions=sorted(acct["positions"]) if acct else ()) if top else {}
+    except Exception:                                   # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("trade page tops not computed")
+        tops = {}
     files.update(market.pages(
         [profile.attach(root, f) for f in former + recos], root=root, capture=latest, marks=marks or {},
+        tops=tops,
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
         account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {}))
     #: POSITIONS, JOURNAL, PERFORMANCE, TRADES AND ORDERS (frozen UX, boards 03 to 06). POSITIONS LISTS EVERY OPEN
