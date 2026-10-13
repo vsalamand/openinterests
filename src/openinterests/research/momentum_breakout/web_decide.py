@@ -358,6 +358,9 @@ class Desk:
         #: SHOWN = SENT (Vincent, 2026-10-12): before Approve, the order the size rule gives now (« peek »);
         #: at Confirm, exactly the figures Approve showed — those Confirm submits
         view = self._quote_view(f, proposition, "shown" if pending else "peek")
+        #: THE MARGIN REFUSAL BEFORE THE PRESS, IN ONE LINE (Vincent, 2026-10-13): the rule's own figures
+        from . import margin as mg
+        refusal = refusal or mg.short_line(view.get("quote_why"))
         return {**out, "panel": "confirming" if pending else "to_decide",
                 "refusal": refusal, **view, "until": f["signal_expires_at"]}
 

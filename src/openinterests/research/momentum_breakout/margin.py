@@ -31,6 +31,7 @@ Pure: the trader passes what it read and its two Testnet verbs (`isolate`).
 """
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 
 D = Decimal
@@ -72,6 +73,20 @@ def choose(*, notional, limit, stop, short: bool, free, max_leverage) -> "tuple[
         return None, (f"the free margin ${free:.2f} does not cover the ${notional:.2f} position even "
                       f"at {lev}× isolated, 2 % kept")
     return lev, ""
+
+
+_SHORT = re.compile(r"the free margin \$([\d.]+) does not cover the \$([\d.]+) position even at (\d+)× isolated")
+
+
+def short_line(why) -> "str | None":
+    """THE MARGIN REFUSAL IN ONE SHORT LINE (Vincent, 2026-10-13, the trade page beside Approve), from `choose`'s
+    own sentence and figures: « Free margin $5.37 · $18.85 needed at 3× » — the needed margin is the notional over
+    the rule's leverage; None for any other reason."""
+    m = _SHORT.search(why or "")
+    if m is None:
+        return None
+    free, notional, lev = D(m.group(1)), D(m.group(2)), int(m.group(3))
+    return f"Free margin ${free:.2f} · ${(notional / lev).quantize(D('0.01')):.2f} needed at {lev}×"
 
 
 def liquidation(entry, lev: int, max_leverage: int, *, short: bool = False) -> Decimal:
