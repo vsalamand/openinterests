@@ -892,8 +892,9 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: A PLAN'S BLOCK STATES THE RISK ITS ORDER WOULD TAKE, from the profile read now (Vincent, 2026-10-12)
     #: A RECOMMENDATION'S TOP (2026-10-13): its Signal, alerts and spot values, computed by the caller's `top`
     #: (outside the order path); a failure leaves the page without them, never unrendered
+    ended = rec_ended(root, approval_dir, rendered_ms, {f["plan_id"] for f in recos}, label)
     try:
-        tops = top(root, recos, now_ms=rendered_ms, capture=latest,
+        tops = top(root, recos + ended, now_ms=rendered_ms, capture=latest,
                    positions=sorted(acct["positions"]) if acct else ()) if top else {}
     except Exception:                                   # noqa: BLE001
         import logging
@@ -908,7 +909,6 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: POSITION, a recommendation's as a plan's — one source (2026-10-13: it listed the Momentum plans alone); THE
     #: JOURNAL AND PERFORMANCE EVERY TRADE, the recommendations ended included (2026-10-13: the same family)
     from . import trades
-    ended = rec_ended(root, approval_dir, rendered_ms, {f["plan_id"] for f in recos}, label)
     taken = set(card_numbers(approval_dir))
     #: A RECOMMENDATION NUMBERED AS AN EARLIER MOMENTUM CARD keeps its own address (`rec_href`) everywhere
     ended = [dict(f, href=rec_href(f, taken)) if f["approval"]["number"] in taken else f for f in ended]
@@ -918,7 +918,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
     #: lists above already hold them
     done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,
-                        address=state.get("account"))
+                        address=state.get("account"), tops=tops)
     for k, v in done.items():
         if k.startswith(("trade/", "order-")):
             files.setdefault(k, v)

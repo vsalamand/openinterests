@@ -218,7 +218,7 @@ def _head(coin, back, f=None) -> str:
     return market.head(coin, None, back=back, strategy=ui.strategy_name(f) if f else "").replace('<div class="end"><div class="px" data-px>—</div></div>', "")
 
 
-def trade_page(f, *, orders, known, candles, marks, closed_info) -> str:
+def trade_page(f, *, orders, known, candles, marks, closed_info, top=None) -> str:
     """ONE CLOSED TRADE, in the template of the plan and the position (Vincent,
     2026-10-07): the chart framed on its period with its entry, stop and Target, then
     the trade block — frozen at its entry, its exit the one Testnet filled."""
@@ -234,6 +234,17 @@ def trade_page(f, *, orders, known, candles, marks, closed_info) -> str:
                        {"price": float(pos["stop"]), "title": "Stop", "color": "#ef5350"},
                        {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
     sale = [o for o in orders if o.get("intent") == "take_profit"]
+    if top is not None and f.get("rec_signal") is not None:
+        #: A CLOSED RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13)
+        from . import trade_view
+        if p:
+            trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
+            p = dict(p, trigger=trig, abc=(trig or {}).get("abc") or p["abc"])
+        body = trade_view.closed_page(
+            f, top=top, p=p, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
+            stop=D(str(pos["stop"])), fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
+            opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"])
+        return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
     block = market.closed_block(
         f, coin=coin, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
         stop=D(str(pos["stop"])), sale_qty=sale[-1]["qty"] if sale else D(str(pos["size"])),
@@ -263,7 +274,7 @@ def ended_page(f, *, candles) -> str:
 
 
 def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, positions=None,
-          journal=None) -> dict:
+          journal=None, tops=None) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
@@ -292,7 +303,8 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, p
         candles = chart.load_candles(root, coin) if root else []
         if t.get("closed"):
             files[ui.file_of(f["href"])] = trade_page(
-                f, orders=orders, known=known, candles=candles, marks=marks, closed_info=t.get("closed"))
+                f, orders=orders, known=known, candles=candles, marks=marks, closed_info=t.get("closed"),
+                top=(tops or {}).get(f["plan_id"]))
         files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
         #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
         files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])

@@ -209,3 +209,76 @@ def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base,
             + conditions(top.get("check"))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", at_ms=(capture or {}).get("t_ms"),
                       now_ms=now_ms) + "</div>")
+
+
+def position_card(f, pos, hl, orders) -> str:
+    """P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, and Close position."""
+    from . import web
+    coin = f["instrument"]
+    size = hl["size"] if hl else pos["size"]
+    entry = hl["entry"] if hl else pos["entry"]
+    pnl = hl["pnl"] if hl else pos["pnl"]
+    mark = pos["mark"]
+    stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
+    stop = D(str(stops[-1]["trigger"])) if stops else pos["stop"]
+    sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
+    target = D(f["target"]["price"])
+    sign = -1 if ui.is_short(f) else 1
+    r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
+    change = None if mark is None else (D(str(mark)) / entry - 1) * 100 * sign
+    tone = "" if pnl is None or pnl == 0 else "pos" if pnl > 0 else "neg"
+    from .market import money, r_text
+    dist = lambda x: pct((x / D(str(mark)) - 1) * 100) if mark is not None else ""          # noqa: E731
+    rest = lambda on: " · resting ✓" if on else ""                                          # noqa: E731
+    value = hl["value"] if hl else abs(size) * entry
+    liq = f"liq {price_text(hl['liq'])}" if hl and hl.get("liq") is not None else ""
+    rows = (_row("P&L", f'<span data-pnl>{h(money(pnl)) if pnl is not None else "—"}</span> '
+                        f'<span data-r>{h(r_text(r)) if r is not None else ""}</span>'
+                        f'{" · " if change is not None else ""}<span data-pct>{h(pct(change)) if change is not None else ""}</span>',
+                 cls=tone)
+            + _row("Entry", h(price_text(entry)), h(when(int(datetime.fromisoformat(
+                f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000))))
+            + _row("Stop", h(price_text(stop)), h(dist(stop) + rest(bool(stops))))
+            + _row("Target", h(price_text(target)), h(dist(target) + rest(bool(sale))))
+            + _row("Exit rule", "Stop · Target")
+            + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(value, '1'):,}", h(liq)))
+    return (f'<div class="tb" data-net="test" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
+            f'data-size="{abs(size) * sign}" data-risk="{pos["risk"]}">{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
+
+
+def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps) -> str:
+    n = (f.get("approval") or {}).get("number")
+    opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
+    lev = f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}' if hl and hl.get("leverage") else ""
+    status = _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>",
+                  f"<span>{h(lev)}</span>" if lev else "")
+    return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders)
+            + why(top.get("sig"), chart_block(p), top.get("check"))
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", at_ms=(capture or {}).get("t_ms"),
+                      now_ms=now_ms) + "</div>")
+
+
+def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, opened_ms, closed_ms) -> str:
+    """Closed · #n · <reason as recorded> · time · held N h; Net · Entry · Exit · Stop · Target · Size; WHY with the
+    conditions at detection alone (their values at the close are not recorded)."""
+    from .market import money, r_text
+    n = (f.get("approval") or {}).get("number")
+    reason = outcome[len("closed "):] if outcome.startswith("closed ") else outcome
+    status = _sep(f'<b class="no">Closed{f" · #{n}" if n else ""} · {h(reason)}</b>',
+                  f"<span>{h(when(closed_ms))}</span>" if closed_ms else "",
+                  f"<span>held {hours(closed_ms - opened_ms)}</span>" if closed_ms and opened_ms else "")
+    coin, sign = f["instrument"], (-1 if ui.is_short(f) else 1)
+    target = D(f["target"]["price"])
+    words = (outcome or "").lower()
+    reached = "stop reached" if "stop" in words else "Target reached" if "target" in words else "not reached"
+    rows = (_row("Net", f"{h(money(pnl))} {h(r_text(r)) if r is not None else ''}".strip(),
+                 cls="neg" if pnl < 0 else "pos" if pnl > 0 else "")
+            + _row("Entry", h(price_text(entry)), h(when(opened_ms)) if opened_ms else "")
+            + _row("Exit", h(price_text(exit_)) if exit_ is not None else "—",
+                   h(" · ".join(x for x in ((pct((exit_ / entry - 1) * 100 * sign) if exit_ is not None else ""),
+                                          when(closed_ms) if closed_ms else "") if x)))
+            + _row("Stop · Target", f"{h(price_text(stop))} · {h(price_text(target))}", h(reached))
+            + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(abs(size) * entry, '1'):,}",
+                   f"fees ${_q(fees):,}" if fees is not None else ""))
+    return ('<div class="v6">' + header(f, status) + f'<div class="tb">{rows}</div>'
+            + why(top.get("sig"), chart_block(p), top.get("check"), closed=True) + "</div>")

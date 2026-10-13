@@ -63,6 +63,45 @@ def test_the_page_s_own_blocking_reasons_not_listed_then_stale(tmp_path):
     assert "Not takeable · stale data · 13 Oct 02:00" in page
 
 
+def test_a_position_s_page(tmp_path):
+    f = io()
+    f["execution"] = dict(f["execution"], state="declared",
+                          declared={"entry_price": "0.16", "size": "300", "at": "2026-10-13T06:40:00.000Z"})
+    f["approval"] = {"intention_id": "x", "number": 77}
+    f["status"] = "active"
+    from openinterests.research.momentum_breakout import web
+    pos = web.position(f, D("0.15"))
+    hl = {"size": D("-300"), "entry": D("0.16"), "pnl": D("3"), "value": D("45"), "liq": D("0.2"),
+          "leverage": 4, "cross": False, "funding": D("0"), "margin": D("11")}
+    orders = [{"intent": "protect", "open": True, "trigger": D("0.17951")}, {"intent": "take_profit", "open": True}]
+    top = {"sig": trade_top.of(f, TTTTT), "check": {"rows": [], "at_ms": NOW}, "spot": None, "venues": "—"}
+    page = trade_view.position_page(f, pos, hl, orders, top=top, p=None, capture=CAP, now_ms=NOW, perps=None)
+    t = text(page)
+    assert t[t.index("IO-USD"):t.index("P&L")] == ["IO-USD", "Short", "Divergence fade", "Open · #77", "·", "open 7 h", "·", "4× isolated"]
+    card = t[t.index("P&L"):t.index("Reading the decision…")]
+    assert card == ["P&L", "+$3.00", "+0.5R", "·", "+6.3 %", "Entry", "$0.16000", "13 Oct 08:40",
+                    "Stop", "$0.17951", "+19.7 % · resting ✓", "Target", "$0.13022", "−13.2 % · resting ✓",
+                    "Exit rule", "Stop · Target", "Size", "300 IO · $45", "liq $0.20000"]
+
+
+def test_a_closed_trade_s_page_detection_alone(tmp_path):
+    f = io()
+    f["approval"] = {"intention_id": "x", "number": 76}
+    check = {"rows": [{"label": "Vol 24h", "rule": "> $5M", "detection": "$7.6M", "now": "—", "state": "unknown"}],
+             "at_ms": NOW}
+    page = trade_view.closed_page(f, top={"sig": trade_top.of(f, TTTTT), "check": check}, p=None, size=D("746"),
+                                  entry=D("0.082808"), exit_=D("0.085165"), stop=D("0.089392"), fees=D("0.06"),
+                                  outcome="cross margin", pnl=D("-1.81"), r=D("-0.37"),
+                                  opened_ms=NOW - 12 * 3_600_000, closed_ms=NOW)
+    t = text(page)
+    assert t[t.index("IO-USD"):t.index("Net")] == ["IO-USD", "Short", "Divergence fade", "Closed · #76 · cross margin", "·",
+                                                 "13 Oct 15:40", "·", "held 12 h"]
+    assert t[t.index("Net"):t.index("Why")] == [
+        "Net", "−$1.81 −0.4R", "Entry", "$0.082808", "13 Oct 03:40", "Exit", "$0.085165", "−2.8 % · 13 Oct 15:40",
+        "Stop · Target", "$0.089392 · $0.13022", "not reached", "Size", "746 IO · $62", "fees $0.06"]
+    assert t[-4:] == ["Conditions", "Detection", "Vol 24h · > $5M", "$7.6M"] and "At close" not in page
+
+
 def test_a_rule_s_bound_reads_without_a_trailing_zero_and_the_card_s_figures_keep_their_colour():
     assert trade_top._rule({"element": "4h.change_24h", "comparison": "at_most", "values": ["0.30"]}) == "≤ +30 %"
     assert ".v6 .tb .hr>span{" in trade_view.CSS and ".v6 .tb .hr span{" not in trade_view.CSS
