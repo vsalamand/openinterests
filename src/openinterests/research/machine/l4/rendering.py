@@ -290,8 +290,12 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
                 price=prix, testnet={"proposee": proposee, "busy": fenetre.get("testnet_busy")}
                 if est_testnet(proposee) else None,
                 off=None if est_testnet(proposee) else momentum.no_order_reason(proposee)))
-        return _borne(momentum.card_view(_vue(proposee), momentum.number_of(proposee),
-                                         price=prix))
+        vue = _vue(proposee)
+        if fenetre is not None:
+            #: the plan read with the profile: its 1R as a share of the allocated capital (2026-10-13)
+            from ...momentum_breakout.profile import share_text
+            vue = {**vue, "share": share_text(fenetre, vue["risk_ref_usd"])}
+        return _borne(momentum.card_view(vue, momentum.number_of(proposee), price=prix))
     if _papier(proposee):
         return _borne(papier.card(proposee))
     return _borne(

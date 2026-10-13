@@ -803,8 +803,12 @@ def render(snap, ctx) -> dict:
         fichiers[f"trade-{s['n']}.html"] = page_trade(s, snap, ctx)
     if ctx.get("momentum"):
         from ..momentum_breakout import pages as mb
+        from ..momentum_breakout import profile
+        root = (ctx.get("momentum_live") or {}).get("root")
         for f in ctx["momentum"]:
-            fichiers[f"fiche-{f['plan_id']}.html"] = mb.fiche_page(f, snap, ctx)
+            #: the plan read with the profile: its risk said as a share of the allocated capital (2026-10-13)
+            read = profile.attach(root, f) if root is not None else f
+            fichiers[f"fiche-{f['plan_id']}.html"] = mb.fiche_page(read, snap, ctx)
     return fichiers
 
 

@@ -567,7 +567,7 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
             ("Exit", "at the Target or at the stop · no trailing stop, no time limit"),
             ("Shown while it runs", "time held and funding paid so far")]),
         _rules("Risk", [
-            ("At the stop", "1 % of reference capital · 1R, after the size is rounded down"),
+            ("At the stop", "1 % of allocated capital, at most the max risk · 1R, after the size is rounded down"),
             ("Mainnet risk alerts", "1.5 % per instrument, 3 % overall — benchmarks, never a "
                                     "refusal; positions and plans waiting shown apart"),
             ("Reference capital", cap)],
@@ -1004,7 +1004,9 @@ BEFORE_FEES = "before fees, funding and gaps"
 
 
 def risk_line(f) -> str:
-    return f"{f['risk_pct']} % of reference capital · 1R {usd(f['risk_ref_usd'])}, {BEFORE_FEES}"
+    """The plan's 1R as a share of the allocated capital, read with the plan (Vincent, 2026-10-13)."""
+    from .profile import share_text
+    return f"{share_text(f, f['risk_ref_usd'])} · 1R {usd(f['risk_ref_usd'])}, {BEFORE_FEES}"
 
 
 def _plus_2r_event(f):
@@ -1217,6 +1219,12 @@ def _criteria_rows(f) -> str:
                    (line.partition(": ") for line in facts.criteria(f)))
 
 
+def _share(f, root) -> str:
+    """The plan's 1R as a share of the allocated capital in the profile under `root` (Vincent, 2026-10-13)."""
+    from . import profile
+    return profile.share_text(profile.attach(root, f) if root is not None else f, f["risk_ref_usd"])
+
+
 def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
     """The plan's detail, reached from the Screener (mandate §7). Rules v3:
     the chart-first page of the AAVE journey (`web.plan_page`, Vincent
@@ -1246,7 +1254,7 @@ def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
         f'<div style="padding:0 20px 18px">{levels(f["initial_stop"], f["entry"]["price"], f["activation_2r_price"])}</div>',
         *(_entry_rows(f) if f.get("entry_window") else [kv("Entry", f["entry"]["price"])]),
         kv("Stop", f["initial_stop"]),
-        kv("Risk at stop", f'{f["risk_pct"]} % of reference capital · 1R {usd(f["risk_ref_usd"])}'),
+        kv("Risk at stop", f'{_share(f, root)} · 1R {usd(f["risk_ref_usd"])}'),
         f'<p class="note" style="padding-top:0">The risk at the stop is {BEFORE_FEES}: not a maximum '
         f'net loss.</p>',
         *_target_rows(f),
@@ -1427,7 +1435,7 @@ def fiche_page(f, snap, ctx) -> str:
         body.append(kv("Execution declared", f'{at(d["at"])} · {d["entry_price"]} · '
                                              f'{d["size"]} {coin}'))
         body.append(kv("Venue", d["venue"]))
-        body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]} % of reference capital · '
+        body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]} % of allocated capital · '
                                              f'${_d(ex["risk_taken_usd"]):,.2f}, {BEFORE_FEES}'))
         stop = _d(f["initial_stop"])
         fill = _d(d["entry_price"])

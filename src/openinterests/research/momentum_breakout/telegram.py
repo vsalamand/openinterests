@@ -98,6 +98,11 @@ def held(seconds: int) -> str:
 
 # -- the view: what a card needs, from a plan fiche or from an L4 proposal ------
 
+def _share_of(fiche: dict) -> str:
+    from .profile import share_text
+    return share_text(fiche, fiche["risk_ref_usd"])
+
+
 def view_from_fiche(fiche: dict, page_url=None) -> dict:
     """The view of a plan fiche; `page_url` its page on the dashboard."""
     return {
@@ -387,7 +392,7 @@ def _card(v: dict, number: int, price=None, window=None) -> str:
         f"⏰ Valid until {_b(_deadline(v['expires_ms'], v['ref_ms']))}", "",
         _price(v, price), f"Entry ≈ {_b(esc(v['entry']))}",
         f"SL {_b(esc(v['stop']))} " + esc(f"({_stop_distance(v)})"),
-        esc(f"Risk −{_dollars(v['risk_ref_usd'])} · {v['risk_pct']} % of capital"),
+        esc(f"Risk −{_dollars(v['risk_ref_usd'])} · " + (v.get("share") or f"{v['risk_pct']} % of capital")),
         f"+2R {_b(esc(v['plus_2r']))}: " + esc(PLUS_2R_EFFECT)]
     if v.get("page_url"):
         lines.append(f'<a href="{esc(v["page_url"])}">Plan ›</a>')
@@ -398,7 +403,8 @@ def card(fiche: dict, number: int, page_url=None, price=None) -> str:
     """The card of a plan fiche — the same text the approval service shows."""
     if fiche.get("entry_window") is not None:
         return plan_card(fiche, number, page_url=page_url, price=price)
-    return _card(view_from_fiche(fiche, page_url), number, price)
+    #: the 1R as a share of the allocated capital the plan was read with (Vincent, 2026-10-13)
+    return _card(dict(view_from_fiche(fiche, page_url), share=_share_of(fiche)), number, price)
 
 
 def card_view(v: dict, number: int, price=None) -> str:

@@ -150,6 +150,16 @@ def budget(root, fraction=None) -> "tuple[dict | None, str]":
             "allocated_usd": format(allocated, "f"), "fraction": format(f, "f")}, ""
 
 
+def share_text(plan: dict, risk_usd) -> str:
+    """A risk in dollars as a share of the ALLOCATED capital the plan was read with (Vincent, 2026-10-13):
+    « 1.25 % of allocated capital »; without one, what is missing — never a share of another capital."""
+    b = plan.get("risk_budget")
+    if not b:
+        return plan.get("risk_unset") or NOT_ALLOCATED
+    pct = (D(str(risk_usd)) / D(str(b["allocated_usd"])) * 100).quantize(D("0.01"))
+    return f"{pct:f} % of allocated capital"
+
+
 def attach(root, plan: dict) -> dict:
     """The plan with the risk its order takes (`risk_budget`), read now — or why none (`risk_unset`)."""
     b, why = budget(root, plan.get("risk_fraction"))

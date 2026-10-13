@@ -168,7 +168,35 @@ def states(root) -> dict:
             "position-sui": position, "trade-closed": closed_trade,
             "screener": screener,
             "screener-0601": screener_0601, "search": search, "journal": journal,
-            "scan-0600": scan, "positions": positions, "performance": performance}
+            "scan-0600": scan, "positions": positions, "performance": performance,
+            **profile_states(root.parent)}
+
+
+#: PROFILE › CAPITAL AND RISK (Vincent, 2026-10-12/13): the page's four states, on the Testnet account as the
+#: test doubles answer it ($81.03 on the main perp dex, xyz empty): allocated above, within, not set; a read cut
+PROFILE_STATES = ("profile-capital-above", "profile-capital-within", "profile-capital-not-set",
+                  "profile-capital-unknown")
+
+
+def profile_states(base) -> dict:
+    from openinterests.research.momentum_breakout import profile, profile_page
+    from tests.test_momentum_profile import ADDR, NOW as P_NOW, fake_info
+    out = {}
+    for name, allocated, post in (("above", "400", fake_info()), ("within", "50", fake_info()),
+                                  ("not-set", None, fake_info()), ("unknown", "400", None)):
+        r = base / f"profile-{name}"
+        r.mkdir(exist_ok=True)
+        if allocated:
+            profile.write_profile(r, allocated, at_ms=P_NOW - 60_000)
+        profile.write_risk(r, "pct", "1", at_ms=P_NOW - 60_000)
+        if post is None:                                       # a good read at 16:20, then a cut one
+            profile.account(r, ADDR, now_ms=P_NOW - 10 * 60_000, post=fake_info())
+            post = fake_info(fail="clearinghouseState")
+        acct = profile.account(r, ADDR, now_ms=P_NOW, post=post)
+        with ui.account(ADDR):
+            out[f"profile-capital-{name}"] = profile_page.capital_page(
+                profile=profile.read_profile(r), risk=profile.read_risk(r), account=acct, strategy_dexes={"xyz"})
+    return out
 
 
 def _pinned(text: str) -> str:
@@ -181,7 +209,7 @@ def _pinned(text: str) -> str:
                                    "position-sui", "trade-closed",
                                    "screener",
                                    "screener-0601", "search", "journal",
-                                   "scan-0600", "positions", "performance"])
+                                   "scan-0600", "positions", "performance", *PROFILE_STATES])
 def test_each_page_reads_exactly_as_the_reference(root, state):
     text = _pinned(states(root)[state])
     path = HERE / f"{state}.html"

@@ -660,17 +660,6 @@ def _row(k, v, attr="") -> str:
     return f'<div class="hr"><span>{h(k)}</span><b{attr}>{v}</b></div>'
 
 
-def _risk_row(f, q=None) -> str:
-    """THE ORDER'S RISK AND ITS BASIS (Vincent, 2026-10-12): « $4.00 · 1 % of $400 », « $5.00 · max $5 » —
-    the figures the size was computed on; without a profile, why there is no size."""
-    if q is not None and q.get("risk_budget_usd"):
-        return _row("Risk", f"${_q(D(q['risk_budget_usd'])):,} · {h(q['risk_basis'])}")
-    b = f.get("risk_budget")
-    if b:
-        return _row("Risk", f"${_q(D(b['usd'])):,} · {h(b['basis'])}")
-    return _row("Risk", h(f["risk_unset"])) if f.get("risk_unset") else ""
-
-
 def _base(f, q=None):
     """THE CAPITAL A TP OR A SL IS A SHARE OF: the allocated capital the risk is taken on, once the profile is
     read with the figures (2026-10-12); the reference capital otherwise (a position before the switch)."""
@@ -710,7 +699,6 @@ def quote_rows(f, q) -> str:
     lim, qty = D(q["limit_px"]), D(q["qty"])
     return (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(lim))}")
             + _row("Size", f"{h(format(qty.normalize(), 'f'))} {h(ui.short(coin))} · ${_q(qty * lim, '1'):,}")
-            + _risk_row(f, q)
             + _tp_sl(f, entry=lim, size=qty, stop=D(str(f["initial_stop"])), sale_qty=qty, q=q))
 
 
@@ -733,12 +721,12 @@ def plan_block(f, *, n, lev, grey) -> str:
     entry = _row("Entry", f"{'≥' if f.get('direction') == 'short' else '≤'} {h(price_text(n['basis']))}")
     if n["qty"] is None:
         #: NO SIZE, NO FIGURE (Vincent, 2026-10-12): what is missing, never a zero
-        rows = (entry + _row("Size", "—") + _risk_row(f)
+        rows = (entry + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
                 + _row("TP", h(price_text(D(f["target"]["price"])))) + _row("SL", h(price_text(n["stop"]))))
     else:
         rows = (entry
                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * n['basis'], '1'):,}")
-                + _risk_row(f)
+                #: NO RISK LINE (Vincent, 2026-10-13): the SL states the loss at the stop
                 + _tp_sl(f, entry=n["basis"], size=n["qty"], stop=n["stop"], sale_qty=n["qty"]))
     return (f'<div class="held plan{" off" if grey else ""}"><div class="ph"><span class="tag">{h(_side(lev, f))}</span>'
             f'<span class="until">valid until {h(until.strftime("%a %H:%M"))}</span></div>'

@@ -513,7 +513,21 @@ def test_without_a_profile_a_card_and_a_block_say_what_is_missing_never_a_zero(t
     assert "Size <b>—</b> · Allocated capital not set" in card and "≈ 0" not in card and "$0" not in card
     n = tg.numbers(f, price=("3.45", NOW))
     block = market.plan_block(f, n=n, lev=None, grey=False)
-    assert "<span>Size</span><b>—</b>" in block and "<span>Risk</span><b>Allocated capital not set</b>" in block
+    assert "<span>Size</span><b>— · Allocated capital not set</b>" in block
+    #: NO RISK LINE IN THE BLOCK (Vincent, 2026-10-13: it repeated the SL)
+    assert "<span>Risk</span>" not in block
+
+
+def test_the_trade_block_has_no_risk_line_before_or_at_confirm(tmp_path):
+    from openinterests.research.momentum_breakout import market, telegram as tg
+    from tests.momentum_v3_example import v3_fiche
+    _set(tmp_path, "400", ("usd", "3"))
+    f = profile.attach(tmp_path, v3_fiche())
+    block = market.plan_block(f, n=tg.numbers(f, price=("3.45", NOW)), lev=None, grey=False)
+    rows = market.quote_rows(f, {"limit_px": "3.4569", "qty": "10", "side": "long", "risk_budget_usd": "3.00",
+                                 "risk_basis": "max $3", "risk_allocated_usd": "400"})
+    for html in (block, rows):
+        assert "<span>Risk</span>" not in html and "<span>SL</span>" in html
     assert "$0" not in block
 
 
@@ -523,3 +537,41 @@ def test_a_round_size_reads_as_a_number_never_in_exponent_form():
     f = {"instrument": "COINA", "initial_stop": "3.18", "target": {"price": "3.62"}, "reference_capital_usd": "500"}
     rows = market.quote_rows(f, {"limit_px": "3.4569", "qty": "10", "side": "long"})
     assert "10 COINA" in rows and "E+" not in rows
+
+
+# -- the leftovers, aligned on the allocated capital (Vincent, 2026-10-13) ---------------------------------------
+
+def test_the_risk_taken_at_the_fill_is_a_share_of_the_allocated_capital(tmp_path, sdk_types):
+    """$400 allocated, max $5: 14 COINA filled at 3.45, stop 3.18 → $3.78 at risk, 0.94 % of $400 (not of $10,000)."""
+    from decimal import Decimal as D
+    from openinterests.research.momentum_breakout import record as rec
+    from tests.momentum_v3_example import PID
+    from tests.test_momentum_testnet_trader import TN
+    tn = TN(tmp_path)
+    _set(tn.sc.root, "400", ("usd", "5"))
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    tn.cycle(dt=11)
+    ex = rec.Store(tn.sc.root).load(PID)["execution"]
+    risk = D(ex["risk_taken_usd"])
+    assert ex["risk_taken_pct"] == str((risk / D("400") * 100).quantize(D("0.01")))
+    [sent] = tn.log("sent")
+    assert sent["allocated_usd"] == "400"
+
+
+def test_a_v2_plan_states_its_risk_on_the_allocated_capital(tmp_path):
+    from openinterests.research.momentum_breakout import pages, telegram as tg
+    from tests.momentum_v3_example import EXAMPLE
+    _set(tmp_path, "400", ("usd", "5"))
+    f = profile.attach(tmp_path, dict(EXAMPLE))
+    pct = profile.share_text(f, f["risk_ref_usd"])
+    assert pct.endswith("% of allocated capital") and "reference" not in pct
+    assert "% of reference capital" not in pages.risk_line(f) and pct in pages.risk_line(f)
+    page = pages.render_plan(dict(EXAMPLE), rendered_ms=NOW, root=tmp_path)
+    assert "% of reference capital" not in page and "% of allocated capital" in page
+    card = tg.card(f, 3)
+    assert "% of capital" not in card and pct in card
+    #: no profile: what is missing, never a share of another capital
+    bare = profile.attach(tmp_path / "none", dict(EXAMPLE))
+    assert profile.share_text(bare, "5") == "Allocated capital not set"
