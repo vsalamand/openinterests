@@ -38,8 +38,8 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     assert t[t.index("IO-USD"):t.index("Why")] == ["IO-USD", "Short", "Ttttt", "·", "signal 21 h ago", "·", "2 h left"]
     #: THE SIGNAL BEFORE THE ORDER (Vincent, 2026-10-13): Why's event and chart, then the order, the conditions, the context
     #: Why and the chart, the trade card, Positioning under both, the conditions (Vincent, 2026-10-14)
-    assert t.index("Why") < t.index("Entry") < t.index("Positioning") < t.index("Conditions")
-    assert page.index('class="sec">Why') < page.index('class="tb"') < page.index('class="sec">Positioning') < page.index('class="cond"')
+    assert t.index("Why") < t.index("Entry") < t.index("Positioning")
+    assert page.index('class="sec">Why') < page.index('class="tb"') < page.index('class="sec">Positioning')
     assert page.index('class="dside"') < page.index('class="sec">Positioning') and "Context" not in t
     #: the order's limit at the Testnet price the page reads (0.165), the stop and Target from it, the RR once
     card = t[t.index("Entry"):t.index("Reading the decision…")]
@@ -49,12 +49,13 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     assert "<em>" not in page.split('class="tb"')[1].split('class="bact"')[0] and 'data-lev' in page
     #: Positioning in the side column under the trade card, the conditions under both
     side = page.split('class="dside"')[1]
-    assert side.index('class="tb"') < side.index('class="sec">Positioning') < side.index('class="cond"')
+    assert side.index('class="tb"') < side.index('class="sec">Positioning')
     why = t[t.index("Why"):t.index("Entry")]
     assert why == ["Why", "Bearish divergence", "RSI 67.7 → 64.1", "· Daily · 12 Oct 18:00"]
-    cond = t[t.index("Conditions"):]
-    assert cond == ["Conditions", "Detection", "Now · 15:40", "Vol 24h · > $5M", "—", "$2.9M"]
-    ctx = t[t.index("Positioning"):t.index("Conditions")]
+    #: Ttttt's rules are its divergence alone — an event — and the universe's volume floor is no condition (Vincent,
+    #: 2026-10-14): no Conditions block
+    assert "Conditions" not in t and 'class="cond"' not in page and "Vol 24h" not in t
+    ctx = t[t.index("Positioning"):]
     #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone, named; the book's venues apart
     assert ctx[:5] == ["Positioning", "CVD 24h", "— not read", "OB depth ±5 %", "— not read"]
     assert "OI · 24h" in ctx and "Funding · longs pay" in ctx
@@ -62,7 +63,9 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     #: price, side and RR once; no Signal line, no alert line, no folding, no Why this plan
     assert page.count("data-fig") == 1 and t.count("Short") == 1 and "<details" not in page.split('class="v6"')[1]
     assert "Why this plan" not in page and 'class="sig"' not in page and 'class="flags"' not in page
-    assert 'class="v now fail"' in page                                      # the failing condition in red
+    rows = {"at_ms": NOW, "rows": [{"label": "OI vs 72h", "rule": "rising", "detection": "+8.8 %", "now": "−3.5 %",
+                                     "state": "fail"}]}
+    assert 'class="v now fail"' in trade_view.conditions(rows)                 # a failing condition in red
 
 
 def test_the_page_s_own_blocking_reasons_not_listed_then_stale(tmp_path):
