@@ -116,13 +116,14 @@ def test_the_colour_describes_the_datum_and_the_funding_reads_from_the_trade_s_s
     assert trade_view.funding_tone(D("0"), False) == "" and trade_view.funding_tone(D("0.001"), None) == ""
 
 
-def test_the_strength_s_gaps_render_each_coloured():
-    rows = {"at_ms": NOW, "rows": [{"label": "Strength 7d", "rule": "> BTC or ETH", "state": "pass",
-                                     "detection": [("vs BTC +12.3 pts", "pos"), ("vs ETH +8.1 pts", "pos")],
-                                     "now": [("vs BTC −1.0 pts", "neg"), ("vs ETH 0.0 pts", "")]}]}
+def test_the_strength_s_two_rows_render_each_gap_coloured():
+    rows = {"at_ms": NOW, "rows": [
+        {"label": "Strength 7d", "rule": "vs BTC", "state": "fail", "detection": [("+12.3 pts", "pos")],
+         "now": [("−1.0 pts", "neg")]},
+        {"label": "Strength 7d", "rule": "vs ETH", "state": "fail", "detection": [("+8.1 pts", "pos")],
+         "now": [("0.0 pts", "")]}]}
     page = trade_view.conditions(rows)
-    assert ('<span class="gp pos">vs BTC +12.3 pts</span><i class="sep"> · </i><span class="gp pos">vs ETH +8.1 pts</span>'
-            in page)
-    assert '<span class="gp neg">vs BTC −1.0 pts</span><i class="sep"> · </i><span class="gp ">vs ETH 0.0 pts</span>' in page
-    #: on a phone the two gaps stack, one per line, so the label column keeps its width (2026-10-14)
-    assert "@media(max-width:899px){.v6 .cond .v .gp{display:block}.v6 .cond .v .sep{display:none}}" in trade_view.CSS
+    assert ('<span class="lb">Strength 7d · vs BTC</span><span class="v"><span class="gp pos">+12.3 pts</span></span>'
+            '<span class="v now fail"><span class="gp neg">−1.0 pts</span></span>') in page
+    assert '<span class="lb">Strength 7d · vs ETH</span>' in page and '<span class="gp ">0.0 pts</span>' in page
+    assert ".v6 .cond .v .pos{color:#4ADE80}" in trade_view.CSS and ".v6 .cond .v .neg{color:#FB7185}" in trade_view.CSS
