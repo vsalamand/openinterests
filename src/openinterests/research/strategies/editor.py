@@ -277,7 +277,8 @@ class Editor:
             if r["kind"] == "plan":
                 row.update(direction=r["direction"], entry=r["entry"]["worst_entry"], stop=r["stop"],
                            target=r["target"]["price"],
-                           reasons=[" · ".join(x for x in (v.get("label"), v.get("value")) if x) for v in r["verdicts"]])
+                           #: THE CRITERIA THAT PASSED, by their names: the engine's raw values wait for lot 1's words
+                           reasons=[" · ".join(dict.fromkeys(v.get("label") or v["element"] for v in r["verdicts"]))])
             else:
                 head, _, rest = r["why"].partition(": ")
                 label = words.LABELS.get(head)

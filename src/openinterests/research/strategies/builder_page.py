@@ -28,7 +28,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".bbtn:disabled{opacity:.45;cursor:not-allowed}.bst{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chipst{font-size:12px;"
        "border-radius:999px;padding:2px 10px;border:1px solid #2A2A2F;color:#9A9A96}.chipst.draft{color:#FBBF24;border-color:transparent;"
        "background:rgba(251,191,36,.12)}.chipst.on{color:#4ADE80;border-color:transparent;background:rgba(74,222,128,.12)}"
-       ".d-obs{background:#0F1D33;color:#58A6FF}.kcard.obsr{cursor:default}.kcard.obsr .ksub{color:#6E6E6A;font-size:12.5px;margin-top:2px}"
+       ".d-obs{background:#0F1D33;color:#58A6FF}.kcard.obsr{cursor:default;border-left-color:#2A2A2F}.kcard.obsr .ksub{color:#6E6E6A;font-size:12.5px;margin-top:2px}"
        ".bmenu{position:absolute;right:16px;top:56px;background:#18181C;border:1px solid #2A2A2F;border-radius:12px;padding:6px;z-index:9}"
        ".bmenu a,.bmenu button{display:block;width:100%;text-align:left;border:0;background:none;color:#F2F2F0;padding:9px 12px;"
        "border-radius:8px;font:inherit;text-decoration:none;cursor:pointer}.bmenu .off{color:#6E6E6A;cursor:default}"

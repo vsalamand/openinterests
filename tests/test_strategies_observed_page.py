@@ -52,7 +52,7 @@ def test_the_editor_lists_the_observed_records_since_the_observation_in_the_buil
     plan, none = got["records"]
     assert (plan["direction"], plan["close"], plan["entry"], plan["stop"], plan["target"]) == (
         "short", "2026-10-14T04:00:00.000Z", "549.64", "555.69", "537.54")
-    assert plan["reasons"] == ["Divergence · 564.0 → 572.34 · RSI 57.0 → 55.0"]
+    assert plan["reasons"] == ["Divergence"]
     #: a reason the engine words by an element's id reads by the Builder's label
     assert none["reasons"] == ["Trend · daily history too short"]
 
