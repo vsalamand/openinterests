@@ -47,7 +47,9 @@ def _builder(ident: str, d: dict, root=None) -> dict:
     #: THE VERSION IN SERVICE when a newer one is saved (Vincent, 2026-10-12): « Not live », Apply
     live = store.load(root, ident, running) if running is not None and latest is not None and running != latest else None
     from . import roles, trade_top
-    return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": running,
+    #: AN ABSTENTION'S TWIN IS ITS ABSTENTION CONDITION (Vincent, 2026-10-14): the sheet edits what the author set
+    return {"builder": [catalogue.as_builder(roles.flip(c) if c.get("role") == roles.ABSTAIN else c)
+                        for c in d["selection"]["criteria"]], "running": running,
             "latest": latest, "live": live,
             #: THE ROLES each criterion may take, and their words (lot 6a)
             "roles": [list(roles.allowed(c)) if c.get("element") in roles.ELEMENTS else []
@@ -59,6 +61,19 @@ def _builder(ident: str, d: dict, root=None) -> dict:
 
 class Refused(Exception):
     """An operation refused, nothing written; its message says why, for the page."""
+
+
+def _as_stored(given: dict, role) -> dict:
+    """THE CRITERION AS THE VERSION STORES IT, from the one the Builder sends — always as its author reads it. An
+    abstention is sent as its ABSTENTION CONDITION (« 24h change above 30 % », Vincent 2026-10-14) and stored as
+    its exact complement (« at most 30 % »), the criterion that must pass: the evaluation never changes."""
+    from . import roles
+    c = {k: given[k] for k in ("element", "params", "comparison", "values")}
+    if role == roles.ABSTAIN:
+        if c["comparison"] not in roles.COMPLEMENT:
+            raise Refused("an abstention is above, below, at most or at least a value")
+        c = roles.flip(c)
+    return dict(c, role=role) if role is not None else c
 
 
 _CRIT = re.compile(r"^\$\.selection\.criteria\[(\d+)\](?:\.(\S+))?: (.*)$")
@@ -147,18 +162,14 @@ class Editor:
                     if k in op:
                         c[k] = op[k]
             elif kind == "add":
-                crit.insert(int(op.get("index", len(crit))), {k: op["criterion"][k] for k in
-                                                               ("element", "params", "comparison", "values", "role")
-                                                               if k in op["criterion"]})
+                crit.insert(int(op.get("index", len(crit))), _as_stored(op["criterion"], op["criterion"].get("role")))
             elif kind == "replace":                     # the builder rewrites a criterion whole
                 i = int(op["index"])
                 was_off, was = crit[i].get("enabled") is False, crit[i].get("role")
-                crit[i] = {k: op["criterion"][k] for k in ("element", "params", "comparison", "values")}
+                #: ITS ROLE (lot 6a): the one chosen, else the one it had
+                crit[i] = _as_stored(op["criterion"], op["criterion"].get("role", was))
                 if was_off:                                 # rewriting an inactive one keeps it inactive
                     crit[i]["enabled"] = False
-                #: ITS ROLE (lot 6a): the one chosen, else the one it had
-                if op["criterion"].get("role", was) is not None:
-                    crit[i]["role"] = op["criterion"].get("role", was)
             elif kind == "toggle":                      # inactive, its settings kept; or on again
                 c = crit[int(op["index"])]
                 if op["enabled"]:

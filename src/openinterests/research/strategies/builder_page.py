@@ -427,15 +427,29 @@ SCRIPT = r"""
     var b = S.builder[i], w = S.words.criteria[i];
     if (!b || !METRICS[b.element]) return sheet(w[0], '<div class="kval">' + esc(w[1] + " · " + w[2]) + "</div>", [["Remove", function () {
       confirmOp({op: "remove", index: i}, "Removed"); }]]);
-    var m = METRICS[b.element][0], c = JSON.parse(JSON.stringify(b));
-    //: ITS ROLE (lot 6a): the roles it may take, none pressed until the version has roles
+    var m0 = METRICS[b.element][0], c = JSON.parse(JSON.stringify(b));
+    //: ITS ROLE (lot 6a): the roles it may take, none pressed until the version has roles. UNDER « ABSTAINS WHEN » THE
+    //: AUTHOR SETS THE ABSTENTION ITSELF (Vincent, 2026-10-14): the comparisons are the complements of the catalogue's,
+    //: the editor stores the complement; switching the role keeps the rule, said the other way
     var roles = (S.roles[i] || []).map(function (r) { return [r, S.roleWords[r] || r]; });
-    sheet(m.label, (roles.length ? field("Role", segH("role", roles, S.doc.selection.criteria[i].role)) : "") + form(m, c),
-      [["Remove", function () { confirmOp({op: "remove", index: i}, "Removed"); }],
-      ["Done", function () { var out = collect(m, c), r = segVal("role"); if (r) out.role = r;
-        confirmOp({op: "replace", index: i, criterion: out}); }, true]]);
-    wireForm(m, c);
+    function as(r) { if (r !== "abstain") return m0; var o = JSON.parse(JSON.stringify(m0));
+      o.comparisons = m0.comparisons.filter(function (x) { return FLIP[x[0]]; }).map(function (x) { return [FLIP[x[0]], x[1]]; });
+      o.presets = []; return o; }
+    function open(r) {
+      var m = as(r);
+      sheet(m0.label, (roles.length ? field("Role", segH("role", roles, r)) : "") + form(m, c),
+        [["Remove", function () { confirmOp({op: "remove", index: i}, "Removed"); }],
+        ["Done", function () { var out = collect(m, c); if (r) out.role = r;
+          confirmOp({op: "replace", index: i, criterion: out}); }, true]]);
+      wireForm(m, c);
+      Array.prototype.forEach.call(document.querySelectorAll('#blayer [data-seg="role"] button'), function (x) { x.onclick = function () {
+        var to = x.dataset.v; c = collect(m, c);
+        if ((to === "abstain") !== (r === "abstain")) c.comparison = FLIP[c.comparison] || as(to).comparisons[0][0];
+        open(to); }; });
+    }
+    open(S.doc.selection.criteria[i].role || null);
   }
+  var FLIP = {above: "at_most", at_most: "above", below: "at_least", at_least: "below"};
   function catalogue(q) {
     var body = '<input class="search" id="bq" placeholder="Search" aria-label="Search criteria" value="' + esc(q || "") + '">' + K.cat.families.map(function (f) {
       return '<div class="grp">' + esc(f.name) + "</div>" + f.metrics.map(function (m) {
