@@ -125,6 +125,15 @@ FILL = {"avg": "0.10532", "filled": "1347", "fill_ms": OPENED_MS + 140_000}
 
 #: AN HOUR OF FUNDING PAID inside the trade (lot 4: the close is net of it)
 HBAR_FUNDING = {"time": 2, "delta": {"type": "funding", "coin": "HBAR", "usdc": "-0.12"}}
+def _rule_stalled(resting, left, rule="time exit"):
+    """The trader's own words for an incomplete exit by the rule, its Testnet read doubled with `resting`."""
+    from openinterests.research.momentum_breakout.trader import Trader
+    t = Trader.__new__(Trader)
+    t.tx = type("Tx", (), {"_info": lambda self, body: resting})()
+    t.account = "0x0"
+    return tn.alert(1, "HBAR", t._rule_stalled({"coin": "HBAR"}, rule, D(left)))
+
+
 STATES = {
     # -- BTC, 2026-10-03: a Target close above the pivot, the limit at 2R ----------------
     "btc-list-orders-on": lambda: tg.scan_list(BTC_SCAN, rows(None, BTC_SCAN, btc(), 2),
@@ -208,6 +217,19 @@ STATES = {
     "alert-close-not-complete": lambda: tn.alert(1, "HBAR", (
         "the close is not complete after 5 attempts — 221 still held, under its stop; "
         "press Close position again")),
+    #: THE RULE AFTER THE FILL (lot 6b, validated by Vincent 2026-10-14): its exit said by its reason, and an
+    #: incomplete exit said as it is — what remains open, the stop Testnet holds, a human check
+    "exit-time-exit": lambda: tn.exited(1, "HBAR", reason="time exit", res=tn.net_result([
+        {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209", "time": 1},
+        {"side": "A", "px": "0.11020", "sz": "442", "fee": "0.0219", "time": 4}], [HBAR_FUNDING],
+        coin="HBAR", stop="0.10161"), page=TRADE_PAGE),
+    "exit-thesis-exit": lambda: tn.exited(1, "HBAR", reason="thesis exit", res=tn.net_result([
+        {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209", "time": 1},
+        {"side": "A", "px": "0.10390", "sz": "442", "fee": "0.0206", "time": 4}], [HBAR_FUNDING],
+        coin="HBAR", stop="0.10161"), page=TRADE_PAGE),
+    "alert-rule-exit-stop-resting": lambda: _rule_stalled([{"coin": "HBAR", "reduceOnly": True, "isTrigger": True,
+                                                           "triggerPx": "0.10161", "sz": "221"}], "221"),
+    "alert-rule-exit-no-stop": lambda: _rule_stalled([], "221"),
     "alert-not-protected": lambda: tn.alert(1, "HBAR", (
         "position NOT protected — the stop at 0.10161 was not accepted (rejected); "
         "retrying")),

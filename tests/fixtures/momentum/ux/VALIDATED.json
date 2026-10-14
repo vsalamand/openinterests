@@ -3,6 +3,8 @@
  "states": {
   "alert-close-not-complete": "8813851aec99850d80df83cd78986e5905e78f49d2836ac62039ade734e59f94",
   "alert-not-protected": "a1b1e9328e2576961f5ba39a721223812cea7b26edbe85e4aecc72110feed2d2",
+  "alert-rule-exit-no-stop": "c6d7d3a86c28e66bde48b2b12bd5aa90d412156c1c9f9fc5c1453ba4a386b0e7",
+  "alert-rule-exit-stop-resting": "13798080eebd4eeae044736aaf7df6ea427086a3e61fb7be5d3dcedd13b3b182",
   "btc-card-order-possible": "0dceeb63582a39ed68191abf3cbce90dca70dbe6fc31aa074999e6845bb556d9",
   "btc-card-orders-off": "a7254fbfb1662fbe2eb671dc874a81d9a935f163c1542b1d39dbad167348f980",
   "btc-confirmation": "c2b57303c47c3a70242c8676b7b120d9944b6bf50519511e0e411b7839799860",
@@ -26,8 +28,10 @@
   "cycle-rejected": "c15eb7f1ef1eb26e6b3228de9c02e0347eaf3c6114ed1c5314d673181d1c0be0",
   "decided-confirmed": "ef2c8ff57da8c044f89ad86d33c21b1cebade80e45e3a1a81af1c128e3879fbd",
   "decided-rejected": "9e5e5841c72c651fabf89743a5bbbf7de395cc2b5e7231c40d3cff7e6c2f6776",
-  "exit-closed-by-you": "e328877643b05549cb380203fcf87568e62d1cf2993d7b7e5e09b2fd0da96ef9",
   "exit": "f310c9ec9f2bac38087ab82f4b9147cb5c179caf9f7aefb9e3686e14e7b257d1",
+  "exit-closed-by-you": "e328877643b05549cb380203fcf87568e62d1cf2993d7b7e5e09b2fd0da96ef9",
+  "exit-thesis-exit": "99e4fa51b54b751d708398ef4e4e5e1f63b77c8f744c5e58aa5c63e660915007",
+  "exit-time-exit": "6e8b6e23104319bd4bcf001a41fc9cf6298690f8cbbb4ad631e13bd4fd125c8f",
   "expired": "0658d54ff0c776b0216f1cf4dfe2fc92453309ae48eac8b42478e8922e53f01b",
   "list-orders-off": "0136983405bce8d2c0c756232d808ddbbf18b3ef5501175369c547eb61355145",
   "list-orders-on": "3577bf3d9131ee28749f4c6c24d67bc8ca7e4496dabe3616d799a09a51cd3337",
@@ -38,49 +42,55 @@
  "validated": {
   "by": "Vincent",
   "at": "2026-10-14",
-  "words": "\u00ab ok sur tout \u00bb (2026-10-14)",
-  "from": "Lot 4 (swing product mandate): one trade per market named in the busy card (\u00ab one trade per market \u00b7 #1 open on HBAR \u00bb) and the no-trade message (\u00ab Nothing was sent: one trade per market \u00b7 #1 open on HBAR. \u00bb); the close message net of fees and the funding really paid (\u00ab Net \u2026 \u00b7 fees \u2026 \u00b7 funding \u2026 \u00bb, replacing \u00ab Result \u2026 \u00b7 funding apart \u00bb), in exit, exit-closed-by-you and cycle-closed. Nothing else changes.",
+  "words": "the lot 6b revision 2 rules and the level vocabulary validated for the six fiches (no additional level), and the two checks — W #83's active Approve a mock-up artefact (the real decision service refuses), the incomplete-exit alert's wording — validated (Vincent, 2026-10-14, reviews 21-lot6b-after-fill revisions 2 and 3)",
+  "from": "Lot 6b (#941): the close message of an exit by the rule after the fill, « Closed · Time exit » and « Closed · Thesis exit », net as lot 4; an incomplete exit by the rule — the quantity still open, the stop Testnet holds now (« stop … resting for … ✓ » or « NO stop resting »), « check it yourself », no retry promised. Nothing else changes.",
   "previous": {
    "by": "Vincent",
-   "at": "2026-10-13",
-   "words": "screens and texts validated with the two alignments \u2014 the confirmation's price time to the second and its RR in the short form for a long and a short alike (2026-10-13, PR #899, pinning authorized by Vincent)",
-   "from": "Markets, Positions, long and short (#899): Markets lists only the plans tradable now (no position row, no plan whose stop is crossed, none on a market in position); Positions lists every open position, recommendations included, a short's change inverted; a side pill \u00ab Long \u00bb green / \u00ab Short \u00bb red on the rows and the trade block; the RR of a short, shown neutral; no leverage before Approve, the quote's \u00ab N\u00d7 isolated \u00bb from Approve on; \u00ab Stop crossed \u00bb in the Journal; Telegram: \ud83d\udfe2 Long / \ud83d\udd34 Short, the Target without \u00ab sell all \u00bb, adaptive price decimals, no Risk line, the confirmation's Entry and Size lines, its price time to the second and its RR \u00ab at \u00bb the limit. Nothing else changes (references diffed word by word).",
+   "at": "2026-10-14",
+   "words": "« ok sur tout » (2026-10-14)",
+   "from": "Lot 4 (swing product mandate): one trade per market named in the busy card (« one trade per market · #1 open on HBAR ») and the no-trade message (« Nothing was sent: one trade per market · #1 open on HBAR. »); the close message net of fees and the funding really paid (« Net … · fees … · funding … », replacing « Result … · funding apart »), in exit, exit-closed-by-you and cycle-closed. Nothing else changes.",
    "previous": {
     "by": "Vincent",
     "at": "2026-10-13",
-    "words": "lot 2 screens and texts validated, with the trade block's Risk line removed (2026-10-13, via the coordinator)",
-    "from": "Profile \u203a Capital and risk (#895): the account menu \u00ab Testnet \u25be \u00bb in the top bar of every page, the page's four states (allocated above, within, not set; a read cut); the order's risk from the profile \u2014 min(strategy share of the allocated capital, max) \u2014 its basis said on the cards and the confirmation (\u00ab (1 % of $400) \u00bb, \u00ab (max $3) \u00bb), no Risk line in the trade block; a round size never in exponent form. Nothing else changes (references diffed token by token).",
+    "words": "screens and texts validated with the two alignments — the confirmation's price time to the second and its RR in the short form for a long and a short alike (2026-10-13, PR #899, pinning authorized by Vincent)",
+    "from": "Markets, Positions, long and short (#899): Markets lists only the plans tradable now (no position row, no plan whose stop is crossed, none on a market in position); Positions lists every open position, recommendations included, a short's change inverted; a side pill « Long » green / « Short » red on the rows and the trade block; the RR of a short, shown neutral; no leverage before Approve, the quote's « N× isolated » from Approve on; « Stop crossed » in the Journal; Telegram: 🟢 Long / 🔴 Short, the Target without « sell all », adaptive price decimals, no Risk line, the confirmation's Entry and Size lines, its price time to the second and its RR « at » the limit. Nothing else changes (references diffed word by word).",
     "previous": {
      "by": "Vincent",
-     "at": "2026-10-12",
-     "words": "\u00ab ok je valide \u00bb (2026-10-12, #880)",
-     "from": "Addresses: a market /market/<coin>, a trade /trade/<n> (former /momentum-breakout/\u2026 addresses redirect); a plan's and a trade's page read \u00ab <strategy> \u00b7 Hyperliquid perp \u00bb under the market's name. Nothing else changes (references diffed file by file).",
+     "at": "2026-10-13",
+     "words": "lot 2 screens and texts validated, with the trade block's Risk line removed (2026-10-13, via the coordinator)",
+     "from": "Profile › Capital and risk (#895): the account menu « Testnet ▾ » in the top bar of every page, the page's four states (allocated above, within, not set; a read cut); the order's risk from the profile — min(strategy share of the allocated capital, max) — its basis said on the cards and the confirmation (« (1 % of $400) », « (max $3) »), no Risk line in the trade block; a round size never in exponent form. Nothing else changes (references diffed token by token).",
      "previous": {
       "by": "Vincent",
-      "at": "2026-10-07",
-      "words": "\u00ab ok \u00bb on #757's texts and captures (2026-10-07)",
-      "from": "Vincent, 2026-10-07 (\u00ab oui fais les 3 \u00bb, \u00ab Tout vendre \u00e0 la Target \u00bb): the card and the confirmation say \u00ab sell all \u00bb at the Target; the trade's message has no \u00ab a third sold \u00bb stage any more \u2014 the Target sale is the exit, \u00ab Closed \u00b7 Target \u00bb; the trader-stopped alert no longer names a trailing stop",
+      "at": "2026-10-12",
+      "words": "« ok je valide » (2026-10-12, #880)",
+      "from": "Addresses: a market /market/<coin>, a trade /trade/<n> (former /momentum-breakout/… addresses redirect); a plan's and a trade's page read « <strategy> · Hyperliquid perp » under the market's name. Nothing else changes (references diffed file by file).",
       "previous": {
        "by": "Vincent",
-       "at": "2026-10-06",
-       "words": "\u00ab ok valid\u00e9 \u00bb",
-       "from": "A trade's messages in the card's grammar (PR 743): Order sent, Filled, Position open, Position open \u00b7 a third sold, Not executed, Order rejected, Closed (Stop, Trailing stop, Closed by you), the trade's page linked; one Telegram object per trade from the order to the exit; the position card alike",
+       "at": "2026-10-07",
+       "words": "« ok » on #757's texts and captures (2026-10-07)",
+       "from": "Vincent, 2026-10-07 (« oui fais les 3 », « Tout vendre à la Target »): the card and the confirmation say « sell all » at the Target; the trade's message has no « a third sold » stage any more — the Target sale is the exit, « Closed · Target »; the trader-stopped alert no longer names a trailing stop",
        "previous": {
         "by": "Vincent",
-        "at": "2026-10-05",
-        "words": "\u00ab ok continue \u00bb \u2014 the grouped ratification of 2a, 2b and 2c (PR 2b)",
-        "from": "Close position pressed on the web (frozen UX D3): the exit \u00ab Closed by you \u00bb, and the alert of a close not complete after its attempts",
+        "at": "2026-10-06",
+        "words": "« ok validé »",
+        "from": "A trade's messages in the card's grammar (PR 743): Order sent, Filled, Position open, Position open · a third sold, Not executed, Order rejected, Closed (Stop, Trailing stop, Closed by you), the trade's page linked; one Telegram object per trade from the order to the exit; the position card alike",
         "previous": {
          "by": "Vincent",
-         "at": "2026-10-04",
-         "words": "\u00ab je veux Approve, Confirm et Reject directement sur le web \u2026 Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux cl\u00e9s, afficher et changer le timeframe avec 4H par d\u00e9faut \u2026 Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'ex\u00e9cution. Choisis l'impl\u00e9mentation \u00bb",
-         "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+         "at": "2026-10-05",
+         "words": "« ok continue » — the grouped ratification of 2a, 2b and 2c (PR 2b)",
+         "from": "Close position pressed on the web (frozen UX D3): the exit « Closed by you », and the alert of a close not complete after its attempts",
          "previous": {
           "by": "Vincent",
           "at": "2026-10-04",
-          "words": "\u00ab Je valide pour la campagne Testnet la r\u00e8gle de taille de 1dda0be \u2026 Je valide aussi la maquette consolid\u00e9e du parcours AAVE comme direction produit. Construis le parcours complet \u2026 sans nouvelle demande de validation pour les choix d'impl\u00e9mentation ou les ajustements ordinaires de texte. \u00bb",
-          "from": "the consolidated AAVE journey mock-up (reviews 1dda0be): the card's size estimate set at Confirm, the confirmation at the Testnet price, one message after Confirm edited in place",
-          "previous": "2026-10-03, PR 715"
+          "words": "« je veux Approve, Confirm et Reject directement sur le web … Je valide aussi tes autres propositions : rouvrir une carte Telegram actionnable, montrer le vrai pourcentage de risque, retirer du graphique les lignes qui doublent la position tout en gardant les autres niveaux clés, afficher et changer le timeframe avec 4H par défaut … Pour BRENTOIL, affiche clairement pourquoi Testnet refuse l'exécution. Choisis l'implémentation »",
+          "from": "the web decision panel, the timeframe switch and the chart without the lines that double the position (web); the replaced card and the Testnet refusal said plainly (Telegram)",
+          "previous": {
+           "by": "Vincent",
+           "at": "2026-10-04",
+           "words": "« Je valide pour la campagne Testnet la règle de taille de 1dda0be … Je valide aussi la maquette consolidée du parcours AAVE comme direction produit. Construis le parcours complet … sans nouvelle demande de validation pour les choix d'implémentation ou les ajustements ordinaires de texte. »",
+           "from": "the consolidated AAVE journey mock-up (reviews 1dda0be): the card's size estimate set at Confirm, the confirmation at the Testnet price, one message after Confirm edited in place",
+           "previous": "2026-10-03, PR 715"
+          }
          }
         }
        }
