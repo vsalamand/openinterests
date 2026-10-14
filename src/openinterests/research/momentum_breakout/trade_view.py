@@ -258,7 +258,8 @@ def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps) -> str:
                       now_ms=now_ms) + "</div>")
 
 
-def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, opened_ms, closed_ms) -> str:
+def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, opened_ms, closed_ms,
+                capture=None, perps=None, now_ms=None) -> str:
     """Closed · #n · <reason as recorded> · time · held N h; Net · Entry · Exit · Stop · Target · Size; WHY with the
     conditions at detection alone (their values at the close are not recorded)."""
     from .market import money, r_text
@@ -267,18 +268,21 @@ def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, o
     status = _sep(f'<b class="no">Closed{f" · #{n}" if n else ""} · {h(reason)}</b>',
                   f"<span>{h(when(closed_ms))}</span>" if closed_ms else "",
                   f"<span>held {hours(closed_ms - opened_ms)}</span>" if closed_ms and opened_ms else "")
-    coin, sign = f["instrument"], (-1 if ui.is_short(f) else 1)
+    coin = f["instrument"]
     target = D(f["target"]["price"])
     words = (outcome or "").lower()
     reached = "stop reached" if "stop" in words else "Target reached" if "target" in words else "not reached"
     rows = (_row("Net", f"{h(money(pnl))} {h(r_text(r)) if r is not None else ''}".strip(),
                  cls="neg" if pnl < 0 else "pos" if pnl > 0 else "")
             + _row("Entry", h(price_text(entry)), h(when(opened_ms)) if opened_ms else "")
-            + _row("Exit", h(price_text(exit_)) if exit_ is not None else "—",
-                   h(" · ".join(x for x in ((pct((exit_ / entry - 1) * 100 * sign) if exit_ is not None else ""),
-                                          when(closed_ms) if closed_ms else "") if x)))
+            #: THE EXIT, ITS PRICE AND ITS TIME ONLY (Vincent, 2026-10-13): Net carries the result
+            + _row("Exit", h(price_text(exit_)) if exit_ is not None else "—", h(when(closed_ms)) if closed_ms else "")
             + _row("Stop · Target", f"{h(price_text(stop))} · {h(price_text(target))}", h(reached))
             + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(abs(size) * entry, '1'):,}",
                    f"fees ${_q(fees):,}" if fees is not None else ""))
+    #: THE RESULT AND THE EXIT'S REASON BEFORE THE CHART, then WHY and CONTEXT (Vincent, 2026-10-13)
+    at = (capture or {}).get("t_ms")
     return ('<div class="v6">' + header(f, status) + f'<div class="tb">{rows}</div>'
-            + why(top.get("sig"), chart_block(p), top.get("check"), closed=True) + "</div>")
+            + why(top.get("sig"), chart_block(p), top.get("check"), closed=True)
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", at_ms=at,
+                      now_ms=now_ms if now_ms is not None else (at or 0)) + "</div>")
