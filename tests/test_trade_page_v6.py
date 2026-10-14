@@ -121,5 +121,8 @@ def test_the_strength_s_gaps_render_each_coloured():
                                      "detection": [("vs BTC +12.3 pts", "pos"), ("vs ETH +8.1 pts", "pos")],
                                      "now": [("vs BTC −1.0 pts", "neg"), ("vs ETH 0.0 pts", "")]}]}
     page = trade_view.conditions(rows)
-    assert '<span class="pos">vs BTC +12.3 pts</span> · <span class="pos">vs ETH +8.1 pts</span>' in page
-    assert '<span class="neg">vs BTC −1.0 pts</span> · vs ETH 0.0 pts' in page
+    assert ('<span class="gp pos">vs BTC +12.3 pts</span><i class="sep"> · </i><span class="gp pos">vs ETH +8.1 pts</span>'
+            in page)
+    assert '<span class="gp neg">vs BTC −1.0 pts</span><i class="sep"> · </i><span class="gp ">vs ETH 0.0 pts</span>' in page
+    #: on a phone the two gaps stack, one per line, so the label column keeps its width (2026-10-14)
+    assert "@media(max-width:899px){.v6 .cond .v .gp{display:block}.v6 .cond .v .sep{display:none}}" in trade_view.CSS

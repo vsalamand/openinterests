@@ -54,6 +54,8 @@ CSS = """
 .v6 .cond .v.now{color:#F2F2F0}.v6 .cond .v.now.fail{color:#FB7185}.v6 .cond .v.now.stale{color:#F0A93B}
 .v6 .cond .v.now.unknown{color:#55555A}
 .v6 .cond .v .pos{color:#4ADE80}.v6 .cond .v .neg{color:#FB7185}
+.v6 .cond .v .sep{font-style:normal}
+@media(max-width:899px){.v6 .cond .v .gp{display:block}.v6 .cond .v .sep{display:none}}
 .v6 .ctx{margin:10px 16px 0;padding:10px 14px 8px;border-radius:12px;background:#111113;border:1px solid #232327}
 .v6 .ctx .row4{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.v6 .ctx .row4 div{min-width:0}
 .v6 .ctx .row4>div>span{display:block;font-size:11.5px;color:#9A9A96}
@@ -157,7 +159,7 @@ def parts(v) -> str:
     """A Conditions value: its text, or its parts each coloured (`[(text, "pos" | "neg" | "")]`) joined by « · » — the
     strength's gaps to BTC and ETH (2026-10-14)."""
     if isinstance(v, (list, tuple)):
-        return " · ".join(f'<span class="{h(c)}">{h(t)}</span>' if c else h(t) for t, c in v)
+        return '<i class="sep"> · </i>'.join(f'<span class="gp {h(c)}">{h(t)}</span>' for t, c in v)
     return h(v)
 
 
