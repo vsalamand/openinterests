@@ -56,7 +56,7 @@ CSS = """
 .v6 .ctx{margin:10px 16px 0;padding:10px 14px 8px;border-radius:12px;background:#111113;border:1px solid #232327}
 .v6 .ctx .row4{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.v6 .ctx .row4 div{min-width:0}
 .v6 .ctx .row4 span{display:block;font-size:11.5px;color:#9A9A96}
-.v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums}
 .v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}.v6 .ctx .row4 b.stale{color:#F0A93B}
 .v6 .ctx .foot{margin-top:8px;padding-top:6px;border-top:1px solid #1F1F24;font-size:12px;color:#6E6E6A}
 @media(max-width:480px){.v6 .cond .rows{font-size:13px;gap:0 10px}}

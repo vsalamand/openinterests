@@ -402,7 +402,7 @@ function oiCvdPoints(rows, now) {
     out.push({time: Math.floor(+k[0] / 1000), value: sum}); });
   return out;
 }
-function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : "";
+function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a < 0.5) return "0";
   return a >= 1e9 ? s + "$" + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? s + "$" + (a / 1e6).toFixed(1) + "M"
        : a >= 1e3 ? s + "$" + (a / 1e3).toFixed(1) + "K" : s + "$" + a.toFixed(0); }
 var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};

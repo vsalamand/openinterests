@@ -54,3 +54,17 @@ def test_the_points_are_cumulative_from_the_first_loaded_candle_closed_ones_only
         got = page.evaluate(f"oiCvdPoints({json.dumps(rows)}, {3 * H4 + 60_000})")
         b.close()
     assert got == [{"time": 0, "value": 20}, {"time": H4 // 1000, "value": 0}, {"time": 2 * H4 // 1000, "value": 50}]
+
+
+@pytest.mark.render
+def test_the_zero_reads_0_and_a_tile_s_value_wraps_never_overlaps():
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        page = b.new_page()
+        page.set_content("<script>" + chart.CVD_JS + "</script>")
+        got = page.evaluate("[oiCvdMoney(0), oiCvdMoney(-2412345), oiCvdMoney(349700)]")
+        b.close()
+    assert got == ["0", "−$2.4M", "$349.7K"]
+    assert ".v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums}" \
+        in trade_view.CSS
