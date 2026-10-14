@@ -1,7 +1,7 @@
 """MARKETS BY OPEN INTEREST (Vincent, 2026-10-13, reviews 17-designer-review, Markets v1 « by OI level »):
 the rows ordered by Hyperliquid's open interest in dollars, largest first, a Long before a Short at equal
 level — never by RR; on a desktop the columns Open interest · OI 24h (in base units, from the capture 24 hours
-before) · Funding · 24h vol · Last price · Target · RR, no Status; on a phone « OI $82.3M · <strategy> » under
+before) · Funding · 24h vol · Last price · Target · RR, no Status; on a phone the strategy and « OI $82.3M » under
 the name, the price and the RR at the right. The RR stays, live; a figure not read is « — », never a zero."""
 from __future__ import annotations
 
@@ -42,14 +42,18 @@ def test_at_equal_open_interest_a_long_comes_before_a_short():
 def test_the_desktop_columns_and_the_phone_line():
     c = cap(ZRO=("2.0248", 4.32e7, "40645000", "-0.000016"))
     before = {"ZRO": D("42604000")}
-    body = ui.screener_body([plans()[2]], scan=None, capture=c, testnet_marks={}, now_ms=SUN_0601, oi_before=before)
+    body = ui.screener_body([plans()[2]], scan=None, capture=c, testnet_marks={"ZRO": D("2.02")}, now_ms=SUN_0601,
+                            oi_before=before)
     head, row = body.split('class="lh d"')[1].split("</div>", 1)
     assert re.findall(r"<span[^>]*>([^<]*)</span>", head) == [
         "Asset", "Open interest", "OI 24h", "Funding", "24h vol", "Last price", "Target", "RR"]
     assert "Status" not in body and "Asset · Open interest" in body and "Last price · RR" in body
     cells = re.findall(r'<span class="col[^"]*"[^>]*>([^<]*)</span>', row)
     assert cells == ["$82.3M", "−4.6 %", "−0.0016 %", "$43.2M", "$2.0248", "$2.5750", "RR 10.6"]
-    assert '<span class="vol">OI $82.3M</span>' in body and "RR 10.6" in body
+    assert '<div class="sub oi">OI $82.3M</div>' in body and "RR 10.6" in body
+    #: the strategy on its own line under the market, the RR coloured (Vincent, 2026-10-14)
+    assert '<div class="sub named"><span class="by">Momentum Breakout Swing</span></div>' in body
+    assert '<div class="fig pos" data-fig>RR 10.6</div>' in body
 
 
 def test_a_figure_not_read_is_a_dash_and_the_row_comes_last():
@@ -59,7 +63,7 @@ def test_a_figure_not_read_is_a_dash_and_the_row_comes_last():
     body = screener([plans()[0], plans()[1]], c, now_ms=SUN_0601)
     assert rows(body) == ["SUI", "AAVE"]
     aave = body.split('data-coin="AAVE"')[1]
-    assert '<span class="vol">OI —</span>' in aave
+    assert '<div class="sub oi">OI —</div>' in aave
     assert '<span class="col n">—</span>' in body.split('data-coin="SUI"')[1]       # no capture 24 h before
 
 

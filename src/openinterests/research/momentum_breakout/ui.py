@@ -464,9 +464,11 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
                f' data-entry="{h(f["execution"]["declared"]["entry_price"])}"'))
     pill = '<span class="pill">● Open</span>' if kind == "position" else ""
     inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{side_pill(f)}{pill}</div>'
-             f'<div class="sub named"><span class="vol">{h(volume if sub is None else sub)}</span>'
-             f'<span class="by">{h(strategy_name(f))}</span></div></div>'
-             f'{extra_cols}'
+             #: MARKETS: THE STRATEGY ON ITS OWN LINE under the market, the OI under it on a phone (Vincent, 2026-10-14)
+             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_name(f))}</span></div></div>'
+                if sub is None else
+                f'<div class="sub named"><span class="by">{h(strategy_name(f))}</span></div><div class="sub oi">{h(sub)}</div></div>')
+             + f'{extra_cols}'
              f'<div class="end"><div class="px" data-px>{h(price)}</div>'
              f'<div class="fig {fig_class}" data-fig>{h(figure)}</div></div>')
     tag = "a" if href else "div"
@@ -504,7 +506,8 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
         grey = not executable(f, testnet_marks)
         oi = D(values[0]) * D(values[1]) if values else None
         volume = volume_text(values[4]) if values else ""
-        figure, cls = f"RR {rr}", "mut" if grey else ""
+        #: THE RR COLOURED (Vincent, 2026-10-14); a row Testnet cannot take stays grey
+        figure, cls = f"RR {rr}", "mut" if grey else "pos"
         cols = plan_cols(f, values=values, before=(oi_before or {}).get(f["instrument"]), price=price_text(price),
                          volume=volume, figure=figure, fig_class=cls)
         key = (oi is None, -(oi or 0), is_short(f), f["instrument"])
