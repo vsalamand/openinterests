@@ -52,11 +52,12 @@ def _num(x, lo, hi, *, whole=False) -> bool:
     return lo <= v <= hi and (not whole or v == v.to_integral_value())
 
 
-def check(comp, *, has_structure: bool, has_short_structure: bool = False) -> list:
+def check(comp, *, has_structure: bool, has_short_structure: bool = False, criteria=()) -> list:
     """Every way `comp` departs from the composer's options; empty when it conforms. The
-    structure entry reads the side's own structure: a long the A–B–C, a short the A′–B′–C′."""
+    structure entry reads the side's own structure: a long the A–B–C, a short the A′–B′–C′.
+    The module « after the fill » is optional (lot 6b): absent, the plan is held as before."""
     p = "$.result.composition"
-    if not isinstance(comp, dict) or set(comp) != {"direction", "entry", "stop", "target", "validity"}:
+    if not isinstance(comp, dict) or set(comp) - {"after_fill"} != {"direction", "entry", "stop", "target", "validity"}:
         return [f"{p}: direction, entry, stop, target and validity"]
     errors = []
     if any(not isinstance(comp[k], dict) or not all(isinstance(v, str) for v in comp[k].values())
@@ -107,4 +108,7 @@ def check(comp, *, has_structure: bool, has_short_structure: bool = False) -> li
         errors.append(f"{p}.validity.hours: a whole number of hours")
     elif v["kind"] == "candles" and (e.get("kind") != "signal_candle" or not _num(v["n"], 1, 500, whole=True)):
         errors.append(f"{p}.validity: candles need the signal-candle entry and a whole number")
+    if "after_fill" in comp:
+        from . import after_fill
+        errors += after_fill.check(comp["after_fill"], comp, criteria)
     return errors

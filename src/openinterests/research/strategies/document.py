@@ -267,7 +267,8 @@ def validate(doc: dict, *, editable: bool = False) -> list:
                     c.get("params") or {}).get("window") == "4h")) for c in doc["selection"].get("criteria") or [])
             short = any(isinstance(c, dict) and c.get("enabled") is not False
                         and c.get("element") == "m.structure_abc_short" for c in doc["selection"].get("criteria") or [])
-            errors += composition.check(comp, has_structure=structure, has_short_structure=short)
+            errors += composition.check(comp, has_structure=structure, has_short_structure=short,
+                                        criteria=doc["selection"].get("criteria") or ())
     template = doc["result"].get("template")
     if not isinstance(template, dict) or any(not isinstance(v, str) for v in template.values()):
         errors.append("$.result.template: an object of strings")

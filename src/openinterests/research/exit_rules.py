@@ -1,0 +1,87 @@
+"""THE RULE AFTER THE FILL, AS A RECOMMENDATION CARRIES IT (swing product mandate, revision 4, lot 6b; §0bis.8:
+frozen in the strategy's version, visible before Approve, `hold` by default, no automatic close without a rule
+declared in the approved version).
+
+A recommendation records its rule at issue (`exit_rule`), resolved to figures — never re-read from the strategy:
+
+- `hold` (or no rule at all: every recommendation issued before lot 6b): kept until the stop or the Target;
+- `time_exit`: closed at the N-th close of the entry's timeframe after the fill, the candle holding the fill
+  counted first;
+- `structural_exit`: closed after a CLOSE of the entry's timeframe beyond a named level, frozen at issue — never a
+  wick. The strategies engine writes « thesis invalid » on the recommendation at that close; the circuit alone
+  closes.
+
+THE APPROVAL CARRIES THE RULE: the order's sealed proposal says it (`sealed`), and the circuit acts on a rule only
+when the proposal it sends says it — a trade approved before the rule existed, or without one, is held as before.
+Pure: no read, no write, no order."""
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+HOLD, TIME, STRUCTURAL = "hold", "time_exit", "structural_exit"
+STEP_MS = {"1h": 3_600_000, "4h": 14_400_000, "Daily": 86_400_000}
+#: THE EXIT'S REASON, as the circuit records it
+REASONS = {TIME: "time exit", STRUCTURAL: "thesis exit"}
+INVALID = "thesis_invalid"
+
+
+def kind(rule) -> str:
+    """The rule's kind; none recorded is `hold`."""
+    return (rule or {}).get("kind") or HOLD
+
+
+def sealed(rule) -> str:
+    """The words the order's sealed proposal adds for a rule — empty for `hold`, so a held trade's proposal is the
+    one sent before lot 6b, byte for byte."""
+    k = kind(rule)
+    if k == TIME:
+        return f"; or closed at the {rule['timeframe']} close {rule['n']} candles after the fill"
+    if k == STRUCTURAL:
+        return (f"; or closed after a {rule['timeframe']} close {'under' if rule['side'] == 'below' else 'above'} "
+                f"{rule['name']} {rule['price']}")
+    return ""
+
+
+def time_due_ms(rule, fill_ms: int) -> int:
+    """The instant of the N-th close of the timeframe after the fill: the candle holding the fill closes first."""
+    step = STEP_MS[rule["timeframe"]]
+    return (int(fill_ms) // step + int(rule["n"])) * step
+
+
+def remaining(rule, fill_ms: int, now_ms: int) -> "int | None":
+    """Closes left before a time exit, 0 once due; None for another rule."""
+    if kind(rule) != TIME:
+        return None
+    step = STEP_MS[rule["timeframe"]]
+    return max(0, (time_due_ms(rule, fill_ms) - int(now_ms) + step - 1) // step)
+
+
+def beyond(rule, close) -> bool:
+    """A CLOSE beyond the rule's level, against the trade: under it for a long, above it for a short."""
+    c, level = D(str(close)), D(str(rule["price"]))
+    return c < level if rule["side"] == "below" else c > level
+
+
+def first_beyond(rule, candles: list, fill_ms: int, now_ms: int) -> "dict | None":
+    """The first candle of the rule's timeframe CLOSED after the fill and by `now_ms` whose close is beyond the level,
+    or None. Its wick is never read."""
+    step = STEP_MS[rule["timeframe"]]
+    for k in sorted(candles, key=lambda x: x["t"]):
+        if int(fill_ms) < k["t"] + step <= int(now_ms) and beyond(rule, k["c"]):
+            return k
+    return None
+
+
+def due(rule, *, proposal_text: str, fill_ms: int, now_ms: int, events=(), intention: str) -> "str | None":
+    """The exit's reason when the rule asks the circuit to close now, else None. A `hold` never; a rule the sealed
+    proposal does not say never (a trade approved without it); a time exit from its N-th close on; a structural
+    exit once the engine wrote « thesis invalid » for this trade at a close after its fill."""
+    k = kind(rule)
+    if k == HOLD or not sealed(rule) or sealed(rule) not in str(proposal_text or ""):
+        return None
+    if k == TIME:
+        return REASONS[TIME] if int(now_ms) >= time_due_ms(rule, fill_ms) else None
+    if k == STRUCTURAL and any(e.get("kind") == INVALID and e.get("intention_id") == intention
+                               and int(e.get("close_ms") or 0) > int(fill_ms) for e in events):
+        return REASONS[STRUCTURAL]
+    return None
