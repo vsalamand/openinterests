@@ -23,7 +23,7 @@ def test_the_tile_reads_the_delta_and_its_share_of_the_window_s_volume():
     page = trade_view.context(spot, None, venues="Binance, Coinbase", cvd_source="Binance spot", at_ms=NOW, now_ms=NOW)
     t = [x.strip() for x in re.sub(r"<[^>]+>", "|", page).split("|") if x.strip()]
     assert t[1:3] == ["CVD 24h · Binance spot", "−$2.0M · −8 % of volume"]
-    assert "pos" not in page.split("Book")[0] and "neg" not in page.split("Book")[0]          # neutral
+    assert '<b class="neg">−$2.0M' in page                    # the colour describes the datum (Vincent, 2026-10-14)
     assert trade_view.share_of_volume("700", "10000") == "+7 %" and trade_view.share_of_volume("1", "0") is None
 
 

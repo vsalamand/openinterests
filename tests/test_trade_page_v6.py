@@ -37,19 +37,19 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     t = text(page)
     assert t[t.index("IO-USD"):t.index("Why")] == ["IO-USD", "Short", "Ttttt", "·", "signal 21 h ago", "·", "2 h left"]
     #: THE SIGNAL BEFORE THE ORDER (Vincent, 2026-10-13): Why's event and chart, then the order, the conditions, the context
-    #: Positioning right under the chart (Vincent, 2026-10-14), then the order, then the conditions
-    assert t.index("Why") < t.index("Positioning") < t.index("Entry") < t.index("Conditions")
-    assert page.index('class="sec">Why') < page.index('class="sec">Positioning') < page.index('class="tb"') < page.index('class="cond"')
-    assert page.index('class="sec">Positioning') < page.index('class="dside"') and "Context" not in t
+    #: Why and the chart, the trade card, Positioning under both, the conditions (Vincent, 2026-10-14)
+    assert t.index("Why") < t.index("Entry") < t.index("Positioning") < t.index("Conditions")
+    assert page.index('class="sec">Why') < page.index('class="tb"') < page.index('class="sec">Positioning') < page.index('class="cond"')
+    assert page.index('class="dside"') < page.index('class="sec">Positioning') and "Context" not in t
     #: the order's limit at the Testnet price the page reads (0.165), the stop and Target from it, the RR once
     card = t[t.index("Entry"):t.index("Reading the decision…")]
     assert card == ["Entry", "≥ $0.16500", "Stop", "$0.17951", "+8.8 %", "Target", "$0.13022", "−21.1 %",
                     "RR", "2.4", "Risk", "—", "Size", "— · unavailable"]                # no profile read: no size
-    why = t[t.index("Why"):t.index("Positioning")]
+    why = t[t.index("Why"):t.index("Entry")]
     assert why == ["Why", "Bearish divergence", "RSI 67.7 → 64.1", "· Daily · 12 Oct 18:00"]
     cond = t[t.index("Conditions"):]
     assert cond == ["Conditions", "Detection", "Now · 15:40", "Vol 24h · > $5M", "—", "$2.9M"]
-    ctx = t[t.index("Positioning"):t.index("Entry")]
+    ctx = t[t.index("Positioning"):t.index("Conditions")]
     #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone, named; the book's venues apart
     assert ctx[:5] == ["Positioning", "CVD 24h · Binance spot", "— not read", "Book ±5 % · bids − asks", "— not read"]
     assert "OI · 24h" in ctx and "Funding · longs pay" in ctx
@@ -88,3 +88,19 @@ def test_the_footer_names_per_measure_only_the_sources_really_used():
 
 def test_a_context_label_is_never_cut():
     assert ".v6 .ctx .row4 span{display:block;font-size:11.5px;color:#9A9A96}" in trade_view.CSS
+
+
+def test_the_colour_describes_the_datum_and_the_funding_reads_from_the_trade_s_side():
+    spot = {"covered": True, "cvd": {"usd": "-2000000", "volume": "20000000", "close_ms": NOW // H4 * H4},
+            "book": {"imbalance": "0.23", "at_ms": NOW, "bids": "1", "asks": "1"}}
+    perps = {"oi_usd": D("79700000"), "oi_24h_pct": D("-6.1"), "funding_h_pct": D("0.0012"), "funding_yr_pct": D("10.5")}
+    page = trade_view.context(spot, perps, venues="Binance", at_ms=NOW, now_ms=NOW, short=False)
+    assert '<b class="neg">−$2.0M · −10 % of volume</b>' in page and '<b class="pos">+23 %</b>' in page
+    assert '<b class="">$79.7M · <span class="neg">−6.1 %</span></b>' in page              # the amount neutral
+    assert '<b class="neg">0.0012 %/h</b>' in page                                       # a long pays
+    short = trade_view.context(spot, perps, venues="Binance", at_ms=NOW, now_ms=NOW, short=True)
+    assert '<b class="pos">0.0012 %/h</b>' in short                                      # a short receives
+    neg = dict(perps, funding_h_pct=D("-0.0016"))
+    assert '<b class="neg">−0.0016 %/h</b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=True)
+    assert '<b class="pos">−0.0016 %/h</b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=False)
+    assert trade_view.funding_tone(D("0"), False) == "" and trade_view.funding_tone(D("0.001"), None) == ""

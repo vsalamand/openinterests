@@ -57,7 +57,8 @@ CSS = """
 .v6 .ctx .row4{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.v6 .ctx .row4 div{min-width:0}
 .v6 .ctx .row4 span{display:block;font-size:11.5px;color:#9A9A96}
 .v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums}
-.v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}.v6 .ctx .row4 b.stale{color:#F0A93B}
+.v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}
+.v6 .ctx .row4 b.pos,.v6 .ctx .row4 b .pos{color:#4ADE80}.v6 .ctx .row4 b.neg,.v6 .ctx .row4 b .neg{color:#FB7185}.v6 .ctx .row4 b.stale{color:#F0A93B}
 .v6 .ctx .foot{margin-top:8px;padding-top:6px;border-top:1px solid #1F1F24;font-size:12px;color:#6E6E6A}
 @media(max-width:480px){.v6 .cond .rows{font-size:13px;gap:0 10px}}
 @media(min-width:900px){.v6 .dgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start}
@@ -180,16 +181,34 @@ def share_of_volume(delta, volume) -> "str | None":
     return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x)} %"
 
 
+def tone(x) -> str:
+    """« pos » above zero, « neg » under it, « » at zero or unknown."""
+    return "" if x is None or D(str(x)) == 0 else "pos" if D(str(x)) > 0 else "neg"
+
+
+def funding_tone(fh, short: "bool | None") -> str:
+    """THE FUNDING FROM THE TRADE SIDE'S POINT OF VIEW (Vincent, 2026-10-14): « neg » when the side pays (a long and a
+    positive rate, a short and a negative one), « pos » when it receives; « » at zero or without a side."""
+    if fh is None or short is None or D(str(fh)) == 0:
+        return ""
+    pays = (D(str(fh)) > 0) != bool(short)
+    return "neg" if pays else "pos"
+
+
 def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "int | None", now_ms: int,
-            cvd_source: "str | None" = CVD_SOURCE) -> str:
-    """CONTEXT: four measures, neutral, their labels saying what their sign measures; one provenance line."""
+            cvd_source: "str | None" = CVD_SOURCE, short: "bool | None" = None) -> str:
+    """POSITIONING: four measures, their labels saying what their sign measures, one provenance line. THE COLOUR
+    DESCRIBES THE DATUM, never the strategy's quality (Vincent, 2026-10-14): the CVD and the book's imbalance green above
+    zero, red under it; the OI's 24h change so, its amount neutral; the funding red when the trade's side pays, green
+    when it receives; amber when stale; zero or unknown neutral."""
     from .market import money_short, money_signed, pct_signed
     fresh = 15 * 60_000
 
-    def cell(name, value, stale=False, why=""):
+    def cell(name, value, stale=False, why="", cls="", raw=False):
         if value is None:
             return f'<div><span>{h(name)}</span><b class="abs">— {h(why)}</b></div>'
-        return f'<div><span>{h(name)}</span><b class="{"stale" if stale else ""}">{h(value)}</b></div>'
+        return (f'<div><span>{h(name)}</span><b class="{"stale" if stale else cls}">'
+                f'{value if raw else h(value)}</b></div>')
     spot = spot or {}
     c, b = spot.get("cvd"), spot.get("book")
     why_ = "no spot venue" if spot.get("covered") is False else "not read"
@@ -197,17 +216,19 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
     share = share_of_volume(c["usd"], c.get("volume")) if c else None
     cells = [cell(f"CVD 24h · {CVD_SOURCE}",
                   (money_signed(c["usd"]) + (f" · {share} of volume" if share else "")) if c else None,
-                  bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_),
+                  bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_, cls=tone(c["usd"]) if c else ""),
              cell("Book ±5 % · bids − asks", pct_signed(b["imbalance"]) if b else None,
-                  bool(b) and b["at_ms"] < now_ms - fresh, why_)]
+                  bool(b) and b["at_ms"] < now_ms - fresh, why_, cls=tone(b["imbalance"]) if b else "")]
     if perps:
         ch, fh = perps["oi_24h_pct"], perps["funding_h_pct"]
-        cells += [cell("OI · 24h", money_short(perps["oi_usd"]) + (f" · {pct(ch)}" if ch is not None else ""), old),
+        change = f' · <span class="{tone(ch)}">{h(pct(ch))}</span>' if ch is not None and not old else (
+            f" · {h(pct(ch))}" if ch is not None else "")
+        cells += [cell("OI · 24h", h(money_short(perps["oi_usd"])) + change, old, raw=True),
                   cell(f"Funding · {'shorts pay' if fh < 0 else 'longs pay'}",
-                       f'{"−" if fh < 0 else ""}{abs(fh):.4f} %/h', old)]
+                       f'{"−" if fh < 0 else ""}{abs(fh):.4f} %/h', old, cls=funding_tone(fh, short))]
     else:
         cells += [cell("OI · 24h", None, why="not captured"), cell("Funding", None, why="not captured")]
-    #: « POSITIONING » (Vincent, 2026-10-14): the four measures, right under the chart and its CVD pane
+    #: « POSITIONING » (Vincent, 2026-10-14): the four measures, under the chart group and the trade card
     return (f'<div class="sec">Positioning</div><div class="ctx"><div class="row4">{"".join(cells)}</div>'
             f'<div class="foot">CVD · {h(cvd_source or "—")} · Book · {h(venues)} · Perps · Hyperliquid · '
             f'{h(ui.paris(at_ms)) if at_ms else "—"}</div></div>')
@@ -221,12 +242,11 @@ def chart_block(p) -> str:
 def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base, price=None) -> str:
     own = "not listed on Testnet" if not executable else (
         f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None)
-    #: THE SIGNAL, ITS LEVELS AND THE POSITIONING BEFORE THE ORDER (Vincent, 2026-10-13 and 2026-10-14): WHY's event
-    #: and chart with its CVD pane, Positioning right under them — the left column on a desktop —, the order block
-    #: (right on a desktop, next on a phone), then the conditions
+    #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, the trade card — side by
+    #: side on a desktop, the card next on a phone —, then Positioning under both, then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
-            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p))
-            + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
-                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms) + "</div>"
+            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
             + '<div class="dside">' + decide_card(f, n, base=base, price=price) + "</div></div>"
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
+                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f))
             + conditions(top.get("check")) + "</div>")
