@@ -169,3 +169,11 @@ def test_the_engine_writes_the_event_on_the_record_and_nothing_else(root):
     watch(root, [_k(START, "9", "9.5")], START + H4)
     assert sorted(p.name for p in root.rglob("*")) == before                      # no new file: no intention, no order
     assert invalid(root)[0]["close"] == "9.5"
+
+
+def test_the_close_s_pass_watches_and_names_it(root):
+    """At each 4h close the engine's own pass reads the thesis and names it in the close's record."""
+    record(root, RULE)
+    out = engine.pass_close(root, now_ms=START + H4, read=lambda *a, **k: [_k(START, "9", "9.5")],
+                            contexts=lambda **k: {"t_ms": START, "ctx": {}, "sizes": {}})
+    assert out["exit_rules"] == {"s--AVAX-1": "thesis invalid"} and invalid(root)[0]["close_ms"] == START + H4
