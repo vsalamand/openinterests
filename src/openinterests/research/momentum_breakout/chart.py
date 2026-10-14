@@ -424,7 +424,10 @@ function oiCvd(el, symbol, label, tfs, count, main) {
         timeScale: {visible: false, borderVisible: false, rightOffset: 10}, handleScroll: false, handleScale: false,
         crosshair: {mode: 2}});
       var s = c.addSeries(L.LineSeries, {color: "#9A9A96", lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false,
-        crosshairMarkerVisible: false, priceFormat: {type: "custom", formatter: oiCvdMoney, minMove: 1}});
+        crosshairMarkerVisible: false, priceFormat: {type: "custom", formatter: oiCvdMoney, minMove: 1},
+        //: THE ZERO ALWAYS IN VIEW: the scale spans 0 and the line, whatever their signs
+        autoscaleInfoProvider: function (orig) { var r = orig(); if (!r) return r;
+          return {priceRange: {minValue: Math.min(0, r.priceRange.minValue), maxValue: Math.max(0, r.priceRange.maxValue)}}; }});
       s.setData(pts);
       s.createPriceLine({price: 0, color: "#55555A", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: ""});
       if (L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
