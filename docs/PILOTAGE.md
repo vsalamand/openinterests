@@ -73,9 +73,13 @@ entrées confirmées) sur `619223d5f34548f3f21be1aa5971396731adceeb`, jusqu'au 2
 empreinte de 202 entrées. Livré depuis le précédent : levier = le plus grand ≤ 10× et ≤ maximum du contrat
 avec la liquidation au-delà du stop ; Journal et Performance avec tous les trades clos (#902). Profil :
 500 $ alloués, risque max 1 %. Relu : porte de retrait `refused_permission`, `campaign open`, compte
-`0x2e50…6ba7` 74,65 USDC en perps, PYTH #77 (Short, isolé 4×) protégé par 2 ordres. S1 et S3 acquis ;
-restent S2 (sortie naturelle, PYTH #77 éligible) et S4 (taille au risque du profil, levier et chiffres du
-Confirm = ordre envoyé). Actives : Momentum v6 (long), Ttttt v4 (short).
+`0x2e50…6ba7` 74,65 USDC en perps, PYTH #77 (Short, isolé 4×) protégé par 2 ordres. Scénarios du GO actif (checkpoint du 2026-10-13 12:15 UTC, 619223d5), chacun sur un trade distinct :
+S1 premier Short de Ttttt = PYTH #76 (acquis par décision de Vincent ; sortie forcée par le contrôle de
+marge au déploiement, incident au bilan) ; S2 sortie naturelle en marge isolée = PYTH #77, sorti au stop le
+2026-10-14 12:15 UTC (−4,97 $, −1,1R) ; S3 écrans réels 400 et 1 280 px (2026-10-13) ; S4 taille au risque
+du profil, 10× isolé, chiffres du Confirm = ordre envoyé = INJ #59. TIA #70, sorti au stop le 2026-10-12
+sous le GO précédent (7cb115a8), est une preuve d'appui, non comptée pour le S2 du GO actif. Reste le bilan
+de campagne du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
@@ -97,8 +101,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 **Dans l'ordre :**
 
 1. **Terminer la campagne Testnet** `strategies-testnet-2026-10-11` (jusqu'au 2026-10-18 18:00 UTC) :
-   S1 un Short de Ttttt v4 (Approve → Confirm → l'ordre identique aux chiffres confirmés → protégé →
-   sortie) ; S2 TIA #70 jusqu'à sa sortie ; S3 les écrans réels en 400 et 1 280 px. Arrêt sur toute issue
+   les quatre scénarios du GO actif (§2 : S1 PYTH #76, S2 PYTH #77, S3 écrans réels, S4 INJ #59) sont
+   constatés ; la campagne court jusqu'à son terme sans nouveau scénario. Arrêt sur toute issue
    UNKNOWN, une position non protégée, un ordre différent des chiffres confirmés, une empreinte
    différente ou le disjoncteur. *Vincent* : Approve et Confirm. *Claude* : chaque envoi, protection et
    sortie relus dans le journal du trader et sur Testnet.
