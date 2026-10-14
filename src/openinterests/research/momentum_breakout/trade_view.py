@@ -65,7 +65,8 @@ CSS = """
 @media(min-width:900px){.v6 .dgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start}
  .v6 .dside .tb{margin-top:40px}
  .v6 .dh,.v6 .tb,.v6 .ev,.v6 .cond,.v6 .ctx,.v6 .sec,.v6 .tfbar{margin-left:0;margin-right:0}
- .v6 .chartbox{height:380px}.v6 .cvdbox{height:120px}.v6 .ctx .row4{grid-template-columns:repeat(4,1fr)}.v6 .tfbar{padding-left:0}}
+ .v6 .chartbox{height:380px}.v6 .cvdbox{height:120px}.v6 .ctx .row4{grid-template-columns:repeat(4,1fr)}
+ .v6 .dside .ctx .row4{grid-template-columns:1fr 1fr}.v6 .tfbar{padding-left:0}}
 """
 
 
@@ -127,17 +128,18 @@ def decide_card(f, n, *, base, price=None) -> str:
     rr = ui.rr_now(f, price if price is not None else basis)
     data = (f' data-net="main" data-coin="{h(coin)}" data-kind="plan" data-side="{"short" if short else "long"}"'
             f' data-stop="{h(f["initial_stop"])}" data-target="{h(f["target"]["price"])}"')
+    #: WHITE BOLD VALUES ONLY (Vincent, 2026-10-14: « ne garde que les infos en blanc gras, supprime tout ce qui est
+    #: grisé »); the leverage on its own row, the quote's, « — » until the desk answers
     rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(basis))}")
-            + _row("Stop", h(price_text(stop)), pct((stop / basis - 1) * 100))
-            + _row("Target", h(price_text(target)), pct((target / basis - 1) * 100))
+            + _row("Stop", h(price_text(stop))) + _row("Target", h(price_text(target)))
             + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare"))
     if n["qty"] is None:
         rows += _row("Risk", "—") + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
     else:
         risk = n["qty"] * abs(basis - stop)
-        rows += (_row("Risk", f"${_q(risk):,}", f"{_q(risk / base * 100)} % of ${base.normalize():f}")
-                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
-                        '<span data-lev></span>'))
+        rows += (_row("Risk", f"${_q(risk):,}")
+                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}"))
+    rows += _row("Leverage", "—", attrs=" data-lev")
     return f'<div class="tb"{data}>{rows}<div class="bact">{web.decision_panel(f)}</div></div>'
 
 
@@ -254,11 +256,11 @@ def chart_block(p) -> str:
 def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base, price=None) -> str:
     own = "not listed on Testnet" if not executable else (
         f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None)
-    #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, the trade card — side by
-    #: side on a desktop, the card next on a phone —, then Positioning under both, then the conditions
+    #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
+    #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
             + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
-            + '<div class="dside">' + decide_card(f, n, base=base, price=price) + "</div></div>"
+            + '<div class="dside">' + decide_card(f, n, base=base, price=price)
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
-                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f))
+                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f)) + "</div></div>"
             + conditions(top.get("check")) + "</div>")

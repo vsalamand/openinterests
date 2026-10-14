@@ -43,8 +43,13 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     assert page.index('class="dside"') < page.index('class="sec">Positioning') and "Context" not in t
     #: the order's limit at the Testnet price the page reads (0.165), the stop and Target from it, the RR once
     card = t[t.index("Entry"):t.index("Reading the decision…")]
-    assert card == ["Entry", "≥ $0.16500", "Stop", "$0.17951", "+8.8 %", "Target", "$0.13022", "−21.1 %",
-                    "RR", "2.4", "Risk", "—", "Size", "— · unavailable"]                # no profile read: no size
+    #: white bold values only, the leverage on its own row (Vincent, 2026-10-14)
+    assert card == ["Entry", "≥ $0.16500", "Stop", "$0.17951", "Target", "$0.13022",
+                    "RR", "2.4", "Risk", "—", "Size", "— · unavailable", "Leverage", "—"]    # no profile read: no size
+    assert "<em>" not in page.split('class="tb"')[1].split('class="bact"')[0] and 'data-lev' in page
+    #: Positioning in the side column under the trade card, the conditions under both
+    side = page.split('class="dside"')[1]
+    assert side.index('class="tb"') < side.index('class="sec">Positioning') < side.index('class="cond"')
     why = t[t.index("Why"):t.index("Entry")]
     assert why == ["Why", "Bearish divergence", "RSI 67.7 → 64.1", "· Daily · 12 Oct 18:00"]
     cond = t[t.index("Conditions"):]
