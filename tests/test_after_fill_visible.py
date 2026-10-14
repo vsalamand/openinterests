@@ -28,7 +28,7 @@ def test_the_rule_is_on_the_trade_card_before_approve(tmp_path):
     f = io()
     f["exit_rule"] = TIME
     t = text(_decide(tmp_path, f, CAP))
-    card = t[t.index("Entry"):t.index("Reading the decision…")]
+    card = t[t.index("Entry"):t.index("Positioning")]
     assert card[card.index("Target") + 2:card.index("Target") + 4] == ["Exit rule", "12 × 4h"]
 
 

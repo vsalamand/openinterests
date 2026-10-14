@@ -7,14 +7,17 @@ page itself.
 - Book ±5 %: (bids − asks) ÷ (bids + asks), each in dollars within 5 % of its venue's own mid, Binance spot (1,000
   levels) and Coinbase (its level-2 book) summed; a venue the market maps to that is not read leaves it unknown.
 
-Public read-only calls, a 3-second timeout each, in the minute's render: bounded to the markets asked (those with a
-recommendation or a position), read again five minutes after the last attempt, one cache file in the production
-root. A failure keeps the last good value with its own instant — the page says it stale —, never a zero; a market
-no spot venue covers reads nothing."""
+Public read-only calls, a 3-second timeout each, NEVER IN THE RENDER (2026-10-14: the minute's render must not wait
+on a venue): the render reads the cache file alone (`cached`) and names the markets it asked — those with a
+recommendation or a position —; once its pages are written, `refresh` reads those markets again five minutes after
+their last attempt, within a time budget, into the one cache file in the production root. A failure keeps the last
+good value with its own instant — the page says it stale —, never a zero; a market not read yet is unknown (« — »);
+a market no spot venue covers reads nothing."""
 from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.request
 from decimal import Decimal
 from pathlib import Path
@@ -79,21 +82,60 @@ def _read_one(coin: str, *, now_ms: int, get) -> dict:
     return out
 
 
-def read(root, coins, *, now_ms: int, get=_get, cache: bool = True) -> dict:
+#: THE MARKETS EACH ROOT'S LAST RENDER ASKED (`cached`), refreshed after it (`refresh`)
+_ASKED: dict = {}
+#: SECONDS A REFRESH MAY START READS FOR, after the minute's pages are written (50 s for the whole run)
+REFRESH_BUDGET_S = 15
+
+
+def _kept(root) -> dict:
+    try:
+        got = json.loads((Path(root) / CACHE).read_text())
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def cached(root, coins) -> dict:
+    """THE RENDER'S READ: `read`'s answer from the cache file alone — no venue read —, a covered market not read
+    yet unknown (`cvd` and `book` None); the markets asked are kept for the `refresh` after the render."""
+    kept, out = _kept(root), {}
+    asked = list(dict.fromkeys(coins))[:MAX_MARKETS]
+    for coin in asked:
+        was = kept.get(coin) or {}
+        out[coin] = ({k: was.get(k) for k in ("covered", "cvd", "book")} if was
+                     else {"covered": bool(lists.sources(coin)), "cvd": None, "book": None})
+    _ASKED[str(Path(root))] = asked
+    return out
+
+
+def asked(root) -> list:
+    return list(_ASKED.get(str(Path(root)), ()))
+
+
+def refresh(root, *, now_ms: int, get=_get, budget_s: float = REFRESH_BUDGET_S, clock=time.monotonic) -> dict:
+    """AFTER THE RENDER: the markets it asked read again (`read`), no market started once `budget_s` is spent —
+    the ones left are read at the next refresh."""
+    coins = asked(root)
+    if not coins:
+        return {}
+    return read(root, coins, now_ms=now_ms, get=get, deadline=(clock, clock() + budget_s))
+
+
+def read(root, coins, *, now_ms: int, get=_get, cache: bool = True, deadline=None) -> dict:
     """`{coin: {"covered", "cvd": {usd, close_ms} | None, "book": {imbalance, at_ms} | None}}` for at most
     `MAX_MARKETS` markets; each read again `READ_EVERY_MS` after its last attempt, a failed value replaced by
-    the last good one (its instant kept)."""
+    the last good one (its instant kept). With `deadline` (`(clock, until)`), no read starts after `until`."""
     path = Path(root) / CACHE
-    try:
-        kept = json.loads(path.read_text()) if cache else {}
-    except (OSError, ValueError):
-        kept = {}
+    kept = _kept(root) if cache else {}
     out, changed = {}, False
     for coin in list(dict.fromkeys(coins))[:MAX_MARKETS]:
         was = kept.get(coin) or {}
         if was and now_ms - int(was.get("attempt_ms", 0)) < READ_EVERY_MS:
             out[coin] = {k: was.get(k) for k in ("covered", "cvd", "book")}
             continue
+        if deadline is not None and deadline[0]() >= deadline[1]:
+            break
         got = _read_one(coin, now_ms=now_ms, get=get)
         for k in ("cvd", "book"):
             if got[k] is None and was.get(k) is not None:

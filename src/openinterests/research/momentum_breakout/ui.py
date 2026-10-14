@@ -141,6 +141,11 @@ a{color:inherit;text-decoration:none}
 body.detail{padding-bottom:0}
 .wrap{max-width:1180px;margin:0 auto}
 .sec{color:#9A9A96}.mut{color:#6E6E6A}.pos{color:#4ADE80}.neg{color:#FB7185}
+.sk{display:inline-block;min-width:4.5em;min-height:1em;border-radius:6px;color:transparent!important;vertical-align:middle;
+ background:linear-gradient(90deg,#1C1C20 0%,#26262B 50%,#1C1C20 100%);background-size:200% 100%;animation:oisk 1.4s ease-in-out infinite}
+.sk.blk{display:block;width:100%;min-width:0}.sk.btn{height:44px;border-radius:12px}
+@keyframes oisk{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
 .top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
@@ -243,13 +248,49 @@ TAB_ICONS = {
 #: row keeps its last price if the stream stops. A plan's RR and a position's
 #: P&L follow the price. The next-scan countdown follows the clock.
 LIVE_JS = r"""
+//: THE SKELETON'S HELPER (the design system's, 2026-10-14): the value in place of its skeleton, or « — » on a failure
+window.oiSk={done:function(e){e.classList.remove("sk");e.removeAttribute("aria-busy");},
+  fill:function(e,html,cls){oiSk.done(e);e.innerHTML=html;(cls||"").split(" ").forEach(function(c){if(c)e.classList.add(c);});},
+  fail:function(e,text){oiSk.done(e);e.classList.add("abs");e.textContent=text||"\u2014";}};
+//: POSITIONING THE SPOT CACHE DID NOT HOLD (2026-10-14): read here from the public venues, the server's definitions
+//: (`spot.live`): CVD 24h, the six 4h candles closed, Σ (2 × taker buy quote − quote volume), its share of the volume;
+//: OB depth ±5 %, (bids − asks) ÷ (bids + asks) within 5 % of each venue's own mid, the venues summed
+(function(){
+var H4=14400000,BOOK={"binance-spot":"https://api.binance.com/api/v3/depth?symbol=%s&limit=1000",
+  "coinbase":"https://api.exchange.coinbase.com/products/%s/book?level=2"};
+function sg(x){return x<0?"\u2212":x>0?"+":"";}
+function r0(x){return (x<0?-1:1)*Math.round(Math.abs(x));}
+function tone(x){return x>0?"pos":x<0?"neg":"";}
+function msig(x){var a=Math.abs(x),u=[["B",1e9],["M",1e6],["K",1e3]];
+  for(var i=0;i<3;i++)if(a>=u[i][1])return sg(x)+"$"+(Math.round(a/u[i][1]*10)/10).toFixed(1)+u[i][0];
+  return sg(x)+"$"+Math.round(a);}
+function getj(u){return fetch(u).then(function(r){if(!r.ok)throw r.status;return r.json();});}
+function cvd(rows,now){var k=rows.filter(function(x){return +x[0]+H4<=now;}).slice(-6);
+  if(k.length<6)return null;for(var i=1;i<6;i++)if(+k[i][0]-+k[i-1][0]!==H4)return null;
+  var usd=0,vol=0;k.forEach(function(x){usd+=2*(+x[10])-(+x[7]);vol+=+x[7];});return {usd:usd,vol:vol};}
+function band(k){var mid=(+k.bids[0][0]+ +k.asks[0][0])/2,b=0,a=0;
+  k.bids.forEach(function(l){if(+l[0]>=mid*0.95)b+=l[0]*l[1];});k.asks.forEach(function(l){if(+l[0]<=mid*1.05)a+=l[0]*l[1];});
+  return [b,a];}
+window.oiSpot={cvd:cvd,band:band,msig:msig};
+document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
+  getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
+    var c=cvd(rows,Date.now());if(!c)throw 0;var s=c.vol>0?r0(c.usd/c.vol*100):null;
+    oiSk.fill(e,msig(c.usd)+(s!==null?" <em>"+sg(s)+Math.abs(s)+" % of volume</em>":""),tone(c.usd));
+  }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
+document.querySelectorAll('[data-sk="book"]').forEach(function(e){
+  var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
+  Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){
+    var b=0,a=0;bs.forEach(function(k){var s=band(k);b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
+    var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+" %",tone(im));
+  }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
+})();
 (function(){
 var last={main:null,test:null};
 function dec(x){x=Math.abs(x);if(!x)return 2;var e=Math.floor(Math.log10(x));return Math.max(0,Math.min(6,4-e));}
 function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
 function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach(function(r){
   var v=mids[r.dataset.coin];if(v===undefined)return;var p=+v;
-  r.querySelectorAll("[data-px]").forEach(function(e){e.textContent=money(p);});
+  r.querySelectorAll("[data-px]").forEach(function(e){e.textContent=money(p);oiSk.done(e);});
   r.querySelectorAll("[data-fig]").forEach(function(f){
   var sh=r.dataset.side==="short";
   if(r.dataset.kind==="plan"){var s=+r.dataset.stop,t=+r.dataset.target;
@@ -275,6 +316,8 @@ function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids"){last[net]=d.data.mids;upd(net,d.data.mids);held(net,d.data.mids);
     document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:d.data.mids}}));}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
+//: A PRICE THE SERVER LACKED AND NO TICK BROUGHT within 15 s: « — », as before (2026-10-14)
+setTimeout(function(){document.querySelectorAll("[data-px].sk").forEach(function(e){oiSk.fail(e);});},15000);
 if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
 if(document.querySelector('[data-net="test"]'))stream("test","wss://api.hyperliquid-testnet.xyz/ws");
 function tick(){var n=document.getElementById("nextscan");if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));
@@ -305,6 +348,12 @@ document.addEventListener("click",function(e){document.querySelectorAll("details
   if(!d.contains(e.target))d.removeAttribute("open");});});
 })();
 """
+
+
+def skeleton(tag: str = "b", *, cls: str = "", attrs: str = "") -> str:
+    """THE SKELETON (the design system's, 2026-10-14): a value the page loads after it is served, a shimmering block
+    of its width, no word — `window.oiSk` (`LIVE_JS`) puts the value in its place, or « — » on a real failure."""
+    return f'<{tag} class="{(cls + " ") if cls else ""}sk" aria-busy="true"{attrs}></{tag}>'
 
 
 def logo(coin: str) -> str:

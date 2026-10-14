@@ -280,8 +280,12 @@ DECIDE_JS = r"""
     if (i >= 0) t = t.slice(i + 2);
     return t.charAt(0).toLowerCase() + t.slice(1);
   }
-  function line(text, ok) { if (st) { st.textContent = text; st.className = ok ? "ok" : "no"; } }
+  function line(text, ok) { if (st) { st.textContent = text; st.className = ok ? "ok" : "no"; st.removeAttribute("aria-busy"); } }
   function status(s) {
+    //: THE LEVERAGE WAITED AS A SKELETON (2026-10-14): the desk's, or « — » when it answers none
+    document.querySelectorAll("[data-lev]").forEach(function (e) {
+      if (s && s.lev) { e.textContent = s.lev + "\u00d7 isolated"; e.classList.remove("sk"); e.removeAttribute("aria-busy"); }
+      else if (e.classList.contains("sk")) { e.classList.remove("sk"); e.removeAttribute("aria-busy"); e.textContent = "\u2014"; } });
     if (!st) return false;
     if (!s) { line("Not takeable · decisions here are unavailable now"); return true; }
     var why = null, own = st.dataset.block || "";
@@ -292,7 +296,6 @@ DECIDE_JS = r"""
     else if (own) why = own;
     else if (s.panel === "recommendation") why = "not listed on Testnet";
     else if (s.block) why = s.block;
-    if (s.lev) document.querySelectorAll("[data-lev]").forEach(function (e) { e.textContent = s.lev + "\u00d7 isolated"; });
     if (why) { line("Not takeable · " + why); return true; }
     if (s.panel === "confirming") {
       line(fresh && s.quote && s.quote.id === fresh ? "New figures · confirm again" : "Approved · confirm to send", true);
@@ -401,7 +404,8 @@ DECIDE_JS = r"""
 def decision_panel(f) -> str:
     """The panel's place on the page; its state is read live from the desk."""
     return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
-            f'<p class="muted">Reading the decision…</p></div><script>{DECIDE_JS}</script>')
+            #: THE PANEL WAITS AS A SKELETON (2026-10-14), no sentence: the desk's answer draws it
+            f'<div class="sk blk btn" aria-busy="true"></div></div><script>{DECIDE_JS}</script>')
 
 
 def pair_page(rendered_ms: int) -> str:

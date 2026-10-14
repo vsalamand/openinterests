@@ -25,7 +25,7 @@ def _page(tmp_path, monkeypatch, rule):
 def test_the_trade_page_of_a_time_exit(tmp_path, monkeypatch):
     page = _page(tmp_path, monkeypatch, TIME)
     t = text(page)
-    card = t[t.index("Entry"):t.index("Reading the decision…")]
+    card = t[t.index("Entry"):t.index("Positioning")]
     assert card[card.index("Target") + 2:card.index("Target") + 4] == ["Exit rule", "18 × 4h"]
     pinned("rec-trade-page-time-exit.html", page, "web")
 

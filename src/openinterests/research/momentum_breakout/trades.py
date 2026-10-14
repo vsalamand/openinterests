@@ -377,7 +377,7 @@ def _performance_gross(fiches, *, summary, closes, positions) -> str:
 # -- Trade and Order -----------------------------------------------------------------------
 
 def _head(coin, back, f=None) -> str:
-    return market.head(coin, None, back=back, strategy=ui.strategy_name(f) if f else "").replace('<div class="end"><div class="px" data-px>—</div></div>', "")
+    return market.head(coin, None, back=back, strategy=ui.strategy_name(f) if f else "").replace(f'<div class="end">{ui.skeleton("div", cls="px", attrs=" data-px")}</div>', "")
 
 
 def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, capture=None, oi_24h=None,

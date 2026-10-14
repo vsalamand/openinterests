@@ -69,7 +69,7 @@ def _scene(root):
         with gzip.open(path, "at") as out:
             out.write(json.dumps({"t_ms": at, "ctx": {"ZRO": [oi] + CTX[1:]}}) + "\n")
     capture = {"t_ms": NOW, "ctx": {"ZRO": CTX}, "prev_day": {"ZRO": "2.33"}}
-    tops = trade_top.tops(root, [f], now_ms=NOW, capture=capture, get=lambda u: (_ for _ in ()).throw(OSError()))
+    tops = trade_top.tops(root, [f], now_ms=NOW, capture=capture)
     return market.pages([f], root=root, capture=capture, marks={"ZRO": D("2.0462")}, scan=None, now_ms=NOW,
                         tops=tops)["market/zro/index.html"]
 

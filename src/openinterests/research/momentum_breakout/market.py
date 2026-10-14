@@ -315,8 +315,11 @@ def head(coin: str, price, *, back: str, chip: str = "", strategy: str = "") -> 
     sub = f"{h(strategy)} · Hyperliquid perp" if strategy else "Hyperliquid perp"
     return (f'<a class="backbtn" href="{h(back)}" aria-label="Back">{BACK}</a>'
             f'<div class="hrow">{ui.logo(coin)}<div class="mid"><div class="name">{h(market_name(coin))}{dex}</div>'
-            f'<div class="sub">{sub}</div></div><div class="end"><div class="px" data-px>'
-            f'{h(price_text(price)) if price is not None else "—"}</div>{chip}</div></div>')
+            f'<div class="sub">{sub}</div></div><div class="end">'
+            #: A PRICE THE SERVER LACKS waits as a skeleton for the first tick (2026-10-14)
+            + (f'<div class="px" data-px>{h(price_text(price))}</div>' if price is not None
+               else ui.skeleton("div", cls="px", attrs=" data-px"))
+            + f'{chip}</div></div>')
 
 
 def stats(coin: str, capture: "dict | None", *, now_ms: int) -> str:
@@ -456,7 +459,8 @@ def dock_decision(f) -> str:
 
 def chart_html(p) -> str:
     #: THE SPOT CVD PANE under the chart, only with a Binance spot pair (2026-10-14): hidden until the browser reads it
-    cvd = '<div class="cvdbox" id="oicvd" hidden></div>' if (p or {}).get("cvd") else ""
+    #: A BLOCK OF ITS HEIGHT UNTIL THEY ARRIVE, never an empty pane (2026-10-14); hidden when they cannot be read
+    cvd = '<div class="cvdbox sk blk" id="oicvd" aria-busy="true"></div>' if (p or {}).get("cvd") else ""
     return ('<div class="chartbox" id="oichart"></div>' + cvd + chart.switch_bar("oitf")
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js"))
 

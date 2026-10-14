@@ -25,9 +25,14 @@ roll; the decision values a scan draws from them are kept with its plans.
 """
 from __future__ import annotations
 
+import contextlib
 import gzip
+import io
 import json
+import os
+import re
 import time
+import zlib
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -201,16 +206,103 @@ def prune(root, *, now_ms: int) -> list:
     return removed
 
 
+#: A LINE'S INSTANT, READ BEFORE THE LINE (2026-10-14, the minute's render): `append` writes `t_ms` first; a line
+#: written otherwise is decoded whole to learn it — never skipped.
+_T_MS = re.compile(r'\{"t_ms":\s*(-?\d+)\s*[,}]')
+#: ONE RENDER'S DAY FILES (`memo`): {path: (stat, compressed bytes, index, {index: decoded})}; None outside a
+#: render. The file is kept COMPRESSED (the memory limit of 200 MB of the minute's service): `append` writes one gzip
+#: member per capture, and a capture is decoded by decompressing its own member again.
+_MEMO: "dict | None" = None
+_CHUNK = 1 << 16
+
+
+@contextlib.contextmanager
+def memo():
+    """WITHIN ONE RENDER, EACH DAY FILE IS DECOMPRESSED ONCE and each capture decoded once, whatever the number
+    of readers — a file changed meanwhile (its size or time) is read again; nothing is kept afterwards."""
+    global _MEMO
+    outer = _MEMO
+    if outer is None:
+        _MEMO = {}
+    try:
+        yield
+    finally:
+        if outer is None:
+            _MEMO = None
+
+
+def _t_of(line: str) -> int:
+    m = _T_MS.match(line)
+    return int(m.group(1)) if m else int(json.loads(line)["t_ms"])
+
+
+def _read_day(path: Path) -> bytes:
+    return path.read_bytes()
+
+
+def _members(data: bytes) -> "list | None":
+    """`[(t_ms, start, end, k)]`: each line, its gzip member's bounds in `data` and its rank in the member; None when
+    a member does not end its last line (a line across members: the caller reads the file whole)."""
+    view, pos, n, out = memoryview(data), 0, len(data), []
+    while pos < n:
+        d, parts, fed = zlib.decompressobj(31), [], pos
+        while not d.eof:
+            if fed >= n:
+                raise EOFError("Compressed file ended before the end-of-stream marker was reached")
+            chunk = view[fed:fed + _CHUNK]
+            parts.append(d.decompress(chunk))
+            fed += len(chunk)
+        end = fed - len(d.unused_data)
+        text = b"".join(parts).decode()
+        if text and not text.endswith("\n"):
+            return None
+        out += [(_t_of(line), pos, end, k) for k, line in enumerate(text.split("\n")[:-1])]
+        pos = end
+    return out
+
+
+def _memo_of(path: Path):
+    st = os.stat(path)
+    key, got = str(path), _MEMO.get(str(path))
+    if got is None or got[0] != (st.st_mtime_ns, st.st_size):
+        data = _read_day(path)
+        index = _members(data)
+        if index is None:                               # never written so: its lines, decompressed
+            with gzip.open(io.BytesIO(data), "rt") as f:
+                lines = list(f)
+            data, index = lines, [(_t_of(line), i, i, 0) for i, line in enumerate(lines)]
+        got = _MEMO[key] = ((st.st_mtime_ns, st.st_size), data, index, {})
+    return got
+
+
+def _indexed(path: Path):
+    """`(t_ms, decode)` of each line of a day file, in order; `decode()` gives the capture."""
+    if _MEMO is None:
+        with gzip.open(path, "rt") as f:
+            for line in f:
+                yield _t_of(line), (lambda line=line: json.loads(line))
+        return
+    _stat, data, index, decoded = _memo_of(path)
+    for i, (t, start, end, k) in enumerate(index):
+        def decode(i=i, start=start, end=end, k=k):
+            if i not in decoded:
+                line = (data[start] if isinstance(data, list)
+                        else zlib.decompress(data[start:end], 31).decode().split("\n")[k])
+                decoded[i] = json.loads(line)
+            return decoded[i]
+        yield t, decode
+
+
 def _captures(root, first_ms: int, last_ms: int):
-    """Every capture read between two instants, from the day files they span."""
+    """Every capture read between two instants, from the day files they span — only those lines decoded."""
     days = {_day(first_ms), _day(last_ms)}
     for day in sorted(days):
         path = Path(root) / f"{PREFIX}{day}{SUFFIX}"
         if not path.exists():
             continue
-        with gzip.open(path, "rt") as f:
-            for line in f:
-                capture = json.loads(line)
+        for t, decode in _indexed(path):
+            if first_ms <= t <= last_ms:
+                capture = decode()
                 if first_ms <= capture["t_ms"] <= last_ms:
                     yield capture
 
@@ -257,13 +349,11 @@ def latest(root, *, now_ms: int) -> "dict | None":
         if not path.exists():
             continue
         last = None
-        with gzip.open(path, "rt") as f:
-            for line in f:
-                c = json.loads(line)
-                if c["t_ms"] <= now_ms:
-                    last = c
+        for t, decode in _indexed(path):
+            if t <= now_ms:
+                last = decode
         if last is not None:
-            return last
+            return last()
     return None
 
 
