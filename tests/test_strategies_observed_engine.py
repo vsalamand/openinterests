@@ -56,8 +56,10 @@ def test_an_observed_version_alone_issues_no_recommendation_no_card_no_markets_r
     obs.write(root, out["observed"])
     assert out["issued"] == 0 and out["strategies"] == []
     assert recs.read(root) == [] and recs.open_ones(root, NOW) == []
-    #: THE CIRCUIT'S FOLDER CONTAINS NONE OF ITS RECORDS: its pass record only
-    assert sorted(p.name for p in (root / recs.DIR).iterdir()) == ["closes.jsonl"]
+    #: THE CIRCUIT'S FOLDER CONTAINS NONE OF ITS RECORDS: its pass record, and the rules read again at the close
+    #: (`engine.recheck`, lot 1) — of no recommendation
+    assert sorted(p.name for p in (root / recs.DIR).iterdir()) == ["closes.jsonl", "now.json"]
+    assert json.loads((root / recs.DIR / "now.json").read_text())["recs"] == {}
     assert "watched" not in (root / recs.DIR / "closes.jsonl").read_text()
     assert [r["instrument"] for r in obs.read(root, "watched")] == ["AVAX"]
     #: NO CARD, NO INTENTION: the notifier finds nothing to list or propose
