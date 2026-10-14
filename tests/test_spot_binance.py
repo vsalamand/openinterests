@@ -46,7 +46,9 @@ class Venue:
 
 def test_the_taker_fields_are_read_from_a_real_row():
     assert bs.values(REAL) == {"volume": "47.18100900", "quote_volume": "202366.13839304",
-                               "taker_buy": "35.16050300", "taker_sell": "12.02050600", "trades": 171}
+                               "taker_buy": "35.16050300", "taker_sell": "12.02050600",
+                               "taker_buy_quote": "150952.47794304", "taker_sell_quote": "51413.66045000",
+                               "trades": 171}
 
 
 def test_the_weight_limit_is_read_from_exchange_info_and_the_run_keeps_a_quarter():
