@@ -52,3 +52,61 @@ def role(c: dict) -> str:
     if e in ("level.key", "level.condition") and c.get("comparison") in LEVEL_EVENTS:
         return EVENT
     return ELEMENTS[e]
+
+
+#: A CRITERION'S ROLE IN A VERSION (swing product mandate, lot 6a): what the trader reads it as, in this table's own
+#: terms — the TRIGGER is the event (WHY's card, never read again); CONTEXT and ABSTAIN are conditions, read again in
+#: the Conditions block. A version written before has no role: it reads exactly as before. One version's roles are
+#: all or none (`check`); the evaluation never reads them — every criterion must pass, whatever its role.
+CONTEXT, TRIGGER, ABSTAIN = "context", "trigger", "abstain"
+ROLES = (CONTEXT, TRIGGER, ABSTAIN)
+#: AN ABSTENTION IS WRITTEN AS THE CRITERION THAT MUST PASS (docs/strategies/README.md): « abstains when ADX 14 · 1D
+#: over 25 » is stored « below 25 »; passing means « not in the abstention condition ». It is SHOWN as its exact
+#: complement, so only these comparisons take the role — comparison → the abstention's sign (every one judged strict)
+ABSTAINS = {"above": "≤", "below": "≥", "at_most": ">", "at_least": "<", "between": "outside",
+            "closes_above": "≤", "closes_below": "≥", "fast_above": "≤", "fast_below": "≥"}
+
+
+def declared(c: dict) -> "str | None":
+    """The role a version wrote on the criterion, or None (a version without roles)."""
+    return c.get("role")
+
+
+def allowed(c: dict) -> tuple:
+    """The roles the criterion may take: an event is the trigger; a condition context, or abstain when its
+    comparison has an exact complement (a level's close is not one); a retired element none."""
+    kind = role(c)
+    if kind == EVENT:
+        return (TRIGGER,)
+    if kind == CONDITION:
+        exact = c.get("comparison") in ABSTAINS and not c["element"].startswith("level.")
+        return (CONTEXT, ABSTAIN) if exact else (CONTEXT,)
+    return ()
+
+
+def check(criteria: list) -> list:
+    """`(index, error)` for each criterion whose role does not fit: an unknown role, a role its kind refuses, or a
+    criterion without one in a version with roles."""
+    if not any(isinstance(c, dict) and "role" in c for c in criteria):
+        return []
+    out = []
+    for i, c in enumerate(criteria):
+        if not isinstance(c, dict) or c.get("element") not in ELEMENTS:
+            continue                                    # the criterion's own error says why
+        if "role" not in c:
+            out.append((i, "every criterion of a version with roles has one"))
+        elif c["role"] not in allowed(c):
+            out.append((i, f"{c['role']!r} not in {list(allowed(c))}"))
+    return out
+
+
+def fill(criteria: list) -> list:
+    """Once one criterion has a role, each other without one — or with one its kind refuses — gets its default:
+    an event the trigger, a condition context. Without any role, untouched. In place; returned."""
+    if any("role" in c for c in criteria):
+        for c in criteria:
+            if c.get("role") not in allowed(c):
+                c.pop("role", None)
+                if allowed(c):
+                    c["role"] = allowed(c)[0]
+    return criteria

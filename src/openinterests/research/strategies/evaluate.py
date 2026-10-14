@@ -567,6 +567,15 @@ def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
     return Verdict(e, *out)
 
 
+def _role(c: dict, v: Verdict) -> Verdict:
+    """AN ABSTENTION MET (lot 6a): the verdict unchanged — it fails, so it blocks — its reason saying the strategy
+    abstains and why (« abstains · ADX D ≥ 25 »). Every other verdict, an undecidable abstention's included, as is."""
+    if c.get("role") != "abstain" or v.state != FAIL:
+        return v
+    from .trade_top import abstains_when
+    return Verdict(v.element, v.state, v.value, v.at_ms, f"abstains · {abstains_when(c)}")
+
+
 def evaluate(doc: dict, r: Reading) -> dict:
     """{"universe": Verdict, "verdicts": [Verdict…], "selected": bool, "first": Verdict | None}."""
     floor = D(doc["selection"]["universe"]["notional_24h_floor"])
@@ -582,6 +591,6 @@ def evaluate(doc: dict, r: Reading) -> dict:
                       None if ok else f"24 h volume ≤ ${(floor / 1_000_000).normalize():f} M")
     f = _Facts(r)
     verdicts = [Verdict(c["element"], OFF, None, None, "inactive: its settings kept, not judged")
-                if c.get("enabled") is False else judge(c, r, f) for c in doc["selection"]["criteria"]]
+                if c.get("enabled") is False else _role(c, judge(c, r, f)) for c in doc["selection"]["criteria"]]
     first = next((v for v in [uni, *verdicts] if v.state not in (PASS, OFF)), None)
     return {"universe": uni, "verdicts": verdicts, "selected": first is None, "first": first}

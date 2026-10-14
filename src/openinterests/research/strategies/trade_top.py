@@ -196,6 +196,34 @@ def gap_part(g) -> "list | None":
     return [(f"{'+' if g > 0 else '−' if g < 0 else ''}{abs(g):.1f} pts", "pos" if g > 0 else "neg" if g < 0 else "")]
 
 
+def named(c: dict) -> str:
+    """A condition's short name, a Builder criterion's window said: « ADX D », « Δ 24h », « RSI 4h » (lot 6a)."""
+    e, w = c["element"], (c.get("params") or {}).get("window")
+    label = SHORT.get(e, e)
+    return label if not (e.startswith("m.") and w) or e == "m.close_vs_ema" else f"{label} {_TF.get(w, w)}"
+
+
+_TF = {"1D": "D", "1W": "W"}
+
+
+def abstain_rule(c: dict) -> str:
+    """AN ABSTENTION'S OWN RULE (lot 6a): the stored criterion's exact complement (`roles.ABSTAINS`) — stored
+    « < 0.01 %/h », it reads « ≥ 0.01 %/h »; stored « −12 %–+12 % », « outside −12 %–+12 % »."""
+    from . import roles
+    sign, cmp = roles.ABSTAINS[c["comparison"]], c["comparison"]
+    if cmp == "between":
+        return f"outside {_rule(c)}"
+    if c["element"] == "m.ema_vs_ema":
+        return f"EMA {c['params']['fast']} {sign} EMA {c['params']['slow']}"
+    said, n = re.subn(r"[<>≤≥]", sign, _rule(c), count=1)
+    return said if n else f"not {said}"
+
+
+def abstains_when(c: dict) -> str:
+    """« ADX D ≥ 25 », « Funding ≥ 0.01 %/h »: what makes the strategy abstain, in the Conditions' words."""
+    return f"{named(c)} {abstain_rule(c)}"
+
+
 def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detection_volume=None, now_ms: int) -> dict:
     """THE CHECKLIST (Vincent, 2026-10-13, the designer's v5 with his corrections): the CONDITIONS of the version
     only (`roles`), one row each — `{label, rule, detection, now, state}`, state `pass` (white), `fail` (red),
