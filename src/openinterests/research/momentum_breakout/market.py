@@ -995,10 +995,7 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
                      sale_qty=sale[0]["qty"] if sale else size, rested=(bool(sale), bool(stops)))
             + _row("Liq. · Margin", (f"{h(price_text(hl['liq']))} · ${_q(hl['margin']):,}"
                                      + (" cross" if hl["cross"] else "")) if hl and hl["liq"] is not None else "—")
-            + _row("Funding", h(money(hl["funding"])) if hl else "—")
-            #: THE EXIT RULE IN FORCE (Vincent, 2026-10-13): the version carries none of its own today — the stop or
-            #: the Target ends the trade
-            + _row("Exit", f"Stop {h(price_text(stop))} · Target {h(price_text(f['target']['price']))}"))
+            + _row("Funding", h(money(hl["funding"])) if hl else "—"))
     loss = pnl is not None and pnl < 0
     lev = {"value": hl["leverage"], "cross": hl["cross"]} if hl else None
     return (f'<div class="held{" loss" if loss else ""}" data-net="test" data-coin="{h(coin)}" data-kind="held" '
