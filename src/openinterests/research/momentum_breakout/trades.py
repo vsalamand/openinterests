@@ -226,6 +226,13 @@ def _realized(taken, label="Realized P&amp;L") -> str:
                  sum((D(str(x[3])) for x in known if x[3] is not None), D(0)), unknown=len(taken) - len(known))
 
 
+RULE_EXITS = {"thesis exit": "Thesis exit", "time exit": "Time exit"}
+
+
+def _outcome(summary, f) -> "str | None":
+    return ((summary.get((f.get("approval") or {}).get("intention_id")) or {}).get("closed") or {}).get("outcome")
+
+
 def journal_body(fiches, *, summary, closes, nets=None) -> str:
     """Taken by default, Not taken beside it — the same figures on both. Given `nets`, each trade NET, its
     strategy named on its line (swing product mandate, lot 4)."""
@@ -242,6 +249,8 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
     rows_t = "".join(
         f'<a class="row ledger" href="{h(f["href"])}">{ui.logo(f["instrument"])}<div class="mid">'
         f'<div class="name">{ui.name(f["instrument"])}</div><div class="sub">{market.close_word(f)} · '
+        #: THE RULE AFTER THE FILL'S EXIT, SAID (lot 6b): « Thesis exit », « Time exit »
+        + (f'{h(RULE_EXITS[_outcome(summary, f)])} · ' if _outcome(summary, f) in RULE_EXITS else "")
         + (f'{h(ui.strategy_name(f))} · ' if nets is not None else "")
         + f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px '
         f'{"sec" if pnl is None else "neg" if pnl < 0 else "pos"}">'

@@ -162,6 +162,8 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
         #: recorded, the trigger the engine recorded (none on a record written before)
         "rec_signal": {"close_ms": _ms(r.get("close")), "verdicts": r.get("verdicts") or [],
                        "trigger": r.get("trigger")},
+        #: THE RULE AFTER THE FILL the record carries (lot 6b); none: held to the stop or the Target
+        "exit_rule": r.get("exit_rule"),
     }
 
 

@@ -17,6 +17,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
+from openinterests.research import exit_rules as xr
+
 from . import ui
 
 D = Decimal
@@ -135,6 +137,8 @@ def decide_card(f, n, *, base, price=None, funding=None) -> str:
     #: grisé »); the leverage on its own row, the quote's, « — » until the desk answers
     rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(basis))}")
             + _row("Stop", h(price_text(stop))) + _row("Target", h(price_text(target)))
+            #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it
+            + _row("Exit rule", h(xr.text(f.get("exit_rule"))))
             + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare"))
     if n["qty"] is None:
         rows += _row("Risk", "—") + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
@@ -286,7 +290,17 @@ def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base,
 
 
 
-def position_card(f, pos, hl, orders, net=None) -> str:
+def exit_rule_text(f, now_ms) -> str:
+    """The position's rule; a time exit with the closes left (lot 6b)."""
+    rule = f.get("exit_rule")
+    left = None
+    if now_ms is not None and xr.kind(rule) == xr.TIME and (f.get("execution") or {}).get("declared"):
+        opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
+        left = xr.remaining(rule, opened, now_ms)
+    return xr.text(rule) + (f" · {left} left" if left is not None else "")
+
+
+def position_card(f, pos, hl, orders, net=None, now_ms=None) -> str:
     """P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, and Close position. Given `net`
     (`testnet.provisional` and the entry's `fees_usd`), the P&L is net so far — the entry's fees and the funding
     accrued counted, its R provisional — and a Fees · Funding row says both (swing product mandate, lot 4)."""
@@ -321,7 +335,7 @@ def position_card(f, pos, hl, orders, net=None) -> str:
             #: THE GREY DISTANCES LEAVE, as on the trade card (Vincent, 2026-10-14); « resting ✓ » stays: a state
             + _row("Stop", h(price_text(stop)), h(rest(bool(stops)).lstrip(" ·")))
             + _row("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")))
-            + _row("Exit rule", "Stop · Target")
+            + _row("Exit rule", h(exit_rule_text(f, now_ms)))
             + (_row("Fees · Funding", f'{h(money(-net["fees_usd"]))} · {h(money(net["funding_usd"]))}')
                if carry is not None else _row("Fees · Funding", "unknown") if net is not None else "")
             + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(value, '1'):,}", h(liq))
@@ -339,7 +353,7 @@ def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps, net=Non
     #: THE LEVERAGE ONCE: on its own row in the card (2026-10-14), no longer in the status line
     status = _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>")
     #: THE POSITION FIRST, then WHY's event and chart, Positioning right under it, the conditions (2026-10-14)
-    return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders, net)
+    return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders, net, now_ms)
             + why(top.get("sig"), chart_block(p))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f))

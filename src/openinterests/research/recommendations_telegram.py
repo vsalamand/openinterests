@@ -160,6 +160,7 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
     lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.px(n['limit'])))}")
     lines.append(f"Stop loss {_b(tg.px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
     lines.append(f"Target {_b(tg.px(n['target']))} " + esc(f"· {r['target']['kind']}"))
+    lines.append(f"Exit rule {_b(esc(xr.text(r.get('exit_rule'))))}")
     where = "the buy limit" if _long(r) else "the sell limit"
     if n["rr"] is not None:
         lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.px(n['limit'])}"))

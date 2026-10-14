@@ -200,7 +200,7 @@ class Editor:
                 #: one module, or several at once — an entry changed with the stop it needs
                 changes = op.get("modules") or {op["module"]: op["value"]}
                 for module, value in changes.items():
-                    if module not in ("direction", "entry", "stop", "target", "validity"):
+                    if module not in ("direction", "entry", "stop", "target", "validity", "after_fill"):
                         raise Refused(f"{module!r} is not a module of a plan")
                     comp[module] = value
             elif kind == "risk":

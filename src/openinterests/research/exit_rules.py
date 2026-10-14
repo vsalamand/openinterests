@@ -42,6 +42,17 @@ def sealed(rule) -> str:
     return ""
 
 
+def text(rule) -> str:
+    """THE RULE, AS A ROW SHOWS IT (UX-1 mock-up, lot 6b): « Stop · Target » for a hold, « 12 × 4h » for a time exit,
+    « 4h close < C 1.9728 » for a structural exit — a value, never a sentence."""
+    k = kind(rule)
+    if k == TIME:
+        return f"{rule['n']} × {rule['timeframe']}"
+    if k == STRUCTURAL:
+        return f"{rule['timeframe']} close {'<' if rule['side'] == 'below' else '>'} {rule['name']} {rule['price']}"
+    return "Stop · Target"
+
+
 def time_due_ms(rule, fill_ms: int) -> int:
     """The instant of the N-th close of the timeframe after the fill — candle 1 is the FIRST CLOSE AFTER the fill
     (Vincent, 2026-10-14, revision 2): a fill at 12:57 reads 16:00 as close 1; a fill at 16:00:00.000 exactly, 20:00."""
