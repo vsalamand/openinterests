@@ -81,7 +81,27 @@ def pilote(config, *, transport=None, market=None, render=None, demo=False) -> P
 
 
 def render_live(snap, paper_dir) -> None:
-    """The pilot's render: the five pages of the live snapshot, now."""
+    """The pilot's render: the five pages of the live snapshot, now — its capture reads sharing one
+    decompression per day file (`capture.memo`)."""
+    from openinterests.research.momentum_breakout import capture
+    with capture.memo():
+        _render_live(snap, paper_dir)
+    refresh_spot()
+
+
+def refresh_spot() -> None:
+    """THE SPOT VALUES THE PAGES SHOW, read again once they are written (2026-10-14: never in the render): the
+    markets the render asked, within `spot.live.REFRESH_BUDGET_S`; the next minute's pages show them."""
+    try:
+        from openinterests.research.spot import live
+        racine = mb_pages.momentum_root(os.environ)
+        if racine:
+            live.refresh(racine, now_ms=int(time.time() * 1000))
+    except Exception:                                   # noqa: BLE001
+        logging.getLogger(__name__).exception("spot values not refreshed")
+
+
+def _render_live(snap, paper_dir) -> None:
     brut = driver_path().read_bytes()
     site = Path(paper_dir) / "site"
     fiches = momentum_fiches()

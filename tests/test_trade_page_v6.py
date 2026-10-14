@@ -23,7 +23,7 @@ def _decide(tmp_path, f, capture, *, top_extra=None, marks=None):
     (tmp_path / "strategies" / "ttttt").mkdir(parents=True, exist_ok=True)
     (tmp_path / "strategies" / "ttttt" / "v4.json").write_text(json.dumps(TTTTT))
     f["strategy"] = {"id": "ttttt", "name": "Ttttt", "version": 4}
-    tops = trade_top.tops(tmp_path, [f], now_ms=NOW, capture=capture, get=lambda u: (_ for _ in ()).throw(OSError()))
+    tops = trade_top.tops(tmp_path, [f], now_ms=NOW, capture=capture)
     tops[f["plan_id"]].update(top_extra or {})
     return market.pages([f], root=tmp_path, capture=capture, marks=marks, scan=None,
                         now_ms=NOW, tops=tops)["market/io/index.html"]

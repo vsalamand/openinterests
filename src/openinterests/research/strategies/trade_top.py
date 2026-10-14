@@ -9,7 +9,7 @@ v3, the main view validated):
   funding, the open interest against 72 h or 24 h before), judged by the evaluator's own judges and said
   « ✗ name · now · rule »; and the kept 4h candles older than the last close, « Stale · name · as-of ».
 
-- the SPOT values of the overview, read live (`spot.live`).
+- the SPOT values of the overview, from the cache the refresh after each render keeps (`spot.live`).
 
 Outside the order path (the pages receive what this computes, `pages.render_live(top=…)`): read only, nothing
 here judges a recommendation again or changes one."""
@@ -322,17 +322,18 @@ def groups(doc: "dict | None") -> "list | None":
     return [x for x in out if x[1]]
 
 
-def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
+def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
     """`{plan_id: {"sig", "alerts", "spot"}}` of each recommendation's plan among `fiches` — its version read from
     the store, the open interests 72 h and 24 h before from the captures, its kept candles' close, the spot values
-    of the markets with a recommendation or a position (`spot.live.read`)."""
+    of the markets with a recommendation or a position from their cache alone (`spot.live.cached`: no venue is read
+    in the render, `spot.live.refresh` reads them after it)."""
     from openinterests.research.momentum_breakout import capture as cap
     from openinterests.research.spot import live
     from . import store
     recs = [f for f in fiches if f.get("rec_signal") is not None]
     coins = [f["instrument"] for f in recs] + sorted(positions)
     try:
-        spot = live.read(root, coins, now_ms=now_ms, **({"get": get} if get else {}))
+        spot = live.cached(root, coins)
     except Exception:                                   # noqa: BLE001 — unknown, never the page unrendered
         spot = {}
     oi_72h, oi_24h = (cap.open_interests_at(root, now_ms - cap.D_MINUS_3_MS),
@@ -341,21 +342,30 @@ def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
         now_doc = json.loads((Path(root) / "recommendations" / "now.json").read_text())
     except (OSError, ValueError):
         now_doc = None
-    out = {}
+    from openinterests.research.momentum_breakout import chart
+    #: ONE READ PER VERSION AND PER MARKET'S CANDLES in a render (2026-10-14): the ended recommendations accumulate
+    docs, closes, out = {}, {}, {}
+
+    def version(s):
+        key = (s.get("id"), s.get("version"))
+        if key not in docs:
+            try:
+                docs[key] = store.load(root, *key)
+            except Exception:                           # noqa: BLE001 — the record's own words then
+                docs[key] = None
+        return docs[key]
+
     for f in recs:
-        s = f.get("strategy") or {}
-        try:
-            doc = store.load(root, s.get("id"), s.get("version"))
-        except Exception:                               # noqa: BLE001 — the record's own words then
-            doc = None
+        doc = version(f.get("strategy") or {})
         issued = (f.get("entry") or {}).get("at")
         vol = cap.value_at(root, f["instrument"], _ms(issued), cap.DAY_NOTIONAL) if issued else None
         check = checklist(f, doc, capture=capture, now_doc=now_doc, oi_72h=oi_72h, oi_24h=oi_24h,
                           detection_volume=None if vol is None else vol[0], now_ms=now_ms)
         from openinterests.research.spot import lists
         venues = ", ".join(lists.VENUES[v][0].split()[0] for v in lists.sources(f["instrument"])) or "—"
-        from openinterests.research.momentum_breakout import chart
-        kept, last = chart.kept_close(root, f["instrument"]), now_ms // H4 * H4
+        if f["instrument"] not in closes:
+            closes[f["instrument"]] = chart.kept_close(root, f["instrument"])
+        kept, last = closes[f["instrument"]], now_ms // H4 * H4
         #: THE PAGE'S DATA STALE (a blocking reason, v6): the candles or the rules read before the last close
         stale = [x for x in (kept if kept is not None and kept < last else None, check.get("stale_close_ms"))
                  if x is not None]
