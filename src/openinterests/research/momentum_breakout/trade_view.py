@@ -207,7 +207,8 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
                        f'{"−" if fh < 0 else ""}{abs(fh):.4f} %/h', old)]
     else:
         cells += [cell("OI · 24h", None, why="not captured"), cell("Funding", None, why="not captured")]
-    return (f'<div class="sec">Context</div><div class="ctx"><div class="row4">{"".join(cells)}</div>'
+    #: « POSITIONING » (Vincent, 2026-10-14): the four measures, right under the chart and its CVD pane
+    return (f'<div class="sec">Positioning</div><div class="ctx"><div class="row4">{"".join(cells)}</div>'
             f'<div class="foot">CVD · {h(cvd_source or "—")} · Book · {h(venues)} · Perps · Hyperliquid · '
             f'{h(ui.paris(at_ms)) if at_ms else "—"}</div></div>')
 
@@ -220,12 +221,12 @@ def chart_block(p) -> str:
 def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base, price=None) -> str:
     own = "not listed on Testnet" if not executable else (
         f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None)
-    #: THE SIGNAL AND ITS LEVELS BEFORE THE ORDER (Vincent, 2026-10-13, on the v6 screens): WHY's event and chart, then
-    #: the order block — side by side on a desktop, chart left —, then the conditions and the context
+    #: THE SIGNAL, ITS LEVELS AND THE POSITIONING BEFORE THE ORDER (Vincent, 2026-10-13 and 2026-10-14): WHY's event
+    #: and chart with its CVD pane, Positioning right under them — the left column on a desktop —, the order block
+    #: (right on a desktop, next on a phone), then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
-            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
-            + '<div class="dside">' + decide_card(f, n, base=base, price=price) + "</div></div>"
-            + conditions(top.get("check"))
+            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
-                      at_ms=(capture or {}).get("t_ms"),
-                      now_ms=now_ms) + "</div>")
+                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms) + "</div>"
+            + '<div class="dside">' + decide_card(f, n, base=base, price=price) + "</div></div>"
+            + conditions(top.get("check")) + "</div>")
