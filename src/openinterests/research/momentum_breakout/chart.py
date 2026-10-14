@@ -406,11 +406,11 @@ function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a <
   return a >= 1e9 ? s + "$" + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? s + "$" + (a / 1e6).toFixed(1) + "M"
        : a >= 1e3 ? s + "$" + (a / 1e3).toFixed(1) + "K" : s + "$" + a.toFixed(0); }
 var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};
-function oiCvd(el, symbol, label, tfs, count, main) {
+function oiCvd(el, symbol, label, tfs, count, main, endMs) {
   if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) el.hidden = true; return; }
   var L = LightweightCharts;
   fetch("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
-        + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)))
+        + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)) + (endMs ? "&endTime=" + endMs : ""))
     .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
     .then(function (rows) {
       var pts = oiCvdPoints(rows, Date.now());
@@ -465,7 +465,9 @@ function oiTimeframes(el, bar, p) {
   var chart = null, base = p.net === "test" || p.bars.length < %(need)d ? [] : p.bars;
   function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true});
     //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
-    if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart); }
+    //: a closed trade's pane ends with its period, as its chart does
+    if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart,
+                     q.to ? ((q.end || q.to) + (q.tf_s || 14400)) * 1000 : null); }
   //: THE SIGNAL'S TIMEFRAME FIRST (Vincent, 2026-10-13: a Daily divergence opens on 1D)
   var first = p.open_tf || "4h";
   if ((base.length || p.net !== "test") && first === "4h") draw(p);

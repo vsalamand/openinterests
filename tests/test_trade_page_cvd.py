@@ -69,3 +69,7 @@ def test_the_zero_reads_0_and_a_tile_s_value_wraps_never_overlaps():
     assert got == ["0", "−$2.4M", "$349.7K"]
     assert ".v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums}" \
         in trade_view.CSS
+
+
+def test_a_closed_trade_s_pane_ends_with_its_period():
+    assert "&endTime=" in chart.CVD_JS and "q.to ? ((q.end || q.to)" in chart.SWITCH_JS
