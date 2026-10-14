@@ -312,7 +312,8 @@
     {
      "manifest": "tests/fixtures/strategies/web/VALIDATED.json",
      "states": [
-      "rec-trade-page"
+      "rec-trade-page",
+      "rec-trade-page-conditions"
      ]
     }
    ]
