@@ -218,7 +218,7 @@ def _head(coin, back, f=None) -> str:
     return market.head(coin, None, back=back, strategy=ui.strategy_name(f) if f else "").replace('<div class="end"><div class="px" data-px>—</div></div>', "")
 
 
-def trade_page(f, *, orders, known, candles, marks, closed_info, top=None) -> str:
+def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, capture=None, oi_24h=None) -> str:
     """ONE CLOSED TRADE, in the template of the plan and the position (Vincent,
     2026-10-07): the chart framed on its period with its entry, stop and Target, then
     the trade block — frozen at its entry, its exit the one Testnet filled."""
@@ -239,11 +239,15 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None) -> st
         from . import trade_view
         if p:
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
-            p = dict(p, trigger=trig, abc=(trig or {}).get("abc") or p["abc"])
+            #: THE SIGNAL'S TIMEFRAME FIRST, in every state (Vincent, 2026-10-13: PYTH #76's divergence is Daily)
+            p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
+                     abc=(trig or {}).get("abc") or p["abc"])
+        values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.closed_page(
             f, top=top, p=p, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
             stop=D(str(pos["stop"])), fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
-            opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"])
+            opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"], capture=capture,
+            perps=market.perps(values, before=(oi_24h or {}).get(coin)))
         return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
     block = market.closed_block(
         f, coin=coin, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
@@ -288,6 +292,9 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, p
     trades_log = market.read_lines(trader.paths(root)["trades"]) if root else []
     summary, closes = testnet.by_intention(trades_log), market.closed_at(trades_log)
     known = fills(root, address, log, read=read)
+    from . import capture as cap
+    oi_24h = (cap.open_interests_at(root, capture["t_ms"] - cap.D_MINUS_1_MS)
+              if tops and root and (capture or {}).get("t_ms") else {})
     journal = log
     files = {"positions.html": ui.shell("Positions", "Positions",
                                         positions_body(positions, marks=marks, capture=capture)),
@@ -304,7 +311,7 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, p
         if t.get("closed"):
             files[ui.file_of(f["href"])] = trade_page(
                 f, orders=orders, known=known, candles=candles, marks=marks, closed_info=t.get("closed"),
-                top=(tops or {}).get(f["plan_id"]))
+                top=(tops or {}).get(f["plan_id"]), capture=capture, oi_24h=oi_24h)
         files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
         #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
         files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])

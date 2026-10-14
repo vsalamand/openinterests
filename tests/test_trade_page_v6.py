@@ -90,6 +90,7 @@ def test_a_position_s_page(tmp_path):
     page = trade_view.position_page(f, pos, hl, orders, top=top, p=None, capture=CAP, now_ms=NOW, perps=None)
     t = text(page)
     assert t[t.index("IO-USD"):t.index("P&L")] == ["IO-USD", "Short", "Divergence fade", "Open · #77", "·", "open 7 h", "·", "4× isolated"]
+    assert t.index("P&L") < t.index("Close position" if "Close position" in t else "Reading the decision…") < t.index("Why")
     card = t[t.index("P&L"):t.index("Reading the decision…")]
     assert card == ["P&L", "+$3.00", "+0.5R", "·", "+6.3 %", "Entry", "$0.16000", "13 Oct 08:40",
                     "Stop", "$0.17951", "+19.7 % · resting ✓", "Target", "$0.13022", "−13.2 % · resting ✓",
@@ -109,9 +110,12 @@ def test_a_closed_trade_s_page_detection_alone(tmp_path):
     assert t[t.index("IO-USD"):t.index("Net")] == ["IO-USD", "Short", "Divergence fade", "Closed · #76 · cross margin", "·",
                                                  "13 Oct 15:40", "·", "held 12 h"]
     assert t[t.index("Net"):t.index("Why")] == [
-        "Net", "−$1.81 −0.4R", "Entry", "$0.082808", "13 Oct 03:40", "Exit", "$0.085165", "−2.8 % · 13 Oct 15:40",
+        "Net", "−$1.81 −0.4R", "Entry", "$0.082808", "13 Oct 03:40", "Exit", "$0.085165", "13 Oct 15:40",
         "Stop · Target", "$0.089392 · $0.13022", "not reached", "Size", "746 IO · $62", "fees $0.06"]
-    assert t[-4:] == ["Conditions", "Detection", "Vol 24h · > $5M", "$7.6M"] and "At close" not in page
+    #: the result and the exit's reason before the chart, then WHY, then CONTEXT (Vincent, 2026-10-13)
+    assert t.index("Net") < t.index("Why") < t.index("Conditions") < t.index("Context")
+    assert t[t.index("Conditions"):t.index("Context")] == ["Conditions", "Detection", "Vol 24h · > $5M", "$7.6M"]
+    assert "At close" not in page
 
 
 def test_a_rule_s_bound_reads_without_a_trailing_zero_and_the_card_s_figures_keep_their_colour():
