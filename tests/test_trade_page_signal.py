@@ -85,8 +85,8 @@ def test_the_checklist_holds_the_conditions_only_and_alerts_say_what_fails_or_is
         {"element": "4h.structure_abc", "state": "fail", "value": None}]}}
     check = signal.checklist(f, MOMENTUM, capture=capture, now_doc=now_doc, oi_72h={"ZRO": D("38342693")},
                              detection_volume=D("42800000"), now_ms=NOW)
+    #: the 24h volume floor is the universe's rule, not the strategy's: no row (Vincent, 2026-10-14)
     assert [(x["label"], x["rule"], x["detection"], x["now"], x["state"]) for x in check["rows"]] == [
-        ("Vol 24h", "> $5M", "$42.8M", "$43.2M", "pass"),
         ("Trend", "D close > EMA 50", "—", "+35.0 %", "pass"),
         ("OI vs 72h", "rising", "+8.8 %", "−3.5 %", "fail"),
         ("Funding", "< 0.01 %/h", "—", "−0.0016 %/h", "pass")]                    # the A-B-C event is not a row
@@ -94,13 +94,12 @@ def test_the_checklist_holds_the_conditions_only_and_alerts_say_what_fails_or_is
     capture["ctx"]["ZRO"][0] = "40000000"
     old = dict(now_doc, close_ms=last - H4)
     check = signal.checklist(f, MOMENTUM, capture=capture, now_doc=old, oi_72h={"ZRO": D("38342693")}, now_ms=NOW)
-    assert [x["state"] for x in check["rows"]] == ["pass", "stale", "pass", "pass"]
+    assert [x["state"] for x in check["rows"]] == ["stale", "pass", "pass"]
     assert signal.alerts_of(check) == [("stale", "Stale · Trend · 13 Oct 10:00")]
     io_ = io()
     small = {"t_ms": NOW, "ctx": {"IO": ["6700000", "0.16493", "0.165", "0.000013", "2880000"]}}
     check = signal.checklist(io_, TTTTT, capture=small, now_ms=NOW)
-    assert [(x["label"], x["now"], x["state"]) for x in check["rows"]] == [("Vol 24h", "$2.9M", "fail")]
-    assert signal.alerts_of(check) == [("fail", "✗ Vol 24h · > $5M · $2.9M")]
+    assert check["rows"] == [] and signal.alerts_of(check) == []        # a divergence alone: an event, no condition
 
 
 def test_the_overview_four_identical_tiles_neutral_absent_is_a_dash_with_its_cause_stale_is_dated():
@@ -160,8 +159,9 @@ def test_a_recommendation_s_page_has_the_new_top_and_no_market_bar(tmp_path):
     page = files["market/io/index.html"]
     assert 'class="sig"' in page and "Bearish divergence" in page and "Daily · 12 Oct 18:00" in page
     assert 'class="mstrip"' not in page and "Countdown" not in page and 'class="tiles"' in page
-    assert "✗ Vol 24h · &gt; $5M · $2.9M" in page and "−5.7 %" in page
-    assert "Checklist" in page and "Why this plan" not in page and "Divergence" not in page.split('class="chk"')[1]
+    assert "Vol 24h" not in page and "−5.7 %" in page              # the universe's floor is no condition
+    #: Ttttt's rules are its divergence alone, an event: no condition, no block
+    assert 'class="chk"' not in page and "Why this plan" not in page
     #: without the caller's `top` (a page rendered by the order path's own tests), the former top
     plain = m.pages([f], root=tmp_path, capture=capture, marks={}, scan=None, now_ms=NOW)["market/io/index.html"]
     assert 'class="mstrip"' in plain and 'class="sig"' not in plain

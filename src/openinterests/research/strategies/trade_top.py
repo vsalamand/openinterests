@@ -185,8 +185,9 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
     if not doc:
         return {"rows": [], "at_ms": (capture or {}).get("t_ms")}
     floor = D(str(doc["selection"]["universe"]["notional_24h_floor"]))
-    crits = [{"element": "universe", "comparison": "above", "values": [str(floor)], "params": {}}] + [
-        c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
+    #: THE 24H VOLUME FLOOR IS THE UNIVERSE'S RULE, not a criterion of the strategy (Vincent, 2026-10-14): no row; the
+    #: floor stays in the Builder and in the refusals, the detection unchanged
+    crits = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
     detected = {v.get("element"): v.get("value") for v in (f.get("rec_signal") or {}).get("verdicts") or ()}
     detected["universe"] = detection_volume
     r = _now_reading(f, capture, oi_72h, oi_24h)
