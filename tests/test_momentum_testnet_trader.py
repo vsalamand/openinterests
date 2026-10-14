@@ -381,7 +381,7 @@ def test_a_new_trade_is_possible_once_the_exit_and_its_orders_are_confirmed(tmp_
     tn.cycle()
     assert tn.held() == 0 and tn.book.resting == {}
     exit_text = next(t for t in tn.sent if "Closed · Stop" in t)
-    assert "Result <b>−$" in exit_text and "−1.0R" in exit_text
+    assert "Net <b>−$" in exit_text and "−1.0R" in exit_text
     assert [l["intention_id"] for l in tn.log("closed")]
     tn.tick("3.45")
     tn.cycle()
@@ -416,7 +416,7 @@ def test_the_target_sale_is_the_exit_and_the_stop_is_cancelled(tmp_path, sdk_typ
     [closed] = tn.log("closed")
     assert closed["outcome"] == "target"
     exit_text = next(t for t in tn.sent if "Closed · Target" in t)
-    assert "Result <b>+$" in exit_text
+    assert "Net <b>+$" in exit_text
     sales = tn.sc.store.load(PID)["execution"]["sales"]
     assert [x["size"] for x in sales] == ["361"]
 

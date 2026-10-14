@@ -896,6 +896,23 @@ class Trader:
             f"({res.get('why') or res['outcome']}); the stop still covers the whole "
             f"position")), alert=True)
 
+    def _funding(self, fills) -> "list | None":
+        """Hyperliquid's `userFunding` rows from the trade's first fill on, page by page (500 at most each); any
+        failed read: None — the net is then unknown, never the gross."""
+        if not fills:
+            return []
+        start, rows = min(int(f["time"]) for f in fills), []
+        try:
+            while True:
+                got = self.tx._info({"type": "userFunding", "user": self.account, "startTime": start})
+                rows += got
+                if len(got) < 500:
+                    return rows
+                start = max(int(x["time"]) for x in got) + 1
+        except Exception as exc:                            # noqa: BLE001
+            log.warning("funding not read: %s", exc)
+            return None
+
     def _in_flight(self, t) -> bool:
         return any(o["closed"] is None and o["phase"] != RECONCILED
                    for c, o in self.ex.orders().items() if c in t["own"])
@@ -912,7 +929,8 @@ class Trader:
         oids = {o["oid"] for o in orders.values() if o["oid"] is not None}
         fills = [f for f in self._fills() if f.get("oid") in oids]
         short = tn.is_short(plan)
-        res = tn.result(fills, stop=plan["initial_stop"], short=short)
+        #: THE NET, AFTER THE FUNDING REALLY PAID (Vincent, 2026-10-14, « ok sur tout »): unread, unknown
+        res = tn.net_result(fills, self._funding(fills), coin=t["coin"], stop=plan["initial_stop"], short=short)
         yours = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
         by_you = [o for c, o in orders.items() if c in yours and o["filled"]]
         #: A CLOSE FOR ITS MARGIN IS SAID SO (review of #894: it read « stop crossed before protection »)
@@ -936,7 +954,8 @@ class Trader:
                   else "stop")
         if not self._cycle_said(t["ident"], t["number"], t["coin"], "closed", reason=reason,
                                 **{k: res.get(k) for k in ("pnl_usd", "r", "fees_usd", "bought", "sold",
-                                                           "avg_entry", "avg_exit")}):
+                                                           "avg_entry", "avg_exit", "net_usd", "r_net",
+                                                           "funding_usd")}):
             self._say(f"{t['ident']}:exit", tn.exited(t["number"], t["coin"], reason=reason,
                                                       res=res, page=tn.page_of(t["prop"])))
         #: THE TARGET SALE IS PART OF THE EXIT (a third was declared apart until 2026-10-07)
@@ -951,7 +970,8 @@ class Trader:
             at = max(int(f["time"]) for f in exit_fills)
             self._once(f"{t['ident']}:exit_sale", lambda: self._declare_sale(t, avg, size, at))
         self._note("closed", intention_id=t["ident"], outcome=reason,
-                   pnl_usd=str(res["pnl_usd"]), r=None if res["r"] is None else str(res["r"]))
+                   pnl_usd=str(res["pnl_usd"]), r=None if res["r"] is None else str(res["r"]),
+                   **{k: None if res[k] is None else str(res[k]) for k in ("funding_usd", "net_usd", "r_net")})
         self._closing.pop(t["ident"], None)
 
     # -- close position, asked on the web ------------------------------------------------

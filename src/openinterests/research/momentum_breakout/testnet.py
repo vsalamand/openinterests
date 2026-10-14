@@ -412,6 +412,7 @@ def cycle(number: int, coin: str, facts: dict) -> str:
         num = lambda k: None if facts.get(k) is None else D(str(facts[k]))
         return exited(number, coin, reason=facts["reason"], page=facts.get("page"), res={
             "pnl_usd": num("pnl_usd"), "r": num("r"), "fees_usd": num("fees_usd"),
+            "net_usd": num("net_usd"), "r_net": num("r_net"), "funding_usd": num("funding_usd"),
             "bought": num("bought"), "sold": num("sold"), "avg_entry": num("avg_entry"),
             "avg_exit": num("avg_exit")})
     b = lambda x: f"<b>{esc(x)}</b>"
@@ -461,15 +462,20 @@ def target_sale_skipped(number: int, coin: str, *, why_text: str) -> str:
 
 
 def exited(number: int, coin: str, *, reason: str, res: dict, page=None) -> str:
-    """The trade's end, in the card's grammar: the result and its R, fees included
-    (funding apart), then the size and the average entry and exit."""
-    r = f" · <b>{esc(tg._r1(res['r']))}R</b>" if res["r"] is not None else ""
+    """The trade's end, in the card's grammar: its NET after the fills, their fees and the funding really paid, and
+    its R (Vincent, 2026-10-14, « ok sur tout »: no longer « funding apart »); the funding unread, « — », never the
+    gross; then the size and the average entry and exit."""
+    net, funding = res.get("net_usd"), res.get("funding_usd")
+    head = (f"Net <b>{esc(fmt_usd(net))}</b>"
+            + (f" · <b>{esc(tg._r1(res['r_net']))}R</b>" if res.get("r_net") is not None else "")
+            if net is not None else "Net <b>—</b>")
     exit_ = (f" → exit <b>{esc(_px(res['avg_exit'].quantize(D('0.000001'))))}</b>"
              if res.get("avg_exit") is not None else "")
     return "\n".join([
         _head(number, coin, "Closed by you" if reason == "closed by you"
               else f"Closed · {EXIT_WORDS.get(reason, reason)}"), "",
-        f"Result <b>{esc(fmt_usd(res['pnl_usd']))}</b>{r}" + esc(f" · fees {fmt_usd(-res['fees_usd'])} · funding apart"),
+        head + esc(f" · fees {fmt_usd(-res['fees_usd'])} · funding "
+                   + ("—" if funding is None else "$0.00" if funding == 0 else fmt_usd(funding))),
         f"Size <b>{esc(qty_text(res['bought']))} {esc(coin)}</b> · entry "
         f"<b>{esc(_px(res['avg_entry'].quantize(D('0.000001'))))}</b>{exit_}"] + _link(page, "View trade"))
 

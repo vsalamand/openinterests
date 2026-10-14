@@ -54,6 +54,22 @@ def test_performance_reads_two_readings_per_strategy_and_for_the_portfolio_never
     assert "+$19.94" not in t                                   # never executed + reference
 
 
+def test_the_journal_not_taken_is_net_a_dash_where_the_follow_is_incomplete():
+    """Vincent, 2026-10-14 (« ok sur tout »): Not taken in net, « — » where the follow is incomplete, the count beside
+    the total — the rule of Performance's reference reading."""
+    untaken = dict(approval=None, trades=[], execution={"state": "not entered"}, status="closed")
+    final = dict(copy.deepcopy(AAVE), plan_id="p3", instrument="SOL", **untaken,
+                 result={"state": "final", "net_usd": "1.24", "final_r_net": "1.84",
+                         "exit": {"price": "4", "reason": "trailing stop", "at": "2026-10-05T00:00:00.000Z"}})
+    incomplete = dict(copy.deepcopy(AAVE), plan_id="p4", instrument="ETH", **untaken,
+                      result={"state": "incomplete", "net_usd": None,
+                              "exit": {"price": "4", "reason": "initial stop", "at": "2026-10-05T00:00:00.000Z"}})
+    body = trades.journal_body([final, incomplete], summary={}, closes={}, nets={})
+    t = text(body.split('data-view="not" hidden')[1])
+    assert "Reference · net +$1.24 2 plans · +1.8R · 1 unknown" in t
+    assert "+$1.24 +1.8R" in t and t.endswith("ETH Plan ended · Mon 5 Oct 02:00 —") and "incomplete" not in t
+
+
 def test_without_nets_the_pages_read_as_before():
     assert "Realized P&amp;L" in trades.performance_body([AAVE, OTHER], summary=SUMMARY, closes={}, positions=[])
     assert "Realized P&amp;L" in trades.journal_body([AAVE], summary=SUMMARY, closes={})

@@ -181,6 +181,19 @@ def closed_trades(fiches, *, summary, closes, nets=None) -> list:
     return sorted(out, key=lambda x: -x[0])
 
 
+def reference_net(f) -> "tuple | None":
+    """A PLAN NOT TAKEN, NET (lot 4): `(net, R net, False)` from its ended reference follow (`follow.py`, taker fees
+    and every hour of funding), `(None, None, False)` while incomplete — shown « — », never the gross; None
+    without an exit."""
+    res = f.get("result") or {}
+    if not (res.get("exit") or {}).get("price"):
+        return None
+    if res.get("state") == "final" and res.get("net_usd") is not None:
+        return (D(str(res["net_usd"])), D(str(res["final_r_net"])) if res.get("final_r_net") is not None else None,
+                False)
+    return None, None, False
+
+
 def reference_rows(fiches) -> list:
     """THE REFERENCE READING (swing product mandate, lot 4): every plan whose reference follow has ended, taken or
     not, with its net — `follow.py`'s, after taker fees and the funding of every hour — or None while incomplete."""
@@ -220,7 +233,9 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
     for f in fiches:
         if f["status"] == "closed" and f["execution"]["state"] == "not entered" \
                 and not f.get("trades"):
-            not_taken.append((market.ended_at(f), f, market.reference_outcome(f)))
+            #: NET SINCE LOT 4 (Vincent, 2026-10-14, « ok sur tout »): the follow's net, « — » while incomplete
+            not_taken.append((market.ended_at(f), f, market.reference_outcome(f) if nets is None
+                              else reference_net(f)))
     not_taken.sort(key=lambda x: -x[0])
     card = _card
 
@@ -241,16 +256,21 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
         f'{open_(f)}{ui.logo(f["instrument"])}<div class="mid"><div class="name">{ui.name(f["instrument"])}</div>'
         f'<div class="sub">{"Stop crossed" if (f.get("entry_window") or {}).get("state") == "invalidated" else "Plan ended"}'
         f' · {h(market._day(end))}</div></div><div class="end">'
-        f'<div class="px {"neg" if ref and ref[0] < 0 else "pos" if ref and ref[0] > 0 else "sec"}">'
-        f'{h(money(ref[0])) if ref else "—"}</div><div class="fig sec">'
+        f'<div class="px {"neg" if ref and ref[0] is not None and ref[0] < 0 else "pos" if ref and ref[0] is not None and ref[0] > 0 else "sec"}">'
+        f'{h(money(ref[0])) if ref and ref[0] is not None else "—"}</div><div class="fig sec">'
         f'{h(market.r_text(ref[1])) if ref and ref[1] is not None else ""}{" · incomplete" if ref and ref[2] else ""}'
         f'</div></div>{close_(f)}'
         for end, f, ref in not_taken) or '<div class="empty">No plan ended without a trade.</div>'
     refs = [x[2] for x in not_taken if x[2]]
     t_card = _realized(taken, "Net P&amp;L" if nets is not None else "Realized P&amp;L")
-    n_card = card("Reference P&amp;L", sum((r[0] for r in refs), D(0)) if refs else None, len(not_taken), "plan",
-                  sum((r[1] for r in refs if r[1] is not None), D(0)), any(r[2] for r in refs),
-                  unknown=len(not_taken) - len(refs))
+    if nets is None:
+        n_card = card("Reference P&amp;L", sum((r[0] for r in refs), D(0)) if refs else None, len(not_taken), "plan",
+                      sum((r[1] for r in refs if r[1] is not None), D(0)), any(r[2] for r in refs),
+                      unknown=len(not_taken) - len(refs))
+    else:
+        known = [r for r in refs if r[0] is not None]
+        n_card = card("Reference · net", sum((r[0] for r in known), D(0)) if known else None, len(not_taken), "plan",
+                      sum((r[1] for r in known if r[1] is not None), D(0)), unknown=len(not_taken) - len(known))
     js = ('<script>(function(){var b=document.querySelectorAll(".jseg .sg");b.forEach(function(x){'
           'x.addEventListener("click",function(){b.forEach(function(y){y.classList.toggle("sgon",y===x);});'
           'document.querySelectorAll("[data-view]").forEach(function(v){v.hidden=v.dataset.view!==x.dataset.v;});});});})();'
