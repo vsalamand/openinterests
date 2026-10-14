@@ -82,3 +82,7 @@ def test_the_footer_names_per_measure_only_the_sources_really_used():
     page = trade_view.context(None, None, venues="Coinbase", cvd_source=None, at_ms=NOW, now_ms=NOW)
     assert "CVD · — · Book · Coinbase · Perps · Hyperliquid · 15:40" in page
     assert "CVD 24h · Binance spot · buys − sells" in page and "Spot · " not in page
+
+
+def test_a_context_label_is_never_cut():
+    assert ".v6 .ctx .row4 span{display:block;font-size:11.5px;color:#9A9A96}" in trade_view.CSS
