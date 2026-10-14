@@ -59,7 +59,9 @@ CSS = """
 .v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}.v6 .ctx .row4 b.stale{color:#F0A93B}
 .v6 .ctx .foot{margin-top:8px;padding-top:6px;border-top:1px solid #1F1F24;font-size:12px;color:#6E6E6A}
 @media(max-width:480px){.v6 .cond .rows{font-size:13px;gap:0 10px}}
-@media(min-width:900px){.v6 .dh,.v6 .tb,.v6 .ev,.v6 .cond,.v6 .ctx,.v6 .sec,.v6 .tfbar{margin-left:0;margin-right:0}
+@media(min-width:900px){.v6 .dgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start}
+ .v6 .dside .tb{margin-top:40px}
+ .v6 .dh,.v6 .tb,.v6 .ev,.v6 .cond,.v6 .ctx,.v6 .sec,.v6 .tfbar{margin-left:0;margin-right:0}
  .v6 .chartbox{height:380px}.v6 .ctx .row4{grid-template-columns:repeat(4,1fr)}.v6 .tfbar{padding-left:0}}
 """
 
@@ -158,8 +160,8 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
     return f'<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
 
 
-def why(sig, chart: str, check, *, closed: bool = False) -> str:
-    """WHY: its title, the event, the chart, the conditions."""
+def why(sig, chart: str, check=None, *, closed: bool = False) -> str:
+    """WHY: its title, the event, the chart, then — when given — the conditions."""
     return f'<div class="sec">Why</div>{event(sig)}{chart}{conditions(check, closed=closed)}'
 
 
@@ -199,7 +201,11 @@ def chart_block(p) -> str:
 def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base, price=None) -> str:
     own = "not listed on Testnet" if not executable else (
         f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None)
-    return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms)) + decide_card(f, n, base=base, price=price)
-            + why(top.get("sig"), chart_block(p), top.get("check"))
+    #: THE SIGNAL AND ITS LEVELS BEFORE THE ORDER (Vincent, 2026-10-13, on the v6 screens): WHY's event and chart, then
+    #: the order block — side by side on a desktop, chart left —, then the conditions and the context
+    return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
+            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
+            + '<div class="dside">' + decide_card(f, n, base=base, price=price) + "</div></div>"
+            + conditions(top.get("check"))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", at_ms=(capture or {}).get("t_ms"),
                       now_ms=now_ms) + "</div>")
