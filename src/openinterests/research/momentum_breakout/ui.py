@@ -221,6 +221,8 @@ nav.desk{display:none}
  .lh.d{display:flex}
  .col{display:block;width:130px;text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
  .col.st{width:110px;text-align:left}
+ /* MARKETS BY OPEN INTEREST (2026-10-13): seven figures beside the asset */
+ .col.n{width:94px}
  .lh .col{font-size:11.5px}
  .row .logo{width:28px;height:28px}.row .name{font-size:15px}
 }
@@ -251,16 +253,22 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
   r.querySelectorAll("[data-fig]").forEach(function(f){
   var sh=r.dataset.side==="short";
   if(r.dataset.kind==="plan"){var s=+r.dataset.stop,t=+r.dataset.target;
-    f.textContent=sh?(p<s?"RR "+((p-t)/(s-p)).toFixed(1):"RR —"):(p>s?"RR "+((t-p)/(p-s)).toFixed(1):"RR —");}
+    var pre=f.hasAttribute("data-bare")?"":"RR ";
+    f.textContent=sh?(p<s?pre+((p-t)/(s-p)).toFixed(1):pre+"—"):(p>s?pre+((t-p)/(p-s)).toFixed(1):pre+"—");}
   else if(r.dataset.kind==="position"){var e=+r.dataset.entry,c=(sh?-1:1)*(p/e-1)*100;
     f.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(2)+" %";
     f.classList.toggle("pos",c>0);f.classList.toggle("neg",c<0);}});
+  //: THE DISTANCE TO THE STOP FOLLOWS THE PRICE TOO (2026-10-13, the trade page's Signal line)
+  if(r.dataset.kind==="plan")r.querySelectorAll("[data-stopd]").forEach(function(e){var s=+r.dataset.stop,
+    d=(r.dataset.side==="short"?s-p:p-s)/p;e.textContent=d>0?"stop −"+(d*100).toFixed(1)+" %":"stop —";});
 });}
 function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="'+net+'"]').forEach(function(b){
-  var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size,k=+b.dataset.risk;
+  var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size+(+b.dataset.carry||0),k=+b.dataset.risk;
   var q=b.querySelector("[data-pnl]"),r=b.querySelector("[data-r]");
   if(q)q.textContent=(pnl>0?"+":pnl<0?"−":"")+"$"+Math.abs(pnl).toFixed(2);
   if(r&&k>0){var x=pnl/k;r.textContent=(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
+  var g=b.querySelector("[data-pct]");if(g){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1);
+    g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+" %";}
   b.classList.toggle("loss",pnl<0);});}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};
@@ -420,8 +428,41 @@ def strategy_name(f: dict) -> str:
     return STRATEGY_NAMES.get(spec) or spec.replace("-", " ").capitalize()
 
 
-def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None):
-    extra_cols = _cols(f, kind, price=price, volume=volume, figure=figure, fig_class=fig_class)
+def money_short(x) -> str:
+    """« $82.3M », « $950.0K », « $12 »: a dollar amount in a list's cell."""
+    return volume_text(x).replace(" Vol", "")
+
+
+def signed_pct(x, places="0.1") -> str:
+    """« −4.6 % », « +12.8 % »: a change already in percent, its sign spelled."""
+    x = D(str(x)).quantize(D(places), rounding=ROUND_HALF_UP)
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)} %'
+
+
+def plan_cols(f, *, values, before, price, volume, figure, fig_class) -> str:
+    """MARKETS' DESKTOP COLUMNS (Vincent, 2026-10-13, Markets by OI level): Open interest · OI 24h · Funding ·
+    24h vol · Last price · Target · RR — « — » where a figure is not read, never a zero."""
+    oi = change = fund = None
+    if values:
+        oi = D(values[0]) * D(values[1])
+        if before is not None and D(str(before)) > 0:
+            change = (D(values[0]) / D(str(before)) - 1) * 100
+        fund = (D(values[3]) * 100).quantize(D("0.0001"))
+    tone = lambda x: "" if x is None or x == 0 else " pos" if x > 0 else " neg"          # noqa: E731
+    target = price_text(f["target"]["price"]) if f.get("target") else ""
+    #: FUNDING AS HYPERLIQUID SHOWS IT: per hour, the minus spelled, red when negative
+    fund_text = "—" if fund is None else ("−" if fund < 0 else "") + f"{abs(fund)} %"
+    return (f'<span class="col n">{h(money_short(oi)) if oi is not None else "—"}</span>'
+            f'<span class="col n{tone(change)}">{h(signed_pct(change)) if change is not None else "—"}</span>'
+            f'<span class="col n{" neg" if fund is not None and fund < 0 else ""}">{h(fund_text)}</span>'
+            f'<span class="col n">{h(volume.replace(" Vol", "")) if volume else "—"}</span>'
+            f'<span class="col n" data-px>{h(price)}</span><span class="col n">{h(target)}</span>'
+            f'<span class="col n {fig_class}" data-fig>{h(figure)}</span>')
+
+
+def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None):
+    extra_cols = extra_cols if extra_cols is not None else _cols(f, kind, price=price, volume=volume, figure=figure,
+                                                                   fig_class=fig_class)
     data = (f' data-net="{net}" data-coin="{h(f["instrument"])}" data-kind="{kind}"'
             f' data-side="{"short" if is_short(f) else "long"}"'
             + (f' data-stop="{h(f["initial_stop"])}" data-target="{h(f["target"]["price"])}"'
@@ -429,8 +470,11 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
                f' data-entry="{h(f["execution"]["declared"]["entry_price"])}"'))
     pill = '<span class="pill">● Open</span>' if kind == "position" else ""
     inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{side_pill(f)}{pill}</div>'
-             f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_name(f))}</span></div></div>'
-             f'{extra_cols}'
+             #: MARKETS: THE STRATEGY ON ITS OWN LINE under the market, the OI under it on a phone (Vincent, 2026-10-14)
+             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_name(f))}</span></div></div>'
+                if sub is None else
+                f'<div class="sub named"><span class="by">{h(strategy_name(f))}</span></div><div class="sub oi">{h(sub)}</div></div>')
+             + f'{extra_cols}'
              f'<div class="end"><div class="px" data-px>{h(price)}</div>'
              f'<div class="fig {fig_class}" data-fig>{h(figure)}</div></div>')
     tag = "a" if href else "div"
@@ -438,10 +482,12 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset()) -> str:
+def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None) -> str:
     """The home page's body: header, then the plans tradable now (Vincent, 2026-10-13): no position — Positions
     lists them —, no plan whose stop the price has crossed, none on a market where a position is open, whatever
-    its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's."""
+    its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's.
+    ORDERED BY OPEN INTEREST IN DOLLARS (Vincent, 2026-10-13, never by RR), a Long before a Short at equal level;
+    `oi_before`: `{coin: open interest}` of the capture 24 hours before, the OI 24h column's base."""
     ctx = (capture or {}).get("ctx", {})
     last = scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None
     nxt = next_scan_ms(now_ms)
@@ -450,10 +496,11 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
             f'<div class="scanline"><span><i class="dot"></i>Last scan '
             f'{paris(last) + " Paris" if last else "—"}</span><span class="grow"></span>'
             f'<span id="nextscan" data-at="{nxt}">Next scan in {left_text(nxt - now_ms)}</span></div>'
-            '<div class="lh m"><span>Asset · 24h volume</span><span>Last price · RR</span></div>'
-            '<div class="lh d"><span class="grow">Asset</span><span class="col st">Status</span>'
-            '<span class="col">24h vol</span><span class="col">Last price</span>'
-            '<span class="col">Target</span><span class="col">RR</span></div>')
+            '<div class="lh m"><span>Asset · Open interest</span><span>Last price · RR</span></div>'
+            '<div class="lh d"><span class="grow">Asset</span><span class="col n">Open interest</span>'
+            '<span class="col n">OI 24h</span><span class="col n">Funding</span>'
+            '<span class="col n">24h vol</span><span class="col n">Last price</span>'
+            '<span class="col n">Target</span><span class="col n">RR</span></div>')
     in_position = set(held) | {f["instrument"] for f in fiches if is_open(f)}
     rows = []
     for f in (f for f in fiches if is_candidate(f, now_ms) and f["instrument"] not in in_position):
@@ -463,10 +510,17 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
         if rr is None:                                  # its stop crossed: not tradable now
             continue
         grey = not executable(f, testnet_marks)
-        rows.append((-rr, _row(
-            f, "plan", price=price_text(price), volume=volume_text(values[4]) if values else "",
-            figure=f"RR {rr}", fig_class="mut" if grey else "",
-            grey=grey, href=page_href(f), net="main")))
+        oi = D(values[0]) * D(values[1]) if values else None
+        volume = volume_text(values[4]) if values else ""
+        #: THE RR COLOURED (Vincent, 2026-10-14); a row Testnet cannot take stays grey
+        figure, cls = f"RR {rr}", "mut" if grey else "pos"
+        cols = plan_cols(f, values=values, before=(oi_before or {}).get(f["instrument"]), price=price_text(price),
+                         volume=volume, figure=figure, fig_class=cls)
+        key = (oi is None, -(oi or 0), is_short(f), f["instrument"])
+        rows.append((key, _row(
+            f, "plan", price=price_text(price), volume=volume, figure=figure, fig_class=cls,
+            grey=grey, href=page_href(f), net="main", extra_cols=cols,
+            sub=f"OI {money_short(oi) if oi is not None else '—'}")))
     if not rows:
         return head + (f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} '
                        f'Paris.</div>')
@@ -505,10 +559,11 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset()) -> dict:
+def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None) -> dict:
     """The pages of the frozen UX this delivery writes: the Screener at the home page and at its former
     address, and the search. Positions is `trades.pages`' — one source (2026-10-13)."""
     home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
-                                                       testnet_marks=testnet_marks, now_ms=now_ms, held=held))
+                                                       testnet_marks=testnet_marks, now_ms=now_ms, held=held,
+                                                       oi_before=oi_before))
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture))}

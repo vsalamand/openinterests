@@ -177,6 +177,9 @@ class Book:
             return [{"universe": [{"name": c, "szDecimals": self.szd[c],
                                    "maxLeverage": self.max_leverage.get(c, 10)} for c in names]},
                     [{"markPx": str(self.marks[c])} for c in names]]
+        if kind == "userFunding":
+            #: THE FUNDING THE ACCOUNT PAID (lot 4), from `startTime` on; none unless a test sets it
+            return [dict(x) for x in getattr(self, "funding", []) if int(x["time"]) >= int(body.get("startTime", 0))]
         if kind == "openOrders":
             return [{"coin": o["coin"], "limitPx": str(o["limit"]), "oid": oid,
                      "side": o["side"], "sz": str(o["sz"]), "timestamp": self.t}

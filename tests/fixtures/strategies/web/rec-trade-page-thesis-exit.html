@@ -1,0 +1,168 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>ZRO plan · OpenInterests</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body class=detail><div class="wrap"><div class="top"><nav class="desk"><a class="on" href="index.html">Markets</a><a class="" href="positions.html">Positions</a><a class="" href="journal.html">Journal</a><a class="" href="performance.html">Performance</a><a class="" href="strategies/">Strategies</a></nav><span class="grow"></span><details class="acctm"><summary>Testnet<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></summary><div class="acctmenu"><div class="acctid">Testnet</div><a href="profile/capital/">Capital and risk</a></div></details></div><div class="page"><div data-net="test" data-coin="ZRO" data-kind="market"><div class="v6"><a class="backbtn" href="index.html" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"></path></svg></a><div class="dh"><div class="hrow"><img class="logo" src="https://app.hyperliquid.xyz/coins/ZRO.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div class="mid"><div class="name">ZRO-USD<span class="pill side">Long</span></div><div class="sub">Momentum Breakout Swing</div></div></div><div class="st"><b id="oistatus" class="no" data-block=""></b><i>·</i><span>signal 1 h ago</span><i>·</i><span>46 h left</span></div></div><div class="dgrid"><div class="dchart"><div class="sec">Why</div><div class="ev"><div class="what">A-B-C confirmed</div><div class="vals">A 1.9641 · B 2.49 · C 1.9728<i> · 4h · 13 Oct 14:00</i></div></div></div><div class="dside"><div class="tb" data-net="main" data-coin="ZRO" data-kind="plan" data-side="long" data-stop="1.9727" data-target="2.575"><div class="hr"><span>Entry</span><b class="">≤ $2.0462</b></div><div class="hr"><span>Stop</span><b class="">$1.9727</b></div><div class="hr"><span>Target</span><b class="">$2.5750</b></div><div class="hr"><span>Exit rule</span><b class="">4h close &lt; Daily Open 2.0719</b></div><div class="hr"><span>RR</span><b class="" data-fig data-bare>7.2</b></div><div class="hr"><span>Risk</span><b class="">—</b></div><div class="hr"><span>Size</span><b class="">— · unavailable</b></div><div class="hr"><span>Leverage</span><b class="" data-lev>—</b></div><div class="bact"><div class="decide" id="oidecide" data-plan="fade--ZRO-1791496800000"><p class="muted">Reading the decision…</p></div><script>
+(function () {
+  var el = document.getElementById("oidecide"); if (!el) return;
+  var plan = el.dataset.plan, polls = 0;
+  function esc(t) { var d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; }
+  function buttons(a, b) {
+    return '<div class="row2">' + (a ? '<button class="go" data-g="' + a[0] + '"' + (a[2] ? " disabled" : "") + '>' + a[1] + '</button>' : "")
+      + (b ? '<button class="no" data-g="' + b[0] + '">' + b[1] + '</button>' : "") + "</div>";
+  }
+  //: SHOWN = SENT, IN PLACE (Vincent, 2026-10-12): the block's rows are the order's figures — the size rule's
+  //: now, then the ones shown at Approve and sent at Confirm; the chart's Entry line follows them; after
+  //: Confirm, Order · Stop · Target as Testnet holds them; then the position's block, in place — no reload.
+  var block = el.closest(".held"), timer = null, shownAt = null, reloaded = false;
+  //: ONE PENDING READ AT A TIME, never stopped (review 2026-10-12: a cap left an open page on « Sending… »)
+  function later(ms) { clearTimeout(timer); timer = setTimeout(load, ms); }
+  //: A CLOSED POSITION'S PAGE IS RENDERED A MINUTE LATER: one reload then, never a periodic one
+  function once() { if (!reloaded) { reloaded = true; setTimeout(function () { location.reload(); }, 60000); } }
+  function rows(s) {
+    shownAt = s.quote ? s.quote.id : null;
+    var r = block && block.querySelector("[data-rows]");
+    if (r && s.rows && r.innerHTML !== s.rows) r.innerHTML = s.rows;
+    //: THE LEVERAGE ONLY WHEN TRUE (2026-10-13): the side alone, then the quote's isolated leverage
+    var g = block && block.querySelector(".ph .tag");
+    if (g && s.side && g.textContent !== s.side) g.textContent = s.side;
+    if (s.limit && window.oiHeldLine) window.oiHeldLine("Entry", +s.limit);
+  }
+  function steps(st) {
+    if (!st) return '<div class="hrs steps"><div class="hr"><span>Order</span><b class="wait">Sending…</b></div>'
+      + '<div class="hr"><span>Stop</span><b class="no">—</b></div><div class="hr"><span>Target</span><b class="no">—</b></div></div>';
+    var row = function (k, v) { return '<div class="hr"><span>' + k + '</span><b class="' + v[0] + '">' + esc(v[1]) + "</b></div>"; };
+    return '<div class="hrs steps">' + row("Order", st.order) + row("Stop", st.stop) + row("Target", st.target) + "</div>";
+  }
+  function swap(s) {
+    var t = document.createElement("div"); t.innerHTML = s.block;
+    var nb = t.firstElementChild, keep = block.querySelector(".bact"), slot = nb.querySelector(".bact");
+    if (keep && slot) slot.replaceWith(keep);
+    block.replaceWith(nb); block = nb;
+    if (window.oiHeldLines && s.lines) window.oiHeldLines(s.lines);
+  }
+  //: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason, in order — not a
+  //: recommendation · not listed on Testnet · the page's own (window passed, stale data) · the desk's (margin…) —
+  //: else « Takeable »; the trade card's leverage from the margin rule. A page without it keeps its line.
+  //: ALWAYS THE DESK'S ANSWER (Vincent, 2026-10-14): closed, not proposed, not executed and an unreachable desk
+  //: say their reason in the desk's words — the page's own never over a close the desk announces — and the three
+  //: labels he validated: « Declined », « Approved · confirm to send », « New figures · confirm again », « Sending… »,
+  //: « New proposal · waiting ».
+  var st = document.getElementById("oistatus"), fresh = null;
+  function said(t) {
+    t = (t || "").replace(/\.$/, ""); var i = t.indexOf(": ");
+    if (i >= 0) t = t.slice(i + 2);
+    return t.charAt(0).toLowerCase() + t.slice(1);
+  }
+  function line(text, ok) { if (st) { st.textContent = text; st.className = ok ? "ok" : "no"; } }
+  function status(s) {
+    if (!st) return false;
+    if (!s) { line("Not takeable · decisions here are unavailable now"); return true; }
+    var why = null, own = st.dataset.block || "";
+    if (s.panel === "closed" || s.panel === "not_executed") why = said(s.say);
+    else if (s.panel === "not_proposed") why = "not proposed yet";
+    else if (s.panel === "rejected") { line("Declined"); return true; }
+    else if (s.panel === "recommendation" && s.short && s.short !== "Not listed on Testnet") why = s.short.charAt(0).toLowerCase() + s.short.slice(1);
+    else if (own) why = own;
+    else if (s.panel === "recommendation") why = "not listed on Testnet";
+    else if (s.block) why = s.block;
+    if (s.lev) document.querySelectorAll("[data-lev]").forEach(function (e) { e.textContent = s.lev + "\u00d7 isolated"; });
+    if (why) { line("Not takeable · " + why); return true; }
+    if (s.panel === "confirming") {
+      line(fresh && s.quote && s.quote.id === fresh ? "New figures · confirm again" : "Approved · confirm to send", true);
+    } else if (s.panel === "to_decide") { line("Takeable", true); }
+    //: Vincent, 2026-10-14 (« oui c'est tout bon »): the order being sent after Confirm, a new proposal in progress
+    else if (s.panel === "approved") { line("Sending…", true); }
+    else if (s.panel === "reopening") { line("New proposal · waiting", true); }
+    else { line(""); }
+    return false;
+  }
+  function draw(s, say, bad) {
+    var html = "";
+    if (!s || (s.panel !== "to_decide" && s.panel !== "confirming" && s.panel !== "recommendation")) status(s);
+    if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
+    else if (s.panel === "filled" && !document.querySelector('[data-kind="held"]')) {
+      if (s.block && block) { swap(s); return draw(s, say, bad); }
+      if (s.block) { once(); }
+      html = steps(s.steps); later(1500);
+    }
+    else if (s.panel === "none" || (s.panel === "filled" && !s.close)) {
+      el.hidden = true; if (s.panel === "filled") { once(); } return; }
+    else if (s.panel === "filled") { html = closing(s); }
+    else if (s.panel === "to_decide" || s.panel === "confirming") {
+      rows(s);
+      //: IN THE TRADE BLOCK, APPROVE THEN CONFIRM — no Reject, no sentence (Vincent, 2026-10-06):
+      //: a plan not confirmed sends nothing.
+      var off = status(s) || !!s.refusal;
+      html = (s.refusal && !st ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
+        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
+      later(5000);
+    } else if (s.panel === "approved") {
+      rows(s); html = steps(s.steps); later(1500);
+    } else if (s.panel === "rejected") { html = "<h3>Rejected</h3><p>No order. Decided here or on Telegram.</p>" + again(s); }
+    else if (s.panel === "not_executed") { html = "<h3>Not executed</h3><p>" + esc(s.say) + "</p>" + again(s); }
+    else if (s.panel === "reopening") {
+      html = "<h3>Proposing it again…</h3><p>A new card under a new number, within a minute; Approve and Confirm decide it.</p>";
+      later(5000);
+    }
+    //: NO ORDER CAN LEAVE: the reason in one line beside Approve, unmistakably off (Vincent, 2026-10-13)
+    else if (s.panel === "recommendation") { status(s); html = (st ? "" : '<p class="why">⛔ ' + esc(s.short || s.say) + "</p>") + buttons(["approve", "Approve trade", true]); }
+    else { html = "<h3>No decision here</h3><p>" + esc(s.say) + "</p>"; }
+    //: NO SENTENCE WHEN ALL WENT WELL (Vincent, 2026-10-09 and 2026-10-12): a press's answer shows only when refused
+    if (say && bad) html += '<p class="why">' + esc(say) + "</p>";
+    el.innerHTML = html;
+    el.querySelectorAll("button[data-g]").forEach(function (b) { b.addEventListener("click", function () { press(b.dataset.g); }); });
+  }
+  // DECIDING AGAIN (2026-10-05): a plan rejected or never executed, still valid.
+  function again(s) {
+    if (s.again) {
+      return (s.again_said ? '<p class="why">' + esc(s.again_said) + "</p>" : "")
+        + '<div class="row2"><button class="go" data-g="again">Propose again</button></div>';
+    }
+    return s.again_why ? '<p class="muted">Cannot be proposed again: ' + esc(s.again_why) + ".</p>" : "";
+  }
+  // CLOSE POSITION (2026-10-05): two presses; « Closed » only once the trader read it flat.
+  function closing(s) {
+    var c = s.close;
+    if (c === "open" || c === "stalled") {
+      //: NO SENTENCE ABOVE THE BUTTON (Vincent, 2026-10-06): what a close does is said
+      //: where it is decided, at Confirm close.
+      later(10000);                                     //: the stop or the Target may close it: read it
+      return (c === "stalled" ? '<p class="why">' + esc(s.say) + "</p>" : "")
+        + '<div class="row2"><button class="cl" data-g="close">Close position</button></div>';
+    }
+    if (c === "confirming") {
+      return "<h3>Close the position?</h3><p>Sells what Testnet holds now at once, at most 1 % under the price; the stop and the Target sale stay until the position reads flat.</p>"
+        + '<div class="row2"><button class="cl" data-g="close_confirm">Confirm close</button><button class="no" data-g="close_keep">Keep</button></div>';
+    }
+    if (c === "closed") { once(); return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }
+    later(3000);
+    return "<h3>" + esc(s.say) + "</h3>";
+  }
+  function load() {
+    fetch("/api/state?plan=" + encodeURIComponent(plan), {credentials: "same-origin"})
+      .then(function (r) { return r.json(); }).then(function (s) { draw(s); })
+      .catch(function () { draw(null, "Decisions here are unavailable now — Telegram still works."); });
+  }
+  // AT ONCE, BEFORE THE ANSWER (Vincent, 2026-10-06): the button pressed says what is
+  // happening and every button waits; the answer then redraws the panel.
+  var DOING = {approve: "Approving…", confirm: "Sending the order…", reject: "Rejecting…",
+               again: "Proposing again…", close: "Close position…", close_confirm: "Closing…",
+               close_keep: "Keeping…"};
+  function press(g) {
+    var sent = shownAt;
+    el.querySelectorAll("button[data-g]").forEach(function (b) {
+      b.disabled = true;
+      if (b.dataset.g === g) { b.textContent = DOING[g] || "…"; b.classList.add("doing"); }
+    });
+    el.classList.add("busy");
+    fetch("/api/" + g, {method: "POST", credentials: "same-origin",
+      headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan, quote_at: shownAt})})
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        el.classList.remove("busy");
+        //: NEW FIGURES AT CONFIRM: the desk shows others than those the page confirmed
+        if (g === "confirm" && j.state && j.state.panel === "confirming" && j.state.quote && j.state.quote.id !== sent)
+          fresh = j.state.quote.id;
+        if (j.state) draw(j.state, j.say, !j.ok); else draw(null, j.say, true); })
+      .catch(function () { el.classList.remove("busy"); draw(null, "Unreachable — nothing was decided. Telegram still works."); });
+  }
+  load();
+})();
+</script></div></div><div class="sec">Positioning</div><div class="ctx"><div class="row4"><div><span>CVD 24h</span><b class="abs">— not read</b></div><div><span>OB depth ±5 %</span><b class="abs">— not read</b></div><div><span>OI · 24h</span><b class="">$74.9M · <span class="neg">−4.6 %</span></b></div><div><span>Funding · shorts pay</span><b class="pos">−8 %/yr <em>−0.0009 %/h</em></b></div></div><div class="foot">CVD · Binance spot · OB depth · Binance, Coinbase · Perps · Hyperliquid · 15:40</div></div></div></div><div class="cond"><div class="rows"><span class="ch">Conditions</span><span class="ch r">Detection</span><span class="ch r">Now · 15:40</span><span class="lb">Trend · D close &gt; EMA 50</span><span class="v">+37.4 %</span><span class="v now pass">+37.4 %</span><span class="lb">RSI D · 55–75</span><span class="v">65.6</span><span class="v now pass">65.6</span><span class="lb">ADX D · &gt; 22</span><span class="v">51.9</span><span class="v now pass">51.9</span><span class="lb">Strength 7d · vs BTC</span><span class="v"><span class="gp pos">+0.1 pts</span></span><span class="v now pass"><span class="gp pos">+0.1 pts</span></span><span class="lb">Strength 7d · vs ETH</span><span class="v"><span class="gp pos">+5.2 pts</span></span><span class="v now pass"><span class="gp pos">+5.2 pts</span></span><span class="lb">Δ 24h · ≤ +30 %</span><span class="v">−13.8 %</span><span class="v now pass">−12.2 %</span><span class="lb">Δ 7d · ≤ +60 %</span><span class="v">−5.5 %</span><span class="v now pass">−11.9 %</span><span class="lb">OI vs 72h · rising</span><span class="v">+8.8 %</span><span class="v now fail">−3.5 %</span><span class="lb">Funding · &lt; 0.01 %/h</span><span class="v">0.0012 %/h</span><span class="v now pass">−0.0009 %/h</span></div></div></div></div></div></div><script src="oi.js"></script></body></html>

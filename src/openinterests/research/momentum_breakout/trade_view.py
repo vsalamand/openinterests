@@ -1,0 +1,403 @@
+"""A RECOMMENDATION'S TRADE PAGE, v6 (validated by Vincent on 2026-10-13, reviews 17-designer-review « Révision 6 »,
+with his three retouches): the answer first, the proofs after, one skeleton for three states.
+
+1. The decision header: the market, the side's pill, the strategy; under it the STATUS the product's rules give —
+   to decide: « Not takeable · <the first blocking reason> » or « Takeable », with the signal's age and the time
+   left; in position: « Open · #n · open 7 h · 10× isolated »; closed: « Closed · #n · <reason> · time · held N h ».
+2. The trade card, the only button: to decide Entry · Stop · Target · RR (live, once) · Risk · Size; in position
+   P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, Close position; closed Net · Entry · Exit ·
+   Stop · Target · Size.
+3. WHY: the trigger EVENT and its candle (never read again), the chart at the signal's timeframe, the CONDITIONS
+   read again (Detection, Now — red failing, amber stale; a closed trade's Detection alone).
+4. CONTEXT: four measures, neutral, literal sign labels, one provenance line.
+
+Rendered from what the caller computed outside the order path (`strategies.trade_top`): nothing here judges."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
+
+from openinterests.research import exit_rules as xr
+
+from . import ui
+
+D = Decimal
+h, price_text = ui.h, ui.price_text
+#: THE BLOCK'S NAME, validated by Vincent (2026-10-13)
+CONDITIONS = "Conditions"
+H = 3_600_000
+
+CSS = """
+.v6 .dh{margin:12px 16px 0}.v6 .dh .hrow{padding:0;margin:0}
+.v6 .dh .st{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}
+.v6 .dh .st span{white-space:nowrap;color:#9A9A96}.v6 .dh .st i{font-style:normal;color:#55555A}
+.v6 .dh .st b{font-weight:600;color:#F2F2F0}.v6 .dh .st b.no{color:#9A9A96}.v6 .dh .st b.ok{color:#4ADE80}
+.v6 .tb{margin:10px 16px 0;padding:14px 16px;border-radius:16px;background:#121214;border:1px solid #26262B}
+.v6 .tb .hr{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #1C1C20;font-size:14.5px}
+.v6 .tb .hr>span{color:#9A9A96;white-space:nowrap}
+.v6 .tb .hr b{font-weight:500;color:#F2F2F0;font-variant-numeric:tabular-nums;text-align:right}
+.v6 .tb .hr b em{font-style:normal;color:#9A9A96;font-weight:400}
+.v6 .tb .hr b.pos{color:#4ADE80}.v6 .tb .hr b.neg{color:#FB7185}
+.v6 .tb .bact{margin-top:12px}
+.v6 .tb .bact .decide .go:disabled{background:#1F1F24;border-color:#2A2A2F;color:#6E6E6A;opacity:1}
+.v6 .ev{margin:10px 16px 0;padding:12px 14px;border-radius:12px;background:#111113;border:1px solid #232327}
+.v6 .ev .what{font-size:16px;font-weight:600}
+.v6 .ev .vals{font-size:13.5px;color:#C8C8C4;font-variant-numeric:tabular-nums;margin-top:2px}.v6 .ev .vals i{font-style:normal;color:#6E6E6A}
+.v6 .sec{margin:16px 16px 0;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96}
+.v6 .chartbox{height:240px;margin-top:10px}
+.v6 .cvdbox{height:90px;margin-top:4px}
+.v6 .cond{margin:10px 16px 0;border-radius:12px;background:#111113;border:1px solid #232327}
+.v6 .cond .rows{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 14px;padding:10px 14px 6px;font-size:14px;align-items:baseline}
+.v6 .cond.two .rows{grid-template-columns:minmax(0,1fr) auto}
+.v6 .cond .ch{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96;padding-bottom:6px;font-weight:600}
+.v6 .cond .ch.r{text-align:right;color:#6E6E6A;font-weight:500}
+.v6 .cond .lb{color:#C8C8C4;padding:6px 0;border-top:1px solid #1C1C20}
+.v6 .cond .v{padding:6px 0;border-top:1px solid #1C1C20;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:#9A9A96}
+.v6 .cond .v.now{color:#F2F2F0}.v6 .cond .v.now.fail{color:#FB7185}.v6 .cond .v.now.stale{color:#F0A93B}
+.v6 .cond .v.now.unknown{color:#55555A}
+.v6 .cond .v .pos{color:#4ADE80}.v6 .cond .v .neg{color:#FB7185}
+.v6 .cond .v .sep{font-style:normal}
+.v6 .ctx{margin:10px 16px 0;padding:10px 14px 8px;border-radius:12px;background:#111113;border:1px solid #232327}
+.v6 .ctx .row4{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.v6 .ctx .row4 div{min-width:0}
+.v6 .ctx .row4>div>span{display:block;font-size:11.5px;color:#9A9A96}
+.v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums}
+.v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}
+.v6 .ctx .row4 b em{font-style:normal;font-weight:400;font-size:12px;color:#9A9A96;margin-left:6px}
+.v6 .ctx .row4 b.pos,.v6 .ctx .row4 b .pos{color:#4ADE80}.v6 .ctx .row4 b.neg,.v6 .ctx .row4 b .neg{color:#FB7185}.v6 .ctx .row4 b.stale{color:#F0A93B}
+.v6 .ctx .foot{margin-top:8px;padding-top:6px;border-top:1px solid #1F1F24;font-size:12px;color:#6E6E6A}
+@media(max-width:480px){.v6 .cond .rows{font-size:13px;gap:0 10px}}
+@media(min-width:900px){.v6 .dgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start}
+ .v6 .dside .tb{margin-top:40px}
+ .v6 .dh,.v6 .tb,.v6 .ev,.v6 .cond,.v6 .ctx,.v6 .sec,.v6 .tfbar{margin-left:0;margin-right:0}
+ .v6 .chartbox{height:380px}.v6 .cvdbox{height:120px}.v6 .ctx .row4{grid-template-columns:repeat(4,1fr)}
+ .v6 .dside .ctx .row4{grid-template-columns:1fr 1fr}.v6 .tfbar{padding-left:0}}
+"""
+
+
+def _q(x, places="0.01") -> Decimal:
+    return D(str(x)).quantize(D(places), rounding=ROUND_HALF_UP)
+
+
+def pct(x) -> str:
+    """« −2.6 % », « +27.2 % »."""
+    return ui.signed_pct(x)
+
+
+def when(ms_: int) -> str:
+    return datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%-d %b %H:%M")
+
+
+def hours(ms_: int) -> str:
+    """« 2 h », « 46 h », « 35 min »."""
+    m = max(0, int(ms_)) // 60_000
+    return f"{m // 60} h" if m >= 60 else f"{m} min"
+
+
+def _row(k, v, em="", cls="", attrs="") -> str:
+    return (f'<div class="hr"><span>{h(k)}</span><b class="{cls}"{attrs}>{v}'
+            + (f" <em>{em}</em>" if em else "") + "</b></div>")
+
+
+def header(f, status: str) -> str:
+    """The decision header: back, the logo, the market and the side's pill, the strategy; the status line."""
+    from .market import BACK, market_name
+    coin = f["instrument"]
+    dex = f'<span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
+    return (f'<a class="backbtn" href="index.html" aria-label="Back">{BACK}</a><div class="dh"><div class="hrow">'
+            f'{ui.logo(coin)}<div class="mid"><div class="name">{h(market_name(coin))}{dex}{ui.side_pill(f)}</div>'
+            f'<div class="sub">{h(ui.strategy_name(f))}</div></div></div><div class="st">{status}</div></div>')
+
+
+def _sep(*parts) -> str:
+    return "<i>·</i>".join(p for p in parts if p)
+
+
+def decide_status(f, *, own: "str | None", now_ms: int) -> str:
+    """« Not takeable · <reason> · signal 2 h ago · 46 h left »: the page's own reason (not listed on Testnet,
+    stale data) now, the desk's when it answers (`web.DECIDE_JS`)."""
+    close = (f.get("rec_signal") or {}).get("close_ms")
+    until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
+    text = f"Not takeable · {own}" if own else ""
+    return _sep(f'<b id="oistatus" class="no" data-block="{h(own or "")}">{h(text)}</b>',
+                f"<span>signal {hours(now_ms - close)} ago</span>" if close else "",
+                f"<span>{hours(until - now_ms)} left</span>")
+
+
+def decide_card(f, n, *, base, price=None, funding=None) -> str:
+    """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button; given `funding`
+    (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4)."""
+    from . import web
+    coin, basis, stop, target = f["instrument"], D(str(n["basis"])), D(str(n["stop"])), D(f["target"]["price"])
+    short = ui.is_short(f)
+    #: THE RR AT THE PRICE SHOWN, live (`ui.LIVE_JS`); « — » once the price has crossed the stop
+    rr = ui.rr_now(f, price if price is not None else basis)
+    data = (f' data-net="main" data-coin="{h(coin)}" data-kind="plan" data-side="{"short" if short else "long"}"'
+            f' data-stop="{h(f["initial_stop"])}" data-target="{h(f["target"]["price"])}"')
+    #: WHITE BOLD VALUES ONLY (Vincent, 2026-10-14: « ne garde que les infos en blanc gras, supprime tout ce qui est
+    #: grisé »); the leverage on its own row, the quote's, « — » until the desk answers
+    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(basis))}")
+            + _row("Stop", h(price_text(stop))) + _row("Target", h(price_text(target)))
+            #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
+            #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
+            + (_row("Exit rule", h(xr.text(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
+            + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare"))
+    if n["qty"] is None:
+        rows += _row("Risk", "—") + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
+    else:
+        risk = n["qty"] * abs(basis - stop)
+        rows += (_row("Risk", f"${_q(risk):,}")
+                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}"))
+    rows += _row("Leverage", "—", attrs=" data-lev")
+    if funding:
+        rows += _row("Funding", h(funding))
+    return f'<div class="tb"{data}>{rows}<div class="bact">{web.decision_panel(f)}</div></div>'
+
+
+def event(sig: "dict | None") -> str:
+    """The trigger EVENT and its candle — never read again."""
+    if not sig:
+        return ""
+    tail = " · ".join(x for x in (sig.get("timeframe"), sig.get("when")) if x)
+    return (f'<div class="ev"><div class="what">{h(sig["words"])}</div>'
+            f'<div class="vals">{h(sig["values"])}<i> · {h(tail)}</i></div></div>')
+
+
+def parts(v) -> str:
+    """A Conditions value: its text, or its parts each coloured (`[(text, "pos" | "neg" | "")]`) — the strength's gap
+    to BTC or to ETH, one row each (2026-10-14)."""
+    if isinstance(v, (list, tuple)):
+        return '<i class="sep"> · </i>'.join(f'<span class="gp {h(c)}">{h(t)}</span>' for t, c in v)
+    return h(v)
+
+
+def conditions(check: "dict | None", *, closed: bool = False) -> str:
+    """CONDITIONS: one line per rule read again, Detection and Now (a closed trade's: Detection alone)."""
+    if not check or not check.get("rows"):
+        return ""
+    at = check.get("at_ms")
+    head = (f'<span class="ch">{h(CONDITIONS)}</span><span class="ch r">Detection</span>'
+            + ("" if closed else f'<span class="ch r">Now · {h(ui.paris(at)) if at else "—"}</span>'))
+    #: A VERSION WITH ROLES (lot 6a): « Context », then « Abstains when », each over its rows — styled in place, so a
+    #: version without roles renders byte for byte as before
+    rows, seen = "", None
+    for x in check["rows"]:
+        if check.get("grouped") and x["group"] and x["group"] != seen:
+            seen = x["group"]
+            rows += f'<span class="ch" style="grid-column:1/-1;padding-top:10px;color:#6E6E6A">{h(seen)}</span>'
+        rows += (f'<span class="lb">{h(x["label"])} · {h(x["rule"])}</span><span class="v">{parts(x["detection"])}</span>'
+                 + ("" if closed else f'<span class="v now {h(x["state"])}">{parts(x["now"])}</span>'))
+    return f'<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
+
+
+def why(sig, chart: str, check=None, *, closed: bool = False) -> str:
+    """WHY: its title, the event, the chart, then — when given — the conditions."""
+    return f'<div class="sec">Why</div>{event(sig)}{chart}{conditions(check, closed=closed)}'
+
+
+#: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone until Coinbase's CVD is collected and complete —
+#: the label and the footer never imply an aggregate
+CVD_SOURCE = "Binance spot"
+
+
+def share_of_volume(delta, volume) -> "str | None":
+    """The CVD's share of the window's quote volume, a whole signed percentage: « −8 % »; None without a volume."""
+    v = D(str(volume or 0))
+    if v <= 0:
+        return None
+    x = (D(str(delta)) / v * 100).quantize(D(1), rounding=ROUND_HALF_UP)
+    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x)} %"
+
+
+def tone(x) -> str:
+    """« pos » above zero, « neg » under it, « » at zero or unknown."""
+    return "" if x is None or D(str(x)) == 0 else "pos" if D(str(x)) > 0 else "neg"
+
+
+def signed_whole(x) -> str:
+    """« −14 », « 11 »: a whole number, the typographic minus."""
+    v = D(str(x)).quantize(D(1), rounding=ROUND_HALF_UP)
+    return f"{'−' if v < 0 else ''}{abs(v)}"
+
+
+def funding_tone(fh, short: "bool | None") -> str:
+    """THE FUNDING FROM THE TRADE SIDE'S POINT OF VIEW (Vincent, 2026-10-14): « neg » when the side pays (a long and a
+    positive rate, a short and a negative one), « pos » when it receives; « » at zero or without a side."""
+    if fh is None or short is None or D(str(fh)) == 0:
+        return ""
+    pays = (D(str(fh)) > 0) != bool(short)
+    return "neg" if pays else "pos"
+
+
+def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "int | None", now_ms: int,
+            cvd_source: "str | None" = CVD_SOURCE, short: "bool | None" = None) -> str:
+    """POSITIONING: four measures, their labels saying what their sign measures, one provenance line. THE COLOUR
+    DESCRIBES THE DATUM, never the strategy's quality (Vincent, 2026-10-14): the CVD and the book's imbalance green above
+    zero, red under it; the OI's 24h change so, its amount neutral; the funding red when the trade's side pays, green
+    when it receives; amber when stale; zero or unknown neutral."""
+    from .market import money_short, money_signed, pct_signed
+    fresh = 15 * 60_000
+
+    def cell(name, value, stale=False, why="", cls="", raw=False):
+        if value is None:
+            return f'<div><span>{h(name)}</span><b class="abs">— {h(why)}</b></div>'
+        return (f'<div><span>{h(name)}</span><b class="{"stale" if stale else cls}">'
+                f'{value if raw else h(value)}</b></div>')
+    spot = spot or {}
+    c, b = spot.get("cvd"), spot.get("book")
+    why_ = "no spot venue" if spot.get("covered") is False else "not read"
+    old = at_ms is not None and at_ms < now_ms - fresh
+    share = share_of_volume(c["usd"], c.get("volume")) if c else None
+    #: « CVD 24h » and « OB depth ±5 % » (Vincent, 2026-10-14): the source stays in the footer; the share of the
+    #: window's volume small beside the amount, as the funding's hourly rate
+    cells = [cell("CVD 24h",
+                  (h(money_signed(c["usd"])) + (f" <em>{h(share)} of volume</em>" if share else "")) if c else None,
+                  bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_, cls=tone(c["usd"]) if c else "",
+                  raw=True),
+             cell("OB depth ±5 %", pct_signed(b["imbalance"]) if b else None,
+                  bool(b) and b["at_ms"] < now_ms - fresh, why_, cls=tone(b["imbalance"]) if b else "")]
+    if perps:
+        ch, fh = perps["oi_24h_pct"], perps["funding_h_pct"]
+        change = f' · <span class="{tone(ch)}">{h(pct(ch))}</span>' if ch is not None and not old else (
+            f" · {h(pct(ch))}" if ch is not None else "")
+        cells += [cell("OI · 24h", h(money_short(perps["oi_usd"])) + change, old, raw=True),
+                  #: THE ANNUALIZED RATE FIRST, the hourly one small beside it (Vincent, 2026-10-14)
+                  cell(f"Funding · {'shorts pay' if fh < 0 else 'longs pay'}",
+                       f'{h(signed_whole(perps["funding_yr_pct"]))} %/yr <em>{"−" if fh < 0 else ""}{abs(fh):.4f} %/h</em>',
+                       old, cls=funding_tone(fh, short), raw=True)]
+    else:
+        cells += [cell("OI · 24h", None, why="not captured"), cell("Funding", None, why="not captured")]
+    #: « POSITIONING » (Vincent, 2026-10-14): the four measures, under the chart group and the trade card
+    return (f'<div class="sec">Positioning</div><div class="ctx"><div class="row4">{"".join(cells)}</div>'
+            f'<div class="foot">CVD · {h(cvd_source or "—")} · OB depth · {h(venues)} · Perps · Hyperliquid · '
+            f'{h(ui.paris(at_ms)) if at_ms else "—"}</div></div>')
+
+
+def chart_block(p) -> str:
+    from .market import chart_html
+    return chart_html(p) if p else ""
+
+
+def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base, price=None, funding=None) -> str:
+    own = "not listed on Testnet" if not executable else (
+        f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None)
+    #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
+    #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
+    return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
+            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
+            + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding)
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
+                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f)) + "</div></div>"
+            + conditions(top.get("check")) + "</div>")
+
+
+
+def exit_rule_text(f, now_ms) -> str:
+    """The position's rule; a time exit with the closes left (lot 6b)."""
+    rule = f.get("exit_rule")
+    left = None
+    if now_ms is not None and xr.kind(rule) == xr.TIME and (f.get("execution") or {}).get("declared"):
+        opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
+        left = xr.remaining(rule, opened, now_ms)
+    return xr.text(rule) + (f" · {left} left" if left is not None else "")
+
+
+def position_card(f, pos, hl, orders, net=None, now_ms=None) -> str:
+    """P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, and Close position. Given `net`
+    (`testnet.provisional` and the entry's `fees_usd`), the P&L is net so far — the entry's fees and the funding
+    accrued counted, its R provisional — and a Fees · Funding row says both (swing product mandate, lot 4)."""
+    from . import web
+    coin = f["instrument"]
+    size = hl["size"] if hl else pos["size"]
+    entry = hl["entry"] if hl else pos["entry"]
+    pnl = hl["pnl"] if hl else pos["pnl"]
+    mark = pos["mark"]
+    stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
+    stop = D(str(stops[-1]["trigger"])) if stops else pos["stop"]
+    sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
+    target = D(f["target"]["price"])
+    sign = -1 if ui.is_short(f) else 1
+    carry = None
+    if net is not None and net.get("pnl_usd") is not None and pnl is not None:
+        carry = net["funding_usd"] - net["fees_usd"]
+        pnl = pnl + carry
+    r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
+    change = None if mark is None else (D(str(mark)) / entry - 1) * 100 * sign
+    tone = "" if pnl is None or pnl == 0 else "pos" if pnl > 0 else "neg"
+    from .market import money, r_text
+    rest = lambda on: " · resting ✓" if on else ""                                          # noqa: E731
+    value = hl["value"] if hl else abs(size) * entry
+    liq = f"liq {price_text(hl['liq'])}" if hl and hl.get("liq") is not None else ""
+    rows = (_row("P&L", f'<span data-pnl>{h(money(pnl)) if pnl is not None else "—"}</span> '
+                        f'<span data-r>{h(r_text(r)) if r is not None else ""}</span>'
+                        f'{" · " if change is not None else ""}<span data-pct>{h(pct(change)) if change is not None else ""}</span>',
+                 cls=tone)
+            + _row("Entry", h(price_text(entry)), h(when(int(datetime.fromisoformat(
+                f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000))))
+            #: THE GREY DISTANCES LEAVE, as on the trade card (Vincent, 2026-10-14); « resting ✓ » stays: a state
+            + _row("Stop", h(price_text(stop)), h(rest(bool(stops)).lstrip(" ·")))
+            + _row("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")))
+            + _row("Exit rule", h(exit_rule_text(f, now_ms)))
+            + (_row("Fees · Funding", f'{h(money(-net["fees_usd"]))} · {h(money(net["funding_usd"]))}')
+               if carry is not None else _row("Fees · Funding", "unknown") if net is not None else "")
+            + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(value, '1'):,}", h(liq))
+            #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
+            + _row("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
+                   if hl and hl.get("leverage") else "—"))
+    return (f'<div class="tb" data-net="test" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
+            f'data-size="{abs(size) * sign}" data-risk="{pos["risk"]}"'
+            + (f' data-carry="{carry}"' if carry is not None else "") + f'>{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
+
+
+def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps, net=None) -> str:
+    n = (f.get("approval") or {}).get("number")
+    opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
+    #: THE LEVERAGE ONCE: on its own row in the card (2026-10-14), no longer in the status line
+    status = _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>")
+    #: THE POSITION FIRST, then WHY's event and chart, Positioning right under it, the conditions (2026-10-14)
+    return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders, net, now_ms)
+            + why(top.get("sig"), chart_block(p))
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
+                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f))
+            + conditions(top.get("check")) + "</div>")
+
+
+def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, opened_ms, closed_ms,
+                capture=None, perps=None, now_ms=None, net=None) -> str:
+    """Closed · #n · <reason as recorded> · time · held N h; Net · Entry · Exit · Stop · Target · Size; WHY with the
+    conditions at detection alone (their values at the close are not recorded)."""
+    from .market import money, r_text
+    n = (f.get("approval") or {}).get("number")
+    reason = outcome[len("closed "):] if outcome.startswith("closed ") else outcome
+    status = _sep(f'<b class="no">Closed{f" · #{n}" if n else ""} · {h(reason)}</b>',
+                  f"<span>{h(when(closed_ms))}</span>" if closed_ms else "",
+                  f"<span>held {hours(closed_ms - opened_ms)}</span>" if closed_ms and opened_ms else "")
+    coin = f["instrument"]
+    target = D(f["target"]["price"])
+    words = (outcome or "").lower()
+    reached = "stop reached" if "stop" in words else "Target reached" if "target" in words else "not reached"
+    parts = ""
+    if net is not None:
+        #: THE NET AFTER FILLS, FEES AND THE FUNDING REALLY PAID, and its parts (swing product mandate, lot 4);
+        #: the funding unread leaves the net unknown, never the gross
+        pnl, r = net["net_usd"], net["r_net"]
+        fills = D(net["pnl_usd"]) + D(net["fees_usd"])
+        funding = "unknown" if net["funding_usd"] is None else money(net["funding_usd"])
+        parts = _row("Fills · Fees · Funding", f"{h(money(fills))} · {h(money(-D(net['fees_usd'])))} · {h(funding)}")
+        fees = None
+    rows = (_row("Net", "—" if pnl is None else f"{h(money(pnl))} {h(r_text(r)) if r is not None else ''}".strip(),
+                 cls="" if pnl is None else "neg" if pnl < 0 else "pos" if pnl > 0 else "")
+            + parts
+            + _row("Entry", h(price_text(entry)), h(when(opened_ms)) if opened_ms else "")
+            #: THE EXIT, ITS PRICE AND ITS TIME ONLY (Vincent, 2026-10-13): Net carries the result
+            + _row("Exit", h(price_text(exit_)) if exit_ is not None else "—", h(when(closed_ms)) if closed_ms else "")
+            + _row("Stop · Target", f"{h(price_text(stop))} · {h(price_text(target))}", h(reached))
+            + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(abs(size) * entry, '1'):,}",
+                   f"fees ${_q(fees):,}" if fees is not None else ""))
+    #: THE RESULT AND THE EXIT'S REASON BEFORE THE CHART (2026-10-13), then WHY's event and chart, Positioning right
+    #: under it, the conditions at detection (2026-10-14)
+    at = (capture or {}).get("t_ms")
+    return ('<div class="v6">' + header(f, status) + f'<div class="tb">{rows}</div>'
+            + why(top.get("sig"), chart_block(p))
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
+                      at_ms=at, now_ms=now_ms if now_ms is not None else (at or 0), short=ui.is_short(f))
+            + conditions(top.get("check"), closed=True) + "</div>")

@@ -111,8 +111,9 @@ class _Levels:
             self.what = f"{p['period']} · {lv.NAMES[p['level']]}"
 
     def at(self, i: int):
-        """(level, identity, the first candle it is known from, its words) crossed by candle i's wick,
-        or None (no level crossed), or the reason the level is not known."""
+        """(level, identity, the first candle it is known from, its words, the instant it comes from — the pivot's
+        candle or the period's start) crossed by candle i's wick, or None (no level crossed), or the reason the
+        level is not known."""
         k = self.cs[i]
         wick = k["h"] if self.above else k["l"]
         if kind(self.c) == "pivot":
@@ -121,7 +122,7 @@ class _Levels:
             if not crossed:
                 return None
             j, price = crossed[-1]
-            return price, ("pivot", j), j + self.n + 1, f"{self.what} of {_utc(self.cs[j]['t'])}"
+            return price, ("pivot", j), j + self.n + 1, f"{self.what} of {_utc(self.cs[j]['t'])}", self.cs[j]["t"]
         p = self.c["params"]
         cell = lv.matrix(self.daily, self.four, at_ms=k["t"])[p["period"]][p["level"]]
         if cell.get("state") == lv.UNDECIDABLE:
@@ -131,7 +132,7 @@ class _Levels:
             return None
         start = cell["period"][1] if p["level"].startswith("prev_") else cell["period"][0]
         first = next((x for x, y in enumerate(self.cs) if y["t"] >= start), i)
-        return price, ("period", price), first, self.what
+        return price, ("period", price), first, self.what, int(start)
 
 
 def judge(c: dict, cs: list, *, daily: list, four: list, candle: str) -> dict:
@@ -152,7 +153,7 @@ def judge(c: dict, cs: list, *, daily: list, four: list, candle: str) -> dict:
             if i == last:
                 return {"state": "undecidable", "reason": got, "anchor": None}
             continue
-        price, ident, known, words = got
+        price, ident, known, words, origin = got
         k = cs[i]
         if _beyond(k["c"], price, above):                     # the wick and the close beyond: a breakout
             first_reason = first_reason or (
@@ -171,6 +172,8 @@ def judge(c: dict, cs: list, *, daily: list, four: list, candle: str) -> dict:
                 "value": f"rejected {_utc(k['t'])}: {'high' if above else 'low'} {wick} {over} {price} ({words}), "
                          f"close {k['c']} back {under}",
                 "anchor": {"t": k["t"], "close_ms": k["t"] + step, "candle": candle, "side": c["comparison"],
-                           "high": str(k["h"]), "low": str(k["l"]), "close": str(k["c"]), "level": str(price)}}
+                           "high": str(k["h"]), "low": str(k["l"]), "close": str(k["c"]), "level": str(price),
+                           #: WHERE THE LEVEL COMES FROM, for the chart's segment (lot 1, 2026-10-13)
+                           "level_at": origin}}
     return {"state": "fail", "anchor": None,
             "reason": first_reason or f"no rejection of a {levels.what} in the last {n + 1} {said} candles"}

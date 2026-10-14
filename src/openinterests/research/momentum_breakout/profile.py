@@ -4,8 +4,8 @@
   {"mode": "usd" | "pct", "value"}, "set_at"}`, written atomically, positive values only. THEY SIZE THE ORDERS
   (Vincent, 2026-10-12): an order's risk in dollars is the smaller of the strategy's — its risk fraction of the
   allocated capital — and the max (`budget`), read when the order's figures are computed; neither set, no
-  figures and no order. The position's value stays capped at the reference capital (`capital.json`) — the
-  allocated capital is a risk base, never a notional cap. Not in `record.py`, pinned by the campaign's GO.
+  figures and no order. The position's value is capped at the allocated capital too (Vincent, 2026-10-13: no
+  longer the reference capital of `capital.json`). Not in `record.py`, pinned by the campaign's GO.
 - THE ACCOUNT AS HYPERLIQUID STATES IT, on the trader's network: the account mode (`userAbstraction`), every
   the main perp dex's and the strategies' HIP-3 dexes' balances (`clearinghouseState`, with `dex`), the spot USDC (`spotClearinghouseState`).
   One full read per five minutes at most, kept in `profile-account.json`; a failed read is never a zero — the

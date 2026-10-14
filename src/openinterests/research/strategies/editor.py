@@ -46,12 +46,37 @@ def _builder(ident: str, d: dict, root=None) -> dict:
     latest = (store.versions(root, ident) or [{}])[-1].get("version") if root is not None else None
     #: THE VERSION IN SERVICE when a newer one is saved (Vincent, 2026-10-12): « Not live », Apply
     live = store.load(root, ident, running) if running is not None and latest is not None and running != latest else None
-    return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": running,
-            "latest": latest, "live": live}
+    from . import roles, trade_top
+    from openinterests.research import activations
+    #: OBSERVED (swing product mandate, lot 3): the version under observation and since when, or None
+    observed = activations.observation(root, ident) if root is not None else None
+    #: AN ABSTENTION'S TWIN IS ITS ABSTENTION CONDITION (Vincent, 2026-10-14): the sheet edits what the author set
+    return {"builder": [catalogue.as_builder(roles.flip(c) if c.get("role") == roles.ABSTAIN else c)
+                        for c in d["selection"]["criteria"]], "running": running,
+            "latest": latest, "live": live, "observed": observed,
+            #: THE ROLES each criterion may take, and their words (lot 6a)
+            "roles": [list(roles.allowed(c)) if c.get("element") in roles.ELEMENTS else []
+                      for c in d["selection"]["criteria"]], "role_words": roles.WORDS,
+            #: an abstention's card reads what makes the strategy abstain, never the rule it stores
+            "abstains": [trade_top.abstain_rule(c) if c.get("role") == roles.ABSTAIN else None
+                         for c in d["selection"]["criteria"]]}
 
 
 class Refused(Exception):
     """An operation refused, nothing written; its message says why, for the page."""
+
+
+def _as_stored(given: dict, role) -> dict:
+    """THE CRITERION AS THE VERSION STORES IT, from the one the Builder sends — always as its author reads it. An
+    abstention is sent as its ABSTENTION CONDITION (« 24h change above 30 % », Vincent 2026-10-14) and stored as
+    its exact complement (« at most 30 % »), the criterion that must pass: the evaluation never changes."""
+    from . import roles
+    c = {k: given[k] for k in ("element", "params", "comparison", "values")}
+    if role == roles.ABSTAIN:
+        if c["comparison"] not in roles.COMPLEMENT:
+            raise Refused("an abstention is above, below, at most or at least a value")
+        c = roles.flip(c)
+    return dict(c, role=role) if role is not None else c
 
 
 _CRIT = re.compile(r"^\$\.selection\.criteria\[(\d+)\](?:\.(\S+))?: (.*)$")
@@ -103,6 +128,7 @@ class Editor:
             d = store.draft(self.root, s["id"])
             out.append({"id": s["id"], "name": s["name"], "versions": [v["version"] for v in vs],
                         "running": store.running(self.root).get(s["id"]), "draft": d is not None,
+                        "observed": store.observed(self.root).get(s["id"]),
                         "archived": "archived_at" in s})
         return {"strategies": out}
 
@@ -140,12 +166,12 @@ class Editor:
                     if k in op:
                         c[k] = op[k]
             elif kind == "add":
-                crit.insert(int(op.get("index", len(crit))), {k: op["criterion"][k] for k in
-                                                               ("element", "params", "comparison", "values")})
+                crit.insert(int(op.get("index", len(crit))), _as_stored(op["criterion"], op["criterion"].get("role")))
             elif kind == "replace":                     # the builder rewrites a criterion whole
                 i = int(op["index"])
-                was_off = crit[i].get("enabled") is False
-                crit[i] = {k: op["criterion"][k] for k in ("element", "params", "comparison", "values")}
+                was_off, was = crit[i].get("enabled") is False, crit[i].get("role")
+                #: ITS ROLE (lot 6a): the one chosen, else the one it had
+                crit[i] = _as_stored(op["criterion"], op["criterion"].get("role", was))
                 if was_off:                                 # rewriting an inactive one keeps it inactive
                     crit[i]["enabled"] = False
             elif kind == "toggle":                      # inactive, its settings kept; or on again
@@ -178,7 +204,7 @@ class Editor:
                 #: one module, or several at once — an entry changed with the stop it needs
                 changes = op.get("modules") or {op["module"]: op["value"]}
                 for module, value in changes.items():
-                    if module not in ("direction", "entry", "stop", "target", "validity"):
+                    if module not in ("direction", "entry", "stop", "target", "validity", "after_fill"):
                         raise Refused(f"{module!r} is not a module of a plan")
                     comp[module] = value
             elif kind == "risk":
@@ -203,6 +229,9 @@ class Editor:
                 raise Refused(f"unknown operation {kind!r}")
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise Refused(f"operation {kind!r} malformed ({type(exc).__name__})") from None
+        #: ONE ROLE CHOSEN, every other criterion takes its default (lot 6a); none chosen, nothing changes
+        from . import roles
+        roles.fill(crit)
         try:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
             return {"draft": d, "words": words.of(d), **_builder(ident, d, self.root)}
@@ -244,6 +273,49 @@ class Editor:
             raise Refused(str(exc)) from None
         return self.draft(ident)
 
+    #: OBSERVATION, Vincent's act from the Builder (swing product mandate, lot 3)
+    def observe(self, ident) -> dict:
+        try:
+            store.observe(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return self.draft(ident)
+
+    def unobserve(self, ident) -> dict:
+        try:
+            store.unobserve(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return self.draft(ident)
+
+    def observed(self, ident) -> dict:
+        """WHAT THE OBSERVED VERSION PRODUCED since its observation started, newest first, each with its reasons
+        in the Builder's words: a plan's passing criteria, or why a market it selected gave none."""
+        from openinterests.research import activations
+        from openinterests.research import observed as obs
+        o = activations.observation(self.root, ident)
+        if o is None:
+            return {"observed": None, "records": []}
+        rows = []
+        for r in obs.read(self.root, ident, since=o["since"]):
+            row = {"kind": r["kind"], "instrument": r["instrument"], "close": r["close"]}
+            if r["kind"] == "plan":
+                row.update(direction=r["direction"], entry=r["entry"]["worst_entry"], stop=r["stop"],
+                           target=r["target"]["price"],
+                           #: THE CRITERIA THAT PASSED, by their names: the engine's raw values wait for lot 1's words
+                           reasons=[" · ".join(dict.fromkeys(v.get("label") or v["element"] for v in r["verdicts"]))])
+            else:
+                head, _, rest = r["why"].partition(": ")
+                label = words.LABELS.get(head)
+                row["reasons"] = [f"{label[0]} · {rest}" if label and rest else r["why"]]
+            rows.append(row)
+        #: BY MARKET (UX-1, Vincent 2026-10-14): its newest line first, the markets by their newest line
+        markets = {}
+        for row in rows:
+            markets.setdefault(row["instrument"], []).append(row)
+        return {"observed": o, "records": rows,
+                "markets": [{"instrument": k, "records": v} for k, v in markets.items()]}
+
     def restore(self, ident) -> dict:
         try:
             return {"restored": store.restore(self.root, ident)}
@@ -284,7 +356,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|apply|rename|scan))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -315,9 +387,11 @@ def handler(editor: Editor, *, preview=None, levels=None):
 
         def do_GET(self):
             m = ROUTE.match(self.path.split("?")[0])
-            if not m or m["verb"] not in (None, "draft", "preview", "scan"):
+            if not m or m["verb"] not in (None, "draft", "preview", "scan", "observed"):
                 return self._send(404, {"say": "Not found."})
             try:
+                if m["verb"] == "observed":                 # OBSERVED: what it produced since its start
+                    return self._send(200, editor.observed(m["id"]))
                 if m["verb"] == "scan":                     # SCAN NOW: waiting, and the last one
                     return self._send(200, editor.scan_state(m["id"]))
                 if m["verb"] == "preview":                  # the last preview and whether it is outdated
@@ -339,12 +413,13 @@ def handler(editor: Editor, *, preview=None, levels=None):
                     return self._send(200, levels(body))
                 m = ROUTE.match(path)
                 if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename",
-                                                    "scan"):
+                                                    "scan", "observe", "unobserve"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
                        "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
                        "restore": lambda: editor.restore(m["id"]), "activate": lambda: editor.activate(m["id"]), "apply": lambda: editor.apply(m["id"]),
                        "deactivate": lambda: editor.deactivate(m["id"]),
+                       "observe": lambda: editor.observe(m["id"]), "unobserve": lambda: editor.unobserve(m["id"]),
                        "rename": lambda: editor.rename(m["id"], body),
                        "scan": lambda: editor.scan(m["id"], body)}[m["verb"]]()
                 return self._send(200, out)

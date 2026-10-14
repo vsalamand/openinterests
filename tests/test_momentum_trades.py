@@ -96,14 +96,16 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
     brent["execution"] = dict(brent["execution"], state="not entered", declared=None)
     brent["entry_window"] = dict(brent["entry_window"], triggered_price="102.34")
     brent["result"] = {"state": "incomplete", "exit": {"price": "102.26", "at": "2026-10-05T00:00:07.727Z"}}
+    #: NET SINCE LOT 4 (swing product mandate): AAVE #3's real fills, no funding hour inside the trade
     files = trades.pages([AAVE, brent], root=a_root(tmp_path), capture=None, marks={}, account=None,
-                         address=None)
+                         address="0xabc", read=lambda a: FILLS, read_funding=lambda a, s: [])
     page = files["journal.html"]
     assert 'data-v="taken">Taken' in page and "All" not in page.split("jseg")[1][:200]
     taken, not_taken = page.split('data-view="taken"')[1], page.split('data-view="not" hidden')[1]
-    assert "Realized P&amp;L" in taken and "−$1.96" in taken and "1 trade · −1.1R" in taken
-    assert "Close long · Sun 4 Oct 23:20" in taken
-    assert "Reference P&amp;L" in not_taken and "−$0.12" in not_taken and "−0.3R · incomplete" in not_taken
+    assert "Net P&amp;L" in taken and "−$1.96" in taken and "1 trade · −1.1R" in taken
+    assert "Close long · Momentum Breakout Swing · Sun 4 Oct 23:20" in taken
+    #: NET SINCE LOT 4 (Vincent, 2026-10-14): BRENT's follow is incomplete, so « — », counted unknown
+    assert "Reference · net" in not_taken and "1 plan · outcome unknown" in not_taken and "incomplete" not in not_taken
     assert "Plan ended · Mon 5 Oct 02:00" in not_taken
 
 

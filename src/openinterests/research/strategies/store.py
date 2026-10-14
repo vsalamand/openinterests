@@ -258,6 +258,8 @@ def archive(root, ident, *, now: str) -> dict:
     its plans stay. An active strategy is deactivated first."""
     if ident in running(root):
         raise StoreRefusal("an active strategy cannot be archived: deactivate it first")
+    if ident in observed(root):
+        raise StoreRefusal("an observed strategy cannot be archived: stop observing it first")
     s = _identity(root, ident)
     _write(_dir(root, ident) / "strategy.json", dict(s, archived_at=now))
     return dict(s, archived_at=now)
@@ -327,21 +329,29 @@ def _append(root, entry: dict) -> None:
         f.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
-def activate(root, ident, *, now: str, via: str = "builder") -> dict:
-    """Vincent's act, from the Builder: the latest saved version and its fingerprint."""
+def _checked(root, ident, act: str) -> dict:
+    """The latest saved version, if the engine can judge it: saved, not archived, a plan, no contradiction,
+    the 4h clock."""
     from . import composition
     if archived(root, ident):
-        raise StoreRefusal("an archived strategy cannot be activated: restore it first")
+        raise StoreRefusal(f"an archived strategy cannot be {act}: restore it first")
     vs = versions(root, ident)
     if not vs:
-        raise StoreRefusal("Save first: only a saved version can be activated")
+        raise StoreRefusal(f"Save first: only a saved version can be {act}")
     v = vs[-1]
     if composition.read(v) is None:
         raise StoreRefusal("this strategy builds no plan: there is nothing to recommend")
-    why = contradiction(v)
+    why = contradiction(v) or cadence(v)
     if why:
         raise StoreRefusal(why)
-    why = cadence(v)
+    return v
+
+
+def activate(root, ident, *, now: str, via: str = "builder") -> dict:
+    """Vincent's act, from the Builder: the latest saved version and its fingerprint."""
+    v = _checked(root, ident, "activated")
+    from . import after_fill
+    why = after_fill.at_activation(v)
     if why:
         raise StoreRefusal(why)
     #: THE DIRECTION INVARIANT, SYMMETRIC (execution mandate §2): while the order circuit is open, a
@@ -376,6 +386,40 @@ def _circuit_open(root, now: str) -> bool:
     at_ms = int(datetime.fromisoformat(now.replace("Z", "+00:00")).timestamp() * 1000)
     state = trader.read_state(root, at_ms)
     return bool(state and state.get("open"))
+
+
+def states(root) -> dict:
+    """{strategy: "active" | "observed"}, replayed from the register; a strategy absent is inactive."""
+    from openinterests.research import activations
+    return activations.states(root, before=IN_SERVICE_BEFORE_THE_REGISTER)
+
+
+def observed(root) -> dict:
+    """{strategy: observed version}, replayed from the register."""
+    from openinterests.research import activations
+    return activations.observed(root)
+
+
+def observe(root, ident, *, now: str, via: str = "builder") -> dict:
+    """OBSERVE (swing product mandate, lot 3): Vincent's act, from the Builder — an inactive strategy's latest
+    saved version judged at each close with the active ones, its records apart, never a recommendation."""
+    if ident in running(root):
+        raise StoreRefusal("an active strategy is not observed: deactivate it first")
+    if ident in observed(root):
+        raise StoreRefusal("this strategy is already observed")
+    v = _checked(root, ident, "observed")
+    entry = {"strategy": ident, "version": v["version"], "sha256": doc.fingerprint(v), "event": "observe",
+             "by": "Vincent", "via": via, "at": now}
+    _append(root, entry)
+    return entry
+
+
+def unobserve(root, ident, *, now: str, via: str = "builder") -> dict:
+    if ident not in observed(root):
+        raise StoreRefusal("this strategy is not observed")
+    entry = {"strategy": ident, "version": observed(root)[ident], "event": "unobserve", "by": "Vincent", "via": via, "at": now}
+    _append(root, entry)
+    return entry
 
 
 def deactivate(root, ident, *, now: str, via: str = "builder") -> dict:

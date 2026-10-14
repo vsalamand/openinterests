@@ -341,7 +341,7 @@ def test_a_second_approval_during_an_active_trade_creates_no_order(tmp_path, sdk
     other = OTHER
     out = tn.sc.press("a", other)
     assert out["condition"] == "entree"
-    assert "a trade (#1) is active on COINA" in out["reponse"]
+    assert "one trade per market · #1 open on COINA" in out["reponse"]
     #: EVEN A DECISION THAT REACHED THE REGISTRY sends nothing: the trader reads
     #: the account and the journal again before any order.
     from openinterests.research.machine.l4 import publication as P
@@ -358,9 +358,8 @@ def test_a_second_approval_during_an_active_trade_creates_no_order(tmp_path, sdk
         publisher.close()
     tn.cycle(dt=2)
     assert len(tn.book.calls) == calls
-    assert tn.log("no_trade")[-1]["why"].startswith(
-        "a position is already open on COINA")
-    assert any("no trade" in t and "one trade at a time" in t for t in tn.sent)
+    assert tn.log("no_trade")[-1]["why"] == "one trade per market · #1 open on COINA"
+    assert any("no trade" in t and "one trade per market" in t for t in tn.sent)
 
 
 def test_an_uncertain_order_outcome_blocks_the_contract(tmp_path, sdk_types):
@@ -382,7 +381,7 @@ def test_a_new_trade_is_possible_once_the_exit_and_its_orders_are_confirmed(tmp_
     tn.cycle()
     assert tn.held() == 0 and tn.book.resting == {}
     exit_text = next(t for t in tn.sent if "Closed · Stop" in t)
-    assert "Result <b>−$" in exit_text and "−1.0R" in exit_text
+    assert "Net <b>−$" in exit_text and "−1.0R" in exit_text
     assert [l["intention_id"] for l in tn.log("closed")]
     tn.tick("3.45")
     tn.cycle()
@@ -417,7 +416,7 @@ def test_the_target_sale_is_the_exit_and_the_stop_is_cancelled(tmp_path, sdk_typ
     [closed] = tn.log("closed")
     assert closed["outcome"] == "target"
     exit_text = next(t for t in tn.sent if "Closed · Target" in t)
-    assert "Result <b>+$" in exit_text
+    assert "Net <b>+$" in exit_text
     sales = tn.sc.store.load(PID)["execution"]["sales"]
     assert [x["size"] for x in sales] == ["361"]
 
@@ -635,7 +634,7 @@ QUIET = dict(mark="3.45", positions=[], open_orders=[], undetermined=False, in_f
 
 @pytest.mark.parametrize("change,why", [
     ({}, None),
-    ({"positions": [{"coin": "COINA", "net": 5.0}]}, "position is already open"),
+    ({"positions": [{"coin": "COINA", "net": 5.0}]}, "one trade per market · a position is open"),
     ({"open_orders": [{"coin": "COINA", "oid": 1, "qty": 1.0}]}, "an order is live"),
     ({"undetermined": True}, "not confirmed yet"),
     ({"in_flight": ["0xabc"]}, "not confirmed yet"),

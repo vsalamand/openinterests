@@ -51,7 +51,8 @@ def test_the_home_lists_a_plan_still_to_decide_with_its_rr_at_the_price_now():
     body = ui.screener_body([before_the_trade()], scan=SCAN, capture=capture_of(AAVE=("182.23", 11820334)),
                             testnet_marks={"AAVE": D("182.2")}, now_ms=SUN_0601)
     assert rows(body) == ["AAVE"]
-    assert "$182.23" in body and "RR 5.9" in body and "$11.8M Vol" in body
+    #: the 24h volume in its desktop column; the phone's line reads the open interest (2026-10-13)
+    assert "$182.23" in body and "RR 5.9" in body and ">$11.8M<" in body and ">OI $182<" in body
     assert 'href="/trade/3"' in body
     assert 'class="row grey"' not in body
 
@@ -74,13 +75,13 @@ def test_a_plan_testnet_cannot_execute_is_grey(coin, marks):
     assert 'class="row grey"' in body and 'class="fig mut"' in body and "RR 1.7" in body
 
 
-def test_the_plans_by_rr_and_no_position():
+def test_the_plans_by_open_interest_and_no_position():
     low = a_plan("ETH", stop="2600", target="2800", price="2700")           # RR 1.0
     high = a_plan("SOL", stop="118", target="140", price="120")             # RR 10.0
     body = ui.screener_body([low, AAVE, high], scan=SCAN,
                             capture=capture_of(ETH=("2700", 9e8), SOL=("120", 1e8), AAVE=("182.3", 1e7)),
                             testnet_marks={"AAVE": D("182.565"), "ETH": D(1), "SOL": D(1)}, now_ms=SUN_1000)
-    assert rows(body) == ["SOL", "ETH"]
+    assert rows(body) == ["ETH", "SOL"]                                    # by OI in dollars, never by RR
 
 
 def test_without_a_candidate_the_list_says_when_the_next_scan_runs():

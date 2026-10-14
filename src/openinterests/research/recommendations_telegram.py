@@ -24,6 +24,7 @@ from decimal import Decimal as D
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from openinterests.research import exit_rules as xr
 from openinterests.research import recommendations as recs
 from openinterests.research.machine.execution import client_id
 from openinterests.research.machine.l4 import registry
@@ -103,7 +104,18 @@ def strategy_name_of(proposee: dict) -> str:
     return m.group(1) if m else ""
 
 
-def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, testnet=None, plan=None) -> str:
+def card(r: dict, number: int, **kw) -> str:
+    """The card (`_card`); a recommendation of a version with roles (lot 6a) adds its three lines — « Context »,
+    « Trigger », « Abstains when » — before the page's link. Without roles, the card as before."""
+    text, said = _card(r, number, **kw), r.get("roles")
+    if not said:
+        return text
+    lines = "\n".join(f"{_b(esc(word))} {esc(' · '.join(texts))}" for word, texts in said)
+    link = text.rfind("\n\n<a href=")
+    return text + "\n\n" + lines if link < 0 else text[:link] + "\n\n" + lines + text[link:]
+
+
+def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, testnet=None, plan=None) -> str:
     """THE CARD — Momentum's validated card itself (`momentum_breakout/telegram.plan_card`), the strategy named
     first (Vincent, 2026-10-10/11): the same figures as the trade page (the size rule at the price now). A short,
     which Momentum's card does not know, keeps the same grammar on its own figures."""
@@ -148,6 +160,8 @@ def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, 
     lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.px(n['limit'])))}")
     lines.append(f"Stop loss {_b(tg.px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
     lines.append(f"Target {_b(tg.px(n['target']))} " + esc(f"· {r['target']['kind']}"))
+    if xr.kind(r.get("exit_rule")) != xr.HOLD:                      # a hold's card is today's (revision 2)
+        lines.append(f"Exit rule {_b(xr.text(r.get('exit_rule')))}")
     where = "the buy limit" if _long(r) else "the sell limit"
     if n["rr"] is not None:
         lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.px(n['limit'])}"))
@@ -306,7 +320,8 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         return None, f"the {'sell' if r['direction'] == 'short' else 'buy'} limit is not representable on this contract"
     base = proposal(r, number, now_s, off="", url=url)
     pct = (D(r["risk"]["per_plan"]) * 100).normalize()
-    risk = (D(r["risk"]["base_amount"]) * D(r["risk"]["per_plan"])).quantize(D("0.01"))
+    #: THE RISK ON THE ALLOCATED CAPITAL the profile gives (swing product mandate, lot 4), as `size_for` sized it
+    risk = D(str(plan["risk_budget"]["usd"])).quantize(D("0.01"))
     fiche = dict(base, hash="")
     fiche.update({
         "account": account, "network": tn.NETWORK,
@@ -316,11 +331,13 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
                        + f"limit; sized {pct:f} % at risk at that limit on the base re-read then; any quantity "
                          f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),
-        "notional_estimate": f"at most {fmt_usd(D(r['risk']['base_amount']))}",
-        "risk_to_stop": str(risk),
+        #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it
+        "notional_estimate": f"at most {fmt_usd(tn.allocated(plan))}",
+        "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"]),
         "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on Testnet",
+        #: THE RULE AFTER THE FILL, SEALED (lot 6b): approving the order approves it; a hold adds nothing
         "expected_return": (f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "
-                            f"{r['target']['price']}, or it exits at the stop"),
+                            f"{r['target']['price']}, or it exits at the stop" + xr.sealed(r.get("exit_rule"))),
         "fees": "Hyperliquid Testnet taker fee on each fill, read from the fills",
         "stop_rule": f"{r['stop']} · a stop order is placed on Testnet as soon as any quantity is filled, "
                      f"sized to the position",
