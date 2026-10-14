@@ -146,7 +146,7 @@ def test_a_context_label_is_never_cut():
     assert ".v6 .ctx .row4>div>span{display:block;font-size:11.5px;color:#9A9A96}" in trade_view.CSS
 
 
-def test_the_colour_describes_the_datum_and_the_funding_reads_from_the_trade_s_side():
+def test_the_colour_describes_the_datum_and_the_funding_reads_by_its_sign():
     spot = {"covered": True, "cvd": {"usd": "-2000000", "volume": "20000000", "close_ms": NOW // H4 * H4},
             "book": {"imbalance": "0.23", "at_ms": NOW, "bids": "1", "asks": "1"}}
     perps = {"oi_usd": D("79700000"), "oi_24h_pct": D("-6.1"), "funding_h_pct": D("0.0012"), "funding_yr_pct": D("10.512")}
@@ -154,13 +154,16 @@ def test_the_colour_describes_the_datum_and_the_funding_reads_from_the_trade_s_s
     assert '<b class="neg">−$2.0M <em>−10 % of volume</em></b>' in page and '<b class="pos">+23 %</b>' in page
     assert '<b class="">$79.7M · <span class="neg">−6.1 %</span></b>' in page              # the amount neutral
     #: the annualized rate first, the hourly one small beside it (Vincent, 2026-10-14)
-    assert '<b class="neg">11 %/yr <em>0.0012 %/h</em></b>' in page                   # a long pays
+    #: THE FUNDING COLOURED BY ITS SIGN (Vincent, 2026-10-14: « négatif = rouge, positif = vert »), whatever the side
+    assert '<b class="pos">11 %/yr <em>0.0012 %/h</em></b>' in page
     short = trade_view.context(spot, perps, venues="Binance", at_ms=NOW, now_ms=NOW, short=True)
-    assert '<b class="pos">11 %/yr <em>0.0012 %/h</em></b>' in short                  # a short receives
+    assert '<b class="pos">11 %/yr <em>0.0012 %/h</em></b>' in short
     neg = dict(perps, funding_h_pct=D("-0.0016"), funding_yr_pct=D("-14.016"))
     assert '<b class="neg">−14 %/yr <em>−0.0016 %/h</em></b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=True)
-    assert '<b class="pos">−14 %/yr <em>−0.0016 %/h</em></b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=False)
-    assert trade_view.funding_tone(D("0"), False) == "" and trade_view.funding_tone(D("0.001"), None) == ""
+    assert '<b class="neg">−14 %/yr <em>−0.0016 %/h</em></b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=False)
+    zero = dict(perps, funding_h_pct=D("0"), funding_yr_pct=D("0"))
+    assert '<b class="">0 %/yr <em>0.0000 %/h</em></b>' in trade_view.context(spot, zero, venues="B", at_ms=NOW, now_ms=NOW)
+    assert not hasattr(trade_view, "funding_tone")
 
 
 def test_the_strength_s_two_rows_render_each_gap_coloured():

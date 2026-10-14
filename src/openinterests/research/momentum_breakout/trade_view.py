@@ -222,22 +222,13 @@ def signed_whole(x) -> str:
     return f"{'−' if v < 0 else ''}{abs(v)}"
 
 
-def funding_tone(fh, short: "bool | None") -> str:
-    """THE FUNDING FROM THE TRADE SIDE'S POINT OF VIEW (Vincent, 2026-10-14): « neg » when the side pays (a long and a
-    positive rate, a short and a negative one), « pos » when it receives; « » at zero or without a side."""
-    if fh is None or short is None or D(str(fh)) == 0:
-        return ""
-    pays = (D(str(fh)) > 0) != bool(short)
-    return "neg" if pays else "pos"
-
-
 def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "int | None", now_ms: int,
             cvd_source: "str | None" = CVD_SOURCE, short: "bool | None" = None, cvd_pair: "str | None" = None,
             books=None) -> str:
     """POSITIONING: four measures, their labels saying what their sign measures, one provenance line. THE COLOUR
     DESCRIBES THE DATUM, never the strategy's quality (Vincent, 2026-10-14): the CVD and the book's imbalance green above
-    zero, red under it; the OI's 24h change so, its amount neutral; the funding red when the trade's side pays, green
-    when it receives; amber when stale; zero or unknown neutral."""
+    zero, red under it; the OI's 24h change so, its amount neutral; the funding by its sign, green positive, red
+    negative (Vincent, 2026-10-14: « négatif = rouge, positif = vert »); amber when stale; zero or unknown neutral."""
     from .market import money_short, money_signed, pct_signed
     fresh = 15 * 60_000
 
@@ -275,7 +266,7 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
                   #: THE ANNUALIZED RATE FIRST, the hourly one small beside it (Vincent, 2026-10-14)
                   cell(f"Funding · {'shorts pay' if fh < 0 else 'longs pay'}",
                        f'{h(signed_whole(perps["funding_yr_pct"]))} %/yr <em>{"−" if fh < 0 else ""}{abs(fh):.4f} %/h</em>',
-                       old, cls=funding_tone(fh, short), raw=True)]
+                       old, cls=tone(fh), raw=True)]
     else:
         cells += [cell("OI · 24h", None, why="not captured"), cell("Funding", None, why="not captured")]
     #: « POSITIONING » (Vincent, 2026-10-14): the four measures, under the chart group and the trade card
