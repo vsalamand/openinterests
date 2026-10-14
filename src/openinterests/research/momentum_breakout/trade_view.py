@@ -58,6 +58,7 @@ CSS = """
 .v6 .ctx .row4>div>span{display:block;font-size:11.5px;color:#9A9A96}
 .v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums}
 .v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}
+.v6 .ctx .row4 b em{font-style:normal;font-weight:400;font-size:12px;color:#9A9A96;margin-left:6px}
 .v6 .ctx .row4 b.pos,.v6 .ctx .row4 b .pos{color:#4ADE80}.v6 .ctx .row4 b.neg,.v6 .ctx .row4 b .neg{color:#FB7185}.v6 .ctx .row4 b.stale{color:#F0A93B}
 .v6 .ctx .foot{margin-top:8px;padding-top:6px;border-top:1px solid #1F1F24;font-size:12px;color:#6E6E6A}
 @media(max-width:480px){.v6 .cond .rows{font-size:13px;gap:0 10px}}
@@ -186,6 +187,12 @@ def tone(x) -> str:
     return "" if x is None or D(str(x)) == 0 else "pos" if D(str(x)) > 0 else "neg"
 
 
+def signed_whole(x) -> str:
+    """« −14 », « 11 »: a whole number, the typographic minus."""
+    v = D(str(x)).quantize(D(1), rounding=ROUND_HALF_UP)
+    return f"{'−' if v < 0 else ''}{abs(v)}"
+
+
 def funding_tone(fh, short: "bool | None") -> str:
     """THE FUNDING FROM THE TRADE SIDE'S POINT OF VIEW (Vincent, 2026-10-14): « neg » when the side pays (a long and a
     positive rate, a short and a negative one), « pos » when it receives; « » at zero or without a side."""
@@ -217,20 +224,22 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
     cells = [cell(f"CVD 24h · {CVD_SOURCE}",
                   (money_signed(c["usd"]) + (f" · {share} of volume" if share else "")) if c else None,
                   bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_, cls=tone(c["usd"]) if c else ""),
-             cell("Book ±5 % · bids − asks", pct_signed(b["imbalance"]) if b else None,
+             cell("OB depth ±5 % · bids − asks", pct_signed(b["imbalance"]) if b else None,
                   bool(b) and b["at_ms"] < now_ms - fresh, why_, cls=tone(b["imbalance"]) if b else "")]
     if perps:
         ch, fh = perps["oi_24h_pct"], perps["funding_h_pct"]
         change = f' · <span class="{tone(ch)}">{h(pct(ch))}</span>' if ch is not None and not old else (
             f" · {h(pct(ch))}" if ch is not None else "")
         cells += [cell("OI · 24h", h(money_short(perps["oi_usd"])) + change, old, raw=True),
+                  #: THE ANNUALIZED RATE FIRST, the hourly one small beside it (Vincent, 2026-10-14)
                   cell(f"Funding · {'shorts pay' if fh < 0 else 'longs pay'}",
-                       f'{"−" if fh < 0 else ""}{abs(fh):.4f} %/h', old, cls=funding_tone(fh, short))]
+                       f'{h(signed_whole(perps["funding_yr_pct"]))} %/yr <em>{"−" if fh < 0 else ""}{abs(fh):.4f} %/h</em>',
+                       old, cls=funding_tone(fh, short), raw=True)]
     else:
         cells += [cell("OI · 24h", None, why="not captured"), cell("Funding", None, why="not captured")]
     #: « POSITIONING » (Vincent, 2026-10-14): the four measures, under the chart group and the trade card
     return (f'<div class="sec">Positioning</div><div class="ctx"><div class="row4">{"".join(cells)}</div>'
-            f'<div class="foot">CVD · {h(cvd_source or "—")} · Book · {h(venues)} · Perps · Hyperliquid · '
+            f'<div class="foot">CVD · {h(cvd_source or "—")} · OB depth · {h(venues)} · Perps · Hyperliquid · '
             f'{h(ui.paris(at_ms)) if at_ms else "—"}</div></div>')
 
 
