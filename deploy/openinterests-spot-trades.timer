@@ -1,0 +1,16 @@
+[Unit]
+# Every 5 minutes at 3 min 30 s past the 5-minute grid (:03:30, :08:30, …):
+# off the asset-context capture (:02, :07, …) and off the 4h detection
+# (00:00:05, 04:00:05, … UTC). Each product is polled at its own interval of
+# coinbase_trades.json (5 to 60 minutes); a market behind or failing at every
+# run. A run that outlasts 5 minutes is not doubled: the next tick finds the
+# oneshot still active.
+Description=OpenInterests - Coinbase spot trades collector, every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:03/5:30 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

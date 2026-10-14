@@ -49,7 +49,8 @@ PAGE_READS = {"research/spot/__init__.py", "research/spot/lists.py", "research/s
               "research/spot/binance_spot.json", "research/spot/coinbase_usd.json", "research/spot/coinbase_trades.json"}
 
 
-def test_the_spot_collectors_and_store_are_outside_the_campaign_footprint():
+def test_no_module_of_the_order_path_reads_the_spot_collectors_or_store():
     """Collected and stored apart: no module of the order path, of the engine or of the pages reads the
-    collectors or the store — the trade page reads the lists and its live values only (`PAGE_READS`)."""
-    assert not [name for name in campaign.modules_digest() if "spot" in name and name not in PAGE_READS]
+    collectors or the store — the trade page reads the lists and its live values only (`PAGE_READS`); the
+    collector enters the GO's digest only through its own unit (`tests/test_spot_deploy_unit.py`)."""
+    assert not [name for name in campaign.order_path_closure() if "spot" in name and name not in PAGE_READS]
