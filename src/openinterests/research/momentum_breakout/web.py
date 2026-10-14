@@ -267,21 +267,38 @@ DECIDE_JS = r"""
   //: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason, in order — not a
   //: recommendation · not listed on Testnet · the page's own (window passed, stale data) · the desk's (margin…) —
   //: else « Takeable »; the trade card's leverage from the margin rule. A page without it keeps its line.
-  var st = document.getElementById("oistatus");
+  //: ALWAYS THE DESK'S ANSWER (Vincent, 2026-10-14): closed, not proposed, not executed and an unreachable desk
+  //: say their reason in the desk's words — the page's own never over a close the desk announces — and the three
+  //: labels he validated: « Declined », « Approved · confirm to send », « New figures · confirm again ».
+  var st = document.getElementById("oistatus"), fresh = null;
+  function said(t) {
+    t = (t || "").replace(/\.$/, ""); var i = t.indexOf(": ");
+    if (i >= 0) t = t.slice(i + 2);
+    return t.charAt(0).toLowerCase() + t.slice(1);
+  }
+  function line(text, ok) { if (st) { st.textContent = text; st.className = ok ? "ok" : "no"; } }
   function status(s) {
     if (!st) return false;
+    if (!s) { line("Not takeable · decisions here are unavailable now"); return true; }
     var why = null, own = st.dataset.block || "";
-    if (s.panel === "recommendation" && s.short && s.short !== "Not listed on Testnet") why = s.short.charAt(0).toLowerCase() + s.short.slice(1);
+    if (s.panel === "closed" || s.panel === "not_executed") why = said(s.say);
+    else if (s.panel === "not_proposed") why = "not proposed yet";
+    else if (s.panel === "rejected") { line("Declined"); return true; }
+    else if (s.panel === "recommendation" && s.short && s.short !== "Not listed on Testnet") why = s.short.charAt(0).toLowerCase() + s.short.slice(1);
     else if (own) why = own;
     else if (s.panel === "recommendation") why = "not listed on Testnet";
     else if (s.block) why = s.block;
-    st.textContent = why ? "Not takeable · " + why : "Takeable";
-    st.className = why ? "no" : "ok";
     if (s.lev) document.querySelectorAll("[data-lev]").forEach(function (e) { e.textContent = s.lev + "\u00d7 isolated"; });
-    return !!why;
+    if (why) { line("Not takeable · " + why); return true; }
+    if (s.panel === "confirming") {
+      line(fresh && s.quote && s.quote.id === fresh ? "New figures · confirm again" : "Approved · confirm to send", true);
+    } else if (s.panel === "to_decide") { line("Takeable", true); }
+    else { line(""); }
+    return false;
   }
   function draw(s, say, bad) {
     var html = "";
+    if (!s || (s.panel !== "to_decide" && s.panel !== "confirming" && s.panel !== "recommendation")) status(s);
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
     else if (s.panel === "filled" && !document.querySelector('[data-kind="held"]')) {
       if (s.block && block) { swap(s); return draw(s, say, bad); }
@@ -352,6 +369,7 @@ DECIDE_JS = r"""
                again: "Proposing again…", close: "Close position…", close_confirm: "Closing…",
                close_keep: "Keeping…"};
   function press(g) {
+    var sent = shownAt;
     el.querySelectorAll("button[data-g]").forEach(function (b) {
       b.disabled = true;
       if (b.dataset.g === g) { b.textContent = DOING[g] || "…"; b.classList.add("doing"); }
@@ -360,7 +378,12 @@ DECIDE_JS = r"""
     fetch("/api/" + g, {method: "POST", credentials: "same-origin",
       headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan, quote_at: shownAt})})
       .then(function (r) { return r.json(); })
-      .then(function (j) { el.classList.remove("busy"); if (j.state) draw(j.state, j.say, !j.ok); else draw(null, j.say, true); })
+      .then(function (j) {
+        el.classList.remove("busy");
+        //: NEW FIGURES AT CONFIRM: the desk shows others than those the page confirmed
+        if (g === "confirm" && j.state && j.state.panel === "confirming" && j.state.quote && j.state.quote.id !== sent)
+          fresh = j.state.quote.id;
+        if (j.state) draw(j.state, j.say, !j.ok); else draw(null, j.say, true); })
       .catch(function () { el.classList.remove("busy"); draw(null, "Unreachable — nothing was decided. Telegram still works."); });
   }
   load();
