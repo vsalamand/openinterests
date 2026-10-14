@@ -59,6 +59,7 @@ def main(argv=None, environ=None, **seams) -> int:
         waited += POLL_S
     after = detection_done(root, close_ms)
     pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=sleep)
+    known = _ids(root)
     out = engine.pass_close(root, now_ms=int(clock() * 1000), read=seams.get("read", cd.read),
                             contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"))
     #: THE OBSERVED VERSIONS' RECORDS (lot 3), apart from the circuit's folder: written here, never by the engine
@@ -69,13 +70,33 @@ def main(argv=None, environ=None, **seams) -> int:
           + ("" if after else f" — started without Momentum's detection record after {waited} s")
           + (f", {out['issued']} recommendation(s) for {len(out['strategies'])} active strateg(ies)" if out["status"] == "done" else ""),
           flush=True)
+    warm_spot(root, known, now_ms=int(clock() * 1000), get=seams.get("spot_get"))
     return 0
+
+
+def _ids(root) -> set:
+    return {r["id"] for r in engine.recommendations(root)}
+
+
+def warm_spot(root, known: set, *, now_ms: int, get=None) -> None:
+    """THE SPOT VALUES OF A NEW RECOMMENDATION'S MARKET, READ AS IT IS WRITTEN (2026-10-14): its page's first render
+    finds them in the cache (`spot.live`); bounded and short (3 s a read, 15 s in all), a failure leaves them
+    absent — the page then reads them itself. Never a reason for the pass to fail."""
+    try:
+        from openinterests.research.spot import live
+        coins = sorted({r["instrument"] for r in engine.recommendations(root) if r["id"] not in known})
+        if coins:
+            live.read(root, coins, now_ms=now_ms, deadline=(time.monotonic, time.monotonic() + live.REFRESH_BUDGET_S),
+                      **({"get": get} if get else {}))
+    except Exception as exc:                            # noqa: BLE001
+        print(f"spot values not read for the new recommendations: {type(exc).__name__}", file=sys.stderr, flush=True)
 
 
 def _requests(root, *, clock, sleep, seams) -> int:
     """SCAN NOW (Vincent, 2026-10-10): each request of the Builder, its strategy alone, on its markets, on the last close."""
     pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=sleep)
     for req in engine.claim_requests(root):
+        known = _ids(root)
         coins = [str(c) for c in (req.get("coins") or [])][:engine.MAX_SCAN]
         if not coins:
             print(f"scan now {req.get('strategy')}: refused, no market", flush=True)
@@ -85,6 +106,7 @@ def _requests(root, *, clock, sleep, seams) -> int:
                               requested_at=req.get("requested_at"), telegram=req.get("telegram") is not False)
         print(f"scan now {out['strategy']} on the close {out['close']}: "
               + (f"refused, {out['refused']}" if out.get("refused") else f"{out['issued']} recommendation(s)"), flush=True)
+        warm_spot(root, known, now_ms=int(clock() * 1000), get=seams.get("spot_get"))
     return 0
 
 

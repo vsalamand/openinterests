@@ -374,6 +374,8 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
         out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]), "check": check, "venues": venues,
                              "cvd_source": cvd_source,
                              "cvd_pair": (lists.source(f["instrument"], "binance-spot") or (None,))[0],
+                             #: THE BOOKS' VENUES AND PAIRS, for the page to read what the cache lacks (2026-10-14)
+                             "books": [[v, pair] for v, (pair, _scale) in sorted(lists.sources(f["instrument"]).items())],
                              "stale_ms": min(stale) if stale else None}
     return out
 

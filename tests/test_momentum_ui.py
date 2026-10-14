@@ -4,6 +4,8 @@ open positions, a plan Testnet cannot execute in grey, the last scan and the
 countdown to the next, the search, live prices read by the browser."""
 from __future__ import annotations
 
+import re
+
 import copy
 import json
 from decimal import Decimal as D
@@ -119,8 +121,11 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     page, script = ui.shell("Screener", "Screener", ""), ui.assets()[ui.SCRIPT_FILE]
     assert 'src="oi.js"' in page and 'href="oi.css"' in page
     assert "wss://api.hyperliquid.xyz/ws" in script and "wss://api.hyperliquid-testnet.xyz/ws" in script
-    #: the one read from the VPS is the page's own new version (the in-place refresh, 2026-10-13), never a price
-    assert "allMids" in script and script.count("fetch(") == 1 and "fetch(location.href" in script
+    #: the one read from the VPS is the page's own new version (the in-place refresh, 2026-10-13), never a price; the
+    #: others are the public spot venues' (Positioning the cache lacked, 2026-10-14) through one helper
+    assert "allMids" in script and script.count("fetch(") == 2 and "fetch(location.href" in script
+    assert "function getj(u){return fetch(u)" in script
+    assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://api.binance.com", "https://api.exchange.coinbase.com"}
     assert "OpenInterests</span>" not in page and "<summary>Testnet<svg" in page
 
 

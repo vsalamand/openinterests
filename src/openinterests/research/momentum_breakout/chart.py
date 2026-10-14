@@ -406,17 +406,19 @@ function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a <
   return a >= 1e9 ? s + "$" + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? s + "$" + (a / 1e6).toFixed(1) + "M"
        : a >= 1e3 ? s + "$" + (a / 1e3).toFixed(1) + "K" : s + "$" + a.toFixed(0); }
 var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};
+//: THE PANE WAITED AS A SKELETON OF ITS HEIGHT (2026-10-14): the line in its place, or the pane hidden as before
+function oiCvdDone(el, shown) { el.classList.remove("sk", "blk"); el.removeAttribute("aria-busy"); el.hidden = !shown; }
 function oiCvd(el, symbol, label, tfs, count, main, endMs) {
-  if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) el.hidden = true; return; }
+  if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) oiCvdDone(el, false); return; }
   var L = LightweightCharts;
   fetch("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
         + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)) + (endMs ? "&endTime=" + endMs : ""))
     .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
     .then(function (rows) {
       var pts = oiCvdPoints(rows, Date.now());
-      if (!pts.length) { el.hidden = true; return; }
+      if (!pts.length) { oiCvdDone(el, false); return; }
       if (el.oiCvdChart) { el.oiCvdChart.remove(); }
-      el.hidden = false;
+      oiCvdDone(el, true);
       var c = el.oiCvdChart = L.createChart(el, {autoSize: true,
         layout: {background: {color: "#0b0e13"}, textColor: "#8b98a7", fontSize: 11, attributionLogo: false},
         grid: {vertLines: {visible: false}, horzLines: {color: "#161c25"}},
@@ -436,7 +438,7 @@ function oiCvd(el, symbol, label, tfs, count, main, endMs) {
       var ts = main && main.timeScale && main.timeScale();
       if (ts) { var follow = function (r) { if (r) { try { c.timeScale().setVisibleRange(r); } catch (e) {} } };
         follow(ts.getVisibleRange()); ts.subscribeVisibleTimeRangeChange(follow); }
-    }).catch(function () { el.hidden = true; });
+    }).catch(function () { oiCvdDone(el, false); });
 }
 """
 

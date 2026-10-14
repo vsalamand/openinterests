@@ -237,15 +237,19 @@ def test_a_failed_refresh_never_fails_the_pilot(tmp_path, monkeypatch):
 
 def test_the_minute_s_render_reads_no_spot_venue(tmp_path, monkeypatch, sdk_types):
     """THE GUARD (2026-10-14): Momentum's render, as production runs it, with a recommendation on a market spot
-    venues cover and no spot value kept — no Binance or Coinbase read; Hyperliquid Testnet's alone remain."""
+    venues cover and no spot value kept — no Binance or Coinbase read: its Positioning waits as skeletons the page
+    fills itself; Hyperliquid Testnet's account reads alone remain."""
     import urllib.request
     from openinterests.research.spot import lists
+    from openinterests.research.momentum_breakout import ui
     from tests.test_parcours_common import Path_
     s = Path_(tmp_path)
     s.propose()
     real = lists.sources
     monkeypatch.setattr(lists, "sources", lambda c: {"binance-spot": ("COINBUSDT", 1), "coinbase": ("COINB-USD", 1)}
                         if c == "COINB" else real(c))
+    one = lists.source
+    monkeypatch.setattr(lists, "source", lambda c, v: lists.sources(c).get(v) if c == "COINB" else one(c, v))
     hosts = []
 
     def recorded(req, *a, **k):
@@ -254,7 +258,9 @@ def test_the_minute_s_render_reads_no_spot_venue(tmp_path, monkeypatch, sdk_type
         raise OSError("sealed")
     monkeypatch.setattr(urllib.request, "urlopen", recorded)
     files = s.site()
-    assert any(k.startswith("trade/") for k in files)
+    pages = [v for k, v in files.items() if k.startswith("market/coinb")]
+    assert pages and 'data-sk="cvd" data-pair="COINBUSDT"' in pages[0]
+    assert 'data-books="binance-spot:COINBUSDT coinbase:COINB-USD"' in pages[0]
     assert live.asked(s.tn.sc.root) and "COINB" in live.asked(s.tn.sc.root)
     assert not [x for x in hosts if "binance" in x or "coinbase" in x], hosts
     assert set(hosts) <= {"api.hyperliquid-testnet.xyz"}, hosts
@@ -274,3 +280,47 @@ def test_the_tops_read_each_version_and_each_market_s_candles_once(tmp_path, mon
     got = trade_top.tops(tmp_path, recs, now_ms=NOW, capture=None)
     assert sorted(loads) == [("s", 1), ("s", 2)] and sorted(closes) == ["BTC", "ETH"]
     assert len(got) == 6 and got["p0"] == got["p2"]
+
+
+# -- a market's first render shows its spot values (Vincent, 2026-10-14: « — not read » refused) -------------------
+
+def _engine_script():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        "se_cost", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "strategies_engine.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_a_new_recommendation_s_market_is_read_when_it_is_written_and_its_first_render_shows_it(tmp_path):
+    """THE WARM PATH: the engine's pass writes a recommendation on AVAX and reads AVAX's spot values right then;
+    its first render finds them in the cache and reads no venue."""
+    from tests import test_strategies_engine as tse
+    from tests.test_spot_live_reads import binance_book, coinbase_book, kline
+    store_root = tse.root.__wrapped__(tmp_path)
+    tse.copy_of_momentum(store_root)
+    calls, close = [], tse.NOW // 14_400_000 * 14_400_000
+
+    def fake(calls):
+        def get(url):
+            calls.append(url)
+            return ([kline(close - (7 - i) * 14_400_000, 100, 40) for i in range(7)] if "klines" in url
+                    else binance_book() if "depth" in url else coinbase_book())
+        return get
+    se = _engine_script()
+    assert se.main([], {"OI_MOMENTUM_DIR": str(store_root)}, clock=lambda: tse.NOW / 1000, read=tse.read,
+                   contexts=tse.contexts, oi_at=tse.oi_at, pacer=object(), spot_get=fake(calls)) == 0
+    [r] = tse.engine.recommendations(store_root)
+    assert r["instrument"] == "AVAX" and any("AVAXUSDT" in u for u in calls)
+    got = live.cached(store_root, ["AVAX"])
+    assert got["AVAX"]["cvd"] is not None and got["AVAX"]["book"] is not None
+
+
+def test_a_pass_with_no_new_recommendation_reads_no_venue(tmp_path):
+    from tests import test_strategies_engine as tse
+    store_root = tse.root.__wrapped__(tmp_path)
+    se = _engine_script()
+    assert se.main([], {"OI_MOMENTUM_DIR": str(store_root)}, clock=lambda: tse.NOW / 1000, read=tse.read,
+                   contexts=tse.contexts, oi_at=tse.oi_at, pacer=object(), spot_get=_never) == 0
