@@ -148,7 +148,8 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             continue
         #: THE RULE AFTER THE FILL (lot 6b), resolved to figures and frozen on the recommendation; a version
         #: without the module records none and is held as before; a level not read issues nothing
-        rule = after_fill.resolve(comp, plan, verdicts=verdict["verdicts"], reading=r) if "after_fill" in comp else None
+        rule = (after_fill.resolve(comp, plan, verdicts=verdict["verdicts"], reading=r, sz=sizes[coin])
+                if "after_fill" in comp else None)
         if isinstance(rule, str):
             why[coin] = rule
             continue

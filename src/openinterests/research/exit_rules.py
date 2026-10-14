@@ -5,8 +5,8 @@ declared in the approved version).
 A recommendation records its rule at issue (`exit_rule`), resolved to figures — never re-read from the strategy:
 
 - `hold` (or no rule at all: every recommendation issued before lot 6b): kept until the stop or the Target;
-- `time_exit`: closed at the N-th close of the entry's timeframe after the fill, the candle holding the fill
-  counted first;
+- `time_exit`: closed at the N-th close of the entry's timeframe after the fill, the first close after the
+  fill counted as candle 1 (4h and Daily only: the engine runs at 4h closes);
 - `structural_exit`: closed after a CLOSE of the entry's timeframe beyond a named level, frozen at issue — never a
   wick. The strategies engine writes « thesis invalid » on the recommendation at that close; the circuit alone
   closes.
@@ -43,7 +43,8 @@ def sealed(rule) -> str:
 
 
 def time_due_ms(rule, fill_ms: int) -> int:
-    """The instant of the N-th close of the timeframe after the fill: the candle holding the fill closes first."""
+    """The instant of the N-th close of the timeframe after the fill — candle 1 is the FIRST CLOSE AFTER the fill
+    (Vincent, 2026-10-14, revision 2): a fill at 12:57 reads 16:00 as close 1; a fill at 16:00:00.000 exactly, 20:00."""
     step = STEP_MS[rule["timeframe"]]
     return (int(fill_ms) // step + int(rule["n"])) * step
 

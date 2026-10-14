@@ -45,6 +45,27 @@ def _active(criteria) -> list:
     return [c for c in criteria or () if isinstance(c, dict) and c.get("enabled") is not False]
 
 
+TIMEFRAMES = ("4h", "Daily")
+SAME_AS_STOP = {("c", "c"): "« C » is one price step from the stop beyond C",
+                ("signal_candle", "signal_extreme"): "« the signal candle » is one price step from the stop beyond it"}
+
+
+def entry_timeframe(comp: dict) -> str:
+    """The timeframe the exit reads: the structure's 4h, or the signal candle's."""
+    e = comp.get("entry") or {}
+    return "4h" if e.get("kind") == "structure" else e.get("timeframe") or "4h"
+
+
+def at_activation(doc: dict) -> "str | None":
+    """Why a version's rule after the fill cannot be activated, or None (revision 2: 4h or Daily closes only)."""
+    comp = (doc.get("result") or {}).get("composition") or {}
+    m = comp.get("after_fill")
+    if not m or m.get("kind") == "hold" or entry_timeframe(comp) in TIMEFRAMES:
+        return None
+    return (f"the exit rule reads {entry_timeframe(comp)} closes; the engine runs at 4h closes: "
+            f"an exit on candles is 4h or Daily only")
+
+
 def check(module, comp: dict, criteria=()) -> list:
     """Every way the module departs from its options; empty when it conforms."""
     from .composition import LEVEL_PERIODS
@@ -55,16 +76,27 @@ def check(module, comp: dict, criteria=()) -> list:
     k = module.get("kind")
     if k == "hold":
         return [] if set(module) == {"kind"} else [f"{p}: hold takes no parameter"]
+    #: THE ENGINE RUNS AT 4H CLOSES (Vincent, 2026-10-14, revision 2): an exit on candles reads 4h or Daily ones only
+    tf = entry_timeframe(comp)
+    if k in ("time_exit", "structural_exit") and tf not in TIMEFRAMES:
+        return [f"{p}: an exit on candles reads 4h or Daily closes only — the engine runs at 4h closes, "
+                f"this entry is {tf}"]
     if k == "time_exit":
         return [] if set(module) == {"kind", "n"} and _num(module["n"], 1, 500) else [
             f"{p}.n: a whole number of candles, 1 to 500"]
     if k != "structural_exit":
         return [f"{p}.kind: {' or '.join(KINDS)}"]
     level, entry = module.get("level"), (comp.get("entry") or {}).get("kind")
+    #: A LEVEL ONE PRICE STEP FROM THE STOP, BY CONSTRUCTION (revision 2): no price between them
+    stop = comp.get("stop") or {}
+    if (level, stop.get("kind")) in SAME_AS_STOP:
+        return [f"{p}: {SAME_AS_STOP[(level, stop.get('kind'))]} — no price between them"]
     if level == "matrix":
         if set(module) != {"kind", "level", "name", "period"} or module["name"] not in lv.NAMES \
                 or module["period"] not in LEVEL_PERIODS:
             return [f"{p}: a level of the matrix"]
+        if stop.get("kind") == "level" and (stop.get("level"), stop.get("period")) == (module["name"], module["period"]):
+            return [f"{p}: the stop's own level, one price step beyond it — no price between them"]
         return []
     if level not in LEVELS or set(module) != {"kind", "level"}:
         return [f"{p}.level: one of {', '.join(LEVELS)}"]
@@ -80,8 +112,10 @@ def check(module, comp: dict, criteria=()) -> list:
     return []
 
 
-def resolve(comp: dict, plan: dict, *, verdicts=(), reading=None) -> "dict | str":
-    """The rule a recommendation records — `{kind, …}` resolved to figures — or why its level is not read."""
+def resolve(comp: dict, plan: dict, *, verdicts=(), reading=None, sz=None) -> "dict | str":
+    """The rule a recommendation records — `{kind, …}` resolved to figures — or why it is not issued: its level not
+    read, AT the stop, BEYOND it, or with no price of the contract between them (revision 2; `sz` the size decimals
+    that set the price grid)."""
     m = comp.get("after_fill") or {"kind": "hold"}
     tf = plan.get("entry_tf") or "4h"
     if m["kind"] == "hold":
@@ -115,5 +149,17 @@ def resolve(comp: dict, plan: dict, *, verdicts=(), reading=None) -> "dict | str
         name = f"{m['period']} {lv.NAMES[m['name']]}"
     if price is None:
         return f"the exit rule's level ({LEVELS[level]}) is not read"
+    price = D(str(price))
+    if plan.get("initial_stop") is not None:
+        stop = D(str(plan["initial_stop"]))
+        said = f"the exit rule's level {name} {price.normalize():f}"
+        gap = price - stop if long else stop - price
+        if gap == 0:
+            return f"{said} is at the stop {stop.normalize():f}"
+        if gap < 0:
+            return f"{said} is beyond the stop {stop.normalize():f}"
+        from openinterests.research.momentum_breakout.plans import price_step
+        if sz is not None and gap <= price_step(price, int(sz)):
+            return f"{said} leaves no price between it and the stop {stop.normalize():f}"
     return {"kind": xr.STRUCTURAL, "timeframe": tf, "level": level, "name": name,
             "price": f"{D(str(price)).normalize():f}", "side": "below" if long else "above"}

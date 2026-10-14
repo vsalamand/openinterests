@@ -63,6 +63,21 @@ def test_the_rule_is_frozen_in_the_fingerprint():
     ({"kind": "structural_exit", "level": "broken"}, {}, "breakout criterion"),
     ({"kind": "structural_exit", "level": "matrix", "name": "prev_low", "period": "Hourly"}, {}, "level of the matrix"),
     ({"kind": "structural_exit", "level": "wick"}, {}, "level: one of"),
+    #: revision 2 (Vincent, 2026-10-14): a level one price step from the stop by construction
+    ({"kind": "structural_exit", "level": "c"}, {"entry": {"kind": "structure"}, "stop": {"kind": "c"},
+                                                 "validity": {"kind": "hours", "hours": "8"}},
+     "« C » is one price step from the stop beyond C — no price between them"),
+    ({"kind": "structural_exit", "level": "signal_candle"}, {},
+     "« the signal candle » is one price step from the stop beyond it — no price between them"),
+    ({"kind": "structural_exit", "level": "matrix", "name": "prev_low", "period": "Weekly"},
+     {"stop": {"kind": "level", "level": "prev_low", "period": "Weekly"}},
+     "the stop's own level, one price step beyond it — no price between them"),
+    #: revision 2: the engine runs at 4h closes — an exit on candles reads 4h or Daily ones only
+    ({"kind": "time_exit", "n": "12"}, {"entry": {"kind": "signal_candle", "timeframe": "1h", "max_over": "0.01"}},
+     "an exit on candles reads 4h or Daily closes only — the engine runs at 4h closes, this entry is 1h"),
+    ({"kind": "structural_exit", "level": "matrix", "name": "open", "period": "Daily"},
+     {"entry": {"kind": "signal_candle", "timeframe": "1h", "max_over": "0.01"}},
+     "an exit on candles reads 4h or Daily closes only — the engine runs at 4h closes, this entry is 1h"),
 ])
 def test_a_module_outside_its_options_is_refused(module, over, why):
     r = doc.rules(momentum.version(6))
@@ -73,19 +88,23 @@ def test_a_module_outside_its_options_is_refused(module, over, why):
 
 def test_time_exit_and_structural_levels_are_resolved_on_the_recommendation(root):
     copy_of_momentum(root, "timed", composed({"kind": "time_exit", "n": "12"}))
-    copy_of_momentum(root, "lowx", composed({"kind": "structural_exit", "level": "signal_candle"}))
-    copy_of_momentum(root, "weekly", composed({"kind": "structural_exit", "level": "matrix", "name": "prev_low",
-                                               "period": "Weekly"}))
-    #: Momentum's own entry with its stop beyond C: « C » names the structure's C
+    five = {"kind": "share", "share": "0.05"}
+    copy_of_momentum(root, "lowx", composed({"kind": "structural_exit", "level": "signal_candle"}, stop=five))
+    #: the Weekly Previous Low 10.143 lies under the stop beyond the signal candle (10.954): BEYOND it, not issued
+    weekly = copy_of_momentum(root, "weekly", composed({"kind": "structural_exit", "level": "matrix", "name": "prev_low",
+                                                        "period": "Weekly"}))
+    #: Momentum's own entry, its stop 5 % away: « C » names the structure's C
     copy_of_momentum(root, "cexit", composed({"kind": "structural_exit", "level": "c"}, entry={"kind": "structure"},
-                                          stop={"kind": "c"}, target={"kind": "key_level"},
+                                          stop=five, target={"kind": "key_level"},
                                           validity={"kind": "hours", "hours": "8"}))
-    run(root)
+    out = run(root)
     got = {r["strategy"]["id"]: r for r in engine.recommendations(root)}
     assert got["timed"]["exit_rule"] == {"kind": "time_exit", "n": 12, "timeframe": "4h"}
     assert got["lowx"]["exit_rule"] == {"kind": "structural_exit", "timeframe": "4h", "level": "signal_candle",
                                         "name": "signal candle low", "price": "10.955", "side": "below"}
-    assert got["weekly"]["exit_rule"]["name"] == "Weekly Previous Low" and got["weekly"]["exit_rule"]["price"] == "10.143"
+    assert "weekly" not in got and weekly
+    assert out["not_issued"]["weekly"]["AVAX"] == ("the exit rule's level Weekly Previous Low 10.143 is beyond the stop "
+                                                   "10.954")
     c = got["cexit"]["exit_rule"]
     assert (c["name"], c["side"]) == ("C", "below") and float(c["price"]) < float(got["cexit"]["entry"]["worst_entry"])
 
@@ -177,3 +196,50 @@ def test_the_close_s_pass_watches_and_names_it(root):
     out = engine.pass_close(root, now_ms=START + H4, read=lambda *a, **k: [_k(START, "9", "9.5")],
                             contexts=lambda **k: {"t_ms": START, "ctx": {}, "sizes": {}})
     assert out["exit_rules"] == {"s--AVAX-1": "thesis invalid"} and invalid(root)[0]["close_ms"] == START + H4
+
+
+# -- revision 2 (Vincent, 2026-10-14) -----------------------------------------------------------
+
+LONG = {"direction": "long", "entry_tf": "4h", "structure": {"low": "1.9728"}}
+C_COMP = dict(composition.DEFAULTS, entry={"kind": "structure"}, stop={"kind": "share", "share": "0.05"},
+              after_fill={"kind": "structural_exit", "level": "c"})
+
+
+@pytest.mark.parametrize("stop, why", [
+    ("1.9728", "the exit rule's level C 1.9728 is at the stop 1.9728"),
+    ("1.9730", "the exit rule's level C 1.9728 is beyond the stop 1.973"),
+    ("1.9727", "the exit rule's level C 1.9728 leaves no price between it and the stop 1.9727"),
+    ("1.9726", None),                                      # 1.9727 lies between: issued
+])
+def test_a_level_at_beyond_or_one_tick_from_the_stop_is_not_issued(stop, why):
+    got = after_fill.resolve(C_COMP, dict(LONG, initial_stop=stop), sz=1)
+    assert got == why if why else got["price"] == "1.9728"
+
+
+def test_a_short_s_level_is_judged_above_its_entry_under_its_stop():
+    comp = dict(C_COMP, direction="short")
+    plan = {"direction": "short", "entry_tf": "4h", "structure": {"low": "2.0400"}}
+    assert after_fill.resolve(comp, dict(plan, initial_stop="2.0401"), sz=1) == \
+        "the exit rule's level C′ 2.04 leaves no price between it and the stop 2.0401"
+    assert after_fill.resolve(comp, dict(plan, initial_stop="2.0300"), sz=1) == \
+        "the exit rule's level C′ 2.04 is beyond the stop 2.03"
+    assert after_fill.resolve(comp, dict(plan, initial_stop="2.0500"), sz=1)["side"] == "above"
+
+
+def test_candle_1_is_the_first_close_after_the_fill():
+    rule = {"kind": "time_exit", "n": 1, "timeframe": "4h"}
+    assert xr.time_due_ms(rule, START + 3_420_000) == START + H4          # 12:57 → the 16:00 close
+    assert xr.time_due_ms(rule, START) == START + H4                      # at 12:00:00.000 → 16:00
+    assert xr.time_due_ms(rule, START + H4) == START + 2 * H4             # at 16:00:00.000 exactly → 20:00
+    assert xr.time_due_ms(dict(rule, n=18), START + 3_420_000) == START + 18 * H4
+    assert xr.remaining(dict(rule, n=18), START + 3_420_000, START + 3_420_000) == 18
+
+
+def test_activation_refuses_an_exit_on_1h_candles():
+    d = {"result": {"composition": dict(composition.DEFAULTS, entry={"kind": "signal_candle", "timeframe": "1h",
+                                                                     "max_over": "0.01"},
+                                        after_fill={"kind": "time_exit", "n": "12"})}}
+    assert after_fill.at_activation(d) == ("the exit rule reads 1h closes; the engine runs at 4h closes: an exit on "
+                                           "candles is 4h or Daily only")
+    d["result"]["composition"]["after_fill"] = {"kind": "hold"}
+    assert after_fill.at_activation(d) is None

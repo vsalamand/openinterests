@@ -344,6 +344,10 @@ def activate(root, ident, *, now: str, via: str = "builder") -> dict:
     why = cadence(v)
     if why:
         raise StoreRefusal(why)
+    from . import after_fill
+    why = after_fill.at_activation(v)
+    if why:
+        raise StoreRefusal(why)
     #: THE DIRECTION INVARIANT, SYMMETRIC (execution mandate §2): while the order circuit is open, a
     #: strategy of a direction it cannot confirm is not activated
     from openinterests.research import activations
