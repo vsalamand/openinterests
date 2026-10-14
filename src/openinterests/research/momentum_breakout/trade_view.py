@@ -322,7 +322,7 @@ def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps) -> str:
     return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders)
             + why(top.get("sig"), chart_block(p))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
-                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms)
+                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f))
             + conditions(top.get("check")) + "</div>")
 
 
@@ -354,5 +354,5 @@ def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, o
     return ('<div class="v6">' + header(f, status) + f'<div class="tb">{rows}</div>'
             + why(top.get("sig"), chart_block(p))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
-                      at_ms=at, now_ms=now_ms if now_ms is not None else (at or 0))
+                      at_ms=at, now_ms=now_ms if now_ms is not None else (at or 0), short=ui.is_short(f))
             + conditions(top.get("check"), closed=True) + "</div>")
