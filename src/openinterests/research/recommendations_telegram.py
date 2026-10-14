@@ -306,7 +306,8 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         return None, f"the {'sell' if r['direction'] == 'short' else 'buy'} limit is not representable on this contract"
     base = proposal(r, number, now_s, off="", url=url)
     pct = (D(r["risk"]["per_plan"]) * 100).normalize()
-    risk = (D(r["risk"]["base_amount"]) * D(r["risk"]["per_plan"])).quantize(D("0.01"))
+    #: THE RISK ON THE ALLOCATED CAPITAL the profile gives (swing product mandate, lot 4), as `size_for` sized it
+    risk = D(str(plan["risk_budget"]["usd"])).quantize(D("0.01"))
     fiche = dict(base, hash="")
     fiche.update({
         "account": account, "network": tn.NETWORK,
@@ -317,7 +318,7 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
                          f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),
         "notional_estimate": f"at most {fmt_usd(D(r['risk']['base_amount']))}",
-        "risk_to_stop": str(risk),
+        "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"]),
         "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on Testnet",
         "expected_return": (f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "
                             f"{r['target']['price']}, or it exits at the stop"),

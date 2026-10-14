@@ -573,7 +573,8 @@ class Trader:
                    **({"base": plan["base_read"]} if plan.get("base_read") else {}))
         self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
-                    capital=plan["reference_capital_usd"], page=self._page(prop))
+                    #: THE RISK'S SHARE OF THE ALLOCATED CAPITAL it was taken on (swing product mandate, lot 4)
+                    capital=plan["risk_budget"]["allocated_usd"], page=self._page(prop))
 
     def _free_margin(self) -> D:
         """The account's free margin, as Testnet states it (`withdrawable`)."""

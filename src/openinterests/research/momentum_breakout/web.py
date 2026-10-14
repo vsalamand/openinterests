@@ -208,14 +208,17 @@ def _trade_block(f, p) -> list:
             f'<div><b>{h(p["rr"])}</b><span>RR from the fill</span></div></div>')
     stop_pct = _pct(((p["stop"] - p["entry"]) / p["entry"] * 100).quantize(D("0.1")))
     t = f["target"]
+    #: THE SHARE OF THE ALLOCATED CAPITAL (swing product mandate, lot 4): the base the risk was taken on
+    from .market import _base
+    base = _base(f)
     lines = [trio, '<div class="lines">',
              f'<div>Entry <b>{h(_px(f, p["entry"]))}</b> · filled {h(at(p["at"]))} · '
              f'{h(tg.qty_text(p["size"]))} {h(coin)} · ${(p["entry"] * p["size"]).quantize(D(1)):,}</div>',
              f'<div>Stop loss <b>{h(_px(f, p["stop"]))}</b> · {stop_pct} · resting on the exchange</div>',
              f'<div>Target <b>{h(_px(f, p["target"]))}</b> · {h(t["kind"])} · sell all</div>',
              f'<div>Risk <b>{h(_money(-p["risk"]))}</b> · '
-             f'{(p["risk"] / D(f["reference_capital_usd"]) * 100).quantize(D("0.01"))} % of '
-             f'${D(f["reference_capital_usd"]):,.0f} at the stop</div>', '</div>']
+             f'{(p["risk"] / base * 100).quantize(D("0.01"))} % of '
+             f'${base:,.0f} at the stop</div>', '</div>']
     #: NO TRAILING STOP (Vincent, 2026-10-07): the Target or the stop ends the trade
     return lines
 

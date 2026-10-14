@@ -643,7 +643,7 @@ def again_block(f, n, summary) -> str:
     if all(c is not None for c in known) and n["qty"] is not None:
         done = sum((D(c["pnl_usd"]) for c in known), D(0))
         total = done - n["qty"] * (n["basis"] - n["stop"])
-        capital = D(f["reference_capital_usd"])
+        capital = _base(f)
         said += (f" With the {'closed trade' if k == 1 else f'{k} closed trades'} ({money(done)}), a stop "
                  f"on this one would make {money(total)} on plan #{first}, "
                  f"{_q(abs(total) / capital * 100, '0.1')} % of the ${capital.normalize():f} capital.")
