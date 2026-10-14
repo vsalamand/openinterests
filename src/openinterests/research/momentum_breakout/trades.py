@@ -276,7 +276,8 @@ def _head(coin, back, f=None) -> str:
     return market.head(coin, None, back=back, strategy=ui.strategy_name(f) if f else "").replace('<div class="end"><div class="px" data-px>—</div></div>', "")
 
 
-def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, capture=None, oi_24h=None) -> str:
+def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, capture=None, oi_24h=None,
+               funding_rows=None) -> str:
     """ONE CLOSED TRADE, in the template of the plan and the position (Vincent,
     2026-10-07): the chart framed on its period with its entry, stop and Target, then
     the trade block — frozen at its entry, its exit the one Testnet filled."""
@@ -306,7 +307,8 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
             f, top=top, p=p, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
             stop=D(str(pos["stop"])), fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
             opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"], capture=capture,
-            perps=market.perps(values, before=(oi_24h or {}).get(coin)))
+            perps=market.perps(values, before=(oi_24h or {}).get(coin)),
+            net=net_of(f, orders, known, funding_rows))
         return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
     block = market.closed_block(
         f, coin=coin, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
@@ -355,6 +357,9 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, p
     oi_24h = (cap.open_interests_at(root, capture["t_ms"] - cap.D_MINUS_1_MS)
               if tops and root and (capture or {}).get("t_ms") else {})
     journal = log
+    #: THE FUNDING REALLY PAID (lot 4), read on only when a trade closed after the last read
+    last = max(closes.values(), default=0)
+    funding_rows = funding(root, address, until_ms=last, now_ms=last) if root and last else None
     files = {"positions.html": ui.shell("Positions", "Positions",
                                         positions_body(positions, marks=marks, capture=capture)),
              "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes)),
@@ -370,7 +375,7 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, p
         if t.get("closed"):
             files[ui.file_of(f["href"])] = trade_page(
                 f, orders=orders, known=known, candles=candles, marks=marks, closed_info=t.get("closed"),
-                top=(tops or {}).get(f["plan_id"]), capture=capture, oi_24h=oi_24h)
+                top=(tops or {}).get(f["plan_id"]), capture=capture, oi_24h=oi_24h, funding_rows=funding_rows)
         files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
         #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
         files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])

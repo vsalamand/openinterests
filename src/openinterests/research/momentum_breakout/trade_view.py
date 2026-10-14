@@ -121,8 +121,9 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
                 f"<span>{hours(until - now_ms)} left</span>")
 
 
-def decide_card(f, n, *, base, price=None) -> str:
-    """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button."""
+def decide_card(f, n, *, base, price=None, funding=None) -> str:
+    """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button; given `funding`
+    (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4)."""
     from . import web
     coin, basis, stop, target = f["instrument"], D(str(n["basis"])), D(str(n["stop"])), D(f["target"]["price"])
     short = ui.is_short(f)
@@ -142,6 +143,8 @@ def decide_card(f, n, *, base, price=None) -> str:
         rows += (_row("Risk", f"${_q(risk):,}")
                  + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}"))
     rows += _row("Leverage", "—", attrs=" data-lev")
+    if funding:
+        rows += _row("Funding", h(funding))
     return f'<div class="tb"{data}>{rows}<div class="bact">{web.decision_panel(f)}</div></div>'
 
 
@@ -263,22 +266,24 @@ def chart_block(p) -> str:
     return chart_html(p) if p else ""
 
 
-def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base, price=None) -> str:
+def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base, price=None, funding=None) -> str:
     own = "not listed on Testnet" if not executable else (
         f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None)
     #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
             + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
-            + '<div class="dside">' + decide_card(f, n, base=base, price=price)
+            + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding)
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f)) + "</div></div>"
             + conditions(top.get("check")) + "</div>")
 
 
 
-def position_card(f, pos, hl, orders) -> str:
-    """P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, and Close position."""
+def position_card(f, pos, hl, orders, net=None) -> str:
+    """P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, and Close position. Given `net`
+    (`testnet.provisional` and the entry's `fees_usd`), the P&L is net so far — the entry's fees and the funding
+    accrued counted, its R provisional — and a Fees · Funding row says both (swing product mandate, lot 4)."""
     from . import web
     coin = f["instrument"]
     size = hl["size"] if hl else pos["size"]
@@ -290,6 +295,10 @@ def position_card(f, pos, hl, orders) -> str:
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
     target = D(f["target"]["price"])
     sign = -1 if ui.is_short(f) else 1
+    carry = None
+    if net is not None and net.get("pnl_usd") is not None and pnl is not None:
+        carry = net["funding_usd"] - net["fees_usd"]
+        pnl = pnl + carry
     r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
     change = None if mark is None else (D(str(mark)) / entry - 1) * 100 * sign
     tone = "" if pnl is None or pnl == 0 else "pos" if pnl > 0 else "neg"
@@ -307,21 +316,24 @@ def position_card(f, pos, hl, orders) -> str:
             + _row("Stop", h(price_text(stop)), h(rest(bool(stops)).lstrip(" ·")))
             + _row("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")))
             + _row("Exit rule", "Stop · Target")
+            + (_row("Fees · Funding", f'{h(money(-net["fees_usd"]))} · {h(money(net["funding_usd"]))}')
+               if carry is not None else _row("Fees · Funding", "unknown") if net is not None else "")
             + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(value, '1'):,}", h(liq))
             #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
             + _row("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
                    if hl and hl.get("leverage") else "—"))
     return (f'<div class="tb" data-net="test" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
-            f'data-size="{abs(size) * sign}" data-risk="{pos["risk"]}">{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
+            f'data-size="{abs(size) * sign}" data-risk="{pos["risk"]}"'
+            + (f' data-carry="{carry}"' if carry is not None else "") + f'>{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
 
 
-def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps) -> str:
+def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps, net=None) -> str:
     n = (f.get("approval") or {}).get("number")
     opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
     #: THE LEVERAGE ONCE: on its own row in the card (2026-10-14), no longer in the status line
     status = _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>")
     #: THE POSITION FIRST, then WHY's event and chart, Positioning right under it, the conditions (2026-10-14)
-    return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders)
+    return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders, net)
             + why(top.get("sig"), chart_block(p))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f))
@@ -329,7 +341,7 @@ def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps) -> str:
 
 
 def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, opened_ms, closed_ms,
-                capture=None, perps=None, now_ms=None) -> str:
+                capture=None, perps=None, now_ms=None, net=None) -> str:
     """Closed · #n · <reason as recorded> · time · held N h; Net · Entry · Exit · Stop · Target · Size; WHY with the
     conditions at detection alone (their values at the close are not recorded)."""
     from .market import money, r_text
@@ -342,8 +354,18 @@ def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, o
     target = D(f["target"]["price"])
     words = (outcome or "").lower()
     reached = "stop reached" if "stop" in words else "Target reached" if "target" in words else "not reached"
-    rows = (_row("Net", f"{h(money(pnl))} {h(r_text(r)) if r is not None else ''}".strip(),
-                 cls="neg" if pnl < 0 else "pos" if pnl > 0 else "")
+    parts = ""
+    if net is not None:
+        #: THE NET AFTER FILLS, FEES AND THE FUNDING REALLY PAID, and its parts (swing product mandate, lot 4);
+        #: the funding unread leaves the net unknown, never the gross
+        pnl, r = net["net_usd"], net["r_net"]
+        fills = D(net["pnl_usd"]) + D(net["fees_usd"])
+        funding = "unknown" if net["funding_usd"] is None else money(net["funding_usd"])
+        parts = _row("Fills · Fees · Funding", f"{h(money(fills))} · {h(money(-D(net['fees_usd'])))} · {h(funding)}")
+        fees = None
+    rows = (_row("Net", "—" if pnl is None else f"{h(money(pnl))} {h(r_text(r)) if r is not None else ''}".strip(),
+                 cls="" if pnl is None else "neg" if pnl < 0 else "pos" if pnl > 0 else "")
+            + parts
             + _row("Entry", h(price_text(entry)), h(when(opened_ms)) if opened_ms else "")
             #: THE EXIT, ITS PRICE AND ITS TIME ONLY (Vincent, 2026-10-13): Net carries the result
             + _row("Exit", h(price_text(exit_)) if exit_ is not None else "—", h(when(closed_ms)) if closed_ms else "")

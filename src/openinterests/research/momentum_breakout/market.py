@@ -276,8 +276,12 @@ def parse_account(doc: dict) -> dict:
             "liq": D(p["liquidationPx"]) if p.get("liquidationPx") else None,
             "margin": D(p["marginUsed"]), "leverage": lev.get("value"),
             "cross": lev.get("type") == "cross",
-            "funding": -D(str((p.get("cumFunding") or {}).get("sinceOpen", "0")))}
-    return {"value": D(doc["marginSummary"]["accountValue"]), "positions": positions}
+            "funding": -D(str((p.get("cumFunding") or {}).get("sinceOpen", "0"))),
+            #: WHAT HYPERLIQUID SAYS THE POSITION PAID SINCE IT OPENED, as read — None unread, never zero (lot 4)
+            "since_open": (p.get("cumFunding") or {}).get("sinceOpen")}
+    #: THE USABLE MARGIN on the main DEX (`withdrawable`, the trader's free margin), None unread (lot 4)
+    return {"value": D(doc["marginSummary"]["accountValue"]), "positions": positions,
+            "usable": D(doc["withdrawable"]) if doc.get("withdrawable") is not None else None}
 
 
 def account_state(address: "str | None", *, timeout=5) -> "dict | None":
@@ -785,7 +789,7 @@ def money_short(x) -> str:
 
 
 def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summary=None,
-              now=None, top=None, oi_24h=None) -> str:
+              now=None, top=None, oi_24h=None, funding_rates=None) -> str:
     """A PLAN TO DECIDE, in the template of a trade (Vincent, 2026-10-06): its chart with
     the entry, stop and Target and the key levels that matter, the strategy, the trade
     block with Approve then Confirm, the plan's reasons at detection and now."""
@@ -810,11 +814,11 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                                    {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
     if top is not None and f.get("rec_signal") is not None:
         #: A RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13): the answer first, the proofs after
-        from . import trade_view
+        from . import order_funding, trade_view
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.decide_page(f, n, top=top, p=p, capture=capture, now_ms=now_ms, executable=not grey,
                                       perps=perps(values, before=(oi_24h or {}).get(coin)), base=_base(f),
-                                      price=price)
+                                      price=price, funding=order_funding.view(funding_rates, f, n))
         return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
     body = (head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
@@ -935,7 +939,7 @@ def ended_block(f) -> str:
 
 
 def running_view(f, *, candles, capture, marks, account, now_ms, orders, history=None, hl=None,
-                 now=None, top=None, oi_24h=None) -> str:
+                 now=None, top=None, oi_24h=None, known=None) -> str:
     """A TRADE RUNNING, in the same template: the chart with its entry, stop and Target and
     the key levels that matter — Testnet's candles, as the position —, the strategy, the
     trade block with Close position, the plan's reasons at detection and now."""
@@ -957,13 +961,28 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
                      cvd={"symbol": top["cvd_pair"]} if top.get("cvd_pair") else None)
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,
-                                        perps=perps(values, before=(oi_24h or {}).get(coin)))
+                                        perps=perps(values, before=(oi_24h or {}).get(coin)),
+                                        net=provisional_net(pos, hl, orders, known))
         return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
     body = (head(coin, mark, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + position_block(f, pos, hl, orders, coin=coin)
             + "</div></div>" + criteria(f, now=now))
     return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
+
+
+def provisional_net(pos, hl, orders, known) -> "dict | None":
+    """AN OPEN POSITION'S NET SO FAR (swing product mandate, lot 4): `testnet.provisional` on Hyperliquid's
+    unrealized P&L and `cumFunding.sinceOpen`, less the entry's fees from its fills; `fees_usd` beside. Nothing
+    read: None."""
+    from . import testnet
+    if not hl or known is None:
+        return None
+    xs = [x for o in orders if o.get("intent") == "open" for x in known.get(o.get("oid") or -1, [])]
+    fees = sum((D(x["fee"]) for x in xs), D(0)) if xs else None
+    got = testnet.provisional(unrealized=hl.get("pnl"), since_open=hl.get("since_open"), entry_fees=fees,
+                              risk=pos["risk"])
+    return dict(got, fees_usd=None if fees is None else _q(fees))
 
 
 def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
@@ -986,7 +1005,7 @@ def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
 
 
 def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None,
-          tops=None) -> dict:
+          tops=None, funding_rates=None) -> dict:
     """Every market page, at its address (`ui.market_href`): a plan to decide, a trade
     running, or the standard view — for each plan's market and each captured market
     (reached from the search). A plan with a number is also at its trade's address
@@ -998,6 +1017,9 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
     journal = read_lines(trader.paths(root)["journal"]) if root else []
     trades = read_lines(trader.paths(root)["trades"]) if root else []
     summary, closes = testnet.by_intention(trades), closed_at(trades)
+    #: THE ENTRY'S FILLS AS KEPT (no read here): an open position's fees (lot 4)
+    from . import trades as tr
+    known = tr.fills(root, None, journal) if root else None
     candles_of = (lambda c: chart.load_candles(root, c)) if root else (lambda c: [])
     hist = lambda c: history_rows(fiches, c, summary=summary, closes=closes, now_ms=now_ms)
     current, by_id = {}, {f["plan_id"]: f for f in fiches}
@@ -1011,14 +1033,14 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
                                 now_ms=now_ms, orders=orders_of(journal, f, entry_avg=entry.get("avg")),
                                 history=hist(coin), hl=(held or {}).get(coin),
                                 now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
-                                top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h)
+                                top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, known=known)
             current[coin] = page
         elif f.get("status") == "active" and f.get("entry_window") and f.get("target") \
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):
             page = plan_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
                              now_ms=now_ms, history=hist(coin), summary=summary,
                              now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
-                             top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h)
+                             top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, funding_rates=funding_rates)
             current.setdefault(coin, page)
         else:
             continue

@@ -902,7 +902,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         tops = {}
     files.update(market.pages(
         [profile.attach(root, f) for f in former + recos], root=root, capture=latest, marks=marks or {},
-        tops=tops,
+        tops=tops, funding_rates=funding_rates(root, fiches + recos, rendered_ms),
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
         account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {}))
     #: POSITIONS, JOURNAL, PERFORMANCE, TRADES AND ORDERS (frozen UX, boards 03 to 06). POSITIONS LISTS EVERY OPEN
@@ -929,6 +929,19 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     for f in fiches:
         files[f"fiche-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f))
     return files
+
+
+def funding_rates(root, fiches, now_ms: int) -> "dict | None":
+    """WHAT THE ORDER CARD'S FUNDING ROW READS, once per render (swing product mandate, lot 4): the funding rates on
+    Testnet of the markets to decide. Any failure: None, the card without its row — never a zero."""
+    from . import order_funding, ui
+    try:
+        deciding = [f["instrument"] for f in fiches if ui.is_candidate(f, now_ms) and ":" not in f["instrument"]]
+        return order_funding.rates(root, deciding, now_ms=now_ms)
+    except Exception:                                   # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("funding rates not read")
+        return None
 
 
 def card_numbers(approval_dir) -> dict:
