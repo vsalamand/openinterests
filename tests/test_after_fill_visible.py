@@ -69,3 +69,12 @@ def test_the_builder_sets_the_module(tmp_path):
         e.edit("timed", {"op": "compose", "modules": {"after_fill": {"kind": "time_exit", "n": "0"}}})
     from openinterests.research.strategies import catalogue
     assert set(catalogue.payload()["composer"]["after_fill"]["kinds"]) == {"hold", "time_exit", "structural_exit"}
+
+
+def test_the_telegram_line_escapes_the_comparison_once():
+    from openinterests.research.momentum_breakout import telegram as tg
+    from tests import test_recommendations_trader as rtt
+    from openinterests.research import recommendations_telegram as rt
+    r = rtt.a_rec(0, direction="short", exit_rule=dict(C, side="above", name="C′"))
+    assert "Exit rule <b>4h close &gt; C′ 1.9728</b>" in rt.card(r, 1, off=None)
+    assert "&amp;" not in rt.card(r, 1, off=None) and tg is not None
