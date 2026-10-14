@@ -317,6 +317,52 @@ def result(fills: list, *, stop, short: bool = False) -> dict:
             "r": (pnl / risk).quantize(D("0.01")) if risk and risk > 0 else None}
 
 
+# -- the net R: fills, fees and the funding really paid (swing product mandate, lot 4) --------
+
+def funding_between(events: list, coin: str, start_ms: int, end_ms: int) -> D:
+    """The funding the account received (+) or paid (−) on `coin` from `start_ms` to `end_ms`, both included:
+    Hyperliquid's `userFunding` rows, `delta.usdc` signed as the account's cash moved."""
+    return sum((D(str(e["delta"]["usdc"])) for e in events
+                if (e.get("delta") or {}).get("type", "funding") == "funding" and e["delta"].get("coin") == coin
+                and start_ms <= int(e["time"]) <= end_ms), D(0))
+
+
+def net_result(fills: list, funding: "list | None", *, coin: str, stop, short: bool = False) -> dict:
+    """`result` and the trade's net (mandate revision 4, « La définition du R »): `funding_usd` really paid between
+    the first entry fill and the last exit fill (`funding_between`), `net_usd` = the fills' result after fees plus
+    that funding, `risk_usd` = filled quantity × |average fill − initial stop|, `r_net` = net ÷ risk. Funding
+    unread (`None`): the net and its R are unknown, never the gross."""
+    res = result(fills, stop=stop, short=short)
+    entry_side, exit_side = ("A", "B") if short else ("B", "A")
+    entries = [int(f["time"]) for f in fills if f["side"] == entry_side]
+    exits = [int(f["time"]) for f in fills if f["side"] == exit_side]
+    qty, avg = (res["sold"] if short else res["bought"]), res["avg_entry"]
+    risk = qty * abs(avg - D(str(stop))) if avg is not None else None
+    paid = (None if funding is None or not entries
+            else funding_between(funding, coin, min(entries), max(exits or entries)))
+    gross = D(res["pnl_usd"])
+    net = None if paid is None else gross + paid
+    cents = D("0.01")
+    return dict(res, funding_usd=None if paid is None else paid.quantize(cents),
+                net_usd=None if net is None else net.quantize(cents),
+                risk_usd=None if risk is None else risk.quantize(cents),
+                r_net=(net / risk).quantize(cents) if net is not None and risk else None)
+
+
+def provisional(*, unrealized, since_open, entry_fees, risk) -> dict:
+    """AN OPEN POSITION'S NET SO FAR: its accrued funding (`cumFunding.sinceOpen` is what it paid, so its cash moved
+    by the opposite), the unrealized P&L plus that funding less the entry's fees, and the R it makes on the initial
+    risk — provisional, the exit's fees unknown. A figure unread leaves the R unknown, never estimated."""
+    funding = None if since_open is None else -D(str(since_open))
+    if funding is None or entry_fees is None or unrealized is None:
+        return {"funding_usd": funding, "pnl_usd": None, "r": None}
+    pnl = D(str(unrealized)) + funding - D(str(entry_fees))
+    risk = D(str(risk))
+    cents = D("0.01")
+    return {"funding_usd": funding.quantize(cents), "pnl_usd": pnl.quantize(cents),
+            "r": (pnl / risk).quantize(cents) if risk > 0 else None}
+
+
 # -- the messages: the real cycle, each sent once ------------------------------------------
 
 qty_text = tg.qty_text
