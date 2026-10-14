@@ -505,7 +505,8 @@ class Trader:
                               open_orders=reading["open"],
                               undetermined=exposure.get(coin) is UNDETERMINED,
                               in_flight=in_flight, listed=listed, mainnet=main,
-                              divergence=SEND_DIVERGENCE)
+                              divergence=SEND_DIVERGENCE,
+                              numbers={t["coin"]: t["number"] for t in self._trades()})
         if why:
             return self._no_trade(prop, why, out)
         #: SHOWN = SENT (Vincent, 2026-10-12, TIA #70): the order is exactly the quote Confirm submitted —
@@ -1099,7 +1100,8 @@ class Trader:
     def _write_state(self) -> None:
         busy = {}
         for t in self._trades():
-            busy[t["coin"]] = f"a trade (#{t['number']}) is active on {t['coin']}"
+            #: THE RULE NAMED (Vincent, 2026-10-14): the page's status and Telegram's « Not executable now » read it
+            busy[t["coin"]] = f"{tn.ONE_PER_MARKET} · #{t['number']} open on {t['coin']}"
         try:
             for coin, net in self.ex.exposure().items():
                 if net is UNDETERMINED:

@@ -48,6 +48,8 @@ TARGET_SHARE = D(1)
 #: A CONFIRMATION SEEN LATER THAN THIS sends nothing: the decision was made
 #: on a price that is no longer the one the order would meet.
 CONFIRM_TO_SEND_S = 60
+#: THE RULE BETWEEN COMPETING RECOMMENDATIONS, named wherever an order is refused for it (Vincent, 2026-10-14)
+ONE_PER_MARKET = "one trade per market"
 #: WHY A TRADE ENDS, in the words of the messages.
 EXIT_WORDS = {"stop": "Stop", "target": "Target", "trailing stop": "Trailing stop",
               "stop crossed before protection": "Stop crossed before the protection",
@@ -239,13 +241,14 @@ def is_testnet(proposee) -> bool:
 
 def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
                  undetermined: bool, in_flight: list, listed: bool = True, mainnet=None,
-                 divergence=None) -> "str | None":
+                 divergence=None, numbers: "dict | None" = None) -> "str | None":
     """Why nothing is sent now for this plan on Testnet, or None. `mark` is
     the Testnet mark price read now (or None); `positions` and `open_orders`
     the Testnet account's, read now; `undetermined` and `in_flight` the
     execution journal's state of this contract; `mainnet` the Mainnet price
     read now, which must lie within `divergence` of Testnet's — the plan's
-    levels are Mainnet's."""
+    levels are Mainnet's. `numbers`: `{coin: number}` of the trades open, to name the one that holds the market.
+    ONE TRADE PER MARKET, NAMED (Vincent, 2026-10-14): the refusal says the rule."""
     coin = plan["instrument"]
     w = plan["entry_window"]
     if w["state"] in tg.CLOSED_WHY:
@@ -253,9 +256,10 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
     if plan["status"] == "closed":
         return "the plan has ended"
     if any(p["coin"] == coin and p["net"] for p in positions):
-        return f"a position is already open on {coin}: one trade at a time"
+        n = (numbers or {}).get(coin)
+        return f"{ONE_PER_MARKET} · " + (f"#{n} open on {coin}" if n else f"a position is open on {coin}")
     if any(o.get("coin") == coin for o in open_orders):
-        return f"an order is live on {coin}: one trade at a time"
+        return f"{ONE_PER_MARKET} · an order is live on {coin}"
     if undetermined or in_flight:
         return (f"an order on {coin} has an outcome not confirmed yet: nothing is sent "
                 f"until it is")

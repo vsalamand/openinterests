@@ -341,7 +341,7 @@ def test_a_second_approval_during_an_active_trade_creates_no_order(tmp_path, sdk
     other = OTHER
     out = tn.sc.press("a", other)
     assert out["condition"] == "entree"
-    assert "a trade (#1) is active on COINA" in out["reponse"]
+    assert "one trade per market · #1 open on COINA" in out["reponse"]
     #: EVEN A DECISION THAT REACHED THE REGISTRY sends nothing: the trader reads
     #: the account and the journal again before any order.
     from openinterests.research.machine.l4 import publication as P
@@ -358,9 +358,8 @@ def test_a_second_approval_during_an_active_trade_creates_no_order(tmp_path, sdk
         publisher.close()
     tn.cycle(dt=2)
     assert len(tn.book.calls) == calls
-    assert tn.log("no_trade")[-1]["why"].startswith(
-        "a position is already open on COINA")
-    assert any("no trade" in t and "one trade at a time" in t for t in tn.sent)
+    assert tn.log("no_trade")[-1]["why"] == "one trade per market · #1 open on COINA"
+    assert any("no trade" in t and "one trade per market" in t for t in tn.sent)
 
 
 def test_an_uncertain_order_outcome_blocks_the_contract(tmp_path, sdk_types):
@@ -635,7 +634,7 @@ QUIET = dict(mark="3.45", positions=[], open_orders=[], undetermined=False, in_f
 
 @pytest.mark.parametrize("change,why", [
     ({}, None),
-    ({"positions": [{"coin": "COINA", "net": 5.0}]}, "position is already open"),
+    ({"positions": [{"coin": "COINA", "net": 5.0}]}, "one trade per market · a position is open"),
     ({"open_orders": [{"coin": "COINA", "oid": 1, "qty": 1.0}]}, "an order is live"),
     ({"undetermined": True}, "not confirmed yet"),
     ({"in_flight": ["0xabc"]}, "not confirmed yet"),
