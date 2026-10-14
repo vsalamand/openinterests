@@ -567,6 +567,27 @@ def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
     return Verdict(e, *out)
 
 
+STRENGTH = ("daily.relative_strength_7d", "daily.relative_strength_24h_7d")
+
+
+def relative_gaps(r: Reading, c: dict) -> "dict | None":
+    """THE 7-DAY GAPS TO THE COMPARATORS, in points (Vincent, 2026-10-14): `{"BTC": "+12.3", "ETH": "+8.1"}` — the
+    instrument's 7-day change minus each comparator's, × 100, from the same closed Daily candles and comparators the
+    judge reads (`_daily`); None when they are not read. Shown beside the verdict, never judged."""
+    if c.get("element") not in STRENGTH:
+        return None
+    got = _Facts(r).daily()
+    if isinstance(got, str):
+        return None
+    cs, _at = got
+    try:
+        mine = indicators.change(cs, 7)
+    except Exception:                                   # noqa: BLE001 — too short: no gap
+        return None
+    theirs = {n: v for n, v in (r.comparators or {}).items() if n in indicators.comparators(r.coin)}
+    return {n: f"{((mine - t[1]) * 100).quantize(D('0.1')):+f}" for n, t in theirs.items()} or None
+
+
 def evaluate(doc: dict, r: Reading) -> dict:
     """{"universe": Verdict, "verdicts": [Verdict…], "selected": bool, "first": Verdict | None}."""
     floor = D(doc["selection"]["universe"]["notional_24h_floor"])

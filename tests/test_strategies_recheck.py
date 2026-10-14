@@ -36,3 +36,21 @@ def test_a_market_the_close_did_not_read_is_read_once_for_its_rules(root):
     store.deactivate(root, "copy", now=T)                                          # no strategy reads AVAX now
     run(root, NOW + H4)
     assert r["id"] in _now(root)["recs"]
+
+
+def test_the_strength_s_gaps_to_btc_and_eth_are_recorded_beside_its_verdict_which_does_not_change(root):
+    """Vincent, 2026-10-14: the Conditions show the 7-day performance gaps to BTC and ETH in points; read from what
+    the evaluator computes, written beside the verdict at issue and at each close — the verdict itself unchanged."""
+    from decimal import Decimal as D
+    from openinterests.research.strategies import evaluate as ev
+    copy_of_momentum(root)
+    run(root)
+    [r] = engine.recommendations(root)
+    [v] = [x for x in r["verdicts"] if x["element"] == "daily.relative_strength_7d"]
+    #: the names the verdict says it beats are exactly those whose gap is above zero
+    assert set(v["gaps"]) == {"BTC", "ETH"} and set(v["value"].split(" · ")) == {n for n, g in v["gaps"].items() if D(g) > 0}
+    [n] = [x for x in _now(root)["recs"][r["id"]] if x["element"] == "daily.relative_strength_7d"]
+    assert set(n["gaps"]) == {"BTC", "ETH"} and n["state"] == "pass"
+    #: the gap is the 7-day change's difference in points, mine − theirs
+    rd = ev.Reading(coin="X", signal_candle_ms=0, at_ms=0, daily="no", comparators={"BTC": (D("0.01"), D("0.05"))})
+    assert ev.relative_gaps(rd, {"element": "daily.relative_strength_7d"}) is None      # no Daily candles: none
