@@ -29,6 +29,7 @@ from openinterests.research.momentum_breakout import record as rec
 
 from . import composer, composition, document as doc, momentum, store
 from . import evaluate as ev
+from . import trade_top
 
 H4, DAY = ev.H4, ev.DAY
 DIR = "recommendations"
@@ -161,6 +162,10 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "verdicts": [{"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms}
                          for v in verdict["verdicts"] if v.state == ev.PASS],
             "status": "open", "events": [{"at": issued_at, "kind": "issued"}]})
+        #: A VERSION WITH ROLES (lot 6a): its three groups in short words, for the card; none otherwise
+        said = trade_top.groups(d)
+        if said is not None:
+            out[-1]["roles"] = said
     return out, why
 
 

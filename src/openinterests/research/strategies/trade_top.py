@@ -229,7 +229,9 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
         return {"rows": [], "at_ms": (capture or {}).get("t_ms")}
     floor = D(str(doc["selection"]["universe"]["notional_24h_floor"]))
     #: THE 24H VOLUME FLOOR IS THE UNIVERSE'S RULE, not a criterion of the strategy (Vincent, 2026-10-14): no row; the
-    #: floor stays in the Builder and in the refusals, the detection unchanged
+    #: floor stays in the Builder and in the refusals, the detection unchanged. A VERSION WITH ROLES (lot 6a): its rows
+    #: in two groups, the context then what makes it abstain, each abstention said as such; without roles, as before
+    grouped = any("role" in c for c in doc["selection"]["criteria"])
     crits = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
     detected = {v.get("element"): v.get("value") for v in (f.get("rec_signal") or {}).get("verdicts") or ()}
     gaps_then = {v.get("element"): v.get("gaps") for v in (f.get("rec_signal") or {}).get("verdicts") or () if v.get("gaps")}
@@ -265,12 +267,59 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
         then, now_gaps = gaps_then.get(e) or {}, (later.get(e) or {}).get("gaps") or {}
         if e in GAPPED and (then or now_gaps):
             for n in (x for x in ("BTC", "ETH") if x != f["instrument"] and (x in then or x in now_gaps)):
-                rows.append({"label": SHORT.get(e) or e, "rule": f"vs {n}", "state": state,
-                             "detection": gap_part(then.get(n)) or "—", "now": gap_part(now_gaps.get(n)) or "—"})
+                rows.append(_in_group({"label": SHORT.get(e) or e, "rule": f"vs {n}", "state": state,
+                                       "detection": gap_part(then.get(n)) or "—", "now": gap_part(now_gaps.get(n)) or "—"},
+                                      c, grouped, rule=False))
             continue
-        rows.append({"label": SHORT.get(e) or (e,)[0], "rule": _rule(c, floor), "state": state,
-                     "detection": detection, "now": now})
-    return {"rows": rows, "at_ms": (capture or {}).get("t_ms"), "stale_close_ms": None if fresh else nd.get("close_ms")}
+        rows.append(_in_group({"label": SHORT.get(e) or (e,)[0], "rule": _rule(c, floor), "state": state,
+                               "detection": detection, "now": now}, c, grouped))
+    out = {"rows": rows, "at_ms": (capture or {}).get("t_ms"), "stale_close_ms": None if fresh else nd.get("close_ms")}
+    if grouped:
+        out.update(rows=sorted(rows, key=lambda x: x["role"] == roles.ABSTAIN), grouped=True)
+    return out
+
+
+def _in_group(row: dict, c: dict, grouped: bool, rule: bool = True) -> dict:
+    """A row of a version with roles (lot 6a): its role and its group's word; its name with its window, an
+    abstention's rule as what makes the strategy abstain — a strength row keeps its own « vs BTC »."""
+    from . import roles
+    if not grouped:
+        return row
+    row.update(role=c["role"], group=roles.WORDS[c["role"]])
+    if rule:
+        row.update(label=named(c), rule=abstain_rule(c) if c["role"] == roles.ABSTAIN else row["rule"])
+    return row
+
+
+
+def trigger_words(c: dict) -> str:
+    """A trigger in WHY's words and its timeframe: « A-B-C confirmed · 4h », « Bearish divergence · Daily »."""
+    from . import levels as lv, words
+    e, p = c["element"], c.get("params") or {}
+    if e == "divergence":
+        return f"{c['comparison'].capitalize()} divergence · {p['timeframe']}"
+    if e in ("4h.structure_abc", "m.structure_abc", "m.structure_abc_short"):
+        return f"{'A′-B′-C′' if e.endswith('short') else 'A-B-C'} confirmed · {p.get('window', '4h')}"
+    if e == "level.condition" and c["comparison"] in ("swept_above", "swept_below"):
+        what = (f"Swing {p.get('side')} swept" if p.get("kind", "period") == "pivot"
+                else f"{p.get('period')} · {lv.NAMES.get(p.get('level'), p.get('level'))} swept")
+        return f"{what} · {_CANDLE.get(p.get('candle'), '4h')}"
+    label, where, _said = words.criterion(c)
+    return f"{label} · {where}"
+
+
+def groups(doc: "dict | None") -> "list | None":
+    """`[[« Context », texts], [« Trigger », texts], [« Abstains when », texts]]` — each group with a criterion, its
+    texts in the version's order — of a version with roles; None without (the card then reads as before). The
+    words travel with the record, so the card reads no strategy code. The volume floor is the universe's: not
+    listed."""
+    from . import roles
+    crits = [c for c in ((doc or {}).get("selection") or {}).get("criteria", []) if c.get("enabled") is not False]
+    if not any("role" in c for c in crits):
+        return None
+    say = {roles.CONTEXT: lambda c: f"{named(c)} {_rule(c)}", roles.TRIGGER: trigger_words, roles.ABSTAIN: abstains_when}
+    out = [[roles.WORDS[g], [say[g](c) for c in crits if c.get("role") == g]] for g in roles.ROLES]
+    return [x for x in out if x[1]]
 
 
 def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:

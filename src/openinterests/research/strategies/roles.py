@@ -60,6 +60,8 @@ def role(c: dict) -> str:
 #: all or none (`check`); the evaluation never reads them — every criterion must pass, whatever its role.
 CONTEXT, TRIGGER, ABSTAIN = "context", "trigger", "abstain"
 ROLES = (CONTEXT, TRIGGER, ABSTAIN)
+#: their words on the page, the card and the Builder
+WORDS = {CONTEXT: "Context", TRIGGER: "Trigger", ABSTAIN: "Abstains when"}
 #: AN ABSTENTION (Vincent, 2026-10-14): the author sets the ABSTENTION CONDITION itself (« abstains when 24h change
 #: > 30 % »); the version STORES its exact complement, the criterion that must pass (« ≤ 30 % »), so the evaluation
 #: is unchanged and passing means « not in the abstention condition ». Only a comparison whose complement is another

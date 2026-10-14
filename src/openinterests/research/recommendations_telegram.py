@@ -103,7 +103,18 @@ def strategy_name_of(proposee: dict) -> str:
     return m.group(1) if m else ""
 
 
-def card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, testnet=None, plan=None) -> str:
+def card(r: dict, number: int, **kw) -> str:
+    """The card (`_card`); a recommendation of a version with roles (lot 6a) adds its three lines — « Context »,
+    « Trigger », « Abstains when » — before the page's link. Without roles, the card as before."""
+    text, said = _card(r, number, **kw), r.get("roles")
+    if not said:
+        return text
+    lines = "\n".join(f"{_b(esc(word))} {esc(' · '.join(texts))}" for word, texts in said)
+    link = text.rfind("\n\n<a href=")
+    return text + "\n\n" + lines if link < 0 else text[:link] + "\n\n" + lines + text[link:]
+
+
+def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, testnet=None, plan=None) -> str:
     """THE CARD — Momentum's validated card itself (`momentum_breakout/telegram.plan_card`), the strategy named
     first (Vincent, 2026-10-10/11): the same figures as the trade page (the size rule at the price now). A short,
     which Momentum's card does not know, keeps the same grammar on its own figures."""

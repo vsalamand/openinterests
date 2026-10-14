@@ -172,9 +172,15 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
     at = check.get("at_ms")
     head = (f'<span class="ch">{h(CONDITIONS)}</span><span class="ch r">Detection</span>'
             + ("" if closed else f'<span class="ch r">Now · {h(ui.paris(at)) if at else "—"}</span>'))
-    rows = "".join(f'<span class="lb">{h(x["label"])} · {h(x["rule"])}</span><span class="v">{parts(x["detection"])}</span>'
-                   + ("" if closed else f'<span class="v now {h(x["state"])}">{parts(x["now"])}</span>')
-                   for x in check["rows"])
+    #: A VERSION WITH ROLES (lot 6a): « Context », then « Abstains when », each over its rows — styled in place, so a
+    #: version without roles renders byte for byte as before
+    rows, seen = "", None
+    for x in check["rows"]:
+        if check.get("grouped") and x["group"] and x["group"] != seen:
+            seen = x["group"]
+            rows += f'<span class="ch" style="grid-column:1/-1;padding-top:10px;color:#6E6E6A">{h(seen)}</span>'
+        rows += (f'<span class="lb">{h(x["label"])} · {h(x["rule"])}</span><span class="v">{parts(x["detection"])}</span>'
+                 + ("" if closed else f'<span class="v now {h(x["state"])}">{parts(x["now"])}</span>'))
     return f'<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
 
 
