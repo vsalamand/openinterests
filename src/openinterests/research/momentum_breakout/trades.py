@@ -64,6 +64,64 @@ def fills(root, address, journal, *, read=_read_fills) -> dict:
     return kept
 
 
+FUNDING_FILE = "web-funding.json"
+#: HYPERLIQUID'S `userFunding` PAGE: at most 500 rows from `startTime` on, oldest first
+FUNDING_PAGE = 500
+
+
+def _read_funding(address, start_ms, *, timeout=8) -> list:
+    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(
+        {"type": "userFunding", "user": address, "startTime": int(start_ms)}).encode(),
+        headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def funding(root, address, *, until_ms: int, now_ms: int, read=_read_funding) -> "list | None":
+    """THE FUNDING THE ACCOUNT REALLY PAID OR RECEIVED (swing product mandate, lot 4): Hyperliquid's `userFunding`
+    rows, kept in `web-funding.json` and read on, page by page, from where the last read stopped — only when a
+    trade ended after it (`until_ms`). Unreadable and not covered: None, the net unknown — never zero."""
+    path = Path(root) / FUNDING_FILE if root else None
+    kept = {"rows": [], "next_ms": 0, "read_at_ms": -1}
+    if path is not None:
+        try:
+            kept = json.loads(path.read_text())
+        except (OSError, ValueError):
+            pass
+    if kept["read_at_ms"] >= until_ms:
+        return kept["rows"]
+    if not address:
+        return None
+    rows, start = list(kept["rows"]), kept["next_ms"]
+    try:
+        while True:
+            got = read(address, start)
+            rows += got
+            if got:
+                start = max(int(x["time"]) for x in got) + 1
+            if len(got) < FUNDING_PAGE:
+                break
+    except Exception:                                   # noqa: BLE001
+        return None
+    kept = {"rows": rows, "next_ms": start, "read_at_ms": now_ms}
+    if path is not None:
+        try:
+            path.write_text(json.dumps(kept))
+        except OSError:
+            pass
+    return rows
+
+
+def net_of(f, orders, known, funding_rows) -> "dict | None":
+    """A trade's net from its own fills (`testnet.net_result`): its entry's and its exit's, whatever the order, and
+    the funding inside it. No fill known: None."""
+    from . import testnet
+    xs = [x for o in orders for x in known.get(o.get("oid") or -1, [])]
+    if not xs:
+        return None
+    return testnet.net_result(xs, funding_rows, coin=f["instrument"], stop=f["initial_stop"], short=ui.is_short(f))
+
+
 def _avg(xs) -> "Decimal | None":
     size = sum((D(x["sz"]) for x in xs), D(0))
     return sum((D(x["px"]) * D(x["sz"]) for x in xs), D(0)) / size if size else None
