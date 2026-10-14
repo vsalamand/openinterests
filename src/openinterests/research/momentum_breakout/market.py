@@ -953,7 +953,8 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
         if p:
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
-                     abc=(trig or {}).get("abc") or p["abc"])
+                     abc=(trig or {}).get("abc") or p["abc"],
+                     cvd={"symbol": top["cvd_pair"]} if top.get("cvd_pair") else None)
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,
                                         perps=perps(values, before=(oi_24h or {}).get(coin)))
