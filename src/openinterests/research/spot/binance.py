@@ -48,9 +48,9 @@ def pause(limit: int) -> float:
 
 
 def values(row: list) -> dict:
-    volume, buy = Decimal(row[5]), Decimal(row[9])
+    volume, buy, quote, buy_quote = Decimal(row[5]), Decimal(row[9]), Decimal(row[7]), Decimal(row[10])
     return {"volume": row[5], "quote_volume": row[7], "taker_buy": row[9], "taker_sell": str(volume - buy),
-            "trades": int(row[8])}
+            "taker_buy_quote": row[10], "taker_sell_quote": str(quote - buy_quote), "trades": int(row[8])}
 
 
 def series(root, pair: str, period: str, *, now_ms: int, get, sleep, budget: list) -> int:
