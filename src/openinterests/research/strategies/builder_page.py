@@ -682,7 +682,10 @@ SCRIPT = r"""
       return !(x[0] === "c" && comp.entry.kind !== "structure") && !(x[0] === "signal_candle" && comp.entry.kind !== "signal_candle") &&
         !(x[0] === "swept" && !swept()) && !(x[0] === "broken" && !holds(long_ ? "m.breakout_high" : "m.breakdown_low").length); }); }
   function exitForm(cur, comp) {
-    var h = field("Exit rule", segH("kind", KINDS.after_fill, cur.kind)), C = K.cat.composer;
+    //: 4h or Daily closes only: the engine runs at 4h closes (revision 2) — on a 1h entry, Hold alone
+    var onCandles = ["4h", "Daily"].indexOf(exitTf(comp)) >= 0;
+    var h = field("Exit rule", segH("kind", KINDS.after_fill.map(function (k) { return k[0] === "hold" || onCandles ? k : [k[0], k[1], "", true]; }), cur.kind)),
+        C = K.cat.composer;
     if (cur.kind === "time_exit") h += field(WN[exitTf(comp)] || exitTf(comp), numH("n", cur.n || "12", "candles"));
     if (cur.kind === "structural_exit") {
       h += field("Close beyond", segH("xlevel", exitLevels(comp), cur.level || "signal_candle"));

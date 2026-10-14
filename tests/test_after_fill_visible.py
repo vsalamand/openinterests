@@ -78,3 +78,25 @@ def test_the_telegram_line_escapes_the_comparison_once():
     r = rtt.a_rec(0, direction="short", exit_rule=dict(C, side="above", name="C′"))
     assert "Exit rule <b>4h close &gt; C′ 1.9728</b>" in rt.card(r, 1, off=None)
     assert "&amp;" not in rt.card(r, 1, off=None) and tg is not None
+
+
+
+# -- revision 2 (Vincent, 2026-10-14): « Exit rule » only when a rule is added to the stop and the Target ----------
+
+@pytest.mark.parametrize("rule", [None, {"kind": "hold"}])
+def test_a_hold_adds_no_line_before_approve(tmp_path, rule):
+    f = io()
+    if rule:
+        f["exit_rule"] = rule
+    t = text(_decide(tmp_path, f, CAP))
+    assert "Exit rule" not in t
+
+
+@pytest.mark.parametrize("rule", [None, {"kind": "hold"}])
+def test_a_hold_s_telegram_card_is_the_card_of_today(rule):
+    from tests import test_recommendations_trader as rtt
+    from openinterests.research import recommendations_telegram as rt
+    r = rtt.a_rec(0, direction="short", **({"exit_rule": rule} if rule else {}))
+    assert "Exit rule" not in rt.card(r, 1, off=None)
+    r = rtt.a_rec(0, **({"exit_rule": rule} if rule else {}))         # a long: Momentum's card
+    assert "Exit rule" not in rt.card(r, 1, off=None)

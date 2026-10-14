@@ -546,9 +546,10 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
     kind = t["kind"] + (" · price discovery" if t.get("source") == "Hyperliquid 4h structure"
                         else "")
     out.append(f"Target {_b(px(n['target']))} " + esc(f"· {kind}"))
-    #: THE RULE AFTER THE FILL (lot 6b): a hold reads « Stop · Target »
+    #: THE RULE AFTER THE FILL (lot 6b), only when one is added to the stop and the Target (revision 2)
     from openinterests.research import exit_rules as xr
-    out.append(f"Exit rule {_b(xr.text(fiche.get('exit_rule')))}")
+    if xr.kind(fiche.get("exit_rule")) != xr.HOLD:
+        out.append(f"Exit rule {_b(xr.text(fiche.get('exit_rule')))}")
     #: ONE RR PER PLAN, named by the price it is measured from (Vincent, 2026-10-03).
     from .targets import RR_FROM
     rr = n["plan"]
