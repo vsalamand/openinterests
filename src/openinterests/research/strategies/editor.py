@@ -46,12 +46,15 @@ def _builder(ident: str, d: dict, root=None) -> dict:
     latest = (store.versions(root, ident) or [{}])[-1].get("version") if root is not None else None
     #: THE VERSION IN SERVICE when a newer one is saved (Vincent, 2026-10-12): « Not live », Apply
     live = store.load(root, ident, running) if running is not None and latest is not None and running != latest else None
-    from . import roles
+    from . import roles, trade_top
     return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": running,
             "latest": latest, "live": live,
             #: THE ROLES each criterion may take, and their words (lot 6a)
             "roles": [list(roles.allowed(c)) if c.get("element") in roles.ELEMENTS else []
-                      for c in d["selection"]["criteria"]], "role_words": roles.WORDS}
+                      for c in d["selection"]["criteria"]], "role_words": roles.WORDS,
+            #: an abstention's card reads what makes the strategy abstain, never the rule it stores
+            "abstains": [trade_top.abstain_rule(c) if c.get("role") == roles.ABSTAIN else None
+                         for c in d["selection"]["criteria"]]}
 
 
 class Refused(Exception):

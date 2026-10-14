@@ -33,6 +33,7 @@ def test_a_role_chosen_gives_the_others_their_default_and_the_saved_version_conf
     c0 = got["draft"]["selection"]["criteria"][0]
     got = e.edit("copy", {"op": "replace", "index": 5, "criterion": {k: c5[k] for k in c5 if k != "role"}})
     assert got["draft"]["selection"]["criteria"][5]["role"] == "abstain"            # rewritten: its role kept
+    assert got["abstains"][5] == "> +30 %" and got["abstains"][0] is None          # its card: what makes it abstain
     got = e.edit("copy", {"op": "add", "criterion": {k: c0[k] for k in ("element", "params", "comparison", "values")}})
     assert got["draft"]["selection"]["criteria"][-1]["role"] == "context"
     v = e.save("copy")["version"]
@@ -54,4 +55,4 @@ def test_a_role_the_criterion_cannot_take_is_refused_nothing_written(tmp_path):
 def test_the_criterion_sheet_carries_the_role_control():
     page = builder_page.builder_page(momentum.ID, momentum.NAME)
     assert 'field("Role", segH("role", roles' in page and "out.role = r" in page
-    assert "S.roleWords[c.role]" in page                                            # the role's tag on its card
+    assert "S.roleWords[c.role]" in page and "S.abstains[i] ?" in page                                           # the role's tag on its card
