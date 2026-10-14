@@ -46,8 +46,11 @@ def _builder(ident: str, d: dict, root=None) -> dict:
     latest = (store.versions(root, ident) or [{}])[-1].get("version") if root is not None else None
     #: THE VERSION IN SERVICE when a newer one is saved (Vincent, 2026-10-12): « Not live », Apply
     live = store.load(root, ident, running) if running is not None and latest is not None and running != latest else None
+    from openinterests.research import activations
+    #: OBSERVED (swing product mandate, lot 3): the version under observation and since when, or None
+    observed = activations.observation(root, ident) if root is not None else None
     return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": running,
-            "latest": latest, "live": live}
+            "latest": latest, "live": live, "observed": observed}
 
 
 class Refused(Exception):
@@ -103,6 +106,7 @@ class Editor:
             d = store.draft(self.root, s["id"])
             out.append({"id": s["id"], "name": s["name"], "versions": [v["version"] for v in vs],
                         "running": store.running(self.root).get(s["id"]), "draft": d is not None,
+                        "observed": store.observed(self.root).get(s["id"]),
                         "archived": "archived_at" in s})
         return {"strategies": out}
 
@@ -244,6 +248,21 @@ class Editor:
             raise Refused(str(exc)) from None
         return self.draft(ident)
 
+    #: OBSERVATION, Vincent's act from the Builder (swing product mandate, lot 3)
+    def observe(self, ident) -> dict:
+        try:
+            store.observe(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return self.draft(ident)
+
+    def unobserve(self, ident) -> dict:
+        try:
+            store.unobserve(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return self.draft(ident)
+
     def restore(self, ident) -> dict:
         try:
             return {"restored": store.restore(self.root, ident)}
@@ -284,7 +303,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|apply|rename|scan))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|apply|rename|scan))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -339,12 +358,13 @@ def handler(editor: Editor, *, preview=None, levels=None):
                     return self._send(200, levels(body))
                 m = ROUTE.match(path)
                 if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename",
-                                                    "scan"):
+                                                    "scan", "observe", "unobserve"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
                        "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
                        "restore": lambda: editor.restore(m["id"]), "activate": lambda: editor.activate(m["id"]), "apply": lambda: editor.apply(m["id"]),
                        "deactivate": lambda: editor.deactivate(m["id"]),
+                       "observe": lambda: editor.observe(m["id"]), "unobserve": lambda: editor.unobserve(m["id"]),
                        "rename": lambda: editor.rename(m["id"], body),
                        "scan": lambda: editor.scan(m["id"], body)}[m["verb"]]()
                 return self._send(200, out)
