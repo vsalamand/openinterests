@@ -1001,8 +1001,9 @@ class Trader:
         if net is not UNDETERMINED and abs(net) <= _EPS:
             return False
         if net is not UNDETERMINED:
-            #: THE REST STAYS PROTECTED: the stop is resized to what is left.
-            self._protect(t, net, self._level(t, plan), szd, mark)
+            #: THE REST STAYS PROTECTED: the stop is resized to what is left — judged on the trade's side, as the
+            #: main path does (2026-10-14: a Short's remainder was rounded, compared and checked as a Long's)
+            self._protect(t, net, self._level(t, plan), szd, mark, short=tn.is_short(plan))
         lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]
         tries = len(lines) - 1 - max(i for i, e in enumerate(lines) if e == "close_requested")
         in_flight = any(o.get("intent") == "close" and o["closed"] is None
