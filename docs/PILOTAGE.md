@@ -73,9 +73,9 @@ entrées confirmées) sur `619223d5f34548f3f21be1aa5971396731adceeb`, jusqu'au 2
 empreinte de 202 entrées. Livré depuis le précédent : levier = le plus grand ≤ 10× et ≤ maximum du contrat
 avec la liquidation au-delà du stop ; Journal et Performance avec tous les trades clos (#902). Profil :
 500 $ alloués, risque max 1 %. Relu : porte de retrait `refused_permission`, `campaign open`, compte
-`0x2e50…6ba7` 74,65 USDC en perps, PYTH #77 (Short, isolé 4×) protégé par 2 ordres. S1 et S3 acquis ;
-restent S2 (sortie naturelle, PYTH #77 éligible) et S4 (taille au risque du profil, levier et chiffres du
-Confirm = ordre envoyé). Actives : Momentum v6 (long), Ttttt v4 (short).
+`0x2e50…6ba7` 74,65 USDC en perps, PYTH #77 (Short, isolé 4×) protégé par 2 ordres. S1, S2, S3 et S4 acquis : S4 sur INJ #59
+(taille au risque du profil, 10× isolé, chiffres du Confirm = ordre envoyé), S2 par PYTH #77 sorti au stop
+le 2026-10-14 12:15 UTC (−4,97 $, −1,1R). Reste le bilan de campagne du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
