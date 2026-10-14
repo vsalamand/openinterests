@@ -389,6 +389,55 @@ function oiDrawChart(el, p, o) {
 """.replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()}))
 
 
+
+#: THE SPOT CVD PANE (Vincent, 2026-10-14, with the product designer's amendments): under the price chart, on its time
+#: axis and timeframe; Binance spot's public klines read by the BROWSER (CORS open), no read in the server's render;
+#: cumulative Σ (2 × taker buy quote − quote volume) from the FIRST loaded candle of the timeframe, its last point the
+#: last CLOSED candle; one neutral line, a dashed zero, values only on the axis, the watermark « CVD · Binance spot ·
+#: 4H »; a read that fails hides the pane — never an empty one.
+CVD_JS = r"""
+function oiCvdPoints(rows, now) {
+  var out = [], sum = 0;
+  rows.forEach(function (k) { if (+k[6] >= now) return; sum += 2 * (+k[10]) - (+k[7]);
+    out.push({time: Math.floor(+k[0] / 1000), value: sum}); });
+  return out;
+}
+function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : "";
+  return a >= 1e9 ? s + "$" + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? s + "$" + (a / 1e6).toFixed(1) + "M"
+       : a >= 1e3 ? s + "$" + (a / 1e3).toFixed(1) + "K" : s + "$" + a.toFixed(0); }
+var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};
+function oiCvd(el, symbol, label, tfs, count, main) {
+  if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) el.hidden = true; return; }
+  var L = LightweightCharts;
+  fetch("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
+        + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)))
+    .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
+    .then(function (rows) {
+      var pts = oiCvdPoints(rows, Date.now());
+      if (!pts.length) { el.hidden = true; return; }
+      if (el.oiCvdChart) { el.oiCvdChart.remove(); }
+      el.hidden = false;
+      var c = el.oiCvdChart = L.createChart(el, {autoSize: true,
+        layout: {background: {color: "#0b0e13"}, textColor: "#8b98a7", fontSize: 11, attributionLogo: false},
+        grid: {vertLines: {visible: false}, horzLines: {color: "#161c25"}},
+        rightPriceScale: {borderVisible: false, scaleMargins: {top: .15, bottom: .1}},
+        timeScale: {visible: false, borderVisible: false, rightOffset: 10}, handleScroll: false, handleScale: false,
+        crosshair: {mode: 2}});
+      var s = c.addSeries(L.LineSeries, {color: "#9A9A96", lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false,
+        crosshairMarkerVisible: false, priceFormat: {type: "custom", formatter: oiCvdMoney, minMove: 1}});
+      s.setData(pts);
+      s.createPriceLine({price: 0, color: "#55555A", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: ""});
+      if (L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
+        lines: [{text: "CVD \u00b7 Binance spot \u00b7 " + label, color: "rgba(200,200,196,.55)", fontSize: 12}]});
+      //: THE PRICE CHART'S TIME AXIS: the pane shows the price chart's visible range
+      var ts = main && main.timeScale && main.timeScale();
+      if (ts) { var follow = function (r) { if (r) { try { c.timeScale().setVisibleRange(r); } catch (e) {} } };
+        follow(ts.getVisibleRange()); ts.subscribeVisibleTimeRangeChange(follow); }
+    }).catch(function () { el.hidden = true; });
+}
+"""
+
+
 #: THE TIMEFRAMES OF THE WEB CHART (Vincent, 2026-10-04): 4H by default, from
 #: the detection's candles; the others read by the browser itself from
 #: Hyperliquid's public info (it allows any origin) — no read from the VPS.
@@ -411,7 +460,9 @@ function oiTimeframes(el, bar, p) {
   var info = p.net === "test" ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info";
   //: KEPT CANDLES TOO SHORT FOR THE 4H WINDOW are read from Hyperliquid, as the other timeframes
   var chart = null, base = p.net === "test" || p.bars.length < %(need)d ? [] : p.bars;
-  function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true}); }
+  function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true});
+    //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
+    if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart); }
   //: THE SIGNAL'S TIMEFRAME FIRST (Vincent, 2026-10-13: a Daily divergence opens on 1D)
   var first = p.open_tf || "4h";
   if ((base.length || p.net !== "test") && first === "4h") draw(p);
@@ -487,12 +538,12 @@ def web_script(element_id: str, bar_id: str, p: dict, *, library_src: "str | Non
             f'document.getElementById("{bar_id}"),{_json(p)});</script>')
     if library_src:
         return f'<script src="{library_src}"></script><script>' + call
-    return "<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS + SWITCH_JS + call
+    return "<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS + CVD_JS + SWITCH_JS + call
 
 
 def library() -> str:
     """`LIBRARY_FILE`: the library, then the drawing and the timeframe switch."""
-    return VENDOR.read_text(encoding="utf-8") + DRAW_JS + SWITCH_JS
+    return VENDOR.read_text(encoding="utf-8") + DRAW_JS + CVD_JS + SWITCH_JS
 
 
 #: The library as the site serves it to the market pages.

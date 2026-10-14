@@ -43,6 +43,7 @@ CSS = """
 .v6 .ev .vals{font-size:13.5px;color:#C8C8C4;font-variant-numeric:tabular-nums;margin-top:2px}.v6 .ev .vals i{font-style:normal;color:#6E6E6A}
 .v6 .sec{margin:16px 16px 0;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96}
 .v6 .chartbox{height:240px;margin-top:10px}
+.v6 .cvdbox{height:90px;margin-top:4px}
 .v6 .cond{margin:10px 16px 0;border-radius:12px;background:#111113;border:1px solid #232327}
 .v6 .cond .rows{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 14px;padding:10px 14px 6px;font-size:14px;align-items:baseline}
 .v6 .cond.two .rows{grid-template-columns:minmax(0,1fr) auto}
@@ -62,7 +63,7 @@ CSS = """
 @media(min-width:900px){.v6 .dgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start}
  .v6 .dside .tb{margin-top:40px}
  .v6 .dh,.v6 .tb,.v6 .ev,.v6 .cond,.v6 .ctx,.v6 .sec,.v6 .tfbar{margin-left:0;margin-right:0}
- .v6 .chartbox{height:380px}.v6 .ctx .row4{grid-template-columns:repeat(4,1fr)}.v6 .tfbar{padding-left:0}}
+ .v6 .chartbox{height:380px}.v6 .cvdbox{height:120px}.v6 .ctx .row4{grid-template-columns:repeat(4,1fr)}.v6 .tfbar{padding-left:0}}
 """
 
 
@@ -170,6 +171,15 @@ def why(sig, chart: str, check=None, *, closed: bool = False) -> str:
 CVD_SOURCE = "Binance spot"
 
 
+def share_of_volume(delta, volume) -> "str | None":
+    """The CVD's share of the window's quote volume, a whole signed percentage: « −8 % »; None without a volume."""
+    v = D(str(volume or 0))
+    if v <= 0:
+        return None
+    x = (D(str(delta)) / v * 100).quantize(D(1), rounding=ROUND_HALF_UP)
+    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x)} %"
+
+
 def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "int | None", now_ms: int,
             cvd_source: "str | None" = CVD_SOURCE) -> str:
     """CONTEXT: four measures, neutral, their labels saying what their sign measures; one provenance line."""
@@ -184,7 +194,9 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
     c, b = spot.get("cvd"), spot.get("book")
     why_ = "no spot venue" if spot.get("covered") is False else "not read"
     old = at_ms is not None and at_ms < now_ms - fresh
-    cells = [cell(f"CVD 24h · {CVD_SOURCE} · buys − sells", money_signed(c["usd"]) if c else None,
+    share = share_of_volume(c["usd"], c.get("volume")) if c else None
+    cells = [cell(f"CVD 24h · {CVD_SOURCE}",
+                  (money_signed(c["usd"]) + (f" · {share} of volume" if share else "")) if c else None,
                   bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_),
              cell("Book ±5 % · bids − asks", pct_signed(b["imbalance"]) if b else None,
                   bool(b) and b["at_ms"] < now_ms - fresh, why_)]

@@ -292,6 +292,7 @@ def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
         cvd_source = "Binance spot" if "binance-spot" in lists.sources(f["instrument"]) else None
         out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]), "check": check, "venues": venues,
                              "cvd_source": cvd_source,
+                             "cvd_pair": (lists.source(f["instrument"], "binance-spot") or (None,))[0],
                              "stale_ms": min(stale) if stale else None}
     return out
 

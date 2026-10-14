@@ -49,7 +49,7 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     assert cond == ["Conditions", "Detection", "Now · 15:40", "Vol 24h · > $5M", "—", "$2.9M"]
     ctx = t[t.index("Context"):]
     #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone, named; the book's venues apart
-    assert ctx[:5] == ["Context", "CVD 24h · Binance spot · buys − sells", "— not read", "Book ±5 % · bids − asks", "— not read"]
+    assert ctx[:5] == ["Context", "CVD 24h · Binance spot", "— not read", "Book ±5 % · bids − asks", "— not read"]
     assert "OI · 24h" in ctx and "Funding · longs pay" in ctx
     assert ctx[-1] == "CVD · Binance spot · Book · Binance, Coinbase · Perps · Hyperliquid · 15:40"
     #: price, side and RR once; no Signal line, no alert line, no folding, no Why this plan
@@ -81,7 +81,7 @@ def test_the_rr_is_at_the_price_shown_and_a_dash_once_the_stop_is_crossed():
 def test_the_footer_names_per_measure_only_the_sources_really_used():
     page = trade_view.context(None, None, venues="Coinbase", cvd_source=None, at_ms=NOW, now_ms=NOW)
     assert "CVD · — · Book · Coinbase · Perps · Hyperliquid · 15:40" in page
-    assert "CVD 24h · Binance spot · buys − sells" in page and "Spot · " not in page
+    assert "CVD 24h · Binance spot<" in page and "Spot · " not in page
 
 
 def test_a_context_label_is_never_cut():

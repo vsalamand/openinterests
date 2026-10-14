@@ -449,7 +449,9 @@ def dock_decision(f) -> str:
 
 
 def chart_html(p) -> str:
-    return ('<div class="chartbox" id="oichart"></div>' + chart.switch_bar("oitf")
+    #: THE SPOT CVD PANE under the chart, only with a Binance spot pair (2026-10-14): hidden until the browser reads it
+    cvd = '<div class="cvdbox" id="oicvd" hidden></div>' if (p or {}).get("cvd") else ""
+    return ('<div class="chartbox" id="oichart"></div>' + cvd + chart.switch_bar("oitf")
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js"))
 
 
@@ -800,7 +802,8 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
             #: THE SIGNAL'S TIMEFRAME FIRST AND ITS TRIGGER DRAWN (Vincent, 2026-10-13)
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
-                     abc=(trig or {}).get("abc") or p["abc"])
+                     abc=(trig or {}).get("abc") or p["abc"],
+                     cvd={"symbol": top["cvd_pair"]} if top.get("cvd_pair") else None)
         p = dict(p, net=net, keys=chart.key_levels(f, float(n["basis"])),
                  held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
