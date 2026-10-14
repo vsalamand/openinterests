@@ -178,16 +178,12 @@ def _rule(c: dict, floor=None) -> str:
 GAPPED = ("daily.relative_strength_7d", "daily.relative_strength_24h_7d")
 
 
-def gap_parts(gaps: "dict | None") -> "list | None":
-    """`[("vs BTC +12.3 pts", "pos"), ("vs ETH 0.0 pts", "")]`: each gap in points, coloured by its sign; BTC first."""
-    if not gaps:
+def gap_part(g) -> "list | None":
+    """`[("+12.3 pts", "pos")]`: one gap in points, coloured by its sign (zero neutral); None when not recorded."""
+    if g is None:
         return None
-    out = []
-    for n in sorted(gaps, key=lambda x: (x != "BTC", x)):
-        g = D(str(gaps[n]))
-        text = f"{'+' if g > 0 else '−' if g < 0 else ''}{abs(g):.1f}"
-        out.append((f"vs {n} {text} pts", "pos" if g > 0 else "neg" if g < 0 else ""))
-    return out
+    g = D(str(g))
+    return [(f"{'+' if g > 0 else '−' if g < 0 else ''}{abs(g):.1f} pts", "pos" if g > 0 else "neg" if g < 0 else "")]
 
 
 def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detection_volume=None, now_ms: int) -> dict:
@@ -232,10 +228,14 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
                 now = _value(c, v.get("value"), short=True)
                 state = ("stale" if not fresh else {ev.PASS: "pass", ev.FAIL: "fail"}.get(v.get("state"), "unknown"))
         detection = _value(c, detected.get(e), short=True)
-        #: THE STRENGTH'S GAPS TO BTC AND ETH, in points (Vincent, 2026-10-14), when the engine recorded them
-        if e in GAPPED:
-            detection = gap_parts(gaps_then.get(e)) or detection
-            now = gap_parts((later.get(e) or {}).get("gaps")) or now
+        #: THE STRENGTH, ONE ROW PER COMPARATOR (Vincent, 2026-10-14): « vs BTC », « vs ETH », each its gap in points
+        #: as the engine recorded it; none against the asset itself; the criterion's state on both
+        then, now_gaps = gaps_then.get(e) or {}, (later.get(e) or {}).get("gaps") or {}
+        if e in GAPPED and (then or now_gaps):
+            for n in (x for x in ("BTC", "ETH") if x != f["instrument"] and (x in then or x in now_gaps)):
+                rows.append({"label": SHORT.get(e) or e, "rule": f"vs {n}", "state": state,
+                             "detection": gap_part(then.get(n)) or "—", "now": gap_part(now_gaps.get(n)) or "—"})
+            continue
         rows.append({"label": SHORT.get(e) or (e,)[0], "rule": _rule(c, floor), "state": state,
                      "detection": detection, "now": now})
     return {"rows": rows, "at_ms": (capture or {}).get("t_ms"), "stale_close_ms": None if fresh else nd.get("close_ms")}

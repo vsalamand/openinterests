@@ -183,9 +183,10 @@ def test_the_styles_of_the_tiles_the_checklist_and_the_phone_s_chart_are_served(
     assert "@media(max-width:899px){.chartbox{height:232px}}" in css
 
 
-def test_the_strength_reads_its_gaps_to_btc_and_eth_in_points_each_coloured_by_its_sign():
-    """Vincent, 2026-10-14: « vs BTC +12.3 pts · vs ETH +8.1 pts » in Detection and Now; it fails only when both gaps
-    are at or under zero — the evaluator's own verdict, read as recorded."""
+def test_the_strength_reads_one_row_per_comparator_its_gap_in_points_coloured_by_its_sign():
+    """Vincent, 2026-10-14: two rows, « Strength 7d · vs BTC » and « Strength 7d · vs ETH », each its gap in points
+    (« +12.3 pts ») in Detection and Now, coloured by its sign; no row against the asset itself. The rule keeps its
+    evaluation: it fails when both gaps are at or under zero, and both rows read failing."""
     doc = {"selection": {"universe": {"notional_24h_floor": "5000000"}, "criteria": [
         {"comparison": "outperforms", "element": "daily.relative_strength_7d", "params": {"vs": "BTC or ETH"}, "values": []}]}}
     f = zro()
@@ -193,12 +194,21 @@ def test_the_strength_reads_its_gaps_to_btc_and_eth_in_points_each_coloured_by_i
                                     "value": "BTC · ETH", "gaps": {"BTC": "+12.3", "ETH": "+8.1"}}]
     now_doc = {"close_ms": NOW // H4 * H4, "recs": {f["plan_id"]: [
         {"element": "daily.relative_strength_7d", "state": "fail", "value": "none", "gaps": {"BTC": "-1.0", "ETH": "0.0"}}]}}
-    [row] = signal.checklist(f, doc, capture=None, now_doc=now_doc, now_ms=NOW)["rows"]
-    assert row["label"] == "Strength 7d" and row["state"] == "fail"
-    assert row["detection"] == [("vs BTC +12.3 pts", "pos"), ("vs ETH +8.1 pts", "pos")]
-    assert row["now"] == [("vs BTC −1.0 pts", "neg"), ("vs ETH 0.0 pts", "")]
-    #: a record written before the gaps: its names, as before
+    rows = signal.checklist(f, doc, capture=None, now_doc=now_doc, now_ms=NOW)["rows"]
+    assert [(x["label"], x["rule"], x["state"]) for x in rows] == [("Strength 7d", "vs BTC", "fail"),
+                                                                   ("Strength 7d", "vs ETH", "fail")]
+    assert [x["detection"] for x in rows] == [[("+12.3 pts", "pos")], [("+8.1 pts", "pos")]]
+    assert [x["now"] for x in rows] == [[("−1.0 pts", "neg")], [("0.0 pts", "")]]
+    #: ETH's own page: no row against ETH (the engine compares it with BTC only)
+    eth = zro()
+    eth["instrument"] = "ETH"
+    eth["rec_signal"]["verdicts"] = [{"at_ms": CLOSE, "element": "daily.relative_strength_7d", "label": "Strength",
+                                      "value": "BTC", "gaps": {"BTC": "+2.0", "ETH": "0.0"}}]
+    rows = signal.checklist(eth, doc, capture=None, now_doc=None, now_ms=NOW)["rows"]
+    assert [x["rule"] for x in rows] == ["vs BTC"] and rows[0]["detection"] == [("+2.0 pts", "pos")]
+    #: a record written before the gaps: one row, its names, as before
     old = zro()
     old["rec_signal"]["verdicts"] = [{"at_ms": CLOSE, "element": "daily.relative_strength_7d", "label": "Strength",
                                       "value": "ETH"}]
-    assert signal.checklist(old, doc, capture=None, now_doc=None, now_ms=NOW)["rows"][0]["detection"] == "ETH"
+    [row] = signal.checklist(old, doc, capture=None, now_doc=None, now_ms=NOW)["rows"]
+    assert row["rule"] == "> BTC or ETH" and row["detection"] == "ETH"
