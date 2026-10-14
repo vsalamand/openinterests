@@ -48,8 +48,10 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     cond = t[t.index("Conditions"):t.index("Context")]
     assert cond == ["Conditions", "Detection", "Now · 15:40", "Vol 24h · > $5M", "—", "$2.9M"]
     ctx = t[t.index("Context"):]
-    assert ctx[:5] == ["Context", "CVD 24h spot · buys − sells", "— not read", "Book ±5 % · bids − asks", "— not read"]
-    assert "OI · 24h" in ctx and "Funding · longs pay" in ctx and ctx[-1] == "Spot · Binance, Coinbase · Perps · Hyperliquid · 15:40"
+    #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone, named; the book's venues apart
+    assert ctx[:5] == ["Context", "CVD 24h · Binance spot · buys − sells", "— not read", "Book ±5 % · bids − asks", "— not read"]
+    assert "OI · 24h" in ctx and "Funding · longs pay" in ctx
+    assert ctx[-1] == "CVD · Binance spot · Book · Binance, Coinbase · Perps · Hyperliquid · 15:40"
     #: price, side and RR once; no Signal line, no alert line, no folding, no Why this plan
     assert page.count("data-fig") == 1 and t.count("Short") == 1 and "<details" not in page.split('class="v6"')[1]
     assert "Why this plan" not in page and 'class="sig"' not in page and 'class="flags"' not in page
@@ -74,3 +76,9 @@ def test_the_rr_is_at_the_price_shown_and_a_dash_once_the_stop_is_crossed():
     n = tg.numbers(f, price=(D("0.165"), NOW))
     assert ">2.4</b>" in trade_view.decide_card(f, n, base=D(500), price=D("0.165"))
     assert ">—</b>" in trade_view.decide_card(f, n, base=D(500), price=D("0.18"))
+
+
+def test_the_footer_names_per_measure_only_the_sources_really_used():
+    page = trade_view.context(None, None, venues="Coinbase", cvd_source=None, at_ms=NOW, now_ms=NOW)
+    assert "CVD · — · Book · Coinbase · Perps · Hyperliquid · 15:40" in page
+    assert "CVD 24h · Binance spot · buys − sells" in page and "Spot · " not in page

@@ -165,7 +165,13 @@ def why(sig, chart: str, check=None, *, closed: bool = False) -> str:
     return f'<div class="sec">Why</div>{event(sig)}{chart}{conditions(check, closed=closed)}'
 
 
-def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "int | None", now_ms: int) -> str:
+#: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone until Coinbase's CVD is collected and complete —
+#: the label and the footer never imply an aggregate
+CVD_SOURCE = "Binance spot"
+
+
+def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "int | None", now_ms: int,
+            cvd_source: "str | None" = CVD_SOURCE) -> str:
     """CONTEXT: four measures, neutral, their labels saying what their sign measures; one provenance line."""
     from .market import money_short, money_signed, pct_signed
     fresh = 15 * 60_000
@@ -178,7 +184,7 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
     c, b = spot.get("cvd"), spot.get("book")
     why_ = "no spot venue" if spot.get("covered") is False else "not read"
     old = at_ms is not None and at_ms < now_ms - fresh
-    cells = [cell("CVD 24h spot · buys − sells", money_signed(c["usd"]) if c else None,
+    cells = [cell(f"CVD 24h · {CVD_SOURCE} · buys − sells", money_signed(c["usd"]) if c else None,
                   bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_),
              cell("Book ±5 % · bids − asks", pct_signed(b["imbalance"]) if b else None,
                   bool(b) and b["at_ms"] < now_ms - fresh, why_)]
@@ -190,7 +196,8 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
     else:
         cells += [cell("OI · 24h", None, why="not captured"), cell("Funding", None, why="not captured")]
     return (f'<div class="sec">Context</div><div class="ctx"><div class="row4">{"".join(cells)}</div>'
-            f'<div class="foot">Spot · {h(venues)} · Perps · Hyperliquid · {h(ui.paris(at_ms)) if at_ms else "—"}</div></div>')
+            f'<div class="foot">CVD · {h(cvd_source or "—")} · Book · {h(venues)} · Perps · Hyperliquid · '
+            f'{h(ui.paris(at_ms)) if at_ms else "—"}</div></div>')
 
 
 def chart_block(p) -> str:
@@ -207,5 +214,6 @@ def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base,
             + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
             + '<div class="dside">' + decide_card(f, n, base=base, price=price) + "</div></div>"
             + conditions(top.get("check"))
-            + context(top.get("spot"), perps, venues=top.get("venues") or "—", at_ms=(capture or {}).get("t_ms"),
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
+                      at_ms=(capture or {}).get("t_ms"),
                       now_ms=now_ms) + "</div>")

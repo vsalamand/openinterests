@@ -288,7 +288,10 @@ def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
         #: THE PAGE'S DATA STALE (a blocking reason, v6): the candles or the rules read before the last close
         stale = [x for x in (kept if kept is not None and kept < last else None, check.get("stale_close_ms"))
                  if x is not None]
+        #: THE CVD IS READ ON BINANCE SPOT ALONE (`spot.live.cvd`): its source named as such, never an aggregate
+        cvd_source = "Binance spot" if "binance-spot" in lists.sources(f["instrument"]) else None
         out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]), "check": check, "venues": venues,
+                             "cvd_source": cvd_source,
                              "stale_ms": min(stale) if stale else None}
     return out
 
