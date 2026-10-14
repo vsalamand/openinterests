@@ -269,7 +269,8 @@ DECIDE_JS = r"""
   //: else « Takeable »; the trade card's leverage from the margin rule. A page without it keeps its line.
   //: ALWAYS THE DESK'S ANSWER (Vincent, 2026-10-14): closed, not proposed, not executed and an unreachable desk
   //: say their reason in the desk's words — the page's own never over a close the desk announces — and the three
-  //: labels he validated: « Declined », « Approved · confirm to send », « New figures · confirm again ».
+  //: labels he validated: « Declined », « Approved · confirm to send », « New figures · confirm again », « Sending… »,
+  //: « New proposal · waiting ».
   var st = document.getElementById("oistatus"), fresh = null;
   function said(t) {
     t = (t || "").replace(/\.$/, ""); var i = t.indexOf(": ");
@@ -293,6 +294,9 @@ DECIDE_JS = r"""
     if (s.panel === "confirming") {
       line(fresh && s.quote && s.quote.id === fresh ? "New figures · confirm again" : "Approved · confirm to send", true);
     } else if (s.panel === "to_decide") { line("Takeable", true); }
+    //: Vincent, 2026-10-14 (« oui c'est tout bon »): the order being sent after Confirm, a new proposal in progress
+    else if (s.panel === "approved") { line("Sending…", true); }
+    else if (s.panel === "reopening") { line("New proposal · waiting", true); }
     else { line(""); }
     return false;
   }

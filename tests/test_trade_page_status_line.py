@@ -59,6 +59,9 @@ def _shown(states, own="", press=None, answer=None, down=False) -> list:
     ({"panel": "confirming", "quote": {"id": "q1"}, "block": "free margin $5.37, $38.84 needed"}, "",
      "Not takeable · free margin $5.37, $38.84 needed"),
     ({"panel": "to_decide"}, "", "Takeable"),
+    #: Vincent, 2026-10-14 (« oui c'est tout bon »): the order being sent after Confirm, a new proposal in progress
+    ({"panel": "approved", "steps": None}, "", "Sending…"),
+    ({"panel": "reopening"}, "", "New proposal · waiting"),
 ])
 def test_the_status_line_says_the_desk_s_answer(state, own, shown):
     assert _shown([state], own=own) == [shown]
@@ -81,5 +84,5 @@ def test_the_status_words_are_in_the_page_s_script():
     """The ordinary lane's guard of the same words (the browser runs them in the render lane)."""
     js = web.DECIDE_JS
     for words in ("Declined", "Approved · confirm to send", "New figures · confirm again",
-                  "decisions here are unavailable now", "not proposed yet"):
+                  "decisions here are unavailable now", "not proposed yet", "Sending…", "New proposal · waiting"):
         assert words in js
