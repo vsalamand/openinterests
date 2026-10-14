@@ -294,7 +294,6 @@ def position_card(f, pos, hl, orders) -> str:
     change = None if mark is None else (D(str(mark)) / entry - 1) * 100 * sign
     tone = "" if pnl is None or pnl == 0 else "pos" if pnl > 0 else "neg"
     from .market import money, r_text
-    dist = lambda x: pct((x / D(str(mark)) - 1) * 100) if mark is not None else ""          # noqa: E731
     rest = lambda on: " · resting ✓" if on else ""                                          # noqa: E731
     value = hl["value"] if hl else abs(size) * entry
     liq = f"liq {price_text(hl['liq'])}" if hl and hl.get("liq") is not None else ""
@@ -304,10 +303,14 @@ def position_card(f, pos, hl, orders) -> str:
                  cls=tone)
             + _row("Entry", h(price_text(entry)), h(when(int(datetime.fromisoformat(
                 f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000))))
-            + _row("Stop", h(price_text(stop)), h(dist(stop) + rest(bool(stops))))
-            + _row("Target", h(price_text(target)), h(dist(target) + rest(bool(sale))))
+            #: THE GREY DISTANCES LEAVE, as on the trade card (Vincent, 2026-10-14); « resting ✓ » stays: a state
+            + _row("Stop", h(price_text(stop)), h(rest(bool(stops)).lstrip(" ·")))
+            + _row("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")))
             + _row("Exit rule", "Stop · Target")
-            + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(value, '1'):,}", h(liq)))
+            + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(value, '1'):,}", h(liq))
+            #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
+            + _row("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
+                   if hl and hl.get("leverage") else "—"))
     return (f'<div class="tb" data-net="test" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
             f'data-size="{abs(size) * sign}" data-risk="{pos["risk"]}">{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
 
@@ -315,9 +318,8 @@ def position_card(f, pos, hl, orders) -> str:
 def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps) -> str:
     n = (f.get("approval") or {}).get("number")
     opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
-    lev = f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}' if hl and hl.get("leverage") else ""
-    status = _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>",
-                  f"<span>{h(lev)}</span>" if lev else "")
+    #: THE LEVERAGE ONCE: on its own row in the card (2026-10-14), no longer in the status line
+    status = _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>")
     #: THE POSITION FIRST, then WHY's event and chart, Positioning right under it, the conditions (2026-10-14)
     return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders)
             + why(top.get("sig"), chart_block(p))

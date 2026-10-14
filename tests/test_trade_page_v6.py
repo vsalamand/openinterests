@@ -89,13 +89,13 @@ def test_a_position_s_page(tmp_path):
     top = {"sig": trade_top.of(f, TTTTT), "check": {"rows": [], "at_ms": NOW}, "spot": None, "venues": "—"}
     page = trade_view.position_page(f, pos, hl, orders, top=top, p=None, capture=CAP, now_ms=NOW, perps=None)
     t = text(page)
-    assert t[t.index("IO-USD"):t.index("P&L")] == ["IO-USD", "Short", "Divergence fade", "Open · #77", "·", "open 7 h", "·", "4× isolated"]
+    assert t[t.index("IO-USD"):t.index("P&L")] == ["IO-USD", "Short", "Divergence fade", "Open · #77", "·", "open 7 h"]
     assert t.index("P&L") < t.index("Close position" if "Close position" in t else "Reading the decision…") < t.index("Why")
     assert t.index("Why") < t.index("Positioning")
     card = t[t.index("P&L"):t.index("Reading the decision…")]
     assert card == ["P&L", "+$3.00", "+0.5R", "·", "+6.3 %", "Entry", "$0.16000", "13 Oct 08:40",
-                    "Stop", "$0.17951", "+19.7 % · resting ✓", "Target", "$0.13022", "−13.2 % · resting ✓",
-                    "Exit rule", "Stop · Target", "Size", "300 IO · $45", "liq $0.20000"]
+                    "Stop", "$0.17951", "resting ✓", "Target", "$0.13022", "resting ✓",
+                    "Exit rule", "Stop · Target", "Size", "300 IO · $45", "liq $0.20000", "Leverage", "4× isolated"]
 
 
 def test_a_closed_trade_s_page_detection_alone(tmp_path):
