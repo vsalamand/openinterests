@@ -73,6 +73,7 @@ from openinterests.research.machine.l4.lifecycle import PROPOSEE, VIVANTE, fin_l
 from openinterests.research.paper.model import signal_number, utc
 
 from openinterests.research import activations
+from openinterests.research import exit_rules as xr
 from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
 
@@ -715,7 +716,7 @@ class Trader:
             return
         szd, mark = self._meta()[coin]
         self._divergence(t, mark)
-        if self._close_asked(t) and self._close(t, orders, net, plan, szd, mark):
+        if self._close_asked(t, plan) and self._close(t, orders, net, plan, szd, mark):
             return
         if net is UNDETERMINED:
             episode = sum(1 for l in self.ex.journal.read() if l.get("event") == "undetermined"
@@ -932,7 +933,10 @@ class Trader:
         #: THE NET, AFTER THE FUNDING REALLY PAID (Vincent, 2026-10-14, « ok sur tout »): unread, unknown
         res = tn.net_result(fills, self._funding(fills), coin=t["coin"], stop=plan["initial_stop"], short=short)
         yours = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
-        by_you = [o for c, o in orders.items() if c in yours and o["filled"]]
+        #: A CLOSE BY THE RULE AFTER THE FILL IS SAID BY ITS RULE (lot 6b), never « closed by you »
+        ruled = {l["cloid"]: l["rule"] for l in t["log"] if l["event"] == "close_sent" and l.get("rule")}
+        by_rule = [ruled[c] for c, o in orders.items() if c in ruled and o["filled"]]
+        by_you = [o for c, o in orders.items() if c in yours and c not in ruled and o["filled"]]
         #: A CLOSE FOR ITS MARGIN IS SAID SO (review of #894: it read « stop crossed before protection »)
         margin_bounds = {int(l["boundary"]) for l in t["log"] if l["event"] == "close"
                          and str(l.get("why", "")).startswith("margin: ") and l.get("boundary") is not None}
@@ -945,7 +949,7 @@ class Trader:
         sold_at_target = [o for o in orders.values() if o.get("kind") == "take_profit" and o["filled"]]
         margin_why = next((str(l.get("why", "")) for l in reversed(t["log"]) if l["event"] == "close"
                            and str(l.get("why", "")).startswith("margin: ")), "")
-        reason = ("closed by you" if by_you else
+        reason = ("closed by you" if by_you else by_rule[-1] if by_rule else
                   ("cross margin" if "cross margin" in margin_why else "liquidation too close") if for_margin else
                   "stop crossed before protection" if closers else
                   "target" if sold_at_target and not stops else
@@ -994,10 +998,17 @@ class Trader:
         new, self._closes_seen = size != self._closes_seen, size
         return new
 
-    def _close_asked(self, t) -> bool:
+    def _close_asked(self, t, plan=None) -> bool:
         """Each request for this trade noted once, before anything is sent for
-        it; True once a close was asked."""
+        it; True once a close was asked — on the web, or by the RULE AFTER THE
+        FILL the approved proposal says (lot 6b): its request is the trader's
+        own, noted once with its rule, and closes by the same path."""
         known = {l.get("request_id") for l in t["log"] if l["event"] == "close_requested"}
+        why = self._rule_due(t, plan)
+        if why and f"{t['ident']}:{why}" not in known:
+            t["log"].append(self._note("close_requested", intention_id=t["ident"],
+                                       request_id=f"{t['ident']}:{why}", rule=why))
+            known.add(f"{t['ident']}:{why}")
         for r in self._requests():
             if r.get("intention_id") == t["ident"] and r.get("request_id") not in known:
                 line = self._note("close_requested", intention_id=t["ident"],
@@ -1005,6 +1016,18 @@ class Trader:
                 t["log"].append(line)
                 known.add(r["request_id"])
         return bool(known)
+
+    def _rule_due(self, t, plan) -> "str | None":
+        """THE RULE AFTER THE FILL (swing product mandate, lot 6b): « time exit » or
+        « thesis exit » when the rule the recommendation carries asks to close now —
+        never for a hold, a plan without a rule, or a rule its sealed proposal does not
+        say (a trade approved before it); never before the entry's fill is read."""
+        entry = next((l for l in reversed(t["log"]) if l["event"] == "entry"), None)
+        if not plan or entry is None or not plan.get("exit_rule"):
+            return None
+        return xr.due(plan["exit_rule"], proposal_text=t["prop"].get("expected_return"),
+                      fill_ms=int(entry["fill_ms"]), now_ms=self._now_ms(),
+                      events=plan.get("exit_events") or (), intention=t["ident"])
 
     def _close_boundary(self, t) -> int:
         """A close's own boundary in the trade's range, never one used before."""
@@ -1031,8 +1054,10 @@ class Trader:
                         and o["phase"] != RECONCILED for o in orders.values())
         if not in_flight and tries < MAX_CLOSE_ATTEMPTS:
             boundary = self._close_boundary(t)
+            rule = [l.get("rule") for l in t["log"] if l["event"] == "close_requested"][-1]
             line = self._note("close_sent", intention_id=ident, boundary=boundary,
-                              cloid=client_id(self.ex.candidate, coin, boundary, "close"))
+                              cloid=client_id(self.ex.candidate, coin, boundary, "close"),
+                              **({"rule": rule} if rule else {}))
             t["log"].append(line)
             tries += 1
             try:

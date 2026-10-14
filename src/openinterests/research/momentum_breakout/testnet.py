@@ -55,7 +55,9 @@ EXIT_WORDS = {"stop": "Stop", "target": "Target", "trailing stop": "Trailing sto
               "stop crossed before protection": "Stop crossed before the protection",
               "liquidation too close": "Liquidation too close",            # Vincent, 2026-10-12
               "cross margin": "Cross margin",
-              "closed by you": "Closed by you"}
+              "closed by you": "Closed by you",
+              #: THE RULE AFTER THE FILL (lot 6b): visible, awaiting UX-1
+              "thesis exit": "Thesis exit", "time exit": "Time exit"}
 
 
 def _step(sz_decimals: int) -> D:

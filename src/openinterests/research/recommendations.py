@@ -100,6 +100,9 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
                                                              "at_ms": fill["at_ms"]}},
         "approval": None if attempt is None else {"intention_id": attempt},
         "strategy": r["strategy"],
+        #: THE RULE AFTER THE FILL the record carries (lot 6b), and the engine's « thesis invalid »; none: held
+        "exit_rule": r.get("exit_rule"),
+        "exit_events": [e for e in r.get("events") or () if e.get("kind") == "thesis_invalid"],
     }
 
 

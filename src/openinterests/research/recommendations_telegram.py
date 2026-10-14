@@ -24,6 +24,7 @@ from decimal import Decimal as D
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from openinterests.research import exit_rules as xr
 from openinterests.research import recommendations as recs
 from openinterests.research.machine.execution import client_id
 from openinterests.research.machine.l4 import registry
@@ -331,8 +332,9 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         "notional_estimate": f"at most {fmt_usd(D(r['risk']['base_amount']))}",
         "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"]),
         "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on Testnet",
+        #: THE RULE AFTER THE FILL, SEALED (lot 6b): approving the order approves it; a hold adds nothing
         "expected_return": (f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "
-                            f"{r['target']['price']}, or it exits at the stop"),
+                            f"{r['target']['price']}, or it exits at the stop" + xr.sealed(r.get("exit_rule"))),
         "fees": "Hyperliquid Testnet taker fee on each fill, read from the fills",
         "stop_rule": f"{r['stop']} · a stop order is placed on Testnet as soon as any quantity is filled, "
                      f"sized to the position",
