@@ -331,7 +331,8 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
                        + f"limit; sized {pct:f} % at risk at that limit on the base re-read then; any quantity "
                          f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),
-        "notional_estimate": f"at most {fmt_usd(D(r['risk']['base_amount']))}",
+        #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it
+        "notional_estimate": f"at most {fmt_usd(tn.allocated(plan))}",
         "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"]),
         "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on Testnet",
         #: THE RULE AFTER THE FILL, SEALED (lot 6b): approving the order approves it; a hold adds nothing
