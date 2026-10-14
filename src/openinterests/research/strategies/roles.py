@@ -109,10 +109,10 @@ def check(criteria: list) -> list:
 
 def fill(criteria: list) -> list:
     """Once one criterion has a role, each other without one — or with one its kind refuses — gets its default:
-    an event the trigger, a condition context. Without any role, untouched. In place; returned."""
+    an event the trigger, a condition context; a word that is no role is left for validation to refuse. Without any role, untouched. In place; returned."""
     if any("role" in c for c in criteria):
         for c in criteria:
-            if c.get("role") not in allowed(c):
+            if c.get("element") in ELEMENTS and c.get("role", CONTEXT) in ROLES and c.get("role") not in allowed(c):
                 c.pop("role", None)
                 if allowed(c):
                     c["role"] = allowed(c)[0]

@@ -46,8 +46,12 @@ def _builder(ident: str, d: dict, root=None) -> dict:
     latest = (store.versions(root, ident) or [{}])[-1].get("version") if root is not None else None
     #: THE VERSION IN SERVICE when a newer one is saved (Vincent, 2026-10-12): « Not live », Apply
     live = store.load(root, ident, running) if running is not None and latest is not None and running != latest else None
+    from . import roles
     return {"builder": [catalogue.as_builder(c) for c in d["selection"]["criteria"]], "running": running,
-            "latest": latest, "live": live}
+            "latest": latest, "live": live,
+            #: THE ROLES each criterion may take, and their words (lot 6a)
+            "roles": [list(roles.allowed(c)) if c.get("element") in roles.ELEMENTS else []
+                      for c in d["selection"]["criteria"]], "role_words": roles.WORDS}
 
 
 class Refused(Exception):
@@ -141,13 +145,17 @@ class Editor:
                         c[k] = op[k]
             elif kind == "add":
                 crit.insert(int(op.get("index", len(crit))), {k: op["criterion"][k] for k in
-                                                               ("element", "params", "comparison", "values")})
+                                                               ("element", "params", "comparison", "values", "role")
+                                                               if k in op["criterion"]})
             elif kind == "replace":                     # the builder rewrites a criterion whole
                 i = int(op["index"])
-                was_off = crit[i].get("enabled") is False
+                was_off, was = crit[i].get("enabled") is False, crit[i].get("role")
                 crit[i] = {k: op["criterion"][k] for k in ("element", "params", "comparison", "values")}
                 if was_off:                                 # rewriting an inactive one keeps it inactive
                     crit[i]["enabled"] = False
+                #: ITS ROLE (lot 6a): the one chosen, else the one it had
+                if op["criterion"].get("role", was) is not None:
+                    crit[i]["role"] = op["criterion"].get("role", was)
             elif kind == "toggle":                      # inactive, its settings kept; or on again
                 c = crit[int(op["index"])]
                 if op["enabled"]:
@@ -203,6 +211,9 @@ class Editor:
                 raise Refused(f"unknown operation {kind!r}")
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise Refused(f"operation {kind!r} malformed ({type(exc).__name__})") from None
+        #: ONE ROLE CHOSEN, every other criterion takes its default (lot 6a); none chosen, nothing changes
+        from . import roles
+        roles.fill(crit)
         try:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
             return {"draft": d, "words": words.of(d), **_builder(ident, d, self.root)}

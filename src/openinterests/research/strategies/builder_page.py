@@ -182,7 +182,7 @@ SCRIPT = r"""
     return fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
-  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.live = j.live || null; S.draft = isDraft;
+  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.roles = j.roles || []; S.roleWords = j.role_words || {}; S.running = j.running; S.live = j.live || null; S.draft = isDraft;
     if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; if ("scannable" in j) S.scannable = j.scannable; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
@@ -300,6 +300,7 @@ SCRIPT = r"""
       var win = m ? m.windows.filter(function (x) { return x.window === winOf(m, b); })[0] : null, nc = win && win.status !== "computed";
       h += '<div class="kcard' + (on ? "" : " off") + '" data-ci="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' + esc(w[i][0]) + " " +
         dirTag(dirOf(m, b || c)) + (nc ? ' <span class="dir d-wait">Not computed</span>' : "") + (m ? "" : ' <span class="dir d-both">Kept</span>') +
+        (c.role ? ' <span class="dir d-both">' + esc(S.roleWords[c.role] || c.role) + "</span>" : "") +
         '</div><div class="kval">' + esc(m ? cardVal(m, b, w[i]) : w[i][1] + " · " + w[i][2]) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' +
         (on ? "On" : "Paused") + '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="' + esc(w[i][0]) + '" data-sw="' + i + '"></button></div>';
     });
@@ -427,8 +428,12 @@ SCRIPT = r"""
     if (!b || !METRICS[b.element]) return sheet(w[0], '<div class="kval">' + esc(w[1] + " · " + w[2]) + "</div>", [["Remove", function () {
       confirmOp({op: "remove", index: i}, "Removed"); }]]);
     var m = METRICS[b.element][0], c = JSON.parse(JSON.stringify(b));
-    sheet(m.label, form(m, c), [["Remove", function () { confirmOp({op: "remove", index: i}, "Removed"); }],
-      ["Done", function () { confirmOp({op: "replace", index: i, criterion: collect(m, c)}); }, true]]);
+    //: ITS ROLE (lot 6a): the roles it may take, none pressed until the version has roles
+    var roles = (S.roles[i] || []).map(function (r) { return [r, S.roleWords[r] || r]; });
+    sheet(m.label, (roles.length ? field("Role", segH("role", roles, S.doc.selection.criteria[i].role)) : "") + form(m, c),
+      [["Remove", function () { confirmOp({op: "remove", index: i}, "Removed"); }],
+      ["Done", function () { var out = collect(m, c), r = segVal("role"); if (r) out.role = r;
+        confirmOp({op: "replace", index: i, criterion: out}); }, true]]);
     wireForm(m, c);
   }
   function catalogue(q) {
