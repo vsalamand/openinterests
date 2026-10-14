@@ -68,14 +68,13 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-14 13:32 UTC (GO Vincent, sept
-entrées confirmées) sur `cccc7caca5721911e99c3793b4896ac9a5665043` — correctif #946 (le stop du reste d'un
-Short jugé avec son sens à la fermeture), jusqu'au 2026-10-18 18:00 UTC ; empreinte de 202 entrées. Relu :
-porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7` 70,63 USDC en perps (56,50 $
-libres), INJ #59 (Long, isolé 10×) protégé par 2 ordres. Scénarios du GO actif constatés, chacun sur un trade
-distinct : S1 PYTH #76 (acquis par décision de Vincent ; sortie forcée par le contrôle de marge, incident au
-bilan), S2 PYTH #77 (sorti au stop le 2026-10-14 12:15 UTC, −4,97 $, −1,1R), S3 écrans réels (2026-10-13),
-S4 INJ #59 ; TIA #70 (stop, GO précédent) en preuve d'appui. Reste le bilan du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-14 16:59 UTC (GO Vincent) sur
+`8a73fa7e7e0f1dc1ae47e78bd5a3096ed86ef0d4` — release #950 (lots 1, 3, 4, 6a, 6b du mandat swing et plafond
+de valeur au capital alloué) et collecteur des transactions Coinbase (#913), jusqu'au 2026-10-18 18:00 UTC ;
+empreinte de 221 entrées. Relu : porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7`
+67,19 USDC en perps (56,50 $ libres), INJ #59 (Long, isolé 10×) protégé par 2 ordres. Scénarios du GO actif
+constatés (S1 PYTH #76, S2 PYTH #77, S3 écrans, S4 INJ #59). Dette ouverte : le rendu des pages coûte ~16 s de
+CPU par minute depuis la release ; correctif sans changement visible en cours. Reste le bilan du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
