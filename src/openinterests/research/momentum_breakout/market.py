@@ -123,6 +123,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #58
 @media(max-width:480px){.crit2{font-size:13px}.crit2 .val{font-size:12.5px}}
 .crit2 .now small{display:block;font-size:11px;color:#6E6E6A}
 """
+#: AN ORDER THAT CANNOT LEAVE: Approve unmistakably off, neutral grey, never green-tinted (Vincent, 2026-10-13)
+OFF_CSS = ".bact .decide .go:disabled,.dock .decide .go:disabled{background:#1F1F23;border-color:#2A2A2F;color:#6E6E6A;opacity:1}"
 DOCK_LAST = ".dock .decide .why{margin:0 0 8px;padding:0;border:0;background:none;color:#F0A93B;font-size:12.5px;text-align:center}"
 
 
@@ -236,7 +238,7 @@ a.ord{color:inherit}
 .crit .val{font-variant-numeric:tabular-nums;text-align:right}
 .crit .rule{grid-column:2/4;font-size:12px;color:#6E6E6A;margin-top:-6px}
 '''
-CSS = CSS + MOCK_CSS + POSITION_CSS + DOCK_LAST + _V6_CSS
+CSS = CSS + MOCK_CSS + POSITION_CSS + DOCK_LAST + OFF_CSS + _V6_CSS
 
 
 def _q(x, places="0.01") -> Decimal:

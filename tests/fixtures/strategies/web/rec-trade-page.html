@@ -37,8 +37,45 @@
     block.replaceWith(nb); block = nb;
     if (window.oiHeldLines && s.lines) window.oiHeldLines(s.lines);
   }
+  //: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason, in order — not a
+  //: recommendation · not listed on Testnet · the page's own (window passed, stale data) · the desk's (margin…) —
+  //: else « Takeable »; the trade card's leverage from the margin rule. A page without it keeps its line.
+  //: ALWAYS THE DESK'S ANSWER (Vincent, 2026-10-14): closed, not proposed, not executed and an unreachable desk
+  //: say their reason in the desk's words — the page's own never over a close the desk announces — and the three
+  //: labels he validated: « Declined », « Approved · confirm to send », « New figures · confirm again », « Sending… »,
+  //: « New proposal · waiting ».
+  var st = document.getElementById("oistatus"), fresh = null;
+  function said(t) {
+    t = (t || "").replace(/\.$/, ""); var i = t.indexOf(": ");
+    if (i >= 0) t = t.slice(i + 2);
+    return t.charAt(0).toLowerCase() + t.slice(1);
+  }
+  function line(text, ok) { if (st) { st.textContent = text; st.className = ok ? "ok" : "no"; } }
+  function status(s) {
+    if (!st) return false;
+    if (!s) { line("Not takeable · decisions here are unavailable now"); return true; }
+    var why = null, own = st.dataset.block || "";
+    if (s.panel === "closed" || s.panel === "not_executed") why = said(s.say);
+    else if (s.panel === "not_proposed") why = "not proposed yet";
+    else if (s.panel === "rejected") { line("Declined"); return true; }
+    else if (s.panel === "recommendation" && s.short && s.short !== "Not listed on Testnet") why = s.short.charAt(0).toLowerCase() + s.short.slice(1);
+    else if (own) why = own;
+    else if (s.panel === "recommendation") why = "not listed on Testnet";
+    else if (s.block) why = s.block;
+    if (s.lev) document.querySelectorAll("[data-lev]").forEach(function (e) { e.textContent = s.lev + "\u00d7 isolated"; });
+    if (why) { line("Not takeable · " + why); return true; }
+    if (s.panel === "confirming") {
+      line(fresh && s.quote && s.quote.id === fresh ? "New figures · confirm again" : "Approved · confirm to send", true);
+    } else if (s.panel === "to_decide") { line("Takeable", true); }
+    //: Vincent, 2026-10-14 (« oui c'est tout bon »): the order being sent after Confirm, a new proposal in progress
+    else if (s.panel === "approved") { line("Sending…", true); }
+    else if (s.panel === "reopening") { line("New proposal · waiting", true); }
+    else { line(""); }
+    return false;
+  }
   function draw(s, say, bad) {
     var html = "";
+    if (!s || (s.panel !== "to_decide" && s.panel !== "confirming" && s.panel !== "recommendation")) status(s);
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
     else if (s.panel === "filled" && !document.querySelector('[data-kind="held"]')) {
       if (s.block && block) { swap(s); return draw(s, say, bad); }
@@ -52,8 +89,9 @@
       rows(s);
       //: IN THE TRADE BLOCK, APPROVE THEN CONFIRM — no Reject, no sentence (Vincent, 2026-10-06):
       //: a plan not confirmed sends nothing.
-      html = (s.refusal ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
-        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", !!s.refusal]) : buttons(["confirm", "Confirm trade", !!s.refusal]));
+      var off = status(s) || !!s.refusal;
+      html = (s.refusal && !st ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
+        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
       later(5000);
     } else if (s.panel === "approved") {
       rows(s); html = steps(s.steps); later(1500);
@@ -63,7 +101,8 @@
       html = "<h3>Proposing it again…</h3><p>A new card under a new number, within a minute; Approve and Confirm decide it.</p>";
       later(5000);
     }
-    else if (s.panel === "recommendation") { html = "<h3>No order can be sent</h3><p>" + esc(s.say) + "</p>" + (s.testnet ? '<p class="why">Testnet would refuse it too: ' + esc(s.testnet) + "</p>" : ""); }
+    //: NO ORDER CAN LEAVE: the reason in one line beside Approve, unmistakably off (Vincent, 2026-10-13)
+    else if (s.panel === "recommendation") { status(s); html = (st ? "" : '<p class="why">⛔ ' + esc(s.short || s.say) + "</p>") + buttons(["approve", "Approve trade", true]); }
     else { html = "<h3>No decision here</h3><p>" + esc(s.say) + "</p>"; }
     //: NO SENTENCE WHEN ALL WENT WELL (Vincent, 2026-10-09 and 2026-10-12): a press's answer shows only when refused
     if (say && bad) html += '<p class="why">' + esc(say) + "</p>";
@@ -107,6 +146,7 @@
                again: "Proposing again…", close: "Close position…", close_confirm: "Closing…",
                close_keep: "Keeping…"};
   function press(g) {
+    var sent = shownAt;
     el.querySelectorAll("button[data-g]").forEach(function (b) {
       b.disabled = true;
       if (b.dataset.g === g) { b.textContent = DOING[g] || "…"; b.classList.add("doing"); }
@@ -115,7 +155,12 @@
     fetch("/api/" + g, {method: "POST", credentials: "same-origin",
       headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan, quote_at: shownAt})})
       .then(function (r) { return r.json(); })
-      .then(function (j) { el.classList.remove("busy"); if (j.state) draw(j.state, j.say, !j.ok); else draw(null, j.say, true); })
+      .then(function (j) {
+        el.classList.remove("busy");
+        //: NEW FIGURES AT CONFIRM: the desk shows others than those the page confirmed
+        if (g === "confirm" && j.state && j.state.panel === "confirming" && j.state.quote && j.state.quote.id !== sent)
+          fresh = j.state.quote.id;
+        if (j.state) draw(j.state, j.say, !j.ok); else draw(null, j.say, true); })
       .catch(function () { el.classList.remove("busy"); draw(null, "Unreachable — nothing was decided. Telegram still works."); });
   }
   load();
