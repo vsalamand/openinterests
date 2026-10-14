@@ -1,42 +1,49 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-card-order-possible": "f95fc5f49c49e8acdfd73b93c0402f8d9427d77bc62f9242dd9f42979113addd",
   "rec-card": "2f0b7f4478c8b906d757c144074aa1217332d61ce0142c224e63d888529ab7c1",
+  "rec-card-order-possible": "f95fc5f49c49e8acdfd73b93c0402f8d9427d77bc62f9242dd9f42979113addd",
+  "rec-card-roles": "052de28594476608916381f26326b5194b40667fea9e36494a8e31c992a28d7d",
   "rec-confirmation": "c55ac2eb08f72690d90756b68e31ba8f3b2a1156787e5c2e2fc0198ef1408b46",
-  "rec-list-orders-on": "c7b5550683bd69171724bb7a1dd79b75883b27c4a30a176501f4f8ef204d6e10",
-  "rec-list": "8a201fa0ab9d19ff4f838d9a8da8fa480247712ff0dc5bde7f45ae0291ab95c5"
+  "rec-list": "8a201fa0ab9d19ff4f838d9a8da8fa480247712ff0dc5bde7f45ae0291ab95c5",
+  "rec-list-orders-on": "c7b5550683bd69171724bb7a1dd79b75883b27c4a30a176501f4f8ef204d6e10"
  },
  "validated": {
   "by": "Vincent",
-  "at": "2026-10-13",
-  "words": "screens validated, pinning authorized by Vincent (2026-10-13, PR #902)",
-  "from": "Leverage, Journal, Performance (#902): the highest leverage up to 10× and the contract's maximum with the liquidation beyond the stop (« 7× isolated » in the confirmation); the Journal lists every closed trade, recommendations included, its rows in the ledger layout; Performance in the app's shell from the Journal's trades (Realized P&L, Win rate, Open, per strategy). Nothing else changes.",
+  "at": "2026-10-14",
+  "words": "« La révision 2 du lot 6a me convient pour le reste » (2026-10-14, on the 20-lot6a-roles mock-up, revision 2), and the 24h volume floor removed from the Conditions block, with and without roles — the universe's rule, not a strategy criterion (Vincent, 2026-10-14)",
+  "from": "A new reference, rec-card-roles (lot 6a, #943): the card of a recommendation of a version with criterion roles — « Context », « Trigger », « Abstains when » before « Plan › ». The other references unchanged.",
   "previous": {
    "by": "Vincent",
    "at": "2026-10-13",
-   "words": "screens and texts validated with the two alignments — the confirmation's price time to the second and its RR in the short form for a long and a short alike (2026-10-13, PR #899, pinning authorized by Vincent)",
-   "from": "Markets, Positions, long and short (#899): Markets lists only the plans tradable now (no position row, no plan whose stop is crossed, none on a market in position); Positions lists every open position, recommendations included, a short's change inverted; a side pill « Long » green / « Short » red on the rows and the trade block; the RR of a short, shown neutral; no leverage before Approve, the quote's « N× isolated » from Approve on; « Stop crossed » in the Journal; Telegram: 🟢 Long / 🔴 Short, the Target without « sell all », adaptive price decimals, no Risk line, the confirmation's Entry and Size lines, its price time to the second and its RR « at » the limit. Nothing else changes (references diffed word by word).",
+   "words": "screens validated, pinning authorized by Vincent (2026-10-13, PR #902)",
+   "from": "Leverage, Journal, Performance (#902): the highest leverage up to 10× and the contract's maximum with the liquidation beyond the stop (« 7× isolated » in the confirmation); the Journal lists every closed trade, recommendations included, its rows in the ledger layout; Performance in the app's shell from the Journal's trades (Realized P&L, Win rate, Open, per strategy). Nothing else changes.",
    "previous": {
     "by": "Vincent",
     "at": "2026-10-13",
-    "words": "lot 2 screens and texts validated, with the trade block's Risk line removed (2026-10-13, via the coordinator)",
-    "from": "Profile › Capital and risk (#895): the account menu « Testnet ▾ » in the top bar of every page, the page's four states (allocated above, within, not set; a read cut); the order's risk from the profile — min(strategy share of the allocated capital, max) — its basis said on the cards and the confirmation (« (1 % of $400) », « (max $3) »), no Risk line in the trade block; a round size never in exponent form. Nothing else changes (references diffed token by token).",
+    "words": "screens and texts validated with the two alignments — the confirmation's price time to the second and its RR in the short form for a long and a short alike (2026-10-13, PR #899, pinning authorized by Vincent)",
+    "from": "Markets, Positions, long and short (#899): Markets lists only the plans tradable now (no position row, no plan whose stop is crossed, none on a market in position); Positions lists every open position, recommendations included, a short's change inverted; a side pill « Long » green / « Short » red on the rows and the trade block; the RR of a short, shown neutral; no leverage before Approve, the quote's « N× isolated » from Approve on; « Stop crossed » in the Journal; Telegram: 🟢 Long / 🔴 Short, the Target without « sell all », adaptive price decimals, no Risk line, the confirmation's Entry and Size lines, its price time to the second and its RR « at » the limit. Nothing else changes (references diffed word by word).",
     "previous": {
      "by": "Vincent",
-     "at": "2026-10-12",
-     "words": "« ok validés » (2026-10-12, #885)",
-     "from": "Shown = sent: Telegram's confirmation shows the exact order (no permanent sentence; « ⚠️ New figures — confirm again. » only on a requote); the page's block « Entry ≤ » (≥ short) from the quote, Order · Stop · Target in place, the position block with ✓ on TP and SL when resting; the chart's Entry line follows the quote.",
+     "at": "2026-10-13",
+     "words": "lot 2 screens and texts validated, with the trade block's Risk line removed (2026-10-13, via the coordinator)",
+     "from": "Profile › Capital and risk (#895): the account menu « Testnet ▾ » in the top bar of every page, the page's four states (allocated above, within, not set; a read cut); the order's risk from the profile — min(strategy share of the allocated capital, max) — its basis said on the cards and the confirmation (« (1 % of $400) », « (max $3) »), no Risk line in the trade block; a round size never in exponent form. Nothing else changes (references diffed token by token).",
      "previous": {
       "by": "Vincent",
       "at": "2026-10-12",
-      "words": "« ok je valide » (2026-10-12, #880)",
-      "from": "Addresses: a market /market/<coin>, a trade /trade/<n> (former /momentum-breakout/… addresses redirect); a plan's and a trade's page read « <strategy> · Hyperliquid perp » under the market's name. Nothing else changes (references diffed file by file).",
+      "words": "« ok validés » (2026-10-12, #885)",
+      "from": "Shown = sent: Telegram's confirmation shows the exact order (no permanent sentence; « ⚠️ New figures — confirm again. » only on a requote); the page's block « Entry ≤ » (≥ short) from the quote, Order · Stop · Target in place, the position block with ✓ on TP and SL when resting; the chart's Entry line follows the quote.",
       "previous": {
        "by": "Vincent",
-       "at": "2026-10-11",
-       "words": "« Oui je valide » (2026-10-11)",
-       "from": "The real screens and messages of #877 (49daefc1): Markets, ATOM #52 (Momentum), SOL #54 (Ttttt) at 400 and 1 280 px on a copy of the production data, and the Telegram cards, list and confirmation of a recommendation on Momentum's common path"
+       "at": "2026-10-12",
+       "words": "« ok je valide » (2026-10-12, #880)",
+       "from": "Addresses: a market /market/<coin>, a trade /trade/<n> (former /momentum-breakout/… addresses redirect); a plan's and a trade's page read « <strategy> · Hyperliquid perp » under the market's name. Nothing else changes (references diffed file by file).",
+       "previous": {
+        "by": "Vincent",
+        "at": "2026-10-11",
+        "words": "« Oui je valide » (2026-10-11)",
+        "from": "The real screens and messages of #877 (49daefc1): Markets, ATOM #52 (Momentum), SOL #54 (Ttttt) at 400 and 1 280 px on a copy of the production data, and the Telegram cards, list and confirmation of a recommendation on Momentum's common path"
+       }
       }
      }
     }

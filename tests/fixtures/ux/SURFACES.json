@@ -102,7 +102,8 @@
      "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",
      "states": [
       "rec-card",
-      "rec-card-order-possible"
+      "rec-card-order-possible",
+      "rec-card-roles"
      ]
     }
    ]
@@ -313,7 +314,8 @@
      "manifest": "tests/fixtures/strategies/web/VALIDATED.json",
      "states": [
       "rec-trade-page",
-      "rec-trade-page-conditions"
+      "rec-trade-page-conditions",
+      "rec-trade-page-conditions-roles"
      ]
     }
    ]
