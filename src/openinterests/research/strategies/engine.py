@@ -27,7 +27,7 @@ from pathlib import Path
 from openinterests.research.momentum_breakout import pivot4h
 from openinterests.research.momentum_breakout import record as rec
 
-from . import after_fill, composer, composition, document as doc, momentum, store
+from . import after_fill, composer, composition, document as doc, momentum, store, trigger
 from . import evaluate as ev
 from . import trade_top
 
@@ -169,6 +169,8 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "verdicts": [{"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms}
                          for v in verdict["verdicts"] if v.state == ev.PASS],
             **({"exit_rule": rule} if rule is not None else {}),
+            #: WHAT THE CHART DRAWS (lot 1, 2026-10-13): the signal candle, a swept level, a divergence's pivots
+            "trigger": trigger.drawing(d, r, plan),
             "status": "open", "events": [{"at": issued_at, "kind": "issued"}]})
         #: A VERSION WITH ROLES (lot 6a): its three groups in short words, for the card; none otherwise
         said = trade_top.groups(d)
