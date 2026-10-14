@@ -61,5 +61,7 @@ def write(root, passed: dict) -> int:
 
 
 def read(root, ident: str, since: "str | None" = None) -> list:
-    """The records of `ident`, newest first; since an instant (its observation's start), when given."""
-    return [r for r in reversed(_lines(root, ident)) if since is None or r.get("at", "") >= since]
+    """The records of `ident`, newest pass first and its plans before its « not issued »; since an instant (its
+    observation's start), when given."""
+    got = [r for r in _lines(root, ident) if since is None or r.get("at", "") >= since]
+    return sorted(got, key=lambda r: (r.get("at", ""), r.get("kind") == "plan"), reverse=True)

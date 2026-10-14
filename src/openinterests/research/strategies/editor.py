@@ -263,6 +263,28 @@ class Editor:
             raise Refused(str(exc)) from None
         return self.draft(ident)
 
+    def observed(self, ident) -> dict:
+        """WHAT THE OBSERVED VERSION PRODUCED since its observation started, newest first, each with its reasons
+        in the Builder's words: a plan's passing criteria, or why a market it selected gave none."""
+        from openinterests.research import activations
+        from openinterests.research import observed as obs
+        o = activations.observation(self.root, ident)
+        if o is None:
+            return {"observed": None, "records": []}
+        rows = []
+        for r in obs.read(self.root, ident, since=o["since"]):
+            row = {"kind": r["kind"], "instrument": r["instrument"], "close": r["close"]}
+            if r["kind"] == "plan":
+                row.update(direction=r["direction"], entry=r["entry"]["worst_entry"], stop=r["stop"],
+                           target=r["target"]["price"],
+                           reasons=[" · ".join(x for x in (v.get("label"), v.get("value")) if x) for v in r["verdicts"]])
+            else:
+                head, _, rest = r["why"].partition(": ")
+                label = words.LABELS.get(head)
+                row["reasons"] = [f"{label[0]} · {rest}" if label and rest else r["why"]]
+            rows.append(row)
+        return {"observed": o, "records": rows}
+
     def restore(self, ident) -> dict:
         try:
             return {"restored": store.restore(self.root, ident)}
@@ -303,7 +325,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|apply|rename|scan))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None):
@@ -334,9 +356,11 @@ def handler(editor: Editor, *, preview=None, levels=None):
 
         def do_GET(self):
             m = ROUTE.match(self.path.split("?")[0])
-            if not m or m["verb"] not in (None, "draft", "preview", "scan"):
+            if not m or m["verb"] not in (None, "draft", "preview", "scan", "observed"):
                 return self._send(404, {"say": "Not found."})
             try:
+                if m["verb"] == "observed":                 # OBSERVED: what it produced since its start
+                    return self._send(200, editor.observed(m["id"]))
                 if m["verb"] == "scan":                     # SCAN NOW: waiting, and the last one
                     return self._send(200, editor.scan_state(m["id"]))
                 if m["verb"] == "preview":                  # the last preview and whether it is outdated

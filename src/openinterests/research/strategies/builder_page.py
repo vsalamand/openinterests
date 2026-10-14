@@ -28,6 +28,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".bbtn:disabled{opacity:.45;cursor:not-allowed}.bst{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chipst{font-size:12px;"
        "border-radius:999px;padding:2px 10px;border:1px solid #2A2A2F;color:#9A9A96}.chipst.draft{color:#FBBF24;border-color:transparent;"
        "background:rgba(251,191,36,.12)}.chipst.on{color:#4ADE80;border-color:transparent;background:rgba(74,222,128,.12)}"
+       ".d-obs{background:#0F1D33;color:#58A6FF}.kcard.obsr{cursor:default}.kcard.obsr .ksub{color:#6E6E6A;font-size:12.5px;margin-top:2px}"
        ".bmenu{position:absolute;right:16px;top:56px;background:#18181C;border:1px solid #2A2A2F;border-radius:12px;padding:6px;z-index:9}"
        ".bmenu a,.bmenu button{display:block;width:100%;text-align:left;border:0;background:none;color:#F2F2F0;padding:9px 12px;"
        "border-radius:8px;font:inherit;text-decoration:none;cursor:pointer}.bmenu .off{color:#6E6E6A;cursor:default}"
@@ -183,6 +184,7 @@ SCRIPT = r"""
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
   function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.running = j.running; S.live = j.live || null; S.draft = isDraft;
+    S.observed = j.observed || null;
     if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; if ("scannable" in j) S.scannable = j.scannable; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
@@ -209,7 +211,11 @@ SCRIPT = r"""
     if (S.running && S.live && !S.archived) st += '<button class="bbtn pri" id="bapply">Apply</button>';
     if (S.running && S.scannable && !S.archived) st += '<button class="bbtn" id="bscan"' + (S.scanBusy ? " disabled" : "") + ">" + (S.scanBusy ? "Scanning…" : "Scan") + "</button>";
     if (S.archived) { st += '<span class="dir d-both">Archived</span>'; }
+    //: OBSERVED (swing product mandate, lot 3): a state of its own, set and removed from the ⋯ menu
+    if (S.observed) st = st.replace('<button class="actsw', '<span class="dir d-obs">Observed</span><button class="actsw');
     if (el("barchive")) { el("barchive").textContent = S.archived ? "Restore to the list" : "Archive"; }
+    el("bobserve").textContent = S.observed ? "Stop observing" : "Observe";
+    el("bobserve").hidden = !!S.running || !!S.archived;
     el("bstates").innerHTML = st;
     el("bact").onclick = function () {
       var on = !!S.running, verb = on ? "deactivate" : "activate";
@@ -259,10 +265,13 @@ SCRIPT = r"""
 
    pin(); }
   function nav() {
-    var html = SECTIONS.map(function (s) { return '<button data-sec="' + s[0] + '" aria-current="' + (S.section === s[0]) + '">' + s[1] + "</button>"; }).join("");
+    var secs = S.observed ? SECTIONS.concat([["observed", "Observed"]]) : SECTIONS;
+    if (!S.observed && S.section === "observed") S.section = "criteria";
+    var html = secs.map(function (s) { return '<button data-sec="' + s[0] + '" aria-current="' + (S.section === s[0]) + '">' + s[1] + "</button>"; }).join("");
     el("brail").innerHTML = html; el("btabs").innerHTML = html;
     Array.prototype.forEach.call(document.querySelectorAll("[data-sec]"), function (b) { b.onclick = function () { S.section = b.dataset.sec; render(); }; });
-    SECTIONS.forEach(function (s) { el("s-" + s[0]).hidden = S.section !== s[0]; });
+    secs.forEach(function (s) { el("s-" + s[0]).hidden = S.section !== s[0]; });
+    if (!S.observed) el("s-observed").hidden = true;
   }
   // ---- CRITERIA (Builder v4, the validated mockup): cards with a switch, + Add criterion, a sheet to set one ----------
   //: no sentence of explanation anywhere (Vincent, 2026-10-09): short labels, values, states
@@ -734,7 +743,21 @@ SCRIPT = r"""
   }
   function pin() { document.documentElement.style.setProperty("--bh", document.querySelector(".btop").offsetHeight + "px"); }
   window.addEventListener("resize", pin);
-  function render() { top(); nav(); universe(); criteria(); wireCriteria(); levels(); risk(); trade(); loadPreview(); }
+  //: WHAT THE OBSERVED VERSION PRODUCED since its observation started: read, never acted on
+  function observedList() {
+    if (!S.observed) return;
+    fetch(api + "/observed", {cache: "no-store"}).then(function (r) { return r.json(); }).then(function (j) {
+      var rs = j.records || [], h = '<div class="bst"><span class="dir d-obs">Since ' + esc(day(Date.parse(j.observed.since))) + "</span></div>";
+      h += rs.length ? '<div class="klist">' + rs.map(function (r) {
+        var plan = r.kind === "plan", side = plan ? '<span class="dir ' + (r.direction === "short" ? "d-short" : "d-long") + '">' +
+          (r.direction === "short" ? "Short" : "Long") + "</span>" : '<span class="dir d-both">No plan</span>';
+        return '<div class="kcard obsr"><div class="kmid"><div class="knm">' + esc(r.instrument) + " " + side + '</div><div class="kval">' +
+          (plan ? esc(["Entry " + r.entry, "Stop " + r.stop, "Target " + r.target].join(" · ")) + "</div>" : "</div>") +
+          r.reasons.map(function (x) { return '<div class="ksub">' + esc(x) + "</div>"; }).join("") +
+          '</div><span class="kstate off">' + esc(day(Date.parse(r.close))) + "</span></div>"; }).join("") + "</div>" : '<div class="bempty">Nothing yet</div>';
+      el("bobs").innerHTML = h; }); }
+  function day(ms) { return new Date(ms).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}).replace(",", ""); }
+  function render() { top(); nav(); universe(); criteria(); wireCriteria(); levels(); risk(); trade(); observedList(); loadPreview(); }
   el("baddc").onclick = function () { catalogue(""); };
   //: ARCHIVE AND RESTORE (§8.1): never erased; the strategy in service is refused by the editor
   el("barchive").onclick = function () {
@@ -750,6 +773,12 @@ SCRIPT = r"""
     status("Saved · " + paris(Date.now(), true)); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
   el("bmore").onclick = function (ev) { ev.stopPropagation(); el("bmenu").hidden = !el("bmenu").hidden; };
   document.addEventListener("click", function () { el("bmenu").hidden = true; });
+  el("bobserve").onclick = function () {
+    var on = !!S.observed, verb = on ? "unobserve" : "observe", t = on ? "Stop observing" : "Observe";
+    sheet(t, '<div class="bsum">' + el("bsummary").innerHTML + "</div>", [["Cancel", closeSheet], [t, function () {
+      post(verb).then(function (r) {
+        if (r[0] !== 200) return status((on ? "Still observed: " : "Not observed: ") + (r[1].say || "nothing written"), true);
+        closeSheet(); take(r[1], !!r[1].draft); render(); status((on ? "Inactive · " : "Observed · ") + paris(Date.now(), true)); }); }, true]]); };
   el("bdiscard").onclick = function () { post("discard").then(function () { location.reload(); }); };
   fetch(api + "/draft").then(function (r) { return r.json(); }).then(function (j) {
     if (!j.words) return say(j.say || "The strategy editor is not running.");
@@ -779,7 +808,7 @@ def builder_page(ident: str, name: str) -> str:
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             ''
-            '<button id="barchive">Archive</button></div></div>'
+            '<button id="bobserve">Observe</button><button id="barchive">Archive</button></div></div>'
             '<div class="bhead"><div class="bsum" id="bsummary"></div></div>'
             '<nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
             '<p class="say" id="bsay"></p>'
@@ -790,6 +819,7 @@ def builder_page(ident: str, name: str) -> str:
             '<button class="bbtn kwide kadd" id="baddlvl">+ Add level</button></section>'
             '<section id="s-risk" hidden><h2>Risk</h2><div id="brisk"></div></section>'
             '<section id="s-trade" hidden><h2>Plan</h2><div id="btrade"></div></section>'
+            '<section id="s-observed" hidden><h2>Observed</h2><div id="bobs"></div></section>'
             '</main><aside class="bpv" id="bpv"></aside></div>'
             '<div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span id="bsheetlbl">Preview</span><span>⌃</span></button>'
             f'<script type="application/json" id="oicat">{json.dumps(k).replace("</", "<\\/")}</script>'
