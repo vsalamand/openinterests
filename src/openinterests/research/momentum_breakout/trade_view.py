@@ -318,10 +318,12 @@ def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps) -> str:
     lev = f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}' if hl and hl.get("leverage") else ""
     status = _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>",
                   f"<span>{h(lev)}</span>" if lev else "")
+    #: THE POSITION FIRST, then WHY's event and chart, Positioning right under it, the conditions (2026-10-14)
     return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders)
-            + why(top.get("sig"), chart_block(p), top.get("check"))
-            + context(top.get("spot"), perps, venues=top.get("venues") or "—", at_ms=(capture or {}).get("t_ms"),
-                      now_ms=now_ms) + "</div>")
+            + why(top.get("sig"), chart_block(p))
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
+                      at_ms=(capture or {}).get("t_ms"), now_ms=now_ms)
+            + conditions(top.get("check")) + "</div>")
 
 
 def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, opened_ms, closed_ms,
@@ -346,9 +348,11 @@ def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, o
             + _row("Stop · Target", f"{h(price_text(stop))} · {h(price_text(target))}", h(reached))
             + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(abs(size) * entry, '1'):,}",
                    f"fees ${_q(fees):,}" if fees is not None else ""))
-    #: THE RESULT AND THE EXIT'S REASON BEFORE THE CHART, then WHY and CONTEXT (Vincent, 2026-10-13)
+    #: THE RESULT AND THE EXIT'S REASON BEFORE THE CHART (2026-10-13), then WHY's event and chart, Positioning right
+    #: under it, the conditions at detection (2026-10-14)
     at = (capture or {}).get("t_ms")
     return ('<div class="v6">' + header(f, status) + f'<div class="tb">{rows}</div>'
-            + why(top.get("sig"), chart_block(p), top.get("check"), closed=True)
-            + context(top.get("spot"), perps, venues=top.get("venues") or "—", at_ms=at,
-                      now_ms=now_ms if now_ms is not None else (at or 0)) + "</div>")
+            + why(top.get("sig"), chart_block(p))
+            + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
+                      at_ms=at, now_ms=now_ms if now_ms is not None else (at or 0))
+            + conditions(top.get("check"), closed=True) + "</div>")
