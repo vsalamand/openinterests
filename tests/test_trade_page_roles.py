@@ -50,14 +50,14 @@ def test_with_roles_the_conditions_show_context_then_abstains_when():
     check = _check(ROLED)
     assert check["grouped"] is True
     assert [(x["role"], x["label"], x["rule"], x["now"], x["state"]) for x in check["rows"]] == [
-        ("context", "Vol 24h", "> $5M", "$43.2M", "pass"),
-        ("context", "Trend", "D close > EMA 50", "+35.0 %", "pass"),
+        ("context", "Trend", "D close > EMA 50", "+35.0 %", "pass"),               # no universe volume row (lot 1)
         ("context", "OI vs 72h", "rising", "−3.5 %", "fail"),
         ("abstain", "Funding", "≥ 0.01 %/h", "−0.0016 %/h", "pass")]                 # not abstaining: white
     t = text(trade_view.conditions(check))
-    assert t[:4] == ["Conditions", "Detection", "Now · 15:40", "Context"]
+    assert t[:4] == ["Conditions", "Detection", "Now · 15:40", "Context"] and "Vol 24h" not in " ".join(t)
     assert t[t.index("Abstains when"):] == ["Abstains when", "Funding · ≥ 0.01 %/h", "—", "−0.0016 %/h"]
-    assert "A-B-C" not in " ".join(t)                                             # the trigger is WHY's event card
+    #: the trigger is WHY's event card: no « Trigger » group, no event row on the page
+    assert "A-B-C" not in " ".join(t) and "Trigger" not in t
     #: the funding at 0.02 %/h: the strategy abstains now — the row red
     page = trade_view.conditions(_check(ROLED, funding="0.0002"))
     assert page.split("Abstains when")[1].count('class="v now fail"') == 1
