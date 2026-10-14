@@ -51,7 +51,7 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     assert cond == ["Conditions", "Detection", "Now · 15:40", "Vol 24h · > $5M", "—", "$2.9M"]
     ctx = t[t.index("Positioning"):t.index("Conditions")]
     #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone, named; the book's venues apart
-    assert ctx[:5] == ["Positioning", "CVD 24h · Binance spot", "— not read", "OB depth ±5 % · bids − asks", "— not read"]
+    assert ctx[:5] == ["Positioning", "CVD 24h", "— not read", "OB depth ±5 %", "— not read"]
     assert "OI · 24h" in ctx and "Funding · longs pay" in ctx
     assert ctx[-1] == "CVD · Binance spot · OB depth · Binance, Coinbase · Perps · Hyperliquid · 15:40"
     #: price, side and RR once; no Signal line, no alert line, no folding, no Why this plan
@@ -83,7 +83,7 @@ def test_the_rr_is_at_the_price_shown_and_a_dash_once_the_stop_is_crossed():
 def test_the_footer_names_per_measure_only_the_sources_really_used():
     page = trade_view.context(None, None, venues="Coinbase", cvd_source=None, at_ms=NOW, now_ms=NOW)
     assert "CVD · — · OB depth · Coinbase · Perps · Hyperliquid · 15:40" in page
-    assert "CVD 24h · Binance spot<" in page and "Spot · " not in page
+    assert "CVD 24h<" in page and "Spot · " not in page
 
 
 def test_a_context_label_is_never_cut():
@@ -96,7 +96,7 @@ def test_the_colour_describes_the_datum_and_the_funding_reads_from_the_trade_s_s
             "book": {"imbalance": "0.23", "at_ms": NOW, "bids": "1", "asks": "1"}}
     perps = {"oi_usd": D("79700000"), "oi_24h_pct": D("-6.1"), "funding_h_pct": D("0.0012"), "funding_yr_pct": D("10.512")}
     page = trade_view.context(spot, perps, venues="Binance", at_ms=NOW, now_ms=NOW, short=False)
-    assert '<b class="neg">−$2.0M · −10 % of volume</b>' in page and '<b class="pos">+23 %</b>' in page
+    assert '<b class="neg">−$2.0M <em>−10 % of volume</em></b>' in page and '<b class="pos">+23 %</b>' in page
     assert '<b class="">$79.7M · <span class="neg">−6.1 %</span></b>' in page              # the amount neutral
     #: the annualized rate first, the hourly one small beside it (Vincent, 2026-10-14)
     assert '<b class="neg">11 %/yr <em>0.0012 %/h</em></b>' in page                   # a long pays

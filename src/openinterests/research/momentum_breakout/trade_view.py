@@ -221,10 +221,13 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
     why_ = "no spot venue" if spot.get("covered") is False else "not read"
     old = at_ms is not None and at_ms < now_ms - fresh
     share = share_of_volume(c["usd"], c.get("volume")) if c else None
-    cells = [cell(f"CVD 24h · {CVD_SOURCE}",
-                  (money_signed(c["usd"]) + (f" · {share} of volume" if share else "")) if c else None,
-                  bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_, cls=tone(c["usd"]) if c else ""),
-             cell("OB depth ±5 % · bids − asks", pct_signed(b["imbalance"]) if b else None,
+    #: « CVD 24h » and « OB depth ±5 % » (Vincent, 2026-10-14): the source stays in the footer; the share of the
+    #: window's volume small beside the amount, as the funding's hourly rate
+    cells = [cell("CVD 24h",
+                  (h(money_signed(c["usd"])) + (f" <em>{h(share)} of volume</em>" if share else "")) if c else None,
+                  bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_, cls=tone(c["usd"]) if c else "",
+                  raw=True),
+             cell("OB depth ±5 %", pct_signed(b["imbalance"]) if b else None,
                   bool(b) and b["at_ms"] < now_ms - fresh, why_, cls=tone(b["imbalance"]) if b else "")]
     if perps:
         ch, fh = perps["oi_24h_pct"], perps["funding_h_pct"]
