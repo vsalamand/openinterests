@@ -40,7 +40,9 @@ def test_a_new_version_with_roles_conforms_and_is_a_new_fingerprint():
 
 @pytest.mark.parametrize("index, role, said", [
     (4, "context", "$.selection.criteria[4].role: 'context' not in ['trigger']"),       # A-B-C is an event
-    (0, "trigger", "$.selection.criteria[0].role: 'trigger' not in ['context', 'abstain']"),
+    (2, "trigger", "$.selection.criteria[2].role: 'trigger' not in ['context', 'abstain']"),
+    (0, "abstain", "$.selection.criteria[0].role: 'abstain' not in ['context']"),       # a close vs its EMA: not exact
+    (1, "abstain", "$.selection.criteria[1].role: 'abstain' not in ['context']"),       # « between »: no single complement
     (7, "abstain", "$.selection.criteria[7].role: 'abstain' not in ['context']"),       # « rising »: no exact complement
     (2, "veto", "$.selection.criteria[2].role: 'veto' not in ['context', 'abstain']")])
 def test_a_role_must_fit_the_criterion_s_kind(index, role, said):
@@ -92,11 +94,17 @@ def test_an_abstain_criterion_undecidable_blocks_as_unknown_never_as_a_pass():
     (crit("daily.adx", "above", "22", n="14"), "ADX D ≤ 22"),
     (crit("4h.change_24h", "at_most", "0.30"), "Δ 24h > +30 %"),
     (crit("ctx.funding", "below", "0.0001"), "Funding ≥ 0.01 %/h"),
-    (crit("m.change", "between", "-0.12", "0.12", window="24h"), "Δ 24h outside −12 %–+12 %"),
+    (crit("m.change", "at_least", "-0.12", window="24h"), "Δ 24h < −12 %"),
     (crit("m.adx", "below", "25", window="1D"), "ADX D ≥ 25"),
-    (crit("m.close_vs_ema", "closes_above", n="200", window="1D"), "Trend D close ≤ EMA 200"),
-    (crit("m.ema_vs_ema", "fast_above", fast="21", slow="50", window="1D"), "EMA D EMA 21 ≤ EMA 50"),
     (crit("m.funding", "below", "0.0003", window="24h avg"), "Funding 24h avg ≥ 0.03 %/h")])
 def test_an_abstention_reads_as_the_exact_complement_of_what_is_stored(c, said):
     from openinterests.research.strategies import trade_top
     assert "abstain" in roles.allowed(c) and trade_top.abstains_when(c) == said
+    assert roles.flip(roles.flip(c)) == c                                       # the author's form ↔ the stored one
+
+
+@pytest.mark.parametrize("c", [
+    crit("m.change", "between", "-0.12", "0.12", window="24h"), crit("m.close_vs_ema", "closes_above", n="200", window="1D"),
+    crit("m.ema_vs_ema", "fast_above", fast="21", slow="50", window="1D"), crit("ctx.oi_vs_72h", "rising")])
+def test_no_abstention_without_an_exact_complement_in_the_catalogue(c):
+    assert roles.allowed(c) == ("context",)

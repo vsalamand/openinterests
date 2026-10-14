@@ -207,16 +207,10 @@ _TF = {"1D": "D", "1W": "W"}
 
 
 def abstain_rule(c: dict) -> str:
-    """AN ABSTENTION'S OWN RULE (lot 6a): the stored criterion's exact complement (`roles.ABSTAINS`) — stored
-    « < 0.01 %/h », it reads « ≥ 0.01 %/h »; stored « −12 %–+12 % », « outside −12 %–+12 % »."""
+    """AN ABSTENTION'S OWN RULE (lot 6a): the stored criterion's exact complement, as its author set it
+    (`roles.flip`) — stored « < 0.01 %/h », it reads « ≥ 0.01 %/h »."""
     from . import roles
-    sign, cmp = roles.ABSTAINS[c["comparison"]], c["comparison"]
-    if cmp == "between":
-        return f"outside {_rule(c)}"
-    if c["element"] == "m.ema_vs_ema":
-        return f"EMA {c['params']['fast']} {sign} EMA {c['params']['slow']}"
-    said, n = re.subn(r"[<>≤≥]", sign, _rule(c), count=1)
-    return said if n else f"not {said}"
+    return _rule(roles.flip(c))
 
 
 def abstains_when(c: dict) -> str:

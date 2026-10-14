@@ -60,11 +60,16 @@ def role(c: dict) -> str:
 #: all or none (`check`); the evaluation never reads them — every criterion must pass, whatever its role.
 CONTEXT, TRIGGER, ABSTAIN = "context", "trigger", "abstain"
 ROLES = (CONTEXT, TRIGGER, ABSTAIN)
-#: AN ABSTENTION IS WRITTEN AS THE CRITERION THAT MUST PASS (docs/strategies/README.md): « abstains when ADX 14 · 1D
-#: over 25 » is stored « below 25 »; passing means « not in the abstention condition ». It is SHOWN as its exact
-#: complement, so only these comparisons take the role — comparison → the abstention's sign (every one judged strict)
-ABSTAINS = {"above": "≤", "below": "≥", "at_most": ">", "at_least": "<", "between": "outside",
-            "closes_above": "≤", "closes_below": "≥", "fast_above": "≤", "fast_below": "≥"}
+#: AN ABSTENTION (Vincent, 2026-10-14): the author sets the ABSTENTION CONDITION itself (« abstains when 24h change
+#: > 30 % »); the version STORES its exact complement, the criterion that must pass (« ≤ 30 % »), so the evaluation
+#: is unchanged and passing means « not in the abstention condition ». Only a comparison whose complement is another
+#: comparison of the catalogue, exactly (strict against inclusive), takes the role — the map is its own inverse
+COMPLEMENT = {"above": "at_most", "at_most": "above", "below": "at_least", "at_least": "below"}
+
+
+def flip(c: dict) -> dict:
+    """The criterion with its exact complement: the abstention as the author sets it ↔ the criterion stored."""
+    return dict(c, comparison=COMPLEMENT[c["comparison"]])
 
 
 def declared(c: dict) -> "str | None":
@@ -79,7 +84,7 @@ def allowed(c: dict) -> tuple:
     if kind == EVENT:
         return (TRIGGER,)
     if kind == CONDITION:
-        exact = c.get("comparison") in ABSTAINS and not c["element"].startswith("level.")
+        exact = c.get("comparison") in COMPLEMENT and not c["element"].startswith("level.")
         return (CONTEXT, ABSTAIN) if exact else (CONTEXT,)
     return ()
 
