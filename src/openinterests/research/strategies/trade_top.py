@@ -175,6 +175,21 @@ def _rule(c: dict, floor=None) -> str:
         return words.rule(c).split(" (")[0]
 
 
+GAPPED = ("daily.relative_strength_7d", "daily.relative_strength_24h_7d")
+
+
+def gap_parts(gaps: "dict | None") -> "list | None":
+    """`[("vs BTC +12.3 pts", "pos"), ("vs ETH 0.0 pts", "")]`: each gap in points, coloured by its sign; BTC first."""
+    if not gaps:
+        return None
+    out = []
+    for n in sorted(gaps, key=lambda x: (x != "BTC", x)):
+        g = D(str(gaps[n]))
+        text = f"{'+' if g > 0 else '−' if g < 0 else ''}{abs(g):.1f}"
+        out.append((f"vs {n} {text} pts", "pos" if g > 0 else "neg" if g < 0 else ""))
+    return out
+
+
 def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detection_volume=None, now_ms: int) -> dict:
     """THE CHECKLIST (Vincent, 2026-10-13, the designer's v5 with his corrections): the CONDITIONS of the version
     only (`roles`), one row each — `{label, rule, detection, now, state}`, state `pass` (white), `fail` (red),
@@ -189,6 +204,7 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
     #: floor stays in the Builder and in the refusals, the detection unchanged
     crits = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
     detected = {v.get("element"): v.get("value") for v in (f.get("rec_signal") or {}).get("verdicts") or ()}
+    gaps_then = {v.get("element"): v.get("gaps") for v in (f.get("rec_signal") or {}).get("verdicts") or () if v.get("gaps")}
     detected["universe"] = detection_volume
     r = _now_reading(f, capture, oi_72h, oi_24h)
     last = now_ms // H4 * H4
@@ -215,8 +231,13 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
             else:
                 now = _value(c, v.get("value"), short=True)
                 state = ("stale" if not fresh else {ev.PASS: "pass", ev.FAIL: "fail"}.get(v.get("state"), "unknown"))
+        detection = _value(c, detected.get(e), short=True)
+        #: THE STRENGTH'S GAPS TO BTC AND ETH, in points (Vincent, 2026-10-14), when the engine recorded them
+        if e in GAPPED:
+            detection = gap_parts(gaps_then.get(e)) or detection
+            now = gap_parts((later.get(e) or {}).get("gaps")) or now
         rows.append({"label": SHORT.get(e) or (e,)[0], "rule": _rule(c, floor), "state": state,
-                     "detection": _value(c, detected.get(e), short=True), "now": now})
+                     "detection": detection, "now": now})
     return {"rows": rows, "at_ms": (capture or {}).get("t_ms"), "stale_close_ms": None if fresh else nd.get("close_ms")}
 
 

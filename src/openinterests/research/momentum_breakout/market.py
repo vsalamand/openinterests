@@ -899,6 +899,13 @@ def overview(spot: "dict | None", perps: "dict | None", *, now_ms: int, perps_at
 CHECKLIST = "Checklist"
 
 
+def parts_html(v) -> str:
+    """A Conditions value: its text, or its parts each coloured (`[(text, "pos" | "neg" | "")]`) joined by « · »."""
+    if isinstance(v, (list, tuple)):
+        return " · ".join(f'<span class="{h(c)}">{h(t)}</span>' if c else h(t) for t, c in v)
+    return h(v)
+
+
 def checklist_block(check: "dict | None", *, venues: str = "—", entry: bool = False) -> str:
     """THE CHECKLIST (the designer's v5 with Vincent's corrections, 2026-10-13): the conditions only, one line per
     rule — « label · rule », Detection, Now — the state carried by the Now value alone (white holds, red fails,
@@ -909,8 +916,8 @@ def checklist_block(check: "dict | None", *, venues: str = "—", entry: bool = 
     at = check.get("at_ms")
     when = paris(at) if at else "—"
     title = f"{CHECKLIST} · entry" if entry else CHECKLIST
-    rows = "".join(f'<div class="cr"><span>{h(x["label"])} · {h(x["rule"])}</span><span class="d">{h(x["detection"])}</span>'
-                   f'<span class="n {h(x["state"])}">{h(x["now"])}</span></div>' for x in check["rows"])
+    rows = "".join(f'<div class="cr"><span>{h(x["label"])} · {h(x["rule"])}</span><span class="d">{parts_html(x["detection"])}</span>'
+                   f'<span class="n {h(x["state"])}">{parts_html(x["now"])}</span></div>' for x in check["rows"])
     return (f'<div class="chk"><div class="ch"><h3>{h(title)}</h3><span class="d">Detection</span>'
             f'<span class="n">Now · {h(when)}</span></div>{rows}'
             f'<div class="prov">Spot · {h(venues)} · Perps · Hyperliquid · {h(when)}</div></div>')
