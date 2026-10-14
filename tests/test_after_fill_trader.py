@@ -157,9 +157,10 @@ def test_a_short_under_a_time_exit_is_bought_back_reduce_only(tmp_path, monkeypa
     assert buys and all(c["reduce_only"] for c in buys)                         # buy-backs only, never an addition
 
 
-def test_an_incomplete_rule_close_is_said_as_it_is(tmp_path, monkeypatch, sdk_types):
-    """REVISION 2 (Vincent, 2026-10-14): what was sent, what filled, what remains — and no « retrying »: after its
-    five attempts the rule's close sends nothing more (its request is the trader's own, noted once)."""
+def test_an_incomplete_rule_close_says_what_remains_open_its_stop_and_asks_for_a_check(tmp_path, monkeypatch, sdk_types):
+    """REVISION 3 (Vincent, 2026-10-14): the quantity still OPEN, whether ITS STOP still protects it (the resting stop
+    read: price and quantity covered), and a HUMAN CHECK — no promise of a retry: after its five attempts the rule's
+    close sends nothing more (its request is the trader's own, noted once)."""
     s = scene(tmp_path, monkeypatch, TIME)
     s.tn.book.ioc_fraction = D("0.5")
     until(s, xr.time_due_ms(TIME, fill_ms(s)))
@@ -167,12 +168,36 @@ def test_an_incomplete_rule_close_is_said_as_it_is(tmp_path, monkeypatch, sdk_ty
     s.tn.book.ioc_fraction = D(0)
     for _ in range(8):
         s.tn.cycle(dt=11)
-    said = [m for m in s.tn.sent if "still held" in m]
+    said = [m for m in s.tn.sent if "not complete" in m]
     left = s.tn.held()
-    assert 0 < left < 180 and len(said) == 1
-    assert (f"time exit not complete: 5 reduce-only closes sent, {180 - left} COINA filled, {left} COINA still held "
-            f"under its stop — no further close is sent") in said[0], said
+    [stop] = s.tn.stops().values()
+    assert 0 < left < 180 and stop["sz"] == left and len(said) == 1
+    assert said[0] == (f"⚠️ <b>#1 COINA · time exit not complete · {left} COINA still open · stop 3.18 resting for "
+                       f"{left} ✓ · check it yourself</b> · Testnet"), said
     assert "retry" not in said[0] and "press Close position" not in said[0]
     for _ in range(3):
         s.tn.cycle(dt=11)
     assert len(s.tn.log("close_sent")) == 5
+
+
+def test_an_incomplete_rule_close_without_a_resting_stop_says_so(tmp_path, monkeypatch, sdk_types):
+    """Testnet refuses every stop: the alert says « NO stop resting », never a protection it does not hold."""
+    s = scene(tmp_path, monkeypatch, TIME)
+    original = s.tn.book.order
+
+    def refuse_triggers(name, is_buy, sz, px, order_type, reduce_only, cloid):
+        if "trigger" in order_type:
+            s.tn.book.calls.append({"verb": "order", "type": order_type})
+            return {"status": "ok", "response": {"type": "order", "data": {
+                "statuses": [{"error": "Invalid trigger price."}]}}}
+        return original(name, is_buy, sz, px, order_type, reduce_only, cloid)
+    for o in list(s.tn.stops()):
+        s.tn.book.resting.pop(o)                                   # the stop gone from Testnet
+    s.tn.book.order = refuse_triggers
+    s.tn.book.ioc_fraction = D(0)
+    until(s, xr.time_due_ms(TIME, fill_ms(s)))
+    for _ in range(8):
+        s.tn.cycle(dt=11)
+    said = [m for m in s.tn.sent if "not complete" in m]
+    assert said == ["⚠️ <b>#1 COINA · time exit not complete · 180 COINA still open · NO stop resting · check it "
+                    "yourself</b> · Testnet"], said

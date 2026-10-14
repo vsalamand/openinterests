@@ -1029,6 +1029,29 @@ class Trader:
                       fill_ms=int(entry["fill_ms"]), now_ms=self._now_ms(),
                       events=plan.get("exit_events") or (), intention=t["ident"])
 
+    def _rule_stalled(self, t, rule, left) -> str:
+        """A RULE'S CLOSE NOT COMPLETE, SAID AS IT IS (lot 6b, revision 3, Vincent 2026-10-14): the quantity still
+        open, its stop as Testnet holds it now — price and quantity covered, or none — and a human check. Its
+        request is the trader's own, noted once: after its attempts nothing more is sent, so nothing promises a
+        retry."""
+        coin = t["coin"]
+        #: THE STOP AS TESTNET HOLDS IT NOW — read, never the journal's belief; unread: said so
+        try:
+            resting = [o for o in self.tx._info({"type": "frontendOpenOrders", "user": self.account})
+                       if o.get("coin") == coin and o.get("reduceOnly") and o.get("isTrigger")]
+        except Exception:                                   # noqa: BLE001
+            resting = None
+        if resting is None:
+            stop = "stop not read"
+        elif resting:
+            o = max(resting, key=lambda x: D(str(x["sz"])))
+            covered = D(str(o["sz"]))
+            stop = (f"stop {tn.qty_text(D(str(o['triggerPx'])))} resting for {tn.qty_text(covered)}"
+                    + (" ✓" if covered >= left else " only"))
+        else:
+            stop = "NO stop resting"
+        return f"{rule} not complete · {tn.qty_text(left)} {coin} still open · {stop} · check it yourself"
+
     def _close_boundary(self, t) -> int:
         """A close's own boundary in the trade's range, never one used before."""
         base = t["number"] * PER_TRADE + CLOSE_K
@@ -1082,12 +1105,8 @@ class Trader:
             self._closing[ident].update(state="stalled", left=left)
             asked = sum(1 for l in t["log"] if l["event"] == "close_requested")
             rule = [l.get("rule") for l in t["log"] if l["event"] == "close_requested"][-1]
-            #: A RULE'S CLOSE, SAID AS IT IS (lot 6b, revision 2): sent, filled, left — its request is the trader's
-            #: own, noted once: after its attempts nothing more is sent, so nothing says « retrying »
-            filled = sum((D(str(o["filled"])) for c, o in self.ex.orders().items() if c in mine), D(0))
             self._say(f"{ident}:close_stalled:{asked}", tn.alert(number, coin, (
-                f"{rule} not complete: {tries} reduce-only closes sent, {tn.qty_text(filled)} {coin} filled, "
-                f"{left} {coin} still held under its stop — no further close is sent") if rule else (
+                self._rule_stalled(t, rule, D(str(abs(now))))) if rule else (
                 f"the close is not complete after {MAX_CLOSE_ATTEMPTS} attempts — {left} still "
                 f"held, under its stop; press Close position again")), alert=True)
         else:
