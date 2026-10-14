@@ -1,0 +1,22 @@
+[Unit]
+# SPOT DATA, COLLECTED AND STORED ONLY — swing product mandate, lot 5, minimal
+# scope decided by Vincent on 2026-10-14: Coinbase spot TRADES only, for the
+# taker side; no Binance klines, no Coinbase candles, no backfill. One run polls
+# the products of coinbase_trades.json that are due (each at its own interval,
+# a market behind or failing at every run), forward from its cursor, rewrites
+# coinbase/trades/status.json, then stops; the timer runs it every 5 minutes.
+# Public reads only, no key, no message; nothing in the product reads the store.
+# Installing it changes the campaign's GO footprint (§0bis.2): Vincent decides.
+Description=OpenInterests - Coinbase spot trades collector (one run)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_SPOT_DIR=/var/lib/openinterests/spot
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/spot_trades.py
+TimeoutStartSec=280
+MemoryMax=150M
+Nice=10
+IOSchedulingClass=idle
