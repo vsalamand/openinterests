@@ -99,26 +99,28 @@ def signal_key(coin: str, comp: dict, plan: dict) -> str:
     return f"{coin}-{plan['signal_close_ms']}"
 
 
-def _activated_ms(root, ident: str) -> "int | None":
-    """When the version of `ident` in service was activated (its last « activate », Apply included), or None
-    when the register has none (a strategy in service before the register)."""
+def _activated_ms(root, ident: str, event: str = "activate") -> "int | None":
+    """When the version of `ident` in service was activated (its last « activate », Apply included) — or, for
+    an observed one, put under observation (its last « observe ») — or None when the register has none."""
     from datetime import datetime
     from openinterests.research import activations
     at = next((e.get("at") for e in reversed(activations.entries(root))
-               if e.get("strategy") == ident and e.get("event") == "activate"), None)
+               if e.get("strategy") == ident and e.get("event") == event), None)
     try:
         return int(datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp() * 1000) if at else None
     except ValueError:
         return None
 
 
-def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str) -> tuple:
+def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str,
+          observed: bool = False) -> tuple:
     """(recommendations, {coin: why not}) for one active version on this close's readings — pure
-    but for the capital read."""
+    but for the capital read. An OBSERVED version (lot 3) is judged the same way, from its observation's start."""
     comp = composition.read(d)
     amount, base = _capital(root, d)
     out, why = [], {}
-    activated = _activated_ms(root, d["id"])
+    act = "observation" if observed else "activation"
+    activated = _activated_ms(root, d["id"], "observe" if observed else "activate")
     for coin, r in sorted(readings.items()):
         verdict = ev.evaluate(d, r)
         if not verdict["selected"]:
@@ -141,10 +143,10 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
         if plan.get("sweep") and activated is None:
             #: FAIL CLOSED (Vincent, 2026-10-12): without a readable activation, no rejection can be shown to
             #: come after it — none is issued
-            why[coin] = "the strategy's activation time is not readable: no rejection is issued"
+            why[coin] = f"the strategy's {act} time is not readable: no rejection is issued"
             continue
         if plan.get("sweep") and int(plan["sweep"]["close_ms"]) <= activated:
-            why[coin] = f"rejection of {rec.iso(int(plan['sweep']['t']))} before the strategy's activation"
+            why[coin] = f"rejection of {rec.iso(int(plan['sweep']['t']))} before the strategy's {act}"
             continue
         #: THE RULE AFTER THE FILL (lot 6b), resolved to figures and frozen on the recommendation; a version
         #: without the module records none and is held as before; a level not read issues nothing
@@ -205,6 +207,11 @@ def active_documents(root) -> list:
     return [store.load(root, ident, v) for ident, v in sorted(store.running(root).items())]
 
 
+def observed_documents(root) -> list:
+    """THE OBSERVED VERSIONS (swing product mandate, lot 3): judged at each close with the active ones."""
+    return [store.load(root, ident, v) for ident, v in sorted(store.observed(root).items())]
+
+
 def tradable_dexes(root, capture) -> set:
     """The HIP-3 dexes the active strategies can trade at this close — their markets on the latest capture —
     which Profile › Capital and risk shows even empty; empty when unread (display only, never an order)."""
@@ -224,23 +231,25 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
         for c in range(max(done) + H4, close_ms, H4):
             _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
     _expire(root, now_ms)
-    watched = watch(root, now_ms=now_ms, read=read, pacer=pacer)
-    docs = active_documents(root)
-    if not docs:
+    exits = watch(root, now_ms=now_ms, read=read, pacer=pacer)
+    docs, watched = active_documents(root), observed_documents(root)
+    if not docs and not watched:
         recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at)
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0,
-                 **({"exit_rules": watched} if watched else {})}
+                 **({"exit_rules": exits} if exits else {})}
         _note_close(root, entry)
         return entry
-    kept = {}
-    issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines,
-                             kept=kept)
+    #: ONE PASS, ONE READ (lot 3): the observed versions judged with the active ones; their plans returned to the
+    #: caller, never written here — this folder is the circuit's, and the pass record names the active ones only
+    seen, kept = {}, {}
+    issued, why = _judge_all(root, docs + watched, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
+                             klines=klines, observed=seen, kept=kept)
     recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
              "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
-             "not_issued": why, **({"exit_rules": watched} if watched else {})}
+             "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
     _note_close(root, entry)
-    return entry
+    return dict(entry, observed=seen) if watched else entry
 
 
 def scan_now(root, ident: str, coins, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None,
@@ -344,9 +353,11 @@ def last_scan(root, ident: str) -> "dict | None":
 
 
 def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True,
-               kept=None) -> tuple:
+               kept=None, observed=None) -> tuple:
     """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`);
-    `kept`, when given, receives each market's reading."""
+    `kept`, when given, receives each market's reading. With `observed` (a dict), the observed versions among `docs`
+    put their plans there, never in the circuit's folder."""
+    watched = set(store.observed(root)) if observed is not None else set()
     from . import preview
     close_ms = now_ms // H4 * H4
     issued_at = rec.iso(now_ms)
@@ -386,8 +397,12 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
     for d in docs:
         mine = {c: readings[c] for c in markets(d) if c in readings}
         recs, notes = judge(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
-                            close_ms=close_ms, issued_at=issued_at)
+                            close_ms=close_ms, issued_at=issued_at, observed=d["id"] in watched)
         why[d["id"]] = notes
+        if d["id"] in watched:
+            observed[d["id"]] = {"close": rec.iso(close_ms), "at": issued_at, "version": d["version"],
+                                 "sha256": doc.fingerprint(d), "plans": recs, "not_issued": notes}
+            continue
         for r in recs:
             if r["id"] in known:                         # one recommendation per signal
                 continue
