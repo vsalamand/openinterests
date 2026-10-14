@@ -7,6 +7,7 @@ rule — every position opened before it — is held exactly as today."""
 from __future__ import annotations
 
 import json
+from decimal import Decimal as D
 
 import pytest
 
@@ -16,9 +17,9 @@ from openinterests.research.momentum_breakout import testnet as tn
 from tests import test_recommendations_trader as rtt
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
-H = 3_600_000
-TIME = {"kind": "time_exit", "n": 2, "timeframe": "1h"}
-THESIS = {"kind": "structural_exit", "timeframe": "1h", "level": "c", "name": "C", "price": "3.30", "side": "below"}
+H = 14_400_000
+TIME = {"kind": "time_exit", "n": 2, "timeframe": "4h"}
+THESIS = {"kind": "structural_exit", "timeframe": "4h", "level": "c", "name": "C", "price": "3.30", "side": "below"}
 
 
 BASE = rtt.a_rec
@@ -51,7 +52,7 @@ def closes(s):
 def test_the_rule_is_sealed_in_the_proposal_a_hold_adds_nothing(tmp_path, monkeypatch, sdk_types):
     timed = scene(tmp_path / "a", monkeypatch, TIME).proposal()["expected_return"]
     held = scene(tmp_path / "b", monkeypatch, None).proposal()["expected_return"]
-    assert timed == held + xr.sealed(TIME) and xr.sealed(TIME).startswith("; or closed at the 1h close 2 candles")
+    assert timed == held + xr.sealed(TIME) and xr.sealed(TIME).startswith("; or closed at the 4h close 2 candles")
     assert xr.sealed({"kind": "hold"}) == "" and held.endswith("or it exits at the stop")
 
 
@@ -81,7 +82,7 @@ def write_invalid(s, *, close_ms, intention=None):
     path = s.tn.sc.root / "recommendations" / f"{s.r['id']}.json"
     r = json.loads(path.read_text())
     r["events"].append({"kind": "thesis_invalid", "close_ms": close_ms, "close": "3.29", "level": "3.30",
-                        "intention_id": intention or s.tn.log("sent")[0]["intention_id"], "timeframe": "1h"})
+                        "intention_id": intention or s.tn.log("sent")[0]["intention_id"], "timeframe": "4h"})
     path.write_text(json.dumps(r))
 
 
@@ -154,3 +155,24 @@ def test_a_short_under_a_time_exit_is_bought_back_reduce_only(tmp_path, monkeypa
     assert closed["outcome"] == "time exit"
     buys = s.tn.orders(buy=True)
     assert buys and all(c["reduce_only"] for c in buys)                         # buy-backs only, never an addition
+
+
+def test_an_incomplete_rule_close_is_said_as_it_is(tmp_path, monkeypatch, sdk_types):
+    """REVISION 2 (Vincent, 2026-10-14): what was sent, what filled, what remains — and no « retrying »: after its
+    five attempts the rule's close sends nothing more (its request is the trader's own, noted once)."""
+    s = scene(tmp_path, monkeypatch, TIME)
+    s.tn.book.ioc_fraction = D("0.5")
+    until(s, xr.time_due_ms(TIME, fill_ms(s)))
+    s.tn.cycle(dt=11)
+    s.tn.book.ioc_fraction = D(0)
+    for _ in range(8):
+        s.tn.cycle(dt=11)
+    said = [m for m in s.tn.sent if "still held" in m]
+    left = s.tn.held()
+    assert 0 < left < 180 and len(said) == 1
+    assert (f"time exit not complete: 5 reduce-only closes sent, {180 - left} COINA filled, {left} COINA still held "
+            f"under its stop — no further close is sent") in said[0], said
+    assert "retry" not in said[0] and "press Close position" not in said[0]
+    for _ in range(3):
+        s.tn.cycle(dt=11)
+    assert len(s.tn.log("close_sent")) == 5

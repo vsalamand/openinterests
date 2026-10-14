@@ -1081,7 +1081,13 @@ class Trader:
                 for c, o in self.ex.orders().items() if c in mine):
             self._closing[ident].update(state="stalled", left=left)
             asked = sum(1 for l in t["log"] if l["event"] == "close_requested")
+            rule = [l.get("rule") for l in t["log"] if l["event"] == "close_requested"][-1]
+            #: A RULE'S CLOSE, SAID AS IT IS (lot 6b, revision 2): sent, filled, left — its request is the trader's
+            #: own, noted once: after its attempts nothing more is sent, so nothing says « retrying »
+            filled = sum((D(str(o["filled"])) for c, o in self.ex.orders().items() if c in mine), D(0))
             self._say(f"{ident}:close_stalled:{asked}", tn.alert(number, coin, (
+                f"{rule} not complete: {tries} reduce-only closes sent, {tn.qty_text(filled)} {coin} filled, "
+                f"{left} {coin} still held under its stop — no further close is sent") if rule else (
                 f"the close is not complete after {MAX_CLOSE_ATTEMPTS} attempts — {left} still "
                 f"held, under its stop; press Close position again")), alert=True)
         else:
