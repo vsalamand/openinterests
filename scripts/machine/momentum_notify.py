@@ -43,11 +43,11 @@ def _pages_now(environ, now_ms):
     def render():
         from openinterests.research import recommendations_telegram as rt
         from openinterests.research.momentum_breakout import pages as mp
-        from openinterests.research.strategies import words
+        from openinterests.research.strategies import trade_top, words
         meta, ctxs = rt._testnet_reader()({"type": "metaAndAssetCtxs"})
         marks = {a["name"]: c["markPx"] for a, c in zip(meta["universe"], ctxs) if c.get("markPx")}
         mp.write_now(environ["OI_MOMENTUM_DIR"], site, now_ms=now_ms, approval_dir=environ["OI_APPROVAL_DIR"],
-                     marks=marks, label=lambda e: (words.LABELS.get(e) or (e,))[0])
+                     marks=marks, label=lambda e: (words.LABELS.get(e) or (e,))[0], top=trade_top.tops)
     return render
 
 

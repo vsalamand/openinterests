@@ -100,6 +100,9 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
                                                              "at_ms": fill["at_ms"]}},
         "approval": None if attempt is None else {"intention_id": attempt},
         "strategy": r["strategy"],
+        #: THE RULE AFTER THE FILL the record carries (lot 6b), and the engine's « thesis invalid »; none: held
+        "exit_rule": r.get("exit_rule"),
+        "exit_events": [e for e in r.get("events") or () if e.get("kind") == "thesis_invalid"],
     }
 
 
@@ -155,4 +158,18 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
                       "declared": None if fill is None else {**fill, "at": iso(fill["at_ms"])},
                       "sales": []},
         "approval": None if attempt is None else {"intention_id": attempt, "number": number},
+        #: THE SIGNAL THE PAGE SHOWS AND DRAWS (lot 1, 2026-10-13): the signal candle's close, the verdicts as
+        #: recorded, the trigger the engine recorded (none on a record written before)
+        "rec_signal": {"close_ms": _ms(r.get("close")), "verdicts": r.get("verdicts") or [],
+                       "trigger": r.get("trigger")},
+        #: THE RULE AFTER THE FILL the record carries (lot 6b); none: held to the stop or the Target
+        "exit_rule": r.get("exit_rule"),
     }
+
+
+def _ms(iso) -> "int | None":
+    from datetime import datetime
+    try:
+        return int(datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp() * 1000) if iso else None
+    except ValueError:
+        return None

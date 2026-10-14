@@ -169,7 +169,7 @@ def test_one_telegram_object_per_trade_from_the_order_to_the_exit(tmp_path, sdk_
     tn.notify()
     assert tn.held() == 0 and objects() == (1, 0)
     [msg] = [m for m in tn.tg.envoyes.values() if "#1 COINA" in m["text"]]
-    assert "Closed · Target" in msg["text"] and "Result" in msg["text"]
+    assert "Closed · Target" in msg["text"] and "Net <b>" in msg["text"] and "funding $0.00" in msg["text"]
 
 
 def test_an_exit_whose_edit_fails_is_said_apart_never_lost(tmp_path, sdk_types):

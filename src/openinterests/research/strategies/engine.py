@@ -27,8 +27,9 @@ from pathlib import Path
 from openinterests.research.momentum_breakout import pivot4h
 from openinterests.research.momentum_breakout import record as rec
 
-from . import composer, composition, document as doc, momentum, store
+from . import after_fill, composer, composition, document as doc, momentum, store
 from . import evaluate as ev
+from . import trade_top
 
 H4, DAY = ev.H4, ev.DAY
 DIR = "recommendations"
@@ -145,6 +146,13 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
         if plan.get("sweep") and int(plan["sweep"]["close_ms"]) <= activated:
             why[coin] = f"rejection of {rec.iso(int(plan['sweep']['t']))} before the strategy's activation"
             continue
+        #: THE RULE AFTER THE FILL (lot 6b), resolved to figures and frozen on the recommendation; a version
+        #: without the module records none and is held as before; a level not read issues nothing
+        rule = (after_fill.resolve(comp, plan, verdicts=verdict["verdicts"], reading=r, sz=sizes[coin])
+                if "after_fill" in comp else None)
+        if isinstance(rule, str):
+            why[coin] = rule
+            continue
         key = signal_key(coin, comp, plan)
         worst = plan.get("worst_entry") or plan.get("buy_limit")
         out.append({
@@ -160,7 +168,12 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
             "verdicts": [{"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms}
                          for v in verdict["verdicts"] if v.state == ev.PASS],
+            **({"exit_rule": rule} if rule is not None else {}),
             "status": "open", "events": [{"at": issued_at, "kind": "issued"}]})
+        #: A VERSION WITH ROLES (lot 6a): its three groups in short words, for the card; none otherwise
+        said = trade_top.groups(d)
+        if said is not None:
+            out[-1]["roles"] = said
     return out, why
 
 
@@ -201,15 +214,17 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
         for c in range(max(done) + H4, close_ms, H4):
             _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
     _expire(root, now_ms)
+    watched = watch(root, now_ms=now_ms, read=read, pacer=pacer)
     docs = active_documents(root)
     if not docs:
-        entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0}
+        entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0,
+                 **({"exit_rules": watched} if watched else {})}
         _note_close(root, entry)
         return entry
     issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines)
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
              "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
-             "not_issued": why}
+             "not_issued": why, **({"exit_rules": watched} if watched else {})}
     _note_close(root, entry)
     return entry
 
@@ -395,3 +410,43 @@ def _expire(root, now_ms: int) -> None:
             r["status"] = "expired"
             r["events"].append({"at": rec.iso(now_ms), "kind": "expired"})
             (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
+
+
+#: the candle intervals the reader serves, by the entry's timeframe
+_INTERVALS = {"1h": "1h", "4h": "4h", "Daily": "1d"}
+
+
+def watch(root, *, now_ms: int, read, pacer=None) -> dict:
+    """THE THESIS, WATCHED AT THE CLOSE (lot 6b): for each recommendation in a trade whose rule is a structural
+    exit, the first close of its timeframe after the fill beyond its frozen level writes « thesis invalid » on
+    the recommendation — an event, nothing sent: the circuit alone closes. Mainnet's closed candles only; a read
+    that fails writes nothing and is named (`{id: why}`), the next close reads again from the fill."""
+    from openinterests.research import exit_rules as xr
+    from openinterests.research import recommendations as _recs
+    out = {}
+    for r in recommendations(root):
+        rule = r.get("exit_rule")
+        if xr.kind(rule) != xr.STRUCTURAL:
+            continue
+        events = _recs.events_of(root, r["id"])
+        fill = next((e for e in reversed(events) if e.get("kind") == "filled"), None)
+        if fill is None or any(e.get("kind") == "exit" and e.get("intention_id") == fill.get("intention_id")
+                               for e in events):
+            continue
+        if any(e.get("kind") == xr.INVALID and e.get("intention_id") == fill.get("intention_id") for e in r["events"]):
+            continue
+        step = xr.STEP_MS[rule["timeframe"]]
+        try:
+            rows = read(r["instrument"], _INTERVALS[rule["timeframe"]], int(fill["at_ms"]) - step, now_ms, pacer=pacer)
+        except Exception as exc:                         # noqa: BLE001 — unread is never « held »: named, read again
+            out[r["id"]] = f"{rule['timeframe']} candles not read: {type(exc).__name__}"
+            continue
+        k = xr.first_beyond(rule, rows, int(fill["at_ms"]), now_ms)
+        if k is None:
+            continue
+        r["events"].append({"at": rec.iso(now_ms), "kind": xr.INVALID, "intention_id": fill.get("intention_id"),
+                            "close_ms": int(k["t"]) + step, "close": str(k["c"]), "level": rule["price"],
+                            "timeframe": rule["timeframe"]})
+        (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
+        out[r["id"]] = "thesis invalid"
+    return out

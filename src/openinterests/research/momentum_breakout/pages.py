@@ -798,12 +798,13 @@ def rec_addresses(recos, ended, approval_dir, taken=()) -> dict:
     return files
 
 
-def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, label=None) -> list:
+def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, label=None, top=None) -> list:
     """THE PAGES WRITTEN AT ONCE (Vincent, 2026-10-11): Markets and the trade pages of the recommendations just
     proposed, before their lists get their buttons — the minute's render no longer races the card."""
     from . import ui
     from ..paper import dashboard
-    files = render_live(root, load_fiches(root), rendered_ms=now_ms, marks=marks, approval_dir=approval_dir, label=label)
+    files = render_live(root, load_fiches(root), rendered_ms=now_ms, marks=marks, approval_dir=approval_dir, label=label,
+                        top=top)
     keep = {k: v for k, v in files.items()
             if k in ("index.html", "screener.html") or k.startswith(("trade/", "market/"))}
     dashboard.write_site(keep, site_dir)
@@ -833,7 +834,7 @@ def _with_trader_account(render):
 
 @_with_trader_account
 def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None,
-                strategy_dexes=None) -> dict:
+                strategy_dexes=None, top=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the
     marks included (they were lost every minute before, 2026-10-04) — and
@@ -883,20 +884,31 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     files.update(ui.pages(
         former + recos, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
         capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
-        now_ms=rendered_ms, held=set(acct["positions"]) if acct else set()))
+        now_ms=rendered_ms, held=set(acct["positions"]) if acct else set(),
+        oi_before=capture.open_interests_at(root, rendered_ms - capture.D_MINUS_1_MS)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile
     #: A PLAN'S BLOCK STATES THE RISK ITS ORDER WOULD TAKE, from the profile read now (Vincent, 2026-10-12)
+    #: A RECOMMENDATION'S TOP (2026-10-13): its Signal, alerts and spot values, computed by the caller's `top`
+    #: (outside the order path); a failure leaves the page without them, never unrendered
+    ended = rec_ended(root, approval_dir, rendered_ms, {f["plan_id"] for f in recos}, label)
+    try:
+        tops = top(root, recos + ended, now_ms=rendered_ms, capture=latest,
+                   positions=sorted(acct["positions"]) if acct else ()) if top else {}
+    except Exception:                                   # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("trade page tops not computed")
+        tops = {}
     files.update(market.pages(
         [profile.attach(root, f) for f in former + recos], root=root, capture=latest, marks=marks or {},
+        tops=tops, funding_rates=funding_rates(root, fiches + recos, rendered_ms),
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
         account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {}))
     #: POSITIONS, JOURNAL, PERFORMANCE, TRADES AND ORDERS (frozen UX, boards 03 to 06). POSITIONS LISTS EVERY OPEN
     #: POSITION, a recommendation's as a plan's — one source (2026-10-13: it listed the Momentum plans alone); THE
     #: JOURNAL AND PERFORMANCE EVERY TRADE, the recommendations ended included (2026-10-13: the same family)
     from . import trades
-    ended = rec_ended(root, approval_dir, rendered_ms, {f["plan_id"] for f in recos}, label)
     taken = set(card_numbers(approval_dir))
     #: A RECOMMENDATION NUMBERED AS AN EARLIER MOMENTUM CARD keeps its own address (`rec_href`) everywhere
     ended = [dict(f, href=rec_href(f, taken)) if f["approval"]["number"] in taken else f for f in ended]
@@ -906,7 +918,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
     #: lists above already hold them
     done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,
-                        address=state.get("account"))
+                        address=state.get("account"), tops=tops)
     for k, v in done.items():
         if k.startswith(("trade/", "order-")):
             files.setdefault(k, v)
@@ -917,6 +929,19 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     for f in fiches:
         files[f"fiche-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f))
     return files
+
+
+def funding_rates(root, fiches, now_ms: int) -> "dict | None":
+    """WHAT THE ORDER CARD'S FUNDING ROW READS, once per render (swing product mandate, lot 4): the funding rates on
+    Testnet of the markets to decide. Any failure: None, the card without its row — never a zero."""
+    from . import order_funding, ui
+    try:
+        deciding = [f["instrument"] for f in fiches if ui.is_candidate(f, now_ms) and ":" not in f["instrument"]]
+        return order_funding.rates(root, deciding, now_ms=now_ms)
+    except Exception:                                   # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("funding rates not read")
+        return None
 
 
 def card_numbers(approval_dir) -> dict:

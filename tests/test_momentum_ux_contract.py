@@ -123,6 +123,17 @@ CYCLE = {"ask": "0.10532", "limit": 0.10532, "qty": "1347", "stop_plan": "0.1016
 FILL = {"avg": "0.10532", "filled": "1347", "fill_ms": OPENED_MS + 140_000}
 
 
+#: AN HOUR OF FUNDING PAID inside the trade (lot 4: the close is net of it)
+HBAR_FUNDING = {"time": 2, "delta": {"type": "funding", "coin": "HBAR", "usdc": "-0.12"}}
+def _rule_stalled(resting, left, rule="time exit"):
+    """The trader's own words for an incomplete exit by the rule, its Testnet read doubled with `resting`."""
+    from openinterests.research.momentum_breakout.trader import Trader
+    t = Trader.__new__(Trader)
+    t.tx = type("Tx", (), {"_info": lambda self, body: resting})()
+    t.account = "0x0"
+    return tn.alert(1, "HBAR", t._rule_stalled({"coin": "HBAR"}, rule, D(left)))
+
+
 STATES = {
     # -- BTC, 2026-10-03: a Target close above the pivot, the limit at 2R ----------------
     "btc-list-orders-on": lambda: tg.scan_list(BTC_SCAN, rows(None, BTC_SCAN, btc(), 2),
@@ -145,7 +156,7 @@ STATES = {
         plan(), 1, page_url=PAGE, price=NOW, testnet={"proposee": order(), "busy": None}),
     "card-contract-busy": lambda: tg.plan_card(
         plan(), 1, page_url=PAGE, price=NOW,
-        testnet={"proposee": order(), "busy": "a trade (#1) is active on HBAR"}),
+        testnet={"proposee": order(), "busy": "one trade per market · #1 open on HBAR"}),
     "card-above-max-price": lambda: tg.plan_card(
         plan(), 1, page_url=PAGE, price=("0.11312", OPENED_MS),
         testnet={"proposee": order(), "busy": None}),
@@ -184,24 +195,41 @@ STATES = {
     #: ONE OBJECT PER TRADE (2026-10-06): a third sold and the exit edit the same message
     "cycle-closed": lambda: tn.cycle(1, "HBAR", dict(
         CYCLE, **FILL, stage="closed", reason="trailing stop", pnl_usd="9.26", r="5.6",
-        fees_usd="0.0461", bought="1347", sold="1347", avg_entry="0.10532", avg_exit="0.12638")),
+        fees_usd="0.0461", bought="1347", sold="1347", avg_entry="0.10532", avg_exit="0.12638",
+        #: NET OF THE FUNDING REALLY PAID (Vincent, 2026-10-14, « ok sur tout »)
+        funding_usd="-0.12", net_usd="9.14", r_net="5.57")),
     "cycle-not-executed": lambda: tn.cycle(1, "HBAR", dict(CYCLE, stage="not_filled")),
     "cycle-rejected": lambda: tn.cycle(1, "HBAR", dict(
         CYCLE, why="Insufficient margin to place order.", stage="rejected")),
-    "no-trade": lambda: tn.no_trade(1, "HBAR", why_text=(
-        "a position is already open on HBAR: one trade at a time")),
-    "exit": lambda: tn.exited(1, "HBAR", reason="trailing stop", res=tn.result([
-        {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209"},
-        {"side": "A", "px": "0.13096", "sz": "147", "fee": "0.0087"},
-        {"side": "A", "px": "0.12410", "sz": "295", "fee": "0.0165"}], stop="0.10161"), page=TRADE_PAGE),
+    #: ONE TRADE PER MARKET, NAMED (Vincent, 2026-10-14, « ok sur tout »)
+    "no-trade": lambda: tn.no_trade(1, "HBAR", why_text="one trade per market · #1 open on HBAR"),
+    "exit": lambda: tn.exited(1, "HBAR", reason="trailing stop", res=tn.net_result([
+        {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209", "time": 1},
+        {"side": "A", "px": "0.13096", "sz": "147", "fee": "0.0087", "time": 3},
+        {"side": "A", "px": "0.12410", "sz": "295", "fee": "0.0165", "time": 4}], [HBAR_FUNDING],
+        coin="HBAR", stop="0.10161"), page=TRADE_PAGE),
     #: CLOSE POSITION, pressed on the web (2026-10-05): the exit, and the close
     #: that found no buyer after its attempts.
-    "exit-closed-by-you": lambda: tn.exited(1, "HBAR", reason="closed by you", res=tn.result([
-        {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209"},
-        {"side": "A", "px": "0.11020", "sz": "442", "fee": "0.0219"}], stop="0.10161"), page=TRADE_PAGE),
+    "exit-closed-by-you": lambda: tn.exited(1, "HBAR", reason="closed by you", res=tn.net_result([
+        {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209", "time": 1},
+        {"side": "A", "px": "0.11020", "sz": "442", "fee": "0.0219", "time": 4}], [HBAR_FUNDING],
+        coin="HBAR", stop="0.10161"), page=TRADE_PAGE),
     "alert-close-not-complete": lambda: tn.alert(1, "HBAR", (
         "the close is not complete after 5 attempts — 221 still held, under its stop; "
         "press Close position again")),
+    #: THE RULE AFTER THE FILL (lot 6b, validated by Vincent 2026-10-14): its exit said by its reason, and an
+    #: incomplete exit said as it is — what remains open, the stop Testnet holds, a human check
+    "exit-time-exit": lambda: tn.exited(1, "HBAR", reason="time exit", res=tn.net_result([
+        {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209", "time": 1},
+        {"side": "A", "px": "0.11020", "sz": "442", "fee": "0.0219", "time": 4}], [HBAR_FUNDING],
+        coin="HBAR", stop="0.10161"), page=TRADE_PAGE),
+    "exit-thesis-exit": lambda: tn.exited(1, "HBAR", reason="thesis exit", res=tn.net_result([
+        {"side": "B", "px": "0.10532", "sz": "442", "fee": "0.0209", "time": 1},
+        {"side": "A", "px": "0.10390", "sz": "442", "fee": "0.0206", "time": 4}], [HBAR_FUNDING],
+        coin="HBAR", stop="0.10161"), page=TRADE_PAGE),
+    "alert-rule-exit-stop-resting": lambda: _rule_stalled([{"coin": "HBAR", "reduceOnly": True, "isTrigger": True,
+                                                           "triggerPx": "0.10161", "sz": "221"}], "221"),
+    "alert-rule-exit-no-stop": lambda: _rule_stalled([], "221"),
     "alert-not-protected": lambda: tn.alert(1, "HBAR", (
         "position NOT protected — the stop at 0.10161 was not accepted (rejected); "
         "retrying")),

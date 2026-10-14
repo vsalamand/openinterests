@@ -37,7 +37,7 @@ def _read_fills(address, *, timeout=8) -> list:
         return json.loads(r.read())
 
 
-def fills(root, address, journal, *, read=_read_fills) -> dict:
+def fills(root, address, journal, *, read=None) -> dict:
     """{oid: [fill, …]} of our orders: the kept ones, completed by one read when
     the executor's journal holds a filled order not yet known. Unreadable: the
     kept ones only."""
@@ -52,7 +52,7 @@ def fills(root, address, journal, *, read=_read_fills) -> dict:
     filled = {acked.get(e["cloid"]) for e in journal if e.get("event") == "fill"} - {None}
     if filled - set(kept) and address:
         try:
-            for x in read(address):
+            for x in (read or _read_fills)(address):
                 if x.get("oid") in filled:
                     kept.setdefault(int(x["oid"]), [])
                     if x not in kept[int(x["oid"])]:
@@ -62,6 +62,64 @@ def fills(root, address, journal, *, read=_read_fills) -> dict:
         except Exception:                               # noqa: BLE001
             pass
     return kept
+
+
+FUNDING_FILE = "web-funding.json"
+#: HYPERLIQUID'S `userFunding` PAGE: at most 500 rows from `startTime` on, oldest first
+FUNDING_PAGE = 500
+
+
+def _read_funding(address, start_ms, *, timeout=8) -> list:
+    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(
+        {"type": "userFunding", "user": address, "startTime": int(start_ms)}).encode(),
+        headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def funding(root, address, *, until_ms: int, now_ms: int, read=None) -> "list | None":
+    """THE FUNDING THE ACCOUNT REALLY PAID OR RECEIVED (swing product mandate, lot 4): Hyperliquid's `userFunding`
+    rows, kept in `web-funding.json` and read on, page by page, from where the last read stopped — only when a
+    trade ended after it (`until_ms`). Unreadable and not covered: None, the net unknown — never zero."""
+    path = Path(root) / FUNDING_FILE if root else None
+    kept = {"rows": [], "next_ms": 0, "read_at_ms": -1}
+    if path is not None:
+        try:
+            kept = json.loads(path.read_text())
+        except (OSError, ValueError):
+            pass
+    if kept["read_at_ms"] >= until_ms:
+        return kept["rows"]
+    if not address:
+        return None
+    rows, start = list(kept["rows"]), kept["next_ms"]
+    try:
+        while True:
+            got = (read or _read_funding)(address, start)
+            rows += got
+            if got:
+                start = max(int(x["time"]) for x in got) + 1
+            if len(got) < FUNDING_PAGE:
+                break
+    except Exception:                                   # noqa: BLE001
+        return None
+    kept = {"rows": rows, "next_ms": start, "read_at_ms": now_ms}
+    if path is not None:
+        try:
+            path.write_text(json.dumps(kept))
+        except OSError:
+            pass
+    return rows
+
+
+def net_of(f, orders, known, funding_rows) -> "dict | None":
+    """A trade's net from its own fills (`testnet.net_result`): its entry's and its exit's, whatever the order, and
+    the funding inside it. No fill known: None."""
+    from . import testnet
+    xs = [x for o in orders for x in known.get(o.get("oid") or -1, [])]
+    if not xs:
+        return None
+    return testnet.net_result(xs, funding_rows, coin=f["instrument"], stop=f["initial_stop"], short=ui.is_short(f))
 
 
 def _avg(xs) -> "Decimal | None":
@@ -103,10 +161,11 @@ def positions_body(fiches, *, marks, capture) -> str:
 
 # -- Journal -----------------------------------------------------------------------------
 
-def closed_trades(fiches, *, summary, closes) -> list:
+def closed_trades(fiches, *, summary, closes, nets=None) -> list:
     """EVERY CLOSED TRADE, newest first — a recommendation's as a Momentum plan's (2026-10-13): `(close instant,
-    the trade's view, P&L in dollars, R or None)`, as the trader measured them. The Journal and Performance read
-    this one list."""
+    the trade's view, P&L in dollars, R or None)`, as the trader measured them — or, given `nets` ({intention:
+    `net_of`}), NET after fills, fees and the funding really paid (swing product mandate, lot 4), None when unknown.
+    The Journal and Performance read this one list."""
     out = []
     for f in fiches:
         for v in market.trade_views(f):
@@ -114,8 +173,39 @@ def closed_trades(fiches, *, summary, closes) -> list:
             t = summary.get(intention) or {}
             if t.get("closed"):
                 at = closes.get(intention) or 0
-                out.append((at, v, D(t["closed"]["pnl_usd"]), t["closed"].get("r")))
+                if nets is None:
+                    out.append((at, v, D(t["closed"]["pnl_usd"]), t["closed"].get("r")))
+                else:
+                    n = nets.get(intention) or {}
+                    out.append((at, v, n.get("net_usd"), n.get("r_net")))
     return sorted(out, key=lambda x: -x[0])
+
+
+def reference_net(f) -> "tuple | None":
+    """A PLAN NOT TAKEN, NET (lot 4): `(net, R net, False)` from its ended reference follow (`follow.py`, taker fees
+    and every hour of funding), `(None, None, False)` while incomplete — shown « — », never the gross; None
+    without an exit."""
+    res = f.get("result") or {}
+    if not (res.get("exit") or {}).get("price"):
+        return None
+    if res.get("state") == "final" and res.get("net_usd") is not None:
+        return (D(str(res["net_usd"])), D(str(res["final_r_net"])) if res.get("final_r_net") is not None else None,
+                False)
+    return None, None, False
+
+
+def reference_rows(fiches) -> list:
+    """THE REFERENCE READING (swing product mandate, lot 4): every plan whose reference follow has ended, taken or
+    not, with its net — `follow.py`'s, after taker fees and the funding of every hour — or None while incomplete."""
+    out = []
+    for f in fiches:
+        res = f.get("result") or {}
+        if not (res.get("exit") or {}).get("price"):
+            continue
+        known = res.get("state") == "final" and res.get("net_usd") is not None
+        out.append({"strategy": ui.strategy_name(f), "usd": D(str(res["net_usd"])) if known else None,
+                    "r": D(str(res["final_r_net"])) if known and res.get("final_r_net") is not None else None})
+    return out
 
 
 def _card(label, total, n, word, r_sum, incomplete=False, unknown=0):
@@ -129,27 +219,43 @@ def _card(label, total, n, word, r_sum, incomplete=False, unknown=0):
             f'{" · incomplete" if incomplete else ""}{f" · {unknown} unknown" if unknown else ""}</span></div>')
 
 
-def _realized(taken) -> str:
-    """The realized P&L card of these closed trades."""
-    return _card("Realized P&amp;L", sum((x[2] for x in taken), D(0)) if taken else None, len(taken), "trade",
-                 sum((D(str(x[3])) for x in taken if x[3] is not None), D(0)))
+def _realized(taken, label="Realized P&amp;L") -> str:
+    """The realized P&L card of these closed trades; a net unknown counted apart, never as zero."""
+    known = [x for x in taken if x[2] is not None]
+    return _card(label, sum((x[2] for x in known), D(0)) if known else None, len(taken), "trade",
+                 sum((D(str(x[3])) for x in known if x[3] is not None), D(0)), unknown=len(taken) - len(known))
 
 
-def journal_body(fiches, *, summary, closes) -> str:
-    """Taken by default, Not taken beside it — the same figures on both."""
-    taken, not_taken = closed_trades(fiches, summary=summary, closes=closes), []
+RULE_EXITS = {"thesis exit": "Thesis exit", "time exit": "Time exit"}
+
+
+def _outcome(summary, f) -> "str | None":
+    return ((summary.get((f.get("approval") or {}).get("intention_id")) or {}).get("closed") or {}).get("outcome")
+
+
+def journal_body(fiches, *, summary, closes, nets=None) -> str:
+    """Taken by default, Not taken beside it — the same figures on both. Given `nets`, each trade NET, its
+    strategy named on its line (swing product mandate, lot 4)."""
+    taken, not_taken = closed_trades(fiches, summary=summary, closes=closes, nets=nets), []
     for f in fiches:
         if f["status"] == "closed" and f["execution"]["state"] == "not entered" \
                 and not f.get("trades"):
-            not_taken.append((market.ended_at(f), f, market.reference_outcome(f)))
+            #: NET SINCE LOT 4 (Vincent, 2026-10-14, « ok sur tout »): the follow's net, « — » while incomplete
+            not_taken.append((market.ended_at(f), f, market.reference_outcome(f) if nets is None
+                              else reference_net(f)))
     not_taken.sort(key=lambda x: -x[0])
     card = _card
 
     rows_t = "".join(
         f'<a class="row ledger" href="{h(f["href"])}">{ui.logo(f["instrument"])}<div class="mid">'
         f'<div class="name">{ui.name(f["instrument"])}</div><div class="sub">{market.close_word(f)} · '
-        f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px {"neg" if pnl < 0 else "pos"}">'
-        f'{h(money(pnl))}</div><div class="fig sec">{h(market.r_text(r)) if r is not None else ""}</div></div></a>'
+        #: THE RULE AFTER THE FILL'S EXIT, SAID (lot 6b): « Thesis exit », « Time exit »
+        + (f'{h(RULE_EXITS[_outcome(summary, f)])} · ' if _outcome(summary, f) in RULE_EXITS else "")
+        + (f'{h(ui.strategy_name(f))} · ' if nets is not None else "")
+        + f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px '
+        f'{"sec" if pnl is None else "neg" if pnl < 0 else "pos"}">'
+        f'{h(money(pnl)) if pnl is not None else "—"}</div><div class="fig sec">'
+        f'{h(market.r_text(r)) if r is not None else ""}</div></div></a>'
         for at, f, pnl, r in taken) or '<div class="empty">No trade closed yet.</div>'
     #: A PLAN NOT TAKEN OPENS ITS PAGE when it was sent with a number (2026-10-07)
     open_ = lambda f: (f'<a class="row ledger" href="{h(ui.page_href(f))}">' if (f.get("approval") or {}).get("number")
@@ -159,16 +265,21 @@ def journal_body(fiches, *, summary, closes) -> str:
         f'{open_(f)}{ui.logo(f["instrument"])}<div class="mid"><div class="name">{ui.name(f["instrument"])}</div>'
         f'<div class="sub">{"Stop crossed" if (f.get("entry_window") or {}).get("state") == "invalidated" else "Plan ended"}'
         f' · {h(market._day(end))}</div></div><div class="end">'
-        f'<div class="px {"neg" if ref and ref[0] < 0 else "pos" if ref and ref[0] > 0 else "sec"}">'
-        f'{h(money(ref[0])) if ref else "—"}</div><div class="fig sec">'
+        f'<div class="px {"neg" if ref and ref[0] is not None and ref[0] < 0 else "pos" if ref and ref[0] is not None and ref[0] > 0 else "sec"}">'
+        f'{h(money(ref[0])) if ref and ref[0] is not None else "—"}</div><div class="fig sec">'
         f'{h(market.r_text(ref[1])) if ref and ref[1] is not None else ""}{" · incomplete" if ref and ref[2] else ""}'
         f'</div></div>{close_(f)}'
         for end, f, ref in not_taken) or '<div class="empty">No plan ended without a trade.</div>'
     refs = [x[2] for x in not_taken if x[2]]
-    t_card = _realized(taken)
-    n_card = card("Reference P&amp;L", sum((r[0] for r in refs), D(0)) if refs else None, len(not_taken), "plan",
-                  sum((r[1] for r in refs if r[1] is not None), D(0)), any(r[2] for r in refs),
-                  unknown=len(not_taken) - len(refs))
+    t_card = _realized(taken, "Net P&amp;L" if nets is not None else "Realized P&amp;L")
+    if nets is None:
+        n_card = card("Reference P&amp;L", sum((r[0] for r in refs), D(0)) if refs else None, len(not_taken), "plan",
+                      sum((r[1] for r in refs if r[1] is not None), D(0)), any(r[2] for r in refs),
+                      unknown=len(not_taken) - len(refs))
+    else:
+        known = [r for r in refs if r[0] is not None]
+        n_card = card("Reference · net", sum((r[0] for r in known), D(0)) if known else None, len(not_taken), "plan",
+                      sum((r[1] for r in known if r[1] is not None), D(0)), unknown=len(not_taken) - len(known))
     js = ('<script>(function(){var b=document.querySelectorAll(".jseg .sg");b.forEach(function(x){'
           'x.addEventListener("click",function(){b.forEach(function(y){y.classList.toggle("sgon",y===x);});'
           'document.querySelectorAll("[data-view]").forEach(function(v){v.hidden=v.dataset.view!==x.dataset.v;});});});})();'
@@ -182,7 +293,58 @@ def journal_body(fiches, *, summary, closes) -> str:
 
 # -- Performance -------------------------------------------------------------------------
 
-def performance_body(fiches, *, summary, closes, positions) -> str:
+def performance_body(fiches, *, summary, closes, positions, nets=None) -> str:
+    if nets is not None:
+        return performance_net(fiches, summary=summary, closes=closes, positions=positions, nets=nets)
+    return _performance_gross(fiches, summary=summary, closes=closes, positions=positions)
+
+
+def performance_net(fiches, *, summary, closes, positions, nets) -> str:
+    """PERFORMANCE NET, PER STRATEGY AND FOR THE PORTFOLIO (swing product mandate, revision 4, lot 4): two readings
+    never summed — the trades executed, net after fills, fees and the funding really paid, and the reference plans
+    followed, net after taker fees and funding —, the count beside every total; the win rate of the executed; the
+    positions open now. No threshold: a few trades never make a strategy a winner."""
+    from . import ledger
+    taken = closed_trades(fiches, summary=summary, closes=closes, nets=nets)
+    executed = [{"strategy": ui.strategy_name(x[1]), "usd": x[2], "r": None if x[3] is None else D(str(x[3]))}
+                for x in taken]
+    got = ledger.readings(executed=executed, reference=reference_rows(fiches))
+    held = sum(1 for f in positions if ui.is_open(f))
+    ex, ref = got["executed"]["portfolio"], got["reference"]["portfolio"]
+    won, lost = ex["won"], ex["n"] - ex["unknown"] - ex["won"]
+
+    def card(label, t, word):
+        v = t["usd"]
+        cls = "" if v is None or v == 0 else "neg" if v < 0 else "pos"
+        return (f'<div class="acct"><div><i>{label}</i><b class="{cls}">{"—" if v is None else money(v)}</b></div>'
+                f'<span>{h(ledger.count_text(t, word))}</span></div>')
+    body = ('<div class="ptitle">Performance</div>' + card("Executed · net", ex, "trade")
+            + card("Reference · net", ref, "plan")
+            + f'<div class="acct"><div><i>Win rate</i><b>{f"{round(100 * won / (won + lost))} %" if won + lost else "—"}'
+              f'</b></div><span>{won} won · {lost} lost</span></div>'
+            + f'<div class="acct"><div><i>Open</i><b>{held}</b></div>'
+              f'<span>{"position" if held == 1 else "positions"}</span></div>'
+            + '<div class="lh"><span>Strategy · Reference</span><span>Executed</span></div>')
+    names = sorted(set(got["executed"]["by_strategy"]) | set(got["reference"]["by_strategy"]),
+                   key=lambda k: (-got["executed"]["by_strategy"].get(k, {"n": 0})["n"], k))
+    none = {"usd": None, "r": None, "n": 0, "unknown": 0, "won": 0}
+    for name in names:
+        e = got["executed"]["by_strategy"].get(name, none)
+        r = got["reference"]["by_strategy"].get(name, none)
+        ref_text = ("Reference " + (money(r["usd"]) + " · " if r["usd"] is not None else "— · ")
+                    + ledger.count_text(r, "plan")) if r["n"] else "No reference"
+        v = e["usd"]
+        body += (f'<div class="row ledger"><div class="mid"><div class="name">{h(name)}</div>'
+                 f'<div class="sub">{h(ref_text)}</div></div>'
+                 f'<div class="end"><div class="px {"sec" if v is None else "neg" if v < 0 else "pos" if v > 0 else "sec"}">'
+                 f'{h(money(v)) if v is not None else "—"}</div><div class="fig sec">{h(ledger.count_text(e, "trade"))}'
+                 f'</div></div></div>')
+    if not names:
+        body += '<div class="empty">No trade closed yet.</div>'
+    return body
+
+
+def _performance_gross(fiches, *, summary, closes, positions) -> str:
     """PERFORMANCE IN THE CURRENT DESIGN (Vincent, 2026-10-13): the Journal's closed trades (`closed_trades`, one
     source) — their realized P&L in dollars and R, their win rate —, the positions open now (`positions`, as
     Positions lists them), and the closed trades split by strategy."""
@@ -218,7 +380,8 @@ def _head(coin, back, f=None) -> str:
     return market.head(coin, None, back=back, strategy=ui.strategy_name(f) if f else "").replace('<div class="end"><div class="px" data-px>—</div></div>', "")
 
 
-def trade_page(f, *, orders, known, candles, marks, closed_info) -> str:
+def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, capture=None, oi_24h=None,
+               funding_rows=None) -> str:
     """ONE CLOSED TRADE, in the template of the plan and the position (Vincent,
     2026-10-07): the chart framed on its period with its entry, stop and Target, then
     the trade block — frozen at its entry, its exit the one Testnet filled."""
@@ -234,6 +397,23 @@ def trade_page(f, *, orders, known, candles, marks, closed_info) -> str:
                        {"price": float(pos["stop"]), "title": "Stop", "color": "#ef5350"},
                        {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
     sale = [o for o in orders if o.get("intent") == "take_profit"]
+    if top is not None and f.get("rec_signal") is not None:
+        #: A CLOSED RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13)
+        from . import trade_view
+        if p:
+            trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
+            #: THE SIGNAL'S TIMEFRAME FIRST, in every state (Vincent, 2026-10-13: PYTH #76's divergence is Daily)
+            p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
+                     abc=(trig or {}).get("abc") or p["abc"],
+                     cvd={"symbol": top["cvd_pair"]} if top.get("cvd_pair") else None)
+        values = (capture or {}).get("ctx", {}).get(coin)
+        body = trade_view.closed_page(
+            f, top=top, p=p, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
+            stop=D(str(pos["stop"])), fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
+            opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"], capture=capture,
+            perps=market.perps(values, before=(oi_24h or {}).get(coin)),
+            net=net_of(f, orders, known, funding_rows))
+        return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
     block = market.closed_block(
         f, coin=coin, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
         stop=D(str(pos["stop"])), sale_qty=sale[-1]["qty"] if sale else D(str(pos["size"])),
@@ -262,8 +442,8 @@ def ended_page(f, *, candles) -> str:
     return ui.shell(f"{ui.short(coin)} plan", "Journal", body, tabs=False)
 
 
-def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, positions=None,
-          journal=None) -> dict:
+def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
+          journal=None, tops=None, read_funding=None) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
@@ -277,12 +457,27 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, p
     trades_log = market.read_lines(trader.paths(root)["trades"]) if root else []
     summary, closes = testnet.by_intention(trades_log), market.closed_at(trades_log)
     known = fills(root, address, log, read=read)
+    from . import capture as cap
+    oi_24h = (cap.open_interests_at(root, capture["t_ms"] - cap.D_MINUS_1_MS)
+              if tops and root and (capture or {}).get("t_ms") else {})
     journal = log
+    #: THE FUNDING REALLY PAID (lot 4), read on only when a trade closed after the last read
+    last = max(closes.values(), default=0)
+    funding_rows = funding(root, address, until_ms=last, now_ms=last, read=read_funding) if root and last else None
+    #: EACH CLOSED TRADE'S NET (lot 4), from its fills and the funding really paid
+    nets = {}
+    for v in (v for plan in listed for v in market.trade_views(plan)):
+        i = v["approval"]["intention_id"]
+        if (summary.get(i) or {}).get("closed"):
+            got = net_of(v, market.orders_of(journal, v, entry_avg=((summary[i].get("entry") or {}).get("avg"))),
+                         known, funding_rows)
+            nets[i] = got or {}
     files = {"positions.html": ui.shell("Positions", "Positions",
                                         positions_body(positions, marks=marks, capture=capture)),
-             "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes)),
+             "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes,
+                                                                         nets=nets)),
              "performance.html": ui.shell("Performance", "Performance", performance_body(
-                 listed, summary=summary, closes=closes, positions=positions))}
+                 listed, summary=summary, closes=closes, positions=positions, nets=nets))}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):
         coin, n = f["instrument"], f["approval"]["number"]
@@ -292,7 +487,8 @@ def pages(fiches, *, root, capture, marks, account, address, read=_read_fills, p
         candles = chart.load_candles(root, coin) if root else []
         if t.get("closed"):
             files[ui.file_of(f["href"])] = trade_page(
-                f, orders=orders, known=known, candles=candles, marks=marks, closed_info=t.get("closed"))
+                f, orders=orders, known=known, candles=candles, marks=marks, closed_info=t.get("closed"),
+                top=(tops or {}).get(f["plan_id"]), capture=capture, oi_24h=oi_24h, funding_rows=funding_rows)
         files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
         #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
         files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])
