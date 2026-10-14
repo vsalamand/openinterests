@@ -35,14 +35,18 @@ CAP = {"t_ms": NOW, "ctx": {"IO": ["6700000", "0.16493", "0.165", "0.000013", "2
 def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     page = _decide(tmp_path, io(), CAP)
     t = text(page)
-    assert t[t.index("IO-USD"):t.index("Entry")] == ["IO-USD", "Short", "Ttttt", "·", "signal 21 h ago", "·", "2 h left"]
+    assert t[t.index("IO-USD"):t.index("Why")] == ["IO-USD", "Short", "Ttttt", "·", "signal 21 h ago", "·", "2 h left"]
+    #: THE SIGNAL BEFORE THE ORDER (Vincent, 2026-10-13): Why's event and chart, then the order, the conditions, the context
+    assert t.index("Why") < t.index("Entry") < t.index("Conditions") < t.index("Context")
+    assert page.index('class="sec">Why') < page.index('class="tb"') < page.index('class="cond"')
     #: the order's limit at the Testnet price the page reads (0.165), the stop and Target from it, the RR once
     card = t[t.index("Entry"):t.index("Reading the decision…")]
     assert card == ["Entry", "≥ $0.16500", "Stop", "$0.17951", "+8.8 %", "Target", "$0.13022", "−21.1 %",
                     "RR", "2.4", "Risk", "—", "Size", "— · unavailable"]                # no profile read: no size
-    why = t[t.index("Why"):t.index("Context")]
-    assert why[:4] == ["Why", "Bearish divergence", "RSI 67.7 → 64.1", "· Daily · 12 Oct 18:00"]
-    assert why[-6:] == ["Conditions", "Detection", "Now · 15:40", "Vol 24h · > $5M", "—", "$2.9M"]
+    why = t[t.index("Why"):t.index("Entry")]
+    assert why == ["Why", "Bearish divergence", "RSI 67.7 → 64.1", "· Daily · 12 Oct 18:00"]
+    cond = t[t.index("Conditions"):t.index("Context")]
+    assert cond == ["Conditions", "Detection", "Now · 15:40", "Vol 24h · > $5M", "—", "$2.9M"]
     ctx = t[t.index("Context"):]
     assert ctx[:5] == ["Context", "CVD 24h spot · buys − sells", "— not read", "Book ±5 % · bids − asks", "— not read"]
     assert "OI · 24h" in ctx and "Funding · longs pay" in ctx and ctx[-1] == "Spot · Binance, Coinbase · Perps · Hyperliquid · 15:40"
