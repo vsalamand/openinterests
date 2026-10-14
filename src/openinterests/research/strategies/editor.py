@@ -284,7 +284,12 @@ class Editor:
                 label = words.LABELS.get(head)
                 row["reasons"] = [f"{label[0]} · {rest}" if label and rest else r["why"]]
             rows.append(row)
-        return {"observed": o, "records": rows}
+        #: BY MARKET (UX-1, Vincent 2026-10-14): its newest line first, the markets by their newest line
+        markets = {}
+        for row in rows:
+            markets.setdefault(row["instrument"], []).append(row)
+        return {"observed": o, "records": rows,
+                "markets": [{"instrument": k, "records": v} for k, v in markets.items()]}
 
     def restore(self, ident) -> dict:
         try:

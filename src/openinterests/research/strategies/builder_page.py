@@ -29,6 +29,8 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "border-radius:999px;padding:2px 10px;border:1px solid #2A2A2F;color:#9A9A96}.chipst.draft{color:#FBBF24;border-color:transparent;"
        "background:rgba(251,191,36,.12)}.chipst.on{color:#4ADE80;border-color:transparent;background:rgba(74,222,128,.12)}"
        ".d-obs{background:#0F1D33;color:#58A6FF}.kcard.obsr{cursor:default;border-left-color:#2A2A2F}.kcard.obsr .ksub{color:#6E6E6A;font-size:12.5px;margin-top:2px}"
+       ".obsl{display:flex;gap:10px;align-items:flex-start;margin-top:8px;padding-top:8px;border-top:1px solid #1E1E22}"
+       ".knm+.obsl{border-top:0;padding-top:0;margin-top:6px}.obsl .kmid{display:flex;flex-direction:column;gap:2px}"
        ".bmenu{position:absolute;right:16px;top:56px;background:#18181C;border:1px solid #2A2A2F;border-radius:12px;padding:6px;z-index:9}"
        ".bmenu a,.bmenu button{display:block;width:100%;text-align:left;border:0;background:none;color:#F2F2F0;padding:9px 12px;"
        "border-radius:8px;font:inherit;text-decoration:none;cursor:pointer}.bmenu .off{color:#6E6E6A;cursor:default}"
@@ -747,14 +749,16 @@ SCRIPT = r"""
   function observedList() {
     if (!S.observed) return;
     fetch(api + "/observed", {cache: "no-store"}).then(function (r) { return r.json(); }).then(function (j) {
-      var rs = j.records || [], h = '<div class="bst"><span class="dir d-obs">Since ' + esc(day(Date.parse(j.observed.since))) + "</span></div>";
-      h += rs.length ? '<div class="klist">' + rs.map(function (r) {
-        var plan = r.kind === "plan", side = plan ? '<span class="dir ' + (r.direction === "short" ? "d-short" : "d-long") + '">' +
-          (r.direction === "short" ? "Short" : "Long") + "</span>" : '<span class="dir d-both">No plan</span>';
-        return '<div class="kcard obsr"><div class="kmid"><div class="knm">' + esc(r.instrument) + " " + side + '</div><div class="kval">' +
-          (plan ? esc(["Entry " + r.entry, "Stop " + r.stop, "Target " + r.target].join(" · ")) + "</div>" : "</div>") +
-          r.reasons.map(function (x) { return '<div class="ksub">' + esc(x) + "</div>"; }).join("") +
-          '</div><span class="kstate off">' + esc(day(Date.parse(r.close))) + "</span></div>"; }).join("") + "</div>" : '<div class="bempty">Nothing yet</div>';
+      //: BY MARKET (UX-1, Vincent 2026-10-14): one card a market, its newest line first; the markets by their newest line
+      var gs = j.markets || [], h = '<div class="bst"><span class="dir d-obs">Since ' + esc(day(Date.parse(j.observed.since))) + "</span></div>";
+      h += gs.length ? '<div class="klist">' + gs.map(function (g) {
+        return '<div class="kcard obsr"><div class="kmid"><div class="knm">' + esc(g.instrument) + "</div>" + g.records.map(function (r) {
+          var plan = r.kind === "plan", side = plan ? '<span class="dir ' + (r.direction === "short" ? "d-short" : "d-long") + '">' +
+            (r.direction === "short" ? "Short" : "Long") + "</span>" : '<span class="dir d-both">No plan</span>';
+          return '<div class="obsl"><div class="kmid"><div class="kval">' + side + (plan ? " " + esc(["Entry " + r.entry, "Stop " + r.stop, "Target " + r.target].join(" · ")) : "") +
+            "</div>" + r.reasons.map(function (x) { return '<div class="ksub">' + esc(x) + "</div>"; }).join("") +
+            '</div><span class="kstate off">' + esc(day(Date.parse(r.close))) + "</span></div>"; }).join("") + "</div></div>"; }).join("") + "</div>"
+        : '<div class="bempty">Nothing yet</div>';
       el("bobs").innerHTML = h; }); }
   function day(ms) { return new Date(ms).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}).replace(",", ""); }
   function render() { top(); nav(); universe(); criteria(); wireCriteria(); levels(); risk(); trade(); observedList(); loadPreview(); }

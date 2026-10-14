@@ -57,6 +57,28 @@ def test_the_editor_lists_the_observed_records_since_the_observation_in_the_buil
     assert none["reasons"] == ["Trend · daily history too short"]
 
 
+def test_the_observed_list_is_grouped_by_market_newest_first(root):
+    """UX-1 validated by Vincent (2026-10-14): one group per market, its most recent line first; the markets
+    ordered by their latest line, newest first; a « No plan » line stays under its market."""
+    saved(root, "fade")
+    store.observe(root, "fade", now=SINCE)
+
+    def plan(coin, close):
+        return {"id": f"fade--{coin}-{close}", "instrument": coin, "direction": "long",
+                "entry": {"worst_entry": "1"}, "stop": "0.9", "target": {"price": "1.2"}, "valid_until": close,
+                "verdicts": [{"element": "m.rsi", "label": "RSI 14", "value": "60", "at_ms": 0}]}
+    for close, plans, none in (("2026-10-12T12:00:00.000Z", [plan("ETH", "12")], {"PONS": "m.rsi: no value"}),
+                               ("2026-10-13T00:00:00.000Z", [plan("SOL", "00")], {}),
+                               ("2026-10-13T08:00:00.000Z", [plan("ETH", "08")], {"PONS": "m.rsi: still none"})):
+        obs.write(root, {"fade": {"version": 1, "sha256": "x", "close": close, "at": close[:-8] + "02.000Z",
+                                  "plans": plans, "not_issued": none}})
+    got = ed.Editor(root).observed("fade")["markets"]
+    assert [(g["instrument"], [(r["kind"], r["close"][8:13]) for r in g["records"]]) for g in got] == [
+        ("ETH", [("plan", "13T08"), ("plan", "12T12")]),
+        ("PONS", [("not_issued", "13T08"), ("not_issued", "12T12")]),
+        ("SOL", [("plan", "13T00")])]
+
+
 def test_the_strategies_list_says_observed(root):
     saved(root, "fade")
     store.observe(root, "fade", now=NOW)
