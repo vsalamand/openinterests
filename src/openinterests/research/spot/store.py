@@ -7,7 +7,7 @@
 
 - a MEASURE: venue, market, period, open and close instants (UTC ms; the close is open + period,
   the instant every venue and Hyperliquid share), base volume, quote volume, taker buy and taker sell
-  in base units (None when the venue's candle carries no side), trade count;
+  in base units and in quote units (None when the venue's candle carries no side), trade count;
 - a GAP: the candles opening in [from, to) that the venue did not serve, and why. A gap is recorded,
   never filled; no measure stands in for it.
 
@@ -21,7 +21,7 @@ from pathlib import Path
 
 DEFAULT_ROOT = Path("/var/lib/openinterests/spot")
 PERIODS = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
-FIELDS = ("volume", "quote_volume", "taker_buy", "taker_sell", "trades")
+FIELDS = ("volume", "quote_volume", "taker_buy", "taker_sell", "taker_buy_quote", "taker_sell_quote", "trades")
 
 
 class Unclosed(ValueError):
