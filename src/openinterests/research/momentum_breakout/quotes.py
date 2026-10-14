@@ -37,10 +37,21 @@ def _leverage(qty, limit, plan, free, max_leverage) -> "tuple[int | None, str]":
                      short=tn.is_short(plan), free=free, max_leverage=max_leverage)
 
 
-def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage) -> "tuple[dict | None, str]":
+def _above_sealed(size, sealed_qty) -> str:
+    """THE SEALED FICHE'S QUANTITY CAP (Vincent, 2026-10-13): sealed on the allocated capital when the order was
+    proposed; a size above it — the allocation raised since — would be refused by the runner at the send."""
+    if sealed_qty is None or D(str(size)) <= D(str(sealed_qty)):
+        return ""
+    return (f"the size {size} is above the {D(str(sealed_qty)).normalize():f} sealed when this order was proposed: "
+            "the allocated capital changed since")
+
+
+def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
+          sealed_qty=None) -> "tuple[dict | None, str]":
     """`(quote, "")` at the book price read now (the ask for a long, the bid for a short), or
     `(None, why)` — the trader's rule exactly: limit 0.2 % beyond the book, never beyond the plan's
-    limit; the size at that limit; the isolated leverage by the margin rule on the free margin `free` (`margin.choose`)."""
+    limit; the size at that limit, within the sealed fiche's quantity `sealed_qty`; the isolated leverage
+    by the margin rule on the free margin `free` (`margin.choose`)."""
     short = tn.is_short(plan)
     if short:
         first = tn.short_order_limit(book, sz_decimals)
@@ -57,6 +68,9 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage) -
     size, why = tn.size_at(plan, limit, sz_decimals)
     if size is None:
         return None, why
+    why = _above_sealed(size, sealed_qty)
+    if why:
+        return None, why
     lev, why = _leverage(size, limit, plan, free, max_leverage)
     if lev is None:
         return None, why
@@ -64,7 +78,8 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage) -
     lim = D(str(limit))
     return {"limit_px": str(limit), "qty": str(size), "book": str(book), "side": "short" if short else "long",
             "leverage": lev, "margin": mg.ISOLATED,
-            "base": str(plan["reference_capital_usd"]), "stop": str(stop),
+            #: THE BASE THE VALUE IS CAPPED ON: the allocated capital (Vincent, 2026-10-13)
+            "base": format(tn.allocated(plan), "f"), "stop": str(stop),
             "risk_usd": str((size * abs(lim - stop)).quantize(D("0.01"))),
             "notional_usd": str((size * lim).quantize(D("0.01"))),
             #: THE RISK THE SIZE WAS COMPUTED ON, and where it comes from (Vincent, 2026-10-12): the strategy's
@@ -73,10 +88,11 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage) -
             "risk_basis": plan["risk_budget"]["basis"], "risk_allocated_usd": plan["risk_budget"]["allocated_usd"]}, ""
 
 
-def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage) -> str:
+def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage, sealed_qty=None) -> str:
     """"" when the quote can be sent AS IT IS now, else why not: the book has moved past its limit
-    (an IOC there would not fill), or the size the rule gives at its limit is not its size (the base, the
-    profile's allocated capital or max risk — read with `plan` —, or the stop changed), or the isolated
+    (an IOC there would not fill), or the size the rule gives at its limit is not its size (the
+    profile's allocated capital — the value cap — or max risk, read with `plan`, or the stop changed), or it is
+    above the sealed fiche's quantity `sealed_qty`, or the isolated
     leverage the margin rule gives now (on the free margin `free`) is not its leverage."""
     lim = float(q["limit_px"])
     if q.get("side") == "short":
@@ -89,6 +105,9 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage)
         return why
     if D(str(size)) != D(q["qty"]):
         return f"the size at the limit is now {size}, not {q['qty']}"
+    why = _above_sealed(q["qty"], sealed_qty)
+    if why:
+        return why
     lev, why = _leverage(q["qty"], q["limit_px"], plan, free, max_leverage)
     if lev is None:
         return why

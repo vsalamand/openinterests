@@ -73,6 +73,7 @@ from openinterests.research.machine.l4.lifecycle import PROPOSEE, VIVANTE, fin_l
 from openinterests.research.paper.model import signal_number, utc
 
 from openinterests.research import activations
+from openinterests.research import exit_rules as xr
 from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
 
@@ -505,7 +506,8 @@ class Trader:
                               open_orders=reading["open"],
                               undetermined=exposure.get(coin) is UNDETERMINED,
                               in_flight=in_flight, listed=listed, mainnet=main,
-                              divergence=SEND_DIVERGENCE)
+                              divergence=SEND_DIVERGENCE,
+                              numbers={t["coin"]: t["number"] for t in self._trades()})
         if why:
             return self._no_trade(prop, why, out)
         #: SHOWN = SENT (Vincent, 2026-10-12, TIA #70): the order is exactly the quote Confirm submitted —
@@ -530,7 +532,7 @@ class Trader:
         except Exception as exc:                            # noqa: BLE001
             return self._no_trade(prop, f"the free margin could not be read ({type(exc).__name__})", out)
         moved = quotes.sendable(q, plan, book=ask, sz_decimals=szd, free=free,
-                                max_leverage=self._max_leverage.get(coin, 0))
+                                max_leverage=self._max_leverage.get(coin, 0), sealed_qty=prop.get("quantity"))
         if moved:
             return self._no_trade(prop, f"{moved} — confirm again", out)
         limit, size = float(q["limit_px"]), Decimal(q["qty"])
@@ -573,7 +575,8 @@ class Trader:
                    **({"base": plan["base_read"]} if plan.get("base_read") else {}))
         self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
-                    capital=plan["reference_capital_usd"], page=self._page(prop))
+                    #: THE RISK'S SHARE OF THE ALLOCATED CAPITAL it was taken on (swing product mandate, lot 4)
+                    capital=plan["risk_budget"]["allocated_usd"], page=self._page(prop))
 
     def _free_margin(self) -> D:
         """The account's free margin, as Testnet states it (`withdrawable`)."""
@@ -713,7 +716,7 @@ class Trader:
             return
         szd, mark = self._meta()[coin]
         self._divergence(t, mark)
-        if self._close_asked(t) and self._close(t, orders, net, plan, szd, mark):
+        if self._close_asked(t, plan) and self._close(t, orders, net, plan, szd, mark):
             return
         if net is UNDETERMINED:
             episode = sum(1 for l in self.ex.journal.read() if l.get("event") == "undetermined"
@@ -894,6 +897,23 @@ class Trader:
             f"({res.get('why') or res['outcome']}); the stop still covers the whole "
             f"position")), alert=True)
 
+    def _funding(self, fills) -> "list | None":
+        """Hyperliquid's `userFunding` rows from the trade's first fill on, page by page (500 at most each); any
+        failed read: None — the net is then unknown, never the gross."""
+        if not fills:
+            return []
+        start, rows = min(int(f["time"]) for f in fills), []
+        try:
+            while True:
+                got = self.tx._info({"type": "userFunding", "user": self.account, "startTime": start})
+                rows += got
+                if len(got) < 500:
+                    return rows
+                start = max(int(x["time"]) for x in got) + 1
+        except Exception as exc:                            # noqa: BLE001
+            log.warning("funding not read: %s", exc)
+            return None
+
     def _in_flight(self, t) -> bool:
         return any(o["closed"] is None and o["phase"] != RECONCILED
                    for c, o in self.ex.orders().items() if c in t["own"])
@@ -910,9 +930,13 @@ class Trader:
         oids = {o["oid"] for o in orders.values() if o["oid"] is not None}
         fills = [f for f in self._fills() if f.get("oid") in oids]
         short = tn.is_short(plan)
-        res = tn.result(fills, stop=plan["initial_stop"], short=short)
+        #: THE NET, AFTER THE FUNDING REALLY PAID (Vincent, 2026-10-14, « ok sur tout »): unread, unknown
+        res = tn.net_result(fills, self._funding(fills), coin=t["coin"], stop=plan["initial_stop"], short=short)
         yours = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
-        by_you = [o for c, o in orders.items() if c in yours and o["filled"]]
+        #: A CLOSE BY THE RULE AFTER THE FILL IS SAID BY ITS RULE (lot 6b), never « closed by you »
+        ruled = {l["cloid"]: l["rule"] for l in t["log"] if l["event"] == "close_sent" and l.get("rule")}
+        by_rule = [ruled[c] for c, o in orders.items() if c in ruled and o["filled"]]
+        by_you = [o for c, o in orders.items() if c in yours and c not in ruled and o["filled"]]
         #: A CLOSE FOR ITS MARGIN IS SAID SO (review of #894: it read « stop crossed before protection »)
         margin_bounds = {int(l["boundary"]) for l in t["log"] if l["event"] == "close"
                          and str(l.get("why", "")).startswith("margin: ") and l.get("boundary") is not None}
@@ -925,7 +949,7 @@ class Trader:
         sold_at_target = [o for o in orders.values() if o.get("kind") == "take_profit" and o["filled"]]
         margin_why = next((str(l.get("why", "")) for l in reversed(t["log"]) if l["event"] == "close"
                            and str(l.get("why", "")).startswith("margin: ")), "")
-        reason = ("closed by you" if by_you else
+        reason = ("closed by you" if by_you else by_rule[-1] if by_rule else
                   ("cross margin" if "cross margin" in margin_why else "liquidation too close") if for_margin else
                   "stop crossed before protection" if closers else
                   "target" if sold_at_target and not stops else
@@ -934,7 +958,8 @@ class Trader:
                   else "stop")
         if not self._cycle_said(t["ident"], t["number"], t["coin"], "closed", reason=reason,
                                 **{k: res.get(k) for k in ("pnl_usd", "r", "fees_usd", "bought", "sold",
-                                                           "avg_entry", "avg_exit")}):
+                                                           "avg_entry", "avg_exit", "net_usd", "r_net",
+                                                           "funding_usd")}):
             self._say(f"{t['ident']}:exit", tn.exited(t["number"], t["coin"], reason=reason,
                                                       res=res, page=tn.page_of(t["prop"])))
         #: THE TARGET SALE IS PART OF THE EXIT (a third was declared apart until 2026-10-07)
@@ -949,7 +974,8 @@ class Trader:
             at = max(int(f["time"]) for f in exit_fills)
             self._once(f"{t['ident']}:exit_sale", lambda: self._declare_sale(t, avg, size, at))
         self._note("closed", intention_id=t["ident"], outcome=reason,
-                   pnl_usd=str(res["pnl_usd"]), r=None if res["r"] is None else str(res["r"]))
+                   pnl_usd=str(res["pnl_usd"]), r=None if res["r"] is None else str(res["r"]),
+                   **{k: None if res[k] is None else str(res[k]) for k in ("funding_usd", "net_usd", "r_net")})
         self._closing.pop(t["ident"], None)
 
     # -- close position, asked on the web ------------------------------------------------
@@ -972,10 +998,17 @@ class Trader:
         new, self._closes_seen = size != self._closes_seen, size
         return new
 
-    def _close_asked(self, t) -> bool:
+    def _close_asked(self, t, plan=None) -> bool:
         """Each request for this trade noted once, before anything is sent for
-        it; True once a close was asked."""
+        it; True once a close was asked — on the web, or by the RULE AFTER THE
+        FILL the approved proposal says (lot 6b): its request is the trader's
+        own, noted once with its rule, and closes by the same path."""
         known = {l.get("request_id") for l in t["log"] if l["event"] == "close_requested"}
+        why = self._rule_due(t, plan)
+        if why and f"{t['ident']}:{why}" not in known:
+            t["log"].append(self._note("close_requested", intention_id=t["ident"],
+                                       request_id=f"{t['ident']}:{why}", rule=why))
+            known.add(f"{t['ident']}:{why}")
         for r in self._requests():
             if r.get("intention_id") == t["ident"] and r.get("request_id") not in known:
                 line = self._note("close_requested", intention_id=t["ident"],
@@ -983,6 +1016,41 @@ class Trader:
                 t["log"].append(line)
                 known.add(r["request_id"])
         return bool(known)
+
+    def _rule_due(self, t, plan) -> "str | None":
+        """THE RULE AFTER THE FILL (swing product mandate, lot 6b): « time exit » or
+        « thesis exit » when the rule the recommendation carries asks to close now —
+        never for a hold, a plan without a rule, or a rule its sealed proposal does not
+        say (a trade approved before it); never before the entry's fill is read."""
+        entry = next((l for l in reversed(t["log"]) if l["event"] == "entry"), None)
+        if not plan or entry is None or not plan.get("exit_rule"):
+            return None
+        return xr.due(plan["exit_rule"], proposal_text=t["prop"].get("expected_return"),
+                      fill_ms=int(entry["fill_ms"]), now_ms=self._now_ms(),
+                      events=plan.get("exit_events") or (), intention=t["ident"])
+
+    def _rule_stalled(self, t, rule, left) -> str:
+        """A RULE'S CLOSE NOT COMPLETE, SAID AS IT IS (lot 6b, revision 3, Vincent 2026-10-14): the quantity still
+        open, its stop as Testnet holds it now — price and quantity covered, or none — and a human check. Its
+        request is the trader's own, noted once: after its attempts nothing more is sent, so nothing promises a
+        retry."""
+        coin = t["coin"]
+        #: THE STOP AS TESTNET HOLDS IT NOW — read, never the journal's belief; unread: said so
+        try:
+            resting = [o for o in self.tx._info({"type": "frontendOpenOrders", "user": self.account})
+                       if o.get("coin") == coin and o.get("reduceOnly") and o.get("isTrigger")]
+        except Exception:                                   # noqa: BLE001
+            resting = None
+        if resting is None:
+            stop = "stop not read"
+        elif resting:
+            o = max(resting, key=lambda x: D(str(x["sz"])))
+            covered = D(str(o["sz"]))
+            stop = (f"stop {tn.qty_text(D(str(o['triggerPx'])))} resting for {tn.qty_text(covered)}"
+                    + (" ✓" if covered >= left else " only"))
+        else:
+            stop = "NO stop resting"
+        return f"{rule} not complete · {tn.qty_text(left)} {coin} still open · {stop} · check it yourself"
 
     def _close_boundary(self, t) -> int:
         """A close's own boundary in the trade's range, never one used before."""
@@ -1001,16 +1069,19 @@ class Trader:
         if net is not UNDETERMINED and abs(net) <= _EPS:
             return False
         if net is not UNDETERMINED:
-            #: THE REST STAYS PROTECTED: the stop is resized to what is left.
-            self._protect(t, net, self._level(t, plan), szd, mark)
+            #: THE REST STAYS PROTECTED: the stop is resized to what is left — judged on the trade's side, as the
+            #: main path does (2026-10-14: a Short's remainder was rounded, compared and checked as a Long's)
+            self._protect(t, net, self._level(t, plan), szd, mark, short=tn.is_short(plan))
         lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]
         tries = len(lines) - 1 - max(i for i, e in enumerate(lines) if e == "close_requested")
         in_flight = any(o.get("intent") == "close" and o["closed"] is None
                         and o["phase"] != RECONCILED for o in orders.values())
         if not in_flight and tries < MAX_CLOSE_ATTEMPTS:
             boundary = self._close_boundary(t)
+            rule = [l.get("rule") for l in t["log"] if l["event"] == "close_requested"][-1]
             line = self._note("close_sent", intention_id=ident, boundary=boundary,
-                              cloid=client_id(self.ex.candidate, coin, boundary, "close"))
+                              cloid=client_id(self.ex.candidate, coin, boundary, "close"),
+                              **({"rule": rule} if rule else {}))
             t["log"].append(line)
             tries += 1
             try:
@@ -1034,7 +1105,9 @@ class Trader:
                 for c, o in self.ex.orders().items() if c in mine):
             self._closing[ident].update(state="stalled", left=left)
             asked = sum(1 for l in t["log"] if l["event"] == "close_requested")
+            rule = [l.get("rule") for l in t["log"] if l["event"] == "close_requested"][-1]
             self._say(f"{ident}:close_stalled:{asked}", tn.alert(number, coin, (
+                self._rule_stalled(t, rule, D(str(abs(now))))) if rule else (
                 f"the close is not complete after {MAX_CLOSE_ATTEMPTS} attempts — {left} still "
                 f"held, under its stop; press Close position again")), alert=True)
         else:
@@ -1098,7 +1171,8 @@ class Trader:
     def _write_state(self) -> None:
         busy = {}
         for t in self._trades():
-            busy[t["coin"]] = f"a trade (#{t['number']}) is active on {t['coin']}"
+            #: THE RULE NAMED (Vincent, 2026-10-14): the page's status and Telegram's « Not executable now » read it
+            busy[t["coin"]] = f"{tn.ONE_PER_MARKET} · #{t['number']} open on {t['coin']}"
         try:
             for coin, net in self.ex.exposure().items():
                 if net is UNDETERMINED:

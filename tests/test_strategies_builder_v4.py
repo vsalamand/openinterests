@@ -200,7 +200,8 @@ def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
     sec(p, "trade")
     assert p.inner_text("#btrade .bempty") == "No preview"
     rows = p.locator("#btrade .card .prow .pk").all_inner_texts()
-    assert rows == ["Direction", "Entry", "Stop", "Target", "Validity", "Size"]
+    #: the rule after the fill, a module of the Trade section (lot 6b, #945)
+    assert rows == ["Direction", "Entry", "Stop", "Target", "Exit rule", "Validity", "Size"]
     assert p.locator("#btrade .card .prow", has_text="Entry").locator(".pv").inner_text() == "Structure A-B-C"
     run_preview(p, w)
     p.wait_for_function("window.__oiTrade && document.querySelector('#bchart canvas') !== null")
@@ -208,7 +209,7 @@ def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
     drawn = p.evaluate("[window.__oiTrade.entry, window.__oiTrade.stop, window.__oiTrade.target]")
     assert [float(figs["Max buy"]), float(figs["Stop"]), float(figs["Target"].split(" · ")[0])] == drawn   # one plan, one set of prices
     #: a change makes Momentum's own plan a composed one: the stop on the low of the last 5 candles
-    p.locator("#btrade .card .prow", has_text="Stop").click()
+    p.locator("#btrade .card .prow[data-row=stop]").click()
     p.click('#blayer [data-seg="kind"] [data-v="extreme_n"]')
     p.fill("#blayer [data-num='n']", "5")
     p.click("#blayer [data-sa='1']")
@@ -216,7 +217,7 @@ def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
     r = draft(root)["result"]
     assert r["kind"] == "plan:composed" and r["composition"]["stop"] == {"kind": "extreme_n", "n": "5"}
     assert r["composition"]["entry"] == {"kind": "structure"}
-    assert p.locator("#btrade .card .prow", has_text="Stop").locator(".pv").inner_text() == "Low of last 5 candles"
+    assert p.locator("#btrade .card .prow[data-row=stop]").locator(".pv").inner_text() == "Low of last 5 candles"
     run_preview(p, w)
     p.wait_for_selector("#bwhy")
     p.click("#bwhy")                                                             # every reason, short

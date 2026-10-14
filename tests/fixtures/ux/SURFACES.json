@@ -34,7 +34,9 @@
       "cycle-order-sent",
       "no-trade",
       "alert-not-protected",
-      "trader-stopped"
+      "trader-stopped",
+      "alert-rule-exit-stop-resting",
+      "alert-rule-exit-no-stop"
      ]
     }
    ]
@@ -102,7 +104,10 @@
      "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",
      "states": [
       "rec-card",
-      "rec-card-order-possible"
+      "rec-card-order-possible",
+      "rec-card-roles",
+      "rec-card-time-exit",
+      "rec-card-thesis-exit"
      ]
     }
    ]
@@ -216,7 +221,9 @@
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
      "states": [
       "exit",
-      "exit-closed-by-you"
+      "exit-closed-by-you",
+      "exit-time-exit",
+      "exit-thesis-exit"
      ]
     }
    ]
@@ -312,7 +319,11 @@
     {
      "manifest": "tests/fixtures/strategies/web/VALIDATED.json",
      "states": [
-      "rec-trade-page"
+      "rec-trade-page",
+      "rec-trade-page-conditions",
+      "rec-trade-page-conditions-roles",
+      "rec-trade-page-time-exit",
+      "rec-trade-page-thesis-exit"
      ]
     }
    ]

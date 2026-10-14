@@ -118,11 +118,15 @@ def states(root) -> dict:
         fiches_by_id={AAVE["plan_id"]: FICHES[0]}, root=root, marks=marks), NOW)
     positions = ui.shell("Positions", "Positions", trades.positions_body(FICHES, marks=marks, capture=capture))
     lines = [json.loads(l) for l in (DATA / "trades.jsonl").read_text().splitlines()]
+    #: NET SINCE LOT 4 (Vincent, 2026-10-14, « ok sur tout »): AAVE #3 from its real Testnet fills, no funding hour
+    #: inside the trade; the plans not taken from their reference follow's net
+    fills = json.loads((DATA / "testnet-fills-AAVE.json").read_text())
+    nets = {AAVE["approval"]["intention_id"]: testnet.net_result(fills, [], coin="AAVE", stop=AAVE["initial_stop"])}
     journal = ui.shell("Journal", "Journal", trades.journal_body(FICHES, summary=SUMMARY,
-                                                                 closes=market.closed_at(lines)))
-    #: PERFORMANCE IN THE APP'S SHELL (Vincent, 2026-10-13): the Journal's trades, one source
+                                                                 closes=market.closed_at(lines), nets=nets))
+    #: PERFORMANCE IN THE APP'S SHELL (Vincent, 2026-10-13): the Journal's trades, one source; net, two readings
     performance = ui.shell("Performance", "Performance", trades.performance_body(
-        FICHES, summary=SUMMARY, closes=market.closed_at(lines), positions=FICHES))
+        FICHES, summary=SUMMARY, closes=market.closed_at(lines), positions=FICHES, nets=nets))
     again = _valid_again()
     monday = 1791196320000                         # Mon 5 Oct 12:32 Paris
     #: AAVE #3's real outcome (−$1.96, −1.07 R at 23:20), here closed by hand: the

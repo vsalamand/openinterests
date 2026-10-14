@@ -17,7 +17,7 @@ from . import document as doc
 from . import composition, momentum, store, words
 
 h = ui.h
-CSS = ("<style>.row .pill.draft{background:#2A2210;color:#FBBF24}.row .pill:not(.on):not(.draft){background:#1C1C20;color:#9A9A96}.vsum{margin:12px 0 4px;display:grid;gap:6px;font-size:14px}.vsum div{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.vsum dt{color:#9A9A96}.vsum dd{margin:0;line-height:1.45}.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
+CSS = ("<style>.row .pill.draft{background:#2A2210;color:#FBBF24}.row .pill.obs{background:#0F1D33;color:#58A6FF}.row .pill:not(.on):not(.draft):not(.obs){background:#1C1C20;color:#9A9A96}.vsum{margin:12px 0 4px;display:grid;gap:6px;font-size:14px}.vsum div{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.vsum dt{color:#9A9A96}.vsum dd{margin:0;line-height:1.45}.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
        "color:#9A9A96}.crit{display:flex;gap:10px;align-items:baseline;padding:9px 16px;border-top:1px solid #1E1E22}"
        ".crit .dot{width:7px;height:7px;border-radius:50%;background:#4ADE80;font-size:0;flex:none}.crit b{font-weight:500;min-width:104px}.crit .where{color:#6E6E6A;"
        "font-size:12.5px;min-width:44px}.crit .rule{margin-left:auto;text-align:right;color:#D6D6D2}"
@@ -63,7 +63,10 @@ def catalogue(root, *, fiches=()) -> str:
         sub = f"{on} condition{'s' if on != 1 else ''}" + (f" · {comp['direction'].capitalize()}" if comp else "")
         #: A NEWER VERSION SAVED, NOT IN SERVICE (Vincent, 2026-10-12): « Update »
         update = bool(live and vs and vs[-1]["version"] != live)
-        pills = (([("Active", "on")] if live else []) + ([("Update", "draft")] if update else [])
+        #: OBSERVED (swing product mandate, lot 3): a state of its own, never « Active »
+        watched = bool(root) and ident in store.observed(root)
+        pills = (([("Active", "on")] if live else []) + ([("Observed", "obs")] if watched else [])
+                 + ([("Update", "draft")] if update else [])
                  + ([("Draft", "draft")] if d else []) or [("Saved", "")])
         title = next((s["name"] for s in known if s["id"] == ident), shown["name"])
         rows.append(f'<a class="row" data-sid="{h(ident)}" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
@@ -88,7 +91,7 @@ def catalogue(root, *, fiches=()) -> str:
     #: THE STATES AS THEY ARE NOW (Vincent, 2026-10-10): the rows re-read from the editor at each visit
     live_js = ('<script>(function(){fetch("/api/strategies",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){'
                '(j.strategies||[]).forEach(function(s){var a=document.querySelector(\'[data-sid="\'+s.id+\'"]\');if(!a)return;'
-               'a.querySelector(".name").textContent=s.name;var p=[];if(s.running)p.push(["Active","on"]);var n=s.versions||[];if(s.running&&n.length&&n[n.length-1]!==s.running)p.push(["Update","draft"]);if(s.draft)p.push(["Draft","draft"]);'
+               'a.querySelector(".name").textContent=s.name;var p=[];if(s.running)p.push(["Active","on"]);if(s.observed)p.push(["Observed","obs"]);var n=s.versions||[];if(s.running&&n.length&&n[n.length-1]!==s.running)p.push(["Update","draft"]);if(s.draft)p.push(["Draft","draft"]);'
                'if(!p.length)p.push(["Saved",""]);a.querySelector(".end").innerHTML=p.map(function(x){return \'<span class="pill \'+x[1]+\'">\'+x[0]+"</span>";}).join(" ");});'
                '}).catch(function(){});})();</script>')
     body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows) + new + live_js

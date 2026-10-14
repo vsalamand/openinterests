@@ -15,18 +15,51 @@ def entries(root) -> list:
     return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
 
 
-def running(root, *, before: dict) -> dict:
-    """{strategy: active version}, replayed; `before`, what was in service before any entry."""
+ACTIVE, OBSERVED = "active", "observed"
+
+
+def _replay(root, before: dict) -> dict:
+    """THREE STATES, EXCLUSIVE (swing product mandate, lot 3): {strategy: (state, version, since)} — a
+    strategy absent is inactive. « activate » puts a version in service (an observation ends), « deactivate »
+    takes it out, « observe » puts an inactive one under observation, « unobserve » ends it."""
     es = entries(root)
     if not es:
-        return dict(before)
+        return {k: (ACTIVE, v, None) for k, v in before.items()}
     out = {}
     for e in es:
-        if e["event"] == "activate":
-            out[e["strategy"]] = e["version"]
-        else:
-            out.pop(e["strategy"], None)
+        s, ev = e["strategy"], e["event"]
+        if ev == "activate":
+            out[s] = (ACTIVE, e["version"], e.get("at"))
+        elif ev == "observe":
+            out[s] = (OBSERVED, e["version"], e.get("at"))
+        elif ev == "unobserve":
+            if out.get(s, (None,))[0] == OBSERVED:
+                out.pop(s)
+        else:                                            # « deactivate », and any event not known: out of service
+            out.pop(s, None)
     return out
+
+
+def running(root, *, before: dict) -> dict:
+    """{strategy: active version}, replayed; `before`, what was in service before any entry. An observed
+    version is never here: this is what the order path reads."""
+    return {k: v for k, (st, v, _) in _replay(root, before).items() if st == ACTIVE}
+
+
+def states(root, *, before: dict) -> dict:
+    """{strategy: "active" | "observed"}, replayed; a strategy absent is inactive."""
+    return {k: st for k, (st, _, _) in _replay(root, before).items()}
+
+
+def observed(root) -> dict:
+    """{strategy: observed version}, replayed."""
+    return {k: v for k, (st, v, _) in _replay(root, {}).items() if st == OBSERVED}
+
+
+def observation(root, ident: str) -> "dict | None":
+    """{version, since} of the observation of `ident` under way, or None."""
+    st, v, at = _replay(root, {}).get(ident, (None, None, None))
+    return {"version": v, "since": at} if st == OBSERVED else None
 
 
 #: THE DIRECTIONS THE COMMON ORDER CIRCUIT CAN CONFIRM (execution mandate §2, decision 4): longs;

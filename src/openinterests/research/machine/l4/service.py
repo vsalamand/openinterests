@@ -363,12 +363,14 @@ class Service:
             if shown is not None:
                 kept = {k: v for k, v in shown.items() if k not in ("intention_id", "event", "via", "at_ms")}
                 #: the confirmed line keeps the shown one's id: the trader sends the figures that were shown
-                moved = quotes.sendable(kept, plan, book=book, sz_decimals=szd, free=free, max_leverage=top)
+                moved = quotes.sendable(kept, plan, book=book, sz_decimals=szd, free=free, max_leverage=top,
+                                        sealed_qty=proposition.get("quantity"))
                 if not moved:
                     return {"ok": True, "quote": quotes.record(self._approval_dir, ident, kept, quotes.CONFIRMED,
                                                                via="press", now_ms=now_ms), "why": ""}
+        #: WITHIN THE SEALED FICHE'S QUANTITY (sealed on the allocated capital when proposed, 2026-10-13)
         q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=proposition["limit_px"], free=free,
-                              max_leverage=top)
+                              max_leverage=top, sealed_qty=proposition.get("quantity"))
         if q is None:
             return {"ok": False, "quote": None, "why": why}
         if phase == "peek":

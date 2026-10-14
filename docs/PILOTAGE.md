@@ -68,14 +68,14 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-13 12:15 UTC (GO Vincent, sept
-entrées confirmées) sur `619223d5f34548f3f21be1aa5971396731adceeb`, jusqu'au 2026-10-18 18:00 UTC ;
-empreinte de 202 entrées. Livré depuis le précédent : levier = le plus grand ≤ 10× et ≤ maximum du contrat
-avec la liquidation au-delà du stop ; Journal et Performance avec tous les trades clos (#902). Profil :
-500 $ alloués, risque max 1 %. Relu : porte de retrait `refused_permission`, `campaign open`, compte
-`0x2e50…6ba7` 74,65 USDC en perps, PYTH #77 (Short, isolé 4×) protégé par 2 ordres. S1 et S3 acquis ;
-restent S2 (sortie naturelle, PYTH #77 éligible) et S4 (taille au risque du profil, levier et chiffres du
-Confirm = ordre envoyé). Actives : Momentum v6 (long), Ttttt v4 (short).
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-14 13:32 UTC (GO Vincent, sept
+entrées confirmées) sur `cccc7caca5721911e99c3793b4896ac9a5665043` — correctif #946 (le stop du reste d'un
+Short jugé avec son sens à la fermeture), jusqu'au 2026-10-18 18:00 UTC ; empreinte de 202 entrées. Relu :
+porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7` 70,63 USDC en perps (56,50 $
+libres), INJ #59 (Long, isolé 10×) protégé par 2 ordres. Scénarios du GO actif constatés, chacun sur un trade
+distinct : S1 PYTH #76 (acquis par décision de Vincent ; sortie forcée par le contrôle de marge, incident au
+bilan), S2 PYTH #77 (sorti au stop le 2026-10-14 12:15 UTC, −4,97 $, −1,1R), S3 écrans réels (2026-10-13),
+S4 INJ #59 ; TIA #70 (stop, GO précédent) en preuve d'appui. Reste le bilan du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
@@ -97,8 +97,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 **Dans l'ordre :**
 
 1. **Terminer la campagne Testnet** `strategies-testnet-2026-10-11` (jusqu'au 2026-10-18 18:00 UTC) :
-   S1 un Short de Ttttt v4 (Approve → Confirm → l'ordre identique aux chiffres confirmés → protégé →
-   sortie) ; S2 TIA #70 jusqu'à sa sortie ; S3 les écrans réels en 400 et 1 280 px. Arrêt sur toute issue
+   les quatre scénarios du GO actif (§2 : S1 PYTH #76, S2 PYTH #77, S3 écrans réels, S4 INJ #59) sont
+   constatés ; la campagne court jusqu'à son terme sans nouveau scénario. Arrêt sur toute issue
    UNKNOWN, une position non protégée, un ordre différent des chiffres confirmés, une empreinte
    différente ou le disjoncteur. *Vincent* : Approve et Confirm. *Claude* : chaque envoi, protection et
    sortie relus dans le journal du trader et sur Testnet.

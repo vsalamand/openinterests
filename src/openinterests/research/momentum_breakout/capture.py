@@ -236,6 +236,19 @@ def value_at(root, coin: str, target_ms: int, field: int) -> "tuple | None":
     return None if best is None else (best[1], best[2])
 
 
+def open_interests_at(root, target_ms: int) -> dict:
+    """`{coin: open interest}` of the ONE capture closest to `target_ms`, admitted within ±10 minutes (the earlier
+    at equal distance); {} when none — Markets' OI 24h base, read once a render."""
+    best = None
+    for capture in _captures(root, target_ms - ADMITTED_MS, target_ms + ADMITTED_MS):
+        key = (abs(capture["t_ms"] - target_ms), capture["t_ms"])
+        if best is None or key < best[0]:
+            best = (key, capture)
+    if best is None:
+        return {}
+    return {c: Decimal(v[OI]) for c, v in best[1]["ctx"].items() if v is not None}
+
+
 def latest(root, *, now_ms: int) -> "dict | None":
     """The last capture written by `now_ms` (today's file, else yesterday's); None
     when there is none — the web then shows no volume, never an old one as new."""

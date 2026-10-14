@@ -393,15 +393,15 @@ def test_the_size_takes_the_risk_both_sides(tmp_path, short, limit, stop, size):
     assert why == "" and got == D(size)
 
 
-def test_the_500_notional_cap_still_binds(tmp_path):
-    """The allocated capital is a risk base, never a notional cap: the reference $500 stays the position's cap."""
+def test_the_value_cap_is_the_allocated_capital_not_the_reference(tmp_path):
+    """Vincent, 2026-10-13: the position's value is capped at the allocated capital (tests/test_allocated_value_cap.py)."""
     from decimal import Decimal as D
     from openinterests.research.momentum_breakout import testnet as tn
-    _set(tmp_path, "10000", ("usd", "100"))
-    #: risk $100 over a 1 % stop would be 100 units ($10,000): capped at $500 / 100 = 5 units
-    assert tn.size_at(_plan(tmp_path, stop="99"), "100", 2) == (D("5"), "")
-    #: the cap is the reference capital, not the allocated one
-    assert tn.size_at(_plan(tmp_path, stop="99", capital="300"), "100", 2) == (D("3"), "")
+    _set(tmp_path, "300", ("usd", "100"))
+    #: risk $3 (1 % of $300) over a 1 % stop would be 3 units: at $300 / 100 the cap gives 3 too — the reference
+    #: $500 or $50 changes nothing
+    assert tn.size_at(_plan(tmp_path, stop="99"), "100", 2) == (D("3"), "")
+    assert tn.size_at(_plan(tmp_path, stop="99", capital="50"), "100", 2) == (D("3"), "")
 
 
 def test_under_hyperliquid_s_10_dollar_minimum_no_order(tmp_path):
@@ -426,11 +426,11 @@ def test_the_quote_records_the_risk_and_its_source(tmp_path):
 
 
 def test_no_order_path_reads_capital_json_for_the_risk_any_more():
-    """The size rule takes its risk from the profile; `capital.json` only caps the position's value."""
+    """The size rule takes its risk and its value cap from the profile, never from `capital.json`."""
     from pathlib import Path
     src = (Path(profile.__file__).parent / "testnet.py").read_text()
     body = src[src.index("def size_at"):src.index("def size_for")]
-    assert 'plan.get("risk_budget")' in body and "RISK_FRACTION" not in body
+    assert 'plan.get("risk_budget")' in body and "RISK_FRACTION" not in body and "reference_capital" not in body
 
 
 # -- the order path, end to end on the Testnet double (shown = sent, both sides) ----------------------------------

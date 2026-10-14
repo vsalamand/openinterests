@@ -1,0 +1,372 @@
+"""THE SIGNAL, THE ALERTS AND THE SPOT VALUES OF A RECOMMENDATION'S TRADE PAGE (Vincent, 2026-10-13, reviews 17-designer-review
+v3, the main view validated):
+
+- the SIGNAL: the strategy version's trigger criterion — a divergence, a sweep, a structure, a breakout, a level —
+  in the engine's words (« Bearish divergence », « Swing high swept », « Pullback in an uptrend »), its value as
+  the record holds it, its timeframe and the signal candle's close (the record's `close`), and the chart's opening
+  timeframe;
+- the ALERTS, only when there is one: a criterion the capture judges failing now (the 24h volume floor, the
+  funding, the open interest against 72 h or 24 h before), judged by the evaluator's own judges and said
+  « ✗ name · now · rule »; and the kept 4h candles older than the last close, « Stale · name · as-of ».
+
+- the SPOT values of the overview, read live (`spot.live`).
+
+Outside the order path (the pages receive what this computes, `pages.render_live(top=…)`): read only, nothing
+here judges a recommendation again or changes one."""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from decimal import Decimal
+
+from openinterests.research.momentum_breakout import ui
+
+D = Decimal
+H4 = 4 * 3_600_000
+#: the trigger criteria, the first found in a version's order of preference
+TRIGGERS = ("divergence", "level.condition", "4h.structure_abc", "m.structure_abc", "m.structure_abc_short",
+            "daily.close_above_20d_high", "m.breakout_high", "m.breakdown_low", "level.key")
+#: a timeframe's words → the chart's button
+CHART_TF = {"1h": "1h", "4h": "4h", "Daily": "1d", "Weekly": "1w"}
+_CANDLE = {"4H": "4h", "1H": "1h", "1D": "Daily"}
+
+
+def paris_day(ms_: int) -> str:
+    return datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%-d %b %H:%M")
+
+
+def _close_ms(f) -> "int | None":
+    got = (f.get("rec_signal") or {}).get("close_ms")
+    return None if got is None else int(got)
+
+
+def _criterion(doc: "dict | None", verdicts: list) -> tuple:
+    """(the trigger criterion or None, its verdict or None)."""
+    by = {v.get("element"): v for v in verdicts}
+    crits = [c for c in ((doc or {}).get("selection") or {}).get("criteria", []) if c.get("enabled") is not False]
+    for e in TRIGGERS:
+        c = next((c for c in crits if c.get("element") == e), None)
+        if c is not None:
+            if e == "level.condition" and c.get("comparison") not in ("swept_above", "swept_below"):
+                continue
+            return c, by.get(e)
+    for e in TRIGGERS:                                  # no version read: the record's own verdict
+        if e in by:
+            return None, by[e]
+    return None, (verdicts[0] if verdicts else None)
+
+
+def of(f: dict, doc: "dict | None") -> "dict | None":
+    """`{words, values, timeframe, chart_tf, when, element}` of a recommendation's plan, or None (no verdict)."""
+    from openinterests.research.recommendations import readable
+    from openinterests.research.strategies import levels as lv
+    verdicts = (f.get("rec_signal") or {}).get("verdicts") or []
+    c, v = _criterion(doc, verdicts)
+    if v is None:
+        return None
+    e, value = v["element"], str(v.get("value") or "")
+    words, values, tf = re.sub(r"\s*\(.*\)$", "", v.get("label") or e), readable(value), "4h"
+    if e == "divergence":
+        if c is not None:
+            words, tf = f"{c['comparison'].capitalize()} divergence", c["params"]["timeframe"]
+        values = readable(value.split(" · ", 1)[1]) if " · " in value else readable(value)
+    elif e == "level.condition":
+        p = (c or {}).get("params") or {}
+        above = (c or {}).get("comparison", "swept_above") == "swept_above"
+        words = (f"Swing {p.get('side', 'high' if above else 'low')} swept" if p.get("kind", "period") == "pivot"
+                 else f"{p.get('period', '')} · {lv.NAMES.get(p.get('level'), p.get('level', ''))} swept".strip(" ·"))
+        tf = _CANDLE.get(p.get("candle"), "4h")
+        m = re.search(r"(high|low) (\S+) (above|under) (\S+) ", value)
+        if m:
+            values = f"{m.group(2)} {'>' if m.group(3) == 'above' else '<'} {m.group(4)}"
+    elif e in ("4h.structure_abc", "m.structure_abc"):
+        words = "A-B-C confirmed"                            # the event, in the v6 words (Vincent, 2026-10-13)
+    elif e == "m.structure_abc_short":
+        words = "A′-B′-C′ confirmed"
+    elif e.startswith("daily."):
+        tf = "Daily"
+    elif e == "level.key" and c is not None:
+        tf = c["params"].get("timeframe", "4h")
+    close = _close_ms(f)
+    return {"element": e, "words": words, "values": values, "timeframe": tf, "chart_tf": CHART_TF.get(tf, "4h"),
+            "when": paris_day(close) if close else ""}
+
+
+def _now_reading(f, capture, oi_72h, oi_24h):
+    from openinterests.research.strategies import evaluate as ev
+    values = ((capture or {}).get("ctx") or {}).get(f["instrument"])
+    if not values:
+        return None
+    t = capture["t_ms"]
+    return ev.Reading(coin=f["instrument"], signal_candle_ms=t // H4 * H4 - H4, at_ms=t,
+                      ctx={"oi_now": values[0], "mark": values[1], "funding": values[3], "day_notional": values[4]},
+                      oi_d3=None if (oi_72h or {}).get(f["instrument"]) is None else (oi_72h[f["instrument"]], t),
+                      oi_d1=None if (oi_24h or {}).get(f["instrument"]) is None else (oi_24h[f["instrument"]], t))
+
+
+#: A CONDITION IN THE CHECKLIST'S SHORT WORDS (the designer's v5, Vincent 2026-10-13): element → label
+SHORT = {"universe": "Vol 24h", "daily.close_vs_ema": "Trend", "m.close_vs_ema": "Trend", "daily.rsi": "RSI D",
+         "daily.adx": "ADX D", "daily.relative_strength_7d": "Strength 7d", "daily.relative_strength_24h_7d": "Strength",
+         "daily.change_24h": "Δ 24h", "4h.change_24h": "Δ 24h", "daily.change_7d": "Δ 7d", "4h.change_7d": "Δ 7d",
+         "ctx.oi_vs_72h": "OI vs 72h", "ctx.oi_vs_24h": "OI vs 24h", "ctx.funding": "Funding", "m.funding": "Funding",
+         "m.rsi": "RSI", "m.adx": "ADX", "m.volume": "Vol", "m.relative_strength": "Strength",
+         "m.ema_vs_ema": "EMA", "m.change": "Δ", "m.volume_change": "Vol change", "m.oi_change": "OI change",
+         "level.key": "Level", "level.condition": "Level"}
+_PCT = ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d", "m.change", "m.volume_change",
+        "m.oi_change")
+_FUND = ("ctx.funding", "m.funding")
+_MONEY = ("universe", "m.volume")
+
+
+def _pct(x, sign=True) -> str:
+    return ui.signed_pct(D(str(x)) * 100) if sign else f"{(D(str(x)) * 100).quantize(D('0.1'))} %"
+
+
+def _pct_rule(x) -> str:
+    """A rule's bound in %: « +30 % », « −1 % », « +2.5 % » — no trailing zero."""
+    v = (D(str(x)) * 100).normalize()
+    return f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v):f} %"
+
+
+def _money(x) -> str:
+    return ui.money_short(D(str(x)))
+
+
+def _value(c: dict, raw, *, short: bool) -> str:
+    """A rule's value as the Checklist shows it: the trend as the distance to its EMA, the strength as both, ETH,
+    BTC or none, a change in %, an amount abbreviated; « — » when none was read."""
+    from openinterests.research.recommendations import readable
+    e = c["element"]
+    if raw is None or raw == "":
+        return "none" if "relative_strength" in e else "—"
+    raw = str(raw)
+    try:
+        if e in ("daily.close_vs_ema", "m.close_vs_ema", "ctx.oi_vs_72h", "ctx.oi_vs_24h"):
+            a, b = raw.split(" vs ")
+            return ui.signed_pct((D(a) / D(b.split()[0]) - 1) * 100)
+        if "relative_strength" in e:
+            who = [x.strip() for x in raw.replace(",", "·").split("·") if x.strip()]
+            return "both" if len(who) >= 2 else (who[0] if who else "none")
+        if e in _PCT:
+            return _pct(raw)
+        if e in _FUND:
+            f = D(raw) * 100
+            return ("−" if f < 0 else "") + f"{abs(f):.4f} %/h"
+        if e in _MONEY:
+            return _money(raw)
+        if e in ("daily.rsi", "daily.adx", "m.rsi", "m.adx"):
+            return f"{D(raw).quantize(D('0.1'))}"
+    except Exception:                                   # noqa: BLE001 — the value as read
+        pass
+    return readable(raw)
+
+
+def _rule(c: dict, floor=None) -> str:
+    """The rule in a few signs: « > $5M », « D close > EMA 50 », « 55–75 », « > 22 », « > BTC or ETH », « ≤ +30 % »."""
+    e, cmp, v = c["element"], c.get("comparison"), c.get("values") or []
+    from . import words
+    if e == "universe":
+        return f"> {words._money(floor)}"
+    if e in ("daily.close_vs_ema", "m.close_vs_ema"):
+        return f"D close {'>' if cmp == 'closes_above' else '<'} EMA {c['params'].get('n', '50')}"
+    if "relative_strength" in e:
+        return "> BTC or ETH" if cmp != "underperforms" else "< BTC or ETH"
+    if cmp in ("rising", "falling"):
+        return cmp
+    fmt = (lambda x: _pct_rule(x)) if e in _PCT else (lambda x: ("−" if D(x) < 0 else "") + f"{abs(D(x)) * 100:.2f} %/h") \
+        if e in _FUND else (lambda x: words._money(x)) if e in _MONEY else (lambda x: f"{D(x).normalize():f}")
+    try:
+        return {"between": lambda: f"{fmt(v[0])}–{fmt(v[1])}", "above": lambda: f"> {fmt(v[0])}",
+                "below": lambda: f"< {fmt(v[0])}", "at_most": lambda: f"≤ {fmt(v[0])}",
+                "at_least": lambda: f"≥ {fmt(v[0])}"}[cmp]()
+    except (KeyError, IndexError, ArithmeticError):
+        return words.rule(c).split(" (")[0]
+
+
+GAPPED = ("daily.relative_strength_7d", "daily.relative_strength_24h_7d")
+
+
+def gap_part(g) -> "list | None":
+    """`[("+12.3 pts", "pos")]`: one gap in points, coloured by its sign (zero neutral); None when not recorded."""
+    if g is None:
+        return None
+    g = D(str(g))
+    return [(f"{'+' if g > 0 else '−' if g < 0 else ''}{abs(g):.1f} pts", "pos" if g > 0 else "neg" if g < 0 else "")]
+
+
+def named(c: dict) -> str:
+    """A condition's short name, a Builder criterion's window said: « ADX D », « Δ 24h », « RSI 4h » (lot 6a)."""
+    e, w = c["element"], (c.get("params") or {}).get("window")
+    label = SHORT.get(e, e)
+    return label if not (e.startswith("m.") and w) or e == "m.close_vs_ema" else f"{label} {_TF.get(w, w)}"
+
+
+_TF = {"1D": "D", "1W": "W"}
+
+
+def abstain_rule(c: dict) -> str:
+    """AN ABSTENTION'S OWN RULE (lot 6a): the stored criterion's exact complement, as its author set it
+    (`roles.flip`) — stored « < 0.01 %/h », it reads « ≥ 0.01 %/h »."""
+    from . import roles
+    return _rule(roles.flip(c))
+
+
+def abstains_when(c: dict) -> str:
+    """« ADX D ≥ 25 », « Funding ≥ 0.01 %/h »: what makes the strategy abstain, in the Conditions' words."""
+    return f"{named(c)} {abstain_rule(c)}"
+
+
+def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detection_volume=None, now_ms: int) -> dict:
+    """THE CHECKLIST (Vincent, 2026-10-13, the designer's v5 with his corrections): the CONDITIONS of the version
+    only (`roles`), one row each — `{label, rule, detection, now, state}`, state `pass` (white), `fail` (red),
+    `stale` (amber) or `unknown` — the 24h volume and the capture's rules read at the capture, the others at the
+    engine's last close (`engine.recheck`), stale when that close is not the last one. Never an event: the trigger
+    is the Signal's. `{"rows", "at_ms"}`."""
+    from . import evaluate as ev, roles
+    if not doc:
+        return {"rows": [], "at_ms": (capture or {}).get("t_ms")}
+    floor = D(str(doc["selection"]["universe"]["notional_24h_floor"]))
+    #: THE 24H VOLUME FLOOR IS THE UNIVERSE'S RULE, not a criterion of the strategy (Vincent, 2026-10-14): no row; the
+    #: floor stays in the Builder and in the refusals, the detection unchanged. A VERSION WITH ROLES (lot 6a): its rows
+    #: in two groups, the context then what makes it abstain, each abstention said as such; without roles, as before
+    grouped = any("role" in c for c in doc["selection"]["criteria"])
+    crits = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
+    detected = {v.get("element"): v.get("value") for v in (f.get("rec_signal") or {}).get("verdicts") or ()}
+    gaps_then = {v.get("element"): v.get("gaps") for v in (f.get("rec_signal") or {}).get("verdicts") or () if v.get("gaps")}
+    detected["universe"] = detection_volume
+    r = _now_reading(f, capture, oi_72h, oi_24h)
+    last = now_ms // H4 * H4
+    nd = now_doc or {}
+    fresh = nd.get("close_ms") == last
+    later = {v["element"]: v for v in (nd.get("recs") or {}).get(f["plan_id"]) or ()}
+    rows = []
+    for c in crits:
+        e = c["element"]
+        if e == "universe" or e.startswith("ctx."):
+            if r is None:
+                now, state = "—", "unknown"
+            elif e == "universe":
+                ntl = D(str(r.ctx["day_notional"]))
+                now, state = _money(ntl), ("pass" if ntl > floor else "fail")
+            else:
+                st, val, _at, _why = ev._context(r, c)
+                now = _value(c, val, short=True) if val is not None else "—"
+                state = {ev.PASS: "pass", ev.FAIL: "fail"}.get(st, "unknown")
+        else:
+            v = later.get(e)
+            if v is None:
+                now, state = "—", "stale" if nd else "unknown"
+            else:
+                now = _value(c, v.get("value"), short=True)
+                state = ("stale" if not fresh else {ev.PASS: "pass", ev.FAIL: "fail"}.get(v.get("state"), "unknown"))
+        detection = _value(c, detected.get(e), short=True)
+        #: THE STRENGTH, ONE ROW PER COMPARATOR (Vincent, 2026-10-14): « vs BTC », « vs ETH », each its gap in points
+        #: as the engine recorded it; none against the asset itself; the criterion's state on both
+        then, now_gaps = gaps_then.get(e) or {}, (later.get(e) or {}).get("gaps") or {}
+        if e in GAPPED and (then or now_gaps):
+            for n in (x for x in ("BTC", "ETH") if x != f["instrument"] and (x in then or x in now_gaps)):
+                rows.append(_in_group({"label": SHORT.get(e) or e, "rule": f"vs {n}", "state": state,
+                                       "detection": gap_part(then.get(n)) or "—", "now": gap_part(now_gaps.get(n)) or "—"},
+                                      c, grouped, rule=False))
+            continue
+        rows.append(_in_group({"label": SHORT.get(e) or (e,)[0], "rule": _rule(c, floor), "state": state,
+                               "detection": detection, "now": now}, c, grouped))
+    out = {"rows": rows, "at_ms": (capture or {}).get("t_ms"), "stale_close_ms": None if fresh else nd.get("close_ms")}
+    if grouped:
+        out.update(rows=sorted(rows, key=lambda x: x["role"] == roles.ABSTAIN), grouped=True)
+    return out
+
+
+def _in_group(row: dict, c: dict, grouped: bool, rule: bool = True) -> dict:
+    """A row of a version with roles (lot 6a): its role and its group's word; its name with its window, an
+    abstention's rule as what makes the strategy abstain — a strength row keeps its own « vs BTC »."""
+    from . import roles
+    if not grouped:
+        return row
+    row.update(role=c["role"], group=roles.WORDS[c["role"]])
+    if rule:
+        row.update(label=named(c), rule=abstain_rule(c) if c["role"] == roles.ABSTAIN else row["rule"])
+    return row
+
+
+
+def trigger_words(c: dict) -> str:
+    """A trigger in WHY's words and its timeframe: « A-B-C confirmed · 4h », « Bearish divergence · Daily »."""
+    from . import levels as lv, words
+    e, p = c["element"], c.get("params") or {}
+    if e == "divergence":
+        return f"{c['comparison'].capitalize()} divergence · {p['timeframe']}"
+    if e in ("4h.structure_abc", "m.structure_abc", "m.structure_abc_short"):
+        return f"{'A′-B′-C′' if e.endswith('short') else 'A-B-C'} confirmed · {p.get('window', '4h')}"
+    if e == "level.condition" and c["comparison"] in ("swept_above", "swept_below"):
+        what = (f"Swing {p.get('side')} swept" if p.get("kind", "period") == "pivot"
+                else f"{p.get('period')} · {lv.NAMES.get(p.get('level'), p.get('level'))} swept")
+        return f"{what} · {_CANDLE.get(p.get('candle'), '4h')}"
+    label, where, _said = words.criterion(c)
+    return f"{label} · {where}"
+
+
+def groups(doc: "dict | None") -> "list | None":
+    """`[[« Context », texts], [« Trigger », texts], [« Abstains when », texts]]` — each group with a criterion, its
+    texts in the version's order — of a version with roles; None without (the card then reads as before). The
+    words travel with the record, so the card reads no strategy code. The volume floor is the universe's: not
+    listed."""
+    from . import roles
+    crits = [c for c in ((doc or {}).get("selection") or {}).get("criteria", []) if c.get("enabled") is not False]
+    if not any("role" in c for c in crits):
+        return None
+    say = {roles.CONTEXT: lambda c: f"{named(c)} {_rule(c)}", roles.TRIGGER: trigger_words, roles.ABSTAIN: abstains_when}
+    out = [[roles.WORDS[g], [say[g](c) for c in crits if c.get("role") == g]] for g in roles.ROLES]
+    return [x for x in out if x[1]]
+
+
+def tops(root, fiches, *, now_ms: int, capture, positions=(), get=None) -> dict:
+    """`{plan_id: {"sig", "alerts", "spot"}}` of each recommendation's plan among `fiches` — its version read from
+    the store, the open interests 72 h and 24 h before from the captures, its kept candles' close, the spot values
+    of the markets with a recommendation or a position (`spot.live.read`)."""
+    from openinterests.research.momentum_breakout import capture as cap
+    from openinterests.research.spot import live
+    from . import store
+    recs = [f for f in fiches if f.get("rec_signal") is not None]
+    coins = [f["instrument"] for f in recs] + sorted(positions)
+    try:
+        spot = live.read(root, coins, now_ms=now_ms, **({"get": get} if get else {}))
+    except Exception:                                   # noqa: BLE001 — unknown, never the page unrendered
+        spot = {}
+    oi_72h, oi_24h = (cap.open_interests_at(root, now_ms - cap.D_MINUS_3_MS),
+                      cap.open_interests_at(root, now_ms - cap.D_MINUS_1_MS))
+    try:
+        now_doc = json.loads((Path(root) / "recommendations" / "now.json").read_text())
+    except (OSError, ValueError):
+        now_doc = None
+    out = {}
+    for f in recs:
+        s = f.get("strategy") or {}
+        try:
+            doc = store.load(root, s.get("id"), s.get("version"))
+        except Exception:                               # noqa: BLE001 — the record's own words then
+            doc = None
+        issued = (f.get("entry") or {}).get("at")
+        vol = cap.value_at(root, f["instrument"], _ms(issued), cap.DAY_NOTIONAL) if issued else None
+        check = checklist(f, doc, capture=capture, now_doc=now_doc, oi_72h=oi_72h, oi_24h=oi_24h,
+                          detection_volume=None if vol is None else vol[0], now_ms=now_ms)
+        from openinterests.research.spot import lists
+        venues = ", ".join(lists.VENUES[v][0].split()[0] for v in lists.sources(f["instrument"])) or "—"
+        from openinterests.research.momentum_breakout import chart
+        kept, last = chart.kept_close(root, f["instrument"]), now_ms // H4 * H4
+        #: THE PAGE'S DATA STALE (a blocking reason, v6): the candles or the rules read before the last close
+        stale = [x for x in (kept if kept is not None and kept < last else None, check.get("stale_close_ms"))
+                 if x is not None]
+        #: THE CVD IS READ ON BINANCE SPOT ALONE (`spot.live.cvd`): its source named as such, never an aggregate
+        cvd_source = "Binance spot" if "binance-spot" in lists.sources(f["instrument"]) else None
+        out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]), "check": check, "venues": venues,
+                             "cvd_source": cvd_source,
+                             "cvd_pair": (lists.source(f["instrument"], "binance-spot") or (None,))[0],
+                             "stale_ms": min(stale) if stale else None}
+    return out
+
+
+def _ms(iso) -> int:
+    return int(datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp() * 1000)

@@ -61,6 +61,10 @@ def main(argv=None, environ=None, **seams) -> int:
     pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=sleep)
     out = engine.pass_close(root, now_ms=int(clock() * 1000), read=seams.get("read", cd.read),
                             contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"))
+    #: THE OBSERVED VERSIONS' RECORDS (lot 3), apart from the circuit's folder: written here, never by the engine
+    if out.get("observed"):
+        from openinterests.research import observed
+        observed.write(root, out["observed"])
     print(f"close {out.get('close', out['close_ms'])}: {out['status']}"
           + ("" if after else f" — started without Momentum's detection record after {waited} s")
           + (f", {out['issued']} recommendation(s) for {len(out['strategies'])} active strateg(ies)" if out["status"] == "done" else ""),

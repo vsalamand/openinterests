@@ -346,7 +346,10 @@ class Desk:
                        "the plan stays a recommendation")
             else:
                 now = self._recommendation_reason(f, proposition)
-            return {**out, "panel": "recommendation",
+            #: ONE SHORT LINE BESIDE THE DISABLED APPROVE (Vincent, 2026-10-13)
+            short = ("Not listed on Testnet" if ":" in f["instrument"] or "not listed on Testnet" in now
+                     else now[:1].upper() + now[1:])
+            return {**out, "panel": "recommendation", "short": short,
                     "say": f"Recommendation only — no order can be sent: {now}.",
                     "testnet": self._testnet_price_refusal(f)}
         prix = s.repondeur._prix_de(proposition)
@@ -358,8 +361,17 @@ class Desk:
         #: SHOWN = SENT (Vincent, 2026-10-12): before Approve, the order the size rule gives now (« peek »);
         #: at Confirm, exactly the figures Approve showed — those Confirm submits
         view = self._quote_view(f, proposition, "shown" if pending else "peek")
+        #: THE MARGIN REFUSAL BEFORE THE PRESS, IN ONE LINE (Vincent, 2026-10-13): the rule's own figures
+        from . import margin as mg
+        why = view.get("quote_why")
+        refusal = refusal or mg.short_line(why)
+        #: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason in its own words, and
+        #: the leverage the margin rule gives — the quote's, else the refusal's
+        block = mg.status_words(why) if refusal and refusal == mg.short_line(why) else (
+            (refusal[:1].lower() + refusal[1:]).rstrip(".") if refusal else None)
+        lev = (view.get("quote") or {}).get("leverage") or (mg.figures(why) or (None, None, None))[2]
         return {**out, "panel": "confirming" if pending else "to_decide",
-                "refusal": refusal, **view, "until": f["signal_expires_at"]}
+                "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"]}
 
     # -- shown = sent: the block's figures, the steps, the position in place (2026-10-12) ---------------
 
@@ -380,7 +392,7 @@ class Desk:
         view = dict(f, reference_capital_usd=q.get("base") or f["reference_capital_usd"])
         return {"rows": market.quote_rows(view, q), "limit": q["limit_px"],
                 "side": market.side_text(f, None if phase == "peek" else q),
-                "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id")}}
+                "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id"), "leverage": q.get("leverage")}}
 
     def _account(self):
         from . import trader

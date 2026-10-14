@@ -155,9 +155,10 @@ def test_the_rr_of_a_short(price, rr):
     assert ui.rr_now(short_plan(), price) == rr
 
 
-def test_the_rr_is_neutral_white_and_a_grey_row_stays_grey():
+def test_the_rr_is_coloured_and_a_grey_row_stays_grey():
+    #: coloured again (Vincent, 2026-10-14: « le RR doit être coloré »)
     body = screener([before_the_trade()], capture_of(AAVE=("182.23", 1e7)), now_ms=SUN_0601, marks={"AAVE": D(1)})
-    assert '<div class="fig " data-fig>RR 5.9</div>' in body and "fig pos" not in body
+    assert '<div class="fig pos" data-fig>RR 5.9</div>' in body
     grey = a_plan("CRV", stop="0.36639", target="0.40706", price="0.37994")
     body = screener([grey], capture_of(CRV=("0.38157", 1e6)), now_ms=SUN_0601, marks={})
     assert '<div class="fig mut" data-fig>RR 1.7</div>' in body

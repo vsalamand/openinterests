@@ -30,9 +30,17 @@ def short_closed_at_target(tmp_path):
 
 
 def site(s, marks=None):
+    """The live render, Testnet's fills and funding read from the double (lot 4: the Journal is net, from the
+    fills and the funding really paid — the double pays none)."""
     sc = s.tn.sc
-    return mpages.render_live(sc.root, mpages.load_fiches(sc.root), rendered_ms=sc.t * 1000,
-                              marks=marks or {"COINA": D("3.09")}, approval_dir=sc.approval)
+    kept = trades._read_fills, trades._read_funding
+    trades._read_fills = lambda address, **k: s.tn.book.http({"type": "userFills", "user": address})
+    trades._read_funding = lambda address, start, **k: []
+    try:
+        return mpages.render_live(sc.root, mpages.load_fiches(sc.root), rendered_ms=sc.t * 1000,
+                                  marks=marks or {"COINA": D("3.09")}, approval_dir=sc.approval)
+    finally:
+        trades._read_fills, trades._read_funding = kept
 
 
 def journal_rows(html):
@@ -116,7 +124,7 @@ def test_performance_counts_the_open_positions_of_every_strategy(tmp_path, sdk_t
     assert s.tn.held() == -389
     page = site(s, marks={"COINA": D("3.40")})["performance.html"]
     assert re.search(r"<i>Open</i><b[^>]*>1</b>", page)
-    assert re.search(r"<i>Realized P&amp;L</i><b>—</b>", page)
+    assert re.search(r"<i>Executed · net</i><b[^>]*>—</b>", page)        # lot 4: net, two readings
 
 
 def test_performance_body_on_values():

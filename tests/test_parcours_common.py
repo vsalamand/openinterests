@@ -135,8 +135,10 @@ class Path_:
     def site(self):
         sc = self.tn.sc
         #: AS PRODUCTION RENDERS: with Momentum's fiches (scripts/machine/paper.py), former plans included
+        from openinterests.research.strategies import trade_top
         return mpages.render_live(sc.root, mpages.load_fiches(sc.root), rendered_ms=sc.t * 1000,
-                                  marks={"COINA": D("3.45"), "COINB": D("3.45")}, approval_dir=sc.approval)
+                                  marks={"COINA": D("3.45"), "COINB": D("3.45")}, approval_dir=sc.approval,
+                                  top=trade_top.tops)
 
     def desk(self):
         return Desk(self.tn.sc.service, Sessions(self.tn.sc.root / "sessions.json", clock=lambda: self.tn.sc.t))
@@ -183,7 +185,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     number = s.proposal(r["id"])["intention_id"].split("-")[2]
     assert hrefs == [ui.trade_href(coin, int(number))]
     page = files[ui.file_of(hrefs[0])]
-    assert '<div class="tchart">' in page and '"bars": [' in page.replace('"bars":[', '"bars": [')    # the chart
+    assert 'id="oichart"' in page and '"bars": [' in page.replace('"bars":[', '"bars": [')    # the chart
     assert '<summary>Testnet<svg' in page and ">Mainnet<" not in page
     assert f'id="oidecide" data-plan="{r["id"]}"' in page
     #: APPROVE → CONFIRM, on the page or on the card (Vincent: « les tests de parcours valent sur tous les

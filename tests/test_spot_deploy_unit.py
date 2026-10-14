@@ -24,4 +24,4 @@ def test_the_unit_brings_its_script_and_the_trades_collector_into_the_footprint_
     assert sorted(n for n in campaign.modules_digest() if "spot" in n) == [
         "deploy/openinterests-spot-trades.service", "research/spot/__init__.py", "research/spot/binance_spot.json",
         "research/spot/coinbase_trades.json", "research/spot/coinbase_trades.py", "research/spot/coinbase_usd.json",
-        "research/spot/lists.py", "research/spot/store.py", "scripts/machine/spot_trades.py"]
+        "research/spot/lists.py", "research/spot/live.py", "research/spot/store.py", "scripts/machine/spot_trades.py"]

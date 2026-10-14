@@ -72,6 +72,15 @@ def load_candles(root, coin: str) -> list:
             for t, o, h, l, c in doc["candles"]]
 
 
+def kept_close(root, coin: str) -> "int | None":
+    """The close the kept 4h candles of `coin` run to (`save_candles`' `close_ms`); None when none are kept."""
+    path = Path(root) / CANDLES_DIR / f"{_safe(coin)}.json.gz"
+    try:
+        return int(json.loads(gzip.decompress(path.read_bytes()))["close_ms"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 # -- what a chart shows ------------------------------------------------------------------
 
 def _ms(iso: str) -> int:
@@ -125,6 +134,33 @@ def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = N
                 for n, p, a in (("A", "origin", "origin_at"), ("B", "entry", "entry_at"),
                                 ("C", "low", "low_at"))] if s else [],
     }
+
+
+#: A TIMEFRAME'S WORDS → its seconds
+TF_S = {"1h": 3600, "4h": 14400, "Daily": 86400, "Weekly": 604800}
+
+
+def trigger_payload(trigger: "dict | None", *, short: bool) -> "dict | None":
+    """WHAT THE CHART DRAWS OF THE TRIGGER the engine recorded (`strategies.trigger.drawing`), in the browser's
+    seconds: the signal candle, a divergence's pivots, a swept level's segment, a structure's A·B·C; None for a
+    record written before (nothing more is drawn)."""
+    if not trigger:
+        return None
+    tf_s = TF_S.get(trigger.get("timeframe"), 14400)
+    out = {"side": "short" if short else "long",
+           "signal": {"time": int(trigger["signal_close_ms"]) // 1000 - tf_s, "tf_s": tf_s}}
+    if trigger.get("pivots"):
+        out["pivots"] = [{"time": int(v["t_ms"]) // 1000, "price": float(v["price"]),
+                          "text": f"RSI {v['rsi']}" if v.get("rsi") else ""} for v in trigger["pivots"]]
+        out["pivots_tf_s"] = TF_S.get(trigger.get("pivots_timeframe"), tf_s)
+    lv = trigger.get("level")
+    if lv:
+        out["level"] = {"price": float(lv["price"]), "from": int(lv["from_ms"]) // 1000 if lv.get("from_ms") else None,
+                        "to": int(lv["candle_ms"]) // 1000, "tf_s": TF_S.get(lv.get("timeframe"), 14400)}
+    if trigger.get("abc"):
+        out["abc"] = [{"name": x["name"], "price": float(x["price"]), "time": int(x["t_ms"]) // H4_MS * H4_MS // 1000}
+                      for x in trigger["abc"]]
+    return out
 
 
 #: THE KEY LEVELS THAT MATTER (Vincent, 2026-10-06: « les key levels importants, pas
@@ -229,6 +265,39 @@ function oiAbcMarkers(abc, bars, tfs) {
   });
   return out;
 }
+//: THE TRIGGER, DRAWN WITHOUT A WORD ON THE AXIS (Vincent, 2026-10-13, reviews 17-designer-review v3): a
+//: divergence's two pivots (a dot with its RSI above or under the candle) joined by a line, on their own
+//: timeframe; a swept level's segment from where it comes from to the rejection candle, up to its timeframe; the
+//: signal candle's arrow, no text, on its own timeframe — never on a wider one.
+function oiTriggerAt(bars, time, tfs) { var k = Math.floor(time / tfs) * tfs;
+  return bars.filter(function (b) { return b.time === k; })[0] || null; }
+function oiTriggerMarks(t, bars, tfs) {
+  var out = [];
+  if (!t) return out;
+  if (t.pivots && t.pivots_tf_s === tfs) t.pivots.forEach(function (v) { var b = oiTriggerAt(bars, v.time, tfs);
+    if (b) out.push({time: b.time, position: Math.abs(b.high - v.price) <= Math.abs(b.low - v.price) ? "aboveBar" : "belowBar",
+                     color: "#d2a8ff", shape: "circle", text: v.text || ""}); });
+  if (t.signal && t.signal.tf_s === tfs) { var b = oiTriggerAt(bars, t.signal.time, tfs);
+    if (b) out.push({time: b.time, position: t.side === "short" ? "aboveBar" : "belowBar", color: "#F0C541",
+                     shape: t.side === "short" ? "arrowDown" : "arrowUp", text: ""}); }
+  return out;
+}
+function oiTriggerLines(c, L, t, bars, tfs) {
+  if (!t || !bars.length || !L.LineSeries) return;
+  var opts = {color: "#d2a8ff", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false};
+  if (t.pivots && t.pivots_tf_s === tfs) {
+    //: joined at the extremes of the candles shown (a Testnet chart's candles are not Mainnet's): the line meets its dots
+    var pts = t.pivots.map(function (v) { var b = oiTriggerAt(bars, v.time, tfs);
+      return b ? {time: b.time, value: Math.abs(b.high - v.price) <= Math.abs(b.low - v.price) ? b.high : b.low} : null; })
+                      .filter(function (x) { return x; });
+    if (pts.length === 2) c.addSeries(L.LineSeries, opts).setData(pts);
+  }
+  if (t.level && tfs <= t.level.tf_s) {
+    var from = Math.floor(Math.max(t.level.from || bars[0].time, bars[0].time) / tfs) * tfs,
+        to = Math.floor((t.level.to + t.level.tf_s - 1) / tfs) * tfs;
+    if (to > from) c.addSeries(L.LineSeries, opts).setData([{time: from, value: t.level.price}, {time: to, value: t.level.price}]);
+  }
+}
 function oiDrawChart(el, p, o) {
   o = o || {};
   var L = LightweightCharts, H4 = 14400, small = !!o.small, web = !!o.web;
@@ -280,10 +349,11 @@ function oiDrawChart(el, p, o) {
   }
   if (!small && !(web && p.keys)) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
   //: THE KEY LEVELS THAT MATTER, NAMED (2026-10-06)
-  if (web && p.keys) p.keys.forEach(function (k) {
-    c.oiLines.push({price: k.price, axis: true, title: k.title});
+  //: NO NAME IN THE PRICE COLUMN (Vincent, 2026-10-13): a key level's line and its price, never its name
+  if (web && p.keys) p.keys.forEach(function (k) { var title = k.title;
+    c.oiLines.push({price: k.price, axis: true, title: web ? "" : title});
     s.createPriceLine({price: k.price, color: "#6b7280", lineWidth: 1, lineStyle: 1, lineVisible: true,
-      axisLabelVisible: true, title: k.title}); });
+      axisLabelVisible: true, title: web ? "" : title}); });
   //: A POSITION HELD (Vincent, 2026-10-06, SUI #17): its filled entry, the stop resting on
   //: Testnet and the Target sale — read from the orders, named, as on Hyperliquid.
   //: EACH LINE BY ITS ROLE, MOVED IN PLACE (2026-10-12): the Entry line follows the order's figures (its limit) until the fill, then
@@ -291,9 +361,9 @@ function oiDrawChart(el, p, o) {
   c.oiHeld = {};
   if (web && p.held) p.held.forEach(function (l) {
     var o = (window.oiHeldOverride || {})[l.title] || {}, price = o.price || l.price, title = o.title || l.title;
-    c.oiLines.push({price: price, axis: true, title: title});
+    c.oiLines.push({price: price, axis: true, title: web ? "" : title});
     c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: 1, lineStyle: 2, lineVisible: true,
-      axisLabelVisible: true, title: title}); });
+      axisLabelVisible: true, title: web ? "" : title}); });
   (window.oiCharts = window.oiCharts || []).push(c);
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   if (!small && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
@@ -301,8 +371,14 @@ function oiDrawChart(el, p, o) {
                    + p.coin.split(":").pop() + " · " + (p.tf || "4H"),
              color: "rgba(200,200,196,.55)", fontSize: 13}]});
   var tfs = p.tf_s || H4;
-  //: A·B·C are the 4h structure's pivots: named up to 4H, never on a wider timeframe.
-  if (!small && tfs <= H4) L.createSeriesMarkers(s, oiAbcMarkers(p.abc, p.bars, tfs));
+  //: A·B·C are the 4h structure's pivots: named up to 4H, never on a wider timeframe. THE TRIGGER (2026-10-13): its
+  //: pivots, its swept level and its signal candle, on the timeframe that carries them
+  if (!small) {
+    var mk = (tfs <= H4 ? oiAbcMarkers(p.abc, p.bars, tfs) : []).concat(web ? oiTriggerMarks(p.trigger, p.bars, tfs) : []);
+    mk.sort(function (a, b) { return a.time - b.time; });
+    L.createSeriesMarkers(s, mk);
+    if (web) oiTriggerLines(c, L, p.trigger, p.bars, tfs);
+  }
   var n = p.bars.length;
   if (p.frame) { c.timeScale().setVisibleLogicalRange(p.frame); return c; }
   var shown = small ? 30 : web ? (%(frames)s[tfs] || %(framed)d) : %(framed)d;
@@ -311,6 +387,58 @@ function oiDrawChart(el, p, o) {
   return c;
 }
 """.replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()}))
+
+
+
+#: THE SPOT CVD PANE (Vincent, 2026-10-14, with the product designer's amendments): under the price chart, on its time
+#: axis and timeframe; Binance spot's public klines read by the BROWSER (CORS open), no read in the server's render;
+#: cumulative Σ (2 × taker buy quote − quote volume) from the FIRST loaded candle of the timeframe, its last point the
+#: last CLOSED candle; one neutral line, a dashed zero, values only on the axis, the watermark « CVD · Binance spot ·
+#: 4H »; a read that fails hides the pane — never an empty one.
+CVD_JS = r"""
+function oiCvdPoints(rows, now) {
+  var out = [], sum = 0;
+  rows.forEach(function (k) { if (+k[6] >= now) return; sum += 2 * (+k[10]) - (+k[7]);
+    out.push({time: Math.floor(+k[0] / 1000), value: sum}); });
+  return out;
+}
+function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a < 0.5) return "0";
+  return a >= 1e9 ? s + "$" + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? s + "$" + (a / 1e6).toFixed(1) + "M"
+       : a >= 1e3 ? s + "$" + (a / 1e3).toFixed(1) + "K" : s + "$" + a.toFixed(0); }
+var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};
+function oiCvd(el, symbol, label, tfs, count, main, endMs) {
+  if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) el.hidden = true; return; }
+  var L = LightweightCharts;
+  fetch("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
+        + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)) + (endMs ? "&endTime=" + endMs : ""))
+    .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
+    .then(function (rows) {
+      var pts = oiCvdPoints(rows, Date.now());
+      if (!pts.length) { el.hidden = true; return; }
+      if (el.oiCvdChart) { el.oiCvdChart.remove(); }
+      el.hidden = false;
+      var c = el.oiCvdChart = L.createChart(el, {autoSize: true,
+        layout: {background: {color: "#0b0e13"}, textColor: "#8b98a7", fontSize: 11, attributionLogo: false},
+        grid: {vertLines: {visible: false}, horzLines: {color: "#161c25"}},
+        rightPriceScale: {borderVisible: false, scaleMargins: {top: .15, bottom: .1}},
+        timeScale: {visible: false, borderVisible: false, rightOffset: 10}, handleScroll: false, handleScale: false,
+        crosshair: {mode: 2}});
+      var s = c.addSeries(L.LineSeries, {color: "#9A9A96", lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false,
+        crosshairMarkerVisible: false, priceFormat: {type: "custom", formatter: oiCvdMoney, minMove: 1},
+        //: THE ZERO ALWAYS IN VIEW: the scale spans 0 and the line, whatever their signs
+        autoscaleInfoProvider: function (orig) { var r = orig(); if (!r) return r;
+          return {priceRange: {minValue: Math.min(0, r.priceRange.minValue), maxValue: Math.max(0, r.priceRange.maxValue)}}; }});
+      s.setData(pts);
+      s.createPriceLine({price: 0, color: "#55555A", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: ""});
+      if (L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
+        lines: [{text: "CVD \u00b7 Binance spot \u00b7 " + label, color: "rgba(200,200,196,.55)", fontSize: 12}]});
+      //: THE PRICE CHART'S TIME AXIS: the pane shows the price chart's visible range
+      var ts = main && main.timeScale && main.timeScale();
+      if (ts) { var follow = function (r) { if (r) { try { c.timeScale().setVisibleRange(r); } catch (e) {} } };
+        follow(ts.getVisibleRange()); ts.subscribeVisibleTimeRangeChange(follow); }
+    }).catch(function () { el.hidden = true; });
+}
+"""
 
 
 #: THE TIMEFRAMES OF THE WEB CHART (Vincent, 2026-10-04): 4H by default, from
@@ -323,7 +451,7 @@ window.oiHeldOverride = window.oiHeldOverride || {};
 function oiHeldLine(key, price, title) {
   window.oiHeldOverride[key] = {price: price, title: title || key};
   (window.oiCharts || []).forEach(function (c) { var l = c.oiHeld && c.oiHeld[key];
-    if (l) { try { l.applyOptions({price: price, title: title || key}); } catch (e) {} } });
+    if (l) { try { l.applyOptions({price: price}); } catch (e) {} } });
 }
 function oiHeldLines(lines) {
   lines.forEach(function (l) { oiHeldLine(l.title, l.price, l.title); });
@@ -335,8 +463,14 @@ function oiTimeframes(el, bar, p) {
   var info = p.net === "test" ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info";
   //: KEPT CANDLES TOO SHORT FOR THE 4H WINDOW are read from Hyperliquid, as the other timeframes
   var chart = null, base = p.net === "test" || p.bars.length < %(need)d ? [] : p.bars;
-  function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true}); }
-  if (base.length || p.net !== "test") draw(p);
+  function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true});
+    //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
+    //: a closed trade's pane ends with its period, as its chart does
+    if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart,
+                     q.to ? ((q.end || q.to) + (q.tf_s || 14400)) * 1000 : null); }
+  //: THE SIGNAL'S TIMEFRAME FIRST (Vincent, 2026-10-13: a Daily divergence opens on 1D)
+  var first = p.open_tf || "4h";
+  if ((base.length || p.net !== "test") && first === "4h") draw(p);
   //: THE LAST CANDLE FOLLOWS THE PAGE'S PRICE (2026-10-06): the header and the chart read
   //: the same live mid of the same network, never two prices for one market.
   document.addEventListener("oi-mid", function (e) {
@@ -370,7 +504,7 @@ function oiTimeframes(el, bar, p) {
     });
   });
   //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.
-  if (!base.length) { bar.querySelector('[data-tf="4h"]').click(); return; }
+  if (!base.length || first !== "4h") { bar.querySelector('[data-tf="' + first + '"]').click(); return; }
   //: THE CANDLES SINCE THE LAST KEPT ONE, read here too (2026-10-05: the price line
   //: showed the detection's last close while the page's price was live) — not on a
   //: closed trade's chart, framed on its own period.
@@ -409,12 +543,12 @@ def web_script(element_id: str, bar_id: str, p: dict, *, library_src: "str | Non
             f'document.getElementById("{bar_id}"),{_json(p)});</script>')
     if library_src:
         return f'<script src="{library_src}"></script><script>' + call
-    return "<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS + SWITCH_JS + call
+    return "<script>" + VENDOR.read_text(encoding="utf-8") + DRAW_JS + CVD_JS + SWITCH_JS + call
 
 
 def library() -> str:
     """`LIBRARY_FILE`: the library, then the drawing and the timeframe switch."""
-    return VENDOR.read_text(encoding="utf-8") + DRAW_JS + SWITCH_JS
+    return VENDOR.read_text(encoding="utf-8") + DRAW_JS + CVD_JS + SWITCH_JS
 
 
 #: The library as the site serves it to the market pages.

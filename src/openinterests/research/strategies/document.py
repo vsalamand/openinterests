@@ -166,7 +166,7 @@ OPTIONAL = {("m.breakout_high", "n"): "20", ("m.breakdown_low", "n"): "20",
 
 def _criterion(c, path, errors):
     if not isinstance(c, dict) or not {"element", "params", "comparison", "values"} <= set(c) <= {
-            "element", "params", "comparison", "values", "enabled"}:
+            "element", "params", "comparison", "values", "enabled", "role"}:
         errors.append(f"{path}: a criterion is {{element, params, comparison, values}}")
         return
     #: INACTIVE, ITS SETTINGS KEPT (Builder v3 §8.3, choice B): only `false` is ever written —
@@ -249,6 +249,9 @@ def validate(doc: dict, *, editable: bool = False) -> list:
         _criterion(c, f"$.selection.criteria[{i}]", errors)
         if editable and isinstance(c, dict) and c.get("element") not in EDITABLE_ELEMENTS:
             errors.append(f"$.selection.criteria[{i}]: {c.get('element')!r} is retired")
+    #: THE ROLES (lot 6a): optional, all or none, each fitting its criterion's kind — absent, nothing changes
+    from . import roles
+    errors += [f"$.selection.criteria[{i}].role: {why}" for i, why in roles.check(doc["selection"].get("criteria") or [])]
     allow = (doc["selection"].get("universe") or {}).get("allow")
     if allow is not None and (not allow or len(set(allow)) != len(allow) or any(
             not isinstance(a, str) or not a or a != a.strip() for a in allow)):
@@ -264,7 +267,8 @@ def validate(doc: dict, *, editable: bool = False) -> list:
                     c.get("params") or {}).get("window") == "4h")) for c in doc["selection"].get("criteria") or [])
             short = any(isinstance(c, dict) and c.get("enabled") is not False
                         and c.get("element") == "m.structure_abc_short" for c in doc["selection"].get("criteria") or [])
-            errors += composition.check(comp, has_structure=structure, has_short_structure=short)
+            errors += composition.check(comp, has_structure=structure, has_short_structure=short,
+                                        criteria=doc["selection"].get("criteria") or ())
     template = doc["result"].get("template")
     if not isinstance(template, dict) or any(not isinstance(v, str) for v in template.values()):
         errors.append("$.result.template: an object of strings")

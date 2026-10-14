@@ -27,8 +27,9 @@ from pathlib import Path
 from openinterests.research.momentum_breakout import pivot4h
 from openinterests.research.momentum_breakout import record as rec
 
-from . import composer, composition, document as doc, momentum, store
+from . import after_fill, composer, composition, document as doc, momentum, store, trigger
 from . import evaluate as ev
+from . import trade_top
 
 H4, DAY = ev.H4, ev.DAY
 DIR = "recommendations"
@@ -98,26 +99,28 @@ def signal_key(coin: str, comp: dict, plan: dict) -> str:
     return f"{coin}-{plan['signal_close_ms']}"
 
 
-def _activated_ms(root, ident: str) -> "int | None":
-    """When the version of `ident` in service was activated (its last « activate », Apply included), or None
-    when the register has none (a strategy in service before the register)."""
+def _activated_ms(root, ident: str, event: str = "activate") -> "int | None":
+    """When the version of `ident` in service was activated (its last « activate », Apply included) — or, for
+    an observed one, put under observation (its last « observe ») — or None when the register has none."""
     from datetime import datetime
     from openinterests.research import activations
     at = next((e.get("at") for e in reversed(activations.entries(root))
-               if e.get("strategy") == ident and e.get("event") == "activate"), None)
+               if e.get("strategy") == ident and e.get("event") == event), None)
     try:
         return int(datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp() * 1000) if at else None
     except ValueError:
         return None
 
 
-def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str) -> tuple:
+def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str,
+          observed: bool = False) -> tuple:
     """(recommendations, {coin: why not}) for one active version on this close's readings — pure
-    but for the capital read."""
+    but for the capital read. An OBSERVED version (lot 3) is judged the same way, from its observation's start."""
     comp = composition.read(d)
     amount, base = _capital(root, d)
     out, why = [], {}
-    activated = _activated_ms(root, d["id"])
+    act = "observation" if observed else "activation"
+    activated = _activated_ms(root, d["id"], "observe" if observed else "activate")
     for coin, r in sorted(readings.items()):
         verdict = ev.evaluate(d, r)
         if not verdict["selected"]:
@@ -140,10 +143,17 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
         if plan.get("sweep") and activated is None:
             #: FAIL CLOSED (Vincent, 2026-10-12): without a readable activation, no rejection can be shown to
             #: come after it — none is issued
-            why[coin] = "the strategy's activation time is not readable: no rejection is issued"
+            why[coin] = f"the strategy's {act} time is not readable: no rejection is issued"
             continue
         if plan.get("sweep") and int(plan["sweep"]["close_ms"]) <= activated:
-            why[coin] = f"rejection of {rec.iso(int(plan['sweep']['t']))} before the strategy's activation"
+            why[coin] = f"rejection of {rec.iso(int(plan['sweep']['t']))} before the strategy's {act}"
+            continue
+        #: THE RULE AFTER THE FILL (lot 6b), resolved to figures and frozen on the recommendation; a version
+        #: without the module records none and is held as before; a level not read issues nothing
+        rule = (after_fill.resolve(comp, plan, verdicts=verdict["verdicts"], reading=r, sz=sizes[coin])
+                if "after_fill" in comp else None)
+        if isinstance(rule, str):
+            why[coin] = rule
             continue
         key = signal_key(coin, comp, plan)
         worst = plan.get("worst_entry") or plan.get("buy_limit")
@@ -158,10 +168,25 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "risk": dict(base, per_plan=d["risk"]["risk_per_plan"], size=str(plan["size_ref"]),
                          loss=str(plan.get("loss") or plan.get("risk_ref_usd"))),
             "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
-            "verdicts": [{"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms}
+            "verdicts": [dict({"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms},
+                              **_gaps(d, r, v.element))
                          for v in verdict["verdicts"] if v.state == ev.PASS],
+            **({"exit_rule": rule} if rule is not None else {}),
+            #: WHAT THE CHART DRAWS (lot 1, 2026-10-13): the signal candle, a swept level, a divergence's pivots
+            "trigger": trigger.drawing(d, r, plan),
             "status": "open", "events": [{"at": issued_at, "kind": "issued"}]})
+        #: A VERSION WITH ROLES (lot 6a): its three groups in short words, for the card; none otherwise
+        said = trade_top.groups(d)
+        if said is not None:
+            out[-1]["roles"] = said
     return out, why
+
+
+def _gaps(d: dict, r, element: str) -> dict:
+    """`{"gaps": {...}}` beside a strength verdict (`evaluate.relative_gaps`), else {}."""
+    c = next((c for c in d["selection"]["criteria"] if c.get("element") == element), None)
+    got = ev.relative_gaps(r, c) if c is not None else None
+    return {"gaps": got} if got else {}
 
 
 def _name(root, d: dict) -> str:
@@ -180,6 +205,11 @@ def _label(element: str) -> str:
 
 def active_documents(root) -> list:
     return [store.load(root, ident, v) for ident, v in sorted(store.running(root).items())]
+
+
+def observed_documents(root) -> list:
+    """THE OBSERVED VERSIONS (swing product mandate, lot 3): judged at each close with the active ones."""
+    return [store.load(root, ident, v) for ident, v in sorted(store.observed(root).items())]
 
 
 def tradable_dexes(root, capture) -> set:
@@ -201,17 +231,25 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
         for c in range(max(done) + H4, close_ms, H4):
             _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
     _expire(root, now_ms)
-    docs = active_documents(root)
-    if not docs:
-        entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0}
+    exits = watch(root, now_ms=now_ms, read=read, pacer=pacer)
+    docs, watched = active_documents(root), observed_documents(root)
+    if not docs and not watched:
+        recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at)
+        entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0,
+                 **({"exit_rules": exits} if exits else {})}
         _note_close(root, entry)
         return entry
-    issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines)
+    #: ONE PASS, ONE READ (lot 3): the observed versions judged with the active ones; their plans returned to the
+    #: caller, never written here — this folder is the circuit's, and the pass record names the active ones only
+    seen, kept = {}, {}
+    issued, why = _judge_all(root, docs + watched, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
+                             klines=klines, observed=seen, kept=kept)
+    recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
              "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
-             "not_issued": why}
+             "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
     _note_close(root, entry)
-    return entry
+    return dict(entry, observed=seen) if watched else entry
 
 
 def scan_now(root, ident: str, coins, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None,
@@ -314,8 +352,12 @@ def last_scan(root, ident: str) -> "dict | None":
     return next((c for c in reversed(closes(root)) if c["status"] == "manual" and c.get("strategy") == ident), None)
 
 
-def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True) -> tuple:
-    """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`)."""
+def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True,
+               kept=None, observed=None) -> tuple:
+    """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`);
+    `kept`, when given, receives each market's reading. With `observed` (a dict), the observed versions among `docs`
+    put their plans there, never in the circuit's folder."""
+    watched = set(store.observed(root)) if observed is not None else set()
     from . import preview
     close_ms = now_ms // H4 * H4
     issued_at = rec.iso(now_ms)
@@ -337,6 +379,8 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             cvd=preview.cvd_intervals(*docs), intraday=preview.candle_intervals(*docs),
             comparators_4h=preview.needs_4h_comparators(*docs), oi_windows=preview.capture_needs(*docs)[0],
             funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, **extra)
+    if kept is not None:
+        kept.update(readings)
     full = {}
 
     def daily_full(coin):
@@ -353,8 +397,12 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
     for d in docs:
         mine = {c: readings[c] for c in markets(d) if c in readings}
         recs, notes = judge(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
-                            close_ms=close_ms, issued_at=issued_at)
+                            close_ms=close_ms, issued_at=issued_at, observed=d["id"] in watched)
         why[d["id"]] = notes
+        if d["id"] in watched:
+            observed[d["id"]] = {"close": rec.iso(close_ms), "at": issued_at, "version": d["version"],
+                                 "sha256": doc.fingerprint(d), "plans": recs, "not_issued": notes}
+            continue
         for r in recs:
             if r["id"] in known:                         # one recommendation per signal
                 continue
@@ -364,6 +412,97 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             if _write_new(root, r):                      # a scan or a pass at the same time: the first kept
                 issued += 1
     return issued, why
+
+
+#: THE 4H CANDLES KEPT FOR A RECOMMENDATION'S PAGE: as many days as the engine reads
+KEPT_DAYS = 40
+
+
+def live_recommendations(root, now_ms: int) -> list:
+    """The recommendations open and still valid, or filled and not exited (a trade running)."""
+    from openinterests.research import recommendations as _recs
+    out = []
+    for r in recommendations(root):
+        if r.get("status") != "open":
+            continue
+        ev_ = _recs.events_of(root, r["id"])
+        running = any(e.get("kind") == "filled" for e in ev_) and not any(e.get("kind") == "exit" for e in ev_)
+        if r["valid_until_ms"] > now_ms or running:
+            out.append(r)
+    return out
+
+
+def keep_candles(root, *, now_ms: int, read, pacer=None, have=None) -> list:
+    """THE CANDLES OF EVERY MARKET WITH AN OPEN RECOMMENDATION OR A TRADE RUNNING (2026-10-13: IO's page read the
+    candles Momentum's detection had stopped writing): the closed 4h candles, from `have` (this close's reads) or
+    one read each, kept where the pages read them (`chart.save_candles`). A failed read keeps the former file."""
+    from openinterests.research.momentum_breakout import chart
+    close_ms = now_ms // H4 * H4
+    done = []
+    for coin in sorted({r["instrument"] for r in live_recommendations(root, now_ms)}):
+        cs = (have or {}).get(coin)
+        if not cs:
+            try:
+                cs = read(coin, "4h", now_ms - KEPT_DAYS * DAY, now_ms, pacer=pacer)
+            except Exception:                            # noqa: BLE001 — the former file stays, said stale on the page
+                continue
+        cs = [k for k in cs if k["t"] + H4 <= close_ms]
+        if cs:
+            chart.save_candles(root, {coin: cs}, close_ms=close_ms)
+            done.append(coin)
+    return done
+
+
+#: WHAT EACH LIVE RECOMMENDATION'S RULES READ AT THE LAST CLOSE (Vincent, 2026-10-13, the trade page's Checklist):
+#: its version's criteria judged again on this close's reads — a page shows the CONDITIONS among them, never an
+#: event again (`trade_top.ROLES`); nothing here changes a recommendation, a plan or an order
+NOW_FILE = "now.json"
+
+
+def recheck(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, readings=None) -> dict:
+    """`{"close_ms", "recs": {rec id: [{element, state, value, at_ms}]}}`, written to `recommendations/now.json`,
+    from this close's `readings` or one bounded read of the markets they miss; the candles kept too
+    (`keep_candles`). A market unread has no entry: the page says its rules stale, never a guess."""
+    from . import preview
+    close_ms = now_ms // H4 * H4
+    live = live_recommendations(root, now_ms)
+    docs = {}
+    for r in live:
+        try:
+            docs[r["id"]] = store.load(root, r["strategy"]["id"], r["strategy"]["version"])
+        except Exception:                                # noqa: BLE001 — no version, no rule to read
+            continue
+    have = dict(readings or {})
+    missing = sorted({r["instrument"] for r in live if r["id"] in docs} - set(have))
+    if missing:
+        ds = list(docs.values())
+        try:
+            got, _i, _c = preview.readings(
+                missing, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
+                intraday=preview.candle_intervals(*ds), comparators_4h=preview.needs_4h_comparators(*ds),
+                oi_windows=preview.capture_needs(*ds)[0], funding_24h=preview.capture_needs(*ds)[1], limit=len(missing))
+            have.update(got)
+        except Exception:                                # noqa: BLE001 — unread: no entry
+            pass
+    out = {}
+    for r in live:
+        rd, d = have.get(r["instrument"]), docs.get(r["id"])
+        if rd is None or d is None:
+            continue
+        got = ev.evaluate(d, rd)
+        out[r["id"]] = [dict({"element": v.element, "state": v.state, "value": v.value, "at_ms": v.at_ms},
+                             **_gaps(d, rd, v.element))
+                        for v in [got["universe"], *got["verdicts"]] if v.state != ev.OFF]
+    doc_ = {"close_ms": close_ms, "recs": out}
+    p = _dir(root) / NOW_FILE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(doc_, sort_keys=True, default=str))
+    import os
+    os.replace(tmp, p)
+    keep_candles(root, now_ms=now_ms, read=read, pacer=pacer,
+                 have={c: x.four_hours for c, x in have.items() if isinstance(x.four_hours, list) and x.four_hours})
+    return doc_
 
 
 def _write_new(root, r: dict) -> bool:
@@ -395,3 +534,43 @@ def _expire(root, now_ms: int) -> None:
             r["status"] = "expired"
             r["events"].append({"at": rec.iso(now_ms), "kind": "expired"})
             (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
+
+
+#: the candle intervals the reader serves, by the entry's timeframe
+_INTERVALS = {"1h": "1h", "4h": "4h", "Daily": "1d"}
+
+
+def watch(root, *, now_ms: int, read, pacer=None) -> dict:
+    """THE THESIS, WATCHED AT THE CLOSE (lot 6b): for each recommendation in a trade whose rule is a structural
+    exit, the first close of its timeframe after the fill beyond its frozen level writes « thesis invalid » on
+    the recommendation — an event, nothing sent: the circuit alone closes. Mainnet's closed candles only; a read
+    that fails writes nothing and is named (`{id: why}`), the next close reads again from the fill."""
+    from openinterests.research import exit_rules as xr
+    from openinterests.research import recommendations as _recs
+    out = {}
+    for r in recommendations(root):
+        rule = r.get("exit_rule")
+        if xr.kind(rule) != xr.STRUCTURAL:
+            continue
+        events = _recs.events_of(root, r["id"])
+        fill = next((e for e in reversed(events) if e.get("kind") == "filled"), None)
+        if fill is None or any(e.get("kind") == "exit" and e.get("intention_id") == fill.get("intention_id")
+                               for e in events):
+            continue
+        if any(e.get("kind") == xr.INVALID and e.get("intention_id") == fill.get("intention_id") for e in r["events"]):
+            continue
+        step = xr.STEP_MS[rule["timeframe"]]
+        try:
+            rows = read(r["instrument"], _INTERVALS[rule["timeframe"]], int(fill["at_ms"]) - step, now_ms, pacer=pacer)
+        except Exception as exc:                         # noqa: BLE001 — unread is never « held »: named, read again
+            out[r["id"]] = f"{rule['timeframe']} candles not read: {type(exc).__name__}"
+            continue
+        k = xr.first_beyond(rule, rows, int(fill["at_ms"]), now_ms)
+        if k is None:
+            continue
+        r["events"].append({"at": rec.iso(now_ms), "kind": xr.INVALID, "intention_id": fill.get("intention_id"),
+                            "close_ms": int(k["t"]) + step, "close": str(k["c"]), "level": rule["price"],
+                            "timeframe": rule["timeframe"]})
+        (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
+        out[r["id"]] = "thesis invalid"
+    return out

@@ -17,9 +17,10 @@ is still uncertain, on the Testnet account and in the execution journal;
 otherwise nothing is sent and the reason is said. Once the exit and every
 order are confirmed, a new trade on the contract is possible at once.
 
-THE SIZE: 1 % of the reference capital at risk AT THE MAXIMUM PRICE —
-`risk / (max − stop)`, rounded down to the contract's size step. A fill
-lower in the zone risks less; the order can never risk more.
+THE SIZE: the profile's risk AT THE ORDER'S LIMIT — `risk / (limit − stop)`,
+rounded down to the contract's size step, worth at most the allocated
+capital (Profile › Capital and risk). A fill lower in the zone risks less;
+the order can never risk more.
 
 Pure: no network, no clock, no key. `trader.py` reads, sends and writes.
 """
@@ -48,12 +49,16 @@ TARGET_SHARE = D(1)
 #: A CONFIRMATION SEEN LATER THAN THIS sends nothing: the decision was made
 #: on a price that is no longer the one the order would meet.
 CONFIRM_TO_SEND_S = 60
+#: THE RULE BETWEEN COMPETING RECOMMENDATIONS, named wherever an order is refused for it (Vincent, 2026-10-14)
+ONE_PER_MARKET = "one trade per market"
 #: WHY A TRADE ENDS, in the words of the messages.
 EXIT_WORDS = {"stop": "Stop", "target": "Target", "trailing stop": "Trailing stop",
               "stop crossed before protection": "Stop crossed before the protection",
               "liquidation too close": "Liquidation too close",            # Vincent, 2026-10-12
               "cross margin": "Cross margin",
-              "closed by you": "Closed by you"}
+              "closed by you": "Closed by you",
+              #: THE RULE AFTER THE FILL (lot 6b): visible, awaiting UX-1
+              "thesis exit": "Thesis exit", "time exit": "Time exit"}
 
 
 def _step(sz_decimals: int) -> D:
@@ -100,8 +105,8 @@ def stop_price(level, sz_decimals: int, *, short: bool = False) -> "float | None
 #: THE SIZE RULE (Vincent, 2026-10-04, review 1dda0be): the size is computed
 #: at the IOC limit really sent — the Testnet ask read when the order leaves,
 #: to the tick, never above the buy limit — 1 % of the reference capital
-#: between that limit and the stop, rounded down; at most the reference
-#: capital in value. The risk is then 1 % at most: exactly 1 % only for a
+#: between that limit and the stop, rounded down; at most the ALLOCATED
+#: capital in value (Vincent, 2026-10-13: no longer the reference capital). The risk is then 1 % at most: exactly 1 % only for a
 #: fill at the limit. Risk and RR are recomputed on the fill.
 RISK_FRACTION = D("0.01")
 
@@ -136,9 +141,9 @@ def short_entry_limit(bid, sz_decimals: int, sell_limit) -> "float | None":
 
 
 def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
-    """`(size, "")` at the order's limit, or `(None, why)`: 1 % of the
-    reference capital between the limit and the stop, rounded down, worth at
-    most the reference capital."""
+    """`(size, "")` at the order's limit, or `(None, why)`: the profile's risk
+    between the limit and the stop, rounded down, worth at most the ALLOCATED
+    capital the risk was read with."""
     limit, stop = D(str(limit)), D(plan["initial_stop"])
     short = is_short(plan)
     if (limit >= stop) if short else (limit <= stop):
@@ -150,9 +155,9 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     if not budget:
         return None, plan.get("risk_unset") or "Allocated capital not set"
     risk = D(str(budget["usd"]))
-    #: THE POSITION'S VALUE stays capped at the reference capital (Vincent: the per-position cap is decided
-    #: after the campaign review) — the allocated capital is a risk base, never a notional cap
-    capital = D(plan["reference_capital_usd"])
+    #: THE POSITION'S VALUE IS CAPPED AT THE ALLOCATED CAPITAL (Vincent, 2026-10-13; swing product mandate §0bis
+    #: point 4): read with the risk, at the same moment — no longer the reference capital, never a fallback
+    capital = allocated(plan)
     size = min(floor_size(risk / abs(limit - stop), sz_decimals),
                floor_size(capital / limit, sz_decimals))
     if size <= 0:
@@ -172,13 +177,19 @@ def size_for(fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
     return size_at(fiche, limit, sz_decimals)
 
 
+def allocated(plan: dict) -> D:
+    """THE PER-POSITION VALUE CAP (Vincent, 2026-10-13): the allocated capital the plan's risk was read with
+    (`profile.attach`). A plan read without it has no size: the caller says « Allocated capital not set »."""
+    return D(str(plan["risk_budget"]["allocated_usd"]))
+
+
 def quantity_cap(plan: dict, sz_decimals: int) -> D:
-    """The most any order of this plan can buy: the reference capital's
+    """The most any order of this plan can buy: the allocated capital's
     worth at the stop — above every size the rule gives at a limit over the
-    stop. The sealed fiche binds it."""
+    stop, on that allocated capital. The sealed fiche binds it."""
     #: a SHORT's: the capital's worth at its minimum sell price (above every size the rule gives there)
     basis = D(plan["entry_window"]["max_price"]) if is_short(plan) else D(plan["initial_stop"])
-    return floor_size(D(plan["reference_capital_usd"]) / basis, sz_decimals)
+    return floor_size(allocated(plan) / basis, sz_decimals)
 
 
 def target_share(filled: D, fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
@@ -217,7 +228,7 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
                       f"most the buy limit; sized at ${risk:,.2f} risk ({plan['risk_budget']['basis']}) at that "
                       "limit; any quantity not filled at once is cancelled",
         "limit_px": limit, "quantity": float(cap),
-        "notional_estimate": f"at most {fmt_usd(D(plan['reference_capital_usd']))}",
+        "notional_estimate": f"at most {fmt_usd(allocated(plan))}",
         "risk_to_stop": str(risk),
         "exposure_after": f"at most {cap} {plan['instrument']} long, on Testnet",
         "expected_return": ("the position sold at the Target " + t["price"] if t else "no Target")
@@ -239,13 +250,14 @@ def is_testnet(proposee) -> bool:
 
 def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
                  undetermined: bool, in_flight: list, listed: bool = True, mainnet=None,
-                 divergence=None) -> "str | None":
+                 divergence=None, numbers: "dict | None" = None) -> "str | None":
     """Why nothing is sent now for this plan on Testnet, or None. `mark` is
     the Testnet mark price read now (or None); `positions` and `open_orders`
     the Testnet account's, read now; `undetermined` and `in_flight` the
     execution journal's state of this contract; `mainnet` the Mainnet price
     read now, which must lie within `divergence` of Testnet's — the plan's
-    levels are Mainnet's."""
+    levels are Mainnet's. `numbers`: `{coin: number}` of the trades open, to name the one that holds the market.
+    ONE TRADE PER MARKET, NAMED (Vincent, 2026-10-14): the refusal says the rule."""
     coin = plan["instrument"]
     w = plan["entry_window"]
     if w["state"] in tg.CLOSED_WHY:
@@ -253,9 +265,10 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
     if plan["status"] == "closed":
         return "the plan has ended"
     if any(p["coin"] == coin and p["net"] for p in positions):
-        return f"a position is already open on {coin}: one trade at a time"
+        n = (numbers or {}).get(coin)
+        return f"{ONE_PER_MARKET} · " + (f"#{n} open on {coin}" if n else f"a position is open on {coin}")
     if any(o.get("coin") == coin for o in open_orders):
-        return f"an order is live on {coin}: one trade at a time"
+        return f"{ONE_PER_MARKET} · an order is live on {coin}"
     if undetermined or in_flight:
         return (f"an order on {coin} has an outcome not confirmed yet: nothing is sent "
                 f"until it is")
@@ -317,6 +330,52 @@ def result(fills: list, *, stop, short: bool = False) -> dict:
             "r": (pnl / risk).quantize(D("0.01")) if risk and risk > 0 else None}
 
 
+# -- the net R: fills, fees and the funding really paid (swing product mandate, lot 4) --------
+
+def funding_between(events: list, coin: str, start_ms: int, end_ms: int) -> D:
+    """The funding the account received (+) or paid (−) on `coin` from `start_ms` to `end_ms`, both included:
+    Hyperliquid's `userFunding` rows, `delta.usdc` signed as the account's cash moved."""
+    return sum((D(str(e["delta"]["usdc"])) for e in events
+                if (e.get("delta") or {}).get("type", "funding") == "funding" and e["delta"].get("coin") == coin
+                and start_ms <= int(e["time"]) <= end_ms), D(0))
+
+
+def net_result(fills: list, funding: "list | None", *, coin: str, stop, short: bool = False) -> dict:
+    """`result` and the trade's net (mandate revision 4, « La définition du R »): `funding_usd` really paid between
+    the first entry fill and the last exit fill (`funding_between`), `net_usd` = the fills' result after fees plus
+    that funding, `risk_usd` = filled quantity × |average fill − initial stop|, `r_net` = net ÷ risk. Funding
+    unread (`None`): the net and its R are unknown, never the gross."""
+    res = result(fills, stop=stop, short=short)
+    entry_side, exit_side = ("A", "B") if short else ("B", "A")
+    entries = [int(f["time"]) for f in fills if f["side"] == entry_side]
+    exits = [int(f["time"]) for f in fills if f["side"] == exit_side]
+    qty, avg = (res["sold"] if short else res["bought"]), res["avg_entry"]
+    risk = qty * abs(avg - D(str(stop))) if avg is not None else None
+    paid = (None if funding is None or not entries
+            else funding_between(funding, coin, min(entries), max(exits or entries)))
+    gross = D(res["pnl_usd"])
+    net = None if paid is None else gross + paid
+    cents = D("0.01")
+    return dict(res, funding_usd=None if paid is None else paid.quantize(cents),
+                net_usd=None if net is None else net.quantize(cents),
+                risk_usd=None if risk is None else risk.quantize(cents),
+                r_net=(net / risk).quantize(cents) if net is not None and risk else None)
+
+
+def provisional(*, unrealized, since_open, entry_fees, risk) -> dict:
+    """AN OPEN POSITION'S NET SO FAR: its accrued funding (`cumFunding.sinceOpen` is what it paid, so its cash moved
+    by the opposite), the unrealized P&L plus that funding less the entry's fees, and the R it makes on the initial
+    risk — provisional, the exit's fees unknown. A figure unread leaves the R unknown, never estimated."""
+    funding = None if since_open is None else -D(str(since_open))
+    if funding is None or entry_fees is None or unrealized is None:
+        return {"funding_usd": funding, "pnl_usd": None, "r": None}
+    pnl = D(str(unrealized)) + funding - D(str(entry_fees))
+    risk = D(str(risk))
+    cents = D("0.01")
+    return {"funding_usd": funding.quantize(cents), "pnl_usd": pnl.quantize(cents),
+            "r": (pnl / risk).quantize(cents) if risk > 0 else None}
+
+
 # -- the messages: the real cycle, each sent once ------------------------------------------
 
 qty_text = tg.qty_text
@@ -362,6 +421,7 @@ def cycle(number: int, coin: str, facts: dict) -> str:
         num = lambda k: None if facts.get(k) is None else D(str(facts[k]))
         return exited(number, coin, reason=facts["reason"], page=facts.get("page"), res={
             "pnl_usd": num("pnl_usd"), "r": num("r"), "fees_usd": num("fees_usd"),
+            "net_usd": num("net_usd"), "r_net": num("r_net"), "funding_usd": num("funding_usd"),
             "bought": num("bought"), "sold": num("sold"), "avg_entry": num("avg_entry"),
             "avg_exit": num("avg_exit")})
     b = lambda x: f"<b>{esc(x)}</b>"
@@ -411,15 +471,20 @@ def target_sale_skipped(number: int, coin: str, *, why_text: str) -> str:
 
 
 def exited(number: int, coin: str, *, reason: str, res: dict, page=None) -> str:
-    """The trade's end, in the card's grammar: the result and its R, fees included
-    (funding apart), then the size and the average entry and exit."""
-    r = f" · <b>{esc(tg._r1(res['r']))}R</b>" if res["r"] is not None else ""
+    """The trade's end, in the card's grammar: its NET after the fills, their fees and the funding really paid, and
+    its R (Vincent, 2026-10-14, « ok sur tout »: no longer « funding apart »); the funding unread, « — », never the
+    gross; then the size and the average entry and exit."""
+    net, funding = res.get("net_usd"), res.get("funding_usd")
+    head = (f"Net <b>{esc(fmt_usd(net))}</b>"
+            + (f" · <b>{esc(tg._r1(res['r_net']))}R</b>" if res.get("r_net") is not None else "")
+            if net is not None else "Net <b>—</b>")
     exit_ = (f" → exit <b>{esc(_px(res['avg_exit'].quantize(D('0.000001'))))}</b>"
              if res.get("avg_exit") is not None else "")
     return "\n".join([
         _head(number, coin, "Closed by you" if reason == "closed by you"
               else f"Closed · {EXIT_WORDS.get(reason, reason)}"), "",
-        f"Result <b>{esc(fmt_usd(res['pnl_usd']))}</b>{r}" + esc(f" · fees {fmt_usd(-res['fees_usd'])} · funding apart"),
+        head + esc(f" · fees {fmt_usd(-res['fees_usd'])} · funding "
+                   + ("—" if funding is None else "$0.00" if funding == 0 else fmt_usd(funding))),
         f"Size <b>{esc(qty_text(res['bought']))} {esc(coin)}</b> · entry "
         f"<b>{esc(_px(res['avg_entry'].quantize(D('0.000001'))))}</b>{exit_}"] + _link(page, "View trade"))
 

@@ -43,8 +43,14 @@ def test_the_match_takes_usdt_then_usdc_scales_thousands_and_refuses_another_ass
     assert sl.match("coinbase", {"TIA": "0.594"}, {"TIA-USD": "0.629"}) == ({}, ["TIA"])   # 5.9 % apart
 
 
-def test_no_module_of_the_order_path_reads_the_spot_package():
-    """Collected and stored only: no module of the order path, of the engine or of the pages imports
-    the spot package; it enters the GO's digest only through its own collector unit
-    (`tests/test_spot_deploy_unit.py`)."""
-    assert not [name for name in campaign.order_path_closure() if "spot" in name]
+#: WHAT THE TRADE PAGE READS OF THE SPOT PACKAGE since Vincent validated its overview (2026-10-13, reviews
+#: 17-designer-review v3): the versioned lists and the live reads of the page's four values — nothing else
+PAGE_READS = {"research/spot/__init__.py", "research/spot/lists.py", "research/spot/live.py",
+              "research/spot/binance_spot.json", "research/spot/coinbase_usd.json", "research/spot/coinbase_trades.json"}
+
+
+def test_no_module_of_the_order_path_reads_the_spot_collectors_or_store():
+    """Collected and stored apart: no module of the order path, of the engine or of the pages reads the
+    collectors or the store — the trade page reads the lists and its live values only (`PAGE_READS`); the
+    collector enters the GO's digest only through its own unit (`tests/test_spot_deploy_unit.py`)."""
+    assert not [name for name in campaign.order_path_closure() if "spot" in name and name not in PAGE_READS]
