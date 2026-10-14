@@ -53,6 +53,7 @@ CSS = """
 .v6 .cond .v{padding:6px 0;border-top:1px solid #1C1C20;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:#9A9A96}
 .v6 .cond .v.now{color:#F2F2F0}.v6 .cond .v.now.fail{color:#FB7185}.v6 .cond .v.now.stale{color:#F0A93B}
 .v6 .cond .v.now.unknown{color:#55555A}
+.v6 .cond .v .pos{color:#4ADE80}.v6 .cond .v .neg{color:#FB7185}
 .v6 .ctx{margin:10px 16px 0;padding:10px 14px 8px;border-radius:12px;background:#111113;border:1px solid #232327}
 .v6 .ctx .row4{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.v6 .ctx .row4 div{min-width:0}
 .v6 .ctx .row4>div>span{display:block;font-size:11.5px;color:#9A9A96}
@@ -152,6 +153,14 @@ def event(sig: "dict | None") -> str:
             f'<div class="vals">{h(sig["values"])}<i> · {h(tail)}</i></div></div>')
 
 
+def parts(v) -> str:
+    """A Conditions value: its text, or its parts each coloured (`[(text, "pos" | "neg" | "")]`) joined by « · » — the
+    strength's gaps to BTC and ETH (2026-10-14)."""
+    if isinstance(v, (list, tuple)):
+        return " · ".join(f'<span class="{h(c)}">{h(t)}</span>' if c else h(t) for t, c in v)
+    return h(v)
+
+
 def conditions(check: "dict | None", *, closed: bool = False) -> str:
     """CONDITIONS: one line per rule read again, Detection and Now (a closed trade's: Detection alone)."""
     if not check or not check.get("rows"):
@@ -159,8 +168,8 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
     at = check.get("at_ms")
     head = (f'<span class="ch">{h(CONDITIONS)}</span><span class="ch r">Detection</span>'
             + ("" if closed else f'<span class="ch r">Now · {h(ui.paris(at)) if at else "—"}</span>'))
-    rows = "".join(f'<span class="lb">{h(x["label"])} · {h(x["rule"])}</span><span class="v">{h(x["detection"])}</span>'
-                   + ("" if closed else f'<span class="v now {h(x["state"])}">{h(x["now"])}</span>')
+    rows = "".join(f'<span class="lb">{h(x["label"])} · {h(x["rule"])}</span><span class="v">{parts(x["detection"])}</span>'
+                   + ("" if closed else f'<span class="v now {h(x["state"])}">{parts(x["now"])}</span>')
                    for x in check["rows"])
     return f'<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
 

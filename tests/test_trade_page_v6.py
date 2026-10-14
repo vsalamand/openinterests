@@ -114,3 +114,12 @@ def test_the_colour_describes_the_datum_and_the_funding_reads_from_the_trade_s_s
     assert '<b class="neg">−14 %/yr <em>−0.0016 %/h</em></b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=True)
     assert '<b class="pos">−14 %/yr <em>−0.0016 %/h</em></b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=False)
     assert trade_view.funding_tone(D("0"), False) == "" and trade_view.funding_tone(D("0.001"), None) == ""
+
+
+def test_the_strength_s_gaps_render_each_coloured():
+    rows = {"at_ms": NOW, "rows": [{"label": "Strength 7d", "rule": "> BTC or ETH", "state": "pass",
+                                     "detection": [("vs BTC +12.3 pts", "pos"), ("vs ETH +8.1 pts", "pos")],
+                                     "now": [("vs BTC −1.0 pts", "neg"), ("vs ETH 0.0 pts", "")]}]}
+    page = trade_view.conditions(rows)
+    assert '<span class="pos">vs BTC +12.3 pts</span> · <span class="pos">vs ETH +8.1 pts</span>' in page
+    assert '<span class="neg">vs BTC −1.0 pts</span> · vs ETH 0.0 pts' in page
