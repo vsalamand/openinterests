@@ -72,7 +72,13 @@ unchanged by the base definition (both still read as « a base, not a trend »).
 
 ## How the versions reach the Builder
 
-The eleven configurations appear directly in the Strategies list as **inactive drafts**
+**In production since 2026-10-15 11:12–11:13 UTC: the eleven are ACTIVE, version 1**, activated
+by Vincent from the Builder (activation register `strategies/activations.jsonl`, `by: Vincent`,
+`via: builder`), unedited: each registered fingerprint equals its file's in [`configs/`](configs/).
+None was observed first (precision (b)). Momentum Breakout Swing v6 stays active; Ttttt is inactive
+(deactivated 11:10 UTC). They run on the Testnet campaign `strategies-testnet-2026-10-11`.
+
+The eleven configurations were seeded in the Strategies list as **inactive drafts**
 (Vincent, 2026-10-15). A one-shot, idempotent script creates each one through the store's own
 creation (`store.create`), on the VPS, after deployment:
 

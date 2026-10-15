@@ -23,7 +23,7 @@ high »). The mirror — a short squeeze read Long — is not proposed now (D1).
 | 7 | **When the thesis ages** | `structural_exit` on a 4h close beyond the **broken** low (A) or the **swept** high (B), recommended (D4); else `hold`. The Short receives funding while it waits; the net R of an executed trade counts it. |
 | 8 | Horizon | 1 to 4 days. |
 | 9 | Failure modes | Funding stays high because demand is real; OI rises because shorts add; the breakdown is a one-candle dip (candidate 4's Long); A fires inside a still-rising market. |
-| 10 | **Posture facing a concurrent signal** | Any Long on the same market (1-L, 3-L, 4-L, 5-L): opposite theses, often at once when a trend is crowded. Rejected breakout (4-S): same side, B is close to it — cumulative exposure. No priority; the trader decides on the conflict mark. |
+| 10 | **Posture facing a concurrent signal** | Any Long on the same market (1-L, 3-L, 4-L, 5-L): opposite theses, often at once when a trend is crowded. Rejected breakout (4-S): same side, B is close to it — cumulative exposure. No priority and no conflict mark (Vincent, 2026-10-14): both recommendations are listed, the trader decides; once a trade holds the market, the second order is refused at Approve with the rule named, « one trade per market · #n open on X ». |
 | 11 | Data needed | Hyperliquid 4h and Daily candles; 5-minute captures (funding 24h average, OI 72h). Spot (collected): informs « perps-led » — **never a filter by default**. |
 
 ## 12 · Composable today
