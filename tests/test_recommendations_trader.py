@@ -38,6 +38,25 @@ def a_rec(t_s, **over):
     return r
 
 
+def in_service(root, r):
+    """The recommendation's version IN SERVICE, as in production: the register activates it, and its document
+    gives its direction (the direction invariant reads it)."""
+    s = r["strategy"]
+    doc = root / "strategies" / s["id"] / f"v{s['version']}.json"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text(json.dumps({"id": s["id"], "version": s["version"],
+                               "result": {"composition": {"direction": r["direction"]}}}))
+    path = root / activations.PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        if path.stat().st_size == 0:
+            #: the register's first line in production: Momentum v6, in service before the register
+            f.write(json.dumps({"strategy": "momentum-breakout-swing", "version": 6, "event": "activate",
+                                "by": "initial", "at": "2026-10-10T12:00:00.000Z"}) + "\n")
+        f.write(json.dumps({"strategy": s["id"], "version": s["version"], "event": "activate", "by": "Vincent",
+                            "at": "2026-10-10T12:00:00.000Z"}) + "\n")
+
+
 class RecTN:
     def __init__(self, tmp_path, *, capital="10000", **kw):
         self.tn = TN(tmp_path, **kw)
@@ -48,6 +67,7 @@ class RecTN:
         self.r = a_rec(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
         (sc.root / "recommendations" / f"{self.r['id']}.json").write_text(json.dumps(self.r))
+        in_service(sc.root, self.r)
         rt.Notifier(root=sc.root, approval_dir=sc.approval, transport=sc.double, jeton=JETON, chat=CHAT,
                     now_ms=sc.t * 1000, testnet_info=self.tn.book.http).run()
         self.n = 0
@@ -124,6 +144,29 @@ def test_a_short_strategy_active_closes_the_campaign_and_cannot_be_activated_whi
     s.confirm()
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == [] and "goes short" in s.tn.trader.why_closed
+
+
+def _register(root, *events):
+    with (root / activations.PATH).open("a") as f:
+        for ev, v in events:
+            f.write(json.dumps({"strategy": "fade", "version": v, "event": ev, "by": "Vincent", "at": "t"}) + "\n")
+            #: a version activated has its document, readable: the campaign stays open
+            (root / "strategies" / "fade" / f"v{v}.json").write_text(json.dumps(
+                {"id": "fade", "version": v, "result": {"composition": {"direction": "long"}}}))
+
+
+@pytest.mark.parametrize("after", [[("deactivate", 1)], [("deactivate", 1), ("activate", 2)]],
+                         ids=["deactivated", "replaced by v2"])
+def test_a_recommendation_of_a_version_out_of_service_is_never_sent(tmp_path, sdk_types, after):
+    """2026-10-15: Ttttt v4 deactivated at 11:10:51 UTC with five Testnet proposals still in their window. A
+    recommendation is an order only while its version is the one in service: deactivated, or replaced by another
+    version, after it was proposed — Approve and Confirm send nothing, and the trader says why."""
+    s = RecTN(tmp_path)
+    _register(s.tn.sc.root, *after)
+    s.confirm()
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=True) == [] and s.tn.orders(buy=False) == []
+    assert [l["why"] for l in s.tn.log("no_trade")] == ["Divergence fade v1 is not in service any more"]
 
 
 def test_the_circuit_s_research_modules_are_in_the_go_s_digest():
@@ -242,6 +285,7 @@ class ShortTN(RecTN):
         self.r = a_short(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
         (sc.root / "recommendations" / f"{self.r['id']}.json").write_text(json.dumps(self.r))
+        in_service(sc.root, self.r)
         rt.Notifier(root=sc.root, approval_dir=sc.approval, transport=sc.double, jeton=JETON, chat=CHAT,
                     now_ms=sc.t * 1000, testnet_info=self.tn.book.http).run()
         self.n = 0
