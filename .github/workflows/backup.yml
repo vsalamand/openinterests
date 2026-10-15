@@ -6,8 +6,10 @@ name: backup
 # sur le VPS, aucun secret n'y est ajouté. Ce qui change : le contenu et la
 # destination.
 #
-# - LE CONTENU : `scripts/machine/state_backup.py archive`, lancé sur le VPS,
-#   écrit sur sa sortie l'archive de /var/lib/openinterests — ce qui ne se
+# - LE CONTENU : `scripts/machine/state_backup.py archive`, envoyé depuis le
+#   checkout du run et lu par le python3 du VPS sur son entrée (la sauvegarde ne
+#   dépend jamais de la version du code du VPS), écrit sur sa sortie l'archive
+#   de /var/lib/openinterests — ce qui ne se
 #   reconstruit pas (stratégies, recommandations, plans et leur suivi, GO et
 #   trades Testnet, registres d'approbation, contextes de marché capturés,
 #   magasin spot), JAMAIS un secret ni un cache que le code refait.
@@ -23,6 +25,9 @@ name: backup
 #   `vps-data-backup` : un historique git ne s'efface pas sans réécriture, et un
 #   fichier de plus de 100 Mo y est refusé (l'échec du 2026-09-18). La branche et
 #   le tag `copie-froide-2026-09-17` restent tels quels.
+# - LA LIMITE : un blocage du quota Actions (minutes ou plafond de dépense)
+#   arrête les nouvelles sauvegardes ; les archives déjà gardées restent
+#   disponibles. Aucun changement d'offre GitHub ni de budget payant.
 #
 # RESTAURER : `gh release download state-backup -p state-<date>.tar.gz`, puis
 # `python scripts/machine/state_backup.py restore --archive state-<date>.tar.gz
@@ -53,10 +58,13 @@ jobs:
           chmod 600 "$KEY"
           printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > "$KEY"
           DAY=$(date -u +%F)
+          # THE SCRIPT TRAVELS WITH THE RUN: the checkout's state_backup.py is read by the VPS's own python3
+          # from standard input — the backup never depends on the code version the VPS runs, and writes
+          # nothing there (stdlib only, read-only on the state).
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY" \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'nice -n 19 ionice -c3 ~/openinterests/.venv/bin/python ~/openinterests/scripts/machine/state_backup.py archive --out -' \
-            > "state-$DAY.tar.gz"
+            'nice -n 19 ionice -c3 python3 - archive --out -' \
+            < scripts/machine/state_backup.py > "state-$DAY.tar.gz"
           test -s "state-$DAY.tar.gz"
           ls -l "state-$DAY.tar.gz"
           echo "ARCHIVE=state-$DAY.tar.gz" >> "$GITHUB_ENV"
