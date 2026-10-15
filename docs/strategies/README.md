@@ -38,8 +38,8 @@ written with the comparison whose complement the element accepts: Price change t
 
 | # | Candidate | Fiche | Versions (files in `configs/`) | Status |
 |---|---|---|---|---|
-| 1 | Breakout after consolidation | [fiche](breakout-after-consolidation.md) | Long, Short | composable once the range width criterion is merged (PR « Strategies: the range width criterion ») |
-| 2 | Expansion after compression | [fiche](expansion-after-compression.md) | Long, Short | composable once the range width criterion is merged; no 1h clock, no retest entry (D11) |
+| 1 | Breakout after consolidation | [fiche](breakout-after-consolidation.md) | Long, Short | composable now (range width merged, #957) |
+| 2 | Expansion after compression | [fiche](expansion-after-compression.md) | Long, Short | composable now (range width merged, #957); no 1h clock, no retest entry (D11) |
 | 3 | Pullback in a trend | [fiche](pullback-in-a-trend.md) | Long, Short | composable now; the BTC/ETH trend context is not built (D7: only if wanted) |
 | 4 | Rejected breakout (swing failure) | [fiche](rejected-breakout.md) | Long, Short | composable now; the period-level variant is a later version (D8) |
 | 5 | Reversal after capitulation | [fiche](reversal-after-capitulation.md) | Long | composable now |
@@ -70,22 +70,20 @@ The range width reads the base only, the N candles before the signal candle: 25 
 20 Daily candles of a consolidation, 6 % over the 12 4h candles of a compression — hypotheses,
 unchanged by the base definition (both still read as « a base, not a trend »).
 
-## Creating a version from a file
+## How the versions reach the Builder
 
-**No import path exists today.** The Builder creates a strategy only from « + New strategy »
-(a name, then the new-strategy defaults: `editor.py::NEW_RULES` through
-`POST /api/strategies/new`); no route or control takes a document. So, today, Vincent
-composes each version by hand in the Builder, the file and the table above as the recipe —
-every criterion, role and module in them is one the Builder offers — then saves it. Any
-difference shows as a different version, nothing more.
+The eleven configurations appear directly in the Strategies list as **inactive drafts**
+(Vincent, 2026-10-15). A one-shot, idempotent script creates each one through the store's own
+creation (`store.create`), on the VPS, after deployment:
 
-**The smallest import, proposed — not built without Vincent's go.** `POST /api/strategies/new`
-takes an optional `config`, the name of a file of `docs/strategies/configs/` (deployed with the
-code); the draft is created from that file's rules through the existing `store.create`, which
-already validates them as an editor's (nothing saved, observed or activated). On the page,
-« + New strategy » offers the eleven configurations by name beside the blank one. Vincent then
-opens the draft and presses Save — creation stays his gesture. About thirty lines and one test;
-the new choice on « + New strategy » is a visible change, so it waits for his validation first.
+    cd /root/openinterests && OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout \
+        .venv/bin/python scripts/machine/seed_strategy_drafts.py
+
+It prints, per configuration, `created` or `skipped: …`. A configuration is skipped when any
+strategy — draft, version or archived — already holds its id or its name: no « -2 » duplicate,
+no existing draft or version overwritten; a second run creates nothing. No version is written,
+nothing is observed or activated: Vincent opens each draft, edits it and presses Save himself;
+Observe and Activate stay separate gestures.
 
 ## The decisions, all accepted on 2026-10-15
 

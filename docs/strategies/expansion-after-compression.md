@@ -52,8 +52,8 @@ candles · horizon 1–4 days.
 ## 16 · Entry into the Builder
 
 **Decided 2026-10-15**: the contraction is the range width (lot 6c, D6), width ≥ 6 % over 12 4h candles as
-an abstention (a hypothesis); both versions are written in [`configs/`](configs/) and are composable once
-the range width criterion is merged. No 1h clock, no retest entry (D11).
+an abstention (a hypothesis); both versions are written in [`configs/`](configs/) and are composable now (range
+width merged, #957). No 1h clock, no retest entry (D11).
 
 ## 17 · Proposed configurations
 
