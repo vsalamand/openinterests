@@ -1,6 +1,7 @@
 """THE STRATEGIES LIST IN TWO SECTIONS (Vincent, 2026-10-15): « Strategies » — every strategy with a saved version,
 Active first, then Observed, then Inactive, each with its state pill — and « Drafts · N » — the strategies that are
-only a draft. No folding, no filter; the rows unchanged; « + New strategy » after the list, Archived below it.
+only a draft. No folding, no filter; the rows unchanged; « + New strategy » at the very top — beside the title on a
+desktop, right under it on a phone — before any list; Archived below the list.
 
 A strategy with a saved version AND unsaved changes is a strategy: listed under « Strategies » at its version's
 state (Active, Observed or Inactive), its row as before — its draft's conditions and side, its state pill and
@@ -9,6 +10,8 @@ from __future__ import annotations
 
 import json
 import re
+
+import pytest
 
 from openinterests.research.strategies import momentum, pages, store
 from tests.test_strategies_initial_configurations import CONFIGS
@@ -67,7 +70,7 @@ def test_two_sections_active_then_observed_then_inactive_then_drafts_counted(tmp
     scene(tmp_path)
     s = _sections(pages.catalogue(tmp_path))
     heads = [h for h, _ in s]
-    assert heads == ["Strategies", "Drafts · 3", "new", "Archived"]
+    assert heads == ["Strategies", "new", "Drafts · 3", "Archived"]
     strategies = dict(s)["Strategies"]
     assert [i for i, _ in strategies] == ["edited-live", momentum.ID, "ttttt", "watched", "edited", "resting"]
     assert dict(strategies) == {momentum.ID: ["Active"], "ttttt": ["Active"], "edited-live": ["Active", "Draft"],
@@ -89,3 +92,43 @@ def test_no_draft_no_drafts_section(tmp_path):
     store.seed(tmp_path)
     heads = [h for h, _ in _sections(pages.catalogue(tmp_path))]
     assert heads == ["Strategies", "new"]
+
+
+
+def test_new_strategy_comes_first_in_the_page(tmp_path):
+    """Vincent, 2026-10-15: « + New strategy » at the very top, before any list."""
+    scene(tmp_path)
+    html = pages.catalogue(tmp_path)
+    assert html.index('id="oinew"') < html.index('<a class="row" data-sid=')
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("width", [400, 1280])
+def test_new_strategy_beside_the_title_on_desktop_under_it_on_a_phone(tmp_path, width):
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.momentum_breakout import ui
+    scene(tmp_path)
+    files = {"strategies/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
+    with playwright.sync_playwright() as pw:
+        b = pw.chromium.launch()
+        p = b.new_page(viewport={"width": width, "height": 900})
+
+        def site(route):
+            path = route.request.url[len("http://oi.test/"):]
+            body = files.get(path)
+            route.fulfill(status=200 if body is not None else 404, body=body or "",
+                          content_type="text/css" if path.endswith(".css") else "text/html")
+        p.route("http://oi.test/**", site)
+        p.route(re.compile(r"https://.*"), lambda r: r.abort())
+        p.goto("http://oi.test/strategies/")
+        title, new = p.locator(".ptitle").bounding_box(), p.locator("#oinew").bounding_box()
+        first = p.locator("a.row[data-sid]").first.bounding_box()
+        assert new["y"] + new["height"] <= first["y"] + 1                      # before any row
+        if width >= 900:                                                        # beside the title
+            assert new["x"] > title["x"] + 100
+            assert new["y"] < title["y"] + title["height"] and new["y"] + new["height"] > title["y"]
+        else:                                                                   # right under the title
+            gap = new["y"] - (title["y"] + title["height"])
+            assert -1 <= gap < 40
+        assert p.evaluate("document.documentElement.scrollWidth") <= width
+        b.close()
