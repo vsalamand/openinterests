@@ -1,0 +1,125 @@
+{
+ "beyond_limits": [],
+ "close": "2026-10-15T08:00:00.000Z",
+ "direction": "long",
+ "entry": {
+  "how": "the mark at detection",
+  "reference_price": "0.017297",
+  "worst_entry": "0.016484"
+ },
+ "events": [
+  {
+   "at": "2026-10-15T08:02:00.504Z",
+   "kind": "issued"
+  }
+ ],
+ "id": "momentum-breakout-swing--mbs-ZK-2026101312-2026101416",
+ "instrument": "ZK",
+ "issued_at": "2026-10-15T08:02:00.504Z",
+ "network": "mainnet",
+ "risk": {
+  "base": "reference",
+  "base_amount": "500",
+  "base_set_at": "2026-09-29T18:51:36.375Z",
+  "estimate": true,
+  "loss": "4.998384",
+  "per_plan": "0.01",
+  "size": "3033"
+ },
+ "schema": "strategy-recommendation/1",
+ "status": "open",
+ "stop": "0.014836",
+ "strategy": {
+  "id": "momentum-breakout-swing",
+  "name": "Momentum Breakout Swing",
+  "sha256": "5347708599bade8cf3ceff5204b71999ae2a888cc229d973684a7aaf5ea3edef",
+  "version": 6
+ },
+ "target": {
+  "kind": "weekly swing high",
+  "price": "0.020119"
+ },
+ "trigger": {
+  "abc": [
+   {
+    "name": "A",
+    "price": "0.014",
+    "t_ms": 1791849600000
+   },
+   {
+    "name": "B",
+    "price": "0.01753",
+    "t_ms": 1791892800000
+   },
+   {
+    "name": "C",
+    "price": "0.014837",
+    "t_ms": 1791993600000
+   }
+  ],
+  "signal_close_ms": 1792051200000,
+  "timeframe": "4h"
+ },
+ "valid_until": "2026-10-17T08:00:00.000Z",
+ "valid_until_ms": 1792224000000,
+ "verdicts": [
+  {
+   "at_ms": 1792022400000,
+   "element": "daily.close_vs_ema",
+   "label": "Trend",
+   "value": "0.015727 vs 0.0119318"
+  },
+  {
+   "at_ms": 1792022400000,
+   "element": "daily.rsi",
+   "label": "RSI 14",
+   "value": "63.47778189280730547734609659"
+  },
+  {
+   "at_ms": 1792022400000,
+   "element": "daily.adx",
+   "label": "ADX 14",
+   "value": "35.32868181870098278979466541"
+  },
+  {
+   "at_ms": 1792022400000,
+   "element": "daily.relative_strength_7d",
+   "gaps": {
+    "BTC": "+33.4",
+    "ETH": "+37.4"
+   },
+   "label": "Strength",
+   "value": "BTC \u00b7 ETH"
+  },
+  {
+   "at_ms": 1792051200000,
+   "element": "4h.structure_abc",
+   "label": "Pullback in an uptrend (A\u2013B\u2013C)",
+   "value": "A 0.014 \u00b7 B 0.01753 \u00b7 C 0.014837"
+  },
+  {
+   "at_ms": 1792051200000,
+   "element": "4h.change_24h",
+   "label": "24h change",
+   "value": "0.083731756416708605938600906"
+  },
+  {
+   "at_ms": 1792051200000,
+   "element": "4h.change_7d",
+   "label": "7-day change",
+   "value": "0.460162739447363959993219190"
+  },
+  {
+   "at_ms": 1791792124292,
+   "element": "ctx.oi_vs_72h",
+   "label": "Open interest",
+   "value": "317869600.0 vs 233026028.0"
+  },
+  {
+   "at_ms": 1792051325247,
+   "element": "ctx.funding",
+   "label": "Funding",
+   "value": "0.0000125"
+  }
+ ]
+}

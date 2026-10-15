@@ -4,8 +4,10 @@ name: tests
 # 2026-09-21 ; les règles sont dans docs/LIVRAISON.md, ce fichier les exécute).
 #
 # DÉCLENCHEURS
-# - `pull_request` vers main : chaque PR est testée sur son commit de fusion.
-#   Un push sans PR ne déclenche rien : pousser sécurise, ne teste pas.
+# - `pull_request`, QUELLE QUE SOIT SA BASE (Vincent, 2026-10-15) : chaque PR
+#   est testée sur son commit de fusion, y compris une PR empilée sur une autre
+#   branche, jugée contre sa propre base. Un push sans PR ne déclenche rien :
+#   pousser sécurise, ne teste pas.
 # - `workflow_dispatch` : lancer la validation historique à la demande.
 #
 # TROIS VOIES, décidées sur les chemins du diff — sans manifeste ni marqueur :
@@ -19,8 +21,7 @@ name: tests
 # CE QUE CE VERT NE PROUVE PAS : docs/CI-LIMITS.md. Tout tourne sur doublures ;
 # aucun appel réseau ne part d'ici.
 on:
-  pull_request:
-    branches: ["main"]
+  pull_request: {}
   workflow_dispatch:
     inputs:
       historical:

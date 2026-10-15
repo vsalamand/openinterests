@@ -45,13 +45,15 @@ def _close_ms(f) -> "int | None":
 def _criterion(doc: "dict | None", verdicts: list) -> tuple:
     """(the trigger criterion or None, its verdict or None)."""
     by = {v.get("element"): v for v in verdicts}
-    crits = [c for c in ((doc or {}).get("selection") or {}).get("criteria", []) if c.get("enabled") is not False]
+    crits = [(i, c) for i, c in enumerate(((doc or {}).get("selection") or {}).get("criteria", []))
+             if c.get("enabled") is not False]
+    mine = by_criterion(doc, verdicts) if crits else {}
     for e in TRIGGERS:
-        c = next((c for c in crits if c.get("element") == e), None)
+        i, c = next(((i, c) for i, c in crits if c.get("element") == e), (None, None))
         if c is not None:
             if e == "level.condition" and c.get("comparison") not in ("swept_above", "swept_below"):
                 continue
-            return c, by.get(e)
+            return c, mine.get(i)
     for e in TRIGGERS:                                  # no version read: the record's own verdict
         if e in by:
             return None, by[e]
@@ -67,7 +69,11 @@ def of(f: dict, doc: "dict | None") -> "dict | None":
     if v is None:
         return None
     e, value = v["element"], str(v.get("value") or "")
-    words, values, tf = re.sub(r"\s*\(.*\)$", "", v.get("label") or e), readable(value), "4h"
+    #: THE TRIGGER THE ENGINE RECORDED SAYS ITS TIMEFRAME AND ITS CANDLE'S CLOSE (grouped validation, 2026-10-15:
+    #: xyz:HOOD's Daily breakdown read « 4h · 15 Oct 14:00 », the pass's close): the record's own, before the 4h
+    trig = (f.get("rec_signal") or {}).get("trigger") or {}
+    words, values = re.sub(r"\s*\(.*\)$", "", v.get("label") or e), readable(value)
+    tf = trig.get("timeframe") if trig.get("timeframe") in CHART_TF else "4h"
     if e == "divergence":
         if c is not None:
             words, tf = f"{c['comparison'].capitalize()} divergence", c["params"]["timeframe"]
@@ -89,7 +95,7 @@ def of(f: dict, doc: "dict | None") -> "dict | None":
         tf = "Daily"
     elif e == "level.key" and c is not None:
         tf = c["params"].get("timeframe", "4h")
-    close = _close_ms(f)
+    close = int(trig["signal_close_ms"]) if trig.get("signal_close_ms") else _close_ms(f)
     return {"element": e, "words": words, "values": values, "timeframe": tf, "chart_tf": CHART_TF.get(tf, "4h"),
             "when": paris_day(close) if close else ""}
 
@@ -242,18 +248,18 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
     #: floor stays in the Builder and in the refusals, the detection unchanged. A VERSION WITH ROLES (lot 6a): its rows
     #: in two groups, the context then what makes it abstain, each abstention said as such; without roles, as before
     grouped = any("role" in c for c in doc["selection"]["criteria"])
-    crits = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
-    detected = {v.get("element"): v.get("value") for v in (f.get("rec_signal") or {}).get("verdicts") or ()}
-    gaps_then = {v.get("element"): v.get("gaps") for v in (f.get("rec_signal") or {}).get("verdicts") or () if v.get("gaps")}
-    detected["universe"] = detection_volume
+    crits = [(i, c) for i, c in enumerate(doc["selection"]["criteria"])
+             if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
+    #: EACH CRITERION ITS OWN VALUES (2026-10-15): read by its place in the version, never by its type
+    then_of = by_criterion(doc, (f.get("rec_signal") or {}).get("verdicts"))
     r = _now_reading(f, capture, oi_72h, oi_24h)
     last = now_ms // H4 * H4
     nd = now_doc or {}
     #: DURING A NORMAL ENGINE PASS (`engine.pass_running`), the previous close's reading is the latest there is
     fresh = nd.get("close_ms") == last or (pass_running and nd.get("close_ms") == last - H4)
-    later = {v["element"]: v for v in (nd.get("recs") or {}).get(f["plan_id"]) or ()}
+    later = by_criterion(doc, (nd.get("recs") or {}).get(f["plan_id"]))
     rows = []
-    for c in crits:
+    for i, c in crits:
         e = c["element"]
         if e == "universe" or e.startswith("ctx."):
             if r is None:
@@ -266,16 +272,16 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
                 now = _value(c, val, short=True) if val is not None else "—"
                 state = {ev.PASS: "pass", ev.FAIL: "fail"}.get(st, "unknown")
         else:
-            v = later.get(e)
+            v = later.get(i)
             if v is None:
                 now, state = "—", "stale" if nd else "unknown"
             else:
                 now = _value(c, v.get("value"), short=True)
                 state = ("stale" if not fresh else {ev.PASS: "pass", ev.FAIL: "fail"}.get(v.get("state"), "unknown"))
-        detection = _value(c, detected.get(e), short=True)
+        detection = _value(c, detection_volume if e == "universe" else (then_of.get(i) or {}).get("value"), short=True)
         #: THE STRENGTH, ONE ROW PER COMPARATOR (Vincent, 2026-10-14): « vs BTC », « vs ETH », each its gap in points
         #: as the engine recorded it; none against the asset itself; the criterion's state on both
-        then, now_gaps = gaps_then.get(e) or {}, (later.get(e) or {}).get("gaps") or {}
+        then, now_gaps = (then_of.get(i) or {}).get("gaps") or {}, (later.get(i) or {}).get("gaps") or {}
         if e in GAPPED and (then or now_gaps):
             for n in (x for x in ("BTC", "ETH") if x != f["instrument"] and (x in then or x in now_gaps)):
                 rows.append(_in_group({"label": SHORT.get(e) or e, "rule": f"vs {n}", "state": state,
@@ -287,6 +293,26 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
     out = {"rows": rows, "at_ms": (capture or {}).get("t_ms"), "stale_close_ms": None if fresh else nd.get("close_ms")}
     if grouped:
         out.update(rows=sorted(rows, key=lambda x: x["role"] == roles.ABSTAIN), grouped=True)
+    return out
+
+
+def by_criterion(doc: dict, verdicts) -> dict:
+    """`{place in the version's criteria: verdict}` — ONE RULE FOR EVERY STRATEGY (2026-10-15): a verdict carries its
+    criterion's place (`engine`, `"criterion"`); a record written before reads by position, its verdicts being the
+    enabled criteria in order (the universe's apart); otherwise by type only where the version has one criterion of
+    that type. A verdict no rule attributes is left out — its row reads « — », never another criterion's value."""
+    allc = doc["selection"]["criteria"]
+    on = [i for i, c in enumerate(allc) if c.get("enabled") is not False]
+    vs = [v for v in verdicts or () if v.get("element") != "universe"]
+    if vs and all("criterion" in v for v in vs):
+        return {int(v["criterion"]): v for v in vs}
+    if len(vs) == len(on) and all(v.get("element") == allc[i]["element"] for v, i in zip(vs, on)):
+        return dict(zip(on, vs))
+    out = {}
+    for v in vs:
+        mine = [i for i in on if allc[i]["element"] == v.get("element")]
+        if len(mine) == 1:
+            out[mine[0]] = v
     return out
 
 
@@ -384,10 +410,13 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
         #: THE PAGE'S DATA STALE (a blocking reason, v6): the candles or the rules read before the last close
         stale = [x for x in (kept if kept is not None and kept < last else None, check.get("stale_close_ms"))
                  if x is not None and not (running and x == last - H4)]
-        #: THE CVD IS READ ON BINANCE SPOT ALONE (`spot.live.cvd`): its source named as such, never an aggregate
-        cvd_source = "Binance spot" if "binance-spot" in lists.sources(f["instrument"]) else None
+        #: THE CVD NAMES THE VENUES IT SUMS (Vincent, 2026-10-15, `spot.live.combine`): the cached value's; not in the
+        #: cache, the page reads Binance spot alone (`ui.LIVE_JS`) and says so
+        held = (spot.get(f["instrument"]) or {}).get("cvd")
+        cvd_source = live.source_name(held) or ("Binance spot" if "binance-spot" in lists.sources(f["instrument"])
+                                                else None)
         out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]), "check": check, "venues": venues,
-                             "cvd_source": cvd_source,
+                             "cvd_source": cvd_source, "cvd_flows": (held or {}).get("flows"),
                              "cvd_pair": (lists.source(f["instrument"], "binance-spot") or (None,))[0],
                              #: THE BOOKS' VENUES AND PAIRS, for the page to read what the cache lacks (2026-10-14)
                              "books": [[v, pair] for v, (pair, _scale) in sorted(lists.sources(f["instrument"]).items())],

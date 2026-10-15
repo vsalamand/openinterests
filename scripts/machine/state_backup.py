@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""THE PRODUCTION STATE, ARCHIVED FOR THE DAILY OFF-VPS COPY, AND ITS VERIFIED RESTORE (Vincent, 2026-10-15).
+
+    python scripts/machine/state_backup.py archive --out -           # on the VPS: the archive on stdout
+    python scripts/machine/state_backup.py archive --out FILE
+    python scripts/machine/state_backup.py restore --archive FILE --into DIR
+
+The copy leaves the VPS by the existing GitHub workflow `.github/workflows/backup.yml`: once a day it runs
+`archive --out -` over SSH, restores the archive on the runner into an empty directory (every digest checked),
+and only then keeps it as a workflow artifact, for a bounded number of days. Nothing is installed on the VPS
+and no credential is added to it: the workflow pulls with the SSH key it already holds.
+
+WHAT IS IN: everything under /var/lib/openinterests that cannot be rebuilt — the strategies and their
+activations, the recommendations, the plans and their follow, the Testnet GO files and trades, the approval
+registries, the captured asset contexts, the agents' store, the paper journals, the spot trades store.
+
+WHAT NEVER IS (`excluded`): secrets, wherever they sit (`*.env`, `*.pem`, `*.key`, any name holding
+« secret », « credential » or « token », the web desk's sessions), and what the code rebuilds by itself — the
+4h candles and the charts drawn from them, the daily context, the shared read budget, the account and funding
+caches, the rendered site, the alert stamps, temporary files.
+
+THE ARCHIVE holds the files under `state/` and, last, MANIFEST.json (every file and its sha256). Each file is
+read once, one at a time: the bytes archived are the bytes hashed, even while a journal grows. THE RESTORE
+writes into an absent or empty directory only, checks every digest and every member's path, and moves the
+tree into place only when all match.
+
+Exit 0 done, 2 refused (bad arguments, a damaged archive, a target not empty).
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import shutil
+import sys
+import tarfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path("/var/lib/openinterests")
+SCHEMA = "state-backup/1"
+
+#: SECRETS — never copied, whatever directory holds them
+SECRET_SUFFIXES = (".env", ".pem", ".key")
+SECRET_WORDS = ("secret", "credential", "token")
+SECRET_NAMES = ("web-sessions.json",)
+#: RE-FETCHABLE OR REBUILT BY THE CODE — directories and files relative to the state root
+CACHE_DIRS = ("momentum-breakout/candles-4h", "momentum-breakout/charts", "momentum-breakout/context",
+              "momentum-breakout/reads", "paper/site", "alerts")
+CACHE_FILES = ("momentum-breakout/web-fills.json", "momentum-breakout/web-funding.json",
+               "momentum-breakout/web-funding-rates.json", "momentum-breakout/profile-account.json",
+               "momentum-breakout/positioning.json")
+TRANSIENT_SUFFIXES = (".tmp", ".lock", ".pyc")
+
+
+class BackupRefusal(Exception):
+    """A backup or a restore that would be wrong: nothing is written."""
+
+
+def excluded(rel: str) -> "str | None":
+    """Why this path (relative to the state root) stays out of the backup, or None when it is copied."""
+    parts = rel.split("/")
+    name = parts[-1].lower()
+    if name.endswith(SECRET_SUFFIXES) or name in SECRET_NAMES or any(w in name for w in SECRET_WORDS):
+        return "secret"
+    if any(rel == d or rel.startswith(d + "/") for d in CACHE_DIRS) or rel in CACHE_FILES:
+        return "cache"
+    if name.endswith(TRANSIENT_SUFFIXES) or "__pycache__" in parts:
+        return "transient"
+    return None
+
+
+def selected(root: Path) -> list:
+    """The regular files to copy, by their path relative to the root; links are never followed."""
+    out = []
+    for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
+        for f in filenames:
+            p = Path(dirpath) / f
+            rel = p.relative_to(root).as_posix()
+            if p.is_file() and not p.is_symlink() and excluded(rel) is None:
+                out.append(rel)
+    return sorted(out)
+
+
+def _iso(now_s: float) -> str:
+    return datetime.fromtimestamp(now_s, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def build_archive(root, out, *, now_s: float) -> dict:
+    """Writes the archive of `root` to `out` — a path, or a binary stream (stdout, for the copy over SSH);
+    returns its manifest."""
+    root = Path(root)
+    if not root.is_dir():
+        raise BackupRefusal(f"no state directory at {root}")
+    if isinstance(out, (str, Path)):
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        opened = tarfile.open(out, "w:gz")
+    else:
+        opened = tarfile.open(fileobj=out, mode="w|gz")
+    files = {}
+    #: ONE FILE IN MEMORY AT A TIME, and the manifest last: the state grows (the follow, the journals)
+    with opened as t:
+        for rel in selected(root):
+            try:
+                data, mtime = (root / rel).read_bytes(), (root / rel).stat().st_mtime
+            except FileNotFoundError:                   # removed between the walk and the read: not state any more
+                continue
+            files[rel] = hashlib.sha256(data).hexdigest()
+            _add(t, f"state/{rel}", data, mtime)
+        manifest = {"schema": SCHEMA, "created": _iso(now_s), "root": str(root), "files": files}
+        _add(t, "MANIFEST.json", json.dumps(manifest, indent=1, sort_keys=True).encode(), now_s)
+    return manifest
+
+
+def _add(t: tarfile.TarFile, name: str, data: bytes, mtime: float) -> None:
+    info = tarfile.TarInfo(name)
+    info.size, info.mtime, info.mode = len(data), int(mtime), 0o600
+    t.addfile(info, io.BytesIO(data))
+
+
+def restore_archive(archive, into) -> dict:
+    """Rebuilds the tree of `archive` into `into` (absent or empty), every digest checked; returns the manifest."""
+    archive, into = Path(archive), Path(into)
+    if into.exists() and (not into.is_dir() or any(into.iterdir())):
+        raise BackupRefusal(f"{into} is not empty — a restore never writes over a tree")
+    partial = into.with_name(into.name + ".partial")
+    if partial.exists():
+        shutil.rmtree(partial)
+    try:
+        try:
+            t = tarfile.open(archive, "r:gz")
+        except (OSError, tarfile.TarError) as exc:
+            raise BackupRefusal(f"unreadable archive ({type(exc).__name__})") from None
+        with t:
+            try:
+                manifest = json.loads(t.extractfile("MANIFEST.json").read())
+            except (KeyError, AttributeError, ValueError):
+                raise BackupRefusal("no readable MANIFEST.json in the archive") from None
+            if manifest.get("schema") != SCHEMA:
+                raise BackupRefusal(f"unknown archive schema {manifest.get('schema')!r}")
+            seen = set()
+            for member in t.getmembers():
+                if member.name == "MANIFEST.json":
+                    continue
+                rel = member.name[len("state/"):] if member.name.startswith("state/") else None
+                parts = (rel or "").split("/")
+                if not member.isfile() or rel is None or rel in ("", ".") or ".." in parts or rel.startswith("/"):
+                    raise BackupRefusal(f"member {member.name!r} is not a file of the state")
+                if rel not in manifest["files"]:
+                    raise BackupRefusal(f"{rel} is not in the manifest")
+                data = t.extractfile(member).read()
+                if hashlib.sha256(data).hexdigest() != manifest["files"][rel]:
+                    raise BackupRefusal(f"{rel}: digest differs from the manifest — the archive is damaged")
+                target = partial / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                os.chmod(target, 0o600)
+                os.utime(target, (member.mtime, member.mtime))
+                seen.add(rel)
+            if seen != set(manifest["files"]):
+                raise BackupRefusal(f"{len(set(manifest['files']) - seen)} file(s) of the manifest missing")
+        partial.mkdir(exist_ok=True)
+        for d in (partial, *(p for p in partial.rglob("*") if p.is_dir())):
+            os.chmod(d, 0o700)                          # the state is root's only, as on the VPS
+        if into.exists():
+            into.rmdir()
+        partial.rename(into)
+    except BaseException:
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
+    return manifest
+
+
+def _arg(argv: list, name: str, default=None):
+    return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else default
+
+
+def main(argv=None, *, stdout=None, clock=time.time) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        if not argv or argv[0] not in ("archive", "restore"):
+            raise BackupRefusal("usage: archive --out (FILE | -) [--root DIR] | restore --archive FILE --into DIR")
+        if argv[0] == "archive":
+            out = _arg(argv, "--out")
+            if not out:
+                raise BackupRefusal("archive needs --out FILE or --out -")
+            target = (stdout or sys.stdout.buffer) if out == "-" else Path(out)
+            manifest = build_archive(Path(_arg(argv, "--root", str(ROOT))), target, now_s=clock())
+            print(f"archived {len(manifest['files'])} files", file=sys.stderr, flush=True)
+            return 0
+        archive, into = _arg(argv, "--archive"), _arg(argv, "--into")
+        if not archive or not into:
+            raise BackupRefusal("restore needs --archive FILE and --into DIR")
+        manifest = restore_archive(Path(archive), Path(into))
+        print(f"restored {len(manifest['files'])} files of {manifest['created']} into {into}", flush=True)
+        return 0
+    except BackupRefusal as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -23,7 +23,7 @@ must be its own (D7).
 | 7 | **When the thesis ages** | `hold`, recommended (D4): `structural_exit` on C is refused with the stop beyond C (`after_fill.py::SAME_AS_STOP`), and the stop already sits there. `time_exit` 18 4h candles is possible, not recommended without a reason for N. |
 | 8 | Horizon | 2 to 7 days. |
 | 9 | Failure modes | The pullback becomes a reversal (C breaks); the Target too close for the R at the limit → no plan; BTC turns while the market's own trend holds; a deep pullback passes while the trend is spent. |
-| 10 | **Posture facing a concurrent signal** | Same-side Breakout (1): cumulative exposure, one trade per market at Approve. Opposite Deleveraging (6) Short: opposite theses on the same market. Momentum Long on the same market is the closest twin (same structure criterion). No priority; the trader decides on the conflict mark. |
+| 10 | **Posture facing a concurrent signal** | Same-side Breakout (1): cumulative exposure, one trade per market at Approve. Opposite Deleveraging (6) Short: opposite theses on the same market. Momentum Long on the same market is the closest twin (same structure criterion). No priority and no conflict mark (Vincent, 2026-10-14): both recommendations are listed, the trader decides; once a trade holds the market, the second order is refused at Approve with the rule named, « one trade per market · #n open on X ». |
 | 11 | Data needed | Hyperliquid Daily and 4h candles; BTC/ETH Daily (read as comparators). Spot (collected): informs — **never a filter by default**. |
 
 ## 12 · Composable today

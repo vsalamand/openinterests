@@ -174,9 +174,12 @@ class Service:
     """
 
     def __init__(self, config, *, transport, now=maintenant_utc,
-                 pause=None, testnet_info=None):
+                 pause=None, testnet_info=None, draw=None):
         from pathlib import Path
         self._jeton, self._chat = config["jeton"], config["chat"]
+        #: THE MISSING PICTURES DRAWN AT A CARD'S OPENING (`chart.draw_now` in production), or None — in a
+        #: worker (`chart.CardDrawer`), never on the presses' path
+        self.draw, self._dessinateur = draw, None
         #: LA LECTURE PUBLIQUE DE HYPERLIQUID TESTNET (aucune clé) : le prix
         #: d'une carte d'ordre Testnet, lu à l'appui.
         self._testnet_info = testnet_info or testnet_reader()
@@ -206,7 +209,8 @@ class Service:
             admis={"from_id": config["approbateur"], "chat_id": self._chat},
             intentions_path=repertoire / INTENTIONS, now=now,
             motifs=self._motifs, cartes=self._cartes, prix=self._prix,
-            fenetre=self._fenetre, prix_testnet=self._prix_testnet, photo=self._photo, coter=self.coter)
+            fenetre=self._fenetre, prix_testnet=self._prix_testnet, photo=self._photo, coter=self.coter,
+            differer=self._differer)
         self._arret = False
         self.offset = None
         #: ONE PRESS AT A TIME, from Telegram or the web: the responder keeps
@@ -221,16 +225,37 @@ class Service:
         self.web = web_decide.Desk(self, web_decide.Sessions(repertoire / web_decide.SESSIONS))
 
     def _photo(self, proposition):
-        """The card's picture of a Momentum plan (its 4h chart, drawn after
-        the detection with only what was known then), or None."""
+        """The card's picture (its 4h chart, drawn by the cards' pictures run
+        with only what was known then), or None — a recommendation's, of any
+        strategy, by its id; a former Momentum plan's by its plan's (Vincent,
+        2026-10-15: every card had lost its chart since 2026-10-11)."""
         from ...momentum_breakout import chart
         from ...momentum_breakout.intention import plan_id_of
+        from ... import recommendations_telegram as rt
         try:
-            plan_id = plan_id_of(proposition)
+            plan_id = rt.rec_id_of(proposition) if rt.is_recommendation(proposition) else plan_id_of(proposition)
             path = chart.picture_path(self._momentum, plan_id) if plan_id else None
         except Exception:                               # noqa: BLE001
             return None
         return path if path is not None and path.is_file() else None
+
+    def _differer(self, then) -> bool:
+        """A CARD OPENED BEFORE ITS PICTURE (Vincent, 2026-10-15): the missing pictures are drawn by the
+        pictures' own run (`chart.draw_now`, bounded by `chart.DRAW_WAIT_S`) in a worker, off the presses'
+        path; the card follows, sent under the presses' lock. False when nothing draws here: the card
+        leaves at once, as text."""
+        if self.draw is None:
+            return False
+        if self._dessinateur is None:
+            from ...momentum_breakout import chart
+            self._dessinateur = chart.CardDrawer(self.draw, self._verrou)
+        self._dessinateur.defer(then)
+        return True
+
+    def attendre_les_cartes(self) -> None:
+        """Every card waiting for its drawing, sent or given up."""
+        if self._dessinateur is not None:
+            self._dessinateur.join()
 
     def _prix(self, coin):
         """The Momentum reference follow's latest mark for this coin, from its
@@ -310,8 +335,15 @@ class Service:
         out = {**fiche, "exposure_at_press": mb_risk.exposure(
             store.all(), fiche, self._testnet_plans())}
         if proposition.get("network") == "testnet":
-            out["testnet_busy"] = self._testnet_busy(proposition)
+            out["testnet_busy"] = self._testnet_busy(proposition) or self._not_in_service(out)
         return self._with_budget(out)
+
+    def _not_in_service(self, plan) -> "str | None":
+        """THE TRADER'S OWN RULE, SHOWN BEFORE CONFIRM (Vincent, 2026-10-15): no order unless the register has the
+        plan's version in service — the card and the page refuse Approve for the reason the trader would give."""
+        from ... import activations
+        from ...momentum_breakout import trader as mb_trader
+        return activations.not_in_service(self._momentum, mb_trader.strategy_of(plan))
 
     def _with_budget(self, plan):
         """A card states the risk its order would take, from the profile read now (Vincent, 2026-10-12)."""
@@ -434,7 +466,7 @@ class Service:
                               attempt=(proposition or {}).get("intention_id")),
                "entry": {"at": r["issued_at"]}, "recommendation": r, "price": price}
         if (proposition or {}).get("network") == "testnet":
-            out["testnet_busy"] = self._testnet_busy(proposition)
+            out["testnet_busy"] = self._testnet_busy(proposition) or self._not_in_service(out)
         return self._with_budget(out)
 
     def fermer(self) -> None:

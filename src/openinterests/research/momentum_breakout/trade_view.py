@@ -27,10 +27,13 @@ h, price_text = ui.h, ui.price_text
 CONDITIONS = "Conditions"
 H = 3_600_000
 
+#: THE CONDITIONS ON A PHONE (Vincent, 2026-10-15, iPhone): the label column keeps at least its longest word, each value
+#: column at most a third of the block and wrapping by words — values no longer on one line squeezing the labels to a
+#: word per line, written over them and pushing « Now » off the screen. Wide enough, every column as before.
 CSS = """
 .v6 .dh{margin:12px 16px 0}.v6 .dh .hrow{padding:0;margin:0}
 .v6 .dh .st{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}
-.v6 .dh .st span{white-space:nowrap;color:#9A9A96}.v6 .dh .st i{font-style:normal;color:#55555A}
+.v6 .dh .st span{white-space:nowrap;color:#9A9A96}.v6 .dh .st i{font-style:normal;color:#55555A}.v6 .dh .st span.sg{white-space:normal;color:inherit}.v6 .dh .st span.sg>i{margin-left:8px}
 .v6 .dh .st b{font-weight:600;color:#F2F2F0}.v6 .dh .st b.no{color:#9A9A96}.v6 .dh .st b.ok{color:#4ADE80}
 .v6 .tb{margin:10px 16px 0;padding:14px 16px;border-radius:16px;background:#121214;border:1px solid #26262B}
 .v6 .tb .hr{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #1C1C20;font-size:14.5px}
@@ -47,12 +50,12 @@ CSS = """
 .v6 .chartbox{height:240px;margin-top:10px}
 .v6 .cvdbox{height:90px;margin-top:4px}
 .v6 .cond{margin:10px 16px 0;border-radius:12px;background:#111113;border:1px solid #232327}
-.v6 .cond .rows{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 14px;padding:10px 14px 6px;font-size:14px;align-items:baseline}
-.v6 .cond.two .rows{grid-template-columns:minmax(0,1fr) auto}
+.v6 .cond .rows{display:grid;grid-template-columns:minmax(min-content,1fr) fit-content(34%) fit-content(34%);gap:0 14px;padding:10px 14px 6px;font-size:14px;align-items:baseline}
+.v6 .cond.two .rows{grid-template-columns:minmax(min-content,1fr) fit-content(50%)}
 .v6 .cond .ch{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96;padding-bottom:6px;font-weight:600}
 .v6 .cond .ch.r{text-align:right;color:#6E6E6A;font-weight:500}
-.v6 .cond .lb{color:#C8C8C4;padding:6px 0;border-top:1px solid #1C1C20}
-.v6 .cond .v{padding:6px 0;border-top:1px solid #1C1C20;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:#9A9A96}
+.v6 .cond .lb{color:#C8C8C4;padding:6px 0;border-top:1px solid #1C1C20;text-wrap:balance}
+.v6 .cond .v{padding:6px 0;border-top:1px solid #1C1C20;text-align:right;font-variant-numeric:tabular-nums;color:#9A9A96}
 .v6 .cond .v.now{color:#F2F2F0}.v6 .cond .v.now.fail{color:#FB7185}.v6 .cond .v.now.stale{color:#F0A93B}
 .v6 .cond .v.now.unknown{color:#55555A}
 .v6 .cond .v .pos{color:#4ADE80}.v6 .cond .v .neg{color:#FB7185}
@@ -110,7 +113,10 @@ def header(f, status: str) -> str:
 
 
 def _sep(*parts) -> str:
-    return "<i>·</i>".join(p for p in parts if p)
+    """The status line's parts, each but the last holding the « · » after it (grouped validation, 2026-10-15: at
+    400 px the second line opened on a lone « · »): a line never starts on a separator."""
+    kept = [p for p in parts if p]
+    return "".join(f'<span class="sg">{p}<i>·</i></span>' for p in kept[:-1]) + (kept[-1] if kept else "")
 
 
 def decide_status(f, *, own: "str | None", now_ms: int) -> str:
@@ -126,20 +132,26 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
                 f"<span>{hours(until - now_ms)} left</span>")
 
 
-def decide_card(f, n, *, base, price=None, funding=None) -> str:
+def decide_card(f, n, *, base, price=None, funding=None, net: str = "main") -> str:
     """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button; given `funding`
-    (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4)."""
+    (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4).
+    `net`: the network the page reads its price on (`market._price_now`) — the RR follows that one's stream."""
     from . import web
     coin, basis, stop, target = f["instrument"], D(str(n["basis"])), D(str(n["stop"])), D(f["target"]["price"])
     short = ui.is_short(f)
     #: THE RR AT THE PRICE SHOWN, live (`ui.LIVE_JS`); « — » once the price has crossed the stop
     rr = ui.rr_now(f, price if price is not None else basis)
-    data = (f' data-net="main" data-coin="{h(coin)}" data-kind="plan" data-side="{"short" if short else "long"}"'
+    #: ONE PRICE PER PAGE (grouped validation, 2026-10-15: PAXG #7 sized its order on Testnet's 4,147.9 and read its
+    #: RR 44.3 on Mainnet's stream): the RR streams the network the figures were read on
+    data = (f' data-net="{h(net)}" data-coin="{h(coin)}" data-kind="plan" data-side="{"short" if short else "long"}"'
             f' data-stop="{h(f["initial_stop"])}" data-target="{h(f["target"]["price"])}"')
     #: WHITE BOLD VALUES ONLY (Vincent, 2026-10-14: « ne garde que les infos en blanc gras, supprime tout ce qui est
     #: grisé »); the leverage on its own row, the quote's, « — » until the desk answers
-    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(basis))}")
-            + _row("Stop", h(price_text(stop))) + _row("Target", h(price_text(target)))
+    #: THE ENTRY IS THE LIMIT BEFORE THE FILL (Vincent, 2026-10-15: kPEPE's page read « ≤ $0.003925 », its price now,
+    #: its limit being 0.004059): the plan's, then the quote's while one is in progress — ALL ITS FIGURES TOGETHER
+    #: (`quote_figures`, written by `web.DECIDE_JS` in the rows marked `data-q`)
+    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(D(str(n['limit']))))}", attrs=' data-q="entry"')
+            + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"') + _row("Target", h(price_text(target)))
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
             + (_row("Exit rule", h(xr.text(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
@@ -148,12 +160,24 @@ def decide_card(f, n, *, base, price=None, funding=None) -> str:
         rows += _row("Risk", "—") + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
     else:
         risk = n["qty"] * abs(basis - stop)
-        rows += (_row("Risk", f"${_q(risk):,}")
-                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}"))
+        rows += (_row("Risk", f"${_q(risk):,}", attrs=' data-q="risk"')
+                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
+                        attrs=' data-q="size"'))
     rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
     if funding:
         rows += _row("Funding", h(funding))
     return f'<div class="tb"{data}>{rows}<div class="bact">{web.decision_panel(f)}</div></div>'
+
+
+def quote_figures(f, q) -> dict:
+    """ONE QUOTE'S FIGURES FOR THE TRADE CARD, TOGETHER (Vincent, 2026-10-15: PAXG's card read Entry 4,139.6 from the
+    quote beside a risk of $1.74 from the price now — 0.12 × (4,162.4 − 4,139.6) is $2.74): its limit, the stop it
+    was computed on, its risk at that limit and its size and value — in the card's own words (`decide_card`)."""
+    lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
+    stop = D(str(q.get("stop") or f["initial_stop"]))
+    return {"entry": f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}", "stop": price_text(stop),
+            "risk": f"${_q(qty * abs(lim - stop)):,}",
+            "size": f"{format(qty.normalize(), 'f')} {ui.short(f['instrument'])} · ${_q(qty * lim, '1'):,}"}
 
 
 def event(sig: "dict | None") -> str:
@@ -197,9 +221,15 @@ def why(sig, chart: str, check=None, *, closed: bool = False) -> str:
     return f'<div class="sec">Why</div>{event(sig)}{chart}{conditions(check, closed=closed)}'
 
 
-#: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone until Coinbase's CVD is collected and complete —
-#: the label and the footer never imply an aggregate
+#: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14, 2026-10-15): the footer names the venues the value sums
+#: (`spot.live.source_name`) — « Binance spot + Coinbase » only when both windows are complete
 CVD_SOURCE = "Binance spot"
+
+
+def cvd_param(top) -> "dict | None":
+    """THE PANE'S DATA (`chart.CVD_JS`): Binance spot's pair, read by the browser, and Coinbase's flows per closed
+    1h and 4h candle from the spot cache; no pane without a Binance spot pair, as before."""
+    return {"symbol": top["cvd_pair"], "coinbase": top.get("cvd_flows")} if top.get("cvd_pair") else None
 
 
 def share_of_volume(delta, volume) -> "str | None":
@@ -291,13 +321,13 @@ def own_block(f, *, top) -> "str | None":
     return f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None
 
 
-def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, funding=None) -> str:
+def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, funding=None, net: str = "main") -> str:
     own = own_block(f, top=top)
     #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
             + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
-            + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding)
+            + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding, net=net)
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),
                       at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f)) + "</div></div>"

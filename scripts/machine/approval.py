@@ -73,8 +73,10 @@ def fiche_de_repetition(*, sequence: int, ouverture: datetime,
 def _service(config, transport, *, maintenant) -> int:
     logging.basicConfig(level=logging.INFO, stream=sys.stderr,
                         format="%(asctime)s %(levelname)s %(message)s")
+    from openinterests.research.momentum_breakout import chart
+    #: A CARD OPENED BEFORE ITS PICTURE WAITS FOR IT, bounded (Vincent, 2026-10-15): `chart.draw_now`
     service = S.Service(config, transport=transport, now=maintenant,
-                        pause=__import__("time").sleep)
+                        pause=__import__("time").sleep, draw=chart.draw_now)
     return service.executer()
 
 

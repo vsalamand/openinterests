@@ -36,6 +36,9 @@ class Scene:
         capture_at(self.root, NOW_S * 1000 - 60_000, SOL="110.25")
         (self.root / "recommendations").mkdir(parents=True)
         (self.root / "recommendations" / f"{SOL['id']}.json").write_text(json.dumps(SOL))
+        #: ITS VERSION IN SERVICE, as the register must say for any order (Vincent, 2026-10-15)
+        from tests.in_service_scene import in_service
+        in_service(self.root, SOL["strategy"], direction=SOL["direction"])
         p = trader.paths(self.root)["state"]
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"at_ms": NOW_S * 1000, **state}))

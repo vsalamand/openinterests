@@ -1,0 +1,20 @@
+[Unit]
+# THE ALERT WHEN A PRODUCTION UNIT FAILS (Vincent, 2026-10-02 for the 4h
+# detection; every production service since 2026-10-15): started by systemd
+# `OnFailure=openinterests-alert@%n.service` with the failed unit's name; says
+# in Telegram which unit failed and its last error line, at most once an hour
+# per unit (OI_ALERT_STATE). WITHOUT ANY KEY: the approval service's bot token
+# and chat only. It carries no OnFailure= itself: an alert that fails must not
+# start an alert about itself.
+Description=OpenInterests - alert: %i failed
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+EnvironmentFile=/etc/openinterests/approval.env
+Environment=OI_ALERT_STATE=/var/lib/openinterests/alerts
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_unit_alert.py %i
+TimeoutStartSec=60
+MemoryMax=100M

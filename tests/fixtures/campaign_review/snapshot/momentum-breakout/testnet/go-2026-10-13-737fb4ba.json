@@ -1,0 +1,12 @@
+{
+ "account": "0x2e50af7fca1a68c990c8292b3ef8155ec76c6ba7",
+ "campaign": "strategies-testnet-2026-10-11",
+ "modules_sha256": {
+  "deploy/openinterests-admin.service": "4ccbf56ab9fb3022e99244923b73325cf7dd3faf5af5c6a54fed80fb5613cec3",
+  "deploy/openinterests-approval.service": "cf79a06a0906a2f083ada489517455764c81ac0fe05dfe8207e81b2b1823a221",
+  "deploy/openinterests-dashboard.service": "6691ea0b35c44ceda026b75f2a0df7f5b5561dedebf970993be26aadd6b01e32"
+ },
+ "network": "testnet",
+ "not_after": "2026-10-18T18:00:00Z",
+ "not_before": "2026-10-13T11:22:30Z"
+}

@@ -72,7 +72,7 @@ def test_the_alert_holds_no_key_and_refuses_one():
     m = script()
     assert m.main(["openinterests-momentum-detect.service"], env(HL_AGENT_KEY="x")) == 2
     assert m.main([], env()) == 2
-    unit = (DEPLOY / "openinterests-momentum-alert@.service").read_text()
+    unit = (DEPLOY / "openinterests-alert@.service").read_text()
     assert "EnvironmentFile=/etc/openinterests/approval.env" in unit
     assert "momentum_unit_alert.py %i" in unit
     assert "testnet.env" not in unit and "HL_" not in unit
@@ -80,8 +80,8 @@ def test_the_alert_holds_no_key_and_refuses_one():
 
 def test_the_detection_says_its_failure_and_the_installer_installs_the_alert():
     detect = (DEPLOY / "openinterests-momentum-detect.service").read_text()
-    assert "OnFailure=openinterests-momentum-alert@%n.service" in detect
-    assert "openinterests-momentum-alert@.service" in (DEPLOY / "install-momentum.sh").read_text()
+    assert "OnFailure=openinterests-alert@%n.service" in detect
+    assert "openinterests-alert@.service" in (DEPLOY / "install-momentum.sh").read_text()
 
 
 def test_a_dry_run_sends_nothing(capsys):
@@ -168,7 +168,7 @@ def test_a_failed_engine_pass_names_its_close_what_it_wrote_and_its_last_error(t
     last error; no automatic retry (a separate decision)."""
     import json
     unit = (DEPLOY / "openinterests-strategies-engine.service").read_text()
-    assert "OnFailure=openinterests-momentum-alert@%n.service" in unit
+    assert "OnFailure=openinterests-alert@%n.service" in unit
     recs = tmp_path / "recommendations"
     recs.mkdir()
     for coin, close in (("ETH", "2026-10-12T12:00:00.000Z"), ("SOL", "2026-10-12T12:00:00.000Z"), ("BTC", "2026-10-12T08:00:00.000Z")):

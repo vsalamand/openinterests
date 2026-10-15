@@ -248,7 +248,7 @@ class Desk:
         Testnet refuse l'exécution »)."""
         from . import testnet as tn
         s = self.service
-        busy = s._testnet_busy(proposition)
+        busy = s._testnet_busy(proposition) or s._not_in_service(f)
         if busy:
             return busy
         try:
@@ -390,7 +390,8 @@ class Desk:
             if q is None:
                 return {}
         view = dict(f, reference_capital_usd=q.get("base") or f["reference_capital_usd"])
-        return {"rows": market.quote_rows(view, q), "limit": q["limit_px"],
+        from . import trade_view
+        return {"rows": market.quote_rows(view, q), "limit": q["limit_px"], "card": trade_view.quote_figures(f, q),
                 "side": market.side_text(f, None if phase == "peek" else q),
                 "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id"), "leverage": q.get("leverage")}}
 

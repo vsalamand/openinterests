@@ -10,7 +10,7 @@ Wants=network-online.target
 # so a retry duplicates nothing (a recommendation's id is its signal's, the first record kept) and never
 # catches up a missed close. Only when the three fail does the unit fail, and Telegram hears it once —
 # RestartMode=direct keeps the attempts in between out of the failed state.
-OnFailure=openinterests-momentum-alert@%n.service
+OnFailure=openinterests-alert@%n.service
 StartLimitIntervalSec=7800
 StartLimitBurst=3
 
@@ -24,6 +24,9 @@ Environment=OI_WAIT_DETECTION_S=900
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py
 # THE CARDS, once the recommendations are written: a separate unit, the only one reading the bot's token
 ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service
+# THE CARDS' PICTURES, once the recommendations and their candles are written (Vincent, 2026-10-15: the cards
+# had lost their chart): the pictures' own unit, bounded in memory, one picture at a time
+ExecStartPost=/bin/systemctl start --no-block openinterests-momentum-charts.service
 TimeoutStartSec=2400
 Restart=on-failure
 RestartSec=180

@@ -221,9 +221,10 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "risk": dict(base, per_plan=d["risk"]["risk_per_plan"], size=str(plan["size_ref"]),
                          loss=str(plan.get("loss") or plan.get("risk_ref_usd"))),
             "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
-            "verdicts": [dict({"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms},
-                              **_gaps(d, r, v.element))
-                         for v in verdict["verdicts"] if v.state == ev.PASS],
+            #: EACH VERDICT ITS CRITERION'S PLACE (2026-10-15): two criteria of one type keep their own values
+            "verdicts": [dict({"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms,
+                               "criterion": i}, **_gaps(r, d["selection"]["criteria"][i]))
+                         for i, v in enumerate(verdict["verdicts"]) if v.state == ev.PASS],
             **({"exit_rule": rule} if rule is not None else {}),
             #: WHAT THE CHART DRAWS (lot 1, 2026-10-13): the signal candle, a swept level, a divergence's pivots
             "trigger": trigger.drawing(d, r, plan),
@@ -235,10 +236,9 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
     return out, why
 
 
-def _gaps(d: dict, r, element: str) -> dict:
-    """`{"gaps": {...}}` beside a strength verdict (`evaluate.relative_gaps`), else {}."""
-    c = next((c for c in d["selection"]["criteria"] if c.get("element") == element), None)
-    got = ev.relative_gaps(r, c) if c is not None else None
+def _gaps(r, c: dict) -> dict:
+    """`{"gaps": {...}}` beside a strength verdict (`evaluate.relative_gaps`) of the criterion `c`, else {}."""
+    got = ev.relative_gaps(r, c)
     return {"gaps": got} if got else {}
 
 
@@ -434,7 +434,7 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
             cvd=preview.cvd_intervals(*docs), intraday=preview.candle_intervals(*docs),
             comparators_4h=preview.needs_4h_comparators(*docs), oi_windows=preview.capture_needs(*docs)[0],
-            funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, **extra)
+            funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, one_thread=True, **extra)
     if kept is not None:
         kept.update(readings)
     full = {}
@@ -536,7 +536,8 @@ def recheck(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, readin
             got, _i, _c = preview.readings(
                 missing, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
                 intraday=preview.candle_intervals(*ds), comparators_4h=preview.needs_4h_comparators(*ds),
-                oi_windows=preview.capture_needs(*ds)[0], funding_24h=preview.capture_needs(*ds)[1], limit=len(missing))
+                oi_windows=preview.capture_needs(*ds)[0], funding_24h=preview.capture_needs(*ds)[1], limit=len(missing),
+                one_thread=True)
             have.update(got)
         except Exception:                                # noqa: BLE001 — unread: no entry
             pass
@@ -547,8 +548,8 @@ def recheck(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, readin
             continue
         got = ev.evaluate(d, rd)
         out[r["id"]] = [dict({"element": v.element, "state": v.state, "value": v.value, "at_ms": v.at_ms},
-                             **_gaps(d, rd, v.element))
-                        for v in [got["universe"], *got["verdicts"]] if v.state != ev.OFF]
+                             **({} if i is None else {"criterion": i, **_gaps(rd, d["selection"]["criteria"][i])}))
+                        for i, v in [(None, got["universe"]), *enumerate(got["verdicts"])] if v.state != ev.OFF]
     doc_ = {"close_ms": close_ms, "recs": out}
     p = _dir(root) / NOW_FILE
     p.parent.mkdir(parents=True, exist_ok=True)

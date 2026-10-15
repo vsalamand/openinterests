@@ -37,6 +37,11 @@ FRAMED = 42
 #: fit le timeframe »), as trading screens frame them: a day of 15-minute candles,
 #: five days of hours, fifteen days of 4h, four months of days, two years of weeks.
 FRAMES = {900: 96, 3600: 120, 14400: 90, 86400: 120, 604800: 104}
+#: THE LIVE PRICE LINE, ITS OWN COLOUR (Vincent, 2026-10-15: « indistinguable du stop »): the library colours it as
+#: the last candle — red as the stop, green as the Target —; the page's text white instead, long dashes (the plan's
+#: lines are dashed, the key levels dotted).
+PRICE_LINE_COLOUR = "#F2F2F0"
+PRICE_LINE_STYLE = 3                                    # LineStyle.LargeDashed
 VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.production.js"
 
 
@@ -243,24 +248,28 @@ def closed(p: dict, *, exit_ms: int) -> dict:
 #: reward zones from the entry's candle to the right edge. With `{web: true}`
 #: (the frozen UX of 2026-10-05), the web chart names no position line — the
 #: zones say the trade —, keeps the key levels' lines without their value, shows
-#: the price now with its value, says it is Hyperliquid's and quotes prices to
-#: the market's own precision; the card's picture is unchanged.
+#: the price now with its value and says it is Hyperliquid's; the page and the
+#: card's picture quote prices to the market's own precision.
 DRAW_JS = r"""
 //: A·B·C ON THE CANDLE THAT CARRIES THE PIVOT (2026-10-08): on 1h or 15m, a letter sits on
 //: the sub-candle of its 4h candle whose high (B) or low (A, C) is the pivot's price; on 4H, on
 //: the pivot's own candle. No candle carrying it — a window not loaded, another network's
 //: prices — and the letter is not drawn: never on a candle that does not carry its pivot.
+//: ABOVE A HIGH, UNDER A LOW, BY THE PIVOT'S OWN PRICE (grouped validation, 2026-10-15: a short's A′ and C′ are
+//: highs, its B′ a low — PAXG's sat on the wrong side of their candles): never by the letter's name.
 function oiAbcMarkers(abc, bars, tfs) {
   var H4 = 14400, out = [];
+  var on = function (v, x) { return Math.abs(v - x) <= 1e-9 * Math.abs(x); };
   abc.forEach(function (m) {
-    var high = m.name === "B", at = null;
+    var at = null;
     if (tfs < H4) {
       at = bars.filter(function (b) { return b.time >= m.time && b.time < m.time + H4 &&
-        Math.abs((high ? b.high : b.low) - m.price) <= 1e-9 * Math.abs(m.price); })[0] || null;
+        (on(b.high, m.price) || on(b.low, m.price)); })[0] || null;
     } else {
       var t = Math.floor(m.time / tfs) * tfs;
       at = bars.filter(function (b) { return b.time === t; })[0] || null;
     }
+    var high = at && Math.abs(at.high - m.price) <= Math.abs(at.low - m.price);
     if (at) out.push({time: at.time, position: high ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name});
   });
   return out;
@@ -310,12 +319,17 @@ function oiDrawChart(el, p, o) {
     handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
     wickUpColor: "#26a69a", wickDownColor: "#ef5350", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
+    priceLineColor: "%(price_line_colour)s", priceLineStyle: %(price_line_style)d,
+    //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
+    //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
     autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r;
-      var top = Math.max(r.priceRange.maxValue, p.target);
+      var top = Math.max(r.priceRange.maxValue, p.target, p.stop), low = Math.min(r.priceRange.minValue, p.stop, p.target);
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
-      return {priceRange: {minValue: Math.min(r.priceRange.minValue, p.stop), maxValue: top}}; }});
+      return {priceRange: {minValue: low, maxValue: top}}; }});
   s.setData(p.bars);
-  if (web && p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
+  //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two
+  //: fixed decimals read every kPEPE price « 0.00 » on its card)
+  if (p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
   c.oiLines = []; c.oiLast = web && !p.to; c.oiSeries = s;
   function Box(p0, p1, color) { this.p0 = p0; this.p1 = p1; this.color = color; }
   Box.prototype.attached = function (a) { this.a = a; };
@@ -345,7 +359,8 @@ function oiDrawChart(el, p, o) {
   if (!web && p.entry !== null) {
     line(p.target, "#26a69a", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
     line(p.stop, "#ef5350", "Stop", 0, 2, false);
-    if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
+    //: THE WORST ENTRY, NAMED BY ITS SIDE (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short
+    if (p.limit !== null && !small) line(p.limit, "#8b98a7", p.limit_label || "", 2, 1, false);
   }
   if (!small && !(web && p.keys)) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
   //: THE KEY LEVELS THAT MATTER, NAMED (2026-10-06)
@@ -386,7 +401,8 @@ function oiDrawChart(el, p, o) {
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
 }
-""".replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()}))
+""".replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \
+    .replace("%(price_line_colour)s", PRICE_LINE_COLOUR).replace("%(price_line_style)d", str(PRICE_LINE_STYLE))
 
 
 
@@ -394,7 +410,8 @@ function oiDrawChart(el, p, o) {
 #: axis and timeframe; Binance spot's public klines read by the BROWSER (CORS open), no read in the server's render;
 #: cumulative Σ (2 × taker buy quote − quote volume) from the FIRST loaded candle of the timeframe, its last point the
 #: last CLOSED candle; one neutral line, a dashed zero, values only on the axis, the watermark « CVD · Binance spot ·
-#: 4H »; a read that fails hides the pane — never an empty one.
+#: 4H »; a read that fails hides the pane — never an empty one. On 1H and 4H, Coinbase's flows from the spot cache are
+#: added over the candles both venues hold (`oiCvdSpan`), the watermark then « CVD · Binance spot + Coinbase · 4H ».
 CVD_JS = r"""
 function oiCvdPoints(rows, now) {
   var out = [], sum = 0;
@@ -402,43 +419,114 @@ function oiCvdPoints(rows, now) {
     out.push({time: Math.floor(+k[0] / 1000), value: sum}); });
   return out;
 }
+//: BINANCE SPOT + COINBASE (Vincent, 2026-10-15): on a timeframe whose Coinbase flows the cache holds (1H, 4H), the
+//: cumulative sum over the longest run of consecutive closed candles both venues hold, ending at the latest one they
+//: both hold — never a candle one venue lacks; fewer than two candles: null, the pane is Binance spot's as before
+function oiCvdSpan(rows, now, cb, tfs) {
+  var s = cb && cb[tfs], step = tfs * 1000;
+  if (!s || !s.flows) return null;
+  var at = function (t) { var i = (t - s.from) / step;
+    return i >= 0 && i % 1 === 0 && i < s.flows.length && s.flows[i] !== null ? s.flows[i] : null; };
+  var k = rows.filter(function (r) { return +r[6] < now; }), end = k.length - 1;
+  while (end >= 0 && at(+k[end][0]) === null) end--;
+  var start = end;
+  while (start > 0 && at(+k[start - 1][0]) !== null && +k[start][0] - +k[start - 1][0] === step) start--;
+  if (end - start < 1) return null;
+  var out = [], sum = 0;
+  for (var i = start; i <= end; i++) { sum += 2 * (+k[i][10]) - (+k[i][7]) + at(+k[i][0]);
+    out.push({time: Math.floor(+k[i][0] / 1000), value: sum}); }
+  return out;
+}
+//: THE PANE'S POINTS ARE THE PRICE CHART'S BARS (Vincent, 2026-10-15): one item per bar time `times` (seconds), a value
+//: where the CVD is known — Binance spot's cumulative sum, or Binance spot + Coinbase over `oiCvdSpan`'s run —, a
+//: whitespace bar where it is not (a candle a venue lacks, the forming one), never interpolated nor collapsed; each
+//: segment coloured by its direction, green rising, red falling, neutral when flat or after a whitespace bar
+var OI_CVD_UP = "#26a69a", OI_CVD_DOWN = "#ef5350", OI_CVD_FLAT = "#9A9A96";
+function oiCvdSeries(times, rows, now, cb, tfs) {
+  var span = oiCvdSpan(rows, now, cb, tfs), by = {}, prev = null;
+  (span || oiCvdPoints(rows, now)).forEach(function (x) { by[x.time] = x.value; });
+  var data = times.map(function (t) {
+    if (by[t] === undefined) { prev = null; return {time: t}; }
+    var v = by[t], color = prev === null || v === prev ? OI_CVD_FLAT : v > prev ? OI_CVD_UP : OI_CVD_DOWN;
+    prev = v;
+    return {time: t, value: v, color: color};
+  });
+  return {agg: !!span, data: data};
+}
 function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a < 0.5) return "0";
   return a >= 1e9 ? s + "$" + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? s + "$" + (a / 1e6).toFixed(1) + "M"
        : a >= 1e3 ? s + "$" + (a / 1e3).toFixed(1) + "K" : s + "$" + a.toFixed(0); }
 var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};
 //: THE PANE WAITED AS A SKELETON OF ITS HEIGHT (2026-10-14): the line in its place, or the pane hidden as before
 function oiCvdDone(el, shown) { el.classList.remove("oi-sk", "blk"); el.removeAttribute("aria-busy"); el.hidden = !shown; }
-function oiCvd(el, symbol, label, tfs, count, main, endMs) {
+function oiCvd(el, symbol, label, tfs, count, main, endMs, cb) {
   if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) oiCvdDone(el, false); return; }
-  var L = LightweightCharts;
+  var L = LightweightCharts, ask = el.oiCvdAsk = {};
   fetch("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
         + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)) + (endMs ? "&endTime=" + endMs : ""))
     .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
     .then(function (rows) {
-      var pts = oiCvdPoints(rows, Date.now());
-      if (!pts.length) { oiCvdDone(el, false); return; }
+      //: THE LATEST PRICE CHART'S READ ONLY (the chart is drawn again when its fresh candles arrive): an earlier read
+      //: answering last never draws a pane on a price chart no longer shown
+      if (el.oiCvdAsk !== ask) return;
+      var bars = main && main.oiSeries ? main.oiSeries.data().map(function (b) { return b.time; }) : null;
+      var got = oiCvdSeries(bars || oiCvdPoints(rows, Date.now()).map(function (x) { return x.time; }), rows, Date.now(), cb, tfs),
+          span = got.agg;
+      if (!got.data.some(function (x) { return x.value !== undefined; })) { oiCvdDone(el, false); return; }
       if (el.oiCvdChart) { el.oiCvdChart.remove(); }
       oiCvdDone(el, true);
       var c = el.oiCvdChart = L.createChart(el, {autoSize: true,
         layout: {background: {color: "#0b0e13"}, textColor: "#8b98a7", fontSize: 11, attributionLogo: false},
         grid: {vertLines: {visible: false}, horzLines: {color: "#161c25"}},
         rightPriceScale: {borderVisible: false, scaleMargins: {top: .15, bottom: .1}},
-        timeScale: {visible: false, borderVisible: false, rightOffset: 10}, handleScroll: false, handleScale: false,
+        timeScale: {visible: false, borderVisible: false, rightOffset: 10}, handleScroll: true, handleScale: true,
         crosshair: {mode: 2}});
-      var s = c.addSeries(L.LineSeries, {color: "#9A9A96", lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false,
-        crosshairMarkerVisible: false, priceFormat: {type: "custom", formatter: oiCvdMoney, minMove: 1},
+      var s = c.oiCvdSeries = c.addSeries(L.LineSeries, {color: OI_CVD_FLAT, lineWidth: 1.5, priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: {type: "custom", formatter: oiCvdMoney, minMove: 1},
         //: THE ZERO ALWAYS IN VIEW: the scale spans 0 and the line, whatever their signs
         autoscaleInfoProvider: function (orig) { var r = orig(); if (!r) return r;
           return {priceRange: {minValue: Math.min(0, r.priceRange.minValue), maxValue: Math.max(0, r.priceRange.maxValue)}}; }});
-      s.setData(pts);
+      s.setData(got.data);
       s.createPriceLine({price: 0, color: "#55555A", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: ""});
       if (L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
-        lines: [{text: "CVD \u00b7 Binance spot \u00b7 " + label, color: "rgba(200,200,196,.55)", fontSize: 12}]});
-      //: THE PRICE CHART'S TIME AXIS: the pane shows the price chart's visible range
-      var ts = main && main.timeScale && main.timeScale();
-      if (ts) { var follow = function (r) { if (r) { try { c.timeScale().setVisibleRange(r); } catch (e) {} } };
-        follow(ts.getVisibleRange()); ts.subscribeVisibleTimeRangeChange(follow); }
+        lines: [{text: "CVD \u00b7 " + (span ? "Binance spot + Coinbase" : "Binance spot") + " \u00b7 " + label, color: "rgba(200,200,196,.55)", fontSize: 12}]});
+      //: NO POINT OF THE LINE IN VIEW, NO LINE (2026-10-15): the library keeps painting a line series' last drawing when
+      //: none of its points is in the visible range — a pan off the CVD's bars showed it under the wrong candles
+      var shown = function (r) { var b = r && s.barsInLogicalRange(r), any = !!(b && b.from !== undefined);
+        if (s.options().visible !== any) s.applyOptions({visible: any}); };
+      c.timeScale().subscribeVisibleLogicalRangeChange(shown);
+      if (main && main.timeScale && bars) oiCvdLink(main, c);
+      shown(c.timeScale().getVisibleLogicalRange());
     }).catch(function () { oiCvdDone(el, false); });
+}
+//: THE TWO PANES ON ONE AXIS (Vincent, 2026-10-15): the same bars, so the same logical range is the same instants at the
+//: same x \u2014 zoom and pan from either pane carried to the other; both price scales of the wider one's width
+function oiCvdLink(main, c) {
+  var a = main.timeScale(), b = c.timeScale();
+  function same(x, y) { return x && y && Math.abs(x.from - y.from) < 1e-9 && Math.abs(x.to - y.to) < 1e-9; }
+  function carry(dst) { return function (r) { if (!r || same(dst.getVisibleLogicalRange(), r)) return;
+    try { dst.setVisibleLogicalRange(r); } catch (e) {}
+    oiCvdWidths(main, c); requestAnimationFrame(function () { oiCvdWidths(main, c); }); }; }
+  a.subscribeVisibleLogicalRangeChange(carry(b));
+  b.subscribeVisibleLogicalRangeChange(carry(a));
+  var r = a.getVisibleLogicalRange();
+  if (r) b.setVisibleLogicalRange(r);
+  oiCvdWidths(main, c);
+  requestAnimationFrame(function () { oiCvdWidths(main, c); });
+}
+//: THE WIDEST LABEL THE PANE'S FORMATTER WRITES, « −$888.8K », measured in the axis's font: the library sizes a custom
+//: formatter's scale on its range's ends, and a mark between them (« −$500.0K ») was clipped at 400 px
+function oiCvdLabelWidth() {
+  try { var g = document.createElement("canvas").getContext("2d");
+    g.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif";
+    return Math.ceil(g.measureText("−$888.8K").width) + 18; } catch (e) { return 0; }
+}
+function oiCvdWidths(main, c) {
+  try { var w = Math.ceil(Math.max(main.priceScale("right").width(), c.priceScale("right").width(), main.oiCvdWidth || 0,
+                                   oiCvdLabelWidth()));
+    if (w > 0 && w !== main.oiCvdWidth) { main.oiCvdWidth = w;
+      main.priceScale("right").applyOptions({minimumWidth: w}); c.priceScale("right").applyOptions({minimumWidth: w}); }
+  } catch (e) {}
 }
 """
 
@@ -469,7 +557,7 @@ function oiTimeframes(el, bar, p) {
     //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
     //: a closed trade's pane ends with its period, as its chart does
     if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart,
-                     q.to ? ((q.end || q.to) + (q.tf_s || 14400)) * 1000 : null); }
+                     q.to ? ((q.end || q.to) + (q.tf_s || 14400)) * 1000 : null, p.cvd.coinbase); }
   //: THE SIGNAL'S TIMEFRAME FIRST (Vincent, 2026-10-13: a Daily divergence opens on 1D)
   var first = p.open_tf || "4h";
   if ((base.length || p.net !== "test") && first === "4h") draw(p);
@@ -612,16 +700,98 @@ def _awaiting_a_decision(f: dict) -> bool:
             and f["execution"]["state"] == "not entered")
 
 
-def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
-    """The card's picture of every plan still awaiting a decision, from the
-    candles closed by `now_ms` — redrawn when a newer 4h candle has closed,
-    removed once the plan no longer awaits one. A picture that fails is
-    named, and the card falls back to its text."""
+def _fiches(root, now_ms: int) -> list:
+    """EVERY CARD'S FICHE (Vincent, 2026-10-15: « Les charts ne s'affichent plus avec les cards de trade sur
+    Telegram »): since Momentum recommends through the common path (2026-10-11), a card is a recommendation's —
+    read in the plan shape its trade page reads (`recommendations.as_fiche`) — beside the former plans kept to
+    their end. One rule for all strategies: the same `_awaiting_a_decision`, the same picture."""
+    from openinterests.research import recommendations as recs
     from .record import Store
+    return list(Store(root).all()) + [recs.as_fiche(r, events=recs.events_of(root, r["id"]), now_ms=now_ms)
+                                      for r in recs.read(root) if r.get("status") == "open"]
+
+
+def card_payload(f: dict, candles: list, *, now_ms: int) -> dict:
+    """THE CARD'S PICTURE of a fiche: the chart before the trade (`payload`), a recommendation's A·B·C read from
+    the trigger the engine recorded, as its trade page draws them; the worst entry's line named by its side
+    (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short — every strategy alike."""
+    p = payload(f, candles, mode="pre", until_ms=now_ms)
+    short = f.get("direction") == "short"
+    if f.get("rec_signal") is not None:
+        trig = trigger_payload(f["rec_signal"].get("trigger"), short=short)
+        p["abc"] = (trig or {}).get("abc") or p["abc"]
+    p["limit_label"] = "Entry ≥" if short else "Entry ≤"
+    return p
+
+
+#: THE PICTURES' UNIT, and how long a card waits for it (Vincent, 2026-10-15: a card opened as soon as its list
+#: arrived left as text — the pictures are drawn after the engine, without waiting)
+PICTURES_UNIT = "openinterests-momentum-charts.service"
+DRAW_WAIT_S = 60
+
+
+def draw_now(*, run=None, timeout_s: int = DRAW_WAIT_S) -> None:
+    """THE MISSING PICTURES, DRAWN NOW, for a card about to leave without its own: `systemctl start` of the
+    pictures' unit — it joins a run already going, or starts one; systemd runs one at a time — waited for
+    `timeout_s` at most. Chromium stays in that unit's memory bound (600M), never in the caller's. Raises
+    when the run fails or outlasts the bound: the card then leaves as text."""
+    import subprocess
+    (run or subprocess.run)(["systemctl", "start", PICTURES_UNIT], check=True, timeout=timeout_s,
+                            capture_output=True)
+
+
+class CardDrawer:
+    """THE WAIT FOR A CARD'S CHART, OFF THE PRESSES' PATH (Vincent, 2026-10-15: « waiting for a card's chart must
+    not hold the other presses »). One worker thread, one card at a time: it draws (`draw`, bounded by its own
+    timeout — `draw_now`'s DRAW_WAIT_S), WITHOUT the presses' lock, then runs the card's sending UNDER that lock
+    — the decision state keeps its single writer. Like the web's thread, it lives here, outside L4."""
+
+    def __init__(self, draw, lock):
+        import queue
+        self._draw, self._lock = draw, lock
+        self._jobs = queue.Queue()
+        self._thread = None
+
+    def defer(self, then) -> None:
+        """`then(why)` runs under the lock once the drawing ended — `why` None, or why it failed."""
+        import threading
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="card-drawer", daemon=True)
+            self._thread.start()
+        self._jobs.put(then)
+
+    def _run(self) -> None:
+        import logging
+        while True:
+            then = self._jobs.get()
+            try:
+                why = None
+                try:
+                    self._draw()
+                except Exception as exc:                # noqa: BLE001 — said by the card's sending
+                    why = f"{type(exc).__name__}: {exc}"[:200]
+                with self._lock:
+                    then(why)
+            except Exception as exc:                    # noqa: BLE001 — the worker never dies on one card
+                logging.getLogger("openinterests.approval").error("a card after its drawing: %s: %s",
+                                                                  type(exc).__name__, exc)
+            finally:
+                self._jobs.task_done()
+
+    def join(self) -> None:
+        """Every card deferred so far sent (or given up)."""
+        self._jobs.join()
+
+
+def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
+    """The card's picture of every plan or recommendation still awaiting a
+    decision, from the candles closed by `now_ms` — redrawn when a newer 4h
+    candle has closed, removed once it no longer awaits one. A picture that
+    fails is named, and the card falls back to its text."""
     folder = Path(root) / CHARTS_DIR
     out = {"rendered": [], "kept": [], "removed": [], "skipped": [], "failed": {}}
     wanted = set()
-    for f in Store(root).all():
+    for f in _fiches(root, now_ms):
         if not _awaiting_a_decision(f):
             continue
         candles = [k for k in load_candles(root, f["instrument"]) if k["t"] + H4_MS <= now_ms]
@@ -640,7 +810,7 @@ def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
             pass
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            render(payload(f, candles, mode="pre", until_ms=now_ms), png)
+            render(card_payload(f, candles, now_ms=now_ms), png)
             meta.write_text(json.dumps({"close_ms": close, "rendered_ms": now_ms}))
             out["rendered"].append(f["plan_id"])
         except Exception as exc:                        # noqa: BLE001

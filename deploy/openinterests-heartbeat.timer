@@ -1,0 +1,13 @@
+[Unit]
+# Every 5 minutes at four minutes past the grid (:04, :09, …): off the 4h
+# closes (00:00:05), the capture (:02, :07, …) and the spot collector
+# (:03:30, :08:30, …). The external check expects a ping every 5 minutes.
+Description=OpenInterests - external heartbeat, every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:04/5:00 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

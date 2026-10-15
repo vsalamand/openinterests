@@ -17,7 +17,7 @@ import urllib.request
 from decimal import ROUND_HALF_UP, Decimal
 
 from . import capture as cap, chart, ui
-from .trade_view import CSS as _V6_CSS
+from .trade_view import CSS as _V6_CSS, cvd_param as _cvd_param
 from .record import ms
 
 D = Decimal
@@ -709,13 +709,18 @@ def _tag(f, text) -> str:
     return f'<span class="tag{" short" if ui.is_short(f) else ""}">{h(text)}</span>'
 
 
+def quote_entry(f, q) -> str:
+    """THE ENTRY OF A QUOTE: « ≤ » its limit for a long, « ≥ » for a short — the block's row and the trade card's."""
+    return f"{'≥' if q.get('side') == 'short' else '≤'} {price_text(D(q['limit_px']))}"
+
+
 def quote_rows(f, q) -> str:
     """THE BLOCK'S ROWS FROM A QUOTE (shown = sent, 2026-10-12): the limit the order is sent at, named so
     (never « Entry » before a fill), its size and value, the TP and the SL at that size — the figures
     Confirm sends."""
     coin, short = f["instrument"], q.get("side") == "short"
     lim, qty = D(q["limit_px"]), D(q["qty"])
-    return (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(lim))}")
+    return (_row("Entry", h(quote_entry(f, q)))
             + _row("Size", f"{h(format(qty.normalize(), 'f'))} {h(ui.short(coin))} · ${_q(qty * lim, '1'):,}")
             + _tp_sl(f, entry=lim, size=qty, stop=D(str(f["initial_stop"])), sale_qty=qty, q=q))
 
@@ -813,7 +818,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
                      abc=(trig or {}).get("abc") or p["abc"],
-                     cvd={"symbol": top["cvd_pair"]} if top.get("cvd_pair") else None)
+                     cvd=_cvd_param(top))
         p = dict(p, net=net, keys=chart.key_levels(f, float(n["basis"])),
                  held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
@@ -824,7 +829,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.decide_page(f, n, top=top, p=p, capture=capture, now_ms=now_ms,
                                       perps=perps(values, before=(oi_24h or {}).get(coin)), base=_base(f),
-                                      price=price, funding=order_funding.view(funding_rates, f, n))
+                                      price=price, funding=order_funding.view(funding_rates, f, n), net=net)
         return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
     body = (head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
@@ -964,7 +969,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
                      abc=(trig or {}).get("abc") or p["abc"],
-                     cvd={"symbol": top["cvd_pair"]} if top.get("cvd_pair") else None)
+                     cvd=_cvd_param(top))
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,
                                         perps=perps(values, before=(oi_24h or {}).get(coin)),

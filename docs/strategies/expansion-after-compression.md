@@ -22,7 +22,7 @@ compression does not say its side, the first close beyond it does.
 | 7 | **When the thesis ages** | `structural_exit` on a 4h close back beyond the **broken** high/low; or `time_exit` 6 4h candles — an expansion that does not expand within a day is not one. Decision with D11. |
 | 8 | Horizon | 1 to 4 days. |
 | 9 | Failure modes | Fake expansion that re-enters the band (candidate 4's setup); a band so narrow the stop sits in one candle's noise; the retest missed (no retest entry, 4h clock). |
-| 10 | **Posture facing a concurrent signal** | Same-side Breakout (1) or Pullback (3): cumulative exposure, one trade per market at Approve. Opposite Rejected breakout (4) on the same edge: opposite theses. No priority; the trader decides on the conflict mark. |
+| 10 | **Posture facing a concurrent signal** | Same-side Breakout (1) or Pullback (3): cumulative exposure, one trade per market at Approve. Opposite Rejected breakout (4) on the same edge: opposite theses. No priority and no conflict mark (Vincent, 2026-10-14): both recommendations are listed, the trader decides; once a trade holds the market, the second order is refused at Approve with the rule named, « one trade per market · #n open on X ». |
 | 11 | Data needed | Hyperliquid 4h candles (≈ 240 read). Spot (collected): informs which side presses during the compression — **never a filter by default**. |
 
 ## 12 · Composable today

@@ -1,0 +1,100 @@
+{
+ "beyond_limits": [],
+ "close": "2026-10-11T16:00:00.000Z",
+ "direction": "long",
+ "entry": {
+  "how": "the mark at detection",
+  "reference_price": "7.7256",
+  "worst_entry": "7.8744"
+ },
+ "events": [
+  {
+   "at": "2026-10-11T16:02:00.449Z",
+   "kind": "issued"
+  }
+ ],
+ "id": "momentum-breakout-swing--mbs-INJ-2026101100-2026101104",
+ "instrument": "INJ",
+ "issued_at": "2026-10-11T16:02:00.449Z",
+ "network": "mainnet",
+ "risk": {
+  "base": "reference",
+  "base_amount": "500",
+  "base_set_at": "2026-09-29T18:51:36.375Z",
+  "estimate": true,
+  "loss": "4.98248",
+  "per_plan": "0.01",
+  "size": "12.2"
+ },
+ "schema": "strategy-recommendation/1",
+ "status": "open",
+ "stop": "7.4660",
+ "strategy": {
+  "id": "momentum-breakout-swing",
+  "name": "Momentum Breakout Swing",
+  "sha256": "5347708599bade8cf3ceff5204b71999ae2a888cc229d973684a7aaf5ea3edef",
+  "version": 6
+ },
+ "target": {
+  "kind": "previous month high",
+  "price": "8.6913"
+ },
+ "valid_until": "2026-10-13T16:00:00.000Z",
+ "valid_until_ms": 1791907200000,
+ "verdicts": [
+  {
+   "at_ms": 1791676800000,
+   "element": "daily.close_vs_ema",
+   "label": "Trend",
+   "value": "7.6426 vs 6.65024"
+  },
+  {
+   "at_ms": 1791676800000,
+   "element": "daily.rsi",
+   "label": "RSI 14",
+   "value": "55.87675093232622472561483610"
+  },
+  {
+   "at_ms": 1791676800000,
+   "element": "daily.adx",
+   "label": "ADX 14",
+   "value": "31.70723581413400997614066849"
+  },
+  {
+   "at_ms": 1791676800000,
+   "element": "daily.relative_strength_7d",
+   "label": "Strength",
+   "value": "BTC \u00b7 ETH"
+  },
+  {
+   "at_ms": 1791734400000,
+   "element": "4h.structure_abc",
+   "label": "Pullback in an uptrend (A\u2013B\u2013C)",
+   "value": "A 6.8285 \u00b7 B 7.8961 \u00b7 C 7.4661"
+  },
+  {
+   "at_ms": 1791734400000,
+   "element": "4h.change_24h",
+   "label": "24h change",
+   "value": "0.061080324810709974761329968"
+  },
+  {
+   "at_ms": 1791734400000,
+   "element": "4h.change_7d",
+   "label": "7-day change",
+   "value": "0.030066978255369578822620807"
+  },
+  {
+   "at_ms": 1791475323948,
+   "element": "ctx.oi_vs_72h",
+   "label": "Open interest",
+   "value": "1025376.4 vs 942185.5999999997"
+  },
+  {
+   "at_ms": 1791734524388,
+   "element": "ctx.funding",
+   "label": "Funding",
+   "value": "0.0000125"
+  }
+ ]
+}

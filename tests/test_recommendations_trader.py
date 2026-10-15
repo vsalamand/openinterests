@@ -6,6 +6,7 @@ store; no base, no order; the direction invariant closes the campaign while a sh
 and refuses its activation while open; the circuit's research modules are in the GO's digest."""
 from __future__ import annotations
 
+from tests.in_service_scene import in_service
 from tests.profile_scene import set_profile
 import json
 from decimal import Decimal as D
@@ -48,6 +49,7 @@ class RecTN:
         self.r = a_rec(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
         (sc.root / "recommendations" / f"{self.r['id']}.json").write_text(json.dumps(self.r))
+        in_service(sc.root, self.r["strategy"], direction=self.r["direction"])
         rt.Notifier(root=sc.root, approval_dir=sc.approval, transport=sc.double, jeton=JETON, chat=CHAT,
                     now_ms=sc.t * 1000, testnet_info=self.tn.book.http).run()
         self.n = 0
@@ -124,6 +126,96 @@ def test_a_short_strategy_active_closes_the_campaign_and_cannot_be_activated_whi
     s.confirm()
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == [] and "goes short" in s.tn.trader.why_closed
+
+
+def _register(root, *events, strategy="fade"):
+    with (root / activations.PATH).open("a") as f:
+        for ev, v in events:
+            f.write(json.dumps({"strategy": strategy, "version": v, "event": ev, "by": "Vincent", "at": "t"}) + "\n")
+            #: a version activated has its document, readable: the direction invariant keeps the campaign open
+            doc = root / "strategies" / strategy / f"v{v}.json"
+            doc.parent.mkdir(parents=True, exist_ok=True)
+            doc.write_text(json.dumps({"id": strategy, "version": v, "result": {"composition": {"direction": "long"}}}))
+
+
+def _refused_at_the_send(s, change, why):
+    """Confirmed while in service, then `change` before the trader's send: the trader's own rule, behind the
+    one Approve shows."""
+    s.confirm()
+    change()
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=True) == [] and s.tn.orders(buy=False) == []
+    assert [l["why"] for l in s.tn.log("no_trade")] == [why]
+
+
+@pytest.mark.parametrize("after", [[("deactivate", 1)], [("activate", 2)]], ids=["deactivated", "replaced by v2"])
+def test_a_recommendation_of_a_version_out_of_service_is_never_sent(tmp_path, sdk_types, after):
+    """2026-10-15: Ttttt v4 deactivated at 11:10:51 UTC with five Testnet proposals still in their window. A
+    recommendation is an order only while its version is the one in service: deactivated, or replaced by another
+    version — the trader sends nothing and says why."""
+    s = RecTN(tmp_path)
+    _refused_at_the_send(s, lambda: _register(s.tn.sc.root, *after), "Divergence fade v1 is not in service any more")
+
+
+def _rewrite(s, strategy):
+    path = s.tn.sc.root / "recommendations" / f"{s.r['id']}.json"
+    return lambda: path.write_text(json.dumps({**s.r, "strategy": strategy}))
+
+
+def test_a_strategy_the_register_never_names_is_never_sent(tmp_path, sdk_types):
+    """Vincent, 2026-10-15: no exception for a strategy absent from the register — its version is not in service."""
+    s = RecTN(tmp_path)
+    _refused_at_the_send(s, _rewrite(s, {**s.r["strategy"], "id": "ghost", "name": "Ghost"}),
+                         "Ghost v1 is not in service any more")
+
+
+@pytest.mark.parametrize("strategy", [{"id": "fade", "name": "Divergence fade"}, {"version": 1}, None],
+                         ids=["no version", "no id", "no strategy"])
+def test_a_version_that_cannot_be_established_is_never_sent(tmp_path, sdk_types, strategy):
+    s = RecTN(tmp_path)
+    _refused_at_the_send(s, _rewrite(s, strategy), "the strategy's version cannot be established")
+
+
+def test_an_unreadable_register_establishes_nothing(tmp_path):
+    (tmp_path / activations.PATH).parent.mkdir(parents=True)
+    (tmp_path / activations.PATH).write_text("{not json\n")
+    assert activations.not_in_service(tmp_path, {"id": "fade", "version": 1}) == (
+        "the strategy's version cannot be established")
+    assert activations.not_in_service(tmp_path / "empty", {"id": "momentum-breakout-swing", "version": 6}) is None
+    assert activations.not_in_service(tmp_path / "empty", {"id": "momentum-breakout-swing", "version": 5}) == (
+        "momentum-breakout-swing v5 is not in service any more")
+
+
+def test_a_recommendation_of_the_version_in_service_is_sent(tmp_path, sdk_types):
+    s = RecTN(tmp_path)
+    s.confirm()
+    s.tn.cycle(dt=2)
+    assert len(s.tn.orders(buy=True)) == 1 and s.tn.log("no_trade") == []
+
+
+def test_the_rule_is_shown_before_confirm_on_the_card_and_on_the_page(tmp_path, sdk_types):
+    """Vincent, 2026-10-15: the refusal is shown BEFORE Confirm, through the existing refusal path — the card
+    refuses Approve, the page says why and refuses the press, both with the trader's reason."""
+    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    s = RecTN(tmp_path)
+    _register(s.tn.sc.root, ("deactivate", 1))
+    s.tap("o", s.proposal()["message_id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    out = s.tap("a", card)
+    assert out["verdict"] != "confirmation_demandee"
+    assert "Divergence fade v1 is not in service any more" in out["reponse"]
+    d = Desk(s.tn.sc.service, Sessions(tmp_path / "sessions.json", clock=lambda: s.tn.sc.t))
+    st = d.state(s.r["id"])
+    assert "Divergence fade v1 is not in service any more" in (st.get("refusal") or "")
+    assert d.press(s.r["id"], "approve")["ok"] is False
+    assert not [l for l in registry.read(s.tn.sc.approval / "decisions.jsonl")["lines"]
+                if l.get("event") == "approuvée"]
+
+
+def test_one_definition_of_what_was_in_service_before_the_register():
+    from openinterests.research.strategies import momentum, store
+    assert store.IN_SERVICE_BEFORE_THE_REGISTER is activations.IN_SERVICE_BEFORE_THE_REGISTER
+    assert activations.IN_SERVICE_BEFORE_THE_REGISTER == {momentum.ID: max(momentum.DATES)}
 
 
 def test_the_circuit_s_research_modules_are_in_the_go_s_digest():
@@ -242,6 +334,7 @@ class ShortTN(RecTN):
         self.r = a_short(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
         (sc.root / "recommendations" / f"{self.r['id']}.json").write_text(json.dumps(self.r))
+        in_service(sc.root, self.r["strategy"], direction=self.r["direction"])
         rt.Notifier(root=sc.root, approval_dir=sc.approval, transport=sc.double, jeton=JETON, chat=CHAT,
                     now_ms=sc.t * 1000, testnet_info=self.tn.book.http).run()
         self.n = 0
@@ -455,7 +548,10 @@ def test_a_change_of_an_entry_point_or_of_the_binance_table_invalidates_the_form
         campaign.read_go(go, account="0xA", now_s=1.8e9, digest=after)
 
 
-def test_every_script_a_unit_runs_is_pinned_a_new_unit_s_too(tmp_path):
+def test_every_script_an_order_unit_runs_is_pinned_a_new_keyed_unit_s_too(tmp_path):
+    """Narrowed on 2026-10-15 (Vincent, « l'exploitation minimale »): the scripts of the ORDER units are pinned,
+    and those of the units writing data the order path reads — the capture's, whose open interest the detection
+    filters on; a new unit is pinned when it is given the Testnet key (it can send)."""
     repo = _repo_copy(tmp_path)
     scripts = campaign.unit_scripts(repo)
     for s in ("scripts/machine/momentum_trader.py", "scripts/machine/strategies_engine.py",
@@ -463,7 +559,8 @@ def test_every_script_a_unit_runs_is_pinned_a_new_unit_s_too(tmp_path):
         assert s in scripts, s
     (repo / "scripts" / "machine" / "new_entry.py").write_text("print('x')\n")
     (repo / "deploy" / "openinterests-new.service").write_text(
-        "[Service]\nExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/new_entry.py\n")
+        "[Service]\nEnvironmentFile=/run/openinterests-momentum/testnet.env\n"
+        "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/new_entry.py\n")
     assert "scripts/machine/new_entry.py" in campaign.unit_scripts(repo)
     assert "scripts/machine/new_entry.py" in campaign.closure_digest(repo / "src" / "openinterests", repo)
 
@@ -480,7 +577,7 @@ def test_the_production_digest_pins_the_entry_points_and_the_binance_table():
 
 # -- review before the Testnet GO, BLOCKER on 5f88b8f4: units changed while the trader runs ----------------
 
-@pytest.mark.parametrize("change", ["unit added", "execstart changed"])
+@pytest.mark.parametrize("change", ["unit added", "execstart changed"])  # an order unit, or one given the key
 def test_a_unit_changed_while_running_refuses_the_former_go_without_clearing_the_cache(tmp_path, change):
     """Same process, the closure's cache NOT cleared: the digest computed, a GO accepted; then a unit
     added, or an ExecStart pointed at another script — the former GO is refused."""
@@ -491,9 +588,10 @@ def test_a_unit_changed_while_running_refuses_the_former_go_without_clearing_the
     go = _go(tmp_path, before)
     assert campaign.read_go(go, account="0xA", now_s=1.8e9, digest=before)["campaign"] == "c"
     (repo / "scripts" / "machine" / "other_engine.py").write_text("print('another engine')\n")
-    if change == "unit added":
+    if change == "unit added":                                    # given the key: it can send (2026-10-15)
         (repo / "deploy" / "openinterests-other.service").write_text(
-            "[Service]\nExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/other_engine.py\n")
+            "[Service]\nEnvironmentFile=/run/openinterests-momentum/testnet.env\n"
+            "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/other_engine.py\n")
     else:
         unit = repo / "deploy" / "openinterests-strategies-engine.service"
         unit.write_text(unit.read_text().replace("scripts/machine/strategies_engine.py", "scripts/machine/other_engine.py"))

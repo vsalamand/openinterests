@@ -1,0 +1,56 @@
+{
+ "beyond_limits": [],
+ "close": "2026-10-13T00:00:00.000Z",
+ "direction": "short",
+ "entry": {
+  "how": "the close of the signal candle",
+  "reference_price": "2.0843",
+  "worst_entry": "2.0635"
+ },
+ "events": [
+  {
+   "at": "2026-10-13T00:02:00.523Z",
+   "kind": "issued"
+  },
+  {
+   "at": "2026-10-14T00:02:00.535Z",
+   "kind": "expired"
+  }
+ ],
+ "id": "ttttt--RENDER-1791849600000",
+ "instrument": "RENDER",
+ "issued_at": "2026-10-13T00:02:00.523Z",
+ "network": "mainnet",
+ "risk": {
+  "base": "reference",
+  "base_amount": "500",
+  "base_set_at": "2026-09-29T18:51:36.375Z",
+  "estimate": true,
+  "loss": "4.99731",
+  "per_plan": "0.01",
+  "size": "47.1"
+ },
+ "schema": "strategy-recommendation/1",
+ "status": "expired",
+ "stop": "2.1696",
+ "strategy": {
+  "id": "ttttt",
+  "name": "Ttttt",
+  "sha256": "e5cd7742523f08da41c6ac4ff93fd549c06c76ef5ef43368710a6e83a95a043d",
+  "version": 4
+ },
+ "target": {
+  "kind": "2 R",
+  "price": "1.8513"
+ },
+ "valid_until": "2026-10-14T00:00:00.000Z",
+ "valid_until_ms": 1791936000000,
+ "verdicts": [
+  {
+   "at_ms": 1791849600000,
+   "element": "divergence",
+   "label": "Divergence",
+   "value": "2.0954 \u2192 2.2042 \u00b7 RSI 74.6 \u2192 72.7"
+  }
+ ]
+}

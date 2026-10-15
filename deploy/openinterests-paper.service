@@ -6,6 +6,7 @@
 # et refuse de tourner si une variable nomme une clé. Il n'écrit jamais
 # decisions.jsonl : le service d'approbation en reste l'unique écrivain.
 Description=OpenInterests - MVP 1 paper pilot (one run)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 
