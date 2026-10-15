@@ -248,7 +248,7 @@ class Desk:
         Testnet refuse l'exécution »)."""
         from . import testnet as tn
         s = self.service
-        busy = s._testnet_busy(proposition)
+        busy = s._testnet_busy(proposition) or s._not_in_service(f)
         if busy:
             return busy
         try:

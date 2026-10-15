@@ -23,8 +23,9 @@ from . import momentum
 
 ROOT_NAME = "strategies"
 #: BEFORE ANY ACTIVATION, the version in service is Momentum's v6 (activation mandate §2.1):
-#: the register's absence means exactly that, never « nothing runs ».
-IN_SERVICE_BEFORE_THE_REGISTER = {momentum.ID: max(momentum.DATES)}
+#: the register's absence means exactly that, never « nothing runs ». The circuit's own definition
+#: (`activations`), so the store and the order path read one.
+from openinterests.research.activations import IN_SERVICE_BEFORE_THE_REGISTER  # noqa: E402
 REGISTER = "activations.jsonl"
 _ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 

@@ -90,6 +90,16 @@ class Path_:
         (sc.root / recs.DIR).mkdir(parents=True, exist_ok=True)
         for r in self.recs.values():
             self.write(r)
+        #: EACH STRATEGY'S VERSION IN SERVICE, as the register must say for any order (Vincent, 2026-10-15)
+        from tests.in_service_scene import in_service
+        for r in self.recs.values():
+            s = r["strategy"]
+            #: a readable document, as production has for every strategy that issues: its universe, no criterion
+            #: beyond the record's own, its direction (Momentum's own document is seeded already)
+            in_service(sc.root, s, document={
+                "id": s["id"], "name": s["name"], "version": s["version"],
+                "selection": {"universe": {"notional_24h_floor": "0"}, "criteria": []},
+                "result": {"kind": "plan:composed", "composition": {"direction": r["direction"]}}})
         self.n = 0
 
     def write(self, r):

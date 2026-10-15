@@ -442,7 +442,7 @@ class Trader:
     def _undeclared(self) -> "str | None":
         """THE DIRECTION INVARIANT (execution mandate §2, decision 4): no order while an active strategy's
         direction is one the circuit cannot confirm."""
-        bad = activations.undeclared(self.root, before={tg.STRATEGY_ID.split(":", 1)[-1]: 6})
+        bad = activations.undeclared(self.root, before=activations.IN_SERVICE_BEFORE_THE_REGISTER)
         if bad:
             return (f"an active strategy goes {bad[0][1]} ({bad[0][0]}): the circuit confirms "
                     f"{' and '.join(activations.DIRECTIONS)} orders only")
@@ -490,16 +490,11 @@ class Trader:
             return self._no_trade(prop, f"the plan could not be read ({type(exc).__name__})", out)
         if plan.get("direction", "long") not in activations.DIRECTIONS:
             return self._no_trade(prop, f"{plan['direction']} orders are not delivered", out)
-        #: THE VERSION IN SERVICE ONLY (2026-10-15: Ttttt v4 deactivated at 11:10:51 UTC, five Testnet proposals
-        #: still in their window): a recommendation whose version the register deactivated or replaced since it
-        #: was proposed is never an order
-        if rt.is_recommendation(prop):
-            s = plan.get("strategy") or {}
-            known = any(e.get("strategy") == s.get("id") for e in activations.entries(self.root))
-            live = activations.running(self.root, before={tg.STRATEGY_ID.split(":", 1)[-1]: 6})
-            if known and live.get(s.get("id")) != s.get("version"):
-                return self._no_trade(prop, f"{s.get('name') or s.get('id')} v{s.get('version')} is not in "
-                                            "service any more", out)
+        #: THE VERSION IN SERVICE ONLY, ONE RULE FOR EVERY STRATEGY (Vincent, 2026-10-15): no order unless the
+        #: register has this plan's version in service — the approval service shows the same reason before Confirm
+        why = activations.not_in_service(self.root, strategy_of(plan))
+        if why:
+            return self._no_trade(prop, why, out)
         try:
             reading = self.ex.reading()
             orders = self.ex.orders()
@@ -1197,6 +1192,18 @@ class Trader:
 
     def close(self) -> None:
         self.log.close()
+
+
+def strategy_of(plan: dict) -> dict:
+    """The strategy and the version a plan was made by: a recommendation's record names them; a Momentum plan's
+    fiche was made by Momentum's own engine, which runs the strategies' version `detect.IN_SERVICE_VERSION` (its
+    `version` field is the plan's rules format, not a strategy version). Neither: nothing — and no order."""
+    if "strategy" in plan:
+        return plan["strategy"]
+    if plan.get("specialist") == rec.SPECIALIST:
+        from .detect import IN_SERVICE_VERSION
+        return {"id": rec.SPECIALIST, "version": IN_SERVICE_VERSION}
+    return None
 
 
 def plan_of(root, store, prop, now_ms: int, *, at_send: bool = False) -> dict:
