@@ -548,7 +548,10 @@ def test_a_change_of_an_entry_point_or_of_the_binance_table_invalidates_the_form
         campaign.read_go(go, account="0xA", now_s=1.8e9, digest=after)
 
 
-def test_every_script_a_unit_runs_is_pinned_a_new_unit_s_too(tmp_path):
+def test_every_script_an_order_unit_runs_is_pinned_a_new_keyed_unit_s_too(tmp_path):
+    """Narrowed on 2026-10-15 (Vincent, « l'exploitation minimale »): the scripts of the ORDER units are pinned,
+    and those of the units writing data the order path reads — the capture's, whose open interest the detection
+    filters on; a new unit is pinned when it is given the Testnet key (it can send)."""
     repo = _repo_copy(tmp_path)
     scripts = campaign.unit_scripts(repo)
     for s in ("scripts/machine/momentum_trader.py", "scripts/machine/strategies_engine.py",
@@ -556,7 +559,8 @@ def test_every_script_a_unit_runs_is_pinned_a_new_unit_s_too(tmp_path):
         assert s in scripts, s
     (repo / "scripts" / "machine" / "new_entry.py").write_text("print('x')\n")
     (repo / "deploy" / "openinterests-new.service").write_text(
-        "[Service]\nExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/new_entry.py\n")
+        "[Service]\nEnvironmentFile=/run/openinterests-momentum/testnet.env\n"
+        "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/new_entry.py\n")
     assert "scripts/machine/new_entry.py" in campaign.unit_scripts(repo)
     assert "scripts/machine/new_entry.py" in campaign.closure_digest(repo / "src" / "openinterests", repo)
 
@@ -573,7 +577,7 @@ def test_the_production_digest_pins_the_entry_points_and_the_binance_table():
 
 # -- review before the Testnet GO, BLOCKER on 5f88b8f4: units changed while the trader runs ----------------
 
-@pytest.mark.parametrize("change", ["unit added", "execstart changed"])
+@pytest.mark.parametrize("change", ["unit added", "execstart changed"])  # an order unit, or one given the key
 def test_a_unit_changed_while_running_refuses_the_former_go_without_clearing_the_cache(tmp_path, change):
     """Same process, the closure's cache NOT cleared: the digest computed, a GO accepted; then a unit
     added, or an ExecStart pointed at another script — the former GO is refused."""
@@ -584,9 +588,10 @@ def test_a_unit_changed_while_running_refuses_the_former_go_without_clearing_the
     go = _go(tmp_path, before)
     assert campaign.read_go(go, account="0xA", now_s=1.8e9, digest=before)["campaign"] == "c"
     (repo / "scripts" / "machine" / "other_engine.py").write_text("print('another engine')\n")
-    if change == "unit added":
+    if change == "unit added":                                    # given the key: it can send (2026-10-15)
         (repo / "deploy" / "openinterests-other.service").write_text(
-            "[Service]\nExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/other_engine.py\n")
+            "[Service]\nEnvironmentFile=/run/openinterests-momentum/testnet.env\n"
+            "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/other_engine.py\n")
     else:
         unit = repo / "deploy" / "openinterests-strategies-engine.service"
         unit.write_text(unit.read_text().replace("scripts/machine/strategies_engine.py", "scripts/machine/other_engine.py"))
