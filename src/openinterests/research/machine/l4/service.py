@@ -310,8 +310,15 @@ class Service:
         out = {**fiche, "exposure_at_press": mb_risk.exposure(
             store.all(), fiche, self._testnet_plans())}
         if proposition.get("network") == "testnet":
-            out["testnet_busy"] = self._testnet_busy(proposition)
+            out["testnet_busy"] = self._testnet_busy(proposition) or self._not_in_service(out)
         return self._with_budget(out)
+
+    def _not_in_service(self, plan) -> "str | None":
+        """THE TRADER'S OWN RULE, SHOWN BEFORE CONFIRM (Vincent, 2026-10-15): no order unless the register has the
+        plan's version in service — the card and the page refuse Approve for the reason the trader would give."""
+        from ... import activations
+        from ...momentum_breakout import trader as mb_trader
+        return activations.not_in_service(self._momentum, mb_trader.strategy_of(plan))
 
     def _with_budget(self, plan):
         """A card states the risk its order would take, from the profile read now (Vincent, 2026-10-12)."""
@@ -434,7 +441,7 @@ class Service:
                               attempt=(proposition or {}).get("intention_id")),
                "entry": {"at": r["issued_at"]}, "recommendation": r, "price": price}
         if (proposition or {}).get("network") == "testnet":
-            out["testnet_busy"] = self._testnet_busy(proposition)
+            out["testnet_busy"] = self._testnet_busy(proposition) or self._not_in_service(out)
         return self._with_budget(out)
 
     def fermer(self) -> None:

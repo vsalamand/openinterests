@@ -16,6 +16,9 @@ def entries(root) -> list:
 
 
 ACTIVE, OBSERVED = "active", "observed"
+#: BEFORE ANY ACTIVATION, the version in service is Momentum's v6 (activation mandate §2.1): the register's
+#: absence means exactly that, never « nothing runs ». One definition, the store's and the circuit's.
+IN_SERVICE_BEFORE_THE_REGISTER = {"momentum-breakout-swing": 6}
 
 
 def _replay(root, before: dict) -> dict:
@@ -38,6 +41,29 @@ def _replay(root, before: dict) -> dict:
         else:                                            # « deactivate », and any event not known: out of service
             out.pop(s, None)
     return out
+
+
+def not_in_service(root, strategy: "dict | None") -> "str | None":
+    """WHY NO NEW ORDER (Vincent, 2026-10-15, after Ttttt v4 was deactivated with five Testnet proposals still
+    open): one rule for every strategy, Momentum's included — an order is made only for the version the register
+    has in service (`running`, with what was in service before it). A strategy absent from it, another version in
+    service, or a version that cannot be established (no id, no version, an unreadable register): the reason;
+    None only for the version in service."""
+    s = strategy or {}
+    ident, version = s.get("id"), s.get("version")
+    try:
+        version = int(version)
+    except (TypeError, ValueError):
+        version = None
+    if not ident or version is None:
+        return "the strategy's version cannot be established"
+    try:
+        live = running(root, before=IN_SERVICE_BEFORE_THE_REGISTER)
+    except Exception:                                    # noqa: BLE001 — a register unread establishes nothing
+        return "the strategy's version cannot be established"
+    if live.get(ident) != version:
+        return f"{s.get('name') or ident} v{version} is not in service any more"
+    return None
 
 
 def running(root, *, before: dict) -> dict:

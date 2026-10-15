@@ -75,6 +75,10 @@ class TN:
                                max_interval_s="1.5")
         self.sc = Scene(tmp_path, *plans)
         sc = self.sc
+        #: THE PLANS' VERSION IN SERVICE, as the register must say for any order (Vincent, 2026-10-15): a Momentum
+        #: plan is its own engine's, the strategies' v6
+        from tests.in_service_scene import in_service
+        in_service(sc.root, {"id": "momentum-breakout-swing", "version": 6})
         from tests.profile_scene import set_profile
         set_profile(sc.root, plans[0]["reference_capital_usd"])
         (sc.root / "scans").mkdir(parents=True, exist_ok=True)
