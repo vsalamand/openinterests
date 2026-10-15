@@ -491,12 +491,13 @@ class Trader:
         if plan.get("direction", "long") not in activations.DIRECTIONS:
             return self._no_trade(prop, f"{plan['direction']} orders are not delivered", out)
         #: THE VERSION IN SERVICE ONLY (2026-10-15: Ttttt v4 deactivated at 11:10:51 UTC, five Testnet proposals
-        #: still in their window): a recommendation whose version was deactivated or replaced since it was
-        #: proposed is never an order
+        #: still in their window): a recommendation whose version the register deactivated or replaced since it
+        #: was proposed is never an order
         if rt.is_recommendation(prop):
             s = plan.get("strategy") or {}
+            known = any(e.get("strategy") == s.get("id") for e in activations.entries(self.root))
             live = activations.running(self.root, before={tg.STRATEGY_ID.split(":", 1)[-1]: 6})
-            if live.get(s.get("id")) != s.get("version"):
+            if known and live.get(s.get("id")) != s.get("version"):
                 return self._no_trade(prop, f"{s.get('name') or s.get('id')} v{s.get('version')} is not in "
                                             "service any more", out)
         try:
