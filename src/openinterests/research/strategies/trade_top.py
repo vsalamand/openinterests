@@ -45,13 +45,15 @@ def _close_ms(f) -> "int | None":
 def _criterion(doc: "dict | None", verdicts: list) -> tuple:
     """(the trigger criterion or None, its verdict or None)."""
     by = {v.get("element"): v for v in verdicts}
-    crits = [c for c in ((doc or {}).get("selection") or {}).get("criteria", []) if c.get("enabled") is not False]
+    crits = [(i, c) for i, c in enumerate(((doc or {}).get("selection") or {}).get("criteria", []))
+             if c.get("enabled") is not False]
+    mine = by_criterion(doc, verdicts) if crits else {}
     for e in TRIGGERS:
-        c = next((c for c in crits if c.get("element") == e), None)
+        i, c = next(((i, c) for i, c in crits if c.get("element") == e), (None, None))
         if c is not None:
             if e == "level.condition" and c.get("comparison") not in ("swept_above", "swept_below"):
                 continue
-            return c, by.get(e)
+            return c, mine.get(i)
     for e in TRIGGERS:                                  # no version read: the record's own verdict
         if e in by:
             return None, by[e]
@@ -242,18 +244,18 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
     #: floor stays in the Builder and in the refusals, the detection unchanged. A VERSION WITH ROLES (lot 6a): its rows
     #: in two groups, the context then what makes it abstain, each abstention said as such; without roles, as before
     grouped = any("role" in c for c in doc["selection"]["criteria"])
-    crits = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
-    detected = {v.get("element"): v.get("value") for v in (f.get("rec_signal") or {}).get("verdicts") or ()}
-    gaps_then = {v.get("element"): v.get("gaps") for v in (f.get("rec_signal") or {}).get("verdicts") or () if v.get("gaps")}
-    detected["universe"] = detection_volume
+    crits = [(i, c) for i, c in enumerate(doc["selection"]["criteria"])
+             if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
+    #: EACH CRITERION ITS OWN VALUES (2026-10-15): read by its place in the version, never by its type
+    then_of = by_criterion(doc, (f.get("rec_signal") or {}).get("verdicts"))
     r = _now_reading(f, capture, oi_72h, oi_24h)
     last = now_ms // H4 * H4
     nd = now_doc or {}
     #: DURING A NORMAL ENGINE PASS (`engine.pass_running`), the previous close's reading is the latest there is
     fresh = nd.get("close_ms") == last or (pass_running and nd.get("close_ms") == last - H4)
-    later = {v["element"]: v for v in (nd.get("recs") or {}).get(f["plan_id"]) or ()}
+    later = by_criterion(doc, (nd.get("recs") or {}).get(f["plan_id"]))
     rows = []
-    for c in crits:
+    for i, c in crits:
         e = c["element"]
         if e == "universe" or e.startswith("ctx."):
             if r is None:
@@ -266,16 +268,16 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
                 now = _value(c, val, short=True) if val is not None else "—"
                 state = {ev.PASS: "pass", ev.FAIL: "fail"}.get(st, "unknown")
         else:
-            v = later.get(e)
+            v = later.get(i)
             if v is None:
                 now, state = "—", "stale" if nd else "unknown"
             else:
                 now = _value(c, v.get("value"), short=True)
                 state = ("stale" if not fresh else {ev.PASS: "pass", ev.FAIL: "fail"}.get(v.get("state"), "unknown"))
-        detection = _value(c, detected.get(e), short=True)
+        detection = _value(c, detection_volume if e == "universe" else (then_of.get(i) or {}).get("value"), short=True)
         #: THE STRENGTH, ONE ROW PER COMPARATOR (Vincent, 2026-10-14): « vs BTC », « vs ETH », each its gap in points
         #: as the engine recorded it; none against the asset itself; the criterion's state on both
-        then, now_gaps = gaps_then.get(e) or {}, (later.get(e) or {}).get("gaps") or {}
+        then, now_gaps = (then_of.get(i) or {}).get("gaps") or {}, (later.get(i) or {}).get("gaps") or {}
         if e in GAPPED and (then or now_gaps):
             for n in (x for x in ("BTC", "ETH") if x != f["instrument"] and (x in then or x in now_gaps)):
                 rows.append(_in_group({"label": SHORT.get(e) or e, "rule": f"vs {n}", "state": state,
@@ -287,6 +289,26 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
     out = {"rows": rows, "at_ms": (capture or {}).get("t_ms"), "stale_close_ms": None if fresh else nd.get("close_ms")}
     if grouped:
         out.update(rows=sorted(rows, key=lambda x: x["role"] == roles.ABSTAIN), grouped=True)
+    return out
+
+
+def by_criterion(doc: dict, verdicts) -> dict:
+    """`{place in the version's criteria: verdict}` — ONE RULE FOR EVERY STRATEGY (2026-10-15): a verdict carries its
+    criterion's place (`engine`, `"criterion"`); a record written before reads by position, its verdicts being the
+    enabled criteria in order (the universe's apart); otherwise by type only where the version has one criterion of
+    that type. A verdict no rule attributes is left out — its row reads « — », never another criterion's value."""
+    allc = doc["selection"]["criteria"]
+    on = [i for i, c in enumerate(allc) if c.get("enabled") is not False]
+    vs = [v for v in verdicts or () if v.get("element") != "universe"]
+    if vs and all("criterion" in v for v in vs):
+        return {int(v["criterion"]): v for v in vs}
+    if len(vs) == len(on) and all(v.get("element") == allc[i]["element"] for v, i in zip(vs, on)):
+        return dict(zip(on, vs))
+    out = {}
+    for v in vs:
+        mine = [i for i in on if allc[i]["element"] == v.get("element")]
+        if len(mine) == 1:
+            out[mine[0]] = v
     return out
 
 
