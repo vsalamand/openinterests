@@ -2,8 +2,14 @@
 four-value overview, exactly »): Spot — CVD 24h and Book ±5 %; the Perps half is Hyperliquid's capture, read by the
 page itself.
 
-- CVD 24h: Binance spot, the six 4h candles closed, Σ (taker buy − taker sell) in dollars = Σ (2 × taker buy quote
-  volume − quote volume). Coinbase's candles carry no taker side: Binance spot alone, named so on the page.
+- CVD 24h (Vincent, 2026-10-15: « utilise les fenêtres complètes et comparables, sans attendre indéfiniment un
+  historique complet »): over W, the six 4h candles closed by the last 4h close E — the same E on every venue —,
+  Σ (taker buy − taker sell) in dollars: Binance spot from its klines, Σ (2 × taker buy quote − quote volume);
+  Coinbase from the collector's 4h measures in the spot store, Σ (taker buy quote − taker sell quote). THE RULE:
+  every venue that reads the market's taker side (Binance spot when mapped, Coinbase when its trades are collected)
+  holds W complete → their sum, named « Binance spot + Coinbase »; otherwise Binance spot alone, named; a market on
+  Coinbase alone → Coinbase when W is complete; nothing complete → unknown. An incomplete window is never summed.
+  The CVD carries Coinbase's flows per closed 1h and 4h candle (`flows`) for the pane under the chart.
 - Book ±5 %: (bids − asks) ÷ (bids + asks), each in dollars within 5 % of its venue's own mid, Binance spot (1,000
   levels) and Coinbase (its level-2 book) summed; a venue the market maps to that is not read leaves it unknown.
 
@@ -22,7 +28,10 @@ import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
-from openinterests.research.spot import lists
+from openinterests.research.spot import lists, store
+
+#: THE COINBASE PRODUCTS WHOSE TRADES ARE COLLECTED (the versioned list the collector reads; never the collector)
+COLLECTED = json.loads((lists._HERE / "coinbase_trades.json").read_text(encoding="utf-8"))["products"]
 
 D = Decimal
 H4 = 4 * 3_600_000
@@ -34,6 +43,10 @@ BAND = D("0.05")
 KLINES = "https://api.binance.com/api/v3/klines?symbol={}&interval=4h&limit=8"
 DEPTH = "https://api.binance.com/api/v3/depth?symbol={}&limit=1000"
 COINBASE_BOOK = "https://api.exchange.coinbase.com/products/{}/book?level=2"
+#: THE ORDER THE VENUES ARE SUMMED AND NAMED IN; Binance spot is the one read alone when a window is incomplete
+CVD_VENUES = ("binance-spot", "coinbase")
+#: COINBASE'S FLOWS KEPT FOR THE PANE, per timeframe: the last SERIES closed candles
+SERIES = 200
 
 
 def _get(url: str):
@@ -52,6 +65,67 @@ def cvd(pair: str, *, now_ms: int, get) -> "dict | None":
     return {"usd": f"{usd.normalize():f}", "volume": f"{volume.normalize():f}", "close_ms": int(rows[-1][0]) + H4}
 
 
+def _text(x: D) -> str:
+    return f"{x.normalize():f}" if x else "0"
+
+
+def coinbase_window(spot_root, product: str, close_ms: int) -> "dict | None":
+    """Coinbase's `{usd, volume, close_ms}` over the six 4h candles closed by `close_ms`, from the collector's 4h
+    measures; None when one of them is missing — a gap, a window still pending, or not collected yet."""
+    measures = store.read(spot_root, "coinbase", "4h", product)[0]
+    opens = [close_ms - (6 - i) * H4 for i in range(6)]
+    if not all(t in measures for t in opens):
+        return None
+    rows = [measures[t] for t in opens]
+    usd = sum((D(m["taker_buy_quote"]) - D(m["taker_sell_quote"]) for m in rows), D(0))
+    volume = sum((D(m["quote_volume"]) for m in rows), D(0))
+    return {"usd": _text(usd), "volume": _text(volume), "close_ms": close_ms}
+
+
+def coinbase_flows(spot_root, product: str) -> dict:
+    """`{"3600" | "14400": {from, flows}}`: Coinbase's signed dollar flow, whole, of its last `SERIES` closed 1h and
+    4h candles, from the first one kept; a candle it does not hold (a gap, pending) is None, never a zero."""
+    out = {}
+    for period in ("1h", "4h"):
+        measures, step = store.read(spot_root, "coinbase", period, product)[0], store.PERIODS[period]
+        if not measures:
+            continue
+        last = max(measures)
+        first = max(min(measures), last - (SERIES - 1) * step)
+        out[str(step // 1000)] = {"from": first, "flows": [
+            None if t not in measures else
+            int((D(measures[t]["taker_buy_quote"]) - D(measures[t]["taker_sell_quote"])).to_integral_value())
+            for t in range(first, last + step, step)]}
+    return out
+
+
+def combine(windows: dict) -> "dict | None":
+    """THE RULE over `{venue: window | None}` of the venues that read the market's taker side: all complete on the
+    same close → their sum, `venues` naming them; else Binance spot alone when complete; else None."""
+    listed = [v for v in CVD_VENUES if v in windows]
+    done = [v for v in listed if windows[v] is not None]
+    if done and done == listed and len({windows[v]["close_ms"] for v in done}) == 1:
+        return {"usd": _text(sum((D(windows[v]["usd"]) for v in done), D(0))),
+                "volume": _text(sum((D(windows[v]["volume"]) for v in done), D(0))),
+                "close_ms": windows[done[0]]["close_ms"], "venues": done}
+    if windows.get("binance-spot") is not None:
+        return {**windows["binance-spot"], "venues": ["binance-spot"]}
+    return None
+
+
+def source_name(c: "dict | None") -> "str | None":
+    """« Binance spot + Coinbase », « Binance spot », « Coinbase »: the venues a CVD sums; a CVD cached before the
+    sum is Binance spot's."""
+    if not c:
+        return None
+    return " + ".join(lists.VENUES[v][0] for v in c.get("venues") or ["binance-spot"])
+
+
+def spot_dir(spot_root=None) -> Path:
+    """The spot store: `$OI_SPOT_DIR`, else the production default (`store.DEFAULT_ROOT`)."""
+    return Path(spot_root or os.environ.get("OI_SPOT_DIR") or store.DEFAULT_ROOT)
+
+
 def band(book: dict) -> tuple:
     """(bids, asks) in dollars within `BAND` of the book's own mid."""
     bids, asks = [(D(str(p)), D(str(q))) for p, q, *_ in book["bids"]], [(D(str(p)), D(str(q))) for p, q, *_ in book["asks"]]
@@ -60,16 +134,30 @@ def band(book: dict) -> tuple:
             sum((p * q for p, q in asks if p <= mid * (1 + BAND)), D(0)))
 
 
-def _read_one(coin: str, *, now_ms: int, get) -> dict:
+def _read_one(coin: str, *, now_ms: int, get, spot_root=None) -> dict:
     found = lists.sources(coin)
     if not found:
         return {"covered": False, "cvd": None, "book": None}
     out = {"covered": True, "cvd": None, "book": None}
+    windows, close, flows = {}, now_ms // H4 * H4, None
     if "binance-spot" in found:
         try:
-            out["cvd"] = cvd(found["binance-spot"][0], now_ms=now_ms, get=get)
+            windows["binance-spot"] = cvd(found["binance-spot"][0], now_ms=now_ms, get=get)
         except Exception:                                   # noqa: BLE001 — unknown, never a zero
-            pass
+            windows["binance-spot"] = None
+        close = (windows["binance-spot"] or {}).get("close_ms", close)
+    if "coinbase" in found and coin in COLLECTED:
+        product = found["coinbase"][0]
+        try:
+            windows["coinbase"] = coinbase_window(spot_dir(spot_root), product, close)
+            flows = coinbase_flows(spot_dir(spot_root), product) or None
+        except Exception:                                   # noqa: BLE001 — an unreadable store: incomplete
+            windows["coinbase"] = None
+    if "binance-spot" in windows and windows["binance-spot"] is None:
+        windows = {"binance-spot": None}                    # Binance spot unread: the last good value is kept
+    out["cvd"] = combine(windows)
+    if out["cvd"] is not None and flows:
+        out["cvd"]["flows"] = flows
     try:
         sides = [band(get(DEPTH.format(pair) if venue == "binance-spot" else COINBASE_BOOK.format(pair)))
                  for venue, (pair, _scale) in sorted(found.items())]
@@ -113,17 +201,18 @@ def asked(root) -> list:
     return list(_ASKED.get(str(Path(root)), ()))
 
 
-def refresh(root, *, now_ms: int, get=_get, budget_s: float = REFRESH_BUDGET_S, clock=time.monotonic) -> dict:
+def refresh(root, *, now_ms: int, get=_get, budget_s: float = REFRESH_BUDGET_S, clock=time.monotonic,
+            spot_root=None) -> dict:
     """AFTER THE RENDER: the markets it asked read again (`read`), no market started once `budget_s` is spent —
     the ones left are read at the next refresh."""
     coins = asked(root)
     if not coins:
         return {}
-    return read(root, coins, now_ms=now_ms, get=get, deadline=(clock, clock() + budget_s))
+    return read(root, coins, now_ms=now_ms, get=get, deadline=(clock, clock() + budget_s), spot_root=spot_root)
 
 
-def read(root, coins, *, now_ms: int, get=_get, cache: bool = True, deadline=None) -> dict:
-    """`{coin: {"covered", "cvd": {usd, close_ms} | None, "book": {imbalance, at_ms} | None}}` for at most
+def read(root, coins, *, now_ms: int, get=_get, cache: bool = True, deadline=None, spot_root=None) -> dict:
+    """`{coin: {"covered", "cvd": {usd, volume, close_ms, venues, flows?} | None, "book": {imbalance, at_ms} | None}}` for at most
     `MAX_MARKETS` markets; each read again `READ_EVERY_MS` after its last attempt, a failed value replaced by
     the last good one (its instant kept). With `deadline` (`(clock, until)`), no read starts after `until`."""
     path = Path(root) / CACHE
@@ -136,7 +225,7 @@ def read(root, coins, *, now_ms: int, get=_get, cache: bool = True, deadline=Non
             continue
         if deadline is not None and deadline[0]() >= deadline[1]:
             break
-        got = _read_one(coin, now_ms=now_ms, get=get)
+        got = _read_one(coin, now_ms=now_ms, get=get, spot_root=spot_root)
         for k in ("cvd", "book"):
             if got[k] is None and was.get(k) is not None:
                 got[k] = was[k]

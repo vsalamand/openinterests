@@ -197,9 +197,15 @@ def why(sig, chart: str, check=None, *, closed: bool = False) -> str:
     return f'<div class="sec">Why</div>{event(sig)}{chart}{conditions(check, closed=closed)}'
 
 
-#: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone until Coinbase's CVD is collected and complete —
-#: the label and the footer never imply an aggregate
+#: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14, 2026-10-15): the footer names the venues the value sums
+#: (`spot.live.source_name`) — « Binance spot + Coinbase » only when both windows are complete
 CVD_SOURCE = "Binance spot"
+
+
+def cvd_param(top) -> "dict | None":
+    """THE PANE'S DATA (`chart.CVD_JS`): Binance spot's pair, read by the browser, and Coinbase's flows per closed
+    1h and 4h candle from the spot cache; no pane without a Binance spot pair, as before."""
+    return {"symbol": top["cvd_pair"], "coinbase": top.get("cvd_flows")} if top.get("cvd_pair") else None
 
 
 def share_of_volume(delta, volume) -> "str | None":

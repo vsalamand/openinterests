@@ -394,12 +394,31 @@ function oiDrawChart(el, p, o) {
 #: axis and timeframe; Binance spot's public klines read by the BROWSER (CORS open), no read in the server's render;
 #: cumulative Σ (2 × taker buy quote − quote volume) from the FIRST loaded candle of the timeframe, its last point the
 #: last CLOSED candle; one neutral line, a dashed zero, values only on the axis, the watermark « CVD · Binance spot ·
-#: 4H »; a read that fails hides the pane — never an empty one.
+#: 4H »; a read that fails hides the pane — never an empty one. On 1H and 4H, Coinbase's flows from the spot cache are
+#: added over the candles both venues hold (`oiCvdSpan`), the watermark then « CVD · Binance spot + Coinbase · 4H ».
 CVD_JS = r"""
 function oiCvdPoints(rows, now) {
   var out = [], sum = 0;
   rows.forEach(function (k) { if (+k[6] >= now) return; sum += 2 * (+k[10]) - (+k[7]);
     out.push({time: Math.floor(+k[0] / 1000), value: sum}); });
+  return out;
+}
+//: BINANCE SPOT + COINBASE (Vincent, 2026-10-15): on a timeframe whose Coinbase flows the cache holds (1H, 4H), the
+//: cumulative sum over the longest run of consecutive closed candles both venues hold, ending at the latest one they
+//: both hold — never a candle one venue lacks; fewer than two candles: null, the pane is Binance spot's as before
+function oiCvdSpan(rows, now, cb, tfs) {
+  var s = cb && cb[tfs], step = tfs * 1000;
+  if (!s || !s.flows) return null;
+  var at = function (t) { var i = (t - s.from) / step;
+    return i >= 0 && i % 1 === 0 && i < s.flows.length && s.flows[i] !== null ? s.flows[i] : null; };
+  var k = rows.filter(function (r) { return +r[6] < now; }), end = k.length - 1;
+  while (end >= 0 && at(+k[end][0]) === null) end--;
+  var start = end;
+  while (start > 0 && at(+k[start - 1][0]) !== null && +k[start][0] - +k[start - 1][0] === step) start--;
+  if (end - start < 1) return null;
+  var out = [], sum = 0;
+  for (var i = start; i <= end; i++) { sum += 2 * (+k[i][10]) - (+k[i][7]) + at(+k[i][0]);
+    out.push({time: Math.floor(+k[i][0] / 1000), value: sum}); }
   return out;
 }
 function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a < 0.5) return "0";
@@ -408,14 +427,19 @@ function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a <
 var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};
 //: THE PANE WAITED AS A SKELETON OF ITS HEIGHT (2026-10-14): the line in its place, or the pane hidden as before
 function oiCvdDone(el, shown) { el.classList.remove("oi-sk", "blk"); el.removeAttribute("aria-busy"); el.hidden = !shown; }
-function oiCvd(el, symbol, label, tfs, count, main, endMs) {
+function oiCvd(el, symbol, label, tfs, count, main, endMs, cb) {
   if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) oiCvdDone(el, false); return; }
   var L = LightweightCharts;
   fetch("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
         + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)) + (endMs ? "&endTime=" + endMs : ""))
     .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
     .then(function (rows) {
-      var pts = oiCvdPoints(rows, Date.now());
+      var span = oiCvdSpan(rows, Date.now(), cb, tfs), pts = span || oiCvdPoints(rows, Date.now());
+      //: THE CLOSED CANDLES OUTSIDE THE RUN STAY ON THE AXIS, without a value: the pane keeps the chart's time axis
+      if (span) { var a = span[0].time, z = span[span.length - 1].time;
+        pts = oiCvdPoints(rows, Date.now()).filter(function (x) { return x.time < a; }).map(function (x) { return {time: x.time}; })
+          .concat(span, oiCvdPoints(rows, Date.now()).filter(function (x) { return x.time > z; })
+          .map(function (x) { return {time: x.time}; })); }
       if (!pts.length) { oiCvdDone(el, false); return; }
       if (el.oiCvdChart) { el.oiCvdChart.remove(); }
       oiCvdDone(el, true);
@@ -433,7 +457,7 @@ function oiCvd(el, symbol, label, tfs, count, main, endMs) {
       s.setData(pts);
       s.createPriceLine({price: 0, color: "#55555A", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: ""});
       if (L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
-        lines: [{text: "CVD \u00b7 Binance spot \u00b7 " + label, color: "rgba(200,200,196,.55)", fontSize: 12}]});
+        lines: [{text: "CVD \u00b7 " + (span ? "Binance spot + Coinbase" : "Binance spot") + " \u00b7 " + label, color: "rgba(200,200,196,.55)", fontSize: 12}]});
       //: THE PRICE CHART'S TIME AXIS: the pane shows the price chart's visible range
       var ts = main && main.timeScale && main.timeScale();
       if (ts) { var follow = function (r) { if (r) { try { c.timeScale().setVisibleRange(r); } catch (e) {} } };
@@ -469,7 +493,7 @@ function oiTimeframes(el, bar, p) {
     //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
     //: a closed trade's pane ends with its period, as its chart does
     if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart,
-                     q.to ? ((q.end || q.to) + (q.tf_s || 14400)) * 1000 : null); }
+                     q.to ? ((q.end || q.to) + (q.tf_s || 14400)) * 1000 : null, p.cvd.coinbase); }
   //: THE SIGNAL'S TIMEFRAME FIRST (Vincent, 2026-10-13: a Daily divergence opens on 1D)
   var first = p.open_tf || "4h";
   if ((base.length || p.net !== "test") && first === "4h") draw(p);
