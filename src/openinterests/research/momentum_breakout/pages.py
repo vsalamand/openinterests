@@ -724,6 +724,37 @@ def rec_fiches(root, approval_dir, now_ms: int, label=None) -> list:
     return out
 
 
+def marks_needed(root, fiches, *, now_ms: int, approval_dir=None) -> bool:
+    """WHETHER THE RENDER READS TESTNET'S MARKS (production copy, 2026-10-15: read only while a former Momentum plan
+    was active, they were `{}` once every one had closed, and every recommendation's page said « not listed on
+    Testnet »): an active plan, a recommendation open or its trade running, an attempt sent whose outcome is not
+    known yet. Unreadable: read them — one public read is cheaper than a page that refuses wrongly."""
+    if any(f.get("status") == "active" for f in fiches):
+        return True
+    try:
+        from openinterests.research import recommendations as recs
+        from ..machine.l4 import registry
+        from ..machine.l4.lifecycle import CONSOMMEE, ISSUE
+        import os
+        if root is not None:
+            if recs.open_ones(root, now_ms):
+                return True
+            for r in recs.read(root):
+                kinds = {e.get("kind") for e in recs.events_of(root, r["id"])}
+                if "filled" in kinds and "exit" not in kinds:
+                    return True
+        folder = approval_dir or os.environ.get("OI_APPROVAL_DIR")
+        if folder:
+            seen = {}
+            for l in registry.read(Path(folder) / "intentions.jsonl").get("lines", ()):
+                seen.setdefault(l.get("intention_id"), set()).add(l.get("event"))
+            if any(CONSOMMEE in ev and ISSUE not in ev for ev in seen.values()):
+                return True
+    except Exception:                                   # noqa: BLE001
+        return True
+    return False
+
+
 def rec_numbers(approval_dir) -> dict:
     """`{recommendation id: [card numbers, in order]}` of every recommendation proposed (approval registry)."""
     import os

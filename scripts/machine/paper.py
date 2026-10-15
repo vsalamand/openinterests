@@ -106,7 +106,7 @@ def _render_live(snap, paper_dir) -> None:
     site = Path(paper_dir) / "site"
     fiches = momentum_fiches()
     maintenant = time.time()
-    live = momentum_live(fiches)
+    live = momentum_live(fiches, now_ms=int(maintenant * 1000))
     ctx = dashboard.context(rendered=maintenant,
                             driver_sha=hashlib.sha256(brut).hexdigest(),
                             screener=(site / "screener.html").exists(),
@@ -139,10 +139,12 @@ def _render_live(snap, paper_dir) -> None:
     dashboard.write_site(fichiers, site)
 
 
-def momentum_live(fiches) -> "dict | None":
+def momentum_live(fiches, *, now_ms=None) -> "dict | None":
     """Momentum's live data for the dashboard: the fiches with their Testnet
-    trade, Testnet's marks (one public read, only when a trade is open or a
-    plan awaits a decision) and the trades' summary; None without Momentum."""
+    trade, Testnet's marks (one public read per render, whenever anything needs
+    them — `pages.marks_needed`: a plan active, a recommendation open or its
+    trade running, an attempt in flight) and the trades' summary; None without
+    Momentum."""
     if not fiches:
         return None
     try:
@@ -150,7 +152,9 @@ def momentum_live(fiches) -> "dict | None":
         racine = mb_pages.momentum_root(os.environ)
         done = mb_pages.testnet_done(racine)
         avec = [dict(f, testnet_trade=done.get(f["plan_id"])) for f in fiches]
-        besoin = any(f["status"] == "active" for f in fiches)
+        #: NOT ONLY A FORMER MOMENTUM PLAN (production copy, 2026-10-15: every one closed, the marks were `{}` and
+        #: every recommendation's page said « not listed on Testnet » over a desk that refused nothing)
+        besoin = mb_pages.marks_needed(racine, fiches, now_ms=int(time.time() * 1000) if now_ms is None else now_ms)
         return {"root": racine, "fiches": avec, "summary": done,
                 "marks": web.testnet_marks() if besoin else {}}
     except Exception:                                   # noqa: BLE001

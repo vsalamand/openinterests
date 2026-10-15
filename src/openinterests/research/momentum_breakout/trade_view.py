@@ -280,9 +280,19 @@ def chart_block(p) -> str:
     return chart_html(p) if p else ""
 
 
-def decide_page(f, n, *, top, p, capture, now_ms, executable: bool, perps, base, price=None, funding=None) -> str:
-    own = "not listed on Testnet" if not executable else (
-        f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None)
+def own_block(f, *, top) -> "str | None":
+    """THE PAGE'S OWN BLOCKING REASON, which wins over the desk's answer (`web.DECIDE_JS`): only what no Testnet read
+    can change — a builder's market (« xyz: »), never executed on Testnet; the signal's data too old. Whether a
+    main-dex contract is listed is the desk's to say, read at the moment the page asks: the minute's marks, written
+    into the page, overrode a desk that refused nothing (production copy, 2026-10-15: PYTH, STX, RSR « not listed on
+    Testnet », their marks never read)."""
+    if ":" in f["instrument"]:
+        return "not listed on Testnet"
+    return f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None
+
+
+def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, funding=None) -> str:
+    own = own_block(f, top=top)
     #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))

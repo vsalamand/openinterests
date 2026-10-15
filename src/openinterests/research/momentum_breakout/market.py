@@ -822,7 +822,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
         #: A RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13): the answer first, the proofs after
         from . import order_funding, trade_view
         values = (capture or {}).get("ctx", {}).get(coin)
-        body = trade_view.decide_page(f, n, top=top, p=p, capture=capture, now_ms=now_ms, executable=not grey,
+        body = trade_view.decide_page(f, n, top=top, p=p, capture=capture, now_ms=now_ms,
                                       perps=perps(values, before=(oi_24h or {}).get(coin)), base=_base(f),
                                       price=price, funding=order_funding.view(funding_rates, f, n))
         return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
