@@ -9,6 +9,7 @@
 # INSTALLED, NEVER ENABLED BY THE INSTALLER: starting it is the activation,
 # done by hand at the checkpoint after Vincent's GO.
 Description=OpenInterests - Momentum Breakout Testnet trader
+OnFailure=openinterests-alert@%n.service
 After=network-online.target openinterests-approval.service
 Wants=network-online.target
 StartLimitIntervalSec=600

@@ -1,5 +1,6 @@
 [Unit]
 Description=OpenInterests - Scan now: an active strategy alone on the last 4h close (Vincent, 2026-10-10)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 # A REQUEST IS TAKEN ONCE: the script removes it before scanning, so a failed scan is not

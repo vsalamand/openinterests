@@ -15,6 +15,7 @@
 # MemoryMax : l'extraction de trois instruments culmine à ~93 Mo (mesuré le
 # 2026-09-28) ; le bac à sable a son propre plafond de 256 Mo, hors de celui-ci.
 Description=OpenInterests - specialists admin (localhost only)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

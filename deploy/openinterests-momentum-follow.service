@@ -6,6 +6,7 @@
 # A stop longer than 10 seconds during an active plan leaves that plan's
 # reference outcome incomplete (Vincent, 2026-09-29): restart quickly.
 Description=OpenInterests - Momentum Breakout Swing reference follow
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

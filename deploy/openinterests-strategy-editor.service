@@ -8,6 +8,7 @@
 # under the shared pacer, the Testnet account by its public address, Binance
 # USDⓈ-M klines. No key file: it reads no environment file at all.
 Description=OpenInterests - strategy editor (localhost only)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

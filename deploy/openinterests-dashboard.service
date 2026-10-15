@@ -4,6 +4,7 @@
 # par tunnel SSH (deploy/dashboard-tunnel.sh). Aucun secret : l'unité ne lit
 # aucun fichier d'environnement.
 Description=OpenInterests - MVP 1 paper dashboard (localhost only)
+OnFailure=openinterests-alert@%n.service
 After=network.target
 
 [Service]

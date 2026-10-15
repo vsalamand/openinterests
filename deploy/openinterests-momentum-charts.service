@@ -7,6 +7,7 @@
 # VPS (measured 2026-10-04): one picture at a time, and MemoryMax bounds it so
 # that the follow, the approval service and the trader keep theirs.
 Description=OpenInterests - Momentum Breakout Swing cards' pictures (one run)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 
 [Service]

@@ -5,6 +5,7 @@
 # whether a stop protects it; once more when the trader runs again. Silent as
 # long as the trader never ran.
 Description=OpenInterests - Momentum Testnet trader watch (one look)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

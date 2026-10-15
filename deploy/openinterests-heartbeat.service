@@ -1,0 +1,20 @@
+[Unit]
+# THE EXTERNAL HEARTBEAT (Vincent, 2026-10-15): one ping to the URL of
+# /etc/openinterests/heartbeat.env (OI_HEARTBEAT_URL, created by Vincent on
+# healthchecks.io), or to <url>/fail when an openinterests unit is failed. The
+# external service says it when the pings stop: a dead or cut-off VPS, which no
+# alert sent from the VPS can say. File absent: disabled, nothing is sent.
+# No key, no bot token: it reads systemd only.
+Description=OpenInterests - external heartbeat (one ping)
+OnFailure=openinterests-alert@%n.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/openinterests
+EnvironmentFile=-/etc/openinterests/heartbeat.env
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/heartbeat.py
+TimeoutStartSec=40
+MemoryMax=60M
+Nice=10

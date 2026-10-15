@@ -7,6 +7,7 @@
 # process, 5-second heartbeat); it sends no message itself: the notifier
 # proposes a plan once the follow took it. No key, no market cap (v2).
 Description=OpenInterests - Momentum Breakout Swing scan (%i opening)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

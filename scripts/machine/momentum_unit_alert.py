@@ -13,6 +13,10 @@ attempts are spent, and every failed attempt is kept by
 refuses to run next to anything that names a key, and sends one message.
 `--dry-run` prints the message instead of sending it (a check on the VPS
 without a false alarm). Exit 0 once sent, 2 when refused.
+
+Since 2026-10-15 every production unit names it (`openinterests-alert@.service`):
+a unit failing every minute is said ONCE AN HOUR, by a stamp per unit under
+`OI_ALERT_STATE`; a stamp it cannot read or write never silences an alert.
 """
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
@@ -38,6 +43,24 @@ FOUR_HOURS_S = 4 * 3600
 #: THE DETECTION'S ATTEMPTS before it fails (its unit's StartLimitBurst).
 ATTEMPTS = 3
 _ERROR = re.compile(r"(Error|Exception|Refused|refused|Failed|failed)\b")
+#: A UNIT IS SAID AT MOST ONCE PER HOUR (a timer every minute would otherwise say it sixty times)
+QUIET_S = 3600
+
+
+def said_lately(state, unit: str, now: float) -> bool:
+    """True when this unit was said less than an hour ago; otherwise stamps it now. No state, or a state
+    it cannot use: False — the alert goes out."""
+    if not state:
+        return False
+    stamp = Path(state) / f"{unit}.said"
+    try:
+        if stamp.is_file() and now - float(stamp.read_text().strip() or 0) < QUIET_S:
+            return True
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(f"{now:.0f}\n")
+    except (OSError, ValueError):
+        return False
+    return False
 
 
 def systemd_show(unit: str) -> dict:
@@ -105,7 +128,7 @@ def text(unit: str, info: dict, error: "str | None", *, root=MOMENTUM_DIR) -> st
 
 
 def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail,
-         transport=None) -> int:
+         transport=None, clock=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     environ = os.environ if environ is None else environ
     dry = "--dry-run" in argv
@@ -125,6 +148,9 @@ def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail,
     message = text(unit, show(unit), last_error(journal(unit)), root=environ.get("OI_MOMENTUM_DIR") or MOMENTUM_DIR)
     if dry:
         print(message, flush=True)
+        return 0
+    if said_lately(environ.get("OI_ALERT_STATE"), unit, (clock or time.time)()):
+        print(f"{unit} already said within the hour: nothing sent", flush=True)
         return 0
     (transport or TransportTelegram()).send_message(environ["OI_TG_TOKEN_AGENT"], chat,
                                                     message, html=True)
