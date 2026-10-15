@@ -2,11 +2,11 @@
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
   "rec-markets": "55908f598dfce358b2a31f6a7890c6d7d237c9983408b957e35631eea2298161",
-  "rec-trade-page": "de65e2e68ed3663ae50f1732cc2e6c0ee7557f734c0184f73f4e629307e19b7b",
-  "rec-trade-page-conditions": "9ffa57ecdafebc2f871aaaf1d3ecfbe669496a05759bb22e51829d621e8a0caa",
-  "rec-trade-page-conditions-roles": "4008242dab1fc7ad4f9f0557ab218bff4ef7e090dfcd0f34a2eaef928b797fc9",
-  "rec-trade-page-thesis-exit": "f4edc461083e78321cd94640dd9683bd83f0f2c8c22a045f12d7fa050edcdf33",
-  "rec-trade-page-time-exit": "09b7a517b97256fe4733a6104396610af56423cc5dd953a072a9b7f613c1c78c"
+  "rec-trade-page": "09c097018af1ee568221aee3e037d3db614900fbed47e2738f63b97b6269aea2",
+  "rec-trade-page-conditions": "f858c89f3dc1a533b0fc37ec1b942a7cd6d26713a7d089f66a21cea82db69eef",
+  "rec-trade-page-conditions-roles": "0a46d0c5e1e6b512690ed1ab09f1d05f31b01d4f49231627c633fa11e9f21daa",
+  "rec-trade-page-thesis-exit": "c861d35df7c344c5a84a73e24ccbd4bfd521f5aebff83096adcf2dab0ce47e63",
+  "rec-trade-page-time-exit": "663a0c466cac12bfa1d8de3038a540f83c6b8f112a94ad8e20ec62bda5f44858"
  },
  "validated": {
   "by": "Vincent",
@@ -141,5 +141,16 @@
     }
    }
   }
+ },
+ "repinned": {
+  "at": "2026-10-15",
+  "why": "2026-10-15: correction d'un conflit de classe, sans changement visible voulu — the skeleton class of #952 renamed `sk` → `oi-sk` (ui.py's `.sk` skeleton hid the Builder summary's own `.sk` labels as grey bars); each re-pinned page differs from its validated reference by that class name only (checked: the new text with `oi-sk` read back as `sk` equals the old byte for byte)",
+  "states": [
+   "rec-trade-page",
+   "rec-trade-page-conditions",
+   "rec-trade-page-conditions-roles",
+   "rec-trade-page-thesis-exit",
+   "rec-trade-page-time-exit"
+  ]
  }
 }

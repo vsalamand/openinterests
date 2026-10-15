@@ -61,8 +61,8 @@ CSS = """
 .v6 .ctx .row4{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.v6 .ctx .row4 div{min-width:0}
 .v6 .ctx .row4>div>span{display:block;font-size:11.5px;color:#9A9A96}
 .v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums}
-.v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}.v6 .ctx .row4 b.sk{display:block;width:6em;height:1.25em;margin-top:2px}
-.v6 .dh .st b.sk{min-width:8em;height:1em}.v6 .tb .hr b.sk{min-width:5em;height:1em}
+.v6 .ctx .row4 b.abs{color:#55555A;font-weight:400}.v6 .ctx .row4 b.oi-sk{display:block;width:6em;height:1.25em;margin-top:2px}
+.v6 .dh .st b.oi-sk{min-width:8em;height:1em}.v6 .tb .hr b.oi-sk{min-width:5em;height:1em}
 .v6 .ctx .row4 b em{font-style:normal;font-weight:400;font-size:12px;color:#9A9A96;margin-left:6px}
 .v6 .ctx .row4 b.pos,.v6 .ctx .row4 b .pos{color:#4ADE80}.v6 .ctx .row4 b.neg,.v6 .ctx .row4 b .neg{color:#FB7185}.v6 .ctx .row4 b.stale{color:#F0A93B}
 .v6 .ctx .foot{margin-top:8px;padding-top:6px;border-top:1px solid #1F1F24;font-size:12px;color:#6E6E6A}
@@ -120,7 +120,7 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
     text = f"Not takeable · {own}" if own else ""
     #: WITHOUT ITS OWN REASON, THE LINE WAITS FOR THE DESK AS A SKELETON (2026-10-14)
-    wait = "" if own else ' sk" aria-busy="true'
+    wait = "" if own else ' oi-sk" aria-busy="true'
     return _sep(f'<b id="oistatus" class="no{wait}" data-block="{h(own or "")}">{h(text)}</b>',
                 f"<span>signal {hours(now_ms - close)} ago</span>" if close else "",
                 f"<span>{hours(until - now_ms)} left</span>")
@@ -150,7 +150,7 @@ def decide_card(f, n, *, base, price=None, funding=None) -> str:
         risk = n["qty"] * abs(basis - stop)
         rows += (_row("Risk", f"${_q(risk):,}")
                  + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}"))
-    rows += _row("Leverage", "", cls="sk", attrs=' aria-busy="true" data-lev')
+    rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
     if funding:
         rows += _row("Funding", h(funding))
     return f'<div class="tb"{data}>{rows}<div class="bact">{web.decision_panel(f)}</div></div>'
