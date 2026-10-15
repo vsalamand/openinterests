@@ -247,9 +247,11 @@ DECIDE_JS = r"""
   function once() { if (!reloaded) { reloaded = true; setTimeout(function () { location.reload(); }, 60000); } }
   function rows(s) {
     shownAt = s.quote ? s.quote.id : null;
-    //: THE TRADE CARD'S ENTRY IS THE QUOTE'S LIMIT while one is in progress (Vincent, 2026-10-15), every strategy's page
-    var en = (el.closest(".tb") || document).querySelector("[data-entry]");
-    if (en && s.entry && en.textContent !== s.entry) en.textContent = s.entry;
+    //: THE TRADE CARD SHOWS ONE QUOTE'S FIGURES TOGETHER while one is in progress (Vincent, 2026-10-15): its Entry, stop,
+    //: risk, size and value in the rows marked data-q — every strategy's page; the leverage comes with `s.lev`
+    var tb = el.closest(".tb");
+    if (tb && s.card) Object.keys(s.card).forEach(function (k) {
+      var e = tb.querySelector('[data-q="' + k + '"]'); if (e && e.textContent !== s.card[k]) e.textContent = s.card[k]; });
     var r = block && block.querySelector("[data-rows]");
     if (r && s.rows && r.innerHTML !== s.rows) r.innerHTML = s.rows;
     //: THE LEVERAGE ONLY WHEN TRUE (2026-10-13): the side alone, then the quote's isolated leverage

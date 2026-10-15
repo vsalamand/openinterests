@@ -283,34 +283,51 @@ def test_before_the_fill_the_card_s_entry_is_the_planned_limit(tmp_path, coin, p
     from openinterests.research.momentum_breakout import trade_view
     _plan_, f = _plan(tmp_path, coin)
     html = trade_view.decide_card(f, tg.numbers(f, price=(price, NOW)), base=D(500), price=price)
-    assert _entry(html) == limit and "data-entry" in html.split("<span>Entry</span>")[1].split("</div>")[0]
+    assert _entry(html) == limit and 'data-q="entry"' in html.split("<span>Entry</span>")[1].split("</div>")[0]
     assert _page(f, price) == _card(coin, _plan_, price)                   # the RR and the size unchanged
 
 
 @pytest.mark.render
-@pytest.mark.parametrize("coin, price, quote, shown", [("kPEPE", D("0.003925"), "0.003932", "≤ $0.003932"),
-                                                       ("PAXG", D("4147.9"), "4139.6", "≥ $4,139.6")])
-def test_a_quote_in_progress_puts_its_limit_on_the_card_s_entry(browser, tmp_path, coin, price, quote, shown):
-    """The desk's quote (the order the size rule gives now, then the one shown at Approve, then the one confirmed)
-    finds this card's Entry row and puts its limit there, as the chart's Entry line follows it — every strategy's
-    page."""
-    from openinterests.research.momentum_breakout import market, trade_view
-    _plan_, f = _plan(tmp_path, coin)
-    q = {"limit_px": quote, "qty": "0.12", "side": "short" if f["direction"] == "short" else "long"}
-    assert market.quote_entry(f, q) == shown
+@pytest.mark.parametrize("coin, price, sz", [("kPEPE", D("0.003925"), 0), ("PAXG", D("4147.9"), 3)])
+def test_a_quote_in_progress_puts_all_its_figures_on_the_trade_card(browser, tmp_path, coin, price, sz):
+    """ONE QUOTE'S FIGURES TOGETHER (Vincent, 2026-10-15: PAXG's card read Entry 4,139.6 from the quote beside a risk
+    of $1.74 from the price now — 0.12 × (4,162.4 − 4,139.6) is $2.74): the quote the trader's rule gives at the
+    recorded Testnet price, recorded as the service records it, read back by the desk's own view
+    (`Desk._quote_view`) — every figure of the card is the quote's, and its risk is |entry − stop| × size."""
+    from types import SimpleNamespace
+    from openinterests.research.momentum_breakout import quotes, trade_view, ui, web_decide
+    plan, f = _plan(tmp_path, coin)
+    q, why = quotes.quote(plan, book=price, sz_decimals=sz, limit_px=plan["entry_window"]["max_price"], free="1000",
+                          max_leverage=10)
+    assert q is not None, why
+    quotes.record(tmp_path, "x", q, quotes.SHOWN, via="test")
+    view = web_decide.Desk._quote_view(SimpleNamespace(service=SimpleNamespace(_approval_dir=tmp_path)), f,
+                                       {"intention_id": "x"}, "shown")
+    state = {"panel": "confirming", "lev": view["quote"]["leverage"], **view}
     card = trade_view.decide_card(f, tg.numbers(f, price=(price, NOW)), base=D(500), price=price)
-    state = {"panel": "to_decide", "limit": quote, "entry": market.quote_entry(f, q), "rows": "",
-             "quote": {"limit_px": quote, "qty": "0.12", "id": "q1", "leverage": 10}}
-    page = browser.new_page()
+    page = browser.new_page(viewport={"width": 400, "height": 900})
 
     def answer(route):
         if "/api/state" in route.request.url:
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(state))
-        return route.fulfill(status=200, content_type="text/html", body=f"<!doctype html><body>{card}</body>")
+        return route.fulfill(status=200, content_type="text/html", body=f"<!doctype html><meta charset=\"utf-8\"><body>{card}</body>")
     page.route("http://desk.test/**", answer)
     page.goto("http://desk.test/trade/1/")
-    page.wait_for_function("(x) => document.querySelector('[data-entry]').textContent === x", arg=shown, timeout=5000)
+    page.wait_for_function("() => /×/.test(document.querySelector('[data-lev]').textContent)", timeout=5000)
+    page.wait_for_timeout(200)
+    rows = dict(page.evaluate("""() => [...document.querySelectorAll('.tb .hr')].map(r =>
+        [r.querySelector('span').textContent, r.querySelector('b').textContent])"""))
     page.close()
+    lim, qty, stop = D(q["limit_px"]), D(q["qty"]), D(q["stop"])
+    short = f["direction"] == "short"
+    assert rows["Entry"] == f"{'≥' if short else '≤'} {ui.price_text(lim)}"
+    assert rows["Stop"] == ui.price_text(stop)
+    assert rows["Size"] == f"{qty.normalize():f} {ui.short(coin)} · ${(qty * lim).quantize(D(1)):,}"
+    assert rows["Risk"] == f"${(qty * abs(lim - stop)).quantize(D('0.01')):,}" == f"${D(q['risk_usd']):,}"
+    assert rows["Leverage"] == f"{q['leverage']}× isolated"
+    #: THE RISK SHOWN FOLLOWS FROM THE ENTRY, THE STOP AND THE SIZE SHOWN
+    num = lambda t: D(re.sub(r"[^\d.]", "", t.split("·")[0]))  # noqa: E731
+    assert abs(num(rows["Risk"]) - abs(num(rows["Entry"]) - num(rows["Stop"])) * num(rows["Size"])) <= D("0.01")
 
 
 def test_after_the_fill_the_entry_is_the_executed_price():

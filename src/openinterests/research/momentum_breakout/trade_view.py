@@ -148,9 +148,10 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main") -> s
     #: WHITE BOLD VALUES ONLY (Vincent, 2026-10-14: « ne garde que les infos en blanc gras, supprime tout ce qui est
     #: grisé »); the leverage on its own row, the quote's, « — » until the desk answers
     #: THE ENTRY IS THE LIMIT BEFORE THE FILL (Vincent, 2026-10-15: kPEPE's page read « ≤ $0.003925 », its price now,
-    #: its limit being 0.004059): the plan's, then the quote's while one is in progress (`web.DECIDE_JS`, `data-entry`)
-    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(D(str(n['limit']))))}", attrs=" data-entry")
-            + _row("Stop", h(price_text(stop))) + _row("Target", h(price_text(target)))
+    #: its limit being 0.004059): the plan's, then the quote's while one is in progress — ALL ITS FIGURES TOGETHER
+    #: (`quote_figures`, written by `web.DECIDE_JS` in the rows marked `data-q`)
+    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(D(str(n['limit']))))}", attrs=' data-q="entry"')
+            + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"') + _row("Target", h(price_text(target)))
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
             + (_row("Exit rule", h(xr.text(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
@@ -159,12 +160,24 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main") -> s
         rows += _row("Risk", "—") + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
     else:
         risk = n["qty"] * abs(basis - stop)
-        rows += (_row("Risk", f"${_q(risk):,}")
-                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}"))
+        rows += (_row("Risk", f"${_q(risk):,}", attrs=' data-q="risk"')
+                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
+                        attrs=' data-q="size"'))
     rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
     if funding:
         rows += _row("Funding", h(funding))
     return f'<div class="tb"{data}>{rows}<div class="bact">{web.decision_panel(f)}</div></div>'
+
+
+def quote_figures(f, q) -> dict:
+    """ONE QUOTE'S FIGURES FOR THE TRADE CARD, TOGETHER (Vincent, 2026-10-15: PAXG's card read Entry 4,139.6 from the
+    quote beside a risk of $1.74 from the price now — 0.12 × (4,162.4 − 4,139.6) is $2.74): its limit, the stop it
+    was computed on, its risk at that limit and its size and value — in the card's own words (`decide_card`)."""
+    lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
+    stop = D(str(q.get("stop") or f["initial_stop"]))
+    return {"entry": f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}", "stop": price_text(stop),
+            "risk": f"${_q(qty * abs(lim - stop)):,}",
+            "size": f"{format(qty.normalize(), 'f')} {ui.short(f['instrument'])} · ${_q(qty * lim, '1'):,}"}
 
 
 def event(sig: "dict | None") -> str:
