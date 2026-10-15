@@ -68,17 +68,16 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-15 11:08 UTC (GO Vincent) sur
-`13356c9a41b6ad33633adb2ff3cbb3a00347d082` — prix Testnet et « not listed » (#956), largeur de range (#957),
-onze configurations semées en brouillons inactifs (#958), tolérance « stale data » bornée à la passe du moteur
-(#959), titres du Builder (#961), liste Strategies en deux sections (#962) ; jusqu'au 2026-10-18 18:00 UTC,
-empreinte de 221 entrées. Relu : porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7`
-63,94 USDC, 0 position, 0 ordre. Antérieur : ouverture du 2026-10-14 sur `3f09b982` (#950, #913, #952) ;
-INJ #59 sorti au stop le 2026-10-15 02:22 UTC (net −4,71 $, −1,00R). Scénarios constatés S1 PYTH #76,
-S2 PYTH #77, S3 écrans, S4 INJ #59. Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-15 20:20 UTC (GO Vincent) sur
+`4c069d5a04eafcfde5e881e82180a3fb1bb05f39` — livraison groupée #982/#983 (17 PR : aucun ordre pour une version
+hors service, chiffres du devis complets, RR courant par une seule fonction, Entry = limite, cartes Telegram
+avec graphique, CVD spot agrégé, cache Daily, alertes, sauvegarde GitHub, runner retiré), revue indépendante
+favorable avec réserves ; empreinte de 187 entrées (chemin d'ordre et ses écrivains). Relu : porte de retrait
+`refused_permission`, `campaign open`, compte `0x2e50…6ba7` 70,66 USDC, #100 kPEPE Long ouvert (stop 0,00381 et
+Target 0,00458 reduce-only). Antérieur : ouvertures du 2026-10-14 (`3f09b982`) et du 2026-10-15 11:08 (`13356c9a`). Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
 et les onze configurations initiales v1 des six familles (`docs/strategies/configs/`) ; Ttttt inactive, ggger
 archivée. Réglages conservés jusqu'au terme ; une famille sans signal n'est pas déclarée défaillante pour cette
-seule raison. Compte 63,94 USDC, 0 position, 0 ordre.
+seule raison. 
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
