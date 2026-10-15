@@ -1,65 +1,66 @@
 # Breakout after consolidation
 
-*Candidate 1 of 6 · lot 2 of the swing product mandate · `main` 04d3e268 · inactive, no Builder
-draft. Common facts and the entry rule: [README](README.md). Code paths are under
-`src/openinterests/research/strategies/`. Every number below is a **hypothesis**.*
+*Candidate 1 of 6 · lot 2 of the swing product mandate · written 2026-10-13, updated
+2026-10-15 against `main` 64337d79 · no Builder version. Common facts, decisions and the
+entry rule: [README](README.md). Code paths are under `src/openinterests/research/strategies/`.
+Every number below is a **hypothesis**.*
 
 **Versions.** One direction per composition: **Long** (close above the high of the N candles
-before) and **Short** (close below their low) are two versions. Whether the Short exists is
-an open definition.
+before) and **Short** (close below their low) are two versions.
 
 | # | Section | Content |
 |---|---|---|
 | 1 | Situation and mechanism | Price has held inside a range for N candles; a close beyond its edge shows one side has absorbed the other, and the stops resting beyond the edge feed the move. |
 | 2 | Context where it applies | A range that is a pause, not a reversal: the market is not already in a strong directional move, and not in a news spike. |
-| 2a | **Abstains when — trend** | ADX 14 · Daily · over 25 (the market is already trending, the « range » is not a base) → written `m.adx` · 1D · `below` 25 (hypothesis). Long also abstains when Trend · Daily · close below EMA 200 → `m.close_vs_ema` · 1D · `closes_above` · n 200 (hypothesis); the Short mirrors it with `closes_below`. |
-| 2b | **Abstains when — range** | The base is not a consolidation. No range-width criterion exists; proxy: Price change · 30d · outside −15 % to +15 % → `m.change` · 30d · `between` −0.15 and 0.15 (hypothesis). A true « N-candle high–low width under x % » is a missing function (§13). |
-| 2c | **Abstains when — high volatility** | Price change · 24h · beyond ±15 % (a spike, not a breakout) → `m.change` · 24h · `between` −0.15 and 0.15 (hypothesis). A proxy: no ATR criterion exists. |
-| 3 | Trigger | Long: Breakout · Daily · close above the high of the N candles before, N 20 (hypothesis). Volume change · 24h · over +50 % against the window before (hypothesis). Decisive candle · Daily · body ≥ 60 % (hypothesis). Short: Breakdown · Daily · close below the low of the N candles before. |
-| 4 | Invalidation | A close of the entry unit back inside the range (under the broken N-candle high for the Long). |
-| 5 | Stop | One price step beyond the extreme of the last N candles of the entry unit, N 5 (hypothesis); or one step beyond the signal candle. Refused by the trader beyond 10 % from the worst entry. |
-| 6 | Exit | Target: Weekly · Previous High (Long) / Previous Low (Short), or 2 R (hypothesis). |
-| 7 | **When the thesis ages** | Default **`hold`** to stop or Target. Option for Vincent: `time_exit` after 5 Daily candles (hypothesis) — a breakout that has not extended has failed. `structural_exit` on a close back under the broken high is not expressible as lot 6b is written (the N-candle high is neither a matrix level nor the signal candle); a close under the signal candle's low is, but equals the stop when the stop is `signal_extreme`. |
-| 8 | Horizon | 3 to 10 days (hypothesis). |
-| 9 | Failure modes | The close beyond fails the next candle (the setup of candidate 4); breakout on thin volume; the Weekly Target already under the entry → no plan (« the Target … is not beyond the worst allowed entry price », `composer.py::_plan`); a long base gives a stop beyond 10 % → not executable; at a 4h close « Volume change · 24h » reads the last closed Daily candle against the one before, so the breakout day's own volume is read only once that day has closed. |
-| 10 | **Posture facing a concurrent signal** | Rejected breakout (4) on the same level, opposite side: exclusive at one close by construction (a close beyond is « breakout … not a failure », `sweep.py::judge`), possible on different closes. Deleveraging (6) Short against this Long: opposite theses. Pullback (3) or Expansion (2) on the same side: cumulative exposure, one trade per market at Approve. No priority: the conflict mark (lot 4) names both, the trader decides. |
-| 11 | Data needed | Hyperliquid Daily and 4h candles; Hyperliquid 24h notional (universe). Spot (Binance klines taker fields, Coinbase trades), when lot 5 collects them: informs whether the breakout is spot-led or perps-led on the breakout candle — **never a filter by default**. |
+| 2a | **Abstains when — trend** | ADX 14 · Daily ≥ 25: already trending, the « range » is not a base → role `abstain`, stored `m.adx` · 1D · `below` 25. The Long's side of the market: Trend · Daily · close above EMA 200 → role `context` (a close against an EMA cannot be an abstention); the Short mirrors with `closes_below`. |
+| 2b | **Abstains when — range** | The base is not a consolidation. Proxy until a range-width criterion exists: Price change · 30d > +15 % and < −15 % → two `abstain` criteria, stored `m.change` · 30d · `at_most` 0.15 and `at_least` −0.15. |
+| 2c | **Abstains when — high volatility** | Price change · 24h > +15 % and < −15 % (a spike, not a breakout) → two `abstain` criteria, stored `at_most` 0.15 and `at_least` −0.15. |
+| 3 | Trigger | Long: Breakout · Daily · close above the high of the 20 candles before. Short: Breakdown · Daily · below their low. With them: Decisive candle · Daily · body ≥ 60 % (an event, a second trigger). Volume change · 24h > +50 % as context. |
+| 4 | Invalidation | A close of the entry unit back beyond the broken high (Long) / low (Short). |
+| 5 | Stop | One price step beyond the extreme of the last 5 candles of the entry unit. Refused by the trader beyond 10 % from the worst entry. |
+| 6 | Exit | Target 2 R, or Weekly · Previous High (Long) / Previous Low (Short). |
+| 7 | **When the thesis ages** | `structural_exit` on a Daily close back beyond the **broken** high/low (`after_fill.py::LEVELS["broken"]`), recommended (D4); else `hold`. A `time_exit` of 5 Daily candles is possible, not recommended without a reason for N. |
+| 8 | Horizon | 3 to 10 days. |
+| 9 | Failure modes | The close beyond fails the next candle (the setup of candidate 4); breakout on thin volume; the Weekly Target already under the entry → no plan (`composer.py::_plan`); a long base gives a stop beyond 10 % → not executable; at a 4h close « Volume change · 24h » reads the last closed Daily candle against the one before. |
+| 10 | **Posture facing a concurrent signal** | Rejected breakout (4) on the same level, opposite side: exclusive at one close (`sweep.py::judge`: « breakout … not a failure »), possible on different closes. Deleveraging (6) Short against this Long: opposite theses. Pullback (3) on the same side: cumulative exposure, one trade per market at Approve. No priority: the conflict mark names both, the trader decides. |
+| 11 | Data needed | Hyperliquid Daily and 4h candles, 24h notional. Spot (collected): informs whether the breakout is spot-led or perps-led — **never a filter by default**. |
 
 ## 12 · Composable today
 
 | Element | Code |
 |---|---|
-| Breakout · Daily or 4h · close above the high of N candles before, N free 2–299 | `document.py::CATALOGUE["m.breakout_high"]`, `document.py::FREE` · `registry.py::ALIASES[("m.breakout_high","1D")]`, `registry.py::CANDLE_WINDOWS` |
-| Breakdown (Short) · any timeframe · N free 2–299 | `document.py::CATALOGUE["m.breakdown_low"]` · `registry.py::DIRECT` · `evaluate.py::_generic` |
-| Volume change · 24h (last Daily vs the one before) or 4h, estimated as volume × close | `document.py::CATALOGUE["m.volume_change"]` · `registry.py::WINDOW_SOURCE` |
-| ADX 14 · Daily · below | `registry.py::ALIASES[("m.adx","1D")]` |
-| Trend · Daily · close vs EMA n | `registry.py::ALIASES[("m.close_vs_ema","1D")]` |
-| Price change · 24h, 30d · between | `registry.py::DIRECT`, `WINDOW_SOURCE[("m.change","30d")]` |
-| Decisive candle, Closed near its high | `document.py::CATALOGUE["m.body"]`, `["m.upper_wick"]` |
-| Entry signal candle Daily or 4h · stop `extreme_n` or `signal_extreme` · Target `level` (Weekly prev_high / prev_low) or `r_multiple` · validity `candles` | `composition.py::ENTRIES`, `STOPS`, `TARGETS`, `VALIDITIES` · `composer.py::_plan` |
+| Breakout / Breakdown · Daily or 4h · N free 2–299 | `document.py::CATALOGUE["m.breakout_high"]`, `["m.breakdown_low"]`, `FREE` · `registry.py::ALIASES`, `DIRECT` |
+| ADX 14 · Daily · abstain | `registry.py::ALIASES[("m.adx","1D")]` · `roles.py::COMPLEMENT` |
+| Price change · 24h, 30d · abstain | `registry.py::DIRECT`, `WINDOW_SOURCE` |
+| Trend · Daily · close vs EMA · context | `registry.py::ALIASES[("m.close_vs_ema","1D")]` |
+| Volume change · 24h · context; Decisive candle · trigger | `registry.py::WINDOW_SOURCE` · `roles.py::ELEMENTS` |
+| Signal candle Daily · stop `extreme_n` · Target `r_multiple` / `level` · validity `candles` · after the fill `structural_exit` `broken` | `composition.py` · `after_fill.py::check`, `resolve` |
 
 ## 13 · Missing functions
 
-| Missing | Why it matters | Mandate lot |
+| Missing | Effect | Lot |
 |---|---|---|
-| A range-width (contraction) criterion | qualifies the consolidation instead of a proxy; the same function serves candidate 2 and a volatility abstention | 6c |
-| Criterion roles `context` / `trigger` / `abstain` | the abstention lines above must read « Abstains when » | 6a |
-| The rule after the fill | `time_exit` option above | 6b |
-| A lower-wick criterion | the Short's « closed near its low »; Long-only today | not in the mandate (reported) |
+| A range-width criterion | the consolidation is qualified by a proxy (30-day change), not measured | 6c (D6) |
+| A lower-wick criterion | the Short cannot require « closed near its low » | not in the mandate |
 
 ## 14 · Open definitions
 
-What qualifies the consolidation (proxy or new measure) · N · the volume threshold · Long
-only or both sides · entry unit Daily or 4h · Target Weekly level or R multiple · validity in
-candles · the rule after the fill.
+Thresholds · Daily or 4h entry · Target R or Weekly level · rule after the fill.
 
 ## 15 · Thresholds — all hypotheses
 
-N 20 · ADX under 25 · EMA 200 · 30-day change within ±15 % · 24h change within ±15 % · volume
-+50 % · body ≥ 60 % · stop over the last 5 candles · Target 2 R · time exit 5 Daily candles ·
-horizon 3–10 days.
+N 20 · ADX 25 · EMA 200 · 30-day change ±15 % · 24h change ±15 % · volume +50 % · body 60 % ·
+stop over 5 candles · Target 2 R · validity 2 candles · horizon 3–10 days.
 
 ## 16 · Entry into the Builder
 
-**Not yet.** Data: present. Missing: Vincent's open definitions (§14), criterion roles
-(lot 6a), the rule after the fill (lot 6b).
+**Ready once Vincent decides** (D1, D2, D4, D5): both versions are composable now. A
+range-width criterion would replace the proxy; it does not block.
+
+## 17 · Proposed configurations
+
+| Version | Criteria (role) | Plan | After the fill | Status |
+|---|---|---|---|---|
+| **1-L Long, Daily** | Breakout · Daily · above 20-candle high (trigger) · Decisive candle · Daily · body ≥ 60 % (trigger) · Trend · Daily · close above EMA 200 (context) · Volume change · 24h > +50 % (context) · abstains when ADX 14 · Daily ≥ 25 · abstains when Price change · 30d > +15 % · abstains when < −15 % · abstains when Price change · 24h > +15 % · abstains when < −15 % | long · signal candle Daily, worst entry +1 % · stop `extreme_n` 5 · Target 2 R · validity 2 candles | `structural_exit` `broken` | composable now |
+| **1-S Short, Daily** | Breakdown · Daily · below 20-candle low (trigger) · Decisive candle · Daily · body ≥ 60 % (trigger) · Trend · Daily · close below EMA 200 (context) · Volume change · 24h > +50 % (context) · same five abstentions | short · signal candle Daily, worst entry −1 % · stop `extreme_n` 5 · Target 2 R · validity 2 candles | `structural_exit` `broken` | composable now |
+| 1-L′ / 1-S′ with a measured base | as above, the 30-day proxy replaced by « abstains when range width · 20 candles > x % » | same | same | needs the range-width criterion |
