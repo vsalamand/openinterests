@@ -147,7 +147,9 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main") -> s
             f' data-stop="{h(f["initial_stop"])}" data-target="{h(f["target"]["price"])}"')
     #: WHITE BOLD VALUES ONLY (Vincent, 2026-10-14: « ne garde que les infos en blanc gras, supprime tout ce qui est
     #: grisé »); the leverage on its own row, the quote's, « — » until the desk answers
-    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(basis))}")
+    #: THE ENTRY IS THE LIMIT BEFORE THE FILL (Vincent, 2026-10-15: kPEPE's page read « ≤ $0.003925 », its price now,
+    #: its limit being 0.004059): the plan's, then the quote's while one is in progress (`web.DECIDE_JS`, `data-entry`)
+    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(D(str(n['limit']))))}", attrs=" data-entry")
             + _row("Stop", h(price_text(stop))) + _row("Target", h(price_text(target)))
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's

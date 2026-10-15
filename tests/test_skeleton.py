@@ -92,7 +92,7 @@ def test_the_leverage_waits_as_a_skeleton():
 def _decide_card():
     f = {"instrument": "ZRO", "plan_id": "p", "direction": "long", "initial_stop": "1.8", "target": {"price": "2.4"},
          "signal_expires_at": "2026-10-15T14:20:00Z"}
-    return tv.decide_card(f, {"basis": D("2"), "stop": D("1.8"), "qty": None}, base=D("1000"))
+    return tv.decide_card(f, {"basis": D("2"), "limit": D("2"), "stop": D("1.8"), "qty": None}, base=D("1000"))
 
 
 def test_the_cvd_pane_waits_as_a_block_of_its_height_never_empty():

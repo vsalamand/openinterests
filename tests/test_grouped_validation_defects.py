@@ -268,6 +268,66 @@ def test_the_list_s_rr_is_at_the_price_read_when_it_is_sent(tmp_path):
         assert listed == _card(coin, plan, sent[coin])[0] == _page(f, sent[coin])[0], coin
 
 
+# -- the trade card's Entry: the limit, the quote's limit, the fill ---------------------------------------------
+
+def _entry(html):
+    return re.search(r"<span>Entry</span><b[^>]*>([^<]+)", html).group(1).strip()
+
+
+@pytest.mark.parametrize("coin, price, limit", [("kPEPE", D("0.003925"), "≤ $0.004059"),
+                                                ("PAXG", D("4147.9"), "≥ $4,138.4")])
+def test_before_the_fill_the_card_s_entry_is_the_planned_limit(tmp_path, coin, price, limit):
+    """Vincent, 2026-10-15: before the fill, « Entry ≤ » (long) / « Entry ≥ » (short) is the LIMIT, never the price
+    now — kPEPE's page read « ≤ $0.003925 », its Testnet price, its limit being 0.004059. The RR and the size stay at
+    the price now."""
+    from openinterests.research.momentum_breakout import trade_view
+    _plan_, f = _plan(tmp_path, coin)
+    html = trade_view.decide_card(f, tg.numbers(f, price=(price, NOW)), base=D(500), price=price)
+    assert _entry(html) == limit and "data-entry" in html.split("<span>Entry</span>")[1].split("</div>")[0]
+    assert _page(f, price) == _card(coin, _plan_, price)                   # the RR and the size unchanged
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("coin, price, quote, shown", [("kPEPE", D("0.003925"), "0.003932", "≤ $0.003932"),
+                                                       ("PAXG", D("4147.9"), "4139.6", "≥ $4,139.6")])
+def test_a_quote_in_progress_puts_its_limit_on_the_card_s_entry(browser, tmp_path, coin, price, quote, shown):
+    """The desk's quote (the order the size rule gives now, then the one shown at Approve, then the one confirmed)
+    finds this card's Entry row and puts its limit there, as the chart's Entry line follows it — every strategy's
+    page."""
+    from openinterests.research.momentum_breakout import market, trade_view
+    _plan_, f = _plan(tmp_path, coin)
+    q = {"limit_px": quote, "qty": "0.12", "side": "short" if f["direction"] == "short" else "long"}
+    assert market.quote_entry(f, q) == shown
+    card = trade_view.decide_card(f, tg.numbers(f, price=(price, NOW)), base=D(500), price=price)
+    state = {"panel": "to_decide", "limit": quote, "entry": market.quote_entry(f, q), "rows": "",
+             "quote": {"limit_px": quote, "qty": "0.12", "id": "q1", "leverage": 10}}
+    page = browser.new_page()
+
+    def answer(route):
+        if "/api/state" in route.request.url:
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps(state))
+        return route.fulfill(status=200, content_type="text/html", body=f"<!doctype html><body>{card}</body>")
+    page.route("http://desk.test/**", answer)
+    page.goto("http://desk.test/trade/1/")
+    page.wait_for_function("(x) => document.querySelector('[data-entry]').textContent === x", arg=shown, timeout=5000)
+    page.close()
+
+
+def test_after_the_fill_the_entry_is_the_executed_price():
+    from openinterests.research.momentum_breakout import trade_view, web
+    from tests.test_trade_page_signal import io
+    for direction, fill in (("short", "0.16"), ("long", "0.16")):
+        f = io()
+        f["direction"] = direction
+        f["execution"]["declared"] = {"entry_price": fill, "size": "300", "at": "2026-10-12T10:00:00.000Z"}
+        f["approval"] = {"intention_id": "x", "number": 77}
+        pos = web.position(f, D("0.15"))
+        hl = {"size": D("300") * (-1 if direction == "short" else 1), "entry": D("0.16123"), "pnl": D("3"),
+              "value": D("45"), "liq": D("0.2"), "leverage": 4, "cross": False, "funding": D("0"), "margin": D("11")}
+        assert _entry(trade_view.position_card(f, pos, hl, [])).startswith("$0.16123")     # Hyperliquid's own
+        assert _entry(trade_view.position_card(f, pos, None, [])).startswith("$0.16000")   # the fill, unread there
+
+
 def test_the_page_s_rr_follows_the_network_its_figures_are_read_on(tmp_path):
     """PAXG #7's page sized its order on Testnet's price (Entry ≥ 4,147.9) and followed Mainnet's for its RR (44.3):
     the trade card streams the page's own network."""
