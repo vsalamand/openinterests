@@ -2,13 +2,13 @@
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
   "rec-card": "2f0b7f4478c8b906d757c144074aa1217332d61ce0142c224e63d888529ab7c1",
-  "rec-card-order-possible": "f95fc5f49c49e8acdfd73b93c0402f8d9427d77bc62f9242dd9f42979113addd",
+  "rec-card-order-possible": "4966f0ececb801fad35f6f0a747b76fc0353373889440c84d7b2dcdc3d67747c",
   "rec-card-roles": "052de28594476608916381f26326b5194b40667fea9e36494a8e31c992a28d7d",
   "rec-card-thesis-exit": "ab443117a85b3afd27c43f5f659c9783b2260a64e094078add2117a49d158ed7",
   "rec-card-time-exit": "b6062f22611ce46970e2b2ec968f74b58dd288b8963dd87b24cd6a269a159db6",
   "rec-confirmation": "c55ac2eb08f72690d90756b68e31ba8f3b2a1156787e5c2e2fc0198ef1408b46",
-  "rec-list": "8a201fa0ab9d19ff4f838d9a8da8fa480247712ff0dc5bde7f45ae0291ab95c5",
-  "rec-list-orders-on": "c7b5550683bd69171724bb7a1dd79b75883b27c4a30a176501f4f8ef204d6e10"
+  "rec-list": "1ee943f9290a118e5bd768cf50c8a6529acc5769ce00533b32cab336d43a6d5a",
+  "rec-list-orders-on": "d2f556b0712c65055953bda706a5f76c873665bc1a9374bb819a43b67d5ed946"
  },
  "validated": {
   "by": "Vincent",
@@ -57,5 +57,19 @@
     }
    }
   }
- }
+ },
+ "repinned": [
+  {
+   "at": "2026-10-15",
+   "by": "Vincent",
+   "words": "« je valide »",
+   "why": "validation Vincent 2026-10-15, livraison groupée : RR au prix courant par une seule fonction, Entry = limite / limite du devis / prix exécuté, chiffres du devis complets, séparateurs, script du desk",
+   "from": "PR #983 (grouped validation of 2026-10-15, on the delivery integration)",
+   "states": [
+    "rec-card-order-possible",
+    "rec-list",
+    "rec-list-orders-on"
+   ]
+  }
+ ]
 }
