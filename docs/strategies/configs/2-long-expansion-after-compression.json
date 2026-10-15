@@ -5,7 +5,7 @@
  "version": 1,
  "from_version": null,
  "created_at": "2026-10-15T00:00:00.000Z",
- "rules_text": "Initial configuration (decisions D1-D11, Vincent 2026-10-15). Every threshold is a hypothesis, chosen before any reading of results and never tuned on recorded data (D2). Observing before activating is recommended, not required (D3). Hypotheses: band of 12 4h candles; abstains at a 12-candle 4h range width >= 6 % (the band includes the signal candle), at ADX 14 4h >= 30 and at a 24h change beyond +/-10 %; worst entry 0.5 %; stop beyond the extreme of 12 candles; Target 2.5 R; valid 3 candles.",
+ "rules_text": "Initial configuration (decisions D1-D11, Vincent 2026-10-15). Every threshold is a hypothesis, chosen before any reading of results and never tuned on recorded data (D2). Observing before activating is recommended, not required (D3). Hypotheses: band of 12 4h candles; abstains at a 12-candle 4h range width >= 6 % (the base: the 12 4h candles before the signal candle), at ADX 14 4h >= 30 and at a 24h change beyond +/-10 %; worst entry 0.5 %; stop beyond the extreme of 12 candles; Target 2.5 R; valid 3 candles.",
  "selection": {
   "universe": {
    "markets": "all",
