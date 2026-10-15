@@ -177,8 +177,9 @@ class Service:
                  pause=None, testnet_info=None, draw=None):
         from pathlib import Path
         self._jeton, self._chat = config["jeton"], config["chat"]
-        #: THE MISSING PICTURES DRAWN AT A CARD'S OPENING (`chart.draw_now` in production), or None
-        self.draw = draw
+        #: THE MISSING PICTURES DRAWN AT A CARD'S OPENING (`chart.draw_now` in production), or None — in a
+        #: worker (`chart.CardDrawer`), never on the presses' path
+        self.draw, self._dessinateur = draw, None
         #: LA LECTURE PUBLIQUE DE HYPERLIQUID TESTNET (aucune clé) : le prix
         #: d'une carte d'ordre Testnet, lu à l'appui.
         self._testnet_info = testnet_info or testnet_reader()
@@ -208,7 +209,8 @@ class Service:
             admis={"from_id": config["approbateur"], "chat_id": self._chat},
             intentions_path=repertoire / INTENTIONS, now=now,
             motifs=self._motifs, cartes=self._cartes, prix=self._prix,
-            fenetre=self._fenetre, prix_testnet=self._prix_testnet, photo=self._photo, coter=self.coter)
+            fenetre=self._fenetre, prix_testnet=self._prix_testnet, photo=self._photo, coter=self.coter,
+            differer=self._differer)
         self._arret = False
         self.offset = None
         #: ONE PRESS AT A TIME, from Telegram or the web: the responder keeps
@@ -235,23 +237,25 @@ class Service:
             path = chart.picture_path(self._momentum, plan_id) if plan_id else None
         except Exception:                               # noqa: BLE001
             return None
-        if path is None:
-            return None
-        if not path.is_file():
-            #: A CARD OPENED BEFORE ITS PICTURE (Vincent, 2026-10-15): the missing pictures are drawn now, by
-            #: the pictures' own run (`chart.draw_now`, bounded by `chart.DRAW_WAIT_S`); a failure or a run
-            #: past its bound leaves the card as text — said, never a decision held
-            why = "no drawing here"
-            if self.draw is not None:
-                try:
-                    self.draw()
-                    why = "the pictures' run drew none for it"
-                except Exception as exc:                # noqa: BLE001
-                    why = f"{type(exc).__name__}: {exc}"[:200]
-            if not path.is_file():
-                log.error("card %s leaves without its chart: %s", plan_id, why)
-                return None
-        return path
+        return path if path is not None and path.is_file() else None
+
+    def _differer(self, then) -> bool:
+        """A CARD OPENED BEFORE ITS PICTURE (Vincent, 2026-10-15): the missing pictures are drawn by the
+        pictures' own run (`chart.draw_now`, bounded by `chart.DRAW_WAIT_S`) in a worker, off the presses'
+        path; the card follows, sent under the presses' lock. False when nothing draws here: the card
+        leaves at once, as text."""
+        if self.draw is None:
+            return False
+        if self._dessinateur is None:
+            from ...momentum_breakout import chart
+            self._dessinateur = chart.CardDrawer(self.draw, self._verrou)
+        self._dessinateur.defer(then)
+        return True
+
+    def attendre_les_cartes(self) -> None:
+        """Every card waiting for its drawing, sent or given up."""
+        if self._dessinateur is not None:
+            self._dessinateur.join()
 
     def _prix(self, coin):
         """The Momentum reference follow's latest mark for this coin, from its

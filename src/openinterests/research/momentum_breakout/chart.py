@@ -653,6 +653,49 @@ def draw_now(*, run=None, timeout_s: int = DRAW_WAIT_S) -> None:
                             capture_output=True)
 
 
+class CardDrawer:
+    """THE WAIT FOR A CARD'S CHART, OFF THE PRESSES' PATH (Vincent, 2026-10-15: « waiting for a card's chart must
+    not hold the other presses »). One worker thread, one card at a time: it draws (`draw`, bounded by its own
+    timeout — `draw_now`'s DRAW_WAIT_S), WITHOUT the presses' lock, then runs the card's sending UNDER that lock
+    — the decision state keeps its single writer. Like the web's thread, it lives here, outside L4."""
+
+    def __init__(self, draw, lock):
+        import queue
+        self._draw, self._lock = draw, lock
+        self._jobs = queue.Queue()
+        self._thread = None
+
+    def defer(self, then) -> None:
+        """`then(why)` runs under the lock once the drawing ended — `why` None, or why it failed."""
+        import threading
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="card-drawer", daemon=True)
+            self._thread.start()
+        self._jobs.put(then)
+
+    def _run(self) -> None:
+        import logging
+        while True:
+            then = self._jobs.get()
+            try:
+                why = None
+                try:
+                    self._draw()
+                except Exception as exc:                # noqa: BLE001 — said by the card's sending
+                    why = f"{type(exc).__name__}: {exc}"[:200]
+                with self._lock:
+                    then(why)
+            except Exception as exc:                    # noqa: BLE001 — the worker never dies on one card
+                logging.getLogger("openinterests.approval").error("a card after its drawing: %s: %s",
+                                                                  type(exc).__name__, exc)
+            finally:
+                self._jobs.task_done()
+
+    def join(self) -> None:
+        """Every card deferred so far sent (or given up)."""
+        self._jobs.join()
+
+
 def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
     """The card's picture of every plan or recommendation still awaiting a
     decision, from the candles closed by `now_ms` — redrawn when a newer 4h

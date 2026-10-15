@@ -392,10 +392,16 @@ def test_a_card_opened_before_its_picture_is_drawn_waits_for_it(tmp_path, sdk_ty
     assert not chart.picture_path(s.tn.sc.root, r["id"]).exists()
     drawn = {}
     s.tn.sc.service.draw = _drawing(s, drawn)
-    s.tap("o", s.proposal(r["id"])["message_id"], r["id"])                  # opened at once
+    out = s.tap("o", s.proposal(r["id"])["message_id"], r["id"])            # opened at once
+    assert out.get("differee") is True                                     # the press is answered, the card follows
+    s.tn.sc.service.attendre_les_cartes()
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
-    assert s.tn.sc.double.envoyes[card].get("photo") == str(chart.picture_path(s.tn.sc.root, r["id"]))
+    sent = s.tn.sc.double.envoyes[card]
+    assert sent.get("photo") == str(chart.picture_path(s.tn.sc.root, r["id"]))
+    assert [b["text"] for b in sent["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
     assert chart.picture_path(s.tn.sc.root, r["id"]).name in drawn
+    #: a second Open while it is drawn opens nothing more: one card
+    assert len([l for l in registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"]]) == 1
 
 
 def test_a_drawing_that_fails_leaves_the_card_as_text_and_says_why(tmp_path, sdk_types, caplog):
@@ -408,10 +414,61 @@ def test_a_drawing_that_fails_leaves_the_card_as_text_and_says_why(tmp_path, sdk
     s.tn.sc.service.draw = broken
     with caplog.at_level("ERROR", logger="openinterests.approval"):
         s.tap("o", s.proposal(r["id"])["message_id"], r["id"])
+        s.tn.sc.service.attendre_les_cartes()
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     sent = s.tn.sc.double.envoyes[card]
     assert "photo" not in sent and sent["reply_markup"] is not None         # the card went, its buttons too
     assert any(r["id"] in m and "without its chart" in m and "pictures run failed" in m for m in caplog.messages)
+
+
+def test_a_stalled_drawing_holds_no_other_press(tmp_path, sdk_types):
+    """Vincent, 2026-10-15: waiting for a card's chart never holds the other presses. While a drawing is
+    stalled, Approve and Confirm on another card (Telegram), then Close position (web), are each answered
+    and recorded within a second; a second Open of the card being drawn sends nothing; once the drawing
+    ends, its card goes with its chart."""
+    import threading
+    import time
+    s = Path_(tmp_path)
+    other, mom = s.recs["other"], s.recs["momentum"]
+    s.propose()
+    s.tap("o", s.proposal(other["id"])["message_id"], other["id"])          # no drawing: its card at once, as text
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    release, started = threading.Event(), threading.Event()
+    drawn = {}
+
+    def stalled():
+        started.set()
+        assert release.wait(30)
+        _drawing(s, drawn)()
+    s.tn.sc.service.draw = stalled
+    try:
+        assert s.tap("o", s.proposal(mom["id"])["message_id"], mom["id"])["differee"] is True
+        assert started.wait(5)
+        before = len(s.tn.sc.double.envoyes)
+        again = s.tap("o", s.proposal(mom["id"])["message_id"], mom["id"])  # pressed again while drawn
+        assert "opening" in again["reponse"] and len(s.tn.sc.double.envoyes) == before
+
+        def timed(f):
+            t0 = time.monotonic()
+            out = f()
+            assert time.monotonic() - t0 < 1.0, "a press waited for a drawing"
+            return out
+        assert timed(lambda: s.tap("a", card, other["id"]))["verdict"] == "confirmation_demandee"
+        timed(lambda: s.tap("c", card, other["id"]))
+        decided = [l for l in registry.read(s.tn.sc.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
+        assert [x["intention_id"] for x in decided] == [s.proposal(other["id"])["intention_id"]]
+        s.tn.cycle(dt=2)
+        s.tn.cycle(dt=11)
+        d = s.desk()
+        assert timed(lambda: d.press(other["id"], "close"))["ok"]
+        assert timed(lambda: d.press(other["id"], "close_confirm"))["ok"]
+        assert registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"] == card   # not sent yet
+    finally:
+        release.set()
+    s.tn.sc.service.attendre_les_cartes()
+    last = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]
+    assert last["intention_id"] == s.proposal(mom["id"])["intention_id"]
+    assert s.tn.sc.double.envoyes[last["message_id"]].get("photo") == str(chart.picture_path(s.tn.sc.root, mom["id"]))
 
 
 def test_production_draws_through_the_pictures_unit_within_a_bound():
