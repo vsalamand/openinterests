@@ -1,5 +1,5 @@
 """ARCHIVE AND RESTORE (Strategy Builder v3 mandate §8.1, §4.4): never erased — an archived
-strategy leaves the list for an « Archived » group, keeps its versions, its preview and its
+strategy leaves the list entirely (Vincent, 2026-10-15), keeps its versions, its preview and its
 pages; Restore brings it back; the strategy in service is refused."""
 from __future__ import annotations
 
@@ -23,8 +23,7 @@ def test_an_archived_strategy_leaves_the_list_and_keeps_everything(tmp_path):
     e.archive("ttttt")
     files = pages.render(tmp_path)
     listing = files["strategies/index.html"]
-    head, _, shelf = listing.partition('<div class="sgroup">Archived</div>')
-    assert "ttttt" not in head and "ttttt" in shelf and 'href="strategies/ttttt/edit/"' in shelf
+    assert "ttttt" not in listing and "Archived" not in listing               # out of the list (Vincent, 2026-10-15)
     assert "strategies/ttttt/edit/index.html" in files                         # its page kept
     assert [v["version"] for v in store.versions(tmp_path, "ttttt")] == [1]
     assert e.draft("ttttt")["archived"] is True

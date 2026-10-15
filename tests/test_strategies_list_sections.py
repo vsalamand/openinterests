@@ -1,7 +1,7 @@
 """THE STRATEGIES LIST IN TWO SECTIONS (Vincent, 2026-10-15): « Strategies » — every strategy with a saved version,
 Active first, then Observed, then Inactive, each with its state pill — and « Drafts · N » — the strategies that are
 only a draft. No folding, no filter; the rows unchanged; « + New strategy » at the very top — beside the title on a
-desktop, right under it on a phone — before any list; Archived below the list.
+desktop, right under it on a phone — before any list; archived strategies are not listed (2026-10-15).
 
 A strategy with a saved version AND unsaved changes is a strategy: listed under « Strategies » at its version's
 state (Active, Observed or Inactive), its row as before — its draft's conditions and side, its state pill and
@@ -70,7 +70,7 @@ def test_two_sections_active_then_observed_then_inactive_then_drafts_counted(tmp
     scene(tmp_path)
     s = _sections(pages.catalogue(tmp_path))
     heads = [h for h, _ in s]
-    assert heads == ["Strategies", "new", "Drafts · 3", "Archived"]
+    assert heads == ["Strategies", "new", "Drafts · 3"]                      # no « Archived » group (2026-10-15)
     strategies = dict(s)["Strategies"]
     assert [i for i, _ in strategies] == ["edited-live", momentum.ID, "ttttt", "watched", "edited", "resting"]
     assert dict(strategies) == {momentum.ID: ["Active"], "ttttt": ["Active"], "edited-live": ["Active", "Draft"],
@@ -131,4 +131,63 @@ def test_new_strategy_beside_the_title_on_desktop_under_it_on_a_phone(tmp_path, 
             gap = new["y"] - (title["y"] + title["height"])
             assert -1 <= gap < 40
         assert p.evaluate("document.documentElement.scrollWidth") <= width
+        b.close()
+
+
+@pytest.mark.render
+def test_the_list_re_sorts_from_the_live_states(tmp_path):
+    """Vincent, 2026-10-15: the list follows Activate, Deactivate, Discard, Archive at once — each row moves to
+    its section from the editor's live states, an archived strategy leaves, the drafts count follows; also when
+    the page comes back from the browser's history."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.momentum_breakout import ui
+    scene(tmp_path)
+    files = {"strategies/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
+    live = {"strategies": [
+        {"id": momentum.ID, "name": "Momentum Breakout Swing", "versions": [6], "running": 6, "draft": False,
+         "observed": None, "archived": False},
+        {"id": "draft-0", "name": "draft-0", "versions": [1], "running": 1, "draft": False, "observed": None,
+         "archived": False},                                                   # saved and activated since the render
+        {"id": "draft-1", "name": "draft-1", "versions": [], "running": None, "draft": True, "observed": None,
+         "archived": True},                                                    # archived since the render
+        {"id": "draft-2", "name": "draft-2", "versions": [], "running": None, "draft": True, "observed": None,
+         "archived": False},
+        {"id": "ttttt", "name": "ttttt", "versions": [1], "running": None, "draft": False, "observed": None,
+         "archived": False},                                                   # deactivated since the render
+        {"id": "watched", "name": "watched", "versions": [1], "running": None, "draft": False,
+         "observed": {"since": NOW}, "archived": False},
+        {"id": "resting", "name": "resting", "versions": [1], "running": None, "draft": False, "observed": None,
+         "archived": False},
+        {"id": "edited", "name": "edited", "versions": [1], "running": None, "draft": False, "observed": None,
+         "archived": False},                                                   # its changes discarded
+        {"id": "edited-live", "name": "edited-live", "versions": [1], "running": 1, "draft": True, "observed": None,
+         "archived": False}]}
+    with playwright.sync_playwright() as pw:
+        b = pw.chromium.launch()
+        p = b.new_page(viewport={"width": 400, "height": 900})
+
+        def site(route):
+            path = route.request.url[len("http://oi.test/"):]
+            if path == "api/strategies":
+                return route.fulfill(status=200, body=json.dumps(live), content_type="application/json")
+            body = files.get(path)
+            route.fulfill(status=200 if body is not None else 404, body=body or "",
+                          content_type="text/css" if path.endswith(".css") else "text/html")
+        p.route("http://oi.test/**", site)
+        p.route(re.compile(r"https://.*"), lambda r: r.abort())
+        p.goto("http://oi.test/strategies/")
+        p.wait_for_function("document.querySelector('[data-sid=\"draft-0\"] .pill.on')")
+        s = _sections(p.content())
+        assert [h for h, _ in s] == ["Strategies", "new", "Drafts · 1"]
+        assert [i for i, _ in dict(s)["Strategies"]] == [
+            momentum.ID, "draft-0", "edited-live", "watched", "ttttt", "resting", "edited"]
+        assert dict(dict(s)["Strategies"]) == {momentum.ID: ["Active"], "draft-0": ["Active"],
+                                               "edited-live": ["Active", "Draft"], "watched": ["Observed"],
+                                               "ttttt": ["Saved"], "resting": ["Saved"], "edited": ["Saved"]}
+        assert [i for i, _ in dict(s)["Drafts · 1"]] == ["draft-2"]
+        assert p.locator('[data-sid="draft-1"]').count() == 0
+        live["strategies"][3]["archived"] = True                               # back from the history: re-read
+        p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+        p.wait_for_function("!document.querySelector('[data-sid=\"draft-2\"]')")
+        assert [h for h, _ in _sections(p.content())] == ["Strategies", "new"]
         b.close()
