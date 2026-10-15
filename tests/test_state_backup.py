@@ -180,6 +180,25 @@ def test_the_archive_written_on_stdout_restores_identical(tmp_path):
     assert snapshot(state) == before
 
 
+def test_the_script_read_on_standard_input_archives_without_the_repository(tmp_path):
+    """As the workflow runs it on the VPS: `python3 - archive --out -` with the script on its input, from a
+    directory holding no repository, no PYTHONPATH — the standard library alone."""
+    import os
+    import subprocess
+    import sys
+    m, state = script(), tmp_path / "openinterests"
+    make_tree(state)
+    before = kept(state)
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+    with open(ROOT / "scripts" / "machine" / "state_backup.py", "rb") as source:
+        out = subprocess.run([sys.executable, "-I", "-", "archive", "--out", "-", "--root", str(state)],
+                             stdin=source, capture_output=True, cwd=tmp_path, env=env, check=True)
+    (tmp_path / "state.tar.gz").write_bytes(out.stdout)
+    shutil.rmtree(state)
+    assert m.main(["restore", "--archive", str(tmp_path / "state.tar.gz"), "--into", str(state)]) == 0
+    assert snapshot(state) == before
+
+
 def test_an_archive_that_is_not_one_is_refused(tmp_path):
     m = script()
     (tmp_path / "state.tar.gz").write_bytes(b"")
@@ -198,7 +217,9 @@ def test_the_existing_workflow_copies_daily_verifies_the_restore_and_keeps_a_bou
     steps = flow["jobs"]["backup"]["steps"]
     runs = [s.get("run", "") for s in steps]
     pull = next(r for r in runs if "ssh " in r)
-    assert "scripts/machine/state_backup.py archive --out -" in pull and "nice -n 19" in pull
+    #: the script travels with the run, read by the VPS's python3 on its input: never the VPS's code version
+    assert "'nice -n 19 ionice -c3 python3 - archive --out -'" in pull
+    assert "< scripts/machine/state_backup.py >" in pull and "openinterests/scripts" not in pull
     assert "test -s " in pull
     #: the restore is played on the runner BEFORE the archive is kept
     restore = next(i for i, r in enumerate(runs) if 'state_backup.py restore --archive "$ARCHIVE"' in r)
