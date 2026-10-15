@@ -72,8 +72,11 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
 
 
 def test_the_page_s_own_blocking_reasons_not_listed_then_stale(tmp_path):
+    #: A MAIN-DEX LISTING IS THE DESK'S TO SAY (production copy, 2026-10-15: PYTH, STX, RSR « not listed on Testnet »
+    #: over a desk that refused nothing): Testnet's marks unread, the line waits for the desk; a builder's market
+    #: keeps its own « not listed » (tests/test_rec_page_testnet_marks.py)
     page = _decide(tmp_path, io(), CAP, marks={})
-    assert 'data-block="not listed on Testnet">Not takeable · not listed on Testnet<' in page
+    assert re.search(r'<b id="oistatus" class="no sk" aria-busy="true" data-block=""></b>', page)
     page = _decide(tmp_path, io(), CAP, top_extra={"stale_ms": NOW // H4 * H4 - 3 * H4})
     assert "Not takeable · stale data · 13 Oct 02:00" in page
 
