@@ -1,0 +1,13 @@
+[Unit]
+# Once a day at 03:17 UTC: between the 00:00 and 04:00 UTC 4h closes, off the
+# 5-minute capture and spot grids. Persistent: a day missed while the VPS was
+# down is caught up at its next boot.
+Description=OpenInterests - daily off-VPS backup of the production state
+
+[Timer]
+OnCalendar=*-*-* 03:17:00 UTC
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
