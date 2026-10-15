@@ -2,10 +2,11 @@
 the Testnet campaign's digest covered every unit of deploy/, every script they run and their whole import
 closure — 221 files — so that any page fix closed the campaign. It now covers what decides or sends an order:
 the units that send (the trader, and any unit given the Testnet key), decide (the approval service) or write the
-figures an order carries (the detection, the follow, the notifier, the strategies' engine), the scripts they run,
-and the import closure of those scripts and of the order path — never entering a module that only renders a
-page. These tests pin the cut: a screen changed leaves the digest; an order-path file changed, or a unit that
-sends, changes it; and no renderer is ever imported where an order is decided."""
+figures an order carries (the detection, the follow, the notifier, the strategies' engine), the units writing data
+the order path reads (the open-interest capture first), the scripts they run, and the import closure of those
+scripts and of the order path — never entering a module that only renders a page. These tests pin the cut: a
+screen changed leaves the digest; an order-path file changed, a unit that sends, or a collector writing what the
+order path reads, changes it; and no renderer is ever imported where an order is decided."""
 from __future__ import annotations
 
 import ast
@@ -46,7 +47,7 @@ def _touch(path, line="# a screen's fix\n"):
     "src/openinterests/research/strategies/builder_page.py",
     "src/openinterests/research/strategies/edit_page.py",
     "src/openinterests/research/strategies/preview_page.py",
-    "scripts/machine/strategy_editor.py",
+    "scripts/machine/admin.py",
     "scripts/machine/dashboard_server.py",
 ], ids=lambda p: p.rsplit("/", 1)[-1])
 def test_a_ui_only_change_leaves_the_digest_unchanged(tmp_path, path):
@@ -79,9 +80,9 @@ def test_an_order_path_change_changes_the_digest(tmp_path, path):
 
 # -- (c) the units: those that send or decide are pinned, the others are not ---------------------------------
 
-@pytest.mark.parametrize("unit", ["openinterests-strategy-editor.service", "openinterests-dashboard.service",
-                                  "openinterests-spot-trades.service", "openinterests-admin.service",
-                                  "openinterests-momentum-charts.service", "openinterests-momentum-capture.service"])
+@pytest.mark.parametrize("unit", ["openinterests-dashboard.service", "openinterests-spot-trades.service",
+                                  "openinterests-admin.service", "openinterests-momentum-watch.service",
+                                  "openinterests-recommendations-notify.service"])
 def test_a_non_order_unit_changed_leaves_the_digest_unchanged(tmp_path, unit):
     repo = _repo_copy(tmp_path)
     before = _digest(repo)
@@ -155,10 +156,61 @@ def test_an_order_unit_pointed_at_another_script_pins_that_script(tmp_path):
     assert after != before and "scripts/machine/other_engine.py" in after
 
 
-def test_the_production_digest_pins_the_order_units_only():
+#: THE UNITS WRITING DATA THE ORDER PATH READS, as the rule derives them from the source on 2026-10-15 — a change of
+#: this list is a change of what a campaign protects, and this test says it
+DATA_WRITERS = {
+    "openinterests-momentum-capture.service": "asset-ctx- — the open interest the 4h detection filters on",
+    "openinterests-momentum-scan@.service": "scans/scan-*.json — read by the notifier",
+    "openinterests-momentum-charts.service": "charts/ — the card's picture the notifier sends with the proposal",
+    "openinterests-paper.service": "positioning.json — read through the trade's top (strategies/trade_top.py)",
+    "openinterests-strategy-editor.service": "strategies/ — the strategies' store the engine reads",
+}
+
+
+def test_the_production_digest_pins_the_order_units_and_the_writers_of_their_data():
     units = sorted(k for k in campaign.modules_digest() if k.startswith("deploy/"))
-    assert units == sorted(f"deploy/{u}" for u in (*ORDER_UNITS, "openinterests-strategies-scan.service"))
+    assert units == sorted(f"deploy/{u}" for u in (*ORDER_UNITS, "openinterests-strategies-scan.service",
+                                                     *DATA_WRITERS))
     assert set(campaign.ORDER_UNITS) == set(ORDER_UNITS)
+
+
+# -- (d) data, not only imports: a collector writing what the order path reads is pinned (Vincent, 2026-10-15) --
+
+def test_the_open_interest_capture_is_pinned_with_its_script():
+    """The 4h detection filters on the open interest captured 72 h and 24 h before (`capture.open_interest_at`):
+    the capture decides as much as the code that reads it."""
+    d = campaign.modules_digest()
+    assert "deploy/openinterests-momentum-capture.service" in d and "scripts/machine/momentum_capture.py" in d
+
+
+def _collector(repo, body, name="new_collector"):
+    (repo / "scripts" / "machine" / f"{name}.py").write_text(
+        "import sys\nfrom pathlib import Path\n"
+        "from openinterests.research.momentum_breakout import capture as cap\n\n\n"
+        f"def main():\n{body}\n")
+    (repo / "deploy" / f"openinterests-{name}.service").write_text(
+        "[Service]\nType=oneshot\nEnvironment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout\n"
+        f"ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/{name}.py\n")
+
+
+@pytest.mark.parametrize("body", [
+    "    cap.append(sys.argv[1], {'t_ms': 0, 'ctx': {}})",                      # through the store's writer
+    "    (Path(sys.argv[1]) / 'scans' / 'scan-x.json').write_text('{}')",       # a raw path the notifier reads
+], ids=["through-the-store", "raw-path"])
+def test_a_new_collector_writing_what_the_order_path_reads_is_pinned(tmp_path, body):
+    repo = _repo_copy(tmp_path)
+    before = _digest(repo)
+    _collector(repo, body)
+    after = _digest(repo)
+    assert "deploy/openinterests-new_collector.service" in after and "scripts/machine/new_collector.py" in after
+    assert after != before
+
+
+def test_a_new_collector_writing_its_own_file_is_not_pinned(tmp_path):
+    repo = _repo_copy(tmp_path)
+    before = _digest(repo)
+    _collector(repo, "    (Path(sys.argv[1]) / 'my-own-collection.jsonl').write_text('{}')")
+    assert _digest(repo) == before
 
 
 # -- the cut: renderers, by the surfaces' registry, never imported where an order is decided ------------------
