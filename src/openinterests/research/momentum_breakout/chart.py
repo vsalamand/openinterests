@@ -345,7 +345,8 @@ function oiDrawChart(el, p, o) {
   if (!web && p.entry !== null) {
     line(p.target, "#26a69a", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
     line(p.stop, "#ef5350", "Stop", 0, 2, false);
-    if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
+    //: THE WORST ENTRY, NAMED BY ITS SIDE (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short
+    if (p.limit !== null && !small) line(p.limit, "#8b98a7", p.limit_label || "", 2, 1, false);
   }
   if (!small && !(web && p.keys)) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
   //: THE KEY LEVELS THAT MATTER, NAMED (2026-10-06)
@@ -625,16 +626,31 @@ def _fiches(root, now_ms: int) -> list:
 
 def card_payload(f: dict, candles: list, *, now_ms: int) -> dict:
     """THE CARD'S PICTURE of a fiche: the chart before the trade (`payload`), a recommendation's A·B·C read from
-    the trigger the engine recorded, as its trade page draws them; a short's worst entry left to its zones —
-    the picture names its limit line « Buy limit » (`DRAW_JS`), a long's word."""
+    the trigger the engine recorded, as its trade page draws them; the worst entry's line named by its side
+    (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short — every strategy alike."""
     p = payload(f, candles, mode="pre", until_ms=now_ms)
     short = f.get("direction") == "short"
     if f.get("rec_signal") is not None:
         trig = trigger_payload(f["rec_signal"].get("trigger"), short=short)
         p["abc"] = (trig or {}).get("abc") or p["abc"]
-    if short:
-        p["limit"] = None
+    p["limit_label"] = "Entry ≥" if short else "Entry ≤"
     return p
+
+
+#: THE PICTURES' UNIT, and how long a card waits for it (Vincent, 2026-10-15: a card opened as soon as its list
+#: arrived left as text — the pictures are drawn after the engine, without waiting)
+PICTURES_UNIT = "openinterests-momentum-charts.service"
+DRAW_WAIT_S = 60
+
+
+def draw_now(*, run=None, timeout_s: int = DRAW_WAIT_S) -> None:
+    """THE MISSING PICTURES, DRAWN NOW, for a card about to leave without its own: `systemctl start` of the
+    pictures' unit — it joins a run already going, or starts one; systemd runs one at a time — waited for
+    `timeout_s` at most. Chromium stays in that unit's memory bound (600M), never in the caller's. Raises
+    when the run fails or outlasts the bound: the card then leaves as text."""
+    import subprocess
+    (run or subprocess.run)(["systemctl", "start", PICTURES_UNIT], check=True, timeout=timeout_s,
+                            capture_output=True)
 
 
 def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:

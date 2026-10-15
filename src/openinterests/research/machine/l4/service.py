@@ -174,9 +174,11 @@ class Service:
     """
 
     def __init__(self, config, *, transport, now=maintenant_utc,
-                 pause=None, testnet_info=None):
+                 pause=None, testnet_info=None, draw=None):
         from pathlib import Path
         self._jeton, self._chat = config["jeton"], config["chat"]
+        #: THE MISSING PICTURES DRAWN AT A CARD'S OPENING (`chart.draw_now` in production), or None
+        self.draw = draw
         #: LA LECTURE PUBLIQUE DE HYPERLIQUID TESTNET (aucune clé) : le prix
         #: d'une carte d'ordre Testnet, lu à l'appui.
         self._testnet_info = testnet_info or testnet_reader()
@@ -233,7 +235,23 @@ class Service:
             path = chart.picture_path(self._momentum, plan_id) if plan_id else None
         except Exception:                               # noqa: BLE001
             return None
-        return path if path is not None and path.is_file() else None
+        if path is None:
+            return None
+        if not path.is_file():
+            #: A CARD OPENED BEFORE ITS PICTURE (Vincent, 2026-10-15): the missing pictures are drawn now, by
+            #: the pictures' own run (`chart.draw_now`, bounded by `chart.DRAW_WAIT_S`); a failure or a run
+            #: past its bound leaves the card as text — said, never a decision held
+            why = "no drawing here"
+            if self.draw is not None:
+                try:
+                    self.draw()
+                    why = "the pictures' run drew none for it"
+                except Exception as exc:                # noqa: BLE001
+                    why = f"{type(exc).__name__}: {exc}"[:200]
+            if not path.is_file():
+                log.error("card %s leaves without its chart: %s", plan_id, why)
+                return None
+        return path
 
     def _prix(self, coin):
         """The Momentum reference follow's latest mark for this coin, from its

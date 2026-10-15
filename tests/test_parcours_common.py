@@ -354,14 +354,97 @@ def test_a_recommendation_s_picture_goes_once_it_awaits_no_decision(tmp_path, sd
     assert not chart.picture_path(root, filled["id"]).exists() and not chart.picture_path(root, expired["id"]).exists()
 
 
-def test_a_short_s_picture_names_no_buy_limit(tmp_path, sdk_types):
-    """The picture's « Buy limit » line is a long's (`DRAW_JS`): a short's picture draws its worst entry
-    through its zones only, never under a buy's name."""
+def test_the_entry_line_is_named_by_its_side_for_every_strategy(tmp_path, sdk_types):
+    """Vincent, 2026-10-15: the worst entry keeps its line in both directions — « Entry ≤ » on a long,
+    « Entry ≥ » on a short, with its price — one rule for every strategy, Momentum's former plans included."""
     s = Path_(tmp_path)
-    r = dict(s.recs["other"], direction="short", stop="3.80", target={"price": "3.10", "kind": "weekly swing low"},
-             entry={"reference_price": "3.45", "worst_entry": "3.40", "how": "the signal close"})
-    s.write(r)
+    s.tn.notify()                                                           # the scene's former Momentum plan
+    short = dict(s.recs["other"], direction="short", stop="3.80", target={"price": "3.10", "kind": "weekly swing low"},
+                 entry={"reference_price": "3.45", "worst_entry": "3.40", "how": "the signal close"})
+    s.write(short)
     drawn = {}
     chart.refresh_pictures(s.tn.sc.root, now_ms=s.tn.sc.t * 1000, render=_drawer(drawn))
-    p = drawn[chart.picture_path(s.tn.sc.root, r["id"]).name]
-    assert p["limit"] is None and (p["stop"], p["target"]) == (3.80, 3.10)
+    root = s.tn.sc.root
+    p = drawn[chart.picture_path(root, short["id"]).name]
+    assert (p["limit"], p["limit_label"]) == (3.40, "Entry ≥") and (p["stop"], p["target"]) == (3.80, 3.10)
+    long_ = drawn[chart.picture_path(root, s.recs["momentum"]["id"]).name]
+    assert (long_["limit"], long_["limit_label"]) == (3.5333, "Entry ≤")
+    [plan] = [p for name, p in drawn.items() if name.startswith("mbs-")]
+    assert plan["limit_label"] == "Entry ≤"
+    #: the picture names the line by the payload's word, never a fixed one
+    assert '"Buy limit"' not in chart.DRAW_JS and "p.limit_label" in chart.DRAW_JS
+
+
+# -- a card opened at once never leaves without its chart (Vincent, 2026-10-15: the pictures are drawn after the
+#    engine, without waiting; a card opened as soon as its list arrives left as text) -----------------------------
+
+def _drawing(s, drawn):
+    """The service's drawing of the missing pictures, as production's (`chart.draw_now`) does it: one run of the
+    pictures, the same renderer."""
+    return lambda: chart.refresh_pictures(s.tn.sc.root, now_ms=s.tn.sc.t * 1000, render=_drawer(drawn))
+
+
+@pytest.mark.parametrize("which", ["momentum", "other"])
+def test_a_card_opened_before_its_picture_is_drawn_waits_for_it(tmp_path, sdk_types, which):
+    s = Path_(tmp_path)
+    r = s.recs[which]
+    s.propose()                                                             # the list: no picture drawn yet
+    assert not chart.picture_path(s.tn.sc.root, r["id"]).exists()
+    drawn = {}
+    s.tn.sc.service.draw = _drawing(s, drawn)
+    s.tap("o", s.proposal(r["id"])["message_id"], r["id"])                  # opened at once
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    assert s.tn.sc.double.envoyes[card].get("photo") == str(chart.picture_path(s.tn.sc.root, r["id"]))
+    assert chart.picture_path(s.tn.sc.root, r["id"]).name in drawn
+
+
+def test_a_drawing_that_fails_leaves_the_card_as_text_and_says_why(tmp_path, sdk_types, caplog):
+    s = Path_(tmp_path)
+    r = s.recs["other"]
+    s.propose()
+
+    def broken():
+        raise RuntimeError("pictures run failed")
+    s.tn.sc.service.draw = broken
+    with caplog.at_level("ERROR", logger="openinterests.approval"):
+        s.tap("o", s.proposal(r["id"])["message_id"], r["id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    sent = s.tn.sc.double.envoyes[card]
+    assert "photo" not in sent and sent["reply_markup"] is not None         # the card went, its buttons too
+    assert any(r["id"] in m and "without its chart" in m and "pictures run failed" in m for m in caplog.messages)
+
+
+def test_production_draws_through_the_pictures_unit_within_a_bound():
+    """`chart.draw_now`: `systemctl start` of the pictures' unit — it joins a run already going, or starts one
+    — never longer than DRAW_WAIT_S; Chromium stays in that unit's memory bound, never in the approval
+    service's (MemoryMax=150M). The approval service is given it."""
+    import importlib.util
+    import subprocess
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+    with pytest.raises(subprocess.TimeoutExpired):
+        chart.draw_now(run=run)
+    assert calls == [(["systemctl", "start", "openinterests-momentum-charts.service"],
+                      {"check": True, "timeout": chart.DRAW_WAIT_S, "capture_output": True})]
+    assert chart.DRAW_WAIT_S == 60
+    spec = importlib.util.spec_from_file_location(
+        "approval_script", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "approval.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    seen = {}
+
+    class Fake:
+        def __init__(self, config, **kw):
+            seen.update(kw)
+
+        def executer(self):
+            return 0
+    m.S.Service, real = Fake, m.S.Service
+    try:
+        assert m._service({}, object(), maintenant=lambda: "x") == 0
+    finally:
+        m.S.Service = real
+    assert seen["draw"] is chart.draw_now
