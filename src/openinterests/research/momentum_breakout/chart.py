@@ -421,6 +421,22 @@ function oiCvdSpan(rows, now, cb, tfs) {
     out.push({time: Math.floor(+k[i][0] / 1000), value: sum}); }
   return out;
 }
+//: THE PANE'S POINTS ARE THE PRICE CHART'S BARS (Vincent, 2026-10-15): one item per bar time `times` (seconds), a value
+//: where the CVD is known — Binance spot's cumulative sum, or Binance spot + Coinbase over `oiCvdSpan`'s run —, a
+//: whitespace bar where it is not (a candle a venue lacks, the forming one), never interpolated nor collapsed; each
+//: segment coloured by its direction, green rising, red falling, neutral when flat or after a whitespace bar
+var OI_CVD_UP = "#26a69a", OI_CVD_DOWN = "#ef5350", OI_CVD_FLAT = "#9A9A96";
+function oiCvdSeries(times, rows, now, cb, tfs) {
+  var span = oiCvdSpan(rows, now, cb, tfs), by = {}, prev = null;
+  (span || oiCvdPoints(rows, now)).forEach(function (x) { by[x.time] = x.value; });
+  var data = times.map(function (t) {
+    if (by[t] === undefined) { prev = null; return {time: t}; }
+    var v = by[t], color = prev === null || v === prev ? OI_CVD_FLAT : v > prev ? OI_CVD_UP : OI_CVD_DOWN;
+    prev = v;
+    return {time: t, value: v, color: color};
+  });
+  return {agg: !!span, data: data};
+}
 function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a < 0.5) return "0";
   return a >= 1e9 ? s + "$" + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? s + "$" + (a / 1e6).toFixed(1) + "M"
        : a >= 1e3 ? s + "$" + (a / 1e3).toFixed(1) + "K" : s + "$" + a.toFixed(0); }
@@ -429,40 +445,72 @@ var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"}
 function oiCvdDone(el, shown) { el.classList.remove("oi-sk", "blk"); el.removeAttribute("aria-busy"); el.hidden = !shown; }
 function oiCvd(el, symbol, label, tfs, count, main, endMs, cb) {
   if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) oiCvdDone(el, false); return; }
-  var L = LightweightCharts;
+  var L = LightweightCharts, ask = el.oiCvdAsk = {};
   fetch("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
         + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)) + (endMs ? "&endTime=" + endMs : ""))
     .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
     .then(function (rows) {
-      var span = oiCvdSpan(rows, Date.now(), cb, tfs), pts = span || oiCvdPoints(rows, Date.now());
-      //: THE CLOSED CANDLES OUTSIDE THE RUN STAY ON THE AXIS, without a value: the pane keeps the chart's time axis
-      if (span) { var a = span[0].time, z = span[span.length - 1].time;
-        pts = oiCvdPoints(rows, Date.now()).filter(function (x) { return x.time < a; }).map(function (x) { return {time: x.time}; })
-          .concat(span, oiCvdPoints(rows, Date.now()).filter(function (x) { return x.time > z; })
-          .map(function (x) { return {time: x.time}; })); }
-      if (!pts.length) { oiCvdDone(el, false); return; }
+      //: THE LATEST PRICE CHART'S READ ONLY (the chart is drawn again when its fresh candles arrive): an earlier read
+      //: answering last never draws a pane on a price chart no longer shown
+      if (el.oiCvdAsk !== ask) return;
+      var bars = main && main.oiSeries ? main.oiSeries.data().map(function (b) { return b.time; }) : null;
+      var got = oiCvdSeries(bars || oiCvdPoints(rows, Date.now()).map(function (x) { return x.time; }), rows, Date.now(), cb, tfs),
+          span = got.agg;
+      if (!got.data.some(function (x) { return x.value !== undefined; })) { oiCvdDone(el, false); return; }
       if (el.oiCvdChart) { el.oiCvdChart.remove(); }
       oiCvdDone(el, true);
       var c = el.oiCvdChart = L.createChart(el, {autoSize: true,
         layout: {background: {color: "#0b0e13"}, textColor: "#8b98a7", fontSize: 11, attributionLogo: false},
         grid: {vertLines: {visible: false}, horzLines: {color: "#161c25"}},
         rightPriceScale: {borderVisible: false, scaleMargins: {top: .15, bottom: .1}},
-        timeScale: {visible: false, borderVisible: false, rightOffset: 10}, handleScroll: false, handleScale: false,
+        timeScale: {visible: false, borderVisible: false, rightOffset: 10}, handleScroll: true, handleScale: true,
         crosshair: {mode: 2}});
-      var s = c.addSeries(L.LineSeries, {color: "#9A9A96", lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false,
-        crosshairMarkerVisible: false, priceFormat: {type: "custom", formatter: oiCvdMoney, minMove: 1},
+      var s = c.oiCvdSeries = c.addSeries(L.LineSeries, {color: OI_CVD_FLAT, lineWidth: 1.5, priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: {type: "custom", formatter: oiCvdMoney, minMove: 1},
         //: THE ZERO ALWAYS IN VIEW: the scale spans 0 and the line, whatever their signs
         autoscaleInfoProvider: function (orig) { var r = orig(); if (!r) return r;
           return {priceRange: {minValue: Math.min(0, r.priceRange.minValue), maxValue: Math.max(0, r.priceRange.maxValue)}}; }});
-      s.setData(pts);
+      s.setData(got.data);
       s.createPriceLine({price: 0, color: "#55555A", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: ""});
       if (L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
         lines: [{text: "CVD \u00b7 " + (span ? "Binance spot + Coinbase" : "Binance spot") + " \u00b7 " + label, color: "rgba(200,200,196,.55)", fontSize: 12}]});
-      //: THE PRICE CHART'S TIME AXIS: the pane shows the price chart's visible range
-      var ts = main && main.timeScale && main.timeScale();
-      if (ts) { var follow = function (r) { if (r) { try { c.timeScale().setVisibleRange(r); } catch (e) {} } };
-        follow(ts.getVisibleRange()); ts.subscribeVisibleTimeRangeChange(follow); }
+      //: NO POINT OF THE LINE IN VIEW, NO LINE (2026-10-15): the library keeps painting a line series' last drawing when
+      //: none of its points is in the visible range — a pan off the CVD's bars showed it under the wrong candles
+      var shown = function (r) { var b = r && s.barsInLogicalRange(r), any = !!(b && b.from !== undefined);
+        if (s.options().visible !== any) s.applyOptions({visible: any}); };
+      c.timeScale().subscribeVisibleLogicalRangeChange(shown);
+      if (main && main.timeScale && bars) oiCvdLink(main, c);
+      shown(c.timeScale().getVisibleLogicalRange());
     }).catch(function () { oiCvdDone(el, false); });
+}
+//: THE TWO PANES ON ONE AXIS (Vincent, 2026-10-15): the same bars, so the same logical range is the same instants at the
+//: same x \u2014 zoom and pan from either pane carried to the other; both price scales of the wider one's width
+function oiCvdLink(main, c) {
+  var a = main.timeScale(), b = c.timeScale();
+  function same(x, y) { return x && y && Math.abs(x.from - y.from) < 1e-9 && Math.abs(x.to - y.to) < 1e-9; }
+  function carry(dst) { return function (r) { if (!r || same(dst.getVisibleLogicalRange(), r)) return;
+    try { dst.setVisibleLogicalRange(r); } catch (e) {}
+    oiCvdWidths(main, c); requestAnimationFrame(function () { oiCvdWidths(main, c); }); }; }
+  a.subscribeVisibleLogicalRangeChange(carry(b));
+  b.subscribeVisibleLogicalRangeChange(carry(a));
+  var r = a.getVisibleLogicalRange();
+  if (r) b.setVisibleLogicalRange(r);
+  oiCvdWidths(main, c);
+  requestAnimationFrame(function () { oiCvdWidths(main, c); });
+}
+//: THE WIDEST LABEL THE PANE'S FORMATTER WRITES, « −$888.8K », measured in the axis's font: the library sizes a custom
+//: formatter's scale on its range's ends, and a mark between them (« −$500.0K ») was clipped at 400 px
+function oiCvdLabelWidth() {
+  try { var g = document.createElement("canvas").getContext("2d");
+    g.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif";
+    return Math.ceil(g.measureText("−$888.8K").width) + 18; } catch (e) { return 0; }
+}
+function oiCvdWidths(main, c) {
+  try { var w = Math.ceil(Math.max(main.priceScale("right").width(), c.priceScale("right").width(), main.oiCvdWidth || 0,
+                                   oiCvdLabelWidth()));
+    if (w > 0 && w !== main.oiCvdWidth) { main.oiCvdWidth = w;
+      main.priceScale("right").applyOptions({minimumWidth: w}); c.priceScale("right").applyOptions({minimumWidth: w}); }
+  } catch (e) {}
 }
 """
 
