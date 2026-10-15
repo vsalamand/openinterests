@@ -11,8 +11,14 @@ name: qa
 # run. Un BLOCK est un avis à lire, pas une barrière de merge. Il n'attend
 # aucun autre check : celui qui le lance a choisi le SHA.
 #
-# CE RUNNER EXÉCUTE LE WORKFLOW DE LA BRANCHE — GitHub lit ce fichier depuis
-# le commit lancé. Ce qu'il ne fait pas : il ne checkout pas et n'exécute pas
+# LE JOB TOURNE CHEZ GITHUB, PLUS SUR LE VPS (Vincent, 2026-10-15) : le
+# runner auto-hébergé est retiré de la machine de production ; le job ne
+# faisait déjà qu'y ouvrir une session SSH, qu'il ouvre désormais depuis une
+# machine GitHub. Coût accepté : ses minutes (une trentaine par contrôle)
+# sont facturées, pour un outil lancé à la main.
+#
+# CE WORKFLOW EST CELUI DE LA BRANCHE — GitHub lit ce fichier depuis le
+# commit lancé. Ce qu'il ne fait pas : il ne checkout pas et n'exécute pas
 # les sources Python candidates. Le risque résiduel est accepté : dépôt privé,
 # écrivains de confiance.
 on:
@@ -30,7 +36,7 @@ permissions:
   contents: read
 jobs:
   qa:
-    runs-on: [self-hosted, vps]
+    runs-on: ubuntu-latest
     # UNE MACHINE, UN CONTRÔLE À LA FOIS ; annuler un contrôle en cours le
     # laisserait sans verdict.
     concurrency:

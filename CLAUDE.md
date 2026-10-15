@@ -62,7 +62,7 @@ V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21).
    scripts/archive_hl.py                 archive HL (cron arrêté le 2026-09-18, décision Vincent)
    data/hl/                              l'archive (committée)
    analysis/qa.py, deploy/run-qa.sh      contrôle qualité par modèle, à la demande
-   deploy/update.sh, setup-runner.sh     mise à jour du VPS, runner auto-hébergé
+   deploy/update.sh                      mise à jour du VPS (runner auto-hébergé retiré le 2026-10-15)
    scripts/mutate_execution.py, devbox/  campagne de mutations (gates de capital), machine éphémère
 
 🏷 AU TAG legacy-v4-2026-09-21 — le produit éditorial v4 et ses collecteurs

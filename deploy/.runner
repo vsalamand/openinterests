@@ -1,4 +1,0 @@
-# Marqueur : un push sur ce fichier installe / met a jour le runner
-# auto-heberge du VPS (runner.yml -> deploy/setup-runner.sh).
-# Exige le secret GH_ADMIN_PAT. Au repos.
-2026-08-24T08:41:17Z
