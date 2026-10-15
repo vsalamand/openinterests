@@ -22,7 +22,7 @@ not proposed now (D1).
 | 7 | **When the thesis ages** | `structural_exit` on a Daily close under the **swept** level, recommended (D4). Annexe A reserved the time exit: `time_exit` 5 Daily candles is possible, not recommended without a reason for N. |
 | 8 | Horizon | 2 to 7 days. |
 | 9 | Failure modes | A second leg down after a dead-cat bounce; funding stays negative because the decline is fundamental; OI falls because longs leave a dying market; the Weekly Mid under the entry → no plan. |
-| 10 | **Posture facing a concurrent signal** | Rejected breakout (4) Long on the same low: same side, often the same candle — cumulative exposure, one trade per market at Approve. Any Short on the same market (6, 1-S): opposite theses. No priority; the trader decides on the conflict mark. |
+| 10 | **Posture facing a concurrent signal** | Rejected breakout (4) Long on the same low: same side, often the same candle — cumulative exposure, one trade per market at Approve. Any Short on the same market (6, 1-S): opposite theses. No priority and no conflict mark (Vincent, 2026-10-14): both recommendations are listed, the trader decides; once a trade holds the market, the second order is refused at Approve with the rule named, « one trade per market · #n open on X ». |
 | 11 | Data needed | Hyperliquid Daily and 4h candles; 5-minute captures (OI 24h, funding 24h average). The Long receives negative funding; the net R of an executed trade counts it. Spot (collected): informs whether spot absorbed the flush — **never a filter by default**. |
 
 ## 12 · Composable today

@@ -28,7 +28,7 @@ rejection's wick; a 1H sweep is not activable while the engine judges 4h closes 
 | 7 | **When the thesis ages** | `structural_exit` on a 4h close beyond the **swept** level, recommended (D4) — the thesis's own invalidation, above the wick stop. `time_exit` 12 4h candles possible, not recommended. |
 | 8 | Horizon | 1 to 5 days. |
 | 9 | Failure modes | The level breaks on the next candles (a real breakout); a rejection dated before the strategy's activation issues nothing (`engine.py`); a long wick gives a stop beyond 10 % → not executable; the 1H rejection is not judged. |
-| 10 | **Posture facing a concurrent signal** | Breakout (1) on the same level, opposite side: exclusive at one close, possible on different closes. Capitulation (5) on a Weekly low: same side, often the same candle — cumulative exposure. Deleveraging (6) B: same side, near-identical trigger. No priority; the trader decides on the conflict mark. |
+| 10 | **Posture facing a concurrent signal** | Breakout (1) on the same level, opposite side: exclusive at one close, possible on different closes. Capitulation (5) on a Weekly low: same side, often the same candle — cumulative exposure. Deleveraging (6) B: same side, near-identical trigger. No priority and no conflict mark (Vincent, 2026-10-14): both recommendations are listed, the trader decides; once a trade holds the market, the second order is refused at Approve with the rule named, « one trade per market · #n open on X ». |
 | 11 | Data needed | Hyperliquid 4h and Daily candles. Spot (collected): informs whether the sweep was taken on spot or only on perps — **never a filter by default**. |
 
 ## 12 · Composable today
