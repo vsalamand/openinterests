@@ -198,6 +198,24 @@ def test_the_draft_says_it_is_a_draft_and_what_remains(model):
     assert "BROUILLON" not in final and "À compléter" not in final
 
 
+def test_an_earlier_campaign_s_trade_is_named_never_counted(snap, model):
+    """The dashboard's Performance page counts every trade of the account (9 on 2026-10-15, −35.67 $): the review
+    counts this campaign's only, and names the filled ones before its first GO. AAVE #3 (2026-10-04) filled."""
+    assert model["earlier"] == []                      # the fixture keeps AAVE #3's send, not its fill
+    with (snap / "momentum-breakout" / "testnet" / "trades.jsonl").open("a") as f:
+        f.write(json.dumps({"event": "entry", "intention_id": "paper-momentum-breakout-swing-3-20261004T0400Z",
+                            "avg": "181.57", "filled": "0.5", "fill_ms": 1791093878468,
+                            "at_ms": 1791093880574}) + "\n")
+    m = cr.collect(snap, CAMPAIGN)
+    assert m["earlier"] == [3] and [t["number"] for t in m["trades"]] == [76, 59]
+    assert "**Hors de ce bilan** : 1 trade(s) rempli(s)" in cr.render(m, draft=True)
+
+
+def test_the_regeneration_keeps_the_account_history_durably(model):
+    text = cr.render(model, draft=True)
+    assert "KEEP=~/.cache/openinterests/campaign-review" in text and "/private/tmp" not in text
+
+
 def test_render_is_pure_and_deterministic(model, monkeypatch):
     import urllib.request
 

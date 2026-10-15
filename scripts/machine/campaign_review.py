@@ -311,6 +311,10 @@ def collect(snap, campaign: str) -> dict:
                     "open_orders": len(open_orders) if open_orders is not None else None},
             "trades": sorted(out_trades, key=lambda t: t["at_ms"]), "no_trades": no_trades,
             "first_margin_ms": first_margin, "first_check_ms": first_check,
+            #: THE ACCOUNT'S TRADES BEFORE THE CAMPAIGN (an earlier campaign's): outside this review, never in its totals
+            "earlier": sorted(int(l["number"]) for l in log if l.get("event") == "sent" and l["at_ms"] < start
+                              and any(x.get("event") == "entry" and x.get("intention_id") == l["intention_id"]
+                                      for x in log)),
             "strategies": strategies, "timeline": timeline,
             "data_notes": data_notes(proposals, after, decided, out_trades, root, start=start, as_of=as_of,
                                      fills=fills, funding=funding)}
@@ -578,6 +582,10 @@ def render(m: dict, *, draft: bool) -> str:
         gap = now["value"] - first[1] - sum(nets, D(0))
         w(f"- **Contrôle** : variation du compte moins somme des nets des trades = {_usd(gap)} $ "
           "(arrondis, et tout mouvement hors trade : dépôt, retrait, funding d'une position antérieure).")
+    if m.get("earlier"):
+        w(f"- **Hors de ce bilan** : {len(m['earlier'])} trade(s) rempli(s) du même compte avant le premier GO de la "
+          f"campagne ({', '.join('#' + str(n) for n in m['earlier'])}). La page Performance du tableau de bord compte "
+          "tous les trades du compte : ses totaux les incluent, ceux-ci non.")
     w(f"- **Incidents** : {len(incidents)}"
       + (" — " + ", ".join(f"{t['coin']} #{t['number']}" for t in incidents) if incidents else "") + ".")
     silent = [s for s in m["strategies"] if s["passes"] and not s["issued"]]
@@ -760,16 +768,20 @@ def render(m: dict, *, draft: bool) -> str:
     w("## Régénérer")
     w("")
     w("Lecture seule : quelques fichiers de production copiés (jamais `.env`, aucun secret), les lectures publiques de "
-      "Testnet, puis le rendu sur le Mac. Les historiques `portfolio-*.json` d'une lecture précédente se copient "
-      "dans le nouveau dossier : l'historique d'une semaine ne contient plus le début de la campagne.")
+      "Testnet, puis le rendu sur le Mac. Les historiques du compte (`portfolio-*.json`) se gardent dans "
+      "`~/.cache/openinterests/campaign-review/`, qui survit à un redémarrage : l'historique d'une semaine lu à la "
+      "fin ne contient plus le début de la campagne. `vps.sh` y lit l'adresse du VPS dans `known_hosts` sans "
+      "l'afficher.")
     w("")
     w("```")
-    w("SNAP=<scratchpad>/campaign-review/final && mkdir -p \"$SNAP/testnet-public\"")
-    w("ssh root@<VPS> 'cd /var/lib/openinterests && nice -n 19 tar czf - approval/decisions.jsonl \\")
+    w("KEEP=~/.cache/openinterests/campaign-review")
+    w("SNAP=$(mktemp -d)/campaign && mkdir -p \"$SNAP/testnet-public\"")
+    w("bash $KEEP/vps.sh 'cd /var/lib/openinterests && nice -n 19 tar czf - approval/decisions.jsonl \\")
     w("  approval/intentions.jsonl approval/quotes.jsonl momentum-breakout/testnet \\")
     w("  momentum-breakout/recommendations momentum-breakout/strategies' | tar xzf - -C \"$SNAP\"")
-    w("cp <scratchpad>/campaign-review/prod/testnet-public/portfolio-*.json \"$SNAP/testnet-public/\"")
+    w("cp $KEEP/portfolio-*.json \"$SNAP/testnet-public/\"")
     w(f"python scripts/machine/campaign_review.py fetch --snapshot \"$SNAP\" --account {m['account']}")
+    w("cp \"$SNAP\"/testnet-public/portfolio-*.json $KEEP/")
     w(f"python scripts/machine/campaign_review.py render --snapshot \"$SNAP\" --campaign {m['campaign']} \\")
     w("  --out docs/reviews/CAMPAIGN-2026-10-18.md")
     w("```")
