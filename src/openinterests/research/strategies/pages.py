@@ -52,8 +52,7 @@ def catalogue(root, *, fiches=()) -> str:
     version's state, its row as before (its draft's conditions, « Draft » beside its state)."""
     rows, drafts = {0: [], 1: [], 2: []}, []
     known = store.strategies(root) if root else []
-    #: ARCHIVED, never erased (Builder v3 §8.1): out of the list, grouped below, pages kept
-    shelved = [s for s in known if "archived_at" in s]
+    #: ARCHIVED, never erased (Builder v3 §8.1): pages kept, NOT LISTED (Vincent, 2026-10-15)
     idents = [s["id"] for s in known if "archived_at" not in s] or ([] if known else [momentum.ID])
     for ident in idents:
         vs = _versions(root, ident)
@@ -91,21 +90,23 @@ def catalogue(root, *, fiches=()) -> str:
            'document.getElementById("oinewsay").textContent=j.say||"Not created.";return;}location.href="strategies/edit/?id="+id;'
            '});}).catch(function(){document.getElementById("oinewsay").textContent="The strategy editor is not running.";});};})();'
            '</script>')
-    archive = "".join(
-        f'<a class="row" href="strategies/{h(s["id"])}/edit/"><div class="mid"><div class="name">{h(s["name"])}</div>'
-        f'<div class="sub">{h(_day(s["archived_at"]))}</div>'
-        f'</div><div class="end"><span class="pill">Archived</span></div></a>' for s in shelved)
     #: THE STATES AS THEY ARE NOW (Vincent, 2026-10-10): the rows re-read from the editor at each visit
-    live_js = ('<script>(function(){fetch("/api/strategies",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){'
+    #: THE LIST FOLLOWS EVERY GESTURE (Vincent, 2026-10-15): at each visit and on a return from the history,
+    #: each row moves to its section from the editor's live states, an archived strategy leaves, the count follows
+    live_js = ('<script>(function(){function go(){fetch("/api/strategies",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){'
+               'var S=document.getElementById("oisaved"),D=document.getElementById("oidrafts"),H=document.getElementById("oidh"),g=[[],[],[]],d=[];'
                '(j.strategies||[]).forEach(function(s){var a=document.querySelector(\'[data-sid="\'+s.id+\'"]\');if(!a)return;'
+               'if(s.archived){a.remove();return;}'
                'a.querySelector(".name").textContent=s.name;var p=[];if(s.running)p.push(["Active","on"]);if(s.observed)p.push(["Observed","obs"]);var n=s.versions||[];if(s.running&&n.length&&n[n.length-1]!==s.running)p.push(["Update","draft"]);if(s.draft)p.push(["Draft","draft"]);'
-               'if(!p.length)p.push(["Saved",""]);a.querySelector(".end").innerHTML=p.map(function(x){return \'<span class="pill \'+x[1]+\'">\'+x[0]+"</span>";}).join(" ");});'
-               '}).catch(function(){});})();</script>')
-    listed = "".join(rows[0] + rows[1] + rows[2]) + (
-        f'<div class="sgroup">Drafts · {len(drafts)}</div>' + "".join(drafts) if drafts else "")
-    body = (CSS + new + listed + live_js
-            + (f'<div class="sgroup">Archived</div>{archive}' if archive else "")
-)
+               'if(!p.length)p.push(["Saved",""]);a.querySelector(".end").innerHTML=p.map(function(x){return \'<span class="pill \'+x[1]+\'">\'+x[0]+"</span>";}).join(" ");'
+               '(n.length?g[s.running?0:s.observed?1:2]:d).push(a);});'
+               'g[0].concat(g[1],g[2]).forEach(function(a){S.appendChild(a);});d.forEach(function(a){D.appendChild(a);});'
+               'H.textContent="";if(d.length){var e=document.createElement("div");e.className="sgroup";e.textContent="Drafts · "+d.length;H.appendChild(e);}'
+               '}).catch(function(){});}go();window.addEventListener("pageshow",function(e){if(e.persisted)go();});})();</script>')
+    listed = ('<div id="oisaved">' + "".join(rows[0] + rows[1] + rows[2]) + '</div><div id="oidh">'
+              + (f'<div class="sgroup">Drafts · {len(drafts)}</div>' if drafts else "") + '</div><div id="oidrafts">'
+              + "".join(drafts) + "</div>")
+    body = CSS + new + listed + live_js
     return ui.shell("Strategies", "Strategies", body)
 
 
