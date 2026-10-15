@@ -1,0 +1,113 @@
+{
+ "schema": "openinterests-strategy/1",
+ "id": "expansion-compression-long",
+ "name": "Expansion after compression · Long",
+ "version": 1,
+ "from_version": null,
+ "created_at": "2026-10-15T00:00:00.000Z",
+ "rules_text": "Initial configuration (decisions D1-D11, Vincent 2026-10-15). Every threshold is a hypothesis, chosen before any reading of results and never tuned on recorded data (D2). Observing before activating is recommended, not required (D3). Hypotheses: band of 12 4h candles; abstains at a 12-candle 4h range width >= 6 % (the band includes the signal candle), at ADX 14 4h >= 30 and at a 24h change beyond +/-10 %; worst entry 0.5 %; stop beyond the extreme of 12 candles; Target 2.5 R; valid 3 candles.",
+ "selection": {
+  "universe": {
+   "markets": "all",
+   "notional_24h_floor": "5000000"
+  },
+  "criteria": [
+   {
+    "element": "m.breakout_high",
+    "params": {
+     "n": "12",
+     "window": "4h"
+    },
+    "comparison": "closes_above",
+    "values": [],
+    "role": "trigger"
+   },
+   {
+    "element": "m.range_width",
+    "params": {
+     "n": "12",
+     "window": "4h"
+    },
+    "comparison": "below",
+    "values": [
+     "0.06"
+    ],
+    "role": "abstain"
+   },
+   {
+    "element": "m.adx",
+    "params": {
+     "window": "4h"
+    },
+    "comparison": "below",
+    "values": [
+     "30"
+    ],
+    "role": "abstain"
+   },
+   {
+    "element": "m.change",
+    "params": {
+     "window": "24h"
+    },
+    "comparison": "at_most",
+    "values": [
+     "0.10"
+    ],
+    "role": "abstain"
+   },
+   {
+    "element": "m.change",
+    "params": {
+     "window": "24h"
+    },
+    "comparison": "at_least",
+    "values": [
+     "-0.10"
+    ],
+    "role": "abstain"
+   }
+  ]
+ },
+ "result": {
+  "kind": "plan:composed",
+  "template": {},
+  "composition": {
+   "direction": "long",
+   "entry": {
+    "kind": "signal_candle",
+    "timeframe": "4h",
+    "max_over": "0.005"
+   },
+   "stop": {
+    "kind": "extreme_n",
+    "n": "12"
+   },
+   "target": {
+    "kind": "r_multiple",
+    "r": "2.5"
+   },
+   "validity": {
+    "kind": "candles",
+    "n": "3"
+   },
+   "after_fill": {
+    "kind": "structural_exit",
+    "level": "broken"
+   }
+  }
+ },
+ "risk": {
+  "capital_base": "reference",
+  "risk_per_plan": "0.01",
+  "stop_max": "0.10",
+  "r_at_limit": "2",
+  "validity_hours": 48,
+  "exposure": {
+   "per_instrument": "0.015",
+   "book": "0.03",
+   "mode": "alert"
+  }
+ },
+ "clock": "4h-close"
+}
