@@ -55,6 +55,59 @@ def _note_close(root, entry: dict) -> None:
         f.write(json.dumps(entry, sort_keys=True, default=str) + "\n")
 
 
+#: THE PASS IN PROGRESS (2026-10-15: 08:00:05 → 08:11, every recommendation page « stale data » meanwhile): written
+#: when a close's pass starts, removed once the close is recorded. It lets the page keep the PREVIOUS close's data
+#: during a normal pass only (`pass_running`), within `PASS_BOUND_MS` of the close — a failed pass leaves it behind,
+#: and the bound, counted from the close and never from a retry's start, refuses again.
+PASS_MARKER = "pass-in-progress.json"
+PASS_BOUND_MS = 20 * 60_000
+
+
+def _recorded(root, close_ms: int) -> bool:
+    return any(c["close_ms"] == close_ms and c.get("status") != "manual" for c in closes(root))
+
+
+def begin_pass(root, *, now_ms: int) -> None:
+    """The marker of the close just passed, written whole (a temporary name, then renamed); nothing when that
+    close is already recorded — a skipped pass marks nothing."""
+    import os
+    import tempfile
+    close_ms = now_ms // H4 * H4
+    if _recorded(root, close_ms):
+        return
+    d = _dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".pass-", suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
+        json.dump({"close_ms": close_ms, "started_ms": int(now_ms)}, f)
+    os.replace(tmp, d / PASS_MARKER)
+
+
+def _end_pass(root, close_ms: int) -> None:
+    p = _dir(root) / PASS_MARKER
+    try:
+        if json.loads(p.read_text()).get("close_ms") == close_ms:
+            p.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def pass_running(root, *, now_ms: int) -> bool:
+    """A NORMAL PASS OF THE CURRENT CLOSE IS RUNNING — all of: its marker names the current close, it started at or
+    after that close, now is before the close + `PASS_BOUND_MS`, and the close is not recorded yet. Anything else,
+    an unreadable marker included: False."""
+    close_ms = now_ms // H4 * H4
+    if not now_ms < close_ms + PASS_BOUND_MS:
+        return False
+    try:
+        m = json.loads((_dir(root) / PASS_MARKER).read_text())
+        if not (int(m["close_ms"]) == close_ms and int(m["started_ms"]) >= close_ms):
+            return False
+        return not _recorded(root, close_ms)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def recommendations(root) -> list:
     d = _dir(root)
     #: the records only: any other file beside them (a sent state, a list state) is not one
@@ -227,6 +280,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     done = {c["close_ms"] for c in closes(root) if c["status"] != "manual"}
     if close_ms in done:
         return {"close_ms": close_ms, "status": "skipped"}
+    begin_pass(root, now_ms=now_ms)
     if done:                                             # a close missed is recorded, never caught up
         for c in range(max(done) + H4, close_ms, H4):
             _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
@@ -238,6 +292,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0,
                  **({"exit_rules": exits} if exits else {})}
         _note_close(root, entry)
+        _end_pass(root, close_ms)
         return entry
     #: ONE PASS, ONE READ (lot 3): the observed versions judged with the active ones; their plans returned to the
     #: caller, never written here — this folder is the circuit's, and the pass record names the active ones only
@@ -249,6 +304,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
              "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
              "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
     _note_close(root, entry)
+    _end_pass(root, close_ms)
     return dict(entry, observed=seen) if watched else entry
 
 
