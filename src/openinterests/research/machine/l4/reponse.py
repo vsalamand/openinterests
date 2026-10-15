@@ -45,6 +45,8 @@ Il n'ouvre aucune connexion, ne lit aucune horloge, n'écrit qu'à travers
 """
 from __future__ import annotations
 
+import logging
+
 from ....notify.telegram import TelegramError
 from ...paper import telegram_text as papier
 from ...paper.model import CONFIRM_S, label, parse_utc, signal_number
@@ -63,6 +65,8 @@ from .publication import publication_concordante
 from .rendering import (carte_a_la_demande, est_testnet, refus_d_entree, texte_alerte,
                         ux_papier,
                         texte_confirmation, texte_final, texte_initial)
+
+log = logging.getLogger("openinterests.approval")
 
 #: CE QU'UNE REPRISE NOMME AU LIEU DE LEVER : une panne du service — dont
 #: `TelegramError` est la définition unique, tenue par le module d'envoi —
@@ -91,7 +95,7 @@ class Repondeur:
 
     def __init__(self, transport, decideur, emetteur, *, jeton, chat, admis,
                  intentions_path, now, motifs=None, cartes=None, prix=None,
-                 fenetre=None, prix_testnet=None, photo=None, coter=None):
+                 fenetre=None, prix_testnet=None, photo=None, coter=None, differer=None):
         if transport is None or decideur is None or emetteur is None:
             raise ExecutionRefusal(
                 "répondeur sans transport, décideur ou émetteur — il n'ouvre "
@@ -100,6 +104,11 @@ class Repondeur:
         #: LA PHOTO D'UNE CARTE (Momentum, Vincent 2026-10-04) : `photo(proposition)`
         #: rend le PNG du graphique 4h du plan, ou None — la carte part alors en texte.
         self._photo = photo
+        #: A CARD WHOSE PICTURE IS NOT DRAWN YET (Vincent, 2026-10-15) : `differer(suite)` la remet à un
+        #: dessin hors du chemin des appuis, puis `suite(raison)` l'envoie sous le verrou — ou rend False,
+        #: et la carte part tout de suite. `_en_ouverture` : les cartes qui attendent leur dessin.
+        self._differer = differer
+        self._en_ouverture = set()
         self._decideur = decideur
         self._emetteur = emetteur
         self._jeton = jeton
@@ -357,7 +366,7 @@ class Repondeur:
             html=ux_papier(proposition))
         self._emetteur.armer({**proposition, "message_id": message_id})
 
-    def _ouvrir(self, appui, appui_id) -> dict:
+    def _ouvrir(self, appui, appui_id, *, apres_dessin=None) -> dict:
         """Un bouton de liste : la carte de ce plan, une seule fois.
 
         Jugée comme un premier « Approve » sur la liste, la carte part SANS
@@ -369,26 +378,66 @@ class Repondeur:
         secondes avant qu'il se passe quelque chose ») : le prix Testnet
         seul coûtait 0,3 à 0,8 s, la photo s'y ajoutait, et la réponse
         venait en dernier.
+
+        SANS SA PHOTO ENCORE (Vincent, 2026-10-15 : attendre un graphique ne
+        retient jamais les autres appuis) : le dessin est remis à
+        `differer`, hors du chemin des appuis ; sa suite rappelle cette
+        méthode SOUS le verrou avec `apres_dessin=(intention, raison)` —
+        rejugée sur les registres de maintenant (une décision prise
+        entre-temps n'ouvre plus rien), puis la carte part, avec sa photo ou
+        en texte, la raison dite.
         """
         intentions, decisions = self._lire()
         verdict = juger_ouverture(appui, admis=self._admis, intentions=intentions,
                                   decisions=decisions, cartes=self._cartes_lues(),
                                   maintenant=self._now())
-        if verdict["verdict"] == REFUSE or self._cartes is None:
-            reponse = verdict["reponse"] if verdict["verdict"] == REFUSE else "Not opened."
+        if apres_dessin is not None:
+            ident, raison = apres_dessin
+            self._en_ouverture.discard(ident)
+            if verdict["verdict"] in (REFUSE, DEJA_OUVERTE) or self._cartes is None:
+                log.warning("card %s not sent after its drawing: %s", ident,
+                            verdict.get("reponse") or verdict["verdict"])
+                return verdict
+            proposition = verdict["proposition"]
+            reponse = f"Opening card {label(signal_number(ident))}…"
+            image = self._photo(proposition) if self._photo else None
+            if image is None:
+                log.error("card %s (%s) leaves without its chart: %s", ident,
+                          str(proposition.get("objective", ""))[:160],
+                          raison or "the pictures' run drew none for it")
+        else:
+            if verdict["verdict"] == REFUSE or self._cartes is None:
+                reponse = verdict["reponse"] if verdict["verdict"] == REFUSE else "Not opened."
+                self._transport.answer_callback_query(self._jeton, appui_id, reponse)
+                return {**verdict, "reponse": reponse}
+            proposition = verdict["proposition"]
+            numero = label(signal_number(proposition["intention_id"]))
+            if verdict["verdict"] == DEJA_OUVERTE:
+                reponse = f"Card {numero} is already open below."
+                self._transport.answer_callback_query(self._jeton, appui_id, reponse)
+                return {**verdict, "reponse": reponse}
+            ident = proposition["intention_id"]
+            if ident in self._en_ouverture:
+                #: SON DESSIN EST EN COURS : la carte suivra, une seule
+                reponse = f"Card {numero} is opening…"
+                self._transport.answer_callback_query(self._jeton, appui_id, reponse)
+                return {**verdict, "reponse": reponse}
+            reponse = f"Opening card {numero}…"
             self._transport.answer_callback_query(self._jeton, appui_id, reponse)
-            return {**verdict, "reponse": reponse}
-        proposition = verdict["proposition"]
-        numero = label(signal_number(proposition["intention_id"]))
-        if verdict["verdict"] == DEJA_OUVERTE:
-            reponse = f"Card {numero} is already open below."
-            self._transport.answer_callback_query(self._jeton, appui_id, reponse)
-            return {**verdict, "reponse": reponse}
-        reponse = f"Opening card {numero}…"
-        self._transport.answer_callback_query(self._jeton, appui_id, reponse)
+            image = self._photo(proposition) if self._photo else None
+            if image is None and self._differer is not None:
+                self._en_ouverture.add(ident)
+                try:
+                    differee = self._differer(
+                        lambda raison: self._ouvrir(appui, None, apres_dessin=(ident, raison)))
+                except Exception:
+                    self._en_ouverture.discard(ident)
+                    raise
+                if differee:
+                    return {**verdict, "reponse": reponse, "differee": True}
+                self._en_ouverture.discard(ident)
         texte = self._ecran_initial(proposition)
         rendu = None
-        image = self._photo(proposition) if self._photo else None
         if image is not None:
             try:
                 rendu = self._transport.send_photo(self._jeton, self._chat, image, texte,
