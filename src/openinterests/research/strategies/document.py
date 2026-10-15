@@ -92,6 +92,10 @@ CATALOGUE.update({
     "m.adx": ("Momentum", "ADX 14 on closed candles", ("above", "below"), {"window": TIMEFRAMES}),
     "m.change": ("Price change", "the price change over the window", ("between", "at_most", "at_least"),
                  {"window": ("1h", "4h", "24h", "7d", "30d")}),
+    #: RANGE WIDTH (swing product mandate, lot 6c, D6 — Vincent 2026-10-15): the consolidation's and the compression's
+    #: measure, a volatility abstention for any version
+    "m.range_width": ("Price change", "the high–low band of the last N closed candles over the last close",
+                      ("below", "above"), {"n": ("12", "20", "30"), "window": ("4h", "1D")}),
     "m.volume": ("Volume", "the notional volume over the window", ("above", "below"),
                  {"window": ("1h", "4h", "24h", "7d")}),
     "m.volume_change": ("Volume", "the volume against the window before, estimated as volume × close",
@@ -151,7 +155,7 @@ def _dec(x) -> "Decimal | None":
 #: catalogue's own values only suggestions. The EMA reads at most `indicators.WINDOW` (300)
 #: closed candles; the breakout compares with the N candles before the last.
 FREE = {("m.close_vs_ema", "n"): (2, 300), ("m.breakout_high", "n"): (2, 299), ("m.breakdown_low", "n"): (2, 299),
-        ("m.ema_vs_ema", "fast"): (2, 300), ("m.ema_vs_ema", "slow"): (2, 300),
+        ("m.ema_vs_ema", "fast"): (2, 300), ("m.range_width", "n"): (2, 300), ("m.ema_vs_ema", "slow"): (2, 300),
         #: a sweep's life, in whole candles of its own timeframe (Vincent, 2026-10-12)
         ("level.condition", "life"): (1, 100)}
 #: OPTIONAL PARAMETERS, read at their default when absent — a saved criterion is never

@@ -474,6 +474,17 @@ def _generic(f, c, r):
         low = min(k["l"] for k in cs[-1 - n:-1])
         ok = cs[-1]["c"] < low
         return (PASS if ok else FAIL), str(low), at, None if ok else "no breakdown"
+    if e == "m.range_width":                            # the high–low band of the last N closed candles over the close
+        got = f.candles(w)
+        if isinstance(got, str):
+            return UNDECIDABLE, None, None, got
+        cs, at = got
+        n = int(c["params"]["n"])
+        if len(cs) < n:
+            return UNDECIDABLE, None, at, f"history too short: {n} closed candles needed, {len(cs)} available"
+        value = (max(k["h"] for k in cs[-n:]) - min(k["l"] for k in cs[-n:])) / cs[-1]["c"]
+        ok = _compare(value, c["comparison"], c["values"])
+        return (PASS if ok else FAIL), str(value), at, None if ok else f"{w} range width out of band"
     if (e, w) in registry.WINDOW_SOURCE:
         tf, n = registry.WINDOW_SOURCE[(e, w)]
         got = f.candles(tf)
