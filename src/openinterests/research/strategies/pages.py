@@ -26,7 +26,9 @@ CSS = ("<style>.row .pill.draft{background:#2A2210;color:#FBBF24}.row .pill.obs{
        "margin:22px 16px}.acts a{flex:1;text-align:center;padding:12px;border:1px solid #2A2A2F;border-radius:12px;"
        "color:#F2F2F0;text-decoration:none}.chg{font-size:12px;min-width:64px;color:#9A9A96}.chg.changed,.chg.added"
        "{color:#58A6FF}.chg.removed{color:#FB7185}.was{color:#6E6E6A;font-size:12.5px}"
-       "@media(hover:hover){.acts a:hover{border-color:#4A4A52}}</style>")
+       "@media(hover:hover){.acts a:hover{border-color:#4A4A52}}"
+       "@media(min-width:900px){.shead{display:flex;align-items:flex-end;justify-content:space-between}"
+       ".shead #oinew{flex:none;border:0}}</style>")
 #: THE DETAIL PAGES' BACK BUTTON, the plan and trade pages' own
 BACK = f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a>'
 
@@ -45,7 +47,10 @@ def _versions(root, ident) -> list:
 
 
 def catalogue(root, *, fiches=()) -> str:
-    rows = []
+    """TWO SECTIONS (Vincent, 2026-10-15): « Strategies » — a saved version exists — Active, then Observed, then
+    Inactive; « Drafts · N » — a draft only. A saved strategy with unsaved changes stays under « Strategies » at its
+    version's state, its row as before (its draft's conditions, « Draft » beside its state)."""
+    rows, drafts = {0: [], 1: [], 2: []}, []
     known = store.strategies(root) if root else []
     #: ARCHIVED, never erased (Builder v3 §8.1): out of the list, grouped below, pages kept
     shelved = [s for s in known if "archived_at" in s]
@@ -69,11 +74,13 @@ def catalogue(root, *, fiches=()) -> str:
                  + ([("Update", "draft")] if update else [])
                  + ([("Draft", "draft")] if d else []) or [("Saved", "")])
         title = next((s["name"] for s in known if s["id"] == ident), shown["name"])
-        rows.append(f'<a class="row" data-sid="{h(ident)}" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
+        (rows[0 if live else 1 if watched else 2] if vs else drafts).append(f'<a class="row" data-sid="{h(ident)}" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
                     f'<div class="sub">{h(sub)}</div></div><div class="end">'
                     + " ".join(f'<span class="pill {c}">{h(t)}</span>' for t, c in pills) + '</div></a>')
-    new = ('<div class="row" id="oinew" tabindex="0" style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
-           '</div></div></div><div id="oinewform" hidden '
+    #: « + NEW STRATEGY » AT THE VERY TOP (Vincent, 2026-10-15): beside the title on a desktop, right under it on a phone
+    new = ('<div class="shead"><div class="ptitle">Strategies</div><div class="row" id="oinew" tabindex="0" '
+           'style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
+           '</div></div></div></div><div id="oinewform" hidden '
            'style="margin:8px 16px"><input id="oiname" placeholder="Name" style="width:100%;padding:10px;border-radius:10px;'
            'border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:inherit"><p class="say" id="oinewsay"></p></div>'
            '<script>(function(){var b=document.getElementById("oinew"),f=document.getElementById("oinewform"),'
@@ -94,7 +101,9 @@ def catalogue(root, *, fiches=()) -> str:
                'a.querySelector(".name").textContent=s.name;var p=[];if(s.running)p.push(["Active","on"]);if(s.observed)p.push(["Observed","obs"]);var n=s.versions||[];if(s.running&&n.length&&n[n.length-1]!==s.running)p.push(["Update","draft"]);if(s.draft)p.push(["Draft","draft"]);'
                'if(!p.length)p.push(["Saved",""]);a.querySelector(".end").innerHTML=p.map(function(x){return \'<span class="pill \'+x[1]+\'">\'+x[0]+"</span>";}).join(" ");});'
                '}).catch(function(){});})();</script>')
-    body = (CSS + '<div class="ptitle">Strategies</div>' + "".join(rows) + new + live_js
+    listed = "".join(rows[0] + rows[1] + rows[2]) + (
+        f'<div class="sgroup">Drafts · {len(drafts)}</div>' + "".join(drafts) if drafts else "")
+    body = (CSS + new + listed + live_js
             + (f'<div class="sgroup">Archived</div>{archive}' if archive else "")
 )
     return ui.shell("Strategies", "Strategies", body)
