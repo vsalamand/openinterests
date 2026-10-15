@@ -52,6 +52,8 @@ def main(argv=None, environ=None, **seams) -> int:
     if argv == ["--requests"]:
         return _requests(root, clock=clock, sleep=sleep, seams=seams)
     close_ms = int(clock() * 1000) // H4 * H4
+    #: THE PASS IN PROGRESS FROM THE UNIT'S START, the wait for Momentum's detection included (2026-10-15)
+    engine.begin_pass(root, now_ms=int(clock() * 1000))
     waited = 0
     wait_s = int(environ.get("OI_WAIT_DETECTION_S") or 0)
     while not detection_done(root, close_ms) and waited < wait_s:

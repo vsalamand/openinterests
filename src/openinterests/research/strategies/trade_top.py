@@ -218,7 +218,8 @@ def abstains_when(c: dict) -> str:
     return f"{named(c)} {abstain_rule(c)}"
 
 
-def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detection_volume=None, now_ms: int) -> dict:
+def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detection_volume=None, now_ms: int,
+              pass_running: bool = False) -> dict:
     """THE CHECKLIST (Vincent, 2026-10-13, the designer's v5 with his corrections): the CONDITIONS of the version
     only (`roles`), one row each — `{label, rule, detection, now, state}`, state `pass` (white), `fail` (red),
     `stale` (amber) or `unknown` — the 24h volume and the capture's rules read at the capture, the others at the
@@ -239,7 +240,8 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
     r = _now_reading(f, capture, oi_72h, oi_24h)
     last = now_ms // H4 * H4
     nd = now_doc or {}
-    fresh = nd.get("close_ms") == last
+    #: DURING A NORMAL ENGINE PASS (`engine.pass_running`), the previous close's reading is the latest there is
+    fresh = nd.get("close_ms") == last or (pass_running and nd.get("close_ms") == last - H4)
     later = {v["element"]: v for v in (nd.get("recs") or {}).get(f["plan_id"]) or ()}
     rows = []
     for c in crits:
@@ -342,6 +344,10 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
         now_doc = json.loads((Path(root) / "recommendations" / "now.json").read_text())
     except (OSError, ValueError):
         now_doc = None
+    #: A NORMAL ENGINE PASS RUNNING (2026-10-15): the PREVIOUS close's data is not « stale » until the pass records
+    #: the close or its bound passes — data older than that, or no marker, stays stale as before
+    from . import engine
+    running = engine.pass_running(root, now_ms=now_ms)
     from openinterests.research.momentum_breakout import chart
     #: ONE READ PER VERSION AND PER MARKET'S CANDLES in a render (2026-10-14): the ended recommendations accumulate
     docs, closes, out = {}, {}, {}
@@ -360,7 +366,7 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
         issued = (f.get("entry") or {}).get("at")
         vol = cap.value_at(root, f["instrument"], _ms(issued), cap.DAY_NOTIONAL) if issued else None
         check = checklist(f, doc, capture=capture, now_doc=now_doc, oi_72h=oi_72h, oi_24h=oi_24h,
-                          detection_volume=None if vol is None else vol[0], now_ms=now_ms)
+                          detection_volume=None if vol is None else vol[0], now_ms=now_ms, pass_running=running)
         from openinterests.research.spot import lists
         venues = ", ".join(lists.VENUES[v][0].split()[0] for v in lists.sources(f["instrument"])) or "—"
         if f["instrument"] not in closes:
@@ -368,7 +374,7 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
         kept, last = closes[f["instrument"]], now_ms // H4 * H4
         #: THE PAGE'S DATA STALE (a blocking reason, v6): the candles or the rules read before the last close
         stale = [x for x in (kept if kept is not None and kept < last else None, check.get("stale_close_ms"))
-                 if x is not None]
+                 if x is not None and not (running and x == last - H4)]
         #: THE CVD IS READ ON BINANCE SPOT ALONE (`spot.live.cvd`): its source named as such, never an aggregate
         cvd_source = "Binance spot" if "binance-spot" in lists.sources(f["instrument"]) else None
         out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]), "check": check, "venues": venues,
