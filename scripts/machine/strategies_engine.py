@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
 from openinterests.research.momentum_breakout import capture  # noqa: E402
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
-from openinterests.research.strategies import engine  # noqa: E402
+from openinterests.research.strategies import daily_cache, engine  # noqa: E402
 
 
 #: AFTER MOMENTUM'S DETECTION (review, 2026-10-09): the timer starts two minutes after the close;
@@ -62,7 +62,9 @@ def main(argv=None, environ=None, **seams) -> int:
     after = detection_done(root, close_ms)
     pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=sleep)
     known = _ids(root)
-    out = engine.pass_close(root, now_ms=int(clock() * 1000), read=seams.get("read", cd.read),
+    #: THE CLOSED DAILY CANDLES KEPT FOR THE DAY (2026-10-15): read once a day, the next day's appended
+    read = daily_cache.reader(root, seams.get("read", cd.read))
+    out = engine.pass_close(root, now_ms=int(clock() * 1000), read=read,
                             contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"))
     #: THE OBSERVED VERSIONS' RECORDS (lot 3), apart from the circuit's folder: written here, never by the engine
     if out.get("observed"):
@@ -103,7 +105,8 @@ def _requests(root, *, clock, sleep, seams) -> int:
         if not coins:
             print(f"scan now {req.get('strategy')}: refused, no market", flush=True)
             continue
-        out = engine.scan_now(root, req.get("strategy", ""), coins, now_ms=int(clock() * 1000), read=seams.get("read", cd.read),
+        out = engine.scan_now(root, req.get("strategy", ""), coins, now_ms=int(clock() * 1000),
+                              read=daily_cache.reader(root, seams.get("read", cd.read)),
                               contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"),
                               requested_at=req.get("requested_at"), telegram=req.get("telegram") is not False)
         print(f"scan now {out['strategy']} on the close {out['close']}: "
