@@ -23,7 +23,12 @@ def test_the_unit_runs_the_trades_alone_every_5_minutes_off_the_capture_and_the_
 def test_the_collector_stays_out_of_the_footprint_only_the_engine_s_spot_reads_are_in():
     """REVERSED ON 2026-10-15 (Vincent, « l'exploitation minimale »): the GO's digest covers the order path only;
     the collector decides no order — its unit, its script, its collector and its store leave the footprint.
-    What stays is what the strategies' engine reads (the lists and the live reads) and the data beside them."""
+    What stays is what the strategies' engine reads (the lists and the live reads) and the data beside them.
+    Since the aggregated spot CVD (#975, 2026-10-15), the live reads import the spot store's READER
+    (`spot.store.read`, Coinbase's 4h measures): that module joins the import closure; the collector's unit and
+    script stay out."""
     assert sorted(n for n in campaign.modules_digest() if "spot" in n) == [
         "research/spot/__init__.py", "research/spot/binance_spot.json", "research/spot/coinbase_trades.json",
-        "research/spot/coinbase_usd.json", "research/spot/lists.py", "research/spot/live.py"]
+        "research/spot/coinbase_usd.json", "research/spot/lists.py", "research/spot/live.py",
+        "research/spot/store.py"]
+    assert not [n for n in campaign.modules_digest() if "spot-trades" in n or "spot_trades" in n or "spot_collect" in n]
