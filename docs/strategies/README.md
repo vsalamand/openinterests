@@ -13,7 +13,9 @@ Vincent: « ok … go sur les décisions » for D1–D11 below, with two precisi
 - **(a) The range width qualifies candidate 1 as it does candidate 2.** Breakout after
   consolidation abstains on a wide 20-Daily-candle range, no longer on the 30-day net change
   (the proxy is dropped). The criterion is « Range width » (lot 6c, D6): the high–low band of
-  the last N closed candles, Daily or 4h, over the last close, in %, below or above a value.
+  the base — the N closed candles before the signal candle, Daily or 4h — over the base's last
+  close, in %, below or above a value. The signal candle never widens it (Vincent: a base
+  98–102 is 4 %; a breakout candle to 110 must not make the criterion fail).
 - **(b) Observing is recommended, not required, before activating.** No gate is added: a saved
   version can be activated with or without a period of observation (D3 stays a recommendation).
 
@@ -64,8 +66,9 @@ written as the author reads it.
 | `6a-short-deleveraging-breakdown` | Breakdown · 4h · 6-candle low | funding 24h avg > 0.03 %/h; open interest 72h ≥ +10 % | ADX D ≥ 40; Δ 7d < +10 %; Δ 24h > +15 % or < −15 % | 4h signal candle, worst −0.5 % · stop beyond the signal candle · Target 2 R · 3 candles | close beyond the broken low |
 | `6b-short-deleveraging-sweep` | Swing high swept above · 4H · strength 2 · life 12 · again | same as 6A | same as 6A | same as 6A | close beyond the swept level |
 
-The range width's band includes the signal candle itself (the last closed candle): its
-thresholds (25 % over 20 Daily candles, 6 % over 12 4h candles) are hypotheses that count it.
+The range width reads the base only, the N candles before the signal candle: 25 % over the
+20 Daily candles of a consolidation, 6 % over the 12 4h candles of a compression — hypotheses,
+unchanged by the base definition (both still read as « a base, not a trend »).
 
 ## Creating a version from a file
 
@@ -130,7 +133,7 @@ Paths are under `src/openinterests/research/strategies/`.
 | The trader refuses a stop farther than 10 % from the worst entry and sizes at 1 % risk | `limits.py::EXECUTION` |
 | 4h candles are read 40 days deep (≈ 240 candles), Daily 800 days; at most 300 closed candles are used | `preview.py::readings` · `momentum_breakout/indicators.py::WINDOW` |
 | Open interest from 5-minute captures kept 7 days: windows 1h, 4h, 24h, 72h | `registry.py::ALIASES`, `DIRECT`, `UNAVAILABLE` |
-| **Range width (lot 6c, D6)**: the high–low band of the last N closed candles, Daily or 4h, over the last close; below or above a value; a condition (context or abstention) | `document.py::CATALOGUE` (`m.range_width`) · `evaluate.py::_generic` |
+| **Range width (lot 6c, D6)**: the high–low band of the N closed candles before the signal candle, Daily or 4h, over their last close; below or above a value; a condition (context or abstention) | `document.py::CATALOGUE` (`m.range_width`) · `evaluate.py::_generic` |
 | Still absent: a lower-wick criterion, a criterion reading BTC's or ETH's own trend, an entry at a retest | `document.py::CATALOGUE` · `composition.py::ENTRIES` |
 
 ## Rule of entry into the Builder (same for all six)
