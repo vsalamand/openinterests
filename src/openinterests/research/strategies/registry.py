@@ -52,7 +52,8 @@ DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h"), ("m.rela
           ("m.relative_strength", "4h"), ("m.oi_change", "1h"), ("m.oi_change", "4h"), ("m.funding", "24h avg"),
           ("level.condition", "1H"), ("level.condition", "1D"), ("m.structure_abc_short", "4h")} | {(e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS} | set(WINDOW_SOURCE) \
     | {(e, w) for e in ("m.breakdown_low", "m.ema_vs_ema")
-       for w in ("15m", "1h", "4h", "12h", "1D", "1W")}                                  # closed candles, any timeframe
+       for w in ("15m", "1h", "4h", "12h", "1D", "1W")} \
+    | {("m.range_width", "4h"), ("m.range_width", "1D")}                                 # closed candles, 4h and Daily
 
 #: Shown in the catalogue, never offered: (status, reason) per window.
 UNAVAILABLE = {

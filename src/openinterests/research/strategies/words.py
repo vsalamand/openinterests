@@ -24,7 +24,7 @@ LABELS = {
     "divergence": ("Divergence", "4h"),
     "m.close_vs_ema": ("Trend", ""), "m.breakout_high": ("Breakout", ""), "m.breakdown_low": ("Breakdown", ""),
     "m.ema_vs_ema": ("EMA against EMA", ""), "m.rsi": ("RSI 14", ""),
-    "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.volume": ("Volume", ""),
+    "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.range_width": ("Range width", ""), "m.volume": ("Volume", ""),
     "m.volume_change": ("Volume change", ""), "m.oi_change": ("Open interest", ""), "m.funding": ("Funding", ""),
     "m.structure_abc": ("Pullback in an uptrend (A–B–C)", ""),
     "m.structure_abc_short": ("Pullback in a downtrend (A′–B′–C′)", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
@@ -94,6 +94,8 @@ def rule(c: dict) -> str:
         return f"close above the high of the {c['params'].get('n', '20')} candles before"
     if e == "m.breakdown_low":
         return f"close below the low of the {c['params'].get('n', '20')} candles before"
+    if e == "m.range_width":
+        return f"{'under' if cmp == 'below' else 'over'} {_pct(v[0], False)}"
     if e == "m.ema_vs_ema":
         return f"EMA {c['params']['fast']} {'above' if cmp == 'fast_above' else 'below'} EMA {c['params']['slow']}"
     if e == "m.relative_strength":
@@ -152,6 +154,12 @@ def criterion(c: dict) -> tuple:
 WINDOW_NAMES = {"1D": "Daily", "1W": "Weekly"}
 
 
+def range_window(c: dict) -> str:
+    """« 20D », « 12×4h »: a range width's N candles and their timeframe."""
+    p = c["params"]
+    return f"{p['n']}D" if p["window"] == "1D" else f"{p['n']}×{p['window']}"
+
+
 def _criterion(c: dict) -> tuple:
     label, where = LABELS[c["element"]]
     if c["element"] == "divergence":
@@ -160,6 +168,8 @@ def _criterion(c: dict) -> tuple:
         where = c["params"]["candle"]                     # a sweep reads the candle's wick and close
     elif c["element"] == "level.condition":
         where = f"{WINDOW_NAMES.get(c['params']['candle'], c['params']['candle'])} close"
+    elif c["element"] == "m.range_width":                # its N candles said with their timeframe: « 20D », « 12×4h »
+        return label, range_window(c), rule(c)
     elif c["element"].startswith("m."):
         where = c["params"]["window"]
     return label, WINDOW_NAMES.get(where, where), rule(c)
@@ -261,6 +271,7 @@ HELP = {
         ("m.rsi", "Relative Strength Index over 14 candles, Wilder smoothing.", "fewer than 50 closed candles"),
         ("m.adx", "Average Directional Index over 14 candles.", "fewer than 50 closed candles"),
         ("m.change", "The price change over the window.", "the window's first candle not served"),
+        ("m.range_width", "The high–low band of the N candles before the signal candle, over their last close.", "fewer than N + 1 closed candles"),
         ("m.volume", "The notional volume over the window, Hyperliquid.", "the volume not read"),
         ("m.volume_change", "The volume against the window before, estimated as volume × close.", "a window not served"),
         ("m.oi_change", "Open interest now against the window before, from the 5-minute captures.", "no capture in the window"),
@@ -288,7 +299,8 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "m.breakdown_low": ("closes_below", [], {"n": "20", "window": "1D"}),
             "m.ema_vs_ema": ("fast_above", [], {"fast": "21", "slow": "50", "window": "1D"}),
             "m.rsi": ("between", ["55", "75"], {"window": "1D"}), "m.adx": ("above", ["22"], {"window": "1D"}),
-            "m.change": ("at_most", ["0.30"], {"window": "24h"}), "m.volume": ("above", ["5000000"], {"window": "24h"}),
+            "m.change": ("at_most", ["0.30"], {"window": "24h"}),
+            "m.range_width": ("below", ["0.12"], {"n": "20", "window": "1D"}), "m.volume": ("above", ["5000000"], {"window": "24h"}),
             "m.volume_change": ("above", ["0.5"], {"window": "24h"}), "m.oi_change": ("rising", [], {"window": "72h"}),
             "m.funding": ("below", ["0.0001"], {"window": "now"}), "m.structure_abc": ("confirmed", [], {"window": "4h"}),
             "m.structure_abc_short": ("confirmed", [], {"window": "4h"}),
