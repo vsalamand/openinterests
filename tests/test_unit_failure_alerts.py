@@ -197,3 +197,57 @@ def test_the_heartbeat_units_are_optional_light_and_alert_too():
     assert "approval.env" not in service and "testnet.env" not in service
     timer = _section((DEPLOY / "openinterests-heartbeat.timer").read_text(), "Timer")
     assert "OnCalendar=*-*-* *:04/5:00 UTC" in timer
+
+
+# -- review of 2026-10-15: the hour is stamped only once the message is out ------------------------
+
+def test_a_failed_send_never_silences_the_next_hour(tmp_path):
+    """The stamp was written BEFORE the send: a Telegram outage at the first failure silenced the unit for an
+    hour. Now the hour starts only once Telegram took the message."""
+    from tests.l4_telegram_double import PanneTelegram
+    m = _load("momentum_unit_alert")
+    down = TelegramDouble(jeton=JETON, chat=CHAT, pannes={"send_message": "telegram down"})
+    with pytest.raises(PanneTelegram):
+        _send(m, tmp_path, down, 1_800_000_000)
+    assert not (tmp_path / "alerts" / f"{TRADER}.said").exists()
+    up = TelegramDouble(jeton=JETON, chat=CHAT)
+    assert _send(m, tmp_path, up, 1_800_000_060) == 0
+    assert len(up.envoyes) == 1
+    assert (tmp_path / "alerts" / f"{TRADER}.said").read_text().strip() == "1800000060"
+
+
+def test_a_dry_run_never_starts_the_hour(tmp_path):
+    m, double = _load("momentum_unit_alert"), TelegramDouble(jeton=JETON, chat=CHAT)
+    assert m.main(["--dry-run", TRADER], env(tmp_path), show=lambda u: SHOW, journal=lambda u: JOURNAL,
+                  transport=double, clock=lambda: 1_800_000_000) == 0
+    assert _send(m, tmp_path, double, 1_800_000_010) == 0
+    assert len(double.envoyes) == 1
+
+
+# -- review of 2026-10-15: a unit restarting in a loop must end FAILED, or no one hears it ----------
+
+def _seconds(value: str) -> float:
+    """A systemd time span as this repository writes them: `600`, `5s`, `2min`."""
+    m = re.fullmatch(r"(\d+)\s*(s|sec|min|h)?", value.strip())
+    assert m, value
+    return int(m.group(1)) * {None: 1, "s": 1, "sec": 1, "min": 60, "h": 3600}[m.group(2)]
+
+
+def test_every_restarting_service_reaches_the_failed_state_when_it_loops():
+    """Read on the VPS on 2026-10-15 (`systemctl show`): the follow (Restart=always, RestartSec=2), the dashboard,
+    the admin and the strategy editor (Restart=on-failure, RestartSec=5) ran on systemd's defaults, 5 starts in
+    10 s. Five starts five seconds apart need 20 s: the limit is never reached, the unit restarts forever in
+    « activating (auto-restart) », never `failed` — its OnFailure= never fires and the heartbeat, which reads the
+    failed state, never sees it. One rule for every service that restarts: its [Unit] declares a start limit
+    that a loop does reach (burst × RestartSec inside the interval)."""
+    loose = []
+    for p in _production_services():
+        unit, service = _section(p.read_text(), "Unit"), _section(p.read_text(), "Service")
+        keys = dict(l.split("=", 1) for l in unit + service if "=" in l)
+        if keys.get("Restart", "no") == "no":
+            continue
+        declared = all(any(l.startswith(k + "=") for l in unit) for k in ("StartLimitIntervalSec", "StartLimitBurst"))
+        if not (declared and int(keys["StartLimitBurst"]) * _seconds(keys.get("RestartSec", "1"))
+                < _seconds(keys["StartLimitIntervalSec"])):
+            loose.append(p.name)
+    assert loose == [], f"services that can restart forever without failing: {loose}"

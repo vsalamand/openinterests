@@ -7,6 +7,11 @@
 # reference outcome incomplete (Vincent, 2026-09-29): restart quickly.
 Description=OpenInterests - Momentum Breakout Swing reference follow
 OnFailure=openinterests-alert@%n.service
+# A LOOP ENDS FAILED, AND IS SAID (review of 2026-10-15): systemd's default limit, 5 starts in 10 s,
+# is reached at RestartSec=2 only by runs that die at once: a run living a second restarts forever,
+# never failed, never alerted. Ten starts in ten minutes: a follow that broken is said.
+StartLimitIntervalSec=600
+StartLimitBurst=10
 After=network-online.target
 Wants=network-online.target
 

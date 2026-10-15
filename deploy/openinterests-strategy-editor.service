@@ -9,6 +9,10 @@
 # USDⓈ-M klines. No key file: it reads no environment file at all.
 Description=OpenInterests - strategy editor (localhost only)
 OnFailure=openinterests-alert@%n.service
+# A LOOP ENDS FAILED, AND IS SAID (review of 2026-10-15): systemd's default limit, 5 starts in 10 s,
+# is never reached at RestartSec=5: the unit would restart forever, never failed, never alerted.
+StartLimitIntervalSec=600
+StartLimitBurst=5
 After=network-online.target
 Wants=network-online.target
 

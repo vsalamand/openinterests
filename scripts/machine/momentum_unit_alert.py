@@ -48,19 +48,28 @@ QUIET_S = 3600
 
 
 def said_lately(state, unit: str, now: float) -> bool:
-    """True when this unit was said less than an hour ago; otherwise stamps it now. No state, or a state
-    it cannot use: False — the alert goes out."""
+    """True when this unit was SAID — sent and taken by Telegram — less than an hour ago. Reads only. No
+    state, or a state it cannot read: False — the alert goes out."""
     if not state:
         return False
-    stamp = Path(state) / f"{unit}.said"
     try:
-        if stamp.is_file() and now - float(stamp.read_text().strip() or 0) < QUIET_S:
-            return True
-        stamp.parent.mkdir(parents=True, exist_ok=True)
-        stamp.write_text(f"{now:.0f}\n")
+        stamp = Path(state) / f"{unit}.said"
+        return stamp.is_file() and now - float(stamp.read_text().strip() or 0) < QUIET_S
     except (OSError, ValueError):
         return False
-    return False
+
+
+def mark_said(state, unit: str, now: float) -> None:
+    """Starts the unit's quiet hour — called only once the message is sent. A stamp it cannot write is
+    said on stderr and never fails the alert already sent."""
+    if not state:
+        return
+    try:
+        stamp = Path(state) / f"{unit}.said"
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(f"{now:.0f}\n")
+    except OSError as exc:
+        print(f"quiet hour not recorded for {unit}: {type(exc).__name__}", file=sys.stderr)
 
 
 def systemd_show(unit: str) -> dict:
@@ -149,11 +158,14 @@ def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail,
     if dry:
         print(message, flush=True)
         return 0
-    if said_lately(environ.get("OI_ALERT_STATE"), unit, (clock or time.time)()):
+    state, now = environ.get("OI_ALERT_STATE"), (clock or time.time)()
+    if said_lately(state, unit, now):
         print(f"{unit} already said within the hour: nothing sent", flush=True)
         return 0
     (transport or TransportTelegram()).send_message(environ["OI_TG_TOKEN_AGENT"], chat,
                                                     message, html=True)
+    #: THE HOUR STARTS ONLY ONCE THE MESSAGE IS OUT: a failed send leaves the next failure free to speak
+    mark_said(state, unit, now)
     print(f"alert sent for {unit}", flush=True)
     return 0
 
