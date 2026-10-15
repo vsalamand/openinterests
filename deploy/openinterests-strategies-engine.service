@@ -10,7 +10,7 @@ Wants=network-online.target
 # so a retry duplicates nothing (a recommendation's id is its signal's, the first record kept) and never
 # catches up a missed close. Only when the three fail does the unit fail, and Telegram hears it once —
 # RestartMode=direct keeps the attempts in between out of the failed state.
-OnFailure=openinterests-momentum-alert@%n.service
+OnFailure=openinterests-alert@%n.service
 StartLimitIntervalSec=7800
 StartLimitBurst=3
 

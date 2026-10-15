@@ -4,6 +4,7 @@
 # timer runs it every 5 minutes on the UTC grid. Mandate §3bis. Public reads
 # only, no key, no message; day files roll after seven days.
 Description=OpenInterests - Momentum Breakout Swing asset-context capture (one run)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

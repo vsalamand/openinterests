@@ -7,6 +7,7 @@
 # and the end once. It never sends a plan the follow has not taken, never
 # anything for an empty scan, and places no order.
 Description=OpenInterests - Momentum Breakout Swing notifier (one run)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

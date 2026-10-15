@@ -8,6 +8,7 @@
 # Public reads only, no key, no message; nothing in the product reads the store.
 # Installing it changes the campaign's GO footprint (§0bis.2): Vincent decides.
 Description=OpenInterests - Coinbase spot trades collector (one run)
+OnFailure=openinterests-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

@@ -8,7 +8,7 @@ Wants=network-online.target
 # 4h candle (one plan per structure: a retry duplicates none). Only when the three fail does the unit fail, and Telegram hears it
 # (Vincent, 2026-10-02) — RestartMode=direct keeps the attempts in between
 # out of the failed state, so they alert no one.
-OnFailure=openinterests-momentum-alert@%n.service
+OnFailure=openinterests-alert@%n.service
 StartLimitIntervalSec=3600
 StartLimitBurst=3
 
