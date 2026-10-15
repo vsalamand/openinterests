@@ -407,7 +407,7 @@ function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a <
        : a >= 1e3 ? s + "$" + (a / 1e3).toFixed(1) + "K" : s + "$" + a.toFixed(0); }
 var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};
 //: THE PANE WAITED AS A SKELETON OF ITS HEIGHT (2026-10-14): the line in its place, or the pane hidden as before
-function oiCvdDone(el, shown) { el.classList.remove("sk", "blk"); el.removeAttribute("aria-busy"); el.hidden = !shown; }
+function oiCvdDone(el, shown) { el.classList.remove("oi-sk", "blk"); el.removeAttribute("aria-busy"); el.hidden = !shown; }
 function oiCvd(el, symbol, label, tfs, count, main, endMs) {
   if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) oiCvdDone(el, false); return; }
   var L = LightweightCharts;

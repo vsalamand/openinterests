@@ -284,8 +284,8 @@ DECIDE_JS = r"""
   function status(s) {
     //: THE LEVERAGE WAITED AS A SKELETON (2026-10-14): the desk's, or « — » when it answers none
     document.querySelectorAll("[data-lev]").forEach(function (e) {
-      if (s && s.lev) { e.textContent = s.lev + "\u00d7 isolated"; e.classList.remove("sk"); e.removeAttribute("aria-busy"); }
-      else if (e.classList.contains("sk")) { e.classList.remove("sk"); e.removeAttribute("aria-busy"); e.textContent = "\u2014"; } });
+      if (s && s.lev) { e.textContent = s.lev + "\u00d7 isolated"; e.classList.remove("oi-sk"); e.removeAttribute("aria-busy"); }
+      else if (e.classList.contains("oi-sk")) { e.classList.remove("oi-sk"); e.removeAttribute("aria-busy"); e.textContent = "\u2014"; } });
     if (!st) return false;
     if (!s) { line("Not takeable · decisions here are unavailable now"); return true; }
     var why = null, own = st.dataset.block || "";
@@ -405,7 +405,7 @@ def decision_panel(f) -> str:
     """The panel's place on the page; its state is read live from the desk."""
     return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
             #: THE PANEL WAITS AS A SKELETON (2026-10-14), no sentence: the desk's answer draws it
-            f'<div class="sk blk btn" aria-busy="true"></div></div><script>{DECIDE_JS}</script>')
+            f'<div class="oi-sk blk btn" aria-busy="true"></div></div><script>{DECIDE_JS}</script>')
 
 
 def pair_page(rendered_ms: int) -> str:

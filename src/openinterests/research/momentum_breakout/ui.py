@@ -141,11 +141,11 @@ a{color:inherit;text-decoration:none}
 body.detail{padding-bottom:0}
 .wrap{max-width:1180px;margin:0 auto}
 .sec{color:#9A9A96}.mut{color:#6E6E6A}.pos{color:#4ADE80}.neg{color:#FB7185}
-.sk{display:inline-block;min-width:4.5em;min-height:1em;border-radius:6px;color:transparent!important;vertical-align:middle;
+.oi-sk{display:inline-block;min-width:4.5em;min-height:1em;border-radius:6px;color:transparent!important;vertical-align:middle;
  background:linear-gradient(90deg,#1C1C20 0%,#26262B 50%,#1C1C20 100%);background-size:200% 100%;animation:oisk 1.4s ease-in-out infinite}
-.sk.blk{display:block;width:100%;min-width:0}.sk.btn{height:44px;border-radius:12px}
+.oi-sk.blk{display:block;width:100%;min-width:0}.oi-sk.btn{height:44px;border-radius:12px}
 @keyframes oisk{0%{background-position:100% 0}100%{background-position:-100% 0}}
-@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+@media (prefers-reduced-motion:reduce){.oi-sk{animation:none}}
 .top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
@@ -249,7 +249,7 @@ TAB_ICONS = {
 #: P&L follow the price. The next-scan countdown follows the clock.
 LIVE_JS = r"""
 //: THE SKELETON'S HELPER (the design system's, 2026-10-14): the value in place of its skeleton, or « — » on a failure
-window.oiSk={done:function(e){e.classList.remove("sk");e.removeAttribute("aria-busy");},
+window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("aria-busy");},
   fill:function(e,html,cls){oiSk.done(e);e.innerHTML=html;(cls||"").split(" ").forEach(function(c){if(c)e.classList.add(c);});},
   fail:function(e,text){oiSk.done(e);e.classList.add("abs");e.textContent=text||"\u2014";}};
 //: POSITIONING THE SPOT CACHE DID NOT HOLD (2026-10-14): read here from the public venues, the server's definitions
@@ -317,7 +317,7 @@ function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
     document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:d.data.mids}}));}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
 //: A PRICE THE SERVER LACKED AND NO TICK BROUGHT within 15 s: « — », as before (2026-10-14)
-setTimeout(function(){document.querySelectorAll("[data-px].sk").forEach(function(e){oiSk.fail(e);});},15000);
+setTimeout(function(){document.querySelectorAll("[data-px].oi-sk").forEach(function(e){oiSk.fail(e);});},15000);
 if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
 if(document.querySelector('[data-net="test"]'))stream("test","wss://api.hyperliquid-testnet.xyz/ws");
 function tick(){var n=document.getElementById("nextscan");if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));
@@ -353,7 +353,7 @@ document.addEventListener("click",function(e){document.querySelectorAll("details
 def skeleton(tag: str = "b", *, cls: str = "", attrs: str = "") -> str:
     """THE SKELETON (the design system's, 2026-10-14): a value the page loads after it is served, a shimmering block
     of its width, no word — `window.oiSk` (`LIVE_JS`) puts the value in its place, or « — » on a real failure."""
-    return f'<{tag} class="{(cls + " ") if cls else ""}sk" aria-busy="true"{attrs}></{tag}>'
+    return f'<{tag} class="{(cls + " ") if cls else ""}oi-sk" aria-busy="true"{attrs}></{tag}>'
 
 
 def logo(coin: str) -> str:

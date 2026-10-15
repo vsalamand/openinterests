@@ -278,6 +278,9 @@ def test_states_by_the_name_the_summary_and_save_no_version_no_undo(page):
     assert [t.lower() for t in p.locator("#bstates .dir").all_inner_texts()] == ["saved"] and p.inner_text("#bact") == "Active"
     assert p.locator("#bundo").count() == 0 and "Versions" not in p.inner_text("body")
     assert [t.lower() for t in p.locator("#bsummary .sk").all_inner_texts()] == ["markets", "when", "plan", "size"]
+    #: VISIBLE TEXT, never a loading skeleton (the class conflict with ui.py's skeleton, 2026-10-15)
+    assert p.evaluate("""[...document.querySelectorAll('#bsummary .sk')].every(e => { const s = getComputedStyle(e);
+        return s.color !== 'rgba(0, 0, 0, 0)' && s.animationName === 'none' && s.backgroundImage === 'none'; })""")
     assert p.locator("#bsummary .sv").all_inner_texts()[:2] == ["All · > $5M", "9 conditions"]
     p.locator("#bcrit .kcard", has_text="ADX 14").locator(".sw").click()
     p.wait_for_function("document.getElementById('bsave').textContent === 'Save'")
