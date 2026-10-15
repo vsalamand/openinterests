@@ -348,10 +348,22 @@ class Editor:
         store.discard(self.root, ident)
         return {"discarded": True}
 
-    def create(self, ident, name) -> dict:
+    def create(self, ident, name, *, config=None) -> dict:
+        """A new strategy's draft: blank (`NEW_RULES`), or one of the initial configurations by its file name — its
+        rules exactly, its own id (« -2 », « -3 »… when taken) and name. A draft only: no version, no observation,
+        no activation (Vincent, 2026-10-15)."""
+        rules = copy.deepcopy(NEW_RULES)
+        if config is not None:
+            from . import configs
+            got = configs.load(config)
+            if got is None:
+                raise Refused("no such configuration")
+            rules, name = got, got["name"]
+            taken = {s["id"] for s in store.strategies(self.root)}
+            ident = next(x for x in (got["id"] if n == 1 else f"{got['id']}-{n}" for n in range(1, 100))
+                         if x not in taken)
         try:
-            return {"draft": store.create(self.root, ident=ident, name=name, rules=copy.deepcopy(NEW_RULES),
-                                          now=_now(self.clock))}
+            return {"draft": store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock))}
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
 
@@ -406,7 +418,9 @@ def handler(editor: Editor, *, preview=None, levels=None):
             path, body = self.path.split("?")[0], self._body()
             try:
                 if path == "/api/strategies/new":
-                    return self._send(200, editor.create(str(body.get("id", "")), str(body.get("name", ""))))
+                    cfg = body.get("config")
+                    return self._send(200, editor.create(str(body.get("id", "")), str(body.get("name", "")),
+                                                         config=None if cfg is None else str(cfg)))
                 if path == "/api/strategies/preview" and preview is not None:
                     return self._send(200, preview(body))
                 if path == "/api/strategies/levels" and levels is not None:

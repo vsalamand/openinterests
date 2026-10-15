@@ -14,7 +14,7 @@ from openinterests.research.momentum_breakout import record as rec
 from openinterests.research.momentum_breakout import ui
 
 from . import document as doc
-from . import composition, momentum, store, words
+from . import composition, configs, momentum, store, words
 
 h = ui.h
 CSS = ("<style>.row .pill.draft{background:#2A2210;color:#FBBF24}.row .pill.obs{background:#0F1D33;color:#58A6FF}.row .pill:not(.on):not(.draft):not(.obs){background:#1C1C20;color:#9A9A96}.vsum{margin:12px 0 4px;display:grid;gap:6px;font-size:14px}.vsum div{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.vsum dt{color:#9A9A96}.vsum dd{margin:0;line-height:1.45}.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
@@ -76,13 +76,22 @@ def catalogue(root, *, fiches=()) -> str:
            '</div></div></div><div id="oinewform" hidden '
            'style="margin:8px 16px"><input id="oiname" placeholder="Name" style="width:100%;padding:10px;border-radius:10px;'
            'border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:inherit"><p class="say" id="oinewsay"></p></div>'
+           #: THE INITIAL CONFIGURATIONS (Vincent, 2026-10-15): one row each, its name and side; a choice creates a draft
+           + '<div id="oinewcfg" hidden>' + "".join(
+               f'<div class="row" data-cfg="{h(x["config"])}" tabindex="0" style="cursor:pointer"><div class="mid">'
+               f'<div class="name">{h(x["name"])}</div></div></div>' for x in configs.listing()) + '</div>'
            '<script>(function(){var b=document.getElementById("oinew"),f=document.getElementById("oinewform"),'
-           'i=document.getElementById("oiname");b.onclick=function(){f.hidden=false;i.focus();};i.onkeydown=function(e){'
+           'g=document.getElementById("oinewcfg"),i=document.getElementById("oiname");'
+           'function say(t){document.getElementById("oinewsay").textContent=t;}'
+           'function make(body){fetch("/api/strategies/new",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},'
+           'body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){if(r.status!==200){'
+           'say(j.say||"Not created.");return;}location.href="strategies/edit/?id="+j.draft.id;'
+           '});}).catch(function(){say("The strategy editor is not running.");});}'
+           'b.onclick=function(){f.hidden=false;g.hidden=false;i.focus();};i.onkeydown=function(e){'
            'if(e.key!=="Enter")return;var n=i.value.trim(),id=n.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");'
-           'fetch("/api/strategies/new",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},'
-           'body:JSON.stringify({id:id,name:n})}).then(function(r){return r.json().then(function(j){if(r.status!==200){'
-           'document.getElementById("oinewsay").textContent=j.say||"Not created.";return;}location.href="strategies/edit/?id="+id;'
-           '});}).catch(function(){document.getElementById("oinewsay").textContent="The strategy editor is not running.";});};})();'
+           'make({id:id,name:n});};'
+           'Array.prototype.forEach.call(g.querySelectorAll("[data-cfg]"),function(r){r.onclick=function(){make({config:r.dataset.cfg});};'
+           'r.onkeydown=function(e){if(e.key==="Enter")make({config:r.dataset.cfg});};});})();'
            '</script>')
     archive = "".join(
         f'<a class="row" href="strategies/{h(s["id"])}/edit/"><div class="mid"><div class="name">{h(s["name"])}</div>'

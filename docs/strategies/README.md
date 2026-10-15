@@ -72,20 +72,12 @@ unchanged by the base definition (both still read as « a base, not a trend »).
 
 ## Creating a version from a file
 
-**No import path exists today.** The Builder creates a strategy only from « + New strategy »
-(a name, then the new-strategy defaults: `editor.py::NEW_RULES` through
-`POST /api/strategies/new`); no route or control takes a document. So, today, Vincent
-composes each version by hand in the Builder, the file and the table above as the recipe —
-every criterion, role and module in them is one the Builder offers — then saves it. Any
-difference shows as a different version, nothing more.
-
-**The smallest import, proposed — not built without Vincent's go.** `POST /api/strategies/new`
-takes an optional `config`, the name of a file of `docs/strategies/configs/` (deployed with the
-code); the draft is created from that file's rules through the existing `store.create`, which
-already validates them as an editor's (nothing saved, observed or activated). On the page,
-« + New strategy » offers the eleven configurations by name beside the blank one. Vincent then
-opens the draft and presses Save — creation stays his gesture. About thirty lines and one test;
-the new choice on « + New strategy » is a visible change, so it waits for his validation first.
+« + New strategy » (Strategies page) offers the eleven configurations by name and side under
+the blank start (Vincent, 2026-10-15). Choosing one creates its **draft only** — through
+`store.create`, the file's rules exactly, its own id (« -2 » when taken) — and opens it in the
+Builder, where every setting stays modifiable. No version is written: Vincent presses Save
+himself; Observe and Activate stay separate gestures. `POST /api/strategies/new` takes
+`{"config": "<file name>"}`; `strategies/configs.py` reads only the files of this folder.
 
 ## The decisions, all accepted on 2026-10-15
 
