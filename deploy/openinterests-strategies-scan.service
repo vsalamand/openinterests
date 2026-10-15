@@ -11,6 +11,8 @@ WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py --requests
 ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service
+# THE CARDS' PICTURES (Vincent, 2026-10-15), as after the engine's pass
+ExecStartPost=/bin/systemctl start --no-block openinterests-momentum-charts.service
 TimeoutStartSec=1500
 Nice=10
 MemoryMax=300M

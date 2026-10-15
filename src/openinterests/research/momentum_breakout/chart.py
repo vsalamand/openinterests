@@ -612,16 +612,40 @@ def _awaiting_a_decision(f: dict) -> bool:
             and f["execution"]["state"] == "not entered")
 
 
-def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
-    """The card's picture of every plan still awaiting a decision, from the
-    candles closed by `now_ms` — redrawn when a newer 4h candle has closed,
-    removed once the plan no longer awaits one. A picture that fails is
-    named, and the card falls back to its text."""
+def _fiches(root, now_ms: int) -> list:
+    """EVERY CARD'S FICHE (Vincent, 2026-10-15: « Les charts ne s'affichent plus avec les cards de trade sur
+    Telegram »): since Momentum recommends through the common path (2026-10-11), a card is a recommendation's —
+    read in the plan shape its trade page reads (`recommendations.as_fiche`) — beside the former plans kept to
+    their end. One rule for all strategies: the same `_awaiting_a_decision`, the same picture."""
+    from openinterests.research import recommendations as recs
     from .record import Store
+    return list(Store(root).all()) + [recs.as_fiche(r, events=recs.events_of(root, r["id"]), now_ms=now_ms)
+                                      for r in recs.read(root) if r.get("status") == "open"]
+
+
+def card_payload(f: dict, candles: list, *, now_ms: int) -> dict:
+    """THE CARD'S PICTURE of a fiche: the chart before the trade (`payload`), a recommendation's A·B·C read from
+    the trigger the engine recorded, as its trade page draws them; a short's worst entry left to its zones —
+    the picture names its limit line « Buy limit » (`DRAW_JS`), a long's word."""
+    p = payload(f, candles, mode="pre", until_ms=now_ms)
+    short = f.get("direction") == "short"
+    if f.get("rec_signal") is not None:
+        trig = trigger_payload(f["rec_signal"].get("trigger"), short=short)
+        p["abc"] = (trig or {}).get("abc") or p["abc"]
+    if short:
+        p["limit"] = None
+    return p
+
+
+def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
+    """The card's picture of every plan or recommendation still awaiting a
+    decision, from the candles closed by `now_ms` — redrawn when a newer 4h
+    candle has closed, removed once it no longer awaits one. A picture that
+    fails is named, and the card falls back to its text."""
     folder = Path(root) / CHARTS_DIR
     out = {"rendered": [], "kept": [], "removed": [], "skipped": [], "failed": {}}
     wanted = set()
-    for f in Store(root).all():
+    for f in _fiches(root, now_ms):
         if not _awaiting_a_decision(f):
             continue
         candles = [k for k in load_candles(root, f["instrument"]) if k["t"] + H4_MS <= now_ms]
@@ -640,7 +664,7 @@ def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
             pass
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            render(payload(f, candles, mode="pre", until_ms=now_ms), png)
+            render(card_payload(f, candles, now_ms=now_ms), png)
             meta.write_text(json.dumps({"close_ms": close, "rendered_ms": now_ms}))
             out["rendered"].append(f["plan_id"])
         except Exception as exc:                        # noqa: BLE001

@@ -221,12 +221,15 @@ class Service:
         self.web = web_decide.Desk(self, web_decide.Sessions(repertoire / web_decide.SESSIONS))
 
     def _photo(self, proposition):
-        """The card's picture of a Momentum plan (its 4h chart, drawn after
-        the detection with only what was known then), or None."""
+        """The card's picture (its 4h chart, drawn by the cards' pictures run
+        with only what was known then), or None — a recommendation's, of any
+        strategy, by its id; a former Momentum plan's by its plan's (Vincent,
+        2026-10-15: every card had lost its chart since 2026-10-11)."""
         from ...momentum_breakout import chart
         from ...momentum_breakout.intention import plan_id_of
+        from ... import recommendations_telegram as rt
         try:
-            plan_id = plan_id_of(proposition)
+            plan_id = rt.rec_id_of(proposition) if rt.is_recommendation(proposition) else plan_id_of(proposition)
             path = chart.picture_path(self._momentum, plan_id) if plan_id else None
         except Exception:                               # noqa: BLE001
             return None

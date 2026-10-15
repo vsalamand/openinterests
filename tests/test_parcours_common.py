@@ -303,3 +303,65 @@ def test_what_is_shown_is_what_is_sent(tmp_path, sdk_types, which, channel):
     s.tn.cycle(dt=11)
     [protection] = s.tn.stops().values()
     assert protection["side"] == "A" and protection["trigger"] == stop and protection["sz"] == sent_qty
+
+
+# -- the card's picture, for every strategy (Vincent, 2026-10-15: « Les charts ne s'affichent plus avec les cards
+#    de trade sur Telegram ») ---------------------------------------------------------------------------------------
+
+def _drawer(drawn):
+    def render(p, path):
+        drawn[Path(path).name] = p
+        Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 64)
+    return render
+
+
+@pytest.mark.parametrize("which", ["momentum", "other"])
+def test_every_strategy_s_card_opens_as_its_4h_chart(tmp_path, sdk_types, which):
+    """Since Momentum recommends through the common path (2026-10-11), every card is a recommendation's: its
+    picture is drawn by the cards' pictures run (`momentum_charts.py`) from the candles the engine kept, and
+    the card opens as that picture, its caption the card's very text — one rule, whatever the strategy."""
+    s = Path_(tmp_path)
+    ident, name, coin, _ = STRATEGIES[which]
+    r = s.recs[which]
+    s.propose()
+    drawn = {}
+    out = chart.refresh_pictures(s.tn.sc.root, now_ms=s.tn.sc.t * 1000, render=_drawer(drawn))
+    assert {x["id"] for x in s.recs.values()} <= set(out["rendered"]), out
+    picture = chart.picture_path(s.tn.sc.root, r["id"])
+    p = drawn[picture.name]
+    assert (p["coin"], p["mode"]) == (coin, "pre") and p["bars"]
+    assert p["bars"][-1]["time"] * 1000 + H4 <= s.tn.sc.t * 1000              # closed candles only
+    assert (p["stop"], p["target"]) == (float(r["stop"]), float(r["target"]["price"]))
+    s.tap("o", s.proposal(r["id"])["message_id"], r["id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    sent = s.tn.sc.double.envoyes[card]
+    assert sent.get("photo") == str(picture), "the card left without its chart"
+    assert sent["text"].splitlines()[0] == f"<b>{name}</b>" and "· Testnet order" in sent["text"].splitlines()[1]
+    if which == "other":
+        #: THE CAPTION IS THE VALIDATED CARD, unchanged: the picture adds no word
+        assert sent["text"] == (HERE / "telegram" / "rec-card-order-possible.html").read_text(encoding="utf-8")
+
+
+def test_a_recommendation_s_picture_goes_once_it_awaits_no_decision(tmp_path, sdk_types):
+    """Filled, or past its validity: its picture is removed, like a former plan's."""
+    s = Path_(tmp_path)
+    root, now = s.tn.sc.root, s.tn.sc.t * 1000
+    chart.refresh_pictures(root, now_ms=now, render=_drawer({}))
+    filled, expired = s.recs["momentum"], s.recs["other"]
+    recs.note(root, filled["id"], {"kind": "filled", "entry_price": "3.46", "size": "10", "at_ms": now})
+    out = chart.refresh_pictures(root, now_ms=expired["valid_until_ms"] + 1, render=_drawer({}))
+    assert sorted(out["removed"]) == sorted([filled["id"], expired["id"]])
+    assert not chart.picture_path(root, filled["id"]).exists() and not chart.picture_path(root, expired["id"]).exists()
+
+
+def test_a_short_s_picture_names_no_buy_limit(tmp_path, sdk_types):
+    """The picture's « Buy limit » line is a long's (`DRAW_JS`): a short's picture draws its worst entry
+    through its zones only, never under a buy's name."""
+    s = Path_(tmp_path)
+    r = dict(s.recs["other"], direction="short", stop="3.80", target={"price": "3.10", "kind": "weekly swing low"},
+             entry={"reference_price": "3.45", "worst_entry": "3.40", "how": "the signal close"})
+    s.write(r)
+    drawn = {}
+    chart.refresh_pictures(s.tn.sc.root, now_ms=s.tn.sc.t * 1000, render=_drawer(drawn))
+    p = drawn[chart.picture_path(s.tn.sc.root, r["id"]).name]
+    assert p["limit"] is None and (p["stop"], p["target"]) == (3.80, 3.10)
