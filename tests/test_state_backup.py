@@ -3,8 +3,9 @@
 What cannot be rebuilt lives under /var/lib/openinterests only: the strategies and their activations, the
 recommendations, the plans and their follow, the Testnet GO files and trades, the approval registries, the
 captured asset contexts, the spot trades store. Before: no copy anywhere — a lost disk lost the campaign's
-record. Now a daily archive goes to an object store off the VPS; secrets and re-fetchable caches stay out;
-the restore rebuilds the same tree, byte for byte, or refuses."""
+record. Now the existing GitHub backup workflow pulls a daily archive over SSH, restores it before keeping
+it, and keeps it a bounded number of days; secrets and re-fetchable caches stay out; the restore rebuilds the
+same tree, byte for byte, or refuses."""
 from __future__ import annotations
 
 import gzip
@@ -19,7 +20,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-DEPLOY = ROOT / "deploy"
 
 #: the production tree, in miniature: (path, kept?)
 TREE = {
@@ -164,84 +164,51 @@ def test_a_member_outside_the_state_is_refused(tmp_path):
     assert not (tmp_path / "etc").exists()
 
 
-# -- off the VPS: an S3-compatible object store (Scaleway Object Storage), signed by hand ------------
+# -- off the VPS: the existing GitHub workflow pulls the archive over SSH, restores it, keeps it N days ----
 
-class FakeStore:
-    """An object store in memory: PUT keeps the body and answers its MD5 as ETag, GET returns it. It checks
-    that every request is signed for the bucket's region."""
-
-    def __init__(self):
-        self.objects = {}
-
-    def __call__(self, method, url, headers, body):
-        assert headers["Authorization"].startswith("AWS4-HMAC-SHA256 Credential=AK/")
-        assert "/fr-par/s3/aws4_request" in headers["Authorization"]
-        assert headers["x-amz-content-sha256"] == hashlib.sha256(body or b"").hexdigest()
-        if method == "PUT":
-            self.objects[url] = body
-            return 200, {"ETag": '"%s"' % hashlib.md5(body).hexdigest()}, b""
-        if method == "GET":
-            return (200, {}, self.objects[url]) if url in self.objects else (404, {}, b"<NoSuchKey/>")
-        raise AssertionError(method)
-
-
-ENV = {"OI_BACKUP_ENDPOINT": "https://s3.fr-par.scw.cloud", "OI_BACKUP_REGION": "fr-par",
-       "OI_BACKUP_BUCKET": "oi-state", "OI_BACKUP_ACCESS_KEY": "AK", "OI_BACKUP_SECRET_KEY": "SK"}
-
-
-def test_the_daily_backup_goes_off_the_vps_and_a_day_comes_back(tmp_path):
-    m, state, store = script(), tmp_path / "openinterests", FakeStore()
+def test_the_archive_written_on_stdout_restores_identical(tmp_path):
+    """The workflow runs `archive --out -` over SSH and writes what comes out to a file: that stream restores
+    the same tree, byte for byte."""
+    m, state = script(), tmp_path / "openinterests"
     make_tree(state)
     before = kept(state)
-    assert m.main(["backup", "--root", str(state), "--work", str(tmp_path / "work")], ENV,
-                  http=store, clock=lambda: 1_791_900_000) == 0
-    assert list(store.objects) == ["https://s3.fr-par.scw.cloud/oi-state/state/2026-10-13.tar.gz"]
-    assert list((tmp_path / "work").iterdir()) == [], "no local copy left behind"
+    sink = io.BytesIO()
+    assert m.main(["archive", "--out", "-", "--root", str(state)], stdout=sink, clock=lambda: 1_791_900_000) == 0
+    (tmp_path / "state.tar.gz").write_bytes(sink.getvalue())
     shutil.rmtree(state)
-    assert m.main(["restore", "--day", "2026-10-13", "--into", str(state), "--work", str(tmp_path / "work")],
-                  ENV, http=store) == 0
+    assert m.main(["restore", "--archive", str(tmp_path / "state.tar.gz"), "--into", str(state)]) == 0
     assert snapshot(state) == before
 
 
-def test_an_upload_the_store_did_not_keep_whole_fails_the_backup(tmp_path):
-    m, state = script(), tmp_path / "s"
-    make_tree(state)
-
-    def lossy(method, url, headers, body):
-        return 200, {"ETag": '"0000"'}, b""
-    assert m.main(["backup", "--root", str(state), "--work", str(tmp_path / "w")], ENV, http=lossy,
-                  clock=lambda: 1_791_900_000) == 1
-
-
-def test_without_its_store_the_backup_refuses_rather_than_pretend(tmp_path):
-    m, state = script(), tmp_path / "s"
-    make_tree(state)
-    assert m.main(["backup", "--root", str(state)], {}, http=FakeStore()) == 2
-
-
-def test_the_signature_is_the_one_aws_documents():
-    """AWS Signature Version 4, the documented GET Object example (S3 API reference, « Signature Calculations
-    for the Authorization Header: Transferring Payload in a Single Chunk »)."""
+def test_an_archive_that_is_not_one_is_refused(tmp_path):
     m = script()
-    auth = m.authorization(
-        method="GET", host="examplebucket.s3.amazonaws.com", path="/test.txt",
-        headers={"range": "bytes=0-9",
-                 "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                 "x-amz-date": "20130524T000000Z"},
-        region="us-east-1", access="AKIAIOSFODNN7EXAMPLE", secret="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
-    assert auth == ("AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,"
-                    "SignedHeaders=host;range;x-amz-content-sha256;x-amz-date,"
-                    "Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41")
+    (tmp_path / "state.tar.gz").write_bytes(b"")
+    assert m.main(["restore", "--archive", str(tmp_path / "state.tar.gz"), "--into", str(tmp_path / "x")]) == 2
+    assert m.main(["archive"]) == 2
 
 
-def test_the_units_run_daily_light_and_say_their_failure():
-    service = (DEPLOY / "openinterests-state-backup.service").read_text()
-    assert "EnvironmentFile=/etc/openinterests/backup.env" in service
-    assert "OnFailure=openinterests-alert@%n.service" in service
-    assert "scripts/machine/state_backup.py backup" in service
-    assert "approval.env" not in service and "testnet.env" not in service and "paper.env" not in service
-    assert "IOSchedulingClass=idle" in service and "Nice=19" in service
-    timer = (DEPLOY / "openinterests-state-backup.timer").read_text()
-    assert "OnCalendar=*-*-* 03:17:00 UTC" in timer and "Persistent=true" in timer
-    install = (DEPLOY / "install-backup.sh").read_text()
-    assert "/etc/openinterests/backup.env" in install and "systemctl enable --now openinterests-state-backup.timer" in install
+WORKFLOW = ROOT / ".github" / "workflows" / "backup.yml"
+
+
+def test_the_existing_workflow_copies_daily_verifies_the_restore_and_keeps_a_bounded_number_of_days():
+    import yaml
+    flow = yaml.safe_load(WORKFLOW.read_text())
+    on = flow.get("on", flow.get(True))
+    assert on["schedule"] == [{"cron": "17 3 * * *"}] and "workflow_dispatch" in on
+    steps = flow["jobs"]["backup"]["steps"]
+    runs = [s.get("run", "") for s in steps]
+    pull = next(r for r in runs if "ssh " in r)
+    assert "scripts/machine/state_backup.py archive --out -" in pull and "nice -n 19" in pull
+    #: the restore is played on the runner BEFORE the artifact is kept
+    restore = next(i for i, r in enumerate(runs) if "state_backup.py restore --archive state.tar.gz" in r)
+    upload = next(i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/upload-artifact@"))
+    assert restore < upload
+    keep = steps[upload]["with"]
+    assert keep["path"] == "state.tar.gz" and keep["if-no-files-found"] == "error"
+    assert keep["retention-days"] == "${{ env.RETENTION_DAYS }}" and 1 <= int(flow["env"]["RETENTION_DAYS"]) <= 7
+    #: no history that grows for ever: nothing pushed, no branch written
+    text = WORKFLOW.read_text()
+    assert "git push" not in text and "git commit" not in text and flow["permissions"] == {"contents": "read"}
+    #: the secrets it uses are the SSH access it already had, and nothing else
+    import re
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"VPS_SSH_KEY", "VPS_USER", "VPS_HOST"}

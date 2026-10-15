@@ -1,69 +1,69 @@
 name: backup
-# Sauvegarde hors site des journaux du VPS vers la branche `vps-data-backup`.
+# LA COPIE QUOTIDIENNE HORS VPS DE L'ÉTAT DE PRODUCTION (Vincent, 2026-10-15).
 #
-# SIMPLIFIÉE LE 2026-09-18 (décision Vincent). La copie quotidienne générale
-# des données de recherche est arrêtée : la collecte legacy (bande brute
-# hlwal_*, seaux hlflow_5m_*, positions hlpos_*, séries cinq minutes), le
-# shadow de la Stratégie Positionnement et ses archives sont retirés du VPS
-# et ne grandissent plus. Leur dernière copie est le tag immuable
-# `copie-froide-2026-09-17` (commit 648fd99 de cette branche), dont le
-# message déclare les limites — les snapshots forward `data/hl/forward_*`
-# n'y sont PAS : ce workflow copiait l'archive avec `cp -f backup/*`, qui
-# ignore un sous-dossier. Le mécanisme est conservé pour la prochaine
-# sauvegarde réellement critique, celle des journaux de Machine V2 sur le
-# VPS quand ils existeront : intentions, décisions d'approbation, journal
-# d'exécution, ordres et fills rapprochés, soldes datés et rapports du
-# canary. Ils ne sont pas encore écrits sur le VPS ; PAYLOAD est donc vide
-# et un lancement à vide ÉCHOUE — un succès qui ne sauvegarde rien serait
-# la classe de défaut que la version précédente a portée dix-huit jours.
+# Le même canal que depuis juillet — un runner GitHub qui tire les données du
+# VPS par SSH avec la clé qu'il détient déjà (VPS_SSH_KEY) : rien ne s'installe
+# sur le VPS, aucun secret n'y est ajouté. Ce qui change : le contenu et la
+# destination.
 #
-# Plus de planification : lancement à la main seulement.
+# - LE CONTENU : `scripts/machine/state_backup.py archive`, lancé sur le VPS,
+#   écrit sur sa sortie l'archive de /var/lib/openinterests — ce qui ne se
+#   reconstruit pas (stratégies, recommandations, plans et leur suivi, GO et
+#   trades Testnet, registres d'approbation, contextes de marché capturés,
+#   magasin spot), JAMAIS un secret ni un cache que le code refait.
+# - LA PREUVE : avant d'être gardée, l'archive est RESTAURÉE sur le runner dans
+#   un dossier vide, chaque fichier contre l'empreinte de son manifeste. Une
+#   archive qu'on ne sait pas restaurer n'est pas une sauvegarde : le run échoue.
+# - LA DESTINATION : un artefact du run, gardé RETENTION_DAYS jours puis effacé
+#   par GitHub. Plus de commit sur la branche `vps-data-backup` : l'historique
+#   git d'un dépôt ne s'efface pas sans réécriture, et grossirait le dépôt de
+#   code chaque jour. La branche et le tag `copie-froide-2026-09-17` restent
+#   tels quels.
+#
+# RESTAURER : `gh run download <run> -n state-<date>` donne state.tar.gz ;
+# puis `python scripts/machine/state_backup.py restore --archive state.tar.gz
+# --into <dossier vide>` (voir le corps de la PR qui l'a introduit).
 on:
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch: {}
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: backup
+  cancel-in-progress: false
+env:
+  RETENTION_DAYS: "7"
 jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      # Chemins relatifs à ~/openinterests/data sur le VPS, séparés par des
-      # espaces. Vide tant que les journaux de Machine V2 n'existent pas.
-      PAYLOAD: ""
     steps:
-      - name: Refuse an empty payload
-        run: |
-          if [ -z "${PAYLOAD// }" ]; then
-            echo "::error::backup: PAYLOAD vide — rien à sauvegarder n'est encore écrit sur le VPS (décision Vincent 2026-09-18) ; la copie froide est le tag copie-froide-2026-09-17"
-            exit 1
-          fi
       - uses: actions/checkout@v4
-      - name: Fetch the payload from the VPS (every file must exist)
+      - name: Pull the archive from the VPS (never a secret, never a cache)
         run: |
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          mkdir -p backup
-          # Pas de --ignore-failed-read : un fichier déclaré absent est un échec.
-          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
+          set -euo pipefail
+          KEY=$(mktemp "${RUNNER_TEMP}/oi-backup-key.XXXXXX")
+          trap 'rm -f "$KEY"' EXIT
+          chmod 600 "$KEY"
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > "$KEY"
+          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY" \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            "cd ~/openinterests/data && tar czf - $PAYLOAD" \
-            | tar xzf - -C backup
-          ls -laR backup
-      - name: Commit to the vps-data-backup branch
+            'nice -n 19 ionice -c3 ~/openinterests/.venv/bin/python ~/openinterests/scripts/machine/state_backup.py archive --out -' \
+            > state.tar.gz
+          test -s state.tar.gz
+          ls -l state.tar.gz
+      - name: Restore it here, every file against its digest — or keep nothing
         run: |
-          git config user.name "openinterests-backup"
-          git config user.email "backup@users.noreply.github.com"
-          if git fetch origin vps-data-backup:vps-data-backup 2>/dev/null; then
-            git checkout vps-data-backup
-          else
-            git checkout --orphan vps-data-backup
-            git rm -rf --quiet . 2>/dev/null || true
-          fi
-          mkdir -p data
-          # -r : les sous-dossiers voyagent avec leur arborescence.
-          cp -rf backup/. data/
-          git add -f data/
-          git diff --cached --quiet && { echo "nothing new to back up"; exit 0; }
-          git commit -m "backup: VPS data $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push origin vps-data-backup
+          set -euo pipefail
+          python3 scripts/machine/state_backup.py restore --archive state.tar.gz --into "${RUNNER_TEMP}/restore-check"
+          find "${RUNNER_TEMP}/restore-check" -type f | wc -l
+          rm -rf "${RUNNER_TEMP}/restore-check"
+          echo "DAY=$(date -u +%F)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: state-${{ env.DAY }}
+          path: state.tar.gz
+          retention-days: ${{ env.RETENTION_DAYS }}
+          compression-level: 0
+          if-no-files-found: error
