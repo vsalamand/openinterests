@@ -75,7 +75,10 @@ onze configurations semées en brouillons inactifs (#958), tolérance « stale d
 empreinte de 221 entrées. Relu : porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7`
 63,94 USDC, 0 position, 0 ordre. Antérieur : ouverture du 2026-10-14 sur `3f09b982` (#950, #913, #952) ;
 INJ #59 sorti au stop le 2026-10-15 02:22 UTC (net −4,71 $, −1,00R). Scénarios constatés S1 PYTH #76,
-S2 PYTH #77, S3 écrans, S4 INJ #59. Reste le bilan du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
+S2 PYTH #77, S3 écrans, S4 INJ #59. Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
+et les onze configurations initiales v1 des six familles (`docs/strategies/configs/`) ; Ttttt inactive, ggger
+archivée. Réglages conservés jusqu'au terme ; une famille sans signal n'est pas déclarée défaillante pour cette
+seule raison. Compte 63,94 USDC, 0 position, 0 ordre.
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
@@ -103,7 +106,11 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    différente ou le disjoncteur. *Vincent* : Approve et Confirm. *Claude* : chaque envoi, protection et
    sortie relus dans le journal du trader et sur Testnet.
 2. **Le bilan de campagne** — le livrable de la décision suivante : par trade, la décision, l'ordre
-   parti, le fill, la sortie et le résultat lus sur Testnet ; les écarts et les incidents. *Claude*.
+   parti, le fill, la sortie et le résultat lus sur Testnet ; les écarts et les incidents. *Claude* :
+   brouillon préparé dès le 2026-10-15, complété jusqu'au 2026-10-18. En parallèle : l'exploitation
+   minimale (PR `deploy/`/workflows ratifiées par Vincent), le CVD spot agrégé Binance + Coinbase
+   (écrans validés avant déploiement), la conclusion du mandat swing (lot 7). #964 part avec la
+   prochaine livraison utile ; le contexte BTC/ETH reste optionnel.
 3. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
    preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
    de mutations sur le SHA candidat, revue indépendante, GO explicite).
