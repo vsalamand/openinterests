@@ -33,16 +33,21 @@ ROOT = Path(__file__).resolve().parents[1]
 PULLBACK = json.loads((ROOT / "docs/strategies/configs/3-long-pullback-in-a-trend.json").read_text(encoding="utf-8"))
 SITE = "http://oi.test/"
 D1, C4, LAST = ref.D1, ref.C4, ref.LAST
+#: EACH VERDICT WITH ITS CRITERION'S PLACE, as the engine records it since #981 (2026-10-15): the version's criteria
+#: in order — A-B-C (0), EMA 21/50 (1), EMA 50/200 (2), ADX (3), Δ 24h ≤ (4), Δ 24h ≥ (5); a verdict without its place
+#: whose type the version holds twice is attributed to no row (`trade_top.by_criterion`)
 DETECTED = [
     {"at_ms": C4, "element": "m.structure_abc", "label": "Pullback in an uptrend (A–B–C)",
-     "value": "A 1.9641 · B 2.49 · C 1.9728"},
-    {"at_ms": D1, "element": "m.ema_vs_ema", "label": "EMA", "value": "EMA 50 0.00391 vs EMA 200 0.00368"},
-    {"at_ms": D1, "element": "m.adx", "label": "ADX", "value": "31.207"},
-    {"at_ms": C4, "element": "m.change", "label": "Δ 24h", "value": "-0.0412"}]
+     "value": "A 1.9641 · B 2.49 · C 1.9728", "criterion": 0},
+    {"at_ms": D1, "element": "m.ema_vs_ema", "label": "EMA", "value": "EMA 50 0.00391 vs EMA 200 0.00368",
+     "criterion": 2},
+    {"at_ms": D1, "element": "m.adx", "label": "ADX", "value": "31.207", "criterion": 3},
+    {"at_ms": C4, "element": "m.change", "label": "Δ 24h", "value": "-0.0412", "criterion": 4}]
 AGAIN = [
-    {"at_ms": D1, "element": "m.ema_vs_ema", "state": "pass", "value": "EMA 50 0.00392 vs EMA 200 0.00367"},
-    {"at_ms": D1, "element": "m.adx", "state": "pass", "value": "29.85"},
-    {"at_ms": LAST, "element": "m.change", "state": "pass", "value": "-0.0638"}]
+    {"at_ms": D1, "element": "m.ema_vs_ema", "state": "pass", "value": "EMA 50 0.00392 vs EMA 200 0.00367",
+     "criterion": 2},
+    {"at_ms": D1, "element": "m.adx", "state": "pass", "value": "29.85", "criterion": 3},
+    {"at_ms": LAST, "element": "m.change", "state": "pass", "value": "-0.0638", "criterion": 4}]
 #: the desk's answer to a position held: Close position
 OPEN = {"panel": "filled", "close": "open"}
 HELD = {"size": D("40"), "entry": D("2.031"), "pnl": D("-1.24"), "value": D("80"), "liq": D("1.62"),
