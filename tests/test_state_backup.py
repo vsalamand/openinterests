@@ -199,16 +199,29 @@ def test_the_existing_workflow_copies_daily_verifies_the_restore_and_keeps_a_bou
     runs = [s.get("run", "") for s in steps]
     pull = next(r for r in runs if "ssh " in r)
     assert "scripts/machine/state_backup.py archive --out -" in pull and "nice -n 19" in pull
-    #: the restore is played on the runner BEFORE the artifact is kept
-    restore = next(i for i, r in enumerate(runs) if "state_backup.py restore --archive state.tar.gz" in r)
-    upload = next(i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/upload-artifact@"))
-    assert restore < upload
-    keep = steps[upload]["with"]
-    assert keep["path"] == "state.tar.gz" and keep["if-no-files-found"] == "error"
-    assert keep["retention-days"] == "${{ env.RETENTION_DAYS }}" and 1 <= int(flow["env"]["RETENTION_DAYS"]) <= 7
+    assert "test -s " in pull
+    #: the restore is played on the runner BEFORE the archive is kept
+    restore = next(i for i, r in enumerate(runs) if 'state_backup.py restore --archive "$ARCHIVE"' in r)
+    keep = next(i for i, r in enumerate(runs) if "gh release upload" in r)
+    assert restore < keep
+    #: a bounded number of days: the oldest beyond KEEP_DAYS are deleted
+    assert 1 <= int(flow["env"]["KEEP_DAYS"]) <= 30 and "gh release delete-asset" in runs[keep]
     #: no history that grows for ever: nothing pushed, no branch written
     text = WORKFLOW.read_text()
-    assert "git push" not in text and "git commit" not in text and flow["permissions"] == {"contents": "read"}
+    assert "git push" not in text and "git commit" not in text and flow["permissions"] == {"contents": "write"}
     #: the secrets it uses are the SSH access it already had, and nothing else
     import re
     assert set(re.findall(r"secrets\.(\w+)", text)) == {"VPS_SSH_KEY", "VPS_USER", "VPS_HOST"}
+
+
+def test_the_retention_deletes_the_oldest_beyond_the_days_kept():
+    """The very pipeline of the workflow, played on 20 days of archives and a stranger file."""
+    import re
+    import subprocess
+    run = next(s["run"] for s in __import__("yaml").safe_load(WORKFLOW.read_text())["jobs"]["backup"]["steps"]
+               if "gh release delete-asset" in s.get("run", ""))
+    pipe = re.search(r"\| (grep -E .*?tail -n \+\$\(\(KEEP_DAYS \+ 1\)\))", run, re.S).group(1)
+    names = [f"state-2026-10-{d:02d}.tar.gz" for d in range(1, 21)] + ["notes.txt"]
+    out = subprocess.run(["bash", "-c", f"printf '%s\\n' \"$@\" | {pipe}", "_", *names], capture_output=True,
+                         text=True, env={"KEEP_DAYS": "14", "PATH": "/usr/bin:/bin"}, check=True).stdout.split()
+    assert out == [f"state-2026-10-{d:02d}.tar.gz" for d in (6, 5, 4, 3, 2, 1)]

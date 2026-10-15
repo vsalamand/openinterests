@@ -14,26 +14,31 @@ name: backup
 # - LA PREUVE : avant d'être gardée, l'archive est RESTAURÉE sur le runner dans
 #   un dossier vide, chaque fichier contre l'empreinte de son manifeste. Une
 #   archive qu'on ne sait pas restaurer n'est pas une sauvegarde : le run échoue.
-# - LA DESTINATION : un artefact du run, gardé RETENTION_DAYS jours puis effacé
-#   par GitHub. Plus de commit sur la branche `vps-data-backup` : l'historique
-#   git d'un dépôt ne s'efface pas sans réécriture, et grossirait le dépôt de
-#   code chaque jour. La branche et le tag `copie-froide-2026-09-17` restent
-#   tels quels.
+# - LA DESTINATION : un fichier par jour, `state-<date>.tar.gz`, attaché à la
+#   pré-version `state-backup` du dépôt ; au-delà de KEEP_DAYS fichiers, les
+#   plus anciens sont effacés. Mesuré le 2026-10-15 : 49 Mo par archive, environ
+#   +1,3 Mo par jour. Les fichiers d'une version n'entrent dans aucun quota du
+#   compte (chacun < 2 Go), à la différence des artefacts d'Actions (500 Mo en
+#   offre gratuite, atteints en deux semaines) ; et plus de commit sur la branche
+#   `vps-data-backup` : un historique git ne s'efface pas sans réécriture, et un
+#   fichier de plus de 100 Mo y est refusé (l'échec du 2026-09-18). La branche et
+#   le tag `copie-froide-2026-09-17` restent tels quels.
 #
-# RESTAURER : `gh run download <run> -n state-<date>` donne state.tar.gz ;
-# puis `python scripts/machine/state_backup.py restore --archive state.tar.gz
-# --into <dossier vide>` (voir le corps de la PR qui l'a introduit).
+# RESTAURER : `gh release download state-backup -p state-<date>.tar.gz`, puis
+# `python scripts/machine/state_backup.py restore --archive state-<date>.tar.gz
+# --into <dossier vide>`.
 on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch: {}
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: backup
   cancel-in-progress: false
 env:
-  RETENTION_DAYS: "7"
+  RELEASE: state-backup
+  KEEP_DAYS: "14"
 jobs:
   backup:
     runs-on: ubuntu-latest
@@ -47,23 +52,30 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           chmod 600 "$KEY"
           printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > "$KEY"
+          DAY=$(date -u +%F)
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY" \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
             'nice -n 19 ionice -c3 ~/openinterests/.venv/bin/python ~/openinterests/scripts/machine/state_backup.py archive --out -' \
-            > state.tar.gz
-          test -s state.tar.gz
-          ls -l state.tar.gz
+            > "state-$DAY.tar.gz"
+          test -s "state-$DAY.tar.gz"
+          ls -l "state-$DAY.tar.gz"
+          echo "ARCHIVE=state-$DAY.tar.gz" >> "$GITHUB_ENV"
       - name: Restore it here, every file against its digest — or keep nothing
         run: |
           set -euo pipefail
-          python3 scripts/machine/state_backup.py restore --archive state.tar.gz --into "${RUNNER_TEMP}/restore-check"
+          python3 scripts/machine/state_backup.py restore --archive "$ARCHIVE" --into "${RUNNER_TEMP}/restore-check"
           find "${RUNNER_TEMP}/restore-check" -type f | wc -l
           rm -rf "${RUNNER_TEMP}/restore-check"
-          echo "DAY=$(date -u +%F)" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: state-${{ env.DAY }}
-          path: state.tar.gz
-          retention-days: ${{ env.RETENTION_DAYS }}
-          compression-level: 0
-          if-no-files-found: error
+      - name: Keep it off the VPS, the last KEEP_DAYS days only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease \
+            --title "Production state backups" --notes "Daily archives of /var/lib/openinterests (.github/workflows/backup.yml)."
+          gh release upload "$RELEASE" "$ARCHIVE" --clobber
+          gh release view "$RELEASE" --json assets --jq '.assets[].name' | grep -E '^state-[0-9-]{10}\.tar\.gz$' \
+            | sort -r | tail -n +$((KEEP_DAYS + 1)) | while read -r old; do
+              gh release delete-asset "$RELEASE" "$old" --yes
+            done
+          gh release view "$RELEASE" --json assets --jq '.assets[] | "\(.name) \(.size)"'
