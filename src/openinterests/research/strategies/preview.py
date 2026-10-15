@@ -11,6 +11,7 @@ comes from the 5-minute captures under the root.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
@@ -107,9 +108,14 @@ def needs_4h_comparators(*docs) -> bool:
 
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
              oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False, oi_windows=(),
-             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None) -> tuple:
+             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False) -> tuple:
     """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself). The
-    engine passes its own `limit` and the capture it already read (`ctx`), read once a close."""
+    engine passes its own `limit` and the capture it already read (`ctx`), read once a close.
+
+    ONE DECOMPRESSION PER DAY FILE (measured 2026-10-15): each market's open interest of 72 h and 24 h before
+    decompressed a whole day file of captures again — two thirds of the engine pass's CPU. A caller that is ONE
+    THREAD (`one_thread`: the engine) reads the markets' lookups within `capture.memo`, which is process-wide and
+    so never entered by the editor's threads; the funding average stays outside it (its 288 captures, not kept)."""
     if not coins or len(coins) > limit:
         raise ValueError(f"a preview reads 1 to {limit} instruments")
     signal = now_ms // H4 * H4 - H4
@@ -137,36 +143,37 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
             four[n] = indicators.change(cs, 1)
     averages = funding_averages(root, coins, t) if funding_24h else {}
     out = {}
-    for coin in coins:
-        values = ctx["ctx"].get(coin)
-        reads = None if values is None else {"oi_now": values[0], "mark": values[1], "funding": values[3],
-                                             "day_notional": values[4]}
-        if values is None and ctx["ctx"]:
-            #: NOT A MARKET HYPERLIQUID SERVES: nothing more is read for it; `run` names it
-            out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t, daily=[], four_hours=[], ctx=None)
-            continue
-        d3, d1 = (oi_at or _oi_at(root))(coin, t)
-        deltas = {}
-        for iv in sorted(cvd):                          # one Binance request per contract and interval
-            try:
-                deltas[iv] = klines(coin, iv, now_ms - {"1h": 13, "4h": 40}.get(iv, DAILY_DAYS) * DAY,
-                                    now_ms if iv == "1h" else signal + H4)
-            except binance.Unavailable as exc:
-                deltas[iv] = str(exc)
-        bars = {}
-        for iv in sorted(intraday):                     # closed by the read instant, the last 300
-            step = cd.INTERVAL_MS[iv]
-            try:
-                bars[iv] = _closed(read(coin, iv, now_ms - (indicators.WINDOW + 2) * step, now_ms, pacer=pacer), step, now_ms)
-            except cd.Unavailable:
-                bars[iv] = f"{iv} candles not served"
-        out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t,
-                               daily=candles(coin, "1d", DAILY_DAYS), four_hours=candles(coin, "4h", 40),
-                               ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None,
-                               candles=bars or None, comparators_4h=four or None,
-                               oi_past={w: (capture.open_interest_at(root, coin, t - {"1h": 1, "4h": 4}[w] * 3_600_000)
-                                            if root else None) for w in oi_windows} or None,
-                               funding_24h=averages.get(coin))
+    with (capture.memo() if one_thread else nullcontext()):
+        for coin in coins:
+            values = ctx["ctx"].get(coin)
+            reads = None if values is None else {"oi_now": values[0], "mark": values[1], "funding": values[3],
+                                                 "day_notional": values[4]}
+            if values is None and ctx["ctx"]:
+                #: NOT A MARKET HYPERLIQUID SERVES: nothing more is read for it; `run` names it
+                out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t, daily=[], four_hours=[], ctx=None)
+                continue
+            d3, d1 = (oi_at or _oi_at(root))(coin, t)
+            deltas = {}
+            for iv in sorted(cvd):                          # one Binance request per contract and interval
+                try:
+                    deltas[iv] = klines(coin, iv, now_ms - {"1h": 13, "4h": 40}.get(iv, DAILY_DAYS) * DAY,
+                                        now_ms if iv == "1h" else signal + H4)
+                except binance.Unavailable as exc:
+                    deltas[iv] = str(exc)
+            bars = {}
+            for iv in sorted(intraday):                     # closed by the read instant, the last 300
+                step = cd.INTERVAL_MS[iv]
+                try:
+                    bars[iv] = _closed(read(coin, iv, now_ms - (indicators.WINDOW + 2) * step, now_ms, pacer=pacer), step, now_ms)
+                except cd.Unavailable:
+                    bars[iv] = f"{iv} candles not served"
+            out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t,
+                                   daily=candles(coin, "1d", DAILY_DAYS), four_hours=candles(coin, "4h", 40),
+                                   ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None,
+                                   candles=bars or None, comparators_4h=four or None,
+                                   oi_past={w: (capture.open_interest_at(root, coin, t - {"1h": 1, "4h": 4}[w] * 3_600_000)
+                                                if root else None) for w in oi_windows} or None,
+                                   funding_24h=averages.get(coin))
     instants = {"four_hours": signal + H4, "daily": signal // DAY * DAY, "read": t}
     return out, instants, ctx
 
