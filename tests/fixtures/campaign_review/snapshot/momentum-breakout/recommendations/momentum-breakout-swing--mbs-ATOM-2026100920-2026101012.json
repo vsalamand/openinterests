@@ -1,0 +1,95 @@
+{
+ "beyond_limits": [],
+ "close": "2026-10-11T00:00:00.000Z",
+ "direction": "long",
+ "entry": {
+  "how": "the mark at detection",
+  "reference_price": "1.951",
+  "worst_entry": "2.0445"
+ },
+ "events": [
+  {
+   "at": "2026-10-11T00:02:00.483Z",
+   "kind": "issued"
+  },
+  {
+   "at": "2026-10-13T00:02:00.523Z",
+   "kind": "expired"
+  }
+ ],
+ "id": "momentum-breakout-swing--mbs-ATOM-2026100920-2026101012",
+ "instrument": "ATOM",
+ "issued_at": "2026-10-11T00:02:00.483Z",
+ "network": "mainnet",
+ "risk": {
+  "base": "reference",
+  "base_amount": "500",
+  "base_set_at": "2026-09-29T18:51:36.375Z",
+  "estimate": true,
+  "loss": "5.000000",
+  "per_plan": "0.01",
+  "size": "40.00"
+ },
+ "schema": "strategy-recommendation/1",
+ "status": "expired",
+ "stop": "1.9195",
+ "strategy": {
+  "id": "momentum-breakout-swing",
+  "name": "Momentum Breakout Swing",
+  "sha256": "5347708599bade8cf3ceff5204b71999ae2a888cc229d973684a7aaf5ea3edef",
+  "version": 6
+ },
+ "target": {
+  "kind": "weekly swing high",
+  "price": "2.2947"
+ },
+ "valid_until": "2026-10-13T00:00:00.000Z",
+ "valid_until_ms": 1791849600000,
+ "verdicts": [
+  {
+   "at_ms": 1791590400000,
+   "element": "daily.close_vs_ema",
+   "value": "2.0649 vs 1.68354"
+  },
+  {
+   "at_ms": 1791590400000,
+   "element": "daily.rsi",
+   "value": "68.02947021530561321531261628"
+  },
+  {
+   "at_ms": 1791590400000,
+   "element": "daily.adx",
+   "value": "22.53731245176322158617971301"
+  },
+  {
+   "at_ms": 1791590400000,
+   "element": "daily.relative_strength_7d",
+   "value": "BTC \u00b7 ETH"
+  },
+  {
+   "at_ms": 1791676800000,
+   "element": "4h.structure_abc",
+   "value": "A 1.6457 \u00b7 B 2.1726 \u00b7 C 1.9196"
+  },
+  {
+   "at_ms": 1791676800000,
+   "element": "4h.change_24h",
+   "value": "-0.0546757712237880769044505787"
+  },
+  {
+   "at_ms": 1791676800000,
+   "element": "4h.change_7d",
+   "value": "0.135874308990398603433226651"
+  },
+  {
+   "at_ms": 1791417746506,
+   "element": "ctx.oi_vs_72h",
+   "value": "2085700.5400000003 vs 1616793.4200000002"
+  },
+  {
+   "at_ms": 1791676932033,
+   "element": "ctx.funding",
+   "value": "0.0000125"
+  }
+ ]
+}

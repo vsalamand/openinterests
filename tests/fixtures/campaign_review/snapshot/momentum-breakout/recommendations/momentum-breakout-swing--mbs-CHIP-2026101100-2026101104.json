@@ -1,0 +1,104 @@
+{
+ "beyond_limits": [],
+ "close": "2026-10-11T20:00:00.000Z",
+ "direction": "long",
+ "entry": {
+  "how": "the mark at detection",
+  "reference_price": "0.068777",
+  "worst_entry": "0.068101"
+ },
+ "events": [
+  {
+   "at": "2026-10-11T20:02:00.577Z",
+   "kind": "issued"
+  },
+  {
+   "at": "2026-10-13T20:02:00.878Z",
+   "kind": "expired"
+  }
+ ],
+ "id": "momentum-breakout-swing--mbs-CHIP-2026101100-2026101104",
+ "instrument": "CHIP",
+ "issued_at": "2026-10-11T20:02:00.577Z",
+ "network": "mainnet",
+ "risk": {
+  "base": "reference",
+  "base_amount": "500",
+  "base_set_at": "2026-09-29T18:51:36.375Z",
+  "estimate": true,
+  "loss": "4.998540",
+  "per_plan": "0.01",
+  "size": "734"
+ },
+ "schema": "strategy-recommendation/1",
+ "status": "expired",
+ "stop": "0.061291",
+ "strategy": {
+  "id": "momentum-breakout-swing",
+  "name": "Momentum Breakout Swing",
+  "sha256": "5347708599bade8cf3ceff5204b71999ae2a888cc229d973684a7aaf5ea3edef",
+  "version": 6
+ },
+ "target": {
+  "kind": "Hyperliquid all-time high",
+  "price": "0.14112"
+ },
+ "valid_until": "2026-10-13T20:00:00.000Z",
+ "valid_until_ms": 1791921600000,
+ "verdicts": [
+  {
+   "at_ms": 1791676800000,
+   "element": "daily.close_vs_ema",
+   "label": "Trend",
+   "value": "0.067837 vs 0.0447711"
+  },
+  {
+   "at_ms": 1791676800000,
+   "element": "daily.rsi",
+   "label": "RSI 14",
+   "value": "72.52717834180938052204897179"
+  },
+  {
+   "at_ms": 1791676800000,
+   "element": "daily.adx",
+   "label": "ADX 14",
+   "value": "24.95844736034694378178911931"
+  },
+  {
+   "at_ms": 1791676800000,
+   "element": "daily.relative_strength_7d",
+   "label": "Strength",
+   "value": "BTC \u00b7 ETH"
+  },
+  {
+   "at_ms": 1791748800000,
+   "element": "4h.structure_abc",
+   "label": "Pullback in an uptrend (A\u2013B\u2013C)",
+   "value": "A 0.051521 \u00b7 B 0.07186 \u00b7 C 0.061292"
+  },
+  {
+   "at_ms": 1791748800000,
+   "element": "4h.change_24h",
+   "label": "24h change",
+   "value": "0.036918258879503741511962299"
+  },
+  {
+   "at_ms": 1791748800000,
+   "element": "4h.change_7d",
+   "label": "7-day change",
+   "value": "0.423177863652332045215019322"
+  },
+  {
+   "at_ms": 1791489724201,
+   "element": "ctx.oi_vs_72h",
+   "label": "Open interest",
+   "value": "312066288.0 vs 219424768.0"
+  },
+  {
+   "at_ms": 1791748924365,
+   "element": "ctx.funding",
+   "label": "Funding",
+   "value": "0.0000125"
+  }
+ ]
+}

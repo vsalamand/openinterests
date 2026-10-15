@@ -1,0 +1,16 @@
+{"at": "2026-10-10T13:18:04.797Z", "by": "initial", "event": "activate", "sha256": "5347708599bade8cf3ceff5204b71999ae2a888cc229d973684a7aaf5ea3edef", "strategy": "momentum-breakout-swing", "version": 6, "via": "in service before the register"}
+{"at": "2026-10-10T13:18:04.797Z", "by": "Vincent", "event": "activate", "sha256": "61ee660cc61325d3c4304bb5517a95f5e9289ac33e68c8e6f7ccb427b437a04e", "strategy": "ttttt", "version": 3, "via": "builder"}
+{"at": "2026-10-12T08:20:59.455Z", "by": "Vincent", "event": "deactivate", "strategy": "ttttt", "version": 3, "via": "builder"}
+{"at": "2026-10-12T08:21:02.240Z", "by": "Vincent", "event": "activate", "sha256": "e5cd7742523f08da41c6ac4ff93fd549c06c76ef5ef43368710a6e83a95a043d", "strategy": "ttttt", "version": 4, "via": "builder"}
+{"at": "2026-10-15T11:10:51.349Z", "by": "Vincent", "event": "deactivate", "strategy": "ttttt", "version": 4, "via": "builder"}
+{"at": "2026-10-15T11:11:59.996Z", "by": "Vincent", "event": "activate", "sha256": "14d6905208e069ae87284e1257cbdd91d10a21b5c0aaa48b329c61614a801751", "strategy": "breakout-consolidation-long", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:12:33.664Z", "by": "Vincent", "event": "activate", "sha256": "91152d740246e9c46258515be25c6a7d6c5da69738be05dec4dad9f384e4ceea", "strategy": "breakout-consolidation-short", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:12:42.859Z", "by": "Vincent", "event": "activate", "sha256": "fac503ed9d114542ae26e5dfe4c985d7424471f88b8381bd00ceead8f2fc26c5", "strategy": "capitulation-reversal-long", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:13:04.896Z", "by": "Vincent", "event": "activate", "sha256": "17ea0a37968905e44eac2f604e1ef7876387424494c88b2929ce8bd00dc18a6e", "strategy": "deleveraging-short-a", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:13:10.991Z", "by": "Vincent", "event": "activate", "sha256": "d51228d68938d0f29f1242a30c46296ebfec4667c7ed48d612e9a2f59dace2a4", "strategy": "deleveraging-short-b", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:13:19.164Z", "by": "Vincent", "event": "activate", "sha256": "f18dbdefe78579049582a4232729e05bd0fc76f051501f73cb8a29c3fa2f925d", "strategy": "expansion-compression-long", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:13:28.410Z", "by": "Vincent", "event": "activate", "sha256": "2261df5c5a50dce4f36abfbe178bbd747cb155eadb93b656ea186256cbf924e7", "strategy": "expansion-compression-short", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:13:36.867Z", "by": "Vincent", "event": "activate", "sha256": "32ba71f0c40fb21656abf10d26e30897f144c8bdb5dd2ed9b72ccd7c03880c1b", "strategy": "pullback-trend-long", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:13:42.829Z", "by": "Vincent", "event": "activate", "sha256": "c9e623b400468f58d9a84a0c28814c79465bbc67ae2873af5c36eeeefd8ada55", "strategy": "pullback-trend-short", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:13:49.266Z", "by": "Vincent", "event": "activate", "sha256": "72065f6d459b253053c641764c7c2aeede44fa86f1c9c4a94c843397dea63a2e", "strategy": "rejected-breakout-long", "version": 1, "via": "builder"}
+{"at": "2026-10-15T11:13:54.515Z", "by": "Vincent", "event": "activate", "sha256": "14147d7009938f5c97458766fb5cfcfdb68beb3905bd1791f344cc1c6c7da685", "strategy": "rejected-breakout-short", "version": 1, "via": "builder"}

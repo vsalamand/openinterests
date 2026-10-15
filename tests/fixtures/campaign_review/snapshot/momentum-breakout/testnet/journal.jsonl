@@ -1,0 +1,30 @@
+{"candidate": "paper:momentum-breakout-swing", "event": "block", "t": 1791474832, "why": "Vincent 2026-10-08: campaign stopped to fix the RSI (indicators.rsi_last)"}
+{"candidate": "paper:momentum-breakout-swing", "event": "unblock", "run": "strategies-testnet-2026-10-11", "t": 1791704308, "why": "GO Vincent /checkpoint, campaign strategies-testnet-2026-10-11"}
+{"candidate": "paper:momentum-breakout-swing", "event": "block", "t": 1791705531, "why": "Vincent 2026-10-11: STOP on S1 and S2, new orders suspended, positions still followed"}
+{"boundary": 76, "candidate": "rec:ttttt", "cloid": "0x92f8d633f126c474fb7a9cd9d330140d", "coin": "PYTH", "event": "target", "intent": "open", "qty": 746.0, "reduce_only": false, "side": -1, "t": 1791836421}
+{"candidate": "rec:ttttt", "cloid": "0x92f8d633f126c474fb7a9cd9d330140d", "coin": "PYTH", "event": "ack", "oid": 62538464392, "t": 1791836422}
+{"candidate": "rec:ttttt", "cloid": "0x92f8d633f126c474fb7a9cd9d330140d", "coin": "PYTH", "event": "fill", "qty": 746.0, "t": 1791836422, "total": 746.0, "why": "exécuté à l'envoi"}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x92f8d633f126c474fb7a9cd9d330140d", "coin": "PYTH", "event": "reconciled", "t": 1791836423}
+{"boundary": 76001, "candidate": "paper:momentum-breakout-swing", "cloid": "0xdfe8e0b95d5852925f2bdae549b1d162", "coin": "PYTH", "event": "target", "intent": "protect", "kind": "stop", "qty": 746.0, "reduce_only": true, "side": 1, "t": 1791836424}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0xdfe8e0b95d5852925f2bdae549b1d162", "coin": "PYTH", "event": "ack", "oid": 62538466050, "t": 1791836425}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0xdfe8e0b95d5852925f2bdae549b1d162", "coin": "PYTH", "event": "stop", "t": 1791836425, "trigger_px": 0.08939}
+{"boundary": 76500, "candidate": "paper:momentum-breakout-swing", "cloid": "0x83a2d4cd1593f2636ab7e4392d18a8bc", "coin": "PYTH", "event": "target", "intent": "take_profit", "kind": "take_profit", "qty": 746.0, "reduce_only": true, "side": 1, "t": 1791836425}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x83a2d4cd1593f2636ab7e4392d18a8bc", "coin": "PYTH", "event": "ack", "oid": 62538467726, "t": 1791836426}
+{"boundary": 76901, "candidate": "paper:momentum-breakout-swing", "cloid": "0x0b153f1c9e9f727c25549247ef18881c", "coin": "PYTH", "event": "target", "intent": "close", "qty": 746.0, "reduce_only": true, "side": 1, "t": 1791881158}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x0b153f1c9e9f727c25549247ef18881c", "coin": "PYTH", "event": "ack", "oid": 62587418093, "t": 1791881163}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x0b153f1c9e9f727c25549247ef18881c", "coin": "PYTH", "event": "fill", "qty": 746.0, "t": 1791881163, "total": 746.0, "why": "exécuté à l'envoi"}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x0b153f1c9e9f727c25549247ef18881c", "coin": "PYTH", "event": "reconciled", "t": 1791881166}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x83a2d4cd1593f2636ab7e4392d18a8bc", "coin": "PYTH", "event": "reconciled", "t": 1791881167}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0xdfe8e0b95d5852925f2bdae549b1d162", "coin": "PYTH", "event": "reconciled", "t": 1791881167}
+{"boundary": 59, "candidate": "rec:momentum-breakout-swing", "cloid": "0xfe356020b357c81a6b5eb01171f7b1fd", "coin": "INJ", "event": "target", "intent": "open", "qty": 15.6, "reduce_only": false, "side": 1, "t": 1791893872}
+{"candidate": "rec:momentum-breakout-swing", "cloid": "0xfe356020b357c81a6b5eb01171f7b1fd", "coin": "INJ", "event": "ack", "oid": 62601294655, "t": 1791893873}
+{"candidate": "rec:momentum-breakout-swing", "cloid": "0xfe356020b357c81a6b5eb01171f7b1fd", "coin": "INJ", "event": "fill", "qty": 15.6, "t": 1791893873, "total": 15.6, "why": "exécuté à l'envoi"}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0xfe356020b357c81a6b5eb01171f7b1fd", "coin": "INJ", "event": "reconciled", "t": 1791893875}
+{"boundary": 59001, "candidate": "paper:momentum-breakout-swing", "cloid": "0x3d641d3651d4940ae9ec73c773279a8c", "coin": "INJ", "event": "target", "intent": "protect", "kind": "stop", "qty": 15.6, "reduce_only": true, "side": -1, "t": 1791893876}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x3d641d3651d4940ae9ec73c773279a8c", "coin": "INJ", "event": "ack", "oid": 62601297756, "t": 1791893877}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x3d641d3651d4940ae9ec73c773279a8c", "coin": "INJ", "event": "stop", "t": 1791893877, "trigger_px": 7.466}
+{"boundary": 59500, "candidate": "paper:momentum-breakout-swing", "cloid": "0x2f017c6173607b525cfe49bf23ab3e0d", "coin": "INJ", "event": "target", "intent": "take_profit", "kind": "take_profit", "qty": 15.6, "reduce_only": true, "side": -1, "t": 1791893877}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x2f017c6173607b525cfe49bf23ab3e0d", "coin": "INJ", "event": "ack", "oid": 62601300654, "t": 1791893878}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x2f017c6173607b525cfe49bf23ab3e0d", "coin": "INJ", "event": "reconciled", "t": 1792030956}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x3d641d3651d4940ae9ec73c773279a8c", "coin": "INJ", "event": "fill", "qty": 15.6, "t": 1792030956, "total": 15.6, "why": "établi par l'exchange"}
+{"candidate": "paper:momentum-breakout-swing", "cloid": "0x3d641d3651d4940ae9ec73c773279a8c", "coin": "INJ", "event": "reconciled", "t": 1792030956}
