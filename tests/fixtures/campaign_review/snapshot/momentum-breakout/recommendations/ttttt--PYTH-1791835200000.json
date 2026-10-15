@@ -1,0 +1,54 @@
+{
+ "beyond_limits": [
+  "stop 10.5 % from the worst allowed entry price \u2014 the trader's limit is 10 %"
+ ],
+ "close": "2026-10-12T20:00:00.000Z",
+ "direction": "short",
+ "entry": {
+  "how": "the close of the signal candle",
+  "reference_price": "0.081689",
+  "worst_entry": "0.080873"
+ },
+ "events": [
+  {
+   "at": "2026-10-12T20:02:00.454Z",
+   "kind": "issued"
+  }
+ ],
+ "id": "ttttt--PYTH-1791835200000",
+ "instrument": "PYTH",
+ "issued_at": "2026-10-12T20:02:00.454Z",
+ "network": "mainnet",
+ "risk": {
+  "base": "reference",
+  "base_amount": "500",
+  "base_set_at": "2026-09-29T18:51:36.375Z",
+  "estimate": true,
+  "loss": "4.992134",
+  "per_plan": "0.01",
+  "size": "586"
+ },
+ "schema": "strategy-recommendation/1",
+ "status": "open",
+ "stop": "0.089392",
+ "strategy": {
+  "id": "ttttt",
+  "name": "Ttttt",
+  "sha256": "e5cd7742523f08da41c6ac4ff93fd549c06c76ef5ef43368710a6e83a95a043d",
+  "version": 4
+ },
+ "target": {
+  "kind": "2 R",
+  "price": "0.063835"
+ },
+ "valid_until": "2026-10-13T20:00:00.000Z",
+ "valid_until_ms": 1791921600000,
+ "verdicts": [
+  {
+   "at_ms": 1791835200000,
+   "element": "divergence",
+   "label": "Divergence",
+   "value": "0.081904 \u2192 0.08736 \u00b7 RSI 65.7 \u2192 63.4"
+  }
+ ]
+}
