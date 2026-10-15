@@ -68,13 +68,14 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-14 18:57 UTC (GO Vincent) sur
-`3f09b98267cb537a096b73a12cc2f07149317af5` — release #950 (lots 1, 3, 4, 6a, 6b, plafond au capital alloué),
-collecteur Coinbase (#913), rendu des pages allégé et chargements flous (#952 : 5,5–5,8 s de CPU par minute,
-contre 16 s), jusqu'au 2026-10-18 18:00 UTC ; empreinte de 221 entrées. Relu : porte de retrait
-`refused_permission`, `campaign open`, compte `0x2e50…6ba7` 68,90 USDC (56,50 $ libres) à l'ouverture. INJ #59
-sorti au stop le 2026-10-15 02:22 UTC (net −4,71 $, −1,00R, frais et funding compris) : 0 position, 0 ordre,
-compte 63,94 USDC. Scénarios du GO actif constatés (S1 PYTH #76, S2 PYTH #77, S3 écrans, S4 INJ #59). Reste le bilan du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-15 11:08 UTC (GO Vincent) sur
+`13356c9a41b6ad33633adb2ff3cbb3a00347d082` — prix Testnet et « not listed » (#956), largeur de range (#957),
+onze configurations semées en brouillons inactifs (#958), tolérance « stale data » bornée à la passe du moteur
+(#959), titres du Builder (#961), liste Strategies en deux sections (#962) ; jusqu'au 2026-10-18 18:00 UTC,
+empreinte de 221 entrées. Relu : porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7`
+63,94 USDC, 0 position, 0 ordre. Antérieur : ouverture du 2026-10-14 sur `3f09b982` (#950, #913, #952) ;
+INJ #59 sorti au stop le 2026-10-15 02:22 UTC (net −4,71 $, −1,00R). Scénarios constatés S1 PYTH #76,
+S2 PYTH #77, S3 écrans, S4 INJ #59. Reste le bilan du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
