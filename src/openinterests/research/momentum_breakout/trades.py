@@ -405,7 +405,7 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
             #: THE SIGNAL'S TIMEFRAME FIRST, in every state (Vincent, 2026-10-13: PYTH #76's divergence is Daily)
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
                      abc=(trig or {}).get("abc") or p["abc"],
-                     cvd={"symbol": top["cvd_pair"]} if top.get("cvd_pair") else None)
+                     cvd=trade_view.cvd_param(top))
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.closed_page(
             f, top=top, p=p, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],

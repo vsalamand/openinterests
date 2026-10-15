@@ -17,7 +17,7 @@ import urllib.request
 from decimal import ROUND_HALF_UP, Decimal
 
 from . import capture as cap, chart, ui
-from .trade_view import CSS as _V6_CSS
+from .trade_view import CSS as _V6_CSS, cvd_param as _cvd_param
 from .record import ms
 
 D = Decimal
@@ -813,7 +813,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
                      abc=(trig or {}).get("abc") or p["abc"],
-                     cvd={"symbol": top["cvd_pair"]} if top.get("cvd_pair") else None)
+                     cvd=_cvd_param(top))
         p = dict(p, net=net, keys=chart.key_levels(f, float(n["basis"])),
                  held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
@@ -964,7 +964,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
                      abc=(trig or {}).get("abc") or p["abc"],
-                     cvd={"symbol": top["cvd_pair"]} if top.get("cvd_pair") else None)
+                     cvd=_cvd_param(top))
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,
                                         perps=perps(values, before=(oi_24h or {}).get(coin)),

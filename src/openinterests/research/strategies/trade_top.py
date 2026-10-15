@@ -406,10 +406,13 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
         #: THE PAGE'S DATA STALE (a blocking reason, v6): the candles or the rules read before the last close
         stale = [x for x in (kept if kept is not None and kept < last else None, check.get("stale_close_ms"))
                  if x is not None and not (running and x == last - H4)]
-        #: THE CVD IS READ ON BINANCE SPOT ALONE (`spot.live.cvd`): its source named as such, never an aggregate
-        cvd_source = "Binance spot" if "binance-spot" in lists.sources(f["instrument"]) else None
+        #: THE CVD NAMES THE VENUES IT SUMS (Vincent, 2026-10-15, `spot.live.combine`): the cached value's; not in the
+        #: cache, the page reads Binance spot alone (`ui.LIVE_JS`) and says so
+        held = (spot.get(f["instrument"]) or {}).get("cvd")
+        cvd_source = live.source_name(held) or ("Binance spot" if "binance-spot" in lists.sources(f["instrument"])
+                                                else None)
         out[f["plan_id"]] = {"sig": of(f, doc), "spot": spot.get(f["instrument"]), "check": check, "venues": venues,
-                             "cvd_source": cvd_source,
+                             "cvd_source": cvd_source, "cvd_flows": (held or {}).get("flows"),
                              "cvd_pair": (lists.source(f["instrument"], "binance-spot") or (None,))[0],
                              #: THE BOOKS' VENUES AND PAIRS, for the page to read what the cache lacks (2026-10-14)
                              "books": [[v, pair] for v, (pair, _scale) in sorted(lists.sources(f["instrument"]).items())],

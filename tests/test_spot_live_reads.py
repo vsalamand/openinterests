@@ -54,7 +54,8 @@ def fake(calls, fail=()):
 def test_cvd_is_the_six_closed_candles_in_dollars_the_forming_one_never():
     got = pos.read("/nonexistent-root", ["ZRO"], now_ms=NOW, get=fake([]), cache=False)["ZRO"]
     #: five at 2 × 40 − 100 = −20, the last at 2 × 70 − 100 = +40
-    assert got["cvd"] == {"usd": "-60", "volume": "600", "close_ms": LAST_CLOSE}
+    #: no Coinbase window in the (absent) spot store: Binance spot alone, named (tests/test_spot_cvd_aggregated.py)
+    assert got["cvd"] == {"usd": "-60", "volume": "600", "close_ms": LAST_CLOSE, "venues": ["binance-spot"]}
 
 
 def test_book_is_the_imbalance_within_five_percent_both_venues_summed():
