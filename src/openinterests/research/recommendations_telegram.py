@@ -118,21 +118,23 @@ def card(r: dict, number: int, **kw) -> str:
 def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None, testnet=None, plan=None) -> str:
     """THE CARD — Momentum's validated card itself (`momentum_breakout/telegram.plan_card`), the strategy named
     first (Vincent, 2026-10-10/11): the same figures as the trade page (the size rule at the price now). A short,
-    which Momentum's card does not know, keeps the same grammar on its own figures."""
+    which Momentum's card does not know, keeps the same grammar. ONE RR AND ONE SIZE AT ONE PRICE, both sides
+    (grouped validation, 2026-10-15: PAXG's card ≈ 0.208 PAXG · $861 at RR 8.2 beside its page's 0.12 PAXG · $498):
+    the page's own figures (`tg.numbers`, `tg.rr_line`) at the price the card shows."""
+    from openinterests.research import recommendations as _recs
+    view = _recs.as_fiche(r, number=number)
+    view["approval"] = None
+    #: THE ORDER'S RISK, as the service read it from the profile with the card (Vincent, 2026-10-12)
+    read = (testnet or {}).get("plan") or plan or {}
+    for k in ("risk_budget", "risk_unset"):
+        if read.get(k):
+            view[k] = read[k]
     if _long(r):
-        from openinterests.research import recommendations as _recs
-        view = _recs.as_fiche(r, number=number)
-        view["approval"] = None
-        #: THE ORDER'S RISK, as the service read it from the profile with the card (Vincent, 2026-10-12)
-        read = (testnet or {}).get("plan") or plan or {}
-        for k in ("risk_budget", "risk_unset"):
-            if read.get(k):
-                view[k] = read[k]
         body = tg.plan_card(view, number, page_url=page_url, price=price,
                             testnet={"proposee": {}, "busy": testnet.get("busy")} if testnet else None,
-                            off=None if testnet else (off or tg.NO_ORDER_DEFAULT))
+                            off=None if testnet else (off or tg.NO_ORDER_DEFAULT), live_rr=True)
         return "\n".join([_b(esc(r["strategy"]["name"])), body])
-    d, coin, n = _decimals(r), r["instrument"], figures(r)
+    coin, n = r["instrument"], tg.numbers(view, price=price)
     side = tg.side_word(r)
     #: THE STRATEGY FIRST, on its own line (Vincent, 2026-10-10: « identifier facilement la stratégie »)
     lines = [_b(esc(r["strategy"]["name"])),
@@ -162,12 +164,14 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
     lines.append(f"Target {_b(tg.px(n['target']))} " + esc(f"· {r['target']['kind']}"))
     if xr.kind(r.get("exit_rule")) != xr.HOLD:                      # a hold's card is today's (revision 2)
         lines.append(f"Exit rule {_b(xr.text(r.get('exit_rule')))}")
-    where = "the buy limit" if _long(r) else "the sell limit"
-    if n["rr"] is not None:
-        lines.append(f"RR {_b(esc(str(n['rr'])))} " + esc(f"· from {where} {tg.px(n['limit'])}"))
-    notional = f"${n['notional'].quantize(D(1)):,}"
-    lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
-                 + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
+    lines.append(tg.rr_line(view, n))
+    if n["qty"] is None:
+        #: no size: what is missing, never a zero (Vincent, 2026-10-12)
+        lines.append(f"Size {_b('—')} " + esc(f"· {n['no_size']}"))
+    else:
+        notional = f"${n['notional'].quantize(D(1)):,}"
+        lines.append(f"Size {_b(esc(f'≈ {tg.qty_text(n['qty'])} {coin}'))} "
+                     + esc(f"· {notional}" + (" · set at Confirm" if testnet else "")))
     #: NO RISK LINE (Vincent, 2026-10-13): the stop loss states it, as on the web block
     if page_url:
         lines += ["", f'<a href="{esc(page_url)}">Plan ›</a>']
@@ -239,6 +243,14 @@ def _state(r: dict, now_ms: int) -> str:
     return "expired" if r["status"] in ("open", "expired") else r["status"]
 
 
+def list_rr(r: dict) -> "D | None":
+    """THE LIST'S RR (grouped validation, 2026-10-15: kPEPE's list read 2.0, its card 4.2, its page 5.5): the card's
+    and the page's own function (`ui.rr_now`) at the price of the moment the list names — the close it is sent for,
+    the detection's price."""
+    from openinterests.research.momentum_breakout import ui
+    return ui.rr_now(recs.as_plan(r), r["entry"].get("reference_price") or r["entry"]["worst_entry"])
+
+
 def list_text(group: dict, rows: list, *, off: "str | None", now_ms: int, url=None) -> str:
     """THE LIST, in the validated grammar (`telegram.scan_list`): the strategy and its moment, the
     validity once when shared, why no order can be sent, one line per market."""
@@ -257,7 +269,7 @@ def list_text(group: dict, rows: list, *, off: "str | None", now_ms: int, url=No
         if x["state"] == "to decide" and not shared:
             state = f"until {tg._deadline(r['valid_until_ms'], group['at_ms'])}"
         side = "" if _long(r) else " · Short"
-        rr = recs.rr(r)
+        rr = list_rr(r)
         lines.append(_b(r["instrument"]) + esc(side + (f" · RR {rr}" if rr is not None else "") + (f" · {state}" if state else "")))
     if url:
         lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/">Markets ›</a>']

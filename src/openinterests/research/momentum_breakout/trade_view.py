@@ -33,7 +33,7 @@ H = 3_600_000
 CSS = """
 .v6 .dh{margin:12px 16px 0}.v6 .dh .hrow{padding:0;margin:0}
 .v6 .dh .st{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}
-.v6 .dh .st span{white-space:nowrap;color:#9A9A96}.v6 .dh .st i{font-style:normal;color:#55555A}
+.v6 .dh .st span{white-space:nowrap;color:#9A9A96}.v6 .dh .st i{font-style:normal;color:#55555A}.v6 .dh .st span.sg{white-space:normal;color:inherit}.v6 .dh .st span.sg>i{margin-left:8px}
 .v6 .dh .st b{font-weight:600;color:#F2F2F0}.v6 .dh .st b.no{color:#9A9A96}.v6 .dh .st b.ok{color:#4ADE80}
 .v6 .tb{margin:10px 16px 0;padding:14px 16px;border-radius:16px;background:#121214;border:1px solid #26262B}
 .v6 .tb .hr{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #1C1C20;font-size:14.5px}
@@ -113,7 +113,10 @@ def header(f, status: str) -> str:
 
 
 def _sep(*parts) -> str:
-    return "<i>·</i>".join(p for p in parts if p)
+    """The status line's parts, each but the last holding the « · » after it (grouped validation, 2026-10-15: at
+    400 px the second line opened on a lone « · »): a line never starts on a separator."""
+    kept = [p for p in parts if p]
+    return "".join(f'<span class="sg">{p}<i>·</i></span>' for p in kept[:-1]) + (kept[-1] if kept else "")
 
 
 def decide_status(f, *, own: "str | None", now_ms: int) -> str:
@@ -129,15 +132,18 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
                 f"<span>{hours(until - now_ms)} left</span>")
 
 
-def decide_card(f, n, *, base, price=None, funding=None) -> str:
+def decide_card(f, n, *, base, price=None, funding=None, net: str = "main") -> str:
     """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button; given `funding`
-    (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4)."""
+    (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4).
+    `net`: the network the page reads its price on (`market._price_now`) — the RR follows that one's stream."""
     from . import web
     coin, basis, stop, target = f["instrument"], D(str(n["basis"])), D(str(n["stop"])), D(f["target"]["price"])
     short = ui.is_short(f)
     #: THE RR AT THE PRICE SHOWN, live (`ui.LIVE_JS`); « — » once the price has crossed the stop
     rr = ui.rr_now(f, price if price is not None else basis)
-    data = (f' data-net="main" data-coin="{h(coin)}" data-kind="plan" data-side="{"short" if short else "long"}"'
+    #: ONE PRICE PER PAGE (grouped validation, 2026-10-15: PAXG #7 sized its order on Testnet's 4,147.9 and read its
+    #: RR 44.3 on Mainnet's stream): the RR streams the network the figures were read on
+    data = (f' data-net="{h(net)}" data-coin="{h(coin)}" data-kind="plan" data-side="{"short" if short else "long"}"'
             f' data-stop="{h(f["initial_stop"])}" data-target="{h(f["target"]["price"])}"')
     #: WHITE BOLD VALUES ONLY (Vincent, 2026-10-14: « ne garde que les infos en blanc gras, supprime tout ce qui est
     #: grisé »); the leverage on its own row, the quote's, « — » until the desk answers
@@ -300,13 +306,13 @@ def own_block(f, *, top) -> "str | None":
     return f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None
 
 
-def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, funding=None) -> str:
+def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, funding=None, net: str = "main") -> str:
     own = own_block(f, top=top)
     #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
             + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
-            + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding)
+            + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding, net=net)
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),
                       at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f)) + "</div></div>"

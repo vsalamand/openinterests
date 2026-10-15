@@ -824,7 +824,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.decide_page(f, n, top=top, p=p, capture=capture, now_ms=now_ms,
                                       perps=perps(values, before=(oi_24h or {}).get(coin)), base=_base(f),
-                                      price=price, funding=order_funding.view(funding_rates, f, n))
+                                      price=price, funding=order_funding.view(funding_rates, f, n), net=net)
         return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
     body = (head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"

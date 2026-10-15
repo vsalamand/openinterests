@@ -69,7 +69,11 @@ def of(f: dict, doc: "dict | None") -> "dict | None":
     if v is None:
         return None
     e, value = v["element"], str(v.get("value") or "")
-    words, values, tf = re.sub(r"\s*\(.*\)$", "", v.get("label") or e), readable(value), "4h"
+    #: THE TRIGGER THE ENGINE RECORDED SAYS ITS TIMEFRAME AND ITS CANDLE'S CLOSE (grouped validation, 2026-10-15:
+    #: xyz:HOOD's Daily breakdown read « 4h · 15 Oct 14:00 », the pass's close): the record's own, before the 4h
+    trig = (f.get("rec_signal") or {}).get("trigger") or {}
+    words, values = re.sub(r"\s*\(.*\)$", "", v.get("label") or e), readable(value)
+    tf = trig.get("timeframe") if trig.get("timeframe") in CHART_TF else "4h"
     if e == "divergence":
         if c is not None:
             words, tf = f"{c['comparison'].capitalize()} divergence", c["params"]["timeframe"]
@@ -91,7 +95,7 @@ def of(f: dict, doc: "dict | None") -> "dict | None":
         tf = "Daily"
     elif e == "level.key" and c is not None:
         tf = c["params"].get("timeframe", "4h")
-    close = _close_ms(f)
+    close = int(trig["signal_close_ms"]) if trig.get("signal_close_ms") else _close_ms(f)
     return {"element": e, "words": words, "values": values, "timeframe": tf, "chart_tf": CHART_TF.get(tf, "4h"),
             "when": paris_day(close) if close else ""}
 

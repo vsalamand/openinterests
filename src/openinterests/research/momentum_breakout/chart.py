@@ -248,24 +248,28 @@ def closed(p: dict, *, exit_ms: int) -> dict:
 #: reward zones from the entry's candle to the right edge. With `{web: true}`
 #: (the frozen UX of 2026-10-05), the web chart names no position line — the
 #: zones say the trade —, keeps the key levels' lines without their value, shows
-#: the price now with its value, says it is Hyperliquid's and quotes prices to
-#: the market's own precision; the card's picture is unchanged.
+#: the price now with its value and says it is Hyperliquid's; the page and the
+#: card's picture quote prices to the market's own precision.
 DRAW_JS = r"""
 //: A·B·C ON THE CANDLE THAT CARRIES THE PIVOT (2026-10-08): on 1h or 15m, a letter sits on
 //: the sub-candle of its 4h candle whose high (B) or low (A, C) is the pivot's price; on 4H, on
 //: the pivot's own candle. No candle carrying it — a window not loaded, another network's
 //: prices — and the letter is not drawn: never on a candle that does not carry its pivot.
+//: ABOVE A HIGH, UNDER A LOW, BY THE PIVOT'S OWN PRICE (grouped validation, 2026-10-15: a short's A′ and C′ are
+//: highs, its B′ a low — PAXG's sat on the wrong side of their candles): never by the letter's name.
 function oiAbcMarkers(abc, bars, tfs) {
   var H4 = 14400, out = [];
+  var on = function (v, x) { return Math.abs(v - x) <= 1e-9 * Math.abs(x); };
   abc.forEach(function (m) {
-    var high = m.name === "B", at = null;
+    var at = null;
     if (tfs < H4) {
       at = bars.filter(function (b) { return b.time >= m.time && b.time < m.time + H4 &&
-        Math.abs((high ? b.high : b.low) - m.price) <= 1e-9 * Math.abs(m.price); })[0] || null;
+        (on(b.high, m.price) || on(b.low, m.price)); })[0] || null;
     } else {
       var t = Math.floor(m.time / tfs) * tfs;
       at = bars.filter(function (b) { return b.time === t; })[0] || null;
     }
+    var high = at && Math.abs(at.high - m.price) <= Math.abs(at.low - m.price);
     if (at) out.push({time: at.time, position: high ? "aboveBar" : "belowBar", color: "#d2a8ff", shape: "circle", text: m.name});
   });
   return out;
@@ -316,12 +320,16 @@ function oiDrawChart(el, p, o) {
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
     wickUpColor: "#26a69a", wickDownColor: "#ef5350", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
     priceLineColor: "%(price_line_colour)s", priceLineStyle: %(price_line_style)d,
+    //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
+    //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
     autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r;
-      var top = Math.max(r.priceRange.maxValue, p.target);
+      var top = Math.max(r.priceRange.maxValue, p.target, p.stop), low = Math.min(r.priceRange.minValue, p.stop, p.target);
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
-      return {priceRange: {minValue: Math.min(r.priceRange.minValue, p.stop), maxValue: top}}; }});
+      return {priceRange: {minValue: low, maxValue: top}}; }});
   s.setData(p.bars);
-  if (web && p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
+  //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two
+  //: fixed decimals read every kPEPE price « 0.00 » on its card)
+  if (p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
   c.oiLines = []; c.oiLast = web && !p.to; c.oiSeries = s;
   function Box(p0, p1, color) { this.p0 = p0; this.p1 = p1; this.color = color; }
   Box.prototype.attached = function (a) { this.a = a; };
