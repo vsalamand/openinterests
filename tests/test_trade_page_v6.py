@@ -41,11 +41,12 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     assert t.index("Why") < t.index("Entry") < t.index("Positioning")
     assert page.index('class="sec">Why') < page.index('class="tb"') < page.index('class="sec">Positioning')
     assert page.index('class="dside"') < page.index('class="sec">Positioning') and "Context" not in t
-    #: the order's limit at the Testnet price the page reads (0.165), the stop and Target from it, the RR once
+    #: the plan's limit (Vincent, 2026-10-15: before the fill the Entry is the LIMIT, never the price now), the stop and
+    #: the Target, the RR once at the Testnet price the page reads (0.165)
     #: THE PANEL AND THE LEVERAGE WAIT FOR THE DESK AS SKELETONS, no word (2026-10-14, `tests/test_skeleton.py`)
     card = t[t.index("Entry"):t.index("Positioning")]
     #: white bold values only, the leverage on its own row (Vincent, 2026-10-14)
-    assert card == ["Entry", "≥ $0.16500", "Stop", "$0.17951", "Target", "$0.13022",
+    assert card == ["Entry", "≥ $0.16308", "Stop", "$0.17951", "Target", "$0.13022",
                     "RR", "2.4", "Risk", "—", "Size", "— · unavailable", "Leverage"]    # no profile read: no size
     assert "<em>" not in page.split('class="tb"')[1].split('class="bact"')[0] and 'data-lev' in page
     #: Positioning in the side column under the trade card, the conditions under both

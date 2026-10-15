@@ -32,7 +32,7 @@ Pure: the trader passes what it read and its two Testnet verbs (`isolate`).
 from __future__ import annotations
 
 import re
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 D = Decimal
 #: The share of the free margin an entry may use — 2 % is kept for the entry's fee and the move
@@ -70,8 +70,10 @@ def choose(*, notional, limit, stop, short: bool, free, max_leverage) -> "tuple[
         return None, (f"no leverage puts the liquidation beyond the stop {_px(stop)}: at 1× isolated it is "
                       f"{_px(at_1x)}, at or {'under' if short else 'above'} it")
     if notional <= 0 or free <= 0 or notional / lev > free * HEADROOM:
-        return None, (f"the free margin ${free:.2f} does not cover the ${notional:.2f} position even "
-                      f"at {lev}× isolated, 2 % kept")
+        #: THE FREE MARGIN NEVER ROUNDED UP (grouped validation, 2026-10-15): the figures read from this sentence
+        #: (`figures`) refuse as the rule refused
+        return None, (f"the free margin ${free.quantize(D('0.01'), rounding=ROUND_FLOOR):f} does not cover the "
+                      f"${notional:.2f} position even at {lev}× isolated, 2 % kept")
     return lev, ""
 
 
@@ -79,25 +81,29 @@ _SHORT = re.compile(r"the free margin \$([\d.]+) does not cover the \$([\d.]+) p
 
 
 def figures(why) -> "tuple | None":
-    """(free margin, margin needed, leverage) of `choose`'s margin refusal, or None for any other reason."""
+    """(free margin, margin needed, leverage) of `choose`'s margin refusal, or None for any other reason. THE MARGIN
+    NEEDED IS WHAT THE FREE MARGIN MUST BE for the rule to take the order (grouped validation, 2026-10-15: PAXG #7
+    read « free margin $50.24, $49.67 needed » — refused, the rule keeping 2 %): the position's value over the
+    leverage and over `HEADROOM`, rounded up — the very comparison `choose` makes, never a smaller figure (the
+    sentence's value, to the cent, may hide up to half a cent)."""
     m = _SHORT.search(why or "")
     if m is None:
         return None
     free, notional, lev = D(m.group(1)), D(m.group(2)), int(m.group(3))
-    return free, (notional / lev).quantize(D("0.01")), lev
+    return free, ((notional + D("0.005")) / lev / HEADROOM).quantize(D("0.01"), rounding=ROUND_CEILING), lev
 
 
 def short_line(why) -> "str | None":
     """THE MARGIN REFUSAL IN ONE SHORT LINE (Vincent, 2026-10-13, the trade page beside Approve), from `choose`'s
-    own sentence and figures: « Free margin $5.37 · $18.85 needed at 3× » — the needed margin is the notional over
-    the rule's leverage; None for any other reason."""
+    own sentence and figures: « Free margin $5.37 · $19.24 needed at 3× » — the margin needed is `figures`', the
+    2 % kept included; None for any other reason."""
     got = figures(why)
     return None if got is None else f"Free margin ${got[0]:.2f} · ${got[1]:.2f} needed at {got[2]}×"
 
 
 def status_words(why) -> "str | None":
-    """The same refusal in the decision header's words (v6, Vincent 2026-10-13): « free margin $5.37, $38.84
-    needed »; None for any other reason."""
+    """The same refusal in the decision header's words (v6, Vincent 2026-10-13): « free margin $5.37, $39.64
+    needed » (`figures`' margin needed); None for any other reason."""
     got = figures(why)
     return None if got is None else f"free margin ${got[0]:.2f}, ${got[1]:.2f} needed"
 

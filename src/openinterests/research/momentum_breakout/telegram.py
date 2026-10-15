@@ -528,9 +528,22 @@ def _money(x: Decimal) -> str:
     return f"${q:,.2f}"
 
 
-def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
+def rr_line(fiche: dict, n: dict) -> str:
+    """THE RR AT THE PRICE THE CARD SHOWS (grouped validation, 2026-10-15: kPEPE's list, card and page read 2.0, 4.2
+    and 5.5 — the worst entry, the detection, the price now): `ui.rr_now`, the page's own function (Vincent,
+    2026-10-13: the RR of an order sent at the price shown), at the price of `numbers` — or at the limit when no
+    price was read, named so; « — » once the price has crossed the stop, as on the page."""
+    from . import ui
+    p = n.get("price")
+    rr = ui.rr_now(fiche, p if p is not None else n["limit"])
+    where = "" if p is not None else esc(f" · from the {'sell' if ui.is_short(fiche) else 'buy'} limit {px(n['limit'])}")
+    return f"RR {_b(esc(str(rr)) if rr is not None else '—')}" + where
+
+
+def trade_lines(fiche: dict, n: dict, *, network: "str | None", live_rr: bool = False) -> list:
     """The slots, in their order. `network` names the price's source when the
-    header does not already say it."""
+    header does not already say it. `live_rr`: the RR at the price shown (`rr_line`), every strategy's on the
+    common path; without it, a former Momentum plan's own RR (`targets.plan_rr`)."""
     coin = fiche["instrument"]
     out = []
     if "price" in n:
@@ -553,7 +566,7 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None") -> list:
     #: ONE RR PER PLAN, named by the price it is measured from (Vincent, 2026-10-03).
     from .targets import RR_FROM
     rr = n["plan"]
-    out.append(f"RR {_b(esc(str(rr['rr'])))} "
+    out.append(rr_line(fiche, n) if live_rr else f"RR {_b(esc(str(rr['rr'])))} "
                + esc(f"· from {RR_FROM[rr['basis']]} {px(rr['price'])}"))
     #: THE SIZE RULE (Vincent, 2026-10-04): an estimate at the price shown;
     #: Confirm sets the size at the ask read then.
@@ -592,10 +605,11 @@ def side_word(f: dict, quote: "dict | None" = None) -> str:
 
 
 def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=None,
-              off=None) -> str:
+              off=None, live_rr: bool = False) -> str:
     """THE RULES-v3 CARD, in the message grammar. `price` is `(mark, at_ms)`:
     Testnet's for a Testnet order (`testnet = {"proposee", "busy"}`), else
-    Mainnet's; `off` says why no order can be sent (no button then)."""
+    Mainnet's; `off` says why no order can be sent (no button then); `live_rr`, the RR at that price
+    (`trade_lines`)."""
     head = "Testnet order" if testnet else "recommendation"
     lines = [_b(f"{label(number)} {fiche['instrument']} · {side_word(fiche)}") + esc(f" · {head}"),
              f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}"]
@@ -610,7 +624,7 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=No
         lines.append(_b("⚠️ " + esc(state)))
     lines.append("")
     n = numbers(fiche, price=price)
-    lines += trade_lines(fiche, n, network=None if testnet else "Mainnet")
+    lines += trade_lines(fiche, n, network=None if testnet else "Mainnet", live_rr=live_rr)
     x = fiche.get("exposure_at_press")
     if x and x["over"]:
         #: THE MAINNET BENCHMARKS ALERT, NEVER REFUSE — shown only when gone over.

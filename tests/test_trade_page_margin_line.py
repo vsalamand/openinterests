@@ -1,7 +1,8 @@
 """THE MARGIN REFUSAL IN ONE SHORT LINE BESIDE APPROVE (Vincent, 2026-10-13, reviews 17-designer-review v3): when
 the margin rule refuses the order the size rule gives now, the page says it before the press, with the rule's own
-figures — « Free margin $5.37 · $18.85 needed at 3× » (the needed margin is the notional over the rule's leverage) —
-and Approve is not pressable. The rule, its sentence in the trader's log and on Telegram are unchanged."""
+figures — « Free margin $5.37 · $19.24 needed at 3× » (the margin needed is what the free margin must be: the notional
+over the rule's leverage and over the 2 % it keeps, rounded up — grouped validation, 2026-10-15) — and Approve is not
+pressable. The rule, its sentence in the trader's log and on Telegram are unchanged."""
 from __future__ import annotations
 
 import re
@@ -14,7 +15,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 def test_the_rule_s_refusal_in_one_short_line():
     _lev, why = mg.choose(notional="56.55", limit="0.16493", stop="0.17951", short=True, free="5.37", max_leverage=3)
     assert why.startswith("the free margin $5.37 does not cover the $56.55 position even at 3× isolated")
-    assert mg.short_line(why) == "Free margin $5.37 · $18.85 needed at 3×"
+    assert mg.short_line(why) == "Free margin $5.37 · $19.24 needed at 3×"
     assert mg.short_line("the Testnet ask $1.0 is above the buy limit $0.9") is None
     assert mg.short_line(None) is None
 
@@ -44,7 +45,7 @@ def test_the_decision_header_s_status_words_and_leverage(tmp_path, sdk_types):
     from tests.test_parcours_common import Path_
     from openinterests.research.momentum_breakout import web
     assert mg.status_words("the free margin $5.37 does not cover the $194.20 position even at 5× isolated, 2 % kept") \
-        == "free margin $5.37, $38.84 needed"
+        == "free margin $5.37, $39.64 needed"
     s = Path_(tmp_path)
     r = s.recs["other"]
     s.propose()

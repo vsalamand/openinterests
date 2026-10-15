@@ -193,10 +193,10 @@
  "states": {
   "journal": "e8b42a4aaab5893e036c6911ab6de0a1b4dcb92e067bcfba8d29acf60ec10839",
   "performance": "1c7941f0b922aecf6be766ee71f9155a7d37af10b89c70660b3cf55c57d0528f",
-  "plan-after-the-fill": "1f778e0a8410d8f456d398e03637614600689343498b3da78fb86eb599d10ac5",
-  "plan-before-the-trade": "41ce835599d3f17c500638bf1aaaec5873437838a38a68d2cab3385e3737ea83",
-  "plan-valid-again": "617102ad0c33efbe3d68e7496be73aa1542661399b36bfa629beaca0252dd720",
-  "position-sui": "b11e22f58a7ae3c99b84f3de2c120222086cb1baa3ac1ab1787141a5e5570cd8",
+  "plan-after-the-fill": "0419aae7a498f01c47531dadefa1c5f5f7375f0d7390908aef96c24d782f5d32",
+  "plan-before-the-trade": "b5c581653ba7c472c5c785ad609ad6430c59fd4ae2bbe90f2fd6242d53e9930e",
+  "plan-valid-again": "00f35b06833e6e79f2fcfb4181bc4c6ebc70d23b2f1a6cc5633a78c0c7bcb522",
+  "position-sui": "78f835f274f24924bf97d041a2d0c3caa8a56ca612d0b8f36222bbec674f08f0",
   "positions": "b3fce9274b7a5c1812d75318f062918b505f9c64cc8500be30dd64a7ef404145",
   "profile-capital-above": "a4de1c47f31f73191cf4182cd0ae9fc7ec84d993d238a50ea1e9a3cb12f86f80",
   "profile-capital-not-set": "30cfeac1190125c3833f861ad6aa68088b2941bd97538f176950ac347419d19c",
@@ -208,14 +208,29 @@
   "search": "97b964ef8999aee57f7d5daaa8118ee39cb5a4302afb9ff360ac58015709099e",
   "trade-closed": "c6076364eb1634a7752aae3763bec63b01953dc6cd7e653caeda2d38a2669a8f"
  },
- "repinned": {
-  "at": "2026-10-15",
-  "why": "2026-10-15: correction d'un conflit de classe, sans changement visible voulu — the skeleton class of #952 renamed `sk` → `oi-sk` (ui.py's `.sk` skeleton hid the Builder summary's own `.sk` labels as grey bars); each re-pinned page differs from its validated reference by that class name only (checked: the new text with `oi-sk` read back as `sk` equals the old byte for byte)",
-  "states": [
-   "plan-after-the-fill",
-   "plan-before-the-trade",
-   "plan-valid-again",
-   "position-sui"
-  ]
- }
+ "repinned": [
+  {
+   "at": "2026-10-15",
+   "why": "2026-10-15: correction d'un conflit de classe, sans changement visible voulu — the skeleton class of #952 renamed `sk` → `oi-sk` (ui.py's `.sk` skeleton hid the Builder summary's own `.sk` labels as grey bars); each re-pinned page differs from its validated reference by that class name only (checked: the new text with `oi-sk` read back as `sk` equals the old byte for byte)",
+   "states": [
+    "plan-after-the-fill",
+    "plan-before-the-trade",
+    "plan-valid-again",
+    "position-sui"
+   ]
+  },
+  {
+   "at": "2026-10-15",
+   "by": "Vincent",
+   "words": "« je valide »",
+   "why": "validation Vincent 2026-10-15, livraison groupée : RR au prix courant par une seule fonction, Entry = limite / limite du devis / prix exécuté, chiffres du devis complets, séparateurs, script du desk",
+   "from": "PR #983 (grouped validation of 2026-10-15, on the delivery integration)",
+   "states": [
+    "plan-after-the-fill",
+    "plan-before-the-trade",
+    "plan-valid-again",
+    "position-sui"
+   ]
+  }
+ ]
 }
