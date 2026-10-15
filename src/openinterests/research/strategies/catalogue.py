@@ -18,7 +18,7 @@ from . import limits, registry, sweep, words
 FAMILIES = ("Trend", "Momentum", "Price change", "Volume", "Open interest", "Funding", "Structure",
             "Relative strength", "Candle", "Divergence")
 #: Values shown ×100 with a unit; the document keeps fractions.
-PERCENT = {"m.oi_change": "%", "m.change": "%", "m.volume_change": "%", "m.body": "%", "m.upper_wick": "%", "m.funding": "%/h"}
+PERCENT = {"m.oi_change": "%", "m.change": "%", "m.range_width": "%", "m.volume_change": "%", "m.body": "%", "m.upper_wick": "%", "m.funding": "%/h"}
 
 
 def _p(label, cmp, *values, **params):
@@ -31,6 +31,7 @@ PRESETS = {
     "m.adx": [_p("> 20", "above", "20"), _p("> 25", "above", "25"), _p("> 40", "above", "40")],
     "m.change": [_p("≤ 0 %", "at_most", "0"), _p("0 – 10 %", "between", "0", "0.10"),
                  _p("10 – 30 %", "between", "0.10", "0.30"), _p("≥ 30 %", "at_least", "0.30")],
+    "m.range_width": [_p("< 8 %", "below", "0.08"), _p("< 12 %", "below", "0.12"), _p("< 20 %", "below", "0.20")],
     "m.volume": [_p("> $1M", "above", "1000000"), _p("> $5M", "above", "5000000"), _p("> $20M", "above", "20000000"),
                  _p("> $100M", "above", "100000000")],
     "m.volume_change": [_p("> 0 %", "above", "0"), _p("> 50 %", "above", "0.5"), _p("> 100 %", "above", "1")],
@@ -63,6 +64,7 @@ SYNONYMS = {"m.oi_change": "OI open interest change", "m.close_vs_ema": "EMA mov
             "m.funding": "funding rate annualized", "m.body": "candle body decisive",
             "m.upper_wick": "candle wick", "divergence": "RSI CVD divergence pivot",
             "m.rsi": "RSI momentum", "m.adx": "ADX trend strength", "m.change": "price change percent",
+            "m.range_width": "range width band consolidation compression volatility",
             "m.volume": "volume notional liquidity", "m.volume_change": "volume change",
             "m.structure_abc": "ABC A-B-C structure pivot higher low",
             "m.structure_abc_short": "ABC A-B-C structure pivot lower high short downtrend", "m.breakout_high": "breakout high", "m.breakdown_low": "breakdown low short", "m.ema_vs_ema": "EMA cross moving average fast slow",

@@ -112,7 +112,7 @@ SHORT = {"universe": "Vol 24h", "daily.close_vs_ema": "Trend", "m.close_vs_ema":
          "daily.change_24h": "Δ 24h", "4h.change_24h": "Δ 24h", "daily.change_7d": "Δ 7d", "4h.change_7d": "Δ 7d",
          "ctx.oi_vs_72h": "OI vs 72h", "ctx.oi_vs_24h": "OI vs 24h", "ctx.funding": "Funding", "m.funding": "Funding",
          "m.rsi": "RSI", "m.adx": "ADX", "m.volume": "Vol", "m.relative_strength": "Strength",
-         "m.ema_vs_ema": "EMA", "m.change": "Δ", "m.volume_change": "Vol change", "m.oi_change": "OI change",
+         "m.ema_vs_ema": "EMA", "m.change": "Δ", "m.range_width": "Range", "m.volume_change": "Vol change", "m.oi_change": "OI change",
          "level.key": "Level", "level.condition": "Level"}
 _PCT = ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d", "m.change", "m.volume_change",
         "m.oi_change")
@@ -151,6 +151,8 @@ def _value(c: dict, raw, *, short: bool) -> str:
             return "both" if len(who) >= 2 else (who[0] if who else "none")
         if e in _PCT:
             return _pct(raw)
+        if e == "m.range_width":
+            return _pct(raw, sign=False)
         if e in _FUND:
             f = D(raw) * 100
             return ("−" if f < 0 else "") + f"{abs(f):.4f} %/h"
@@ -175,6 +177,10 @@ def _rule(c: dict, floor=None) -> str:
         return "> BTC or ETH" if cmp != "underperforms" else "< BTC or ETH"
     if cmp in ("rising", "falling"):
         return cmp
+    if e == "m.range_width":                            # a width has no sign: « < 12 % »
+        fmt = lambda x: f"{(D(str(x)) * 100).normalize():f} %"      # noqa: E731
+        return {"below": lambda: f"< {fmt(v[0])}", "above": lambda: f"> {fmt(v[0])}",
+                "at_most": lambda: f"≤ {fmt(v[0])}", "at_least": lambda: f"≥ {fmt(v[0])}"}[cmp]()
     fmt = (lambda x: _pct_rule(x)) if e in _PCT else (lambda x: ("−" if D(x) < 0 else "") + f"{abs(D(x)) * 100:.2f} %/h") \
         if e in _FUND else (lambda x: words._money(x)) if e in _MONEY else (lambda x: f"{D(x).normalize():f}")
     try:
@@ -200,6 +206,9 @@ def named(c: dict) -> str:
     """A condition's short name, a Builder criterion's window said: « ADX D », « Δ 24h », « RSI 4h » (lot 6a)."""
     e, w = c["element"], (c.get("params") or {}).get("window")
     label = SHORT.get(e, e)
+    if e == "m.range_width":                            # « Range 20D », « Range 12×4h »
+        from .words import range_window
+        return f"{label} {range_window(c)}"
     return label if not (e.startswith("m.") and w) or e == "m.close_vs_ema" else f"{label} {_TF.get(w, w)}"
 
 
