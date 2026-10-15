@@ -72,8 +72,9 @@ contrôle de couverture des surfaces (#877, références validées par Vincent).
 `3f09b98267cb537a096b73a12cc2f07149317af5` — release #950 (lots 1, 3, 4, 6a, 6b, plafond au capital alloué),
 collecteur Coinbase (#913), rendu des pages allégé et chargements flous (#952 : 5,5–5,8 s de CPU par minute,
 contre 16 s), jusqu'au 2026-10-18 18:00 UTC ; empreinte de 221 entrées. Relu : porte de retrait
-`refused_permission`, `campaign open`, compte `0x2e50…6ba7` 68,90 USDC (56,50 $ libres), INJ #59 (Long, isolé
-10×) protégé par 2 ordres. Scénarios du GO actif constatés (S1 PYTH #76, S2 PYTH #77, S3 écrans, S4 INJ #59). Reste le bilan du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
+`refused_permission`, `campaign open`, compte `0x2e50…6ba7` 68,90 USDC (56,50 $ libres) à l'ouverture. INJ #59
+sorti au stop le 2026-10-15 02:22 UTC (net −4,71 $, −1,00R, frais et funding compris) : 0 position, 0 ordre,
+compte 63,94 USDC. Scénarios du GO actif constatés (S1 PYTH #76, S2 PYTH #77, S3 écrans, S4 INJ #59). Reste le bilan du 2026-10-18. Actives : Momentum v6 (long), Ttttt v4 (short).
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
