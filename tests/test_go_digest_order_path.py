@@ -1,0 +1,212 @@
+"""THE GO'S DIGEST COVERS THE ORDER PATH, NOT THE SCREENS (Vincent, 2026-10-15, « l'exploitation minimale »):
+the Testnet campaign's digest covered every unit of deploy/, every script they run and their whole import
+closure — 221 files — so that any page fix closed the campaign. It now covers what decides or sends an order:
+the units that send (the trader, and any unit given the Testnet key), decide (the approval service) or write the
+figures an order carries (the detection, the follow, the notifier, the strategies' engine), the scripts they run,
+and the import closure of those scripts and of the order path — never entering a module that only renders a
+page. These tests pin the cut: a screen changed leaves the digest; an order-path file changed, or a unit that
+sends, changes it; and no renderer is ever imported where an order is decided."""
+from __future__ import annotations
+
+import ast
+import shutil
+
+import pytest
+
+from openinterests.research.momentum_breakout import campaign
+from tests.ux_surfaces import inventory
+
+
+def _repo_copy(tmp_path):
+    repo = tmp_path / "repo"
+    ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
+    shutil.copytree(campaign._REPO / "src" / "openinterests", repo / "src" / "openinterests", ignore=ignore)
+    shutil.copytree(campaign._REPO / "scripts", repo / "scripts", ignore=ignore)
+    shutil.copytree(campaign._REPO / "deploy", repo / "deploy", ignore=ignore)
+    return repo
+
+
+def _digest(repo):
+    campaign._CLOSURES.clear()
+    return campaign.closure_digest(repo / "src" / "openinterests", repo)
+
+
+def _touch(path, line="# a screen's fix\n"):
+    path.write_text(path.read_text(encoding="utf-8") + line, encoding="utf-8")
+
+
+# -- (a) a screen changed leaves the digest ------------------------------------------------------------------
+
+@pytest.mark.parametrize("path", [
+    "src/openinterests/research/strategies/pages.py",
+    "src/openinterests/research/momentum_breakout/web.py",
+    "src/openinterests/research/momentum_breakout/pages.py",
+    "src/openinterests/research/momentum_breakout/market.py",
+    "src/openinterests/research/paper/dashboard.py",
+    "src/openinterests/research/strategies/builder_page.py",
+    "src/openinterests/research/strategies/edit_page.py",
+    "src/openinterests/research/strategies/preview_page.py",
+    "scripts/machine/strategy_editor.py",
+    "scripts/machine/dashboard_server.py",
+], ids=lambda p: p.rsplit("/", 1)[-1])
+def test_a_ui_only_change_leaves_the_digest_unchanged(tmp_path, path):
+    repo = _repo_copy(tmp_path)
+    before = _digest(repo)
+    _touch(repo / path)
+    assert _digest(repo) == before
+
+
+# -- (b) an order-path file changed changes it ---------------------------------------------------------------
+
+@pytest.mark.parametrize("path", [
+    "src/openinterests/research/momentum_breakout/trader.py",
+    "src/openinterests/research/momentum_breakout/testnet.py",
+    "src/openinterests/research/machine/execution.py",
+    "src/openinterests/research/momentum_breakout/web_decide.py",
+    "src/openinterests/research/strategies/template.py",
+    "src/openinterests/research/momentum_breakout/targets.py",
+    "src/openinterests/research/momentum_breakout/detect.py",
+    "src/openinterests/research/momentum_breakout/risk.py",
+    "scripts/machine/momentum_trader.py",
+    "scripts/machine/approval.py",
+], ids=lambda p: p.rsplit("/", 1)[-1])
+def test_an_order_path_change_changes_the_digest(tmp_path, path):
+    repo = _repo_copy(tmp_path)
+    before = _digest(repo)
+    _touch(repo / path, "# a change on the order path\n")
+    assert _digest(repo) != before
+
+
+# -- (c) the units: those that send or decide are pinned, the others are not ---------------------------------
+
+@pytest.mark.parametrize("unit", ["openinterests-strategy-editor.service", "openinterests-dashboard.service",
+                                  "openinterests-spot-trades.service", "openinterests-admin.service",
+                                  "openinterests-momentum-charts.service", "openinterests-momentum-capture.service"])
+def test_a_non_order_unit_changed_leaves_the_digest_unchanged(tmp_path, unit):
+    repo = _repo_copy(tmp_path)
+    before = _digest(repo)
+    u = repo / "deploy" / unit
+    u.write_text(u.read_text().replace("[Unit]\n", "[Unit]\nOnFailure=openinterests-alert@%n.service\n", 1))
+    assert _digest(repo) == before
+
+
+def test_a_new_unit_without_the_key_leaves_the_digest_unchanged(tmp_path):
+    """A backup, an alert, a heartbeat: a unit that neither holds the key nor is one of the order units."""
+    repo = _repo_copy(tmp_path)
+    before = _digest(repo)
+    (repo / "scripts" / "machine" / "backup_state.py").write_text("print('backup')\n")
+    (repo / "deploy" / "openinterests-backup.service").write_text(
+        "[Service]\nType=oneshot\n"
+        "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/backup_state.py\n")
+    (repo / "deploy" / "openinterests-alert@.service").write_text(
+        "[Service]\nType=oneshot\nEnvironmentFile=/etc/openinterests/approval.env\n"
+        "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_unit_alert.py %i\n")
+    assert _digest(repo) == before
+
+
+#: THE ORDER UNITS: the trader sends; the approval service decides (Approve, Confirm, the web desk); the detection
+#: writes a Momentum plan's prices; the follow writes the plan states that gate a proposal and an exit; the
+#: notifier seals the proposal a Confirm authorizes; the engine writes the recommendations' prices
+ORDER_UNITS = ("openinterests-momentum-trader.service", "openinterests-approval.service",
+               "openinterests-momentum-detect.service", "openinterests-momentum-follow.service",
+               "openinterests-momentum-notify.service", "openinterests-strategies-engine.service")
+
+
+@pytest.mark.parametrize("unit", ORDER_UNITS)
+def test_an_order_unit_changed_changes_the_digest(tmp_path, unit):
+    repo = _repo_copy(tmp_path)
+    before = _digest(repo)
+    u = repo / "deploy" / unit
+    u.write_text(u.read_text().replace("[Unit]\n", "[Unit]\nOnFailure=openinterests-alert@%n.service\n", 1))
+    after = _digest(repo)
+    assert after != before and after[f"deploy/{unit}"] != before[f"deploy/{unit}"]
+
+
+def test_a_new_unit_given_the_key_is_pinned_with_its_script(tmp_path):
+    """A unit given the Testnet key can send an order: it is pinned whatever its name, and its script too."""
+    repo = _repo_copy(tmp_path)
+    before = _digest(repo)
+    (repo / "scripts" / "machine" / "new_sender.py").write_text("print('x')\n")
+    (repo / "deploy" / "openinterests-new.service").write_text(
+        "[Service]\nEnvironmentFile=/run/openinterests-momentum/testnet.env\n"
+        "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/new_sender.py\n")
+    after = _digest(repo)
+    assert "deploy/openinterests-new.service" in after and "scripts/machine/new_sender.py" in after
+    assert after != before
+
+
+def test_a_second_unit_running_an_order_script_is_pinned(tmp_path):
+    """The Scan-now unit runs the engine's script: any unit running an order unit's script is an order unit."""
+    repo = _repo_copy(tmp_path)
+    assert "deploy/openinterests-strategies-scan.service" in _digest(repo)
+    (repo / "deploy" / "openinterests-engine-again.service").write_text(
+        "[Service]\nExecStart=/root/openinterests/.venv/bin/python "
+        "/root/openinterests/scripts/machine/strategies_engine.py --again\n")
+    assert "deploy/openinterests-engine-again.service" in _digest(repo)
+
+
+def test_an_order_unit_pointed_at_another_script_pins_that_script(tmp_path):
+    repo = _repo_copy(tmp_path)
+    before = _digest(repo)
+    (repo / "scripts" / "machine" / "other_engine.py").write_text("print('another engine')\n")
+    u = repo / "deploy" / "openinterests-strategies-engine.service"
+    u.write_text(u.read_text().replace("scripts/machine/strategies_engine.py", "scripts/machine/other_engine.py"))
+    after = _digest(repo)
+    assert after != before and "scripts/machine/other_engine.py" in after
+
+
+def test_the_production_digest_pins_the_order_units_only():
+    units = sorted(k for k in campaign.modules_digest() if k.startswith("deploy/"))
+    assert units == sorted(f"deploy/{u}" for u in (*ORDER_UNITS, "openinterests-strategies-scan.service"))
+    assert set(campaign.ORDER_UNITS) == set(ORDER_UNITS)
+
+
+# -- the cut: renderers, by the surfaces' registry, never imported where an order is decided ------------------
+
+def _page_modules() -> set:
+    return {k.split("::")[0].removeprefix("src/openinterests/") for k in inventory()["pages"]}
+
+
+def _module_level_imports(path) -> list:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+
+
+def test_the_renderers_are_the_registry_s_page_modules_that_no_order_module_loads():
+    """RENDERERS is not a hand's choice: it is every module that builds a registered page (tests/ux_surfaces.py),
+    minus any that an order-path module imports at module level (`ui.py`, whose formatting `trade_top.py` uses,
+    stays pinned)."""
+    base = campaign._PACKAGE
+    closure = campaign.order_path_closure(scripts=[campaign._REPO / s for s in campaign.unit_scripts()])
+    loaded = {str(t.relative_to(base)) for m in closure for node in _module_level_imports(base / m)
+              for t in campaign._imported(base / m, node, base)}
+    assert set(campaign.RENDERERS) == _page_modules() - loaded
+
+
+SENDERS = ("research/momentum_breakout/trader.py", "research/momentum_breakout/testnet.py",
+           "research/momentum_breakout/campaign.py", "research/momentum_breakout/intention.py",
+           "research/momentum_breakout/risk.py", "research/momentum_breakout/margin.py",
+           "research/momentum_breakout/quotes.py", "research/machine/execution.py",
+           "research/machine/hl_transport.py", "research/machine/wiring.py", "research/machine/prelive.py",
+           "research/machine/l4/approved_order.py")
+
+
+@pytest.mark.parametrize("sender", SENDERS)
+def test_no_module_that_sizes_or_sends_an_order_imports_a_renderer_at_any_level(sender):
+    base = campaign._PACKAGE
+    tree = ast.parse((base / sender).read_text(encoding="utf-8"))
+    reached = {str(t.relative_to(base)) for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))
+               for t in campaign._imported(base / sender, node, base)}
+    assert not reached & set(campaign.RENDERERS), sender
+
+
+def test_no_order_path_module_imports_a_renderer_at_module_level():
+    """A renderer reached at module level would run with every order: it would have to be pinned. Only a
+    function that shows something (a page's address, a quote's rows, the /scan reply) imports one."""
+    base = campaign._PACKAGE
+    closure = campaign.order_path_closure(scripts=[campaign._REPO / s for s in campaign.unit_scripts()])
+    bad = [(m, str(t.relative_to(base))) for m in closure for node in _module_level_imports(base / m)
+           for t in campaign._imported(base / m, node, base) if str(t.relative_to(base)) in campaign.RENDERERS]
+    assert bad == []
+    assert not set(closure) & set(campaign.RENDERERS)
+

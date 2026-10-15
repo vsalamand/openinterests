@@ -85,29 +85,71 @@ def _imported(path: Path, node, base: Path) -> list:
 
 _REPO = _PACKAGE.parents[1]                                # the repository: src/, scripts/, deploy/
 
+#: THE UNITS ON THE ORDER PATH (Vincent, 2026-10-15: the digest covered every unit, 221 files, and any page
+#: fix closed the campaign). The trader sends; the approval service decides (Approve, Confirm, the web desk);
+#: the detection writes a Momentum plan's prices; the follow writes the plan states that gate a proposal and an
+#: exit; the notifier seals the proposal a Confirm authorizes; the engine writes the recommendations' prices.
+#: Joined at every read by any unit given the Testnet key (`KEY_DIR`: it can send, whatever its name) and by any
+#: unit running one of their scripts (the Scan-now unit runs the engine's). The others — the pages, the editor,
+#: the admin, the collectors, the charts, the scans, the alerts — decide no order and are not pinned.
+ORDER_UNITS = ("openinterests-momentum-trader.service", "openinterests-approval.service",
+               "openinterests-momentum-detect.service", "openinterests-momentum-follow.service",
+               "openinterests-momentum-notify.service", "openinterests-strategies-engine.service")
+#: WHERE THE CAMPAIGN'S KEY FILE LIVES (in memory, for the campaign only): a unit reading a file there can sign
+KEY_DIR = "/run/openinterests-momentum/"
+#: THE MODULES THAT ONLY RENDER A PAGE, never entered by the closure: every module building a page of the
+#: surfaces' registry (tests/ux_surfaces.py), minus any an order-path module imports at module level
+#: (`ui.py`, whose formatting `strategies/trade_top.py` uses, stays pinned). Order-path modules import these
+#: only inside a function that shows something — a page's address, a quote's rows, the /scan reply — and no
+#: module that sizes or sends an order imports one at all (tests/test_go_digest_order_path.py).
+RENDERERS = ("research/momentum_breakout/market.py", "research/momentum_breakout/pages.py",
+             "research/momentum_breakout/profile_page.py", "research/momentum_breakout/trades.py",
+             "research/momentum_breakout/web.py", "research/paper/dashboard.py",
+             "research/strategies/builder_page.py", "research/strategies/edit_page.py",
+             "research/strategies/pages.py", "research/strategies/preview_page.py")
+
+
+def _scripts_of(text: str) -> set:
+    import re
+    return {s for line in text.splitlines() if line.startswith("ExecStart=")
+            for s in re.findall(r"/openinterests/(scripts/[\w./-]+\.py)", line)}
+
+
+def order_units(repo: "Path | None" = None) -> list:
+    """THE UNITS PINNED, read from `deploy/` at every call: `ORDER_UNITS`, any unit given the key, and any unit
+    running a script one of those runs."""
+    repo = Path(repo) if repo is not None else _REPO
+    texts = {u: u.read_text(encoding="utf-8") for u in sorted((repo / "deploy").glob("*.service"))}
+    keyed = {u for u, t in texts.items()
+             if any(l.startswith("EnvironmentFile=") and KEY_DIR in l for l in t.splitlines())}
+    chosen = {u for u in texts if u.name in ORDER_UNITS} | keyed
+    scripts = set()
+    for unit in chosen:
+        scripts |= _scripts_of(texts[unit])
+    return sorted(chosen | {u for u, t in texts.items() if _scripts_of(t) & scripts})
+
 
 def unit_scripts(repo: "Path | None" = None) -> list:
-    """THE ENTRY POINTS EXECUTED (review before the Testnet GO, 2026-10-10, BLOCKER on 5beb1b33): every
-    script a systemd unit of `deploy/` runs, read from its ExecStart — never listed by hand."""
-    import re
+    """THE ENTRY POINTS EXECUTED ON THE ORDER PATH (review before the Testnet GO, 2026-10-10, BLOCKER on
+    5beb1b33; narrowed to the order units on 2026-10-15): every script an order unit runs, read from its
+    ExecStart — never listed by hand."""
     repo = Path(repo) if repo is not None else _REPO
     out = set()
-    for unit in sorted((repo / "deploy").glob("*.service")):
-        for line in unit.read_text(encoding="utf-8").splitlines():
-            if line.startswith("ExecStart="):
-                out |= set(re.findall(r"/openinterests/(scripts/[\w./-]+\.py)", line))
+    for unit in order_units(repo):
+        out |= _scripts_of(unit.read_text(encoding="utf-8"))
     return sorted(x for x in out if (repo / x).is_file())
 
 
 def order_path_closure(base: "Path | None" = None, scripts=()) -> list:
     """Every module of the package the order path — and the scripts given — can import, by its path
-    under `openinterests/`."""
+    under `openinterests/`; never entering a page renderer (`RENDERERS`)."""
     import ast
     base = Path(base) if base is not None else _PACKAGE
+    cut = {base / r for r in RENDERERS}
     seen, todo = set(), [base / r for r in ORDER_PATH] + [Path(x) for x in scripts]
     while todo:
         f = todo.pop()
-        if f in seen or not f.is_file():
+        if f in seen or f in cut or not f.is_file():
             continue
         seen.add(f)
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
@@ -133,16 +175,17 @@ _CLOSURES: dict = {}
 
 
 def closure_digest(base: "Path | None" = None, repo: "Path | None" = None) -> dict:
-    """The order path's files and their digests: the scripts the units run (by their repository path),
-    the package modules they and the order path import, and the data beside those modules. The LIST is
-    computed once per process; the CONTENTS are hashed at every call: a file changed — an import added
+    """The order path's files and their digests: the order units, the scripts they run (by their repository
+    path), the package modules they and the order path import, and the data beside those modules. The LIST
+    is computed once per process; the CONTENTS are hashed at every call: a file changed — an import added
     included — changes the digest."""
     base = Path(base) if base is not None else _PACKAGE
     repo = Path(repo) if repo is not None else (base.parents[1] if base != _PACKAGE else _REPO)
-    #: THE UNITS ARE READ AT EVERY CALL, and their files are part of the digest (review before the Testnet
-    #: GO, BLOCKER on 5f88b8f4): a unit added, or an ExecStart changed, while the trader runs changes the
-    #: digest at once; only the import closure is cached, keyed by the very scripts the units run
-    units = sorted((repo / "deploy").glob("*.service"))
+    #: THE UNITS ARE READ AT EVERY CALL, and the order units' files are part of the digest (review before the
+    #: Testnet GO, BLOCKER on 5f88b8f4): a unit given the key added, or an order unit's ExecStart changed,
+    #: while the trader runs changes the digest at once; only the import closure is cached, keyed by the very
+    #: scripts the order units run
+    units = order_units(repo)
     scripts = tuple(unit_scripts(repo))
     key = (base, repo, scripts)
     if key not in _CLOSURES:
