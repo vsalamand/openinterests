@@ -1,5 +1,7 @@
-"""LOT 6C OF THE SWING PRODUCT MANDATE (D6, Vincent 2026-10-15): « Range width » — the high–low band of the last N
-closed candles of a timeframe (Daily or 4h), over the last close, in %, compared « below » or « above » a value. A
+"""LOT 6C OF THE SWING PRODUCT MANDATE (D6, Vincent 2026-10-15): « Range width » — the BASE's high–low band: the N
+closed candles BEFORE the signal candle (the last closed one), Daily or 4h, over the base's last close, in %, compared
+« below » or « above » a value; the signal candle never widens it (Vincent, 2026-10-15: a base 98–102 is 4 %, a
+breakout candle to 110 must not make it fail). A
 condition: context, or an abstention (« Range 20D ≥ 25 % », stored « below 25 % »). Judged on closed candles only, by
 hand on recorded and on built candles; the same verdict whatever candles come after."""
 from __future__ import annotations
@@ -17,7 +19,9 @@ STEP = {"4h": ev.H4, "1D": ev.DAY}
 
 
 def width(cs, n):
-    return (max(k["h"] for k in cs[-n:]) - min(k["l"] for k in cs[-n:])) / cs[-1]["c"]
+    """The base: the N candles before the last closed one, over the base's last close."""
+    base = cs[-1 - n:-1]
+    return (max(k["h"] for k in base) - min(k["l"] for k in base)) / base[-1]["c"]
 
 
 def test_it_is_offered_on_daily_and_4h_with_below_and_above_in_percent():
@@ -81,6 +85,19 @@ def test_a_built_range_and_a_short_history():
     assert v.state == ev.PASS and D(v.value) == width(closed, 20)
     v = ev.judge(crit(E, "below", "0.5", n="299", window="1D"), reading())
     assert v.state == ev.UNDECIDABLE and v.reason.startswith("history too short")
+
+
+def test_the_breakout_candle_never_widens_the_base():
+    """A base 98–102 closing at 100 is 4 %; the signal candle breaking out to 110 is not in it — counted, the band
+    would be (110 − 98) / 109 ≈ 11 % and « below 5 % » would fail."""
+    cs = daily()
+    closed = [i for i, k in enumerate(cs) if k["t"] + ev.DAY <= reading().signal_candle_ms]
+    for i in closed[-21:-1]:
+        cs[i] = dict(cs[i], o=D("100"), h=D("102"), l=D("98"), c=D("100"))
+    cs[closed[-1]] = dict(cs[closed[-1]], o=D("100"), h=D("110"), l=D("100"), c=D("109"))
+    v = ev.judge(crit(E, "below", "0.05", n="20", window="1D"), reading(daily=cs))
+    assert (v.state, D(v.value)) == (ev.PASS, D("0.04"))
+    assert ev.judge(crit(E, "above", "0.05", n="20", window="1D"), reading(daily=cs)).state == ev.FAIL
 
 
 def test_a_version_with_it_as_an_abstention_validates_and_the_builder_s_default_saves():

@@ -271,7 +271,7 @@ HELP = {
         ("m.rsi", "Relative Strength Index over 14 candles, Wilder smoothing.", "fewer than 50 closed candles"),
         ("m.adx", "Average Directional Index over 14 candles.", "fewer than 50 closed candles"),
         ("m.change", "The price change over the window.", "the window's first candle not served"),
-        ("m.range_width", "The high–low band of the last N closed candles over the last close.", "fewer than N closed candles"),
+        ("m.range_width", "The high–low band of the N candles before the signal candle, over their last close.", "fewer than N + 1 closed candles"),
         ("m.volume", "The notional volume over the window, Hyperliquid.", "the volume not read"),
         ("m.volume_change", "The volume against the window before, estimated as volume × close.", "a window not served"),
         ("m.oi_change", "Open interest now against the window before, from the 5-minute captures.", "no capture in the window"),

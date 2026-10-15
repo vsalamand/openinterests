@@ -94,7 +94,8 @@ CATALOGUE.update({
                  {"window": ("1h", "4h", "24h", "7d", "30d")}),
     #: RANGE WIDTH (swing product mandate, lot 6c, D6 — Vincent 2026-10-15): the consolidation's and the compression's
     #: measure, a volatility abstention for any version
-    "m.range_width": ("Price change", "the high–low band of the last N closed candles over the last close",
+    "m.range_width": ("Price change", "the high–low band of the N closed candles before the signal candle, "
+                      "over the last close of those N",
                       ("below", "above"), {"n": ("12", "20", "30"), "window": ("4h", "1D")}),
     "m.volume": ("Volume", "the notional volume over the window", ("above", "below"),
                  {"window": ("1h", "4h", "24h", "7d")}),
