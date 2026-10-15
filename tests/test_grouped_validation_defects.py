@@ -190,10 +190,11 @@ def _plan(tmp_path, coin):
             profile.attach(tmp_path, recs.as_fiche(r, now_ms=NOW)))
 
 
-def _list_rr(coin):
+def _list_rr(coin, price):
     r = record(coin)
     group = {"name": r["strategy"]["name"], "moment": "4h close · 14:00 Paris", "at_ms": NOW}
-    text = rt.list_text(group, [{"r": r, "number": 7, "state": "to decide", "nonce": None}], off=None, now_ms=NOW)
+    text = rt.list_text(group, [{"r": r, "number": 7, "state": "to decide", "nonce": None, "rr": rt.list_rr(r, price)}],
+                        off=None, now_ms=NOW)
     return D(re.search(r"RR (\d+\.\d)", text).group(1))
 
 
@@ -215,13 +216,13 @@ def _page(f, price):
 
 @pytest.mark.parametrize("coin", ["PAXG", "kPEPE", "xyz:CL", "xyz:HOOD"])
 def test_at_one_price_the_list_the_card_and_the_page_show_one_rr_and_one_size(tmp_path, coin):
-    """At the price the list names — the detection's, the close it is sent for — the list, the card and the page
-    give the same RR, and the card and the page the same size (kPEPE read 2.0, 4.2 and 5.5; PAXG's card ≈ 0.208
+    """At one price — here the detection's, read when the list is sent — the list, the card and the page give the
+    same RR, and the card and the page the same size (kPEPE read 2.0, 4.2 and 5.5; PAXG's card ≈ 0.208
     PAXG · $861 beside its page's 0.12 PAXG · $498, the allocated capital's cap)."""
     plan, f = _plan(tmp_path, coin)
     at = D(record(coin)["entry"]["reference_price"])
     card, page = _card(coin, plan, at), _page(f, at)
-    assert _list_rr(coin) == card[0] == page[0], coin
+    assert _list_rr(coin, at) == card[0] == page[0], coin
     assert card[1:] == page[1:], coin
 
 
@@ -231,6 +232,40 @@ def test_at_the_price_the_card_shows_its_figures_are_the_page_s(tmp_path, coin, 
     Mainnet price PAXG's page read its RR at (≈ 4,157.7 → 44.3 beside its card's 8.2)."""
     plan, f = _plan(tmp_path, coin)
     assert _card(coin, plan, price) == _page(f, price)
+
+
+def test_the_list_s_rr_is_at_the_price_read_when_it_is_sent(tmp_path):
+    """THE LIST'S RR AT THE PRICE READ WHEN IT IS SENT (Vincent, 2026-10-15), on the network each row is for —
+    Testnet's for a Testnet order (PAXG), Mainnet's for a recommendation (xyz:CL) —: at that price, the list, the card
+    and the page give one RR. A list keeps the RR it was sent with when it is edited later."""
+    from openinterests.research.momentum_breakout import capture, trader
+    from tests.l4_telegram_double import TelegramDouble
+    plans = {c: _plan(tmp_path, c) for c in ("PAXG", "xyz:CL")}
+    d = tmp_path / "recommendations"
+    d.mkdir()
+    (tmp_path / "approval").mkdir()
+    for c in plans:
+        r = record(c)
+        (d / f"{r['id']}.json").write_text(json.dumps(r))
+    p = trader.paths(tmp_path)
+    p["dir"].mkdir(parents=True, exist_ok=True)
+    p["state"].write_text(json.dumps({"account": "0x" + "a" * 40, "at_ms": NOW, "busy": {}, "closing": {},
+                                      "open": True, "why": ""}))
+    sent = {"PAXG": D("4151.3"), "xyz:CL": D("95.412")}                 # Testnet's PAXG, Mainnet's xyz:CL, at the send
+    capture.append(tmp_path, {"t_ms": NOW - 60_000, "source": "test", "ctx": {"xyz:CL": ["1", str(sent["xyz:CL"]), "1",
+                   "0.00001", "1"]}, "invalid": [], "markets": 1, "unread": [], "prev_day": {}})
+
+    def testnet_info(body):
+        meta = {"universe": [{"name": "PAXG", "szDecimals": 3, "maxLeverage": 10}]}
+        return meta if body["type"] == "meta" else (meta, [{"markPx": str(sent["PAXG"])}])
+    double = TelegramDouble(jeton="j", chat=1)
+    rt.Notifier(root=tmp_path, approval_dir=tmp_path / "approval", transport=double, jeton="j", chat=1, now_ms=NOW,
+                testnet_info=testnet_info).run()
+    lists = "\n".join(m["text"] for m in double.envoyes.values())
+    for coin in sent:
+        listed = D(re.search(re.escape(f"<b>{coin}</b>") + r"[^\n]* · RR (\d+\.\d)", lists).group(1))
+        plan, f = plans[coin]
+        assert listed == _card(coin, plan, sent[coin])[0] == _page(f, sent[coin])[0], coin
 
 
 def test_the_page_s_rr_follows_the_network_its_figures_are_read_on(tmp_path):
