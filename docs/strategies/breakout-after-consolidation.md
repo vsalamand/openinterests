@@ -54,8 +54,8 @@ stop over 5 candles · Target 2 R · validity 2 candles · horizon 3–10 days.
 
 ## 16 · Entry into the Builder
 
-**Ready once Vincent decides** (D1, D2, D4, D5): both versions are composable now. A
-range-width criterion would replace the proxy; it does not block.
+**Decided 2026-10-15**: the range width replaces the 30-day proxy (Vincent's precision (a)); both versions
+are written in [`configs/`](configs/) and are composable now (range width merged, #957).
 
 ## 17 · Proposed configurations
 

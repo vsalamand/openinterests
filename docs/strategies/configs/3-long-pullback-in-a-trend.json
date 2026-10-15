@@ -1,0 +1,117 @@
+{
+ "schema": "openinterests-strategy/1",
+ "id": "pullback-trend-long",
+ "name": "Pullback in a trend · Long",
+ "version": 1,
+ "from_version": null,
+ "created_at": "2026-10-15T00:00:00.000Z",
+ "rules_text": "Initial configuration (decisions D1-D11, Vincent 2026-10-15). Every threshold is a hypothesis, chosen before any reading of results and never tuned on recorded data (D2). Observing before activating is recommended, not required (D3). Hypotheses: EMA 21/50 and 50/200 Daily; abstains at ADX 14 Daily <= 20 and at a 24h change beyond +/-12 %; valid 24 h.",
+ "selection": {
+  "universe": {
+   "markets": "all",
+   "notional_24h_floor": "5000000"
+  },
+  "criteria": [
+   {
+    "element": "m.structure_abc",
+    "params": {
+     "window": "4h"
+    },
+    "comparison": "confirmed",
+    "values": [],
+    "role": "trigger"
+   },
+   {
+    "element": "m.ema_vs_ema",
+    "params": {
+     "fast": "21",
+     "slow": "50",
+     "window": "1D"
+    },
+    "comparison": "fast_above",
+    "values": [],
+    "role": "context"
+   },
+   {
+    "element": "m.ema_vs_ema",
+    "params": {
+     "fast": "50",
+     "slow": "200",
+     "window": "1D"
+    },
+    "comparison": "fast_above",
+    "values": [],
+    "role": "context"
+   },
+   {
+    "element": "m.adx",
+    "params": {
+     "window": "1D"
+    },
+    "comparison": "above",
+    "values": [
+     "20"
+    ],
+    "role": "abstain"
+   },
+   {
+    "element": "m.change",
+    "params": {
+     "window": "24h"
+    },
+    "comparison": "at_most",
+    "values": [
+     "0.12"
+    ],
+    "role": "abstain"
+   },
+   {
+    "element": "m.change",
+    "params": {
+     "window": "24h"
+    },
+    "comparison": "at_least",
+    "values": [
+     "-0.12"
+    ],
+    "role": "abstain"
+   }
+  ]
+ },
+ "result": {
+  "kind": "plan:composed",
+  "template": {},
+  "composition": {
+   "direction": "long",
+   "entry": {
+    "kind": "structure"
+   },
+   "stop": {
+    "kind": "c"
+   },
+   "target": {
+    "kind": "key_level"
+   },
+   "validity": {
+    "kind": "hours",
+    "hours": "24"
+   },
+   "after_fill": {
+    "kind": "hold"
+   }
+  }
+ },
+ "risk": {
+  "capital_base": "reference",
+  "risk_per_plan": "0.01",
+  "stop_max": "0.10",
+  "r_at_limit": "2",
+  "validity_hours": 48,
+  "exposure": {
+   "per_instrument": "0.015",
+   "book": "0.03",
+   "mode": "alert"
+  }
+ },
+ "clock": "4h-close"
+}

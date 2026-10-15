@@ -1,46 +1,100 @@
 # Six candidate swing strategies — comparable fiches
 
 *Lot 2 of the swing product mandate (`docs/machine/SWING-PRODUCT-MANDATE.md`, revision 4,
-§0, §0bis, §1bis, Annexe A). Written 2026-10-13; status updated 2026-10-15 against `main`
-64337d79 (release #950, render #952). Documentary, no capital. No backtest, no replay, no
-performance claim, no preselection: the six stay candidates. Creating a version in the
-Builder of the VPS, observing it and activating it are Vincent's gestures, one at a time;
-nothing here does them.*
+§0, §0bis, §1bis, Annexe A). Written 2026-10-13; status updated 2026-10-15 after Vincent's
+decisions on D1–D11. Documentary, no capital. No backtest, no replay, no performance claim,
+no preselection: the six stay candidates. Creating a version in the Builder of the VPS,
+observing it and activating it are Vincent's gestures, one at a time; nothing here does them.*
+
+## Decided, 2026-10-15
+
+Vincent: « ok … go sur les décisions » for D1–D11 below, with two precisions.
+
+- **(a) The range width qualifies candidate 1 as it does candidate 2.** Breakout after
+  consolidation abstains on a wide 20-Daily-candle range, no longer on the 30-day net change
+  (the proxy is dropped). The criterion is « Range width » (lot 6c, D6): the high–low band of
+  the base — the N closed candles before the signal candle, Daily or 4h — over the base's last
+  close, in %, below or above a value. The signal candle never widens it (Vincent: a base
+  98–102 is 4 %; a breakout candle to 110 must not make the criterion fail).
+- **(b) Observing is recommended, not required, before activating.** No gate is added: a saved
+  version can be activated with or without a period of observation (D3 stays a recommendation).
+
+Every other value is an initial configuration, a **hypothesis**, chosen before any reading of
+results and never tuned on recorded data (D2). No further study before Vincent's gestures.
 
 ## Status, 2026-10-15
 
-« Composable now » = every criterion, role, plan module and rule after the fill of the
-proposed configuration exists on `main` and passes the version's checks; what remains is
-Vincent's choice of the open values. « Needs » = a function the code does not have. The
-twelve « composable now » configurations of the fiches (§17) were built as documents and
-passed the code's own checks on 2026-10-15 — `document.py::validate` (editable, roles and
-rule after the fill included), `store.py::contradiction`, `store.py::cadence`,
-`after_fill.py::at_activation` — in a local script, nothing written to any store; the
-refusals the fiches cite (an abstention on a range or an EMA, `c` with the stop beyond C,
-the signal candle with the signal-candle stop, a 1h entry) were checked refused the same way.
-An abstention is written with the comparison whose complement the element accepts: Price
-change takes « > » or « < » (stored « at most » / « at least »), ADX and Funding « ≥ » or
-« ≤ » (stored « below » / « above »).
+« Composable » = every criterion, role, plan module and rule after the fill of the
+configuration exists in the code and passes the version's checks. The eleven initial versions
+of D1 are written as strategy documents in [`configs/`](configs/) — the store's own format —
+and `tests/test_strategies_initial_configurations.py` loads them all and checks each with the
+code's own checks: `document.py::validate` (editable; roles and rule after the fill included),
+`store.py::contradiction` (side), `store.py::cadence` (4h clock), `after_fill.py::at_activation`;
+it creates and saves each in a scratch store, runs the activation's own checks on it (reading
+only), and judges each on recorded candles (every criterion computed). An abstention is
+written with the comparison whose complement the element accepts: Price change takes « > » or
+« < » (stored « at most » / « at least »), ADX, Funding and Range width « ≥ » or « ≤ »
+(stored « below » / « above »).
 
-| # | Candidate | Fiche | Versions | Proposed configuration | Status | What is missing |
-|---|---|---|---|---|---|---|
-| 1 | Breakout after consolidation | [fiche](breakout-after-consolidation.md) | Long, Short | composable now (consolidation by proxy) | to complete — decisions only | thresholds, entry Daily or 4h, rule after the fill; a true range-width measure is optional (D6) |
-| 2 | Expansion after compression | [fiche](expansion-after-compression.md) | Long, Short | needs a contraction criterion | undefined | the contraction criterion (lot 6c) and its definition; the retest stays out (4h clock) |
-| 3 | Pullback in a trend | [fiche](pullback-in-a-trend.md) | Long, Short | composable now without the BTC/ETH context; that context needs a criterion | to complete — its own thesis to choose | the thesis (EMA stack, depth), the BTC/ETH context criterion if wanted (lot 6c) |
-| 4 | Rejected breakout (swing failure) | [fiche](rejected-breakout.md) | Long, Short | composable now | to complete — decisions only | levels (pivot or period), unit, Target, rule after the fill |
-| 5 | Reversal after capitulation | [fiche](reversal-after-capitulation.md) | Long | composable now | to complete — decisions only | thresholds, Current or Previous Weekly low, unit, rule after the fill |
-| 6 | Deleveraging of an overloaded long | [fiche](long-deleveraging.md) | Short A (breakdown), Short B (sweep) | composable now | to complete — decisions only | thresholds, A and/or B, rule after the fill |
+| # | Candidate | Fiche | Versions (files in `configs/`) | Status |
+|---|---|---|---|---|
+| 1 | Breakout after consolidation | [fiche](breakout-after-consolidation.md) | Long, Short | composable now (range width merged, #957) |
+| 2 | Expansion after compression | [fiche](expansion-after-compression.md) | Long, Short | composable now (range width merged, #957); no 1h clock, no retest entry (D11) |
+| 3 | Pullback in a trend | [fiche](pullback-in-a-trend.md) | Long, Short | composable now; the BTC/ETH trend context is not built (D7: only if wanted) |
+| 4 | Rejected breakout (swing failure) | [fiche](rejected-breakout.md) | Long, Short | composable now; the period-level variant is a later version (D8) |
+| 5 | Reversal after capitulation | [fiche](reversal-after-capitulation.md) | Long | composable now |
+| 6 | Deleveraging of an overloaded long | [fiche](long-deleveraging.md) | Short A (breakdown), Short B (sweep) | composable now |
 
-## Decisions for Vincent, in one pass
+## The initial configurations, one line each
 
-Each line: the question, the recommendation, why. A threshold stays a hypothesis whatever
+Each file is version 1 of a new strategy; its `rules_text` repeats its hypotheses. Universe:
+every Hyperliquid market over $5M of 24h volume; risk: the Builder's new-strategy defaults
+(1 % of the reference capital per plan, stop at most 10 %). « Abstains » = role `abstain`,
+written as the author reads it.
+
+| File | Trigger | Context | Abstains when | Plan | After the fill |
+|---|---|---|---|---|---|
+| `1-long-breakout-after-consolidation` | Breakout · Daily · 20-candle high; Decisive candle · Daily · body ≥ 60 % | close above EMA 200 · Daily; volume change 24h > +50 % | ADX D ≥ 25; Range 20D ≥ 25 %; Δ 24h > +15 % or < −15 % | Daily signal candle, worst +1 % · stop extreme of 5 · Target 2 R · 2 candles | close beyond the broken high |
+| `1-short-breakout-after-consolidation` | Breakdown · Daily · 20-candle low; body ≥ 60 % | close below EMA 200 · Daily; volume change 24h > +50 % | same | mirror, worst −1 % | close beyond the broken low |
+| `2-long-expansion-after-compression` | Breakout · 4h · 12-candle high | — | Range 12×4h ≥ 6 %; ADX 4h ≥ 30; Δ 24h > +10 % or < −10 % | 4h signal candle, worst +0.5 % · stop extreme of 12 · Target 2.5 R · 3 candles | close beyond the broken high |
+| `2-short-expansion-after-compression` | Breakdown · 4h · 12-candle low | — | same | mirror | close beyond the broken low |
+| `3-long-pullback-in-a-trend` | A–B–C · 4h | EMA 21 > 50 · Daily; EMA 50 > 200 · Daily | ADX D ≤ 20; Δ 24h > +12 % or < −12 % | structure entry · stop beyond C · Target key level · 24 h | hold |
+| `3-short-pullback-in-a-trend` | A′–B′–C′ · 4h | EMA 21 < 50 · Daily; EMA 50 < 200 · Daily | same | structure entry · stop beyond C′ · Target key level · 24 h | hold |
+| `4-long-rejected-breakout` | Swing low swept below · 4H · strength 3 · life 12 · again | close above EMA 50 · Daily | ADX D ≥ 30; Δ 24h > +12 % or < −12 % | 4h signal candle, worst +0.5 % · stop beyond the rejection candle · Target 2 R · 3 candles | close beyond the swept level |
+| `4-short-rejected-breakout` | Swing high swept above · 4H · strength 3 · life 12 · again | close below EMA 50 · Daily | same | mirror | close beyond the swept level |
+| `5-long-reversal-after-capitulation` | Weekly Previous Low swept below · Daily · life 3 · again | open interest 24h ≤ −10 %; funding 24h avg < 0 | Δ 7d > −20 %; Δ 30d < −50 %; Δ 24h < −20 % | Daily signal candle, worst +1 % · stop beyond the rejection candle · Target Weekly Previous Mid · 2 candles | close beyond the swept level |
+| `6a-short-deleveraging-breakdown` | Breakdown · 4h · 6-candle low | funding 24h avg > 0.03 %/h; open interest 72h ≥ +10 % | ADX D ≥ 40; Δ 7d < +10 %; Δ 24h > +15 % or < −15 % | 4h signal candle, worst −0.5 % · stop beyond the signal candle · Target 2 R · 3 candles | close beyond the broken low |
+| `6b-short-deleveraging-sweep` | Swing high swept above · 4H · strength 2 · life 12 · again | same as 6A | same as 6A | same as 6A | close beyond the swept level |
+
+The range width reads the base only, the N candles before the signal candle: 25 % over the
+20 Daily candles of a consolidation, 6 % over the 12 4h candles of a compression — hypotheses,
+unchanged by the base definition (both still read as « a base, not a trend »).
+
+## How the versions reach the Builder
+
+The eleven configurations appear directly in the Strategies list as **inactive drafts**
+(Vincent, 2026-10-15). A one-shot, idempotent script creates each one through the store's own
+creation (`store.create`), on the VPS, after deployment:
+
+    cd /root/openinterests && OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout \
+        .venv/bin/python scripts/machine/seed_strategy_drafts.py
+
+It prints, per configuration, `created` or `skipped: …`. A configuration is skipped when any
+strategy — draft, version or archived — already holds its id or its name: no « -2 » duplicate,
+no existing draft or version overwritten; a second run creates nothing. No version is written,
+nothing is observed or activated: Vincent opens each draft, edits it and presses Save himself;
+Observe and Activate stay separate gestures.
+
+## The decisions, all accepted on 2026-10-15
+
+Each line: the question, the recommendation, why; Vincent's two precisions are under « Decided » above. A threshold stays a hypothesis whatever
 its value; a later change is a new version.
 
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | Which versions to prepare | All listed sides: 1 Long + Short, 3 Long + Short, 4 Long + Short, 5 Long, 6 Short A + B. Mirrors (5 Short blow-off, 6 Long squeeze) not now: they overlap 6 and 1 |
 | D2 | Start values of the thresholds | Accept the fiches' values as written, marked hypotheses, chosen before any reading of results; never tuned on recorded data |
-| D3 | Gesture after creation | Observe before activating: an observed version produces records only, no recommendation, no order (lot 3) |
+| D3 | Gesture after creation | Observe before activating: an observed version produces records only, no recommendation, no order (lot 3). Recommended, not required (precision b): no gate |
 | D4 | Rule after the fill, per candidate | `structural_exit` where the thesis names its own level — 1 `broken`, 4 `swept`, 5 `swept`, 6A `broken`, 6B `swept`; `hold` for 3 (C is one step from the stop, refused as a level). No `time_exit` by default: any N would be a guess |
 | D5 | Entry unit | 1 Daily signal candle (a swing breakout), 3 the 4h structure (fixed), 4 4H sweep, 5 Daily sweep (a multi-day flush), 6 4h. Exits read the same unit (4h or Daily only) |
 | D6 | Build one range-width criterion (lot 6c) | Yes, one function: the high–low band of the last N candles over the close. It qualifies 1's consolidation, is 2's core, and is a volatility abstention for all |
@@ -77,7 +131,8 @@ Paths are under `src/openinterests/research/strategies/`.
 | The trader refuses a stop farther than 10 % from the worst entry and sizes at 1 % risk | `limits.py::EXECUTION` |
 | 4h candles are read 40 days deep (≈ 240 candles), Daily 800 days; at most 300 closed candles are used | `preview.py::readings` · `momentum_breakout/indicators.py::WINDOW` |
 | Open interest from 5-minute captures kept 7 days: windows 1h, 4h, 24h, 72h | `registry.py::ALIASES`, `DIRECT`, `UNAVAILABLE` |
-| Still absent: a volatility or range-width criterion, a lower-wick criterion, a criterion reading BTC's or ETH's own trend, an entry at a retest | `document.py::CATALOGUE` · `composition.py::ENTRIES` |
+| **Range width (lot 6c, D6)**: the high–low band of the N closed candles before the signal candle, Daily or 4h, over their last close; below or above a value; a condition (context or abstention) | `document.py::CATALOGUE` (`m.range_width`) · `evaluate.py::_generic` |
+| Still absent: a lower-wick criterion, a criterion reading BTC's or ETH's own trend, an entry at a retest | `document.py::CATALOGUE` · `composition.py::ENTRIES` |
 
 ## Rule of entry into the Builder (same for all six)
 
