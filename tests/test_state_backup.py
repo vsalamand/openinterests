@@ -1,0 +1,227 @@
+"""THE PRODUCTION STATE IS COPIED OFF THE VPS EVERY DAY, AND COMES BACK IDENTICAL (Vincent, 2026-10-15).
+
+What cannot be rebuilt lives under /var/lib/openinterests only: the strategies and their activations, the
+recommendations, the plans and their follow, the Testnet GO files and trades, the approval registries, the
+captured asset contexts, the spot trades store. Before: no copy anywhere — a lost disk lost the campaign's
+record. Now the existing GitHub backup workflow pulls a daily archive over SSH, restores it before keeping
+it, and keeps it a bounded number of days; secrets and re-fetchable caches stay out; the restore rebuilds the
+same tree, byte for byte, or refuses."""
+from __future__ import annotations
+
+import gzip
+import hashlib
+import importlib.util
+import io
+import json
+import shutil
+import tarfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+#: the production tree, in miniature: (path, kept?)
+TREE = {
+    "momentum-breakout/strategies/activations.jsonl": True,
+    "momentum-breakout/strategies/ttttt/v4.json": True,
+    "momentum-breakout/recommendations/ttttt--INJ.json": True,
+    "momentum-breakout/plans/76.json": True,
+    "momentum-breakout/follow/76.jsonl": True,
+    "momentum-breakout/testnet/go.json": True,
+    "momentum-breakout/testnet/trades.jsonl": True,
+    "momentum-breakout/capital.json": True,
+    "momentum-breakout/notify-state.json": True,
+    "momentum-breakout/asset-ctx-2026-10-15.jsonl.gz": True,
+    "momentum-breakout/scans/2026-10-15-us.json": True,
+    "approval/decisions.jsonl": True,
+    "approval/intentions.jsonl": True,
+    "agents/d1/draft.json": True,
+    "paper/paper.jsonl": True,
+    "spot/coinbase/trades/SOL-USD.cursor.json": True,
+    "spot/coinbase/1h/SOL-USD.jsonl": True,
+    # secrets: never copied, wherever they sit
+    "approval/web-sessions.json": False,
+    "agents/.admin-form-token": False,
+    "momentum-breakout/testnet/testnet.env": False,
+    "momentum-breakout/testnet/agent.key": False,
+    "spot/client.pem": False,
+    "paper/api-secret.json": False,
+    # re-fetchable caches and rendered output: rebuilt by the code that wrote them
+    "momentum-breakout/candles-4h/BTC.json": False,
+    "momentum-breakout/charts/76.png": False,
+    "momentum-breakout/context/daily-2026-10-15.json": False,
+    "momentum-breakout/reads/priority.json": False,
+    "momentum-breakout/web-fills.json": False,
+    "momentum-breakout/web-funding.json": False,
+    "momentum-breakout/web-funding-rates.json": False,
+    "momentum-breakout/profile-account.json": False,
+    "momentum-breakout/positioning.json": False,
+    "paper/site/index.html": False,
+    "alerts/openinterests-paper.service.said": False,
+    "momentum-breakout/plans/77.json.tmp": False,
+}
+
+
+def script():
+    spec = importlib.util.spec_from_file_location("state_backup", ROOT / "scripts" / "machine" / "state_backup.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def make_tree(root: Path) -> None:
+    for i, rel in enumerate(sorted(TREE)):
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        data = gzip.compress(b'{"n": %d}\n' % i) if rel.endswith(".gz") else (f'{{"path": "{rel}", "n": {i}}}\n' * (i + 1)).encode()
+        p.write_bytes(data)
+
+
+def snapshot(root: Path) -> dict:
+    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def kept(root: Path) -> dict:
+    return {k: v for k, v in snapshot(root).items() if TREE[k]}
+
+
+def test_backup_wipe_restore_gives_the_identical_tree_without_secrets_or_caches(tmp_path):
+    m, state = script(), tmp_path / "openinterests"
+    make_tree(state)
+    before = kept(state)
+    archive = tmp_path / "out" / "state.tar.gz"
+    m.build_archive(state, archive, now_s=1_791_900_000)
+    with tarfile.open(archive) as t:
+        names = {n for n in t.getnames() if n.startswith("state/")}
+    assert names == {f"state/{k}" for k in before}, "the archive holds exactly the kept files"
+    shutil.rmtree(state)
+    assert not state.exists()
+    m.restore_archive(archive, state)
+    assert snapshot(state) == before
+
+
+def test_the_manifest_names_every_file_and_its_digest(tmp_path):
+    m, state = script(), tmp_path / "s"
+    make_tree(state)
+    archive = tmp_path / "a.tar.gz"
+    m.build_archive(state, archive, now_s=1_791_900_000)
+    with tarfile.open(archive) as t:
+        manifest = json.loads(t.extractfile("MANIFEST.json").read())
+    assert manifest["schema"] == "state-backup/1"
+    assert manifest["files"] == kept(state)
+    assert manifest["created"] == "2026-10-13T14:00:00Z"
+
+
+def test_a_restore_never_writes_over_an_existing_tree(tmp_path):
+    m, state = script(), tmp_path / "s"
+    make_tree(state)
+    archive = tmp_path / "a.tar.gz"
+    m.build_archive(state, archive, now_s=1_791_900_000)
+    with pytest.raises(m.BackupRefusal, match="not empty"):
+        m.restore_archive(archive, state)
+
+
+def _rewrite(archive: Path, out: Path, change) -> None:
+    with tarfile.open(archive) as src, tarfile.open(out, "w:gz") as dst:
+        for member in src.getmembers():
+            data = src.extractfile(member).read() if member.isfile() else None
+            member, data = change(member, data)
+            dst.addfile(member, io.BytesIO(data) if data is not None else None)
+
+
+def test_a_damaged_archive_restores_nothing(tmp_path):
+    m, state = script(), tmp_path / "s"
+    make_tree(state)
+    archive, bad = tmp_path / "a.tar.gz", tmp_path / "bad.tar.gz"
+    m.build_archive(state, archive, now_s=1_791_900_000)
+
+    def flip(member, data):
+        if member.name == "state/approval/decisions.jsonl":
+            data = b"X" + data[1:]
+        return member, data
+    _rewrite(archive, bad, flip)
+    target = tmp_path / "restored"
+    with pytest.raises(m.BackupRefusal, match="digest"):
+        m.restore_archive(bad, target)
+    assert not target.exists() and not list(tmp_path.glob("restored*"))
+
+
+def test_a_member_outside_the_state_is_refused(tmp_path):
+    m, state = script(), tmp_path / "s"
+    make_tree(state)
+    archive, bad = tmp_path / "a.tar.gz", tmp_path / "bad.tar.gz"
+    m.build_archive(state, archive, now_s=1_791_900_000)
+
+    def escape(member, data):
+        if member.name == "state/approval/decisions.jsonl":
+            member.name = "state/../../etc/cron.d/x"
+        return member, data
+    _rewrite(archive, bad, escape)
+    with pytest.raises(m.BackupRefusal):
+        m.restore_archive(bad, tmp_path / "restored")
+    assert not (tmp_path / "etc").exists()
+
+
+# -- off the VPS: the existing GitHub workflow pulls the archive over SSH, restores it, keeps it N days ----
+
+def test_the_archive_written_on_stdout_restores_identical(tmp_path):
+    """The workflow runs `archive --out -` over SSH and writes what comes out to a file: that stream restores
+    the same tree, byte for byte."""
+    m, state = script(), tmp_path / "openinterests"
+    make_tree(state)
+    before = kept(state)
+    sink = io.BytesIO()
+    assert m.main(["archive", "--out", "-", "--root", str(state)], stdout=sink, clock=lambda: 1_791_900_000) == 0
+    (tmp_path / "state.tar.gz").write_bytes(sink.getvalue())
+    shutil.rmtree(state)
+    assert m.main(["restore", "--archive", str(tmp_path / "state.tar.gz"), "--into", str(state)]) == 0
+    assert snapshot(state) == before
+
+
+def test_an_archive_that_is_not_one_is_refused(tmp_path):
+    m = script()
+    (tmp_path / "state.tar.gz").write_bytes(b"")
+    assert m.main(["restore", "--archive", str(tmp_path / "state.tar.gz"), "--into", str(tmp_path / "x")]) == 2
+    assert m.main(["archive"]) == 2
+
+
+WORKFLOW = ROOT / ".github" / "workflows" / "backup.yml"
+
+
+def test_the_existing_workflow_copies_daily_verifies_the_restore_and_keeps_a_bounded_number_of_days():
+    import yaml
+    flow = yaml.safe_load(WORKFLOW.read_text())
+    on = flow.get("on", flow.get(True))
+    assert on["schedule"] == [{"cron": "17 3 * * *"}] and "workflow_dispatch" in on
+    steps = flow["jobs"]["backup"]["steps"]
+    runs = [s.get("run", "") for s in steps]
+    pull = next(r for r in runs if "ssh " in r)
+    assert "scripts/machine/state_backup.py archive --out -" in pull and "nice -n 19" in pull
+    assert "test -s " in pull
+    #: the restore is played on the runner BEFORE the archive is kept
+    restore = next(i for i, r in enumerate(runs) if 'state_backup.py restore --archive "$ARCHIVE"' in r)
+    keep = next(i for i, r in enumerate(runs) if "gh release upload" in r)
+    assert restore < keep
+    #: a bounded number of days: the oldest beyond KEEP_DAYS are deleted
+    assert 1 <= int(flow["env"]["KEEP_DAYS"]) <= 30 and "gh release delete-asset" in runs[keep]
+    #: no history that grows for ever: nothing pushed, no branch written
+    text = WORKFLOW.read_text()
+    assert "git push" not in text and "git commit" not in text and flow["permissions"] == {"contents": "write"}
+    #: the secrets it uses are the SSH access it already had, and nothing else
+    import re
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"VPS_SSH_KEY", "VPS_USER", "VPS_HOST"}
+
+
+def test_the_retention_deletes_the_oldest_beyond_the_days_kept():
+    """The very pipeline of the workflow, played on 20 days of archives and a stranger file."""
+    import re
+    import subprocess
+    run = next(s["run"] for s in __import__("yaml").safe_load(WORKFLOW.read_text())["jobs"]["backup"]["steps"]
+               if "gh release delete-asset" in s.get("run", ""))
+    pipe = re.search(r"\| (grep -E .*?tail -n \+\$\(\(KEEP_DAYS \+ 1\)\))", run, re.S).group(1)
+    names = [f"state-2026-10-{d:02d}.tar.gz" for d in range(1, 21)] + ["notes.txt"]
+    out = subprocess.run(["bash", "-c", f"printf '%s\\n' \"$@\" | {pipe}", "_", *names], capture_output=True,
+                         text=True, env={"KEEP_DAYS": "14", "PATH": "/usr/bin:/bin"}, check=True).stdout.split()
+    assert out == [f"state-2026-10-{d:02d}.tar.gz" for d in (6, 5, 4, 3, 2, 1)]
