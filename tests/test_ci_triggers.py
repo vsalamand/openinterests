@@ -32,3 +32,5 @@ def test_a_bare_push_still_triggers_nothing_and_the_manual_run_stays():
 def test_the_lane_is_decided_against_the_pull_requests_own_base():
     # a stacked PR is diffed against the branch it targets, not against main
     assert "BASE=\"${{ github.event.pull_request.base.sha }}\"" in WORKFLOW.read_text(encoding="utf-8")
+
+# stacked-PR CI proof (throwaway branch, closed unmerged)
