@@ -138,11 +138,12 @@ def test_positioning_waits_then_shows_the_server_s_figures(tmp_path):
     with playwright.sync_playwright() as pw:
         site = Site(pw, tmp_path, hold=("spot", "state"))
         p = site.open()
-        assert _cell(p, "CVD 24h") == ["sk", "", "true"] and _cell(p, "OB depth ±5 %") == ["sk", "", "true"]
+        assert _cell(p, "CVD 24h") == ["oi-sk", "", "true"] and _cell(p, "OB depth ±5 %") == ["oi-sk", "", "true"]
+        assert p.evaluate("getComputedStyle(document.querySelector('.ctx .oi-sk')).animationName") == "oisk"
         p.wait_for_timeout(500)
         site.shot("1-positioning-skeleton", ".ctx")
         site.release()
-        p.wait_for_function("!document.querySelector('.ctx .sk')")
+        p.wait_for_function("!document.querySelector('.ctx .oi-sk')")
         cvd, book = _cell(p, "CVD 24h"), _cell(p, "OB depth ±5 %")
         site.shot("2-positioning-filled", ".ctx")
         site.close()
@@ -156,10 +157,10 @@ def test_a_venue_down_says_not_read_as_the_server_does(tmp_path):
     with playwright.sync_playwright() as pw:
         site = Site(pw, tmp_path, fail=("spot",))
         p = site.open()
-        p.wait_for_function("!document.querySelector('.ctx .sk')")
+        p.wait_for_function("!document.querySelector('.ctx .oi-sk')")
         assert _cell(p, "CVD 24h")[:2] == ["abs", "— not read"] and _cell(p, "OB depth ±5 %")[:2] == ["abs", "— not read"]
         p.wait_for_function("document.getElementById('oicvd').hidden")             # the pane hidden, as before
-        assert not p.evaluate("document.getElementById('oicvd').classList.contains('sk')")
+        assert not p.evaluate("document.getElementById('oicvd').classList.contains('oi-sk')")
         site.close()
 
 
@@ -168,14 +169,14 @@ def test_the_decision_panel_waits_as_a_skeleton_until_the_desk_answers(tmp_path)
     with playwright.sync_playwright() as pw:
         site = Site(pw, tmp_path, hold=("state",))
         p = site.open()
-        assert p.evaluate("document.getElementById('oistatus').classList.contains('sk')")
-        assert p.evaluate("document.querySelector('[data-lev]').classList.contains('sk')")
-        assert p.evaluate("!!document.querySelector('#oidecide .sk')")
+        assert p.evaluate("document.getElementById('oistatus').classList.contains('oi-sk')")
+        assert p.evaluate("document.querySelector('[data-lev]').classList.contains('oi-sk')")
+        assert p.evaluate("!!document.querySelector('#oidecide .oi-sk')")
         assert "Reading" not in p.inner_text(".v6")
         site.shot("3-decision-skeleton", ".v6 .dside")
         site.shot("3a-status-skeleton", ".v6 .dh")
         site.release()
-        p.wait_for_function("!document.querySelector('.v6 .tb .sk, #oistatus.sk')")
+        p.wait_for_function("!document.querySelector('.v6 .tb .oi-sk, #oistatus.oi-sk')")
         assert p.inner_text("#oistatus") == "Takeable" and p.inner_text("[data-lev]") == "5× isolated"
         assert p.inner_text("#oidecide button") == "Approve trade"
         site.shot("4-decision-filled", ".v6 .dside")
@@ -188,7 +189,7 @@ def test_the_decision_panel_s_failure_is_said_never_a_skeleton_left(tmp_path):
     with playwright.sync_playwright() as pw:
         site = Site(pw, tmp_path, fail=("state",))
         p = site.open()
-        p.wait_for_function("!document.querySelector('.v6 .tb .sk, #oistatus.sk')")
+        p.wait_for_function("!document.querySelector('.v6 .tb .oi-sk, #oistatus.oi-sk')")
         assert p.inner_text("[data-lev]") == "—"
         assert "unavailable" in p.inner_text("#oistatus")
         site.close()
@@ -200,11 +201,11 @@ def test_the_cvd_pane_waits_as_a_block_of_its_height_then_draws(tmp_path):
         site = Site(pw, tmp_path, hold=("spot",))
         p = site.open()
         assert p.evaluate("(() => { const e = document.getElementById('oicvd');"
-                          " return e.classList.contains('sk') && !e.hidden && e.offsetHeight >= 80; })()")
+                          " return e.classList.contains('oi-sk') && !e.hidden && e.offsetHeight >= 80; })()")
         site.shot("5-cvd-pane-skeleton", ".dchart")
         site.release()
         p.wait_for_function("(() => { const e = document.getElementById('oicvd');"
-                            " return !e.classList.contains('sk') && !!e.querySelector('canvas'); })()")
+                            " return !e.classList.contains('oi-sk') && !!e.querySelector('canvas'); })()")
         p.wait_for_timeout(300)
         site.shot("6-cvd-pane-filled", ".dchart")
         site.close()

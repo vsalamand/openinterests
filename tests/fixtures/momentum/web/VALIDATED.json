@@ -193,10 +193,10 @@
  "states": {
   "journal": "e8b42a4aaab5893e036c6911ab6de0a1b4dcb92e067bcfba8d29acf60ec10839",
   "performance": "1c7941f0b922aecf6be766ee71f9155a7d37af10b89c70660b3cf55c57d0528f",
-  "plan-after-the-fill": "bdbc63110fc568dce93a23257b8ac8f153606a6cee6df88b6796601cc1845fc4",
-  "plan-before-the-trade": "86df4d6a97b5bbeb743c293cb475b909d32882338dbe4288806f24d684103c05",
-  "plan-valid-again": "1b0ce67130f48c183fbfc172704747a3418e3993b3df3826244db9dc6da525a1",
-  "position-sui": "5f44357cee6973a5ab3ba4f38ccc85e4534b7525d967eb0e01bad8665873ddc2",
+  "plan-after-the-fill": "1f778e0a8410d8f456d398e03637614600689343498b3da78fb86eb599d10ac5",
+  "plan-before-the-trade": "41ce835599d3f17c500638bf1aaaec5873437838a38a68d2cab3385e3737ea83",
+  "plan-valid-again": "617102ad0c33efbe3d68e7496be73aa1542661399b36bfa629beaca0252dd720",
+  "position-sui": "b11e22f58a7ae3c99b84f3de2c120222086cb1baa3ac1ab1787141a5e5570cd8",
   "positions": "b3fce9274b7a5c1812d75318f062918b505f9c64cc8500be30dd64a7ef404145",
   "profile-capital-above": "a4de1c47f31f73191cf4182cd0ae9fc7ec84d993d238a50ea1e9a3cb12f86f80",
   "profile-capital-not-set": "30cfeac1190125c3833f861ad6aa68088b2941bd97538f176950ac347419d19c",
@@ -207,5 +207,15 @@
   "screener": "cdf20b8d571de031d0808848a4f91f9f4ad3248596eb7a8dd2e51408dc451213",
   "search": "97b964ef8999aee57f7d5daaa8118ee39cb5a4302afb9ff360ac58015709099e",
   "trade-closed": "c6076364eb1634a7752aae3763bec63b01953dc6cd7e653caeda2d38a2669a8f"
+ },
+ "repinned": {
+  "at": "2026-10-15",
+  "why": "2026-10-15: correction d'un conflit de classe, sans changement visible voulu — the skeleton class of #952 renamed `sk` → `oi-sk` (ui.py's `.sk` skeleton hid the Builder summary's own `.sk` labels as grey bars); each re-pinned page differs from its validated reference by that class name only (checked: the new text with `oi-sk` read back as `sk` equals the old byte for byte)",
+  "states": [
+   "plan-after-the-fill",
+   "plan-before-the-trade",
+   "plan-valid-again",
+   "position-sui"
+  ]
  }
 }

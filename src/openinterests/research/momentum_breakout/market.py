@@ -460,7 +460,7 @@ def dock_decision(f) -> str:
 def chart_html(p) -> str:
     #: THE SPOT CVD PANE under the chart, only with a Binance spot pair (2026-10-14): hidden until the browser reads it
     #: A BLOCK OF ITS HEIGHT UNTIL THEY ARRIVE, never an empty pane (2026-10-14); hidden when they cannot be read
-    cvd = '<div class="cvdbox sk blk" id="oicvd" aria-busy="true"></div>' if (p or {}).get("cvd") else ""
+    cvd = '<div class="cvdbox oi-sk blk" id="oicvd" aria-busy="true"></div>' if (p or {}).get("cvd") else ""
     return ('<div class="chartbox" id="oichart"></div>' + cvd + chart.switch_bar("oitf")
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js"))
 
