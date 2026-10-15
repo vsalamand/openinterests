@@ -37,6 +37,11 @@ FRAMED = 42
 #: fit le timeframe »), as trading screens frame them: a day of 15-minute candles,
 #: five days of hours, fifteen days of 4h, four months of days, two years of weeks.
 FRAMES = {900: 96, 3600: 120, 14400: 90, 86400: 120, 604800: 104}
+#: THE LIVE PRICE LINE, ITS OWN COLOUR (Vincent, 2026-10-15: « indistinguable du stop »): the library colours it as
+#: the last candle — red as the stop, green as the Target —; the page's text white instead, long dashes (the plan's
+#: lines are dashed, the key levels dotted).
+PRICE_LINE_COLOUR = "#F2F2F0"
+PRICE_LINE_STYLE = 3                                    # LineStyle.LargeDashed
 VENDOR = Path(__file__).with_name("vendor") / "lightweight-charts.standalone.production.js"
 
 
@@ -310,6 +315,7 @@ function oiDrawChart(el, p, o) {
     handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
   var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
     wickUpColor: "#26a69a", wickDownColor: "#ef5350", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
+    priceLineColor: "%(price_line_colour)s", priceLineStyle: %(price_line_style)d,
     autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r;
       var top = Math.max(r.priceRange.maxValue, p.target);
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
@@ -386,7 +392,8 @@ function oiDrawChart(el, p, o) {
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
 }
-""".replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()}))
+""".replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \
+    .replace("%(price_line_colour)s", PRICE_LINE_COLOUR).replace("%(price_line_style)d", str(PRICE_LINE_STYLE))
 
 
 

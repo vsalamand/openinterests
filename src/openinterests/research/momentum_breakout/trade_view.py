@@ -27,6 +27,9 @@ h, price_text = ui.h, ui.price_text
 CONDITIONS = "Conditions"
 H = 3_600_000
 
+#: THE CONDITIONS ON A PHONE (Vincent, 2026-10-15, iPhone): the label column keeps at least its longest word, each value
+#: column at most a third of the block and wrapping by words — values no longer on one line squeezing the labels to a
+#: word per line, written over them and pushing « Now » off the screen. Wide enough, every column as before.
 CSS = """
 .v6 .dh{margin:12px 16px 0}.v6 .dh .hrow{padding:0;margin:0}
 .v6 .dh .st{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}
@@ -47,12 +50,12 @@ CSS = """
 .v6 .chartbox{height:240px;margin-top:10px}
 .v6 .cvdbox{height:90px;margin-top:4px}
 .v6 .cond{margin:10px 16px 0;border-radius:12px;background:#111113;border:1px solid #232327}
-.v6 .cond .rows{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 14px;padding:10px 14px 6px;font-size:14px;align-items:baseline}
-.v6 .cond.two .rows{grid-template-columns:minmax(0,1fr) auto}
+.v6 .cond .rows{display:grid;grid-template-columns:minmax(min-content,1fr) fit-content(34%) fit-content(34%);gap:0 14px;padding:10px 14px 6px;font-size:14px;align-items:baseline}
+.v6 .cond.two .rows{grid-template-columns:minmax(min-content,1fr) fit-content(50%)}
 .v6 .cond .ch{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96;padding-bottom:6px;font-weight:600}
 .v6 .cond .ch.r{text-align:right;color:#6E6E6A;font-weight:500}
-.v6 .cond .lb{color:#C8C8C4;padding:6px 0;border-top:1px solid #1C1C20}
-.v6 .cond .v{padding:6px 0;border-top:1px solid #1C1C20;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:#9A9A96}
+.v6 .cond .lb{color:#C8C8C4;padding:6px 0;border-top:1px solid #1C1C20;text-wrap:balance}
+.v6 .cond .v{padding:6px 0;border-top:1px solid #1C1C20;text-align:right;font-variant-numeric:tabular-nums;color:#9A9A96}
 .v6 .cond .v.now{color:#F2F2F0}.v6 .cond .v.now.fail{color:#FB7185}.v6 .cond .v.now.stale{color:#F0A93B}
 .v6 .cond .v.now.unknown{color:#55555A}
 .v6 .cond .v .pos{color:#4ADE80}.v6 .cond .v .neg{color:#FB7185}
