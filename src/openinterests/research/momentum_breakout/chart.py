@@ -351,7 +351,8 @@ function oiDrawChart(el, p, o) {
   if (!web && p.entry !== null) {
     line(p.target, "#26a69a", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
     line(p.stop, "#ef5350", "Stop", 0, 2, false);
-    if (p.limit !== null && !small) line(p.limit, "#8b98a7", "Buy limit", 2, 1, false);
+    //: THE WORST ENTRY, NAMED BY ITS SIDE (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short
+    if (p.limit !== null && !small) line(p.limit, "#8b98a7", p.limit_label || "", 2, 1, false);
   }
   if (!small && !(web && p.keys)) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
   //: THE KEY LEVELS THAT MATTER, NAMED (2026-10-06)
@@ -619,16 +620,55 @@ def _awaiting_a_decision(f: dict) -> bool:
             and f["execution"]["state"] == "not entered")
 
 
-def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
-    """The card's picture of every plan still awaiting a decision, from the
-    candles closed by `now_ms` — redrawn when a newer 4h candle has closed,
-    removed once the plan no longer awaits one. A picture that fails is
-    named, and the card falls back to its text."""
+def _fiches(root, now_ms: int) -> list:
+    """EVERY CARD'S FICHE (Vincent, 2026-10-15: « Les charts ne s'affichent plus avec les cards de trade sur
+    Telegram »): since Momentum recommends through the common path (2026-10-11), a card is a recommendation's —
+    read in the plan shape its trade page reads (`recommendations.as_fiche`) — beside the former plans kept to
+    their end. One rule for all strategies: the same `_awaiting_a_decision`, the same picture."""
+    from openinterests.research import recommendations as recs
     from .record import Store
+    return list(Store(root).all()) + [recs.as_fiche(r, events=recs.events_of(root, r["id"]), now_ms=now_ms)
+                                      for r in recs.read(root) if r.get("status") == "open"]
+
+
+def card_payload(f: dict, candles: list, *, now_ms: int) -> dict:
+    """THE CARD'S PICTURE of a fiche: the chart before the trade (`payload`), a recommendation's A·B·C read from
+    the trigger the engine recorded, as its trade page draws them; the worst entry's line named by its side
+    (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short — every strategy alike."""
+    p = payload(f, candles, mode="pre", until_ms=now_ms)
+    short = f.get("direction") == "short"
+    if f.get("rec_signal") is not None:
+        trig = trigger_payload(f["rec_signal"].get("trigger"), short=short)
+        p["abc"] = (trig or {}).get("abc") or p["abc"]
+    p["limit_label"] = "Entry ≥" if short else "Entry ≤"
+    return p
+
+
+#: THE PICTURES' UNIT, and how long a card waits for it (Vincent, 2026-10-15: a card opened as soon as its list
+#: arrived left as text — the pictures are drawn after the engine, without waiting)
+PICTURES_UNIT = "openinterests-momentum-charts.service"
+DRAW_WAIT_S = 60
+
+
+def draw_now(*, run=None, timeout_s: int = DRAW_WAIT_S) -> None:
+    """THE MISSING PICTURES, DRAWN NOW, for a card about to leave without its own: `systemctl start` of the
+    pictures' unit — it joins a run already going, or starts one; systemd runs one at a time — waited for
+    `timeout_s` at most. Chromium stays in that unit's memory bound (600M), never in the caller's. Raises
+    when the run fails or outlasts the bound: the card then leaves as text."""
+    import subprocess
+    (run or subprocess.run)(["systemctl", "start", PICTURES_UNIT], check=True, timeout=timeout_s,
+                            capture_output=True)
+
+
+def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
+    """The card's picture of every plan or recommendation still awaiting a
+    decision, from the candles closed by `now_ms` — redrawn when a newer 4h
+    candle has closed, removed once it no longer awaits one. A picture that
+    fails is named, and the card falls back to its text."""
     folder = Path(root) / CHARTS_DIR
     out = {"rendered": [], "kept": [], "removed": [], "skipped": [], "failed": {}}
     wanted = set()
-    for f in Store(root).all():
+    for f in _fiches(root, now_ms):
         if not _awaiting_a_decision(f):
             continue
         candles = [k for k in load_candles(root, f["instrument"]) if k["t"] + H4_MS <= now_ms]
@@ -647,7 +687,7 @@ def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
             pass
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            render(payload(f, candles, mode="pre", until_ms=now_ms), png)
+            render(card_payload(f, candles, now_ms=now_ms), png)
             meta.write_text(json.dumps({"close_ms": close, "rendered_ms": now_ms}))
             out["rendered"].append(f["plan_id"])
         except Exception as exc:                        # noqa: BLE001

@@ -38,6 +38,14 @@ def test_the_installer_enables_the_timer_and_touches_nothing_else():
     assert not [x for x in commands if any(s in x for s in ("approval.service", "trader", "restart", "momentum-detect", "dashboard"))]
 
 
+def test_the_cards_pictures_are_drawn_after_each_pass_of_the_engine_and_of_scan_now():
+    """Vincent, 2026-10-15: the cards had lost their chart — the pictures were drawn only after Momentum's
+    detection, before the engine issued anything. Every pass that issues recommendations starts them."""
+    scan = (ROOT / "deploy" / "openinterests-strategies-scan.service").read_text()
+    for unit in (ENGINE, scan):
+        assert "ExecStartPost=/bin/systemctl start --no-block openinterests-momentum-charts.service" in _lines(unit)
+
+
 def test_the_engine_waits_for_momentum_s_detection_record_then_reads_anyway(tmp_path):
     import importlib.util
     spec = importlib.util.spec_from_file_location("se2", ROOT / "scripts" / "machine" / "strategies_engine.py")
