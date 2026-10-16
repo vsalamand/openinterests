@@ -159,8 +159,8 @@ def _lists(sent):
 
 
 def _rows(text):
-    #: one line per proposition: strategy · market · side · … (Vincent, 2026-10-16)
-    return re.findall(r"^[^<\n]+ · <b>([A-Za-z:]+)</b> ·", text, re.M)
+    #: one line per market under its strategy's subheader (Vincent, 2026-10-16)
+    return re.findall(r"^<b>([A-Za-z:]+)</b>(?: ·|$)", text, re.M)
 
 
 @pytest.mark.parametrize("channel", ["web", "telegram"])
@@ -178,7 +178,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     buttons = [b["text"] for row in (s.tn.sc.double.envoyes[[k for k, m in sent if m is lst][0]]["reply_markup"] or
                                      {"inline_keyboard": []})["inline_keyboard"] for b in row]
     assert _rows(lst["text"]) == ["COINB", "COINA"] and buttons == ["Open COINB", "Open COINA"]
-    assert f"{name} · <b>{coin}</b> · Long" in lst["text"]
+    assert f"<b>{name} · Long</b>\n<b>{coin}</b>" in lst["text"]
     assert "no order can be sent" not in lst["text"]
     before = len(s.tn.sc.double.envoyes)
     s.tap("o", s.proposal(r["id"])["message_id"], r["id"])

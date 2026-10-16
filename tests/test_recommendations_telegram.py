@@ -187,11 +187,11 @@ def test_one_common_list_per_close_for_every_strategy_with_one_open_button_per_p
     assert len(out["lists"]) == 1 and len(out["proposed"]) == 4
     props = s.proposals()
     assert {p["strategy_id"] for p in props} == {"rec:ttttt", "rec:fade"} and {p["message_id"] for p in props} == {mid}
-    head, rows = msg["text"].split("\n\n")[:2]
+    head, fade, ttttt = msg["text"].split("\n\n")[:3]
     assert head.splitlines()[0] == "<b>4h close · 14:00 Paris</b>"
-    #: the side once, after the market: a strategy's name that ends with it is not said twice
-    assert rows.splitlines() == ["Divergence fade · <b>ETH</b> · Short", "Divergence fade · <b>SOL</b> · Short",
-                                 "Ttttt · <b>ETH</b> · Long", "Ttttt · <b>SOL</b> · Long"]
+    #: NO REPETITION (Vincent, 2026-10-16): ONE subheader per strategy and side, its markets under it
+    assert fade.splitlines() == ["<b>Divergence fade · Short</b>", "<b>ETH</b>", "<b>SOL</b>"]
+    assert ttttt.splitlines() == ["<b>Ttttt · Long</b>", "<b>ETH</b>", "<b>SOL</b>"]
     nonce = {(p["strategy_id"], p["coin"]): p["nonce"] for p in props}
     buttons = [b for line in msg["reply_markup"]["inline_keyboard"] for b in line]
     assert [b["callback_data"] for b in buttons] == [f"o:{nonce[k]}" for k in (
@@ -214,12 +214,35 @@ def test_the_list_says_each_proposition_s_own_reason_when_they_differ():
             {"r": eth, "state": "to decide", "rr": D("2.1"), "off": "not listed on Testnet"}]
     text = rt.list_text(group, rows, now_ms=NOW_S * 1000)
     assert "Recommendations only" not in text
-    assert text.splitlines()[-2:] == ["Ttttt · <b>SOL</b> · Long",
-                                      "Divergence fade · <b>ETH</b> · Short · RR 2.1 · ⛔ not listed on Testnet"]
+    assert text.split("\n\n")[1:] == ["<b>Ttttt · Long</b>\n<b>SOL</b>",
+                                      "<b>Divergence fade · Short</b>\n<b>ETH</b> · RR 2.1 · ⛔ not listed on Testnet"]
     same = [dict(x, off="Testnet orders are off") for x in rows]
     text = rt.list_text(group, same, now_ms=NOW_S * 1000)
     assert "<b>⛔ Recommendations only: no order can be sent (Testnet orders are off).</b>" in text
     assert "⛔" not in "\n".join(text.split("\n\n")[1:])
+
+
+def test_a_market_s_validity_only_when_it_differs_from_the_list_s():
+    """The list's validity once — the one most of its markets share —, a market's own only when it differs; one all
+    the markets of a subheader share, said once on that subheader."""
+    group = {"moment": "4h close · 14:00 Paris", "at_ms": NOW_S * 1000}
+    sooner = VALID_MS - 12 * 3_600_000
+    eth = a_short("ETH", "2521.4", "2551.2", "2461.8", "0.1678", "5.00")
+    sol = a_short("SOL", "110.93", "112.52", "107.75", "3.14", "4.99")
+    rows = [{"r": SOL, "state": "to decide", "rr": None, "off": None},
+            {"r": dict(ETH, valid_until_ms=sooner), "state": "to decide", "rr": None, "off": None},
+            {"r": dict(eth, valid_until_ms=sooner), "state": "to decide", "rr": None, "off": None},
+            {"r": dict(sol, valid_until_ms=sooner), "state": "to decide", "rr": None, "off": None},
+            {"r": dict(SOL, id="ttttt--BTC", instrument="BTC"), "state": "to decide", "rr": None, "off": None}]
+    text = rt.list_text(group, rows, now_ms=NOW_S * 1000)
+    assert text.splitlines()[1] == "⏰ Valid until <b>Sun 11 Oct, 02:00</b>"
+    assert text.split("\n\n")[1:] == ["<b>Ttttt · Long</b>\n<b>SOL</b> · until Sun 14:00\n<b>ETH</b>\n<b>BTC</b> · until Sun 14:00",
+                                      "<b>Divergence fade · Short</b>\n<b>ETH</b>\n<b>SOL</b>"]
+    rows[1] = dict(rows[1], r=dict(rows[1]["r"], valid_until_ms=VALID_MS))          # Ttttt's three share the list's
+    text = rt.list_text(group, rows, now_ms=NOW_S * 1000)
+    assert text.splitlines()[1] == "⏰ Valid until <b>Sun 11 Oct, 14:00</b>"
+    assert text.split("\n\n")[1:] == ["<b>Ttttt · Long</b>\n<b>SOL</b>\n<b>ETH</b>\n<b>BTC</b>",
+                                      "<b>Divergence fade · Short</b> · until Sun 02:00\n<b>ETH</b>\n<b>SOL</b>"]
 
 
 def test_a_proposition_s_own_reason_is_its_proposal_s_compact():

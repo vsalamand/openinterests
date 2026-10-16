@@ -279,32 +279,47 @@ def _until(t_ms: int, ref_ms: int) -> str:
     return at.strftime("%H:%M") if at.date() == day else at.strftime("%a %H:%M")
 
 
+def list_validity(rows: list) -> "int | None":
+    """The list's validity: the one most of its markets still to decide share (the earliest among equals); None when
+    none is to decide."""
+    got = [x["r"]["valid_until_ms"] for x in rows if x["state"] == "to decide"]
+    return min(set(got), key=lambda v: (-got.count(v), v)) if got else None
+
+
 def list_text(group: dict, rows: list, *, now_ms: int, url=None, off: "str | None" = None) -> str:
-    """ONE LIST PER PASS FOR EVERY STRATEGY (Vincent, 2026-10-16), in the validated grammar (`telegram.scan_list`):
-    the moment, the validity once when shared, why no order can be sent once when every line shares one reason, then
-    one line per proposition — strategy · market · side · RR — with its own validity and its own reason, compact,
-    when they differ. `off`: a reason given for the whole list (a list sent before 2026-10-16)."""
-    open_ = [x for x in rows if x["state"] == "to decide"]
-    shared = len({x["r"]["valid_until_ms"] for x in open_}) == 1
+    """ONE LIST PER PASS FOR EVERY STRATEGY, WITHOUT REPETITION (Vincent, 2026-10-16), in the validated grammar
+    (`telegram.scan_list`): the moment, the list's validity once, why no order can be sent once when every market
+    shares one reason; then ONE subheader per strategy and side — « Pullback in a trend · Long » — and its markets
+    under it, each with its RR, its validity only when it differs from the list's, and its own reason, compact, when
+    the reasons differ. `off`: a reason given for the whole list (a list sent before 2026-10-16)."""
+    until = list_validity(rows)
     offs = {x.get("off") for x in rows}
     common = off or (next(iter(offs)) if len(offs) == 1 else None)
     lines = [_b(group["moment"])]
-    if open_ and shared:
-        lines.append(f"⏰ Valid until {_b(tg._deadline(open_[0]['r']['valid_until_ms'], group['at_ms']))}")
-    elif not open_:
+    if until is not None:
+        lines.append(f"⏰ Valid until {_b(tg._deadline(until, group['at_ms']))}")
+    else:
         lines.append(esc("All decided"))
     if common:
         lines.append(_b("⛔ " + esc(f"Recommendations only: no order can be sent ({common}).")))
-    lines.append("")
+    heads = {}
     for x in rows:
-        r, state = x["r"], tg.STATES.get(x["state"], "")
-        if x["state"] == "to decide" and not shared:
-            state = f"until {_until(r['valid_until_ms'], group['at_ms'])}"
-        rr = x.get("rr")
-        tail = [side_name(r)] + ([f"RR {rr}"] if rr is not None else []) + ([state] if state else [])
-        if not common and x.get("off") and x["state"] == "to decide":
-            tail.append(f"⛔ {x['off']}")
-        lines.append(esc(strategy_label(r)) + " · " + _b(r["instrument"]) + esc(" · " + " · ".join(tail)))
+        heads.setdefault((x["r"]["strategy"]["id"], x["r"]["direction"]), []).append(x)
+    for xs in heads.values():
+        #: A VALIDITY ALL ITS MARKETS SHARE, said once on the subheader when it differs from the list's
+        own = {x["r"]["valid_until_ms"] for x in xs if x["state"] == "to decide"}
+        mine = next(iter(own)) if len(own) == 1 else until
+        lines += ["", _b(f"{strategy_label(xs[0]['r'])} · {side_name(xs[0]['r'])}")
+                  + (esc(f" · until {_until(mine, group['at_ms'])}") if mine != until else "")]
+        for x in xs:
+            r, state = x["r"], tg.STATES.get(x["state"], "")
+            if x["state"] == "to decide" and r["valid_until_ms"] != mine:
+                state = f"until {_until(r['valid_until_ms'], group['at_ms'])}"
+            rr = x.get("rr")
+            tail = ([f"RR {rr}"] if rr is not None else []) + ([state] if state else [])
+            if not common and x.get("off") and x["state"] == "to decide":
+                tail.append(f"⛔ {x['off']}")
+            lines.append(_b(r["instrument"]) + (esc(" · " + " · ".join(tail)) if tail else ""))
     if url:
         lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/">Markets ›</a>']
     return "\n".join(lines)
