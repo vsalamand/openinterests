@@ -330,7 +330,7 @@ function oiDrawChart(el, p, o) {
   //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two
   //: fixed decimals read every kPEPE price « 0.00 » on its card)
   if (p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
-  c.oiLines = []; c.oiLast = web && !p.to; c.oiSeries = s;
+  c.oiLines = []; c.oiLast = web && !p.to; c.oiSeries = s; c.oiNet = p.net || "main";
   function Box(p0, p1, color) { this.p0 = p0; this.p1 = p1; this.color = color; }
   Box.prototype.attached = function (a) { this.a = a; };
   Box.prototype.paneViews = function () { var me = this; return [{zOrder: function () { return "bottom"; },
@@ -550,9 +550,15 @@ window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines;
 function oiTimeframes(el, bar, p) {
   //: A TESTNET TRADE'S CHART IS TESTNET'S (2026-10-06, SUI #17: its header, its position
   //: and Hyperliquid's own Testnet screen read 1.2065; Mainnet's candles, 1.1940).
-  var info = p.net === "test" ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info";
+  var MAIN = "https://api.hyperliquid.xyz/info";
+  var info = p.net === "test" ? "https://api.hyperliquid-testnet.xyz/info" : MAIN;
   //: KEPT CANDLES TOO SHORT FOR THE 4H WINDOW are read from Hyperliquid, as the other timeframes
-  var chart = null, base = p.net === "test" || p.bars.length < %(need)d ? [] : p.bars;
+  var kept = p.bars.length < %(need)d ? [] : p.bars;
+  var chart = null, base = p.net === "test" ? [] : kept;
+  //: A NETWORK WITHOUT CANDLES FOR THIS MARKET IS NO CHART (ZEC, 2026-10-16: listed on Testnet, its candles `[]` at
+  //: every timeframe — the chart drew its watermark alone): Testnet's answer EMPTY or unread, the chart is Mainnet's —
+  //: its kept 4h candles, else Mainnet's read — at every timeframe, its watermark naming Hyperliquid (Mainnet)
+  function mainnet() { p = Object.assign({}, p, {net: "main"}); info = MAIN; base = kept; }
   function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true});
     //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
     //: a closed trade's pane ends with its period, as its chart does
@@ -583,14 +589,16 @@ function oiTimeframes(el, bar, p) {
         body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: start, endTime: end}})})
         .then(function (r) { return r.json(); })
         .then(function (cs) {
+          if (!Array.isArray(cs) || !cs.length) throw "no candles";
           var bars = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c}; })
                        .filter(function (k) { return last === null || k.time <= last; });
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
           draw(Object.assign({}, p, q)); })
-        .catch(function () { b.classList.add("off");
-          //: TESTNET UNREAD: the market's own candles, named as Mainnet's, rather than nothing
-          if (!chart) draw(Object.assign({}, p, {net: "main"})); });
+        .catch(function () {
+          if (p.net === "test") { mainnet(); b.click(); return; }
+          b.classList.add("off");
+          if (!chart) draw(p); });
     });
   });
   //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.

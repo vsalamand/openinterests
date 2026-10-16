@@ -193,10 +193,10 @@
  "states": {
   "journal": "e8b42a4aaab5893e036c6911ab6de0a1b4dcb92e067bcfba8d29acf60ec10839",
   "performance": "1c7941f0b922aecf6be766ee71f9155a7d37af10b89c70660b3cf55c57d0528f",
-  "plan-after-the-fill": "0419aae7a498f01c47531dadefa1c5f5f7375f0d7390908aef96c24d782f5d32",
-  "plan-before-the-trade": "b5c581653ba7c472c5c785ad609ad6430c59fd4ae2bbe90f2fd6242d53e9930e",
-  "plan-valid-again": "00f35b06833e6e79f2fcfb4181bc4c6ebc70d23b2f1a6cc5633a78c0c7bcb522",
-  "position-sui": "78f835f274f24924bf97d041a2d0c3caa8a56ca612d0b8f36222bbec674f08f0",
+  "plan-after-the-fill": "809ac04fb0539e40981752aec52769fac24e46c2fc1069398d60da4e29e0f9d6",
+  "plan-before-the-trade": "6a24dc6888d46aa5157fb2269f54dabe10723a78770377469c8fd73389e455be",
+  "plan-valid-again": "e1c3ee4a6bb6db77be6492ce0dab8d0d398b52319dc02cf01ecce9c404b7d8ea",
+  "position-sui": "a900a7577a2462f48081383176dfd44dd4fb1d33e6683e1df7d8084c3200d8b7",
   "positions": "b3fce9274b7a5c1812d75318f062918b505f9c64cc8500be30dd64a7ef404145",
   "profile-capital-above": "a4de1c47f31f73191cf4182cd0ae9fc7ec84d993d238a50ea1e9a3cb12f86f80",
   "profile-capital-not-set": "30cfeac1190125c3833f861ad6aa68088b2941bd97538f176950ac347419d19c",
@@ -225,6 +225,19 @@
    "words": "« je valide »",
    "why": "validation Vincent 2026-10-15, livraison groupée : RR au prix courant par une seule fonction, Entry = limite / limite du devis / prix exécuté, chiffres du devis complets, séparateurs, script du desk",
    "from": "PR #983 (grouped validation of 2026-10-15, on the delivery integration)",
+   "states": [
+    "plan-after-the-fill",
+    "plan-before-the-trade",
+    "plan-valid-again",
+    "position-sui"
+   ]
+  },
+  {
+   "at": "2026-10-16",
+   "by": "Vincent",
+   "words": "validation in chat of #986's functional proofs and page",
+   "why": "validation Vincent 2026-10-16 : bloc position à la place du bloc Trade après le fill, script de décision",
+   "from": "PR #986 (each page differs from its previous pin by the same 15 lines of the inlined decision script)",
    "states": [
     "plan-after-the-fill",
     "plan-before-the-trade",

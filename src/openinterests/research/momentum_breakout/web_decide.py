@@ -440,10 +440,13 @@ class Desk:
         return {"stop": any(o.get("isTrigger") for o in mine), "target": any(not o.get("isTrigger") for o in mine)}
 
     def _position_view(self, f, proposition) -> dict:
-        """The position's block, rendered by the page's own renderer (`market.position_block`), and its chart
-        lines: swapped in place by the page once both protections rest."""
+        """The position's card, rendered by the renderer of the page it replaces in place once both protections
+        rest — a recommendation's v6 trade page by its position page's card and status line (`trade_view`), a
+        Momentum plan's page by `market.position_block` — and its chart lines. ITS OWN KEYS (NIL, 2026-10-16: under
+        `block`, the decision header's status reason, the page wrote the position's HTML as the reason)."""
         from openinterests.research import recommendations as recs
-        from . import market, testnet, trader, web
+        from . import market, testnet, trade_view, trader, web
+        from . import trades as tr
         from ..paper.model import signal_number
         root, coin, ident = Path(self.service._momentum), f["instrument"], proposition["intention_id"]
         fiche = f
@@ -466,8 +469,14 @@ class Desk:
         except Exception:                                   # noqa: BLE001 — the block without Hyperliquid's figures
             acct = None
         hl = (acct or {}).get("positions", {}).get(coin)
-        return {"block": market.position_block(fiche, pos, hl, orders, coin=coin),
-                "lines": market.held_lines(pos, orders, fiche)}
+        lines = market.held_lines(pos, orders, fiche)
+        if fiche.get("rec_signal") is None:
+            return {"position": market.position_block(fiche, pos, hl, orders, coin=coin), "lines": lines}
+        now_ms = int(self.clock() * 1000)
+        #: THE NET SO FAR, as the position's page reads it: the entry's fills as kept, no read here
+        net = market.provisional_net(pos, hl, orders, tr.fills(root, None, journal))
+        return {"position": trade_view.position_card(fiche, pos, hl, orders, net, now_ms),
+                "head": trade_view.position_status(fiche, now_ms), "lines": lines}
 
     # -- deciding again -----------------------------------------------------------------
 

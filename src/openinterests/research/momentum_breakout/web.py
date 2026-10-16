@@ -240,7 +240,9 @@ DECIDE_JS = r"""
   //: SHOWN = SENT, IN PLACE (Vincent, 2026-10-12): the block's rows are the order's figures — the size rule's
   //: now, then the ones shown at Approve and sent at Confirm; the chart's Entry line follows them; after
   //: Confirm, Order · Stop · Target as Testnet holds them; then the position's block, in place — no reload.
-  var block = el.closest(".held"), timer = null, shownAt = null, reloaded = false;
+  //: THE TRADE BLOCK: a Momentum plan's (.held), or every strategy's v6 trade card (.tb) — NIL, 2026-10-16: the swap
+  //: looked for the former only, and the v6 card never became the position's
+  var block = el.closest(".held, .tb"), timer = null, shownAt = null, reloaded = false;
   //: ONE PENDING READ AT A TIME, never stopped (review 2026-10-12: a cap left an open page on « Sending… »)
   function later(ms) { clearTimeout(timer); timer = setTimeout(load, ms); }
   //: A CLOSED POSITION'S PAGE IS RENDERED A MINUTE LATER: one reload then, never a periodic one
@@ -265,11 +267,15 @@ DECIDE_JS = r"""
     var row = function (k, v) { return '<div class="hr"><span>' + k + '</span><b class="' + v[0] + '">' + esc(v[1]) + "</b></div>"; };
     return '<div class="hrs steps">' + row("Order", st.order) + row("Stop", st.stop) + row("Target", st.target) + "</div>";
   }
+  //: THE POSITION'S CARD under its own key (2026-10-16), and on a v6 page its status line « Open · #n »: what the
+  //: position's page shows once rendered
   function swap(s) {
-    var t = document.createElement("div"); t.innerHTML = s.block;
+    var t = document.createElement("div"); t.innerHTML = s.position;
     var nb = t.firstElementChild, keep = block.querySelector(".bact"), slot = nb.querySelector(".bact");
     if (keep && slot) slot.replaceWith(keep);
     block.replaceWith(nb); block = nb;
+    var box = st && st.closest(".st");
+    if (box && s.head) { box.innerHTML = s.head; st = null; }
     if (window.oiHeldLines && s.lines) window.oiHeldLines(s.lines);
   }
   //: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason, in order — not a
@@ -293,6 +299,9 @@ DECIDE_JS = r"""
       else if (e.classList.contains("oi-sk")) { e.classList.remove("oi-sk"); e.removeAttribute("aria-busy"); e.textContent = "\u2014"; } });
     if (!st) return false;
     if (!s) { line("Not takeable · decisions here are unavailable now"); return true; }
+    //: FILLED, NOTHING TO DECIDE (2026-10-16): no reason of the page's own nor of the desk's — the position's status
+    //: line comes with its card (`swap`)
+    if (s.panel === "filled") return false;
     var why = null, own = st.dataset.block || "";
     if (s.panel === "closed" || s.panel === "not_executed") why = said(s.say);
     else if (s.panel === "not_proposed") why = "not proposed yet";
@@ -316,8 +325,8 @@ DECIDE_JS = r"""
     if (!s || (s.panel !== "to_decide" && s.panel !== "confirming" && s.panel !== "recommendation")) status(s);
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
     else if (s.panel === "filled" && !document.querySelector('[data-kind="held"]')) {
-      if (s.block && block) { swap(s); return draw(s, say, bad); }
-      if (s.block) { once(); }
+      if (s.position && block) { swap(s); return draw(s, say, bad); }
+      if (s.position) { once(); }
       html = steps(s.steps); later(1500);
     }
     else if (s.panel === "none" || (s.panel === "filled" && !s.close)) {
