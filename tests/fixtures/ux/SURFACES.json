@@ -271,7 +271,7 @@
     }
    ]
   },
-  "src/openinterests/research/recommendations_telegram.py::run": {
+  "src/openinterests/research/recommendations_telegram.py::_send_parts": {
    "refs": [
     {
      "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",

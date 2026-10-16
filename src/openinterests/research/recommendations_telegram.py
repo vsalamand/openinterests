@@ -286,28 +286,45 @@ def list_validity(rows: list) -> "int | None":
     return min(set(got), key=lambda v: (-got.count(v), v)) if got else None
 
 
+def _heads(rows: list) -> dict:
+    """The rows under their subheader — one per strategy and side —, in the list's order."""
+    heads = {}
+    for x in rows:
+        heads.setdefault((x["r"]["strategy"]["id"], x["r"]["direction"]), []).append(x)
+    return heads
+
+
 def list_text(group: dict, rows: list, *, now_ms: int, url=None, off: "str | None" = None) -> str:
     """ONE LIST PER PASS FOR EVERY STRATEGY, WITHOUT REPETITION (Vincent, 2026-10-16), in the validated grammar
     (`telegram.scan_list`): the moment, the list's validity once, why no order can be sent once when every market
     shares one reason; then ONE subheader per strategy and side — « Pullback in a trend · Long » — and its markets
     under it, each with its RR, its validity only when it differs from the list's, and its own reason, compact, when
     the reasons differ. `off`: a reason given for the whole list (a list sent before 2026-10-16)."""
+    return part_text(group, rows, rows, url=url, off=off, first=True, last=True)
+
+
+def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None" = None, first: bool,
+              last: bool) -> str:
+    """ONE MESSAGE OF A LIST (review of #989, I-1): the list's grammar over the rows of `part` alone — the close's
+    header on the first message only, each subheader again where its markets continue, Markets › on the last. The
+    validity, the shared reason and each subheader's validity are the WHOLE list's (`rows`), so a list said in
+    several messages reads as one. `part_text(g, rows, rows, first=True, last=True)` is the list, unchanged."""
     until = list_validity(rows)
     offs = {x.get("off") for x in rows}
     common = off or (next(iter(offs)) if len(offs) == 1 else None)
-    lines = [_b(group["moment"])]
-    if until is not None:
-        lines.append(f"⏰ Valid until {_b(tg._deadline(until, group['at_ms']))}")
-    else:
-        lines.append(esc("All decided"))
-    if common:
-        lines.append(_b("⛔ " + esc(f"Recommendations only: no order can be sent ({common}).")))
-    heads = {}
-    for x in rows:
-        heads.setdefault((x["r"]["strategy"]["id"], x["r"]["direction"]), []).append(x)
-    for xs in heads.values():
+    lines = []
+    if first:
+        lines.append(_b(group["moment"]))
+        if until is not None:
+            lines.append(f"⏰ Valid until {_b(tg._deadline(until, group['at_ms']))}")
+        else:
+            lines.append(esc("All decided"))
+        if common:
+            lines.append(_b("⛔ " + esc(f"Recommendations only: no order can be sent ({common}).")))
+    every = _heads(rows)
+    for head, xs in _heads(part).items():
         #: A VALIDITY ALL ITS MARKETS SHARE, said once on the subheader when it differs from the list's
-        own = {x["r"]["valid_until_ms"] for x in xs if x["state"] == "to decide"}
+        own = {x["r"]["valid_until_ms"] for x in every[head] if x["state"] == "to decide"}
         mine = next(iter(own)) if len(own) == 1 else until
         lines += ["", _b(f"{strategy_label(xs[0]['r'])} · {side_name(xs[0]['r'])}")
                   + (esc(f" · until {_until(mine, group['at_ms'])}") if mine != until else "")]
@@ -320,9 +337,65 @@ def list_text(group: dict, rows: list, *, now_ms: int, url=None, off: "str | Non
             if not common and x.get("off") and x["state"] == "to decide":
                 tail.append(f"⛔ {x['off']}")
             lines.append(_b(r["instrument"]) + (esc(" · " + " · ".join(tail)) if tail else ""))
-    if url:
+    if last and url:
         lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/">Markets ›</a>']
-    return "\n".join(lines)
+    return "\n".join(lines[1:] if not first and lines[:1] == [""] else lines)
+
+
+#: TELEGRAM'S LIMITS, WITH MARGINS (review of #989, I-1): a message's text is at most 4,096 UTF-16 units once its
+#: entities are parsed, a keyboard at most 100 buttons. The HTML is measured — never shorter than what Telegram counts
+#: —, and each line keeps room for what a later edit may add to it (« · until Sat 02:00 », a state).
+MAX_UNITS = 3600
+LINE_ROOM = 24
+MAX_BUTTONS = 80
+
+
+def _units(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _fits(group, rows, part, *, url, off, first) -> bool:
+    return len(part) <= MAX_BUTTONS and (
+        _units(part_text(group, rows, part, url=url, off=off, first=first, last=True)) + LINE_ROOM * len(part)
+        <= MAX_UNITS)
+
+
+def in_order(rows: list) -> list:
+    """The rows in the order the list says them: by subheader, then as given."""
+    return [x for xs in _heads(rows).values() for x in xs]
+
+
+def split(group: dict, rows: list, new: list, *, url=None, off: "str | None" = None, last: "list | None" = None,
+          first: bool = True) -> "tuple[list, list]":
+    """WHERE A LIST'S NEW ROWS GO, WITHOUT ANY FILTER OR CAP (Vincent: « aucun nouveau filtre ni plafond »): onto the
+    list's `last` message while it stays within Telegram's limits, the rest into new messages, cut in the list's
+    order. `rows`: every row of the list (its context). Returns (the rows added to `last`, the new messages' rows)."""
+    kept, parts = list(last or []), []
+    onto = []
+    for x in in_order(new):
+        if parts:
+            if _fits(group, rows, parts[-1] + [x], url=url, off=off, first=False):
+                parts[-1].append(x)
+            else:
+                parts.append([x])
+        elif not kept or _fits(group, rows, kept + [x], url=url, off=off, first=first):
+            kept.append(x)
+            onto.append(x)
+        else:
+            parts.append([x])
+    return onto, parts
+
+
+def list_parts(group: dict, rows: list, *, now_ms: int, url=None, off: "str | None" = None) -> list:
+    """THE LIST AS ITS MESSAGES: `[(text, rows)]` — one message, the list unchanged, while it fits; else consecutive
+    messages of the same grammar, each within Telegram's limits (review of #989, I-1)."""
+    ordered = in_order(rows)
+    if _fits(group, ordered, ordered, url=url, off=off, first=True):
+        return [(list_text(group, rows, now_ms=now_ms, url=url, off=off), rows)]
+    first, more = split(group, ordered, ordered[1:], url=url, off=off, last=ordered[:1])
+    parts = [[ordered[0], *first], *more]
+    return [(part_text(group, ordered, p, url=url, off=off, first=i == 0, last=i == len(parts) - 1), p)
+            for i, p in enumerate(parts)]
 
 
 def _order(r: dict) -> tuple:
@@ -491,6 +564,20 @@ def _sha(x) -> str:
     return hashlib.sha256(json.dumps(x, sort_keys=True, default=str).encode()).hexdigest()
 
 
+def _messages(shown: dict) -> list:
+    """A list's messages, in order: its record is its first message (`message_id`, `text`, `keys`), `more` the next
+    ones (review of #989, I-1) — a list sent in one message has none, as every list before."""
+    return [shown, *shown.get("more", [])]
+
+
+def _recs_of(shown: dict, n: int) -> list:
+    """The recommendations the `n`-th message of a list lists: a next message's own; the first, the list's others."""
+    if n:
+        return shown["more"][n - 1]["recs"]
+    others = {i for m in shown.get("more", []) for i in m["recs"]}
+    return [i for i in shown.get("recs", []) if i not in others]
+
+
 class Notifier:
     """One run: a list per pass of an active strategy, its recommendations proposed on it, the
     lists kept up to date. Writes `intentions.jsonl` through the shared proposer only."""
@@ -628,23 +715,13 @@ class Notifier:
             built = {r["id"]: self._fiche(r, planned[r["id"]], circuit) for r in g["recs"]}
             #: THE RR AT THE PRICE READ NOW, each row on the network it is for, kept with the list (Vincent, 2026-10-15)
             rrs = self._rrs(g["recs"], built)
-            if key not in lists:
-                rows = [{"r": r, "number": planned[r["id"]], "state": "to decide", "nonce": None, "rr": rrs[r["id"]],
-                         "off": row_off(built[r["id"]])} for r in g["recs"]]
-                text = list_text(g, rows, now_ms=self.now_ms, url=self.url)
-                rendu = self.transport.send_message(self.jeton, self.chat, text, html=True)
-                self.sent.append(text)
-                lists[key] = {"message_id": rendu["message_id"], "text": _sha(text), "keys": _sha(None),
-                              "at": self.now_ms, "recs": [r["id"] for r in g["recs"]],
-                              "rr": {i: None if v is None else str(v) for i, v in rrs.items()}}
-                self._save(lists)
-                out["lists"].append(key)
-            else:
-                lists[key]["recs"] = sorted(set(lists[key]["recs"]) | {r["id"] for r in g["recs"]})
-                kept = lists[key].setdefault("rr", {})
-                kept.update({i: None if v is None else str(v) for i, v in rrs.items() if i not in kept})
-                self._save(lists)
-            #: EACH PROPOSAL UNDER ITS OWN STRATEGY'S KEY, every one naming the list's message (2026-10-16)
+            rows = [{"r": r, "number": planned[r["id"]], "state": "to decide", "nonce": None, "rr": rrs[r["id"]],
+                     "off": row_off(built[r["id"]])} for r in g["recs"]]
+            #: THE MESSAGE THAT LISTS EACH PROPOSITION (review of #989, I-1): its proposal names that one
+            where = self._place(key, g, rows, lists, ours, built, every, out)
+            #: EACH PROPOSAL UNDER ITS OWN STRATEGY'S KEY, every one naming the list's message (2026-10-16); one whose
+            #: message was not sent is not proposed: the next pass lists it
+            g["recs"] = [r for r in g["recs"] if r["id"] in where]
             for sid in dict.fromkeys(r["strategy"]["id"] for r in g["recs"]):
                 writer = None
                 try:
@@ -652,7 +729,7 @@ class Notifier:
                     for r in (x for x in g["recs"] if x["strategy"]["id"] == sid):
                         try:
                             line = writer.propose(built[r["id"]],
-                                                  boundary=planned[r["id"]], message_id=lists[key]["message_id"])
+                                                  boundary=planned[r["id"]], message_id=where[r["id"]])
                         except Exception as exc:           # noqa: BLE001 — the next run proposes it
                             log.error("proposal of %s failed: %s", r["id"], exc)
                             out["errors"].append((r["id"], str(exc)[:200]))
@@ -669,6 +746,79 @@ class Notifier:
         self._again(lines, ours, {r["id"]: r for r in every}, circuit, out)
         self._refresh(lists, ours, {r["id"]: r for r in every}, off, out)
         return out
+
+    def _send_parts(self, key: str, texts: list, out) -> list:
+        """Each message sent in turn, `[message_id]` of those sent. A REFUSED MESSAGE NEVER STOPS THE PASS (review of
+        #989, I-1): logged with its close and the propositions it leaves waiting, the rest of this list waits for
+        the next pass, which lists them — never swallowed."""
+        sent = []
+        for i, (text, part) in enumerate(texts):
+            try:
+                rendu = self.transport.send_message(self.jeton, self.chat, text, html=True)
+            except Exception as exc:                       # noqa: BLE001 — the next pass sends it
+                waiting = sum(len(p) for _, p in texts[i:])
+                log.error("list %s: message %d of %d not sent, %d propositions wait for the next pass: %s",
+                          key, i + 1, len(texts), waiting, exc)
+                out["errors"].append((key, str(exc)[:200]))
+                break
+            self.sent.append(text)
+            sent.append(rendu["message_id"])
+        return sent
+
+    def _place(self, key, g, rows, lists, ours, built, every, out) -> dict:
+        """`{rec id: message id}`: the message of the list that lists each row — a new list in as many messages as
+        Telegram's limits ask (`list_parts`); a list already sent takes its new rows on its last message while it
+        fits, in new messages after it otherwise. Recorded as each message is sent."""
+        rr_of = {x["r"]["id"]: None if x["rr"] is None else str(x["rr"]) for x in rows}
+        if key not in lists:
+            texts = list_parts(g, rows, now_ms=self.now_ms, url=self.url)
+            sent = self._send_parts(key, texts, out)
+            where = {}
+            for i, (mid, (text, part)) in enumerate(zip(sent, texts)):
+                ids = [x["r"]["id"] for x in part]
+                if i == 0:
+                    lists[key] = {"message_id": mid, "text": _sha(text), "keys": _sha(None), "at": self.now_ms,
+                                  "recs": ids, "rr": {}}
+                    out["lists"].append(key)
+                else:
+                    lists[key].setdefault("more", []).append({"message_id": mid, "text": _sha(text),
+                                                              "keys": _sha(None), "recs": ids})
+                    lists[key]["recs"] = lists[key]["recs"] + ids
+                lists[key]["rr"].update({i_: rr_of[i_] for i_ in ids})
+                where.update(dict.fromkeys(ids, mid))
+            if sent:
+                self._save(lists)
+            return where
+        shown = lists[key]
+        messages = _messages(shown)
+        where = {i: m["message_id"] for n, m in enumerate(messages) for i in _recs_of(shown, n)}
+        new = [x for x in rows if x["r"]["id"] not in where]
+        if not new:
+            return where
+        #: THE LIST'S ROWS AS SENT, its new ones among them, to measure where the new ones fit
+        by_id = {r["id"]: r for r in every}
+        ctx = [{"r": by_id[i], "state": "to decide", "rr": self._kept_rr(shown, by_id[i]),
+                "off": row_off(ours.get(i) or built.get(i) or {})} for i in shown["recs"] if i in by_id] + new
+        ctx = in_order(sorted(ctx, key=lambda x: _order(x["r"])))
+        last = [x for x in ctx if x["r"]["id"] in set(_recs_of(shown, len(messages) - 1))]
+        onto, more = split(g, ctx, new, url=self.url, last=last, first=len(messages) == 1)
+        ids = [x["r"]["id"] for x in onto]
+        if len(messages) > 1:
+            messages[-1]["recs"] = messages[-1]["recs"] + ids
+        shown["recs"] = shown["recs"] + ids
+        where.update(dict.fromkeys(ids, messages[-1]["message_id"]))
+        texts = [(part_text(g, ctx, p, url=self.url, first=False, last=True), p) for p in more]
+        for mid, (text, p) in zip(self._send_parts(key, texts, out), texts):
+            got = [x["r"]["id"] for x in p]
+            shown.setdefault("more", []).append({"message_id": mid, "text": _sha(text), "keys": _sha(None),
+                                                 "recs": got})
+            shown["recs"] = shown["recs"] + got
+            ids += got
+            where.update(dict.fromkeys(got, mid))
+        kept = shown.setdefault("rr", {})
+        kept.update({i: rr_of[i] for i in ids if i not in kept})
+        self._save(lists)
+        return where
 
     def _rrs(self, rs: list, built: dict) -> dict:
         """`{rec id: RR or None}` at the price read now: Testnet's mark for a Testnet order (one read), the latest
@@ -818,24 +968,37 @@ class Notifier:
                      "nonce": ours.get(r["id"], {}).get("nonce"),
                      "coin": r["instrument"], "rr": self._kept_rr(shown, r), "off": row_off(ours[r["id"]])}
                     for r in g["recs"]]
-            text = list_text(g, rows, now_ms=self.now_ms, url=self.url)
-            keyboard = tg.list_keyboard(_buttons([x for x in rows if x["nonce"]]))
-            if _sha(text) == shown["text"] and _sha(keyboard) == shown["keys"]:
-                continue
-            try:
-                if _sha(text) != shown["text"]:
-                    self.transport.edit_message_text(self.jeton, self.chat, shown["message_id"], text, html=True)
-                    shown["text"], shown["keys"] = _sha(text), None
-                    changed = True
-                if _sha(keyboard) != shown["keys"]:
-                    if keyboard and not self._pages_written(out):
-                        continue                           # no button before its page: the next run retries
-                    self.transport.edit_message_reply_markup(self.jeton, self.chat, shown["message_id"],
-                                                             reply_markup=keyboard or {"inline_keyboard": []})
-                    shown["keys"] = _sha(keyboard)
-                    changed = True
+            #: EACH MESSAGE OF THE LIST WITH ITS OWN ROWS AND THEIR BUTTONS (review of #989, I-1): a proposition stays
+            #: on the message its proposal names; one message is the list as before
+            named = {x["r"]["id"]: x for x in _buttons([x for x in rows if x["nonce"]])}
+            ordered, messages = in_order(rows), _messages(shown)
+            edited = False
+            for n, m in enumerate(messages):
+                ids = set(_recs_of(shown, n))
+                part = [x for x in ordered if x["r"]["id"] in ids]
+                if n and not part:
+                    continue
+                text = part_text(g, ordered, part, url=self.url, first=n == 0, last=n == len(messages) - 1)
+                keyboard = tg.list_keyboard([named[x["r"]["id"]] for x in rows
+                                             if x["r"]["id"] in ids and x["r"]["id"] in named])
+                if _sha(text) == m["text"] and _sha(keyboard) == m["keys"]:
+                    continue
+                try:
+                    if _sha(text) != m["text"]:
+                        self.transport.edit_message_text(self.jeton, self.chat, m["message_id"], text, html=True)
+                        m["text"], m["keys"] = _sha(text), None
+                        changed = edited = True
+                    if _sha(keyboard) != m["keys"]:
+                        if keyboard and not self._pages_written(out):
+                            continue                       # no button before its page: the next run retries
+                        self.transport.edit_message_reply_markup(self.jeton, self.chat, m["message_id"],
+                                                                 reply_markup=keyboard or {"inline_keyboard": []})
+                        m["keys"] = _sha(keyboard)
+                        changed = edited = True
+                except Exception as exc:                   # noqa: BLE001 — the next run retries
+                    log.error("list %s: message %d of %d not updated (%d propositions): %s",
+                              key, n + 1, len(messages), len(part), exc)
+            if edited:
                 out["refreshed"].append(key)
-            except Exception as exc:                       # noqa: BLE001
-                log.error("list %s not updated: %s", key, exc)
         if changed:
             self._save(lists)

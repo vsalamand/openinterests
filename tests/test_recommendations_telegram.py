@@ -250,3 +250,158 @@ def test_a_proposition_s_own_reason_is_its_proposal_s_compact():
     assert rt.row_off(paper) == "not listed on Testnet"
     assert rt.row_off({**paper, "order_type": "none — the Testnet campaign is not open"}) == "the Testnet campaign is not open"
     assert rt.row_off({"network": "testnet", "coin": "BTC", "order_type": "limit IOC …"}) is None
+
+
+# -- A CLOSE'S LIST WITHIN TELEGRAM'S LIMITS, WITHOUT ANY FILTER OR CAP (review of #989, finding I-1; Vincent: « aucun
+#    nouveau filtre ni plafond »): one message while it fits, else consecutive messages of the same grammar --
+
+TEXT_UNITS, BUTTONS = 4096, 100                       # Telegram's own limits: a message's text, a keyboard's buttons
+
+
+def many(n):
+    """`n` propositions of one close, alternately a long of Ttttt and a short of Divergence fade, never two of one
+    strategy on one market."""
+    out = []
+    for i in range(n):
+        coin = f"K{i // 2:03d}"
+        out.append(rec(coin, "110.93", "109.34", "114.11", "3.14", "4.99", id=f"ttttt--{coin}-1") if i % 2 == 0
+                   else a_short(coin, "110.93", "112.52", "107.75", "3.14", "4.99"))
+    return out
+
+
+def visible_units(html_text):
+    """The length Telegram counts: the text after its HTML entities, in UTF-16 code units."""
+    import html
+    import re
+    return len(html.unescape(re.sub(r"<[^>]+>", "", html_text)).encode("utf-16-le")) // 2
+
+
+def buttons_of(msg):
+    return [b for line in (msg["reply_markup"] or {}).get("inline_keyboard", []) for b in line]
+
+
+def test_ten_propositions_are_one_message_as_validated(tmp_path):
+    """Under the limits nothing changes: ONE message, byte for byte the list the validated grammar gave before."""
+    s = Scene(tmp_path, *many(10), scan=False)
+    s.run()
+    s.run()
+    [(mid, msg)] = s.double.envoyes.items()
+    rows = "\n".join(f"<b>K{i:03d}</b>" for i in range(5))
+    assert msg["text"] == ("<b>4h close · 14:00 Paris</b>\n⏰ Valid until <b>Sun 11 Oct, 14:00</b>\n"
+                           "<b>⛔ Recommendations only: no order can be sent (Testnet orders are off).</b>\n\n"
+                           f"<b>Divergence fade · Short</b>\n{rows}\n\n<b>Ttttt · Long</b>\n{rows}\n\n"
+                           '<a href="http://127.0.0.1:8787/">Markets ›</a>')
+    nonce = {(p["strategy_id"], p["coin"]): p["nonce"] for p in s.proposals()}
+    order = [("rec:fade", f"K{i:03d}") for i in range(5)] + [("rec:ttttt", f"K{i:03d}") for i in range(5)]
+    assert [b["callback_data"] for b in buttons_of(msg)] == [f"o:{nonce[k]}" for k in order]
+    assert [len(line) for line in msg["reply_markup"]["inline_keyboard"]] == [2] * 5
+    assert {p["message_id"] for p in s.proposals()} == {mid}
+
+
+def test_a_hundred_and_fifty_propositions_are_consecutive_messages_each_within_telegram_s_limits(tmp_path):
+    """150 propositions: several messages — the close's header on the first, the strategy · side subheader again where
+    its markets continue, Markets › on the last —, each within Telegram's limits; every proposition listed once, with
+    its Open button in the very message its proposal names, which opens its card; later edits edit that message."""
+    s = Scene(tmp_path, *many(150), scan=False)
+    s.run()
+    s.run()
+    msgs = list(s.double.envoyes.items())
+    assert len(msgs) >= 2
+    props = s.proposals()
+    assert len(props) == 150 and len({p["nonce"] for p in props}) == 150
+    for i, (mid, msg) in enumerate(msgs):
+        assert visible_units(msg["text"]) <= TEXT_UNITS and len(buttons_of(msg)) <= BUTTONS
+        first = msg["text"].split("\n")[0]
+        assert (first == "<b>4h close · 14:00 Paris</b>") == (i == 0)
+        if i:
+            assert first in ("<b>Divergence fade · Short</b>", "<b>Ttttt · Long</b>")
+        assert ("Markets ›" in msg["text"]) == (i == len(msgs) - 1)
+        mine = [p for p in props if p["message_id"] == mid]
+        assert sorted(b["callback_data"] for b in buttons_of(msg)) == sorted(f"o:{p['nonce']}" for p in mine)
+        rows = [l for l in msg["text"].split("\n") if l.startswith("<b>K")]
+        assert len(rows) == len(mine) > 0
+    assert sum(len(buttons_of(m)) for _, m in msgs) == 150
+    #: the card of a proposition of the last message opens, its click checked against that very message
+    late = next(p for p in props if p["message_id"] == msgs[-1][0])
+    before = len(s.double.envoyes)
+    appui = {"id": "appui-late", "from": {"id": CHAT}, "data": f"o:{late['nonce']}",
+             "message": {"message_id": late["message_id"], "chat": {"id": CHAT}}}
+    s.service.traiter({"update_id": 2, "callback_query": appui})
+    assert len(s.double.envoyes) == before + 1
+    #: expired: each message edited in place, still within the limits, without any button
+    s.t = VALID_MS // 1000 + 60
+    s.run()
+    for mid, _ in msgs:
+        msg = s.double.envoyes[mid]
+        assert "expired" in msg["text"] and buttons_of(msg) == []
+        assert visible_units(msg["text"]) <= TEXT_UNITS
+
+
+def test_long_lines_split_by_the_text_s_length_too():
+    """The split counts the text as well as the buttons: long reasons on every line, each part within 4,096 units."""
+    group = {"moment": "4h close · 14:00 Paris", "at_ms": NOW_S * 1000}
+    rows = [{"r": r, "state": "to decide", "rr": None, "off": f"{r['instrument']} is not listed on Testnet {'·' * 40}"}
+            for r in many(150)]
+    parts = rt.list_parts(group, rows, now_ms=NOW_S * 1000, url=URL)
+    assert len(parts) >= 3
+    assert sorted(x["r"]["id"] for _, xs in parts for x in xs) == sorted(x["r"]["id"] for x in rows)
+    for text, xs in parts:
+        assert visible_units(text) <= TEXT_UNITS and len(xs) <= BUTTONS
+    one = rt.list_parts(group, rows[:2], now_ms=NOW_S * 1000, url=URL)
+    assert one == [(rt.list_text(group, rows[:2], now_ms=NOW_S * 1000, url=URL), rows[:2])]
+
+
+class FailingDouble:
+    """The strict double, its `n`-th sent message refused as Telegram refuses one (« message is too long »)."""
+
+    def __init__(self, double, n):
+        self.double, self.n, self.sends = double, n, 0
+
+    def __getattr__(self, name):
+        return getattr(self.double, name)
+
+    def send_message(self, *a, **kw):
+        self.sends += 1
+        if self.sends == self.n:
+            from tests.l4_telegram_double import PanneTelegram
+            raise PanneTelegram("Bad Request: message is too long")
+        return self.double.send_message(*a, **kw)
+
+
+def test_a_list_telegram_refuses_is_logged_and_blocks_neither_the_next_list_nor_the_next_pass(tmp_path, caplog):
+    """A refused message never stops the pass: the error is logged with the close and its count, the next close's list
+    is sent, and the next pass sends what was refused; nothing is proposed without its message."""
+    later = [dict(r, id=r["id"] + "-b", close="2026-10-10T16:00:00.000Z", issued_at="2026-10-10T16:57:12.000Z")
+             for r in many(4)[2:]]
+    s = Scene(tmp_path, *many(2), *later, scan=False)
+    s.double = FailingDouble(s.double, 1)
+    with caplog.at_level("ERROR"):
+        out = s.run()
+    assert [k for k, _ in out["errors"]] == ["close@2026-10-10T12:00:00.000Z"]
+    assert any("close@2026-10-10T12:00:00.000Z" in m and "2 propositions" in m for m in caplog.messages)
+    assert out["lists"] == ["close@2026-10-10T16:00:00.000Z"] and len(s.double.envoyes) == 1
+    assert len(s.proposals()) == 2
+    out = s.run()
+    assert out["lists"] == ["close@2026-10-10T12:00:00.000Z"] and len(s.proposals()) == 4
+
+
+def test_a_continuation_telegram_refuses_is_sent_on_the_next_pass(tmp_path, caplog):
+    """The second message of a long list refused: the first stands, its propositions proposed on it; the next pass
+    sends the rest as the list's next message — every proposition once, each on the message that lists it."""
+    s = Scene(tmp_path, *many(150), scan=False)
+    s.double = FailingDouble(s.double, 2)
+    with caplog.at_level("ERROR"):
+        out = s.run()
+    assert out["errors"] and any("close@2026-10-10T12:00:00.000Z" in m for m in caplog.messages)
+    [(first, _)] = s.double.envoyes.items()
+    assert 0 < len(s.proposals()) < 150 and {p["message_id"] for p in s.proposals()} == {first}
+    s.run()
+    s.run()
+    props = s.proposals()
+    assert len(props) == 150 and len({p["nonce"] for p in props}) == 150
+    msgs = s.double.envoyes
+    assert len(msgs) >= 2 and not msgs[list(msgs)[1]]["text"].startswith("<b>4h close")
+    for mid, msg in msgs.items():
+        assert visible_units(msg["text"]) <= TEXT_UNITS and len(buttons_of(msg)) <= BUTTONS
+        assert sorted(b["callback_data"] for b in buttons_of(msg)) == sorted(
+            f"o:{p['nonce']}" for p in props if p["message_id"] == mid)
