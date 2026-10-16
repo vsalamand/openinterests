@@ -68,13 +68,12 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-15 20:20 UTC (GO Vincent) sur
-`4c069d5a04eafcfde5e881e82180a3fb1bb05f39` — livraison groupée #982/#983 (17 PR : aucun ordre pour une version
-hors service, chiffres du devis complets, RR courant par une seule fonction, Entry = limite, cartes Telegram
-avec graphique, CVD spot agrégé, cache Daily, alertes, sauvegarde GitHub, runner retiré), revue indépendante
-favorable avec réserves ; empreinte de 187 entrées (chemin d'ordre et ses écrivains). Relu : porte de retrait
-`refused_permission`, `campaign open`, compte `0x2e50…6ba7` 70,66 USDC, #100 kPEPE Long ouvert (stop 0,00381 et
-Target 0,00458 reduce-only). Antérieur : ouvertures du 2026-10-14 (`3f09b982`) et du 2026-10-15 11:08 (`13356c9a`). Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-16 11:47 UTC (GO Vincent) sur
+`2ca69557d1110c97bb76175f561374331dd5ab64` — correctif NameError (#985), bloc position après le fill et graphique
+sans bougies Testnet (#986), mise en page, liste Telegram commune et page Market retirée (#987), minimum de RR à
+l'entrée par stratégie, facultatif (#988), intégration #989 (revue indépendante favorable avec réserves) ;
+empreinte de 188 entrées. Relu : porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7`
+67,53 USDC ; positions ouvertes #100 kPEPE Long et #119 NIL Long, stops et Targets reduce-only. Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
 et les onze configurations initiales v1 des six familles (`docs/strategies/configs/`) ; Ttttt inactive, ggger
 archivée. Réglages conservés jusqu'au terme ; une famille sans signal n'est pas déclarée défaillante pour cette
 seule raison. 
