@@ -78,6 +78,8 @@ def scene(root, *, open_=False, closed=False) -> str:
                           target={"price": "2.575", "kind": "weekly swing high"}, valid_until="2026-10-15T12:00:00.000Z",
                           valid_until_ms=1792065600000, verdicts=DETECTED), now_ms=NOW)
     f["strategy"] = {"id": doc["id"], "name": doc["name"], "version": 1}
+    #: a card number (Vincent, 2026-10-16: NO MARKET PAGE) — the content `plan_view` builds does not read it
+    f["approval"] = {"intention_id": "z", "number": 1}
     if open_:
         f["execution"] = dict(f["execution"], state="declared",
                               declared={"entry_price": "2.031", "size": "40", "at": "2026-10-13T12:40:00.000Z"})
@@ -107,7 +109,7 @@ def scene(root, *, open_=False, closed=False) -> str:
         return ui.shell("ZRO trade", "Journal", '<div class="v6">' + trade_view.conditions(
             tops[f["plan_id"]]["check"], closed=True) + "</div>", tabs=False)
     return market.pages([f], root=root, capture=capture, marks={"ZRO": D("2.0462")}, scan=None, now_ms=NOW,
-                        tops=tops, held={"ZRO": HELD} if open_ else None)["market/zro/index.html"]
+                        tops=tops, held={"ZRO": HELD} if open_ else None)[ui.file_of(ui.page_href(f))]
 
 
 def test_the_scene_carries_the_rows_that_broke_on_a_phone(tmp_path):
