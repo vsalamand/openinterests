@@ -116,17 +116,17 @@ def test_the_stop_and_the_target_are_in_the_picture_on_either_side(browser):
 @pytest.mark.render
 def test_no_status_line_opens_on_a_separator_on_a_phone(browser):
     """kPEPE #4 at 400 px: « Not takeable · testnet refuses this order now: one trade per market · #100 open on
-    kPEPE » filled two lines, the second opening on a lone « · »."""
+    kPEPE » filled two lines, the second opening on a lone « · ». Since 2026-10-16 the reason is said under Approve
+    trade (Vincent): the header keeps the timing — its line never opens on a separator either."""
     from openinterests.research.momentum_breakout import trade_view
     status = trade_view.decide_status(fiche("kPEPE"), own=None, now_ms=NOW)
     page = browser.new_page(viewport={"width": 400, "height": 400})
     page.set_content(f'<style>body{{margin:0;padding:0 16px;background:#000;color:#fff;font:14px sans-serif}}'
                      f'{trade_view.CSS}</style><div class="v6"><div class="dh"><div class="st">{status}</div></div></div>')
-    page.evaluate('document.getElementById("oistatus").textContent = "Not takeable · testnet refuses this order now: '
-                  'one trade per market · #100 open on kPEPE"')
+    assert page.evaluate('document.getElementById("oistatus")') is None
     starts = page.evaluate("""() => { const st = document.querySelector('.st'), left = st.getBoundingClientRect().left;
         return [...st.querySelectorAll('i')].map(i => i.getBoundingClientRect().left - left); }""")
-    assert len(starts) == 2 and all(x > 1 for x in starts), starts
+    assert len(starts) == 1 and all(x > 1 for x in starts), starts
     page.close()
 
 

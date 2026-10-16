@@ -193,10 +193,10 @@
  "states": {
   "journal": "e8b42a4aaab5893e036c6911ab6de0a1b4dcb92e067bcfba8d29acf60ec10839",
   "performance": "1c7941f0b922aecf6be766ee71f9155a7d37af10b89c70660b3cf55c57d0528f",
-  "plan-after-the-fill": "0419aae7a498f01c47531dadefa1c5f5f7375f0d7390908aef96c24d782f5d32",
-  "plan-before-the-trade": "b5c581653ba7c472c5c785ad609ad6430c59fd4ae2bbe90f2fd6242d53e9930e",
-  "plan-valid-again": "00f35b06833e6e79f2fcfb4181bc4c6ebc70d23b2f1a6cc5633a78c0c7bcb522",
-  "position-sui": "78f835f274f24924bf97d041a2d0c3caa8a56ca612d0b8f36222bbec674f08f0",
+  "plan-after-the-fill": "bd82a6fb6795e3a025688e3b294d39fd0e6e5251ff3843debe3623ce506b02e1",
+  "plan-before-the-trade": "8d6e1b9f38070d1fc3fd8cb9bfb15ab5b0920353d15ff9067cd3a95270e6dde2",
+  "plan-valid-again": "335953fa844eb78d82af3d2e5820ad863a7d742e0bb0484142145c7fc46adb8f",
+  "position-sui": "e0366fabd1da9f6df7dae57708a9a70d32371cfc10f7f2c217b50b7aa85b4911",
   "positions": "b3fce9274b7a5c1812d75318f062918b505f9c64cc8500be30dd64a7ef404145",
   "profile-capital-above": "a4de1c47f31f73191cf4182cd0ae9fc7ec84d993d238a50ea1e9a3cb12f86f80",
   "profile-capital-not-set": "30cfeac1190125c3833f861ad6aa68088b2941bd97538f176950ac347419d19c",
@@ -205,8 +205,8 @@
   "scan-0600": "3aa5d740bec6b6e92f4f7be9214ffcf2d46b5d0ab65c76e74e29b548d958cf67",
   "screener-0601": "7ca7f265c1c515adc9ad98307247bfd10331e513314b5617336ed714e820935d",
   "screener": "cdf20b8d571de031d0808848a4f91f9f4ad3248596eb7a8dd2e51408dc451213",
-  "search": "97b964ef8999aee57f7d5daaa8118ee39cb5a4302afb9ff360ac58015709099e",
-  "trade-closed": "c6076364eb1634a7752aae3763bec63b01953dc6cd7e653caeda2d38a2669a8f"
+  "search": "83c0736d98eb0899c4d6ceb9ada42ccca70c3521535602721bf04db4e8ee3095",
+  "trade-closed": "66a2aa0b9f825d9c8685a678e7bd32a8acbd2c1d3d984ef590e3ae8685be8beb"
  },
  "repinned": [
   {
@@ -225,6 +225,47 @@
    "words": "« je valide »",
    "why": "validation Vincent 2026-10-15, livraison groupée : RR au prix courant par une seule fonction, Entry = limite / limite du devis / prix exécuté, chiffres du devis complets, séparateurs, script du desk",
    "from": "PR #983 (grouped validation of 2026-10-15, on the delivery integration)",
+   "states": [
+    "plan-after-the-fill",
+    "plan-before-the-trade",
+    "plan-valid-again",
+    "position-sui"
+   ]
+  },
+  {
+   "at": "2026-10-16",
+   "by": "Vincent",
+   "words": "validation in chat of #986's functional proofs and page",
+   "why": "validation Vincent 2026-10-16 : bloc position à la place du bloc Trade après le fill, script de décision",
+   "from": "PR #986 (each page differs from its previous pin by the same 15 lines of the inlined decision script)",
+   "states": [
+    "plan-after-the-fill",
+    "plan-before-the-trade",
+    "plan-valid-again",
+    "position-sui"
+   ]
+  },
+  {
+   "at": "2026-10-16",
+   "by": "Vincent",
+   "words": "« ok valid »",
+   "why": "validation Vincent 2026-10-16 : titres hors des blocs, graphique sur surface avec unités au-dessus, refus sous Approve, liste Telegram commune v2, page Market retirée",
+   "from": "PR #987 (trade page layout and Telegram common list v2)",
+   "states": [
+    "plan-after-the-fill",
+    "plan-before-the-trade",
+    "plan-valid-again",
+    "position-sui",
+    "search",
+    "trade-closed"
+   ]
+  },
+  {
+   "at": "2026-10-16",
+   "by": "Vincent",
+   "words": "validations Vincent 2026-10-16 de #986 et de #987 (« ok valid »)",
+   "why": "combinaison de changements déjà validés le 2026-10-16 : bloc position et script de décision (#986) avec titres hors des blocs, graphique sur surface, refus sous Approve, page Market retirée (#987) ; le script de décision, après le fill, écrit « Open · #n » dans la ligne d'en-tête et retire la ligne de refus sous Approve (4 lignes du script inliné)",
+   "from": "Delivery integration 2026-10-16 (#986 + #987): each page carries both validated changes",
    "states": [
     "plan-after-the-fill",
     "plan-before-the-trade",

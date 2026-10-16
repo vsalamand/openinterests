@@ -46,6 +46,7 @@ from openinterests.research.paper.model import (fmt_r, fmt_usd, label, local_tim
                                                 parse_utc, signal_number)
 from openinterests.research.paper.telegram_text import NOT_DURABLE, TERMINE, _b, _tete, esc
 
+from . import entry_rr
 from . import facts as why
 from . import record as rec
 
@@ -325,8 +326,8 @@ def approval_refusal(fiche: dict, price, *, testnet: bool = False) -> "str | Non
     """Why Approve (or Confirm) is refused NOW on a rules-v3 plan, or None:
     the plan closed for good (invalidated, Target reached once, expired, or
     ended), no current price, the price at the stop, at the Target, or above
-    the entry zone's top. Before the entry level is crossed the plan is
-    conditional, and approvable."""
+    the entry zone's top, or an RR under the strategy's minimum at entry.
+    Before the entry level is crossed the plan is conditional, and approvable."""
     w = fiche["entry_window"]
     if w["state"] in CLOSED_WHY:
         return f"Closed: {CLOSED_WHY[w['state']]}."
@@ -348,7 +349,7 @@ def approval_refusal(fiche: dict, price, *, testnet: bool = False) -> "str | Non
         if mark < Decimal(w["max_price"]):
             return (f"Price {mark} is under the sell limit {w['max_price']}: Approve is refused "
                     f"while it stays there.")
-        return None
+        return entry_rr.rr_refusal(fiche, mark)
     if testnet and (mark <= Decimal(fiche["initial_stop"]) or (t and mark >= Decimal(t["price"]))):
         #: TESTNET'S PRICE, NOT THE PLAN'S (Vincent, 2026-10-04, BRENTOIL): the
         #: plan's levels are Mainnet's; a Testnet price outside them refuses the
@@ -364,8 +365,9 @@ def approval_refusal(fiche: dict, price, *, testnet: bool = False) -> "str | Non
     if mark > Decimal(w["max_price"]):
         return (f"Price {mark} is above the buy limit {w['max_price']}: Approve is refused "
                 f"while it stays there.")
+    #: THE STRATEGY'S MINIMUM RR AT ENTRY, at this price (Vincent, 2026-10-16); none set, no control.
     #: THE MAINNET RISK BENCHMARKS ALERT, NEVER REFUSE (Vincent, 2026-10-02).
-    return None
+    return entry_rr.rr_refusal(fiche, mark)
 
 
 def _paris_hm(iso_text: str) -> str:

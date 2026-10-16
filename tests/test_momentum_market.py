@@ -107,13 +107,6 @@ def test_the_market_bar_reads_the_capture():
     assert market.stats("ETH", CAPTURE, now_ms=SUN_1000) == ""
 
 
-def test_a_market_without_a_plan_says_what_the_last_scan_said():
-    scan = dict(SCAN, without_structure=["BTC"])
-    page = market.standard_view("BTC", candles=[], capture=CAPTURE, scan=scan, now_ms=SUN_1000, history=[])
-    assert "No plan now" in page and "Daily criteria met at the 10:00 scan · no 4h structure yet." in page
-    assert '"entry":null' in page and 'src="lwc.js"' in page
-
-
 def test_a_plan_not_taken_shows_its_reference_outcome_marked_incomplete():
     f = before_the_trade()
     f.update(status="closed", size_ref="1.47", initial_stop="102.03", instrument="xyz:BRENTOIL")
@@ -136,21 +129,21 @@ def test_a_closed_trade_is_in_its_market_s_history_and_opens_its_page():
     assert rows[0]["href"] == "/trade/3"
 
 
-def test_every_plan_and_every_market_has_its_page_and_the_library_is_served_once(tmp_path):
+def test_every_trade_has_its_page_no_market_has_one_and_the_library_is_served_once(tmp_path):
+    """NO MARKET PAGE (Vincent, 2026-10-16): the trade's page alone, at its address."""
     ended = before_the_trade()
     ended.update(plan_id="mbs-AAVE-old", status="closed")
     files = market.pages([before_the_trade(), ended], root=None, capture=CAPTURE, marks={"AAVE": D("182.23")},
                          scan=SCAN, now_ms=SUN_0601, account=D("99.92"))
     assert "TradingView Lightweight Charts" in files[chart.LIBRARY_FILE]
-    assert {"market/aave/index.html", "market/btc/index.html"} <= set(files)
-    assert files["market/aave/index.html"] == files["trade/3/index.html"]
-    #: THE FORMER ADDRESSES lead to the new ones
+    assert not [k for k in files if k.startswith(("market/", "market-"))]
+    #: THE FORMER ADDRESS leads to the trade's
     assert 'url=/trade/3"' in files[f"plan-{AAVE['plan_id']}.html"]
-    assert 'url=/market/btc"' in files["market-BTC.html"]
-    assert 'id="oidecide"' in files["market/aave/index.html"]  # the plan to decide is AAVE's view now
+    assert 'id="oidecide"' in files["trade/3/index.html"]                  # the plan to decide
     assert all("TradingView Lightweight Charts" not in page for name, page in files.items() if name.endswith(".html"))
 
 
-def test_the_search_opens_each_market_s_page():
-    body = ui.search_body([], capture=CAPTURE)
-    assert 'href="/market/btc"' in body and 'href="/market/aave"' in body
+def test_the_search_opens_the_trade_page_of_a_market_that_has_one_and_no_market_page():
+    body = ui.search_body([before_the_trade()], capture=CAPTURE, now_ms=SUN_0601)
+    assert 'href="/trade/3"' in body and "/market/" not in body
+    assert '<div class="row" data-name="btc"' in body                     # no plan, no position: no page to open

@@ -10,7 +10,7 @@ import re
 from decimal import Decimal as D
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import capture as cap, market
+from openinterests.research.momentum_breakout import capture as cap, market, ui
 from openinterests.research.strategies import trade_top
 from tests.test_parcours_common import pinned
 from tests.test_recommendations_surfaces import rec
@@ -61,6 +61,8 @@ def _scene(root):
                           target={"price": "2.575", "kind": "weekly swing high"}, valid_until="2026-10-15T12:00:00.000Z", valid_until_ms=1792065600000,
                           verdicts=DETECTED), now_ms=NOW)
     f["strategy"] = {"id": "momentum-breakout-swing", "name": "Momentum Breakout Swing", "version": 6}
+    #: a card number (Vincent, 2026-10-16: NO MARKET PAGE) — the content `plan_view` builds does not read it
+    f["approval"] = {"intention_id": "z", "number": 1}
     (root / "recommendations").mkdir(exist_ok=True)
     (root / "recommendations" / "now.json").write_text(json.dumps({"close_ms": LAST, "recs": {f["plan_id"]: AGAIN}}))
     #: the open interest 72 h and 24 h before, as the captures hold it
@@ -71,7 +73,7 @@ def _scene(root):
     capture = {"t_ms": NOW, "ctx": {"ZRO": CTX}, "prev_day": {"ZRO": "2.33"}}
     tops = trade_top.tops(root, [f], now_ms=NOW, capture=capture)
     return market.pages([f], root=root, capture=capture, marks={"ZRO": D("2.0462")}, scan=None, now_ms=NOW,
-                        tops=tops)["market/zro/index.html"]
+                        tops=tops)[ui.file_of(ui.trade_href(f["instrument"], 1))]
 
 
 def test_the_conditions_of_momentum_v6_the_strength_in_two_rows_one_failing(tmp_path):

@@ -301,6 +301,7 @@ class Desk:
             return self._state(plan_id)
 
     def _state(self, plan_id) -> dict:
+        from . import entry_rr
         from . import testnet as tn
         from . import telegram as tg
         from ..machine.l4.rendering import refus_d_entree
@@ -356,7 +357,10 @@ class Desk:
         prix = s.repondeur._prix_de(proposition)
         fenetre = s._fenetre(proposition)
         testnet = self.testnet_refusal(f, proposition)
-        refusal = (f"Testnet refuses this order now: {testnet}." if testnet
+        #: THE STRATEGY'S MINIMUM RR AT ENTRY IN ITS OWN WORDS (Vincent, 2026-10-16): « RR 1.7 under this strategy's
+        #: minimum 2 », at Testnet's price here, at the quote's exact limit below
+        refusal = (testnet if entry_rr.is_rr_refusal(testnet)
+                   else f"Testnet refuses this order now: {testnet}." if testnet
                    else refus_d_entree(proposition, prix=prix, fenetre=fenetre))
         pending = (proposition["nonce"], s._approbateur) in s.repondeur._premiers
         #: SHOWN = SENT (Vincent, 2026-10-12): before Approve, the order the size rule gives now (« peek »);
@@ -365,11 +369,13 @@ class Desk:
         #: THE MARGIN REFUSAL BEFORE THE PRESS, IN ONE LINE (Vincent, 2026-10-13): the rule's own figures
         from . import margin as mg
         why = view.get("quote_why")
-        refusal = refusal or mg.short_line(why)
+        #: and the quote refused at its exact limit by the strategy's minimum RR at entry, like the margin's
+        refusal = refusal or mg.short_line(why) or (why if entry_rr.is_rr_refusal(why) else None)
         #: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason in its own words, and
         #: the leverage the margin rule gives — the quote's, else the refusal's
-        block = mg.status_words(why) if refusal and refusal == mg.short_line(why) else (
-            (refusal[:1].lower() + refusal[1:]).rstrip(".") if refusal else None)
+        block = (mg.status_words(why) if refusal and refusal == mg.short_line(why)
+                 else refusal if entry_rr.is_rr_refusal(refusal)
+                 else (refusal[:1].lower() + refusal[1:]).rstrip(".") if refusal else None)
         lev = (view.get("quote") or {}).get("leverage") or (mg.figures(why) or (None, None, None))[2]
         return {**out, "panel": "confirming" if pending else "to_decide",
                 "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"]}
@@ -440,10 +446,13 @@ class Desk:
         return {"stop": any(o.get("isTrigger") for o in mine), "target": any(not o.get("isTrigger") for o in mine)}
 
     def _position_view(self, f, proposition) -> dict:
-        """The position's block, rendered by the page's own renderer (`market.position_block`), and its chart
-        lines: swapped in place by the page once both protections rest."""
+        """The position's card, rendered by the renderer of the page it replaces in place once both protections
+        rest — a recommendation's v6 trade page by its position page's card and status line (`trade_view`), a
+        Momentum plan's page by `market.position_block` — and its chart lines. ITS OWN KEYS (NIL, 2026-10-16: under
+        `block`, the decision header's status reason, the page wrote the position's HTML as the reason)."""
         from openinterests.research import recommendations as recs
-        from . import market, testnet, trader, web
+        from . import market, testnet, trade_view, trader, web
+        from . import trades as tr
         from ..paper.model import signal_number
         root, coin, ident = Path(self.service._momentum), f["instrument"], proposition["intention_id"]
         fiche = f
@@ -466,8 +475,14 @@ class Desk:
         except Exception:                                   # noqa: BLE001 — the block without Hyperliquid's figures
             acct = None
         hl = (acct or {}).get("positions", {}).get(coin)
-        return {"block": market.position_block(fiche, pos, hl, orders, coin=coin),
-                "lines": market.held_lines(pos, orders, fiche)}
+        lines = market.held_lines(pos, orders, fiche)
+        if fiche.get("rec_signal") is None:
+            return {"position": market.position_block(fiche, pos, hl, orders, coin=coin), "lines": lines}
+        now_ms = int(self.clock() * 1000)
+        #: THE NET SO FAR, as the position's page reads it: the entry's fills as kept, no read here
+        net = market.provisional_net(pos, hl, orders, tr.fills(root, None, journal))
+        return {"position": trade_view.position_card(fiche, pos, hl, orders, net, now_ms),
+                "head": trade_view.position_status(fiche, now_ms), "lines": lines}
 
     # -- deciding again -----------------------------------------------------------------
 

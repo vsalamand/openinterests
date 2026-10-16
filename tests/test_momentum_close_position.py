@@ -214,7 +214,7 @@ def test_once_filled_the_page_is_told_the_fill_at_once(tmp_path, sdk_types):
     #: THEN EACH PROTECTION AS TESTNET HOLDS IT, AND THE POSITION'S BLOCK IN PLACE (2026-10-12) — no reload
     assert st["steps"]["order"] == ("ok", "✓ 361 at $3.45")
     assert st["steps"]["protected"] and (st["steps"]["stop"][0], st["steps"]["target"][0]) == ("ok", "ok")
-    assert 'data-kind="held"' in st["block"] and "Close position" not in st["block"].split('class="bact"')[0]
+    assert 'data-kind="held"' in st["position"] and "Close position" not in st["position"].split('class="bact"')[0]
     assert [l["title"] for l in st["lines"]] == ["Entry", "Stop", "Target"]
     js = web.DECIDE_JS
     #: ONE RELOAD ONLY, once a position has closed (to its closed page) — never a periodic one
@@ -254,4 +254,4 @@ def test_protected_needs_both_protections_resting_on_testnet(tmp_path, sdk_types
         del tn.book.resting[oid]                                         # the stop gone from the book
     st = desk(tn).state(PID)
     assert st["steps"]["stop"][0] != "ok" and st["steps"]["target"][0] == "ok"
-    assert not st["steps"]["protected"] and "block" not in st
+    assert not st["steps"]["protected"] and "position" not in st

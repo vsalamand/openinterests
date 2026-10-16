@@ -33,6 +33,7 @@ from openinterests.research.machine.l4.intention import (BUY, SELL, representabl
 from openinterests.research.paper.model import fmt_usd, label, local_time
 from openinterests.research.paper.telegram_text import _b, esc
 
+from . import entry_rr
 from . import intention as l4
 from . import record as rec
 from . import telegram as tg
@@ -295,7 +296,9 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
         if gap > divergence:
             return (f"the price {m} is {(gap * 100).quantize(D('0.1'))} % away from "
                     f"Mainnet's {mainnet}: the plan's levels do not apply to it")
-    return None
+    #: THE STRATEGY'S MINIMUM RR AT ENTRY, at this price (Vincent, 2026-10-16); the confirmed quote's exact limit is
+    #: checked too, at the send (`quotes.sendable`)
+    return entry_rr.rr_refusal(plan, m)
 
 
 # -- the result, from the Testnet fills only -----------------------------------------
