@@ -68,12 +68,12 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-16 11:47 UTC (GO Vincent) sur
-`2ca69557d1110c97bb76175f561374331dd5ab64` — correctif NameError (#985), bloc position après le fill et graphique
-sans bougies Testnet (#986), mise en page, liste Telegram commune et page Market retirée (#987), minimum de RR à
-l'entrée par stratégie, facultatif (#988), intégration #989 (revue indépendante favorable avec réserves) ;
-empreinte de 188 entrées. Relu : porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7`
-67,53 USDC ; positions ouvertes #100 kPEPE Long et #119 NIL Long, stops et Targets reduce-only. Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
+`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-16 13:50 UTC (GO Vincent) sur
+`d7885a2aa000a4eb160b40c69504b1ab16badc94` — #989 (bloc position après le fill, mise en page, liste Telegram
+commune, page Market retirée, minimum de RR facultatif) puis #991 (panneau CVD Binance seul tant que la
+couverture Coinbase est partielle, liste Telegram envoyée après les images) ; empreinte de 188 entrées. Relu :
+porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7` 65,01 USDC ; positions ouvertes
+#100 kPEPE Long et #119 NIL Long, stops et Targets reduce-only. Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
 et les onze configurations initiales v1 des six familles (`docs/strategies/configs/`) ; Ttttt inactive, ggger
 archivée. Réglages conservés jusqu'au terme ; une famille sans signal n'est pas déclarée défaillante pour cette
 seule raison. 
