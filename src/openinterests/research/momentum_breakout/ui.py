@@ -367,22 +367,19 @@ def name(coin: str) -> str:
 
 
 # -- the addresses (Vincent, 2026-10-06) ---------------------------------------------------
-#: ONE ADDRESS PER OBJECT, readable: the market, a trade — the same address from
-#: the plan to decide to the trade closed —, and each of its orders, whose
+#: ONE ADDRESS PER OBJECT, readable: a trade — the same address from the plan to
+#: decide to the position and the trade closed —, and each of its orders, whose
 #: address stays when it moves from open to filled. The pages are files under
 #: these paths (`file_of`); every page resolves its links from the root (`<base>`).
-#: NO STRATEGY IN AN ADDRESS (Vincent, 2026-10-12: Ttttt's ALGO trade was under /momentum-breakout/): a market
-#: belongs to no strategy, a trade's number is one for all strategies. The former addresses under
-#: /momentum-breakout/ lead to these (`scripts/machine/dashboard_server.py`, `former_address`).
+#: NO STRATEGY IN AN ADDRESS (Vincent, 2026-10-12: Ttttt's ALGO trade was under /momentum-breakout/): a trade's
+#: number is one for all strategies. The former addresses under /momentum-breakout/ lead to these
+#: (`scripts/machine/dashboard_server.py`, `former_address`). NO MARKET PAGE (Vincent, 2026-10-16): every link
+#: that opened a market's own page opens the concerned trade's.
 
 
 def slug(coin: str) -> str:
     """`SUI` → `sui`; `xyz:BRENTOIL` → `xyz-brentoil`."""
     return re.sub(r"[^a-z0-9]+", "-", coin.lower()).strip("-")
-
-
-def market_href(coin: str) -> str:
-    return f"/market/{slug(coin)}"
 
 
 def trade_href(coin: str, number: int) -> str:
@@ -393,13 +390,13 @@ def order_href(coin: str, number: int, oid) -> str:
     return f"{trade_href(coin, number)}/orders/{int(oid)}"
 
 
-def page_href(f) -> str:
+def page_href(f) -> "str | None":
     """A plan's page: its own address when given (`pages.rec_href`: a recommendation numbered as an earlier
-    Momentum card), else its trade once it has a number, else its market."""
+    Momentum card), else its trade once it has a number — none before: NO MARKET PAGE (Vincent, 2026-10-16)."""
     if f.get("href"):
         return f["href"]
     n = (f.get("approval") or {}).get("number")
-    return trade_href(f["instrument"], n) if n else market_href(f["instrument"])
+    return trade_href(f["instrument"], n) if n else None
 
 
 def file_of(href: str) -> str:
@@ -576,13 +573,20 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
     return head + "".join(r for _k, r in sorted(rows, key=lambda x: x[0]))
 
 
-def search_body(fiches, *, capture) -> str:
+def search_body(fiches, *, capture, now_ms: "int | None" = None) -> str:
     """Every market of the strategy's universe (the latest capture), by 24h volume,
-    filtered as one types; each opens its market page."""
+    filtered as one types. NO MARKET PAGE (Vincent, 2026-10-16): a market with a position, or a plan to decide
+    (`now_ms`), opens that trade's page; the others open none."""
     ctx = (capture or {}).get("ctx", {})
+    trades = {}
+    for f in fiches:
+        if is_open(f) or (now_ms is not None and is_candidate(f, now_ms)):
+            href = page_href(f)
+            if href and (f["instrument"] not in trades or is_open(f)):
+                trades[f["instrument"]] = href
     rows = []
     for coin, values in sorted(ctx.items(), key=lambda kv: -D(kv[1][4])):
-        href = market_href(coin)
+        href = trades.get(coin)
         tag = "a" if href else "div"
         rows.append(f'<{tag} class="row" data-name="{h(short(coin).lower())}"'
                     + (f' href="{h(href)}"' if href else "")
@@ -615,4 +619,4 @@ def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=froze
                                                        testnet_marks=testnet_marks, now_ms=now_ms, held=held,
                                                        oi_before=oi_before))
     return {**assets(), "index.html": home, "screener.html": home,
-            "search.html": shell("Search", "Markets", search_body(fiches, capture=capture))}
+            "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}

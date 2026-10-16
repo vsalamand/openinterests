@@ -112,7 +112,7 @@ def states(root) -> dict:
         capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
                                             "11820334.36"]}),
         testnet_marks={"AAVE": D("182.2")}, now_ms=1791086460000))
-    search = ui.shell("Search", "Markets", ui.search_body(FICHES, capture=capture))
+    search = ui.shell("Search", "Markets", ui.search_body(FICHES, capture=capture, now_ms=NOW))
     scan = pages.shell("Scan", pages.scan_body(
         SCAN_04, latest=False, plans={"AAVE": AAVE["plan_id"]},
         fiches_by_id={AAVE["plan_id"]: FICHES[0]}, root=root, marks=marks), NOW)

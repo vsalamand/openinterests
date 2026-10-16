@@ -339,9 +339,6 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/market.py::standard_view": {
-   "debt": "a market's page without a plan — no pinned reference yet"
-  },
   "src/openinterests/research/momentum_breakout/pages.py::fiche_page": {
    "debt": "the former plan journal page (v2), redirected since 2026-10-06"
   },

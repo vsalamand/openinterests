@@ -395,7 +395,7 @@ class Notifier:
         if not self.url:
             return None
         href = ui.trade_href(f["instrument"], number) if number else ui.page_href(f)
-        return f"{str(self.url).rstrip('/')}{href}"
+        return f"{str(self.url).rstrip('/')}{href}" if href else None
 
     def _rows(self, scan: dict, *, planned=None, nonces=None, kinds=None) -> list:
         """The list's rows in the scan's order: each candidate, and for a

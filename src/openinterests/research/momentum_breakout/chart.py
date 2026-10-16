@@ -210,29 +210,6 @@ def key_levels(fiche: dict, entry: float) -> list:
     return sorted(kept, key=lambda k: k["price"])
 
 
-def market_payload(coin: str, candles: list, *, levels=()) -> dict:
-    """A MARKET WITHOUT A PLAN (frozen UX, board 10): its kept 4h candles — the
-    browser reads them when none are kept — and its key levels, no zone."""
-    bars = [{"time": k["t"] // 1000, "open": float(k["o"]), "high": float(k["h"]),
-             "low": float(k["l"]), "close": float(k["c"])} for k in candles]
-    ref = bars[-1]["close"] if bars else None
-    return {"coin": coin, "mode": "market", "bars": bars, "tf": "4H", "tf_s": 14400,
-            "stop": None, "target": None, "entry": None, "entry_label": "", "limit": None,
-            "from": None, "dec": price_decimals(ref) if ref else 2,
-            "levels": [float(v) for v in levels], "abc": []}
-
-
-def previous_week(candles: list, *, now_ms: int) -> tuple:
-    """The previous week's high and low (Monday 00:00 UTC to Monday), from the
-    kept 4h candles; () when the week is not fully kept."""
-    day = 86_400_000
-    monday = now_ms // day * day - ((now_ms // day + 3) % 7) * day
-    week = [k for k in candles if monday - 7 * day <= k["t"] < monday]
-    if len(week) < 42:
-        return ()
-    return (max(k["h"] for k in week), min(k["l"] for k in week))
-
-
 def closed(p: dict, *, exit_ms: int) -> dict:
     """A CLOSED TRADE'S CHART (Vincent, 2026-10-05): the zones stop at the exit's
     candle, and the chart is framed on the trade — sixteen candles before the
