@@ -62,6 +62,8 @@ RISK = [
     ["stop_max", "Stop at most", "pct", "entry", f"Bounds the entry zone under the maximum buy price: {_bound('stop_max')}."],
     ["r_at_limit", "R at the limit", "number", "entry",
      f"R to the Target at the maximum buy price; lowers it, never rejects: {_bound('r_at_limit', '')}."],
+    #: OPTIONAL (Vincent, 2026-10-16): empty, no control; under it at the order's limit, no order
+    ["min_rr_at_entry", "Minimum RR at entry", "number", "entry", "RR to the Target at the order's limit; under it, no order."],
     ["validity_hours", "Valid for", "hours", "signal", f"How long a plan stays valid: {_bound('validity_hours', ' h')}."],
     ["exposure.per_instrument", "Cap per instrument", "pct", "exposure", "Residual risk of the open plans on one instrument."],
     ["exposure.book", "Cap for the book", "pct", "exposure", f"Residual risk of all open plans: {_bound('exposure_book')}."],

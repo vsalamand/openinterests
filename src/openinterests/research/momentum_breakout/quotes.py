@@ -23,6 +23,7 @@ import uuid
 from decimal import Decimal as D
 from pathlib import Path
 
+from . import entry_rr
 from . import margin as mg
 from . import testnet as tn
 
@@ -50,8 +51,9 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
           sealed_qty=None) -> "tuple[dict | None, str]":
     """`(quote, "")` at the book price read now (the ask for a long, the bid for a short), or
     `(None, why)` — the trader's rule exactly: limit 0.2 % beyond the book, never beyond the plan's
-    limit; the size at that limit, within the sealed fiche's quantity `sealed_qty`; the isolated leverage
-    by the margin rule on the free margin `free` (`margin.choose`)."""
+    limit, its RR not under the strategy's minimum at entry; the size at that limit, within the sealed
+    fiche's quantity `sealed_qty`; the isolated leverage by the margin rule on the free margin `free`
+    (`margin.choose`)."""
     short = tn.is_short(plan)
     if short:
         first = tn.short_order_limit(book, sz_decimals)
@@ -65,6 +67,10 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
         limit = tn.entry_limit(book, sz_decimals, limit_px)
     if limit is None:
         return None, "the limit is not representable on this contract"
+    #: THE STRATEGY'S MINIMUM RR AT ENTRY AT THE QUOTE'S EXACT LIMIT (Vincent, 2026-10-16): no quote under it
+    why = entry_rr.rr_refusal(plan, limit)
+    if why:
+        return None, why
     size, why = tn.size_at(plan, limit, sz_decimals)
     if size is None:
         return None, why
@@ -89,11 +95,16 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
 
 
 def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage, sealed_qty=None) -> str:
-    """"" when the quote can be sent AS IT IS now, else why not: the book has moved past its limit
+    """"" when the quote can be sent AS IT IS now, else why not: the RR at its limit is under the strategy's minimum
+    at entry, or the book has moved past its limit
     (an IOC there would not fill), or the size the rule gives at its limit is not its size (the
     profile's allocated capital — the value cap — or max risk, read with `plan`, or the stop changed), or it is
     above the sealed fiche's quantity `sealed_qty`, or the isolated
     leverage the margin rule gives now (on the free margin `free`) is not its leverage."""
+    #: THE STRATEGY'S MINIMUM RR AT ENTRY AT ITS EXACT LIMIT (Vincent, 2026-10-16): never sent, never modified
+    why = entry_rr.rr_refusal(plan, q["limit_px"])
+    if why:
+        return why
     lim = float(q["limit_px"])
     if q.get("side") == "short":
         if float(book) < lim:

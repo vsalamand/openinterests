@@ -586,7 +586,8 @@ SCRIPT = r"""
       wireSegs(function (g, v) { if (g === "scope") el("blist").hidden = v !== "list"; }); }; });
   }
   function riskVal(f) { var r = S.doc.risk, parts = f[0].split("."); return parts.length === 2 ? r[parts[0]][parts[1]] : r[f[0]]; }
-  function riskShown(f, v) { return f[2] === "choice" ? (f[5].filter(function (o) { return o[0] === v; })[0] || [v, v])[1] : f[2] === "pct" ? pctOf(v) + " %" : f[2] === "hours" ? v + " h" : String(v); }
+  //: AN OPTIONAL RULE NOT SET (minimum RR at entry, Vincent 2026-10-16): « Off », typed empty
+  function riskShown(f, v) { if (v == null) return "Off"; return f[2] === "choice" ? (f[5].filter(function (o) { return o[0] === v; })[0] || [v, v])[1] : f[2] === "pct" ? pctOf(v) + " %" : f[2] === "hours" ? v + " h" : String(v); }
   function risk() {
     el("brisk").innerHTML = '<div class="kcardlist">' + K.risk.map(function (f) {
       var v = riskVal(f), lim = K.cat.limits[f[0]], tag = "";
@@ -595,7 +596,7 @@ SCRIPT = r"""
       return rowH(f[0], name, riskShown(f, v), tag); }).join("") + "</div>";
     Array.prototype.forEach.call(el("brisk").querySelectorAll("[data-row]"), function (b) { b.onclick = function () {
       var f = K.risk.filter(function (y) { return y[0] === b.dataset.row; })[0], v = riskVal(f), name = b.querySelector(".pk").textContent;
-      var body = f[2] === "choice" ? field(name, segH("choice", f[5], v)) : field(name, numH("v", f[2] === "pct" ? pctOf(v) : String(v), f[2] === "pct" ? "%" : f[2] === "hours" ? "h" : ""));
+      var body = f[2] === "choice" ? field(name, segH("choice", f[5], v)) : field(name, numH("v", v == null ? "" : f[2] === "pct" ? pctOf(v) : String(v), f[2] === "pct" ? "%" : f[2] === "hours" ? "h" : ""));
       sheet(name, body, [["Cancel", closeSheet], ["Done", function () {
         var raw = f[2] === "choice" ? segVal("choice") : numVal("v");
         var value = f[2] === "pct" ? shift(raw, -2) : (f[2] === "hours" || f[2] === "count") && /^\d+$/.test(raw) ? +raw : raw;

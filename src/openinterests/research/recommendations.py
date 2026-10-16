@@ -103,7 +103,15 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
         #: THE RULE AFTER THE FILL the record carries (lot 6b), and the engine's « thesis invalid »; none: held
         "exit_rule": r.get("exit_rule"),
         "exit_events": [e for e in r.get("events") or () if e.get("kind") == "thesis_invalid"],
+        **_min_rr(r),
     }
+
+
+def _min_rr(r: dict) -> dict:
+    """THE STRATEGY'S MINIMUM RR AT ENTRY the record carries (Vincent, 2026-10-16), for the approval service, the
+    page and the trader (`entry_rr.rr_refusal`); none written by its version: no control."""
+    got = (r.get("risk") or {}).get("min_rr_at_entry")
+    return {} if got is None else {"min_rr_at_entry": str(got)}
 
 
 def readable(value) -> str:
@@ -164,6 +172,7 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
                        "trigger": r.get("trigger")},
         #: THE RULE AFTER THE FILL the record carries (lot 6b); none: held to the stop or the Target
         "exit_rule": r.get("exit_rule"),
+        **_min_rr(r),
     }
 
 

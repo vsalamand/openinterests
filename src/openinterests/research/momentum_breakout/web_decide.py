@@ -301,6 +301,7 @@ class Desk:
             return self._state(plan_id)
 
     def _state(self, plan_id) -> dict:
+        from . import entry_rr
         from . import testnet as tn
         from . import telegram as tg
         from ..machine.l4.rendering import refus_d_entree
@@ -356,7 +357,10 @@ class Desk:
         prix = s.repondeur._prix_de(proposition)
         fenetre = s._fenetre(proposition)
         testnet = self.testnet_refusal(f, proposition)
-        refusal = (f"Testnet refuses this order now: {testnet}." if testnet
+        #: THE STRATEGY'S MINIMUM RR AT ENTRY IN ITS OWN WORDS (Vincent, 2026-10-16): « RR 1.7 under this strategy's
+        #: minimum 2 », at Testnet's price here, at the quote's exact limit below
+        refusal = (testnet if entry_rr.is_rr_refusal(testnet)
+                   else f"Testnet refuses this order now: {testnet}." if testnet
                    else refus_d_entree(proposition, prix=prix, fenetre=fenetre))
         pending = (proposition["nonce"], s._approbateur) in s.repondeur._premiers
         #: SHOWN = SENT (Vincent, 2026-10-12): before Approve, the order the size rule gives now (« peek »);
@@ -365,11 +369,13 @@ class Desk:
         #: THE MARGIN REFUSAL BEFORE THE PRESS, IN ONE LINE (Vincent, 2026-10-13): the rule's own figures
         from . import margin as mg
         why = view.get("quote_why")
-        refusal = refusal or mg.short_line(why)
+        #: and the quote refused at its exact limit by the strategy's minimum RR at entry, like the margin's
+        refusal = refusal or mg.short_line(why) or (why if entry_rr.is_rr_refusal(why) else None)
         #: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason in its own words, and
         #: the leverage the margin rule gives — the quote's, else the refusal's
-        block = mg.status_words(why) if refusal and refusal == mg.short_line(why) else (
-            (refusal[:1].lower() + refusal[1:]).rstrip(".") if refusal else None)
+        block = (mg.status_words(why) if refusal and refusal == mg.short_line(why)
+                 else refusal if entry_rr.is_rr_refusal(refusal)
+                 else (refusal[:1].lower() + refusal[1:]).rstrip(".") if refusal else None)
         lev = (view.get("quote") or {}).get("leverage") or (mg.figures(why) or (None, None, None))[2]
         return {**out, "panel": "confirming" if pending else "to_decide",
                 "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"]}
