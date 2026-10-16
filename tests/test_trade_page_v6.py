@@ -8,7 +8,7 @@ import json
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import market, trade_view
+from openinterests.research.momentum_breakout import market, trade_view, ui
 from openinterests.research.strategies import trade_top
 from tests.test_trade_page_signal import H4, NOW, TTTTT, io, zro
 
@@ -23,10 +23,12 @@ def _decide(tmp_path, f, capture, *, top_extra=None, marks=None):
     (tmp_path / "strategies" / "ttttt").mkdir(parents=True, exist_ok=True)
     (tmp_path / "strategies" / "ttttt" / "v4.json").write_text(json.dumps(TTTTT))
     f["strategy"] = {"id": "ttttt", "name": "Ttttt", "version": 4}
+    #: a card number (Vincent, 2026-10-16: NO MARKET PAGE) — the content `plan_view` builds does not read it
+    f["approval"] = {"intention_id": "t", "number": 1}
     tops = trade_top.tops(tmp_path, [f], now_ms=NOW, capture=capture)
     tops[f["plan_id"]].update(top_extra or {})
     return market.pages([f], root=tmp_path, capture=capture, marks=marks, scan=None,
-                        now_ms=NOW, tops=tops)["market/io/index.html"]
+                        now_ms=NOW, tops=tops)[ui.file_of(ui.trade_href(f["instrument"], 1))]
 
 
 CAP = {"t_ms": NOW, "ctx": {"IO": ["6700000", "0.16493", "0.165", "0.000013", "2880000"]}, "prev_day": {"IO": "0.1749"}}
