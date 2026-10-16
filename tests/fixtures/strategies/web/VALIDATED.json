@@ -2,11 +2,11 @@
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
   "rec-markets": "55908f598dfce358b2a31f6a7890c6d7d237c9983408b957e35631eea2298161",
-  "rec-trade-page": "019b18314cd9eb56bdf2663b5d41f3fa57ef0a4e6a88acddc05d2e4a7bfb288f",
-  "rec-trade-page-conditions": "833f08e0bb3724355002d97380dfbd44d44132ff758d0ac8617856531fa548c6",
-  "rec-trade-page-conditions-roles": "3be6568966089166117649c48c4decd3ac745b38411ef263434b65ebec4d66da",
-  "rec-trade-page-thesis-exit": "80bb6dde1720da60d61445627e3c14c2f5d2e5792e40324d571e508e402a94c3",
-  "rec-trade-page-time-exit": "8d1082eabbf947a011a75f0e098984de65ebe9bce91b6837d9457fa6c81cb2ef"
+  "rec-trade-page": "120683244f720335350469fbb3ebd47473cbe0a70f10f2698a384e0791137df5",
+  "rec-trade-page-conditions": "7fafcfece03bfa0bfb04e89f3e098ffca2ec1615a75c3816a177ede85390c163",
+  "rec-trade-page-conditions-roles": "ac08aedf64c67775ad2d9eb1f1d39fa1fce79021b7387a1b5ec52a5d05a3bf78",
+  "rec-trade-page-thesis-exit": "992785bbe430ce71df5d972a5a00633031bda42e9ddd2fd2603a405d9aad3da0",
+  "rec-trade-page-time-exit": "efa8297218ab785622e1eea4de3440af3dc218a9a94a7efe5da0105fde2d0c14"
  },
  "validated": {
   "by": "Vincent",
@@ -200,7 +200,7 @@
    "at": "2026-10-16",
    "by": "Vincent",
    "words": "validations Vincent 2026-10-16 de #986 et de #987 (« ok valid »)",
-   "why": "combinaison de changements déjà validés le 2026-10-16 : bloc position et script de décision (#986) avec titres hors des blocs, graphique sur surface, refus sous Approve, page Market retirée (#987)",
+   "why": "combinaison de changements déjà validés le 2026-10-16 : bloc position et script de décision (#986) avec titres hors des blocs, graphique sur surface, refus sous Approve, page Market retirée (#987) ; le script de décision, après le fill, écrit « Open · #n » dans la ligne d'en-tête et retire la ligne de refus sous Approve (4 lignes du script inliné)",
    "from": "Delivery integration 2026-10-16 (#986 + #987): each page carries both validated changes",
    "states": [
     "rec-trade-page-conditions-roles",

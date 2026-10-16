@@ -85,6 +85,7 @@ def serve(files, answer):
 
 SEEN = """() => ({plan: !!document.querySelector('[data-kind="plan"]'),
   status: document.querySelector('.dh .st').textContent,
+  reasons: document.querySelectorAll('.ost').length,
   html: [...document.querySelectorAll('body *:not(script):not(style)')].filter(e => e.children.length === 0
                                                                   && /<(div|script)\\b/.test(e.textContent)).map(e => e.id || e.tagName),
   buttons: [...document.querySelectorAll('#oidecide button')].map(x => x.textContent)})"""
@@ -122,4 +123,6 @@ def test_on_the_trade_page_the_position_card_replaces_the_trade_card_and_the_sta
             b.close()
     assert got["html"] == [], got
     assert not got["plan"] and got["status"].startswith(f"Open · #{n}"), got
+    #: THE REASON UNDER APPROVE (#987) LEAVES WITH THE TRADE CARD: the header's line says Open, as the position's page
+    assert got["reasons"] == 0, got
     assert got["buttons"] == ["Close position"], got

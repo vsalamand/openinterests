@@ -44,8 +44,10 @@
     var nb = t.firstElementChild, keep = block.querySelector(".bact"), slot = nb.querySelector(".bact");
     if (keep && slot) slot.replaceWith(keep);
     block.replaceWith(nb); block = nb;
-    var box = st && st.closest(".st");
-    if (box && s.head) { box.innerHTML = s.head; st = null; }
+    //: THE HEADER'S LINE, though the reason now sits under Approve (#987, 2026-10-16): the header says Open, and the
+    //: reason's line leaves with the trade card — the position's page has none
+    var box = st && (st.closest(".st") || document.querySelector(".dh .st")), why = st && st.closest(".ost");
+    if (box && s.head) { box.innerHTML = s.head; if (why) why.remove(); st = null; }
     if (window.oiHeldLines && s.lines) window.oiHeldLines(s.lines);
   }
   //: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason, in order — not a
