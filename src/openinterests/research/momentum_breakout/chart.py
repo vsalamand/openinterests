@@ -394,7 +394,8 @@ SURFACE = "#111113"
 #: cumulative Σ (2 × taker buy quote − quote volume) from the FIRST loaded candle of the timeframe, its last point the
 #: last CLOSED candle; one neutral line, a dashed zero, values only on the axis, the watermark « CVD · Binance spot ·
 #: 4H »; a read that fails hides the pane — never an empty one. On 1H and 4H, Coinbase's flows from the spot cache are
-#: added over the candles both venues hold (`oiCvdSpan`), the watermark then « CVD · Binance spot + Coinbase · 4H ».
+#: added over the candles both venues hold (`oiCvdSpan`), the watermark then « CVD · Binance spot + Coinbase · 4H » —
+#: only when that common run covers the whole loaded range (Vincent, 2026-10-16, `oiCvdSeries`).
 CVD_JS = r"""
 //: THE WEB CHART ON ITS BLOCK'S SURFACE (Vincent, 2026-10-16: « une surface légèrement distincte du fond »): the
 //: blocks' own grey, price and CVD panes alike — the card's picture keeps its own background
@@ -428,9 +429,19 @@ function oiCvdSpan(rows, now, cb, tfs) {
 //: whitespace bar where it is not (a candle a venue lacks, the forming one), never interpolated nor collapsed; each
 //: segment coloured by its direction, green rising, red falling, neutral when flat or after a whitespace bar
 var OI_CVD_UP = "#26a69a", OI_CVD_DOWN = "#ef5350", OI_CVD_FLAT = "#9A9A96";
+//: THE AGGREGATE ONLY OVER THE WHOLE LOADED RANGE (Vincent, 2026-10-16: Coinbase collected since 2026-10-14 17:00 UTC,
+//: the 4H pane of ~40 days drew its last two days only and looked cut): Binance spot + Coinbase when their common run
+//: holds every closed bar of the chart Binance spot holds; else Binance spot alone over every one of them — never two
+//: sources in one cumulative curve
 function oiCvdSeries(times, rows, now, cb, tfs) {
-  var span = oiCvdSpan(rows, now, cb, tfs), by = {}, prev = null;
-  (span || oiCvdPoints(rows, now)).forEach(function (x) { by[x.time] = x.value; });
+  var span = oiCvdSpan(rows, now, cb, tfs), alone = oiCvdPoints(rows, now), by = {}, prev = null;
+  if (span) {
+    var held = {}, bar = {};
+    span.forEach(function (x) { held[x.time] = true; });
+    times.forEach(function (t) { bar[t] = true; });
+    if (alone.some(function (x) { return bar[x.time] && !held[x.time]; })) span = null;
+  }
+  (span || alone).forEach(function (x) { by[x.time] = x.value; });
   var data = times.map(function (t) {
     if (by[t] === undefined) { prev = null; return {time: t}; }
     var v = by[t], color = prev === null || v === prev ? OI_CVD_FLAT : v > prev ? OI_CVD_UP : OI_CVD_DOWN;
@@ -474,8 +485,9 @@ function oiCvd(el, symbol, label, tfs, count, main, endMs, cb) {
           return {priceRange: {minValue: Math.min(0, r.priceRange.minValue), maxValue: Math.max(0, r.priceRange.maxValue)}}; }});
       s.setData(got.data);
       s.createPriceLine({price: 0, color: "#55555A", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: ""});
+      c.oiCvdName = "CVD \u00b7 " + (span ? "Binance spot + Coinbase" : "Binance spot") + " \u00b7 " + label;
       if (L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
-        lines: [{text: "CVD \u00b7 " + (span ? "Binance spot + Coinbase" : "Binance spot") + " \u00b7 " + label, color: "rgba(200,200,196,.55)", fontSize: 12}]});
+        lines: [{text: c.oiCvdName, color: "rgba(200,200,196,.55)", fontSize: 12}]});
       //: NO POINT OF THE LINE IN VIEW, NO LINE (2026-10-15): the library keeps painting a line series' last drawing when
       //: none of its points is in the visible range — a pan off the CVD's bars showed it under the wrong candles
       var shown = function (r) { var b = r && s.barsInLogicalRange(r), any = !!(b && b.from !== undefined);

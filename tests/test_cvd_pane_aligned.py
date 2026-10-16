@@ -47,16 +47,35 @@ def test_every_bar_of_the_price_chart_has_its_point_a_gap_stays_a_whitespace_bar
         {"time": 6 * H4}, {"time": 7 * H4}]}
 
 
+#: BINANCE SPOT ALONE UNLESS BOTH VENUES COVER THE WHOLE LOADED RANGE (Vincent, 2026-10-16: Coinbase collected since
+#: 2026-10-14 17:00 UTC, the 4H pane drew its last two days only and looked cut): the aggregate only when the venues'
+#: common run holds every closed bar Binance spot holds; else Binance spot alone, every bar — never two sources in one
+#: cumulative curve
+BINANCE_ALONE = [{"time": i * H4, "value": 20 * (i + 1), "color": FLAT if i == 0 else UP} for i in range(6)]
+
+
 @pytest.mark.render
-def test_the_sum_with_coinbase_keeps_the_bars_it_does_not_hold_as_whitespace():
+@pytest.mark.parametrize("flows", [[100, None, 1, 2, -50],            # a hole at 1; 5 not collected
+                                   [None, None, None, 1, 2, 3],       # the last three closes only
+                                   [1, 2, 3, 4, 5]])                  # all but the last close
+def test_a_common_coverage_short_of_the_loaded_range_is_binance_spot_alone_on_every_bar(flows):
     times = [i * H4 for i in range(7)]
     rows = [kl(i * H4, 100, 60) for i in range(6)] + [kl(6 * H4, 1e9, 1e9)]        # +20 each, the last forming
-    cb = {"14400": {"from": 0, "flows": [100, None, 1, 2, -50]}}                    # a hole at 1; 5 not collected
-    got = _series(times, rows, 6 * H4 + 60, cb)
+    got = _series(times, rows, 6 * H4 + 60, {"14400": {"from": 0, "flows": flows}})
+    assert got == {"agg": False, "data": BINANCE_ALONE + [{"time": 6 * H4}]}
+
+
+@pytest.mark.render
+def test_a_common_coverage_of_every_loaded_bar_is_the_aggregate():
+    times = [i * H4 for i in range(7)]
+    rows = [kl(i * H4, 100, 60) for i in range(6)] + [kl(6 * H4, 1e9, 1e9)]        # +20 each, the last forming
+    #: Coinbase on every closed bar; a bar before Binance spot's first one is no part of the range it draws
+    got = _series([-H4] + times, rows, 6 * H4 + 60, {"14400": {"from": 0, "flows": [100, 1, 2, -50, 0, 7, 9]}})
     assert got == {"agg": True, "data": [
-        {"time": 0}, {"time": H4}, {"time": 2 * H4, "value": 21, "color": FLAT},
-        {"time": 3 * H4, "value": 43, "color": UP}, {"time": 4 * H4, "value": 13, "color": DOWN},
-        {"time": 5 * H4}, {"time": 6 * H4}]}
+        {"time": -H4}, {"time": 0, "value": 120, "color": FLAT}, {"time": H4, "value": 141, "color": UP},
+        {"time": 2 * H4, "value": 163, "color": UP}, {"time": 3 * H4, "value": 133, "color": DOWN},
+        {"time": 4 * H4, "value": 153, "color": UP}, {"time": 5 * H4, "value": 180, "color": UP},
+        {"time": 6 * H4}]}
 
 
 START = 1791345600                                   # 7 Oct 2026 04:00 UTC
@@ -160,3 +179,42 @@ def test_the_line_is_drawn_under_its_own_bars_only_even_panned_off_them():
     for name in ("across", "back"):                      # the line starts at its first bar, never left of it
         assert seen[name]["n"] > 0 and seen[name]["first"] >= seen[name]["at"] - 3, (name, seen[name])
     assert seen["before"]["n"] == 0, seen["before"]      # panned off its bars: nothing drawn, never a stale line
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("width", [400, 1280])
+@pytest.mark.parametrize("since, name", [(118, "CVD · Binance spot · 4H"),               # Coinbase two days only
+                                         (0, "CVD · Binance spot + Coinbase · 4H")])     # Coinbase on every bar
+def test_the_pane_spans_the_chart_s_whole_range_named_by_the_venues_it_sums(width, since, name):
+    """The 4H pane of a page whose Coinbase flows cover the last two days only (2026-10-16): Binance spot alone from
+    the first loaded bar to the last closed one, its watermark naming it; the aggregate once Coinbase covers every
+    bar — the panes aligned either way."""
+    from playwright.sync_api import sync_playwright
+    p = _payload()
+    p["cvd"]["coinbase"] = {"14400": {"from": p["bars"][since]["time"] * 1000, "flows": [5.0] * (130 - since)}}
+    rows = [kl(b["time"], 100, 50 + (i % 7) * 5) for i, b in enumerate(p["bars"])]
+    css = ".chartbox{height:300px}.cvdbox{height:120px}"
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        page = b.new_page(viewport={"width": width, "height": 900})
+        page.route("https://api.hyperliquid.xyz/info", lambda r: r.fulfill(status=200, content_type="application/json",
+                                                                         body="[]"))
+        page.route("https://api.binance.com/**", lambda r: r.fulfill(status=200, content_type="application/json",
+                                                                   body=json.dumps(rows)))
+        page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
+                                                   body=chart.library()))
+        page.set_content(f'<!doctype html><base href="http://localhost/"><style>{css}</style>{market.chart_html(p)}')
+        page.wait_for_function("document.getElementById('oicvd').oiCvdChart")
+        page.wait_for_timeout(300)
+        got = page.evaluate("""(function () { var m = document.getElementById('oichart').oiChart,
+            c = document.getElementById('oicvd').oiCvdChart, e = c.oiCvdSeries.data().filter(function (x) {
+              return x.value !== undefined; }), t0 = %d, t1 = %d;
+          return {name: c.oiCvdName, n: e.length, first: e[0].time, last: e[e.length - 1].time,
+                  x0: [m.timeScale().timeToCoordinate(t0), c.timeScale().timeToCoordinate(t0)],
+                  x1: [m.timeScale().timeToCoordinate(t1), c.timeScale().timeToCoordinate(t1)]}; })()"""
+                            % (p["bars"][100]["time"], p["bars"][125]["time"]))
+        b.close()
+    assert got["name"] == name
+    assert (got["n"], got["first"], got["last"]) == (130, p["bars"][0]["time"], p["bars"][-1]["time"])
+    for xm, xc in (got["x0"], got["x1"]):
+        assert xm is not None and abs(xm - xc) < 0.5
