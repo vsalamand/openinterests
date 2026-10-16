@@ -44,7 +44,9 @@ LISTS = "telegram/lists.json"
 #: THE LIST AFTER ITS CARDS' PICTURES (Vincent, 2026-10-16: a card opened right after its list waited up to ~45 s for
 #: the pictures, drawn beside it): a new list's recommendations each with its picture, or seen by a pictures' run that
 #: has ended (`chart.pictures_settled`) — drawn, failed or skipped alike —; never longer than the pictures unit's own
-#: timeout (`deploy/openinterests-momentum-charts.service`), counted from the list's first wait (`HELD`)
+#: timeout (`deploy/openinterests-momentum-charts.service`), counted from the list's first wait (`HELD`); a list whose
+#: validity would end during that wait leaves at once. A run that ended after the list's pass without seeing it (its
+#: request absorbed by a run already going) is followed by ONE new run, asked by the notifier (review of #991)
 PICTURES_WAIT_S = 300
 HELD = "telegram/held.json"
 INTENTIONS = "intentions.jsonl"
@@ -589,10 +591,12 @@ class Notifier:
     lists kept up to date. Writes `intentions.jsonl` through the shared proposer only."""
 
     def __init__(self, *, root, approval_dir, transport, jeton, chat, now_ms: int, url=None, testnet_info=None,
-                 render=None, pictures_wait_s: "int | None" = None):
+                 render=None, pictures_wait_s: "int | None" = None, pictures=None):
         self.root, self.approval = Path(root), Path(approval_dir)
-        #: how long a new list waits for its cards' pictures (`PICTURES_WAIT_S` in production), None: never
-        self.pictures_wait_s = pictures_wait_s
+        #: how long a new list waits for its cards' pictures (`PICTURES_WAIT_S` in production), None: never; `pictures`
+        #: the pictures' unit (`chart.PicturesUnit` in production), asked a run when one ended without the list's
+        self.pictures_wait_s, self.pictures = pictures_wait_s, pictures
+        self._held_bad = False
         #: THE PAGES BEFORE THE BUTTONS (Vincent, 2026-10-11: « Plan » opened a 404 — the card came before its page):
         #: once proposals are written, their trade pages are written, and only then do the lists get their buttons
         self._render = render
@@ -751,7 +755,7 @@ class Notifier:
                 finally:
                     if writer is not None:
                         writer.close()
-        if waiting != held:
+        if waiting != held or self._held_bad:
             self._write(HELD, waiting)
         self._upgrade(lines, ours, every, circuit, out)
         self._again(lines, ours, {r["id"]: r for r in every}, circuit, out)
@@ -759,10 +763,27 @@ class Notifier:
         return out
 
     def _held(self) -> dict:
+        """The lists held for their pictures: `{key: {since, asked}}`. Unreadable or invalid: none held, said once
+        and written again valid — never a pass lost."""
+        p = self.root / recs.DIR / HELD
         try:
-            return dict(json.loads((self.root / recs.DIR / HELD).read_text()))
-        except (OSError, ValueError, TypeError):
+            doc = json.loads(p.read_text())
+        except FileNotFoundError:
             return {}
+        except (OSError, ValueError) as exc:
+            doc = exc
+        if not isinstance(doc, dict):
+            log.warning("%s unreadable (%s): no list held, written again", p, str(doc)[:120])
+            self._held_bad = True
+            return {}
+        out = {}
+        for k, v in doc.items():
+            try:
+                out[str(k)] = {"since": int(v["since"]), "asked": v.get("asked")} if isinstance(v, dict) \
+                    else {"since": int(v), "asked": None}
+            except (KeyError, TypeError, ValueError):
+                self._held_bad = True
+        return out
 
     def _write(self, name: str, doc: dict) -> None:
         p = self.root / recs.DIR / name
@@ -777,10 +798,22 @@ class Notifier:
         from openinterests.research.momentum_breakout import chart
         if self.pictures_wait_s is None or chart.pictures_settled(self.root, [r["id"] for r in rs]):
             return False
-        since = int(held.get(key, self.now_ms))
-        if self.now_ms - since >= self.pictures_wait_s * 1000:
+        entry = held.get(key) or {"since": self.now_ms, "asked": None}
+        until = entry["since"] + self.pictures_wait_s * 1000
+        #: the bound passed, or a validity ending before it: the list leaves now, never after its markets
+        if self.now_ms >= until or min(r["valid_until_ms"] for r in rs) <= until:
             return False
-        waiting[key] = since
+        run = chart.last_run(self.root)
+        #: A RUN ENDED AFTER THE PASS WITHOUT SEEING IT, none going: one run asked — once per run's end, so a run
+        #: that saw the list (failures included) settles it and none is asked again
+        if (self.pictures is not None and run is not None and run["ended_ms"] != entry["asked"]
+                and run["ended_ms"] >= max(_ms(r["issued_at"]) for r in rs) and not self.pictures.active()):
+            try:
+                self.pictures.start()
+            except Exception as exc:                       # noqa: BLE001 — the bound still sends the list
+                log.error("pictures' run not asked for %s: %s: %s", key, type(exc).__name__, exc)
+            entry = {**entry, "asked": run["ended_ms"]}
+        waiting[key] = entry
         return True
 
     def _send_parts(self, key: str, texts: list, out) -> list:

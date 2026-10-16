@@ -834,31 +834,60 @@ class CardDrawer:
 RUN = "run.json"
 
 
+def last_run(root) -> "dict | None":
+    """The last pictures' run that ended: `{at_ms, ended_ms, seen}`, or None (none recorded, or unreadable)."""
+    try:
+        doc = json.loads((Path(root) / CHARTS_DIR / RUN).read_text())
+        return {"at_ms": int(doc["at_ms"]), "ended_ms": int(doc.get("ended_ms", doc["at_ms"])),
+                "seen": [str(x) for x in doc["seen"]]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def pictures_settled(root, plan_ids) -> bool:
     """Every one of `plan_ids` has its picture, or a pictures' run that saw it has ended — a failed picture is
     settled too: its card says its text."""
-    try:
-        seen = set(json.loads((Path(root) / CHARTS_DIR / RUN).read_text())["seen"])
-    except (OSError, ValueError, KeyError, TypeError):
-        seen = set()
+    seen = set((last_run(root) or {}).get("seen") or ())
     return all(i in seen or picture_path(root, i).exists() for i in plan_ids)
 
 
-def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
+class PicturesUnit:
+    """THE PICTURES' UNIT AS THE NOTIFIER SEES IT (review of #991): whether a run is going, and a run asked without
+    waiting — systemd runs one at a time. Never raises on `active`: unknown is « not going »."""
+
+    def __init__(self, run=None):
+        import subprocess
+        self._run = run or subprocess.run
+
+    def active(self) -> bool:
+        try:
+            r = self._run(["systemctl", "is-active", PICTURES_UNIT], capture_output=True, text=True, timeout=10)
+            return (r.stdout or "").strip() in ("active", "activating", "reloading")
+        except Exception:                               # noqa: BLE001 — unknown: a request merges into a run anyway
+            return False
+
+    def start(self) -> None:
+        self._run(["systemctl", "start", "--no-block", PICTURES_UNIT], check=True, timeout=10, capture_output=True)
+
+
+def refresh_pictures(root, *, now_ms: int, render=render_png, clock=None) -> dict:
     """The card's picture of every plan or recommendation still awaiting a
     decision, from the candles closed by `now_ms` — redrawn when a newer 4h
     candle has closed, removed once it no longer awaits one. A picture that
     fails is named, and the card falls back to its text. The run's end is
-    recorded (`RUN`), even when it fails."""
-    fiches = _fiches(root, now_ms)
+    recorded (`RUN`), even when it fails — reading the fiches included."""
+    import time
+    fiches = []
     try:
+        fiches = _fiches(root, now_ms)
         return _refresh(root, fiches, now_ms=now_ms, render=render)
     finally:
         try:
             folder = Path(root) / CHARTS_DIR
             folder.mkdir(parents=True, exist_ok=True)
             tmp = folder / (RUN + ".tmp")
-            tmp.write_text(json.dumps({"at_ms": now_ms, "seen": sorted(f["plan_id"] for f in fiches)}))
+            tmp.write_text(json.dumps({"at_ms": now_ms, "ended_ms": int((clock or time.time)() * 1000),
+                                       "seen": sorted(f["plan_id"] for f in fiches)}))
             os.replace(tmp, folder / RUN)
         except OSError:                                 # unrecorded: a list waits its bound, never more
             pass

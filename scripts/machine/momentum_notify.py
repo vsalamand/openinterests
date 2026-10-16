@@ -51,7 +51,7 @@ def _pages_now(environ, now_ms):
     return render
 
 
-def main(environ=None, *, transport=None, clock=None) -> int:
+def main(environ=None, *, transport=None, clock=None, pictures=None) -> int:
     environ = os.environ if environ is None else environ
     try:
         refuse_keys(dict(environ))
@@ -74,12 +74,14 @@ def main(environ=None, *, transport=None, clock=None) -> int:
     #: EVERY STRATEGY'S RECOMMENDATIONS ON THE SAME PATH (Vincent, 2026-10-10): a list per pass,
     #: each card opened on demand by the approval service
     from openinterests.research import recommendations_telegram as rt
+    from openinterests.research.momentum_breakout import chart
     try:
         now_ms = int(notifier.clock() * 1000)
         r = rt.Notifier(root=environ["OI_MOMENTUM_DIR"], approval_dir=environ["OI_APPROVAL_DIR"],
                         transport=notifier.transport, jeton=environ["OI_TG_TOKEN_AGENT"], chat=chat,
                         now_ms=now_ms, url=dashboard_url(environ),
-                        render=_pages_now(environ, now_ms), pictures_wait_s=rt.PICTURES_WAIT_S).run()
+                        render=_pages_now(environ, now_ms), pictures_wait_s=rt.PICTURES_WAIT_S,
+                        pictures=pictures or chart.PicturesUnit()).run()
         print("recommendations: " + ", ".join(f"{k} {len(v)}" for k, v in r.items()), flush=True)
     except Exception as exc:                                # noqa: BLE001 — Momentum's run is not held back
         print(f"recommendations: not sent this run ({type(exc).__name__}: {str(exc)[:200]})", file=sys.stderr)

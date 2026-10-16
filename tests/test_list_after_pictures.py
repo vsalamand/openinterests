@@ -6,20 +6,36 @@ holds a list —, and never longer than the pictures unit's own timeout. One rul
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 from pathlib import Path
 
+import pytest
+
 from openinterests.research import recommendations_telegram as rt
 from openinterests.research.momentum_breakout import chart
-from tests.test_recommendations_telegram import CHAT, ETH, JETON, SOL, URL, Scene
+from tests.test_recommendations_telegram import CHAT, ETH, JETON, NOW_S, SOL, URL, Scene
 
 ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy"
 
 
-def _run(sc, *, wait=rt.PICTURES_WAIT_S):
+class Unit:
+    """The pictures' unit as the notifier sees it: a run going or not, the runs asked."""
+
+    def __init__(self, active=False):
+        self.going, self.asked = active, 0
+
+    def active(self):
+        return self.going
+
+    def start(self):
+        self.asked += 1
+
+
+def _run(sc, *, wait=rt.PICTURES_WAIT_S, unit=None):
     return rt.Notifier(root=sc.root, approval_dir=sc.approval, transport=sc.double, jeton=JETON, chat=CHAT,
-                       now_ms=sc.t * 1000, url=URL, pictures_wait_s=wait).run()
+                       now_ms=sc.t * 1000, url=URL, pictures_wait_s=wait, pictures=unit).run()
 
 
 def _drawn(sc, rec_id):
@@ -84,12 +100,120 @@ def test_the_notifier_in_production_waits_for_the_pictures(tmp_path):
     sc = Scene(tmp_path, SOL)
     environ = {"OI_MOMENTUM_DIR": str(sc.root), "OI_APPROVAL_DIR": str(sc.approval), "OI_TG_TOKEN_AGENT": JETON,
                "OI_TG_CHAT_AGENT": str(CHAT)}
-    assert script.main(environ, transport=sc.double, clock=lambda: sc.t) == 0
+    unit = Unit()
+    assert script.main(environ, transport=sc.double, clock=lambda: sc.t, pictures=unit) == 0
     assert not sc.double.envoyes                            # held: no picture, no run yet
     _drawn(sc, SOL["id"])
     sc.t += 60
-    assert script.main(environ, transport=sc.double, clock=lambda: sc.t) == 0
+    assert script.main(environ, transport=sc.double, clock=lambda: sc.t, pictures=unit) == 0
     assert len(sc.double.envoyes) == 1
+
+
+# -- the review of #991 ----------------------------------------------------------------------------------------------
+
+ISSUED_MS = rt._ms(SOL["issued_at"])
+NOW_MS = NOW_S * 1000
+
+
+def _ended(sc, *, ended_ms, seen=()):
+    """A pictures' run recorded as ended at `ended_ms`, having seen `seen`."""
+    folder = sc.root / chart.CHARTS_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / chart.RUN).write_text(json.dumps({"at_ms": ISSUED_MS - 60_000, "ended_ms": ended_ms,
+                                                "seen": list(seen)}))
+
+
+def test_a_run_that_absorbed_the_request_is_followed_by_one_run_asked_by_the_notifier(tmp_path):
+    """The engine's request merged into a run already going, which never saw the new recommendations: once no run is
+    going, the notifier asks ONE run — never again for that run's end; the run asked settles the list."""
+    sc, unit = Scene(tmp_path, SOL), Unit(active=True)
+    _ended(sc, ended_ms=ISSUED_MS - 1000)                   # a run ended before the pass: nothing to ask
+    unit.going = False
+    assert _run(sc, unit=unit)["lists"] == [] and unit.asked == 0
+    unit.going = True
+    _ended(sc, ended_ms=ISSUED_MS + 30_000)                  # it ended after the pass, without them
+    sc.t += 60
+    assert _run(sc, unit=unit)["lists"] == [] and unit.asked == 0    # a run going: it is not asked
+    unit.going = False
+    for _ in range(3):                                      # none going: asked once, never in a loop
+        sc.t += 60
+        assert _run(sc, unit=unit)["lists"] == []
+    assert unit.asked == 1
+    chart.refresh_pictures(sc.root, now_ms=sc.t * 1000, render=None, clock=lambda: sc.t + 20)
+    sc.t += 30
+    assert len(_run(sc, unit=unit)["lists"]) == 1 and unit.asked == 1
+
+
+@pytest.mark.parametrize("content", ["null", '"x"', '{"close@1": {"since": 1', "[1, 2]", '{"k": {"since": "z"}}'])
+def test_an_unreadable_held_file_is_none_held_said_and_written_again(tmp_path, caplog, content):
+    sc = Scene(tmp_path, SOL)
+    held = sc.root / "recommendations" / rt.HELD
+    held.parent.mkdir(parents=True, exist_ok=True)
+    held.write_text(content)
+    with caplog.at_level("WARNING"):
+        assert _run(sc)["lists"] == []                      # never a lost pass: the list is held anew
+    doc = json.loads(held.read_text())
+    assert isinstance(doc, dict) and list(doc) and all(isinstance(v, dict) for v in doc.values())
+    if content != '{"k": {"since": "z"}}':
+        assert str(held) in caplog.text
+
+
+def test_the_pictures_unit_is_asked_without_waiting_and_unknown_is_not_going():
+    calls = []
+
+    class R:
+        def __init__(self, out):
+            self.stdout = out
+
+    def run(argv, **kw):
+        calls.append((argv, kw))
+        if argv[1] == "is-active" and len(calls) > 2:
+            raise OSError("no systemctl")
+        return R({1: "activating\n", 2: "inactive\n"}.get(len(calls), ""))
+    unit = chart.PicturesUnit(run=run)
+    assert unit.active() is True and unit.active() is False and unit.active() is False
+    unit.start()
+    assert calls[-1] == (["systemctl", "start", "--no-block", chart.PICTURES_UNIT],
+                         {"check": True, "timeout": 10, "capture_output": True})
+
+
+def test_an_unreadable_held_file_with_no_list_waiting_is_written_again_empty(tmp_path):
+    sc = Scene(tmp_path)
+    held = sc.root / "recommendations" / rt.HELD
+    held.parent.mkdir(parents=True, exist_ok=True)
+    held.write_text('{"close@1": ')
+    _run(sc)
+    assert json.loads(held.read_text()) == {}
+
+
+def test_the_run_is_recorded_when_reading_the_recommendations_fails(tmp_path, monkeypatch):
+    sc = Scene(tmp_path, SOL)
+
+    def broken(root, now_ms):
+        raise OSError("disk")
+    monkeypatch.setattr(chart, "_fiches", broken)
+    with pytest.raises(OSError):
+        chart.refresh_pictures(sc.root, now_ms=sc.t * 1000, render=None, clock=lambda: sc.t)
+    assert chart.last_run(sc.root) == {"at_ms": sc.t * 1000, "ended_ms": sc.t * 1000, "seen": []}
+
+
+def test_a_crashing_pictures_pass_still_records_what_it_saw_and_the_list_leaves(tmp_path, monkeypatch):
+    sc = Scene(tmp_path, SOL)
+
+    def crash(*a, **k):
+        raise RuntimeError("crash")
+    monkeypatch.setattr(chart, "card_candles", crash)
+    with pytest.raises(RuntimeError):
+        chart.refresh_pictures(sc.root, now_ms=sc.t * 1000, render=None)
+    assert chart.last_run(sc.root)["seen"] == [SOL["id"]]
+    assert len(_run(sc)["lists"]) == 1
+
+
+def test_a_list_whose_validity_would_end_during_the_wait_leaves_now(tmp_path):
+    soon = dict(SOL, valid_until_ms=NOW_MS + (rt.PICTURES_WAIT_S - 10) * 1000)
+    sc = Scene(tmp_path, soon)
+    assert len(_run(sc)["lists"]) == 1                      # no picture, no run: sent rather than never
+
 
 
 def _lines(text):
