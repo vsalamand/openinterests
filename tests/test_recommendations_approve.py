@@ -11,6 +11,7 @@ import json
 from openinterests.research import recommendations_telegram as rt
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4 import service as S
+from openinterests.research.momentum_breakout import telegram as tg
 from openinterests.research.momentum_breakout import trader
 from openinterests.research.paper.model import utc
 from tests.l4_telegram_double import TelegramDouble
@@ -29,16 +30,16 @@ def capture_at(root, t_ms, **marks):
 
 
 class Scene:
-    def __init__(self, tmp_path, *, mark="110.20", state=OPEN):
+    def __init__(self, tmp_path, *, mark="110.20", state=OPEN, rec=SOL):
         self.t = NOW_S
         self.root, self.approval = tmp_path / "m", tmp_path / "a"
         self.approval.mkdir(parents=True)
         capture_at(self.root, NOW_S * 1000 - 60_000, SOL="110.25")
         (self.root / "recommendations").mkdir(parents=True)
-        (self.root / "recommendations" / f"{SOL['id']}.json").write_text(json.dumps(SOL))
+        (self.root / "recommendations" / f"{rec['id']}.json").write_text(json.dumps(rec))
         #: ITS VERSION IN SERVICE, as the register must say for any order (Vincent, 2026-10-15)
         from tests.in_service_scene import in_service
-        in_service(self.root, SOL["strategy"], direction=SOL["direction"])
+        in_service(self.root, rec["strategy"], direction=rec["direction"])
         p = trader.paths(self.root)["state"]
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"at_ms": NOW_S * 1000, **state}))
@@ -141,6 +142,31 @@ def test_on_the_page_a_recommendation_that_is_no_order_says_why_and_decides_noth
     out = d.press(SOL["id"], "approve")
     assert out["ok"] is False and "Recommendation only" in out["say"]
     assert d.state("nope--X-1") == {"panel": "none"}
+
+
+def test_a_recommendation_no_order_on_an_open_campaign_says_its_own_reason(tmp_path):
+    """ZEC, 2026-10-16 (rejected-breakout-long): « the size at $5.00 risk rounds to zero on this contract » made it
+    a recommendation while the campaign was open, the contract listed and no trade in flight — the page's state
+    then raised NameError (« State unreadable »), its reason unread. It says the reason it was proposed with."""
+    from tests.test_recommendations_telegram import rec
+
+    class Whole(Scene):                                  # a contract traded in whole units, as ZEC's size rounds
+        def info(self, body):
+            got = Scene.info(self, body)
+            if body["type"] in ("meta", "metaAndAssetCtxs"):
+                meta = {"universe": [{"name": "SOL", "szDecimals": 0, "maxLeverage": 10}]}
+                return meta if body["type"] == "meta" else (meta, got[1])
+            return got
+    wide = rec("SOL", "110.93", "100.00", "132.79", "0.46", "5.00")             # $5 at risk: 0.46 SOL, rounds to 0
+    s = Whole(tmp_path, rec=wide)
+    assert s.proposal()["network"] == "paper" and "rounds to zero" in s.proposal()["order_type"]
+    d = desk(s, tmp_path)
+    st = d.state(wide["id"])
+    why = tg.no_order_reason(s.proposal())
+    assert st["panel"] == "recommendation" and st["say"] == f"Recommendation only — no order can be sent: {why}."
+    assert st["short"] == why[:1].upper() + why[1:]
+    out = d.press(wide["id"], "approve")
+    assert out["ok"] is False and "Recommendation only" in out["say"]
 
 
 def test_the_page_reads_testnet_once_for_a_few_seconds_and_the_capture_once_per_file(tmp_path):
