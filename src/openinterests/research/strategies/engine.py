@@ -219,7 +219,11 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "stop": str(plan["initial_stop"]), "target": {"price": str(plan["target"]["price"]), "kind": plan["target"]["kind"]},
             "valid_until": rec.iso(int(plan["valid_until_ms"])), "valid_until_ms": int(plan["valid_until_ms"]),
             "risk": dict(base, per_plan=d["risk"]["risk_per_plan"], size=str(plan["size_ref"]),
-                         loss=str(plan.get("loss") or plan.get("risk_ref_usd"))),
+                         loss=str(plan.get("loss") or plan.get("risk_ref_usd")),
+                         #: THE VERSION'S MINIMUM RR AT ENTRY (Vincent, 2026-10-16), carried to the order path; none set,
+                         #: none written — no control
+                         **({"min_rr_at_entry": d["risk"]["min_rr_at_entry"]}
+                            if d["risk"].get("min_rr_at_entry") is not None else {})),
             "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
             #: EACH VERDICT ITS CRITERION'S PLACE (2026-10-15): two criteria of one type keep their own values
             "verdicts": [dict({"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms,

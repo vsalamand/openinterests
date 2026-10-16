@@ -26,7 +26,9 @@ log = logging.getLogger(__name__)
 HEADER = "X-OI-Decide"
 MAX_BODY = 4096
 RISK_FIELDS = ("risk_per_plan", "stop_max", "r_at_limit", "validity_hours",
-               "capital_base")
+               "capital_base", "min_rr_at_entry")
+#: OPTIONAL RISK RULES: emptied, the field leaves the draft — no control (Vincent, 2026-10-16)
+OPTIONAL_RISK = ("min_rr_at_entry",)
 EXPOSURE_FIELDS = ("per_instrument", "book", "mode")
 #: A NEW STRATEGY STARTS AS A WATCH on the liquid universe, no criterion yet.
 NEW_RULES = {"selection": {"universe": {"markets": "all", "notional_24h_floor": "5000000"}, "criteria": []},
@@ -208,7 +210,9 @@ class Editor:
                         raise Refused(f"{module!r} is not a module of a plan")
                     comp[module] = value
             elif kind == "risk":
-                if op["field"] in EXPOSURE_FIELDS:
+                if op["field"] in OPTIONAL_RISK and op["value"] in (None, ""):
+                    rules["risk"].pop(op["field"], None)
+                elif op["field"] in EXPOSURE_FIELDS:
                     rules["risk"]["exposure"][op["field"]] = op["value"]
                 elif op["field"] in RISK_FIELDS:
                     rules["risk"][op["field"]] = op["value"]

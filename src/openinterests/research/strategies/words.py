@@ -208,7 +208,9 @@ def risk(doc: dict, *, capital: "str | None" = None) -> str:
            else "no limit on plans per detection")
     return (f"Base {base} · {_pct(k['risk_per_plan'], False)} per plan at the maximum buy price · stop at most "
             f"{_pct(k['stop_max'], False)} · {cap} · caps "
-            f"{_pct(ex['per_instrument'], False)} / {_pct(ex['book'], False)} {mode}")
+            f"{_pct(ex['per_instrument'], False)} / {_pct(ex['book'], False)} {mode}"
+            #: OPTIONAL (Vincent, 2026-10-16): said only when set, so two versions differing by it read apart
+            + (f" · minimum RR at entry {D(k['min_rr_at_entry']).normalize():f}" if k.get("min_rr_at_entry") else ""))
 
 
 def _key(c: dict) -> tuple:

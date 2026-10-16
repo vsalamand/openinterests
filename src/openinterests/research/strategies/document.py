@@ -135,7 +135,8 @@ ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "out
 #: limits the trader executes live in `limits.EXECUTION`, read from its code, never here.
 #: field → (the smallest value, whether it is included, the largest excluded or None).
 RISK_RANGE = {"risk_per_plan": (Decimal("0"), False, None), "stop_max": (Decimal("0"), False, Decimal("1")),
-              "r_at_limit": (Decimal("0"), False, None), "validity_hours": (1, True, None),
+              "r_at_limit": (Decimal("0"), False, None), "min_rr_at_entry": (Decimal("0"), False, None),
+              "validity_hours": (1, True, None),
               "plans_per_detection": (1, True, None), "exposure_book": (Decimal("0"), True, None),
               "exposure_per_instrument": (Decimal("0"), True, None)}
 
@@ -230,6 +231,8 @@ SPEC = {
              "stop_max": _rec.DEC, "r_at_limit": _rec.opt(_rec.DEC), "validity_hours": _rec.INT,
              #: absent since 2026-10-08: no cap on plans per detection
              "plans_per_detection": _rec.added(_rec.INT),
+             #: THE MINIMUM RR AT ENTRY (Vincent, 2026-10-16): optional; absent — every version before — no control
+             "min_rr_at_entry": _rec.added(_rec.DEC),
              "exposure": {"per_instrument": _rec.DEC, "book": _rec.DEC,
                           "mode": _rec.enum(*CAP_MODES)}},
     "clock": _rec.enum(*CLOCKS),
@@ -285,7 +288,7 @@ def validate(doc: dict, *, editable: bool = False) -> list:
             for c in doc["selection"].get("criteria") or []):
         errors.append("$.result.kind: the 4h structure plan needs the 4h structure criterion")
     risk = doc.get("risk") if isinstance(doc.get("risk"), dict) else {}
-    for name in ("risk_per_plan", "stop_max", "validity_hours", "plans_per_detection"):
+    for name in ("risk_per_plan", "stop_max", "validity_hours", "plans_per_detection", "min_rr_at_entry"):
         if name in risk:
             _bounded(name, risk[name], f"$.risk.{name}", errors)
     if risk.get("r_at_limit") is not None:

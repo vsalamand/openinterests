@@ -25,7 +25,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 from zoneinfo import ZoneInfo
 
-from . import chart
+from . import chart, entry_rr
 from .record import ms
 
 D = Decimal
@@ -108,12 +108,11 @@ def is_short(f) -> bool:
 
 def rr_now(f, price) -> "Decimal | None":
     """The RR of an order sent at `price`: to the plan's Target over to its stop, both sides (Vincent,
-    2026-10-13). None once the price has crossed the stop — at or under a long's, at or above a short's."""
-    price, stop, target = D(str(price)), D(f["initial_stop"]), D(f["target"]["price"])
-    gain, loss = (price - target, stop - price) if is_short(f) else (target - price, price - stop)
-    if loss <= 0:
-        return None
-    return (gain / loss).quantize(D("0.1"), rounding=ROUND_HALF_UP)
+    2026-10-13). None once the price has crossed the stop — at or under a long's, at or above a short's. ONE MATHS with
+    the strategy's minimum at entry (`entry_rr`, Vincent 2026-10-16), which compares it before this rounding."""
+    rr = entry_rr.rr_at(f, price)
+    return None if rr is None else rr.quantize(D("0.1"), rounding=ROUND_HALF_UP)
+
 
 
 def change_pct(f, mark) -> "Decimal | None":
@@ -558,7 +557,8 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
         rr = rr_now(f, price)
         if rr is None:                                  # its stop crossed: not tradable now
             continue
-        grey = not executable(f, testnet_marks)
+        #: UNDER THE STRATEGY'S MINIMUM RR AT ENTRY (Vincent, 2026-10-16): listed, greyed like a row Testnet cannot take
+        grey = not executable(f, testnet_marks) or entry_rr.rr_refusal(f, price) is not None
         oi = D(values[0]) * D(values[1]) if values else None
         volume = volume_text(values[4]) if values else ""
         #: THE RR COLOURED (Vincent, 2026-10-14); a row Testnet cannot take stays grey
