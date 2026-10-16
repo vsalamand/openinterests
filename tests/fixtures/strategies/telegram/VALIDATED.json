@@ -7,8 +7,8 @@
   "rec-card-thesis-exit": "ab443117a85b3afd27c43f5f659c9783b2260a64e094078add2117a49d158ed7",
   "rec-card-time-exit": "b6062f22611ce46970e2b2ec968f74b58dd288b8963dd87b24cd6a269a159db6",
   "rec-confirmation": "c55ac2eb08f72690d90756b68e31ba8f3b2a1156787e5c2e2fc0198ef1408b46",
-  "rec-list": "1ee943f9290a118e5bd768cf50c8a6529acc5769ce00533b32cab336d43a6d5a",
-  "rec-list-orders-on": "d2f556b0712c65055953bda706a5f76c873665bc1a9374bb819a43b67d5ed946"
+  "rec-list": "8466f0f7b669dd5785cc2398904673ecbc3d34fe1d0e925ec483ee16c8f675d0",
+  "rec-list-orders-on": "baf2421b29f418beca61ea6a0c94d50d556ecf12435414b4b2492e3c922b3abd"
  },
  "validated": {
   "by": "Vincent",
@@ -69,6 +69,17 @@
     "rec-card-order-possible",
     "rec-list",
     "rec-list-orders-on"
+   ]
+  },
+  {
+   "at": "2026-10-16",
+   "by": "Vincent",
+   "words": "« ok valid »",
+   "why": "validation Vincent 2026-10-16 : titres hors des blocs, graphique sur surface avec unités au-dessus, refus sous Approve, liste Telegram commune v2, page Market retirée",
+   "from": "PR #987 (trade page layout and Telegram common list v2)",
+   "states": [
+    "rec-list-orders-on",
+    "rec-list"
    ]
   }
  ]

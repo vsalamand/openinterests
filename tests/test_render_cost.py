@@ -241,7 +241,7 @@ def test_the_minute_s_render_reads_no_spot_venue(tmp_path, monkeypatch, sdk_type
     fills itself; Hyperliquid Testnet's account reads alone remain."""
     import urllib.request
     from openinterests.research.spot import lists
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.research.momentum_breakout import pages as mpages, ui
     from tests.test_parcours_common import Path_
     s = Path_(tmp_path)
     s.propose()
@@ -258,9 +258,12 @@ def test_the_minute_s_render_reads_no_spot_venue(tmp_path, monkeypatch, sdk_type
         raise OSError("sealed")
     monkeypatch.setattr(urllib.request, "urlopen", recorded)
     files = s.site()
-    pages = [v for k, v in files.items() if k.startswith("market/coinb")]
-    assert pages and 'data-sk="cvd" data-pair="COINBUSDT"' in pages[0]
-    assert 'data-books="binance-spot:COINBUSDT coinbase:COINB-USD"' in pages[0]
+    #: COINB's own trade page (Vincent, 2026-10-16: NO MARKET PAGE — every link opens the concerned trade's)
+    coinb = next(f for f in mpages.rec_fiches(s.tn.sc.root, s.tn.sc.approval, s.tn.sc.t * 1000)
+                if f["instrument"] == "COINB")
+    page = files[ui.file_of(ui.page_href(coinb))]
+    assert 'data-sk="cvd" data-pair="COINBUSDT"' in page
+    assert 'data-books="binance-spot:COINBUSDT coinbase:COINB-USD"' in page
     assert live.asked(s.tn.sc.root) and "COINB" in live.asked(s.tn.sc.root)
     assert not [x for x in hosts if "binance" in x or "coinbase" in x], hosts
     assert set(hosts) <= {"api.hyperliquid-testnet.xyz"}, hosts

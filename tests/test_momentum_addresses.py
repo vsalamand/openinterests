@@ -24,12 +24,12 @@ JOURNAL = json.loads((DATA / "journal-SUI.json").read_text())
 
 
 def test_each_object_has_its_readable_address():
-    assert ui.market_href("SUI") == "/market/sui"
     assert ui.trade_href("SUI", 17) == "/trade/17"
     assert ui.order_href("SUI", 17, 61800000001) == "/trade/17/orders/61800000001"
-    assert ui.market_href("xyz:BRENTOIL") == "/market/xyz-brentoil"
     assert ui.file_of(ui.trade_href("SUI", 17)) == "trade/17/index.html"
     assert ui.page_href(SUI) == "/trade/17"
+    #: NO MARKET PAGE (Vincent, 2026-10-16): a plan without a number has no page yet
+    assert not hasattr(ui, "market_href") and ui.page_href(dict(SUI, approval=None)) is None
 
 
 def test_every_page_resolves_its_links_from_the_root():
@@ -184,9 +184,13 @@ def test_no_strategy_in_an_address_and_every_former_one_leads_to_the_new():
     assert srv.former_address("/momentum-breakout/algo/trade/60") == "/trade/60"
     assert srv.former_address("/momentum-breakout/algo/trade/60/") == "/trade/60"
     assert srv.former_address("/momentum-breakout/sui/trade/17/orders/618") == "/trade/17/orders/618"
-    assert srv.former_address("/momentum-breakout/xyz-brentoil") == "/market/xyz-brentoil"
-    assert srv.former_address("/momentum-breakout/sui/?x=1") == "/market/sui"
-    assert srv.former_address("/trade/60") is None and srv.former_address("/market/sui") is None
+    #: NO MARKET PAGE (Vincent, 2026-10-16): a market's former addresses lead to Markets — before any file an earlier
+    #: render left there
+    assert srv.former_address("/momentum-breakout/xyz-brentoil") == "/"
+    assert srv.former_address("/momentum-breakout/sui/?x=1") == "/"
+    assert srv.former_address("/market/sui") == "/" and srv.former_address("/market/xyz-brentoil/") == "/"
+    assert srv.former_address("/market-SUI.html") == "/" and srv.former_address("/market/sui/index.html") == "/"
+    assert srv.former_address("/trade/60") is None and srv.former_address("/markets") is None
     assert srv.former_address("/momentum-breakout-swing/x") is None
 
 

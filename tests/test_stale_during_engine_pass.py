@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from openinterests.research.momentum_breakout import chart, market
+from openinterests.research.momentum_breakout import chart, market, ui
 from openinterests.research.strategies import engine, trade_top
 from tests.test_trade_page_signal import H4, NOW, TTTTT, io
 
@@ -32,6 +32,8 @@ def _scene(tmp_path, *, data_close=PREV):
     (tmp_path / engine.DIR / engine.NOW_FILE).write_text(json.dumps({"close_ms": data_close, "recs": {}}))
     f = io()
     f["strategy"] = {"id": "ttttt", "name": "Ttttt", "version": 4}
+    #: a card number (Vincent, 2026-10-16: NO MARKET PAGE) — the content `plan_view` builds does not read it
+    f["approval"] = {"intention_id": "t", "number": 1}
     return f
 
 
@@ -42,7 +44,7 @@ def _stale(tmp_path, f, now_ms):
 def _status(tmp_path, f, now_ms):
     tops = trade_top.tops(tmp_path, [f], now_ms=now_ms, capture=CAP)
     page = market.pages([f], root=tmp_path, capture=CAP, marks={"IO": "0.165"}, scan=None, now_ms=now_ms,
-                        tops=tops)["market/io/index.html"]
+                        tops=tops)[ui.file_of(ui.trade_href(f["instrument"], 1))]
     return re.search(r'<b id="oistatus"[^>]*data-block="([^"]*)"', page).group(1)
 
 

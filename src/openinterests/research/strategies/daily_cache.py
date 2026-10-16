@@ -25,10 +25,11 @@ import os
 from decimal import Decimal
 from pathlib import Path
 
-from openinterests.research.momentum_breakout.chart import _safe
+from openinterests.research.momentum_breakout.chart import DAILY_DIR, _safe
 
 DAY = 86_400_000
-DIR = "candles-1d"
+#: the card's picture of a Daily signal reads this series too (`chart.load_daily`): one folder, named there
+DIR = DAILY_DIR
 #: the days read at the next day's first pass: the day just closed, and two the series already holds (the overlap)
 TAIL_DAYS = 3
 #: a series is read whole again once a week, whatever its overlaps said

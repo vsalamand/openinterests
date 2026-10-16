@@ -159,7 +159,8 @@ def _lists(sent):
 
 
 def _rows(text):
-    return re.findall(r"^<b>([A-Z:]+)</b> ·", text, re.M)
+    #: one line per market under its strategy's subheader (Vincent, 2026-10-16)
+    return re.findall(r"^<b>([A-Za-z:]+)</b>(?: ·|$)", text, re.M)
 
 
 @pytest.mark.parametrize("channel", ["web", "telegram"])
@@ -169,13 +170,15 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     ident, name, coin, _ = STRATEGIES[which]
     r = s.recs[which]
     out, sent = s.propose()
-    #: TELEGRAM — one list per strategy's pass, every row with its Open button, « Testnet order » on the card
-    #: EXACTLY what the path sends: one list per strategy's pass, nothing else (a new message from a known place fails)
-    assert len(sent) == 2 and len(_lists(sent)) == 2, [m["text"][:60] for _, m in sent]
-    [lst] = [m for m in _lists(sent) if m["text"].startswith(f"<b>{name} ·")]
+    #: TELEGRAM — ONE list per close for every strategy (Vincent, 2026-10-16), every row with its Open button,
+    #: « Testnet order » on the card. EXACTLY what the path sends: that list, nothing else (a new message from a known
+    #: place fails)
+    assert len(sent) == 1 and len(_lists(sent)) == 1, [m["text"][:60] for _, m in sent]
+    [lst] = _lists(sent)
     buttons = [b["text"] for row in (s.tn.sc.double.envoyes[[k for k, m in sent if m is lst][0]]["reply_markup"] or
                                      {"inline_keyboard": []})["inline_keyboard"] for b in row]
-    assert _rows(lst["text"]) == [coin] and buttons == [f"Open {coin}"]
+    assert _rows(lst["text"]) == ["COINB", "COINA"] and buttons == ["Open COINB", "Open COINA"]
+    assert f"<b>{name} · Long</b>\n<b>{coin}</b>" in lst["text"]
     assert "no order can be sent" not in lst["text"]
     before = len(s.tn.sc.double.envoyes)
     s.tap("o", s.proposal(r["id"])["message_id"], r["id"])
@@ -240,6 +243,35 @@ def test_nothing_to_decide_sends_no_list_and_no_row_waits_without_a_button(tmp_p
             rows = _rows(m["text"])
             keys = [b["text"] for row in (m["reply_markup"] or {"inline_keyboard": []})["inline_keyboard"] for b in row]
             assert keys == [f"Open {c}" for c in rows], (rows, keys)
+
+
+def test_no_market_page_every_link_opens_the_trade_page(tmp_path, sdk_types):
+    """Vincent, 2026-10-16: THE STANDALONE MARKET PAGE IS GONE, with every access to it. Markets' row, Search, the
+    Telegram card's link open the concerned Trade page (/trade/N) directly; that same address then shows the position
+    once filled. No market page, no former market address is written."""
+    s = Path_(tmp_path)
+    s.propose()
+    files = s.site()
+    assert not [k for k in files if k.startswith(("market/", "market-"))]
+    assert not [k for k, v in files.items() if isinstance(v, str) and "/market/" in v]
+    for which, r in s.recs.items():
+        n = int(s.proposal(r["id"])["intention_id"].split("-")[2])
+        href = ui.trade_href(r["instrument"], n)
+        row = re.findall(r'<a class="row[^"]*" href="([^"]+)"[^>]*data-coin="' + r["instrument"] + '"', files["index.html"])
+        assert row == [href], which                                            # Markets → the Trade page
+        assert re.findall(r'href="([^"]+)"[^>]*data-coin="' + r["instrument"] + '"', files["search.html"]) == [href]
+        s.tap("o", s.proposal(r["id"])["message_id"], r["id"])                 # Telegram → the Trade page
+        card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+        assert f'href="http://dash{href}"' in s.tn.sc.double.envoyes[card]["text"], which
+    #: the same address, once the order filled: the position (`trade_view.position_page`)
+    r = s.recs["other"]
+    d = s.desk()
+    d.press(r["id"], "approve")
+    d.press(r["id"], "confirm", quote_at=d.state(r["id"])["quote"]["id"])
+    s.tn.cycle(dt=2)
+    n = int(s.proposal(r["id"])["intention_id"].split("-")[2])
+    page = s.site()[ui.file_of(ui.trade_href(r["instrument"], n))]
+    assert 'data-kind="held"' in page and 'id="oichart"' in page
 
 
 def test_the_confirmation_screen_names_the_strategy_and_the_testnet_order(tmp_path, sdk_types):

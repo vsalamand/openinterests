@@ -25,18 +25,23 @@ RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
 
 
 #: THE FORMER ADDRESSES (until 2026-10-12, Telegram's older links): a market and a trade were under the first
-#: strategy's name; a market is now /market/<coin>, a trade /trade/<n> (its number is one for all strategies)
+#: strategy's name; a trade is now /trade/<n> (its number is one for all strategies); a market has no page any more
+#: (Vincent, 2026-10-16): its former address leads to Markets
 _FORMER = re.compile(r"^/momentum-breakout/([a-z0-9-]+)(?:/trade/(\d+)(?:/orders/(\d+))?)?/?(?:[?#].*)?$")
+#: A MARKET'S PAGE AND ITS FORMER FILE (until 2026-10-16), whatever an earlier render left there
+_MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^/]+\.html)(?:[?#].*)?$")
 
 
 def former_address(path: str):
     """A former address → its object's address now, or None."""
+    if _MARKET.match(path):
+        return "/"
     m = _FORMER.match(path)
     if m is None:
         return None
     coin, n, oid = m.groups()
     if n is None:
-        return f"/market/{coin}"
+        return "/"
     return f"/trade/{n}" + (f"/orders/{oid}" if oid else "")
 
 

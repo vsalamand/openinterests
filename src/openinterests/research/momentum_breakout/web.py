@@ -477,9 +477,11 @@ def scan_plan_row(f, candles, mark=None) -> str:
                     / D(f["execution"]["suggested"]["entry_price"]) * 100).quantize(D("0.1"))
         sub = f'RR {rr} · stop {_pct(stop_pct)}'
     sub2 = f'stop {_px(f, f["initial_stop"])} · Target {_px(f, f["target"]["price"])}'
-    return (f'<a class="prow" href="{h(ui.page_href(f))}">{spark(f, list(candles))}'
+    href = ui.page_href(f)
+    tag = "a" if href else "div"
+    return (f'<{tag} class="prow"' + (f' href="{h(href)}"' if href else "") + f'>{spark(f, list(candles))}'
             f'<div class="w"><div class="t"><b>{h(f["instrument"])}</b>{pill(f)}</div>'
-            f'<div class="s">{h(sub)}</div><div class="s">{h(sub2)}</div></div></a>')
+            f'<div class="s">{h(sub)}</div><div class="s">{h(sub2)}</div></div></{tag}>')
 
 
 def watchlist(record) -> str:

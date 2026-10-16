@@ -2,11 +2,11 @@
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
   "rec-markets": "55908f598dfce358b2a31f6a7890c6d7d237c9983408b957e35631eea2298161",
-  "rec-trade-page": "634e5cb4ad5ff3bb547e18b504487612c59ac1cb790d44623e4c77ce2f190e61",
-  "rec-trade-page-conditions": "a7da2b3351aac4108e9627251cd85f20c4bd711030501d256682a20198c09e58",
-  "rec-trade-page-conditions-roles": "09032ac1c1c3d09856b74d3608df59d5decb254d9f72458cb9e377b27ca64c7e",
-  "rec-trade-page-thesis-exit": "2447a5f56244cd3bfbd23089e21444524bc41f2d7ac85e554b395ba26ef2215d",
-  "rec-trade-page-time-exit": "2a4c1696d8d6a8bb90c6c51d3d2ea476165793497f02076d8204c0e91be43ec0"
+  "rec-trade-page": "019b18314cd9eb56bdf2663b5d41f3fa57ef0a4e6a88acddc05d2e4a7bfb288f",
+  "rec-trade-page-conditions": "833f08e0bb3724355002d97380dfbd44d44132ff758d0ac8617856531fa548c6",
+  "rec-trade-page-conditions-roles": "3be6568966089166117649c48c4decd3ac745b38411ef263434b65ebec4d66da",
+  "rec-trade-page-thesis-exit": "80bb6dde1720da60d61445627e3c14c2f5d2e5792e40324d571e508e402a94c3",
+  "rec-trade-page-time-exit": "8d1082eabbf947a011a75f0e098984de65ebe9bce91b6837d9457fa6c81cb2ef"
  },
  "validated": {
   "by": "Vincent",
@@ -180,6 +180,34 @@
     "rec-trade-page-conditions-roles",
     "rec-trade-page-thesis-exit",
     "rec-trade-page-time-exit"
+   ]
+  },
+  {
+   "at": "2026-10-16",
+   "by": "Vincent",
+   "words": "« ok valid »",
+   "why": "validation Vincent 2026-10-16 : titres hors des blocs, graphique sur surface avec unités au-dessus, refus sous Approve, liste Telegram commune v2, page Market retirée",
+   "from": "PR #987 (trade page layout and Telegram common list v2)",
+   "states": [
+    "rec-trade-page-conditions-roles",
+    "rec-trade-page-conditions",
+    "rec-trade-page-thesis-exit",
+    "rec-trade-page-time-exit",
+    "rec-trade-page"
+   ]
+  },
+  {
+   "at": "2026-10-16",
+   "by": "Vincent",
+   "words": "validations Vincent 2026-10-16 de #986 et de #987 (« ok valid »)",
+   "why": "combinaison de changements déjà validés le 2026-10-16 : bloc position et script de décision (#986) avec titres hors des blocs, graphique sur surface, refus sous Approve, page Market retirée (#987)",
+   "from": "Delivery integration 2026-10-16 (#986 + #987): each page carries both validated changes",
+   "states": [
+    "rec-trade-page-conditions-roles",
+    "rec-trade-page-conditions",
+    "rec-trade-page-thesis-exit",
+    "rec-trade-page-time-exit",
+    "rec-trade-page"
    ]
   }
  ]

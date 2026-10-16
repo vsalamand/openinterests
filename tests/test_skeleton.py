@@ -80,9 +80,16 @@ def test_the_decision_panel_waits_as_a_skeleton_never_a_sentence():
 
 def test_the_status_line_waits_as_a_skeleton_unless_the_page_has_its_own_reason():
     f = {"rec_signal": {"close_ms": NOW - 7_200_000}, "signal_expires_at": "2026-10-15T14:20:00Z"}
-    assert '<b id="oistatus" class="no oi-sk" aria-busy="true" data-block="">' in tv.decide_status(f, own=None, now_ms=NOW)
-    own = tv.decide_status(f, own="stale data · 12:00", now_ms=NOW)
+    assert '<b id="oistatus" class="no oi-sk" aria-busy="true" data-block="">' in tv.decide_reason(None)
+    own = tv.decide_reason("stale data · 12:00")
     assert '<b id="oistatus" class="no" data-block="stale data · 12:00">Not takeable · stale data · 12:00</b>' in own
+    #: AT THE BUTTON, NEVER IN THE HEADER (Vincent, 2026-10-16): the header keeps the signal's timing alone
+    assert "oistatus" not in tv.decide_status(f, own="stale data · 12:00", now_ms=NOW)
+    assert "signal 2 h ago" in tv.decide_status(f, own=None, now_ms=NOW)
+    card = _decide_card()
+    #: before the panel in the page — its script finds it when it runs —, shown under the button (`order:2`)
+    assert card.index('<div class="bact"><div class="ost"><b id="oistatus"') < card.index('id="oidecide"')
+    assert ".bact .ost{order:2" in tv.CSS
 
 
 def test_the_leverage_waits_as_a_skeleton():

@@ -251,29 +251,98 @@ def list_rr(r: dict, price) -> "D | None":
     return None if price is None else ui.rr_now(recs.as_plan(r), price)
 
 
-def list_text(group: dict, rows: list, *, off: "str | None", now_ms: int, url=None) -> str:
-    """THE LIST, in the validated grammar (`telegram.scan_list`): the strategy and its moment, the
-    validity once when shared, why no order can be sent, one line per market."""
-    open_ = [x for x in rows if x["state"] == "to decide"]
-    shared = len({x["r"]["valid_until_ms"] for x in open_}) == 1
-    lines = [_b(f"{group['name']} · {group['moment']}")]
-    if open_ and shared:
-        lines.append(f"⏰ Valid until {_b(tg._deadline(open_[0]['r']['valid_until_ms'], group['at_ms']))}")
-    elif not open_:
+def row_off(proposee: dict) -> "str | None":
+    """WHY THIS PROPOSITION CAN SEND NO ORDER, compact (Vincent, 2026-10-16): its proposal's reason without the
+    market it already names — « not listed on Testnet »; None for a Testnet order."""
+    if proposee.get("network") != NETWORK:
+        return None
+    why = str(proposee.get("order_type", "")).partition(" — ")[2]
+    coin = f"{proposee.get('coin')} is "
+    return (why[len(coin):] if why.startswith(coin) else why) or None
+
+
+def side_name(r: dict) -> str:
+    return "Long" if _long(r) else "Short"
+
+
+def strategy_label(r: dict) -> str:
+    """The strategy's name on a list's line, the side said once after the market: « Pullback in a trend · Long »
+    reads « Pullback in a trend »."""
+    name, tail = r["strategy"]["name"], f" · {side_name(r)}"
+    return name[:-len(tail)] if name.endswith(tail) else name
+
+
+def _until(t_ms: int, ref_ms: int) -> str:
+    """A line's own validity, short: an hour alone on the list's day, « Sat 02:00 » otherwise."""
+    day = datetime.fromtimestamp(ref_ms / 1000, timezone.utc).astimezone(PARIS).date()
+    at = datetime.fromtimestamp(t_ms / 1000, timezone.utc).astimezone(PARIS)
+    return at.strftime("%H:%M") if at.date() == day else at.strftime("%a %H:%M")
+
+
+def list_validity(rows: list) -> "int | None":
+    """The list's validity: the one most of its markets still to decide share (the earliest among equals); None when
+    none is to decide."""
+    got = [x["r"]["valid_until_ms"] for x in rows if x["state"] == "to decide"]
+    return min(set(got), key=lambda v: (-got.count(v), v)) if got else None
+
+
+def list_text(group: dict, rows: list, *, now_ms: int, url=None, off: "str | None" = None) -> str:
+    """ONE LIST PER PASS FOR EVERY STRATEGY, WITHOUT REPETITION (Vincent, 2026-10-16), in the validated grammar
+    (`telegram.scan_list`): the moment, the list's validity once, why no order can be sent once when every market
+    shares one reason; then ONE subheader per strategy and side — « Pullback in a trend · Long » — and its markets
+    under it, each with its RR, its validity only when it differs from the list's, and its own reason, compact, when
+    the reasons differ. `off`: a reason given for the whole list (a list sent before 2026-10-16)."""
+    until = list_validity(rows)
+    offs = {x.get("off") for x in rows}
+    common = off or (next(iter(offs)) if len(offs) == 1 else None)
+    lines = [_b(group["moment"])]
+    if until is not None:
+        lines.append(f"⏰ Valid until {_b(tg._deadline(until, group['at_ms']))}")
+    else:
         lines.append(esc("All decided"))
-    if off:
-        lines.append(_b("⛔ " + esc(f"Recommendations only: no order can be sent ({off}).")))
-    lines.append("")
+    if common:
+        lines.append(_b("⛔ " + esc(f"Recommendations only: no order can be sent ({common}).")))
+    heads = {}
     for x in rows:
-        r, state = x["r"], tg.STATES.get(x["state"], "")
-        if x["state"] == "to decide" and not shared:
-            state = f"until {tg._deadline(r['valid_until_ms'], group['at_ms'])}"
-        side = "" if _long(r) else " · Short"
-        rr = x.get("rr")
-        lines.append(_b(r["instrument"]) + esc(side + (f" · RR {rr}" if rr is not None else "") + (f" · {state}" if state else "")))
+        heads.setdefault((x["r"]["strategy"]["id"], x["r"]["direction"]), []).append(x)
+    for xs in heads.values():
+        #: A VALIDITY ALL ITS MARKETS SHARE, said once on the subheader when it differs from the list's
+        own = {x["r"]["valid_until_ms"] for x in xs if x["state"] == "to decide"}
+        mine = next(iter(own)) if len(own) == 1 else until
+        lines += ["", _b(f"{strategy_label(xs[0]['r'])} · {side_name(xs[0]['r'])}")
+                  + (esc(f" · until {_until(mine, group['at_ms'])}") if mine != until else "")]
+        for x in xs:
+            r, state = x["r"], tg.STATES.get(x["state"], "")
+            if x["state"] == "to decide" and r["valid_until_ms"] != mine:
+                state = f"until {_until(r['valid_until_ms'], group['at_ms'])}"
+            rr = x.get("rr")
+            tail = ([f"RR {rr}"] if rr is not None else []) + ([state] if state else [])
+            if not common and x.get("off") and x["state"] == "to decide":
+                tail.append(f"⛔ {x['off']}")
+            lines.append(_b(r["instrument"]) + (esc(" · " + " · ".join(tail)) if tail else ""))
     if url:
         lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/">Markets ›</a>']
     return "\n".join(lines)
+
+
+def _order(r: dict) -> tuple:
+    """A list's lines: by strategy, then by market."""
+    return (strategy_label(r), r["strategy"]["id"], r["instrument"], r["id"])
+
+
+def _buttons(rows: list) -> list:
+    """THE LIST'S OPEN BUTTONS, one per proposition in the list's order (Vincent, 2026-10-16): named by the market,
+    by its side too when the market is listed twice, by its strategy when that is not enough — never two alike."""
+    def name(x, how):
+        r = x["r"]
+        return r["instrument"] + ("" if how == 0 else f" · {side_name(r)}" if how == 1 else f" · {strategy_label(r)}")
+    out = []
+    for x in rows:
+        how = 0
+        while how < 2 and sum(name(y, how) == name(x, how) for y in rows) > 1:
+            how += 1
+        out.append({**x, "coin": name(x, how)})
+    return out
 
 
 def _trade_href(coin: str, number: int) -> str:
@@ -502,16 +571,22 @@ class Notifier:
         return None
 
     def _groups(self, rs: list) -> dict:
-        """The recommendations by pass: (strategy, issue instant) — a close's or a scan's."""
+        """The recommendations by pass: ONE LIST PER 4H CLOSE FOR EVERY STRATEGY (Vincent, 2026-10-16: « une liste
+        par stratégie par clôture → beaucoup de messages »), a scan's by its instant — each line a proposition, in
+        the order of its strategy, then of its market."""
         from openinterests.research.strategies import engine
         scans = {c.get("at") for c in engine.closes(self.root) if c.get("status") == "manual"}
         out = {}
         for r in rs:
-            key = f"{r['strategy']['id']}@{r['issued_at']}"
-            g = out.setdefault(key, {"name": r["strategy"]["name"], "at_ms": _ms(r["issued_at"]), "recs": []})
-            g["moment"] = (f"Scan · {_paris_hm(_ms(r['issued_at']))} Paris" if r["issued_at"] in scans
-                           else f"4h close · {_paris_hm(_ms(r['close']))} Paris")
+            scan = r["issued_at"] in scans
+            key = f"scan@{r['issued_at']}" if scan else f"close@{r['close']}"
+            g = out.setdefault(key, {"at_ms": _ms(r["issued_at"]), "recs": [],
+                                     "moment": (f"Scan · {_paris_hm(_ms(r['issued_at']))} Paris" if scan
+                                                else f"4h close · {_paris_hm(_ms(r['close']))} Paris")})
+            g["at_ms"] = min(g["at_ms"], _ms(r["issued_at"]))
             g["recs"].append(r)
+        for g in out.values():
+            g["recs"].sort(key=_order)
         return out
 
     def run(self) -> dict:
@@ -525,20 +600,20 @@ class Notifier:
         off = no_order_reason(self.root, self.now_ms)
         numbers = [signal_number(l.get("intention_id", "")) or 0 for l in lines]
         for key, g in sorted(self._groups(fresh).items(), key=lambda kv: kv[1]["at_ms"]):
-            g["recs"].sort(key=lambda r: r["instrument"])
             #: ONLY WHAT CAN BE DECIDED IS LISTED (Momentum's frozen rule, Vincent 2026-10-11): a recommendation
             #: waiting behind a live proposal of its strategy on its market is never a row without a button,
             #: and a pass with nothing to decide sends no list
-            key_ = strategy_key(g["recs"][0]["strategy"]["id"])
             free, taken = [], set()
             for r in g["recs"]:
+                key_ = strategy_key(r["strategy"]["id"])
                 why = self._blocked(lines, key_, r["instrument"], r["id"]) or (
-                    f"another recommendation of this strategy on {r['instrument']} is on this list" if r["instrument"] in taken else None)
+                    f"another recommendation of this strategy on {r['instrument']} is on this list"
+                    if (key_, r["instrument"]) in taken else None)
                 if why:
                     if not any(e.get("kind") == "not proposed" for e in recs.events_of(self.root, r["id"])):
                         recs.note(self.root, r["id"], {"kind": "not proposed", "why": why, "at_ms": self.now_ms})
                     continue
-                taken.add(r["instrument"])
+                taken.add((key_, r["instrument"]))
                 free.append(r)
             if not free:
                 continue
@@ -551,13 +626,12 @@ class Notifier:
             numbers.append(n)
             #: EACH PROPOSAL IS BUILT BEFORE THE LIST: the list says, as the cards, whether an order can be sent
             built = {r["id"]: self._fiche(r, planned[r["id"]], circuit) for r in g["recs"]}
-            list_off = _list_off(built.values())
             #: THE RR AT THE PRICE READ NOW, each row on the network it is for, kept with the list (Vincent, 2026-10-15)
             rrs = self._rrs(g["recs"], built)
             if key not in lists:
-                rows = [{"r": r, "number": planned[r["id"]], "state": "to decide", "nonce": None, "rr": rrs[r["id"]]}
-                        for r in g["recs"]]
-                text = list_text(g, rows, off=list_off, now_ms=self.now_ms, url=self.url)
+                rows = [{"r": r, "number": planned[r["id"]], "state": "to decide", "nonce": None, "rr": rrs[r["id"]],
+                         "off": row_off(built[r["id"]])} for r in g["recs"]]
+                text = list_text(g, rows, now_ms=self.now_ms, url=self.url)
                 rendu = self.transport.send_message(self.jeton, self.chat, text, html=True)
                 self.sent.append(text)
                 lists[key] = {"message_id": rendu["message_id"], "text": _sha(text), "keys": _sha(None),
@@ -570,26 +644,27 @@ class Notifier:
                 kept = lists[key].setdefault("rr", {})
                 kept.update({i: None if v is None else str(v) for i, v in rrs.items() if i not in kept})
                 self._save(lists)
-            writer = None
-            try:
-                writer = Proposer(self.approval / INTENTIONS, strategy_id=strategy_key(g["recs"][0]["strategy"]["id"]),
-                                  nonces=_nonce)
-                for r in g["recs"]:
-                    try:
-                        line = writer.propose(built[r["id"]],
-                                              boundary=planned[r["id"]], message_id=lists[key]["message_id"])
-                    except Exception as exc:               # noqa: BLE001 — the next run proposes it
-                        log.error("proposal of %s failed: %s", r["id"], exc)
-                        out["errors"].append((r["id"], str(exc)[:200]))
-                        continue
-                    ours[r["id"]] = line
-                    lines.append(line)
-                    out["proposed"].append(r["id"])
-            except Exception as exc:                       # noqa: BLE001 — the registry is busy: next run
-                out["errors"].append((key, str(exc)[:200]))
-            finally:
-                if writer is not None:
-                    writer.close()
+            #: EACH PROPOSAL UNDER ITS OWN STRATEGY'S KEY, every one naming the list's message (2026-10-16)
+            for sid in dict.fromkeys(r["strategy"]["id"] for r in g["recs"]):
+                writer = None
+                try:
+                    writer = Proposer(self.approval / INTENTIONS, strategy_id=strategy_key(sid), nonces=_nonce)
+                    for r in (x for x in g["recs"] if x["strategy"]["id"] == sid):
+                        try:
+                            line = writer.propose(built[r["id"]],
+                                                  boundary=planned[r["id"]], message_id=lists[key]["message_id"])
+                        except Exception as exc:           # noqa: BLE001 — the next run proposes it
+                            log.error("proposal of %s failed: %s", r["id"], exc)
+                            out["errors"].append((r["id"], str(exc)[:200]))
+                            continue
+                        ours[r["id"]] = line
+                        lines.append(line)
+                        out["proposed"].append(r["id"])
+                except Exception as exc:                   # noqa: BLE001 — the registry is busy: next run
+                    out["errors"].append((f"{key} {sid}", str(exc)[:200]))
+                finally:
+                    if writer is not None:
+                        writer.close()
         self._upgrade(lines, ours, every, circuit, out)
         self._again(lines, ours, {r["id"]: r for r in every}, circuit, out)
         self._refresh(lists, ours, {r["id"]: r for r in every}, off, out)
@@ -741,11 +816,10 @@ class Notifier:
             rows = [{"r": r, "number": signal_number(ours[r["id"]]["intention_id"]) if r["id"] in ours else None,
                      "state": _state(r, self.now_ms),
                      "nonce": ours.get(r["id"], {}).get("nonce"),
-                     "coin": r["instrument"], "rr": self._kept_rr(shown, r)}
-                    for r in sorted(rs, key=lambda r: r["instrument"])]
-            text = list_text(g, rows, off=_list_off([ours[r["id"]] for r in rs if r["id"] in ours]) if any(
-                r["id"] in ours for r in rs) else off, now_ms=self.now_ms, url=self.url)
-            keyboard = tg.list_keyboard([{**x, "number": x["number"]} for x in rows if x["nonce"]])
+                     "coin": r["instrument"], "rr": self._kept_rr(shown, r), "off": row_off(ours[r["id"]])}
+                    for r in g["recs"]]
+            text = list_text(g, rows, now_ms=self.now_ms, url=self.url)
+            keyboard = tg.list_keyboard(_buttons([x for x in rows if x["nonce"]]))
             if _sha(text) == shown["text"] and _sha(keyboard) == shown["keys"]:
                 continue
             try:

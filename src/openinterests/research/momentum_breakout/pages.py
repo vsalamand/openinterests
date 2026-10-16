@@ -837,7 +837,7 @@ def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, lab
     files = render_live(root, load_fiches(root), rendered_ms=now_ms, marks=marks, approval_dir=approval_dir, label=label,
                         top=top)
     keep = {k: v for k, v in files.items()
-            if k in ("index.html", "screener.html") or k.startswith(("trade/", "market/"))}
+            if k in ("index.html", "screener.html") or k.startswith("trade/")}
     dashboard.write_site(keep, site_dir)
     return sorted(keep)
 
@@ -959,7 +959,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: THE PLAN'S FORMER JOURNAL PAGE — Telegram's « View position » until
     #: 2026-10-06 — leads to its trade.
     for f in fiches:
-        files[f"fiche-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f))
+        files[f"fiche-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f) or "/")
     return files
 
 

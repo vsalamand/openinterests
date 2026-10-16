@@ -32,6 +32,9 @@ CSS = """
 .hrow .mid{flex:1;min-width:0}.hrow .end{text-align:right}
 .chartbox{height:300px;margin-top:12px}
 .tfbar{display:flex;gap:6px;padding:8px 16px 0}
+/* THE CHART ON ITS OWN SURFACE, ITS TIMEFRAMES ABOVE IT (Vincent, 2026-10-16): the blocks' surface and margins */
+.chartcard{margin:12px 16px 0;padding:10px 0 4px;border-radius:12px;background:#111113;border:1px solid #232327;overflow:hidden}
+.chartcard .tfbar{padding:0 10px 10px}.chartcard .chartbox{margin-top:0}
 .tfbar button{min-width:48px;min-height:36px;border-radius:8px;border:1px solid #2A2A2F;background:transparent;
  color:#C8C8C4;font:500 13px 'IBM Plex Sans',system-ui,sans-serif}
 .tfbar button.on{background:#F2F2F0;color:#0A0A0B;border-color:#F2F2F0}.tfbar button.off{opacity:.4}
@@ -84,7 +87,7 @@ details.fold summary::-webkit-details-marker{display:none}details.fold summary h
 .wl{display:flex;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed #2A2A2F;font-size:13.5px}
 .wl span{color:#9A9A96}.wl b{font-weight:500;color:#F2F2F0;text-align:right;font-variant-numeric:tabular-nums}
 @media(min-width:900px){.tgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start;margin:0 16px}
- .tgrid .tchart .chartbox{margin-top:12px}.tgrid .held,.tgrid .olink{margin-left:0;margin-right:0}
+ .tgrid .tchart .chartbox{margin-top:12px}.tgrid .tchart .chartcard .chartbox{margin-top:0}.tgrid .held,.tgrid .olink,.tgrid .chartcard{margin-left:0;margin-right:0}
  .tgrid .tside{padding-top:2px}}
 .mstrip{display:flex;gap:18px;overflow-x:auto;scrollbar-width:none;margin:8px 16px 0;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
 .mstrip::-webkit-scrollbar{display:none}.mstrip div{flex:none;font-size:12px;color:#8C8C88;white-space:nowrap}
@@ -348,12 +351,6 @@ def stats(coin: str, capture: "dict | None", *, now_ms: int) -> str:
         for k, v, c in cells) + "</div>")
 
 
-def strategy() -> str:
-    """The strategy a market without a plan is read by — never on a trade's page
-    (Vincent, 2026-10-06: « supprime le label de la stratégie »)."""
-    return f'<button class="fchip" type="button">{ui.STRATEGY}{ui.ICON_DOWN}</button>'
-
-
 CRITERIA = {"24 h volume": ("24h volume", "over $5M"), "trend": ("Trend", "Daily close above the 50 EMA"),
             "RSI": ("RSI", "Daily, 55 to 75"), "ADX": ("ADX", "Daily, over 22"),
             "relative strength": ("Strength", "outperforms BTC or ETH over 7 days"),
@@ -461,8 +458,9 @@ def chart_html(p) -> str:
     #: THE SPOT CVD PANE under the chart, only with a Binance spot pair (2026-10-14): hidden until the browser reads it
     #: A BLOCK OF ITS HEIGHT UNTIL THEY ARRIVE, never an empty pane (2026-10-14); hidden when they cannot be read
     cvd = '<div class="cvdbox oi-sk blk" id="oicvd" aria-busy="true"></div>' if (p or {}).get("cvd") else ""
-    return ('<div class="chartbox" id="oichart"></div>' + cvd + chart.switch_bar("oitf")
-            + chart.web_script("oichart", "oitf", p, library_src="lwc.js"))
+    #: THE TIMEFRAMES ABOVE THE CHART, for its price and CVD panes, on the blocks' surface (Vincent, 2026-10-16)
+    return ('<div class="chartcard">' + chart.switch_bar("oitf") + '<div class="chartbox" id="oichart"></div>' + cvd
+            + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 
 
 # -- what the trader's journals say ---------------------------------------------------------
@@ -617,11 +615,6 @@ def history_rows(fiches, coin, *, summary, closes, now_ms) -> list:
 
 
 # -- the pages ---------------------------------------------------------------------------
-
-def market_file(coin: str) -> str:
-    """The market page's FORMER address, now sent on to `ui.market_href`."""
-    return f"market-{coin.replace(':', '_').replace('/', '_')}.html"
-
 
 def _price_now(coin, capture, marks):
     """(price, network) shown: Testnet's when it lists the contract, else Mainnet's."""
@@ -996,33 +989,12 @@ def provisional_net(pos, hl, orders, known) -> "dict | None":
     return dict(got, fees_usd=None if fees is None else _q(fees))
 
 
-def standard_view(coin, *, candles, capture, scan, now_ms, history) -> str:
-    """A MARKET WITHOUT A PLAN NOW: its bar, its chart with the previous week's
-    high and low, what the last scan said of it, its order history."""
-    price, net = _price_now(coin, capture, {})
-    levels = chart.previous_week(candles, now_ms=now_ms) if candles else ()
-    p = chart.market_payload(coin, candles, levels=levels)
-    said = ""
-    if scan:
-        when = paris(scan.get("signal_close_ms") or scan["decision_ms"])
-        if coin in (scan.get("without_structure") or []):
-            said = f"Daily criteria met at the {when} scan · no 4h structure yet."
-        elif coin in (scan.get("excluded") or {}):
-            said = f"At the {when} scan: {scan['excluded'][coin]}."
-    body = (head(coin, price, back="index.html") + stats(coin, capture, now_ms=now_ms) + chart_html(p)
-            + strategy()
-            + f'<div class="why"><h4>No plan now</h4>' + (f"<p>{h(said)}</p>" if said else "") + "</div>")
-    return ui.shell(market_name(coin), "Markets", _live(body, coin, net), tabs=False)
-
-
 def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=None, held=None,
           tops=None, funding_rates=None) -> dict:
-    """Every market page, at its address (`ui.market_href`): a plan to decide, a trade
-    running, or the standard view — for each plan's market and each captured market
-    (reached from the search). A plan with a number is also at its trade's address
-    (`ui.trade_href`), the same page. `numbers`: `{card number: plan_id}` of every
-    proposal — a number re-proposed since leads to its plan's page now. The former
-    addresses (`plan-<id>.html`, `market-<coin>.html`) lead to the new ones."""
+    """Every trade's page, at its address (`ui.trade_href`): a plan to decide or a trade running — NO MARKET
+    PAGE (Vincent, 2026-10-16: every link to one opens the concerned trade's). `numbers`: `{card number: plan_id}`
+    of every proposal — a number re-proposed since leads to its plan's page now. The former address
+    (`plan-<id>.html`) leads to the trade's."""
     from . import testnet, trader
     files = {chart.LIBRARY_FILE: chart.library()}
     journal = read_lines(trader.paths(root)["journal"]) if root else []
@@ -1033,7 +1005,7 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
     known = tr.fills(root, None, journal) if root else None
     candles_of = (lambda c: chart.load_candles(root, c)) if root else (lambda c: [])
     hist = lambda c: history_rows(fiches, c, summary=summary, closes=closes, now_ms=now_ms)
-    current, by_id = {}, {f["plan_id"]: f for f in fiches}
+    by_id = {f["plan_id"]: f for f in fiches}
     #: A RECOMMENDATION'S TOP, computed outside the order path (`pages.render_live(top=…)`)
     oi_24h = cap.open_interests_at(root, now_ms - cap.D_MINUS_1_MS) if root and tops else {}
     for f in fiches:
@@ -1045,24 +1017,16 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
                                 history=hist(coin), hl=(held or {}).get(coin),
                                 now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
                                 top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, known=known)
-            current[coin] = page
         elif f.get("status") == "active" and f.get("entry_window") and f.get("target") \
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):
             page = plan_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
                              now_ms=now_ms, history=hist(coin), summary=summary,
                              now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
                              top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, funding_rates=funding_rates)
-            current.setdefault(coin, page)
         else:
             continue
         if (f.get("approval") or {}).get("number"):
             files[ui.file_of(ui.page_href(f))] = page
-    coins = set((capture or {}).get("ctx", {})) | {f["instrument"] for f in fiches}
-    for coin in coins:
-        page = current.get(coin) or standard_view(coin, candles=candles_of(coin), capture=capture, scan=scan,
-                                                  now_ms=now_ms, history=hist(coin))
-        files[ui.file_of(ui.market_href(coin))] = page
-        files[market_file(coin)] = ui.redirect(ui.market_href(coin))
     #: A NUMBER WITHOUT ITS OWN PAGE — re-proposed since, or a plan not taken —
     #: leads to its plan's page now (a closed trade's page is `trades.pages`').
     known = {(f["instrument"], (f.get("approval") or {}).get("number")) for f in fiches}
@@ -1070,8 +1034,11 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
         f = by_id.get(pid)
         if f is not None and (f["instrument"], n) not in known:
             files.setdefault(ui.file_of(ui.trade_href(f["instrument"], n)), ui.redirect(ui.page_href(f)))
+    #: A TRADE'S ADDRESS WITHOUT A PAGE HERE — its plan past, not taken — leads to Markets; a closed trade's page
+    #: (`trades.pages`) is written over it
     for f in fiches:
-        files[f"plan-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f))
-        target = ui.file_of(ui.page_href(f))
-        files.setdefault(target, ui.redirect(ui.market_href(f["instrument"])))
+        href = ui.page_href(f)
+        if href:
+            files[f"plan-{f['plan_id']}.html"] = ui.redirect(href)
+            files.setdefault(ui.file_of(href), ui.redirect("/"))
     return files
