@@ -11,7 +11,8 @@ though shown 2.0). It refuses where the stop and the Target refuse — the card,
 Approve (`telegram.approval_refusal`), the Testnet refusal and the trader at the send (`testnet.why_no_trade`), each
 at the price it reads — and AT THE QUOTE'S EXACT LIMIT, the price the order is sent at (`quotes.quote` at Approve,
 `quotes.sendable` at Confirm and at the send): a confirmed quote under the minimum is never sent, never modified.
-« RR 1.7 under this strategy's minimum 2 », the RR to one decimal, cut, never rounded up to the minimum.
+« RR 1.78 under this strategy's minimum 2 », the RR to two decimals, cut, never rounded up to the minimum (Vincent,
+2026-10-16: the reason's two decimals; every other screen keeps its RR's own rounding).
 A Markets row under its minimum stays listed, greyed like a row Testnet cannot take."""
 from __future__ import annotations
 
@@ -49,11 +50,11 @@ def test_no_minimum_no_control_at_any_price(short, stop, target, price):
 
 @pytest.mark.parametrize("short, stop, target", [(False, "100", "120"), (True, "120", "100")])
 def test_under_the_minimum_before_rounding_refuses_though_shown_at_it(short, stop, target):
-    """1.99 at the limit: the screens show RR 2.0; the minimum 2 refuses it, and says 1.9, never 2.0."""
+    """1.99 at the limit: the screens show RR 2.0; the minimum 2 refuses it, and says 1.99, never 2.0."""
     p = plan(stop, target, minimum="2", short=short)
     under = D("106.6833") if not short else D("113.3167")         # 13.3167 / 6.6833 = 1.9925…
     assert ui.rr_now(p, under) == D("2.0")
-    assert entry_rr.rr_refusal(p, under) == "RR 1.9 under this strategy's minimum 2"
+    assert entry_rr.rr_refusal(p, under) == "RR 1.99 under this strategy's minimum 2"
     at = D("106.6666666666") if not short else D("113.3333333334")  # 2.0000000…: at the minimum, taken
     assert entry_rr.rr_refusal(p, D(str(at))) is None
     assert entry_rr.rr_refusal(p, "105" if not short else "115") is None                    # RR 3
@@ -62,12 +63,23 @@ def test_under_the_minimum_before_rounding_refuses_though_shown_at_it(short, sto
     assert entry_rr.rr_at(exact, "110") == 2 and entry_rr.rr_refusal(exact, "110") is None
 
 
-def test_the_reason_reads_one_decimal_and_the_minimum_as_typed():
+def test_the_reason_reads_two_decimals_cut_and_the_minimum_as_typed():
     p = plan(minimum="2.50")
-    assert entry_rr.rr_refusal(p, "107.5") == "RR 1.6 under this strategy's minimum 2.5"      # 12.5 / 7.5 = 1.67
-    assert entry_rr.is_rr_refusal("RR 1.6 under this strategy's minimum 2.5")
+    assert entry_rr.rr_refusal(p, "107.5") == "RR 1.66 under this strategy's minimum 2.5"     # 12.5 / 7.5 = 1.666…
+    assert entry_rr.is_rr_refusal("RR 1.66 under this strategy's minimum 2.5")
     assert not entry_rr.is_rr_refusal("the Testnet ask $1.0 is above the buy limit $0.9")
     assert not entry_rr.is_rr_refusal(None)
+
+
+@pytest.mark.parametrize("short", [False, True])
+def test_the_reason_never_rounds_up_to_the_minimum(short):
+    """1.995 exactly: said 1.99, never the 2.00 it would round to; 0.5 exactly keeps its two decimals."""
+    p = plan("100", "399.5", minimum="2") if not short else plan("400", "100.5", minimum="2", short=True)
+    price = "200" if not short else "300"
+    assert entry_rr.rr_at(p, price) == D("1.995")
+    assert entry_rr.rr_refusal(p, price) == "RR 1.99 under this strategy's minimum 2"
+    half = plan("100", "115", minimum="0.6") if not short else plan("120", "105", minimum="0.6", short=True)
+    assert entry_rr.rr_refusal(half, "110") == "RR 0.50 under this strategy's minimum 0.6"
 
 
 def test_past_the_stop_the_stop_s_own_refusal_decides():
@@ -200,7 +212,7 @@ def test_a_former_momentum_plan_is_not_controlled():
 
 # -- where it refuses ---------------------------------------------------------------------------------------
 
-#: the plan view of the recommendation below: stop 3.180, Target 3.620; at 3.45 RR 0.63, at the IOC limit 3.4569 0.59
+#: the plan view of the recommendation below: stop 3.180, Target 3.620; at 3.45 RR 0.6296…, at the IOC limit 3.4569 0.589…
 def view(minimum):
     return recs.as_plan(a_rec(**({"min_rr_at_entry": minimum} if minimum else {})))
 
@@ -208,7 +220,7 @@ def view(minimum):
 @pytest.mark.parametrize("testnet", [False, True])
 def test_the_card_the_press_and_the_page_refuse_at_the_price_they_read(testnet):
     assert tg.approval_refusal(view(None), ("3.45", 0), testnet=testnet) is None
-    assert tg.approval_refusal(view("2"), ("3.45", 0), testnet=testnet) == "RR 0.6 under this strategy's minimum 2"
+    assert tg.approval_refusal(view("2"), ("3.45", 0), testnet=testnet) == "RR 0.62 under this strategy's minimum 2"
     assert tg.approval_refusal(view("0.6"), ("3.45", 0), testnet=testnet) is None              # 0.6296…
     #: the stop decides before it
     assert "stop" in tg.approval_refusal(view("2"), ("3.1", 0), testnet=testnet)
@@ -217,13 +229,13 @@ def test_the_card_the_press_and_the_page_refuse_at_the_price_they_read(testnet):
 def test_a_short_s_card_refuses_too():
     p = dict(view("2"), direction="short", initial_stop="3.62", target={"price": "3.18", "kind": "x"},
              entry_window=dict(view("2")["entry_window"], max_price="3.3"))
-    assert tg.approval_refusal(p, ("3.45", 0), testnet=True) == "RR 1.5 under this strategy's minimum 2"   # 0.27 / 0.17
+    assert tg.approval_refusal(p, ("3.45", 0), testnet=True) == "RR 1.58 under this strategy's minimum 2"   # 0.27 / 0.17 = 1.588…
 
 
 def test_testnet_s_refusal_and_the_send_check_say_it():
     kw = dict(positions=[], open_orders=[], undetermined=False, in_flight=[], listed=True)
     assert tn.why_no_trade(plan=view(None), mark="3.45", **kw) is None
-    assert tn.why_no_trade(plan=view("2"), mark="3.45", **kw) == "RR 0.6 under this strategy's minimum 2"
+    assert tn.why_no_trade(plan=view("2"), mark="3.45", **kw) == "RR 0.62 under this strategy's minimum 2"
 
 
 def test_the_quote_is_refused_at_its_exact_limit_and_a_confirmed_one_is_not_sendable(tmp_path):
@@ -235,9 +247,9 @@ def test_the_quote_is_refused_at_its_exact_limit_and_a_confirmed_one_is_not_send
     assert why == "" and q["limit_px"] == "3.4569"
     #: 0.6 at the price now (0.6296), 0.589 at the limit the order is sent at: refused, never another limit
     q2, why = quotes.quote(profile.attach(tmp_path, view("0.6")), limit_px="3.5333", **kw)
-    assert q2 is None and why == "RR 0.5 under this strategy's minimum 0.6"
+    assert q2 is None and why == "RR 0.58 under this strategy's minimum 0.6"
     assert quotes.sendable(q, profile.attach(tmp_path, view(None)), **kw) == ""
-    assert quotes.sendable(q, profile.attach(tmp_path, view("0.6")), **kw) == "RR 0.5 under this strategy's minimum 0.6"
+    assert quotes.sendable(q, profile.attach(tmp_path, view("0.6")), **kw) == "RR 0.58 under this strategy's minimum 0.6"
 
 
 def test_the_telegram_card_says_it():
@@ -245,7 +257,7 @@ def test_the_telegram_card_says_it():
     r = a_rec(min_rr_at_entry="2")
     card = html.unescape(rt._card(r, 7, price=("3.45", 1_792_000_000_000), off=None,
                                   testnet={"plan": recs.as_plan(r), "busy": None}))
-    assert "⚠️ RR 0.6 under this strategy's minimum 2" in card
+    assert "⚠️ RR 0.62 under this strategy's minimum 2" in card
     plain = html.unescape(rt._card(a_rec(), 7, price=("3.45", 1_792_000_000_000), off=None,
                                    testnet={"plan": recs.as_plan(a_rec()), "busy": None}))
     assert "minimum" not in plain
@@ -266,15 +278,15 @@ def test_telegram_s_approve_shows_the_reason_and_nothing_is_sent(tmp_path, sdk_t
     s.tap("o", s.proposal()["message_id"])
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     got = s.tap("a", card)
-    assert got["verdict"] != "confirmation_demandee" and "RR 0.5 under this strategy's minimum 0.6" in json.dumps(
+    assert got["verdict"] != "confirmation_demandee" and "RR 0.58 under this strategy's minimum 0.6" in json.dumps(
         got, ensure_ascii=False)
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == []
 
 
 @pytest.mark.parametrize("minimum, why", [
-    ("0.6", "RR 0.5 under this strategy's minimum 0.6 — confirm again"),     # the confirmed quote's limit
-    ("2", "RR 0.6 under this strategy's minimum 2"),                          # Testnet's price already
+    ("0.6", "RR 0.58 under this strategy's minimum 0.6 — confirm again"),     # the confirmed quote's limit
+    ("2", "RR 0.62 under this strategy's minimum 2"),                          # Testnet's price already
 ])
 def test_the_trader_sends_nothing_when_the_confirmed_quote_is_under(tmp_path, sdk_types, minimum, why):
     from tests.test_recommendations_trader import RecTN
@@ -296,8 +308,8 @@ def _page_scene(tmp_path, minimum):
     return s, r
 
 
-@pytest.mark.parametrize("minimum, said", [("2", "RR 0.6 under this strategy's minimum 2"),
-                                           ("0.6", "RR 0.5 under this strategy's minimum 0.6")])
+@pytest.mark.parametrize("minimum, said", [("2", "RR 0.62 under this strategy's minimum 2"),
+                                           ("0.6", "RR 0.58 under this strategy's minimum 0.6")])
 def test_the_page_says_not_takeable_and_why_beside_approve(tmp_path, sdk_types, minimum, said):
     s, r = _page_scene(tmp_path, minimum)
     st = s.desk().state(r["id"])
@@ -323,7 +335,7 @@ def test_the_page_shows_it_and_approve_is_off(tmp_path, sdk_types, monkeypatch):
     _live, files = _render(s, mpages.load_fiches(s.tn.sc.root), [])
     state = s.desk().state(r["id"])
     assert _shown(_page_of(s, files, r), state) == {
-        "status": "Not takeable · RR 0.6 under this strategy's minimum 2", "approve": False}
+        "status": "Not takeable · RR 0.62 under this strategy's minimum 2", "approve": False}
 
 
 # -- Markets ------------------------------------------------------------------------------------------------

@@ -25,16 +25,17 @@ def rr_at(plan: dict, price) -> "D | None":
 
 
 def rr_refusal(plan: dict, price) -> "str | None":
-    """« RR 1.7 under this strategy's minimum 2 » when the RR at `price` is under the plan's minimum, else None: no
-    minimum, no control; past the stop, the stop's own refusal decides. The RR is said to one decimal, CUT — 1.99 reads
-    1.9, never the 2.0 it would round to."""
+    """« RR 0.58 under this strategy's minimum 0.6 » when the RR at `price` is under the plan's minimum, else None: no
+    minimum, no control; past the stop, the stop's own refusal decides. The RR is said to TWO decimals, CUT (Vincent,
+    2026-10-16) — 0.589 reads 0.58, 1.995 reads 1.99, never the 2.00 it would round to; the RR the screens show keeps
+    its own rounding."""
     minimum = plan.get(FIELD)
     if minimum in (None, ""):
         return None
     rr = rr_at(plan, price)
     if rr is None or rr >= D(str(minimum)):
         return None
-    return f"RR {rr.quantize(D('0.1'), rounding=ROUND_DOWN)}{_SAID}{format(D(str(minimum)).normalize(), 'f')}"
+    return f"RR {rr.quantize(D('0.01'), rounding=ROUND_DOWN)}{_SAID}{format(D(str(minimum)).normalize(), 'f')}"
 
 
 def is_rr_refusal(text) -> bool:
