@@ -35,7 +35,10 @@ CAP = {"t_ms": NOW, "ctx": {"IO": ["6700000", "0.16493", "0.165", "0.000013", "2
 def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     page = _decide(tmp_path, io(), CAP)
     t = text(page)
-    assert t[t.index("IO-USD"):t.index("Why")] == ["IO-USD", "Short", "Ttttt", "·", "signal 21 h ago", "·", "2 h left"]
+    #: the header keeps the timing; whether it can be taken is said under Approve trade (Vincent, 2026-10-16)
+    assert t[t.index("IO-USD"):t.index("Why")] == ["IO-USD", "Short", "Ttttt", "signal 21 h ago", "·", "2 h left"]
+    #: every block's title outside it, aligned: Why, Trade, Positioning (Vincent, 2026-10-16)
+    assert page.index('class="sec">Why') < page.index('class="sec">Trade</div><div class="tb"')
     #: THE SIGNAL BEFORE THE ORDER (Vincent, 2026-10-13): Why's event and chart, then the order, the conditions, the context
     #: Why and the chart, the trade card, Positioning under both, the conditions (Vincent, 2026-10-14)
     assert t.index("Why") < t.index("Entry") < t.index("Positioning")
@@ -53,7 +56,7 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     side = page.split('class="dside"')[1]
     assert side.index('class="tb"') < side.index('class="sec">Positioning')
     why = t[t.index("Why"):t.index("Entry")]
-    assert why == ["Why", "Bearish divergence", "RSI 67.7 → 64.1", "· Daily · 12 Oct 18:00"]
+    assert why == ["Why", "Bearish divergence", "RSI 67.7 → 64.1", "· Daily · 12 Oct 18:00", "Trade"]
     #: Ttttt's rules are its divergence alone — an event — and the universe's volume floor is no condition (Vincent,
     #: 2026-10-14): no Conditions block
     assert "Conditions" not in t and 'class="cond"' not in page and "Vol 24h" not in t
@@ -96,7 +99,8 @@ def test_a_position_s_page(tmp_path):
     top = {"sig": trade_top.of(f, TTTTT), "check": {"rows": [], "at_ms": NOW}, "spot": None, "venues": "—"}
     page = trade_view.position_page(f, pos, hl, orders, top=top, p=None, capture=CAP, now_ms=NOW, perps=None)
     t = text(page)
-    assert t[t.index("IO-USD"):t.index("P&L")] == ["IO-USD", "Short", "Divergence fade", "Open · #77", "·", "open 7 h"]
+    assert t[t.index("IO-USD"):t.index("P&L")] == ["IO-USD", "Short", "Divergence fade", "Open · #77", "·", "open 7 h",
+                                                 "Trade"]
     assert t.index("P&L") < t.index("Why") and page.index('class="decide"') < page.index('class="sec">Why')
     assert t.index("Why") < t.index("Positioning")
     card = t[t.index("P&L"):t.index("Why")]
@@ -116,7 +120,7 @@ def test_a_closed_trade_s_page_detection_alone(tmp_path):
                                   opened_ms=NOW - 12 * 3_600_000, closed_ms=NOW)
     t = text(page)
     assert t[t.index("IO-USD"):t.index("Net")] == ["IO-USD", "Short", "Divergence fade", "Closed · #76 · cross margin", "·",
-                                                 "13 Oct 15:40", "·", "held 12 h"]
+                                                 "13 Oct 15:40", "·", "held 12 h", "Trade"]
     assert t[t.index("Net"):t.index("Why")] == [
         "Net", "−$1.81 −0.4R", "Entry", "$0.082808", "13 Oct 03:40", "Exit", "$0.085165", "13 Oct 15:40",
         "Stop · Target", "$0.089392 · $0.13022", "not reached", "Size", "746 IO · $62", "fees $0.06"]

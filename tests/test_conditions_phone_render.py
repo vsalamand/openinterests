@@ -195,7 +195,8 @@ def test_the_conditions_hold_on_a_phone(tmp_path, name):
         for c in cells:
             #: each cell inside the block, its own text inside its own box: nothing overlaps, nothing is cut
             assert m["left"] <= c["left"] and c["right"] <= m["right"], (width, c)
-            assert c["over"] <= 0 and c["left"] - 0.5 <= c["tleft"] and c["tright"] <= c["right"] + 0.5, (width, c)
+            #: the labels' column head is empty since the block's title left it (Vincent, 2026-10-16): no text to place
+            assert c["over"] <= 0 and (not c["text"] or c["left"] - 0.5 <= c["tleft"] and c["tright"] <= c["right"] + 0.5), (width, c)
             if c["cls"] == "lb":
                 assert c["lines"] <= 3, (width, c)
         #: on one row, the label left of its values, never under them

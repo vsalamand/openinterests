@@ -32,6 +32,9 @@ CSS = """
 .hrow .mid{flex:1;min-width:0}.hrow .end{text-align:right}
 .chartbox{height:300px;margin-top:12px}
 .tfbar{display:flex;gap:6px;padding:8px 16px 0}
+/* THE CHART ON ITS OWN SURFACE, ITS TIMEFRAMES ABOVE IT (Vincent, 2026-10-16): the blocks' surface and margins */
+.chartcard{margin:12px 16px 0;padding:10px 0 4px;border-radius:12px;background:#111113;border:1px solid #232327;overflow:hidden}
+.chartcard .tfbar{padding:0 10px 10px}.chartcard .chartbox{margin-top:0}
 .tfbar button{min-width:48px;min-height:36px;border-radius:8px;border:1px solid #2A2A2F;background:transparent;
  color:#C8C8C4;font:500 13px 'IBM Plex Sans',system-ui,sans-serif}
 .tfbar button.on{background:#F2F2F0;color:#0A0A0B;border-color:#F2F2F0}.tfbar button.off{opacity:.4}
@@ -84,7 +87,7 @@ details.fold summary::-webkit-details-marker{display:none}details.fold summary h
 .wl{display:flex;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed #2A2A2F;font-size:13.5px}
 .wl span{color:#9A9A96}.wl b{font-weight:500;color:#F2F2F0;text-align:right;font-variant-numeric:tabular-nums}
 @media(min-width:900px){.tgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start;margin:0 16px}
- .tgrid .tchart .chartbox{margin-top:12px}.tgrid .held,.tgrid .olink{margin-left:0;margin-right:0}
+ .tgrid .tchart .chartbox{margin-top:12px}.tgrid .tchart .chartcard .chartbox{margin-top:0}.tgrid .held,.tgrid .olink,.tgrid .chartcard{margin-left:0;margin-right:0}
  .tgrid .tside{padding-top:2px}}
 .mstrip{display:flex;gap:18px;overflow-x:auto;scrollbar-width:none;margin:8px 16px 0;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
 .mstrip::-webkit-scrollbar{display:none}.mstrip div{flex:none;font-size:12px;color:#8C8C88;white-space:nowrap}
@@ -461,8 +464,9 @@ def chart_html(p) -> str:
     #: THE SPOT CVD PANE under the chart, only with a Binance spot pair (2026-10-14): hidden until the browser reads it
     #: A BLOCK OF ITS HEIGHT UNTIL THEY ARRIVE, never an empty pane (2026-10-14); hidden when they cannot be read
     cvd = '<div class="cvdbox oi-sk blk" id="oicvd" aria-busy="true"></div>' if (p or {}).get("cvd") else ""
-    return ('<div class="chartbox" id="oichart"></div>' + cvd + chart.switch_bar("oitf")
-            + chart.web_script("oichart", "oitf", p, library_src="lwc.js"))
+    #: THE TIMEFRAMES ABOVE THE CHART, for its price and CVD panes, on the blocks' surface (Vincent, 2026-10-16)
+    return ('<div class="chartcard">' + chart.switch_bar("oitf") + '<div class="chartbox" id="oichart"></div>' + cvd
+            + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 
 
 # -- what the trader's journals say ---------------------------------------------------------

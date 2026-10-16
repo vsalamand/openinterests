@@ -30,6 +30,8 @@ from pathlib import Path
 
 H4_MS = 4 * 3600 * 1000
 CANDLES_DIR = "candles-4h"
+#: the engine's Daily cache's folder (`strategies.daily_cache`)
+DAILY_DIR = "candles-1d"
 CHARTS_DIR = "charts"
 #: How many 4h candles a chart frames (about seven days).
 FRAMED = 42
@@ -103,11 +105,12 @@ def price_decimals(price) -> int:
     return max(0, min(6, 4 - x.adjusted()))
 
 
-def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = None) -> dict:
+def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = None, step_ms: int = H4_MS) -> dict:
     """The data of one chart. `mode` « pre »: the candles closed by
     `until_ms` (the moment the chart is sent), the plan price and the buy
     limit — nothing after. « post »: the candles and the position from the
-    fill (`execution.declared`). Prices as floats for the browser."""
+    fill (`execution.declared`). Prices as floats for the browser. `step_ms`: the
+    candles' period (4h unless the card's picture is drawn on Daily candles)."""
     if mode not in ("pre", "post"):
         raise ValueError(f"mode {mode!r}")
     declared = fiche["execution"].get("declared")
@@ -116,7 +119,7 @@ def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = N
     if mode == "pre":
         if until_ms is None:
             raise ValueError("a chart before the trade needs the moment it is sent")
-        candles = [k for k in candles if k["t"] + H4_MS <= until_ms]
+        candles = [k for k in candles if k["t"] + step_ms <= until_ms]
     bars = [{"time": k["t"] // 1000, "open": float(k["o"]), "high": float(k["h"]),
              "low": float(k["l"]), "close": float(k["c"])} for k in candles]
     t, s = fiche["target"], fiche["signal"]
@@ -396,13 +399,16 @@ function oiDrawChart(el, p, o) {
   }
   var n = p.bars.length;
   if (p.frame) { c.timeScale().setVisibleLogicalRange(p.frame); return c; }
-  var shown = small ? 30 : web ? (%(frames)s[tfs] || %(framed)d) : %(framed)d;
+  //: THE CARD'S PICTURE FRAMES ITS OWN COUNT (Vincent, 2026-10-16: `card_payload`'s `shown`)
+  var shown = p.shown || (small ? 30 : web ? (%(frames)s[tfs] || %(framed)d) : %(framed)d);
   //: NEVER BEFORE THE FIRST CANDLE (2026-10-06: BTC drawn squeezed to the right)
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
 }
 """.replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \
     .replace("%(price_line_colour)s", PRICE_LINE_COLOUR).replace("%(price_line_style)d", str(PRICE_LINE_STYLE))
+#: THE BLOCKS' SURFACE, the web chart's background (`market.CSS` `.chartcard`)
+SURFACE = "#111113"
 
 
 
@@ -413,6 +419,9 @@ function oiDrawChart(el, p, o) {
 #: 4H »; a read that fails hides the pane — never an empty one. On 1H and 4H, Coinbase's flows from the spot cache are
 #: added over the candles both venues hold (`oiCvdSpan`), the watermark then « CVD · Binance spot + Coinbase · 4H ».
 CVD_JS = r"""
+//: THE WEB CHART ON ITS BLOCK'S SURFACE (Vincent, 2026-10-16: « une surface légèrement distincte du fond »): the
+//: blocks' own grey, price and CVD panes alike — the card's picture keeps its own background
+var OI_SURFACE = "%(surface)s";
 function oiCvdPoints(rows, now) {
   var out = [], sum = 0;
   rows.forEach(function (k) { if (+k[6] >= now) return; sum += 2 * (+k[10]) - (+k[7]);
@@ -476,7 +485,7 @@ function oiCvd(el, symbol, label, tfs, count, main, endMs, cb) {
       if (el.oiCvdChart) { el.oiCvdChart.remove(); }
       oiCvdDone(el, true);
       var c = el.oiCvdChart = L.createChart(el, {autoSize: true,
-        layout: {background: {color: "#0b0e13"}, textColor: "#8b98a7", fontSize: 11, attributionLogo: false},
+        layout: {background: {color: OI_SURFACE}, textColor: "#8b98a7", fontSize: 11, attributionLogo: false},
         grid: {vertLines: {visible: false}, horzLines: {color: "#161c25"}},
         rightPriceScale: {borderVisible: false, scaleMargins: {top: .15, bottom: .1}},
         timeScale: {visible: false, borderVisible: false, rightOffset: 10}, handleScroll: true, handleScale: true,
@@ -528,7 +537,7 @@ function oiCvdWidths(main, c) {
       main.priceScale("right").applyOptions({minimumWidth: w}); c.priceScale("right").applyOptions({minimumWidth: w}); }
   } catch (e) {}
 }
-"""
+""".replace("%(surface)s", SURFACE)
 
 
 #: THE TIMEFRAMES OF THE WEB CHART (Vincent, 2026-10-04): 4H by default, from
@@ -553,7 +562,7 @@ function oiTimeframes(el, bar, p) {
   var info = p.net === "test" ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info";
   //: KEPT CANDLES TOO SHORT FOR THE 4H WINDOW are read from Hyperliquid, as the other timeframes
   var chart = null, base = p.net === "test" || p.bars.length < %(need)d ? [] : p.bars;
-  function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true});
+  function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: OI_SURFACE});
     //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
     //: a closed trade's pane ends with its period, as its chart does
     if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart,
@@ -711,11 +720,51 @@ def _fiches(root, now_ms: int) -> list:
                                       for r in recs.read(root) if r.get("status") == "open"]
 
 
-def card_payload(f: dict, candles: list, *, now_ms: int) -> dict:
-    """THE CARD'S PICTURE of a fiche: the chart before the trade (`payload`), a recommendation's A·B·C read from
-    the trigger the engine recorded, as its trade page draws them; the worst entry's line named by its side
-    (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short — every strategy alike."""
-    p = payload(f, candles, mode="pre", until_ms=now_ms)
+#: THE CARD'S PICTURE AT THE SIGNAL'S TIMEFRAME, WIDE ENOUGH TO READ ITS CONTEXT (Vincent, 2026-10-16: « élargir le
+#: cadrage … au timeframe du signal »): 150 4h candles (25 days), 120 Daily ones (four months) — its label, its
+#: seconds, its candles' period. A 1h signal keeps the 4h picture: no 1h candles are kept, none read for a picture.
+CARD_FRAMES = {"4h": 150, "1d": 120}
+CARD_TF = {"4h": ("4H", 14400, H4_MS), "1d": ("1D", 86400, 86_400_000)}
+
+
+def card_timeframe(f: dict) -> str:
+    """« 1d » for a recommendation whose signal candle is a Daily one, « 4h » otherwise."""
+    trig = (f.get("rec_signal") or {}).get("trigger") or {}
+    return "1d" if trig.get("timeframe") == "Daily" else "4h"
+
+
+def card_candles(root, f: dict, *, now_ms: int) -> tuple:
+    """`(timeframe, closed candles)` of the card's picture: a Daily signal's Daily candles as the engine's Daily cache
+    keeps them (`strategies.daily_cache`) — none kept, its 4h ones as before —, every other its kept 4h candles."""
+    if card_timeframe(f) == "1d":
+        rows = [k for k in load_daily(root, f["instrument"]) if k["t"] + CARD_TF["1d"][2] <= now_ms]
+        if rows:
+            return "1d", rows
+    return "4h", [k for k in load_candles(root, f["instrument"]) if k["t"] + H4_MS <= now_ms]
+
+
+def load_daily(root, coin: str) -> list:
+    """The market's Daily candles as the engine's Daily cache keeps them (`strategies.daily_cache`, its rows
+    `[t, o, h, l, c, v]`), oldest first; [] when none is kept or the file is unreadable — never a read. Read here,
+    not through that package: no order path imports it (`tests/test_strategies_guard.py`)."""
+    try:
+        doc = json.loads(gzip.decompress((Path(root) / DAILY_DIR / f"{_safe(coin)}.json.gz").read_bytes()))
+        if doc["coin"] != coin:
+            return []
+        return [{"t": int(r[0]), "o": Decimal(r[1]), "h": Decimal(r[2]), "l": Decimal(r[3]), "c": Decimal(r[4])}
+                for r in doc["rows"]]
+    except (OSError, ValueError, KeyError, TypeError, IndexError, ArithmeticError):
+        return []
+
+
+def card_payload(f: dict, candles: list, *, now_ms: int, tf: str = "4h") -> dict:
+    """THE CARD'S PICTURE of a fiche: the chart before the trade (`payload`) on `tf`'s candles, framed on
+    `CARD_FRAMES`, a recommendation's A·B·C read from the trigger the engine recorded, as its trade page draws them;
+    the worst entry's line named by its side (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short —
+    every strategy alike."""
+    label, seconds, step = CARD_TF[tf]
+    p = payload(f, candles, mode="pre", until_ms=now_ms, step_ms=step)
+    p.update(tf=label, tf_s=seconds, shown=CARD_FRAMES[tf])
     short = f.get("direction") == "short"
     if f.get("rec_signal") is not None:
         trig = trigger_payload(f["rec_signal"].get("trigger"), short=short)
@@ -794,24 +843,26 @@ def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
     for f in _fiches(root, now_ms):
         if not _awaiting_a_decision(f):
             continue
-        candles = [k for k in load_candles(root, f["instrument"]) if k["t"] + H4_MS <= now_ms]
+        tf, candles = card_candles(root, f, now_ms=now_ms)
         if not candles:
             #: A plan issued before the candles were kept: its card keeps its text.
             out["skipped"].append(f["plan_id"])
             continue
         wanted.add(f["plan_id"])
         png, meta = picture_path(root, f["plan_id"]), folder / f"{f['plan_id']}-pre.json"
-        close = candles[-1]["t"] + H4_MS
+        close = candles[-1]["t"] + CARD_TF[tf][2]
         try:
-            if png.exists() and json.loads(meta.read_text())["close_ms"] == close:
+            #: kept only for the same last candle AND the same frame: a picture drawn before 2026-10-16 is redrawn
+            done = json.loads(meta.read_text())
+            if png.exists() and done["close_ms"] == close and (done.get("tf"), done.get("shown")) == (tf, CARD_FRAMES[tf]):
                 out["kept"].append(f["plan_id"])
                 continue
         except (OSError, ValueError, KeyError):
             pass
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            render(card_payload(f, candles, now_ms=now_ms), png)
-            meta.write_text(json.dumps({"close_ms": close, "rendered_ms": now_ms}))
+            render(card_payload(f, candles, now_ms=now_ms, tf=tf), png)
+            meta.write_text(json.dumps({"close_ms": close, "rendered_ms": now_ms, "tf": tf, "shown": CARD_FRAMES[tf]}))
             out["rendered"].append(f["plan_id"])
         except Exception as exc:                        # noqa: BLE001
             out["failed"][f["plan_id"]] = f"{type(exc).__name__}: {exc}"[:200]

@@ -43,17 +43,21 @@ CSS = """
 .v6 .tb .hr b.pos{color:#4ADE80}.v6 .tb .hr b.neg{color:#FB7185}
 .v6 .tb .bact{margin-top:12px}
 .v6 .tb .bact .decide .go:disabled{background:#1F1F24;border-color:#2A2A2F;color:#6E6E6A;opacity:1}
+.v6 .tb .bact{display:flex;flex-direction:column}.v6 .tb .bact .ost{order:2;margin-top:8px;text-align:center;font-size:13.5px;line-height:1.35}
+.v6 .tb .bact .ost b{font-weight:500;color:#9A9A96}.v6 .tb .bact .ost b.ok{color:#4ADE80}
+.v6 .tb .bact .ost b.oi-sk{min-width:12em;height:1em}.v6 .tb .bact .ost b:empty:not(.oi-sk){display:none}
 .v6 .ev{margin:10px 16px 0;padding:12px 14px;border-radius:12px;background:#111113;border:1px solid #232327}
 .v6 .ev .what{font-size:16px;font-weight:600}
 .v6 .ev .vals{font-size:13.5px;color:#C8C8C4;font-variant-numeric:tabular-nums;margin-top:2px}.v6 .ev .vals i{font-style:normal;color:#6E6E6A}
 .v6 .sec{margin:16px 16px 0;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96}
-.v6 .chartbox{height:240px;margin-top:10px}
+.v6 .chartcard{margin:10px 16px 0}.v6 .chartbox{height:240px}
 .v6 .cvdbox{height:90px;margin-top:4px}
 .v6 .cond{margin:10px 16px 0;border-radius:12px;background:#111113;border:1px solid #232327}
 .v6 .cond .rows{display:grid;grid-template-columns:minmax(min-content,1fr) fit-content(34%) fit-content(34%);gap:0 14px;padding:10px 14px 6px;font-size:14px;align-items:baseline}
 .v6 .cond.two .rows{grid-template-columns:minmax(min-content,1fr) fit-content(50%)}
 .v6 .cond .ch{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96;padding-bottom:6px;font-weight:600}
 .v6 .cond .ch.r{text-align:right;color:#6E6E6A;font-weight:500}
+.v6 .cond .rows>.ch:first-child{min-width:8em}
 .v6 .cond .lb{color:#C8C8C4;padding:6px 0;border-top:1px solid #1C1C20;text-wrap:balance}
 .v6 .cond .v{padding:6px 0;border-top:1px solid #1C1C20;text-align:right;font-variant-numeric:tabular-nums;color:#9A9A96}
 .v6 .cond .v.now{color:#F2F2F0}.v6 .cond .v.now.fail{color:#FB7185}.v6 .cond .v.now.stale{color:#F0A93B}
@@ -69,12 +73,13 @@ CSS = """
 .v6 .ctx .row4 b em{font-style:normal;font-weight:400;font-size:12px;color:#9A9A96;margin-left:6px}
 .v6 .ctx .row4 b.pos,.v6 .ctx .row4 b .pos{color:#4ADE80}.v6 .ctx .row4 b.neg,.v6 .ctx .row4 b .neg{color:#FB7185}.v6 .ctx .row4 b.stale{color:#F0A93B}
 .v6 .ctx .foot{margin-top:8px;padding-top:6px;border-top:1px solid #1F1F24;font-size:12px;color:#6E6E6A}
+/* THE LAST BLOCK CLEAR OF THE PHONE'S BARS (Vincent, 2026-10-16): the tab bar's height and the home indicator's inset */
+.v6{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 @media(max-width:480px){.v6 .cond .rows{font-size:13px;gap:0 10px}}
 @media(min-width:900px){.v6 .dgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start}
- .v6 .dside .tb{margin-top:40px}
- .v6 .dh,.v6 .tb,.v6 .ev,.v6 .cond,.v6 .ctx,.v6 .sec,.v6 .tfbar{margin-left:0;margin-right:0}
+ .v6 .dh,.v6 .tb,.v6 .ev,.v6 .cond,.v6 .ctx,.v6 .sec,.v6 .chartcard{margin-left:0;margin-right:0}
  .v6 .chartbox{height:380px}.v6 .cvdbox{height:120px}.v6 .ctx .row4{grid-template-columns:repeat(4,1fr)}
- .v6 .dside .ctx .row4{grid-template-columns:1fr 1fr}.v6 .tfbar{padding-left:0}}
+ .v6 .dside .ctx .row4{grid-template-columns:1fr 1fr}.v6{padding-bottom:40px}}
 """
 
 
@@ -120,19 +125,29 @@ def _sep(*parts) -> str:
 
 
 def decide_status(f, *, own: "str | None", now_ms: int) -> str:
-    """« Not takeable · <reason> · signal 2 h ago · 46 h left »: the page's own reason (not listed on Testnet,
-    stale data) now, the desk's when it answers (`web.DECIDE_JS`)."""
+    """The header's timing: « signal 2 h ago · 46 h left ». WHETHER IT CAN BE TAKEN IS SAID AT ITS BUTTON
+    (Vincent, 2026-10-16), never in the header (`decide_reason`)."""
     close = (f.get("rec_signal") or {}).get("close_ms")
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
-    text = f"Not takeable · {own}" if own else ""
-    #: WITHOUT ITS OWN REASON, THE LINE WAITS FOR THE DESK AS A SKELETON (2026-10-14)
-    wait = "" if own else ' oi-sk" aria-busy="true'
-    return _sep(f'<b id="oistatus" class="no{wait}" data-block="{h(own or "")}">{h(text)}</b>',
-                f"<span>signal {hours(now_ms - close)} ago</span>" if close else "",
+    return _sep(f"<span>signal {hours(now_ms - close)} ago</span>" if close else "",
                 f"<span>{hours(until - now_ms)} left</span>")
 
 
-def decide_card(f, n, *, base, price=None, funding=None, net: str = "main") -> str:
+def decide_reason(own: "str | None") -> str:
+    """« Not takeable · <reason> » under Approve trade (Vincent, 2026-10-16: at the button it disables): the page's own
+    reason (not listed on Testnet, stale data) now, the desk's when it answers (`web.DECIDE_JS`)."""
+    text = f"Not takeable · {own}" if own else ""
+    #: WITHOUT ITS OWN REASON, THE LINE WAITS FOR THE DESK AS A SKELETON (2026-10-14)
+    wait = "" if own else ' oi-sk" aria-busy="true'
+    return f'<div class="ost"><b id="oistatus" class="no{wait}" data-block="{h(own or "")}">{h(text)}</b></div>'
+
+
+def sec(title: str) -> str:
+    """A BLOCK'S TITLE, OUTSIDE IT AND ALIGNED WITH IT (Vincent, 2026-10-16): Why, Trade, Positioning, Conditions."""
+    return f'<div class="sec">{h(title)}</div>'
+
+
+def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own: "str | None" = None) -> str:
     """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button; given `funding`
     (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4).
     `net`: the network the page reads its price on (`market._price_now`) — the RR follows that one's stream."""
@@ -166,7 +181,9 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main") -> s
     rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
     if funding:
         rows += _row("Funding", h(funding))
-    return f'<div class="tb"{data}>{rows}<div class="bact">{web.decision_panel(f)}</div></div>'
+    #: THE REASON BEFORE THE PANEL IN THE PAGE — the panel's script finds it when it runs —, SHOWN UNDER THE BUTTON
+    return (f'{sec("Trade")}<div class="tb"{data}>{rows}<div class="bact">{decide_reason(own)}{web.decision_panel(f)}'
+            "</div></div>")
 
 
 def quote_figures(f, q) -> dict:
@@ -202,7 +219,8 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
     if not check or not check.get("rows"):
         return ""
     at = check.get("at_ms")
-    head = (f'<span class="ch">{h(CONDITIONS)}</span><span class="ch r">Detection</span>'
+    #: THE BLOCK'S TITLE OUTSIDE IT, as every block's (Vincent, 2026-10-16); its columns' heads stay inside
+    head = ('<span class="ch"></span><span class="ch r">Detection</span>'
             + ("" if closed else f'<span class="ch r">Now · {h(ui.paris(at)) if at else "—"}</span>'))
     #: A VERSION WITH ROLES (lot 6a): « Context », then « Abstains when », each over its rows — styled in place, so a
     #: version without roles renders byte for byte as before
@@ -213,12 +231,12 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
             rows += f'<span class="ch" style="grid-column:1/-1;padding-top:10px;color:#6E6E6A">{h(seen)}</span>'
         rows += (f'<span class="lb">{h(x["label"])} · {h(x["rule"])}</span><span class="v">{parts(x["detection"])}</span>'
                  + ("" if closed else f'<span class="v now {h(x["state"])}">{parts(x["now"])}</span>'))
-    return f'<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
+    return f'{sec(CONDITIONS)}<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
 
 
 def why(sig, chart: str, check=None, *, closed: bool = False) -> str:
     """WHY: its title, the event, the chart, then — when given — the conditions."""
-    return f'<div class="sec">Why</div>{event(sig)}{chart}{conditions(check, closed=closed)}'
+    return f'{sec("Why")}{event(sig)}{chart}{conditions(check, closed=closed)}'
 
 
 #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14, 2026-10-15): the footer names the venues the value sums
@@ -327,7 +345,7 @@ def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, fundi
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
             + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
-            + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding, net=net)
+            + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding, net=net, own=own)
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),
                       at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f)) + "</div></div>"
@@ -398,7 +416,7 @@ def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps, net=Non
     #: THE LEVERAGE ONCE: on its own row in the card (2026-10-14), no longer in the status line
     status = _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>")
     #: THE POSITION FIRST, then WHY's event and chart, Positioning right under it, the conditions (2026-10-14)
-    return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders, net, now_ms)
+    return ('<div class="v6">' + header(f, status) + sec("Trade") + position_card(f, pos, hl, orders, net, now_ms)
             + why(top.get("sig"), chart_block(p))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),
@@ -441,7 +459,7 @@ def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, o
     #: THE RESULT AND THE EXIT'S REASON BEFORE THE CHART (2026-10-13), then WHY's event and chart, Positioning right
     #: under it, the conditions at detection (2026-10-14)
     at = (capture or {}).get("t_ms")
-    return ('<div class="v6">' + header(f, status) + f'<div class="tb">{rows}</div>'
+    return ('<div class="v6">' + header(f, status) + sec("Trade") + f'<div class="tb">{rows}</div>'
             + why(top.get("sig"), chart_block(p))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),
