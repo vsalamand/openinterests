@@ -2,11 +2,11 @@
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
   "rec-markets": "55908f598dfce358b2a31f6a7890c6d7d237c9983408b957e35631eea2298161",
-  "rec-trade-page": "fc8e4b16a8c022bef570d4574482a164b5b983d3062471343862bdf4e5d09261",
-  "rec-trade-page-conditions": "ea764329532a29a31ef31b9cd881b1e8aee7b8e171aa67be2e04ffb5cdda0037",
-  "rec-trade-page-conditions-roles": "9a911dc4023b7c4bc2c22d2280b4c053ecf95401527d6deb263816bb97787fd4",
-  "rec-trade-page-thesis-exit": "4c33324f354b791dfa7c3bc39b9635c94aade1e531d3eca7caf16b8e89d6772b",
-  "rec-trade-page-time-exit": "a725e16bf1d9c3f7d6a93fedaaff698c2ec5ce923a07e34c4703803aea2a6cb2"
+  "rec-trade-page": "ad84f49c67808a4bde590daef1a11cc80d4c358f67d95cfd443b7c0d5222bb03",
+  "rec-trade-page-conditions": "27e2edd376a17f56f1dee1ed21252ecf49a0357b44cc01f890e7fcbbb611eb4a",
+  "rec-trade-page-conditions-roles": "6641876672c8c3f355dd92780f1296a632f0d30b5cf08d7b435fed1349717039",
+  "rec-trade-page-thesis-exit": "3e746844ec8886e27c3ccfde9b7f350e22b28f81c5ef13d2e682d66dd23d639c",
+  "rec-trade-page-time-exit": "2ce435b508b51792ef997611b8ccc2c6a3829ddbc2eb80696079cfe8cc0699b7"
  },
  "validated": {
   "by": "Vincent",
@@ -166,6 +166,20 @@
     "rec-trade-page-conditions-roles",
     "rec-trade-page-thesis-exit",
     "rec-trade-page-time-exit"
+   ]
+  },
+  {
+   "at": "2026-10-16",
+   "by": "Vincent",
+   "words": "« ok valid »",
+   "why": "validation Vincent 2026-10-16 : titres hors des blocs, graphique sur surface avec unités au-dessus, refus sous Approve, liste Telegram commune v2, page Market retirée",
+   "from": "PR #987 (trade page layout and Telegram common list v2)",
+   "states": [
+    "rec-trade-page-conditions-roles",
+    "rec-trade-page-conditions",
+    "rec-trade-page-thesis-exit",
+    "rec-trade-page-time-exit",
+    "rec-trade-page"
    ]
   }
  ]
