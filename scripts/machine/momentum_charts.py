@@ -33,7 +33,7 @@ def main(environ=None, *, clock=time.time, render=None) -> int:
     except PilotRefusal as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
-    out = chart.refresh_pictures(environ["OI_MOMENTUM_DIR"], now_ms=int(clock() * 1000),
+    out = chart.refresh_pictures(environ["OI_MOMENTUM_DIR"], now_ms=int(clock() * 1000), clock=clock,
                                  **({} if render is None else {"render": render}))
     print("momentum charts: " + ", ".join(f"{k} {len(v)}" for k, v in out.items()), flush=True)
     for pid, why in out["failed"].items():
