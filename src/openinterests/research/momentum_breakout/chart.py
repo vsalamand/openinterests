@@ -829,15 +829,46 @@ class CardDrawer:
         self._jobs.join()
 
 
+#: THE PICTURES' RUN, RECORDED AT ITS END whatever its outcome (Vincent, 2026-10-16: the list leaves after its cards'
+#: pictures): the fiches it saw — drawn, kept, failed or skipped, each settled for its list
+RUN = "run.json"
+
+
+def pictures_settled(root, plan_ids) -> bool:
+    """Every one of `plan_ids` has its picture, or a pictures' run that saw it has ended — a failed picture is
+    settled too: its card says its text."""
+    try:
+        seen = set(json.loads((Path(root) / CHARTS_DIR / RUN).read_text())["seen"])
+    except (OSError, ValueError, KeyError, TypeError):
+        seen = set()
+    return all(i in seen or picture_path(root, i).exists() for i in plan_ids)
+
+
 def refresh_pictures(root, *, now_ms: int, render=render_png) -> dict:
     """The card's picture of every plan or recommendation still awaiting a
     decision, from the candles closed by `now_ms` — redrawn when a newer 4h
     candle has closed, removed once it no longer awaits one. A picture that
-    fails is named, and the card falls back to its text."""
+    fails is named, and the card falls back to its text. The run's end is
+    recorded (`RUN`), even when it fails."""
+    fiches = _fiches(root, now_ms)
+    try:
+        return _refresh(root, fiches, now_ms=now_ms, render=render)
+    finally:
+        try:
+            folder = Path(root) / CHARTS_DIR
+            folder.mkdir(parents=True, exist_ok=True)
+            tmp = folder / (RUN + ".tmp")
+            tmp.write_text(json.dumps({"at_ms": now_ms, "seen": sorted(f["plan_id"] for f in fiches)}))
+            os.replace(tmp, folder / RUN)
+        except OSError:                                 # unrecorded: a list waits its bound, never more
+            pass
+
+
+def _refresh(root, fiches, *, now_ms: int, render) -> dict:
     folder = Path(root) / CHARTS_DIR
     out = {"rendered": [], "kept": [], "removed": [], "skipped": [], "failed": {}}
     wanted = set()
-    for f in _fiches(root, now_ms):
+    for f in fiches:
         if not _awaiting_a_decision(f):
             continue
         tf, candles = card_candles(root, f, now_ms=now_ms)

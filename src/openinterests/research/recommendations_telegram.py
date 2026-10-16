@@ -41,6 +41,12 @@ KEY = "rec:"
 PREFIX = "paper-rec"
 NETWORK = "paper"
 LISTS = "telegram/lists.json"
+#: THE LIST AFTER ITS CARDS' PICTURES (Vincent, 2026-10-16: a card opened right after its list waited up to ~45 s for
+#: the pictures, drawn beside it): a new list's recommendations each with its picture, or seen by a pictures' run that
+#: has ended (`chart.pictures_settled`) — drawn, failed or skipped alike —; never longer than the pictures unit's own
+#: timeout (`deploy/openinterests-momentum-charts.service`), counted from the list's first wait (`HELD`)
+PICTURES_WAIT_S = 300
+HELD = "telegram/held.json"
 INTENTIONS = "intentions.jsonl"
 PARIS = ZoneInfo("Europe/Paris")
 _REC_RE = re.compile(r"^recommendation (\S+) · ")
@@ -583,8 +589,10 @@ class Notifier:
     lists kept up to date. Writes `intentions.jsonl` through the shared proposer only."""
 
     def __init__(self, *, root, approval_dir, transport, jeton, chat, now_ms: int, url=None, testnet_info=None,
-                 render=None):
+                 render=None, pictures_wait_s: "int | None" = None):
         self.root, self.approval = Path(root), Path(approval_dir)
+        #: how long a new list waits for its cards' pictures (`PICTURES_WAIT_S` in production), None: never
+        self.pictures_wait_s = pictures_wait_s
         #: THE PAGES BEFORE THE BUTTONS (Vincent, 2026-10-11: « Plan » opened a 404 — the card came before its page):
         #: once proposals are written, their trade pages are written, and only then do the lists get their buttons
         self._render = render
@@ -686,6 +694,7 @@ class Notifier:
         circuit = self._circuit()
         off = no_order_reason(self.root, self.now_ms)
         numbers = [signal_number(l.get("intention_id", "")) or 0 for l in lines]
+        held, waiting = self._held(), {}
         for key, g in sorted(self._groups(fresh).items(), key=lambda kv: kv[1]["at_ms"]):
             #: ONLY WHAT CAN BE DECIDED IS LISTED (Momentum's frozen rule, Vincent 2026-10-11): a recommendation
             #: waiting behind a live proposal of its strategy on its market is never a row without a button,
@@ -702,7 +711,7 @@ class Notifier:
                     continue
                 taken.add((key_, r["instrument"]))
                 free.append(r)
-            if not free:
+            if not free or self._waits(key, free, held, waiting):
                 continue
             g["recs"] = free
             n = max(numbers, default=0)
@@ -742,10 +751,37 @@ class Notifier:
                 finally:
                     if writer is not None:
                         writer.close()
+        if waiting != held:
+            self._write(HELD, waiting)
         self._upgrade(lines, ours, every, circuit, out)
         self._again(lines, ours, {r["id"]: r for r in every}, circuit, out)
         self._refresh(lists, ours, {r["id"]: r for r in every}, off, out)
         return out
+
+    def _held(self) -> dict:
+        try:
+            return dict(json.loads((self.root / recs.DIR / HELD).read_text()))
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def _write(self, name: str, doc: dict) -> None:
+        p = self.root / recs.DIR / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(doc))
+        os.replace(tmp, p)
+
+    def _waits(self, key: str, rs: list, held: dict, waiting: dict) -> bool:
+        """A list held for its cards' pictures (`PICTURES_WAIT_S`): True while one of `rs` is not settled and the
+        bound, counted from the list's first wait, has not passed."""
+        from openinterests.research.momentum_breakout import chart
+        if self.pictures_wait_s is None or chart.pictures_settled(self.root, [r["id"] for r in rs]):
+            return False
+        since = int(held.get(key, self.now_ms))
+        if self.now_ms - since >= self.pictures_wait_s * 1000:
+            return False
+        waiting[key] = since
+        return True
 
     def _send_parts(self, key: str, texts: list, out) -> list:
         """Each message sent in turn, `[message_id]` of those sent. A REFUSED MESSAGE NEVER STOPS THE PASS (review of
