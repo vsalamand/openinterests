@@ -392,11 +392,17 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None) -> str:
             + (f' data-carry="{carry}"' if carry is not None else "") + f'>{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
 
 
-def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps, net=None) -> str:
+def position_status(f, now_ms) -> str:
+    """« Open · #n · open 2 h »: the position page's status line — and the trade page's once its position replaced
+    its card in place (`web.DECIDE_JS`, 2026-10-16)."""
     n = (f.get("approval") or {}).get("number")
     opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
     #: THE LEVERAGE ONCE: on its own row in the card (2026-10-14), no longer in the status line
-    status = _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>")
+    return _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>")
+
+
+def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps, net=None) -> str:
+    status = position_status(f, now_ms)
     #: THE POSITION FIRST, then WHY's event and chart, Positioning right under it, the conditions (2026-10-14)
     return ('<div class="v6">' + header(f, status) + position_card(f, pos, hl, orders, net, now_ms)
             + why(top.get("sig"), chart_block(p))
