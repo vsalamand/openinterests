@@ -164,3 +164,66 @@ def test_a_criterion_s_value_reads_without_a_float_s_tail():
     assert readable("68.029470215305613") == "68.0295" and readable("-0.0546757712") == "-0.05468"
     assert readable("2085700.540000 vs 1616793.42") == "2,085,701 vs 1,616,793"
     assert readable("A 1.6457 · B 2.1726") == "A 1.6457 · B 2.1726"
+
+
+# -- ONE COMMON LIST PER CLOSE (Vincent, 2026-10-16: « une liste par stratégie par clôture → beaucoup de messages ») --
+
+FADE = {"id": "fade", "name": "Divergence fade · Short", "version": 1, "sha256": "ab" * 32}
+
+
+def a_short(coin, worst, stop, target, size, loss):
+    return rec(coin, worst, stop, target, size, loss, id=f"fade--{coin}-1791633600000", strategy=FADE,
+               direction="short")
+
+
+def test_one_common_list_per_close_for_every_strategy_with_one_open_button_per_proposition(tmp_path):
+    """ONE list per 4h close for every strategy, each line a proposition — strategy · market · side · RR — each
+    with its own Open button to its card; each proposal under its own strategy's key, all naming that one list."""
+    eth = a_short("ETH", "2521.4", "2551.2", "2461.8", "0.1678", "5.00")
+    sol = a_short("SOL", "110.93", "112.52", "107.75", "3.14", "4.99")
+    s = Scene(tmp_path, SOL, ETH, eth, sol, scan=False)
+    out = s.run()
+    [(mid, msg)] = s.double.envoyes.items()
+    assert len(out["lists"]) == 1 and len(out["proposed"]) == 4
+    props = s.proposals()
+    assert {p["strategy_id"] for p in props} == {"rec:ttttt", "rec:fade"} and {p["message_id"] for p in props} == {mid}
+    head, rows = msg["text"].split("\n\n")[:2]
+    assert head.splitlines()[0] == "<b>4h close · 14:00 Paris</b>"
+    #: the side once, after the market: a strategy's name that ends with it is not said twice
+    assert rows.splitlines() == ["Divergence fade · <b>ETH</b> · Short", "Divergence fade · <b>SOL</b> · Short",
+                                 "Ttttt · <b>ETH</b> · Long", "Ttttt · <b>SOL</b> · Long"]
+    nonce = {(p["strategy_id"], p["coin"]): p["nonce"] for p in props}
+    buttons = [b for line in msg["reply_markup"]["inline_keyboard"] for b in line]
+    assert [b["callback_data"] for b in buttons] == [f"o:{nonce[k]}" for k in (
+        ("rec:fade", "ETH"), ("rec:fade", "SOL"), ("rec:ttttt", "ETH"), ("rec:ttttt", "SOL"))]
+    #: never two buttons named alike: a market listed twice is named by its side
+    assert [b["text"] for b in buttons] == ["Open ETH · Short", "Open SOL · Short", "Open ETH · Long", "Open SOL · Long"]
+    assert s.run()["lists"] == [] and len(s.double.envoyes) == 1                  # sent once
+    s.open("ETH")
+    assert len(s.double.envoyes) == 2                                             # its card, on demand
+
+
+def test_the_list_says_each_proposition_s_own_reason_when_they_differ():
+    """« Recommendations only: no order can be sent (… not listed on Testnet) » kept per line, compact, when the
+    list's propositions do not share one reason — a Testnet order's line says none; one shared reason stays the
+    list's own line, as validated."""
+    from decimal import Decimal as D
+    group = {"moment": "4h close · 14:00 Paris", "at_ms": NOW_S * 1000}
+    eth = a_short("ETH", "2521.4", "2551.2", "2461.8", "0.1678", "5.00")
+    rows = [{"r": SOL, "state": "to decide", "rr": None, "off": None},
+            {"r": eth, "state": "to decide", "rr": D("2.1"), "off": "not listed on Testnet"}]
+    text = rt.list_text(group, rows, now_ms=NOW_S * 1000)
+    assert "Recommendations only" not in text
+    assert text.splitlines()[-2:] == ["Ttttt · <b>SOL</b> · Long",
+                                      "Divergence fade · <b>ETH</b> · Short · RR 2.1 · ⛔ not listed on Testnet"]
+    same = [dict(x, off="Testnet orders are off") for x in rows]
+    text = rt.list_text(group, same, now_ms=NOW_S * 1000)
+    assert "<b>⛔ Recommendations only: no order can be sent (Testnet orders are off).</b>" in text
+    assert "⛔" not in "\n".join(text.split("\n\n")[1:])
+
+
+def test_a_proposition_s_own_reason_is_its_proposal_s_compact():
+    paper = {"network": "paper", "coin": "xyz:HOOD", "order_type": "none — xyz:HOOD is not listed on Testnet"}
+    assert rt.row_off(paper) == "not listed on Testnet"
+    assert rt.row_off({**paper, "order_type": "none — the Testnet campaign is not open"}) == "the Testnet campaign is not open"
+    assert rt.row_off({"network": "testnet", "coin": "BTC", "order_type": "limit IOC …"}) is None
