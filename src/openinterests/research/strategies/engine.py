@@ -422,6 +422,8 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
     close_ms = now_ms // H4 * H4
     issued_at = rec.iso(now_ms)
     ctx = contexts(pacer=pacer, sizes=True)
+    if only is not None:                                 # the names typed, as Hyperliquid serves them
+        only = set(preview.resolve(sorted(only), ctx.get("ctx") or {}))
 
     def markets(d):
         u = universe(d, ctx)

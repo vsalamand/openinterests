@@ -106,6 +106,24 @@ def needs_4h_comparators(*docs) -> bool:
                for d in docs if d for c in d["selection"]["criteria"])
 
 
+def resolve(names, served) -> list:
+    """THE MARKETS' NAMES AS HYPERLIQUID SERVES THEM (Vincent, checkpoint A, 2026-10-17: kPEPE typed, KPEPE read,
+    then declared unknown): a name served is kept; else the one name served that equals it but for the case; else it
+    is kept as typed, and said not served. One rule for the preview and the scan."""
+    served = list(served)
+    by = {}
+    for s in served:
+        by.setdefault(s.lower(), []).append(s)
+    out = []
+    for n in names:
+        n = str(n).strip()
+        if n in served or len(by.get(n.lower(), [])) != 1:
+            out.append(n)
+        else:
+            out.append(by[n.lower()][0])
+    return list(dict.fromkeys(out))
+
+
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
              oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False, oi_windows=(),
              funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False) -> tuple:
@@ -366,7 +384,9 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     plan carries its chart, so the page switches market without reading again (UX review
     2026-10-09); `chart` keeps that market's alone."""
     cvd = cvd_intervals(doc, base)
-    rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer,
+    ctx = contexts(pacer=pacer, sizes=True)
+    coins = resolve(coins, (ctx or {}).get("ctx") or {})
+    rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, ctx=ctx,
                                  oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base),
                                  comparators_4h=needs_4h_comparators(doc, base),
                                  oi_windows=capture_needs(doc, base)[0], funding_24h=capture_needs(doc, base)[1])

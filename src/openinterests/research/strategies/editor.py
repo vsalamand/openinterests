@@ -330,6 +330,10 @@ class Editor:
         from . import roles
         roles.fill(crit, v2=doc.last_closed(rules))
         changed = _derive(rules)
+        #: A DRY RUN (Vincent, checkpoint A): what the operation would change, said in the sheet before it is confirmed
+        if op.get("dry"):
+            seen = dict(self._base(ident), **rules)
+            return {"changed": changed, "incomplete": configuration.incomplete(seen), "dry": True}
         try:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
             return {"draft": d, "words": words.of(d), **_builder(ident, d, self.root), "changed": changed}

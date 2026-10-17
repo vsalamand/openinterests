@@ -117,6 +117,8 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".prow:last-child{border-bottom:0}.prow:hover{background:#141418}.pk{width:110px;flex:none;color:#9A9A96}.pv{flex:1;min-width:0;font-weight:500}"
        ".btf{display:inline-flex;align-items:center;margin:8px 0 2px;padding:5px 12px;border-radius:8px;background:#F2F2F0;color:#0B0B0D;"
        "font-weight:600;font-size:15px;letter-spacing:.01em}.btf[hidden]{display:none}"
+       ".bempty.slim{height:52px}.pv.bad{color:#FBBF24}.bwarn{border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);border-radius:12px;"
+       "padding:12px 14px;margin-bottom:14px}.bwarn ul{margin:6px 0 10px;padding-left:18px}.bwarnb{display:flex;gap:8px;justify-content:flex-end}"
        ".srule{padding:0}.srule .pv{background:none;border:0;color:inherit;font:inherit;font-weight:500;text-align:left;padding:12px 14px;cursor:pointer}"
        ".srule .icon{margin-right:10px}.inv.bad{color:#FBBF24}"
        ".pv small{display:block;color:#9A9A96;font-weight:400;font-size:12.5px;margin-top:2px}.bres .waiting{color:#FBBF24}"
@@ -336,16 +338,20 @@ SCRIPT = r"""
   function span(n, tf) { var h = Number(n) * {"1h": 1, "4h": 4, "Daily": 24}[tf]; return h % 24 === 0 ? (h / 24) + (h === 24 ? " day" : " days") : h + " h"; }
   function waitWords(comp) { var g = comp.configuration;
     return "wait up to " + comp.entry.wait + " " + U[g.timeframe] + " candles · " + span(comp.entry.wait, g.timeframe); }
+  var RANK = {setup: 0, entry: 1, context: 2, abstain: 3};
   function criteria() {
-    var w = S.words.criteria, h = "";
-    S.doc.selection.criteria.forEach(function (c, i) {
+    var w = S.words.criteria, h = "", order = S.doc.selection.criteria.map(function (c, i) { return i; });
+    if (S.v2) order.sort(function (a, b) { var ca = S.doc.selection.criteria[a], cb = S.doc.selection.criteria[b];
+      return (RANK[ca.role] === undefined ? 4 : RANK[ca.role]) - (RANK[cb.role] === undefined ? 4 : RANK[cb.role]) || a - b; });
+    order.forEach(function (i) { var c = S.doc.selection.criteria[i];
       if (c.element === "level.condition") return;            // its own section, Key levels
       var b = S.builder[i], m = b && METRICS[b.element] ? METRICS[b.element][0] : null, on = c.enabled !== false;
       var win = m ? m.windows.filter(function (x) { return x.window === winOf(m, b); })[0] : null, nc = win && wst(win) !== "computed";
-      h += '<div class="kcard' + (on ? "" : " off") + '" data-ci="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' + esc(w[i][0]) + " " +
+      var named = S.v2 && (c.role === "setup" || c.role === "entry");
+      h += '<div class="kcard' + (on ? "" : " off") + '" data-ci="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' + esc(named ? ruleWords(c, i) : w[i][0]) + " " +
         dirTag(dirOf(m, b || c)) + (nc ? ' <span class="dir d-wait">Not computed</span>' : "") + (m ? "" : ' <span class="dir d-both">Kept</span>') +
         (c.role ? ' <span class="dir d-both">' + esc(S.roleWords[c.role] || c.role) + "</span>" : "") +
-        '</div><div class="kval">' + esc((S.abstains[i] ? w[i][1] + " · " + S.abstains[i] : m ? cardVal(m, b, w[i]) : w[i][1] + " · " + w[i][2]) + roleTail(c)) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' +
+        '</div><div class="kval">' + esc((named ? unitOf(c) : S.abstains[i] ? w[i][1] + " · " + S.abstains[i] : m ? cardVal(m, b, w[i]) : w[i][1] + " · " + w[i][2]) + roleTail(c)) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' +
         (on ? "On" : "Paused") + '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="' + esc(w[i][0]) + '" data-sw="' + i + '"></button></div>';
     });
     el("bcrit").innerHTML = h;
@@ -361,7 +367,7 @@ SCRIPT = r"""
   function scanNow() {
     sheet("Scan", field("Markets", '<input id="bscanin" class="search" value="' + esc(coins()) + '">') +
       field("Telegram", segH("tg", [["on", "Send"], ["off", "Don't send"]], S.scanTg === false ? "off" : "on")), [["Cancel", closeSheet], ["Scan", function () {
-      var list = el("bscanin").value.split(/[\s,]+/).filter(Boolean).map(function (c) { return c.indexOf(":") > 0 ? c : c.toUpperCase(); });
+      var list = el("bscanin").value.split(/[\s,]+/).filter(Boolean);
       S.scanTg = segVal("tg") !== "off"; closeSheet(); scanRun(list, S.scanTg); }, true]]);
     wireSegs(); }
   function scanRun(list, tg) {
@@ -483,8 +489,8 @@ SCRIPT = r"""
       o.presets = []; return o; }
     function open(r) {
       var m = as(r);
-      sheet(m0.label, (roles.length ? field("Role", segH("role", roles, r)) : "") + form(m, c),
-        [["Remove", function () { confirmOp({op: "remove", index: i}, "Removed"); }],
+      sheet(m0.label, '<div id="bconfirm"></div>' + (roles.length ? field("Role", segH("role", roles, r)) : "") + form(m, c),
+        [["Remove", function () { askRemove(i, el("bconfirm")); }],
         ["Done", function () { var out = collect(m, c); if (r) out.role = r;
           confirmOp({op: "replace", index: i, criterion: out}); }, true]]);
       wireForm(m, c);
@@ -523,7 +529,7 @@ SCRIPT = r"""
     wireForm(m, c);
   }
   // ---- shared pieces of the v4 sheets -----------------------------------------------------------------------------
-  function rowH(key, label, value, tag, sub) { return '<button class="prow" data-row="' + key + '"><span class="pk">' + esc(label) + '</span><span class="pv">' +
+  function rowH(key, label, value, tag, sub, cls) { return '<button class="prow" data-row="' + key + '"><span class="pk">' + esc(label) + '</span><span class="pv' + (cls ? " " + cls : "") + '">' +
     esc(value) + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</span>" + (tag || "") + '<span class="chev">›</span></button>'; }
   function numH(name, val, unit) { return '<div class="vals"><input class="bnum" data-num="' + name + '" inputmode="decimal" value="' + esc(val) + '"><span>' +
     esc(unit || "") + "</span></div>"; }
@@ -656,13 +662,15 @@ SCRIPT = r"""
   //: CONFIGURATION → ENTRY: each row's value and its second line, every number of candles with its unit and duration
   function v2Row(comp, m) {
     var g = comp.configuration, e = comp.entry, long_ = comp.direction === "long", u = U[g.timeframe], v = comp.validity;
+    //: « Setup · Daily » and « Entry · 1H », the rule as the value (Vincent, checkpoint A)
     if (m === "configuration") {
       var rules = setupWords();
-      return rules.length ? [u + " · " + rules.join(" + "), "invalidation · " + invWords(comp).join(" · ")] : [u + " · Incomplete · no Setup rule", ""]; }
+      return rules.length ? [rules.join(" + "), "invalidation · " + invWords(comp).join(" · "), "Setup · " + u]
+        : ["Incomplete · no setup rule", "", "Setup · " + u, "bad"]; }
     if (m === "entry") {
       var mx = (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
-      if (e.kind === "confirmation") return ["At confirmation · " + mx, ""];
-      return [U[e.timeframe] + " · " + triggerWords(comp), waitWords(comp) + " · " + mx]; }
+      if (e.kind === "confirmation") return ["At confirmation · " + mx, "", "Entry · " + u];
+      return [triggerWords(comp), waitWords(comp) + " · " + mx, "Entry · " + U[e.timeframe]]; }
     if (m === "stop" && ["c", "signal_extreme", "extreme_n"].indexOf(comp.stop.kind) >= 0) return [modVal(comp, "stop").replace(" candles", "") + " · " + u, ""];
     if (m === "validity" && v.kind === "candles") { var tf = e.kind === "trigger" ? e.timeframe : g.timeframe;
       return [v.n + " candles · " + U[tf], span(v.n, tf)]; }
@@ -673,16 +681,15 @@ SCRIPT = r"""
     if (c.element === "m.structure_abc_short") return "Pullback A′-B′-C′";
     if (c.element === "m.breakout_high") return "Breakout · " + (c.params.n || "20") + "-candle high";
     if (c.element === "m.breakdown_low") return "Breakdown · " + (c.params.n || "20") + "-candle low";
+    if (c.element === "m.close_vs_ema") return "Close " + (c.comparison === "closes_above" ? "above" : "below") + " EMA " + c.params.n;
     return S.words.criteria[i][0] + " · " + S.words.criteria[i][2]; }
+  function unitOf(c) { var w = c.element === "level.condition" ? c.params.candle : c.params.window;
+    return {"1h": "1H", "1H": "1H", "4h": "4H", "4H": "4H", "1D": "Daily"}[w] || w || ""; }
   function setupIdx() { var out = []; S.doc.selection.criteria.forEach(function (c, i) { if (c.role === "setup" && c.enabled !== false) out.push(i); }); return out; }
   function setupWords() { return setupIdx().map(function (i) { return ruleWords(S.doc.selection.criteria[i], i); }); }
   function triggerWords(comp) {
-    var i = S.doc.selection.criteria.map(function (c) { return c.role; }).indexOf("entry"), c = S.doc.selection.criteria[i];
-    if (!c) return "no trigger";
-    if (c.element === "m.breakout_high") return "close above " + (c.params.n || "20") + "-candle high";
-    if (c.element === "m.breakdown_low") return "close below " + (c.params.n || "20") + "-candle low";
-    if (c.element === "m.close_vs_ema") return "close " + (c.comparison === "closes_above" ? "above" : "below") + " EMA " + c.params.n;
-    return S.words.criteria[i][0]; }
+    var i = S.doc.selection.criteria.map(function (c) { return c.role; }).indexOf("entry");
+    return i < 0 ? "no trigger" : ruleWords(S.doc.selection.criteria[i], i); }
   function modVal(comp, m) {
     var long_ = comp.direction === "long", e = comp.entry, s = comp.stop, t = comp.target, v = comp.validity;
     if (m === "direction") return long_ ? "Long" : "Short";
@@ -720,13 +727,13 @@ SCRIPT = r"""
         [[w && (w[0] === "Maximum buy price" ? "Max buy" : "Min sell"), w && w[1]], ["Stop", by.Stop && by.Stop[1]], ["Target", by.Target && by.Target[1] + rr],
          ["Loss", by["Loss at the stop"] && by["Loss at the stop"][1]]].filter(function (f) { return f[0] && f[1]; }).map(function (f) {
           return '<div class="fig"><div class="fk">' + esc(f[0]) + '</div><div class="fv">' + esc(f[1]) + "</div></div>"; }).join("") + "</div>";
-    } else { h += '<div class="bempty">' + (S.preview && S.preview.preview ? "No plan in this sample" : "No preview") + "</div>"; }
+    } else { h += '<div class="bempty slim">' + (S.preview && S.preview.preview ? "No plan in this sample" : "No preview") + "</div>"; }
     var ex = by.Execution, blocked = ex && ex[1] !== "Within the trader's limits today";
     h += '<div class="card"><div class="cardh"><span>Trade</span>' + (S.v2 && S.incomplete ? '<span class="dir d-wait" title="' + esc(S.incomplete) + '">Incomplete</span>' : blocked ? '<button class="dir d-wait" id="bwhy">Not executable</button>' :
       row ? '<span class="dir d-long">Executable</span>' : "") + "</div>";
     if (comp && comp.configuration) h += [["direction", "Direction"], ["configuration", "Setup"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"],
       ["after_fill", "Exit rule"], ["validity", "Validity"], ["size", "Size"]].map(function (r) { var x = v2Row(comp, r[0]);
-      return rowH(r[0], r[1], x[0], "", x[1]); }).join("");
+      return rowH(r[0], x[2] || r[1], x[0], "", x[1], x[3]); }).join("");
     else if (comp) h += [["direction", "Direction"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"], ["after_fill", "Exit rule"], ["validity", "Validity"], ["size", "Size"]].map(function (r) {
       return rowH(r[0], r[1], modVal(comp, r[0])); }).join("");
     else h += '<div style="padding:14px"><button class="bbtn pri" id="bcompose">Compose a plan</button></div>';
@@ -860,7 +867,7 @@ SCRIPT = r"""
       if (idx.length && x.of === "level") { var C = K.cat.composer;
         h += field("Period", segH("cper", C.periods.map(function (y) { return [y, y]; }), x.period || "Weekly")) +
              field("Level", segH("clvl", Object.keys(C.levels).map(function (y) { return [y, C.levels[y]]; }), x.level || (long_ ? "prev_low" : "prev_high"))); }
-      return '<div id="bcfg">' + h + "</div>"; }
+      return '<div id="bcfg"><div id="bconfirm"></div>' + h + "</div>"; }
     function read() { g.timeframe = segVal("ctf") || g.timeframe;
       x.of = segVal("cinv") || x.of; x.close = segVal("cclose") || x.close;
       if (numVal("cn")) x.n = numVal("cn"); if (segVal("cper")) x.period = segVal("cper"); if (segVal("clvl")) x.level = segVal("clvl"); }
@@ -869,13 +876,25 @@ SCRIPT = r"""
       el("baddsetup").onclick = function () { read(); catalogue("", {role: "setup", window: UW[g.timeframe], tf: g.timeframe}); };
       Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-rule]"), function (b) { b.onclick = function () { editCriterion(+b.dataset.rule); }; });
       Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-unrule]"), function (b) { b.onclick = function () {
-        confirmOp({op: "remove", index: +b.dataset.unrule}, "Removed"); }; }); }
+        askRemove(+b.dataset.unrule, el("bconfirm")); }; }); }
     function again() { read(); el("bcfg").outerHTML = body(); wire(); }
     sheet("Setup", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var inv = x.of === "none" ? [] : [x.of === "b" ? {close: x.close, of: "b"} : x.of === "ema" ? {close: x.close, of: "ema", n: String(x.n)}
         : {close: x.close, of: "level", level: x.level, period: x.period}];
       confirmOp({op: "configure", configuration: {kind: g.kind, timeframe: g.timeframe, invalidation: inv}}); }, true]]);
     wire(); }
+  //: BEFORE A RULE LEAVES (Vincent, checkpoint A): a dry run of its removal; what it would change — the setup's kind, the
+  //: stop, the exit rule, an incomplete setup — said in the sheet, Remove or Keep; nothing changed: removed at once
+  function askRemove(i, box) {
+    var name = ruleWords(S.doc.selection.criteria[i], i);
+    post("edit", {op: "remove", index: i, dry: true}).then(function (r) {
+      var said = r[0] === 200 ? (r[1].changed || []).concat(r[1].incomplete ? ["the setup incomplete"] : []) : [];
+      if (!said.length || !box) return confirmOp({op: "remove", index: i}, "Removed");
+      box.innerHTML = '<div class="bwarn"><b>Remove ' + esc(name) + "?</b><ul>" + said.map(function (x) { return "<li>" + esc(x.replace(/^./, function (y) { return y.toUpperCase(); })) + "</li>"; }).join("") +
+        '</ul><div class="bwarnb"><button class="bbtn" id="bkeep">Keep</button><button class="bbtn pri" id="bdoremove">Remove</button></div></div>';
+      el("bkeep").onclick = function () { box.innerHTML = ""; };
+      el("bdoremove").onclick = function () { confirmOp({op: "remove", index: i}, "Removed"); };
+      box.scrollIntoView({block: "nearest"}); }); }
   function editEntry() {
     var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
     var crit = S.doc.selection.criteria, i = crit.map(function (c) { return c.role; }).indexOf("entry"), cur = crit[i];
@@ -947,7 +966,7 @@ SCRIPT = r"""
     var a = r.armed, comp = compOf(), g = a.configuration, long_ = comp.direction === "long";
     var lab = {entry: ["pass", "Entry"], waiting: ["waiting", "Waiting"], none: ["fail", "Not selected"], invalidated: ["fail", "Invalidated"],
                undecidable: ["undecidable", "Unknown"]}[a.state];
-    var one = g ? (g.kind === "structure" ? (long_ ? "A-B-C" : "A′-B′-C′") : "Signal") + " · " + U[g.timeframe] + " · confirmed " + utc(g.confirmed_ms) +
+    var one = g ? "Setup · " + U[g.timeframe] + " · " + setupWords().join(" + ") + " · confirmed " + utc(g.confirmed_ms) +
       (a.state === "waiting" && a.candles_left ? " · " + a.candles_left + " " + U[g.timeframe] + " candles left" : "") : (a.reasons[0] || "");
     var two = "";
     if (a.state === "entry" && r.plan_rows) { var by = {}; r.plan_rows.forEach(function (x) { by[x[0]] = x[1]; });
@@ -956,8 +975,8 @@ SCRIPT = r"""
              by["Risk-reward"] && "RR " + by["Risk-reward"].replace(" R", "") + " at the limit " + w].filter(Boolean).join(" · ") || (by["No plan"] !== undefined ? r.plan_rows[0][2] : ""); }
     else if (a.entry && a.entry.length && comp.entry.kind === "trigger") { var v = a.entry[0], c = S.doc.selection.criteria.filter(function (x) { return x.role === "entry"; })[0];
       var hl = c && (c.element === "m.breakout_high" || c.element === "m.breakdown_low");
-      two = U[comp.entry.timeframe] + " close " + a.entry_close + (hl ? (v.state === "pass" ? (long_ ? " above " : " under ") : (long_ ? " under " : " above ")) +
-        "the " + (c.params.n || "20") + "-candle " + (c.element === "m.breakout_high" ? "high " : "low ") + v.value : " · " + (v.reason || v.state)) +
+      two = "Entry · " + U[comp.entry.timeframe] + " · " + triggerWords(comp) + " · close " + a.entry_close + (hl ? (v.state === "pass" ? (long_ ? " above " : " under ") : (long_ ? " under " : " above ")) +
+        v.value : " · " + (v.reason || v.state)) +
         (v.at_ms ? " · " + utc(v.at_ms).split(" ").slice(2).join(" ") : "") + (v.state === "pass" ? "" : " · no entry yet"); }
     else if (a.state === "waiting" && a.reasons[0]) two = a.reasons[0];
     else if (a.state !== "none" && g && a.reasons[0]) two = a.reasons[0];
@@ -965,7 +984,7 @@ SCRIPT = r"""
       "</span></div><small>" + esc(one) + "</small>" + (two ? "<small>" + esc(two) + "</small>" : "") + "</div>"; }
   function loadPreview() { return fetch(api + "/preview").then(function (r) { return r.json(); }).then(function (j) { S.preview = j; top(); panel(); trade(); }); }
   function run() {
-    var list = el("bcoins").value.split(/[\s,]+/).filter(Boolean).map(function (c) { return c.indexOf(":") > 0 ? c : c.toUpperCase(); });
+    var list = el("bcoins").value.split(/[\s,]+/).filter(Boolean);
     try { localStorage.setItem("oi-preview-coins", list.join(", ")); } catch (e) {}
     //: RUNNING IS SEEN (Vincent, 2026-10-09: « on ne sait pas ce qu'il se passe »): the button turns, the old results fade
     S.pvBusy = true; panel(); status("Running · " + list.length + " markets");

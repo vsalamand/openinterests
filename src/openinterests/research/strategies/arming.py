@@ -114,7 +114,7 @@ def state(doc: dict, r: ev.Reading) -> dict:
             seen_at.append((c, now))
         before = now
     if not seen_at:
-        return dict(out, reasons=[f"no configuration confirmed · {cf.WORDS[cfg['timeframe']]}"])
+        return dict(out, reasons=[f"no setup confirmed · {cf.WORDS[cfg['timeframe']]}"])
     confirmed_ms, conf = seen_at[-1]
     out.update(configuration=dict(conf, confirmed_ms=confirmed_ms, kind=cfg["kind"], timeframe=cfg["timeframe"]),
                candles_left=n - (last - confirmed_ms) // step)

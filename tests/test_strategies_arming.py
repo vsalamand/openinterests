@@ -141,7 +141,7 @@ def test_the_preview_says_entry_waiting_or_none_by_market():
     assert [rows[c]["armed"]["state"] for c in ("AVAX", "SOL", "BTC")] == ["entry", "waiting", "none"]
     assert rows["SOL"]["armed"]["candles_left"] == 10 and rows["SOL"]["armed"]["configuration"]["structure"]["low"] == "9.0"
     assert [v["state"] for v in rows["SOL"]["verdicts"][1:]] == ["pass", "fail"]
-    assert rows["BTC"]["first"] == "no configuration confirmed · Daily"
+    assert rows["BTC"]["first"] == "no setup confirmed · Daily"
 
 
 def test_a_version_before_is_never_armed():

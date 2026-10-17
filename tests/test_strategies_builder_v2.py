@@ -146,7 +146,7 @@ def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(
     assert "wait up to 10 Daily candles · 10 days" in p.inner_text("#bcrit")
     p.locator("[data-sec=trade]:visible").first.click()
     card = p.inner_text("#btrade .card")
-    for said in ("Setup", "Daily · Pullback A-B-C", "invalidation · Daily close under C", "1H · close above 6-candle high",
+    for said in ("Setup · Daily\nPullback A-B-C", "invalidation · Daily close under C", "Entry · 1H\nBreakout · 6-candle high",
                  "wait up to 10 Daily candles · 10 days · +0.5 % max", "Under C · Daily", "6 candles · 1H", "6 h"):
         assert said in card, said
     p.locator("#btrade [data-row=entry]").click()
@@ -168,10 +168,16 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     p, root = page
     p.locator("[data-sec=trade]:visible").first.click()
     p.locator("#btrade [data-row=configuration]").click()
-    p.locator("#blayer [data-unrule]").first.click()                              # the A–B–C out
+    p.locator("#blayer [data-unrule]").first.click()                              # the A–B–C out: what it changes, first
+    p.wait_for_selector("#blayer .bwarn")
+    warn = p.inner_text("#blayer .bwarn")
+    assert "A-B-C no longer in the setup" in warn and "The stop now beyond the signal candle" in warn and "The setup incomplete" in warn
+    assert [c["element"] for c in store.draft(root, ID)["selection"]["criteria"]][:1] == ["m.structure_abc"] \
+        if store.draft(root, ID) else True                                          # nothing written by the dry run
+    p.click("#bdoremove")
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     assert "A-B-C no longer in the setup" in p.inner_text("#bstatus")
-    assert "Daily · Incomplete · no Setup rule" in p.inner_text("#btrade .card") and "INCOMPLETE" in p.inner_text("#btrade .cardh").upper()
+    assert "Setup · Daily\nIncomplete · no setup rule" in p.inner_text("#btrade .card") and "INCOMPLETE" in p.inner_text("#btrade .cardh").upper()
     p.locator("#btrade [data-row=configuration]").click()
     p.click("#baddsetup")
     p.locator('#blayer .pick[data-pick="m.breakout_high"]').click()
@@ -181,5 +187,18 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     setups = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "setup"]
     assert [(c["element"], c["params"]["window"]) for c in setups] == [("m.breakout_high", "1D")]
     card = p.inner_text("#btrade .card")
-    assert "Daily · Breakout · 20-candle high" in card and "INCOMPLETE" not in p.inner_text("#btrade .cardh").upper()
+    assert "Setup · Daily\nBreakout · 20-candle high" in card and "INCOMPLETE" not in p.inner_text("#btrade .cardh").upper()
     assert p.inner_text("#btf") == "Setup Daily · Entry 1H"
+
+
+def test_a_name_is_resolved_against_the_names_hyperliquid_serves():
+    served = {"kPEPE": 0, "BTC": 0, "xyz:AMD": 0, "ABC": 0, "abc": 0}
+    assert preview.resolve(["KPEPE", "btc", "xyz:amd", "BTC", "ABC", "Abc", "NOPE"], served) == [
+        "kPEPE", "BTC", "xyz:AMD", "ABC", "Abc", "NOPE"]           # two names but for the case: kept as typed
+
+
+def test_a_dry_run_says_what_a_removal_would_change_and_writes_nothing(tmp_path):
+    e = saved(tmp_path)
+    got = e.edit(ID, {"op": "remove", "index": 0, "dry": True})
+    assert got["changed"][:2] == ["A-B-C no longer in the setup", "the stop now beyond the signal candle"]
+    assert got["incomplete"] == "a signal needs at least one Setup criterion" and store.draft(tmp_path, ID) is None
