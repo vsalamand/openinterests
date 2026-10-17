@@ -113,6 +113,28 @@ sinon la CI échoue (décision Vincent 2026-10-11).
 **Une réécriture d'histoire** (`--amend`, `push --force`) se relit : la CI
 rejuge la nouvelle tête sur la PR, et c'est ce verdict-là qui compte.
 
+## Revue de product designer — à chaque livraison d'écrans
+
+*Décision Vincent 2026-10-17 (checkpoint A du chantier unité de temps). Règle
+permanente ; elle n'ajoute aucun checkpoint.*
+
+À chaque livraison de maquettes ou d'écrans réels destinés à validation, le
+constructeur fait cette revue spontanément, avant de les présenter : Vincent
+n'a plus à la demander. Elle couvre : les questions auxquelles l'écran doit
+répondre ; une note sur 5, justifiée ; ce qui fonctionne et ce qui reste
+confus ; les améliorations prioritaires et leur intérêt concret. Elle regarde
+le parcours entier, téléphone et ordinateur, pas seulement le dernier bloc
+modifié. Les défauts ordinaires sont corrigés directement dans le périmètre
+autorisé ; les changements matériels de parcours, de règles ou de budget sont
+soumis à Vincent.
+
+Quand celui qui revoit a construit les écrans, la revue se nomme
+**auto-revue** : elle ne remplace pas une revue indépendante lorsqu'elle est
+requise. Aucun objectif artificiel de 5/5, aucune boucle de perfectionnement
+illimitée, aucune validation systématique nouvelle. La revue se joint au
+dossier de captures (`openinterests-reviews`) et se cite dans la PR qui livre
+les écrans.
+
 ## DORA — le standard permanent de performance technique
 
 *Décision Vincent 2026-09-21. Cadre global, permanent et obligatoire de
