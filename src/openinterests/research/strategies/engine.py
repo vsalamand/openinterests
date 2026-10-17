@@ -228,7 +228,7 @@ def due(d: dict, close_ms: int) -> "str | None":
 
 
 def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str,
-                observed: bool = False, held=None, states: "dict | None" = None) -> tuple:
+                observed: bool = False, held=None, states: "dict | None" = None, invalidated=None) -> tuple:
     """(recommendations, {coin: why not}) for one version on its units' closes at the close `close_ms` (timeframe
     mandate §3): each market's configuration, armed from the candles (`arming.state`), and at its entry the plan.
 
@@ -238,7 +238,8 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
       still open, the configuration consumed by a fill, a trade running on the market — or None.
     - The record carries its configuration — identity, unit, confirmation, its invalidation — for the control
       before the order and the page. Unknown is never a pass: an undecidable market is named.
-    `states`, when given, receives each market's state (`armed.update`)."""
+    `states`, when given, receives each market's state (`armed.update`); `invalidated(coin, configuration id, why)`
+    is told each configuration invalidated (the control before the order, §3.5)."""
     from dataclasses import replace
     from . import arming
     from . import configuration as cf
@@ -252,6 +253,8 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
         a = arming.state(d, r)
         if states is not None:
             states[coin] = a
+        if a["state"] == arming.INVALIDATED and invalidated is not None:
+            invalidated(coin, a["configuration"]["id"], a["reasons"][0])
         if a["state"] == arming.UNDECIDABLE:
             why[coin] = a["reasons"][0]
         if a["state"] != arming.ENTRY:
@@ -546,7 +549,9 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
         u = universe(d, ctx)
         #: ONLY THE ENTRY'S UNIT CLOSED (§4): the markets armed alone, their universe judged again at the entry —
         #: and those whose judgment waits for a candle; nothing of it closed: these alone
-        if only is None and d["id"] not in watched and doc.last_closed(d) and due(d, hour) != "configuration":
+        if only is None and d["id"] not in watched and doc.last_closed(d):
+            if due(d, hour) == "configuration":            # the universe, and the armed markets that left it
+                return sorted(set(u) | {c for c in armed.markets(root, d) if c in (ctx.get("ctx") or {})})
             got = armed.markets(root, d, hour) if due(d, hour) == "entry" else armed.pending(root, d, hour)
             return [c for c in got if c in (ctx.get("ctx") or {})]
         if only is None:
@@ -597,6 +602,20 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             return None
         return held
 
+    def invalidated_for(d):
+        """A CONFIGURATION INVALIDATED (§3.5): each of its recommendations still to decide carries it once — Approve
+        and Confirm then refuse it (`recommendations.setup_refusal`); one sent or filled keeps its frozen rules."""
+        from openinterests.research import recommendations as _recs
+
+        def invalidated(coin, cid, why):
+            for x in every:
+                if (x["strategy"]["id"] == d["id"] and x["instrument"] == coin and x["status"] == "open"
+                        and (x.get("configuration") or {}).get("id") == cid and not _recs.filled(root, x["id"])
+                        and not any(e.get("kind") == _recs.SETUP_INVALIDATED for e in x["events"])):
+                    x["events"].append({"at": issued_at, "kind": _recs.SETUP_INVALIDATED, "why": why, "close_ms": hour})
+                    (_dir(root) / f"{x['id']}.json").write_text(json.dumps(x, sort_keys=True, indent=1) + "\n")
+        return invalidated
+
     def consumed_for(d):
         from openinterests.research import recommendations as _recs
         return lambda coin, cid: any(
@@ -611,7 +630,8 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
         if doc.last_closed(d):
             recs, notes = judge_armed(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
                                       close_ms=hour, issued_at=issued_at, observed=d["id"] in watched,
-                                      held=held_for(d), states=states)
+                                      held=held_for(d), states=states,
+                                      invalidated=None if d["id"] in watched else invalidated_for(d))
             if d["id"] not in watched:
                 armed.update(root, d, states, close_ms=hour, consumed=consumed_for(d))
         else:
@@ -796,6 +816,7 @@ def watch(root, *, now_ms: int, read, pacer=None) -> dict:
     from openinterests.research import exit_rules as xr
     from openinterests.research import recommendations as _recs
     out = {}
+    passed = {c["close_ms"] for c in closes(root) if c.get("status") == "done"}
     for r in recommendations(root):
         rule = r.get("exit_rule")
         if xr.kind(rule) != xr.STRUCTURAL:
@@ -808,6 +829,11 @@ def watch(root, *, now_ms: int, read, pacer=None) -> dict:
         if any(e.get("kind") == xr.INVALID and e.get("intention_id") == fill.get("intention_id") for e in r["events"]):
             continue
         step = xr.STEP_MS[rule["timeframe"]]
+        #: ON ITS UNIT'S CLOSES (timeframe mandate §3.6, one hourly timer): read when its unit closed at this hour, or
+        #: when the pass of its last close is missing — never every hour for a Daily rule
+        last = now_ms // step * step
+        if last != now_ms // HOUR * HOUR and last in passed:
+            continue
         try:
             rows = read(r["instrument"], _INTERVALS[rule["timeframe"]], int(fill["at_ms"]) - step, now_ms, pacer=pacer)
         except Exception as exc:                         # noqa: BLE001 — unread is never « held »: named, read again

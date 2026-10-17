@@ -133,8 +133,25 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
         #: THE RULE AFTER THE FILL the record carries (lot 6b), and the engine's « thesis invalid »; none: held
         "exit_rule": r.get("exit_rule"),
         "exit_events": [e for e in r.get("events") or () if e.get("kind") == "thesis_invalid"],
-        **_min_rr(r),
+        **_min_rr(r), **_setup(r),
     }
+
+
+#: THE ENGINE'S RECORD OF A CONFIGURATION INVALIDATED after its recommendation was issued (timeframe mandate §3.5)
+SETUP_INVALIDATED = "setup_invalidated"
+
+
+def _setup(r: dict) -> dict:
+    got = next((e for e in r.get("events") or () if e.get("kind") == SETUP_INVALIDATED), None)
+    return {} if got is None else {"setup_invalidated": got["why"]}
+
+
+def setup_refusal(plan: dict) -> "str | None":
+    """WHY APPROVE AND CONFIRM REFUSE A RECOMMENDATION WHOSE CONFIGURATION WAS INVALIDATED (§3.5, in the existing
+    control before the order: no new step): « setup invalidated · Daily close 8.95 under C 9.0 ». Only a version on
+    its units' closes is recorded so; a version before never is (§6)."""
+    why = (plan or {}).get("setup_invalidated")
+    return f"setup invalidated · {why}" if why else None
 
 
 def _min_rr(r: dict) -> dict:
