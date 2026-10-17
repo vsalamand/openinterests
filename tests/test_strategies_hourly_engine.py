@@ -132,6 +132,7 @@ def test_one_open_recommendation_per_configuration_then_declined_issued_again(ro
     approval = tmp_path_factory.mktemp("approval")
     put_in_service(root)
     ups = (BREAK - H, BREAK + H)                            # a second breakout, at BREAK + 2h
+    pass_at(root, CONF, ups, approval)
     pass_at(root, BREAK, ups, approval)
     out = pass_at(root, BREAK + 2 * H, ups, approval)
     assert out["issued"] == 0
@@ -147,6 +148,7 @@ def test_one_open_recommendation_per_configuration_then_declined_issued_again(ro
 def test_a_fill_consumes_the_configuration(root):
     put_in_service(root)
     ups = (BREAK - H, BREAK + H)
+    pass_at(root, CONF, ups)
     pass_at(root, BREAK, ups)
     [r] = engine.recommendations(root)
     recs.note(root, r["id"], {"kind": "filled", "intention_id": "i1", "at_ms": BREAK + 600_000})
@@ -162,13 +164,17 @@ def test_a_trade_running_on_the_market_holds_the_entry(root):
     (root / engine.DIR).mkdir(exist_ok=True)
     (root / engine.DIR / "other--AVAX-1.json").write_text(json.dumps(other))
     recs.note(root, other["id"], {"kind": "filled", "intention_id": "i9", "at_ms": CONF})
+    pass_at(root, CONF)
     out = pass_at(root, BREAK)
     assert out["issued"] == 0 and out["not_issued"]["pullback"]["AVAX"] == "a trade runs on AVAX"
 
 
 def test_a_configuration_confirmed_before_the_activation_is_not_armed(root):
     put_in_service(root, at_ms=CONF + H)
-    out = pass_at(root, BREAK)
+    assert pass_at(root, BREAK)["issued"] == 0                              # nothing armed since the activation
+    read, contexts = exchange(BREAK)
+    out = engine.scan_now(root, "pullback", ["AVAX"], now_ms=BREAK + 60_000, read=read, contexts=contexts,
+                          oi_at=lambda c, t: (None, None))
     assert out["issued"] == 0
     assert out["not_issued"]["pullback"]["AVAX"] == (
         f"configuration confirmed {rec.iso(CONF)}, before the strategy's activation")
@@ -185,6 +191,7 @@ def test_scan_now_arms_and_enters_in_one_request_under_the_pass_s_identity(root)
 
 def test_outstanding_until_the_last_attempt_ended(root, tmp_path_factory):
     put_in_service(root)
+    pass_at(root, CONF)
     pass_at(root, BREAK)
     [r] = engine.recommendations(root)
     approval = tmp_path_factory.mktemp("approval")
