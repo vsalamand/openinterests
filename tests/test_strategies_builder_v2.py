@@ -254,3 +254,32 @@ def test_an_entry_the_trader_would_refuse_says_so_in_the_preview(page):
         p.click("#bsheet")
     p.wait_for_selector('#bpv .bres[data-coin="WLD"]')
     assert p.inner_text('#bpv .bres[data-coin="WLD"]').rstrip().endswith("not executable")
+
+
+def test_a_plan_of_then_sent_for_a_version_before_is_read_in_the_draft_s_form(tmp_path):
+    """The Builder shows a version before as it is until its first edit: its stop changed there sends the plan of then
+    (Momentum v6's structure entry); the draft, on its units' closes, reads it as its configuration entered at the
+    confirmation, the stop as chosen — never a refusal."""
+    from openinterests.research.strategies import momentum
+    store.seed(tmp_path)
+    e = ed.Editor(tmp_path)
+    d = e.edit(momentum.ID, {"op": "result", "kind": "plan:composed", "composition": {
+        "direction": "long", "entry": {"kind": "structure"}, "stop": {"kind": "extreme_n", "n": "5"},
+        "target": {"kind": "key_level"}, "validity": {"kind": "hours", "hours": "48"}}})["draft"]
+    comp = d["result"]["composition"]
+    assert doc.last_closed(d) and comp["configuration"] == {"kind": "structure", "timeframe": "4h"}
+    assert (comp["entry"]["kind"], comp["stop"]) == ("confirmation", {"kind": "extreme_n", "n": "5"})
+
+
+def test_a_rule_s_name_and_its_unit_are_written_once_for_the_builder():
+    """One name per rule and one unit per criterion, from Python (`words.rule_name`, `configuration.unit`): the
+    Builder's cards read them — a divergence's unit included (it was blank: its unit is its `timeframe`)."""
+    from openinterests.research.strategies import builder_page, words
+    d = route_b()
+    d["selection"]["criteria"].append({"element": "divergence", "comparison": "bullish", "values": [], "role": "context",
+                                       "params": {"indicator": "rsi", "pivot": "2", "timeframe": "4h"}})
+    w = words.of(d)
+    assert w["rules"][:2] == ["Pullback A-B-C", "Breakout · 6-candle high"] and w["units"] == ["Daily", "1H", "4H"]
+    page = builder_page.builder_page("x", "X")
+    assert "function ruleWords(c, i) { return S.words.rules[i]; }" in page
+    assert "function unitOf(c, i) { return S.words.units[i]; }" in page

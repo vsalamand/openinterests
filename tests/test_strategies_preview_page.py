@@ -92,6 +92,10 @@ def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
     root, site = tmp_path / "root", tmp_path / "site"
     store.seed(root)
     rules = json.loads(json.dumps(edmod.NEW_RULES))
+    #: A VERSION SAVED BEFORE THE TIMEFRAME MANDATE: the 4h clock and its composition of then
+    from openinterests.research.strategies import composition
+    rules["clock"] = "4h-close"
+    rules["result"]["composition"] = json.loads(json.dumps(composition.DEFAULTS))
     rules["selection"]["criteria"] = [crit(indicator="both")]
     rules["result"]["composition"]["direction"] = "short"            # a bearish divergence plans a short
     store.create(root, ident="rsi-cvd-divergence", name="RSI · CVD divergence 4h", rules=rules, now="2026-10-07T12:30:00.000Z")

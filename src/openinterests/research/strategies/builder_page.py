@@ -353,7 +353,7 @@ SCRIPT = r"""
       h += '<div class="kcard' + (on ? "" : " off") + '" data-ci="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' + esc(named ? ruleWords(c, i) : w[i][0]) + " " +
         dirTag(dirOf(m, b || c)) + (nc ? ' <span class="dir d-wait">Not computed</span>' : "") + (m ? "" : ' <span class="dir d-both">Kept</span>') +
         (c.role ? ' <span class="dir d-both">' + esc(S.roleWords[c.role] || c.role) + "</span>" : "") +
-        '</div><div class="kval">' + esc((named ? unitOf(c) : S.abstains[i] ? w[i][1] + " · " + S.abstains[i] : m ? cardVal(m, b, w[i]) : w[i][1] + " · " + w[i][2]) + roleTail(c)) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' +
+        '</div><div class="kval">' + esc((named ? unitOf(c, i) : S.abstains[i] ? w[i][1] + " · " + S.abstains[i] : m ? cardVal(m, b, w[i]) : w[i][1] + " · " + w[i][2]) + roleTail(c)) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' +
         (on ? "On" : "Paused") + '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="' + esc(w[i][0]) + '" data-sw="' + i + '"></button></div>';
     });
     el("bcrit").innerHTML = h;
@@ -678,15 +678,10 @@ SCRIPT = r"""
       return [v.n + " candles · " + U[tf], span(v.n, tf)]; }
     return [modVal(comp, m), ""]; }
   //: A SETUP RULE IN THE TRADER'S WORDS (Vincent, checkpoint A): « Breakout · 20-candle high », « Pullback A-B-C »
-  function ruleWords(c, i) {
-    if (c.element === "m.structure_abc") return "Pullback A-B-C";
-    if (c.element === "m.structure_abc_short") return "Pullback A′-B′-C′";
-    if (c.element === "m.breakout_high") return "Breakout · " + (c.params.n || "20") + "-candle high";
-    if (c.element === "m.breakdown_low") return "Breakdown · " + (c.params.n || "20") + "-candle low";
-    if (c.element === "m.close_vs_ema") return "Close " + (c.comparison === "closes_above" ? "above" : "below") + " EMA " + c.params.n;
-    return S.words.criteria[i][0] + " · " + S.words.criteria[i][2]; }
-  function unitOf(c) { var w = c.element === "level.condition" ? c.params.candle : c.params.window;
-    return {"1h": "1H", "1H": "1H", "4h": "4H", "4H": "4H", "1D": "Daily"}[w] || w || ""; }
+  //: one name, written once (`words.rule_name`): the Builder's and the Telegram card's
+  function ruleWords(c, i) { return S.words.rules[i]; }
+  //: a criterion's unit, as the engine reads it (`configuration.unit`, in `words.of`): a divergence's too
+  function unitOf(c, i) { return S.words.units[i]; }
   function setupIdx() { var out = []; S.doc.selection.criteria.forEach(function (c, i) { if (c.role === "setup" && c.enabled !== false) out.push(i); }); return out; }
   function setupWords() { return setupIdx().map(function (i) { return ruleWords(S.doc.selection.criteria[i], i); }); }
   function triggerWords(comp) {
