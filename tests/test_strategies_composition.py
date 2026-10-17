@@ -64,10 +64,12 @@ def test_the_editor_composes_one_module_at_a_time(tmp_path):
     e = ed.Editor(tmp_path)
     e.create("rr-plan", "RR")
     e.edit("rr-plan", {"op": "result", "kind": "plan:composed"})
-    assert store.draft(tmp_path, "rr-plan")["result"]["composition"] == cp.DEFAULTS
+    #: ON ITS UNITS' CLOSES (timeframe mandate §6): the configuration's defaults, its entry at the confirmation
+    from openinterests.research.strategies import configuration
+    assert store.draft(tmp_path, "rr-plan")["result"]["composition"] == configuration.DEFAULTS
     e.edit("rr-plan", {"op": "compose", "module": "target", "value": {"kind": "r_multiple", "r": "3"}})
     assert store.draft(tmp_path, "rr-plan")["result"]["composition"]["target"] == {"kind": "r_multiple", "r": "3"}
-    with pytest.raises(ed.Refused, match="the structure entry needs the 4h structure criterion"):
+    with pytest.raises(ed.Refused, match="confirmation or trigger"):
         e.edit("rr-plan", {"op": "compose", "module": "entry", "value": {"kind": "structure"}})
     e.save("rr-plan")
     assert store.load(tmp_path, "rr-plan", 1)["result"]["composition"]["target"]["r"] == "3"

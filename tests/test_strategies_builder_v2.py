@@ -82,11 +82,15 @@ def test_enter_sets_the_entry_and_its_criterion_at_once(tmp_path):
          "role": "entry"}]
 
 
-def test_a_version_before_has_no_configuration_to_set(tmp_path):
+def test_a_version_before_is_upgraded_at_its_draft_s_first_edit_never_rewritten(tmp_path):
+    """Timeframe mandate §6: every version written now is on its units' closes — a draft of a version before is
+    upgraded at its first edit; the version before keeps its rules, its fingerprint and its behaviour until an Apply."""
     from tests.test_strategies_initial_configurations import configs
     e = saved(tmp_path, configs()["1-long-breakout-after-consolidation"])
-    with pytest.raises(ed.Refused, match="only a version on its units' closes"):
-        e.edit(ID, {"op": "configure", "configuration": {"kind": "signal", "timeframe": "Daily"}})
+    before = store.load(tmp_path, ID, 1)
+    d = e.edit(ID, {"op": "configure", "configuration": {"kind": "signal", "timeframe": "Daily"}})["draft"]
+    assert doc.last_closed(d) and d["result"]["composition"]["configuration"]["timeframe"] == "Daily"
+    assert store.load(tmp_path, ID, 1) == before and not doc.last_closed(before)
 
 
 def test_the_catalogue_says_the_structure_computed_on_1h_and_daily_for_such_a_version():

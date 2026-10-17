@@ -10,6 +10,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
+from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import momentum, store
 
@@ -40,8 +41,10 @@ def test_every_operation_is_judged_as_an_editor_s_nothing_outside_is_written(edi
         editor.edit(momentum.ID, {"op": "risk", "field": "risk_per_plan", "value": "-0.05"})
     with pytest.raises(ed.Refused, match="not in the catalogue"):
         editor.edit(momentum.ID, {"op": "add", "criterion": dict(LEVEL, element="daily.vwap")})
-    with pytest.raises(ed.Refused, match="needs the 4h structure"):
-        editor.edit(momentum.ID, {"op": "remove", "index": 4})                  # the structure
+    #: THE STRUCTURE TAKEN OUT of a draft on its units' closes (timeframe mandate): said before, the setup incomplete
+    got = editor.edit(momentum.ID, {"op": "remove", "index": 4, "dry": True})
+    assert got["dry"] and "A-B-C no longer in the setup" in got["changed"]
+    assert got["incomplete"] == "a signal needs at least one Setup criterion"
     with pytest.raises(ed.Refused, match="malformed"):
         editor.edit(momentum.ID, {"op": "set", "index": 99, "values": []})
     with pytest.raises(ed.Refused, match="'leverage' is not a risk rule"):
@@ -62,11 +65,11 @@ def test_a_watch_needs_no_structure_and_moves_keep_the_order(editor):
 
 def test_a_new_strategy_starts_as_a_composed_plan_draft(editor):
     """Builder v3 §8.7: every new strategy aims at a trade plan — composed, from the
-    exploration defaults; never a Watchlist."""
-    from openinterests.research.strategies import composition
+    exploration defaults; never a Watchlist. On its units' closes (timeframe mandate §6)."""
+    from openinterests.research.strategies import configuration
     d = editor.create("rsi-cvd-divergence", "RSI · CVD divergence 4h")["draft"]
     assert (d["version"], d["result"]["kind"], d["selection"]["criteria"]) == (1, "plan:composed", [])
-    assert d["result"]["composition"] == composition.DEFAULTS
+    assert d["result"]["composition"] == configuration.DEFAULTS and doc.last_closed(d)
     assert {s["id"]: s["draft"] for s in editor.catalogue()["strategies"]} == {
         momentum.ID: False, "rsi-cvd-divergence": True}
 

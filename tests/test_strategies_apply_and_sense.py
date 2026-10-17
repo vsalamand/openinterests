@@ -14,8 +14,9 @@ NOW = "2026-10-12T08:00:00.000Z"
 
 
 def _div(side="bearish"):
+    """The strategy's Daily signal: its Setup (timeframe mandate)."""
     return {"element": "divergence", "comparison": side, "params": {"indicator": "rsi", "pivot": "2", "timeframe": "Daily"},
-            "values": []}
+            "values": [], "role": "setup"}
 
 
 def _strategy(root, direction="long", side="bullish"):
@@ -23,6 +24,7 @@ def _strategy(root, direction="long", side="bullish"):
     rules = json.loads(json.dumps(edmod.NEW_RULES))
     rules["selection"]["criteria"] = [_div(side)]
     rules["result"]["composition"]["direction"] = direction
+    rules["result"]["composition"]["configuration"]["timeframe"] = "Daily"
     store.create(root, ident="tst", name="Tst", rules=rules, now=NOW)
     store.save(root, "tst", now=NOW)
     return rules
