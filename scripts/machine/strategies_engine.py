@@ -1,7 +1,10 @@
-"""THE DOCUMENT ENGINE, ONE PASS (activation mandate §2.2): run after each 4h close.
+"""THE DOCUMENT ENGINE, ONE PASS (activation mandate §2.2): run after each close — hourly since the timeframe
+mandate (§4), a version before judged at the 4h close only.
 
-    OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout \\
+    OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout [OI_APPROVAL_DIR=/var/lib/openinterests/approval] \\
     python scripts/machine/strategies_engine.py
+
+The approval's folder, when given, is read only, for the recommendations declined (`recommendations.outstanding`).
 
 Judges every active version but Momentum's v6 on Hyperliquid Mainnet reads and writes its
 recommendations to `$OI_MOMENTUM_DIR/recommendations/`. Refuses any key in the environment:
@@ -50,7 +53,7 @@ def main(argv=None, environ=None, **seams) -> int:
     root = environ["OI_MOMENTUM_DIR"]
     sleep = seams.get("sleep", time.sleep)
     if argv == ["--requests"]:
-        return _requests(root, clock=clock, sleep=sleep, seams=seams)
+        return _requests(root, clock=clock, sleep=sleep, seams=seams, approval=environ.get("OI_APPROVAL_DIR") or None)
     close_ms = int(clock() * 1000) // H4 * H4
     #: THE PASS IN PROGRESS FROM THE UNIT'S START, the wait for Momentum's detection included (2026-10-15)
     engine.begin_pass(root, now_ms=int(clock() * 1000))
@@ -65,7 +68,8 @@ def main(argv=None, environ=None, **seams) -> int:
     #: THE CLOSED DAILY CANDLES KEPT FOR THE DAY (2026-10-15): read once a day, the next day's appended
     read = daily_cache.reader(root, seams.get("read", cd.read))
     out = engine.pass_close(root, now_ms=int(clock() * 1000), read=read,
-                            contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"))
+                            contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"),
+                            approval=environ.get("OI_APPROVAL_DIR") or None)
     #: THE OBSERVED VERSIONS' RECORDS (lot 3), apart from the circuit's folder: written here, never by the engine
     if out.get("observed"):
         from openinterests.research import observed
@@ -96,7 +100,7 @@ def warm_spot(root, known: set, *, now_ms: int, get=None) -> None:
         print(f"spot values not read for the new recommendations: {type(exc).__name__}", file=sys.stderr, flush=True)
 
 
-def _requests(root, *, clock, sleep, seams) -> int:
+def _requests(root, *, clock, sleep, seams, approval=None) -> int:
     """SCAN NOW (Vincent, 2026-10-10): each request of the Builder, its strategy alone, on its markets, on the last close."""
     pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=sleep)
     for req in engine.claim_requests(root):
@@ -108,7 +112,8 @@ def _requests(root, *, clock, sleep, seams) -> int:
         out = engine.scan_now(root, req.get("strategy", ""), coins, now_ms=int(clock() * 1000),
                               read=daily_cache.reader(root, seams.get("read", cd.read)),
                               contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"),
-                              requested_at=req.get("requested_at"), telegram=req.get("telegram") is not False)
+                              requested_at=req.get("requested_at"), telegram=req.get("telegram") is not False,
+                              approval=approval)
         print(f"scan now {out['strategy']} on the close {out['close']}: "
               + (f"refused, {out['refused']}" if out.get("refused") else f"{out['issued']} recommendation(s)"), flush=True)
         warm_spot(root, known, now_ms=int(clock() * 1000), get=seams.get("spot_get"))

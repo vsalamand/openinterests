@@ -150,6 +150,25 @@ def state(doc: dict, r: ev.Reading) -> dict:
     return dict(out, state=ENTRY)
 
 
+def verdicts(doc: dict, a: dict) -> list:
+    """One verdict per criterion of `doc`, in its order, where its role reads it: a Setup criterion passed at the
+    confirmation (or not, with the state's reason), an Entry criterion at the entry's close (not computed before the
+    confirmation), the others at their last close — the preview's rows and the engine's record alike."""
+    conf = a["configuration"]
+    ctxv, entv = iter(a["context"]["verdicts"]), iter(a["entry_verdicts"] or [])
+    out = []
+    for c in doc["selection"]["criteria"]:
+        if c.get("role") == "setup":
+            out.append(ev.Verdict(c["element"], ev.PASS if conf else ev.FAIL if a["state"] != UNDECIDABLE
+                                  else ev.UNDECIDABLE, None, conf and conf["confirmed_ms"],
+                                  None if conf else a["reasons"][0]))
+        elif c.get("role") == "entry":
+            out.append(next(entv, ev.Verdict(c["element"], ev.NOT_COMPUTED, None, None, "after the confirmation")))
+        else:
+            out.append(next(ctxv))
+    return out
+
+
 def identity(coin: str, armed: dict) -> str:
     """A recommendation's identity (§3.7): the market, the configuration — a structure's (B, C), a signal's close —
     and the entry's close."""
