@@ -86,6 +86,89 @@ def _as_stored(given: dict, role) -> dict:
     return dict(c, role=role) if role is not None else c
 
 
+def _v2(rules: dict) -> dict:
+    comp = rules["result"].get("composition")
+    if not (doc.last_closed(rules) and configuration.is_v2(comp)):
+        raise Refused("only a version on its units' closes has a configuration and an entry")
+    return comp
+
+
+def _derive(rules: dict) -> list:
+    """THE SETUP'S KIND FOLLOWS ITS RULES (Vincent, checkpoint A, 2026-10-17): a structure when an A–B–C (a short's
+    A′–B′–C′) is among the Setup rules, a signal otherwise — never chosen apart from them. What depended on the kind
+    left behind is replaced and said: the stop beyond C or beyond the signal candle, an exit at C or at the signal
+    candle. Returns what changed, in words."""
+    comp = rules["result"].get("composition")
+    if not (doc.last_closed(rules) and configuration.is_v2(comp)):
+        return []
+    abc = any(c.get("role") == "setup" and c.get("enabled") is not False
+              and c["element"] in ("m.structure_abc", "m.structure_abc_short") for c in rules["selection"]["criteria"])
+    kind, said = "structure" if abc else "signal", []
+    if comp["configuration"]["kind"] == kind:
+        return said
+    comp["configuration"]["kind"] = kind
+    if kind == "signal" and "invalidation" in comp["configuration"]:
+        kept = [x for x in comp["configuration"]["invalidation"] if x.get("of") != "b"]
+        if len(kept) != len(comp["configuration"]["invalidation"]):
+            said.append("the invalidation at B removed")
+        comp["configuration"]["invalidation"] = kept
+    if kind == "signal" and comp["stop"].get("kind") == "c":
+        comp["stop"] = {"kind": "signal_extreme"}
+        said.append("the stop now beyond the signal candle")
+    if kind == "structure" and comp["stop"].get("kind") == "signal_extreme":
+        comp["stop"] = {"kind": "c"}
+        said.append("the stop now beyond C")
+    level = (comp.get("after_fill") or {}).get("level")
+    if (kind == "signal" and level == "c") or (kind == "structure" and level == "signal_candle"):
+        comp["after_fill"] = {"kind": "hold"}
+        said.append("the exit rule now Stop · Target")
+    return [("A-B-C added to the setup" if abc else "A-B-C no longer in the setup")] + said
+
+
+def _configure(rules: dict, cfg: dict) -> None:
+    """THE SETUP'S UNIT AND WRITTEN INVALIDATIONS SET AT ONCE (timeframe mandate §1): its rules moved to its unit; a
+    trigger on a unit longer than the new one brought to it. Its kind follows its rules (`_derive`)."""
+    comp = _v2(rules)
+    comp["configuration"] = {"kind": comp["configuration"]["kind"], "timeframe": cfg["timeframe"]}
+    if cfg.get("invalidation"):
+        comp["configuration"]["invalidation"] = list(cfg["invalidation"])
+    w = {"1h": "1h", "4h": "4h", "Daily": "1D"}[cfg["timeframe"]]
+    crit = rules["selection"]["criteria"]
+    from . import registry
+    for c in crit:
+        if c.get("role") == "setup" and registry.generic(c["element"]) and configuration.unit(c) is not None:
+            c["params"]["candle" if c["element"] == "level.condition" else "window"] = (
+                {"1h": "1H", "4h": "4H", "Daily": "1D"}[cfg["timeframe"]] if c["element"] == "level.condition" else w)
+    e = comp["entry"]
+    if e["kind"] == "trigger" and configuration.STEP[e["timeframe"]] > configuration.STEP[cfg["timeframe"]]:
+        _enter(rules, dict(e, timeframe=cfg["timeframe"]), None)
+
+
+def _enter(rules: dict, entry: dict, criterion: "dict | None") -> None:
+    """THE ENTRY SET AT ONCE: at the confirmation — its Entry criteria removed — or a trigger, its criterion (given,
+    or the one it has) on the entry's unit, its wait written (proposed 10 a structure, 3 a signal)."""
+    comp = _v2(rules)
+    crit = rules["selection"]["criteria"]
+    if entry["kind"] == "confirmation":
+        comp["entry"] = {"kind": "confirmation", "max_over": str(entry.get("max_over", configuration.DEFAULT_MAX_OVER))}
+        crit[:] = [c for c in crit if c.get("role") != "entry"]
+        return
+    tf = entry["timeframe"]
+    comp["entry"] = {"kind": "trigger", "timeframe": tf,
+                     "wait": str(entry.get("wait") or configuration.PROPOSED_WAIT[comp["configuration"]["kind"]]),
+                     "max_over": str(entry.get("max_over", configuration.DEFAULT_MAX_OVER))}
+    if criterion is not None:
+        crit[:] = [c for c in crit if c.get("role") != "entry"]
+        crit.append(_as_stored(criterion, "entry"))
+    from . import registry
+    for c in crit:
+        if c.get("role") == "entry" and registry.generic(c["element"]):
+            if c["element"] == "level.condition":
+                c["params"]["candle"] = {"1h": "1H", "4h": "4H", "Daily": "1D"}[tf]
+            elif "window" in c["params"]:
+                c["params"]["window"] = {"1h": "1h", "4h": "4h", "Daily": "1D"}[tf]
+
+
 _CRIT = re.compile(r"^\$\.selection\.criteria\[(\d+)\](?:\.(\S+))?: (.*)$")
 _RISK = re.compile(r"^\$\.risk\.(?:exposure\.)?(\w+): (.*)$")
 
@@ -214,6 +297,10 @@ class Editor:
                     if module not in ("direction", "configuration", "entry", "stop", "target", "validity", "after_fill"):
                         raise Refused(f"{module!r} is not a module of a plan")
                     comp[module] = value
+            elif kind == "configure":                       # CONFIGURATION → ENTRY: the configuration and its Setup
+                _configure(rules, op["configuration"])
+            elif kind == "enter":                           # the entry and its Entry criterion, at once
+                _enter(rules, op["entry"], op.get("criterion"))
             elif kind == "risk":
                 if op["field"] in OPTIONAL_RISK and op["value"] in (None, ""):
                     rules["risk"].pop(op["field"], None)
@@ -242,9 +329,14 @@ class Editor:
         #: on its units' closes reads its Setup and Entry: each criterion takes its role (timeframe mandate)
         from . import roles
         roles.fill(crit, v2=doc.last_closed(rules))
+        changed = _derive(rules)
+        #: A DRY RUN (Vincent, checkpoint A): what the operation would change, said in the sheet before it is confirmed
+        if op.get("dry"):
+            seen = dict(self._base(ident), **rules)
+            return {"changed": changed, "incomplete": configuration.incomplete(seen), "dry": True}
         try:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
-            return {"draft": d, "words": words.of(d), **_builder(ident, d, self.root)}
+            return {"draft": d, "words": words.of(d), **_builder(ident, d, self.root), "changed": changed}
         except store.StoreRefusal as exc:
             raise Refused(plain(str(exc), rules)) from None
 

@@ -141,10 +141,17 @@ def test_the_preview_says_entry_waiting_or_none_by_market():
     assert [rows[c]["armed"]["state"] for c in ("AVAX", "SOL", "BTC")] == ["entry", "waiting", "none"]
     assert rows["SOL"]["armed"]["candles_left"] == 10 and rows["SOL"]["armed"]["configuration"]["structure"]["low"] == "9.0"
     assert [v["state"] for v in rows["SOL"]["verdicts"][1:]] == ["pass", "fail"]
-    assert rows["BTC"]["first"] == "no configuration confirmed · Daily"
+    assert rows["BTC"]["first"] == "no setup confirmed · Daily"
 
 
 def test_a_version_before_is_never_armed():
     from tests.test_strategies_initial_configurations import configs
     d = copy.deepcopy(configs()["3-long-pullback-in-a-trend"])
     assert d["clock"] == "4h-close"                        # judged by the evaluator as before: nothing here reads it
+
+
+def test_a_version_on_its_units_closes_is_judged_by_the_trader_s_limits_alone():
+    """No « not the one in service » for a version written to be executed: its plan is executable when within the
+    trader's limits, as the trade page will judge it."""
+    p = composer.plan(b_doc(), reading(BREAK, daily((11.4, 10.9, 11.2))), sz=2, capital_usd=D(500), daily_full=[])
+    assert "this composition is not the one in service" not in p["status"]["reasons"]

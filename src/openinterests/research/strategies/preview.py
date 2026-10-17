@@ -106,6 +106,24 @@ def needs_4h_comparators(*docs) -> bool:
                for d in docs if d for c in d["selection"]["criteria"])
 
 
+def resolve(names, served) -> list:
+    """THE MARKETS' NAMES AS HYPERLIQUID SERVES THEM (Vincent, checkpoint A, 2026-10-17: kPEPE typed, KPEPE read,
+    then declared unknown): a name served is kept; else the one name served that equals it but for the case; else it
+    is kept as typed, and said not served. One rule for the preview and the scan."""
+    served = list(served)
+    by = {}
+    for s in served:
+        by.setdefault(s.lower(), []).append(s)
+    out = []
+    for n in names:
+        n = str(n).strip()
+        if n in served or len(by.get(n.lower(), [])) != 1:
+            out.append(n)
+        else:
+            out.append(by[n.lower()][0])
+    return list(dict.fromkeys(out))
+
+
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
              oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False, oi_windows=(),
              funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False) -> tuple:
@@ -307,6 +325,9 @@ def _armed_row(doc: dict, coin: str, r: ev.Reading, *, ctx, capital, read, now_m
     the confirmation, Entry at the entry's close, the others at their last close."""
     from . import arming
     a = arming.state(doc, r)
+    #: A NAME HYPERLIQUID DOES NOT SERVE is said so, never read as a short history (Builder v3 §4.3)
+    if r.ctx is None and (ctx or {}).get("ctx") and coin not in ctx["ctx"]:
+        a = dict(a, state=arming.UNDECIDABLE, configuration=None, reasons=[f"{coin} is not a Hyperliquid market name"])
     conf, crit = a["configuration"], doc["selection"]["criteria"]
     ctxv = iter(a["context"]["verdicts"])
     entv = iter(a["entry_verdicts"] or [])
@@ -343,6 +364,16 @@ def _armed_row(doc: dict, coin: str, r: ev.Reading, *, ctx, capital, read, now_m
         row["plan_rows"] = composed_rows(row["plan"], capital, coin, doc)
         if isinstance(row["plan"], dict) and chart in (None, coin):
             row["chart"] = plan_chart.from_reading(row["plan"], r)
+            #: the trigger's level, named in the chart: the high (a short: the low) its close broke
+            for v, c in zip(a["entry_verdicts"] or [], [c for c in crit if c.get("role") == "entry"]):
+                if c["element"] in ("m.breakout_high", "m.breakdown_low") and v.value:
+                    side = "high" if c["element"] == "m.breakout_high" else "low"
+                    row["chart"]["named"].append({"price": float(v.value), "title": f"{c['params'].get('n', '20')}-candle {side}"})
+    #: WHAT THE ENTRY READ, for the preview's line: its close, its level, its instant
+    if a.get("entry_close") is not None:
+        row["armed"]["entry_close"] = str(a["entry_close"])
+        row["armed"]["entry"] = [{"element": v.element, "value": v.value, "state": v.state, "reason": v.reason,
+                                  "at_ms": v.at_ms} for v in a["entry_verdicts"] or []]
     return row
 
 
@@ -353,7 +384,9 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     plan carries its chart, so the page switches market without reading again (UX review
     2026-10-09); `chart` keeps that market's alone."""
     cvd = cvd_intervals(doc, base)
-    rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer,
+    ctx = contexts(pacer=pacer, sizes=True)
+    coins = resolve(coins, (ctx or {}).get("ctx") or {})
+    rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, ctx=ctx,
                                  oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base),
                                  comparators_4h=needs_4h_comparators(doc, base),
                                  oi_windows=capture_needs(doc, base)[0], funding_24h=capture_needs(doc, base)[1])

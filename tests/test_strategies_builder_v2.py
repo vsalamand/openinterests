@@ -1,0 +1,252 @@
+"""THE BUILDER OF CONFIGURATION → ENTRY (timeframe mandate, lot 4; the validated boards Main, EntrySheet,
+BuilderDaily, BuilderDesktop): for a version on its units' closes —
+
+- the editor sets the configuration at once (its kind, unit, written invalidation; its Setup criteria moved to its
+  unit, a structure's criterion added) and the entry at once (at the confirmation, its Entry criteria removed; or a
+  trigger, its criterion on the entry's unit, its wait written); a version before has neither;
+- the catalogue says the A–B–C computed on 1h and Daily for such a version only;
+- the Plan tab reads Configuration and Entry with their second lines, the criteria Setup and Entry, and the Entry
+  sheet writes what it shows; at 400 and 1 280 px, no page error."""
+from __future__ import annotations
+
+import copy
+import functools
+import threading
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from openinterests.research.strategies import builder_page, catalogue
+from openinterests.research.strategies import editor as ed
+from openinterests.research.strategies import evaluate as ev
+from openinterests.research.strategies import document as doc, preview, store
+from tests.test_strategies_configuration import crit, route_b
+from tests.test_strategies_edit_page import _dashboard
+
+ID, NOW = "pullback", "2026-10-17T12:00:00.000Z"
+
+
+def saved(root, d=None):
+    d = copy.deepcopy(d or route_b())
+    store.create(root, ident=ID, name="Pullback in a trend", rules=doc.rules(d), now=NOW)
+    store.save(root, ID, now=NOW)
+    return ed.Editor(root, clock=lambda: 1_792_238_400)
+
+
+def rules(e):
+    return e.draft(ID)["draft"]
+
+
+def test_configure_sets_the_configuration_and_its_setup_at_once(tmp_path):
+    e = saved(tmp_path)
+    e.edit(ID, {"op": "configure", "configuration": {"kind": "structure", "timeframe": "4h",
+                                                      "invalidation": [{"close": "above", "of": "b"}]}})
+    d = rules(e)
+    assert d["result"]["composition"]["configuration"] == {"kind": "structure", "timeframe": "4h",
+                                                           "invalidation": [{"close": "above", "of": "b"}]}
+    assert [c["params"]["window"] for c in d["selection"]["criteria"] if c.get("role") == "setup"] == ["4h"]
+
+
+def test_the_setup_s_kind_follows_its_rules_and_what_depended_on_it_is_said(tmp_path):
+    d = route_b()
+    d["result"]["composition"]["after_fill"] = {"kind": "hold"}
+    d["result"]["composition"]["configuration"]["invalidation"] = [{"close": "above", "of": "b"}]
+    e = saved(tmp_path, d)
+    got = e.edit(ID, {"op": "remove", "index": 0})                                 # the A–B–C out of the setup
+    comp = rules(e)["result"]["composition"]
+    assert comp["configuration"] == {"kind": "signal", "timeframe": "Daily", "invalidation": []}
+    assert comp["stop"] == {"kind": "signal_extreme"}
+    assert got["changed"] == ["A-B-C no longer in the setup", "the invalidation at B removed",
+                              "the stop now beyond the signal candle"]
+    assert got["incomplete"] == "a signal needs at least one Setup criterion"
+    got = e.edit(ID, {"op": "add", "criterion": dict(crit("m.breakout_high", "1D", "setup", "closes_above", n="20"))})
+    assert got["incomplete"] is None and got["changed"] == []
+    got = e.edit(ID, {"op": "add", "index": 0, "criterion": crit("m.structure_abc", "1D", "setup")})
+    assert rules(e)["result"]["composition"]["configuration"]["kind"] == "structure"
+    assert got["changed"] == ["A-B-C added to the setup", "the stop now beyond C"]
+
+
+def test_enter_sets_the_entry_and_its_criterion_at_once(tmp_path):
+    e = saved(tmp_path)
+    e.edit(ID, {"op": "enter", "entry": {"kind": "confirmation", "max_over": "0.01"}})
+    d = rules(e)
+    assert d["result"]["composition"]["entry"] == {"kind": "confirmation", "max_over": "0.01"}
+    assert all(c.get("role") != "entry" for c in d["selection"]["criteria"])
+    e.edit(ID, {"op": "enter", "entry": {"kind": "trigger", "timeframe": "4h", "wait": "", "max_over": "0.005"},
+                "criterion": {"element": "m.close_vs_ema", "params": {"n": "21", "window": "1h"},
+                              "comparison": "closes_above", "values": []}})
+    d = rules(e)
+    assert d["result"]["composition"]["entry"] == {"kind": "trigger", "timeframe": "4h", "wait": "10", "max_over": "0.005"}
+    assert [c for c in d["selection"]["criteria"] if c.get("role") == "entry"] == [
+        {"element": "m.close_vs_ema", "params": {"n": "21", "window": "4h"}, "comparison": "closes_above", "values": [],
+         "role": "entry"}]
+
+
+def test_a_version_before_has_no_configuration_to_set(tmp_path):
+    from tests.test_strategies_initial_configurations import configs
+    e = saved(tmp_path, configs()["1-long-breakout-after-consolidation"])
+    with pytest.raises(ed.Refused, match="only a version on its units' closes"):
+        e.edit(ID, {"op": "configure", "configuration": {"kind": "signal", "timeframe": "Daily"}})
+
+
+def test_the_catalogue_says_the_structure_computed_on_1h_and_daily_for_such_a_version():
+    m = next(m for f in catalogue.payload()["families"] for m in f["metrics"] if m["id"] == "m.structure_abc")
+    by = {w["window"]: (w["status"], w.get("v2")) for w in m["windows"]}
+    assert by["1D"] == ("signal", "computed") and by["1h"] == ("signal", "computed") and by["4h"] == ("computed", None)
+    assert by["12h"] == ("signal", None)
+
+
+def test_a_name_hyperliquid_does_not_serve_is_said_so():
+    r = ev.Reading(coin="KPEPE", signal_candle_ms=0, at_ms=4 * ev.H4, closed_at_ms=4 * ev.H4, daily=[], four_hours=[])
+    row = preview._armed_row(route_b(), "KPEPE", r, ctx={"ctx": {"kPEPE": [0] * 5}}, capital={}, read=None,
+                             now_ms=4 * ev.H4, pacer=None, chart=None)
+    assert row["armed"]["state"] == "undecidable" and row["first"] == "KPEPE is not a Hyperliquid market name"
+
+
+@pytest.fixture(params=[400, 1280])
+def page(tmp_path, request):
+    playwright = pytest.importorskip("playwright.sync_api")
+    root, site = tmp_path / "root", tmp_path / "site"
+    saved(root)
+    p = site / "strategies" / ID / "edit" / "index.html"
+    p.parent.mkdir(parents=True)
+    p.write_text(builder_page.builder_page(ID, "Pullback in a trend"))
+    from openinterests.research.momentum_breakout import chart as mchart, ui
+    for name, text in ui.assets().items():
+        (site / name).write_text(text)
+    (site / mchart.LIBRARY_FILE).write_text(mchart.library())
+    editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
+    dash = _dashboard()
+    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
+    for s in (editor, front):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    pw = playwright.sync_playwright().start()
+    b = pw.chromium.launch()
+    pg = b.new_page(viewport={"width": request.param, "height": 900})
+    errors = []
+    pg.on("pageerror", lambda x: errors.append(str(x)))
+    pg.goto(f"http://127.0.0.1:{front.server_address[1]}/strategies/{ID}/edit/")
+    pg.wait_for_selector(".kcard")
+    yield pg, root
+    assert errors == []
+    b.close()
+    pw.stop()
+    for s in (editor, front):
+        s.shutdown()
+
+
+@pytest.mark.render
+def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(page):
+    p, root = page
+    #: THE UNITS AT A GLANCE, under the name, before the cards and the tabs (Vincent, checkpoint A)
+    assert p.inner_text("#btf") == "Setup Daily · Entry 1H"
+    box, cards = p.locator("#btf").bounding_box(), p.locator("#bsummary").bounding_box()
+    assert box["y"] < cards["y"] and box["y"] > p.locator("#bname").bounding_box()["y"]
+    assert "SETUP" in p.inner_text("#bcrit").upper() and "invalidation: Daily close under C" in p.inner_text("#bcrit")
+    assert "wait up to 10 Daily candles · 10 days" in p.inner_text("#bcrit")
+    p.locator("[data-sec=trade]:visible").first.click()
+    card = p.inner_text("#btrade .card")
+    for said in ("Setup · Daily\nPullback A-B-C", "invalidation · Daily close under C", "Entry · 1H\nBreakout · 6-candle high",
+                 "wait up to 10 Daily candles · 10 days · +0.5 % max", "Under C · Daily", "6 candles · 1H", "6 h"):
+        assert said in card, said
+    p.locator("#btrade [data-row=entry]").click()
+    p.wait_for_selector(".sheet")
+    assert p.locator('#blayer [data-seg="etf"] button[data-v="Daily"]').is_enabled()
+    p.locator('#blayer [data-seg="ekind"] button[data-v="confirmation"]').click()
+    p.locator("#blayer [data-sa='1']").click()
+    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    d = store.draft(root, ID)
+    assert d["result"]["composition"]["entry"] == {"kind": "confirmation", "max_over": "0.005"}
+    assert "At confirmation · +0.5 % max" in p.inner_text("#btrade .card")
+    assert p.inner_text("#btf") == "Daily · Entry at confirmation"
+
+
+@pytest.mark.render
+def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
+    """Vincent, checkpoint A: the setup's rules, its unit and its entry read and linked; an absent setup is an
+    incomplete configuration; the A–B–C left out is said."""
+    p, root = page
+    p.locator("[data-sec=trade]:visible").first.click()
+    p.locator("#btrade [data-row=configuration]").click()
+    p.locator("#blayer [data-unrule]").first.click()                              # the A–B–C out: what it changes, first
+    p.wait_for_selector("#blayer .bwarn")
+    warn = p.inner_text("#blayer .bwarn")
+    assert "A-B-C no longer in the setup" in warn and "The stop now beyond the signal candle" in warn and "The setup incomplete" in warn
+    assert [c["element"] for c in store.draft(root, ID)["selection"]["criteria"]][:1] == ["m.structure_abc"] \
+        if store.draft(root, ID) else True                                          # nothing written by the dry run
+    p.click("#bdoremove")
+    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    assert "A-B-C no longer in the setup" in p.inner_text("#bstatus")
+    assert "Setup · Daily\nIncomplete · no setup rule" in p.inner_text("#btrade .card") and "INCOMPLETE" in p.inner_text("#btrade .cardh").upper()
+    p.locator("#btrade [data-row=configuration]").click()
+    p.click("#baddsetup")
+    p.locator('#blayer .pick[data-pick="m.breakout_high"]').click()
+    assert p.locator('#blayer [data-seg="w"]').count() == 0                         # the setup's unit, nothing to choose
+    p.locator("#blayer [data-sa='1']").click()
+    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    setups = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "setup"]
+    assert [(c["element"], c["params"]["window"]) for c in setups] == [("m.breakout_high", "1D")]
+    card = p.inner_text("#btrade .card")
+    assert "Setup · Daily\nBreakout · 20-candle high" in card and "INCOMPLETE" not in p.inner_text("#btrade .cardh").upper()
+    assert p.inner_text("#btf") == "Setup Daily · Entry 1H"
+
+
+def test_a_name_is_resolved_against_the_names_hyperliquid_serves():
+    served = {"kPEPE": 0, "BTC": 0, "xyz:AMD": 0, "ABC": 0, "abc": 0}
+    assert preview.resolve(["KPEPE", "btc", "xyz:amd", "BTC", "ABC", "Abc", "NOPE"], served) == [
+        "kPEPE", "BTC", "xyz:AMD", "ABC", "Abc", "NOPE"]           # two names but for the case: kept as typed
+
+
+def test_a_dry_run_says_what_a_removal_would_change_and_writes_nothing(tmp_path):
+    e = saved(tmp_path)
+    got = e.edit(ID, {"op": "remove", "index": 0, "dry": True})
+    assert got["changed"][:2] == ["A-B-C no longer in the setup", "the stop now beyond the signal candle"]
+    assert got["incomplete"] == "a signal needs at least one Setup criterion" and store.draft(tmp_path, ID) is None
+
+
+@pytest.mark.render
+def test_the_configuration_s_levels_are_named_in_the_chart_never_in_the_price_column(page):
+    """Vincent, checkpoint A: « B · Daily », « C · Daily » and the trigger's level named IN the chart. A price line's
+    title shows only beside its axis label: the names are drawn in the chart itself, at their prices."""
+    from openinterests.research.strategies import plan_chart
+    p, root = page
+    bars = [{"t": 1_791_000_000_000 + i * 3_600_000, "o": 120, "h": 121, "l": 119, "c": 120.5} for i in range(60)]
+    plan = {"entry_tf": "1h", "signal_close_ms": bars[-1]["t"] + 3_600_000, "worst_entry": "121.36", "initial_stop": "116.29",
+            "target": {"price": "124.95", "kind": "Monthly Previous High"}, "direction": "long",
+            "configuration": {"kind": "structure", "timeframe": "Daily", "confirmed_ms": 0},
+            "structure": {"origin": "112.46", "entry": "124.95", "low": "116.3"}}
+    chart = plan_chart.payload(plan, bars, coin="SOL")
+    chart["named"].append({"price": 120.63, "title": "6-candle high"})
+    rows = [["Maximum buy price", "121.36", ""], ["Stop", "116.29", ""], ["Target", "124.95", ""], ["Risk-reward", "0.7 R", ""],
+            ["Execution", "Within the trader's limits today", ""]]
+    store.record_preview(root, ID, {"at_ms": 0, "on": "v1", "fingerprint": doc.fingerprint(store.load(root, ID, 1)), "coins": ["SOL"],
+                                    "result": {"instruments": [{"coin": "SOL", "selected": True, "verdicts": [], "plan_rows": rows,
+                                                                "chart": chart, "armed": {"state": "entry", "reasons": []}}]}})
+    p.reload()
+    p.wait_for_selector(".kcard")
+    p.locator("[data-sec=trade]:visible").first.click()
+    p.wait_for_selector("#bchart .bnamed", timeout=10000)
+    names = p.locator("#bchart .bnamed").all_inner_texts()
+    assert names == ["B · Daily", "C · Daily", "6-candle high"]
+    p.wait_for_timeout(600)
+    assert p.locator("#bchart .bnamed:visible").count() == 3
+    box, chart_box = p.locator("#bchart .bnamed").first.bounding_box(), p.locator("#bchart").bounding_box()
+    assert box["x"] < chart_box["x"] + chart_box["width"] / 2                       # in the chart, on the left
+
+
+@pytest.mark.render
+def test_an_entry_the_trader_would_refuse_says_so_in_the_preview(page):
+    p, root = page
+    rows = [["Maximum buy price", "0.58302", ""], ["Stop", "0.46507", ""], ["Target", "0.58888", ""], ["Risk-reward", "0.0 R", ""],
+            ["Execution", "Not executable today", "stop 20.2 % from the worst allowed entry price"]]
+    store.record_preview(root, ID, {"at_ms": 0, "on": "v1", "fingerprint": doc.fingerprint(store.load(root, ID, 1)), "coins": ["WLD"],
+                                    "result": {"instruments": [{"coin": "WLD", "selected": True, "verdicts": [], "plan_rows": rows,
+                                               "armed": {"state": "entry", "reasons": [], "configuration": {"kind": "structure",
+                                               "timeframe": "Daily", "confirmed_ms": 0}}}]}})
+    p.reload()
+    p.wait_for_selector(".kcard")
+    if p.viewport_size["width"] < 800:
+        p.click("#bsheet")
+    p.wait_for_selector('#bpv .bres[data-coin="WLD"]')
+    assert p.inner_text('#bpv .bres[data-coin="WLD"]').rstrip().endswith("not executable")
