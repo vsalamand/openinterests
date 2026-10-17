@@ -144,7 +144,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    garder v6, v7). *Opus* : tout le reste, sans revenir pour un choix ordinaire.
 4. **Le chantier « compléter l'expérience du swing trader »** : mandat préparé par Fable
    (`docs/machine/SWING-TRADER-EXPERIENCE-MANDATE.md`, cadrage `openinterests-reviews/25`, révision 2.1,
-   deux avis de revue favorables, revue ChatGPT favorable sur le mandat) ; **ratifié par Vincent le 2026-10-17**, décisions D1 – D5 portées ; **phase S1 ouverte**. Phase S1 en parallèle du chantier unité de temps, sans fichier partagé (lots 1a, 2 : chemin du
+   deux avis de revue favorables, revue ChatGPT favorable sur le mandat) ; **ratifié par Vincent le 2026-10-17**, décisions D1 – D5 portées ; **démarre une fois le chantier unité
+   de temps terminé** (Vincent, 2026-10-17). Phase S1 sans fichier partagé avec lui (lots 1a, 2 : chemin du
    négociant, pages Positions / Journal / Performance) ; phase S2 à la remise des fichiers du parcours
    Approve / Confirm, de `pages.py` et du moteur (après L5 et L7), sans attendre la phase C. Budget
    2 550 – 3 500 lignes, 9 – 13 jours, marge 1,5×, ligne d'arrêt au jour 20 de construction swing.
