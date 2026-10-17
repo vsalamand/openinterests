@@ -329,6 +329,9 @@ class Editor:
                 raise Refused(f"unknown operation {kind!r}")
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise Refused(f"operation {kind!r} malformed ({type(exc).__name__})") from None
+        #: A PLAN OF THEN SENT FOR A VERSION BEFORE (its page shown before the first edit): read in this draft's form,
+        #: its configuration its entry of then, entered at the confirmation, its other modules as chosen
+        rules = configuration.upgrade(rules)
         #: ONE ROLE CHOSEN, every other criterion takes its default (lot 6a); none chosen, nothing changes — a version
         #: on its units' closes reads its Setup and Entry: each criterion takes its role (timeframe mandate)
         from . import roles

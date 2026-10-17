@@ -93,14 +93,17 @@ def test_add_a_divergence_from_the_catalogue_with_a_way_back(page):
     p.click("#bsback")
     assert p.input_value("#bq") == "diverg"                                    # back to the catalogue, the search kept
     p.click("#blayer .pick[data-pick=divergence]")
-    for seg, v in (("cmp", "bullish"), ("p:indicator", "both"), ("w", "Daily")):
+    #: ON THE CONFIGURATION'S UNIT (timeframe mandate §1): Momentum's draft is a 4H structure — a Setup rule is 4H
+    for seg, v in (("cmp", "bullish"), ("p:indicator", "both"), ("w", "4h")):
         p.click(f'#blayer [data-seg="{seg}"] [data-v="{v}"]')
     p.click("#blayer [data-sa='1']")                                            # « Add »
     closed(p)
     c = draft(root)["selection"]["criteria"][-1]
-    assert (c["element"], c["comparison"], c["params"]) == ("divergence", "bullish", {"indicator": "both", "pivot": "2", "timeframe": "Daily"})
+    assert (c["element"], c["comparison"], c["params"], c["role"]) == (
+        "divergence", "bullish", {"indicator": "both", "pivot": "2", "timeframe": "4h"}, "setup")
+    #: A SETUP RULE ON ITS UNIT, its configuration's invalidation beside it (checkpoint A)
     card = p.locator("#bcrit .kcard", has_text="Divergence")
-    assert card.locator(".kval").inner_text() == "Bullish · Both · Daily" and card.locator(".d-long").count() == 1
+    assert card.locator(".kval").inner_text() == "4H · invalidation: 4H close under C" and card.locator(".d-long").count() == 1
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
@@ -130,19 +133,20 @@ def test_the_short_pullback_is_a_short_criterion_and_composes_short_above_c(page
     p.click("#blayer [data-sa='1']")                                            # « Add »
     closed(p)
     assert draft(root)["selection"]["criteria"][-1] == {"element": "m.structure_abc_short", "comparison": "confirmed",
-                                                         "values": [], "params": {"window": "4h"}}
-    card = p.locator("#bcrit .kcard", has_text="downtrend")
-    assert card.locator(".kval").inner_text() == "4H · B′→C′ ≥ 1 × ATR 14" and card.locator(".d-short").count() == 1
+                                                         "values": [], "params": {"window": "4h"}, "role": "setup"}
+    #: ITS NAME AS THE PLAN SAYS IT (checkpoint A): « Pullback A′-B′-C′ », a Setup rule on 4H
+    card = p.locator("#bcrit .kcard", has_text="Pullback A′-B′-C′")
+    assert card.locator(".kval").inner_text().startswith("4H · invalidation") and card.locator(".d-short").count() == 1
     sec(p, "trade")
     p.locator("#btrade .card .prow", has_text="Direction").click()
     p.click('#blayer [data-seg="dir"] [data-v="short"]')
     p.click("#blayer [data-sa='1']")
     closed(p)
     comp = draft(root)["result"]["composition"]
-    assert (comp["direction"], comp["entry"], comp["stop"], comp["target"]) == (
-        "short", {"kind": "structure"}, {"kind": "c"}, {"kind": "key_level"})
-    assert p.locator("#btrade .card .prow", has_text="Entry").locator(".pv").inner_text() == "Structure A′-B′-C′"
-    assert p.inner_text("#bsummary .sv >> nth=2") == "Short · Above C′ · Key level"
+    assert (comp["direction"], comp["configuration"], comp["stop"], comp["target"]) == (
+        "short", {"kind": "structure", "timeframe": "4h"}, {"kind": "c"}, {"kind": "key_level"})
+    assert p.locator("#btrade .card .prow[data-row=stop]").locator(".pv").inner_text() == "Above C′ · 4H"
+    assert "4H close above C′" in p.inner_text("#btrade .card .prow[data-row=configuration]")
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
@@ -216,12 +220,13 @@ def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
     closed(p)
     r = draft(root)["result"]
     assert r["kind"] == "plan:composed" and r["composition"]["stop"] == {"kind": "extreme_n", "n": "5"}
-    assert r["composition"]["entry"] == {"kind": "structure"}
-    assert p.locator("#btrade .card .prow[data-row=stop]").locator(".pv").inner_text() == "Low of last 5 candles"
+    #: THE DRAFT ON ITS UNITS' CLOSES (timeframe mandate §6): its configuration Momentum's 4H structure, entered at
+    #: the confirmation — written to be executed, never « not the one in service »
+    assert (r["composition"]["configuration"], r["composition"]["entry"]) == (
+        {"kind": "structure", "timeframe": "4h"}, {"kind": "confirmation", "max_over": "0.01"})
+    assert p.locator("#btrade .card .prow[data-row=stop]").locator(".pv").inner_text() == "Low of last 5 · 4H"
     run_preview(p, w)
-    p.wait_for_selector("#bwhy")
-    p.click("#bwhy")                                                             # every reason, short
-    assert "this composition is not the one in service" in p.inner_text("#blayer .why")
+    assert "this composition is not the one in service" not in p.inner_text("body")
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)

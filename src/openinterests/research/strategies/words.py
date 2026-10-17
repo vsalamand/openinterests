@@ -468,8 +468,34 @@ def summary(doc: dict, *, capital: "str | None" = None) -> list:
     return out
 
 
+def rule_name(c: dict) -> str:
+    """A SETUP OR ENTRY RULE IN THE TRADER'S WORDS (Vincent, checkpoint A, 2026-10-17): « Pullback A-B-C »,
+    « Breakout · 20-candle high », « Close above EMA 50 » — one name, the Builder's and the card's."""
+    e, p = c["element"], c.get("params") or {}
+    if e == "m.structure_abc":
+        return "Pullback A-B-C"
+    if e == "m.structure_abc_short":
+        return "Pullback A′-B′-C′"
+    if e == "m.breakout_high":
+        return f"Breakout · {p.get('n') or '20'}-candle high"
+    if e == "m.breakdown_low":
+        return f"Breakdown · {p.get('n') or '20'}-candle low"
+    if e == "m.close_vs_ema":
+        return f"Close {'above' if c.get('comparison') == 'closes_above' else 'below'} EMA {p.get('n')}"
+    label, _where, said = criterion(c)
+    return f"{label} · {said}"
+
+
+def _unit_word(c: dict) -> str:
+    """The unit whose closes judge the criterion, in the Builder's word — « 1H », « 4H », « Daily » —, or « »."""
+    from .configuration import WORDS, unit
+    return WORDS.get(unit(c), "")
+
+
 def of(doc: dict, *, capital: "str | None" = None) -> dict:
     """The words of a whole document, for the editor's page."""
     return {"universe": list(universe(doc)), "criteria": [list(criterion(c)) for c in doc["selection"]["criteria"]],
+            "rules": [rule_name(c) for c in doc["selection"]["criteria"]],
+            "units": [_unit_word(c) for c in doc["selection"]["criteria"]],
             "kind": KINDS[doc["result"]["kind"]], "result": result(doc), "risk": risk(doc, capital=capital),
             "sentence": sentence(doc, capital=capital), "summary": summary(doc, capital=capital)}
