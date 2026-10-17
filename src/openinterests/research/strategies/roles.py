@@ -60,8 +60,13 @@ def role(c: dict) -> str:
 #: all or none (`check`); the evaluation never reads them — every criterion must pass, whatever its role.
 CONTEXT, TRIGGER, ABSTAIN = "context", "trigger", "abstain"
 ROLES = (CONTEXT, TRIGGER, ABSTAIN)
+#: CONFIGURATION → ENTRY (timeframe mandate, 2026-10-17): a version on its units' closes names the trigger's events
+#: SETUP — they confirm its configuration — and adds ENTRY: the criteria its entry's unit judges after the
+#: confirmation. A version before keeps its words
+SETUP, ENTRY = "setup", "entry"
+ROLES_V2 = (CONTEXT, SETUP, ENTRY, ABSTAIN)
 #: their words on the page, the card and the Builder
-WORDS = {CONTEXT: "Context", TRIGGER: "Trigger", ABSTAIN: "Abstains when"}
+WORDS = {CONTEXT: "Context", TRIGGER: "Trigger", ABSTAIN: "Abstains when", SETUP: "Setup", ENTRY: "Entry"}
 #: AN ABSTENTION (Vincent, 2026-10-14): the author sets the ABSTENTION CONDITION itself (« abstains when 24h change
 #: > 30 % »); the version STORES its exact complement, the criterion that must pass (« ≤ 30 % »), so the evaluation
 #: is unchanged and passing means « not in the abstention condition ». Only a comparison whose complement is another
@@ -79,19 +84,29 @@ def declared(c: dict) -> "str | None":
     return c.get("role")
 
 
-def allowed(c: dict) -> tuple:
+def allowed(c: dict, v2: bool = False) -> tuple:
     """The roles the criterion may take: an event is the trigger; a condition context, or abstain when its
-    comparison has an exact complement (a level's close is not one); a retired element none."""
+    comparison has an exact complement (a level's close is not one); a retired element none. For a version on its
+    units' closes (`v2`), an event on a unit is Setup or Entry, and a condition on a unit may be Entry too (a close
+    above a level or an EMA, timeframe mandate §1)."""
     kind = role(c)
+    exact = kind == CONDITION and c.get("comparison") in COMPLEMENT and not c["element"].startswith("level.")
+    if v2:
+        from .configuration import unit
+        on = unit(c) is not None
+        if kind == EVENT:
+            return (SETUP, ENTRY) if on else ()
+        if kind == CONDITION:
+            return (CONTEXT,) + ((ENTRY,) if on else ()) + ((ABSTAIN,) if exact else ())
+        return ()
     if kind == EVENT:
         return (TRIGGER,)
     if kind == CONDITION:
-        exact = c.get("comparison") in COMPLEMENT and not c["element"].startswith("level.")
         return (CONTEXT, ABSTAIN) if exact else (CONTEXT,)
     return ()
 
 
-def check(criteria: list) -> list:
+def check(criteria: list, v2: bool = False) -> list:
     """`(index, error)` for each criterion whose role does not fit: an unknown role, a role its kind refuses, or a
     criterion without one in a version with roles."""
     if not any(isinstance(c, dict) and "role" in c for c in criteria):
@@ -102,18 +117,21 @@ def check(criteria: list) -> list:
             continue                                    # the criterion's own error says why
         if "role" not in c:
             out.append((i, "every criterion of a version with roles has one"))
-        elif c["role"] not in allowed(c):
-            out.append((i, f"{c['role']!r} not in {list(allowed(c))}"))
+        elif c["role"] not in allowed(c, v2):
+            out.append((i, f"{c['role']!r} not in {list(allowed(c, v2))}"))
     return out
 
 
-def fill(criteria: list) -> list:
+def fill(criteria: list, v2: bool = False) -> list:
     """Once one criterion has a role, each other without one — or with one its kind refuses — gets its default:
-    an event the trigger, a condition context; a word that is no role is left for validation to refuse. Without any role, untouched. In place; returned."""
-    if any("role" in c for c in criteria):
+    an event the trigger (for a version on its units' closes, Setup), a condition context; a word that is no role is
+    left for validation to refuse. Without any role, untouched — but for a version on its units' closes, whose
+    configuration reads its Setup criteria: each gets its default. In place; returned."""
+    if v2 or any("role" in c for c in criteria):
         for c in criteria:
-            if c.get("element") in ELEMENTS and c.get("role", CONTEXT) in ROLES and c.get("role") not in allowed(c):
+            if c.get("element") in ELEMENTS and c.get("role", CONTEXT) in (ROLES_V2 if v2 else ROLES) \
+                    and c.get("role") not in allowed(c, v2):
                 c.pop("role", None)
-                if allowed(c):
-                    c["role"] = allowed(c)[0]
+                if allowed(c, v2):
+                    c["role"] = allowed(c, v2)[0]
     return criteria

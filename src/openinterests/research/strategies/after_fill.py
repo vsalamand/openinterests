@@ -51,7 +51,10 @@ SAME_AS_STOP = {("c", "c"): "« C » is one price step from the stop beyond C",
 
 
 def entry_timeframe(comp: dict) -> str:
-    """The timeframe the exit reads: the structure's 4h, or the signal candle's."""
+    """The timeframe the exit reads: the structure's 4h, or the signal candle's — for a version on its units' closes,
+    its configuration's unit (« Daily close < C », timeframe mandate §3.6)."""
+    if comp.get("configuration"):
+        return comp["configuration"]["timeframe"]
     e = comp.get("entry") or {}
     return "4h" if e.get("kind") == "structure" else e.get("timeframe") or "4h"
 
@@ -60,7 +63,7 @@ def at_activation(doc: dict) -> "str | None":
     """Why a version's rule after the fill cannot be activated, or None (revision 2: 4h or Daily closes only)."""
     comp = (doc.get("result") or {}).get("composition") or {}
     m = comp.get("after_fill")
-    if not m or m.get("kind") == "hold" or entry_timeframe(comp) in TIMEFRAMES:
+    if not m or m.get("kind") == "hold" or entry_timeframe(comp) in TIMEFRAMES or comp.get("configuration"):
         return None
     return (f"the exit rule reads {entry_timeframe(comp)} closes; the engine runs at 4h closes: "
             f"an exit on candles is 4h or Daily only")
@@ -78,7 +81,8 @@ def check(module, comp: dict, criteria=()) -> list:
         return [] if set(module) == {"kind"} else [f"{p}: hold takes no parameter"]
     #: THE ENGINE RUNS AT 4H CLOSES (Vincent, 2026-10-14, revision 2): an exit on candles reads 4h or Daily ones only
     tf = entry_timeframe(comp)
-    if k in ("time_exit", "structural_exit") and tf not in TIMEFRAMES:
+    #: a version on its units' closes is judged at every hour's close: any of its units
+    if k in ("time_exit", "structural_exit") and tf not in TIMEFRAMES and not comp.get("configuration"):
         return [f"{p}: an exit on candles reads 4h or Daily closes only — the engine runs at 4h closes, "
                 f"this entry is {tf}"]
     if k == "time_exit":
@@ -87,6 +91,8 @@ def check(module, comp: dict, criteria=()) -> list:
     if k != "structural_exit":
         return [f"{p}.kind: {' or '.join(KINDS)}"]
     level, entry = module.get("level"), (comp.get("entry") or {}).get("kind")
+    if comp.get("configuration"):                       # a configuration reads as the entry of then
+        entry = "structure" if comp["configuration"]["kind"] == "structure" else "signal_candle"
     #: A LEVEL ONE PRICE STEP FROM THE STOP, BY CONSTRUCTION (revision 2): no price between them
     stop = comp.get("stop") or {}
     if (level, stop.get("kind")) in SAME_AS_STOP:

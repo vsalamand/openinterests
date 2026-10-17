@@ -1,0 +1,232 @@
+"""CONFIGURATION → ENTRY (timeframe mandate, ratified by Vincent 2026-10-17): a version on its units' closes
+(`document.last_closed`) reads its plan in three blocks.
+
+- CONFIGURATION — a STRUCTURE (A–B–C, a short's A′–B′–C′) or a SIGNAL (the criteria of role *Setup* passing at a
+  close), on its unit, 1h, 4h or Daily. Its INVALIDATION follows from its definition — a close of its unit beyond C
+  (a long under C, a short above C′), or beyond the far side of the signal candle — and any other is written in
+  `invalidation`, never implied: `{"close": "above" | "below", "of": "b" | "ema" | "level", …}`.
+- ENTRY — at the CONFIRMATION by default; or a TRIGGER: the criteria of role *Entry*, on a unit equal or shorter,
+  within a WAIT written in candles of the configuration (`wait`, proposed 10 for a structure, 3 for a signal —
+  proposals, never the engine's constants). `max_over` bounds the worst entry above (a short: below) the close.
+- PLAN — stop, Target, validity, rule after the fill, each with its unit: the validity in hours or in candles of the
+  entry's unit, the exit on the configuration's.
+
+`read` is THE COMPATIBILITY READER (§6): any version's configuration and entry — a version before reads as its
+entry of then, a 4h structure or a signal on its candle's unit, at the confirmation, WITHOUT invalidation — never
+written back, its fingerprint unchanged. `upgrade` turns a version's rules into this form, for the editor: only a
+version written or applied after the mandate carries it. Nothing here reads a file or the network."""
+from __future__ import annotations
+
+import copy
+from decimal import Decimal, InvalidOperation
+
+from . import composition as cp
+from .levels import NAMES
+
+UNITS = ("1h", "4h", "Daily")                                  # the shortest first
+STEP = {"1h": 3_600_000, "4h": 14_400_000, "Daily": 86_400_000}
+#: a unit's word on the page and the card
+WORDS = {"1h": "1H", "4h": "4H", "Daily": "Daily"}
+#: a criterion's unit, by its window (or a level's candle)
+OF_WINDOW = {"1h": "1h", "1H": "1h", "4h": "4h", "4H": "4h", "1D": "Daily"}
+KINDS = ("structure", "signal")
+ENTRIES = ("confirmation", "trigger")
+#: THE PROPOSED WAITS (§3.3): prefilled in the Entry sheet, editable; never read by the engine
+PROPOSED_WAIT = {"structure": "10", "signal": "3"}
+DEFAULT_MAX_OVER = "0.01"
+INVALIDATION_OF = ("b", "ema", "level")
+
+
+def unit(c: dict) -> "str | None":
+    """The unit whose closes judge the criterion `c`, or None (a window that is no candle: 24h, 7d, now…). The
+    engine's elements by their group: Daily, 4h, the key level's 4H close, a divergence's timeframe."""
+    e, p = c.get("element") or "", c.get("params") or {}
+    if e.startswith("daily."):
+        return "Daily"
+    if e.startswith("4h.") or e == "level.key":
+        return "4h"
+    if e == "divergence":
+        return {"1h": "1h", "4h": "4h", "Daily": "Daily"}.get(p.get("timeframe"))
+    return OF_WINDOW.get(p.get("candle") if e == "level.condition" else p.get("window"))
+
+
+def is_v2(comp: "dict | None") -> bool:
+    return isinstance(comp, dict) and "configuration" in comp
+
+
+def _num(x, lo, hi, *, whole=False) -> bool:
+    try:
+        v = Decimal(x)
+    except (InvalidOperation, TypeError, ValueError):
+        return False
+    return lo <= v <= hi and (not whole or v == v.to_integral_value())
+
+
+def _active(criteria, role) -> list:
+    return [c for c in criteria if isinstance(c, dict) and c.get("enabled") is not False and c.get("role") == role]
+
+
+def _invalidation(x, kind: str) -> "str | None":
+    if not isinstance(x, dict) or not all(isinstance(v, str) for v in x.values()) or x.get("close") not in ("above", "below"):
+        return "a close above or below a reference"
+    shape = {"b": {"close", "of"}, "ema": {"close", "of", "n"}, "level": {"close", "of", "level", "period"}}.get(x.get("of"))
+    if shape is None or set(x) != shape:
+        return f"a close beyond {', '.join(INVALIDATION_OF)} with its parameter"
+    if x["of"] == "b" and kind != "structure":
+        return "« B » needs a structure configuration"
+    if x["of"] == "ema" and not _num(x["n"], 2, 300, whole=True):
+        return "the EMA's length, a whole number from 2 to 300"
+    if x["of"] == "level" and (x["level"] not in NAMES or x["period"] not in cp.LEVEL_PERIODS):
+        return "a level of the matrix"
+    return None
+
+
+def check(comp, criteria=()) -> list:
+    """Every way the composition `comp` of a version on its units' closes departs from the model; empty when it
+    conforms. `criteria` are the version's, their roles *Setup* and *Entry* read here."""
+    p = "$.result.composition"
+    if not isinstance(comp, dict) or set(comp) - {"after_fill"} != {"direction", "configuration", "entry", "stop",
+                                                                      "target", "validity"}:
+        return [f"{p}: direction, configuration, entry, stop, target and validity"]
+    cfg, e = comp["configuration"], comp["entry"]
+    if not isinstance(cfg, dict) or not isinstance(e, dict):
+        return [f"{p}: the configuration and the entry are objects"]
+    errors = []
+    if comp["direction"] not in cp.DIRECTIONS:
+        errors.append(f"{p}.direction: long or short")
+    if set(cfg) - {"invalidation"} != {"kind", "timeframe"} or cfg["kind"] not in KINDS or cfg["timeframe"] not in UNITS:
+        return errors + [f"{p}.configuration: a structure or a signal on 1h, 4h or Daily"]
+    kind, tf = cfg["kind"], cfg["timeframe"]
+    inv = cfg.get("invalidation", [])
+    if not isinstance(inv, list):
+        errors.append(f"{p}.configuration.invalidation: a list")
+    else:
+        errors += [f"{p}.configuration.invalidation[{i}]: {why}" for i, x in enumerate(inv)
+                   if (why := _invalidation(x, kind)) is not None]
+    setups = _active(criteria, "setup")
+    if any(unit(c) != tf for c in setups):
+        errors.append(f"{p}.configuration: every Setup criterion on the configuration's unit, {WORDS[tf]}")
+    entries = _active(criteria, "entry")
+    if e.get("kind") == "confirmation":
+        if set(e) != {"kind", "max_over"} or not _num(e["max_over"], Decimal(0), Decimal("0.2")):
+            errors.append(f"{p}.entry: at the confirmation, a share 0–20 %")
+        if entries:
+            errors.append(f"{p}.entry: an Entry criterion needs the trigger entry")
+    elif e.get("kind") == "trigger":
+        if set(e) != {"kind", "timeframe", "wait", "max_over"} or e["timeframe"] not in UNITS \
+                or not _num(e["max_over"], Decimal(0), Decimal("0.2")):
+            errors.append(f"{p}.entry: a trigger on 1h, 4h or Daily and a share 0–20 %")
+        elif STEP[e["timeframe"]] > STEP[tf]:
+            errors.append(f"{p}.entry: the entry's unit equal to or shorter than the configuration's, {WORDS[tf]}")
+        elif any(unit(c) != e["timeframe"] for c in entries):
+            errors.append(f"{p}.entry: every Entry criterion on the entry's unit, {WORDS[e['timeframe']]}")
+        if not _num(e.get("wait"), 1, 500, whole=True):
+            errors.append(f"{p}.entry.wait: a whole number of {WORDS[tf]} candles, 1 to 500 — written, never implied")
+    else:
+        errors.append(f"{p}.entry.kind: {' or '.join(ENTRIES)}")
+    s, t, v = comp["stop"], comp["target"], comp["validity"]
+    if not all(isinstance(m, dict) for m in (s, t, v)):
+        return errors + [f"{p}: each module an object of strings"]
+    if s.get("kind") == "c" and kind != "structure":
+        errors.append(f"{p}.stop: « beyond C » needs a structure configuration")
+    elif s.get("kind") == "signal_extreme" and kind != "signal":
+        errors.append(f"{p}.stop: « beyond the signal candle » needs a signal configuration")
+    #: THE STOP, THE TARGET AND THE VALIDITY of the composer's options, read through the shape it knows; candles of
+    #: validity are the entry's, whatever the configuration
+    candles = v.get("kind") == "candles"
+    view = legacy_view(dict(comp, validity={"kind": "hours", "hours": "1"}) if candles else comp)
+    errors += [x for x in cp.check(view, has_structure=True, has_short_structure=True)
+               if not x.startswith((f"{p}.entry", f"{p}.stop: « beyond"))]
+    if candles and (set(v) != {"kind", "n"} or not _num(v["n"], 1, 500, whole=True)):
+        errors.append(f"{p}.validity: a whole number of candles of the entry's unit, 1 to 500")
+    if "after_fill" in comp:
+        from . import after_fill
+        errors += after_fill.check(comp["after_fill"], comp, criteria)
+    return errors
+
+
+def incomplete(doc: dict) -> "str | None":
+    """What a version on its units' closes still lacks to be judged — its configuration's Setup criteria, a trigger's
+    Entry criterion — or None. A draft may lack them; an activation may not (`store.cadence`)."""
+    comp = (doc.get("result") or {}).get("composition")
+    if not is_v2(comp):
+        return None
+    crit = doc["selection"]["criteria"]
+    setups, kind = _active(crit, "setup"), comp["configuration"]["kind"]
+    if kind == "structure":
+        want = "m.structure_abc" if comp["direction"] == "long" else "m.structure_abc_short"
+        if not any(c["element"] == want for c in setups):
+            return (f"a structure needs the {'A–B–C' if want == 'm.structure_abc' else 'A′–B′–C′'} criterion as Setup "
+                    f"on {WORDS[comp['configuration']['timeframe']]}")
+    elif not setups:
+        return "a signal needs at least one Setup criterion"
+    if comp["entry"]["kind"] == "trigger" and not _active(crit, "entry"):
+        return "a trigger needs at least one Entry criterion"
+    return None
+
+
+def legacy_view(comp: dict) -> dict:
+    """The composition as the composer's options read it, without its rule after the fill: its configuration as the
+    entry of then (a structure, or the signal candle on its unit), the stop, the Target and the validity as they are."""
+    cfg, e = comp["configuration"], comp["entry"]
+    entry = {"kind": "structure"} if cfg["kind"] == "structure" else {
+        "kind": "signal_candle", "timeframe": cfg["timeframe"], "max_over": e.get("max_over", DEFAULT_MAX_OVER)}
+    return {"direction": comp["direction"], "entry": entry, "stop": comp["stop"], "target": comp["target"],
+            "validity": comp["validity"]}
+
+
+def read(doc: dict) -> "dict | None":
+    """THE COMPATIBILITY READER: `{"configuration", "entry", "invalidates"}` of any version, or None (a watch, an
+    alert, the kept Daily breakout). A version before reads as its entry of then, at the confirmation, and
+    `invalidates` False: it has no invalidation, by definition or written (§6)."""
+    comp = cp.read(doc)
+    if comp is None:
+        return None
+    if is_v2(comp):
+        cfg = dict(comp["configuration"], invalidation=list(comp["configuration"].get("invalidation", [])))
+        e = comp["entry"]
+        entry = dict(e) if e["kind"] == "trigger" else dict(e, timeframe=cfg["timeframe"])
+        return {"configuration": cfg, "entry": entry, "invalidates": True}
+    e = comp["entry"]
+    if e["kind"] == "structure":
+        cfg = {"kind": "structure", "timeframe": "4h", "invalidation": []}
+        entry = {"kind": "confirmation", "timeframe": "4h"}
+    else:
+        cfg = {"kind": "signal", "timeframe": e["timeframe"], "invalidation": []}
+        entry = {"kind": "confirmation", "timeframe": e["timeframe"], "max_over": e["max_over"]}
+    return {"configuration": cfg, "entry": entry, "invalidates": False}
+
+
+def upgrade(rules: dict) -> dict:
+    """A version's rules in this form, for a version written after the mandate: the clock of its units' closes; a
+    plan composed of its configuration — its entry of then — entered at the confirmation, its other modules kept;
+    the roles *Trigger* read as *Setup*. A watch keeps no plan. Already in this form: returned as it is."""
+    from . import roles
+    from .document import LAST_CLOSED
+    out = copy.deepcopy(rules)
+    out["clock"] = LAST_CLOSED
+    crit = out["selection"]["criteria"]
+    for c in crit:
+        if c.get("role") == roles.TRIGGER:
+            c["role"] = roles.SETUP
+    roles.fill(crit, v2=True)
+    res = out["result"]
+    if res["kind"] not in ("plan:composed", "plan:4h-structure-long") or is_v2(res.get("composition")):
+        return out
+    doc = {"result": res, "risk": out["risk"]}
+    comp, seen = cp.read(doc), read(doc)
+    cfg = {"kind": seen["configuration"]["kind"], "timeframe": seen["configuration"]["timeframe"]}
+    new = dict(comp, configuration=cfg, entry={"kind": "confirmation", "max_over": comp["entry"].get("max_over", DEFAULT_MAX_OVER)})
+    #: THE STRUCTURE CRITERION ON ITS UNIT: the engine's 4h one read as the Builder's
+    for i, c in enumerate(crit):
+        if c.get("element") == "4h.structure_abc":
+            crit[i] = dict({"element": "m.structure_abc", "params": {"window": "4h"}, "comparison": "confirmed",
+                            "values": []}, **{k: c[k] for k in ("enabled", "role") if k in c})
+    out["result"] = {"kind": "plan:composed", "template": {}, "composition": new}
+    return out
+
+
+def span(n, tf: str) -> str:
+    """A number of candles of `tf` as a duration: « 10 days », « 6 h »."""
+    ms = int(n) * STEP[tf]
+    return f"{ms // STEP['Daily']} day{'s' if ms // STEP['Daily'] != 1 else ''}" if ms % STEP["Daily"] == 0 else f"{ms // 3_600_000} h"
