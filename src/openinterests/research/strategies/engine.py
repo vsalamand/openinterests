@@ -445,12 +445,10 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
                              klines=klines, observed=seen, kept=kept, approval=approval, sleep=sleep)
     if four:
         recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
-    else:
-        #: A RECOMMENDATION ISSUED AT AN HOUR THAT IS NO 4H CLOSE: its page's 4h candles kept now, not at the next 4h
-        new = {r["instrument"] for r in recommendations(root) if r.get("close") == rec.iso(close_ms)}
-        if new:
-            keep_candles(root, now_ms=now_ms, read=read, pacer=pacer, coins=new,
-                         have={c: x.four_hours for c, x in kept.items() if isinstance(x.four_hours, list) and x.four_hours})
+    elif issued:
+        #: A RECOMMENDATION ISSUED AT AN HOUR THAT IS NO 4H CLOSE: its page's rules read again (« Now ») and its 4h
+        #: candles kept at this pass, not at the next 4h close
+        recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
     keep_entry_candles(root, now_ms=now_ms, read=read, pacer=pacer,
                        have={c: (x.candles or {}).get("1h") for c, x in kept.items()})
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
@@ -738,16 +736,14 @@ def _running(root, r: dict) -> bool:
     return any(e.get("kind") == "filled" for e in ev_) and not any(e.get("kind") == "exit" for e in ev_)
 
 
-def keep_candles(root, *, now_ms: int, read, pacer=None, have=None, coins=None) -> list:
+def keep_candles(root, *, now_ms: int, read, pacer=None, have=None) -> list:
     """THE CANDLES OF EVERY MARKET WITH AN OPEN RECOMMENDATION OR A TRADE RUNNING (2026-10-13: IO's page read the
     candles Momentum's detection had stopped writing): the closed 4h candles, from `have` (this close's reads) or
-    one read each, kept where the pages read them (`chart.save_candles`). A failed read keeps the former file.
-    `coins`, when given, those markets alone (a recommendation issued at an hour that is no 4h close)."""
+    one read each, kept where the pages read them (`chart.save_candles`). A failed read keeps the former file."""
     from openinterests.research.momentum_breakout import chart
     close_ms = now_ms // H4 * H4
     done = []
-    for coin in sorted({r["instrument"] for r in live_recommendations(root, now_ms)
-                        if coins is None or r["instrument"] in coins}):
+    for coin in sorted({r["instrument"] for r in live_recommendations(root, now_ms)}):
         cs = (have or {}).get(coin)
         if not cs:
             try:

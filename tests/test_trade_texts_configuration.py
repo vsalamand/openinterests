@@ -42,3 +42,23 @@ def test_the_engine_writes_its_next_pass_and_the_markets_page_reads_it_as_a_file
     pass_at(root, BREAK)
     assert pages._next_close(root, BREAK + 5 * 60_000) == BREAK + H
     assert pages._next_close(root, BREAK + 2 * H) is None                            # passed: the 4h close, as before
+
+
+def test_why_says_the_setup_and_the_entry_each_with_its_unit(root):
+    """Seen on the checkpoint B replay: SOL's Why read « A-B-C confirmed · 1h » — the setup's rule on the entry's unit.
+    It says both moments, the Builder's names."""
+    from openinterests.research import recommendations as recs
+    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.research.strategies import store
+    from tests.test_strategies_hourly_engine import pass_at
+    put_in_service(root)
+    pass_at(root, CONF)
+    pass_at(root, BREAK)
+    [r] = engine.recommendations(root)
+    f = recs.as_fiche(r, events=[], now_ms=BREAK + H)
+    sig = trade_top.of(f, store.load(root, "pullback", 1))
+    assert sig["chart_tf"] == "1h" and [x[:2] for x in sig["events"]] == [
+        ["Setup · Daily", "Pullback A-B-C"], ["Entry · 1H", "Breakout · 6-candle high"]]
+    assert sig["events"][0][2].startswith("confirmed ") and sig["events"][1][2] == trade_top.paris_day(BREAK)
+    html = trade_view.event(sig)
+    assert html.count('class="ev"') == 2 and "Setup · Daily" in html and "A-B-C confirmed" not in html

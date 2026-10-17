@@ -60,8 +60,31 @@ def _criterion(doc: "dict | None", verdicts: list) -> tuple:
     return None, (verdicts[0] if verdicts else None)
 
 
+def _of_v2(f: dict, doc: dict, cfg: dict) -> dict:
+    """WHY, FOR A VERSION ON ITS UNITS' CLOSES (timeframe mandate §2): its two moments, each with its unit and the
+    Builder's names — « Setup · Daily » Pullback A-B-C · confirmed 29 Sep 02:00, then « Entry · 1H » Breakout ·
+    6-candle high · 6 Oct 00:00 (or « At confirmation »). The chart opens on the entry's unit."""
+    from . import configuration as cf, roles, words
+    seen = cf.read(doc)
+    crit = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False]
+    setup = " + ".join(words.rule_name(c) for c in crit if c.get("role") == roles.SETUP) or "Pullback A-B-C"
+    e = seen["entry"]
+    trig = (f.get("rec_signal") or {}).get("trigger") or {}
+    close = int(trig["signal_close_ms"]) if trig.get("signal_close_ms") else _close_ms(f)
+    entry = (" + ".join(words.rule_name(c) for c in crit if c.get("role") == roles.ENTRY)
+             if e["kind"] == "trigger" else "At confirmation")
+    tf = e["timeframe"]
+    return {"element": "configuration", "words": setup, "values": "", "timeframe": tf,
+            "chart_tf": CHART_TF.get(tf, "4h"), "when": paris_day(close) if close else "",
+            "events": [[f"Setup · {cf.WORDS[cfg['timeframe']]}", setup, f"confirmed {paris_day(int(cfg['confirmed_ms']))}"],
+                       [f"Entry · {cf.WORDS[tf]}", entry, paris_day(close) if close else ""]]}
+
+
 def of(f: dict, doc: "dict | None") -> "dict | None":
     """`{words, values, timeframe, chart_tf, when, element}` of a recommendation's plan, or None (no verdict)."""
+    cfg = (f.get("rec_signal") or {}).get("configuration")
+    if cfg and doc:
+        return _of_v2(f, doc, cfg)
     from openinterests.research.recommendations import readable
     from openinterests.research.strategies import levels as lv
     verdicts = (f.get("rec_signal") or {}).get("verdicts") or []
