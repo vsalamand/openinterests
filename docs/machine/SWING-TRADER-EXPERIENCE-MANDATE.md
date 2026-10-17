@@ -124,8 +124,7 @@ accepté). Cette perte reste ≤ le risque maximal par trade du Profil, celui qu
 valeur absolue. Le risque initial du R ne change jamais.
 
 **Une donnée manquante est visible comme telle.** Une position sans stop qui repose n'entre pas dans
-« At the stops » : « no stop resting » en ambre, comptée à part (« 1 without a stop »). Une marge par
-DEX non lue est un placeholder flou. La marge après le fill a trois états : vérifiée (« margin ✓ »),
+« At the stops » : « no stop resting » en ambre, comptée à part (« 1 without a stop »). Une marge par DEX **en cours de lecture** est un placeholder flou ; une **lecture échouée** est un état distinct — en ambre, avec l'heure de la dernière lecture réussie — jamais confondu avec le chargement ni avec $0 (forme exacte à juger en UX 1). La marge après le fill a trois états : vérifiée (« margin ✓ »),
 non lue (`margin_checked` avec `holds: null`, relue au cycle suivant, jamais « tient », jamais une
 fermeture), fautive (liquidation du mauvais côté : fermeture avec alerte, comme aujourd'hui).
 
@@ -168,15 +167,13 @@ dernier ; sans clôture depuis le fill : « no close yet » ; bougie illisible :
 seul** (les trois pages y sont entièrement construites ; `pages.py` les appelle en une ligne avec le
 compte et l'adresse déjà passés ; les lectures nouvelles — stops qui reposent, marge par DEX — se font
 dans `trades.py`)
-- Positions : carte « At the stops » (§1), carte « Usable » (Hyperliquid, xyz : chiffre ou placeholder
-  flou ; Long et Short), sous‑ligne « −$x to the stop » ou « no stop resting » en ambre, le PnL % reste
+- Positions : carte « At the stops » (§1), carte « Usable » (Hyperliquid, xyz : chiffre, placeholder flou pendant la lecture, état « illisible » distinct ; Long et Short), sous‑ligne « −$x to the stop » ou « no stop resting » en ambre, le PnL % reste
   à droite ; au bureau, les colonnes existantes plus Stop, At the stop, To the stop (balisage
   `<span class="col">` que la feuille attend à 900 px). Jamais « risque total » ni « perte maximale ».
 - Journal : motif sur chaque ligne (Target, Stop, Thesis exit, Time exit, By you, marge), version
   (« v1 »), durée (« 3 d », « 5 h ») ; filtre par stratégie en puces, « All » par défaut (D4).
 - Performance : par stratégie **et version** ; sous‑ligne « avg xR · worst run −yR · motifs comptés »
-  (pire série = la somme la plus négative d'une suite de R consécutifs, en R, jamais en $) ; carte
-  « Execution » avec les deux moyennes signées (since signal, limit → fill, nombre de fills) ;
+  (pire série = la somme la plus négative d'une suite de R consécutifs, en R, jamais en $) ; carte « Execution » en deux lignes, chacune avec son libellé et sa valeur (since signal, limit → fill, nombre de fills) ;
   « Reference · net » reste ce qu'elle est (Momentum ; « — » pour les autres) ; le nombre de trades
   reste à côté de chaque total, sans commentaire.
 - Exclu : export, périodes, drawdown en $, lecture de référence des versions du Builder.
@@ -219,6 +216,21 @@ dans `trades.py`)
   configuration armée (stratégie, ce qu'on attend, expiration en bougies, invalidation), par open
   interest (D3).
 - Exclu : heures calmes, favoris, nouvel état de stratégie, retrait d'unité.
+
+## 2bis · Ajustements ordinaires pour les vrais écrans (auto-revue de product designer)
+
+*Auto-revue des douze planches par Fable, 2026‑10‑17, note 3,5 / 5
+(`openinterests-reviews/25-swing-trader-experience/AUTO-REVUE.md`). Pistes retenues par Vincent le même jour,
+à construire dans les lots ci‑dessus et à présenter aux séances UX déjà prévues ; aucun cycle de cadrage ni
+checkpoint nouveau. Changements de forme : ni le plan, ni le budget, ni les exclusions ne bougent.*
+
+| Piste | Lot | Séance |
+|---|---|---|
+| La carte de position et ses protections **avant le graphique** ; Move stop, Reduce et Close accessibles sans défiler, au téléphone comme au bureau | 3 (et 4 pour les boutons) | UX 2 |
+| Les feuilles de confirmation **conservent « after »** (« At the stop after », « To the stop after ») pour distinguer l'état actuel du résultat envisagé ; les mêmes mots entre la page et les feuilles | 4 | UX 2 |
+| La carte **Execution en deux lignes**, chacune avec son libellé et sa valeur | 2 | UX 1 |
+| **Thesis** présente clairement la règle, son unité et la clôture vérifiée (valeur, niveau, heure), au lieu d'une ligne compacte | 3 | UX 2 |
+| Une **marge illisible** se distingue d'un chargement en cours (§1) | 2, 3 | UX 1, UX 2 |
 
 ## 3 · Deux chantiers en parallèle : fichiers, propriétaires, remise
 
