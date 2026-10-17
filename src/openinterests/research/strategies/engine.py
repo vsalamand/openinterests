@@ -27,7 +27,7 @@ from pathlib import Path
 from openinterests.research.momentum_breakout import pivot4h
 from openinterests.research.momentum_breakout import record as rec
 
-from . import after_fill, composer, composition, document as doc, momentum, store, trigger
+from . import after_fill, armed, composer, composition, document as doc, momentum, store, trigger
 from . import evaluate as ev
 from . import trade_top
 
@@ -228,7 +228,7 @@ def due(d: dict, close_ms: int) -> "str | None":
 
 
 def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str,
-                observed: bool = False, held=None) -> tuple:
+                observed: bool = False, held=None, states: "dict | None" = None) -> tuple:
     """(recommendations, {coin: why not}) for one version on its units' closes at the close `close_ms` (timeframe
     mandate §3): each market's configuration, armed from the candles (`arming.state`), and at its entry the plan.
 
@@ -237,7 +237,8 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
     - `held(coin, configuration id)`, the reason an entry is held back — a recommendation of this configuration
       still open, the configuration consumed by a fill, a trade running on the market — or None.
     - The record carries its configuration — identity, unit, confirmation, its invalidation — for the control
-      before the order and the page. Unknown is never a pass: an undecidable market is named."""
+      before the order and the page. Unknown is never a pass: an undecidable market is named.
+    `states`, when given, receives each market's state (`armed.update`)."""
     from dataclasses import replace
     from . import arming
     from . import configuration as cf
@@ -249,6 +250,8 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
     for coin, r in sorted(readings.items()):
         r = replace(r, closed_at_ms=close_ms)
         a = arming.state(d, r)
+        if states is not None:
+            states[coin] = a
         if a["state"] == arming.UNDECIDABLE:
             why[coin] = a["reasons"][0]
         if a["state"] != arming.ENTRY:
@@ -376,6 +379,8 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     if close_ms in done:
         return {"close_ms": close_ms, "status": "skipped"}
     begin_pass(root, now_ms=now_ms)
+    #: THE WAITS OF A VERSION NO LONGER IN SERVICE FALL (§3.4): « version retired »
+    armed.retire(root, store.running(root), close_ms=close_ms)
     _expire(root, now_ms)
     exits = watch(root, now_ms=now_ms, read=read, pacer=pacer)
     live, looked = active_documents(root), observed_documents(root)
@@ -528,8 +533,13 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
     if only is not None:                                 # the names typed, as Hyperliquid serves them
         only = set(preview.resolve(sorted(only), ctx.get("ctx") or {}))
 
+    hour = now_ms // HOUR * HOUR
+
     def markets(d):
         u = universe(d, ctx)
+        #: ONLY THE ENTRY'S UNIT CLOSED (§4): the markets armed alone, their universe judged again at the entry
+        if only is None and d["id"] not in watched and due(d, hour) == "entry":
+            return [c for c in armed.markets(root, d) if c in (ctx.get("ctx") or {})]
         if only is None:
             return u
         if outside is not None:
@@ -577,13 +587,22 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
                 return "a recommendation of this configuration is still open"
             return None
         return held
+
+    def consumed_for(d):
+        from openinterests.research import recommendations as _recs
+        return lambda coin, cid: any(
+            x["strategy"]["id"] == d["id"] and x["instrument"] == coin
+            and (x.get("configuration") or {}).get("id") == cid and _recs.filled(root, x["id"]) for x in every)
     issued, why = 0, {}
     for d in docs:
         mine = {c: readings[c] for c in markets(d) if c in readings}
         if doc.last_closed(d):
+            states = {}
             recs, notes = judge_armed(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
-                                      close_ms=now_ms // HOUR * HOUR, issued_at=issued_at,
-                                      observed=d["id"] in watched, held=held_for(d))
+                                      close_ms=hour, issued_at=issued_at, observed=d["id"] in watched,
+                                      held=held_for(d), states=states)
+            if d["id"] not in watched:
+                armed.update(root, d, states, close_ms=hour, consumed=consumed_for(d))
         else:
             recs, notes = judge(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
                                 close_ms=close_ms, issued_at=issued_at, observed=d["id"] in watched)
