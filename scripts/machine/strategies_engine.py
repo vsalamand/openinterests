@@ -69,7 +69,7 @@ def main(argv=None, environ=None, **seams) -> int:
     read = daily_cache.reader(root, seams.get("read", cd.read))
     out = engine.pass_close(root, now_ms=int(clock() * 1000), read=read,
                             contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"),
-                            approval=environ.get("OI_APPROVAL_DIR") or None)
+                            approval=environ.get("OI_APPROVAL_DIR") or None, sleep=sleep)
     #: THE OBSERVED VERSIONS' RECORDS (lot 3), apart from the circuit's folder: written here, never by the engine
     if out.get("observed"):
         from openinterests.research import observed
@@ -113,7 +113,7 @@ def _requests(root, *, clock, sleep, seams, approval=None) -> int:
                               read=daily_cache.reader(root, seams.get("read", cd.read)),
                               contexts=seams.get("contexts", capture.read), pacer=pacer, oi_at=seams.get("oi_at"),
                               requested_at=req.get("requested_at"), telegram=req.get("telegram") is not False,
-                              approval=approval)
+                              approval=approval, sleep=sleep)
         print(f"scan now {out['strategy']} on the close {out['close']}: "
               + (f"refused, {out['refused']}" if out.get("refused") else f"{out['issued']} recommendation(s)"), flush=True)
         warm_spot(root, known, now_ms=int(clock() * 1000), get=seams.get("spot_get"))

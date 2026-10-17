@@ -369,11 +369,13 @@ def tradable_dexes(root, capture) -> set:
         return set()
 
 
-def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None, approval=None) -> dict:
+def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None, approval=None,
+               sleep=None) -> dict:
     """One pass for the hour just closed (timeframe mandate §4: one hourly timer), its record appended to
     closes.jsonl: the versions a unit of which closed (`due`) are judged — a version before at the 4h close only,
     as always. `approval`, the approval's folder, says which recommendations were declined (`recommendations.
-    outstanding`); none: every one still valid is outstanding."""
+    outstanding`); none: every one still valid is outstanding. `sleep`, the wait between the re-reads of a candle not
+    served; none: no re-read within the pass."""
     close_ms = now_ms // HOUR * HOUR
     done = {c["close_ms"] for c in closes(root) if c["status"] != "manual"}
     if close_ms in done:
@@ -390,7 +392,8 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
         for c in range(max(done) + HOUR, close_ms, HOUR):
             if any(due(d, c) for d in live + looked):
                 _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
-    docs = [d for d in live if due(d, close_ms)]
+    #: A JUDGMENT WAITING FOR A CANDLE is judged again while its close is the last of its unit (§3.1)
+    docs = [d for d in live if due(d, close_ms) or (doc.last_closed(d) and armed.pending(root, d, close_ms))]
     watched = [d for d in looked if due(d, close_ms)]
     #: WHAT THE PAGES' CHECKLIST READS (`recheck`), at the 4h close as before
     four = close_ms % H4 == 0
@@ -406,12 +409,12 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     #: caller, never written here — this folder is the circuit's, and the pass record names the active ones only
     seen, kept = {}, {}
     issued, why = _judge_all(root, docs + watched, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
-                             klines=klines, observed=seen, kept=kept, approval=approval)
+                             klines=klines, observed=seen, kept=kept, approval=approval, sleep=sleep)
     if four:
         recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
              "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d),
-                             **({"judged": due(d, close_ms)} if doc.last_closed(d) else {})} for d in docs],
+                             **({"judged": due(d, close_ms) or "pending"} if doc.last_closed(d) else {})} for d in docs],
              "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
     _note_close(root, entry)
     _end_pass(root, close_ms)
@@ -419,7 +422,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
 
 
 def scan_now(root, ident: str, coins, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None,
-             requested_at=None, telegram: bool = True, approval=None) -> dict:
+             requested_at=None, telegram: bool = True, approval=None, sleep=None) -> dict:
     """SCAN NOW: the active strategy `ident` alone, on `coins` only, judged on the last 4h close — a version on its
     units' closes on the last close of each of its units, under the pass's rules (timeframe mandate §3.7): it can
     arm a configuration and enter it in one request; recorded « manual » — the close's automatic pass still runs.
@@ -434,7 +437,7 @@ def scan_now(root, ident: str, coins, *, now_ms: int, read, contexts, pacer=None
     _expire(root, now_ms)
     outside = {}
     issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines,
-                             only=set(coins), outside=outside, telegram=telegram, approval=approval)
+                             only=set(coins), outside=outside, telegram=telegram, approval=approval, sleep=sleep)
     d = docs[0]
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "manual", "strategy": ident, "issued": issued,
              "coins": list(coins), "outside": sorted(outside.get(ident, [])), "telegram": telegram,
@@ -520,8 +523,12 @@ def last_scan(root, ident: str) -> "dict | None":
     return next((c for c in reversed(closes(root)) if c["status"] == "manual" and c.get("strategy") == ident), None)
 
 
+#: THE BOUNDED RE-READ OF A CANDLE NOT SERVED (§3.1): two, 30 s apart
+REREADS, REREAD_S = 2, 30
+
+
 def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True,
-               kept=None, observed=None, approval=None) -> tuple:
+               kept=None, observed=None, approval=None, sleep=None) -> tuple:
     """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`);
     `kept`, when given, receives each market's reading. With `observed` (a dict), the observed versions among `docs`
     put their plans there, never in the circuit's folder."""
@@ -537,25 +544,27 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
 
     def markets(d):
         u = universe(d, ctx)
-        #: ONLY THE ENTRY'S UNIT CLOSED (§4): the markets armed alone, their universe judged again at the entry
-        if only is None and d["id"] not in watched and due(d, hour) == "entry":
-            return [c for c in armed.markets(root, d) if c in (ctx.get("ctx") or {})]
+        #: ONLY THE ENTRY'S UNIT CLOSED (§4): the markets armed alone, their universe judged again at the entry —
+        #: and those whose judgment waits for a candle; nothing of it closed: these alone
+        if only is None and d["id"] not in watched and doc.last_closed(d) and due(d, hour) != "configuration":
+            got = armed.markets(root, d, hour) if due(d, hour) == "entry" else armed.pending(root, d, hour)
+            return [c for c in got if c in (ctx.get("ctx") or {})]
         if only is None:
             return u
         if outside is not None:
             outside[d["id"]] = sorted(set(only) - set(u))
         return [c for c in u if c in only]
     coins = sorted({c for d in docs for c in markets(d)})
-    readings = {}
-    if coins:
+
+    def read_markets(coins):
         extra = {} if klines is None else {"klines": klines}
-        readings, _instants, _ = preview.readings(
+        return preview.readings(
             coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
             cvd=preview.cvd_intervals(*docs), intraday=preview.candle_intervals(*docs),
             comparators_4h=preview.needs_4h_comparators(*docs), oi_windows=preview.capture_needs(*docs)[0],
-            funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, one_thread=True, **extra)
-    if kept is not None:
-        kept.update(readings)
+            funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, one_thread=True,
+            compare=preview.needs_comparators(*docs), **extra)[0]
+    readings = read_markets(coins) if coins else {}
     full = {}
 
     def daily_full(coin):
@@ -594,10 +603,12 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             x["strategy"]["id"] == d["id"] and x["instrument"] == coin
             and (x.get("configuration") or {}).get("id") == cid and _recs.filled(root, x["id"]) for x in every)
     issued, why = 0, {}
-    for d in docs:
-        mine = {c: readings[c] for c in markets(d) if c in readings}
+
+    def issue(d, mine) -> dict:
+        """The version `d` judged on the readings `mine`, its recommendations written; its markets' states."""
+        nonlocal issued
+        states = {}
         if doc.last_closed(d):
-            states = {}
             recs, notes = judge_armed(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
                                       close_ms=hour, issued_at=issued_at, observed=d["id"] in watched,
                                       held=held_for(d), states=states)
@@ -606,11 +617,14 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
         else:
             recs, notes = judge(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
                                 close_ms=close_ms, issued_at=issued_at, observed=d["id"] in watched)
-        why[d["id"]] = notes
+        said = why.setdefault(d["id"], {})
+        for c in mine:
+            said.pop(c, None)
+        said.update(notes)
         if d["id"] in watched:
             observed[d["id"]] = {"close": rec.iso(close_ms), "at": issued_at, "version": d["version"],
                                  "sha256": doc.fingerprint(d), "plans": recs, "not_issued": notes}
-            continue
+            return states
         for r in recs:
             if r["id"] in known:                         # one recommendation per signal
                 continue
@@ -619,6 +633,33 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             known.add(r["id"])
             if _write_new(root, r):                      # a scan or a pass at the same time: the first kept
                 issued += 1
+        return states
+    late = {}
+    for d in docs:
+        st = issue(d, {c: readings[c] for c in markets(d) if c in readings})
+        if [c for c, a in st.items() if a.get("missing")]:
+            late[d["id"]] = (d, [c for c, a in st.items() if a.get("missing")])
+    #: A CANDLE NOT SERVED (§3.1): its markets alone read again within the pass, twice 30 s apart — the others
+    #: judged already, without waiting
+    for _ in range(REREADS):
+        wanted = sorted({c for _d, cs in late.values() for c in cs})
+        if not wanted or sleep is None:
+            break
+        sleep(REREAD_S)
+        try:
+            fresh = read_markets(wanted)
+        except Exception:                                # noqa: BLE001 — still undecidable, named; the next pass reads
+            break
+        readings.update(fresh)
+        nxt = {}
+        for ident, (d, cs) in late.items():
+            st = issue(d, {c: fresh[c] for c in cs if c in fresh})
+            still = [c for c in cs if (st.get(c) or {}).get("missing")]
+            if still:
+                nxt[ident] = (d, still)
+        late = nxt
+    if kept is not None:
+        kept.update(readings)
     return issued, why
 
 

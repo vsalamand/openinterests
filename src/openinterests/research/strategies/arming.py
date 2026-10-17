@@ -88,6 +88,24 @@ def r_candles(r: ev.Reading, cfg: dict) -> list:
     return [] if isinstance(got, str) else got[0]
 
 
+def missing(doc: dict, r: ev.Reading) -> "dict | None":
+    """THE DATA A JUDGMENT NEEDS (§3.1): for each unit the version reads — its configuration's, its entry's, its
+    criteria's — the candle that closed last at the judged instant. The first one not served, Daily first:
+    `{"unit", "close_ms", "why": « 1H candle closed 11:00 not served »}`; None when all are."""
+    seen = cf.read(doc)
+    units = {seen["configuration"]["timeframe"]} | {seen["entry"]["timeframe"]}
+    units |= {cf.unit(c) for c in doc["selection"]["criteria"] if c.get("enabled") is not False} - {None}
+    for u in sorted(units, key=lambda u: -cf.STEP[u]):
+        step = cf.STEP[u]
+        last = r.closed_at_ms // step * step
+        src = r.daily if u == "Daily" else r.four_hours if u == "4h" else (r.candles or {}).get("1h")
+        if isinstance(src, list) and any(k["t"] + step == last for k in src):
+            continue
+        hm = f"{last // 3_600_000 % 24:02d}:00"
+        return {"unit": u, "close_ms": last, "why": f"{cf.WORDS[u]} candle closed {hm} not served"}
+    return None
+
+
 def state(doc: dict, r: ev.Reading) -> dict:
     """The market's state at `r.closed_at_ms` for the version `doc` (one on its units' closes)."""
     seen = cf.read(doc)
@@ -101,6 +119,9 @@ def state(doc: dict, r: ev.Reading) -> dict:
     context = ev.evaluate(dict(doc, selection=dict(doc["selection"], criteria=rest)), r)
     out = {"state": NONE, "configuration": None, "reasons": [], "candles_left": None, "context": context,
            "entry_verdicts": None}
+    gap = missing(doc, r)
+    if gap is not None:                                 # unknown is never a pass, nor a « none »
+        return dict(out, state=UNDECIDABLE, reasons=[gap["why"]], missing=gap)
     #: the most recent configuration confirmed within the wait, newest first: confirmed at c when seen at c, not
     #: as the same one at the close before
     before = _confirmed(doc, r, cfg, last - n * step, long)

@@ -101,6 +101,15 @@ def funding_averages(root, coins, t: int) -> dict:
                 else "captures missing in the last 24 h") for c in coins}
 
 
+#: THE CRITERIA THAT READ BTC'S AND ETH'S DAILY CHANGES: none of them, no comparator read (timeframe mandate §3.1)
+COMPARED = ("daily.relative_strength_7d", "daily.relative_strength_24h_7d", "m.relative_strength")
+
+
+def needs_comparators(*docs) -> bool:
+    return any(c["element"] in COMPARED and c.get("enabled") is not False
+               for d in docs if d for c in d["selection"]["criteria"])
+
+
 def needs_4h_comparators(*docs) -> bool:
     return any(c["element"] == "m.relative_strength" and c["params"].get("window") == "4h"
                for d in docs if d for c in d["selection"]["criteria"])
@@ -126,14 +135,15 @@ def resolve(names, served) -> list:
 
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
              oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False, oi_windows=(),
-             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False) -> tuple:
+             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False, compare=True) -> tuple:
     """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself). The
     engine passes its own `limit` and the capture it already read (`ctx`), read once a close.
 
     ONE DECOMPRESSION PER DAY FILE (measured 2026-10-15): each market's open interest of 72 h and 24 h before
     decompressed a whole day file of captures again — two thirds of the engine pass's CPU. A caller that is ONE
     THREAD (`one_thread`: the engine) reads the markets' lookups within `capture.memo`, which is process-wide and
-    so never entered by the editor's threads; the funding average stays outside it (its 288 captures, not kept)."""
+    so never entered by the editor's threads; the funding average stays outside it (its 288 captures, not kept).
+    BTC's and ETH's Daily candles are read only when `compare` (the engine: a criterion names them)."""
     if not coins or len(coins) > limit:
         raise ValueError(f"a preview reads 1 to {limit} instruments")
     signal = now_ms // H4 * H4 - H4
@@ -151,7 +161,7 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
     #: beside those of the rule before, from the same read
     closed_at = now_ms // HOUR * HOUR
     comparators, closed = {}, {}
-    for n in ("BTC", "ETH"):
+    for n in ("BTC", "ETH") if compare else ():
         got = candles(n, "1d", indicators.WINDOW + 10)
         if not isinstance(got, str):
             for out, end in ((comparators, signal), (closed, closed_at)):

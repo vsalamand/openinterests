@@ -135,13 +135,25 @@ def test_the_plan_at_the_entry():
 
 def test_the_preview_says_entry_waiting_or_none_by_market():
     r = {"AVAX": reading(BREAK, daily((11.4, 10.9, 11.2))), "SOL": reading(CONF + 3 * H),
-         "BTC": reading(CONF + 3 * H, d=daily()[:-4])}
+         "BTC": reading(CONF + 3 * H, d=[_k(CONF - i * DAY, 10.5, 9.5, 10) for i in range(120, 0, -1)])}
     rows = {c: preview._armed_row(b_doc(), c, x, ctx={"sizes": {"AVAX": 2}}, capital={}, read=None, now_ms=BREAK,
                                   pacer=None, chart=None) for c, x in r.items()}
     assert [rows[c]["armed"]["state"] for c in ("AVAX", "SOL", "BTC")] == ["entry", "waiting", "none"]
     assert rows["SOL"]["armed"]["candles_left"] == 10 and rows["SOL"]["armed"]["configuration"]["structure"]["low"] == "9.0"
     assert [v["state"] for v in rows["SOL"]["verdicts"][1:]] == ["pass", "fail"]
     assert rows["BTC"]["first"] == "no setup confirmed · Daily"
+
+
+def test_a_candle_the_judgment_needs_not_served_is_named_never_a_none():
+    """§3.1: each unit's last closed candle at the judged instant — the Daily of 00:00 missing at 03:00, the 1h of
+    05:00 missing at 05:00: undecidable, named; nothing else is read into it."""
+    a = arming.state(b_doc(), reading(CONF + 3 * H, d=daily()[:-4]))
+    assert (a["state"], a["reasons"]) == (arming.UNDECIDABLE, ["Daily candle closed 00:00 not served"])
+    assert a["missing"]["unit"] == "Daily" and a["missing"]["close_ms"] == CONF
+    late = [k for k in hourly(BREAK) if k["t"] != BREAK - H]
+    a = arming.state(b_doc(), reading(BREAK, daily((11.4, 10.9, 11.2)), late))
+    assert (a["state"], a["reasons"], a["missing"]["close_ms"]) == (
+        arming.UNDECIDABLE, ["1H candle closed 05:00 not served"], BREAK)
 
 
 def test_a_version_before_is_never_armed():
