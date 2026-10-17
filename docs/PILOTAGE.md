@@ -91,10 +91,19 @@ l'empreinte du GO n'est déployé avant le bilan ou un checkpoint de Vincent. **
 lecture du VPS a été refusée par le classifieur de la session : 340 marchés servis, 76 au-dessus de 5 M$) ;
 L1 dernière bougie close par unité (#994, mergé) ; L2 A-B-C sur toute unité, égal au 4h actuel sur les 32
 détections enregistrées et les 24 plans (#995, mergé) ; L3 document v2 et lecteur de compatibilité (#996) ;
-L4a armement, plan v2 et aperçu ; L4b Builder. **Checkpoint A en attente de Vincent** : vrais écrans du
-Builder et de l'aperçu sur lectures Hyperliquid réelles, `openinterests-reviews/26-timeframe-checkpoint-a`
-(a4caa9c), quatre constats nommés au README du dossier. La bascule « toute version écrite est v2 » part avec
-le moteur horaire (L5) : avant lui, aucune version v2 n'est activable.
+L4a armement, plan v2 et aperçu ; L4b Builder (#999). **Checkpoint A validé par Vincent le 2026-10-17**
+(`openinterests-reviews/26-timeframe-checkpoint-a/pass3`, ca0b538) : grille des marchés et présentation de
+l'aperçu gardées telles quelles ; arrondi du stop « un pas sous C » corrigé pour les versions v2 seulement.
+**Phase B, moteur horaire (L5) construit et mergé le 2026-10-17** :
+- passe horaire, chaque version jugée aux clôtures de ses unités (#1003) ;
+- marchés armés et cycle de l'armement (#1004) ;
+- disponibilité des données, relecture bornée, capacité de 51 de poids par marché armé et par heure (#1005) ;
+- refus « setup invalidated » à l'Approve et au Confirm, sorties lues sur leur unité (#1006) ;
+- toute version écrite est v2, une v2 complète est activable, preuve des trente passes (#1007).
+
+**La PR `deploy/` du timer horaire, #1008 (étiquette `stop`), est à ratifier au checkpoint B ; `main` ne se
+déploie pas sans elle.** Suite : L7, les surfaces (page Trade sur l'unité d'entrée, carte Telegram,
+Next scan, fixtures), puis le checkpoint B.
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
@@ -127,16 +136,16 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    minimale (PR `deploy/`/workflows ratifiées par Vincent), le CVD spot agrégé Binance + Coinbase
    (écrans validés avant déploiement), la conclusion du mandat swing (lot 7). #964 part avec la
    prochaine livraison utile ; le contexte BTC/ETH reste optionnel.
-3. **Le chantier unité de temps** (mandat §0bis) : phase A construite (§2) ; **checkpoint A** :
-   Vincent valide en une fois les vrais écrans (`openinterests-reviews/26-timeframe-checkpoint-a`),
-   puis L4b se merge ; la phase B (moteur horaire, page Trade, Telegram) jusqu'au **checkpoint B**, un GO
-   Testnet ; la phase C (registre, unités Momentum retirées, PR `deploy/`) jusqu'au
+3. **Le chantier unité de temps** (mandat §0bis), **à terminer avant le chantier swing** (Vincent,
+   2026-10-17) : phase A et checkpoint A faits ; phase B en cours, moteur horaire L5 mergé, L7 (page
+   Trade, Telegram, Next scan) puis le **checkpoint B**, un GO Testnet avec la PR `deploy/` #1008 ; la phase C (registre, unités Momentum retirées, PR `deploy/`) jusqu'au
    **checkpoint C**. Budget 3 100 – 4 350 lignes, 8 – 12 jours, marge 1,5×, ligne d'arrêt au
    jour 18. *Vincent* : les trois checkpoints, la PR `deploy/`, le sort de Momentum (archiver,
    garder v6, v7). *Opus* : tout le reste, sans revenir pour un choix ordinaire.
 4. **Le chantier « compléter l'expérience du swing trader »** : mandat préparé par Fable
    (`docs/machine/SWING-TRADER-EXPERIENCE-MANDATE.md`, cadrage `openinterests-reviews/25`, révision 2.1,
-   deux avis de revue favorables, revue ChatGPT favorable sur le mandat) ; **ratifié par Vincent le 2026-10-17**, décisions D1 – D5 portées ; **phase S1 ouverte**. Phase S1 en parallèle du chantier unité de temps, sans fichier partagé (lots 1a, 2 : chemin du
+   deux avis de revue favorables, revue ChatGPT favorable sur le mandat) ; **ratifié par Vincent le 2026-10-17**, décisions D1 – D5 portées ; **démarre une fois le chantier unité
+   de temps terminé** (Vincent, 2026-10-17). Phase S1 sans fichier partagé avec lui (lots 1a, 2 : chemin du
    négociant, pages Positions / Journal / Performance) ; phase S2 à la remise des fichiers du parcours
    Approve / Confirm, de `pages.py` et du moteur (après L5 et L7), sans attendre la phase C. Budget
    2 550 – 3 500 lignes, 9 – 13 jours, marge 1,5×, ligne d'arrêt au jour 20 de construction swing.
