@@ -111,9 +111,10 @@ def page(tmp_path, request):
     p = site / "strategies" / ID / "edit" / "index.html"
     p.parent.mkdir(parents=True)
     p.write_text(builder_page.builder_page(ID, "Pullback in a trend"))
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.research.momentum_breakout import chart as mchart, ui
     for name, text in ui.assets().items():
         (site / name).write_text(text)
+    (site / mchart.LIBRARY_FILE).write_text(mchart.library())
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
     dash = _dashboard()
     dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
@@ -202,3 +203,33 @@ def test_a_dry_run_says_what_a_removal_would_change_and_writes_nothing(tmp_path)
     got = e.edit(ID, {"op": "remove", "index": 0, "dry": True})
     assert got["changed"][:2] == ["A-B-C no longer in the setup", "the stop now beyond the signal candle"]
     assert got["incomplete"] == "a signal needs at least one Setup criterion" and store.draft(tmp_path, ID) is None
+
+
+@pytest.mark.render
+def test_the_configuration_s_levels_are_named_in_the_chart_never_in_the_price_column(page):
+    """Vincent, checkpoint A: « B · Daily », « C · Daily » and the trigger's level named IN the chart. A price line's
+    title shows only beside its axis label: the names are drawn in the chart itself, at their prices."""
+    from openinterests.research.strategies import plan_chart
+    p, root = page
+    bars = [{"t": 1_791_000_000_000 + i * 3_600_000, "o": 120, "h": 121, "l": 119, "c": 120.5} for i in range(60)]
+    plan = {"entry_tf": "1h", "signal_close_ms": bars[-1]["t"] + 3_600_000, "worst_entry": "121.36", "initial_stop": "116.29",
+            "target": {"price": "124.95", "kind": "Monthly Previous High"}, "direction": "long",
+            "configuration": {"kind": "structure", "timeframe": "Daily", "confirmed_ms": 0},
+            "structure": {"origin": "112.46", "entry": "124.95", "low": "116.3"}}
+    chart = plan_chart.payload(plan, bars, coin="SOL")
+    chart["named"].append({"price": 120.63, "title": "6-candle high"})
+    rows = [["Maximum buy price", "121.36", ""], ["Stop", "116.29", ""], ["Target", "124.95", ""], ["Risk-reward", "0.7 R", ""],
+            ["Execution", "Within the trader's limits today", ""]]
+    store.record_preview(root, ID, {"at_ms": 0, "on": "v1", "fingerprint": doc.fingerprint(store.load(root, ID, 1)), "coins": ["SOL"],
+                                    "result": {"instruments": [{"coin": "SOL", "selected": True, "verdicts": [], "plan_rows": rows,
+                                                                "chart": chart, "armed": {"state": "entry", "reasons": []}}]}})
+    p.reload()
+    p.wait_for_selector(".kcard")
+    p.locator("[data-sec=trade]:visible").first.click()
+    p.wait_for_selector("#bchart .bnamed", timeout=10000)
+    names = p.locator("#bchart .bnamed").all_inner_texts()
+    assert names == ["B · Daily", "C · Daily", "6-candle high"]
+    p.wait_for_timeout(600)
+    assert p.locator("#bchart .bnamed:visible").count() == 3
+    box, chart_box = p.locator("#bchart .bnamed").first.bounding_box(), p.locator("#bchart").bounding_box()
+    assert box["x"] < chart_box["x"] + chart_box["width"] / 2                       # in the chart, on the left

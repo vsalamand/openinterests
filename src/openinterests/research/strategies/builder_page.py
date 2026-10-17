@@ -117,6 +117,8 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".prow:last-child{border-bottom:0}.prow:hover{background:#141418}.pk{width:110px;flex:none;color:#9A9A96}.pv{flex:1;min-width:0;font-weight:500}"
        ".btf{display:inline-flex;align-items:center;margin:8px 0 2px;padding:5px 12px;border-radius:8px;background:#F2F2F0;color:#0B0B0D;"
        "font-weight:600;font-size:15px;letter-spacing:.01em}.btf[hidden]{display:none}"
+       "#bchart{position:relative}.bnamed{position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:#C9C9C4;"
+       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px}"
        ".bempty.slim{height:52px}.pv.bad{color:#FBBF24}.bwarn{border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);border-radius:12px;"
        "padding:12px 14px;margin-bottom:14px}.bwarn ul{margin:6px 0 10px;padding-left:18px}.bwarnb{display:flex;gap:8px;justify-content:flex-end}"
        ".srule{padding:0}.srule .pv{background:none;border:0;color:inherit;font:inherit;font-weight:500;text-align:left;padding:12px 14px;cursor:pointer}"
@@ -758,7 +760,17 @@ SCRIPT = r"""
         c.oiSeries.createPriceLine({price: x[0], color: x[1], lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: x[2]}); });
       //: A CONFIGURATION'S LEVELS AND ITS TRIGGER'S, NAMED IN THE CHART — never a new label in the price column
       (cp.named || []).forEach(function (x) {
-        c.oiSeries.createPriceLine({price: x.price, color: "#8b98a7", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: false, title: x.title}); });
+        c.oiSeries.createPriceLine({price: x.price, color: "#8b98a7", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: false, title: ""}); });
+      //: THEIR NAMES IN THE CHART, at their prices on the left (a price line's title shows only beside its axis label)
+      var host = el("bchart"), tags = (cp.named || []).map(function (x) {
+        var n = document.createElement("span"); n.className = "bnamed"; n.textContent = x.title; n.hidden = true; host.appendChild(n); return n; });
+      function place() {
+        (cp.named || []).forEach(function (x, k) { var y = c.oiSeries.priceToCoordinate(x.price);
+          tags[k].hidden = y === null; if (y !== null) tags[k].style.top = Math.round(y - 17) + "px"; }); }
+      requestAnimationFrame(function () { requestAnimationFrame(place); });
+      setTimeout(place, 400);                              // once the price scale has settled
+      if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(place); }).observe(host);
+      c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(place); });
       window.__oiTrade = row.chart;
     }
   }
