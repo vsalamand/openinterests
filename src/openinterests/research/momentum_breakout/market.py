@@ -810,7 +810,8 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
             #: THE SIGNAL'S TIMEFRAME FIRST AND ITS TRIGGER DRAWN (Vincent, 2026-10-13)
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
-                     abc=(trig or {}).get("abc") or p["abc"], abc_tf_s=(trig or {}).get("abc_tf_s"),
+                     abc=(trig or {}).get("abc") or p["abc"],
+                     **({"abc_tf_s": trig["abc_tf_s"]} if (trig or {}).get("abc_tf_s") else {}),
                      cvd=_cvd_param(top))
         p = dict(p, net=net, keys=chart.key_levels(f, float(n["basis"])),
                  held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
@@ -961,7 +962,8 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
         if p:
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
-                     abc=(trig or {}).get("abc") or p["abc"], abc_tf_s=(trig or {}).get("abc_tf_s"),
+                     abc=(trig or {}).get("abc") or p["abc"],
+                     **({"abc_tf_s": trig["abc_tf_s"]} if (trig or {}).get("abc_tf_s") else {}),
                      cvd=_cvd_param(top))
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,

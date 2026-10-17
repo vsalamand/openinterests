@@ -674,9 +674,10 @@ class Notifier:
         return None
 
     def _groups(self, rs: list) -> dict:
-        """The recommendations by pass: ONE LIST PER 4H CLOSE FOR EVERY STRATEGY (Vincent, 2026-10-16: « une liste
-        par stratégie par clôture → beaucoup de messages »), a scan's by its instant — each line a proposition, in
-        the order of its strategy, then of its market."""
+        """The recommendations by pass: ONE LIST PER CLOSE FOR EVERY STRATEGY (Vincent, 2026-10-16: « une liste
+        par stratégie par clôture → beaucoup de messages »; an hourly close since the timeframe mandate, §4: « Close ·
+        11:00 Paris »), a scan's by its instant — each line a proposition, in the order of its strategy, then of its
+        market."""
         from openinterests.research.strategies import engine
         scans = {c.get("at") for c in engine.closes(self.root) if c.get("status") == "manual"}
         out = {}
@@ -685,7 +686,7 @@ class Notifier:
             key = f"scan@{r['issued_at']}" if scan else f"close@{r['close']}"
             g = out.setdefault(key, {"at_ms": _ms(r["issued_at"]), "recs": [],
                                      "moment": (f"Scan · {_paris_hm(_ms(r['issued_at']))} Paris" if scan
-                                                else f"4h close · {_paris_hm(_ms(r['close']))} Paris")})
+                                                else f"Close · {_paris_hm(_ms(r['close']))} Paris")})
             g["at_ms"] = min(g["at_ms"], _ms(r["issued_at"]))
             g["recs"].append(r)
         for g in out.values():

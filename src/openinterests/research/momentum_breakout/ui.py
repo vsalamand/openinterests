@@ -527,7 +527,8 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None) -> str:
+def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
+                  next_close_ms: "int | None" = None) -> str:
     """The home page's body: header, then the plans tradable now (Vincent, 2026-10-13): no position — Positions
     lists them —, no plan whose stop the price has crossed, none on a market where a position is open, whatever
     its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's.
@@ -535,7 +536,8 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
     `oi_before`: `{coin: open interest}` of the capture 24 hours before, the OI 24h column's base."""
     ctx = (capture or {}).get("ctx", {})
     last = scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None
-    nxt = next_scan_ms(now_ms)
+    #: THE NEXT PASS THAT JUDGES A STRATEGY IN SERVICE (timeframe mandate §4), given; the next 4h close otherwise
+    nxt = next_scan_ms(now_ms) if next_close_ms is None else next_close_ms + SCAN_DELAY_MS
     head = (f'<div class="stratrow"><span class="grow"></span>'
             f'<a class="iconbtn" href="search.html" aria-label="Search">{ICON_SEARCH}</a></div>'
             f'<div class="scanline"><span><i class="dot"></i>Last scan '
@@ -612,11 +614,12 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None) -> dict:
+def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
+          next_close_ms: "int | None" = None) -> dict:
     """The pages of the frozen UX this delivery writes: the Screener at the home page and at its former
     address, and the search. Positions is `trades.pages`' — one source (2026-10-13)."""
     home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
                                                        testnet_marks=testnet_marks, now_ms=now_ms, held=held,
-                                                       oi_before=oi_before))
+                                                       oi_before=oi_before, next_close_ms=next_close_ms))
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}

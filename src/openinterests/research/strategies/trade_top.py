@@ -345,6 +345,24 @@ def trigger_words(c: dict) -> str:
     return f"{label} · {where}"
 
 
+def _groups_v2(doc: dict, crits: list) -> list:
+    """A VERSION ON ITS UNITS' CLOSES (timeframe mandate §4): « Setup » and « Entry » in the place of « Trigger » —
+    each with its unit and the Builder's names (`words.rule`): « Daily · Pullback A-B-C », « 1H · Breakout ·
+    6-candle high » or « Daily · At confirmation » —, then Context and Abstains when as before."""
+    from . import configuration as cf, roles, words
+    seen = cf.read(doc)
+    unit = cf.WORDS[seen["configuration"]["timeframe"]]
+    setup = [words.rule_name(c) for c in crits if c.get("role") == roles.SETUP]
+    e = seen["entry"]
+    entry = ([f"{cf.WORDS[e['timeframe']]} · " + " + ".join(words.rule_name(c) for c in crits if c.get("role") == roles.ENTRY)]
+             if e["kind"] == "trigger" else [f"{unit} · At confirmation"])
+    out = [[roles.WORDS[roles.SETUP], [f"{unit} · " + " + ".join(setup)] if setup else []],
+           [roles.WORDS[roles.ENTRY], entry],
+           [roles.WORDS[roles.CONTEXT], [f"{named(c)} {_rule(c)}" for c in crits if c.get("role") == roles.CONTEXT]],
+           [roles.WORDS[roles.ABSTAIN], [abstains_when(c) for c in crits if c.get("role") == roles.ABSTAIN]]]
+    return [x for x in out if x[1]]
+
+
 def groups(doc: "dict | None") -> "list | None":
     """`[[« Context », texts], [« Trigger », texts], [« Abstains when », texts]]` — each group with a criterion, its
     texts in the version's order — of a version with roles; None without (the card then reads as before). The
@@ -354,6 +372,9 @@ def groups(doc: "dict | None") -> "list | None":
     crits = [c for c in ((doc or {}).get("selection") or {}).get("criteria", []) if c.get("enabled") is not False]
     if not any("role" in c for c in crits):
         return None
+    from .document import last_closed
+    if last_closed(doc):
+        return _groups_v2(doc, crits)
     say = {roles.CONTEXT: lambda c: f"{named(c)} {_rule(c)}", roles.TRIGGER: trigger_words, roles.ABSTAIN: abstains_when}
     out = [[roles.WORDS[g], [say[g](c) for c in crits if c.get("role") == g]] for g in roles.ROLES]
     return [x for x in out if x[1]]

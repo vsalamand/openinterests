@@ -364,6 +364,34 @@ def observed_documents(root) -> list:
     return [store.load(root, ident, v) for ident, v in sorted(store.observed(root).items())]
 
 
+def next_close_ms(root, now_ms: int) -> "int | None":
+    """NEXT SCAN (timeframe mandate §4): the next close a pass judges a version in service at — a version before at
+    the 4h close, one on its units' closes at each of its units' — within a day; None when none is in service or
+    the store is unread."""
+    try:
+        docs = active_documents(root) + observed_documents(root)
+    except Exception:                                   # noqa: BLE001 — unread: no next scan said
+        return None
+    for h in range(1, 25):
+        c = (now_ms // HOUR + h) * HOUR
+        if any(due(d, c) for d in docs):
+            return c
+    return None
+
+
+NEXT_FILE = "next-pass.json"
+
+
+def _note_next(root, now_ms: int) -> None:
+    """The next close a pass judges a version in service at, for the pages (`momentum_breakout.pages`)."""
+    p = _dir(root) / NEXT_FILE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps({"close_ms": next_close_ms(root, now_ms)}))
+    import os
+    os.replace(tmp, p)
+
+
 def tradable_dexes(root, capture) -> set:
     """The HIP-3 dexes the active strategies can trade at this close — their markets on the latest capture —
     which Profile › Capital and risk shows even empty; empty when unread (display only, never an order)."""
@@ -407,6 +435,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0,
                  **({"exit_rules": exits} if exits else {})}
         _note_close(root, entry)
+        _note_next(root, now_ms)
         _end_pass(root, close_ms)
         return entry
     #: ONE PASS, ONE READ (lot 3): the observed versions judged with the active ones; their plans returned to the
@@ -423,6 +452,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
                              **({"judged": due(d, close_ms) or "pending"} if doc.last_closed(d) else {})} for d in docs],
              "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
     _note_close(root, entry)
+    _note_next(root, now_ms)
     _end_pass(root, close_ms)
     return dict(entry, observed=seen) if watched else entry
 

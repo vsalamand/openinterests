@@ -188,7 +188,7 @@ def test_one_common_list_per_close_for_every_strategy_with_one_open_button_per_p
     props = s.proposals()
     assert {p["strategy_id"] for p in props} == {"rec:ttttt", "rec:fade"} and {p["message_id"] for p in props} == {mid}
     head, fade, ttttt = msg["text"].split("\n\n")[:3]
-    assert head.splitlines()[0] == "<b>4h close · 14:00 Paris</b>"
+    assert head.splitlines()[0] == "<b>Close · 14:00 Paris</b>"
     #: NO REPETITION (Vincent, 2026-10-16): ONE subheader per strategy and side, its markets under it
     assert fade.splitlines() == ["<b>Divergence fade · Short</b>", "<b>ETH</b>", "<b>SOL</b>"]
     assert ttttt.splitlines() == ["<b>Ttttt · Long</b>", "<b>ETH</b>", "<b>SOL</b>"]
@@ -208,7 +208,7 @@ def test_the_list_says_each_proposition_s_own_reason_when_they_differ():
     list's propositions do not share one reason — a Testnet order's line says none; one shared reason stays the
     list's own line, as validated."""
     from decimal import Decimal as D
-    group = {"moment": "4h close · 14:00 Paris", "at_ms": NOW_S * 1000}
+    group = {"moment": "Close · 14:00 Paris", "at_ms": NOW_S * 1000}
     eth = a_short("ETH", "2521.4", "2551.2", "2461.8", "0.1678", "5.00")
     rows = [{"r": SOL, "state": "to decide", "rr": None, "off": None},
             {"r": eth, "state": "to decide", "rr": D("2.1"), "off": "not listed on Testnet"}]
@@ -225,7 +225,7 @@ def test_the_list_says_each_proposition_s_own_reason_when_they_differ():
 def test_a_market_s_validity_only_when_it_differs_from_the_list_s():
     """The list's validity once — the one most of its markets share —, a market's own only when it differs; one all
     the markets of a subheader share, said once on that subheader."""
-    group = {"moment": "4h close · 14:00 Paris", "at_ms": NOW_S * 1000}
+    group = {"moment": "Close · 14:00 Paris", "at_ms": NOW_S * 1000}
     sooner = VALID_MS - 12 * 3_600_000
     eth = a_short("ETH", "2521.4", "2551.2", "2461.8", "0.1678", "5.00")
     sol = a_short("SOL", "110.93", "112.52", "107.75", "3.14", "4.99")
@@ -287,7 +287,7 @@ def test_ten_propositions_are_one_message_as_validated(tmp_path):
     s.run()
     [(mid, msg)] = s.double.envoyes.items()
     rows = "\n".join(f"<b>K{i:03d}</b>" for i in range(5))
-    assert msg["text"] == ("<b>4h close · 14:00 Paris</b>\n⏰ Valid until <b>Sun 11 Oct, 14:00</b>\n"
+    assert msg["text"] == ("<b>Close · 14:00 Paris</b>\n⏰ Valid until <b>Sun 11 Oct, 14:00</b>\n"
                            "<b>⛔ Recommendations only: no order can be sent (Testnet orders are off).</b>\n\n"
                            f"<b>Divergence fade · Short</b>\n{rows}\n\n<b>Ttttt · Long</b>\n{rows}\n\n"
                            '<a href="http://127.0.0.1:8787/">Markets ›</a>')
@@ -312,7 +312,7 @@ def test_a_hundred_and_fifty_propositions_are_consecutive_messages_each_within_t
     for i, (mid, msg) in enumerate(msgs):
         assert visible_units(msg["text"]) <= TEXT_UNITS and len(buttons_of(msg)) <= BUTTONS
         first = msg["text"].split("\n")[0]
-        assert (first == "<b>4h close · 14:00 Paris</b>") == (i == 0)
+        assert (first == "<b>Close · 14:00 Paris</b>") == (i == 0)
         if i:
             assert first in ("<b>Divergence fade · Short</b>", "<b>Ttttt · Long</b>")
         assert ("Markets ›" in msg["text"]) == (i == len(msgs) - 1)
@@ -339,7 +339,7 @@ def test_a_hundred_and_fifty_propositions_are_consecutive_messages_each_within_t
 
 def test_long_lines_split_by_the_text_s_length_too():
     """The split counts the text as well as the buttons: long reasons on every line, each part within 4,096 units."""
-    group = {"moment": "4h close · 14:00 Paris", "at_ms": NOW_S * 1000}
+    group = {"moment": "Close · 14:00 Paris", "at_ms": NOW_S * 1000}
     rows = [{"r": r, "state": "to decide", "rr": None, "off": f"{r['instrument']} is not listed on Testnet {'·' * 40}"}
             for r in many(150)]
     parts = rt.list_parts(group, rows, now_ms=NOW_S * 1000, url=URL)
