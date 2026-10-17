@@ -123,7 +123,9 @@ def resolve(comp: dict, plan: dict, *, verdicts=(), reading=None, sz=None) -> "d
     read, AT the stop, BEYOND it, or with no price of the contract between them (revision 2; `sz` the size decimals
     that set the price grid)."""
     m = comp.get("after_fill") or {"kind": "hold"}
-    tf = plan.get("entry_tf") or "4h"
+    #: ON THE CONFIGURATION'S UNIT for a version on its units' closes (timeframe mandate §1: a 1H entry moves none of
+    #: the plan's durations); a version before, its entry's, as always
+    tf = entry_timeframe(comp) if comp.get("configuration") else plan.get("entry_tf") or "4h"
     if m["kind"] == "hold":
         return {"kind": xr.HOLD}
     if m["kind"] == "time_exit":
