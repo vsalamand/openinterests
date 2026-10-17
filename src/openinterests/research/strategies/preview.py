@@ -30,7 +30,7 @@ MAX_INSTRUMENTS = 10
 MIN_NOTIONAL = D(10)
 BASES = {"reference": "the reference amount", "hyperliquid_account_value": "the Testnet account value"}
 ORDER_RULE = "An order's capital is re-read at Confirm; the order rule stays the code's until decided. Nothing is sent."
-DAY, H4 = ev.DAY, ev.H4
+DAY, H4, HOUR = ev.DAY, ev.H4, 3_600_000
 #: Daily candles read per instrument: the previous calendar year for the level matrix.
 DAILY_DAYS = 800
 FULL_HISTORY_DAYS = 3000
@@ -129,13 +129,17 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
         except cd.Unavailable:
             return f"{interval} candles not served"
 
-    comparators = {}
+    #: THE JUDGED INSTANT (timeframe mandate §3.1): the hour closed by the read; the comparators' Daily closed by it
+    #: beside those of the rule before, from the same read
+    closed_at = now_ms // HOUR * HOUR
+    comparators, closed = {}, {}
     for n in ("BTC", "ETH"):
-        cs = candles(n, "1d", indicators.WINDOW + 10)
-        if not isinstance(cs, str):
-            cs = [k for k in cs if k["t"] + DAY <= signal][-indicators.WINDOW:]
-            if len(cs) >= 8:
-                comparators[n] = (indicators.change(cs, 1), indicators.change(cs, 7))
+        got = candles(n, "1d", indicators.WINDOW + 10)
+        if not isinstance(got, str):
+            for out, end in ((comparators, signal), (closed, closed_at)):
+                cs = [k for k in got if k["t"] + DAY <= end][-indicators.WINDOW:]
+                if len(cs) >= 8:
+                    out[n] = (indicators.change(cs, 1), indicators.change(cs, 7))
     four = {}
     for n in (("BTC", "ETH") if comparators_4h else ()):    # their last closed 4h change
         cs = candles(n, "4h", 2)
@@ -150,7 +154,8 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
                                                  "day_notional": values[4]}
             if values is None and ctx["ctx"]:
                 #: NOT A MARKET HYPERLIQUID SERVES: nothing more is read for it; `run` names it
-                out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t, daily=[], four_hours=[], ctx=None)
+                out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t, daily=[], four_hours=[], ctx=None,
+                                       closed_at_ms=closed_at)
                 continue
             d3, d1 = (oi_at or _oi_at(root))(coin, t)
             deltas = {}
@@ -173,7 +178,8 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
                                    candles=bars or None, comparators_4h=four or None,
                                    oi_past={w: (capture.open_interest_at(root, coin, t - {"1h": 1, "4h": 4}[w] * 3_600_000)
                                                 if root else None) for w in oi_windows} or None,
-                                   funding_24h=averages.get(coin))
+                                   funding_24h=averages.get(coin), closed_at_ms=closed_at,
+                                   comparators_closed=closed)
     instants = {"four_hours": signal + H4, "daily": signal // DAY * DAY, "read": t}
     return out, instants, ctx
 

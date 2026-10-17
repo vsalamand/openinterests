@@ -62,6 +62,10 @@ class Reading:
     comparators_4h: "dict | None" = None     # {"BTC": change over the last closed 4h candle, …}
     oi_past: "dict | None" = None            # {"1h" | "4h": (open interest, capture instant) or None}
     funding_24h: "tuple | str | None" = None  # (average hourly funding, captures) or why not
+    #: THE JUDGED INSTANT (timeframe mandate §3.1): a version on the clock of its units' closes reads, for each
+    #: unit, its last candle closed by it — at 11:00 the 1h of 11:00, the Daily of 00:00 UTC; None, the rule before
+    closed_at_ms: "int | None" = None
+    comparators_closed: "dict | None" = None  # the comparators' changes from the Daily closed by `closed_at_ms`
 
 
 def _pct(x) -> str:
@@ -71,9 +75,19 @@ def _pct(x) -> str:
 class _Facts:
     """The values one reading gives, computed once, from closed candles only."""
 
-    def __init__(self, r: Reading):
-        self.r = r
+    def __init__(self, r: Reading, last: bool = False):
+        self.r, self.last = r, last
         self._daily = self._four = None
+        if last and r.closed_at_ms is None:
+            raise ValueError("a version on its units' closes is judged at an instant: closed_at_ms")
+
+    def until(self, before: int) -> int:
+        """The instant a unit's candles must have closed by: the judged instant for a version on its units'
+        closes (§3.1), else `before`, the rule before."""
+        return self.r.closed_at_ms if self.last else before
+
+    def comparators(self) -> dict:
+        return (self.r.comparators_closed if self.last else self.r.comparators) or {}
 
     def daily(self):
         """(closed Daily candles, the instant their last one closed) or the reason."""
@@ -82,7 +96,7 @@ class _Facts:
             if isinstance(cs, str):
                 self._daily = cs
             else:
-                cs = [k for k in cs if k["t"] + DAY <= self.r.signal_candle_ms][-indicators.WINDOW:]
+                cs = [k for k in cs if k["t"] + DAY <= self.until(self.r.signal_candle_ms)][-indicators.WINDOW:]
                 self._daily = ((cs, cs[-1]["t"] + DAY) if len(cs) >= indicators.MIN_CANDLES
                                else "daily history too short")
         return self._daily
@@ -97,14 +111,14 @@ class _Facts:
             got = self.daily()
             if isinstance(got, str):
                 return got
-            cs = _weeks(self.r.daily if not isinstance(self.r.daily, str) else [], self.r.signal_candle_ms)
+            cs = _weeks(self.r.daily if not isinstance(self.r.daily, str) else [], self.until(self.r.signal_candle_ms))
             step = 7 * DAY
         else:
             step = {"15m": 900_000, "1h": 3_600_000, "4h": H4, "12h": 12 * 3_600_000}[tf]
             cs = self.r.four_hours if tf == "4h" else (self.r.candles or {}).get(tf, f"{tf} candles not read")
             if isinstance(cs, str):
                 return cs
-            end = self.r.signal_candle_ms + H4 if tf == "4h" else self.r.at_ms
+            end = self.until(self.r.signal_candle_ms + H4 if tf == "4h" else self.r.at_ms)
             cs = [k for k in cs if k["t"] + step <= end]
         cs = cs[-indicators.WINDOW:]
         return (cs, cs[-1]["t"] + step) if len(cs) >= indicators.MIN_CANDLES else f"{tf} history too short"
@@ -116,7 +130,8 @@ class _Facts:
             if isinstance(cs, str):
                 self._four = cs
             else:
-                cs = [k for k in cs if k["t"] <= self.r.signal_candle_ms]
+                cs = ([k for k in cs if k["t"] + H4 <= self.r.closed_at_ms] if self.last
+                      else [k for k in cs if k["t"] <= self.r.signal_candle_ms])
                 try:
                     self._four = (pivot4h.structure_facts(cs), cs[-1]["t"] + H4)
                 except (indicators.TooShort, IndexError):
@@ -159,7 +174,7 @@ def _daily(f, c, coin, got=None):
         return (PASS if ok else FAIL), f"{cs[-1]['c']} vs {ema:.6g}", at, None if ok else f"{side} the {n} EMA"
     if e in ("daily.relative_strength_7d", "daily.relative_strength_24h_7d"):
         mine = (indicators.change(cs, 1), indicators.change(cs, 7))
-        theirs = {n: v for n, v in (f.r.comparators or {}).items() if n in indicators.comparators(coin)}
+        theirs = {n: v for n, v in f.comparators().items() if n in indicators.comparators(coin)}
         if not theirs:
             return UNDECIDABLE, None, at, "comparator candle not served"
         both = e.endswith("24h_7d")
@@ -208,7 +223,7 @@ def _four_hours(f, c):
     return (PASS if ok else FAIL), str(facts[key]), at, None if ok else f"{what} {side} {_pct(c['values'][0])}"
 
 
-def _level(r: Reading, c, candle: str = "4H"):
+def _level(r: Reading, c, candle: str = "4H", f: "_Facts | None" = None):
     """A candle's close against a level of the matrix (mandate §5.2), from closed candles only;
     a crossing judges each of the last two closes against the level as it stood then. The
     4H close is the engine's; a 1H close is the last closed by the read, a 1D close the last
@@ -218,11 +233,11 @@ def _level(r: Reading, c, candle: str = "4H"):
     if isinstance(src, str):
         return UNDECIDABLE, None, None, src
     daily = [] if isinstance(r.daily, str) else r.daily
-    end = r.at_ms if candle == "1H" else r.signal_candle_ms + H4
+    end = (f or _Facts(r)).until(r.at_ms if candle == "1H" else r.signal_candle_ms + H4)
     closes = [k for k in src if k["t"] + step <= end]
     if not closes:
         return UNDECIDABLE, None, None, f"no closed {candle} candle"
-    close_ms = end if candle == "4H" else closes[-1]["t"] + step
+    close_ms = end if candle == "4H" and not (f and f.last) else closes[-1]["t"] + step
     four = [] if isinstance(r.four_hours, str) else r.four_hours       # the matrix keeps those closed by its instant
     tf, el, cmp = c["params"]["timeframe"], c["params"]["element"], c["comparison"]
     name = f"{tf} · {lv.NAMES[el]}"
@@ -239,40 +254,42 @@ def _level(r: Reading, c, candle: str = "4H"):
     return (PASS if got else FAIL), value, close_ms, None if got else f"{said} close not {_how(cmp, c['values'])} {name}"
 
 
-def _sweep_candles(r: Reading, candle: str) -> "list | str":
+def _sweep_candles(r: Reading, candle: str, f: "_Facts | None" = None) -> "list | str":
     """The closed candles a key-level condition reads: 4H and Daily closed by the 4h close, 1H by the read."""
     step = sw.STEP[candle]
     src = r.four_hours if candle == "4H" else r.daily if candle == "1D" else (r.candles or {}).get("1h", "1h candles not read")
     if isinstance(src, str):
         return src
-    end = r.at_ms if candle == "1H" else r.signal_candle_ms + H4
+    end = (f or _Facts(r)).until(r.at_ms if candle == "1H" else r.signal_candle_ms + H4)
     return [k for k in src if k["t"] + step <= end]
 
 
-def _sweep_judged(r: Reading, c: dict) -> dict:
+def _sweep_judged(r: Reading, c: dict, f: "_Facts | None" = None) -> dict:
     candle = c["params"]["candle"]
-    cs = _sweep_candles(r, candle)
+    cs = _sweep_candles(r, candle, f)
     if isinstance(cs, str):
         return {"state": UNDECIDABLE, "reason": cs, "anchor": None}
     return sw.judge(c, cs, daily=[] if isinstance(r.daily, str) else r.daily,
                     four=[] if isinstance(r.four_hours, str) else r.four_hours, candle=candle)
 
 
-def _sweep(r: Reading, c: dict):
+def _sweep(r: Reading, c: dict, f: "_Facts | None" = None):
     """A SWEEP OF A KEY LEVEL (the swing failure's block, `sweep`): dated at the close the level is read at."""
-    got = _sweep_judged(r, c)
+    got = _sweep_judged(r, c, f)
     candle = c["params"]["candle"]
-    cs = _sweep_candles(r, candle)
-    at = None if isinstance(cs, str) or not cs else (cs[-1]["t"] + sw.STEP[candle] if candle == "1H" else r.signal_candle_ms + H4)
+    cs = _sweep_candles(r, candle, f)
+    at = None if isinstance(cs, str) or not cs else (cs[-1]["t"] + sw.STEP[candle] if candle == "1H" or (f and f.last)
+                                                     else r.signal_candle_ms + H4)
     return got["state"], got.get("value"), at, got["reason"]
 
 
 def sweep_anchor(doc: dict, r: Reading) -> "dict | None":
     """The rejection candle of the strategy's first active sweep that passes — the signal's identity
     and the wick a signal-candle stop stays beyond — or None."""
+    f = facts(doc, r)
     for c in doc["selection"]["criteria"]:
         if c.get("enabled") is not False and sw.is_sweep(c):
-            got = _sweep_judged(r, c)
+            got = _sweep_judged(r, c, f)
             if got["state"] == PASS:
                 return got["anchor"]
     return None
@@ -329,7 +346,7 @@ DIVERGENCE_TF = {"1h": (3_600_000, "1h"), "4h": (H4, "4h"), "Daily": (DAY, "1d")
                  "Weekly": (7 * DAY, "1w")}
 
 
-def divergence_events(r: Reading, c: dict) -> "tuple | str":
+def divergence_events(r: Reading, c: dict, f: "_Facts | None" = None) -> "tuple | str":
     """(closed candles, the divergences of the criterion's side, their alerts), or why not."""
     p = c["params"]
     step, key = DIVERGENCE_TF[p["timeframe"]]
@@ -337,9 +354,10 @@ def divergence_events(r: Reading, c: dict) -> "tuple | str":
         (r.candles or {}).get("1h", "1h candles not read"))
     if isinstance(cs, str):
         return cs
+    f = f or _Facts(r)
     if p["timeframe"] == "Weekly":
-        cs = _weeks(cs, r.signal_candle_ms + H4)
-    end = r.at_ms if p["timeframe"] == "1h" else r.signal_candle_ms + H4         # 1h: closed by the read
+        cs = _weeks(cs, f.until(r.signal_candle_ms + H4))
+    end = f.until(r.at_ms if p["timeframe"] == "1h" else r.signal_candle_ms + H4)   # 1h: closed by the read
     cs = [k for k in cs if k["t"] + step <= end]
     n, src = int(p["pivot"]), (r.deltas or {}).get(key)
     events = [e for e in dv.divergences(cs, deltas=src if isinstance(src, dict) else None,
@@ -364,8 +382,8 @@ def describe(e: dict, coin: str, indicator: str) -> str:
     return out
 
 
-def _divergence(r: Reading, c: dict):
-    got = divergence_events(r, c)
+def _divergence(r: Reading, c: dict, f: "_Facts | None" = None):
+    got = divergence_events(r, c, f)
     if isinstance(got, str):
         return UNDECIDABLE, None, None, got
     cs, events, alerts = got
@@ -373,7 +391,7 @@ def _divergence(r: Reading, c: dict):
         return UNDECIDABLE, None, None, "no closed candle"
     step = DIVERGENCE_TF[c["params"]["timeframe"]][0]
     #: the 4h and Daily verdicts are dated at the 4h close, a 1h one at its own last close
-    close_ms = cs[-1]["t"] + step if c["params"]["timeframe"] == "1h" else r.signal_candle_ms + H4
+    close_ms = cs[-1]["t"] + step if c["params"]["timeframe"] == "1h" or (f and f.last) else r.signal_candle_ms + H4
     side, how = c["comparison"], c["params"]["indicator"]
     live = [a for a in alerts if a["ended_ms"] is None]
     if live:
@@ -394,26 +412,27 @@ def _utc(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%-d %b %H:%M UTC")
 
 
-def short_structure(r: Reading) -> "dict | str":
+def short_structure(r: Reading, f: "_Facts | None" = None) -> "dict | str":
     """The short A′–B′–C′ on the reading's 4h candles closed by its 4h close — the candles the
     long's structure reads — or why there is none."""
-    got = _short_candles(r)
+    got = _short_candles(r, f)
     return got if isinstance(got, str) else short_abc.structure(got)
 
 
-def _short_candles(r: Reading) -> "list | str":
+def _short_candles(r: Reading, f: "_Facts | None" = None) -> "list | str":
     cs = r.four_hours
     if isinstance(cs, str):
         return cs
-    cs = [k for k in cs if k["t"] <= r.signal_candle_ms]
+    cs = ([k for k in cs if k["t"] + H4 <= r.closed_at_ms] if f and f.last
+          else [k for k in cs if k["t"] <= r.signal_candle_ms])
     return cs if len(cs) >= pivot4h.BACK_7D + 1 else "4h history too short"
 
 
-def _short_structure(r: Reading):
-    cs = _short_candles(r)
+def _short_structure(r: Reading, f: "_Facts | None" = None):
+    cs = _short_candles(r, f)
     if isinstance(cs, str):                              # unknown is never a fail
         return UNDECIDABLE, None, None, cs
-    s, at = short_abc.structure(cs), r.signal_candle_ms + H4
+    s, at = short_abc.structure(cs), (cs[-1]["t"] + H4 if f and f.last else r.signal_candle_ms + H4)
     if isinstance(s, str):
         return FAIL, None, at, s
     return PASS, f"A′ {s['origin']} · B′ {s['entry']} · C′ {s['low']}", at, None
@@ -427,9 +446,9 @@ def _generic(f, c, r):
         return NOT_COMPUTED, None, None, ("a signal to define" if st == registry.SIGNAL else "not computed yet")
     e, w = c["element"], registry.window(c)
     if e == "level.condition" and (sw.is_sweep(c) or sw.kind(c) == "pivot"):
-        return _sweep(r, c)
+        return _sweep(r, c, f)
     if e == "m.structure_abc_short":                    # the short A′–B′–C′, on the 4h candles the long reads
-        return _short_structure(r)
+        return _short_structure(r, f)
     if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:
         return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
                           "params": {"n": c["params"].get("n", "20" if e == "m.breakout_high" else "14")}},
@@ -443,7 +462,7 @@ def _generic(f, c, r):
             mine, theirs = indicators.change(cs, 1), dict(r.comparators_4h or {})
         else:
             back, k = (1, 0) if w == "24h" else (7, 1)
-            mine, theirs = indicators.change(cs, back), {n: v[k] for n, v in (r.comparators or {}).items()}
+            mine, theirs = indicators.change(cs, back), {n: v[k] for n, v in f.comparators().items()}
         theirs = {n: v for n, v in theirs.items() if n in indicators.comparators(r.coin)}
         if not theirs:
             return UNDECIDABLE, None, at, "comparator candle not served"
@@ -505,7 +524,7 @@ def _generic(f, c, r):
     if e == "level.condition" and w in ("1H", "1D"):
         p = c["params"]
         return _level(r, {"comparison": c["comparison"], "values": c["values"],
-                          "params": {"timeframe": p["period"], "element": p["level"]}}, candle=w)
+                          "params": {"timeframe": p["period"], "element": p["level"]}}, candle=w, f=f)
     if e == "m.oi_change" and w in ("1h", "4h"):
         past = (r.oi_past or {}).get(w)
         if past is None:
@@ -525,7 +544,7 @@ def _generic(f, c, r):
             if isinstance(got, str):
                 return UNDECIDABLE, None, None, got
             cs, at = got
-            mine, theirs = indicators.change(cs, 1), {k: v[0] for k, v in (r.comparators or {}).items()}
+            mine, theirs = indicators.change(cs, 1), {k: v[0] for k, v in f.comparators().items()}
         else:
             got = f.candles("4h")
             if isinstance(got, str):
@@ -571,9 +590,9 @@ def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:
     elif e.startswith("4h."):
         out = _four_hours(f, c)
     elif e == "level.key":
-        out = _level(r, c)
+        out = _level(r, c, f=f)
     elif e == "divergence":
-        out = _divergence(r, c)
+        out = _divergence(r, c, f)
     else:
         out = _context(r, c)
     return Verdict(e, *out)
@@ -591,13 +610,14 @@ def _role(c: dict, v: Verdict) -> Verdict:
 STRENGTH = ("daily.relative_strength_7d", "daily.relative_strength_24h_7d")
 
 
-def relative_gaps(r: Reading, c: dict) -> "dict | None":
+def relative_gaps(r: Reading, c: dict, last: bool = False) -> "dict | None":
     """THE 7-DAY GAPS TO THE COMPARATORS, in points (Vincent, 2026-10-14): `{"BTC": "+12.3", "ETH": "+8.1"}` — the
     instrument's 7-day change minus each comparator's, × 100, from the same closed Daily candles and comparators the
     judge reads (`_daily`); None when they are not read. Shown beside the verdict, never judged."""
     if c.get("element") not in STRENGTH:
         return None
-    got = _Facts(r).daily()
+    f = _Facts(r, last)
+    got = f.daily()
     if isinstance(got, str):
         return None
     cs, _at = got
@@ -605,8 +625,15 @@ def relative_gaps(r: Reading, c: dict) -> "dict | None":
         mine = indicators.change(cs, 7)
     except Exception:                                   # noqa: BLE001 — too short: no gap
         return None
-    theirs = {n: v for n, v in (r.comparators or {}).items() if n in indicators.comparators(r.coin)}
+    theirs = {n: v for n, v in f.comparators().items() if n in indicators.comparators(r.coin)}
     return {n: f"{((mine - t[1]) * 100).quantize(D('0.1')):+f}" for n, t in theirs.items()} or None
+
+
+def facts(doc: dict, r: Reading) -> _Facts:
+    """The facts of `r` as the version `doc` reads them: each unit's last candle closed at the judged instant for a
+    version on its units' closes (§3.1), the rule before for every other."""
+    from .document import last_closed
+    return _Facts(r, last_closed(doc))
 
 
 def evaluate(doc: dict, r: Reading) -> dict:
@@ -622,7 +649,7 @@ def evaluate(doc: dict, r: Reading) -> dict:
         ok = ntl > floor
         uni = Verdict("universe", PASS if ok else FAIL, str(ntl), r.at_ms,
                       None if ok else f"24 h volume ≤ ${(floor / 1_000_000).normalize():f} M")
-    f = _Facts(r)
+    f = facts(doc, r)
     verdicts = [Verdict(c["element"], OFF, None, None, "inactive: its settings kept, not judged")
                 if c.get("enabled") is False else _role(c, judge(c, r, f)) for c in doc["selection"]["criteria"]]
     first = next((v for v in [uni, *verdicts] if v.state not in (PASS, OFF)), None)
