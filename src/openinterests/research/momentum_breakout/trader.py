@@ -492,7 +492,7 @@ class Trader:
             return self._no_trade(prop, f"{plan['direction']} orders are not delivered", out)
         #: THE VERSION IN SERVICE ONLY, ONE RULE FOR EVERY STRATEGY (Vincent, 2026-10-15): no order unless the
         #: register has this plan's version in service — the approval service shows the same reason before Confirm
-        why = activations.not_in_service(self.root, strategy_of(plan))
+        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)
         if why:
             return self._no_trade(prop, why, out)
         try:
