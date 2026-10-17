@@ -86,7 +86,15 @@ d'entrée sur une unité plus courte avec une attente explicite) → Plan ; chaq
 dernière bougie close ; un seul moteur horaire ; les versions existantes gardent leur
 comportement jusqu'à un Apply ; les dépendances propres à Momentum disparaissent et Momentum
 devient archivable sans v7. Builder : Opus. Construction pendant la campagne ; rien qui change
-l'empreinte du GO n'est déployé avant le bilan ou un checkpoint de Vincent.
+l'empreinte du GO n'est déployé avant le bilan ou un checkpoint de Vincent. **Phase A construite le
+2026-10-17 (jour 1 ; ligne d'arrêt jour 18 = 2026-11-03)** : lot 0 relevé par les lectures publiques (la
+lecture du VPS a été refusée par le classifieur de la session : 340 marchés servis, 76 au-dessus de 5 M$) ;
+L1 dernière bougie close par unité (#994, mergé) ; L2 A-B-C sur toute unité, égal au 4h actuel sur les 32
+détections enregistrées et les 24 plans (#995, mergé) ; L3 document v2 et lecteur de compatibilité (#996) ;
+L4a armement, plan v2 et aperçu ; L4b Builder. **Checkpoint A en attente de Vincent** : vrais écrans du
+Builder et de l'aperçu sur lectures Hyperliquid réelles, `openinterests-reviews/26-timeframe-checkpoint-a`
+(a4caa9c), quatre constats nommés au README du dossier. La bascule « toute version écrite est v2 » part avec
+le moteur horaire (L5) : avant lui, aucune version v2 n'est activable.
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
@@ -119,10 +127,9 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    minimale (PR `deploy/`/workflows ratifiées par Vincent), le CVD spot agrégé Binance + Coinbase
    (écrans validés avant déploiement), la conclusion du mandat swing (lot 7). #964 part avec la
    prochaine livraison utile ; le contexte BTC/ETH reste optionnel.
-3. **Le chantier unité de temps** (mandat §0bis) : lot 0 (relevé du VPS en lecture seule),
-   puis la phase A (dernière bougie close, A-B-C paramétré, document v2 et lecteur de
-   compatibilité, Builder) jusqu'au **checkpoint A** sur les vrais écrans du Builder et de
-   l'aperçu ; la phase B (moteur horaire, page Trade, Telegram) jusqu'au **checkpoint B**, un GO
+3. **Le chantier unité de temps** (mandat §0bis) : phase A construite (§2) ; **checkpoint A** :
+   Vincent valide en une fois les vrais écrans (`openinterests-reviews/26-timeframe-checkpoint-a`),
+   puis L4b se merge ; la phase B (moteur horaire, page Trade, Telegram) jusqu'au **checkpoint B**, un GO
    Testnet ; la phase C (registre, unités Momentum retirées, PR `deploy/`) jusqu'au
    **checkpoint C**. Budget 3 100 – 4 350 lignes, 8 – 12 jours, marge 1,5×, ligne d'arrêt au
    jour 18. *Vincent* : les trois checkpoints, la PR `deploy/`, le sort de Momentum (archiver,
