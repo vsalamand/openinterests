@@ -28,20 +28,21 @@ EXPLORATION = ("Preview exploration — simulated on recorded candles; not an ap
                "no detection runs it, no order reads it.")
 
 
-def _signal(r: ev.Reading, tf: str) -> "tuple | str":
-    """(the signal candle, the closed candles of its timeframe) or why not."""
+def _signal(r: ev.Reading, tf: str, f: "ev._Facts | None" = None) -> "tuple | str":
+    """(the signal candle, the closed candles of its timeframe) or why not — closed by the judged instant for a
+    version on its units' closes (timeframe mandate §3.1)."""
     src = r.four_hours if tf == "4h" else r.daily if tf == "Daily" else (r.candles or {}).get("1h", "1h candles not read")
     if isinstance(src, str):
         return src
-    end = r.at_ms if tf == "1h" else r.signal_candle_ms + ev.H4
+    end = (f or ev._Facts(r)).until(r.at_ms if tf == "1h" else r.signal_candle_ms + ev.H4)
     cs = [k for k in src if k["t"] + STEP_MS[tf] <= end]
     return (cs[-1], cs) if cs else f"no closed {tf} candle"
 
 
-def _level(r: ev.Reading, spec: dict) -> "D | str":
+def _level(r: ev.Reading, spec: dict, f: "ev._Facts | None" = None) -> "D | str":
     daily = [] if isinstance(r.daily, str) else r.daily
     four = [] if isinstance(r.four_hours, str) else r.four_hours
-    cell = lv.matrix(daily, four, at_ms=r.signal_candle_ms + ev.H4)[spec["period"]][spec["level"]]
+    cell = lv.matrix(daily, four, at_ms=(f or ev._Facts(r)).until(r.signal_candle_ms + ev.H4))[spec["period"]][spec["level"]]
     if cell.get("value") is None:
         return f"{spec['period']} {lv.NAMES[spec['level']]}: {cell.get('reason') or 'not read'}"
     return D(str(cell["value"]))
@@ -107,6 +108,7 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
     comp = cp.read(doc)
     if comp is None:
         return "no plan: this result builds none"
+    f = ev.facts(doc, r)
     long = comp["direction"] == "long"
     e, s, t, v = comp["entry"], comp["stop"], comp["target"], comp["validity"]
     if not long and e["kind"] == "structure" and s["kind"] == "c" and t["kind"] == "key_level":
@@ -126,7 +128,7 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
                     entry_tf="4h", signal_close_ms=r.signal_candle_ms + ev.H4, structure=facts["structure"])
     # -- the reference price and the worst allowed entry price ------------------------------
     if e["kind"] == "signal_candle":
-        got = _signal(r, e["timeframe"])
+        got = _signal(r, e["timeframe"], f)
         if isinstance(got, str):
             return got
         candle, cs = got
@@ -158,7 +160,7 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
         last = cs[-int(s["n"]):]
         stop = min(D(str(k["l"])) for k in last) - step if long else max(D(str(k["h"])) for k in last) + step
     elif s["kind"] == "level":
-        lvl = _level(r, s)
+        lvl = _level(r, s, f)
         if isinstance(lvl, str):
             return lvl
         stop = lvl - step if long else lvl + step
@@ -173,7 +175,7 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
         price = worst + D(t["r"]) * risk_distance if long else worst - D(t["r"]) * risk_distance
         target = {"price": str(price.quantize(step)), "kind": f"{D(t['r']).normalize():f} R"}
     elif t["kind"] == "level":
-        lvl = _level(r, t)
+        lvl = _level(r, t, f)
         if isinstance(lvl, str):
             return lvl
         target = {"price": str(lvl), "kind": f"{t['period']} {lv.NAMES[t['level']]}"}

@@ -20,7 +20,12 @@ from decimal import Decimal, InvalidOperation
 from openinterests.research.momentum_breakout import record as _rec
 
 SCHEMA = "openinterests-strategy/1"
-CLOCKS = ("4h-close", "session-openings")
+CLOCKS = ("4h-close", "session-openings",
+          #: THE CLOSES OF ITS UNITS (timeframe mandate §3.1, 2026-10-17): judged at the closes of the units it
+          #: reads, each unit reading its last candle closed at the judged instant. Only a version written after
+          #: that mandate carries it; every version before keeps « 4h-close » and its behaviour
+          "unit-closes")
+LAST_CLOSED = "unit-closes"
 RESULTS = ("watch", "plan:4h-structure-long", "plan:daily-breakout-long", "alert",
            #: A PLAN COMPOSED OF SEPARATE MODULES (Builder v3 §1bis), its composition stored
            "plan:composed")
@@ -297,6 +302,11 @@ def validate(doc: dict, *, editable: bool = False) -> list:
         if isinstance(risk.get("exposure"), dict) and name in risk["exposure"]:
             _bounded(f"exposure_{name}", risk["exposure"][name], f"$.risk.exposure.{name}", errors)
     return errors
+
+
+def last_closed(doc: dict) -> bool:
+    """Whether the version reads, for each unit, its last candle closed at the judged instant (§3.1)."""
+    return doc.get("clock") == LAST_CLOSED
 
 
 def rules(doc: dict) -> dict:

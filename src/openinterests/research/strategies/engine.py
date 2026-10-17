@@ -227,7 +227,7 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
             "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
             #: EACH VERDICT ITS CRITERION'S PLACE (2026-10-15): two criteria of one type keep their own values
             "verdicts": [dict({"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms,
-                               "criterion": i}, **_gaps(r, d["selection"]["criteria"][i]))
+                               "criterion": i}, **_gaps(r, d["selection"]["criteria"][i], doc.last_closed(d)))
                          for i, v in enumerate(verdict["verdicts"]) if v.state == ev.PASS],
             **({"exit_rule": rule} if rule is not None else {}),
             #: WHAT THE CHART DRAWS (lot 1, 2026-10-13): the signal candle, a swept level, a divergence's pivots
@@ -240,9 +240,9 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
     return out, why
 
 
-def _gaps(r, c: dict) -> dict:
+def _gaps(r, c: dict, last: bool = False) -> dict:
     """`{"gaps": {...}}` beside a strength verdict (`evaluate.relative_gaps`) of the criterion `c`, else {}."""
-    got = ev.relative_gaps(r, c)
+    got = ev.relative_gaps(r, c, last)
     return {"gaps": got} if got else {}
 
 
