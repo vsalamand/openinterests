@@ -62,7 +62,7 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-13)
+## 2 · Position actuelle (2026-10-17)
 
 **Toutes les stratégies actives recommandent par un seul moteur et un seul circuit d'exécution**
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
@@ -76,7 +76,17 @@ porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7` 6
 #100 kPEPE Long et #119 NIL Long, stops et Targets reduce-only. Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
 et les onze configurations initiales v1 des six familles (`docs/strategies/configs/`) ; Ttttt inactive, ggger
 archivée. Réglages conservés jusqu'au terme ; une famille sans signal n'est pas déclarée défaillante pour cette
-seule raison. 
+seule raison.
+
+**Chantier « unité de temps d'une stratégie » ratifié le 2026-10-17** par Vincent
+(`docs/machine/TIMEFRAME-CONFIGURATION-ENTRY-MANDATE.md` : cadrage Fable, brief révision 3.2,
+revue indépendante clôturée favorablement) : une stratégie se lit Configuration (structure A-B-C
+ou signal, sur son unité, avec son invalidation) → Entrée (à la confirmation, ou un critère
+d'entrée sur une unité plus courte avec une attente explicite) → Plan ; chaque unité lit sa
+dernière bougie close ; un seul moteur horaire ; les versions existantes gardent leur
+comportement jusqu'à un Apply ; les dépendances propres à Momentum disparaissent et Momentum
+devient archivable sans v7. Builder : Opus. Construction pendant la campagne ; rien qui change
+l'empreinte du GO n'est déployé avant le bilan ou un checkpoint de Vincent.
 
 Le récit et l'état des composants avant cette campagne se lisent dans
 `git log -p docs/PILOTAGE.md`.
@@ -109,7 +119,15 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    minimale (PR `deploy/`/workflows ratifiées par Vincent), le CVD spot agrégé Binance + Coinbase
    (écrans validés avant déploiement), la conclusion du mandat swing (lot 7). #964 part avec la
    prochaine livraison utile ; le contexte BTC/ETH reste optionnel.
-3. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
+3. **Le chantier unité de temps** (mandat §0bis) : lot 0 (relevé du VPS en lecture seule),
+   puis la phase A (dernière bougie close, A-B-C paramétré, document v2 et lecteur de
+   compatibilité, Builder) jusqu'au **checkpoint A** sur les vrais écrans du Builder et de
+   l'aperçu ; la phase B (moteur horaire, page Trade, Telegram) jusqu'au **checkpoint B**, un GO
+   Testnet ; la phase C (registre, unités Momentum retirées, PR `deploy/`) jusqu'au
+   **checkpoint C**. Budget 3 100 – 4 350 lignes, 8 – 12 jours, marge 1,5×, ligne d'arrêt au
+   jour 18. *Vincent* : les trois checkpoints, la PR `deploy/`, le sort de Momentum (archiver,
+   garder v6, v7). *Opus* : tout le reste, sans revenir pour un choix ordinaire.
+4. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
    preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
    de mutations sur le SHA candidat, revue indépendante, GO explicite).
 
@@ -139,8 +157,9 @@ aucun plafond ne la remplace dans les notifications.
 **Vincent** : les décisions nommées au §4. **Claude, builder (Opus)**
 tient les stratégies actives et la campagne Testnet en production, suit
 chaque trade et rédige le bilan, dans les bornes de `docs/LIVRAISON.md`,
-sans revenir pour un choix ordinaire. **Fable** a cadré l'éditeur
-(2026-10-07) et sort de cette boucle. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
+sans revenir pour un choix ordinaire, et construit le chantier unité de temps dans les bornes de
+son mandat. **Fable** a cadré l'éditeur (2026-10-07) et l'unité de temps (2026-10-17) et sort de
+ces boucles : aucune revue Fable systématique sur les corrections ordinaires du chantier. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
 demande de Vincent, à partir des artefacts de `openinterests-reviews`.
 
 **Choix du modèle — bascule Fable (règle Vincent, 2026-09-01).** Claude ne
@@ -159,7 +178,8 @@ contradiction + preuve ; UNCERTAIN → escalade) ; sévérités BLOCKER /
 IMPORTANT / MINOR ; verdict et prochaine action autorisée.
 
 ---
-*Sources : mandat en cours `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md`
+*Sources : mandat en cours `docs/machine/TIMEFRAME-CONFIGURATION-ENTRY-MANDATE.md`
+· mandat Momentum `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md`
 · mandat de l'éditeur de stratégies `docs/machine/STRATEGY-EDITOR-MANDATE.md`
 · cadrage des niveaux clés `docs/machine/MOMENTUM-KEY-LEVELS-FRAMING.md`
 · fondations conservées `docs/machine/MVP2-SPECIALIST-CONTRACT.md`,
