@@ -60,7 +60,9 @@ def statuses(doc: dict, comp: dict, worst, stop) -> dict:
     if D(doc["risk"]["risk_per_plan"]) > risk:
         reasons.append(f"risk {(D(doc['risk']['risk_per_plan']) * 100).normalize():f} % per plan — "
                        f"the trader applies {(risk * 100).normalize():f} %")
-    if doc["result"]["kind"] == "plan:composed":
+    #: an exploration of a version before; a version on its units' closes is written to be executed (timeframe mandate)
+    from .document import last_closed
+    if doc["result"]["kind"] == "plan:composed" and not last_closed(doc):
         reasons.append("this composition is not the one in service")
     return {"exploration": EXPLORATION, "executable": not reasons, "reasons": reasons}
 
