@@ -984,7 +984,10 @@ SCRIPT = r"""
     if (a.state === "entry" && r.plan_rows) { var by = {}; r.plan_rows.forEach(function (x) { by[x[0]] = x[1]; });
       var w = by["Maximum buy price"] || by["Minimum sell price"];
       two = [w && (long_ ? "max buy " : "min sell ") + w, by.Stop && "stop " + by.Stop, by.Target && "Target " + by.Target,
-             by["Risk-reward"] && "RR " + by["Risk-reward"].replace(" R", "") + " at the limit " + w].filter(Boolean).join(" · ") || (by["No plan"] !== undefined ? r.plan_rows[0][2] : ""); }
+             by["Risk-reward"] && "RR " + by["Risk-reward"].replace(" R", "") + " at the limit " + w,
+             //: what the Trade card says, said here too: a plan the trader would refuse is not read as an entry to take
+             by.Execution && by.Execution !== "Within the trader's limits today" && "not executable"].filter(Boolean).join(" · ") ||
+            (by["No plan"] !== undefined ? r.plan_rows[0][2] : ""); }
     else if (a.entry && a.entry.length && comp.entry.kind === "trigger") { var v = a.entry[0], c = S.doc.selection.criteria.filter(function (x) { return x.role === "entry"; })[0];
       var hl = c && (c.element === "m.breakout_high" || c.element === "m.breakdown_low");
       two = "Entry · " + U[comp.entry.timeframe] + " · " + triggerWords(comp) + " · close " + a.entry_close + (hl ? (v.state === "pass" ? (long_ ? " above " : " under ") : (long_ ? " under " : " above ")) +

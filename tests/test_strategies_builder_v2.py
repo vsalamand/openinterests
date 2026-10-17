@@ -233,3 +233,20 @@ def test_the_configuration_s_levels_are_named_in_the_chart_never_in_the_price_co
     assert p.locator("#bchart .bnamed:visible").count() == 3
     box, chart_box = p.locator("#bchart .bnamed").first.bounding_box(), p.locator("#bchart").bounding_box()
     assert box["x"] < chart_box["x"] + chart_box["width"] / 2                       # in the chart, on the left
+
+
+@pytest.mark.render
+def test_an_entry_the_trader_would_refuse_says_so_in_the_preview(page):
+    p, root = page
+    rows = [["Maximum buy price", "0.58302", ""], ["Stop", "0.46507", ""], ["Target", "0.58888", ""], ["Risk-reward", "0.0 R", ""],
+            ["Execution", "Not executable today", "stop 20.2 % from the worst allowed entry price"]]
+    store.record_preview(root, ID, {"at_ms": 0, "on": "v1", "fingerprint": doc.fingerprint(store.load(root, ID, 1)), "coins": ["WLD"],
+                                    "result": {"instruments": [{"coin": "WLD", "selected": True, "verdicts": [], "plan_rows": rows,
+                                               "armed": {"state": "entry", "reasons": [], "configuration": {"kind": "structure",
+                                               "timeframe": "Daily", "confirmed_ms": 0}}}]}})
+    p.reload()
+    p.wait_for_selector(".kcard")
+    if p.viewport_size["width"] < 800:
+        p.click("#bsheet")
+    p.wait_for_selector('#bpv .bres[data-coin="WLD"]')
+    assert p.inner_text('#bpv .bres[data-coin="WLD"]').rstrip().endswith("not executable")
