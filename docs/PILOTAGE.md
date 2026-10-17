@@ -136,8 +136,7 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    garder v6, v7). *Opus* : tout le reste, sans revenir pour un choix ordinaire.
 4. **Le chantier « compléter l'expérience du swing trader »** : mandat préparé par Fable
    (`docs/machine/SWING-TRADER-EXPERIENCE-MANDATE.md`, cadrage `openinterests-reviews/25`, révision 2.1,
-   deux avis de revue favorables) ; **démarrage à la ratification de Vincent**, qui porte les décisions
-   D1 – D5. Phase S1 en parallèle du chantier unité de temps, sans fichier partagé (lots 1a, 2 : chemin du
+   deux avis de revue favorables, revue ChatGPT favorable sur le mandat) ; **ratifié par Vincent le 2026-10-17**, décisions D1 – D5 portées ; **phase S1 ouverte**. Phase S1 en parallèle du chantier unité de temps, sans fichier partagé (lots 1a, 2 : chemin du
    négociant, pages Positions / Journal / Performance) ; phase S2 à la remise des fichiers du parcours
    Approve / Confirm, de `pages.py` et du moteur (après L5 et L7), sans attendre la phase C. Budget
    2 550 – 3 500 lignes, 9 – 13 jours, marge 1,5×, ligne d'arrêt au jour 20 de construction swing.
@@ -173,8 +172,7 @@ aucun plafond ne la remplace dans les notifications.
 tient les stratégies actives et la campagne Testnet en production, suit
 chaque trade et rédige le bilan, dans les bornes de `docs/LIVRAISON.md`,
 sans revenir pour un choix ordinaire, et construit le chantier unité de temps dans les bornes de
-son mandat. **Fable** a cadré l'éditeur (2026-10-07), l'unité de temps (2026-10-17) et l'expérience du swing
-trader (2026-10-17, mandat préparé, démarrage à ratifier) et sort de ces boucles : aucune revue Fable systématique sur les corrections ordinaires du chantier. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
+son mandat. **Fable** a cadré l'éditeur (2026-10-07), l'unité de temps (2026-10-17) et l'expérience du swing trader (2026-10-17, mandat ratifié le jour même) et sort de ces boucles : aucune revue Fable systématique sur les corrections ordinaires du chantier. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
 demande de Vincent, à partir des artefacts de `openinterests-reviews`.
 
 **Choix du modèle — bascule Fable (règle Vincent, 2026-09-01).** Claude ne

@@ -7,8 +7,7 @@ Deux avis de revue indépendants (lecture seule) : favorable sur le cœur produi
 corrections, consolidées en révision 2 ; favorable sur le périmètre avec trois corrections
 ciblées, intégrées en révision 2.1 et reprises ici (élargissement d'un stop borné par la perte
 éventuelle depuis l'entrée, un propriétaire effectif par fichier, exemples d'exécution recalculés
-et « écart depuis le signal »). **Préparé à la demande de Vincent (2026‑10‑17) ; le démarrage est
-soumis à sa ratification.** Ce fichier est la copie unique faisant autorité pour la construction ;
+et « écart depuis le signal »). **Préparé à la demande de Vincent (2026‑10‑17) ; revue ChatGPT favorable sur la tête c6df67b4 (démarrage indépendant confirmé dans le code, corrections intégrées) ; ratifié par Vincent le 2026‑10‑17 (« OK pour la ratification »), décisions D1 – D5 portées.** Ce fichier est la copie unique faisant autorité pour la construction ;
 le dossier de revue garde le diagnostic, la journée du trader et les planches. Autorité de
 livraison `docs/LIVRAISON.md` ; capital `docs/CONTRAT-CAPITAL.md` ; pilotage `docs/PILOTAGE.md` ;
 chantier voisin `docs/machine/TIMEFRAME-CONFIGURATION-ENTRY-MANDATE.md`, conservé tel quel. Code,
@@ -106,7 +105,7 @@ de stratégies ; tout changement de limite, de levier, de dimensionnement, du ty
 11. **Les seuls checkpoints de Vincent** : la ratification du démarrage ; UX 1, UX 2, UX 3 (§5),
     validations groupées sur les vrais écrans, téléphone puis 1 280 px ; les GO Testnet de
     déploiement des lots 1 et 4. Aucune validation intermédiaire systématique, aucun processus
-    nouveau, aucun arbitrage économique demandé.
+    nouveau, aucun arbitrage économique demandé. Chaque livraison d'écrans destinés à validation (maquettes ou vrais écrans) porte sa revue de product designer — une **auto‑revue** quand Opus les a construits : les questions auxquelles l'écran répond, une note sur 5 justifiée, ce qui fonctionne et ce qui reste confus, les améliorations prioritaires et leur intérêt concret, sur le parcours entier téléphone et ordinateur — jointe au dossier de captures avant la séance UX, sans checkpoint supplémentaire (`docs/LIVRAISON.md`, « Revue de product designer », décision Vincent 2026‑10‑17).
 
 ## 1 · Les définitions qui bornent le code
 
@@ -264,7 +263,7 @@ ligne de PILOTAGE au merge de L7, et il enchaîne.
 
 Les trois séances UX sont des validations groupées de Vincent sur les vrais écrans, téléphone puis
 1 280 px ; aucune référence visible n'est figée avant. Les GO Testnet décident le déploiement des lots
-qui touchent le chemin d'ordre ; Opus ne déploie pas.
+qui touchent le chemin d'ordre ; aucun déploiement sans GO explicite de Vincent.
 
 ## 5 · Checkpoints de Vincent, et rien d'autre
 
