@@ -199,3 +199,15 @@ def test_outstanding_until_the_last_attempt_ended(root, tmp_path_factory):
     assert recs.outstanding(root, approval, r, now_ms=BREAK) is True           # never proposed: to decide
     _decline(approval, r["id"], 1)
     assert recs.outstanding(root, approval, r, now_ms=BREAK) is False
+
+
+def test_the_rule_after_the_fill_is_on_the_configuration_s_unit_not_the_entry_s(root):
+    """Timeframe mandate §1: choosing a 1H entry moves none of the plan's durations — the time exit counts Daily
+    candles, as the Builder says it (« 10 × Daily »); the record carried « 10 × 1h »."""
+    d = b_doc()
+    d["result"]["composition"]["after_fill"] = {"kind": "time_exit", "n": "10"}
+    put_in_service(root, d=d)
+    pass_at(root, CONF)
+    pass_at(root, BREAK)
+    [r] = engine.recommendations(root)
+    assert r["exit_rule"] == {"kind": "time_exit", "n": 10, "timeframe": "Daily"}
