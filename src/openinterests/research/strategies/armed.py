@@ -1,6 +1,8 @@
 """THE ARMED MARKETS AND THEIR CYCLE (timeframe mandate §3.2–§3.4, §4): which markets a version's configuration is
 armed on — so that a pass where only the entry's unit closed reads those markets alone — and the cycle's record:
-armed, replaced, expired, invalidated, consumed, version retired.
+armed, replaced, expired, invalidated, consumed, version retired — and the judgments a candle not served left
+UNDECIDABLE (§3.1), judged again at the next passes while their close is still the last of its unit, « superseded »
+once a newer one exists: never judged late.
 
 The truth stays the candles' (`arming.state`, judged again at every pass): this file is a list of markets to look at,
 rewritten whole by each pass that judges the version, never a state trusted over a candle. Unknown never disarms: a
@@ -19,8 +21,8 @@ from . import configuration as cf
 from . import document as doc
 
 DIR, LOG = "armed", "arming.jsonl"
-ARMED, REPLACED, EXPIRED, INVALIDATED, CONSUMED, RETIRED = (
-    "armed", "replaced", "expired", "invalidated", "consumed", "version retired")
+ARMED, REPLACED, EXPIRED, INVALIDATED, CONSUMED, RETIRED, SUPERSEDED = (
+    "armed", "replaced", "expired", "invalidated", "consumed", "version retired", "superseded")
 
 
 def _path(root, ident: str) -> Path:
@@ -35,12 +37,27 @@ def load(root, ident: str) -> "dict | None":
         return None
 
 
-def markets(root, d: dict) -> list:
-    """The markets the version `d` is armed on, its configurations not consumed; none for another version's file."""
+def _last(unit: str, close_ms: int, at_ms: int) -> bool:
+    """`close_ms` is still the last close of `unit` at the hour `at_ms`."""
+    return at_ms // cf.STEP[unit] * cf.STEP[unit] == close_ms
+
+
+def pending(root, d: dict, at_ms: int) -> list:
+    """The markets of the version `d` whose judgment waits for a candle, its close still the last of its unit."""
     got = load(root, d["id"])
     if not got or got.get("version") != d["version"]:
         return []
-    return sorted(c for c, m in got["markets"].items() if not m.get("consumed"))
+    return sorted(c for c, p in (got.get("pending") or {}).items() if _last(p["unit"], p["close_ms"], at_ms))
+
+
+def markets(root, d: dict, at_ms: "int | None" = None) -> list:
+    """The markets the version `d` is armed on, its configurations not consumed — and, at the hour `at_ms`, those
+    whose judgment waits for a candle; none for another version's file."""
+    got = load(root, d["id"])
+    if not got or got.get("version") != d["version"]:
+        return []
+    armed_ = {c for c, m in got["markets"].items() if not m.get("consumed")}
+    return sorted(armed_ | (set(pending(root, d, at_ms)) if at_ms is not None else set()))
 
 
 def cycle(root) -> list:
@@ -72,13 +89,25 @@ def update(root, d: dict, states: dict, *, close_ms: int, consumed=lambda coin, 
     seen = cf.read(d)
     tf, e = seen["configuration"]["timeframe"], seen["entry"]
     n = int(e["wait"]) if e["kind"] == "trigger" else 1
-    old = load(root, d["id"])
-    old = old["markets"] if old and old.get("version") == d["version"] else {}
+    got = load(root, d["id"])
+    mine = bool(got and got.get("version") == d["version"])
+    old, waiting = (got["markets"], dict(got.get("pending") or {})) if mine else ({}, {})
     new, events = {}, []
 
     def say(coin, cid, what, why=None):
         events.append(dict({"close_ms": close_ms, "close": rec.iso(close_ms), "strategy": d["id"], "version": d["version"],
                             "coin": coin, "configuration": cid, "event": what}, **({"why": why} if why else {})))
+    #: A JUDGMENT WAITING FOR A CANDLE: decided now, dropped; its close no longer the last, « superseded »
+    for coin, p in sorted(waiting.items()):
+        a = states.get(coin)
+        if not _last(p["unit"], p["close_ms"], close_ms):
+            waiting.pop(coin)
+            say(coin, None, SUPERSEDED, f"{cf.WORDS[p['unit']]} close {rec.iso(p['close_ms'])} judged never: superseded")
+        elif a is not None and a.get("missing") is None:
+            waiting.pop(coin)
+    for coin, a in sorted(states.items()):
+        if a.get("missing") is not None:
+            waiting[coin] = {"unit": a["missing"]["unit"], "close_ms": a["missing"]["close_ms"]}
     for coin in sorted(set(old) | set(states)):
         prev, a = old.get(coin), states.get(coin)
         conf = (a or {}).get("configuration")
@@ -107,7 +136,8 @@ def update(root, d: dict, states: dict, *, close_ms: int, consumed=lambda coin, 
             entry["consumed"] = True
             say(coin, conf["id"], CONSUMED)
         new[coin] = entry
-    _write(root, d["id"], {"version": d["version"], "sha256": doc.fingerprint(d), "close_ms": close_ms, "markets": new})
+    _write(root, d["id"], {"version": d["version"], "sha256": doc.fingerprint(d), "close_ms": close_ms, "markets": new,
+                           "pending": waiting})
     _note(root, events)
     return events
 
