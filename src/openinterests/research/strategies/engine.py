@@ -32,6 +32,7 @@ from . import evaluate as ev
 from . import trade_top
 
 H4, DAY = ev.H4, ev.DAY
+HOUR = 3_600_000
 DIR = "recommendations"
 CLOSES = "closes.jsonl"
 SCHEMA = "strategy-recommendation/1"
@@ -72,7 +73,7 @@ def begin_pass(root, *, now_ms: int) -> None:
     close is already recorded — a skipped pass marks nothing."""
     import os
     import tempfile
-    close_ms = now_ms // H4 * H4
+    close_ms = now_ms // HOUR * HOUR
     if _recorded(root, close_ms):
         return
     d = _dir(root)
@@ -95,8 +96,8 @@ def _end_pass(root, close_ms: int) -> None:
 def pass_running(root, *, now_ms: int) -> bool:
     """A NORMAL PASS OF THE CURRENT CLOSE IS RUNNING — all of: its marker names the current close, it started at or
     after that close, now is before the close + `PASS_BOUND_MS`, and the close is not recorded yet. Anything else,
-    an unreadable marker included: False."""
-    close_ms = now_ms // H4 * H4
+    an unreadable marker included: False. A close is the hour's (timeframe mandate §4)."""
+    close_ms = now_ms // HOUR * HOUR
     if not now_ms < close_ms + PASS_BOUND_MS:
         return False
     try:
@@ -208,36 +209,123 @@ def judge(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: i
         if isinstance(rule, str):
             why[coin] = rule
             continue
-        key = signal_key(coin, comp, plan)
-        worst = plan.get("worst_entry") or plan.get("buy_limit")
-        out.append({
-            "schema": SCHEMA, "id": f"{d['id']}--{key}", "issued_at": issued_at, "close": rec.iso(close_ms),
-            "strategy": {"id": d["id"], "name": _name(root, d), "version": d["version"], "sha256": doc.fingerprint(d)},
-            "network": "mainnet", "instrument": coin, "direction": plan.get("direction", comp["direction"]),
-            "entry": {"reference_price": str(plan.get("reference_price") or plan.get("plan_reference_price") or ""),
-                      "worst_entry": str(worst), "how": plan.get("reference_how", "")},
-            "stop": str(plan["initial_stop"]), "target": {"price": str(plan["target"]["price"]), "kind": plan["target"]["kind"]},
-            "valid_until": rec.iso(int(plan["valid_until_ms"])), "valid_until_ms": int(plan["valid_until_ms"]),
-            "risk": dict(base, per_plan=d["risk"]["risk_per_plan"], size=str(plan["size_ref"]),
-                         loss=str(plan.get("loss") or plan.get("risk_ref_usd")),
-                         #: THE VERSION'S MINIMUM RR AT ENTRY (Vincent, 2026-10-16), carried to the order path; none set,
-                         #: none written — no control
-                         **({"min_rr_at_entry": d["risk"]["min_rr_at_entry"]}
-                            if d["risk"].get("min_rr_at_entry") is not None else {})),
-            "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
-            #: EACH VERDICT ITS CRITERION'S PLACE (2026-10-15): two criteria of one type keep their own values
-            "verdicts": [dict({"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms,
-                               "criterion": i}, **_gaps(r, d["selection"]["criteria"][i], doc.last_closed(d)))
-                         for i, v in enumerate(verdict["verdicts"]) if v.state == ev.PASS],
-            **({"exit_rule": rule} if rule is not None else {}),
-            #: WHAT THE CHART DRAWS (lot 1, 2026-10-13): the signal candle, a swept level, a divergence's pivots
-            "trigger": trigger.drawing(d, r, plan),
-            "status": "open", "events": [{"at": issued_at, "kind": "issued"}]})
-        #: A VERSION WITH ROLES (lot 6a): its three groups in short words, for the card; none otherwise
-        said = trade_top.groups(d)
-        if said is not None:
-            out[-1]["roles"] = said
+        out.append(_record(d, root=root, coin=coin, plan=plan, verdicts=verdict["verdicts"], reading=r, rule=rule,
+                           key=signal_key(coin, comp, plan), close_ms=close_ms, issued_at=issued_at, base=base))
     return out, why
+
+
+def due(d: dict, close_ms: int) -> "str | None":
+    """WHAT A VERSION JUDGES AT THE CLOSE `close_ms` (timeframe mandate §4, one hourly timer): « configuration » —
+    its universe, its configuration's unit just closed (a version before: the 4h close, as it always was) —,
+    « entry » — the entry's unit closed, not the configuration's — or None: nothing of it closed."""
+    if not doc.last_closed(d):
+        return "configuration" if close_ms % H4 == 0 else None
+    from . import configuration as cf
+    seen = cf.read(d)
+    if close_ms % cf.STEP[seen["configuration"]["timeframe"]] == 0:
+        return "configuration"
+    return "entry" if close_ms % cf.STEP[seen["entry"]["timeframe"]] == 0 else None
+
+
+def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str,
+                observed: bool = False, held=None) -> tuple:
+    """(recommendations, {coin: why not}) for one version on its units' closes at the close `close_ms` (timeframe
+    mandate §3): each market's configuration, armed from the candles (`arming.state`), and at its entry the plan.
+
+    - A configuration confirmed at or before the version's activation (an observed one's: its observation) is not
+      armed — the version arms from its own closes, nothing is inherited; an activation unreadable arms nothing.
+    - `held(coin, configuration id)`, the reason an entry is held back — a recommendation of this configuration
+      still open, the configuration consumed by a fill, a trade running on the market — or None.
+    - The record carries its configuration — identity, unit, confirmation, its invalidation — for the control
+      before the order and the page. Unknown is never a pass: an undecidable market is named."""
+    from dataclasses import replace
+    from . import arming
+    from . import configuration as cf
+    comp = composition.read(d)
+    amount, base = _capital(root, d)
+    act = "observation" if observed else "activation"
+    activated = _activated_ms(root, d["id"], "observe" if observed else "activate")
+    out, why = [], {}
+    for coin, r in sorted(readings.items()):
+        r = replace(r, closed_at_ms=close_ms)
+        a = arming.state(d, r)
+        if a["state"] == arming.UNDECIDABLE:
+            why[coin] = a["reasons"][0]
+        if a["state"] != arming.ENTRY:
+            continue
+        conf = a["configuration"]
+        if activated is None:
+            why[coin] = f"the strategy's {act} time is not readable: no configuration is armed"
+            continue
+        if conf["confirmed_ms"] <= activated:
+            why[coin] = f"configuration confirmed {rec.iso(conf['confirmed_ms'])}, before the strategy's {act}"
+            continue
+        hold = held(coin, conf["id"]) if held else None
+        if hold:
+            why[coin] = hold
+            continue
+        if amount is None:
+            why[coin] = base
+            continue
+        if sizes.get(coin) is None:
+            why[coin] = "size decimals not served"
+            continue
+        plan = composer.plan(d, r, sz=sizes[coin], capital_usd=amount, daily_full=daily_full(coin), armed=a)
+        if isinstance(plan, str):
+            why[coin] = plan
+            continue
+        vs = arming.verdicts(d, a)
+        rule = (after_fill.resolve(comp, plan, verdicts=vs, reading=r, sz=sizes[coin]) if "after_fill" in comp else None)
+        if isinstance(rule, str):
+            why[coin] = rule
+            continue
+        got = _record(d, root=root, coin=coin, plan=plan, verdicts=vs, reading=r, rule=rule,
+                      key=arming.identity(coin, a), close_ms=close_ms, issued_at=issued_at, base=base)
+        got["configuration"] = dict(
+            {"id": conf["id"], "kind": conf["kind"], "timeframe": conf["timeframe"], "confirmed_ms": conf["confirmed_ms"],
+             "invalidation": cf.read(d)["configuration"]["invalidation"], "entry_ms": a["entry_ms"]},
+            **({"structure": {k: (int(v) if k.endswith("_at") else str(v)) for k, v in conf["structure"].items()}}
+               if conf.get("structure") else {}),
+            **({"candle": {k: (int(v) if k == "t" else str(v)) for k, v in conf["candle"].items()}}
+               if conf.get("candle") else {}))
+        out.append(got)
+    return out, why
+
+
+def _record(d: dict, *, root, coin: str, plan: dict, verdicts, reading, rule, key: str, close_ms: int, issued_at: str,
+            base: dict) -> dict:
+    """A recommendation's record: its identity `<strategy>--<key>`, the plan, the verdicts passed, the rule after the
+    fill frozen, what the chart draws and, for a version with roles, its groups in short words."""
+    worst = plan.get("worst_entry") or plan.get("buy_limit")
+    out = {
+        "schema": SCHEMA, "id": f"{d['id']}--{key}", "issued_at": issued_at, "close": rec.iso(close_ms),
+        "strategy": {"id": d["id"], "name": _name(root, d), "version": d["version"], "sha256": doc.fingerprint(d)},
+        "network": "mainnet", "instrument": coin,
+        "direction": plan["direction"] if "direction" in plan else composition.read(d)["direction"],
+        "entry": {"reference_price": str(plan.get("reference_price") or plan.get("plan_reference_price") or ""),
+                  "worst_entry": str(worst), "how": plan.get("reference_how", "")},
+        "stop": str(plan["initial_stop"]), "target": {"price": str(plan["target"]["price"]), "kind": plan["target"]["kind"]},
+        "valid_until": rec.iso(int(plan["valid_until_ms"])), "valid_until_ms": int(plan["valid_until_ms"]),
+        "risk": dict(base, per_plan=d["risk"]["risk_per_plan"], size=str(plan["size_ref"]),
+                     loss=str(plan.get("loss") or plan.get("risk_ref_usd")),
+                     #: THE VERSION'S MINIMUM RR AT ENTRY (Vincent, 2026-10-16), carried to the order path; none set,
+                     #: none written — no control
+                     **({"min_rr_at_entry": d["risk"]["min_rr_at_entry"]}
+                        if d["risk"].get("min_rr_at_entry") is not None else {})),
+        "beyond_limits": [x for x in plan.get("status", {}).get("reasons", []) if "trader" in x],
+        #: EACH VERDICT ITS CRITERION'S PLACE (2026-10-15): two criteria of one type keep their own values
+        "verdicts": [dict({"element": v.element, "label": _label(v.element), "value": v.value, "at_ms": v.at_ms,
+                           "criterion": i}, **_gaps(reading, d["selection"]["criteria"][i], doc.last_closed(d)))
+                     for i, v in enumerate(verdicts) if v.state == ev.PASS],
+        **({"exit_rule": rule} if rule is not None else {}),
+        #: WHAT THE CHART DRAWS (lot 1, 2026-10-13): the signal candle, a swept level, a divergence's pivots
+        "trigger": trigger.drawing(d, reading, plan),
+        "status": "open", "events": [{"at": issued_at, "kind": "issued"}]}
+    #: A VERSION WITH ROLES (lot 6a): its three groups in short words, for the card; none otherwise
+    said = trade_top.groups(d)
+    if said is not None:
+        out["roles"] = said
+    return out
 
 
 def _gaps(r, c: dict, last: bool = False) -> dict:
@@ -278,21 +366,32 @@ def tradable_dexes(root, capture) -> set:
         return set()
 
 
-def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None) -> dict:
-    """One pass for the 4h close just passed; its record appended to closes.jsonl."""
-    close_ms = now_ms // H4 * H4
+def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None, approval=None) -> dict:
+    """One pass for the hour just closed (timeframe mandate §4: one hourly timer), its record appended to
+    closes.jsonl: the versions a unit of which closed (`due`) are judged — a version before at the 4h close only,
+    as always. `approval`, the approval's folder, says which recommendations were declined (`recommendations.
+    outstanding`); none: every one still valid is outstanding."""
+    close_ms = now_ms // HOUR * HOUR
     done = {c["close_ms"] for c in closes(root) if c["status"] != "manual"}
     if close_ms in done:
         return {"close_ms": close_ms, "status": "skipped"}
     begin_pass(root, now_ms=now_ms)
-    if done:                                             # a close missed is recorded, never caught up
-        for c in range(max(done) + H4, close_ms, H4):
-            _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
+    live, looked = active_documents(root), observed_documents(root)
+    #: A CLOSE MISSED is recorded, never caught up — a close some version in service judges (`due`): the versions
+    #: before only, the 4h closes alone, as before the hourly timer
+    if done:
+        for c in range(max(done) + HOUR, close_ms, HOUR):
+            if any(due(d, c) for d in live + looked):
+                _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
     _expire(root, now_ms)
     exits = watch(root, now_ms=now_ms, read=read, pacer=pacer)
-    docs, watched = active_documents(root), observed_documents(root)
+    docs = [d for d in live if due(d, close_ms)]
+    watched = [d for d in looked if due(d, close_ms)]
+    #: WHAT THE PAGES' CHECKLIST READS (`recheck`), at the 4h close as before
+    four = close_ms % H4 == 0
     if not docs and not watched:
-        recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at)
+        if four:
+            recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at)
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0,
                  **({"exit_rules": exits} if exits else {})}
         _note_close(root, entry)
@@ -302,10 +401,12 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     #: caller, never written here — this folder is the circuit's, and the pass record names the active ones only
     seen, kept = {}, {}
     issued, why = _judge_all(root, docs + watched, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
-                             klines=klines, observed=seen, kept=kept)
-    recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
+                             klines=klines, observed=seen, kept=kept, approval=approval)
+    if four:
+        recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
-             "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d)} for d in docs],
+             "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d),
+                             **({"judged": due(d, close_ms)} if doc.last_closed(d) else {})} for d in docs],
              "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
     _note_close(root, entry)
     _end_pass(root, close_ms)
@@ -313,11 +414,13 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
 
 
 def scan_now(root, ident: str, coins, *, now_ms: int, read, contexts, pacer=None, oi_at=None, klines=None,
-             requested_at=None, telegram: bool = True) -> dict:
-    """SCAN NOW: the active strategy `ident` alone, on `coins` only, judged on the last 4h close;
-    recorded « manual » — the close's automatic pass still runs. Refused when it is not active."""
-    close_ms = now_ms // H4 * H4
+             requested_at=None, telegram: bool = True, approval=None) -> dict:
+    """SCAN NOW: the active strategy `ident` alone, on `coins` only, judged on the last 4h close — a version on its
+    units' closes on the last close of each of its units, under the pass's rules (timeframe mandate §3.7): it can
+    arm a configuration and enter it in one request; recorded « manual » — the close's automatic pass still runs.
+    Refused when it is not active."""
     docs = [d for d in active_documents(root) if d["id"] == ident]
+    close_ms = now_ms // (HOUR if docs and doc.last_closed(docs[0]) else H4) * (HOUR if docs and doc.last_closed(docs[0]) else H4)
     if not docs:
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "manual", "strategy": ident, "coins": list(coins),
                  "refused": "not active", "issued": 0, "requested_at": requested_at, "at": rec.iso(now_ms)}
@@ -326,7 +429,7 @@ def scan_now(root, ident: str, coins, *, now_ms: int, read, contexts, pacer=None
     _expire(root, now_ms)
     outside = {}
     issued, why = _judge_all(root, docs, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, klines=klines,
-                             only=set(coins), outside=outside, telegram=telegram)
+                             only=set(coins), outside=outside, telegram=telegram, approval=approval)
     d = docs[0]
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "manual", "strategy": ident, "issued": issued,
              "coins": list(coins), "outside": sorted(outside.get(ident, [])), "telegram": telegram,
@@ -413,7 +516,7 @@ def last_scan(root, ident: str) -> "dict | None":
 
 
 def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only=None, outside=None, telegram=True,
-               kept=None, observed=None) -> tuple:
+               kept=None, observed=None, approval=None) -> tuple:
     """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`);
     `kept`, when given, receives each market's reading. With `observed` (a dict), the observed versions among `docs`
     put their plans there, never in the circuit's folder."""
@@ -454,12 +557,36 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
                 full[coin] = []
         return full[coin]
 
-    known = {r["id"] for r in recommendations(root)}
+    every = recommendations(root)
+    known = {r["id"] for r in every}
+
+    def held_for(d):
+        """THE ENTRY HELD BACK (timeframe mandate §3.4): a trade running on the market, the configuration consumed
+        by a fill, or one of its recommendations still to decide or in flight."""
+        from openinterests.research import recommendations as _recs
+
+        def held(coin, cid):
+            if any(x["instrument"] == coin and _running(root, x) for x in every):
+                return f"a trade runs on {coin}"
+            same = [x for x in every if x["strategy"]["id"] == d["id"] and x["instrument"] == coin
+                    and (x.get("configuration") or {}).get("id") == cid]
+            if any(_recs.filled(root, x["id"]) for x in same):
+                return "the configuration was consumed by a fill"
+            if any(x["status"] == "open" and x["valid_until_ms"] > now_ms
+                   and _recs.outstanding(root, approval, x, now_ms=now_ms) for x in same):
+                return "a recommendation of this configuration is still open"
+            return None
+        return held
     issued, why = 0, {}
     for d in docs:
         mine = {c: readings[c] for c in markets(d) if c in readings}
-        recs, notes = judge(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
-                            close_ms=close_ms, issued_at=issued_at, observed=d["id"] in watched)
+        if doc.last_closed(d):
+            recs, notes = judge_armed(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
+                                      close_ms=now_ms // HOUR * HOUR, issued_at=issued_at,
+                                      observed=d["id"] in watched, held=held_for(d))
+        else:
+            recs, notes = judge(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
+                                close_ms=close_ms, issued_at=issued_at, observed=d["id"] in watched)
         why[d["id"]] = notes
         if d["id"] in watched:
             observed[d["id"]] = {"close": rec.iso(close_ms), "at": issued_at, "version": d["version"],
@@ -482,16 +609,14 @@ KEPT_DAYS = 40
 
 def live_recommendations(root, now_ms: int) -> list:
     """The recommendations open and still valid, or filled and not exited (a trade running)."""
+    return [r for r in recommendations(root) if r.get("status") == "open" and (r["valid_until_ms"] > now_ms or _running(root, r))]
+
+
+def _running(root, r: dict) -> bool:
+    """A trade runs on the recommendation `r`: filled, not exited."""
     from openinterests.research import recommendations as _recs
-    out = []
-    for r in recommendations(root):
-        if r.get("status") != "open":
-            continue
-        ev_ = _recs.events_of(root, r["id"])
-        running = any(e.get("kind") == "filled" for e in ev_) and not any(e.get("kind") == "exit" for e in ev_)
-        if r["valid_until_ms"] > now_ms or running:
-            out.append(r)
-    return out
+    ev_ = _recs.events_of(root, r["id"])
+    return any(e.get("kind") == "filled" for e in ev_) and not any(e.get("kind") == "exit" for e in ev_)
 
 
 def keep_candles(root, *, now_ms: int, read, pacer=None, have=None) -> list:

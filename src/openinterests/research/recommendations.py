@@ -74,6 +74,36 @@ def filled(root, rec_id: str) -> bool:
     return any(e.get("kind") == "filled" for e in events_of(root, rec_id))
 
 
+def outstanding(root, approval_dir, r: dict, *, now_ms: int) -> bool:
+    """STILL TO DECIDE OR IN FLIGHT (timeframe mandate §3.4: one open recommendation at a time per configuration):
+    its last attempt has not ended — the attempts' rule of « Again » (`recommendations_telegram.again_refusal`), read
+    on the approval's registers and the trader's log. Declined, approved and never executed, filled, expired: ended.
+    No approval folder, a register unread, never proposed: outstanding — unknown is never « ended »."""
+    if approval_dir is None:
+        return True
+    from openinterests.research import recommendations_telegram as rt
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.machine.l4.lifecycle import PROPOSEE
+    from openinterests.research.momentum_breakout import trader
+    try:
+        lines = registry.read(Path(approval_dir) / rt.INTENTIONS)
+        decisions = registry.read(Path(approval_dir) / trader.DECISIONS)
+        if lines["verdict"] != registry.INTACT or decisions["verdict"] not in (registry.INTACT, registry.ABSENT):
+            return True
+        tries = [l for l in lines["lines"] if l.get("event") == PROPOSEE and rt.is_recommendation(l)
+                 and rt.rec_id_of(l) == r["id"]]
+        if not tries:
+            return True
+        last = tries[-1]["intention_id"]
+        decided = next((d["event"] for d in reversed(decisions["lines"]) if d.get("intention_id") == last
+                        and d.get("event") in ("approuvée", "refusée")), None)
+        trades = registry.read(trader.paths(root)["trades"]).get("lines") or ()
+        return rt.again_refusal(r, events_of(root, r["id"]), decided=decided, trades=trades, now_ms=now_ms,
+                                attempt=last) in (rt.TO_DECIDE, rt.IN_FLIGHT)
+    except Exception:                                   # noqa: BLE001 — unread: outstanding
+        return True
+
+
 def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | None" = None) -> dict:
     """THE RECOMMENDATION IN THE PLAN SHAPE the proven Testnet circuit reads (execution mandate §3.1,
     plan of lots 2–5): built from the record at each read, never stored — no plan fiche is written

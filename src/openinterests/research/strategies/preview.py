@@ -329,17 +329,7 @@ def _armed_row(doc: dict, coin: str, r: ev.Reading, *, ctx, capital, read, now_m
     if r.ctx is None and (ctx or {}).get("ctx") and coin not in ctx["ctx"]:
         a = dict(a, state=arming.UNDECIDABLE, configuration=None, reasons=[f"{coin} is not a Hyperliquid market name"])
     conf, crit = a["configuration"], doc["selection"]["criteria"]
-    ctxv = iter(a["context"]["verdicts"])
-    entv = iter(a["entry_verdicts"] or [])
-    vs = []
-    for c in crit:
-        if c.get("role") == "setup":
-            vs.append(ev.Verdict(c["element"], ev.PASS if conf else ev.FAIL if a["state"] != arming.UNDECIDABLE
-                                 else ev.UNDECIDABLE, None, conf and conf["confirmed_ms"], None if conf else a["reasons"][0]))
-        elif c.get("role") == "entry":
-            vs.append(next(entv, ev.Verdict(c["element"], ev.NOT_COMPUTED, None, None, "after the confirmation")))
-        else:
-            vs.append(next(ctxv))
+    vs = arming.verdicts(doc, a)
     row = {"coin": coin, "selected": a["state"] == arming.ENTRY, "mark": (r.ctx or {}).get("mark"), "incomplete": False,
            "armed": {"state": a["state"], "reasons": a["reasons"], "candles_left": a["candles_left"],
                      "entry_ms": a.get("entry_ms"),

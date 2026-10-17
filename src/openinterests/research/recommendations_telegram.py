@@ -515,6 +515,10 @@ AGAIN = "again-requests.jsonl"
 AGAIN_STATE = "telegram/again.json"
 
 
+#: AN ATTEMPT NOT ENDED: still to decide, or approved and still being carried out (`recommendations.outstanding`)
+TO_DECIDE, IN_FLIGHT = "it is still to decide", "its approval is still being carried out"
+
+
 def again_refusal(r: dict, events, *, decided, trades, now_ms: int, attempt: str) -> "str | None":
     """THE ATTEMPTS' RULE (execution mandate §3.5, ratified 2026-10-10): a new attempt only when the last
     one is terminal with ZERO filled size — rejected, or approved and never executed (`no_trade`, or
@@ -529,14 +533,14 @@ def again_refusal(r: dict, events, *, decided, trades, now_ms: int, attempt: str
     if decided == "refusée":
         return None
     if decided != "approuvée":
-        return "it is still to decide"
+        return TO_DECIDE
     mine = [l for l in trades if l.get("intention_id") == attempt]
     if any(l.get("event") == "entry" for l in mine):
         return "a trade was taken on it"
     if any(l.get("event") == "no_trade" or (l.get("event") == "closed" and l.get("outcome") == "not filled")
            for l in mine):
         return None
-    return "its approval is still being carried out"
+    return IN_FLIGHT
 
 
 def no_order_reason(root, now_ms: int) -> str:

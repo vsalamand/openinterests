@@ -499,7 +499,7 @@ def chronology(go_rows, journal, log, out_trades, no_trades, root, *, start, as_
             out.append((at, "stratégie", f"{e['strategy']} v{e.get('version')} {word} ({e.get('by', '?')})"))
     for c in engine.closes(root):
         if c.get("status") == "missed" and start <= c["close_ms"] <= as_of:
-            out.append((c["close_ms"], "moteur", f"clôture 4h {_at(c['close_ms'])} manquée (jamais rattrapée)"))
+            out.append((c["close_ms"], "moteur", f"clôture {_at(c['close_ms'])} manquée (jamais rattrapée)"))
     return sorted(out, key=lambda x: (x[0], x[1], x[2]))
 
 
