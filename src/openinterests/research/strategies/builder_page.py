@@ -115,6 +115,8 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".cardh button.dir{border:0;cursor:pointer}"
        ".prow{display:flex;align-items:center;gap:12px;width:100%;padding:14px;border:0;border-bottom:1px solid #1F1F24;background:none;text-align:left;color:#F2F2F0;font:inherit;cursor:pointer}"
        ".prow:last-child{border-bottom:0}.prow:hover{background:#141418}.pk{width:110px;flex:none;color:#9A9A96}.pv{flex:1;min-width:0;font-weight:500}"
+       ".pv small{display:block;color:#9A9A96;font-weight:400;font-size:12.5px;margin-top:2px}.bres .waiting{color:#FBBF24}"
+       ".bres small+small{display:block}.inv{color:#9A9A96;padding:4px 0 2px}"
        ".figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 16px}.fig{padding:10px 12px;border-radius:12px;background:#111113;border:1px solid #1F1F24}"
        ".fk{font-size:12px;color:#9A9A96}.fv{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}"
        "@media(max-width:800px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}"
@@ -187,6 +189,8 @@ SCRIPT = r"""
   }
   function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.roles = j.roles || []; S.roleWords = j.role_words || {}; S.abstains = j.abstains || []; S.running = j.running; S.live = j.live || null; S.draft = isDraft;
     S.observed = j.observed || null;
+    //: CONFIGURATION → ENTRY (timeframe mandate): a version on its units' closes, its configuration and what it lacks
+    S.v2 = !!(S.doc && S.doc.clock === "unit-closes"); S.conf = j.configuration || null; S.incomplete = j.incomplete || null;
     if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; if ("scannable" in j) S.scannable = j.scannable; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
@@ -197,6 +201,9 @@ SCRIPT = r"""
     status("Saved · " + paris(Date.now(), true)); }); }
   //: ONE VOCABULARY FOR A TIMEFRAME (UX review 2026-10-09), as the server words it
   var WN = {"1D": "Daily", "1W": "Weekly", "now": "Now"};
+  //: a window's status for this version: on its units' closes, the A–B–C on 1h, 4h and Daily (timeframe mandate §6)
+  function wst(x) { return S.v2 && x.v2 ? x.v2 : x.status; }
+  var U = {"1h": "1H", "4h": "4H", "Daily": "Daily"}, UW = {"1h": "1h", "4h": "4h", "Daily": "1D"};
   var METRICS = {}; K.cat.families.forEach(function (f) { f.metrics.forEach(function (m) { METRICS[m.id] = [m, f.name]; }); });
   // the top bar: the states, never merged; activation is never here
   function top() {
@@ -303,16 +310,32 @@ SCRIPT = r"""
     if (m && m.id === "m.structure_abc_short") v = "4H · " + w[2];
     if (m && m.id === "m.funding" && c.values.length) v = w[2].replace(/ \(.*\)$/, "") + " · " + yearly(shift(c.values[0], 2)) + " · " + (WN[winOf(m, c)] || winOf(m, c));
     return v; }
+  //: A SETUP READS ITS CONFIGURATION'S INVALIDATION, AN ENTRY ITS WAIT (the validated boards)
+  function roleTail(c) {
+    var comp = S.v2 ? compOf() : null;
+    if (!comp || !comp.configuration) return "";
+    if (c.role === "setup") return " · invalidation: " + invWords(comp).join(" · ");
+    if (c.role === "entry" && comp.entry.kind === "trigger") return " · " + waitWords(comp);
+    return ""; }
+  function invWords(comp) {
+    var g = comp.configuration, long_ = comp.direction === "long", u = U[g.timeframe];
+    var out = [u + " close " + (long_ ? "under " : "above ") + (g.kind === "structure" ? (long_ ? "C" : "C′") : "the signal candle")];
+    (g.invalidation || []).forEach(function (x) {
+      out.push(u + " close " + x.close + " " + (x.of === "b" ? (long_ ? "B" : "B′") : x.of === "ema" ? "EMA " + x.n : x.period + " " + (K.names[x.level] || x.level))); });
+    return out; }
+  function span(n, tf) { var h = Number(n) * {"1h": 1, "4h": 4, "Daily": 24}[tf]; return h % 24 === 0 ? (h / 24) + (h === 24 ? " day" : " days") : h + " h"; }
+  function waitWords(comp) { var g = comp.configuration;
+    return "wait up to " + comp.entry.wait + " " + U[g.timeframe] + " candles · " + span(comp.entry.wait, g.timeframe); }
   function criteria() {
     var w = S.words.criteria, h = "";
     S.doc.selection.criteria.forEach(function (c, i) {
       if (c.element === "level.condition") return;            // its own section, Key levels
       var b = S.builder[i], m = b && METRICS[b.element] ? METRICS[b.element][0] : null, on = c.enabled !== false;
-      var win = m ? m.windows.filter(function (x) { return x.window === winOf(m, b); })[0] : null, nc = win && win.status !== "computed";
+      var win = m ? m.windows.filter(function (x) { return x.window === winOf(m, b); })[0] : null, nc = win && wst(win) !== "computed";
       h += '<div class="kcard' + (on ? "" : " off") + '" data-ci="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' + esc(w[i][0]) + " " +
         dirTag(dirOf(m, b || c)) + (nc ? ' <span class="dir d-wait">Not computed</span>' : "") + (m ? "" : ' <span class="dir d-both">Kept</span>') +
         (c.role ? ' <span class="dir d-both">' + esc(S.roleWords[c.role] || c.role) + "</span>" : "") +
-        '</div><div class="kval">' + esc(S.abstains[i] ? w[i][1] + " · " + S.abstains[i] : m ? cardVal(m, b, w[i]) : w[i][1] + " · " + w[i][2]) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' +
+        '</div><div class="kval">' + esc((S.abstains[i] ? w[i][1] + " · " + S.abstains[i] : m ? cardVal(m, b, w[i]) : w[i][1] + " · " + w[i][2]) + roleTail(c)) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' +
         (on ? "On" : "Paused") + '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="' + esc(w[i][0]) + '" data-sw="' + i + '"></button></div>';
     });
     el("bcrit").innerHTML = h;
@@ -398,7 +421,7 @@ SCRIPT = r"""
       return field(label, segH("p:" + k, m.params[k].map(function (o) { return [o, OPT[o] || o]; }), c.params[k]));
     }).join(""); }
   function form(m, c) {
-    var wins = m.windows.filter(function (x) { return USABLE[x.status]; }), h = example(m.id);
+    var wins = m.windows.filter(function (x) { return USABLE[wst(x)]; }), h = example(m.id);
     if (wins.length > 1) h += field("Timeframe", segH("w", wins.map(function (x) { return [x.window, WN[x.window] || x.window]; }), winOf(m, c)));
     var custom = (m.comparisons.length > 1 ? field(m.id === "divergence" ? "Type" : "Condition", segH("cmp", m.comparisons.map(function (x) {
       return [x[0], SHORT[x[0]] || K.cmp[x[0]] || x[0]]; }), c.comparison)) : "") + '<div id="bvals">' + valuesH(m, c) + "</div>";
@@ -483,8 +506,8 @@ SCRIPT = r"""
     wireForm(m, c);
   }
   // ---- shared pieces of the v4 sheets -----------------------------------------------------------------------------
-  function rowH(key, label, value, tag) { return '<button class="prow" data-row="' + key + '"><span class="pk">' + esc(label) + '</span><span class="pv">' +
-    esc(value) + "</span>" + (tag || "") + '<span class="chev">›</span></button>'; }
+  function rowH(key, label, value, tag, sub) { return '<button class="prow" data-row="' + key + '"><span class="pk">' + esc(label) + '</span><span class="pv">' +
+    esc(value) + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</span>" + (tag || "") + '<span class="chev">›</span></button>'; }
   function numH(name, val, unit) { return '<div class="vals"><input class="bnum" data-num="' + name + '" inputmode="decimal" value="' + esc(val) + '"><span>' +
     esc(unit || "") + "</span></div>"; }
   function numVal(name) { var x = document.querySelector('#blayer [data-num="' + name + '"]'); return x ? x.value.trim() : null; }
@@ -611,6 +634,30 @@ SCRIPT = r"""
     if (k === "plan:composed") return d.result.composition;
     if (k === "plan:4h-structure-long") return Object.assign({}, C.momentum, {validity: {kind: "hours", hours: String(d.risk.validity_hours)}});
     return null; }
+  function isStructure(comp) { return comp.configuration ? comp.configuration.kind === "structure" : comp.entry.kind === "structure"; }
+  function isSignal(comp) { return comp.configuration ? comp.configuration.kind === "signal" : comp.entry.kind === "signal_candle"; }
+  //: CONFIGURATION → ENTRY: each row's value and its second line, every number of candles with its unit and duration
+  function v2Row(comp, m) {
+    var g = comp.configuration, e = comp.entry, long_ = comp.direction === "long", u = U[g.timeframe], v = comp.validity;
+    if (m === "configuration") {
+      var setups = S.doc.selection.criteria.map(function (c, i) { return c.role === "setup" && c.enabled !== false ? S.words.criteria[i][0] : null; }).filter(Boolean);
+      var what = g.kind === "structure" ? (long_ ? "A-B-C" : "A′-B′-C′") : (setups[0] || "Signal").replace(/ \(.*\)$/, "");
+      return [what + " · " + u, "invalidation · " + invWords(comp).join(" · ")]; }
+    if (m === "entry") {
+      var mx = (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
+      if (e.kind === "confirmation") return ["At confirmation · " + mx, ""];
+      return [U[e.timeframe] + " · " + triggerWords(comp), waitWords(comp) + " · " + mx]; }
+    if (m === "stop" && ["c", "signal_extreme", "extreme_n"].indexOf(comp.stop.kind) >= 0) return [modVal(comp, "stop").replace(" candles", "") + " · " + u, ""];
+    if (m === "validity" && v.kind === "candles") { var tf = e.kind === "trigger" ? e.timeframe : g.timeframe;
+      return [v.n + " candles · " + U[tf], span(v.n, tf)]; }
+    return [modVal(comp, m), ""]; }
+  function triggerWords(comp) {
+    var i = S.doc.selection.criteria.map(function (c) { return c.role; }).indexOf("entry"), c = S.doc.selection.criteria[i];
+    if (!c) return "no trigger";
+    if (c.element === "m.breakout_high") return "close above " + (c.params.n || "20") + "-candle high";
+    if (c.element === "m.breakdown_low") return "close below " + (c.params.n || "20") + "-candle low";
+    if (c.element === "m.close_vs_ema") return "close " + (c.comparison === "closes_above" ? "above" : "below") + " EMA " + c.params.n;
+    return S.words.criteria[i][0]; }
   function modVal(comp, m) {
     var long_ = comp.direction === "long", e = comp.entry, s = comp.stop, t = comp.target, v = comp.validity;
     if (m === "direction") return long_ ? "Long" : "Short";
@@ -623,7 +670,8 @@ SCRIPT = r"""
     if (m === "after_fill") return exitVal(comp);
     return pctOf(S.doc.risk.risk_per_plan) + " % · " + (S.doc.risk.capital_base === "reference" ? "reference" : "account"); }
   //: THE RULE AFTER THE FILL (lot 6b): « Stop · Target », « 12 × 4h », « 4h close < C »
-  function exitTf(comp) { return comp.entry.kind === "structure" ? "4h" : (comp.entry.timeframe || "4h"); }
+  function exitTf(comp) { if (comp.configuration) return U[comp.configuration.timeframe];
+    return comp.entry.kind === "structure" ? "4h" : (comp.entry.timeframe || "4h"); }
   function exitLevel(a, long_) {
     return {signal_candle: long_ ? "signal low" : "signal high", c: long_ ? "C" : "C′", swept: "swept level",
             broken: long_ ? "broken high" : "broken low", matrix: a.period + " " + (K.names[a.name] || a.name)}[a.level]; }
@@ -651,7 +699,10 @@ SCRIPT = r"""
     var ex = by.Execution, blocked = ex && ex[1] !== "Within the trader's limits today";
     h += '<div class="card"><div class="cardh"><span>Trade</span>' + (blocked ? '<button class="dir d-wait" id="bwhy">Not executable</button>' :
       row ? '<span class="dir d-long">Executable</span>' : "") + "</div>";
-    if (comp) h += [["direction", "Direction"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"], ["after_fill", "Exit rule"], ["validity", "Validity"], ["size", "Size"]].map(function (r) {
+    if (comp && comp.configuration) h += [["direction", "Direction"], ["configuration", "Configuration"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"],
+      ["after_fill", "Exit rule"], ["validity", "Validity"], ["size", "Size"]].map(function (r) { var x = v2Row(comp, r[0]);
+      return rowH(r[0], r[1], x[0], "", x[1]); }).join("");
+    else if (comp) h += [["direction", "Direction"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"], ["after_fill", "Exit rule"], ["validity", "Validity"], ["size", "Size"]].map(function (r) {
       return rowH(r[0], r[1], modVal(comp, r[0])); }).join("");
     else h += '<div style="padding:14px"><button class="bbtn pri" id="bcompose">Compose a plan</button></div>';
     h += "</div>";
@@ -662,7 +713,7 @@ SCRIPT = r"""
     el("btrade").innerHTML = h;
     Array.prototype.forEach.call(el("btrade").querySelectorAll(".mkt [data-seg] button"), function (b) { b.onclick = function () { S.chartCoin = b.dataset.v; trade(); }; });
     if (el("bwhy")) el("bwhy").onclick = function () { sheet("Not executable", '<ul class="why">' + ex[2].split(" · ").map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>", null); };
-    if (el("bcompose")) el("bcompose").onclick = function () { op({op: "result", kind: "plan:composed", composition: K.cat.composer.defaults}); };
+    if (el("bcompose")) el("bcompose").onclick = function () { op(S.v2 ? {op: "result", kind: "plan:composed"} : {op: "result", kind: "plan:composed", composition: K.cat.composer.defaults}); };
     Array.prototype.forEach.call(el("btrade").querySelectorAll(".card [data-row]"), function (b) { b.onclick = function () { editModule(b.dataset.row); }; });
     if (row && window.oiDrawChart) {
       var n = row.chart.bars.length, cp = Object.assign({}, row.chart, {frame: {from: Math.max(0, n - 45), to: n + 12}});
@@ -673,6 +724,9 @@ SCRIPT = r"""
       if (last !== null) c.oiSeries.createPriceLine({price: last, color: "#8b98a7", lineWidth: 1, lineStyle: 3, lineVisible: true, axisLabelVisible: true, title: "Signal close"});
       [[cp.target, "#26a69a", "Target"], [cp.entry, "#58a6ff", cp.entry_label], [cp.stop, "#ef5350", "Stop"]].forEach(function (x) {
         c.oiSeries.createPriceLine({price: x[0], color: x[1], lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: x[2]}); });
+      //: A CONFIGURATION'S LEVELS AND ITS TRIGGER'S, NAMED IN THE CHART — never a new label in the price column
+      (cp.named || []).forEach(function (x) {
+        c.oiSeries.createPriceLine({price: x.price, color: "#8b98a7", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: false, title: x.title}); });
       window.__oiTrade = row.chart;
     }
   }
@@ -691,11 +745,11 @@ SCRIPT = r"""
     var long_ = comp.direction === "long";
     return [["signal_candle", long_ ? "Signal low" : "Signal high"], ["c", long_ ? "C" : "C′"], ["swept", "Swept level"],
             ["broken", long_ ? "Broken high" : "Broken low"], ["matrix", "Level"]].filter(function (x) {
-      return !(x[0] === "c" && comp.entry.kind !== "structure") && !(x[0] === "signal_candle" && comp.entry.kind !== "signal_candle") &&
+      return !(x[0] === "c" && !isStructure(comp)) && !(x[0] === "signal_candle" && !isSignal(comp)) &&
         !(x[0] === "swept" && !swept()) && !(x[0] === "broken" && !holds(long_ ? "m.breakout_high" : "m.breakdown_low").length); }); }
   function exitForm(cur, comp) {
     //: 4h or Daily closes only: the engine runs at 4h closes (revision 2) — on a 1h entry, Hold alone
-    var onCandles = ["4h", "Daily"].indexOf(exitTf(comp)) >= 0;
+    var onCandles = !!comp.configuration || ["4h", "Daily"].indexOf(exitTf(comp)) >= 0;
     var h = field("Exit rule", segH("kind", KINDS.after_fill.map(function (k) { return k[0] === "hold" || onCandles ? k : [k[0], k[1], "", true]; }), cur.kind)),
         C = K.cat.composer;
     if (cur.kind === "time_exit") h += field(WN[exitTf(comp)] || exitTf(comp), numH("n", cur.n || "12", "candles"));
@@ -707,8 +761,8 @@ SCRIPT = r"""
   function moduleForm(m, cur, comp) {
     if (m === "direction") return field("Direction", segH("dir", [["long", "Long"], ["short", "Short"]], comp.direction));
     if (m === "after_fill") return exitForm(cur.kind ? cur : {kind: "hold"}, comp);
-    var kinds = KINDS[m].filter(function (k) { return !(m === "stop" && k[0] === "c" && comp.entry.kind !== "structure") &&
-      !(m === "stop" && k[0] === "signal_extreme" && comp.entry.kind === "structure") && !(m === "entry" && k[0] === "structure" && comp.direction === "short" && !holds("m.structure_abc_short").length); });
+    var kinds = KINDS[m].filter(function (k) { return !(m === "stop" && k[0] === "c" && !isStructure(comp)) &&
+      !(m === "stop" && k[0] === "signal_extreme" && isStructure(comp)) && !(m === "entry" && k[0] === "structure" && comp.direction === "short" && !holds("m.structure_abc_short").length); });
     //: a short's structure is A′–B′–C′, its stop above C′
     if (comp.direction === "short") kinds = kinds.map(function (k) { return k[0] === "structure" ? [k[0], "Structure A′-B′-C′"] : m === "stop" && k[0] === "c" ? [k[0], "Above C′"] : k; });
     //: with a sweep, the signal candle's stop is beyond the rejection's wick
@@ -725,6 +779,8 @@ SCRIPT = r"""
     return h + '<div id="bmodp">' + Object.keys(PARAMS[m][cur.kind]).map(function (k) { return parts[k] ? parts[k]() : ""; }).join("") + "</div>"; }
   function editModule(m) {
     if (m === "size") { S.section = "risk"; return render(); }
+    if (m === "configuration") return editConfiguration();
+    if (m === "entry" && S.v2 && compOf() && compOf().configuration) return editEntry();
     var comp0 = compOf(); if (!comp0) return;
     var comp = JSON.parse(JSON.stringify(comp0)), cur = m === "direction" ? null : JSON.parse(JSON.stringify(comp[m] || {kind: "hold"}));
     var title = {direction: "Direction", entry: "Entry", stop: "Stop", target: "Target", validity: "Validity", after_fill: "Exit rule"}[m];
@@ -759,6 +815,60 @@ SCRIPT = r"""
     wireSegs(onSeg);
   }
 
+  // ---- CONFIGURATION → ENTRY: the two sheets of the validated boards -------------------------------------------------
+  var INV = [["none", "None"], ["b", "B"], ["ema", "EMA"], ["level", "Level"]];
+  function editConfiguration() {
+    var comp = compOf(), g = JSON.parse(JSON.stringify(comp.configuration)), long_ = comp.direction === "long";
+    var x = (g.invalidation || [])[0] || {of: "none", close: long_ ? "above" : "below"};
+    function body() {
+      var h = field("Configuration", segH("ckind", [["structure", long_ ? "A-B-C" : "A′-B′-C′"], ["signal", "Signal"]], g.kind)) +
+        field("Timeframe", segH("ctf", [["1h", "1H"], ["4h", "4H"], ["Daily", "Daily"]], g.timeframe)) +
+        field("Invalidation", '<div class="inv">' + esc(invWords({configuration: {kind: g.kind, timeframe: g.timeframe}, direction: comp.direction})[0]) + "</div>") +
+        field("Also invalidated by", segH("cinv", INV.filter(function (o) { return o[0] !== "b" || g.kind === "structure"; }), x.of));
+      if (x.of !== "none") h += field("Close", segH("cclose", [["above", "Above"], ["below", "Below"]], x.close));
+      if (x.of === "ema") h += field("EMA", numH("cn", x.n || "50", ""));
+      if (x.of === "level") { var C = K.cat.composer;
+        h += field("Period", segH("cper", C.periods.map(function (y) { return [y, y]; }), x.period || "Weekly")) +
+             field("Level", segH("clvl", Object.keys(C.levels).map(function (y) { return [y, C.levels[y]]; }), x.level || (long_ ? "prev_low" : "prev_high"))); }
+      return '<div id="bcfg">' + h + "</div>"; }
+    function read() { g.kind = segVal("ckind") || g.kind; g.timeframe = segVal("ctf") || g.timeframe;
+      x.of = segVal("cinv") || x.of; x.close = segVal("cclose") || x.close;
+      if (numVal("cn")) x.n = numVal("cn"); if (segVal("cper")) x.period = segVal("cper"); if (segVal("clvl")) x.level = segVal("clvl"); }
+    function again() { read(); el("bcfg").outerHTML = body(); wireSegs(again); }
+    sheet("Configuration", body(), [["Cancel", closeSheet], ["Done", function () { read();
+      var inv = x.of === "none" ? [] : [x.of === "b" ? {close: x.close, of: "b"} : x.of === "ema" ? {close: x.close, of: "ema", n: String(x.n)}
+        : {close: x.close, of: "level", level: x.level, period: x.period}];
+      confirmOp({op: "configure", configuration: {kind: g.kind, timeframe: g.timeframe, invalidation: inv}}); }, true]]);
+    wireSegs(again); }
+  function editEntry() {
+    var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
+    var crit = S.doc.selection.criteria, i = crit.map(function (c) { return c.role; }).indexOf("entry"), cur = crit[i];
+    var own = cur && ["m.breakout_high", "m.breakdown_low", "m.close_vs_ema"].indexOf(cur.element) < 0;
+    var t = {kind: !cur ? "breakout" : cur.element === "m.close_vs_ema" ? "ema" : own ? "keep" : "breakout",
+             n: cur && cur.params.n || (cur && cur.element === "m.close_vs_ema" ? "21" : "6")};
+    if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over}; }
+    var order = ["1h", "4h", "Daily"];
+    function body() {
+      var h = field("Entry", segH("ekind", [["confirmation", "At confirmation"], ["trigger", "Trigger"]], e.kind));
+      if (e.kind === "trigger") {
+        h += field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe)) +
+          field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
+            ["ema", long_ ? "Close above EMA" : "Close below EMA"]]), t.kind));
+        if (t.kind !== "keep") h += field(t.kind === "ema" ? "EMA" : "Candles", numH("en", t.n, ""));
+        h += field("Wait up to", numH("ewait", e.wait, U[g.timeframe] + " candles · " + span(e.wait || 0, g.timeframe)));
+      }
+      h += field("Max " + (long_ ? "above" : "below") + " the close", numH("emax", pctOf(e.max_over), "%"));
+      return '<div id="bent">' + h + "</div>"; }
+    function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; t.kind = segVal("etrig") || t.kind;
+      if (numVal("en")) t.n = numVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2); }
+    function again() { read(); el("bent").outerHTML = body(); wireSegs(again); }
+    sheet("Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
+      var entry = e.kind === "confirmation" ? {kind: "confirmation", max_over: e.max_over} : {kind: "trigger", timeframe: e.timeframe, wait: e.wait, max_over: e.max_over};
+      var w = UW[e.timeframe], c = e.kind !== "trigger" || t.kind === "keep" ? null : t.kind === "ema"
+        ? {element: "m.close_vs_ema", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []}
+        : {element: long_ ? "m.breakout_high" : "m.breakdown_low", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []};
+      confirmOp({op: "enter", entry: entry, criterion: c}); }, true]]);
+    wireSegs(again); }
   // ---- PREVIEW: one Run, its time, outdated after a change; each market's first blocking criterion -------------------
   //: THE SAMPLE: the strategy's own list when it has one (its first ten), else the last one typed
   function coins() {
@@ -775,6 +885,7 @@ SCRIPT = r"""
       '<button class="bbtn" id="bpvclose" aria-label="Close the preview">×</button></div>' +
       '<input id="bcoins" class="search" aria-label="Markets" value="' + esc(S.doc.selection.universe.allow || !el("bcoins") ? coins() : el("bcoins").value) + '">';
     if (has) (P.preview.result.instruments || []).forEach(function (r, i) {
+      if (r.armed) { h += armedRow(r, i); return; }
       var st = r.selected ? "pass" : r.incomplete ? "incomplete" : r.verdicts.some(function (v) { return v.state === "fail"; }) ? "fail" : "undecidable";
       var bad = r.verdicts.filter(function (v) { return v.state !== "pass" && v.state !== "off"; });
       var first = bad[0] ? bad[0].label + (bad[0].reason ? " · " + bad[0].reason : bad[0].state === "not_computed" ? " · not computed" : "") : "";
@@ -792,6 +903,30 @@ SCRIPT = r"""
         : '<ul class="why"><li>Pass</li></ul>', null); }; });
     el("bsheetlbl").textContent = S.pvBusy ? "Preview · Running…" : has ? "Preview · " + paris(P.preview.at_ms) + (P.fresh ? "" : " · outdated") : "Preview";
   }
+  //: A MARKET OF A VERSION ON ITS UNITS' CLOSES (the validated boards): Entry, Waiting or Not selected, its
+  //: configuration on one line, what its entry read — or its plan's figures — on the next
+  function utc(ms) { return new Date(ms).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+    timeZone: "UTC"}).replace(",", "") + " UTC"; }
+  function armedRow(r, i) {
+    var a = r.armed, comp = compOf(), g = a.configuration, long_ = comp.direction === "long";
+    var lab = {entry: ["pass", "Entry"], waiting: ["waiting", "Waiting"], none: ["fail", "Not selected"], invalidated: ["fail", "Invalidated"],
+               undecidable: ["undecidable", "Unknown"]}[a.state];
+    var one = g ? (g.kind === "structure" ? (long_ ? "A-B-C" : "A′-B′-C′") : "Signal") + " · " + U[g.timeframe] + " · confirmed " + utc(g.confirmed_ms) +
+      (a.state === "waiting" && a.candles_left ? " · " + a.candles_left + " " + U[g.timeframe] + " candles left" : "") : (a.reasons[0] || "");
+    var two = "";
+    if (a.state === "entry" && r.plan_rows) { var by = {}; r.plan_rows.forEach(function (x) { by[x[0]] = x[1]; });
+      var w = by["Maximum buy price"] || by["Minimum sell price"];
+      two = [w && (long_ ? "max buy " : "min sell ") + w, by.Stop && "stop " + by.Stop, by.Target && "Target " + by.Target,
+             by["Risk-reward"] && "RR " + by["Risk-reward"].replace(" R", "") + " at the limit " + w].filter(Boolean).join(" · ") || (by["No plan"] !== undefined ? r.plan_rows[0][2] : ""); }
+    else if (a.entry && a.entry.length && comp.entry.kind === "trigger") { var v = a.entry[0], c = S.doc.selection.criteria.filter(function (x) { return x.role === "entry"; })[0];
+      var hl = c && (c.element === "m.breakout_high" || c.element === "m.breakdown_low");
+      two = U[comp.entry.timeframe] + " close " + a.entry_close + (hl ? (v.state === "pass" ? (long_ ? " above " : " under ") : (long_ ? " under " : " above ")) +
+        "the " + (c.params.n || "20") + "-candle " + (c.element === "m.breakout_high" ? "high " : "low ") + v.value : " · " + (v.reason || v.state)) +
+        (v.at_ms ? " · " + utc(v.at_ms).split(" ").slice(2).join(" ") : "") + (v.state === "pass" ? "" : " · no entry yet"); }
+    else if (a.state === "waiting" && a.reasons[0]) two = a.reasons[0];
+    else if (a.state !== "none" && g && a.reasons[0]) two = a.reasons[0];
+    return '<div class="bres" data-coin="' + esc(r.coin) + '" data-ri="' + i + '"><div class="brh"><b>' + esc(r.coin) + '</b><span class="' + lab[0] + '">' + lab[1] +
+      "</span></div><small>" + esc(one) + "</small>" + (two ? "<small>" + esc(two) + "</small>" : "") + "</div>"; }
   function loadPreview() { return fetch(api + "/preview").then(function (r) { return r.json(); }).then(function (j) { S.preview = j; top(); panel(); trade(); }); }
   function run() {
     var list = el("bcoins").value.split(/[\s,]+/).filter(Boolean).map(function (c) { return c.indexOf(":") > 0 ? c : c.toUpperCase(); });

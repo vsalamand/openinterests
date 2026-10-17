@@ -133,6 +133,8 @@ def state(doc: dict, r: ev.Reading) -> dict:
             return dict(out, state=WAITING, reasons=["no entry close after the confirmation yet"])
         re_ = _at(r, entry_ms)
         fe = ev._Facts(re_, True)
+        got = fe.candles(WINDOW[e["timeframe"]])
+        out["entry_close"] = None if isinstance(got, str) else got[0][-1]["c"]
         entries = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and c.get("role") == "entry"]
         vs = [ev.judge(c, re_, fe) for c in entries]
         out["entry_verdicts"] = vs

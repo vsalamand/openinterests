@@ -307,6 +307,9 @@ def _armed_row(doc: dict, coin: str, r: ev.Reading, *, ctx, capital, read, now_m
     the confirmation, Entry at the entry's close, the others at their last close."""
     from . import arming
     a = arming.state(doc, r)
+    #: A NAME HYPERLIQUID DOES NOT SERVE is said so, never read as a short history (Builder v3 §4.3)
+    if r.ctx is None and (ctx or {}).get("ctx") and coin not in ctx["ctx"]:
+        a = dict(a, state=arming.UNDECIDABLE, configuration=None, reasons=[f"{coin} is not a Hyperliquid market name"])
     conf, crit = a["configuration"], doc["selection"]["criteria"]
     ctxv = iter(a["context"]["verdicts"])
     entv = iter(a["entry_verdicts"] or [])
@@ -343,6 +346,16 @@ def _armed_row(doc: dict, coin: str, r: ev.Reading, *, ctx, capital, read, now_m
         row["plan_rows"] = composed_rows(row["plan"], capital, coin, doc)
         if isinstance(row["plan"], dict) and chart in (None, coin):
             row["chart"] = plan_chart.from_reading(row["plan"], r)
+            #: the trigger's level, named in the chart: the high (a short: the low) its close broke
+            for v, c in zip(a["entry_verdicts"] or [], [c for c in crit if c.get("role") == "entry"]):
+                if c["element"] in ("m.breakout_high", "m.breakdown_low") and v.value:
+                    side = "high" if c["element"] == "m.breakout_high" else "low"
+                    row["chart"]["named"].append({"price": float(v.value), "title": f"{c['params'].get('n', '20')}-candle {side}"})
+    #: WHAT THE ENTRY READ, for the preview's line: its close, its level, its instant
+    if a.get("entry_close") is not None:
+        row["armed"]["entry_close"] = str(a["entry_close"])
+        row["armed"]["entry"] = [{"element": v.element, "value": v.value, "state": v.state, "reason": v.reason,
+                                  "at_ms": v.at_ms} for v in a["entry_verdicts"] or []]
     return row
 
 

@@ -127,6 +127,10 @@ def _windows(e: str) -> list:
         params = dict(words.DEFAULTS[e][2], **{key: w})
         st = registry.status({"element": e, "params": params, "comparison": "", "values": []})
         out.append({"window": w, "status": st, "says": STATUS_WORDS[st]})
+        #: ON ITS UNITS' CLOSES (timeframe mandate §6): the status for such a version, when it differs
+        v2 = registry.status({"element": e, "params": params, "comparison": "", "values": []}, last=True)
+        if v2 != st:
+            out[-1]["v2"] = v2
     for w, (st, why) in registry.UNAVAILABLE.get(e, {}).items():
         out.append({"window": w, "status": st, "says": f"{STATUS_WORDS[st]}: {why}"})
     return out
@@ -179,6 +183,8 @@ def payload() -> dict:
                      "entries": composition.ENTRIES, "timeframes": list(composition.SIGNAL_TIMEFRAMES),
                      "stops": composition.STOPS, "targets": composition.TARGETS, "validities": composition.VALIDITIES,
                      "levels": LEVEL_NAMES, "periods": list(composition.LEVEL_PERIODS), "defaults": composition.DEFAULTS,
+                     #: the waits the Entry sheet proposes (timeframe mandate §3.3): prefilled, never the engine's
+                     "waits": __import__("openinterests.research.strategies.configuration", fromlist=["x"]).PROPOSED_WAIT,
                      "momentum": {"direction": "long", "entry": {"kind": "structure"}, "stop": {"kind": "c"},
                                   "target": {"kind": "key_level"}, "validity": {"kind": "hours", "hours": "48"}}},
     }

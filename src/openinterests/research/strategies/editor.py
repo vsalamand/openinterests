@@ -86,6 +86,65 @@ def _as_stored(given: dict, role) -> dict:
     return dict(c, role=role) if role is not None else c
 
 
+def _v2(rules: dict) -> dict:
+    comp = rules["result"].get("composition")
+    if not (doc.last_closed(rules) and configuration.is_v2(comp)):
+        raise Refused("only a version on its units' closes has a configuration and an entry")
+    return comp
+
+
+def _configure(rules: dict, cfg: dict) -> None:
+    """THE CONFIGURATION SET AT ONCE (timeframe mandate §1): its kind, unit and written invalidations; its Setup
+    criteria moved to its unit; a structure's own criterion added as Setup when the version has none; a trigger
+    on a unit longer than the new one brought to it."""
+    comp = _v2(rules)
+    comp["configuration"] = {k: cfg[k] for k in ("kind", "timeframe")}
+    if cfg.get("invalidation"):
+        comp["configuration"]["invalidation"] = list(cfg["invalidation"])
+    w = {"1h": "1h", "4h": "4h", "Daily": "1D"}[cfg["timeframe"]]
+    crit = rules["selection"]["criteria"]
+    from . import registry
+    for c in crit:
+        if c.get("role") == "setup" and registry.generic(c["element"]) and configuration.unit(c) is not None:
+            c["params"]["candle" if c["element"] == "level.condition" else "window"] = (
+                {"1h": "1H", "4h": "4H", "Daily": "1D"}[cfg["timeframe"]] if c["element"] == "level.condition" else w)
+    want = "m.structure_abc" if comp["direction"] == "long" else "m.structure_abc_short"
+    if cfg["kind"] == "structure" and not any(c["element"] == want and c.get("role") == "setup" for c in crit):
+        crit.insert(0, {"element": want, "params": {"window": w}, "comparison": "confirmed", "values": [], "role": "setup"})
+    e = comp["entry"]
+    if e["kind"] == "trigger" and configuration.STEP[e["timeframe"]] > configuration.STEP[cfg["timeframe"]]:
+        _enter(rules, dict(e, timeframe=cfg["timeframe"]), None)
+    if cfg["kind"] == "signal" and comp["stop"].get("kind") == "c":
+        comp["stop"] = {"kind": "signal_extreme"}
+    if cfg["kind"] == "structure" and comp["stop"].get("kind") == "signal_extreme":
+        comp["stop"] = {"kind": "c"}
+
+
+def _enter(rules: dict, entry: dict, criterion: "dict | None") -> None:
+    """THE ENTRY SET AT ONCE: at the confirmation — its Entry criteria removed — or a trigger, its criterion (given,
+    or the one it has) on the entry's unit, its wait written (proposed 10 a structure, 3 a signal)."""
+    comp = _v2(rules)
+    crit = rules["selection"]["criteria"]
+    if entry["kind"] == "confirmation":
+        comp["entry"] = {"kind": "confirmation", "max_over": str(entry.get("max_over", configuration.DEFAULT_MAX_OVER))}
+        crit[:] = [c for c in crit if c.get("role") != "entry"]
+        return
+    tf = entry["timeframe"]
+    comp["entry"] = {"kind": "trigger", "timeframe": tf,
+                     "wait": str(entry.get("wait") or configuration.PROPOSED_WAIT[comp["configuration"]["kind"]]),
+                     "max_over": str(entry.get("max_over", configuration.DEFAULT_MAX_OVER))}
+    if criterion is not None:
+        crit[:] = [c for c in crit if c.get("role") != "entry"]
+        crit.append(_as_stored(criterion, "entry"))
+    from . import registry
+    for c in crit:
+        if c.get("role") == "entry" and registry.generic(c["element"]):
+            if c["element"] == "level.condition":
+                c["params"]["candle"] = {"1h": "1H", "4h": "4H", "Daily": "1D"}[tf]
+            elif "window" in c["params"]:
+                c["params"]["window"] = {"1h": "1h", "4h": "4h", "Daily": "1D"}[tf]
+
+
 _CRIT = re.compile(r"^\$\.selection\.criteria\[(\d+)\](?:\.(\S+))?: (.*)$")
 _RISK = re.compile(r"^\$\.risk\.(?:exposure\.)?(\w+): (.*)$")
 
@@ -214,6 +273,10 @@ class Editor:
                     if module not in ("direction", "configuration", "entry", "stop", "target", "validity", "after_fill"):
                         raise Refused(f"{module!r} is not a module of a plan")
                     comp[module] = value
+            elif kind == "configure":                       # CONFIGURATION → ENTRY: the configuration and its Setup
+                _configure(rules, op["configuration"])
+            elif kind == "enter":                           # the entry and its Entry criterion, at once
+                _enter(rules, op["entry"], op.get("criterion"))
             elif kind == "risk":
                 if op["field"] in OPTIONAL_RISK and op["value"] in (None, ""):
                     rules["risk"].pop(op["field"], None)
