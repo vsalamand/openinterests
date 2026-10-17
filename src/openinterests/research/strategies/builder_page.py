@@ -60,7 +60,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "font:inherit;font-weight:600;padding:13px 2px;cursor:pointer;text-align:left}.bfamh span{margin-left:auto;color:#9A9A96;"
        "font-weight:400;font-size:13px}.bmet{border:1px solid #1E1E22;border-radius:12px;margin:0 0 8px;padding:11px 13px;background:#111114}"
        ".bmet label{display:flex;gap:10px;cursor:pointer}.bmet input[type=checkbox]{width:18px;height:18px;accent-color:#58A6FF}"
-       ".bstatus{margin:4px 0 0;font-size:12.5px;color:#9A9A96;min-height:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+       ".bstatus{margin:4px 0 0;font-size:12.5px;color:#9A9A96;min-height:1.2em}"
        ".bstatus.no{color:#FB7185}.bsum .sb.against{border-color:#FB7185}.sv .bad{color:#FB7185}.sv s{color:#9A9A96}"
        ".btitle{font-size:14px;margin:12px 0 6px}.bchart{height:300px;border:1px solid #1E1E22;border-radius:12px;overflow:hidden}"
        ".bfig{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}.bfig td{padding:5px 6px;border-top:1px solid #1E1E22;vertical-align:top}"
@@ -115,6 +115,10 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".cardh button.dir{border:0;cursor:pointer}"
        ".prow{display:flex;align-items:center;gap:12px;width:100%;padding:14px;border:0;border-bottom:1px solid #1F1F24;background:none;text-align:left;color:#F2F2F0;font:inherit;cursor:pointer}"
        ".prow:last-child{border-bottom:0}.prow:hover{background:#141418}.pk{width:110px;flex:none;color:#9A9A96}.pv{flex:1;min-width:0;font-weight:500}"
+       ".btf{display:inline-flex;align-items:center;margin:8px 0 2px;padding:5px 12px;border-radius:8px;background:#F2F2F0;color:#0B0B0D;"
+       "font-weight:600;font-size:15px;letter-spacing:.01em}.btf[hidden]{display:none}"
+       ".srule{padding:0}.srule .pv{background:none;border:0;color:inherit;font:inherit;font-weight:500;text-align:left;padding:12px 14px;cursor:pointer}"
+       ".srule .icon{margin-right:10px}.inv.bad{color:#FBBF24}"
        ".pv small{display:block;color:#9A9A96;font-weight:400;font-size:12.5px;margin-top:2px}.bres .waiting{color:#FBBF24}"
        ".bres small+small{display:block}.inv{color:#9A9A96;padding:4px 0 2px}"
        ".figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 16px}.fig{padding:10px 12px;border-radius:12px;background:#111113;border:1px solid #1F1F24}"
@@ -226,6 +230,12 @@ SCRIPT = r"""
     el("bobserve").textContent = S.observed ? "Stop observing" : "Observe";
     el("bobserve").hidden = !!S.running || !!S.archived;
     el("bstates").innerHTML = st;
+    //: THE STRATEGY'S UNITS AT A GLANCE (Vincent, checkpoint A, 2026-10-17): the version or draft shown, never the
+    //: chart's timeframe — « Daily · Entry at confirmation », « Setup Daily · Entry 1H »
+    var g = S.conf, tf = el("btf");
+    tf.hidden = !g;
+    if (g) tf.textContent = g.entry.kind === "trigger" ? "Setup " + U[g.configuration.timeframe] + " · Entry " + U[g.entry.timeframe]
+      : U[g.configuration.timeframe] + " · Entry at confirmation";
     el("bact").onclick = function () {
       var on = !!S.running, verb = on ? "deactivate" : "activate";
       sheet(on ? "Deactivate" : "Activate", '<div class="bsum">' + el("bsummary").innerHTML + "</div>", [["Cancel", closeSheet], [on ? "Deactivate" : "Activate", function () {
@@ -456,7 +466,9 @@ SCRIPT = r"""
   //: a change made in a sheet is confirmed by its button; the sheet stays open when the editor refuses it
   function confirmOp(body, done) { status("Saving…"); post("edit", body).then(function (r) {
     if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
-    closeSheet(); take(r[1], !!r[1].draft); render(); status((done || "Saved") + " · " + paris(Date.now(), true)); }); }
+    closeSheet(); take(r[1], !!r[1].draft); render();
+    //: WHAT CHANGED WITH IT, never silently (Vincent, checkpoint A): « A-B-C no longer in the setup · the stop now … »
+    status((done || "Saved") + ((r[1].changed || []).length ? " · " + r[1].changed.join(" · ") : "") + " · " + paris(Date.now(), true)); }); }
   function editCriterion(i) {
     var b = S.builder[i], w = S.words.criteria[i];
     if (!b || !METRICS[b.element]) return sheet(w[0], '<div class="kval">' + esc(w[1] + " · " + w[2]) + "</div>", [["Remove", function () {
@@ -484,25 +496,30 @@ SCRIPT = r"""
     open(S.doc.selection.criteria[i].role || null);
   }
   var FLIP = {above: "at_most", at_most: "above", below: "at_least", at_least: "below"};
-  function catalogue(q) {
+  function catalogue(q, ctx) {
     var body = '<input class="search" id="bq" placeholder="Search" aria-label="Search criteria" value="' + esc(q || "") + '">' + K.cat.families.map(function (f) {
-      return '<div class="grp">' + esc(f.name) + "</div>" + f.metrics.map(function (m) {
+      var ms = f.metrics.filter(function (m) { return !ctx || (m.event && m.windows.some(function (w) { return w.window === ctx.window; })); });
+      if (!ms.length) return "";
+      return '<div class="grp">' + esc(f.name) + "</div>" + ms.map(function (m) {
         return '<button class="pick" data-pick="' + m.id + '" data-name="' + esc((m.label + " " + f.name + " " + (m.search || "")).toLowerCase()) + '"><span class="knm">' +
           esc(m.label) + "</span>" + dirTag(dirOf(m, m.defaults)) + '<span class="chev">›</span></button>'; }).join(""); }).join("") +
-      '<div class="grp">Not available</div>' + K.cat.unavailable.map(function (u) {
+      (ctx ? "" : '<div class="grp">Not available</div>') + (ctx ? [] : K.cat.unavailable).map(function (u) {
         var pending = u.windows.some(function (x) { return x.status === "signal"; });
         return '<button class="pick na" disabled data-name="' + esc(u.name.toLowerCase()) + '"><span class="knm">' + esc(u.name) + '</span><span class="dir ' +
           (pending ? "d-wait" : "d-both") + '">' + (pending ? "Definition pending" : "No data") + "</span></button>"; }).join("");
-    sheet("Add criterion", body, null);
+    sheet(ctx ? "Add a setup rule · " + U[ctx.tf] : "Add criterion", body, null, ctx ? editConfiguration : null);
     var filter = function () { var v = el("bq").value.toLowerCase();
       Array.prototype.forEach.call(document.querySelectorAll("#blayer .pick"), function (p) { p.hidden = !!v && p.dataset.name.indexOf(v) < 0; }); };
     el("bq").oninput = filter; filter();
-    Array.prototype.forEach.call(document.querySelectorAll("#blayer .pick:not(.na)"), function (p) { p.onclick = function () { addCriterion(p.dataset.pick, el("bq").value); }; });
+    Array.prototype.forEach.call(document.querySelectorAll("#blayer .pick:not(.na)"), function (p) { p.onclick = function () { addCriterion(p.dataset.pick, el("bq").value, ctx); }; });
   }
-  function addCriterion(id, q) {
+  function addCriterion(id, q, ctx) {
     var m = METRICS[id][0], c = {element: id, comparison: m.defaults.comparison, values: m.defaults.values.slice(), params: JSON.parse(JSON.stringify(m.defaults.params))};
-    sheet(m.label, form(m, c), [["Cancel", closeSheet], ["Add", function () { confirmOp({op: "add", criterion: collect(m, c)}, "Added"); }, true]],
-      function () { catalogue(q); });
+    //: FROM THE SETUP SHEET: on the setup's unit, as a Setup rule — no timeframe to choose
+    if (ctx) { c.params[m.window_param] = ctx.window; m = Object.assign({}, m, {windows: m.windows.filter(function (w) { return w.window === ctx.window; })}); }
+    sheet(ctx ? "Setup rule · " + m.label : m.label, form(m, c), [["Cancel", closeSheet], ["Add", function () { var out = collect(m, c); if (ctx) out.role = ctx.role;
+      confirmOp({op: "add", criterion: out}, "Added to the setup"); }, true]],
+      function () { catalogue(q, ctx); });
     wireForm(m, c);
   }
   // ---- shared pieces of the v4 sheets -----------------------------------------------------------------------------
@@ -640,9 +657,8 @@ SCRIPT = r"""
   function v2Row(comp, m) {
     var g = comp.configuration, e = comp.entry, long_ = comp.direction === "long", u = U[g.timeframe], v = comp.validity;
     if (m === "configuration") {
-      var setups = S.doc.selection.criteria.map(function (c, i) { return c.role === "setup" && c.enabled !== false ? S.words.criteria[i][0] : null; }).filter(Boolean);
-      var what = g.kind === "structure" ? (long_ ? "A-B-C" : "A′-B′-C′") : (setups[0] || "Signal").replace(/ \(.*\)$/, "");
-      return [what + " · " + u, "invalidation · " + invWords(comp).join(" · ")]; }
+      var rules = setupWords();
+      return rules.length ? [u + " · " + rules.join(" + "), "invalidation · " + invWords(comp).join(" · ")] : [u + " · Incomplete · no Setup rule", ""]; }
     if (m === "entry") {
       var mx = (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
       if (e.kind === "confirmation") return ["At confirmation · " + mx, ""];
@@ -651,6 +667,15 @@ SCRIPT = r"""
     if (m === "validity" && v.kind === "candles") { var tf = e.kind === "trigger" ? e.timeframe : g.timeframe;
       return [v.n + " candles · " + U[tf], span(v.n, tf)]; }
     return [modVal(comp, m), ""]; }
+  //: A SETUP RULE IN THE TRADER'S WORDS (Vincent, checkpoint A): « Breakout · 20-candle high », « Pullback A-B-C »
+  function ruleWords(c, i) {
+    if (c.element === "m.structure_abc") return "Pullback A-B-C";
+    if (c.element === "m.structure_abc_short") return "Pullback A′-B′-C′";
+    if (c.element === "m.breakout_high") return "Breakout · " + (c.params.n || "20") + "-candle high";
+    if (c.element === "m.breakdown_low") return "Breakdown · " + (c.params.n || "20") + "-candle low";
+    return S.words.criteria[i][0] + " · " + S.words.criteria[i][2]; }
+  function setupIdx() { var out = []; S.doc.selection.criteria.forEach(function (c, i) { if (c.role === "setup" && c.enabled !== false) out.push(i); }); return out; }
+  function setupWords() { return setupIdx().map(function (i) { return ruleWords(S.doc.selection.criteria[i], i); }); }
   function triggerWords(comp) {
     var i = S.doc.selection.criteria.map(function (c) { return c.role; }).indexOf("entry"), c = S.doc.selection.criteria[i];
     if (!c) return "no trigger";
@@ -697,9 +722,9 @@ SCRIPT = r"""
           return '<div class="fig"><div class="fk">' + esc(f[0]) + '</div><div class="fv">' + esc(f[1]) + "</div></div>"; }).join("") + "</div>";
     } else { h += '<div class="bempty">' + (S.preview && S.preview.preview ? "No plan in this sample" : "No preview") + "</div>"; }
     var ex = by.Execution, blocked = ex && ex[1] !== "Within the trader's limits today";
-    h += '<div class="card"><div class="cardh"><span>Trade</span>' + (blocked ? '<button class="dir d-wait" id="bwhy">Not executable</button>' :
+    h += '<div class="card"><div class="cardh"><span>Trade</span>' + (S.v2 && S.incomplete ? '<span class="dir d-wait" title="' + esc(S.incomplete) + '">Incomplete</span>' : blocked ? '<button class="dir d-wait" id="bwhy">Not executable</button>' :
       row ? '<span class="dir d-long">Executable</span>' : "") + "</div>";
-    if (comp && comp.configuration) h += [["direction", "Direction"], ["configuration", "Configuration"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"],
+    if (comp && comp.configuration) h += [["direction", "Direction"], ["configuration", "Setup"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"],
       ["after_fill", "Exit rule"], ["validity", "Validity"], ["size", "Size"]].map(function (r) { var x = v2Row(comp, r[0]);
       return rowH(r[0], r[1], x[0], "", x[1]); }).join("");
     else if (comp) h += [["direction", "Direction"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"], ["after_fill", "Exit rule"], ["validity", "Validity"], ["size", "Size"]].map(function (r) {
@@ -821,25 +846,36 @@ SCRIPT = r"""
     var comp = compOf(), g = JSON.parse(JSON.stringify(comp.configuration)), long_ = comp.direction === "long";
     var x = (g.invalidation || [])[0] || {of: "none", close: long_ ? "above" : "below"};
     function body() {
-      var h = field("Configuration", segH("ckind", [["structure", long_ ? "A-B-C" : "A′-B′-C′"], ["signal", "Signal"]], g.kind)) +
-        field("Timeframe", segH("ctf", [["1h", "1H"], ["4h", "4H"], ["Daily", "Daily"]], g.timeframe)) +
-        field("Invalidation", '<div class="inv">' + esc(invWords({configuration: {kind: g.kind, timeframe: g.timeframe}, direction: comp.direction})[0]) + "</div>") +
-        field("Also invalidated by", segH("cinv", INV.filter(function (o) { return o[0] !== "b" || g.kind === "structure"; }), x.of));
-      if (x.of !== "none") h += field("Close", segH("cclose", [["above", "Above"], ["below", "Below"]], x.close));
-      if (x.of === "ema") h += field("EMA", numH("cn", x.n || "50", ""));
-      if (x.of === "level") { var C = K.cat.composer;
+      var abc = g.kind === "structure", idx = setupIdx();
+      var rules = idx.length ? '<div class="kcardlist">' + idx.map(function (i) { var c = S.doc.selection.criteria[i];
+          return '<div class="prow srule"><button class="pv" data-rule="' + i + '">' + esc(ruleWords(c, i)) + '<small>' + esc(U[g.timeframe]) +
+            '</small></button><button class="icon" data-unrule="' + i + '" aria-label="Remove ' + esc(ruleWords(c, i)) + '">×</button></div>'; }).join("") + "</div>"
+        : '<div class="inv bad">Incomplete · no Setup rule</div>';
+      var h = field("Timeframe", segH("ctf", [["1h", "1H"], ["4h", "4H"], ["Daily", "Daily"]], g.timeframe)) +
+        field("Setup rules", rules + '<button class="bbtn kwide kadd" id="baddsetup">+ Add a setup rule</button>');
+      if (idx.length) h += field("Invalidation", '<div class="inv">' + esc(invWords({configuration: {kind: g.kind, timeframe: g.timeframe}, direction: comp.direction})[0]) + "</div>") +
+        field("Also invalidated by", segH("cinv", INV.filter(function (o) { return o[0] !== "b" || abc; }), x.of));
+      if (idx.length && x.of !== "none") h += field("Close", segH("cclose", [["above", "Above"], ["below", "Below"]], x.close));
+      if (idx.length && x.of === "ema") h += field("EMA", numH("cn", x.n || "50", ""));
+      if (idx.length && x.of === "level") { var C = K.cat.composer;
         h += field("Period", segH("cper", C.periods.map(function (y) { return [y, y]; }), x.period || "Weekly")) +
              field("Level", segH("clvl", Object.keys(C.levels).map(function (y) { return [y, C.levels[y]]; }), x.level || (long_ ? "prev_low" : "prev_high"))); }
       return '<div id="bcfg">' + h + "</div>"; }
-    function read() { g.kind = segVal("ckind") || g.kind; g.timeframe = segVal("ctf") || g.timeframe;
+    function read() { g.timeframe = segVal("ctf") || g.timeframe;
       x.of = segVal("cinv") || x.of; x.close = segVal("cclose") || x.close;
       if (numVal("cn")) x.n = numVal("cn"); if (segVal("cper")) x.period = segVal("cper"); if (segVal("clvl")) x.level = segVal("clvl"); }
-    function again() { read(); el("bcfg").outerHTML = body(); wireSegs(again); }
-    sheet("Configuration", body(), [["Cancel", closeSheet], ["Done", function () { read();
+    function wire() {
+      wireSegs(again);
+      el("baddsetup").onclick = function () { read(); catalogue("", {role: "setup", window: UW[g.timeframe], tf: g.timeframe}); };
+      Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-rule]"), function (b) { b.onclick = function () { editCriterion(+b.dataset.rule); }; });
+      Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-unrule]"), function (b) { b.onclick = function () {
+        confirmOp({op: "remove", index: +b.dataset.unrule}, "Removed"); }; }); }
+    function again() { read(); el("bcfg").outerHTML = body(); wire(); }
+    sheet("Setup", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var inv = x.of === "none" ? [] : [x.of === "b" ? {close: x.close, of: "b"} : x.of === "ema" ? {close: x.close, of: "ema", n: String(x.n)}
         : {close: x.close, of: "level", level: x.level, period: x.period}];
       confirmOp({op: "configure", configuration: {kind: g.kind, timeframe: g.timeframe, invalidation: inv}}); }, true]]);
-    wireSegs(again); }
+    wire(); }
   function editEntry() {
     var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
     var crit = S.doc.selection.criteria, i = crit.map(function (c) { return c.role; }).indexOf("entry"), cur = crit[i];
@@ -1006,6 +1042,7 @@ def builder_page(ident: str, name: str) -> str:
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
             '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div>'
+            '<div class="btf" id="btf" hidden></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             ''

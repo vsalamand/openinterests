@@ -152,7 +152,9 @@ def _metric(e: str) -> dict:
             #: a free parameter: its range, the values above only suggestions
             "free": {k: list(doc.FREE[(e, k)]) for k in params if (e, k) in doc.FREE},
             "limit": LIMITS.get(e, ""),
-            "badge": BADGES.get(e, ""), "schematic": SCHEMATICS.get(e, "")}
+            "badge": BADGES.get(e, ""), "schematic": SCHEMATICS.get(e, ""),
+            #: an event can be a Setup rule (timeframe mandate): what the Setup sheet's catalogue offers
+            "event": __import__("openinterests.research.strategies.roles", fromlist=["x"]).ELEMENTS.get(e) == "event"}
 
 
 def payload() -> dict:

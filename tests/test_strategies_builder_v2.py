@@ -45,11 +45,25 @@ def test_configure_sets_the_configuration_and_its_setup_at_once(tmp_path):
     assert d["result"]["composition"]["configuration"] == {"kind": "structure", "timeframe": "4h",
                                                            "invalidation": [{"close": "above", "of": "b"}]}
     assert [c["params"]["window"] for c in d["selection"]["criteria"] if c.get("role") == "setup"] == ["4h"]
-    d2 = route_b()
-    d2["selection"]["criteria"] = d2["selection"]["criteria"][1:]                  # no structure criterion yet
-    e = saved(tmp_path / "b", d2)
-    e.edit(ID, {"op": "configure", "configuration": {"kind": "structure", "timeframe": "Daily"}})
-    assert rules(e)["selection"]["criteria"][0] == crit("m.structure_abc", "1D", "setup")
+
+
+def test_the_setup_s_kind_follows_its_rules_and_what_depended_on_it_is_said(tmp_path):
+    d = route_b()
+    d["result"]["composition"]["after_fill"] = {"kind": "hold"}
+    d["result"]["composition"]["configuration"]["invalidation"] = [{"close": "above", "of": "b"}]
+    e = saved(tmp_path, d)
+    got = e.edit(ID, {"op": "remove", "index": 0})                                 # the A–B–C out of the setup
+    comp = rules(e)["result"]["composition"]
+    assert comp["configuration"] == {"kind": "signal", "timeframe": "Daily", "invalidation": []}
+    assert comp["stop"] == {"kind": "signal_extreme"}
+    assert got["changed"] == ["A-B-C no longer in the setup", "the invalidation at B removed",
+                              "the stop now beyond the signal candle"]
+    assert got["incomplete"] == "a signal needs at least one Setup criterion"
+    got = e.edit(ID, {"op": "add", "criterion": dict(crit("m.breakout_high", "1D", "setup", "closes_above", n="20"))})
+    assert got["incomplete"] is None and got["changed"] == []
+    got = e.edit(ID, {"op": "add", "index": 0, "criterion": crit("m.structure_abc", "1D", "setup")})
+    assert rules(e)["result"]["composition"]["configuration"]["kind"] == "structure"
+    assert got["changed"] == ["A-B-C added to the setup", "the stop now beyond C"]
 
 
 def test_enter_sets_the_entry_and_its_criterion_at_once(tmp_path):
@@ -124,11 +138,15 @@ def page(tmp_path, request):
 @pytest.mark.render
 def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(page):
     p, root = page
+    #: THE UNITS AT A GLANCE, under the name, before the cards and the tabs (Vincent, checkpoint A)
+    assert p.inner_text("#btf") == "Setup Daily · Entry 1H"
+    box, cards = p.locator("#btf").bounding_box(), p.locator("#bsummary").bounding_box()
+    assert box["y"] < cards["y"] and box["y"] > p.locator("#bname").bounding_box()["y"]
     assert "SETUP" in p.inner_text("#bcrit").upper() and "invalidation: Daily close under C" in p.inner_text("#bcrit")
     assert "wait up to 10 Daily candles · 10 days" in p.inner_text("#bcrit")
     p.locator("[data-sec=trade]:visible").first.click()
     card = p.inner_text("#btrade .card")
-    for said in ("Configuration", "A-B-C · Daily", "invalidation · Daily close under C", "1H · close above 6-candle high",
+    for said in ("Setup", "Daily · Pullback A-B-C", "invalidation · Daily close under C", "1H · close above 6-candle high",
                  "wait up to 10 Daily candles · 10 days · +0.5 % max", "Under C · Daily", "6 candles · 1H", "6 h"):
         assert said in card, said
     p.locator("#btrade [data-row=entry]").click()
@@ -140,3 +158,28 @@ def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(
     d = store.draft(root, ID)
     assert d["result"]["composition"]["entry"] == {"kind": "confirmation", "max_over": "0.005"}
     assert "At confirmation · +0.5 % max" in p.inner_text("#btrade .card")
+    assert p.inner_text("#btf") == "Daily · Entry at confirmation"
+
+
+@pytest.mark.render
+def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
+    """Vincent, checkpoint A: the setup's rules, its unit and its entry read and linked; an absent setup is an
+    incomplete configuration; the A–B–C left out is said."""
+    p, root = page
+    p.locator("[data-sec=trade]:visible").first.click()
+    p.locator("#btrade [data-row=configuration]").click()
+    p.locator("#blayer [data-unrule]").first.click()                              # the A–B–C out
+    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    assert "A-B-C no longer in the setup" in p.inner_text("#bstatus")
+    assert "Daily · Incomplete · no Setup rule" in p.inner_text("#btrade .card") and "INCOMPLETE" in p.inner_text("#btrade .cardh").upper()
+    p.locator("#btrade [data-row=configuration]").click()
+    p.click("#baddsetup")
+    p.locator('#blayer .pick[data-pick="m.breakout_high"]').click()
+    assert p.locator('#blayer [data-seg="w"]').count() == 0                         # the setup's unit, nothing to choose
+    p.locator("#blayer [data-sa='1']").click()
+    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    setups = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "setup"]
+    assert [(c["element"], c["params"]["window"]) for c in setups] == [("m.breakout_high", "1D")]
+    card = p.inner_text("#btrade .card")
+    assert "Daily · Breakout · 20-candle high" in card and "INCOMPLETE" not in p.inner_text("#btrade .cardh").upper()
+    assert p.inner_text("#btf") == "Setup Daily · Entry 1H"
