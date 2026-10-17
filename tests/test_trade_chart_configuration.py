@@ -88,3 +88,28 @@ def test_the_card_s_picture_is_on_1h_from_the_candles_the_engine_keeps(issued):
     assert tf == "1h" and rows[-1]["t"] + H == BREAK and len(rows) == 300
     other = recs.as_fiche(dict(r, trigger=dict(r["trigger"], timeframe="4h")), events=[], now_ms=BREAK + H)
     assert chart.card_timeframe(other) == "4h"
+
+
+def test_the_page_s_4h_candles_are_kept_at_the_hour_it_is_issued(tmp_path, monkeypatch):
+    """BREAK is 05:00, no 4h close: the trade page reads kept 4h candles — kept at that pass, never left without a
+    chart until 08:00."""
+    from tests.test_strategies_hourly_engine import put_in_service as pis
+    from openinterests.research.strategies import momentum, store
+    import json as _json
+    monkeypatch.setattr(store, "cadence", lambda v: None)
+    store.seed(tmp_path)
+    (tmp_path / "capital.json").write_text(_json.dumps({"reference_usd": "500", "set_at": "2026-09-01T00:00:00.000Z"}))
+    store.deactivate(tmp_path, momentum.ID, now="2026-09-01T00:00:00.000Z")
+    pis(tmp_path)
+    flat = [{"t": t, "o": 11, "h": 11.2, "l": 10.8, "c": 11} for t in range(CONF - 240 * engine.H4, BREAK, engine.H4)]
+
+    def read(coin, interval, start, end, pacer=None):
+        if interval == "4h":
+            return flat
+        return daily() if interval == "1d" else hours(end // H * H)
+
+    def contexts(pacer=None, sizes=False):
+        return {"t_ms": BREAK + 60_000, "ctx": {"AVAX": ("1", "11", "11", "0", "1000000000")}, "sizes": {"AVAX": 2}}
+    for T in (CONF, BREAK):
+        engine.pass_close(tmp_path, now_ms=T + 120_000, read=read, contexts=contexts, oi_at=lambda c, t: (None, None))
+    assert chart.load_candles(tmp_path, "AVAX") and chart.kept_close(tmp_path, "AVAX") == BREAK // engine.H4 * engine.H4
