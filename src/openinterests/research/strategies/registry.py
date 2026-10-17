@@ -77,12 +77,20 @@ def generic(element: str) -> bool:
     return element.startswith("m.") or element == "level.condition"
 
 
-def status(c: dict) -> str:
-    """COMPUTED, CONFIGURABLE or SIGNAL for a criterion; every engine element is computed."""
+#: THE A–B–C ON ANY UNIT (timeframe mandate §6): computed for a version on its units' closes; a version before keeps
+#: the 4h structure alone, any other unit a signal to define
+STRUCTURE_UNITS = ("1h", "4h", "1D")
+
+
+def status(c: dict, last: bool = False) -> str:
+    """COMPUTED, CONFIGURABLE or SIGNAL for a criterion; every engine element is computed. `last`: the version
+    reads each unit's last closed candle (`document.last_closed`)."""
     e = c["element"]
     if not generic(e):
         return COMPUTED
     w = window(c)
-    if e == "m.structure_abc" and w != "4h":
+    if e in ("m.structure_abc", "m.structure_abc_short") and last:
+        return COMPUTED if w in STRUCTURE_UNITS else SIGNAL
+    if e in ("m.structure_abc", "m.structure_abc_short") and w != "4h":
         return SIGNAL
     return COMPUTED if (e, w) in ALIASES or (e, w) in DIRECT else CONFIGURABLE

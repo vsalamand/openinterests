@@ -98,7 +98,11 @@ def test_the_registry_covers_the_catalogue_and_offers_nothing_unavailable():
         for w in params[registry.WINDOW.get(e, "window")]:
             st = registry.status(_criterion(e, w, doc.CATALOGUE[e][2][0]))
             assert st in (registry.COMPUTED, registry.CONFIGURABLE, registry.SIGNAL)
-            assert (st == registry.SIGNAL) == (e == "m.structure_abc" and w != "4h")
+            assert (st == registry.SIGNAL) == (e in ("m.structure_abc", "m.structure_abc_short") and w != "4h")
+            #: on its units' closes, the A–B–C and the A′–B′–C′ on 1h, 4h and Daily (timeframe mandate §6)
+            if e in ("m.structure_abc", "m.structure_abc_short"):
+                assert (registry.status(_criterion(e, w, "confirmed"), last=True) == registry.COMPUTED) == (
+                    w in registry.STRUCTURE_UNITS)
     for (e, w) in list(registry.ALIASES) + list(registry.DIRECT):
         assert w in doc.CATALOGUE[e][3][registry.WINDOW.get(e, "window")], (e, w)
     assert set(registry.UNAVAILABLE["m.oi_change"]).isdisjoint(doc.CATALOGUE["m.oi_change"][3]["window"])

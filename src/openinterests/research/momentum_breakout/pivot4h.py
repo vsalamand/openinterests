@@ -124,9 +124,12 @@ def _pivots(candles: list, last: int) -> list:
     return out
 
 
-def structure(candles: list) -> "dict | None":
+def structure(candles: list, step: int = FOUR_HOURS_MS) -> "dict | None":
     """A, B, C of the module's docstring from closed 4h candles (the last is
-    the latest closed), or None when the structure is not confirmed."""
+    the latest closed), or None when the structure is not confirmed. ANY UNIT
+    (timeframe mandate §6, 2026-10-17): the rule reads candles, never hours —
+    `step`, the duration of one, only dates the confirmation, two candles
+    after C: two days on Daily, two hours on 1h."""
     last = len(candles) - 1
     piv = _pivots(candles, last)
     highs = [p for p in piv if p[2] == "H"]
@@ -150,7 +153,7 @@ def structure(candles: list) -> "dict | None":
     t = lambda i: candles[i]["t"]
     return {"entry": b[1], "entry_at": t(b[0]), "low": c[1], "low_at": t(c[0]),
             "origin": a[1], "origin_at": t(a[0]),
-            "confirmed_at": t(c[0] + PIVOT_SIDE) + FOUR_HOURS_MS}
+            "confirmed_at": t(c[0] + PIVOT_SIDE) + step}
 
 
 def structure_facts(candles: list) -> dict:

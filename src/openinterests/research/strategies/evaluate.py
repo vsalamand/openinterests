@@ -438,13 +438,42 @@ def _short_structure(r: Reading, f: "_Facts | None" = None):
     return PASS, f"A′ {s['origin']} · B′ {s['entry']} · C′ {s['low']}", at, None
 
 
+STEP = {"1h": 3_600_000, "4h": H4, "1D": DAY}
+
+
+def structure_on(f: "_Facts", w: str, short: bool = False) -> "tuple":
+    """(the structure on the unit `w` — A–B–C, or a short's A′–B′–C′ in the long's slots — or why none, the instant
+    of the last candle read) on the candles closed by the judged instant, or (why not read, None)."""
+    got = f.candles(w)
+    if isinstance(got, str):
+        return got, None
+    cs, at = got
+    if short:
+        return short_abc.structure(cs, step=STEP[w]), at
+    return pivot4h.structure(cs, step=STEP[w]) or NO_STRUCTURE, at
+
+
+def _structure(f, w, short):
+    """THE A–B–C ON ITS UNIT (timeframe mandate §6) for a version on its units' closes: the rule of the 4h one,
+    on the unit's closed candles."""
+    s, at = structure_on(f, w, short)
+    if at is None:
+        return UNDECIDABLE, None, None, s
+    if isinstance(s, str):
+        return FAIL, None, at, s
+    p = "′" if short else ""
+    return PASS, f"A{p} {s['origin']} · B{p} {s['entry']} · C{p} {s['low']}", at, None
+
+
 def _generic(f, c, r):
     """A builder criterion: its engine judge when it has the same definition, its value when
     the engine already reads it, otherwise no verdict."""
-    st = registry.status(c)
+    st = registry.status(c, f.last)
     if st != registry.COMPUTED:
         return NOT_COMPUTED, None, None, ("a signal to define" if st == registry.SIGNAL else "not computed yet")
     e, w = c["element"], registry.window(c)
+    if e in ("m.structure_abc", "m.structure_abc_short") and f.last:
+        return _structure(f, w, short=e == "m.structure_abc_short")
     if e == "level.condition" and (sw.is_sweep(c) or sw.kind(c) == "pivot"):
         return _sweep(r, c, f)
     if e == "m.structure_abc_short":                    # the short A′–B′–C′, on the 4h candles the long reads
