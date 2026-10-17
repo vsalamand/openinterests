@@ -376,6 +376,8 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     if close_ms in done:
         return {"close_ms": close_ms, "status": "skipped"}
     begin_pass(root, now_ms=now_ms)
+    _expire(root, now_ms)
+    exits = watch(root, now_ms=now_ms, read=read, pacer=pacer)
     live, looked = active_documents(root), observed_documents(root)
     #: A CLOSE MISSED is recorded, never caught up — a close some version in service judges (`due`): the versions
     #: before only, the 4h closes alone, as before the hourly timer
@@ -383,8 +385,6 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
         for c in range(max(done) + HOUR, close_ms, HOUR):
             if any(due(d, c) for d in live + looked):
                 _note_close(root, {"close_ms": c, "close": rec.iso(c), "status": "missed"})
-    _expire(root, now_ms)
-    exits = watch(root, now_ms=now_ms, read=read, pacer=pacer)
     docs = [d for d in live if due(d, close_ms)]
     watched = [d for d in looked if due(d, close_ms)]
     #: WHAT THE PAGES' CHECKLIST READS (`recheck`), at the 4h close as before
