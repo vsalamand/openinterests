@@ -93,28 +93,47 @@ def _short_structure_plan(doc: dict, comp: dict, r: ev.Reading, *, sz: int, capi
                                              "confirmed_at")}}
 
 
-def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) -> "dict | str":
+def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, armed: "dict | None" = None) -> "dict | str":
     """The composed plan's numbers, or the reason the arithmetic cannot build one. A strategy whose
     sweep of a key level passes carries its REJECTION candle (`sweep`): the signal's identity, and
-    the wick a signal-candle stop stays one step beyond (Vincent, 2026-10-12)."""
+    the wick a signal-candle stop stays one step beyond (Vincent, 2026-10-12). A version on its units'
+    closes builds its plan at its entry (`armed`, `arming.state`, read here when not given)."""
     anchor = ev.sweep_anchor(doc, r)
-    got = _plan(doc, r, sz=sz, capital_usd=capital_usd, daily_full=daily_full, anchor=anchor)
+    got = _plan(doc, r, sz=sz, capital_usd=capital_usd, daily_full=daily_full, anchor=anchor, armed=armed)
     if isinstance(got, dict) and anchor is not None:
         got = dict(got, sweep=anchor)
     return got
 
 
-def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, anchor: "dict | None") -> "dict | str":
+def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, anchor: "dict | None",
+          armed: "dict | None" = None) -> "dict | str":
     comp = cp.read(doc)
     if comp is None:
         return "no plan: this result builds none"
     from . import configuration
-    if configuration.is_v2(comp):
-        return "no plan: a configuration's plan is built at its entry (timeframe mandate, lot 4)"
     f = ev.facts(doc, r)
     long = comp["direction"] == "long"
     e, s, t, v = comp["entry"], comp["stop"], comp["target"], comp["validity"]
-    if not long and e["kind"] == "structure" and s["kind"] == "c" and t["kind"] == "key_level":
+    v2 = configuration.is_v2(comp)
+    if v2:
+        #: CONFIGURATION → ENTRY (timeframe mandate §1): the reference is the entry candle's close; the stop reads the
+        #: configuration — C, its signal candle, its unit's last N candles; the validity counts from the entry's close
+        from dataclasses import replace
+        from . import arming
+        armed = armed or arming.state(doc, r)
+        if armed["state"] != arming.ENTRY:
+            return "no plan: " + "; ".join(armed["reasons"] or [armed["state"]])
+        conf = armed["configuration"]
+        tf = conf["timeframe"] if e["kind"] == "confirmation" else e["timeframe"]
+        at_entry = replace(r, closed_at_ms=armed["entry_ms"])
+        got = _signal(at_entry, tf, ev._Facts(at_entry, True))
+        if isinstance(got, str):
+            return got
+        ref = D(str(got[0]["c"]))
+        raw = ref * (1 + D(e["max_over"])) if long else ref * (1 - D(e["max_over"]))
+        candle, cs, facts = conf.get("candle"), arming.r_candles(r, conf), {"structure": conf.get("structure")}
+        close_ms, how = armed["entry_ms"], "the close of the entry candle"
+    elif not long and e["kind"] == "structure" and s["kind"] == "c" and t["kind"] == "key_level":
         return _short_structure_plan(doc, comp, r, sz=sz, capital_usd=capital_usd, daily_full=daily_full)
     if e["kind"] == "structure" and s["kind"] == "c" and t["kind"] == "key_level":
         #: MOMENTUM LONG'S OWN COMPOSITION: the template in service's arithmetic, unchanged
@@ -130,7 +149,9 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
                     status=statuses(doc, comp, worst, stop),
                     entry_tf="4h", signal_close_ms=r.signal_candle_ms + ev.H4, structure=facts["structure"])
     # -- the reference price and the worst allowed entry price ------------------------------
-    if e["kind"] == "signal_candle":
+    if v2:
+        pass
+    elif e["kind"] == "signal_candle":
         got = _signal(r, e["timeframe"], f)
         if isinstance(got, str):
             return got
@@ -149,6 +170,9 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
         candle, cs, tf = None, [k for k in r.four_hours if k["t"] <= r.signal_candle_ms], "4h"
         ref = D(str(r.ctx["mark"]))
         raw = ref
+    if not v2:
+        close_ms = (candle["t"] + STEP_MS[tf]) if candle is not None else r.signal_candle_ms + ev.H4
+        how = "the close of the signal candle" if candle is not None else "the mark at detection"
     step = plans.price_step(ref, sz)
     worst = (raw.quantize(step, rounding=ROUND_DOWN) if long else raw.quantize(step, rounding=ROUND_UP))
     # -- the stop ------------------------------------------------------------------------------
@@ -169,7 +193,9 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
         stop = lvl - step if long else lvl + step
     else:
         stop = (ref * (1 - D(s["share"]))) if long else (ref * (1 + D(s["share"])))
-    stop = stop.quantize(step)
+    #: ON ITS OWN PRICE GRID for a version on its units' closes: one step under C at 9.0 stays 8.9999 when the
+    #: reference, 11.3, has a coarser grid — a version before keeps its rounding (timeframe mandate §6)
+    stop = stop.quantize(plans.price_step(stop, sz) if v2 else step)
     if (long and stop >= worst) or (not long and stop <= worst):
         return f"the stop {stop.normalize():f} is not {'under' if long else 'above'} the worst allowed entry price {worst.normalize():f}"
     risk_distance = abs(worst - stop)
@@ -196,16 +222,16 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
     if (long and tp <= worst) or (not long and tp >= worst):
         return f"the Target {tp.normalize():f} is not beyond the worst allowed entry price {worst.normalize():f}"
     # -- the validity, the size at the worst allowed entry price -------------------------------
-    close_ms = (candle["t"] + STEP_MS[tf]) if candle is not None else r.signal_candle_ms + ev.H4
     until = close_ms + (int(v["hours"]) * 3_600_000 if v["kind"] == "hours" else int(v["n"]) * STEP_MS[tf])
     size = template.size_at(capital_usd, D(doc["risk"]["risk_per_plan"]), risk_distance, sz)
     if size <= 0:
         return "size below the asset's minimum step"
     return {"direction": comp["direction"], "reference_price": str(ref), "worst_entry": str(worst),
-            "reference_how": "the close of the signal candle" if candle is not None else "the mark at detection",
+            "reference_how": how,
             "initial_stop": str(stop), "target": target, "valid_until_ms": until, "size_ref": str(size),
             "loss": str(size * risk_distance), "rr": str((abs(tp - worst) / risk_distance).quantize(D("0.1"))),
             "status": statuses(doc, comp, worst, stop),
             #: where the chart reads (usability §2.2): the entry's timeframe, its close, the structure
             "entry_tf": tf, "signal_close_ms": close_ms,
-            "structure": facts["structure"] if e["kind"] == "structure" else None}
+            "structure": facts["structure"] if v2 or e["kind"] == "structure" else None,
+            **({"configuration": {k: conf[k] for k in ("kind", "timeframe", "confirmed_ms")}} if v2 else {})}

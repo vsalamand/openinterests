@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 
-from . import composition
+from . import composition, configuration
 from . import document as doc
 from . import momentum, store, words
 
@@ -57,10 +57,13 @@ def _builder(ident: str, d: dict, root=None) -> dict:
                         for c in d["selection"]["criteria"]], "running": running,
             "latest": latest, "live": live, "observed": observed,
             #: THE ROLES each criterion may take, and their words (lot 6a)
-            "roles": [list(roles.allowed(c)) if c.get("element") in roles.ELEMENTS else []
+            "roles": [list(roles.allowed(c, doc.last_closed(d))) if c.get("element") in roles.ELEMENTS else []
                       for c in d["selection"]["criteria"]],
             #: the words of the version's own roles: Setup and Entry on its units' closes, Trigger before
             "role_words": {k: roles.WORDS[k] for k in (roles.ROLES_V2 if doc.last_closed(d) else roles.ROLES)},
+            #: CONFIGURATION → ENTRY (timeframe mandate): the version's configuration and entry as the reader reads
+            #: them, and what it still lacks to be activated
+            "configuration": configuration.read(d), "incomplete": configuration.incomplete(d),
             #: an abstention's card reads what makes the strategy abstain, never the rule it stores
             "abstains": [trade_top.abstain_rule(c) if c.get("role") == roles.ABSTAIN else None
                          for c in d["selection"]["criteria"]]}
@@ -198,9 +201,9 @@ class Editor:
                         raise Refused("a structure plan carries its own template: compose the plan instead")
                 rules["result"] = {"kind": op["kind"], "template": dict(template)}
                 if op["kind"] == "plan:composed":            # the exploration defaults, labelled as such
-                    from . import composition
+                    defaults = configuration.DEFAULTS if doc.last_closed(rules) else composition.DEFAULTS
                     rules["result"] = {"kind": "plan:composed", "template": {},
-                                       "composition": copy.deepcopy(op.get("composition") or composition.DEFAULTS)}
+                                       "composition": copy.deepcopy(op.get("composition") or defaults)}
             elif kind == "compose":                         # one module of a composed plan
                 comp = rules["result"].get("composition")
                 if comp is None:
@@ -208,7 +211,7 @@ class Editor:
                 #: one module, or several at once — an entry changed with the stop it needs
                 changes = op.get("modules") or {op["module"]: op["value"]}
                 for module, value in changes.items():
-                    if module not in ("direction", "entry", "stop", "target", "validity", "after_fill"):
+                    if module not in ("direction", "configuration", "entry", "stop", "target", "validity", "after_fill"):
                         raise Refused(f"{module!r} is not a module of a plan")
                     comp[module] = value
             elif kind == "risk":
@@ -235,9 +238,10 @@ class Editor:
                 raise Refused(f"unknown operation {kind!r}")
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise Refused(f"operation {kind!r} malformed ({type(exc).__name__})") from None
-        #: ONE ROLE CHOSEN, every other criterion takes its default (lot 6a); none chosen, nothing changes
+        #: ONE ROLE CHOSEN, every other criterion takes its default (lot 6a); none chosen, nothing changes — a version
+        #: on its units' closes reads its Setup and Entry: each criterion takes its role (timeframe mandate)
         from . import roles
-        roles.fill(crit)
+        roles.fill(crit, v2=doc.last_closed(rules))
         try:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
             return {"draft": d, "words": words.of(d), **_builder(ident, d, self.root)}

@@ -70,9 +70,9 @@ def candle_intervals(*docs) -> set:
             if (c["element"] == "level.condition" and c["params"]["candle"] == "1H") or (
                     c["element"] == "divergence" and c["params"]["timeframe"] == "1h"):
                 out.add("1h")
-            #: a composed plan's signal candle on 1h (Builder v3 §1bis)
+            #: a composed plan's signal candle on 1h (Builder v3 §1bis); a configuration or its entry on 1h
             comp = ((d or {}).get("result") or {}).get("composition") or {}
-            if (comp.get("entry") or {}).get("timeframe") == "1h":
+            if "1h" in ((comp.get("entry") or {}).get("timeframe"), (comp.get("configuration") or {}).get("timeframe")):
                 out.add("1h")
             #: a window's name is its timeframe whenever that timeframe is intraday (1h, 12h)
             if w in INTRADAY and (c["element"] in registry.CANDLE_KINDS or (c["element"], w) in registry.WINDOW_SOURCE):
@@ -301,6 +301,51 @@ def composed_rows(plan: "dict | str", capital: dict, coin: str, doc: dict) -> li
              " · ".join(st["reasons"])]]
 
 
+def _armed_row(doc: dict, coin: str, r: ev.Reading, *, ctx, capital, read, now_ms, pacer, chart) -> dict:
+    """A market of a version on its units' closes (timeframe mandate §2): « entry » with its plan, « waiting » with
+    its configuration and the candles left, or none; every criterion's verdict where its role reads it — Setup at
+    the confirmation, Entry at the entry's close, the others at their last close."""
+    from . import arming
+    a = arming.state(doc, r)
+    conf, crit = a["configuration"], doc["selection"]["criteria"]
+    ctxv = iter(a["context"]["verdicts"])
+    entv = iter(a["entry_verdicts"] or [])
+    vs = []
+    for c in crit:
+        if c.get("role") == "setup":
+            vs.append(ev.Verdict(c["element"], ev.PASS if conf else ev.FAIL if a["state"] != arming.UNDECIDABLE
+                                 else ev.UNDECIDABLE, None, conf and conf["confirmed_ms"], None if conf else a["reasons"][0]))
+        elif c.get("role") == "entry":
+            vs.append(next(entv, ev.Verdict(c["element"], ev.NOT_COMPUTED, None, None, "after the confirmation")))
+        else:
+            vs.append(next(ctxv))
+    row = {"coin": coin, "selected": a["state"] == arming.ENTRY, "mark": (r.ctx or {}).get("mark"), "incomplete": False,
+           "armed": {"state": a["state"], "reasons": a["reasons"], "candles_left": a["candles_left"],
+                     "entry_ms": a.get("entry_ms"),
+                     "configuration": conf and {k: (str(v) if k != "confirmed_ms" else v) for k, v in conf.items()
+                                                if k in ("kind", "timeframe", "confirmed_ms", "id")} | (
+                         {"structure": {k: str(v) for k, v in conf["structure"].items()}} if conf.get("structure") else {})},
+           "first": None if a["state"] == arming.ENTRY else (a["reasons"] or [None])[0],
+           "verdicts": [_verdict(a["context"]["universe"], None)] + [_verdict(v, c) for v, c in zip(vs, crit)],
+           "passed": sum(v.state == ev.PASS for v in vs), "undecidable": sum(v.state == ev.UNDECIDABLE for v in vs),
+           "plan": None, "base": None}
+    chosen = _bases(capital or {}).get(doc["risk"]["capital_base"])
+    if a["state"] == arming.ENTRY and chosen is None:
+        row["plan_rows"] = [["No plan", "", f"{BASES[doc['risk']['capital_base']]} not read: no size"]]
+    elif a["state"] == arming.ENTRY:
+        try:
+            daily = _closed(read(coin, "1d", now_ms - FULL_HISTORY_DAYS * DAY, now_ms, pacer=pacer), DAY, r.closed_at_ms)
+        except cd.Unavailable:
+            daily = []
+        sz = (ctx.get("sizes") or {}).get(coin)
+        row["plan"] = (composer.plan(doc, r, sz=sz, capital_usd=chosen[0], daily_full=daily, armed=a)
+                       if sz is not None else "size decimals not served")
+        row["plan_rows"] = composed_rows(row["plan"], capital, coin, doc)
+        if isinstance(row["plan"], dict) and chart in (None, coin):
+            row["chart"] = plan_chart.from_reading(row["plan"], r)
+    return row
+
+
 def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None, capital: "dict | None" = None,
         read=cd.read, contexts=capture.read, pacer=None, oi_at=None, klines=binance.deltas,
         chart: "str | None" = None) -> dict:
@@ -313,7 +358,13 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
                                  comparators_4h=needs_4h_comparators(doc, base),
                                  oi_windows=capture_needs(doc, base)[0], funding_24h=capture_needs(doc, base)[1])
     rows = []
+    from . import configuration
+    v2 = configuration.is_v2((doc["result"] or {}).get("composition"))
     for coin, r in rs.items():
+        if v2:                                           # CONFIGURATION → ENTRY: its state, then its plan
+            rows.append(_armed_row(doc, coin, r, ctx=ctx, capital=capital, read=read, now_ms=now_ms, pacer=pacer,
+                                   chart=chart))
+            continue
         out = ev.evaluate(doc, r)
         #: A NAME HYPERLIQUID DOES NOT SERVE is said so, never silently dropped (Builder v3 §4.3)
         if r.ctx is None and (ctx or {}).get("ctx") and coin not in ctx["ctx"] and out["universe"].state != ev.FAIL:

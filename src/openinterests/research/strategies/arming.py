@@ -1,0 +1,157 @@
+"""THE ARMED CONFIGURATION (timeframe mandate §3.2–§3.4), derived from the candles, never stored: at the judged
+instant T, for one version on its units' closes and one market —
+
+1. the CONFIGURATION is the most recent one confirmed within its wait: the close of its unit that first shows it
+   (a structure's (B, C) — or a short's (B′, C′) — or the close at which every Setup criterion passes). A newer one
+   replaces it; one older than the wait has expired. At the confirmation only: the configuration's last close;
+2. it is INVALIDATED by a later close of its unit beyond C (a short: above C′), beyond the far side of the signal
+   candle, or beyond what the version writes (`invalidation`) — never by a close above B unless written;
+3. the ENTRY is judged at the last close of its unit, STRICTLY after the confirmation (at 00:00 the 1h closing with
+   the Daily is not eligible) and before the wait's N-th close of the configuration; Context, Abstains when and the
+   universe at their last close at T.
+
+`state` says « entry », « waiting », « none », « invalidated » or « undecidable », with its reasons; the engine
+(lot 5) keeps what the candles cannot say — a recommendation still open, a fill that consumed the configuration.
+Pure: nothing here reads a file or the network."""
+from __future__ import annotations
+
+from dataclasses import replace
+from decimal import Decimal as D
+
+from openinterests.research.momentum_breakout import indicators, pivot4h
+
+from . import configuration as cf
+from . import evaluate as ev
+from . import levels as lv
+
+WINDOW = {"1h": "1h", "4h": "4h", "Daily": "1D"}
+ENTRY, WAITING, NONE, INVALIDATED, UNDECIDABLE = "entry", "waiting", "none", "invalidated", "undecidable"
+
+
+def _at(r: ev.Reading, close_ms: int) -> ev.Reading:
+    return replace(r, closed_at_ms=close_ms)
+
+
+def _confirmed(doc: dict, r: ev.Reading, cfg: dict, close_ms: int, long: bool) -> "dict | str | None":
+    """The configuration seen at the close `close_ms` — `{"id", "structure" | "candle"}` — None when there is none,
+    or why it cannot be judged."""
+    rc = _at(r, close_ms)
+    f = ev._Facts(rc, True)
+    if cfg["kind"] == "structure":
+        s, at = ev.structure_on(f, WINDOW[cfg["timeframe"]], short=not long)
+        if at is None:
+            return s
+        return None if isinstance(s, str) else {"id": f"{s['entry']}-{s['low']}-{s['entry_at']}-{s['low_at']}", "structure": s}
+    setups = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and c.get("role") == "setup"]
+    if not setups:                                      # a draft's signal without its Setup: never confirmed
+        return None
+    vs = [ev.judge(c, rc, f) for c in setups]
+    bad = next((v for v in vs if v.state != ev.PASS), None)
+    if bad is not None:
+        return None if bad.state == ev.FAIL else f"{bad.element}: {bad.reason or bad.state}"
+    got = f.candles(WINDOW[cfg["timeframe"]])
+    return got if isinstance(got, str) else {"id": str(close_ms), "candle": got[0][-1]}
+
+
+def _broken(doc: dict, r: ev.Reading, cfg: dict, conf: dict, closes: list, long: bool) -> "str | None":
+    """Why the configuration is invalidated by one of `closes` — the closes of its unit after its confirmation — or
+    None: its definition (C, the signal candle's far side), then what the version writes."""
+    s, k = conf.get("structure"), conf.get("candle")
+    ref = s["low"] if s else (k["l"] if long else k["h"])
+    word = cf.WORDS[cfg["timeframe"]]
+    for i, c in enumerate(closes):
+        if (c["c"] < ref) if long else (c["c"] > ref):
+            name = ("C" if long else "C′") if s else "the signal candle"
+            return f"{word} close {c['c']} {'under' if long else 'above'} {name} {ref}"
+        for x in cfg.get("invalidation", []):
+            if x["of"] == "b":
+                level, name = s["entry"], "B" if long else "B′"
+            elif x["of"] == "ema":
+                hist = [h for h in r_candles(r, cfg) if h["t"] <= c["t"]]
+                if len(hist) < int(x["n"]):
+                    continue
+                level, name = indicators.ema_last(hist, int(x["n"])), f"EMA {x['n']}"
+            else:
+                four = [] if isinstance(r.four_hours, str) else r.four_hours
+                cell = lv.matrix([] if isinstance(r.daily, str) else r.daily, four,
+                                 at_ms=c["t"] + cf.STEP[cfg["timeframe"]])[x["period"]][x["level"]]
+                if cell.get("value") is None:
+                    continue
+                level, name = D(str(cell["value"])), f"{x['period']} {lv.NAMES[x['level']]}"
+            if (c["c"] > level) if x["close"] == "above" else (c["c"] < level):
+                return f"{word} close {c['c']} {x['close']} {name} {level if x['of'] != 'ema' else f'{level:.6g}'}"
+    return None
+
+
+def r_candles(r: ev.Reading, cfg: dict) -> list:
+    got = ev._Facts(r, True).candles(WINDOW[cfg["timeframe"]])
+    return [] if isinstance(got, str) else got[0]
+
+
+def state(doc: dict, r: ev.Reading) -> dict:
+    """The market's state at `r.closed_at_ms` for the version `doc` (one on its units' closes)."""
+    seen = cf.read(doc)
+    cfg, e = seen["configuration"], seen["entry"]
+    long = (doc["result"].get("composition") or {}).get("direction", "long") == "long"
+    step, T = cf.STEP[cfg["timeframe"]], r.closed_at_ms
+    last = T // step * step
+    n = int(e["wait"]) if e["kind"] == "trigger" else 1
+    #: CONTEXT, ABSTAINS WHEN AND THE UNIVERSE at their last close at T, read whatever the configuration
+    rest = [c for c in doc["selection"]["criteria"] if c.get("role") not in ("setup", "entry")]
+    context = ev.evaluate(dict(doc, selection=dict(doc["selection"], criteria=rest)), r)
+    out = {"state": NONE, "configuration": None, "reasons": [], "candles_left": None, "context": context,
+           "entry_verdicts": None}
+    #: the most recent configuration confirmed within the wait, newest first: confirmed at c when seen at c, not
+    #: as the same one at the close before
+    before = _confirmed(doc, r, cfg, last - n * step, long)
+    seen_at = []
+    for j in range(n - 1, -1, -1):
+        c = last - j * step
+        now = _confirmed(doc, r, cfg, c, long)
+        if isinstance(now, str):
+            return dict(out, state=UNDECIDABLE, reasons=[now])
+        if now is not None and (not isinstance(before, dict) or before["id"] != now["id"]):
+            seen_at.append((c, now))
+        before = now
+    if not seen_at:
+        return dict(out, reasons=[f"no configuration confirmed · {cf.WORDS[cfg['timeframe']]}"])
+    confirmed_ms, conf = seen_at[-1]
+    out.update(configuration=dict(conf, confirmed_ms=confirmed_ms, kind=cfg["kind"], timeframe=cfg["timeframe"]),
+               candles_left=n - (last - confirmed_ms) // step)
+    after = [k for k in r_candles(r, cfg) if confirmed_ms < k["t"] + step <= T]
+    if seen["invalidates"]:
+        why = _broken(doc, r, cfg, conf, after, long)
+        if why is not None:
+            return dict(out, state=INVALIDATED, reasons=[why])
+    if e["kind"] == "confirmation":
+        entry_ms = confirmed_ms
+        out["entry_verdicts"] = []
+    else:
+        estep = cf.STEP[e["timeframe"]]
+        entry_ms = T // estep * estep
+        if entry_ms <= confirmed_ms:
+            return dict(out, state=WAITING, reasons=["no entry close after the confirmation yet"])
+        re_ = _at(r, entry_ms)
+        fe = ev._Facts(re_, True)
+        entries = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and c.get("role") == "entry"]
+        vs = [ev.judge(c, re_, fe) for c in entries]
+        out["entry_verdicts"] = vs
+        bad = next((v for v in vs if v.state != ev.PASS), None)
+        if bad is not None:
+            return dict(out, state=WAITING if bad.state == ev.FAIL else UNDECIDABLE, entry_ms=entry_ms,
+                        reasons=[f"{bad.element}: {bad.reason or bad.state}"])
+    out["entry_ms"] = entry_ms
+    if not context["selected"]:
+        first = context["first"]
+        return dict(out, state=WAITING if e["kind"] == "trigger" and first.state == ev.FAIL else
+                    NONE if first.state == ev.FAIL else UNDECIDABLE, reasons=[f"{first.element}: {first.reason or first.state}"])
+    return dict(out, state=ENTRY)
+
+
+def identity(coin: str, armed: dict) -> str:
+    """A recommendation's identity (§3.7): the market, the configuration — a structure's (B, C), a signal's close —
+    and the entry's close."""
+    cfg = armed["configuration"]
+    s = cfg.get("structure")
+    head = pivot4h.identity(coin, s) if s else f"{coin}-{cfg['confirmed_ms']}"
+    return f"{head}-e{armed['entry_ms']}"

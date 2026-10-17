@@ -35,6 +35,10 @@ ENTRIES = ("confirmation", "trigger")
 PROPOSED_WAIT = {"structure": "10", "signal": "3"}
 DEFAULT_MAX_OVER = "0.01"
 INVALIDATION_OF = ("b", "ema", "level")
+#: A NEW STRATEGY'S PLAN: a 4H signal entered at its confirmation — shown, editable, labelled; it decides nothing
+DEFAULTS = {"direction": "long", "configuration": {"kind": "signal", "timeframe": "4h"},
+            "entry": {"kind": "confirmation", "max_over": DEFAULT_MAX_OVER}, "stop": {"kind": "signal_extreme"},
+            "target": {"kind": "r_multiple", "r": "2"}, "validity": {"kind": "candles", "n": "6"}}
 
 
 def unit(c: dict) -> "str | None":
