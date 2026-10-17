@@ -190,6 +190,20 @@ def verdicts(doc: dict, a: dict) -> list:
     return out
 
 
+def trigger_named(doc: dict, a: dict) -> list:
+    """THE TRIGGER'S LEVEL NAMED IN THE CHART (timeframe mandate §2): the high (a short: the low) its entry close broke —
+    « 6-candle high » — on the entry's unit; none for an entry at the confirmation."""
+    entries = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and c.get("role") == "entry"]
+    tf = cf.read(doc)["entry"]["timeframe"]
+    out = []
+    for v, c in zip(a.get("entry_verdicts") or [], entries):
+        if c["element"] in ("m.breakout_high", "m.breakdown_low") and v.value:
+            side = "high" if c["element"] == "m.breakout_high" else "low"
+            out.append({"price": float(v.value), "title": f"{c['params'].get('n', '20')}-candle {side}", "timeframe": tf,
+                        "kind": "trigger"})
+    return out
+
+
 def identity(coin: str, armed: dict) -> str:
     """A recommendation's identity (§3.7): the market, the configuration — a structure's (B, C), a signal's close —
     and the entry's close."""

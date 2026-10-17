@@ -19,6 +19,19 @@ def _abc(structure) -> list:
             for n, k, a in (("A", "origin", "origin_at"), ("B", "entry", "entry_at"), ("C", "low", "low_at"))]
 
 
+def named(plan: dict) -> list:
+    """A CONFIGURATION'S LEVELS NAMED IN THE CHART (timeframe mandate §2): « B · Daily », « C · Daily » — a short's
+    « B′ », « C′ » — on the charts of a shorter unit, never a new label in the price column; its letters stay on its
+    own unit. Each with its unit (`timeframe`); none for a plan without a structure on its configuration."""
+    cfg, st = plan.get("configuration"), plan.get("structure")
+    if not (cfg and st):
+        return []
+    unit = {"1h": "1H", "4h": "4H", "Daily": "Daily"}.get(cfg.get("timeframe"), "")
+    p = "" if plan.get("direction", "long") == "long" else "′"
+    return [{"price": float(st[k]), "title": f"{n}{p} · {unit}", "timeframe": cfg["timeframe"], "kind": "configuration"}
+            for n, k in (("B", "entry"), ("C", "low"))]
+
+
 def payload(plan: dict, candles: list, *, coin: str) -> dict:
     """The chart of `plan` on `candles` (any closed bars of its entry timeframe)."""
     tf = plan.get("entry_tf", "4h")
@@ -28,18 +41,13 @@ def payload(plan: dict, candles: list, *, coin: str) -> dict:
              "close": float(k["c"])} for k in candles if k["t"] + sec * 1000 <= close_ms][-BARS:]
     long_ = plan.get("direction", "long") == "long"
     entry = float(plan.get("worst_entry") or plan["buy_limit"])
-    #: A CONFIGURATION'S LEVELS NAMED IN THE CHART (timeframe mandate §2): « B · Daily », « C · Daily » on the entry's
-    #: chart, never a new label in the price column; its letters stay on its own unit
-    cfg, st = plan.get("configuration"), plan.get("structure")
-    unit = {"1h": "1H", "4h": "4H", "Daily": "Daily"}.get((cfg or {}).get("timeframe"), "")
-    p = "" if long_ else "′"
-    named = [{"price": float(st[k]), "title": f"{n}{p} · {unit}"} for n, k in (("B", "entry"), ("C", "low"))] if cfg and st else []
+    cfg = plan.get("configuration")
     return {"coin": coin, "mode": "pre", "bars": bars, "tf": name, "tf_s": sec,
             "stop": float(plan["initial_stop"]), "target": float(plan["target"]["price"]),
             "target_kind": plan["target"]["kind"], "entry": entry,
             "entry_label": "Maximum buy price" if long_ else "Minimum sell price", "limit": None,
             "from": bars[-1]["time"] if bars else close_ms // 1000, "dec": chart.price_decimals(entry),
-            "levels": [], "keys": [], "abc": [] if cfg else _abc(plan.get("structure")), "named": named,
+            "levels": [], "keys": [], "abc": [] if cfg else _abc(plan.get("structure")), "named": named(plan),
             "signal": bars[-1]["time"] if bars else None,
             "title": f"{coin} · {tf} · signal candle closed {record.iso(close_ms)[:16].replace('T', ' ')} UTC"}
 
