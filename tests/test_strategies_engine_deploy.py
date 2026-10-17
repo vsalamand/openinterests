@@ -21,8 +21,9 @@ def test_the_engine_reads_no_key_and_runs_after_momentum_s_detection():
     lines = _lines(ENGINE)
     assert "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py" in lines
     assert not [x for x in lines if x.startswith("EnvironmentFile")]
-    assert "OnCalendar=*-*-* 00,04,08,12,16,20:02:00 UTC" in _lines(TIMER)          # Momentum's detection at :00:05
-    assert "Environment=OI_WAIT_DETECTION_S=900" in lines                           # then its record, or 15 min
+    assert "OnCalendar=*-*-* *:02:00 UTC" in _lines(TIMER)                          # one hourly timer (§4)
+    assert "Environment=OI_WAIT_DETECTION_S=300" in lines                           # at a 4h close, Momentum's record
+    assert "Environment=OI_APPROVAL_DIR=/var/lib/openinterests/approval" in lines   # read only: the declined ones
     assert "ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service" in lines
 
 
@@ -112,3 +113,26 @@ def test_without_momentum_s_record_the_judgment_runs_within_the_attempt_and_a_re
     assert _attempt(tmp_path, monkeypatch, retry) == (0, [0])
     hour = close + 3_600_000 + 120_000                                            # 13:02: the 12:00 record still missing
     assert _attempt(tmp_path, monkeypatch, hour) == (0, [0])
+def test_a_pass_and_its_retries_end_within_its_hour():
+    """Timeframe mandate §4: three attempts at their timeout, two pauses between them, before the next hour's pass."""
+    def seconds(key, unit=ENGINE):
+        return int(next(x for x in _lines(unit) if x.startswith(key + "=")).split("=", 1)[1])
+    assert seconds("StartLimitBurst") * seconds("TimeoutStartSec") + 2 * seconds("RestartSec") < 3600
+    assert seconds("StartLimitIntervalSec") >= 3600
+
+
+def _seconds(key, unit=ENGINE):
+    return int(next(x for x in _lines(unit) if x.startswith(key + "=")).split("=", 1)[1].split()[0])
+
+
+def test_the_unit_s_wait_leaves_its_first_attempt_ten_minutes_to_judge(tmp_path, monkeypatch):
+    """Objection on #1008 (Vincent, 2026-10-18), on the unit's own figures: without Momentum's record, the first
+    attempt judges after its wait with at least ten minutes of its timeout left; a retry judges at once."""
+    from datetime import datetime, timezone
+    close = int(datetime(2026, 10, 9, 12, tzinfo=timezone.utc).timestamp() * 1000)
+    offset = int(next(x for x in _lines(TIMER) if x.startswith("OnCalendar=")).split(":")[1]) * 60
+    wait_s, timeout = int(next(x for x in _lines(ENGINE) if "OI_WAIT_DETECTION_S=" in x).rsplit("=", 1)[1]), _seconds("TimeoutStartSec")
+    waited, judged = _attempt(tmp_path, monkeypatch, close + offset * 1000, wait_s=wait_s)
+    assert judged == [waited] and timeout - waited >= 600
+    retry = close + (offset + timeout + _seconds("RestartSec")) * 1000
+    assert _attempt(tmp_path, monkeypatch, retry, wait_s=wait_s) == (0, [0])
