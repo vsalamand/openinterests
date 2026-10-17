@@ -142,7 +142,9 @@ def test_the_catalogue_lists_it_short_beside_the_long_and_no_longer_as_pending()
     assert [m["id"] for m in structure] == ["m.structure_abc", "m.structure_abc_short"]
     m = structure[1]
     assert m["label"] == "Pullback in a downtrend (A′–B′–C′)"
-    assert [(w["window"], w["status"]) for w in m["windows"]] == [("4h", registry.COMPUTED)]
+    #: on any unit for a version on its units' closes (timeframe mandate §6); for a version before, 4h alone
+    assert [(w["window"], w["status"]) for w in m["windows"]] == [
+        ("1h", registry.SIGNAL), ("4h", registry.COMPUTED), ("1D", registry.SIGNAL)]
     assert "Pullback A-B-C · Short" not in {u["name"] for u in p["unavailable"]}
     assert words.criterion(SHORT) == ("Pullback in a downtrend (A′–B′–C′)", "4h", "B′→C′ ≥ 1 × ATR 14")
 

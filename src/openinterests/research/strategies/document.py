@@ -114,7 +114,7 @@ CATALOGUE.update({
                         {"window": TIMEFRAMES}),
     #: THE SHORT A′–B′–C′ (Vincent, 2026-10-12): the mirror of the long's, 4h only, its B′→C′ leg ≥ 1 × ATR 14
     "m.structure_abc_short": ("Structure", "a confirmed A′–B′–C′ structure, the close between B′ and C′, "
-                              "B′→C′ at least 1 × ATR 14", ("confirmed",), {"window": ("4h",)}),
+                              "B′→C′ at least 1 × ATR 14", ("confirmed",), {"window": ("1h", "4h", "1D")}),
     "m.relative_strength": ("Relative strength", "the change against BTC's or ETH's", ("outperforms", "underperforms"),
                             {"window": ("4h", "24h", "7d")}),
     "m.body": ("Candle", "the closed candle's body over its range", ("at_least",), {"window": TIMEFRAMES}),

@@ -59,9 +59,15 @@ def atr(candles: list, n: int = ATR_N) -> "Decimal | None":
     return sum(tr[-n:]) / n
 
 
-def structure(candles: list) -> "dict | str":
+#: a unit's word in a refusal, by the duration of its candle
+UNIT = {3_600_000: "1h", H4: "4h", DAY: "Daily"}
+
+
+def structure(candles: list, step: int = H4) -> "dict | str":
     """A′, B′, C′ from closed 4h candles (the last the latest closed), or the first rule
-    that refuses them, in words."""
+    that refuses them, in words. ANY UNIT (timeframe mandate §6): `step` dates the
+    confirmation and names the unit; the minimum leg is in ATR 14 of the same candles."""
+    u = UNIT[step]
     last = len(candles) - 1
     piv = pivot4h._pivots(candles, last)
     lows = [p for p in piv if p[2] == "L"]
@@ -69,7 +75,7 @@ def structure(candles: list) -> "dict | str":
         return "no confirmed pivot low"
     b = lows[-1]
     if any(k["c"] < b[1] for k in candles[b[0] + SIDE + 1:]):
-        return "B′ broken: a 4h close under it since its confirmation"
+        return f"B′ broken: a {u} close under it since its confirmation"
     after = [p for p in piv if p[2] == "H" and p[0] > b[0]]
     before = [p for p in piv if p[2] == "H" and p[0] < b[0]]
     if not after:
@@ -80,19 +86,19 @@ def structure(candles: list) -> "dict | str":
     if not c[1] < a[1]:
         return "C′ not under A′: no lower high"
     if any(k["c"] > c[1] for k in candles[c[0] + SIDE + 1:]):
-        return "C′ broken: a 4h close above it since its confirmation"
+        return f"C′ broken: a {u} close above it since its confirmation"
     close = candles[-1]["c"]
     if not b[1] < close < c[1]:
         return "the close is not between B′ and C′"
     width = atr(candles)
     if width is None or width <= 0:
-        return "4h history too short for ATR 14"
+        return f"{u} history too short for ATR 14"
     leg = abs(c[1] - b[1]) / width
     if leg < MIN_LEG_ATR:
         return f"B′→C′ leg {leg.quantize(D('0.01'))} × ATR 14, under {MIN_LEG_ATR} × ATR 14"
     t = lambda i: candles[i]["t"]                                   # noqa: E731
     return {"side": "short", "origin": a[1], "origin_at": t(a[0]), "entry": b[1], "entry_at": t(b[0]),
-            "low": c[1], "low_at": t(c[0]), "confirmed_at": t(c[0] + SIDE) + H4,
+            "low": c[1], "low_at": t(c[0]), "confirmed_at": t(c[0] + SIDE) + step,
             "close": close, "atr_14": width, "leg_atr": leg}
 
 
