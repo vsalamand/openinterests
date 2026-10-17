@@ -33,11 +33,12 @@ EXPOSURE_FIELDS = ("per_instrument", "book", "mode")
 #: A NEW STRATEGY STARTS AS A WATCH on the liquid universe, no criterion yet.
 NEW_RULES = {"selection": {"universe": {"markets": "all", "notional_24h_floor": "5000000"}, "criteria": []},
              #: EVERY NEW STRATEGY AIMS AT A TRADE PLAN (Builder v3 §8.7): composed, from the exploration defaults
-             "result": {"kind": "plan:composed", "template": {}, "composition": copy.deepcopy(composition.DEFAULTS)},
+             "result": {"kind": "plan:composed", "template": {}, "composition": copy.deepcopy(configuration.DEFAULTS)},
              "risk": {"capital_base": "reference", "risk_per_plan": "0.01", "stop_max": "0.10",
                       "r_at_limit": "2", "validity_hours": 48,
                       "exposure": {"per_instrument": "0.015", "book": "0.03", "mode": "alert"}},
-             "clock": "4h-close"}
+             #: EVERY VERSION WRITTEN NOW IS ON ITS UNITS' CLOSES (timeframe mandate §6)
+             "clock": doc.LAST_CLOSED}
 
 
 def _builder(ident: str, d: dict, root=None) -> dict:
@@ -245,8 +246,11 @@ class Editor:
         return store.running(self.root).get(ident) is not None
 
     def edit(self, ident, op: dict) -> dict:
-        """One operation on the draft (made from the latest version when none exists)."""
-        rules = copy.deepcopy(doc.rules(self._base(ident)))
+        """One operation on the draft (made from the latest version when none exists). EVERY VERSION WRITTEN AFTER
+        THE TIMEFRAME MANDATE IS ON ITS UNITS' CLOSES (§6): a draft of a version before is upgraded at its first edit
+        (`configuration.upgrade`) — the version before itself is never rewritten, and keeps its behaviour until an
+        explicit Apply of the new one."""
+        rules = configuration.upgrade(copy.deepcopy(doc.rules(self._base(ident))))
         crit = rules["selection"]["criteria"]
         kind = op.get("op")
         try:

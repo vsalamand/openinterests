@@ -340,13 +340,15 @@ def _armed_row(doc: dict, coin: str, r: ev.Reading, *, ctx, capital, read, now_m
         a = dict(a, state=arming.UNDECIDABLE, configuration=None, reasons=[f"{coin} is not a Hyperliquid market name"])
     conf, crit = a["configuration"], doc["selection"]["criteria"]
     vs = arming.verdicts(doc, a)
-    row = {"coin": coin, "selected": a["state"] == arming.ENTRY, "mark": (r.ctx or {}).get("mark"), "incomplete": False,
+    #: A CRITERION CONFIGURED BUT NOT COMPUTED: no verdict, the instrument incomplete — as before the mandate
+    row = {"coin": coin, "selected": a["state"] == arming.ENTRY, "mark": (r.ctx or {}).get("mark"),
+           "incomplete": any(v.state == ev.NOT_COMPUTED for v in a["context"]["verdicts"]),
            "armed": {"state": a["state"], "reasons": a["reasons"], "candles_left": a["candles_left"],
                      "entry_ms": a.get("entry_ms"),
                      "configuration": conf and {k: (str(v) if k != "confirmed_ms" else v) for k, v in conf.items()
                                                 if k in ("kind", "timeframe", "confirmed_ms", "id")} | (
                          {"structure": {k: str(v) for k, v in conf["structure"].items()}} if conf.get("structure") else {})},
-           "first": None if a["state"] == arming.ENTRY else (a["reasons"] or [None])[0],
+           "first": None if a["state"] == arming.ENTRY else _said(doc, (a["reasons"] or [None])[0]),
            "verdicts": [_verdict(a["context"]["universe"], None)] + [_verdict(v, c) for v, c in zip(vs, crit)],
            "passed": sum(v.state == ev.PASS for v in vs), "undecidable": sum(v.state == ev.UNDECIDABLE for v in vs),
            "plan": None, "base": None}
@@ -377,6 +379,25 @@ def _armed_row(doc: dict, coin: str, r: ev.Reading, *, ctx, capital, read, now_m
     return row
 
 
+def _said(doc: dict, reason: "str | None") -> "str | None":
+    """A reason as the preview words it: without the criterion's code before it (« RSI out of band »)."""
+    for c in doc["selection"]["criteria"]:
+        if reason and reason.startswith(c["element"] + ": "):
+            return reason[len(c["element"]) + 2:]
+    return reason
+
+
+def _base_row(base: dict, r: ev.Reading) -> dict:
+    """The same instant under the version `base`: selected, or its first reason — on its units' closes, its entry."""
+    from . import arming, configuration
+    if configuration.is_v2((base["result"] or {}).get("composition")):
+        a = arming.state(base, r)
+        return {"selected": a["state"] == arming.ENTRY,
+                "first": None if a["state"] == arming.ENTRY else _said(base, (a["reasons"] or [None])[0])}
+    b = ev.evaluate(base, r)
+    return {"selected": b["selected"], "first": None if b["first"] is None else b["first"].reason}
+
+
 def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None, capital: "dict | None" = None,
         read=cd.read, contexts=capture.read, pacer=None, oi_at=None, klines=binance.deltas,
         chart: "str | None" = None) -> dict:
@@ -395,8 +416,10 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     v2 = configuration.is_v2((doc["result"] or {}).get("composition"))
     for coin, r in rs.items():
         if v2:                                           # CONFIGURATION → ENTRY: its state, then its plan
-            rows.append(_armed_row(doc, coin, r, ctx=ctx, capital=capital, read=read, now_ms=now_ms, pacer=pacer,
-                                   chart=chart))
+            row = _armed_row(doc, coin, r, ctx=ctx, capital=capital, read=read, now_ms=now_ms, pacer=pacer, chart=chart)
+            if base is not None:
+                row["base"] = _base_row(base, r)
+            rows.append(row)
             continue
         out = ev.evaluate(doc, r)
         #: A NAME HYPERLIQUID DOES NOT SERVE is said so, never silently dropped (Builder v3 §4.3)
@@ -417,8 +440,7 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
             if c["element"] == "divergence":
                 v["story"] = story.tell(r, c, now_ms)
         if base is not None:
-            b = ev.evaluate(base, r)
-            row["base"] = {"selected": b["selected"], "first": None if b["first"] is None else b["first"].reason}
+            row["base"] = _base_row(base, r)
         chosen = _bases(capital or {}).get(doc["risk"]["capital_base"])
         if out["selected"] and doc["result"]["kind"] in ("plan:4h-structure-long", "plan:composed") and chosen is None:
             row["plan_rows"] = [["No plan", "", f"{BASES[doc['risk']['capital_base']]} not read: no size"]]

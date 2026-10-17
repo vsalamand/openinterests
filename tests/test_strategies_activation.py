@@ -9,6 +9,7 @@ import copy
 
 import pytest
 
+from openinterests.research.strategies import composition
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import momentum, store
@@ -22,11 +23,21 @@ def root(tmp_path):
     return tmp_path
 
 
-def saved(root, ident, mutate=None):
+def saved(root, ident, mutate=None, *, before=False):
+    """A strategy's first version: on its units' closes, an RSI as Context and its 4H signal's Setup a breakout — or,
+    `before`, a version written before the timeframe mandate (the 4h clock, its composition of then), as the store
+    keeps them: the editor writes none any more."""
     e = ed.Editor(root)
     e.create(ident, ident.capitalize())
     rules = doc.rules(store.draft(root, ident))
-    rules["selection"]["criteria"] = [{"element": "m.rsi", "params": {"window": "4h"}, "comparison": "above", "values": ["70"]}]
+    rules["selection"]["criteria"] = [{"element": "m.rsi", "params": {"window": "4h"}, "comparison": "above",
+                                       "values": ["70"], **({} if before else {"role": "context"})}]
+    if not before:
+        rules["selection"]["criteria"].append({"element": "m.breakout_high", "params": {"window": "4h", "n": "20"},
+                                               "comparison": "closes_above", "values": [], "role": "setup"})
+    if before:
+        rules["clock"] = "4h-close"
+        rules["result"] = {"kind": "plan:composed", "template": {}, "composition": copy.deepcopy(composition.DEFAULTS)}
     if mutate:
         mutate(rules)
     store.edit(root, ident, rules=rules, now=NOW)
@@ -74,7 +85,8 @@ def test_deactivation_and_momentum_like_any_strategy(root):
          "comparison": "closes_above", "values": []})),
 ])
 def test_a_clock_faster_than_the_4h_close_is_refused(root, why, mutate):
-    saved(root, "fast", mutate)
+    """A VERSION BEFORE keeps the 4h clock's guard; one on its units' closes is judged by the hourly engine."""
+    saved(root, "fast", mutate, before=True)
     with pytest.raises(store.StoreRefusal, match="the 4h close"):
         store.activate(root, "fast", now=NOW)
     assert "fast" not in store.running(root)
@@ -84,7 +96,7 @@ def test_a_paused_fast_criterion_does_not_block(root):
     def mutate(r):
         r["selection"]["criteria"].append({"element": "m.rsi", "params": {"window": "1h"}, "comparison": "above",
                                            "values": ["60"], "enabled": False})
-    saved(root, "paused", mutate)
+    saved(root, "paused", mutate, before=True)
     store.activate(root, "paused", now=NOW)
     assert "paused" in store.running(root)
 

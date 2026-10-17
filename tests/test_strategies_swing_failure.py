@@ -247,9 +247,12 @@ def test_the_level_condition_s_new_parameters_and_their_refusals():
 
 
 def _saved(root, criteria, comp=SIGNAL_PLAN):
+    """A version written before the timeframe mandate — the 4h clock and its composition of then — as the store keeps
+    them: the sweep's 4h guard is theirs."""
     from openinterests.research.strategies import editor as edmod
     store.seed(root)
     rules = json.loads(json.dumps(edmod.NEW_RULES))
+    rules["clock"] = "4h-close"
     rules["selection"]["criteria"] = criteria
     rules["result"]["composition"] = copy.deepcopy(comp)
     store.create(root, ident="sfp", name="Sfp", rules=rules, now=T)

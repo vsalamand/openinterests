@@ -168,8 +168,13 @@ def test_upgrade_gives_a_valid_version_on_its_units_closes(d):
     assert "entered at the confirmation" in words.sentence(up)
 
 
-def test_no_version_on_its_units_closes_is_activated_before_the_hourly_engine():
-    assert store.cadence(route_b()) == "a version on its units' closes needs the hourly engine"
+def test_a_version_on_its_units_closes_is_activated_once_complete():
+    """The hourly engine delivered (lot 5e): a complete version on its units' closes is activated; an incomplete one is
+    refused with what it lacks; the versions before keep the 4h guard."""
+    assert store.cadence(route_b()) is None and store.cadence(route_a()) is None
+    lacking = route_b()
+    lacking["selection"]["criteria"] = lacking["selection"]["criteria"][1:]
+    assert store.cadence(lacking) == "a structure needs the A–B–C criterion as Setup on Daily"
     assert all(store.cadence(d) is None for d in configs().values())
 
 

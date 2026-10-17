@@ -300,14 +300,13 @@ FAST = {"15m", "1h", "1H"}
 
 
 def cadence(d: dict) -> "str | None":
-    """Why the 4h engine cannot judge this version on time, or None."""
+    """Why the engine cannot judge this version on time, or None."""
     from . import composition
     from .document import last_closed
-    #: A VERSION ON ITS UNITS' CLOSES is judged by the hourly engine (timeframe mandate, lot 5): until it runs, none
-    #: is activated
+    #: A VERSION ON ITS UNITS' CLOSES is judged by the hourly engine (timeframe mandate, lot 5) once complete
     if last_closed(d):
         from .configuration import incomplete
-        return incomplete(d) or "a version on its units' closes needs the hourly engine"
+        return incomplete(d)
     for c in d["selection"]["criteria"]:
         if c.get("enabled") is False:
             continue

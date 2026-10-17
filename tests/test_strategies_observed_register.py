@@ -67,7 +67,7 @@ def test_refusals_before_anything_is_written(root):
     with pytest.raises(store.StoreRefusal, match="no plan"):
         store.observe(root, "watch", now=NOW)
     saved(root, "fast", lambda r: r["selection"]["criteria"].append(
-        {"element": "m.rsi", "params": {"window": "1h"}, "comparison": "above", "values": ["60"]}))
+        {"element": "m.rsi", "params": {"window": "1h"}, "comparison": "above", "values": ["60"]}), before=True)
     with pytest.raises(store.StoreRefusal, match="the 4h close"):
         store.observe(root, "fast", now=NOW)
     saved(root, "shelf")

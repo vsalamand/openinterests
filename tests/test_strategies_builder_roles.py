@@ -1,7 +1,8 @@
 """THE BUILDER SETS A CRITERION'S ROLE (swing product mandate, lot 6a): in a new version only — the role chosen on one
 criterion gives every other its default (an event the trigger, a condition context); a criterion rewritten keeps
 its role; one added to a version with roles takes its default; the version saved conforms, a new fingerprint, the
-versions before untouched. A draft where no role was chosen saves without any."""
+versions before untouched. SINCE THE TIMEFRAME MANDATE every draft is on its units' closes (§6): its criteria take
+their roles — Setup, Entry, Context, Abstains when — at its first edit."""
 from __future__ import annotations
 
 import pytest
@@ -22,10 +23,11 @@ def _copy(root):
 def test_a_role_chosen_gives_the_others_their_default_and_the_saved_version_conforms(tmp_path):
     store.seed(tmp_path)
     e = _copy(tmp_path)
-    got = e.edit("copy", {"op": "set", "index": 2, "values": ["23"]})               # no role chosen: none written
-    assert not any("role" in c for c in got["draft"]["selection"]["criteria"])
-    assert got["roles"][4] == ["trigger"] and got["roles"][5] == ["context", "abstain"] and got["roles"][7] == ["context"]
-    assert got["role_words"] == {"context": "Context", "trigger": "Trigger", "abstain": "Abstains when"}
+    got = e.edit("copy", {"op": "set", "index": 2, "values": ["23"]})               # the first edit: every role
+    assert [c["role"] for c in got["draft"]["selection"]["criteria"]] == ["context"] * 4 + ["setup"] + ["context"] * 4
+    assert got["roles"][4] == ["setup", "entry"] and got["roles"][5] == ["context", "entry", "abstain"]
+    assert got["roles"][7] == ["context"]
+    assert got["role_words"] == {"context": "Context", "setup": "Setup", "entry": "Entry", "abstain": "Abstains when"}
     c5 = got["draft"]["selection"]["criteria"][5]                                   # 24h change at most +30 %
     #: THE AUTHOR SETS THE ABSTENTION ITSELF (Vincent, 2026-10-14): « abstains when 24h change above 30 % »
     said = dict(c5, comparison="above", values=["0.30"], role="abstain")
@@ -33,7 +35,7 @@ def test_a_role_chosen_gives_the_others_their_default_and_the_saved_version_conf
     stored = got["draft"]["selection"]["criteria"][5]
     assert (stored["comparison"], stored["values"], stored["role"]) == ("at_most", ["0.30"], "abstain")   # its complement
     assert [c["role"] for c in got["draft"]["selection"]["criteria"]] == [
-        "context", "context", "context", "context", "trigger", "abstain", "context", "context", "context"]
+        "context", "context", "context", "context", "setup", "abstain", "context", "context", "context"]
     assert got["abstains"][5] == "> +30 %" and got["abstains"][0] is None          # shown: what the author set
     assert (got["builder"][5]["comparison"], got["builder"][5]["values"]) == ("above", ["0.30"])   # the sheet's
     c0 = got["draft"]["selection"]["criteria"][0]
@@ -57,7 +59,7 @@ def test_a_role_the_criterion_cannot_take_is_refused_nothing_written(tmp_path):
         store.draft(tmp_path, "copy")["selection"]["criteria"][5], comparison="above", role="abstain")})
     with pytest.raises(ed.Refused):
         e.edit("copy", {"op": "replace", "index": 4, "criterion": dict(c4, role="veto")})
-    assert store.draft(tmp_path, "copy")["selection"]["criteria"][4]["role"] == "trigger"
+    assert store.draft(tmp_path, "copy")["selection"]["criteria"][4]["role"] == "setup"
 
 
 def test_the_criterion_sheet_carries_the_role_control():

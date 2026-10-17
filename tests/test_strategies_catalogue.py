@@ -68,11 +68,12 @@ def test_replace_rewrites_one_criterion_whole(tmp_path):
     e = ed.Editor(tmp_path)
     rsi = momentum.version(4)["selection"]["criteria"][1]
     out = e.edit(momentum.ID, {"op": "replace", "index": 1, "criterion": cat.as_builder(rsi)})
+    #: A DRAFT ON ITS UNITS' CLOSES (timeframe mandate §6): each criterion with its role
     assert out["draft"]["selection"]["criteria"][1] == {"element": "m.rsi", "comparison": "between", "values": ["55", "75"],
-                                                        "params": {"window": "1D"}}
-    extra = dict(cat.as_builder(rsi), note="dropped")                    # only the four parts are written
+                                                        "params": {"window": "1D"}, "role": "context"}
+    extra = dict(cat.as_builder(rsi), note="dropped")                    # only the four parts and the role are written
     assert set(e.edit(momentum.ID, {"op": "replace", "index": 1, "criterion": extra})["draft"]["selection"]["criteria"][1]) == {
-        "element", "comparison", "values", "params"}
+        "element", "comparison", "values", "params", "role"}
     with pytest.raises(ed.Refused):
         e.edit(momentum.ID, {"op": "replace", "index": 1, "criterion": {"element": "m.rsi", "comparison": "between",
                                                                         "values": ["55"], "params": {"window": "1D"}}})
