@@ -406,7 +406,16 @@ def _plan(doc: dict, comp: dict) -> list:
     from .levels import NAMES
     long_ = comp["direction"] == "long"
     under, e, st, t = ("under" if long_ else "above"), comp["entry"], comp["stop"], comp["target"]
-    if e["kind"] == "structure":
+    from . import configuration as cf
+    if cf.is_v2(comp):
+        cfg = comp["configuration"]
+        what = ("A-B-C" if long_ else "A′-B′-C′") if cfg["kind"] == "structure" else "signal"
+        side = f"{'buy up to' if long_ else 'sell down to'} {_pct(e['max_over'], False)} {'above' if long_ else 'below'}"
+        entry = (f"{what} · {cf.WORDS[cfg['timeframe']]}, " + (
+            f"entered at the confirmation, {side} its close" if e["kind"] == "confirmation" else
+            f"entered on a {cf.WORDS[e['timeframe']]} trigger within {e['wait']} {cf.WORDS[cfg['timeframe']]} candles "
+            f"({cf.span(e['wait'], cfg['timeframe'])}), {side} its close"))
+    elif e["kind"] == "structure":
         entry = ("a limit buy at Confirm, at most the maximum buy price" if long_ else
                  "a limit sell at Confirm, at least the minimum sell price")
     else:

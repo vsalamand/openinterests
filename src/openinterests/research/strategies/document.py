@@ -264,13 +264,23 @@ def validate(doc: dict, *, editable: bool = False) -> list:
             errors.append(f"$.selection.criteria[{i}]: {c.get('element')!r} is retired")
     #: THE ROLES (lot 6a): optional, all or none, each fitting its criterion's kind — absent, nothing changes
     from . import roles
-    errors += [f"$.selection.criteria[{i}].role: {why}" for i, why in roles.check(doc["selection"].get("criteria") or [])]
+    v2 = last_closed(doc)
+    errors += [f"$.selection.criteria[{i}].role: {why}" for i, why in roles.check(doc["selection"].get("criteria") or [], v2)]
     allow = (doc["selection"].get("universe") or {}).get("allow")
     if allow is not None and (not allow or len(set(allow)) != len(allow) or any(
             not isinstance(a, str) or not a or a != a.strip() for a in allow)):
         errors.append("$.selection.universe.allow: a non-empty list of distinct market names")
     comp = doc["result"].get("composition")
-    if doc["result"].get("kind") == "plan:composed" or comp is not None:
+    from . import configuration
+    #: CONFIGURATION → ENTRY (timeframe mandate): the composition of a version on its units' closes, and only of one
+    if v2 and doc["result"].get("kind") not in ("watch", "plan:composed"):
+        errors.append("$.result.kind: a version on its units' closes is a watch or a composed plan")
+    if configuration.is_v2(comp) != (v2 and doc["result"].get("kind") == "plan:composed"):
+        errors.append("$.result.composition: a configuration and its entry are the plan of a version on its units' "
+                      "closes, and only of one")
+    elif configuration.is_v2(comp):
+        errors += configuration.check(comp, doc["selection"].get("criteria") or [])
+    if not (configuration.is_v2(comp) and v2) and (doc["result"].get("kind") == "plan:composed" or comp is not None):
         from . import composition
         if doc["result"].get("kind") != "plan:composed":
             errors.append("$.result.composition: only a composed plan stores a composition")

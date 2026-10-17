@@ -58,7 +58,9 @@ def _builder(ident: str, d: dict, root=None) -> dict:
             "latest": latest, "live": live, "observed": observed,
             #: THE ROLES each criterion may take, and their words (lot 6a)
             "roles": [list(roles.allowed(c)) if c.get("element") in roles.ELEMENTS else []
-                      for c in d["selection"]["criteria"]], "role_words": roles.WORDS,
+                      for c in d["selection"]["criteria"]],
+            #: the words of the version's own roles: Setup and Entry on its units' closes, Trigger before
+            "role_words": {k: roles.WORDS[k] for k in (roles.ROLES_V2 if doc.last_closed(d) else roles.ROLES)},
             #: an abstention's card reads what makes the strategy abstain, never the rule it stores
             "abstains": [trade_top.abstain_rule(c) if c.get("role") == roles.ABSTAIN else None
                          for c in d["selection"]["criteria"]]}

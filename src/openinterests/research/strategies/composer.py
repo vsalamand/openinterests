@@ -108,6 +108,9 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
     comp = cp.read(doc)
     if comp is None:
         return "no plan: this result builds none"
+    from . import configuration
+    if configuration.is_v2(comp):
+        return "no plan: a configuration's plan is built at its entry (timeframe mandate, lot 4)"
     f = ev.facts(doc, r)
     long = comp["direction"] == "long"
     e, s, t, v = comp["entry"], comp["stop"], comp["target"], comp["validity"]
