@@ -41,6 +41,7 @@ CSS = """
 .v6 .tb .hr b{font-weight:500;color:#F2F2F0;font-variant-numeric:tabular-nums;text-align:right}
 .v6 .tb .hr b em{font-style:normal;color:#9A9A96;font-weight:400}
 .v6 .tb .hr b.pos{color:#4ADE80}.v6 .tb .hr b.neg{color:#FB7185}
+.v6 .tb .hr .amb{font-style:normal;color:#F0A93B}.v6 .tb .hr em .neg{color:#FB7185}
 .v6 .tb .bact{margin-top:12px}
 .v6 .tb .bact .decide .go:disabled{background:#1F1F24;border-color:#2A2A2F;color:#6E6E6A;opacity:1}
 .v6 .tb .bact{display:flex;flex-direction:column}.v6 .tb .bact .ost{order:2;margin-top:8px;text-align:center;font-size:13.5px;line-height:1.35}
@@ -183,7 +184,7 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
             + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"') + _row("Target", h(price_text(target)))
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
-            + (_row("Exit rule", h(xr.text(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
+            + (_row("Exit rule", h(rule_said(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
             + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare"))
     if n["qty"] is None:
         rows += _row("Risk", "—") + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
@@ -385,7 +386,44 @@ def exit_rule_text(f, now_ms) -> str:
     return xr.text(rule) + (f" · {left} left" if left is not None else "")
 
 
-def position_card(f, pos, hl, orders, net=None, now_ms=None) -> str:
+def held_text(ms_: int) -> str:
+    """How long a position has been open: « 40 min », « 5 h », « 2 d 3 h » (swing trader experience mandate, lot 3)."""
+    m = max(0, int(ms_)) // 60_000
+    if m < 60:
+        return f"{m} min"
+    hh = m // 60
+    return f"{hh} h" if hh < 24 else (f"{hh // 24} d" + (f" {hh % 24} h" if hh % 24 else ""))
+
+
+def rule_said(rule) -> str:
+    """The rule as both cards say it: a structural exit's level a price of the card (« 4H close < C $3.3000 »)."""
+    if xr.kind(rule) != xr.STRUCTURAL:
+        return xr.text(rule)
+    return (f"{xr.UNIT_WORDS.get(rule['timeframe'], rule['timeframe'])} close {'<' if rule['side'] == 'below' else '>'} "
+            f"{rule['name']} {price_text(D(str(rule['price'])))}")
+
+
+def exit_row(f, now_ms, opened_ms) -> str:
+    """THE EXIT RULE AND ITS LAST CHECKED STATE, ONE ROW (Vincent, 2026-10-18: the rule and its thesis no longer repeat
+    the unit and the level): « 4H close < C $3.3000 », then the engine's last fact since the fill — « Holds » on a
+    « thesis_checked », « Invalid » on a « thesis_invalid », the close and its hour —, « No close yet » before any.
+    Never deduced from an absence."""
+    rule = f.get("exit_rule") or {}
+    if rule.get("kind") != "structural_exit":
+        return _row("Exit rule", h(exit_rule_text(f, now_ms)))
+    said = rule_said(rule)
+    mine = (f.get("approval") or {}).get("intention_id")
+    seen = [e for e in f.get("thesis_events") or () if e.get("intention_id") in (None, mine)
+            and int(e.get("close_ms") or 0) > opened_ms]
+    if not seen:
+        return _row("Exit rule", h(said), "No close yet")
+    e = max(seen, key=lambda x: int(x["close_ms"]))
+    holds = e.get("kind") == "thesis_checked"
+    state = f"{'Holds' if holds else 'Invalid'} · close {price_text(D(str(e['close'])))} · {ui.paris(int(e['close_ms']))}"
+    return _row("Exit rule", h(said), h(state), cls="" if holds else "neg")
+
+
+def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     """P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, and Close position. Given `net`
     (`testnet.provisional` and the entry's `fees_usd`), the P&L is net so far — the entry's fees and the funding
     accrued counted, its R provisional — and a Fees · Funding row says both (swing product mandate, lot 4)."""
@@ -411,6 +449,15 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None) -> str:
     rest = lambda on: " · resting ✓" if on else ""                                          # noqa: E731
     value = hl["value"] if hl else abs(size) * entry
     liq = f"liq {price_text(hl['liq'])}" if hl and hl.get("liq") is not None else ""
+    opened_ms = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
+    to_stop = sign * abs(D(str(size))) * (stop - D(str(mark))) if stops and mark is not None else None
+    facts = facts or {}
+    #: THE MARGIN AFTER THE FILL, its three states (§1): verified, NOT READ (amber), at fault; nothing before its read
+    margin = {True: "margin ✓", None: '<span class="amb">margin not read</span>',
+              False: '<span class="neg">margin at fault</span>'}.get(facts["margin"]) if "margin" in facts else ""
+    #: FILLED AGAINST PLANNED, when they differ
+    planned = (f" of {format(D(str(facts['planned'])).normalize(), 'f')}" if facts.get("planned") is not None
+               and D(str(facts["planned"])) != abs(D(str(size))) else "")
     rows = (_row("P&L", f'<span data-pnl>{h(money(pnl)) if pnl is not None else "—"}</span> '
                         f'<span data-r>{h(r_text(r)) if r is not None else ""}</span>'
                         f'{" · " if change is not None else ""}<span data-pct>{h(pct(change)) if change is not None else ""}</span>',
@@ -420,10 +467,17 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None) -> str:
             #: THE GREY DISTANCES LEAVE, as on the trade card (Vincent, 2026-10-14); « resting ✓ » stays: a state
             + _row("Stop", h(price_text(stop)), h(rest(bool(stops)).lstrip(" ·")))
             + _row("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")))
-            + _row("Exit rule", h(exit_rule_text(f, now_ms)))
+            #: TO THE STOP, from the price now to the stop that rests — never the plan's —, in $ and in R of the initial
+            #: risk (swing trader experience mandate §1, lot 3)
+            + (_row("To the stop", '<em class="amb">no stop resting</em>') if not stops else
+               _row("To the stop", f"{h(money(to_stop))} · {h(r_text(_q(to_stop / pos['risk'], '0.1')))}",
+                    cls="neg" if to_stop < 0 else "pos" if to_stop > 0 else "")
+               if mark is not None and pos["risk"] > 0 else "")
+            + exit_row(f, now_ms, opened_ms)
             + (_row("Fees · Funding", f'{h(money(-net["fees_usd"]))} · {h(money(net["funding_usd"]))}')
                if carry is not None else _row("Fees · Funding", "unknown") if net is not None else "")
-            + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(value, '1'):,}", h(liq))
+            + _row("Size", f"{h(format(abs(size).normalize(), 'f'))}{planned} {h(ui.short(coin))} · ${_q(value, '1'):,}",
+                   " · ".join(x for x in (h(liq), margin) if x))
             #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
             + _row("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
                    if hl and hl.get("leverage") else "—"))
@@ -438,13 +492,13 @@ def position_status(f, now_ms) -> str:
     n = (f.get("approval") or {}).get("number")
     opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
     #: THE LEVERAGE ONCE: on its own row in the card (2026-10-14), no longer in the status line
-    return _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {hours(now_ms - opened)}</span>")
+    return _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {held_text(now_ms - opened)}</span>")
 
 
-def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps, net=None) -> str:
+def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps, net=None, facts=None) -> str:
     status = position_status(f, now_ms)
     #: THE POSITION FIRST, then WHY's event and chart, Positioning right under it, the conditions (2026-10-14)
-    return ('<div class="v6">' + header(f, status) + sec("Trade") + position_card(f, pos, hl, orders, net, now_ms)
+    return ('<div class="v6">' + header(f, status) + sec("Trade") + position_card(f, pos, hl, orders, net, now_ms, facts)
             + why(top.get("sig"), chart_block(p))
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),

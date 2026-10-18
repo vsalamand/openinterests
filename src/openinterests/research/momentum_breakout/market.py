@@ -943,8 +943,23 @@ def ended_block(f) -> str:
             f'<div class="pr">{pnl}</div></div><div class="hrs">{rows}</div></div>')
 
 
+def trade_facts_of(lines, intention) -> dict:
+    """WHAT THE TRADER WROTE OF A TRADE, for its card (swing trader experience mandate, lot 3): the margin as last read
+    after the fill — True, None (« not read »), False (at fault), or absent before its first read — and the quantity
+    the order was sent for."""
+    out = {}
+    for l in lines:
+        if l.get("intention_id") != intention:
+            continue
+        if l.get("event") == "margin_checked":
+            out["margin"] = l.get("holds")
+        elif l.get("event") == "sent" and l.get("quantity") is not None:
+            out["planned"] = l["quantity"]
+    return out
+
+
 def running_view(f, *, candles, capture, marks, account, now_ms, orders, history=None, hl=None,
-                 now=None, top=None, oi_24h=None, known=None) -> str:
+                 now=None, top=None, oi_24h=None, known=None, facts=None) -> str:
     """A TRADE RUNNING, in the same template: the chart with its entry, stop and Target and
     the key levels that matter — Testnet's candles, as the position —, the strategy, the
     trade block with Close position, the plan's reasons at detection and now."""
@@ -968,7 +983,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,
                                         perps=perps(values, before=(oi_24h or {}).get(coin)),
-                                        net=provisional_net(pos, hl, orders, known))
+                                        net=provisional_net(pos, hl, orders, known), facts=facts)
         return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
     body = (head(coin, mark, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
@@ -1018,7 +1033,8 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
                                 now_ms=now_ms, orders=orders_of(journal, f, entry_avg=entry.get("avg")),
                                 history=hist(coin), hl=(held or {}).get(coin),
                                 now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
-                                top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, known=known)
+                                top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, known=known,
+                                facts=trade_facts_of(trades, f["approval"]["intention_id"]))
         elif f.get("status") == "active" and f.get("entry_window") and f.get("target") \
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):
             page = plan_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,

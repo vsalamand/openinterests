@@ -44,14 +44,19 @@ def sealed(rule) -> str:
     return ""
 
 
+UNIT_WORDS = {"1h": "1H", "4h": "4H", "1d": "Daily", "Daily": "Daily"}
+
+
 def text(rule) -> str:
     """THE RULE, AS A ROW SHOWS IT (UX-1 mock-up, lot 6b): « Stop · Target » for a hold, « 12 × 4h » for a time exit,
     « 4h close < C 1.9728 » for a structural exit — a value, never a sentence."""
     k = kind(rule)
+    #: ONE WORD FOR A UNIT IN THE APP AND TELEGRAM (Vincent, 2026-10-18): « 4H », as the units' couple says it
+    unit = UNIT_WORDS.get(rule.get("timeframe"), rule.get("timeframe")) if isinstance(rule, dict) else ""
     if k == TIME:
-        return f"{rule['n']} × {rule['timeframe']}"
+        return f"{rule['n']} × {unit}"
     if k == STRUCTURAL:
-        return f"{rule['timeframe']} close {'<' if rule['side'] == 'below' else '>'} {rule['name']} {rule['price']}"
+        return f"{unit} close {'<' if rule['side'] == 'below' else '>'} {rule['name']} {rule['price']}"
     return "Stop · Target"
 
 

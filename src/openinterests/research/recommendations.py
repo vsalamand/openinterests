@@ -243,6 +243,9 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
                                                                        None)) else {})},
         #: THE RULE AFTER THE FILL the record carries (lot 6b); none: held to the stop or the Target
         "exit_rule": r.get("exit_rule"),
+        #: THE THESIS AS THE ENGINE READ IT AT ITS CLOSES (swing trader experience mandate, lot 3): « holds » only on
+        #: a « thesis_checked », « invalid » on a « thesis_invalid »
+        "thesis_events": [e for e in r.get("events") or () if e.get("kind") in ("thesis_checked", "thesis_invalid")],
         **_min_rr(r),
     }
 

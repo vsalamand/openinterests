@@ -108,6 +108,8 @@ def test_a_position_s_page(tmp_path):
     card = t[t.index("P&L"):t.index("Why")]
     assert card == ["P&L", "+$3.00", "+0.5R", "·", "+6.3 %", "Entry", "$0.16000", "13 Oct 08:40",
                     "Stop", "$0.17951", "resting ✓", "Target", "$0.13022", "resting ✓",
+                    #: TO THE STOP (swing trader experience mandate §1): −1 × 300 × (0.17951 − 0.15), 1.5 initial risks
+                    "To the stop", "−$8.85 · −1.5R",
                     "Exit rule", "Stop · Target", "Size", "300 IO · $45", "liq $0.20000", "Leverage", "4× isolated"]
 
 

@@ -18,8 +18,8 @@ C = {"kind": "structural_exit", "timeframe": "4h", "level": "c", "name": "C", "p
 
 
 @pytest.mark.parametrize("rule, shown", [(None, "Stop · Target"), ({"kind": "hold"}, "Stop · Target"),
-                                         (TIME, "12 × 4h"), (C, "4h close < C 1.9728"),
-                                         (dict(C, side="above", name="C′"), "4h close > C′ 1.9728")])
+                                         (TIME, "12 × 4H"), (C, "4H close < C 1.9728"),
+                                         (dict(C, side="above", name="C′"), "4H close > C′ 1.9728")])
 def test_the_rule_reads_as_one_value(rule, shown):
     assert xr.text(rule) == shown
 
@@ -29,7 +29,7 @@ def test_the_rule_is_on_the_trade_card_before_approve(tmp_path):
     f["exit_rule"] = TIME
     t = text(_decide(tmp_path, f, CAP))
     card = t[t.index("Entry"):t.index("Positioning")]
-    assert card[card.index("Target") + 2:card.index("Target") + 4] == ["Exit rule", "12 × 4h"]
+    assert card[card.index("Target") + 2:card.index("Target") + 4] == ["Exit rule", "12 × 4H"]
 
 
 def test_the_position_s_card_counts_the_closes_left():
@@ -48,7 +48,7 @@ def test_the_position_s_card_counts_the_closes_left():
     from datetime import datetime
     fill = int(datetime.fromisoformat("2026-10-13T06:40:00+00:00").timestamp() * 1000)
     left = xr.remaining(TIME, fill, NOW)
-    assert t[t.index("Exit rule") + 1] == f"12 × 4h · {left} left" and 0 < left < 12
+    assert t[t.index("Exit rule") + 1] == f"12 × 4H · {left} left" and 0 < left < 12
 
 
 def test_the_journal_says_a_rule_s_exit():
@@ -76,7 +76,7 @@ def test_the_telegram_line_escapes_the_comparison_once():
     from tests import test_recommendations_trader as rtt
     from openinterests.research import recommendations_telegram as rt
     r = rtt.a_rec(0, direction="short", exit_rule=dict(C, side="above", name="C′"))
-    assert "Exit rule <b>4h close &gt; C′ 1.9728</b>" in rt.card(r, 1, off=None)
+    assert "Exit rule <b>4H close &gt; C′ 1.9728</b>" in rt.card(r, 1, off=None)
     assert "&amp;" not in rt.card(r, 1, off=None) and tg is not None
 
 

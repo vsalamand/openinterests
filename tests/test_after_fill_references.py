@@ -26,14 +26,14 @@ def test_the_trade_page_of_a_time_exit(tmp_path, monkeypatch):
     page = _page(tmp_path, monkeypatch, TIME)
     t = text(page)
     card = t[t.index("Entry"):t.index("Positioning")]
-    assert card[card.index("Target") + 2:card.index("Target") + 4] == ["Exit rule", "18 × 4h"]
+    assert card[card.index("Target") + 2:card.index("Target") + 4] == ["Exit rule", "18 × 4H"]
     pinned("rec-trade-page-time-exit.html", page, "web")
 
 
 def test_the_trade_page_of_a_structural_exit(tmp_path, monkeypatch):
     page = _page(tmp_path, monkeypatch, THESIS)
     t = text(page)
-    assert t[t.index("Exit rule") + 1] == "4h close < Daily Open 2.0719"
+    assert t[t.index("Exit rule") + 1] == "4H close < Daily Open $2.0719"
     pinned("rec-trade-page-thesis-exit.html", page, "web")
 
 
@@ -46,11 +46,11 @@ def _card(tmp_path, rule):
 
 def test_the_card_of_a_time_exit(tmp_path):
     card = _card(tmp_path, TIME)
-    assert "Exit rule <b>18 × 4h</b>" in card
+    assert "Exit rule <b>18 × 4H</b>" in card
     pinned_tg("rec-card-time-exit.html", card)
 
 
 def test_the_card_of_a_structural_exit(tmp_path):
     card = _card(tmp_path, dict(THESIS, price="110.10"))
-    assert "Exit rule <b>4h close &lt; Daily Open 110.10</b>" in card
+    assert "Exit rule <b>4H close &lt; Daily Open 110.10</b>" in card
     pinned_tg("rec-card-thesis-exit.html", card)
