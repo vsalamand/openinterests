@@ -64,4 +64,51 @@ def test_the_engine_waits_for_momentum_s_detection_record_then_reads_anyway(tmp_
     store.deactivate(tmp_path / "late", momentum.ID, now="2026-10-09T12:00:00.000Z")   # nothing to read here
     assert se.main([], {"OI_MOMENTUM_DIR": str(tmp_path / "late"), "OI_WAIT_DETECTION_S": "600"}, clock=lambda: (close + 120_000) / 1000,
                    sleep=slept.append, pacer=object(), read=None, contexts=None) == 0
-    assert sum(slept) == 600                                               # waited, then went on
+    assert sum(slept) == 480                                               # until 10 min after the close, then went on
+
+
+def _script():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("se3", ROOT / "scripts" / "machine" / "strategies_engine.py")
+    se = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(se)
+    return se
+
+
+def _attempt(tmp_path, monkeypatch, start_ms, wait_s=300):
+    """One attempt of the unit with no record of Momentum's detection: a clock that the sleeps move on; returns the
+    seconds slept and the seconds from the attempt's start to the judgment."""
+    from openinterests.research.strategies import engine, momentum, store
+    se = _script()
+    root = tmp_path / str(start_ms)
+    store.seed(root)
+    store.deactivate(root, momentum.ID, now="2026-10-09T12:00:00.000Z")
+    now = [start_ms / 1000]
+    slept, judged = [], []
+
+    def sleep(s):
+        slept.append(s)
+        now[0] += s
+
+    def pass_close(root, *, now_ms, **kw):
+        judged.append(now_ms / 1000 - start_ms / 1000)
+        return {"close_ms": now_ms, "status": "done", "issued": 0, "strategies": []}
+    monkeypatch.setattr(engine, "pass_close", pass_close)
+    assert se.main([], {"OI_MOMENTUM_DIR": str(root), "OI_WAIT_DETECTION_S": str(wait_s)}, clock=lambda: now[0],
+                   sleep=sleep, pacer=object(), read=None, contexts=None) == 0
+    return sum(slept), judged
+
+
+def test_without_momentum_s_record_the_judgment_runs_within_the_attempt_and_a_retry_waits_no_more(tmp_path, monkeypatch):
+    """Objection on #1008 (Vincent, 2026-10-18): a wait as long as the unit's timeout left the pass no time to judge,
+    and each retry waited as long again. The wait ends at a deadline counted from the close: the first attempt
+    judges within its budget, a retry judges at once, an hour that is not a 4h close never waits."""
+    from datetime import datetime, timezone
+    close = int(datetime(2026, 10, 9, 12, tzinfo=timezone.utc).timestamp() * 1000)
+    timeout = 900
+    waited, judged = _attempt(tmp_path, monkeypatch, close + 120_000)            # the timer, at :02
+    assert waited == 180 and judged == [180] and judged[0] <= timeout - 600     # ten minutes left to judge
+    retry = close + 120_000 + (timeout + 120) * 1000                              # after a timeout and its pause
+    assert _attempt(tmp_path, monkeypatch, retry) == (0, [0])
+    hour = close + 3_600_000 + 120_000                                            # 13:02: the 12:00 record still missing
+    assert _attempt(tmp_path, monkeypatch, hour) == (0, [0])
