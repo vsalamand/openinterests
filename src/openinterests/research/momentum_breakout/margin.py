@@ -157,6 +157,18 @@ def isolate(*, coin: str, notional, limit, stop, short: bool, free, max_leverage
             "notional": notional}, ""
 
 
+def dex_of(coin: str) -> "str | None":
+    """The builder's DEX a market trades on — « xyz » for « xyz:HOOD » —, None for Hyperliquid's main one."""
+    return coin.split(":")[0] if ":" in coin else None
+
+
+def state_query(user: str, coin: str) -> dict:
+    """THE ACCOUNT ON THE ORDER'S DEX (swing trader experience mandate, lot 1a): `clearinghouseState` names the DEX a
+    builder's market trades on — its free margin and positions are that DEX's, never the main one's."""
+    dex = dex_of(coin)
+    return {"type": "clearinghouseState", "user": user, **({"dex": dex} if dex else {})}
+
+
 def position_fault(position: dict, *, stop, short: bool = False) -> "str | None":
     """AFTER THE FILL, on a position as `clearinghouseState` states it: why it must be closed (cross
     margin, or the liquidation Hyperliquid reports at or inside the stop), or None when it holds.
