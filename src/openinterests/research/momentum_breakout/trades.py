@@ -16,6 +16,7 @@ Testnet has not given is shown « — », never estimated.
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 from decimal import Decimal
 from pathlib import Path
@@ -272,9 +273,9 @@ def positions_body(fiches, *, marks, capture, book=None) -> str:
     ctx = (capture or {}).get("ctx", {})
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
     body = '<div class="ptitle">Positions</div>' + (_risk_cards(held, book) if book is not None else "")
-    body += '<div class="lh"><span>Asset · 24h volume</span><span>Price · PnL</span></div>'
+    body += f'<div class="lh{" m" if book is not None else ""}"><span>Asset · 24h volume</span><span>Price · PnL</span></div>'
     if book is not None:
-        body += ('<div class="lh d"><span class="grow">Asset</span><span class="col st"></span><span class="col">24h vol</span>'
+        body += ('<div class="lh d"><span class="grow">Asset</span><span class="col">24h vol</span>'
                  '<span class="col">Last price</span><span class="col">Target</span><span class="col">PnL</span>'
                  '<span class="col">Stop</span><span class="col">At the stop</span><span class="col">To the stop</span></div>')
     for f in held:
@@ -306,7 +307,8 @@ def positions_body(fiches, *, marks, capture, book=None) -> str:
                         grey=False, href=ui.page_href(f), net="test", extra_cols=extra, sub_html=sub)
     if not held:
         body += '<div class="empty">No position open.</div>'
-    return body
+    #: EIGHT COLUMNS ON A DESKTOP (lot 2): narrower, the status left to the row's own « Open »
+    return f'<div class="posx">{body}</div>' if book is not None else body
 
 
 # -- Journal -----------------------------------------------------------------------------
@@ -447,10 +449,11 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
     card = _card
 
     def said(f, at) -> str:
-        """« Close long · Target · Pullback in a trend v1 · 3 d · 18 Oct »."""
+        """« Close long · Target · Pullback in a trend v1 · 3 d · 18 Oct » — the side said once, by « Close long »."""
         m, v, start = motif(summary, f), version_of(f), _entered_ms(summary, f)
+        name = re.sub(r" · (Long|Short)$", "", ui.strategy_name(f))
         return " · ".join(x for x in (market.close_word(f), m,
-                                      (ui.strategy_name(f) + (f" v{v}" if v is not None else "")) if nets is not None else None,
+                                      (name + (f" v{v}" if v is not None else "")) if nets is not None else None,
                                       held_for(start, at) if start is not None and at else None,
                                       market._day(at) if at else None) if x)
     rows_t = "".join(

@@ -180,6 +180,7 @@ body.detail{padding-bottom:0}
 .chips{display:flex;gap:6px;margin:10px 16px 0;overflow-x:auto;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chips .ch{flex:none;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid #26262B;background:transparent;color:#9A9A96;font-family:inherit;font-size:13.5px;white-space:nowrap}
 .chips .ch.on{background:#232327;border-color:#232327;color:#F2F2F0}
+@media(min-width:900px){.posx .col{width:104px}.posx .col.st{display:none}.posx .lh.d{gap:12px}}
 .row.vrow{padding-left:32px;min-height:0}.row.vrow .name{font-size:14.5px;color:#C8C8C4}
 .acct.exec .xs{flex:1;display:grid;gap:6px}.acct.exec .xt{margin-bottom:2px}
 .acct.exec .xl{display:flex;align-items:baseline;gap:10px}.acct.exec .xl i{flex:1;text-transform:none;letter-spacing:0;font-size:15px;color:#C8C8C4}
