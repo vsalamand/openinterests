@@ -18,7 +18,7 @@ def deactivate(root, ident, version):
     with (root / activations.PATH).open("a") as f:
         f.write(json.dumps({"strategy": ident, "version": version, "event": "deactivate", "by": "Vincent",
                             "at": "t"}) + "\n")
-    assert activations.running(root, before=activations.IN_SERVICE_BEFORE_THE_REGISTER).get(ident) is None
+    assert activations.running(root).get(ident) is None
 
 
 def opened_then_deactivated(tmp_path):

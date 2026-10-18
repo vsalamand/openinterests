@@ -9,6 +9,7 @@ import pytest
 
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import momentum, store
+from tests.momentum_register import in_service
 
 NOW = "2026-10-08T09:00:00.000Z"
 
@@ -30,6 +31,7 @@ def test_momentum_is_exported_once_with_its_fingerprints(tmp_path):
 
 def test_editing_v4_gives_a_draft_resumed_after_closing_then_v7_never_a_rewrite(tmp_path):
     root = seeded(tmp_path)
+    in_service(root)                                                # its v6, as production's register begins
     before = {p.name: p.read_bytes() for p in (root / "strategies" / momentum.ID).glob("v*.json")}
     rules = doc.rules(store.load(root, momentum.ID, 4))
     rules["selection"]["criteria"][1]["values"] = ["55", "70"]      # the RSI band

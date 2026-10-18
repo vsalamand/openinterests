@@ -442,7 +442,7 @@ class Trader:
     def _undeclared(self) -> "str | None":
         """THE DIRECTION INVARIANT (execution mandate §2, decision 4): no order while an active strategy's
         direction is one the circuit cannot confirm."""
-        bad = activations.undeclared(self.root, before=activations.IN_SERVICE_BEFORE_THE_REGISTER)
+        bad = activations.undeclared(self.root)
         if bad:
             return (f"an active strategy goes {bad[0][1]} ({bad[0][0]}): the circuit confirms "
                     f"{' and '.join(activations.DIRECTIONS)} orders only")

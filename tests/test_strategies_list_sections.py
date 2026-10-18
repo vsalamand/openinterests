@@ -14,6 +14,7 @@ import re
 import pytest
 
 from openinterests.research.strategies import momentum, pages, store
+from tests.momentum_register import in_service
 from tests.test_strategies_initial_configurations import CONFIGS
 
 NOW = "2026-10-15T12:00:00.000Z"
@@ -34,7 +35,8 @@ def _draft(root, ident, stem):
 
 
 def scene(root):
-    store.seed(root)                                                  # Momentum, active (v6)
+    store.seed(root)
+    in_service(root)                                                  # Momentum, active (v6), the register's first line
     _saved(root, "ttttt", "4-short-rejected-breakout")
     store.activate(root, "ttttt", now=NOW)
     _saved(root, "watched", "3-long-pullback-in-a-trend")

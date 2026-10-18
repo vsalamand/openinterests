@@ -22,10 +22,6 @@ from . import document as doc
 from . import momentum
 
 ROOT_NAME = "strategies"
-#: BEFORE ANY ACTIVATION, the version in service is Momentum's v6 (activation mandate §2.1):
-#: the register's absence means exactly that, never « nothing runs ». The circuit's own definition
-#: (`activations`), so the store and the order path read one.
-from openinterests.research.activations import IN_SERVICE_BEFORE_THE_REGISTER  # noqa: E402
 REGISTER = "activations.jsonl"
 _ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 
@@ -290,9 +286,9 @@ def register(root) -> list:
 
 
 def running(root) -> dict:
-    """{strategy: active version}, replayed from the register; before any entry, Momentum v6."""
+    """{strategy: active version}, replayed from the register; an empty register, nothing in service."""
     from openinterests.research import activations
-    return activations.running(root, before=IN_SERVICE_BEFORE_THE_REGISTER)
+    return activations.running(root)
 
 
 #: THE ENGINE PASSES AT THE 4H CLOSE (§2.2): a version needing a faster clock is refused
@@ -326,11 +322,6 @@ def cadence(d: dict) -> "str | None":
 def _append(root, entry: dict) -> None:
     p = _register_path(root)
     p.parent.mkdir(parents=True, exist_ok=True)
-    if not p.exists():                                  # the register starts with what was in service
-        lines = [json.dumps({"strategy": k, "version": v, "sha256": doc.fingerprint(momentum.version(v)),
-                             "event": "activate", "by": "initial", "via": "in service before the register",
-                             "at": entry["at"]}, sort_keys=True) for k, v in IN_SERVICE_BEFORE_THE_REGISTER.items()]
-        p.write_text("".join(x + "\n" for x in lines))
     with p.open("a") as f:
         f.write(json.dumps(entry, sort_keys=True) + "\n")
 
@@ -397,7 +388,7 @@ def _circuit_open(root, now: str) -> bool:
 def states(root) -> dict:
     """{strategy: "active" | "observed"}, replayed from the register; a strategy absent is inactive."""
     from openinterests.research import activations
-    return activations.states(root, before=IN_SERVICE_BEFORE_THE_REGISTER)
+    return activations.states(root)
 
 
 def observed(root) -> dict:

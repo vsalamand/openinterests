@@ -14,7 +14,7 @@ from openinterests.research.momentum_breakout import record as rec
 from openinterests.research.momentum_breakout import ui
 
 from . import document as doc
-from . import composition, momentum, store, words
+from . import composition, store, words
 
 h = ui.h
 CSS = ("<style>.row .pill.draft{background:#2A2210;color:#FBBF24}.row .pill.obs{background:#0F1D33;color:#58A6FF}.row .pill:not(.on):not(.draft):not(.obs){background:#1C1C20;color:#9A9A96}.vsum{margin:12px 0 4px;display:grid;gap:6px;font-size:14px}.vsum div{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.vsum dt{color:#9A9A96}.vsum dd{margin:0;line-height:1.45}.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
@@ -38,12 +38,11 @@ def _day(iso: str) -> str:
 
 
 def _versions(root, ident) -> list:
-    """The strategy's versions: the store's, else (Momentum, before the store is written) the code's."""
+    """The strategy's versions, the store's — never the code's (timeframe mandate §5, lot 6: Momentum's are in it)."""
     try:
-        got = store.versions(root, ident) if root else []
+        return store.versions(root, ident) if root else []
     except store.StoreRefusal:
-        got = []
-    return got or (momentum.versions() if ident == momentum.ID else [])
+        return []
 
 
 def catalogue(root, *, fiches=()) -> str:
@@ -53,11 +52,12 @@ def catalogue(root, *, fiches=()) -> str:
     rows, drafts = {0: [], 1: [], 2: []}, []
     known = store.strategies(root) if root else []
     #: ARCHIVED, never erased (Builder v3 §8.1): pages kept, NOT LISTED (Vincent, 2026-10-15)
-    idents = [s["id"] for s in known if "archived_at" not in s] or ([] if known else [momentum.ID])
+    #: NO STRATEGY SHOWN WITHOUT ITS IDENTITY IN THE STORE (timeframe mandate §5, lot 6): the fallback on Momentum is gone
+    idents = [s["id"] for s in known if "archived_at" not in s]
     for ident in idents:
         vs = _versions(root, ident)
         d = store.draft(root, ident) if root and store.strategies(root) else None
-        live = store.running(root).get(ident) if root else store.IN_SERVICE_BEFORE_THE_REGISTER.get(ident)
+        live = store.running(root).get(ident) if root else None
         shown = d or (next((v for v in vs if v["version"] == live), vs[-1]) if vs else None)
         if shown is None:
             continue
@@ -125,7 +125,7 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),
              "strategies/preview/index.html": preview_page.preview_page()}
-    idents = [s["id"] for s in (store.strategies(root) if root else [])] or [momentum.ID]
+    idents = [s["id"] for s in (store.strategies(root) if root else [])]
     for ident in idents:
         vs = _versions(root, ident)
         for v in vs:

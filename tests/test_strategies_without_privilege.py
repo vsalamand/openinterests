@@ -14,6 +14,7 @@ from openinterests.research import activations
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import engine, momentum, pages, store
+from tests.momentum_register import in_service
 
 T = "2026-10-09T15:00:00.000Z"
 
@@ -25,6 +26,7 @@ def archive_momentum(root):
 
 def test_seeded_once_an_archived_momentum_is_never_written_back(tmp_path):
     assert store.seed(tmp_path) == [1, 2, 3, 4, 6]
+    in_service(tmp_path)                                              # its v6, as production's register begins
     archive_momentum(tmp_path)
     before = sorted(p.name for p in (tmp_path / "strategies" / momentum.ID).iterdir())
     assert store.seed(tmp_path) == []                                 # the editor restarts
@@ -51,6 +53,7 @@ def test_no_strategy_is_built_from_momentum_s_template(tmp_path):
 def test_archived_momentum_the_builder_and_another_strategy_still_work(tmp_path):
     from tests.test_strategies_preview import NOW, contexts, oi_at, read
     store.seed(tmp_path)
+    in_service(tmp_path)                                              # its v6, as production's register begins
     (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
     archive_momentum(tmp_path)
     store.seed(tmp_path)                                               # a restart
@@ -64,7 +67,7 @@ def test_archived_momentum_the_builder_and_another_strategy_still_work(tmp_path)
     #: it still recommends, with its own identity; Momentum issues nothing
     out = engine.pass_close(tmp_path, now_ms=NOW, read=read, contexts=contexts, oi_at=oi_at)
     assert out["issued"] == 1 and engine.recommendations(tmp_path)[0]["strategy"]["sha256"] == doc.fingerprint(v)
-    assert activations.running(tmp_path, before={momentum.ID: 6}) == {"pullback": 1}
+    assert activations.running(tmp_path) == {"pullback": 1}
     assert 'href="strategies/pullback/edit/"' in pages.render(tmp_path)["strategies/index.html"]
 
 

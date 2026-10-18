@@ -6,10 +6,12 @@ from __future__ import annotations
 import pytest
 
 from openinterests.research.strategies import editor as ed, momentum, pages, store
+from tests.momentum_register import in_service
 
 
 def test_the_strategy_in_service_is_never_archived(tmp_path):
     store.seed(tmp_path)
+    in_service(tmp_path)                                    # Momentum's v6, as production's register begins
     with pytest.raises(ed.Refused, match="an active strategy cannot be archived"):
         ed.Editor(tmp_path).archive(momentum.ID)
     assert not store.archived(tmp_path, momentum.ID)

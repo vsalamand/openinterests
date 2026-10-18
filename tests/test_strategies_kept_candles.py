@@ -10,7 +10,7 @@ import json
 from decimal import Decimal as D
 
 from openinterests.research.momentum_breakout import chart
-from openinterests.research.strategies import engine, momentum, store
+from openinterests.research.strategies import engine, store
 
 H4 = engine.H4
 NOW = 1791892800000 + 60_000                      # 13 Oct 12:01 UTC
@@ -34,7 +34,6 @@ def _candles(n=60):
 
 def test_an_open_recommendation_s_market_gets_its_candles_without_an_active_strategy(tmp_path):
     store.seed(tmp_path)
-    store.deactivate(tmp_path, momentum.ID, now="2026-10-09T15:00:00.000Z")
     _rec(tmp_path, "IO")
     asked = []
 

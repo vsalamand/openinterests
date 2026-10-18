@@ -20,6 +20,7 @@ import pytest
 
 from openinterests.research.momentum_breakout import (candles as cd, capture, detect, pivot4h,
                                                       record)
+from tests.momentum_register import in_service
 from tests.test_momentum_run import SERIES, ctx_row
 
 DAY = 86_400_000
@@ -99,6 +100,8 @@ def detect_in(root, world, *, at=T0, issue=False):
 
 def ready(root):
     d3_capture(root)
+    #: Momentum's v6 in service, as production's register begins (timeframe mandate §5, lot 6)
+    in_service(root)
     record.write_capital(root, "500", at_ms=T0 - DAY)
     record.write_heartbeat(root, at_ms=T0, connected=True, followed=0, pid=os.getpid())
 
@@ -241,6 +244,7 @@ def test_without_the_daily_history_no_target_and_no_plan(tmp_path):
 
 def test_no_plan_without_the_follow(tmp_path):
     d3_capture(tmp_path)
+    in_service(tmp_path)
     record.write_capital(tmp_path, "500", at_ms=T0 - DAY)
     rec = detect_in(tmp_path, World(), issue=True)
     assert rec["plans_issued"] == 0
@@ -455,8 +459,10 @@ def test_the_detection_s_version_is_the_strategies_v6_and_both_read_one_register
     from openinterests.research.strategies import momentum as smom, store as sstore
     assert detect.IN_SERVICE_VERSION == max(smom.DATES) and record.SPECIALIST == smom.ID
     sstore.seed(tmp_path)
+    in_service(tmp_path)
+    assert activations.running(tmp_path) == sstore.running(tmp_path) == {smom.ID: 6}
     sstore.deactivate(tmp_path, smom.ID, now="2026-10-09T15:00:00.000Z")
-    assert activations.running(tmp_path, before={smom.ID: 6}) == sstore.running(tmp_path) == {}
+    assert activations.running(tmp_path) == sstore.running(tmp_path) == {}
 
 
 def test_the_detection_issues_no_plan_and_says_why_its_reference_still_would(tmp_path):

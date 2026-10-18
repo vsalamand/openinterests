@@ -16,20 +16,17 @@ def entries(root) -> list:
 
 
 ACTIVE, OBSERVED = "active", "observed"
-#: BEFORE ANY ACTIVATION, the version in service is Momentum's v6 (activation mandate §2.1): the register's
-#: absence means exactly that, never « nothing runs ». One definition, the store's and the circuit's.
-IN_SERVICE_BEFORE_THE_REGISTER = {"momentum-breakout-swing": 6}
+#: THE REGISTER ALONE SAYS WHAT IS IN SERVICE, Momentum's included (timeframe mandate §5, lot 6): its v6
+#: activation is the register's first line, written « in service before the register » when the register began
+#: (2026-10-10); the constant that stood for it before any entry is gone — an empty register, nothing in service.
 
 
-def _replay(root, before: dict) -> dict:
+def _replay(root) -> dict:
     """THREE STATES, EXCLUSIVE (swing product mandate, lot 3): {strategy: (state, version, since)} — a
     strategy absent is inactive. « activate » puts a version in service (an observation ends), « deactivate »
     takes it out, « observe » puts an inactive one under observation, « unobserve » ends it."""
-    es = entries(root)
-    if not es:
-        return {k: (ACTIVE, v, None) for k, v in before.items()}
     out = {}
-    for e in es:
+    for e in entries(root):
         s, ev = e["strategy"], e["event"]
         if ev == "activate":
             out[s] = (ACTIVE, e["version"], e.get("at"))
@@ -58,7 +55,7 @@ def not_in_service(root, strategy: "dict | None") -> "str | None":
     if not ident or version is None:
         return "the strategy's version cannot be established"
     try:
-        live = running(root, before=IN_SERVICE_BEFORE_THE_REGISTER)
+        live = running(root)
     except Exception:                                    # noqa: BLE001 — a register unread establishes nothing
         return "the strategy's version cannot be established"
     if live.get(ident) != version:
@@ -66,25 +63,25 @@ def not_in_service(root, strategy: "dict | None") -> "str | None":
     return None
 
 
-def running(root, *, before: dict) -> dict:
-    """{strategy: active version}, replayed; `before`, what was in service before any entry. An observed
-    version is never here: this is what the order path reads."""
-    return {k: v for k, (st, v, _) in _replay(root, before).items() if st == ACTIVE}
+def running(root) -> dict:
+    """{strategy: active version}, replayed. An observed version is never here: this is what the order path
+    reads."""
+    return {k: v for k, (st, v, _) in _replay(root).items() if st == ACTIVE}
 
 
-def states(root, *, before: dict) -> dict:
+def states(root) -> dict:
     """{strategy: "active" | "observed"}, replayed; a strategy absent is inactive."""
-    return {k: st for k, (st, _, _) in _replay(root, before).items()}
+    return {k: st for k, (st, _, _) in _replay(root).items()}
 
 
 def observed(root) -> dict:
     """{strategy: observed version}, replayed."""
-    return {k: v for k, (st, v, _) in _replay(root, {}).items() if st == OBSERVED}
+    return {k: v for k, (st, v, _) in _replay(root).items() if st == OBSERVED}
 
 
 def observation(root, ident: str) -> "dict | None":
     """{version, since} of the observation of `ident` under way, or None."""
-    st, v, at = _replay(root, {}).get(ident, (None, None, None))
+    st, v, at = _replay(root).get(ident, (None, None, None))
     return {"version": v, "since": at} if st == OBSERVED else None
 
 
@@ -105,11 +102,11 @@ def direction_of(doc: dict) -> "str | None":
     return None
 
 
-def undeclared(root, *, before: dict) -> list:
+def undeclared(root) -> list:
     """The ACTIVE strategies whose direction the circuit cannot confirm: [(id, direction)]."""
     import json
     out = []
-    for ident, v in sorted(running(root, before=before).items()):
+    for ident, v in sorted(running(root).items()):
         try:
             doc = json.loads((Path(root) / "strategies" / ident / f"v{v}.json").read_text())
         except (OSError, ValueError):

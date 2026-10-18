@@ -6,6 +6,7 @@ store; no base, no order; the direction invariant closes the campaign while a sh
 and refuses its activation while open; the circuit's research modules are in the GO's digest."""
 from __future__ import annotations
 
+from tests import momentum_register
 from tests.in_service_scene import in_service
 from tests.profile_scene import set_profile
 import json
@@ -122,7 +123,7 @@ def test_a_short_strategy_active_closes_the_campaign_and_cannot_be_activated_whi
     activations_path = root / activations.PATH
     with activations_path.open("a") as f:
         f.write(json.dumps({"strategy": "shorty", "version": 1, "event": "activate", "sha256": "x", "at": "t"}) + "\n")
-    assert activations.undeclared(root, before={"momentum-breakout-swing": 6}) == [("shorty", "short")]
+    assert activations.undeclared(root) == [("shorty", "short")]
     s.confirm()
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == [] and "goes short" in s.tn.trader.why_closed
@@ -181,8 +182,12 @@ def test_an_unreadable_register_establishes_nothing(tmp_path):
     (tmp_path / activations.PATH).write_text("{not json\n")
     assert activations.not_in_service(tmp_path, {"id": "fade", "version": 1}) == (
         "the strategy's version cannot be established")
-    assert activations.not_in_service(tmp_path / "empty", {"id": "momentum-breakout-swing", "version": 6}) is None
-    assert activations.not_in_service(tmp_path / "empty", {"id": "momentum-breakout-swing", "version": 5}) == (
+    #: an empty register puts nothing in service, Momentum's v6 included (timeframe mandate §5, lot 6)
+    assert activations.not_in_service(tmp_path / "empty", {"id": "momentum-breakout-swing", "version": 6}) == (
+        "momentum-breakout-swing v6 is not in service any more")
+    momentum_register.in_service(tmp_path / "begun")
+    assert activations.not_in_service(tmp_path / "begun", {"id": "momentum-breakout-swing", "version": 6}) is None
+    assert activations.not_in_service(tmp_path / "begun", {"id": "momentum-breakout-swing", "version": 5}) == (
         "momentum-breakout-swing v5 is not in service any more")
 
 
@@ -212,10 +217,15 @@ def test_the_rule_is_shown_before_confirm_on_the_card_and_on_the_page(tmp_path, 
                 if l.get("event") == "approuvée"]
 
 
-def test_one_definition_of_what_was_in_service_before_the_register():
+def test_the_register_alone_says_what_is_in_service_momentum_included(tmp_path):
+    """Timeframe mandate §5, lot 6: no constant stands for what was in service before the register — an empty
+    register puts nothing in service; Momentum's v6 is in service once its line is the register's first."""
     from openinterests.research.strategies import momentum, store
-    assert store.IN_SERVICE_BEFORE_THE_REGISTER is activations.IN_SERVICE_BEFORE_THE_REGISTER
-    assert activations.IN_SERVICE_BEFORE_THE_REGISTER == {momentum.ID: max(momentum.DATES)}
+    assert not hasattr(activations, "IN_SERVICE_BEFORE_THE_REGISTER")
+    assert not hasattr(store, "IN_SERVICE_BEFORE_THE_REGISTER")
+    assert activations.running(tmp_path) == store.running(tmp_path) == {}
+    momentum_register.in_service(tmp_path)
+    assert activations.running(tmp_path) == store.running(tmp_path) == {momentum.ID: max(momentum.DATES)}
 
 
 def test_the_circuit_s_research_modules_are_in_the_go_s_digest():
@@ -485,7 +495,7 @@ def test_an_absent_or_unreadable_momentum_document_closes_the_campaign_like_any(
     s = RecTN(tmp_path)
     doc = s.tn.sc.root / "strategies" / "momentum-breakout-swing" / "v6.json"
     doc.unlink()
-    assert activations.undeclared(s.tn.sc.root, before={"momentum-breakout-swing": 6}) == [
+    assert activations.undeclared(s.tn.sc.root) == [
         ("momentum-breakout-swing", "unreadable")]
     s.confirm()
     s.tn.cycle(dt=2)

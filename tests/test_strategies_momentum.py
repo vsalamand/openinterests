@@ -64,11 +64,17 @@ def test_the_fingerprints_are_pinned():
 FINGERPRINTS = {1: "93d95990edff", 2: "054e3ecac83d", 3: "cc25bb3c1cce", 4: "55fc55ebb718", 6: "5347708599ba"}
 
 
-def test_v6_is_v4_without_a_limit_on_plans_per_detection():
-    """Vincent, 2026-10-08: no cap on plans per detection; v1–v4 keep their « 6 », frozen."""
+def test_v6_is_v4_without_a_limit_on_plans_per_detection(tmp_path):
+    """Vincent, 2026-10-08: no cap on plans per detection; v1–v4 keep their « 6 », frozen. The v6 in service is the
+    register's first line, no constant (timeframe mandate §5, lot 6)."""
     v4, v6 = mom.version(4), mom.version(6)
     assert v4["risk"]["plans_per_detection"] == 6 and "plans_per_detection" not in v6["risk"]
     assert {k: x for k, x in v4["risk"].items() if k != "plans_per_detection"} == v6["risk"]
     assert v4["selection"] == v6["selection"] and v4["result"] == v6["result"] and v6["from_version"] == 4
     from openinterests.research.strategies import store
-    assert store.IN_SERVICE_BEFORE_THE_REGISTER == {mom.ID: 6}
+    from tests.momentum_register import in_service
+    assert not hasattr(store, "IN_SERVICE_BEFORE_THE_REGISTER")
+    store.seed(tmp_path)
+    in_service(tmp_path)
+    assert store.running(tmp_path) == {mom.ID: 6}
+    assert store.register(tmp_path)[0]["sha256"] == doc.fingerprint(v6)

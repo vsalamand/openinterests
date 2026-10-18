@@ -13,6 +13,7 @@ from openinterests.research.strategies import composition
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import momentum, store
+from tests.momentum_register import in_service
 
 NOW = "2026-10-09T15:00:00.000Z"
 
@@ -20,6 +21,8 @@ NOW = "2026-10-09T15:00:00.000Z"
 @pytest.fixture
 def root(tmp_path):
     store.seed(tmp_path)
+    #: Momentum's v6 in service, as production's register begins (timeframe mandate §5, lot 6)
+    in_service(tmp_path)
     return tmp_path
 
 
@@ -44,8 +47,16 @@ def saved(root, ident, mutate=None, *, before=False):
     return store.save(root, ident, now=NOW)
 
 
-def test_before_any_activation_momentum_v6_is_in_service(root):
-    assert store.running(root) == {momentum.ID: 6} and store.register(root) == []
+def test_an_empty_register_puts_nothing_in_service_and_momentum_v6_runs_from_its_line(tmp_path):
+    """Timeframe mandate §5, lot 6: the register alone says what is in service — no constant stands for Momentum's
+    v6 before any entry; its line, the register's first, puts it in service."""
+    from openinterests.research import activations
+    store.seed(tmp_path)
+    assert not hasattr(activations, "IN_SERVICE_BEFORE_THE_REGISTER") and not hasattr(store, "IN_SERVICE_BEFORE_THE_REGISTER")
+    assert store.running(tmp_path) == {} and store.register(tmp_path) == []
+    in_service(tmp_path)
+    assert store.running(tmp_path) == {momentum.ID: 6} and [e["via"] for e in store.register(tmp_path)] == [
+        "in service before the register"]
 
 
 def test_activation_binds_the_latest_saved_version_and_its_fingerprint(root):
