@@ -139,7 +139,9 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    prochaine livraison utile ; le contexte BTC/ETH reste optionnel.
 3. **Le chantier unité de temps** (mandat §0bis), **à terminer avant le chantier swing** (Vincent,
    2026-10-17) : phases A et B faites, checkpoints A et B validés, phase B déployée sur Testnet le 2026-10-18
-   (moteur horaire, timer `deploy/` #1008) ; en cours, la phase C (registre, unités Momentum retirées, PR `deploy/`) jusqu'au
+   (moteur horaire, timer `deploy/` #1008) ; phase C : code mergé (#1020 registre seul, #1018 « Last scan » et
+   `/scan` sur le moteur, #1019 moteur sans attente ni comparateurs inutiles), PR `deploy/` #1021 (détection,
+   notificateur Momentum et scans d'ouverture retirés, un seul notificateur) à ratifier, puis déploiement au
    **checkpoint C**. Budget 3 100 – 4 350 lignes, 8 – 12 jours, marge 1,5×, ligne d'arrêt au
    jour 18. *Vincent* : les trois checkpoints, la PR `deploy/`, le sort de Momentum (archiver,
    garder v6, v7). *Opus* : tout le reste, sans revenir pour un choix ordinaire.
