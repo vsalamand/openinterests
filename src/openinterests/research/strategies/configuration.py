@@ -20,13 +20,15 @@ from __future__ import annotations
 import copy
 from decimal import Decimal, InvalidOperation
 
+from openinterests.research.momentum_breakout import ui
+
 from . import composition as cp
 from .levels import NAMES
 
 UNITS = ("1h", "4h", "Daily")                                  # the shortest first
 STEP = {"1h": 3_600_000, "4h": 14_400_000, "Daily": 86_400_000}
 #: a unit's word on the page and the card
-WORDS = {"1h": "1H", "4h": "4H", "Daily": "Daily"}
+WORDS = ui.UNIT_WORDS
 #: a criterion's unit, by its window (or a level's candle)
 OF_WINDOW = {"1h": "1h", "1H": "1h", "4h": "4h", "4H": "4h", "1D": "Daily"}
 KINDS = ("structure", "signal")

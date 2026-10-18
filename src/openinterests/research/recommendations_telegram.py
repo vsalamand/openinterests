@@ -32,6 +32,7 @@ from openinterests.research.machine.l4.intention import sealed
 from openinterests.research.machine.l4.lifecycle import PROPOSEE
 from openinterests.research.machine.l4.proposal import Proposer, _nonce
 from openinterests.research.momentum_breakout import telegram as tg
+from openinterests.research.momentum_breakout import ui
 from openinterests.research.paper.model import intention_id, label, local_time, signal_number, utc
 from openinterests.research.paper.telegram_text import _b, esc
 
@@ -334,7 +335,9 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
         #: A VALIDITY ALL ITS MARKETS SHARE, said once on the subheader when it differs from the list's
         own = {x["r"]["valid_until_ms"] for x in every[head] if x["state"] == "to decide"}
         mine = next(iter(own)) if len(own) == 1 else until
-        lines += ["", _b(f"{strategy_label(xs[0]['r'])} · {side_name(xs[0]['r'])}")
+        #: ITS UNITS AFTER THE SIDE, compact (designer review, 2026-10-18): « Pullback in a trend · Long · Daily → 1H »
+        pair = ui.unit_pair(xs[0]["r"])
+        lines += ["", _b(f"{strategy_label(xs[0]['r'])} · {side_name(xs[0]['r'])}" + (f" · {pair}" if pair else ""))
                   + (esc(f" · until {_until(mine, group['at_ms'])}") if mine != until else "")]
         for x in xs:
             r, state = x["r"], tg.STATES.get(x["state"], "")
@@ -674,9 +677,10 @@ class Notifier:
         return None
 
     def _groups(self, rs: list) -> dict:
-        """The recommendations by pass: ONE LIST PER 4H CLOSE FOR EVERY STRATEGY (Vincent, 2026-10-16: « une liste
-        par stratégie par clôture → beaucoup de messages »), a scan's by its instant — each line a proposition, in
-        the order of its strategy, then of its market."""
+        """The recommendations by pass: ONE LIST PER CLOSE FOR EVERY STRATEGY (Vincent, 2026-10-16: « une liste
+        par stratégie par clôture → beaucoup de messages »; an hourly close since the timeframe mandate, §4: « Close ·
+        11:00 Paris »), a scan's by its instant — each line a proposition, in the order of its strategy, then of its
+        market."""
         from openinterests.research.strategies import engine
         scans = {c.get("at") for c in engine.closes(self.root) if c.get("status") == "manual"}
         out = {}
@@ -685,7 +689,7 @@ class Notifier:
             key = f"scan@{r['issued_at']}" if scan else f"close@{r['close']}"
             g = out.setdefault(key, {"at_ms": _ms(r["issued_at"]), "recs": [],
                                      "moment": (f"Scan · {_paris_hm(_ms(r['issued_at']))} Paris" if scan
-                                                else f"4h close · {_paris_hm(_ms(r['close']))} Paris")})
+                                                else f"Close · {_paris_hm(_ms(r['close']))} Paris")})
             g["at_ms"] = min(g["at_ms"], _ms(r["issued_at"]))
             g["recs"].append(r)
         for g in out.values():

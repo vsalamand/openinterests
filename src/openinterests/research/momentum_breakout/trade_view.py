@@ -49,6 +49,9 @@ CSS = """
 .v6 .ev{margin:10px 16px 0;padding:12px 14px;border-radius:12px;background:#111113;border:1px solid #232327}
 .v6 .ev .what{font-size:16px;font-weight:600}
 .v6 .ev .vals{font-size:13.5px;color:#C8C8C4;font-variant-numeric:tabular-nums;margin-top:2px}.v6 .ev .vals i{font-style:normal;color:#6E6E6A}
+.v6 .ev.two{display:grid;grid-template-columns:auto 1fr;gap:0 14px;padding:4px 14px}
+.v6 .ev.two .what{font-size:14.5px;padding:8px 0;white-space:nowrap}.v6 .ev.two .vals{margin:0;padding:8px 0;font-size:14px}
+.v6 .ev.two>:nth-child(n+3){border-top:1px solid #1C1C20}
 .v6 .sec{margin:16px 16px 0;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96}
 .v6 .chartcard{margin:10px 16px 0}.v6 .chartbox{height:240px}
 .v6 .cvdbox{height:90px;margin-top:4px}
@@ -124,11 +127,21 @@ def _sep(*parts) -> str:
     return "".join(f'<span class="sg">{p}<i>·</i></span>' for p in kept[:-1]) + (kept[-1] if kept else "")
 
 
+def until_text(until: int, now_ms: int) -> str:
+    """« 06:00 » on the day it is read, « 7 Oct 06:00 » otherwise, in Paris."""
+    at, day = (datetime.fromtimestamp(x / 1000, timezone.utc).astimezone(ui.PARIS) for x in (until, now_ms))
+    return at.strftime("%H:%M") if at.date() == day.date() else at.strftime("%-d %b %H:%M")
+
+
 def decide_status(f, *, own: "str | None", now_ms: int) -> str:
     """The header's timing: « signal 2 h ago · 46 h left ». WHETHER IT CAN BE TAKEN IS SAID AT ITS BUTTON
-    (Vincent, 2026-10-16), never in the header (`decide_reason`)."""
+    (Vincent, 2026-10-16), never in the header (`decide_reason`). A VERSION ON ITS UNITS' CLOSES (designer review,
+    2026-10-18): the recommendation's validity alone, « valid until 06:00 · 5 h left » — the entry's age is said on
+    its own line in Why (`event`), never mistaken for the time left."""
     close = (f.get("rec_signal") or {}).get("close_ms")
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
+    if (f.get("rec_signal") or {}).get("configuration"):
+        return _sep(f"<span>valid until {h(until_text(until, now_ms))}</span>", f"<span>{hours(until - now_ms)} left</span>")
     return _sep(f"<span>signal {hours(now_ms - close)} ago</span>" if close else "",
                 f"<span>{hours(until - now_ms)} left</span>")
 
@@ -197,10 +210,18 @@ def quote_figures(f, q) -> dict:
             "size": f"{format(qty.normalize(), 'f')} {ui.short(f['instrument'])} · ${_q(qty * lim, '1'):,}"}
 
 
-def event(sig: "dict | None") -> str:
+def event(sig: "dict | None", now_ms: "int | None" = None) -> str:
     """The trigger EVENT and its candle — never read again."""
     if not sig:
         return ""
+    #: A VERSION ON ITS UNITS' CLOSES: its Setup and its Entry, the two lines of one block, each with its date
+    #: (timeframe mandate §2; designer review, 2026-10-18) — the entry's with its age, « triggered 6 Oct 00:00 ·
+    #: 5 min ago », the header saying the recommendation's validity alone
+    if sig.get("events"):
+        age = (f" · {hours(now_ms - sig['entry_ms'])} ago" if now_ms is not None and sig.get("entry_ms") else "")
+        return ('<div class="ev two">' + "".join(
+            f'<div class="what">{h(w)}</div><div class="vals">{h(v)}<i> · {h(t)}{h(age) if k else ""}</i></div>'
+            for k, (w, v, t) in enumerate(sig["events"])) + "</div>")
     tail = " · ".join(x for x in (sig.get("timeframe"), sig.get("when")) if x)
     return (f'<div class="ev"><div class="what">{h(sig["words"])}</div>'
             f'<div class="vals">{h(sig["values"])}<i> · {h(tail)}</i></div></div>')
@@ -234,9 +255,9 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
     return f'{sec(CONDITIONS)}<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
 
 
-def why(sig, chart: str, check=None, *, closed: bool = False) -> str:
+def why(sig, chart: str, check=None, *, closed: bool = False, now_ms: "int | None" = None) -> str:
     """WHY: its title, the event, the chart, then — when given — the conditions."""
-    return f'{sec("Why")}{event(sig)}{chart}{conditions(check, closed=closed)}'
+    return f'{sec("Why")}{event(sig, now_ms)}{chart}{conditions(check, closed=closed)}'
 
 
 #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14, 2026-10-15): the footer names the venues the value sums
@@ -344,7 +365,7 @@ def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, fundi
     #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
-            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p)) + "</div>"
+            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p), now_ms=now_ms) + "</div>"
             + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding, net=net, own=own)
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),

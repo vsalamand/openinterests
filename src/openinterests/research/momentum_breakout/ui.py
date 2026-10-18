@@ -466,6 +466,29 @@ def _cols(f, kind, *, price, volume, figure, fig_class) -> str:
 STRATEGY_NAMES = {"momentum-breakout-swing": STRATEGY}
 
 
+#: A UNIT'S WORD ON THE PAGE, THE CARD AND THE LISTS (timeframe mandate §2)
+UNIT_WORDS = {"1h": "1H", "4h": "4H", "Daily": "Daily"}
+
+
+def unit_pair(r: dict) -> str:
+    """« Daily → 1H »: a version on its units' closes, its configuration's unit then its entry's, compact (designer
+    review, 2026-10-18: the couple seen from Markets and the Telegram list on); « Daily » when the entry is at the
+    confirmation; "" for a recommendation of a version before. A record (`configuration`, `trigger`) or its plan
+    (`rec_signal`)."""
+    sig = r.get("rec_signal") or r
+    cfg, trig = sig.get("configuration") or {}, sig.get("trigger") or {}
+    if cfg.get("timeframe") not in UNIT_WORDS:
+        return ""
+    setup, entry = UNIT_WORDS[cfg["timeframe"]], UNIT_WORDS.get(trig.get("timeframe"), UNIT_WORDS[cfg["timeframe"]])
+    return setup if setup == entry else f"{setup} → {entry}"
+
+
+def strategy_line(f: dict) -> str:
+    """The strategy under a market, its units after it when it has some: « Pullback in a trend · Daily → 1H »."""
+    pair = unit_pair(f)
+    return strategy_name(f) + (f" · {pair}" if pair else "")
+
+
 def strategy_name(f: dict) -> str:
     if f.get("strategy"):                                    # a recommendation's plan names its strategy
         return f["strategy"]["name"]
@@ -516,9 +539,9 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
     pill = '<span class="pill">● Open</span>' if kind == "position" else ""
     inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{side_pill(f)}{pill}</div>'
              #: MARKETS: THE STRATEGY ON ITS OWN LINE under the market, the OI under it on a phone (Vincent, 2026-10-14)
-             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_name(f))}</span></div></div>'
+             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_line(f))}</span></div></div>'
                 if sub is None else
-                f'<div class="sub named"><span class="by">{h(strategy_name(f))}</span></div><div class="sub oi">{h(sub)}</div></div>')
+                f'<div class="sub named"><span class="by">{h(strategy_line(f))}</span></div><div class="sub oi">{h(sub)}</div></div>')
              + f'{extra_cols}'
              f'<div class="end"><div class="px" data-px>{h(price)}</div>'
              f'<div class="fig {fig_class}" data-fig>{h(figure)}</div></div>')
@@ -527,7 +550,8 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None) -> str:
+def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
+                  next_close_ms: "int | None" = None) -> str:
     """The home page's body: header, then the plans tradable now (Vincent, 2026-10-13): no position — Positions
     lists them —, no plan whose stop the price has crossed, none on a market where a position is open, whatever
     its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's.
@@ -535,7 +559,8 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
     `oi_before`: `{coin: open interest}` of the capture 24 hours before, the OI 24h column's base."""
     ctx = (capture or {}).get("ctx", {})
     last = scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None
-    nxt = next_scan_ms(now_ms)
+    #: THE NEXT PASS THAT JUDGES A STRATEGY IN SERVICE (timeframe mandate §4), given; the next 4h close otherwise
+    nxt = next_scan_ms(now_ms) if next_close_ms is None else next_close_ms + SCAN_DELAY_MS
     head = (f'<div class="stratrow"><span class="grow"></span>'
             f'<a class="iconbtn" href="search.html" aria-label="Search">{ICON_SEARCH}</a></div>'
             f'<div class="scanline"><span><i class="dot"></i>Last scan '
@@ -612,11 +637,12 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None) -> dict:
+def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
+          next_close_ms: "int | None" = None) -> dict:
     """The pages of the frozen UX this delivery writes: the Screener at the home page and at its former
     address, and the search. Positions is `trades.pages`' — one source (2026-10-13)."""
     home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
                                                        testnet_marks=testnet_marks, now_ms=now_ms, held=held,
-                                                       oi_before=oi_before))
+                                                       oi_before=oi_before, next_close_ms=next_close_ms))
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}
