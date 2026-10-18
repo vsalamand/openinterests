@@ -77,3 +77,8 @@ def test_a_chip_shows_its_strategy_s_rows_alone_in_a_browser():
                               ".map(e => e.dataset.strategy)")
         b.close()
     assert shown == ["Ttttt"]
+
+
+def test_a_chip_without_a_trade_says_none_never_an_outcome_unknown():
+    assert "0 trades</span>" in trades._card("Net P&amp;L", None, 0, "trade", 0)
+    assert "1 trade · outcome unknown" in trades._card("Net P&amp;L", None, 1, "trade", 0)

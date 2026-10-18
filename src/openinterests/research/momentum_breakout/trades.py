@@ -363,8 +363,9 @@ def reference_rows(fiches) -> list:
 def _card(label, total, n, word, r_sum, incomplete=False, unknown=0):
     """A sum over the known outcomes only; none known: « — », never zero."""
     if total is None:
+        #: NONE AT ALL IS NOT AN OUTCOME UNKNOWN (UX 1 screens: a strategy's chip without a trade)
         return (f'<div class="acct"><div><i>{label}</i><b>—</b></div>'
-                f'<span>{n} {word}{"s" if n != 1 else ""} · outcome unknown</span></div>')
+                f'<span>{n} {word}{"s" if n != 1 else ""}{" · outcome unknown" if n else ""}</span></div>')
     cls = "neg" if total < 0 else "pos" if total > 0 else ""
     return (f'<div class="acct"><div><i>{label}</i><b class="{cls}">{money(total)}</b></div>'
             f'<span>{n} {word}{"s" if n != 1 else ""} · {market.r_text(r_sum)}'
