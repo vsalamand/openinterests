@@ -201,6 +201,10 @@ def event(sig: "dict | None") -> str:
     """The trigger EVENT and its candle — never read again."""
     if not sig:
         return ""
+    #: A VERSION ON ITS UNITS' CLOSES: its Setup and its Entry, each a line of its own (timeframe mandate §2)
+    if sig.get("events"):
+        return "".join(f'<div class="ev"><div class="what">{h(w)}</div><div class="vals">{h(v)}<i> · {h(t)}</i></div></div>'
+                       for w, v, t in sig["events"])
     tail = " · ".join(x for x in (sig.get("timeframe"), sig.get("when")) if x)
     return (f'<div class="ev"><div class="what">{h(sig["words"])}</div>'
             f'<div class="vals">{h(sig["values"])}<i> · {h(tail)}</i></div></div>')

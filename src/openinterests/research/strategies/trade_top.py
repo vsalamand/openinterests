@@ -60,8 +60,31 @@ def _criterion(doc: "dict | None", verdicts: list) -> tuple:
     return None, (verdicts[0] if verdicts else None)
 
 
+def _of_v2(f: dict, doc: dict, cfg: dict) -> dict:
+    """WHY, FOR A VERSION ON ITS UNITS' CLOSES (timeframe mandate §2): its two moments, each with its unit and the
+    Builder's names — « Setup · Daily » Pullback A-B-C · confirmed 29 Sep 02:00, then « Entry · 1H » Breakout ·
+    6-candle high · 6 Oct 00:00 (or « At confirmation »). The chart opens on the entry's unit."""
+    from . import configuration as cf, roles, words
+    seen = cf.read(doc)
+    crit = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False]
+    setup = " + ".join(words.rule_name(c) for c in crit if c.get("role") == roles.SETUP) or "Pullback A-B-C"
+    e = seen["entry"]
+    trig = (f.get("rec_signal") or {}).get("trigger") or {}
+    close = int(trig["signal_close_ms"]) if trig.get("signal_close_ms") else _close_ms(f)
+    entry = (" + ".join(words.rule_name(c) for c in crit if c.get("role") == roles.ENTRY)
+             if e["kind"] == "trigger" else "At confirmation")
+    tf = e["timeframe"]
+    return {"element": "configuration", "words": setup, "values": "", "timeframe": tf,
+            "chart_tf": CHART_TF.get(tf, "4h"), "when": paris_day(close) if close else "",
+            "events": [[f"Setup · {cf.WORDS[cfg['timeframe']]}", setup, f"confirmed {paris_day(int(cfg['confirmed_ms']))}"],
+                       [f"Entry · {cf.WORDS[tf]}", entry, paris_day(close) if close else ""]]}
+
+
 def of(f: dict, doc: "dict | None") -> "dict | None":
     """`{words, values, timeframe, chart_tf, when, element}` of a recommendation's plan, or None (no verdict)."""
+    cfg = (f.get("rec_signal") or {}).get("configuration")
+    if cfg and doc:
+        return _of_v2(f, doc, cfg)
     from openinterests.research.recommendations import readable
     from openinterests.research.strategies import levels as lv
     verdicts = (f.get("rec_signal") or {}).get("verdicts") or []
@@ -345,6 +368,24 @@ def trigger_words(c: dict) -> str:
     return f"{label} · {where}"
 
 
+def _groups_v2(doc: dict, crits: list) -> list:
+    """A VERSION ON ITS UNITS' CLOSES (timeframe mandate §4): « Setup » and « Entry » in the place of « Trigger » —
+    each with its unit and the Builder's names (`words.rule`): « Daily · Pullback A-B-C », « 1H · Breakout ·
+    6-candle high » or « Daily · At confirmation » —, then Context and Abstains when as before."""
+    from . import configuration as cf, roles, words
+    seen = cf.read(doc)
+    unit = cf.WORDS[seen["configuration"]["timeframe"]]
+    setup = [words.rule_name(c) for c in crits if c.get("role") == roles.SETUP]
+    e = seen["entry"]
+    entry = ([f"{cf.WORDS[e['timeframe']]} · " + " + ".join(words.rule_name(c) for c in crits if c.get("role") == roles.ENTRY)]
+             if e["kind"] == "trigger" else [f"{unit} · At confirmation"])
+    out = [[roles.WORDS[roles.SETUP], [f"{unit} · " + " + ".join(setup)] if setup else []],
+           [roles.WORDS[roles.ENTRY], entry],
+           [roles.WORDS[roles.CONTEXT], [f"{named(c)} {_rule(c)}" for c in crits if c.get("role") == roles.CONTEXT]],
+           [roles.WORDS[roles.ABSTAIN], [abstains_when(c) for c in crits if c.get("role") == roles.ABSTAIN]]]
+    return [x for x in out if x[1]]
+
+
 def groups(doc: "dict | None") -> "list | None":
     """`[[« Context », texts], [« Trigger », texts], [« Abstains when », texts]]` — each group with a criterion, its
     texts in the version's order — of a version with roles; None without (the card then reads as before). The
@@ -354,6 +395,9 @@ def groups(doc: "dict | None") -> "list | None":
     crits = [c for c in ((doc or {}).get("selection") or {}).get("criteria", []) if c.get("enabled") is not False]
     if not any("role" in c for c in crits):
         return None
+    from .document import last_closed
+    if last_closed(doc):
+        return _groups_v2(doc, crits)
     say = {roles.CONTEXT: lambda c: f"{named(c)} {_rule(c)}", roles.TRIGGER: trigger_words, roles.ABSTAIN: abstains_when}
     out = [[roles.WORDS[g], [say[g](c) for c in crits if c.get("role") == g]] for g in roles.ROLES]
     return [x for x in out if x[1]]

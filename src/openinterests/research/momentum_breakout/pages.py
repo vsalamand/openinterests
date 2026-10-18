@@ -233,6 +233,21 @@ def _excluded_rows(record, *, hidden) -> str:
     return "".join(rows)
 
 
+#: THE ENGINE'S NEXT PASS, written by each of its passes (`strategies.engine.NEXT_FILE`) — read here as a file:
+#: nothing on the order path imports the strategies package
+NEXT_PASS = Path("recommendations") / "next-pass.json"
+
+
+def _next_close(root, now_ms: int) -> "int | None":
+    """The next close a pass judges a strategy in service at, as the engine's last pass wrote it, if still ahead;
+    None otherwise — the next 4h close then, as before."""
+    try:
+        got = int(json.loads((Path(root) / NEXT_PASS).read_text())["close_ms"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return got if got > now_ms else None
+
+
 def _next_scan(after_ms: int) -> str:
     """The next opening after `after_ms`, as « US open · today 15:30 Paris »."""
     from datetime import date as _date, timedelta as _td, timezone as _tz
@@ -917,7 +932,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         former + recos, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
         capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
         now_ms=rendered_ms, held=set(acct["positions"]) if acct else set(),
-        oi_before=capture.open_interests_at(root, rendered_ms - capture.D_MINUS_1_MS)))
+        oi_before=capture.open_interests_at(root, rendered_ms - capture.D_MINUS_1_MS),
+        next_close_ms=_next_close(root, rendered_ms)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile
