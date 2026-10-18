@@ -44,7 +44,7 @@ def site(s, marks=None):
 
 
 def journal_rows(html):
-    return re.findall(r'<a class="row ledger" href="([^"]+)">.*?<div class="name">.*?</div><div class="sub">([^<]+)</div>'
+    return re.findall(r'<a class="row ledger" href="([^"]+)"[^>]*>.*?<div class="name">.*?</div><div class="sub">([^<]+)</div>'
                       r'.*?<div class="px (pos|neg)">([^<]+)</div><div class="fig sec">([^<]*)</div>', html)
 
 

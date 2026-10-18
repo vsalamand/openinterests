@@ -26,13 +26,14 @@ def text(html):
 def test_the_journal_lists_each_trade_net_with_its_strategy():
     t = text(trades.journal_body([AAVE, OTHER], summary=SUMMARY, closes={I1: 2, "i2": 1}, nets=NETS))
     assert "Net P&amp;L +$18.70 2 trades · +0.4R" in t
-    assert "Close long · Momentum Breakout Swing ·" in t and "+$29.10 +1.5R" in t
-    assert "Close short · Ttttt ·" in t and "−$10.40 −1.0R" in t
+    #: ITS MOTIF AND ITS VERSION (swing trader experience mandate, lot 2)
+    assert "Close long · Target · Momentum Breakout Swing v6 ·" in t and "+$29.10 +1.5R" in t
+    assert "Close short · Stop · Ttttt ·" in t and "−$10.40 −1.0R" in t
 
 
 def test_a_trade_whose_net_is_unknown_is_a_dash_counted_apart():
     t = text(trades.journal_body([AAVE, OTHER], summary=SUMMARY, closes={}, nets={I1: NETS[I1], "i2": {}}))
-    assert "Net P&amp;L +$29.10 2 trades · +1.5R · 1 unknown" in t and "Close short · Ttttt · — " in t + " "
+    assert "Net P&amp;L +$29.10 2 trades · +1.5R · 1 unknown" in t and "Close short · Stop · Ttttt — " in t + " "
 
 
 def test_performance_reads_two_readings_per_strategy_and_for_the_portfolio_never_summed():

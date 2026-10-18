@@ -177,6 +177,9 @@ body.detail{padding-bottom:0}
 .jseg{display:flex;gap:4px;margin:12px 16px 0;padding:4px;border-radius:12px;background:#111113;border:1px solid #1F1F24}
 .jseg .sg{flex:1;min-height:36px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font-family:inherit;font-size:14px;font-weight:500;padding:0}
 .jseg .sg.sgon{background:#232327;color:#F2F2F0}
+.chips{display:flex;gap:6px;margin:10px 16px 0;overflow-x:auto;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chips .ch{flex:none;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid #26262B;background:transparent;color:#9A9A96;font-family:inherit;font-size:13.5px;white-space:nowrap}
+.chips .ch.on{background:#232327;border-color:#232327;color:#F2F2F0}
 .acct{margin:12px 16px 0;padding:16px;border-radius:14px;background:#111113;border:1px solid #1F1F24;display:flex;justify-content:space-between;align-items:flex-end}
 .acct i{display:block;font-style:normal;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#8C8C88}
 .acct b{display:block;font-size:30px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}

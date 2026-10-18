@@ -383,9 +383,59 @@ def _outcome(summary, f) -> "str | None":
     return ((summary.get((f.get("approval") or {}).get("intention_id")) or {}).get("closed") or {}).get("outcome")
 
 
+#: THE EXIT'S MOTIF IN THE JOURNAL'S WORDS (swing trader experience mandate, lot 2), from the trader's outcome
+MOTIFS = {"target": "Target", "stop": "Stop", "trailing stop": "Stop", "stop crossed before protection": "Stop",
+          "thesis exit": "Thesis exit", "time exit": "Time exit", "closed by you": "By you",
+          "cross margin": "Margin", "liquidation too close": "Margin"}
+
+
+def motif(summary, f) -> "str | None":
+    """« Target », « Stop », « Thesis exit », « Time exit », « By you », « Margin »; an outcome not known, as written."""
+    out = _outcome(summary, f)
+    return MOTIFS.get(out) or (out.capitalize() if out else None)
+
+
+def version_of(f) -> "int | None":
+    """The strategy's version that made the trade: a recommendation's record names it; a former Momentum plan's is
+    the strategies' v6, which Momentum's own engine ran (`record.IN_SERVICE_VERSION`)."""
+    from .record import IN_SERVICE_VERSION
+    if f.get("strategy") is not None:                   # a recommendation: its record's version, or none said
+        got = f["strategy"].get("version")
+        return None if got is None else int(got)
+    return IN_SERVICE_VERSION                           # a former Momentum plan (`ui.strategy_name`)
+
+
+def held_for(start_ms, end_ms) -> str:
+    """A trade's duration, short: « 40 min », « 5 h », « 3 d »."""
+    m = max(0, int(end_ms) - int(start_ms)) // 60_000
+    if m < 60:
+        return f"{m} min"
+    return f"{m // 60} h" if m < 24 * 60 else f"{round(m / (24 * 60))} d"
+
+
+def _entered_ms(summary, f) -> "int | None":
+    return ((summary.get((f.get("approval") or {}).get("intention_id")) or {}).get("entry") or {}).get("at_ms")
+
+
+#: THE STRATEGY'S CHIPS (swing trader experience mandate, D4): « All » by default, then each strategy of the list
+CHIPS_JS = ('<script>(function(){var c=document.querySelectorAll(".chips .ch");c.forEach(function(x){'
+            'x.addEventListener("click",function(){c.forEach(function(y){y.classList.toggle("on",y===x);});var k=x.dataset.k;'
+            'document.querySelectorAll("[data-chip]").forEach(function(v){v.hidden=v.dataset.chip!==k;});'
+            'document.querySelectorAll("[data-strategy]").forEach(function(v){v.hidden=k!=="all"&&v.dataset.strategy!==k;});'
+            '});});})();</script>')
+
+
+def _chips(names) -> str:
+    if len(names) < 2:
+        return ""
+    return ('<div class="chips"><button class="ch on" type="button" data-k="all">All</button>'
+            + "".join(f'<button class="ch" type="button" data-k="{h(n)}">{h(n)}</button>' for n in names) + "</div>")
+
+
 def journal_body(fiches, *, summary, closes, nets=None) -> str:
     """Taken by default, Not taken beside it — the same figures on both. Given `nets`, each trade NET, its
-    strategy named on its line (swing product mandate, lot 4)."""
+    strategy named on its line (swing product mandate, lot 4). EACH LINE ITS MOTIF, ITS VERSION AND ITS DURATION, and
+    the strategy's chips over both views, « All » by default (swing trader experience mandate, lot 2, D4)."""
     taken, not_taken = closed_trades(fiches, summary=summary, closes=closes, nets=nets), []
     for f in fiches:
         if f["status"] == "closed" and f["execution"]["state"] == "not entered" \
@@ -396,20 +446,25 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
     not_taken.sort(key=lambda x: -x[0])
     card = _card
 
+    def said(f, at) -> str:
+        """« Close long · Target · Pullback in a trend v1 · 3 d · 18 Oct »."""
+        m, v, start = motif(summary, f), version_of(f), _entered_ms(summary, f)
+        return " · ".join(x for x in (market.close_word(f), m,
+                                      (ui.strategy_name(f) + (f" v{v}" if v is not None else "")) if nets is not None else None,
+                                      held_for(start, at) if start is not None and at else None,
+                                      market._day(at) if at else None) if x)
     rows_t = "".join(
-        f'<a class="row ledger" href="{h(f["href"])}">{ui.logo(f["instrument"])}<div class="mid">'
-        f'<div class="name">{ui.name(f["instrument"])}</div><div class="sub">{market.close_word(f)} · '
-        #: THE RULE AFTER THE FILL'S EXIT, SAID (lot 6b): « Thesis exit », « Time exit »
-        + (f'{h(RULE_EXITS[_outcome(summary, f)])} · ' if _outcome(summary, f) in RULE_EXITS else "")
-        + (f'{h(ui.strategy_name(f))} · ' if nets is not None else "")
-        + f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px '
+        f'<a class="row ledger" href="{h(f["href"])}" data-strategy="{h(ui.strategy_name(f))}">{ui.logo(f["instrument"])}'
+        f'<div class="mid"><div class="name">{ui.name(f["instrument"])}</div><div class="sub">{h(said(f, at))}'
+        f'</div></div><div class="end"><div class="px '
         f'{"sec" if pnl is None else "neg" if pnl < 0 else "pos"}">'
         f'{h(money(pnl)) if pnl is not None else "—"}</div><div class="fig sec">'
         f'{h(market.r_text(r)) if r is not None else ""}</div></div></a>'
         for at, f, pnl, r in taken) or '<div class="empty">No trade closed yet.</div>'
     #: A PLAN NOT TAKEN OPENS ITS PAGE when it was sent with a number (2026-10-07)
-    open_ = lambda f: (f'<a class="row ledger" href="{h(ui.page_href(f))}">' if (f.get("approval") or {}).get("number")
-                       else '<div class="row ledger">')
+    open_ = lambda f: (f'<a class="row ledger" href="{h(ui.page_href(f))}" data-strategy="{h(ui.strategy_name(f))}">'
+                       if (f.get("approval") or {}).get("number")
+                       else f'<div class="row ledger" data-strategy="{h(ui.strategy_name(f))}">')
     close_ = lambda f: "</a>" if (f.get("approval") or {}).get("number") else "</div>"
     rows_n = "".join(
         f'{open_(f)}{ui.logo(f["instrument"])}<div class="mid"><div class="name">{ui.name(f["instrument"])}</div>'
@@ -420,25 +475,35 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
         f'{h(market.r_text(ref[1])) if ref and ref[1] is not None else ""}{" · incomplete" if ref and ref[2] else ""}'
         f'</div></div>{close_(f)}'
         for end, f, ref in not_taken) or '<div class="empty">No plan ended without a trade.</div>'
-    refs = [x[2] for x in not_taken if x[2]]
-    t_card = _realized(taken, "Net P&amp;L" if nets is not None else "Realized P&amp;L")
-    if nets is None:
-        n_card = card("Reference P&amp;L", sum((r[0] for r in refs), D(0)) if refs else None, len(not_taken), "plan",
-                      sum((r[1] for r in refs if r[1] is not None), D(0)), any(r[2] for r in refs),
-                      unknown=len(not_taken) - len(refs))
-    else:
-        known = [r for r in refs if r[0] is not None]
-        n_card = card("Reference · net", sum((r[0] for r in known), D(0)) if known else None, len(not_taken), "plan",
-                      sum((r[1] for r in known if r[1] is not None), D(0)), unknown=len(not_taken) - len(known))
+    def cards(taken, not_taken):
+        refs = [x[2] for x in not_taken if x[2]]
+        t_card = _realized(taken, "Net P&amp;L" if nets is not None else "Realized P&amp;L")
+        if nets is None:
+            n_card = card("Reference P&amp;L", sum((r[0] for r in refs), D(0)) if refs else None, len(not_taken), "plan",
+                          sum((r[1] for r in refs if r[1] is not None), D(0)), any(r[2] for r in refs),
+                          unknown=len(not_taken) - len(refs))
+        else:
+            known = [r for r in refs if r[0] is not None]
+            n_card = card("Reference · net", sum((r[0] for r in known), D(0)) if known else None, len(not_taken),
+                          "plan", sum((r[1] for r in known if r[1] is not None), D(0)), unknown=len(not_taken) - len(known))
+        return t_card, n_card
+    t_card, n_card = cards(taken, not_taken)
+    names = sorted({ui.strategy_name(x[1]) for x in taken} | {ui.strategy_name(x[1]) for x in not_taken})
+    if len(names) >= 2:
+        #: EACH CHIP ITS OWN TOTALS, « All » shown first
+        both = {"all": (t_card, n_card)} | {n: cards([x for x in taken if ui.strategy_name(x[1]) == n],
+                                                     [x for x in not_taken if ui.strategy_name(x[1]) == n]) for n in names}
+        t_card = "".join(f'<div data-chip="{h(k)}"{"" if k == "all" else " hidden"}>{v[0]}</div>' for k, v in both.items())
+        n_card = "".join(f'<div data-chip="{h(k)}"{"" if k == "all" else " hidden"}>{v[1]}</div>' for k, v in both.items())
     js = ('<script>(function(){var b=document.querySelectorAll(".jseg .sg");b.forEach(function(x){'
           'x.addEventListener("click",function(){b.forEach(function(y){y.classList.toggle("sgon",y===x);});'
           'document.querySelectorAll("[data-view]").forEach(function(v){v.hidden=v.dataset.view!==x.dataset.v;});});});})();'
           '</script>')
     return ('<div class="ptitle">Journal</div><div class="jseg"><button class="sg sgon" type="button" data-v="taken">Taken'
-            '</button><button class="sg" type="button" data-v="not">Not taken</button></div>'
-            f'<div data-view="taken">{t_card}<div class="lh"><span>Asset · Close</span><span>P&amp;L</span></div>{rows_t}</div>'
+            '</button><button class="sg" type="button" data-v="not">Not taken</button></div>' + _chips(names)
+            + f'<div data-view="taken">{t_card}<div class="lh"><span>Asset · Close</span><span>P&amp;L</span></div>{rows_t}</div>'
             f'<div data-view="not" hidden>{n_card}<div class="lh"><span>Asset · End</span><span>P&amp;L</span></div>{rows_n}</div>'
-            + js)
+            + js + (CHIPS_JS if len(names) >= 2 else ""))
 
 
 # -- Performance -------------------------------------------------------------------------
