@@ -296,10 +296,11 @@ def test_an_unreadable_position_is_read_again_next_cycle(tmp_path, sdk_types):
     tn.book._position = lambda c, n: {k: v for k, v in real(c, n).items() if k != "leverage"}
     tn.cycle(dt=2)
     tn.cycle()
-    assert not tn.log("margin_checked") and tn.held() == 361 and tn.stops()
+    #: « not read », written once, never « holds » (swing trader experience mandate, lot 1a)
+    assert [c["holds"] for c in tn.log("margin_checked")] == [None] and tn.held() == 361 and tn.stops()
     tn.book._position = real
     tn.cycle()
-    assert [c["holds"] for c in tn.log("margin_checked")] == [True]
+    assert [c["holds"] for c in tn.log("margin_checked")] == [None, True]
 
 
 # -- the GO's digest --------------------------------------------------------------------------------

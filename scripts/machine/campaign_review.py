@@ -334,8 +334,9 @@ def anomalies(t: dict, *, fills_read: bool, funding_read: bool, first_margin_ms=
         out.append(f"sortie « {t['outcome']} », ni stop ni Target")
     if t["outcome"] is None:
         out.append("position ouverte à la date des données")
-    if any(m["event"] == "margin_checked" and not m.get("holds") for m in t["margin"]):
-        why = next(m.get("why") for m in t["margin"] if m["event"] == "margin_checked" and not m.get("holds"))
+    #: A FAULT IS « holds: false » ONLY — « holds: null » is a margin not read (swing mandate, lot 1a)
+    if any(m["event"] == "margin_checked" and m.get("holds") is False for m in t["margin"]):
+        why = next(m.get("why") for m in t["margin"] if m["event"] == "margin_checked" and m.get("holds") is False)
         out.append(f"marge relue non conforme : {why}")
     if not any(m["event"] == "margin" for m in t["margin"]):
         if first_margin_ms is None or t["at_ms"] < first_margin_ms:
@@ -551,7 +552,7 @@ def render(m: dict, *, draft: bool) -> str:
     nets = [t["res"]["net_usd"] for t in closed if t["res"] and t["res"].get("net_usd") is not None]
     rs = [t["res"]["r_net"] for t in closed if t["res"] and t["res"].get("r_net") is not None]
     incidents = [t for t in trades_ if t["outcome"] in MARGIN_EXITS
-                 or any(x["event"] == "margin_checked" and not x.get("holds") for x in t["margin"])]
+                 or any(x["event"] == "margin_checked" and x.get("holds") is False for x in t["margin"])]
     w(f"# Bilan de campagne Testnet — `{m['campaign']}`")
     w("")
     if draft:
@@ -720,7 +721,7 @@ def render(m: dict, *, draft: bool) -> str:
                                                               "intention_id", "base")}
             w(f"- {_at(at)} · `{x['event']}` · " + ", ".join(f"{k}={v}" for k, v in sorted(detail.items())))
         w("")
-        check = next((x["at_ms"] for x in t["margin"] if x["event"] == "margin_checked" and not x.get("holds")), None)
+        check = next((x["at_ms"] for x in t["margin"] if x["event"] == "margin_checked" and x.get("holds") is False), None)
         before = [g for g in m["gos"] if g["at_ms"] <= (check or t["closed_ms"] or 0)]
         after_ = [g for g in m["gos"] if g["at_ms"] > (check or t["closed_ms"] or 0)]
         facts = []
