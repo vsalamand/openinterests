@@ -80,6 +80,7 @@ from openinterests.research import recommendations_telegram as rt
 from . import campaign
 from . import intention as l4
 from . import margin as mg
+from . import moves as mv
 from . import record as rec
 from . import telegram as tg
 from . import testnet as tn
@@ -108,6 +109,8 @@ PER_TRADE = 1000
 #: A MARGIN THAT COULD NOT BE READ after the fill (swing trader experience mandate, lot 1a): neither « holds » nor a fault
 NOT_READ = "not read"
 TARGET_K, CLOSE_K = 500, 900
+#: A REDUCE'S BOUNDARIES in the trade's range (swing trader experience mandate, lot 4)
+REDUCE_K = 800
 #: The state file is fresh this long: older, the trader is not running.
 FRESH_MS = 120_000
 #: THE TWO NETWORKS' PRICES MUST MATCH: at the send, within 1 %; an open
@@ -742,6 +745,8 @@ class Trader:
             return self._without_fill(t, entry, plan)
         entry_fill = self._entry(t, entry, plan)
         if abs(net) > _EPS:
+            #: THE GESTURES ASKED ON THE PAGE (swing trader experience mandate, lot 4), checked again before anything
+            self._moves(t, plan, net, mark)
             level = self._level(t, plan)
             short = tn.is_short(plan)
             if self._protect(t, net, level, szd, mark, short=short) and \
@@ -808,6 +813,10 @@ class Trader:
         return avg, size, at_ms
 
     def _level(self, t, plan) -> D:
+        #: A STOP MOVED ON THE PAGE, either way (swing trader experience mandate, lot 4): the last one set
+        moved = [D(l["level"]) for l in t["log"] if l["event"] == "level" and l.get("set")]
+        if moved:
+            return moved[-1]
         levels = [D(l["level"]) for l in t["log"] if l["event"] == "level"]
         #: a SHORT's stop only ever comes DOWN
         return (min if tn.is_short(plan) else max)([D(plan["initial_stop"]), *levels])
@@ -827,9 +836,12 @@ class Trader:
         ident, number, coin = t["ident"], t["number"], t["coin"]
         want = tn.stop_price(level, szd, short=short)
         live = self._stops(t)
-        #: a stop fits when it protects at least as well: a long's not lower, a short's not higher
-        fits = [o for o in live if abs(o["qty"] - abs(net)) <= _EPS
-                and o["trigger_px"] is not None and (o["trigger_px"] <= want if short else o["trigger_px"] >= want)]
+        #: a stop fits when it protects at least as well: a long's not lower, a short's not higher — and, once a stop was
+        #: moved on the page, only one AT the level asked: lowered as raised, the new placed and accepted first
+        moved = any(l["event"] == "level" and l.get("set") for l in t["log"])
+        fits = [o for o in live if abs(o["qty"] - abs(net)) <= _EPS and o["trigger_px"] is not None
+                and ((abs(D(str(o["trigger_px"])) - D(str(want))) <= D("1e-12")) if moved else
+                     (o["trigger_px"] <= want if short else o["trigger_px"] >= want))]
         if fits:
             for o in live:
                 if o["cloid"] != fits[0]["cloid"]:
@@ -842,7 +854,9 @@ class Trader:
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
-            self._cycle(ident, number, coin, "protected", stop=want)
+            #: A STOP MOVED ON THE PAGE EDITS THE TRADE'S ONE MESSAGE (lot 4): a numbered stage of its own
+            moves = sum(1 for l in t["log"] if l["event"] == "level" and l.get("set"))
+            self._cycle(ident, number, coin, f"protected:{moves}" if moves else "protected", stop=want)
             for o in live:
                 self._cancel(o["cloid"])
             return True
@@ -935,19 +949,26 @@ class Trader:
             return
         if resting or held <= 0:
             return
-        share, _why = tn.target_share(held, plan, szd)
+        share, _why = tn.target_share(held, self._target_plan(t, plan), szd)
         if share is None:
             return
-        price, k = tn.target_price(plan, szd), len(sales)
+        price, k = tn.target_price(self._target_plan(t, plan), szd), len(sales)
         try:
             res = self.ex.take_profit(coin=coin, boundary=number * PER_TRADE + TARGET_K + k,
                                       qty=float(share), limit_px=price)
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
-            self._note("target_sale_again", intention_id=ident, qty=str(share), px=str(price))
-            self._say(f"{ident}:target_again:{k}", tn.alert(number, coin, (
-                f"Target sale not resting · placed again for {tn.qty_text(share)} at {price}")), alert=True)
+            #: A SALE CANCELLED BY A GESTURE (Move Target, Reduce) IS PLACED AGAIN AS ASKED: no alert; one gone otherwise
+            asked = sum(1 for l in t["log"] if l["event"] in ("target_level", "reduce_sent"))
+            again = sum(1 for l in t["log"] if l["event"] == "target_sale_again")
+            t["log"].append(self._note("target_sale_again", intention_id=ident, qty=str(share), px=str(price)))
+            if again < asked:                               # a gesture's: the trade's one message edited
+                self._cycle(ident, number, coin, f"target_sale:{again + 1}", target_qty=share, target_px=price,
+                            target=price)
+            if again >= asked:
+                self._say(f"{ident}:target_again:{k}", tn.alert(number, coin, (
+                    f"Target sale not resting · placed again for {tn.qty_text(share)} at {price}")), alert=True)
             return
         self._say(f"{ident}:target_again_failed:{k}", tn.alert(number, coin, (
             f"Target sale not resting · NOT placed again ({res.get('why') or res['outcome']}); the stop still "
@@ -1045,6 +1066,101 @@ class Trader:
             return []
         return [l for l in got["lines"] if l.get("event") == "close_requested"]
 
+    def _position_requests(self) -> list:
+        """The gestures asked on the page (`moves.REQUESTS`); unreadable: none, said in the log."""
+        got = registry.read(self.approval / mv.REQUESTS)
+        if got["verdict"] == registry.ABSENT:
+            return []
+        if got["verdict"] != registry.INTACT:
+            log.error("position requests %s: %s", got["verdict"], got.get("why"))
+            return []
+        return list(got["lines"])
+
+    def _moves(self, t, plan, net, mark) -> None:
+        """MOVE STOP, each request noted once (swing trader experience mandate §1, lot 4): checked again here — its side
+        of the price now, the loss from the entry within the risk per trade — then set as the trade's level (the stop
+        is replaced by `_protect`: the new placed and accepted first), or refused with its reason. The R stays on the
+        initial stop."""
+        seen = {l.get("request_id") for l in t["log"] if l["event"] in (
+            "level", "stop_move_refused", "target_level", "target_move_refused", "reduce_sent", "reduce_refused")}
+        entry = next((D(l["avg"]) for l in reversed(t["log"]) if l["event"] == "entry"), None)
+        for r in self._position_requests():
+            if r.get("intention_id") != t["ident"] or r.get("request_id") in seen:
+                continue
+            if r.get("event") == mv.TARGET_MOVE:
+                self._target_move(t, plan, r, mark)
+                continue
+            if r.get("event") == mv.REDUCE:
+                self._reduce(t, plan, r)
+                continue
+            if r.get("event") != mv.STOP_MOVE:
+                continue
+            new = D(str(r["stop"]))
+            budget = self._risk_used(t, plan)
+            why = None if entry is not None else "the entry is not read yet"
+            why = why or (None if budget is not None else "the risk per trade the order used is not read")
+            why = why or mv.stop_refusal(short=tn.is_short(plan), qty=abs(net), entry=entry, new=new, mark=mark,
+                                         max_loss=budget)
+            if why:
+                t["log"].append(self._note("stop_move_refused", intention_id=t["ident"], request_id=r["request_id"],
+                                           why=why))
+                continue
+            t["log"].append(self._note("level", intention_id=t["ident"], level=str(new), set=True,
+                                       request_id=r["request_id"]))
+
+    def _sales_resting(self, t) -> list:
+        """The trade's sales at the Target the journal holds live — to cancel before a new one is placed."""
+        return [c for c, o in self.ex.orders().items() if c in t["own"] and o.get("kind") == "take_profit"
+                and not o["closed"] and o["phase"] != RECONCILED]
+
+    def _target_move(self, t, plan, r, mark) -> None:
+        """MOVE TARGET (lot 4, D2): checked again — on its side of the price now —, then the trade's Target: the sale
+        resting is cancelled, and the new one placed only once none is read resting on Hyperliquid (`_target_again`):
+        never two Targets; the stop protects meanwhile."""
+        why = mv.target_refusal(short=tn.is_short(plan), new=r["target"], mark=mark)
+        if why:
+            t["log"].append(self._note("target_move_refused", intention_id=t["ident"], request_id=r["request_id"],
+                                       why=why))
+            return
+        t["log"].append(self._note("target_level", intention_id=t["ident"], target=str(r["target"]),
+                                   request_id=r["request_id"]))
+        for c in self._sales_resting(t):
+            self._cancel(c)
+
+    def _reduce(self, t, plan, r) -> None:
+        """REDUCE BY QUARTERS (lot 4, D2): a reduce-only sale of the part asked, sized on a fresh reading; then the stop
+        is resized by `_protect` (the new first) and the Target sale placed again for the rest once the former is
+        read gone (`_target_again`)."""
+        if str(r.get("fraction")) not in mv.FRACTIONS:
+            t["log"].append(self._note("reduce_refused", intention_id=t["ident"], request_id=r["request_id"],
+                                       why="a reduce is by quarters"))
+            return
+        used = [int(l["boundary"]) for l in t["log"] if l["event"] == "reduce_sent"]
+        boundary = t["number"] * PER_TRADE + REDUCE_K + len(used) + 1
+        t["log"].append(self._note("reduce_sent", intention_id=t["ident"], request_id=r["request_id"],
+                                   boundary=boundary, fraction=str(r["fraction"])))
+        try:
+            self.ex.reduce_position(coin=t["coin"], boundary=boundary, fraction=r["fraction"],
+                                    sz_decimals=self._meta()[t["coin"]][0])
+        except ExecutionRefusal as exc:
+            log.error("reduce of %s refused: %s", t["ident"], exc)
+            return
+        for c in self._sales_resting(t):
+            self._cancel(c)
+
+    def _target_plan(self, t, plan) -> dict:
+        """The plan with the Target moved on the page, if it was (lot 4)."""
+        moved = [l for l in t["log"] if l["event"] == "target_level"]
+        return dict(plan, target=dict(plan.get("target") or {}, price=moved[-1]["target"])) if moved else plan
+
+    def _risk_used(self, t, plan) -> "D | None":
+        """THE RISK PER TRADE THE ORDER USED (swing trader experience mandate §1): its confirmed quote's budget, else the
+        plan's; None when neither is read — never a guess."""
+        from . import quotes
+        q = quotes.last(self.approval, t["ident"], quotes.CONFIRMED) or {}
+        got = q.get("risk_budget_usd") or (plan.get("risk_budget") or {}).get("usd")
+        return None if got is None else D(str(got))
+
     def _close_asked_now(self) -> bool:
         """A request written since the last look: the trade is managed at once."""
         try:
@@ -1065,6 +1181,9 @@ class Trader:
             t["log"].append(self._note("close_requested", intention_id=t["ident"],
                                        request_id=f"{t['ident']}:{why}", rule=why))
             known.add(f"{t['ident']}:{why}")
+            #: THE THESIS INVALID, SAID — after the close is asked, never before: the close never depends on it
+            if why == "thesis exit":
+                self._thesis_said(t, plan)
         for r in self._requests():
             if r.get("intention_id") == t["ident"] and r.get("request_id") not in known:
                 line = self._note("close_requested", intention_id=t["ident"],
@@ -1072,6 +1191,23 @@ class Trader:
                 t["log"].append(line)
                 known.add(r["request_id"])
         return bool(known)
+
+    def _thesis_said(self, t, plan) -> None:
+        """« THESIS INVALID » (swing trader experience mandate §2, lot 5): the engine's event said by the trader's alert
+        channel — the close of its unit, its value, the level, its hour — once, as the close is ASKED: « closing », never
+        « closed » (independent review, 2026-10-18) — the trade's message says Closed once the position reads flat, the
+        alert « not complete » when it does not; a send that fails is retried by `_say`, the close goes on without it."""
+        from openinterests.research.paper.model import local_time
+        rule = plan.get("exit_rule") or {}
+        mine = [e for e in plan.get("exit_events") or () if e.get("intention_id") in (None, t["ident"])]
+        if not mine:
+            return
+        e = max(mine, key=lambda x: int(x["close_ms"]))
+        word = "<" if rule.get("side") == "below" else ">"
+        unit = {"4h": "4H", "1h": "1H"}.get(e.get("timeframe"), e.get("timeframe") or "")
+        self._say(f"{t['ident']}:thesis_invalid", tn.alert(t["number"], t["coin"], (
+            f"Thesis invalid · {unit} close {e['close']} {word} {rule.get('name', 'the level')} {e['level']} · "
+            f"{local_time(int(e['close_ms']) // 1000)} · closing the position")), alert=True)
 
     def _rule_due(self, t, plan) -> "str | None":
         """THE RULE AFTER THE FILL (swing product mandate, lot 6b): « time exit » or
@@ -1145,8 +1281,11 @@ class Trader:
             except ExecutionRefusal as exc:
                 log.error("close of %s: %s", ident, exc)
         now = self.ex.exposure().get(coin, 0.0)
-        request = [l for l in t["log"] if l["event"] == "close_requested"][-1]["request_id"]
-        self._closing[ident] = {"request_id": request}
+        last = [l for l in t["log"] if l["event"] == "close_requested"][-1]
+        #: WHAT THE PAGE SAYS OF IT (swing trader experience mandate, lot 1b): the rule closing it, if one does — its
+        #: Close button then gone —, and the stop kept on the rest as a PRICE
+        self._closing[ident] = {"request_id": last["request_id"], **({"rule": last["rule"]} if last.get("rule") else {}),
+                                "stop": str(tn.stop_price(self._level(t, plan), szd, short=tn.is_short(plan)))}
         if now is UNDETERMINED or net is UNDETERMINED:
             self._closing[ident].update(state="unknown")
             return False

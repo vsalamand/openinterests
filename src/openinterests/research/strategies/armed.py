@@ -60,6 +60,84 @@ def markets(root, d: dict, at_ms: "int | None" = None) -> list:
     return sorted(armed_ | (set(pending(root, d, at_ms)) if at_ms is not None else set()))
 
 
+def invalidation_words(doc: dict) -> str:
+    """EVERY INVALIDATION, COMPACT (Vincent, 2026-10-18): the configuration's own — under C, above C′, beyond the
+    signal candle — then each written one, on its unit once: « Daily close < C or < EMA 50 »."""
+    from . import levels as lv
+    seen = cf.read(doc)
+    g = seen["configuration"]
+    long_ = (doc["result"].get("composition") or {}).get("direction", "long") == "long"
+    parts = [f"{'<' if long_ else '>'} " + (("C" if long_ else "C′") if g["kind"] == "structure" else "signal candle")]
+    for x in g.get("invalidation") or ():
+        of = (("B" if long_ else "B′") if x["of"] == "b" else f"EMA {x['n']}" if x["of"] == "ema"
+              else f"{x['period']} {lv.NAMES.get(x['level'], x['level'])}")
+        parts.append(f"{'<' if x['close'] == 'below' else '>'} {of}")
+    return f"{cf.WORDS[g['timeframe']]} close " + " or ".join(parts)
+
+
+def entry_words(doc: dict) -> str:
+    """WHAT MUST HAPPEN TO ENTER, SHORT (Vincent, 2026-10-18): the trigger as the charts name it — « 1H close >
+    6-candle high » —, another entry criterion as its rule reads on a card (« 1H RSI 14 55–75 »); several joined by
+    « and »; an entry at the confirmation, the confirmation itself."""
+    from . import trade_top, words
+    seen = cf.read(doc)
+    e, tf = seen["entry"], seen["configuration"]["timeframe"]
+    if e["kind"] != "trigger":
+        return f"{cf.WORDS[tf]} confirmation"
+    u = cf.WORDS[e["timeframe"]]
+    said = []
+    for c in doc["selection"]["criteria"]:
+        if c.get("enabled") is False or c.get("role") != "entry":
+            continue
+        if c["element"] in ("m.breakout_high", "m.breakdown_low"):
+            high = c["element"] == "m.breakout_high"
+            said.append(f"{u} close {'>' if high else '<'} {c['params'].get('n', '20')}-candle {'high' if high else 'low'}")
+        else:
+            said.append(f"{u} {words.LABELS.get(c['element'], (c['element'],))[0]} {trade_top._rule(c)}")
+    return " and ".join(said) or f"{u} entry"
+
+
+#: MARKETS' « WATCHING », written by each pass for the pages, which read no strategy document (§6, §8.6)
+VIEW = "watching.json"
+
+
+def watching(root, docs: list) -> list:
+    """MARKETS' « WATCHING » (swing trader experience mandate, lot 5): one row per configuration armed and not
+    consumed of each version in service (`docs`) — exactly the engine's file —: the market, the strategy and its
+    units, the entry it waits for, its invalidation, its wait's end and its unit (the candles left are the page's)."""
+    out = []
+    for d in docs:
+        got = load(root, d["id"])
+        if not got or got.get("version") != d["version"]:
+            continue
+        seen = cf.read(d)
+        tf, e = seen["configuration"]["timeframe"], seen["entry"]
+        for coin, m in sorted(got["markets"].items()):
+            if m.get("consumed"):
+                continue
+            trigger = e["kind"] == "trigger"
+            out.append({"coin": coin, "strategy": d["name"],
+                        "pair": f"{cf.WORDS[tf]} → {cf.WORDS[e['timeframe']]}" if trigger else cf.WORDS[tf],
+                        #: the trigger in its own words, and EVERY invalidation — never one standing for all
+                        "waits": entry_words(d), "invalidation": invalidation_words(d),
+                        "until_ms": m["until_ms"], "unit": cf.WORDS[tf],
+                        "step_ms": cf.STEP[tf]})
+    return out
+
+
+def write_view(root, docs: list) -> None:
+    """The view rewritten whole; nothing armed, none — a view left by a pass before removed."""
+    p = Path(root) / "recommendations" / VIEW
+    rows = watching(root, docs)
+    if not rows:
+        p.unlink(missing_ok=True)
+        return
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps({"rows": rows}, sort_keys=True))
+    os.replace(tmp, p)
+
+
 def cycle(root) -> list:
     p = Path(root) / "recommendations" / LOG
     return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []

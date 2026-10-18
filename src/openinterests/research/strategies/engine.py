@@ -444,6 +444,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
                  **({"exit_rules": exits} if exits else {})}
         _note_close(root, entry)
         _note_next(root, now_ms)
+        armed.write_view(root, [])                      # nothing in service: nothing watched
         _end_pass(root, close_ms)
         return entry
     #: ONE PASS, ONE READ (lot 3): the observed versions judged with the active ones; their plans returned to the
@@ -465,6 +466,8 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
              "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
     _note_close(root, entry)
     _note_next(root, now_ms, close_ms if docs else None)
+    #: MARKETS' « WATCHING » (lot 5): the armed configurations of the versions in service, for the pages
+    armed.write_view(root, docs)
     _end_pass(root, close_ms)
     return dict(entry, observed=seen) if watched else entry
 

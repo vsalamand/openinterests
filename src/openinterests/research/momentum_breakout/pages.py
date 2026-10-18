@@ -247,6 +247,22 @@ def _last_pass(root) -> "int | None":
         return None
 
 
+def _watching(root, now_ms: int) -> list:
+    """Markets' « Watching » rows, as the engine's last pass wrote them (`strategies.armed.VIEW` — the pages read no
+    strategy document): those still within their wait at `now_ms`, their candles left; none unread."""
+    try:
+        rows = json.loads((Path(root) / "recommendations" / "watching.json").read_text())["rows"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    out = []
+    for w in rows:
+        if int(w["until_ms"]) <= now_ms:
+            continue
+        left = -(-(int(w["until_ms"]) - now_ms) // int(w["step_ms"]))
+        out.append(dict(w, left=f"{left} {w['unit']} candle{'s' if left != 1 else ''} left"))
+    return out
+
+
 def _next_close(root, now_ms: int) -> "int | None":
     """The next close a pass judges a strategy in service at, as the engine's last pass wrote it, if still ahead;
     None otherwise — the next 4h close then, as before."""
@@ -942,7 +958,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
         now_ms=rendered_ms, held=set(acct["positions"]) if acct else set(),
         oi_before=capture.open_interests_at(root, rendered_ms - capture.D_MINUS_1_MS),
-        next_close_ms=_next_close(root, rendered_ms), last_scan_ms=_last_pass(root)))
+        next_close_ms=_next_close(root, rendered_ms), last_scan_ms=_last_pass(root),
+        watching=_watching(root, rendered_ms)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile

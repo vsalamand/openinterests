@@ -383,7 +383,9 @@ class Service:
             #: THE QUOTE'S ISOLATED LEVERAGE (Vincent, 2026-10-13): on the account's free margin, read as the
             #: trader reads it before the order (`trader._free_margin`)
             account = json.loads(mb_trader.paths(self._momentum)["state"].read_text())["account"]
-            free = D(str(read({"type": "clearinghouseState", "user": account})["withdrawable"]))
+            #: ON THE ORDER'S DEX (swing trader experience mandate, lot 1b), as the trader reads it (`margin.state_query`)
+            from ...momentum_breakout import margin as mb_margin
+            free = D(str(read(mb_margin.state_query(account, coin))["withdrawable"]))
         except mb_trader.BaseUnread as exc:                 # the reference amount, said as the trader says it
             return {"ok": False, "quote": None, "why": str(exc)}
         except Exception as exc:                            # noqa: BLE001 — no figures, no Confirm

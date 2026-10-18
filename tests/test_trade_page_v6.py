@@ -52,7 +52,7 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     card = t[t.index("Entry"):t.index("Positioning")]
     #: white bold values only, the leverage on its own row (Vincent, 2026-10-14)
     assert card == ["Entry", "≥ $0.16308", "Stop", "$0.17951", "Target", "$0.13022",
-                    "RR", "2.4", "Risk", "—", "Size", "— · unavailable", "Leverage"]    # no profile read: no size
+                    "RR", "2.4", "Risk", "—", "At the stops after", "Size", "— · unavailable", "Leverage"]    # no profile read: no size
     assert "<em>" not in page.split('class="tb"')[1].split('class="bact"')[0] and 'data-lev' in page
     #: Positioning in the side column under the trade card, the conditions under both
     side = page.split('class="dside"')[1]
@@ -108,6 +108,8 @@ def test_a_position_s_page(tmp_path):
     card = t[t.index("P&L"):t.index("Why")]
     assert card == ["P&L", "+$3.00", "+0.5R", "·", "+6.3 %", "Entry", "$0.16000", "13 Oct 08:40",
                     "Stop", "$0.17951", "resting ✓", "Target", "$0.13022", "resting ✓",
+                    #: TO THE STOP (swing trader experience mandate §1): −1 × 300 × (0.17951 − 0.15), 1.5 initial risks
+                    "To the stop", "−$8.85 · −1.5R",
                     "Exit rule", "Stop · Target", "Size", "300 IO · $45", "liq $0.20000", "Leverage", "4× isolated"]
 
 

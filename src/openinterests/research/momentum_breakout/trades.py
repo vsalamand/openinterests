@@ -195,7 +195,7 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
         for p in rows:
             out["positions"][p["coin"]] = {"size": D(str(p["szi"])), "entry": D(str(p["entryPx"]))}
         for o in orders:
-            if o.get("isTrigger") and o.get("reduceOnly"):
+            if is_stop(o):
                 out["stops"].setdefault(o["coin"], []).append({"px": D(str(o["triggerPx"])), "sz": D(str(o["sz"]))})
     if path:
         try:
@@ -203,6 +203,25 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
         except OSError:
             pass
     return out
+
+
+def is_stop(o: dict) -> bool:
+    """A STOP THAT RESTS, as Hyperliquid states its order (review, 2026-10-18): a reduce-only trigger whose type is a
+    stop — « Stop Market », « Stop Limit » —, never a take-profit trigger."""
+    return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType") or "").startswith("Stop"))
+
+
+def covered(position: dict, stops) -> "tuple[D, D]":
+    """« At the stops » of one position BY WHAT ITS STOPS REALLY COVER (review, 2026-10-18): each resting stop counts for
+    its own quantity, at most what remains open — side × covered × (stop − entry) —; returns (that sum, the quantity no
+    stop covers). No stop: (0, the whole size)."""
+    left, total = abs(position["size"]), D(0)
+    side = D(1) if position["size"] > 0 else D(-1)
+    for s in sorted(stops or (), key=lambda x: -x["sz"]):
+        part = min(s["sz"], left)
+        total += side * part * (s["px"] - position["entry"])
+        left -= part
+    return total, left
 
 
 def at_the_stop(position: dict, stop) -> D:
@@ -239,23 +258,25 @@ def _risk_cards(held, b, marks=None) -> str:
     unread said —, the exposure Long and Short; and « Usable », ONE LINE PER DEX, each amount named by its DEX: a read
     failed says « Last read » with its value and its hour — never an amount read as today's —, none ever read says it
     is not available (§1; UX 1, Vincent 2026-10-18)."""
-    total, counted, without, unread = D(0), 0, 0, 0
+    total, counted, without, partly, unread = D(0), 0, 0, 0, 0
     exposure = {1: D(0), -1: D(0)}
     for f in held:
         coin = f["instrument"]
-        pos, stop = b["positions"].get(coin), _resting_stop(b, coin)
+        pos, stops = b["positions"].get(coin), b["stops"].get(coin)
         if not b["dexes"].get(_dex(coin), {}).get("read"):
             unread += 1
-        elif pos is None or stop is None:
+        elif pos is None or not stops:
             without += 1
         else:
-            total, counted = total + at_the_stop(pos, stop), counted + 1
+            at, left = covered(pos, stops)
+            total, counted, partly = total + at, counted + 1, partly + (1 if left > 0 else 0)
         if pos is not None:
             px = D(str((marks or {}).get(coin) or pos["entry"]))
             exposure[1 if pos["size"] > 0 else -1] += abs(pos["size"]) * px
     n = len(held)
     tail = [f"{n} position{'s' if n != 1 else ''}"]
     tail += [_amber(f"{without} without a stop")] if without else []
+    tail += [_amber(f"{partly} partly protected")] if partly else []
     tail += [_amber(f"{unread} not read")] if unread else []
     value = (f'<b class="{"neg" if total < 0 else "pos" if total > 0 else ""}">{h(money(total))}</b>' if counted
              else f'<b class="{"amb" if unread or without else ""}">{"—" if unread or without else h(money(D(0)))}</b>')
@@ -302,7 +323,7 @@ def positions_body(fiches, *, marks, capture, book=None) -> str:
         if book is not None:
             pos, stop = book["positions"].get(coin), _resting_stop(book, coin)
             read = book["dexes"].get(_dex(coin), {}).get("read")
-            at = at_the_stop(pos, stop) if read and pos and stop is not None else None
+            at = covered(pos, book["stops"].get(coin))[0] if read and pos and stop is not None else None
             to = to_the_stop(pos, stop, mark) if at is not None and mark is not None else None
             if not read:
                 sub = _amber("stop not read")
@@ -561,6 +582,13 @@ def execution(f, summary) -> dict:
             "limit_fill": side * (limit - fill) / risk}
 
 
+def entry_execution(f, summary) -> dict:
+    """The closed trade's Signal, Limit and Fill with its two measures (`execution`); a price not recorded is None."""
+    t = summary.get((f.get("approval") or {}).get("intention_id")) or {}
+    return dict(execution(f, summary), signal=(f.get("rec_signal") or {}).get("signal_price"), limit=t.get("limit"),
+                fill=(t.get("entry") or {}).get("avg"))
+
+
 def r2(x) -> str:
     """An execution's measure in R, to the hundredth — a few hundredths are its whole size: « +0.03R », « −0.07R »."""
     x = D(str(x)).quantize(D("0.01"))
@@ -706,7 +734,7 @@ def _head(coin, back, f=None) -> str:
 
 
 def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, capture=None, oi_24h=None,
-               funding_rows=None) -> str:
+               funding_rows=None, summary=None) -> str:
     """ONE CLOSED TRADE, in the template of the plan and the position (Vincent,
     2026-10-07): the chart framed on its period with its entry, stop and Target, then
     the trade block — frozen at its entry, its exit the one Testnet filled."""
@@ -738,7 +766,7 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
             stop=D(str(pos["stop"])), fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
             opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"], capture=capture,
             perps=market.perps(values, before=(oi_24h or {}).get(coin)),
-            net=net_of(f, orders, known, funding_rows))
+            net=net_of(f, orders, known, funding_rows), execution=entry_execution(f, summary or {}))
         return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
     block = market.closed_block(
         f, coin=coin, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
@@ -823,7 +851,8 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
         if t.get("closed"):
             files[ui.file_of(f["href"])] = trade_page(
                 f, orders=orders, known=known, candles=candles, marks=marks, closed_info=t.get("closed"),
-                top=(tops or {}).get(f["plan_id"]), capture=capture, oi_24h=oi_24h, funding_rows=funding_rows)
+                top=(tops or {}).get(f["plan_id"]), capture=capture, oi_24h=oi_24h, funding_rows=funding_rows,
+                summary=summary)
         files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
         #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
         files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])

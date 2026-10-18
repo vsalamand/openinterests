@@ -35,7 +35,7 @@ def hyperliquid(main=None, xyz=None):
         if body["type"] == "clearinghouseState":
             return {"withdrawable": d["usable"], "assetPositions": [
                 {"position": {"coin": c, "szi": sz, "entryPx": px}} for c, (sz, px) in d["positions"].items()]}
-        return [{"coin": c, "isTrigger": True, "reduceOnly": True, "triggerPx": px, "sz": sz}
+        return [{"coin": c, "isTrigger": True, "reduceOnly": True, "triggerPx": px, "sz": sz, "orderType": "Stop Market"}
                 for c, (px, sz) in d["stops"].items()]
     return post
 

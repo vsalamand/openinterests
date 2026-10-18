@@ -110,6 +110,9 @@ details.fold summary .chev{transform:rotate(90deg);transition:transform .15s}det
 .bact .decide .go{background:#4ADE80;border:1px solid #4ADE80;color:#06210F}
 .bact .decide .no{background:transparent;border:1px solid #2A2A2F;color:#F2F2F0}
 .bact .decide .cl{background:transparent;border:1px solid #3A2228;color:#FB7185;font-weight:500}
+.bact .decide .row3{display:flex;gap:8px;margin-bottom:8px}.bact .decide .mv{min-height:44px;font-size:14.5px;font-weight:500;background:transparent;border:1px solid #2A2A2F;color:#F2F2F0}
+.bact .decide .mvin{display:flex;gap:8px;margin-bottom:8px}.bact .decide .mvin input{flex:1;min-width:0;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:500 16px 'IBM Plex Sans',system-ui,sans-serif}
+.bact .decide .mvs{margin:0 0 10px}.bact .decide .mvs .hr{border:0;padding:5px 0}.bact .decide .mvs b.amb{color:#F0A93B}
 .bact .decide button:disabled{opacity:.35;cursor:default}.bact .decide button.doing:disabled{opacity:1}
 .bact .decide.busy{pointer-events:none}
 .crit2{grid-template-columns:18px minmax(0,1fr) auto auto;column-gap:12px}
@@ -241,7 +244,9 @@ a.ord{color:inherit}
 .crit .val{font-variant-numeric:tabular-nums;text-align:right}
 .crit .rule{grid-column:2/4;font-size:12px;color:#6E6E6A;margin-top:-6px}
 '''
-CSS = CSS + MOCK_CSS + POSITION_CSS + DOCK_LAST + OFF_CSS + _V6_CSS
+#: A CONFIRMATION SHOWS THE GESTURE ALONE (review, 2026-10-18): the card's rows step aside, its alerts stay
+FOCUS_CSS = ".tb.focus>.hr:not(:has(.amb,span.neg)){display:none}\n"
+CSS = CSS + MOCK_CSS + POSITION_CSS + DOCK_LAST + OFF_CSS + _V6_CSS + FOCUS_CSS
 
 
 def _q(x, places="0.01") -> Decimal:
@@ -943,8 +948,23 @@ def ended_block(f) -> str:
             f'<div class="pr">{pnl}</div></div><div class="hrs">{rows}</div></div>')
 
 
+def trade_facts_of(lines, intention) -> dict:
+    """WHAT THE TRADER WROTE OF A TRADE, for its card (swing trader experience mandate, lot 3): the margin as last read
+    after the fill — True, None (« not read »), False (at fault), or absent before its first read — and the quantity
+    the order was sent for."""
+    out = {}
+    for l in lines:
+        if l.get("intention_id") != intention:
+            continue
+        if l.get("event") == "margin_checked":
+            out["margin"] = l.get("holds")
+        elif l.get("event") == "sent" and l.get("quantity") is not None:
+            out["planned"] = l["quantity"]
+    return out
+
+
 def running_view(f, *, candles, capture, marks, account, now_ms, orders, history=None, hl=None,
-                 now=None, top=None, oi_24h=None, known=None) -> str:
+                 now=None, top=None, oi_24h=None, known=None, facts=None) -> str:
     """A TRADE RUNNING, in the same template: the chart with its entry, stop and Target and
     the key levels that matter — Testnet's candles, as the position —, the strategy, the
     trade block with Close position, the plan's reasons at detection and now."""
@@ -968,7 +988,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,
                                         perps=perps(values, before=(oi_24h or {}).get(coin)),
-                                        net=provisional_net(pos, hl, orders, known))
+                                        net=provisional_net(pos, hl, orders, known), facts=facts)
         return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
     body = (head(coin, mark, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
@@ -1018,7 +1038,8 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
                                 now_ms=now_ms, orders=orders_of(journal, f, entry_avg=entry.get("avg")),
                                 history=hist(coin), hl=(held or {}).get(coin),
                                 now=criteria_now(f, capture=capture, scan=scan, root=root, now_ms=now_ms),
-                                top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, known=known)
+                                top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, known=known,
+                                facts=trade_facts_of(trades, f["approval"]["intention_id"]))
         elif f.get("status") == "active" and f.get("entry_window") and f.get("target") \
                 and f["execution"]["state"] == "not entered" and now_ms < ms(f["signal_expires_at"]):
             page = plan_view(f, candles=candles_of(coin), capture=capture, marks=marks, account=account,
