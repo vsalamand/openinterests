@@ -173,6 +173,12 @@ class _Muted:
         return getattr(self.inner, name)
 
 
+def unbroken(text: str) -> str:
+    """A signed amount never cut between its sign and its digits (independent review, 2026-10-18: « this trade − » /
+    « $99.96 » on the desktop Confirm): a word joiner after each minus."""
+    return text.replace("\u2212", "\u2212\u2060")
+
+
 def stops_after(desk, f, q) -> str:
     """« AT THE STOPS AFTER » (swing trader experience mandate, D1): one signed line — the positions' sum at their
     resting stops, read on Testnet now, plus this trade at its limit and its stop —, « this trade » said beside it;
@@ -185,8 +191,8 @@ def stops_after(desk, f, q) -> str:
         now = mv.at_the_stops(desk.service._testnet_info({"type": "clearinghouseState", **user}),
                               desk.service._testnet_info({"type": "frontendOpenOrders", **user}))
     except Exception:                                       # noqa: BLE001 — unread: said
-        return f"not read · this trade {money(mine)}"
-    return f"{money(now + mine)} · this trade {money(mine)}"
+        return unbroken(f"not read · this trade {money(mine)}")
+    return unbroken(f"{money(now + mine)} · this trade {money(mine)}")
 
 
 class Desk:
@@ -677,7 +683,7 @@ class Desk:
             rows = [["Stop resting", px(x["stop"]), ""], ["New stop", px(value), ""],
                     ["At the stop after", money(a["at_stop_after"]) + bound, "neg" if a["at_stop_after"] < 0 else "pos"],
                     ["To the stop after", "—" if a["to_stop_after"] is None else money(a["to_stop_after"]), ""],
-                    ["R history · initial risk", money(x["initial_risk"]).lstrip("+"), ""]]
+                    ["Initial risk", money(x["initial_risk"]).lstrip("+"), ""]]
         elif kind == "target":
             why = mv.target_refusal(short=x["short"], new=value, mark=x["mark"])
             side = -1 if x["short"] else 1
@@ -694,7 +700,8 @@ class Desk:
                     ["Left", f"{rest.normalize():f} {unit}".rstrip(), ""],
                     ["At the stop after", "no stop resting" if at is None else money(at), "amb" if at is None else ""],
                     ["To the stop after", "—" if to is None else money(to), ""],
-                    ["R history · initial risk", money(x["initial_risk"]).lstrip("+"), ""]]
+                    ["Initial risk", money(x["initial_risk"]).lstrip("+"), ""]]
+        rows = [[r[0], unbroken(r[1]), r[2]] for r in rows]
         return {"kind": kind, "value": str(value), "rows": rows, "refused": why[:1].upper() + why[1:] if why else None}
 
     def move(self, plan_id, gesture, value=None) -> dict:

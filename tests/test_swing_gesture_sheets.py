@@ -29,8 +29,8 @@ def test_move_stop_shows_its_figures_after_then_confirm_asks_the_trader(tmp_path
     st = d.press(PID, "move_stop", value="3.30")["state"]
     got = rows(st)
     assert st["move"]["refused"] is None and got["New stop"] == "$3.3000" and got["Stop resting"] == "$3.1800"
-    assert set(got) == {"Stop resting", "New stop", "At the stop after", "To the stop after", "R history · initial risk"}
-    assert got["At the stop after"].endswith(" · max −$100.00") or " · max −$" in got["At the stop after"]
+    assert set(got) == {"Stop resting", "New stop", "At the stop after", "To the stop after", "Initial risk"}
+    assert got["At the stop after"].replace("\u2060", "").endswith(" · max −$100.00"), got["At the stop after"]
     assert requests(tn) == []                                  # nothing asked before Confirm
     out = d.press(PID, "move_confirm")
     assert out["ok"] and [(l["event"], l["stop"]) for l in requests(tn)] == [(mv.STOP_MOVE, "3.30")]
@@ -89,4 +89,7 @@ def test_the_trade_card_reads_the_line_with_its_quote(tmp_path, sdk_types):
     tn = TN(tmp_path)
     tn.notify()
     st = desk(tn).state(PID)
-    assert "this trade −$" in st["card"]["after"] and not st["card"]["after"].startswith("not read")
+    after = st["card"]["after"]
+    assert "this trade \u2212\u2060$" in after and not after.startswith("not read")
+    #: NEVER CUT BETWEEN A SIGN AND ITS DIGITS: a word joiner after every minus
+    assert after.count("\u2212") == after.count("\u2212\u2060") >= 1
