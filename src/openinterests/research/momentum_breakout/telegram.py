@@ -760,12 +760,15 @@ def ended(fiche: dict, number: int, *, url=None, which: str = "trade_result",
 
 # -- /scan -------------------------------------------------------------------------
 
-def pass_reply(entry: "dict | None") -> str:
+def pass_reply(entry: "dict | None", now_ms: "int | None" = None) -> str:
     """THE /SCAN ANSWER (timeframe mandate §5, lot 6): the engine's last pass that judged a strategy in service,
-    dated in the lists' words — never a new scan (`recommendations.last_pass`)."""
+    dated in the lists' words — never a new scan (`recommendations.last_pass`): its hour alone on the day it is
+    asked, « Sat 22:00 » before (Vincent, checkpoint C: never an hour that reads as today's when it is not)."""
     if entry is None:
         return "No scan yet."
-    at = datetime.fromtimestamp(int(entry["close_ms"]) / 1000, timezone.utc).astimezone(PARIS).strftime("%H:%M")
+    at = datetime.fromtimestamp(int(entry["close_ms"]) / 1000, timezone.utc).astimezone(PARIS)
+    today = now_ms is not None and at.date() == datetime.fromtimestamp(now_ms / 1000, timezone.utc).astimezone(PARIS).date()
+    at = at.strftime("%H:%M" if today or now_ms is None else "%a %H:%M")
     n = int(entry.get("issued") or 0)
     what = "no recommendation" if n == 0 else f"{n} recommendation{'s' if n > 1 else ''}"
     return esc(f"Latest scan: Close · {at} Paris · {what}. Details on the dashboard.")

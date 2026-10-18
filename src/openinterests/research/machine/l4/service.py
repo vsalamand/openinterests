@@ -580,10 +580,11 @@ class Service:
         #: scans de la détection Momentum sont retirés
         from ... import recommendations as recs
         from ...momentum_breakout import telegram as mb_telegram
+        from ...paper.model import parse_utc
         dernier = recs.last_pass(self._momentum)
         try:
             self._transport.send_message(self._jeton, self._chat,
-                                         mb_telegram.pass_reply(dernier), html=True)
+                                         mb_telegram.pass_reply(dernier, parse_utc(self._now()) * 1000), html=True)
         except TelegramError as exc:
             log.warning("/scan : réponse impossible — %s", exc)
             return None
