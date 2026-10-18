@@ -636,7 +636,8 @@ def performance_net(fiches, *, summary, closes, positions, nets) -> str:
     #: THE ORDER OF THE ANSWER (UX 1, Vincent 2026-10-18): the executed net and a compact summary, then the strategies
     #: and their versions, then how the entries were made and the reference — its scope and its coverage said
     ex_card = card("Executed · net", ex, "trade").replace(
-        "</span></div>", f" · {won} won · {lost} lost · {held} open</span></div>", 1)
+        "</span></div>", f" · {won} won · {lost} lost · {held} open</span></div>", 1).replace(
+        '<div class="acct">', '<div class="acct stack">', 1)
     body = ('<div class="ptitle">Performance</div>' + ex_card
             + '<div class="lh"><span>Strategy · Reference</span><span>Executed</span></div>')
     names = sorted(set(got["executed"]["by_strategy"]) | set(got["reference"]["by_strategy"]),
@@ -660,7 +661,7 @@ def performance_net(fiches, *, summary, closes, positions, nets) -> str:
     scope = " · ".join(sorted(got["reference"]["by_strategy"]))
     known = ref["n"] - ref["unknown"]
     body += _execution_card([x[1] for x in taken], summary)
-    body += (f'<div class="acct ref"><div><i>Reference · net</i><b class="{"" if ref["usd"] is None or ref["usd"] == 0 else "neg" if ref["usd"] < 0 else "pos"}">'
+    body += (f'<div class="acct stack ref"><div><i>Reference · net</i><b class="{"" if ref["usd"] is None or ref["usd"] == 0 else "neg" if ref["usd"] < 0 else "pos"}">'
              f'{"—" if ref["usd"] is None else money(ref["usd"])}</b></div><span>'
              + h(" · ".join(x for x in (scope, f"{known} of {ref['n']} plans known",
                                        market.r_text(ref["r"]) if ref["r"] is not None and known else None) if x))
