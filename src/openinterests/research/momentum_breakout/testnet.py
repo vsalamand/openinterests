@@ -440,7 +440,9 @@ def cycle(number: int, coin: str, facts: dict) -> str:
         lines += [esc(f"Refused by the exchange: {facts.get('why', '').rstrip('. ')}"),
                   esc("Nothing is held")]
     else:
-        avg, filled, stop = D(str(facts["avg"])), D(str(facts["filled"])), D(str(facts["stop_plan"]))
+        #: THE RISK AND THE RR AT THE STOP RESTING — a moved stop's (lot 4) —, the plan's until one rests
+        avg, filled = D(str(facts["avg"])), D(str(facts["filled"]))
+        stop = D(str(facts["stop"] if facts.get("stop") is not None else facts["stop_plan"]))
         asked = D(str(facts["qty"]))
         risk = (filled * (avg - stop)).quantize(D("0.01"))
         pct = (risk / D(str(facts["capital"])) * 100).quantize(D("0.1"))

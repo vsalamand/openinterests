@@ -16,6 +16,8 @@ def test_a_moved_stop_and_a_moved_target_edit_the_trade_s_one_message(tmp_path, 
     for _ in range(2):
         tn.cycle()
     assert any("3.3" in text for _mid, text in tn.edits[-3:]), tn.edits[-3:]
+    #: the risk said is the moved stop's: 361 × (3.45 − 3.30)
+    assert "risk <b>−$54.15</b>" in tn.edits[-1][1], tn.edits[-1][1]
     ask(tn, mv.TARGET_MOVE, target="3.80")
     for _ in range(3):
         tn.cycle()
