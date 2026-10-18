@@ -253,7 +253,8 @@ DECIDE_JS = r"""
     //: risk, size and value in the rows marked data-q — every strategy's page; the leverage comes with `s.lev`
     var tb = el.closest(".tb");
     if (tb && s.card) Object.keys(s.card).forEach(function (k) {
-      var e = tb.querySelector('[data-q="' + k + '"]'); if (e && e.textContent !== s.card[k]) e.textContent = s.card[k]; });
+      var e = tb.querySelector('[data-q="' + k + '"]'); if (e && e.textContent !== s.card[k]) e.textContent = s.card[k];
+      if (e && e.classList.contains("oi-sk")) { e.classList.remove("oi-sk"); e.removeAttribute("aria-busy"); } });
     var r = block && block.querySelector("[data-rows]");
     if (r && s.rows && r.innerHTML !== s.rows) r.innerHTML = s.rows;
     //: THE LEVERAGE ONLY WHEN TRUE (2026-10-13): the side alone, then the quote's isolated leverage

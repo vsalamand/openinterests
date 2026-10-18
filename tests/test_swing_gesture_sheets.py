@@ -68,3 +68,25 @@ def test_a_confirm_after_a_minute_asks_nothing(tmp_path, sdk_types):
     d.press(PID, "move_stop", value="3.30")
     now[0] += 61
     assert not d.press(PID, "move_confirm")["ok"] and requests(tn) == []
+
+
+def test_at_the_stops_after_is_the_book_at_its_stops_plus_this_trade_at_its_limit_and_stop():
+    """D1: one signed line at Approve and Confirm — the positions at their resting stops, read on Testnet, plus this
+    trade from its limit to its stop."""
+    state = {"assetPositions": [{"position": {"coin": "A", "szi": "10", "entryPx": "100"}},
+                                {"position": {"coin": "B", "szi": "-5", "entryPx": "50"}},
+                                {"position": {"coin": "C", "szi": "3", "entryPx": "20"}}]}
+    orders = [{"coin": "A", "isTrigger": True, "reduceOnly": True, "triggerPx": "95", "sz": "10"},
+              {"coin": "B", "isTrigger": True, "reduceOnly": True, "triggerPx": "53", "sz": "5"},
+              {"coin": "C", "isTrigger": False, "reduceOnly": True, "triggerPx": "0", "sz": "3"}]
+    assert mv.at_the_stops(state, orders) == D("-65")              # A −50, B −15, C no stop resting: nothing
+    assert mv.this_trade(short=False, qty=361, limit="3.4569", stop="3.18") == D("-99.9609")
+    assert mv.this_trade(short=True, qty=10, limit="50", stop="52") == D("-20")
+
+
+def test_the_trade_card_reads_the_line_with_its_quote(tmp_path, sdk_types):
+    from tests.test_momentum_testnet_trader import TN
+    tn = TN(tmp_path)
+    tn.notify()
+    st = desk(tn).state(PID)
+    assert st["card"]["after"].endswith("at its stop") and "this trade −$" in st["card"]["after"]

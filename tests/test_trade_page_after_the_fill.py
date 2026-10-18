@@ -125,4 +125,5 @@ def test_on_the_trade_page_the_position_card_replaces_the_trade_card_and_the_sta
     assert not got["plan"] and got["status"].startswith(f"Open · #{n}"), got
     #: THE REASON UNDER APPROVE (#987) LEAVES WITH THE TRADE CARD: the header's line says Open, as the position's page
     assert got["reasons"] == 0, got
-    assert got["buttons"] == ["Close position"], got
+    #: THE GESTURES ON THE POSITION beside Close (swing trader experience mandate, lot 4)
+    assert got["buttons"] == ["Move stop", "Move Target", "Reduce", "Close position"], got
