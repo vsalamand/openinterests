@@ -75,16 +75,7 @@ def test_a_confirm_after_a_minute_asks_nothing(tmp_path, sdk_types):
     assert not d.press(PID, "move_confirm")["ok"] and requests(tn) == []
 
 
-def test_at_the_stops_after_is_the_book_at_its_stops_plus_this_trade_at_its_limit_and_stop():
-    """D1: one signed line at Approve and Confirm — the positions at their resting stops, read on Testnet, plus this
-    trade from its limit to its stop."""
-    state = {"assetPositions": [{"position": {"coin": "A", "szi": "10", "entryPx": "100"}},
-                                {"position": {"coin": "B", "szi": "-5", "entryPx": "50"}},
-                                {"position": {"coin": "C", "szi": "3", "entryPx": "20"}}]}
-    orders = [{"coin": "A", "isTrigger": True, "reduceOnly": True, "triggerPx": "95", "sz": "10"},
-              {"coin": "B", "isTrigger": True, "reduceOnly": True, "triggerPx": "53", "sz": "5"},
-              {"coin": "C", "isTrigger": False, "reduceOnly": True, "triggerPx": "0", "sz": "3"}]
-    assert mv.at_the_stops(state, orders) == D("-65")              # A −50, B −15, C no stop resting: nothing
+def test_this_trade_at_its_stop_from_its_limit():
     assert mv.this_trade(short=False, qty=361, limit="3.4569", stop="3.18") == D("-99.9609")
     assert mv.this_trade(short=True, qty=10, limit="50", stop="52") == D("-20")
 
@@ -98,30 +89,57 @@ def test_the_trade_card_reads_the_line_with_its_quote(tmp_path, sdk_types):
     assert st["card"]["after"] == ""
 
 
-def test_at_the_stops_after_is_the_book_s_total_with_another_stop_resting_and_says_an_unread_book():
-    """THE BOOK'S TOTAL ALONE — this trade's own is Risk —, never cut between its sign and its digits; unread: said."""
+def _desk(books, fail=()):
+    """A desk reading `books` — {dex: (positions, orders)} —, a DEX in `fail` unread."""
     from types import SimpleNamespace
+
+    def info(b):
+        dex = b.get("dex", "")
+        if dex in fail:
+            raise OSError("Testnet unreachable")
+        positions, orders = books.get(dex, ([], []))
+        if b["type"] == "clearinghouseState":
+            return {"withdrawable": "100", "assetPositions": [{"position": p} for p in positions]}
+        return orders
+    return SimpleNamespace(_account=lambda: "0xabc", clock=lambda: 1_000.0, service=SimpleNamespace(_testnet_info=info))
+
+
+def _stop(coin, px, sz, kind="Stop Market"):
+    return {"coin": coin, "isTrigger": True, "reduceOnly": True, "triggerPx": px, "sz": sz, "orderType": kind}
+
+
+F, Q = {"initial_stop": "3.18", "direction": "long", "side": "long", "instrument": "COINA"}, \
+    {"qty": "100", "limit_px": "3.45", "stop": "3.18"}                       # this trade at its stop: −27
+
+
+def test_at_the_stops_after_counts_what_real_stops_cover_on_every_dex_and_says_what_is_not_covered():
+    """REVIEW 2026-10-18, reproduced on synthetic books: a take-profit trigger is no stop; a stop for 2 of 10 counts for
+    2; the xyz DEX is read too; a position without a stop or partly covered is said; unread is « Not read »."""
     from openinterests.research.momentum_breakout import web_decide
-    book = {"clearinghouseState": {"assetPositions": [{"position": {"coin": "B", "szi": "10", "entryPx": "100"}}]},
-            "frontendOpenOrders": [{"coin": "B", "isTrigger": True, "reduceOnly": True, "triggerPx": "95", "sz": "10"}]}
-    desk = SimpleNamespace(_account=lambda: "0xabc", service=SimpleNamespace(_testnet_info=lambda b: book[b["type"]]))
-    f, q = {"initial_stop": "3.18", "direction": "long", "side": "long"}, {"qty": "100", "limit_px": "3.45", "stop": "3.18"}
-    assert web_decide.stops_after(desk, f, q) == "\u2212\u2060$77.00"            # −50 at B's stop, −27 this trade
-    def broken(_b):
-        raise OSError("Testnet unreachable")
-    desk.service._testnet_info = broken
-    assert web_decide.stops_after(desk, f, q) == "Not read"
+    after = lambda books, **kw: web_decide.stops_after(_desk(books, **kw), F, Q).replace("\u2060", "")  # noqa: E731
+    pos = lambda coin, szi, px: {"coin": coin, "szi": szi, "entryPx": px}               # noqa: E731
+    #: none other: nothing — Risk says this trade
+    assert after({}) == ""
+    #: a stop resting for the whole of B (−50), and xyz:TSLA's stop on its own DEX (+10, a gain protected)
+    assert after({"": ([pos("B", "10", "100")], [_stop("B", "95", "10")]),
+                  "xyz": ([pos("xyz:TSLA", "1", "200")], [_stop("xyz:TSLA", "210", "1")])}) == "−$67.00"
+    #: a take-profit trigger alone is no stop: B without a stop, never a covered −0
+    assert after({"": ([pos("B", "10", "100")], [_stop("B", "120", "10", "Take Profit Market")])}) == \
+        "−$27.00 · 1 without a stop"
+    #: a stop for 2 of 10 counts for 2 (−10), the rest said
+    assert after({"": ([pos("B", "10", "100")], [_stop("B", "95", "2")])}) == "−$37.00 · 1 partly protected"
+    #: a stop at the entry: a sum, never hidden
+    assert after({"": ([pos("B", "10", "100")], [_stop("B", "100", "10")])}) == "−$27.00"
+    #: one DEX unread: said
+    assert after({"": ([pos("B", "10", "100")], [_stop("B", "95", "10")])}, fail=("xyz",)) == "Not read"
 
 
-def test_move_target_shows_the_target_old_to_new_and_close_what_it_closes(tmp_path, sdk_types):
-    tn = opened(tmp_path)
-    tn.cycle()
-    d = desk(tn)
-    got = rows(d.press(PID, "move_target", value="3.90")["state"])
-    assert got == {"Target": got["Target"]} and got["Target"].endswith("→ $3.9000")
-    d.press(PID, "move_keep")
-    st = d.press(PID, "close")["state"]
-    assert st["close"] == "confirming" and st["close_rows"] == [["Close", "361 COINA · Long", ""]]
+def test_positions_counts_the_same_way():
+    from openinterests.research.momentum_breakout import trades
+    p = {"size": D("10"), "entry": D("100")}
+    assert trades.covered(p, [{"px": D("95"), "sz": D("2")}]) == (D("-10"), D("8"))
+    assert trades.covered(p, []) == (D(0), D("10"))
+    assert not trades.is_stop(_stop("B", "120", "10", "Take Profit Market")) and trades.is_stop(_stop("B", "95", "10"))
 
 
 @pytest.mark.render

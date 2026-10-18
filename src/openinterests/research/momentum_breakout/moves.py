@@ -46,24 +46,6 @@ def target_refusal(*, short: bool, new, mark) -> "str | None":
     return None
 
 
-def at_the_stops(state: dict, orders: list) -> D:
-    """« AT THE STOPS » (§1), from Hyperliquid's own reads — `clearinghouseState` and `frontendOpenOrders` —: the signed
-    sum side × quantity × (stop − entry) over the positions whose stop RESTS (a reduce-only trigger; the one covering the
-    most if several); a position without one adds nothing (Positions names it apart)."""
-    stops = {}
-    for o in orders:
-        if o.get("isTrigger") and o.get("reduceOnly"):
-            stops.setdefault(o["coin"], []).append(o)
-    total = D(0)
-    for row in state.get("assetPositions") or ():
-        p = row["position"]
-        xs = stops.get(p["coin"])
-        if xs:
-            stop = D(str(max(xs, key=lambda x: D(str(x["sz"])))["triggerPx"]))
-            total += D(str(p["szi"])) * (stop - D(str(p["entryPx"])))
-    return total
-
-
 def this_trade(*, short: bool, qty, limit, stop) -> D:
     """This trade at its stop, from its limit: side × quantity × (stop − limit) — negative while the stop is on its side."""
     return _side(short) * abs(D(str(qty))) * (D(str(stop)) - D(str(limit)))

@@ -185,21 +185,32 @@ def unbroken(text: str) -> str:
 
 
 def stops_after(desk, f, q) -> str:
-    """« AT THE STOPS AFTER » (swing trader experience mandate, D1): one signed line — the positions' sum at their
-    resting stops, read on Testnet now, plus this trade at its limit and its stop —, « this trade » said beside it;
-    unread, for any reason: said, never a guess, never a page left waiting."""
-    from . import moves as mv, testnet as tn
+    """« AT THE STOPS AFTER » (swing trader experience mandate, D1; review 2026-10-18): the OTHER positions at what
+    their resting stops really cover — the book as Positions reads it, every DEX (`trades.book`, `trades.covered`) —
+    plus this trade from its limit to its stop. None other: nothing (Risk says this trade). One without a stop or
+    partly protected: said beside the sum. A DEX unread: « Not read » — never a guess."""
+    from . import moves as mv, testnet as tn, trades
     from .market import money
     mine = mv.this_trade(short=tn.is_short(f), qty=q["qty"], limit=q["limit_px"], stop=q.get("stop") or f["initial_stop"])
     try:
-        user = {"user": desk._account()}
-        now = mv.at_the_stops(desk.service._testnet_info({"type": "clearinghouseState", **user}),
-                              desk.service._testnet_info({"type": "frontendOpenOrders", **user}))
+        b = trades.book(None, desk._account(), coins=(f["instrument"],), now_ms=int(desk.clock() * 1000),
+                        post=desk.service._testnet_info)
     except Exception:                                       # noqa: BLE001 — unread: said
+        b = None
+    if not b or not all(x["read"] for x in b["dexes"].values()):
         return "Not read"
-    #: THE BOOK'S TOTAL ALONE (Vincent, 2026-10-18): this trade's own is Risk, the row above — so nothing when no other
-    #: stop rests: the row would repeat Risk
-    return "" if not now else unbroken(money(now + mine))
+    others = {c: p for c, p in b["positions"].items() if c != f["instrument"] and p["size"]}
+    if not others:
+        return ""
+    total, without, partly = mine, 0, 0
+    for coin, p in others.items():
+        at, left = trades.covered(p, b["stops"].get(coin))
+        total += at
+        without += 1 if left == abs(p["size"]) else 0
+        partly += 1 if 0 < left < abs(p["size"]) else 0
+    said = [money(total)] + ([f"{without} without a stop"] if without else []) + (
+        [f"{partly} partly protected"] if partly else [])
+    return unbroken(" · ".join(said))
 
 
 class Desk:
