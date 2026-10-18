@@ -195,7 +195,7 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
         for p in rows:
             out["positions"][p["coin"]] = {"size": D(str(p["szi"])), "entry": D(str(p["entryPx"]))}
         for o in orders:
-            if o.get("isTrigger") and o.get("reduceOnly"):
+            if is_stop(o):
                 out["stops"].setdefault(o["coin"], []).append({"px": D(str(o["triggerPx"])), "sz": D(str(o["sz"]))})
     if path:
         try:
@@ -203,6 +203,25 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
         except OSError:
             pass
     return out
+
+
+def is_stop(o: dict) -> bool:
+    """A STOP THAT RESTS, as Hyperliquid states its order (review, 2026-10-18): a reduce-only trigger whose type is a
+    stop — « Stop Market », « Stop Limit » —, never a take-profit trigger."""
+    return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType") or "").startswith("Stop"))
+
+
+def covered(position: dict, stops) -> "tuple[D, D]":
+    """« At the stops » of one position BY WHAT ITS STOPS REALLY COVER (review, 2026-10-18): each resting stop counts for
+    its own quantity, at most what remains open — side × covered × (stop − entry) —; returns (that sum, the quantity no
+    stop covers). No stop: (0, the whole size)."""
+    left, total = abs(position["size"]), D(0)
+    side = D(1) if position["size"] > 0 else D(-1)
+    for s in sorted(stops or (), key=lambda x: -x["sz"]):
+        part = min(s["sz"], left)
+        total += side * part * (s["px"] - position["entry"])
+        left -= part
+    return total, left
 
 
 def at_the_stop(position: dict, stop) -> D:
@@ -239,23 +258,25 @@ def _risk_cards(held, b, marks=None) -> str:
     unread said —, the exposure Long and Short; and « Usable », ONE LINE PER DEX, each amount named by its DEX: a read
     failed says « Last read » with its value and its hour — never an amount read as today's —, none ever read says it
     is not available (§1; UX 1, Vincent 2026-10-18)."""
-    total, counted, without, unread = D(0), 0, 0, 0
+    total, counted, without, partly, unread = D(0), 0, 0, 0, 0
     exposure = {1: D(0), -1: D(0)}
     for f in held:
         coin = f["instrument"]
-        pos, stop = b["positions"].get(coin), _resting_stop(b, coin)
+        pos, stops = b["positions"].get(coin), b["stops"].get(coin)
         if not b["dexes"].get(_dex(coin), {}).get("read"):
             unread += 1
-        elif pos is None or stop is None:
+        elif pos is None or not stops:
             without += 1
         else:
-            total, counted = total + at_the_stop(pos, stop), counted + 1
+            at, left = covered(pos, stops)
+            total, counted, partly = total + at, counted + 1, partly + (1 if left > 0 else 0)
         if pos is not None:
             px = D(str((marks or {}).get(coin) or pos["entry"]))
             exposure[1 if pos["size"] > 0 else -1] += abs(pos["size"]) * px
     n = len(held)
     tail = [f"{n} position{'s' if n != 1 else ''}"]
     tail += [_amber(f"{without} without a stop")] if without else []
+    tail += [_amber(f"{partly} partly protected")] if partly else []
     tail += [_amber(f"{unread} not read")] if unread else []
     value = (f'<b class="{"neg" if total < 0 else "pos" if total > 0 else ""}">{h(money(total))}</b>' if counted
              else f'<b class="{"amb" if unread or without else ""}">{"—" if unread or without else h(money(D(0)))}</b>')
@@ -302,7 +323,7 @@ def positions_body(fiches, *, marks, capture, book=None) -> str:
         if book is not None:
             pos, stop = book["positions"].get(coin), _resting_stop(book, coin)
             read = book["dexes"].get(_dex(coin), {}).get("read")
-            at = at_the_stop(pos, stop) if read and pos and stop is not None else None
+            at = covered(pos, book["stops"].get(coin))[0] if read and pos and stop is not None else None
             to = to_the_stop(pos, stop, mark) if at is not None and mark is not None else None
             if not read:
                 sub = _amber("stop not read")

@@ -254,6 +254,8 @@ DECIDE_JS = r"""
     var tb = el.closest(".tb");
     if (tb && s.card) Object.keys(s.card).forEach(function (k) {
       var e = tb.querySelector('[data-q="' + k + '"]'); if (e && e.textContent !== s.card[k]) e.textContent = s.card[k];
+      //: A FIGURE THE DESK GIVES EMPTY HAS NO ROW (At the stops after with no other stop resting: it would repeat Risk)
+      if (e && e.closest(".hr")) e.closest(".hr").style.display = s.card[k] === "" ? "none" : "";   //: a flex row ignores `hidden`
       if (e && e.classList.contains("oi-sk")) { e.classList.remove("oi-sk"); e.removeAttribute("aria-busy"); } });
     var r = block && block.querySelector("[data-rows]");
     if (r && s.rows && r.innerHTML !== s.rows) r.innerHTML = s.rows;
@@ -381,10 +383,12 @@ DECIDE_JS = r"""
   //: THE GESTURES ON THE POSITION (swing trader experience mandate, lot 4): Move stop, Move Target, Reduce, beside Close;
   //: a sheet shows the figures « after » before Confirm — the trader checks them again before anything is sent
   var asking = null;
+  function hrs(rows) {
+    return '<div class="hrs mvs">' + rows.map(function (r) { return '<div class="hr"><span>' + esc(r[0]) + '</span><b class="'
+      + esc(r[2]) + '">' + esc(r[1]) + "</b></div>"; }).join("") + "</div>";
+  }
   function sheet(m) {
-    var rows = m.rows.map(function (r) { return '<div class="hr"><span>' + esc(r[0]) + '</span><b class="' + esc(r[2]) + '">'
-      + esc(r[1]) + "</b></div>"; }).join("");
-    return '<div class="hrs mvs">' + rows + "</div>" + (m.refused ? '<p class="why">' + esc(m.refused) + "</p>" : "")
+    return hrs(m.rows) + (m.refused ? '<p class="why">' + esc(m.refused) + "</p>" : "")
       + '<div class="row2"><button class="go" data-g="move_confirm"' + (m.refused ? " disabled" : "") + '>Confirm</button>'
       + '<button class="no" data-g="move_keep">Keep</button></div>';
   }
@@ -397,6 +401,9 @@ DECIDE_JS = r"""
   }
   function closing(s) {
     var c = s.close;
+    //: A CONFIRMATION SHOWS THE GESTURE ALONE (review, 2026-10-18): the card's rows step aside — its alerts stay —,
+    //: and come back after Confirm or Keep
+    if (block) block.classList.toggle("focus", !!(s.move && (c === "open" || c === "stalled")) || c === "confirming");
     if (s.move && (c === "open" || c === "stalled")) { later(10000); return sheet(s.move); }
     if (c === "open" || c === "stalled") {
       //: NO SENTENCE ABOVE THE BUTTON (Vincent, 2026-10-06): what a close does is said
@@ -408,7 +415,8 @@ DECIDE_JS = r"""
         + '<div class="row2"><button class="cl" data-g="close">Close position</button></div>';
     }
     if (c === "confirming") {
-      return "<h3>Close the position?</h3><p>Sells what Testnet holds now at once, at most 1 % under the price; the stop and the Target sale stay until the position reads flat.</p>"
+      //: WHAT IS CLOSED, THEN ITS EXPLICIT CONFIRM — no sentence (Vincent, 2026-10-18)
+      return hrs(s.close_rows || [["Close", "Size not read", "amb"]])
         + '<div class="row2"><button class="cl" data-g="close_confirm">Confirm close</button><button class="no" data-g="close_keep">Keep</button></div>';
     }
     if (c === "closed") { once(); return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }
