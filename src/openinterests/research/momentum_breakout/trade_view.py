@@ -452,8 +452,21 @@ def position_page(f, pos, hl, orders, *, top, p, capture, now_ms, perps, net=Non
             + conditions(top.get("check")) + "</div>")
 
 
+def _execution_row(x) -> str:
+    """THE ENTRY'S EXECUTION (swing trader experience mandate, lot 3): Signal · Limit · Fill, the two measures under
+    them — « since signal », « limit → fill », in R —; a price not recorded reads « — » (a signal before lot 3)."""
+    if not x:
+        return ""
+    from .trades import r2
+    px = lambda v: "—" if v is None else price_text(D(str(v)))
+    m = lambda v: "—" if v is None else r2(v)
+    #: TWO LINES, EACH NAME BESIDE ITS PRICE (independent review, 2026-10-18), each measure on its own line
+    return (_row("Signal", h(px(x["signal"])), h(f"since signal {m(x['since_signal'])}"))
+            + _row("Limit → Fill", f"{h(px(x['limit']))} → {h(px(x['fill']))}", h(m(x["limit_fill"]))))
+
+
 def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, opened_ms, closed_ms,
-                capture=None, perps=None, now_ms=None, net=None) -> str:
+                capture=None, perps=None, now_ms=None, net=None, execution=None) -> str:
     """Closed · #n · <reason as recorded> · time · held N h; Net · Entry · Exit · Stop · Target · Size; WHY with the
     conditions at detection alone (their values at the close are not recorded)."""
     from .market import money, r_text
@@ -482,6 +495,7 @@ def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, o
             #: THE EXIT, ITS PRICE AND ITS TIME ONLY (Vincent, 2026-10-13): Net carries the result
             + _row("Exit", h(price_text(exit_)) if exit_ is not None else "—", h(when(closed_ms)) if closed_ms else "")
             + _row("Stop · Target", f"{h(price_text(stop))} · {h(price_text(target))}", h(reached))
+            + _execution_row(execution)
             + _row("Size", f"{h(format(abs(size).normalize(), 'f'))} {h(ui.short(coin))} · ${_q(abs(size) * entry, '1'):,}",
                    f"fees ${_q(fees):,}" if fees is not None else ""))
     #: THE RESULT AND THE EXIT'S REASON BEFORE THE CHART (2026-10-13), then WHY's event and chart, Positioning right

@@ -561,6 +561,13 @@ def execution(f, summary) -> dict:
             "limit_fill": side * (limit - fill) / risk}
 
 
+def entry_execution(f, summary) -> dict:
+    """The closed trade's Signal, Limit and Fill with its two measures (`execution`); a price not recorded is None."""
+    t = summary.get((f.get("approval") or {}).get("intention_id")) or {}
+    return dict(execution(f, summary), signal=(f.get("rec_signal") or {}).get("signal_price"), limit=t.get("limit"),
+                fill=(t.get("entry") or {}).get("avg"))
+
+
 def r2(x) -> str:
     """An execution's measure in R, to the hundredth — a few hundredths are its whole size: « +0.03R », « −0.07R »."""
     x = D(str(x)).quantize(D("0.01"))
@@ -706,7 +713,7 @@ def _head(coin, back, f=None) -> str:
 
 
 def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, capture=None, oi_24h=None,
-               funding_rows=None) -> str:
+               funding_rows=None, summary=None) -> str:
     """ONE CLOSED TRADE, in the template of the plan and the position (Vincent,
     2026-10-07): the chart framed on its period with its entry, stop and Target, then
     the trade block — frozen at its entry, its exit the one Testnet filled."""
@@ -738,7 +745,7 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
             stop=D(str(pos["stop"])), fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
             opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"], capture=capture,
             perps=market.perps(values, before=(oi_24h or {}).get(coin)),
-            net=net_of(f, orders, known, funding_rows))
+            net=net_of(f, orders, known, funding_rows), execution=entry_execution(f, summary or {}))
         return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
     block = market.closed_block(
         f, coin=coin, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
@@ -823,7 +830,8 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
         if t.get("closed"):
             files[ui.file_of(f["href"])] = trade_page(
                 f, orders=orders, known=known, candles=candles, marks=marks, closed_info=t.get("closed"),
-                top=(tops or {}).get(f["plan_id"]), capture=capture, oi_24h=oi_24h, funding_rows=funding_rows)
+                top=(tops or {}).get(f["plan_id"]), capture=capture, oi_24h=oi_24h, funding_rows=funding_rows,
+                summary=summary)
         files[f"trade-{f['plan_id']}-{n}.html"] = ui.redirect(f["href"])
         #: THE PLAN'S FORMER TRADE ADDRESS leads to its latest trade
         files[f"trade-{f['plan_id']}.html"] = ui.redirect(f["href"])
