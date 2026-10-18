@@ -192,54 +192,8 @@ def test_a_missing_daily_candle_is_not_served(tmp_path):
     assert record["excluded"]["COINA"] == "daily candle not served"
 
 
-# The entry point.
-
-import importlib.util  # noqa: E402
-from pathlib import Path  # noqa: E402
-
-_SPEC = importlib.util.spec_from_file_location(
-    "momentum_scan_script",
-    Path(__file__).resolve().parents[1] / "scripts" / "machine" / "momentum_scan.py")
-script = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(script)
-
-
-def test_the_entry_point_refuses_an_unknown_session(tmp_path):
-    env = {"OI_MOMENTUM_DIR": str(tmp_path)}
-    assert script.main(["tokyo"], env) == 2
-
-
-def test_the_entry_point_needs_no_key_and_runs_next_to_none(tmp_path):
-    for key in ("HL_PRIVATE_KEY", "COINGECKO_API_KEY"):
-        assert script.main(["london"], {"OI_MOMENTUM_DIR": str(tmp_path), key: "x"}) == 2
-
-
-def test_the_entry_point_records_a_scan_and_never_prints_the_key(tmp_path, capsys):
-    world = World()
-    env = {"OI_MOMENTUM_DIR": str(tmp_path)}
-    rc = script.main(["london"], env, post=world.post,
-                     clock=clock_at(T0), sleep=lambda s: None)
-    out = capsys.readouterr()
-    assert rc == 0 and "candidate(s) of 4" in out.out
-    assert "secret-demo-key" not in out.out + out.err
-    assert list((tmp_path / "scans").glob("scan-london-*.json"))
-
-
-def test_after_a_scan_the_pages_are_rendered_into_the_site(tmp_path):
-    world, site = World(), tmp_path / "site"
-    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_PAPER_SITE": str(site)}
-    assert script.main(["london"], env, post=world.post,
-                       clock=clock_at(T0), sleep=lambda s: None) == 0
-    assert "COINA" in (site / "screener.html").read_text()
-    assert (site / "strategy.html").exists()
-
-
-def test_render_only_needs_no_key_and_reads_nothing(tmp_path):
-    site = tmp_path / "site"
-    env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_PAPER_SITE": str(site)}
-    assert script.main(["--render"], env, clock=clock_at(T0)) == 0
-    assert "No scan yet" in (site / "screener.html").read_text()
-
+# The opening scans' entry point (`scripts/machine/momentum_scan.py`) and their units are retired (timeframe
+# mandate §5, lot 6): the module stays, judged above and below.
 
 
 # Plans, only when switched on (mandate §11: none before the follow works).

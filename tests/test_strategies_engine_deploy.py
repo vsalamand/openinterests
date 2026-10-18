@@ -1,7 +1,7 @@
 """THE ACTIVE STRATEGIES' ENGINE, DEPLOYED (activation mandate lots 2–3; a deploy/ change ratified
-by Vincent): the engine's unit reads no environment file — no key, no token — after each 4h
-close, after Momentum's detection; only the cards' unit reads the bot's token; the installer
-enables the timer and touches no other service."""
+by Vincent): the engine's unit reads no environment file — no key, no token — every hour, waiting
+for no detection (Momentum's retired, timeframe mandate §5, lot 6); only the cards' unit reads the
+bot's token; the installer enables the timer and touches no other service."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -17,12 +17,13 @@ def _lines(text):
     return [line for line in text.splitlines() if line and not line.startswith("#")]
 
 
-def test_the_engine_reads_no_key_and_runs_after_momentum_s_detection():
+def test_the_engine_reads_no_key_and_waits_for_no_detection():
+    """Timeframe mandate §5, lot 6: Momentum's detection retired, the engine's unit no longer waits for its record."""
     lines = _lines(ENGINE)
     assert "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py" in lines
     assert not [x for x in lines if x.startswith("EnvironmentFile")]
     assert "OnCalendar=*-*-* *:02:00 UTC" in _lines(TIMER)                          # one hourly timer (§4)
-    assert "Environment=OI_WAIT_DETECTION_S=300" in lines                           # at a 4h close, Momentum's record
+    assert not [x for x in lines if "OI_WAIT_DETECTION_S" in x]                     # no wait for a retired detection
     assert "Environment=OI_APPROVAL_DIR=/var/lib/openinterests/approval" in lines   # read only: the declined ones
     assert "ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service" in lines
 

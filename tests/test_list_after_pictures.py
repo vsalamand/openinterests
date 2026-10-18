@@ -94,7 +94,9 @@ def test_a_failed_picture_is_a_run_s_end_too(tmp_path):
 
 
 def test_the_notifier_in_production_waits_for_the_pictures(tmp_path):
-    spec = importlib.util.spec_from_file_location("mn_pictures", ROOT / "scripts" / "machine" / "momentum_notify.py")
+    """The recommendations' notifier is the one in production (timeframe mandate §5, lot 6: Momentum's retired)."""
+    spec = importlib.util.spec_from_file_location("rn_pictures",
+                                                  ROOT / "scripts" / "machine" / "recommendations_notify.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
     sc = Scene(tmp_path, SOL)
@@ -222,9 +224,11 @@ def _lines(text):
 
 def test_the_pictures_run_s_end_starts_the_notifier_at_once_whatever_its_outcome():
     """`ExecStopPost` runs after the run's end — drawn, failed or stopped at its timeout —: the list then leaves
-    without waiting for the notifier's next minute; the leading « - »: starting it never fails the pictures' unit."""
+    without waiting for the notifier's next minute; the leading « - »: starting it never fails the pictures' unit.
+    The notifier started is the recommendations' (timeframe mandate §5, lot 6: Momentum's notifier retired)."""
     unit = _lines((DEPLOY / "openinterests-momentum-charts.service").read_text())
-    assert "ExecStopPost=-/bin/systemctl start --no-block openinterests-momentum-notify.service" in unit
+    assert "ExecStopPost=-/bin/systemctl start --no-block openinterests-recommendations-notify.service" in unit
+    assert not [x for x in unit if "openinterests-momentum-notify" in x]
     assert "TimeoutStartSec=300" in unit
 
 

@@ -1,12 +1,13 @@
 [Unit]
-# MOMENTUM BREAKOUT SWING — the cards' pictures (Vincent, 2026-10-04): the 4h
-# chart of every plan still awaiting a decision, drawn by a headless Chromium
-# from the candles the detection kept, closed by now — never a fill, never a
-# candle still forming. Started by the detection; reads nothing from
-# Hyperliquid, holds no key, sends nothing. Chromium peaks near 400 MB on this
+# THE CARDS' PICTURES (Vincent, 2026-10-04): the chart of every recommendation still
+# awaiting a decision, drawn by a headless Chromium from the candles the engine kept,
+# closed by now — never a fill, never a candle still forming. Started after each pass
+# of the engine and of Scan now, and by the approval service and the notifier when a
+# card lacks its picture (timeframe mandate §5, lot 6: the detection retired); reads
+# nothing from Hyperliquid, holds no key, sends nothing. Chromium peaks near 400 MB on this
 # VPS (measured 2026-10-04): one picture at a time, and MemoryMax bounds it so
 # that the follow, the approval service and the trader keep theirs.
-Description=OpenInterests - Momentum Breakout Swing cards' pictures (one run)
+Description=OpenInterests - recommendations' cards' pictures (one run)
 OnFailure=openinterests-alert@%n.service
 After=network-online.target
 
@@ -20,6 +21,6 @@ TimeoutStartSec=300
 # THE LIST AFTER ITS CARDS' PICTURES (Vincent, 2026-10-16): the notifier holds a new list until this run has ended
 # (recommendations_telegram.PICTURES_WAIT_S = the timeout above), then is started at once, whatever the run's outcome —
 # drawn, failed or stopped at its timeout; the leading « - »: starting it never fails this unit
-ExecStopPost=-/bin/systemctl start --no-block openinterests-momentum-notify.service
+ExecStopPost=-/bin/systemctl start --no-block openinterests-recommendations-notify.service
 MemoryMax=600M
 Nice=10

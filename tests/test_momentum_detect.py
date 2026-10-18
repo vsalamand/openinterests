@@ -265,34 +265,8 @@ def test_readers_share_one_minute_of_budget_and_leave_a_ledger(tmp_path):
     assert [l.split('"who": ')[1] for l in lines] == ['"scan"}', '"detect"}']
 
 
-import importlib.util  # noqa: E402
-from pathlib import Path  # noqa: E402
-
-_spec = importlib.util.spec_from_file_location(
-    "momentum_detect_script",
-    Path(__file__).resolve().parents[1] / "scripts" / "machine" / "momentum_detect.py")
-script = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(script)
-
-
-def test_the_entry_point_refuses_next_to_a_key_or_with_an_argument(tmp_path):
-    assert script.main([], {"OI_MOMENTUM_DIR": str(tmp_path), "HL_PRIVATE_KEY": "x"}) == 2
-    assert script.main(["london"], {"OI_MOMENTUM_DIR": str(tmp_path)}) == 2
-
-
-def test_the_entry_point_records_a_detection_and_spends_from_the_shared_budget(tmp_path):
-    ready(tmp_path)
-    rc = script.main([], {"OI_MOMENTUM_DIR": str(tmp_path), "OI_MOMENTUM_ISSUE_V3": "1"},
-                     post=World().post, clock=lambda: T0 / 1000, sleep=lambda s: None,
-                     wait_s=0)
-    assert rc == 0
-    assert (tmp_path / "scans" / "scan-h4-1970-10-28T08.json").exists()
-    #: NO PLAN FROM THE DETECTION (execution mandate lot 1): the flag issues none any more,
-    #: and the record says why for every structure that would have been planned
-    assert not list((tmp_path / "plans").glob("mbs-COINA-*.json"))
-    record = json.loads((tmp_path / "scans" / "scan-h4-1970-10-28T08.json").read_text())
-    assert record["plans_issued"] == 0 and record["withheld"] == {"COINA": detect.NO_PLANS}
-    assert list((tmp_path / "reads").glob("reads-*.jsonl"))
+# The detection's entry point (`scripts/machine/momentum_detect.py`) and its units are retired (timeframe
+# mandate §5, lot 6): the module stays, judged below; the engine runs Momentum's v6 on its own reads.
 
 
 def test_the_midnight_detection_prepares_the_next_context_after_its_own_record(tmp_path):

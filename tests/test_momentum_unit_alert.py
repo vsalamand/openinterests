@@ -78,9 +78,11 @@ def test_the_alert_holds_no_key_and_refuses_one():
     assert "testnet.env" not in unit and "HL_" not in unit
 
 
-def test_the_detection_says_its_failure_and_the_installer_installs_the_alert():
-    detect = (DEPLOY / "openinterests-momentum-detect.service").read_text()
-    assert "OnFailure=openinterests-alert@%n.service" in detect
+def test_the_notifier_says_its_failure_and_the_installer_installs_the_alert():
+    """The detection's unit is retired (timeframe mandate §5, lot 6); the recommendations' notifier, run every
+    minute, names the alert as the detection did."""
+    notifier = (DEPLOY / "openinterests-recommendations-notify.service").read_text()
+    assert "OnFailure=openinterests-alert@%n.service" in notifier.splitlines()
     assert "openinterests-alert@.service" in (DEPLOY / "install-momentum.sh").read_text()
 
 
@@ -104,19 +106,8 @@ def log_script():
     return module
 
 
-def test_the_detection_retries_three_times_within_the_hour_and_alerts_only_then():
-    import re
-    detect = (DEPLOY / "openinterests-momentum-detect.service").read_text()
-    unit = dict(re.findall(r"^(\w+)=(.*)$", detect, re.M))
-    assert (unit["Restart"], unit["RestartSec"], unit["RestartMode"]) == (
-        "on-failure", "60", "direct")
-    assert int(unit["StartLimitBurst"]) == script().ATTEMPTS == 3
-    #: three attempts at their timeout, a minute apart, stay inside the window,
-    #: and the window inside the 4h close: every attempt judges the same candle
-    attempts = 3 * int(unit["TimeoutStartSec"]) + 2 * int(unit["RestartSec"])
-    assert attempts <= int(unit["StartLimitIntervalSec"]) < 4 * 3600
-    assert "ExecStopPost=-/root/openinterests/.venv/bin/python " \
-           "/root/openinterests/scripts/machine/momentum_unit_failure_log.py %n" in detect
+# The detection's own retry is retired with its unit (timeframe mandate §5, lot 6): the engine's retry, the same
+# three attempts within the close, is asserted below (`test_the_engine_retries_three_times_on_the_same_close_and_alerts_only_then`).
 
 
 def test_each_failed_attempt_is_logged_with_its_traceback(tmp_path):
