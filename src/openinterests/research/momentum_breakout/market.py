@@ -110,6 +110,9 @@ details.fold summary .chev{transform:rotate(90deg);transition:transform .15s}det
 .bact .decide .go{background:#4ADE80;border:1px solid #4ADE80;color:#06210F}
 .bact .decide .no{background:transparent;border:1px solid #2A2A2F;color:#F2F2F0}
 .bact .decide .cl{background:transparent;border:1px solid #3A2228;color:#FB7185;font-weight:500}
+.bact .decide .row3{display:flex;gap:8px;margin-bottom:8px}.bact .decide .mv{min-height:44px;font-size:14.5px;font-weight:500;background:transparent;border:1px solid #2A2A2F;color:#F2F2F0}
+.bact .decide .mvin{display:flex;gap:8px;margin-bottom:8px}.bact .decide .mvin input{flex:1;min-width:0;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:500 16px 'IBM Plex Sans',system-ui,sans-serif}
+.bact .decide .mvs{margin:0 0 10px}.bact .decide .mvs .hr{border:0;padding:5px 0}.bact .decide .mvs b.amb{color:#F0A93B}
 .bact .decide button:disabled{opacity:.35;cursor:default}.bact .decide button.doing:disabled{opacity:1}
 .bact .decide.busy{pointer-events:none}
 .crit2{grid-template-columns:18px minmax(0,1fr) auto auto;column-gap:12px}

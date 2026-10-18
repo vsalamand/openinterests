@@ -52,7 +52,7 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     card = t[t.index("Entry"):t.index("Positioning")]
     #: white bold values only, the leverage on its own row (Vincent, 2026-10-14)
     assert card == ["Entry", "≥ $0.16308", "Stop", "$0.17951", "Target", "$0.13022",
-                    "RR", "2.4", "Risk", "—", "Size", "— · unavailable", "Leverage"]    # no profile read: no size
+                    "RR", "2.4", "Risk", "—", "At the stops after", "Size", "— · unavailable", "Leverage"]    # no profile read: no size
     assert "<em>" not in page.split('class="tb"')[1].split('class="bact"')[0] and 'data-lev' in page
     #: Positioning in the side column under the trade card, the conditions under both
     side = page.split('class="dside"')[1]

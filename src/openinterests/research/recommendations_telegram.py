@@ -307,6 +307,28 @@ def _heads(rows: list) -> dict:
     return heads
 
 
+#: THE CHANGES A CLOSE'S LIST SAYS (lot 5): armed, invalidated, expired — the full state lives on Markets
+WATCHING_EVENTS = ("armed", "invalidated", "expired")
+
+
+def watching_changed(root) -> dict:
+    """{close iso: [« AAVE · Pullback in a trend · armed »]} from the armed markets' cycle (`armed.LOG`), in its order;
+    a strategy's name read once, its id when unread."""
+    from openinterests.research.strategies import armed, store
+    names, out = {}, {}
+    for e in armed.cycle(root):
+        if e.get("event") not in WATCHING_EVENTS:
+            continue
+        sid = e["strategy"]
+        if sid not in names:
+            try:
+                names[sid] = store.name(root, sid)
+            except Exception:                              # noqa: BLE001 — the id stands for an unread name
+                names[sid] = sid
+        out.setdefault(e["close"], []).append(f"{e['coin']} · {names[sid]} · {e['event']}")
+    return out
+
+
 def list_text(group: dict, rows: list, *, now_ms: int, url=None, off: "str | None" = None) -> str:
     """ONE LIST PER PASS FOR EVERY STRATEGY, WITHOUT REPETITION (Vincent, 2026-10-16), in the validated grammar
     (`telegram.scan_list`): the moment, the list's validity once, why no order can be sent once when every market
@@ -352,6 +374,9 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
             if not common and x.get("off") and x["state"] == "to decide":
                 tail.append(f"⛔ {x['off']}")
             lines.append(_b(r["instrument"]) + (esc(" · " + " · ".join(tail)) if tail else ""))
+    if last and group.get("watching"):
+        #: THE APP'S WORD (Vincent, 2026-10-18): « Watching », each line its change — armed, invalidated, expired
+        lines += ["", _b("Watching")] + [esc(x) for x in group["watching"]]
     if last and url:
         lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/">Markets ›</a>']
     return "\n".join(lines[1:] if not first and lines[:1] == [""] else lines)
@@ -699,6 +724,11 @@ class Notifier:
             g["recs"].append(r)
         for g in out.values():
             g["recs"].sort(key=_order)
+        #: WHAT CHANGED IN WHAT IS WATCHED AT THAT CLOSE (swing trader experience mandate, lot 5): its own group
+        changed = watching_changed(self.root)
+        for key, g in out.items():
+            if key.startswith("close@"):
+                g["watching"] = changed.get(key[len("close@"):], [])
         return out
 
     def run(self) -> dict:
