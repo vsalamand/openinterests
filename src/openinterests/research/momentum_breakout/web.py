@@ -300,6 +300,9 @@ DECIDE_JS = r"""
     document.querySelectorAll("[data-lev]").forEach(function (e) {
       if (s && s.lev) { e.textContent = s.lev + "\u00d7 isolated"; e.classList.remove("oi-sk"); e.removeAttribute("aria-busy"); }
       else if (e.classList.contains("oi-sk")) { e.classList.remove("oi-sk"); e.removeAttribute("aria-busy"); e.textContent = "\u2014"; } });
+    //: A FIGURE THE DESK DID NOT GIVE ENDS ITS WAIT the same way: « — », never a skeleton left
+    document.querySelectorAll(".tb [data-q].oi-sk").forEach(function (e) {
+      if (!s || !s.card || !(e.dataset.q in s.card)) { e.classList.remove("oi-sk"); e.removeAttribute("aria-busy"); e.textContent = "\u2014"; } });
     if (!st) return false;
     if (!s) { line("Not takeable · decisions here are unavailable now"); return true; }
     //: FILLED, NOTHING TO DECIDE (2026-10-16): no reason of the page's own nor of the desk's — the position's status

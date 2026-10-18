@@ -173,6 +173,22 @@ class _Muted:
         return getattr(self.inner, name)
 
 
+def stops_after(desk, f, q) -> str:
+    """« AT THE STOPS AFTER » (swing trader experience mandate, D1): one signed line — the positions' sum at their
+    resting stops, read on Testnet now, plus this trade at its limit and its stop —, « this trade » said beside it;
+    unread, for any reason: said, never a guess, never a page left waiting."""
+    from . import moves as mv, testnet as tn
+    from .market import money
+    mine = mv.this_trade(short=tn.is_short(f), qty=q["qty"], limit=q["limit_px"], stop=q.get("stop") or f["initial_stop"])
+    try:
+        user = {"user": desk._account()}
+        now = mv.at_the_stops(desk.service._testnet_info({"type": "clearinghouseState", **user}),
+                              desk.service._testnet_info({"type": "frontendOpenOrders", **user}))
+    except Exception:                                       # noqa: BLE001 — unread: said
+        return f"not read · this trade {money(mine)}"
+    return f"{money(now + mine)} · this trade {money(mine)}"
+
+
 class Desk:
     """The web's view of a plan's decision and its three presses, over the
     approval service (`service`): its responder, registries, prices."""
@@ -411,25 +427,10 @@ class Desk:
         view = dict(f, reference_capital_usd=q.get("base") or f["reference_capital_usd"])
         from . import trade_view
         card = trade_view.quote_figures(f, q)
-        card["after"] = self._stops_after(f, q)
+        card["after"] = stops_after(self, f, q)
         return {"rows": market.quote_rows(view, q), "limit": q["limit_px"], "card": card,
                 "side": market.side_text(f, None if phase == "peek" else q),
                 "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id"), "leverage": q.get("leverage")}}
-
-    def _stops_after(self, f, q) -> str:
-        """« AT THE STOPS AFTER » (swing trader experience mandate, D1): one signed line — the positions' sum at their
-        resting stops, read on Testnet now, plus this trade at its limit and its stop —, « this trade » said beside it;
-        unread: said, never a guess."""
-        from . import moves as mv, testnet as tn
-        from .market import money
-        mine = mv.this_trade(short=tn.is_short(f), qty=q["qty"], limit=q["limit_px"], stop=q.get("stop") or f["initial_stop"])
-        try:
-            user = {"user": self._account()}
-            now = mv.at_the_stops(self.service._testnet_info({"type": "clearinghouseState", **user}),
-                                  self.service._testnet_info({"type": "frontendOpenOrders", **user}))
-        except Exception:                                   # noqa: BLE001 — unread: said
-            return f"not read · this trade {money(mine)}"
-        return f"{money(now + mine)} · this trade {money(mine)}"
 
     def _account(self):
         from . import trader
