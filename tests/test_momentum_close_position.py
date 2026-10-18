@@ -114,7 +114,8 @@ def test_a_partial_close_keeps_the_rest_under_a_resized_stop(tmp_path, sdk_types
     assert (stop["sz"], stop["trigger"]) == (181, D("3.18"))
     assert target in tn.book.resting.values()         # the Target sale stays until flat
     st = desk(tn).state(PID)
-    assert (st["close"], st["say"]) == ("partly", "Partly closed · 181 left · stop kept at 181")
+    #: THE STOP KEPT IS A PRICE (swing trader experience mandate, lot 1b), never the quantity again
+    assert (st["close"], st["say"]) == ("partly", "Partly closed · 181 left · stop kept at 3.18")
     assert not tn.log("closed")
     tn.book.ioc_fraction = D(1)
     until_closed(tn)
@@ -168,7 +169,7 @@ def test_a_stop_that_went_first_leaves_nothing_to_send(tmp_path, sdk_types):
     assert closes(tn) == [] and tn.held() == 0
     assert [l["outcome"] for l in tn.log("closed")] == ["stop"]
     st = desk(tn).state(PID)
-    assert (st["close"], st["say"]) == ("closed", "Already closed by the stop")
+    assert (st["close"], st["say"]) == ("closed", "Already closed · Stop")
 
 
 def test_the_request_survives_a_restart_and_is_read_once(tmp_path, sdk_types):

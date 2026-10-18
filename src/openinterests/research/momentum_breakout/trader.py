@@ -1145,8 +1145,11 @@ class Trader:
             except ExecutionRefusal as exc:
                 log.error("close of %s: %s", ident, exc)
         now = self.ex.exposure().get(coin, 0.0)
-        request = [l for l in t["log"] if l["event"] == "close_requested"][-1]["request_id"]
-        self._closing[ident] = {"request_id": request}
+        last = [l for l in t["log"] if l["event"] == "close_requested"][-1]
+        #: WHAT THE PAGE SAYS OF IT (swing trader experience mandate, lot 1b): the rule closing it, if one does — its
+        #: Close button then gone —, and the stop kept on the rest as a PRICE
+        self._closing[ident] = {"request_id": last["request_id"], **({"rule": last["rule"]} if last.get("rule") else {}),
+                                "stop": str(tn.stop_price(self._level(t, plan), szd, short=tn.is_short(plan)))}
         if now is UNDETERMINED or net is UNDETERMINED:
             self._closing[ident].update(state="unknown")
             return False

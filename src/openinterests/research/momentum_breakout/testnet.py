@@ -531,6 +531,13 @@ def by_intention(lines: list) -> dict:
     return out
 
 
+#: THE EXIT IN THE PRODUCT'S WORDS (swing trader experience mandate, lots 1b and 2): the trader's outcome said —
+#: the web panel, the Journal and Performance read this one table
+MOTIFS = {"target": "Target", "stop": "Stop", "trailing stop": "Stop", "stop crossed before protection": "Stop",
+          "thesis exit": "Thesis exit", "time exit": "Time exit", "closed by you": "By you",
+          "cross margin": "Margin", "liquidation too close": "Margin"}
+
+
 def summary(lines: list) -> dict:
     """`{plan_id: {...}}`: each plan's latest order decided (`by_intention`)."""
     out = {}

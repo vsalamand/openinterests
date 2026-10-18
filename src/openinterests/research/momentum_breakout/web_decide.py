@@ -617,27 +617,35 @@ class Desk:
             outcome = closed.get("outcome")
             if outcome == "closed by you":
                 return {"close": "closed", "say": "Closed · by you"}
-            by = "the trailing stop" if outcome == "trailing stop" else "the stop"
-            return {"close": "closed", "say": f"Already closed by {by}" if asked
-                    else f"Closed by {by}"}
+            #: THE REAL EXIT, NAMED (swing trader experience mandate, lot 1b): Target, Thesis exit, Time exit, Stop…
+            word = T.tn.MOTIFS.get(outcome) or str(outcome or "").capitalize() or "Stop"
+            return {"close": "closed", "say": f"Already closed · {word}" if asked else f"Closed · {word}"}
         first = self._close_first.get(ident)
         confirming = first is not None and self.clock() - first <= CLOSE_CONFIRM_S
         view = ((T.read_state(root, int(self.clock() * 1000)) or {}).get("closing") or {}).get(ident)
-        if view and asked and view.get("request_id") != asked[-1].get("request_id"):
+        if view and asked and view.get("request_id") != asked[-1].get("request_id") and not view.get("rule"):
             view = None                                     # the trader has not read the new one yet
-        if not asked or (view or {}).get("state") == "stalled":
+        kept = f" · stop kept at {view['stop']}" if (view or {}).get("stop") else ""
+        stalled = (view or {}).get("state") == "stalled"
+        #: A RULE CLOSING IT (thesis, time): said, its Close button gone until it stalls (lot 1b)
+        if view and view.get("rule") and not asked and not stalled:
+            if view.get("state") == "unknown":
+                return {"close": "unknown", "say": UNKNOWN}
+            word = T.tn.MOTIFS.get(view["rule"], view["rule"])
+            return {"close": "closing", "say": f"Closing · {word}" + (f" · {view['left']} left{kept}"
+                                                                      if view.get("state") == "partly" else "")}
+        if not asked or stalled:
             if confirming:
                 return {"close": "confirming"}
-            if not asked:
+            if not stalled:
                 return {"close": "open"}
             left = view["left"]
             return {"close": "stalled", "say": (
-                f"Not closed after {T.MAX_CLOSE_ATTEMPTS} attempts · {left} left · stop kept at "
-                f"{left} — press Close position again")}
+                f"Not closed after {T.MAX_CLOSE_ATTEMPTS} attempts · {left} left{kept} — press Close position again")}
         state = (view or {}).get("state", "closing")
         if state == "partly":
             left = view["left"]
-            return {"close": "partly", "say": f"Partly closed · {left} left · stop kept at {left}"}
+            return {"close": "partly", "say": f"Partly closed · {left} left{kept}"}
         if state == "unknown":
             return {"close": "unknown", "say": UNKNOWN}
         return {"close": "closing", "say": CLOSING}
