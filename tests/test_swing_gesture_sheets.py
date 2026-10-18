@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.research.machine.l4 import registry
 from openinterests.research.momentum_breakout import moves as mv
 from tests.momentum_v3_example import PID
@@ -120,3 +122,31 @@ def test_move_target_shows_the_target_old_to_new_and_close_what_it_closes(tmp_pa
     d.press(PID, "move_keep")
     st = d.press(PID, "close")["state"]
     assert st["close"] == "confirming" and st["close_rows"] == [["Close", "361 COINA · Long", ""]]
+
+
+@pytest.mark.render
+def test_an_empty_figure_has_no_row_in_a_browser():
+    """Seen on the screens: the empty row stayed (a flex row ignores `hidden`) — the real panel, its state answered."""
+    pytest.importorskip("playwright.sync_api")
+    import json
+    from playwright.sync_api import sync_playwright
+    from openinterests.research.momentum_breakout import market, ui, web
+    page_html = ('<!doctype html><html><head><meta charset="utf-8"><style>' + ui.CSS + market.CSS + '</style></head><body>'
+                 '<div class="v6"><div class="tb"><div class="hr"><span>Risk</span><b data-q="risk">$99.96</b></div>'
+                 '<div class="hr"><span>At the stops after</span><b class="oi-sk" aria-busy="true" data-q="after"></b></div>'
+                 + web.decision_panel({"plan_id": "x"}) + '</div></div></body></html>')
+    state = {"panel": "confirming", "card": {"risk": "$99.96", "after": ""}, "quote": {"id": "q"}}
+
+    def answer(route):
+        if "/api/state" in route.request.url:
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps(state))
+        return route.fulfill(status=200, content_type="text/html", body=page_html)
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        page = b.new_page()
+        page.route("http://desk.test/**", answer)
+        page.goto("http://desk.test/trade/1/")
+        page.wait_for_function("!document.querySelector('[data-q=after]').classList.contains('oi-sk')", timeout=5000)
+        shown = page.evaluate("document.querySelector('[data-q=after]').closest('.hr').offsetParent !== null")
+        b.close()
+    assert shown is False
