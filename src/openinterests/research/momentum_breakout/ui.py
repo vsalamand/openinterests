@@ -181,6 +181,7 @@ body.detail{padding-bottom:0}
 .acct i{display:block;font-style:normal;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#8C8C88}
 .acct b{display:block;font-size:30px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
 .acct span{font-size:14px;color:#9A9A96}
+.amb,.acct b.amb{font-style:normal;color:#F0A93B}
 .empty{padding:28px 16px;font-size:15px;color:#9A9A96}
 .sbar{display:flex;align-items:center;gap:12px;padding:12px 16px 10px}
 .sfield{flex:1;display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:12px;
@@ -528,7 +529,7 @@ def plan_cols(f, *, values, before, price, volume, figure, fig_class) -> str:
             f'<span class="col n {fig_class}" data-fig>{h(figure)}</span>')
 
 
-def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None):
+def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None, sub_html=None):
     extra_cols = extra_cols if extra_cols is not None else _cols(f, kind, price=price, volume=volume, figure=figure,
                                                                    fig_class=fig_class)
     data = (f' data-net="{net}" data-coin="{h(f["instrument"])}" data-kind="{kind}"'
@@ -539,7 +540,9 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
     pill = '<span class="pill">● Open</span>' if kind == "position" else ""
     inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{side_pill(f)}{pill}</div>'
              #: MARKETS: THE STRATEGY ON ITS OWN LINE under the market, the OI under it on a phone (Vincent, 2026-10-14)
-             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_line(f))}</span></div></div>'
+             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_line(f))}</span></div>'
+                #: A LINE OF ITS OWN UNDER THE STRATEGY, written by the caller (Positions' « to the stop », swing lot 2)
+                + (f'<div class="sub oi">{sub_html}</div>' if sub_html is not None else "") + '</div>'
                 if sub is None else
                 f'<div class="sub named"><span class="by">{h(strategy_line(f))}</span></div><div class="sub oi">{h(sub)}</div></div>')
              + f'{extra_cols}'

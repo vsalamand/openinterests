@@ -141,19 +141,169 @@ def trade_facts(f, orders, known) -> dict:
 
 # -- Positions ---------------------------------------------------------------------------
 
-def positions_body(fiches, *, marks, capture) -> str:
+#: WHAT I RISK, AS HYPERLIQUID STATES IT (swing trader experience mandate §1, lot 2): read at each render, per DEX —
+#: Hyperliquid's main one and the builder's xyz, and any other an open position trades on
+DEXES = ("", "xyz")
+DEX_WORDS = {"": "Hyperliquid"}
+MARGIN_FILE = "web-margin.json"
+
+
+def read_book(body, *, timeout=5):
+    """ONE READ OF TESTNET'S PUBLIC INFO, the book's (`book`): the minute's render passes it (`scripts/machine/paper.py`)."""
+    return _post(body, timeout=timeout)
+
+
+def _post(body, *, timeout=5):
+    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def _dex(coin: str) -> str:
+    return coin.split(":")[0] if ":" in coin else ""
+
+
+def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
+    """THE BOOK AS HYPERLIQUID STATES IT (§1): per DEX, its usable margin (`withdrawable`), its positions (signed size,
+    entry) and the stops that REST there — reduce-only triggers, read, never the plan's. A DEX whose read fails is
+    `read: False`, with the last usable margin read and its instant (`web-margin.json`) — never $0, never a guess.
+    None without an address."""
+    if not address:
+        return None
+    post = post or _post
+    path = Path(root) / MARGIN_FILE if root else None
+    try:
+        kept = json.loads(path.read_text()) if path else {}
+    except (OSError, ValueError):
+        kept = {}
+    out = {"dexes": {}, "positions": {}, "stops": {}}
+    for d in sorted(set(DEXES) | {_dex(c) for c in coins}):
+        q = {"user": address, **({"dex": d} if d else {})}
+        try:
+            state, orders = post({"type": "clearinghouseState", **q}), post({"type": "frontendOpenOrders", **q})
+            usable = D(str(state["withdrawable"]))
+            rows = [r["position"] for r in state.get("assetPositions") or ()]
+        except Exception:                               # noqa: BLE001 — unread: said, never zero
+            k = kept.get(d) or {}
+            out["dexes"][d] = {"read": False, "usable": D(k["usable"]) if k.get("usable") is not None else None,
+                               "at_ms": k.get("at_ms")}
+            continue
+        out["dexes"][d] = {"read": True, "usable": usable, "at_ms": now_ms}
+        kept[d] = {"usable": str(usable), "at_ms": now_ms}
+        for p in rows:
+            out["positions"][p["coin"]] = {"size": D(str(p["szi"])), "entry": D(str(p["entryPx"]))}
+        for o in orders:
+            if o.get("isTrigger") and o.get("reduceOnly"):
+                out["stops"].setdefault(o["coin"], []).append({"px": D(str(o["triggerPx"])), "sz": D(str(o["sz"]))})
+    if path:
+        try:
+            path.write_text(json.dumps(kept))
+        except OSError:
+            pass
+    return out
+
+
+def at_the_stop(position: dict, stop) -> D:
+    """§1 « At the stops », one position: side × quantity × (stop − entry) — the signed size carries the side; a long's
+    stop above its entry protects a gain (positive)."""
+    return position["size"] * (D(str(stop)) - position["entry"])
+
+
+def to_the_stop(position: dict, stop, mark) -> D:
+    """§1 « To the stop »: side × quantity × (stop − price now) — negative while the stop is on its side of the price."""
+    return position["size"] * (D(str(stop)) - D(str(mark)))
+
+
+def _resting_stop(b: dict, coin: str):
+    """The stop that rests for the coin — the one covering the most if several —, or None."""
+    xs = b["stops"].get(coin) or []
+    return max(xs, key=lambda x: x["sz"])["px"] if xs else None
+
+
+def _amber(text: str) -> str:
+    return f'<em class="amb">{h(text)}</em>'
+
+
+def _risk_cards(held, b) -> str:
+    """« At the stops » — the signed sum over the positions whose stop rests, those without one counted apart, those
+    unread said — and « Usable » per DEX, its last read said when a read failed (§1)."""
+    total, counted, without, unread = D(0), 0, 0, 0
+    for f in held:
+        coin = f["instrument"]
+        pos, stop = b["positions"].get(coin), _resting_stop(b, coin)
+        if not b["dexes"].get(_dex(coin), {}).get("read"):
+            unread += 1
+        elif pos is None or stop is None:
+            without += 1
+        else:
+            total, counted = total + at_the_stop(pos, stop), counted + 1
+    n = len(held)
+    tail = [f"{n} position{'s' if n != 1 else ''}"]
+    tail += [_amber(f"{without} without a stop")] if without else []
+    tail += [_amber(f"{unread} not read")] if unread else []
+    value = (f'<b class="{"neg" if total < 0 else "pos" if total > 0 else ""}">{h(money(total))}</b>' if counted
+             else f'<b class="{"amb" if unread or without else ""}">{"—" if unread or without else h(money(D(0)))}</b>')
+    risk = f'<div class="acct"><div><i>At the stops</i>{value}</div><span>{" · ".join(tail)}</span></div>'
+
+    def dex_line(d, x):
+        word = DEX_WORDS.get(d, d)
+        if x["read"]:
+            return f"{h(word)} {h(money(x['usable']).lstrip('+'))}"
+        last = f" · read {h(ui.paris(x['at_ms']))}" if x["at_ms"] else ""
+        return _amber(f"{word} {money(x['usable']).lstrip('+')}{last}" if x["usable"] is not None
+                      else f"{word} not read")
+    main, others = b["dexes"].get(""), [(d, x) for d, x in sorted(b["dexes"].items()) if d]
+    if main and main["read"]:
+        head = f'<b>{h(money(main["usable"]).lstrip("+"))}</b>'
+    elif main and main["usable"] is not None:
+        head = f'<b class="amb">{h(money(main["usable"]).lstrip("+"))}</b>'
+    else:
+        head = '<b class="amb">—</b>'
+    sub = " · ".join([dex_line("", main) if main and not main["read"] else h(DEX_WORDS[""])]
+                     + [dex_line(d, x) for d, x in others])
+    return risk + f'<div class="acct"><div><i>Usable</i>{head}</div><span>{sub}</span></div>'
+
+
+def positions_body(fiches, *, marks, capture, book=None) -> str:
+    """POSITIONS. Given `book` (`book()`, swing trader experience mandate, lot 2): « At the stops » and « Usable » first,
+    each row its « to the stop » — « no stop resting » in amber —, and on a desktop Stop, At the stop and To the
+    stop; without, as before."""
     ctx = (capture or {}).get("ctx", {})
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
-    body = ('<div class="ptitle">Positions</div>'
-            '<div class="lh"><span>Asset · 24h volume</span><span>Price · PnL</span></div>')
+    body = '<div class="ptitle">Positions</div>' + (_risk_cards(held, book) if book is not None else "")
+    body += '<div class="lh"><span>Asset · 24h volume</span><span>Price · PnL</span></div>'
+    if book is not None:
+        body += ('<div class="lh d"><span class="grow">Asset</span><span class="col st"></span><span class="col">24h vol</span>'
+                 '<span class="col">Last price</span><span class="col">Target</span><span class="col">PnL</span>'
+                 '<span class="col">Stop</span><span class="col">At the stop</span><span class="col">To the stop</span></div>')
     for f in held:
-        mark = marks.get(f["instrument"])
+        coin = f["instrument"]
+        mark = marks.get(coin)
         change = ui.change_pct(f, mark)
-        body += ui._row(f, "position", price=price_text(mark) if mark is not None else "price unavailable",
-                        volume=ui.volume_text(ctx[f["instrument"]][4]) if f["instrument"] in ctx else "",
-                        figure="—" if change is None else market.pct_text(change, "0.01"),
-                        fig_class="pos" if change and change > 0 else "neg" if change and change < 0 else "",
-                        grey=False, href=ui.page_href(f), net="test")
+        price = price_text(mark) if mark is not None else "price unavailable"
+        volume = ui.volume_text(ctx[coin][4]) if coin in ctx else ""
+        figure = "—" if change is None else market.pct_text(change, "0.01")
+        fig_class = "pos" if change and change > 0 else "neg" if change and change < 0 else ""
+        extra, sub = None, None
+        if book is not None:
+            pos, stop = book["positions"].get(coin), _resting_stop(book, coin)
+            read = book["dexes"].get(_dex(coin), {}).get("read")
+            at = at_the_stop(pos, stop) if read and pos and stop is not None else None
+            to = to_the_stop(pos, stop, mark) if at is not None and mark is not None else None
+            if not read:
+                sub = _amber("stop not read")
+            elif stop is None:
+                sub = _amber("no stop resting")
+            else:
+                sub = h(f"{money(to)} to the stop") if to is not None else h(f"stop {price_text(stop)}")
+            cell = lambda x: (f'<span class="col {"neg" if x < 0 else "pos" if x > 0 else ""}">{h(money(x))}</span>'
+                              if x is not None else '<span class="col"></span>')
+            extra = (ui._cols(f, "position", price=price, volume=volume, figure=figure, fig_class=fig_class)
+                     + f'<span class="col">{h(price_text(stop)) if stop is not None else _amber("none")}</span>'
+                     + cell(at) + cell(to))
+        body += ui._row(f, "position", price=price, volume=volume, figure=figure, fig_class=fig_class,
+                        grey=False, href=ui.page_href(f), net="test", extra_cols=extra, sub_html=sub)
     if not held:
         body += '<div class="empty">No position open.</div>'
     return body
@@ -443,8 +593,13 @@ def ended_page(f, *, candles) -> str:
     return ui.shell(f"{ui.short(coin)} plan", "Journal", body, tabs=False)
 
 
+def ms_now() -> int:
+    import time
+    return int(time.time() * 1000)
+
+
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
-          journal=None, tops=None, read_funding=None) -> dict:
+          journal=None, tops=None, read_funding=None, read_book=None) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
@@ -473,8 +628,12 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
             got = net_of(v, market.orders_of(journal, v, entry_avg=((summary[i].get("entry") or {}).get("avg"))),
                          known, funding_rows)
             nets[i] = got or {}
+    #: WHAT I RISK (swing trader experience mandate, lot 2): the book read on Hyperliquid at each render
+    held = [f["instrument"] for f in positions if ui.is_open(f)]
+    b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
+        if address and read_book is not None else None
     files = {"positions.html": ui.shell("Positions", "Positions",
-                                        positions_body(positions, marks=marks, capture=capture)),
+                                        positions_body(positions, marks=marks, capture=capture, book=b)),
              "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes,
                                                                          nets=nets)),
              "performance.html": ui.shell("Performance", "Performance", performance_body(
