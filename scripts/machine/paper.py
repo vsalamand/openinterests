@@ -30,6 +30,7 @@ from openinterests.research.machine.l4 import registry  # noqa: E402
 from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
     TransportTelegram)
 from openinterests.research.momentum_breakout import pages as mb_pages  # noqa: E402
+from openinterests.research.momentum_breakout import trades as mb_trades  # noqa: E402
 from openinterests.research.paper import dashboard  # noqa: E402
 from openinterests.research.paper import derive as dv  # noqa: E402
 from openinterests.research.paper.market import Market  # noqa: E402
@@ -123,7 +124,9 @@ def _render_live(snap, paper_dir) -> None:
                                                  rendered_ms=int(maintenant * 1000),
                                                  marks=live["marks"], strategy_dexes=dexes,
                                                  label=lambda e: (words.LABELS.get(e) or (e,))[0],
-                                                 top=trade_top.tops))
+                                                 top=trade_top.tops,
+                                                 #: WHAT I RISK, read on Hyperliquid (swing trader experience mandate, lot 2)
+                                                 read_book=mb_trades.read_book))
         except Exception:                               # noqa: BLE001
             logging.getLogger(__name__).exception("momentum live pages not rendered")
         #: THE STRATEGIES PAGES (Strategy Editor): the store read, never written; reached at

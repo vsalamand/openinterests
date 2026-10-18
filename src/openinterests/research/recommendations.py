@@ -237,7 +237,10 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
         "rec_signal": {"close_ms": _ms(r.get("close")), "verdicts": r.get("verdicts") or [],
                        "trigger": r.get("trigger"),
                        #: A VERSION ON ITS UNITS' CLOSES: its configuration, for the Why's Setup (timeframe mandate)
-                       **({"configuration": r["configuration"]} if r.get("configuration") else {})},
+                       **({"configuration": r["configuration"]} if r.get("configuration") else {}),
+                       #: THE PRICE IT WAS SENT AT (swing trader experience mandate, lot 3), noted with its list
+                       **({"signal_price": e["price"]} if (e := next((x for x in events if x.get("kind") == "signal_price"),
+                                                                       None)) else {})},
         #: THE RULE AFTER THE FILL the record carries (lot 6b); none: held to the stop or the Target
         "exit_rule": r.get("exit_rule"),
         **_min_rr(r),

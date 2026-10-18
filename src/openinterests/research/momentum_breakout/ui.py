@@ -177,10 +177,24 @@ body.detail{padding-bottom:0}
 .jseg{display:flex;gap:4px;margin:12px 16px 0;padding:4px;border-radius:12px;background:#111113;border:1px solid #1F1F24}
 .jseg .sg{flex:1;min-height:36px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font-family:inherit;font-size:14px;font-weight:500;padding:0}
 .jseg .sg.sgon{background:#232327;color:#F2F2F0}
+.chips{display:flex;gap:6px;margin:10px 16px 0;overflow-x:auto;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chips .ch{flex:none;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid #26262B;background:transparent;color:#9A9A96;font-family:inherit;font-size:13.5px;white-space:nowrap}
+.chips .ch.on{background:#232327;border-color:#232327;color:#F2F2F0}
+.row.vrow{padding-left:32px;min-height:0}.row.vrow .name{font-size:14.5px;color:#C8C8C4}
+.acct.exec .xs{flex:1;display:grid;gap:6px}.acct.exec .xt{margin-bottom:2px}
+.acct.exec .xl{display:flex;align-items:baseline;gap:10px}.acct.exec .xl i{flex:1;text-transform:none;letter-spacing:0;font-size:15px;color:#C8C8C4}
+.acct.exec .xl b{font-size:20px;margin:0}.acct.exec .xl span{font-size:13px}
 .acct{margin:12px 16px 0;padding:16px;border-radius:14px;background:#111113;border:1px solid #1F1F24;display:flex;justify-content:space-between;align-items:flex-end}
 .acct i{display:block;font-style:normal;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#8C8C88}
 .acct b{display:block;font-size:30px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
 .acct span{font-size:14px;color:#9A9A96}
+.amb,.acct b.amb{font-style:normal;color:#F0A93B}
+.acct.stack{display:block}.acct.stack b{white-space:nowrap}.acct.stack>span{display:block;margin-top:6px}
+.acct.risk{flex-wrap:wrap}.acct.risk .sides{flex-basis:100%;display:flex;gap:18px;margin-top:10px;padding-top:10px;border-top:1px solid #1F1F24;font-size:14px;color:#9A9A96}
+.acct.risk .sides b{display:inline;font-size:15px;font-weight:600;margin:0 0 0 6px;color:#F2F2F0}
+.acct.usable{display:block}.acct.usable .dexl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:8px}
+.acct.usable .dexl span{font-size:14px;color:#9A9A96}.acct.usable .dexl b{display:block;margin:0;font-size:17px;text-align:right}
+.acct.usable .dexl.main b{font-size:30px}.acct.usable .dexl b.amb{font-size:15px;font-weight:500}
 .empty{padding:28px 16px;font-size:15px;color:#9A9A96}
 .sbar{display:flex;align-items:center;gap:12px;padding:12px 16px 10px}
 .sfield{flex:1;display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:12px;
@@ -209,6 +223,7 @@ nav.desk{display:none}
 .acctmenu a{display:flex;align-items:center;min-height:44px;padding:0 10px;border-radius:8px;font-size:15px;color:#F2F2F0}
 @media(hover:hover){.acctmenu a:hover{background:#1F1F24}}
 @media(min-width:900px){
+ .posx .col{width:104px}.posx .col.st{display:none}.posx .lh.d{gap:12px}
  body{padding-bottom:40px}
  nav.tabs{display:none}
  nav.desk{display:flex;gap:6px}
@@ -528,7 +543,7 @@ def plan_cols(f, *, values, before, price, volume, figure, fig_class) -> str:
             f'<span class="col n {fig_class}" data-fig>{h(figure)}</span>')
 
 
-def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None):
+def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None, sub_html=None):
     extra_cols = extra_cols if extra_cols is not None else _cols(f, kind, price=price, volume=volume, figure=figure,
                                                                    fig_class=fig_class)
     data = (f' data-net="{net}" data-coin="{h(f["instrument"])}" data-kind="{kind}"'
@@ -539,7 +554,9 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
     pill = '<span class="pill">● Open</span>' if kind == "position" else ""
     inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{side_pill(f)}{pill}</div>'
              #: MARKETS: THE STRATEGY ON ITS OWN LINE under the market, the OI under it on a phone (Vincent, 2026-10-14)
-             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_line(f))}</span></div></div>'
+             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_line(f))}</span></div>'
+                #: A LINE OF ITS OWN UNDER THE STRATEGY, written by the caller (Positions' « to the stop », swing lot 2)
+                + (f'<div class="sub oi">{sub_html}</div>' if sub_html is not None else "") + '</div>'
                 if sub is None else
                 f'<div class="sub named"><span class="by">{h(strategy_line(f))}</span></div><div class="sub oi">{h(sub)}</div></div>')
              + f'{extra_cols}'
