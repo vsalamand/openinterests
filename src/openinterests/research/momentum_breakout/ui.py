@@ -180,6 +180,10 @@ body.detail{padding-bottom:0}
 .chips{display:flex;gap:6px;margin:10px 16px 0;overflow-x:auto;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chips .ch{flex:none;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid #26262B;background:transparent;color:#9A9A96;font-family:inherit;font-size:13.5px;white-space:nowrap}
 .chips .ch.on{background:#232327;border-color:#232327;color:#F2F2F0}
+.row.vrow{padding-left:32px;min-height:0}.row.vrow .name{font-size:14.5px;color:#C8C8C4}
+.acct.exec .xs{flex:1;display:grid;gap:6px}.acct.exec .xt{margin-bottom:2px}
+.acct.exec .xl{display:flex;align-items:baseline;gap:10px}.acct.exec .xl i{flex:1;text-transform:none;letter-spacing:0;font-size:15px;color:#C8C8C4}
+.acct.exec .xl b{font-size:20px;margin:0}.acct.exec .xl span{font-size:13px}
 .acct{margin:12px 16px 0;padding:16px;border-radius:14px;background:#111113;border:1px solid #1F1F24;display:flex;justify-content:space-between;align-items:flex-end}
 .acct i{display:block;font-style:normal;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#8C8C88}
 .acct b{display:block;font-size:30px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}

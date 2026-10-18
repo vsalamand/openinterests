@@ -514,6 +514,87 @@ def performance_body(fiches, *, summary, closes, positions, nets=None) -> str:
     return _performance_gross(fiches, summary=summary, closes=closes, positions=positions)
 
 
+def worst_run(rs) -> "D | None":
+    """THE WORST RUN (swing trader experience mandate §2, lot 2): the most negative sum of consecutive R, in R, in the
+    trades' order; None when no run loses."""
+    worst, run = D(0), D(0)
+    for r in rs:
+        run = min(D(0), run + D(str(r)))
+        worst = min(worst, run)
+    return worst if worst < 0 else None
+
+
+def execution(f, summary) -> dict:
+    """THE TWO MEASURES OF AN ENTRY (§1), over the initial risk, « positive = better for the trader »: since signal =
+    side × (signal − limit) ÷ |fill − initial stop|, limit → fill = side × (limit − fill) ÷ the same — the quantity
+    cancels out. None where a price is not recorded: the signal's from lot 3 on (« — » before)."""
+    t = summary.get((f.get("approval") or {}).get("intention_id")) or {}
+    fill, limit = (t.get("entry") or {}).get("avg"), t.get("limit")
+    if fill is None or limit is None:
+        return {"since_signal": None, "limit_fill": None}
+    side = D(-1) if ui.is_short(f) else D(1)
+    fill, limit = D(str(fill)), D(str(limit))
+    risk = abs(fill - D(str(f["initial_stop"])))
+    if not risk:
+        return {"since_signal": None, "limit_fill": None}
+    signal = (f.get("rec_signal") or {}).get("signal_price")
+    return {"since_signal": None if signal is None else side * (D(str(signal)) - limit) / risk,
+            "limit_fill": side * (limit - fill) / risk}
+
+
+def r2(x) -> str:
+    """An execution's measure in R, to the hundredth — a few hundredths are its whole size: « +0.03R », « −0.07R »."""
+    x = D(str(x)).quantize(D("0.01"))
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)}R'
+
+
+def _mean(xs) -> "D | None":
+    return sum(xs, D(0)) / len(xs) if xs else None
+
+
+def _execution_card(trades_, summary) -> str:
+    """« Execution » in two lines, each its label and its value: the mean « since signal » and the mean « limit →
+    fill », with the number of fills measured (2bis: two lines, UX 1)."""
+    ms_ = [execution(f, summary) for f in trades_]
+    since = [m["since_signal"] for m in ms_ if m["since_signal"] is not None]
+    fill = [m["limit_fill"] for m in ms_ if m["limit_fill"] is not None]
+    line = lambda label, v, tail="": (f'<div class="xl"><i>{label}</i><b>{h(r2(v)) if v is not None else "—"}'
+                                       f'</b>{tail}</div>')
+    return ('<div class="acct exec"><div class="xs"><i class="xt">Execution</i>'
+            + line("Since signal", _mean(since))
+            + line("Limit → fill", _mean(fill), f'<span>{len(fill)} fill{"s" if len(fill) != 1 else ""}</span>')
+            + "</div></div>")
+
+
+def _version_rows(name, taken, summary) -> str:
+    """ONE LINE PER VERSION of a strategy (§2): « v1 », the net and the count beside, « avg xR · worst run −yR ·
+    Target 3 · Stop 2 » under."""
+    by = {}
+    for x in taken:
+        if ui.strategy_name(x[1]) == name:
+            by.setdefault(version_of(x[1]), []).append(x)
+    out = ""
+    for v, xs in sorted(by.items(), key=lambda kv: -(kv[0] or 0)):
+        xs = sorted(xs, key=lambda x: x[0])
+        rs = [D(str(x[3])) for x in xs if x[3] is not None]
+        known = [x[2] for x in xs if x[2] is not None]
+        net = sum(known, D(0)) if known else None
+        motifs = {}
+        for x in xs:
+            m = motif(summary, x[1])
+            if m:
+                motifs[m] = motifs.get(m, 0) + 1
+        avg, worst = _mean(rs), worst_run(rs)
+        sub = " · ".join(([f"avg {market.r_text(avg)}"] if avg is not None else [])
+                         + ([f"worst run {market.r_text(worst)}"] if worst is not None else [])
+                         + [f"{k} {n}" for k, n in sorted(motifs.items(), key=lambda kv: (-kv[1], kv[0]))])
+        out += (f'<div class="row ledger vrow"><div class="mid"><div class="name">{"v" + str(v) if v is not None else "—"}</div>'
+                f'<div class="sub">{h(sub)}</div></div><div class="end"><div class="px '
+                f'{"sec" if net is None or net == 0 else "neg" if net < 0 else "pos"}">{h(money(net)) if net is not None else "—"}'
+                f'</div><div class="fig sec">{len(xs)} trade{"s" if len(xs) != 1 else ""}</div></div></div>')
+    return out
+
+
 def performance_net(fiches, *, summary, closes, positions, nets) -> str:
     """PERFORMANCE NET, PER STRATEGY AND FOR THE PORTFOLIO (swing product mandate, revision 4, lot 4): two readings
     never summed — the trades executed, net after fills, fees and the funding really paid, and the reference plans
@@ -539,6 +620,8 @@ def performance_net(fiches, *, summary, closes, positions, nets) -> str:
               f'</b></div><span>{won} won · {lost} lost</span></div>'
             + f'<div class="acct"><div><i>Open</i><b>{held}</b></div>'
               f'<span>{"position" if held == 1 else "positions"}</span></div>'
+            #: HOW THE ENTRIES WERE MADE (swing trader experience mandate, lot 2)
+            + _execution_card([x[1] for x in taken], summary)
             + '<div class="lh"><span>Strategy · Reference</span><span>Executed</span></div>')
     names = sorted(set(got["executed"]["by_strategy"]) | set(got["reference"]["by_strategy"]),
                    key=lambda k: (-got["executed"]["by_strategy"].get(k, {"n": 0})["n"], k))
@@ -553,7 +636,7 @@ def performance_net(fiches, *, summary, closes, positions, nets) -> str:
                  f'<div class="sub">{h(ref_text)}</div></div>'
                  f'<div class="end"><div class="px {"sec" if v is None else "neg" if v < 0 else "pos" if v > 0 else "sec"}">'
                  f'{h(money(v)) if v is not None else "—"}</div><div class="fig sec">{h(ledger.count_text(e, "trade"))}'
-                 f'</div></div></div>')
+                 f'</div></div></div>' + _version_rows(name, taken, summary))
     if not names:
         body += '<div class="empty">No trade closed yet.</div>'
     return body
