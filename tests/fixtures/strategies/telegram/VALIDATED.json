@@ -8,7 +8,7 @@
   "rec-card-time-exit": "b6062f22611ce46970e2b2ec968f74b58dd288b8963dd87b24cd6a269a159db6",
   "rec-confirmation": "c55ac2eb08f72690d90756b68e31ba8f3b2a1156787e5c2e2fc0198ef1408b46",
   "rec-list": "8466f0f7b669dd5785cc2398904673ecbc3d34fe1d0e925ec483ee16c8f675d0",
-  "rec-list-orders-on": "baf2421b29f418beca61ea6a0c94d50d556ecf12435414b4b2492e3c922b3abd"
+  "rec-list-orders-on": "a6851b8addb24237ce067faa195d2e6fdec18f8abdea2c34ed548a7616704f0d"
  },
  "validated": {
   "by": "Vincent",
@@ -80,6 +80,16 @@
    "states": [
     "rec-list-orders-on",
     "rec-list"
+   ]
+  },
+  {
+   "at": "2026-10-18",
+   "by": "Vincent",
+   "words": "« Le modèle Setup Daily → Entry 1H fonctionne. Conserver l'organisation générale des pages » ; « obtenir une CI verte sur l'assemblage final après mise à jour des références validées »",
+   "why": "checkpoint B of the timeframe chantier (reviews 27-timeframe-checkpoint-b): the list's moment « Close · 00:00 Paris » in the place of « 4h close · », a pass now being hourly",
+   "from": "PR #1012 (timeframe mandate, lot 7b)",
+   "states": [
+    "rec-list-orders-on"
    ]
   }
  ]
