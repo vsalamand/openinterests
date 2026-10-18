@@ -106,3 +106,22 @@ def test_the_units_are_said_from_markets_and_the_telegram_list_on(root):
     assert ui.unit_pair(before) == ""
     text = rt.list_text({"moment": "Close · 06:00 Paris", "at_ms": BREAK}, [{"r": r, "state": "to decide", "rr": "2.1"}], now_ms=BREAK + H)
     assert f"<b>{rt.strategy_label(r)} · Long · Daily → 1H</b>" in text
+
+
+def test_last_scan_is_the_engine_s_last_pass_that_judged_a_strategy_in_service(root):
+    """Timeframe mandate §5, lot 6: Momentum's detection retired, Markets' « Last scan » is the engine's — the last
+    close a pass judged a strategy in service at; an hour that judged none keeps it."""
+    from openinterests.research.momentum_breakout import pages, ui
+    from tests.test_strategies_hourly_engine import pass_at
+    assert pages._last_pass(root) is None
+    put_in_service(root)
+    pass_at(root, CONF)
+    assert pages._last_pass(root) == CONF
+    pass_at(root, BREAK)                                                             # its 1H entry: judged
+    assert pages._last_pass(root) == BREAK
+    from openinterests.research.strategies import store
+    store.deactivate(root, "pullback", now="2026-10-01T00:00:00.000Z")
+    pass_at(root, BREAK + H)                                                         # none in service: kept
+    assert pages._last_pass(root) == BREAK
+    body = ui.screener_body([], scan=None, capture=None, testnet_marks={}, now_ms=BREAK + 2 * H, last_scan_ms=BREAK)
+    assert f"Last scan {ui.paris(BREAK)} Paris" in body

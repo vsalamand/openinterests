@@ -10,6 +10,25 @@ from decimal import Decimal as D
 from pathlib import Path
 
 DIR = "recommendations"
+CLOSES = "closes.jsonl"
+
+
+def last_pass(root) -> "dict | None":
+    """THE ENGINE'S LAST PASS THAT JUDGED A STRATEGY IN SERVICE (timeframe mandate §5, lot 6: /scan answers it, the
+    detection's scans retired): its close record, read as written (`strategies.engine`); None before any."""
+    p = Path(root) / DIR / CLOSES
+    try:
+        lines = p.read_text().splitlines()
+    except OSError:
+        return None
+    for x in reversed(lines):
+        try:
+            e = json.loads(x)
+        except ValueError:
+            continue
+        if e.get("status") == "done" and e.get("strategies"):
+            return e
+    return None
 SENT = "telegram-sent.json"
 
 

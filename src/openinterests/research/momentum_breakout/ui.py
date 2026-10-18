@@ -551,14 +551,16 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
 
 
 def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
-                  next_close_ms: "int | None" = None) -> str:
+                  next_close_ms: "int | None" = None, last_scan_ms: "int | None" = None) -> str:
     """The home page's body: header, then the plans tradable now (Vincent, 2026-10-13): no position — Positions
     lists them —, no plan whose stop the price has crossed, none on a market where a position is open, whatever
     its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's.
     ORDERED BY OPEN INTEREST IN DOLLARS (Vincent, 2026-10-13, never by RR), a Long before a Short at equal level;
     `oi_before`: `{coin: open interest}` of the capture 24 hours before, the OI 24h column's base."""
     ctx = (capture or {}).get("ctx", {})
-    last = scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None
+    #: THE LAST PASS OF THE ENGINE THAT JUDGED A STRATEGY IN SERVICE (timeframe mandate §5, lot 6), given; the
+    #: latest detection's otherwise
+    last = last_scan_ms if last_scan_ms is not None else (scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None)
     #: THE NEXT PASS THAT JUDGES A STRATEGY IN SERVICE (timeframe mandate §4), given; the next 4h close otherwise
     nxt = next_scan_ms(now_ms) if next_close_ms is None else next_close_ms + SCAN_DELAY_MS
     head = (f'<div class="stratrow"><span class="grow"></span>'
@@ -638,11 +640,12 @@ def assets() -> dict:
 
 
 def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
-          next_close_ms: "int | None" = None) -> dict:
+          next_close_ms: "int | None" = None, last_scan_ms: "int | None" = None) -> dict:
     """The pages of the frozen UX this delivery writes: the Screener at the home page and at its former
     address, and the search. Positions is `trades.pages`' — one source (2026-10-13)."""
     home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
                                                        testnet_marks=testnet_marks, now_ms=now_ms, held=held,
-                                                       oi_before=oi_before, next_close_ms=next_close_ms))
+                                                       oi_before=oi_before, next_close_ms=next_close_ms,
+                                                       last_scan_ms=last_scan_ms))
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}

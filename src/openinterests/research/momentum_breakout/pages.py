@@ -238,6 +238,15 @@ def _excluded_rows(record, *, hidden) -> str:
 NEXT_PASS = Path("recommendations") / "next-pass.json"
 
 
+def _last_pass(root) -> "int | None":
+    """The last close a pass of the engine judged a strategy in service at (Markets' « Last scan »), as written; None
+    before any."""
+    try:
+        return int(json.loads((Path(root) / NEXT_PASS).read_text())["last_ms"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _next_close(root, now_ms: int) -> "int | None":
     """The next close a pass judges a strategy in service at, as the engine's last pass wrote it, if still ahead;
     None otherwise — the next 4h close then, as before."""
@@ -933,7 +942,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
         now_ms=rendered_ms, held=set(acct["positions"]) if acct else set(),
         oi_before=capture.open_interests_at(root, rendered_ms - capture.D_MINUS_1_MS),
-        next_close_ms=_next_close(root, rendered_ms)))
+        next_close_ms=_next_close(root, rendered_ms), last_scan_ms=_last_pass(root)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile

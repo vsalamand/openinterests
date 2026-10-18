@@ -382,12 +382,20 @@ def next_close_ms(root, now_ms: int) -> "int | None":
 NEXT_FILE = "next-pass.json"
 
 
-def _note_next(root, now_ms: int) -> None:
-    """The next close a pass judges a version in service at, for the pages (`momentum_breakout.pages`)."""
+def _note_next(root, now_ms: int, judged_ms: "int | None" = None) -> None:
+    """The next close a pass judges a version in service at, for the pages (`momentum_breakout.pages`), and the
+    last one a pass judged one at (`last_ms`, Markets' « Last scan » — Momentum's detection retired, timeframe
+    mandate §5, lot 6): this pass's close when it judged, the one before otherwise."""
     p = _dir(root) / NEXT_FILE
     p.parent.mkdir(parents=True, exist_ok=True)
+    if judged_ms is None:
+        try:
+            judged_ms = json.loads(p.read_text()).get("last_ms")
+        except (OSError, ValueError, AttributeError):
+            judged_ms = None
     tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(json.dumps({"close_ms": next_close_ms(root, now_ms)}))
+    tmp.write_text(json.dumps({"close_ms": next_close_ms(root, now_ms),
+                               **({"last_ms": int(judged_ms)} if judged_ms is not None else {})}))
     import os
     os.replace(tmp, p)
 
@@ -456,7 +464,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
                              **({"judged": due(d, close_ms) or "pending"} if doc.last_closed(d) else {})} for d in docs],
              "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
     _note_close(root, entry)
-    _note_next(root, now_ms)
+    _note_next(root, now_ms, close_ms if docs else None)
     _end_pass(root, close_ms)
     return dict(entry, observed=seen) if watched else entry
 
