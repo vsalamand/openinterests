@@ -184,14 +184,15 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
             + (_row("Exit rule", h(xr.text(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
-            + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare")
-            #: THE BOOK AFTER THIS TRADE (swing trader experience mandate, D1): one line, signed, read with the quote
-            + _row("At the stops after", "", cls="oi-sk", attrs=' aria-busy="true" data-q="after"'))
+            + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare"))
+    #: THE BOOK AFTER THIS TRADE (swing trader experience mandate, D1): one line, signed, read with the quote — under
+    #: this trade's own risk
+    after = _row("At the stops after", "", cls="oi-sk", attrs=' aria-busy="true" data-q="after"')
     if n["qty"] is None:
-        rows += _row("Risk", "—") + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
+        rows += _row("Risk", "—") + after + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
     else:
         risk = n["qty"] * abs(basis - stop)
-        rows += (_row("Risk", f"${_q(risk):,}", attrs=' data-q="risk"')
+        rows += (_row("Risk", f"${_q(risk):,}", attrs=' data-q="risk"') + after
                  + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
                         attrs=' data-q="size"'))
     rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
