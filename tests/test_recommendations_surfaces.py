@@ -62,20 +62,40 @@ def test_a_recommendation_is_a_markets_row_and_the_frozen_trade_page_like_a_mome
     assert ">Mainnet<" not in page
 
 
-def test_the_script_refuses_without_its_settings_and_sends_nothing_now(tmp_path):
-    """Since 2026-10-10 the lists and cards go through Momentum's validated path, sent by the
-    notifier each minute (`recommendations_telegram`): the old minimal card is never sent."""
+def test_the_script_refuses_without_its_settings_or_next_to_a_key_and_runs_with_them(tmp_path, capsys):
+    """Timeframe mandate §5, lot 6: this script is THE notifier now (Momentum's retired) — it no longer does nothing.
+    Refused (2) without any one of its four settings or next to anything that names a key; with them, a run (0):
+    the recommendation's list is held for its card's picture, and the run says what it did."""
     import importlib.util
     from pathlib import Path
+    from tests.l4_telegram_double import TelegramDouble
     spec = importlib.util.spec_from_file_location("rns", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "recommendations_notify.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    assert m.main([], {"OI_MOMENTUM_DIR": str(tmp_path)}) == 2
+    (tmp_path / "approval").mkdir()
     write(tmp_path, rec())
-    got = []
-    assert m.main([], {"OI_MOMENTUM_DIR": str(tmp_path), "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "7"},
-                  clock=lambda: NOW / 1000, sender=lambda *a, **k: got.append(a)) == 0
-    assert got == []
+    environ = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_APPROVAL_DIR": str(tmp_path / "approval"),
+               "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "7"}
+    double = TelegramDouble(jeton="t", chat=7)
+
+    class NoRun:
+        """The cards' pictures unit, never going: the list waits for its picture."""
+        def active(self):
+            return False
+
+        def start(self):
+            return None
+    for name in environ:
+        assert m.main({k: v for k, v in environ.items() if k != name}, transport=double,
+                      clock=lambda: NOW / 1000, pictures=NoRun()) == 2, name
+    assert m.main({**environ, "HL_AGENT_KEY": "x"}, transport=double, clock=lambda: NOW / 1000,
+                  pictures=NoRun()) == 2
+    assert m.main({**environ, "OI_TG_CHAT_AGENT": "not-a-chat"}, transport=double, clock=lambda: NOW / 1000,
+                  pictures=NoRun()) == 2
+    assert not double.envoyes and "refused: " in capsys.readouterr().err
+    assert m.main(environ, transport=double, clock=lambda: NOW / 1000, pictures=NoRun()) == 0
+    assert capsys.readouterr().out.startswith("recommendations: ")
+    assert not double.envoyes                                   # held: no picture yet, no run of the pictures
 
 
 def test_a_trade_running_keeps_its_page_after_the_recommendation_s_validity():

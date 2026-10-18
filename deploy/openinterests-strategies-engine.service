@@ -19,11 +19,8 @@ StartLimitBurst=3
 Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
-# AFTER MOMENTUM'S DETECTION: at a 4h close, wait for its record of this close until 5 min after the close, then
-# read anyway — one shared read budget (reads/) either way. A DEADLINE FROM THE CLOSE (objection on #1008, Vincent,
-# 2026-10-18): the first attempt, started at :02, waits 3 min at most and keeps 12 of its 15 to judge; a retry
-# judges at once; any other hour never waits
-Environment=OI_WAIT_DETECTION_S=300
+# NO WAIT FOR MOMENTUM'S DETECTION, RETIRED (timeframe mandate §5, lot 6): every strategy in service, Momentum's v6
+# included, is judged on the engine's own reads — one shared read budget (reads/)
 # THE APPROVAL'S REGISTERS, READ ONLY: which recommendations were declined (one open recommendation per
 # configuration, timeframe mandate §3.4) — a path, no key, no token
 Environment=OI_APPROVAL_DIR=/var/lib/openinterests/approval

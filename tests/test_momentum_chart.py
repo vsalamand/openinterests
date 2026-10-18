@@ -122,7 +122,9 @@ def test_the_picture_is_really_drawn_by_a_headless_browser(tmp_path):
     assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) > 10_000
 
 
-def test_the_pictures_run_after_each_detection_without_key_and_bounded_in_memory():
+def test_the_pictures_run_after_each_pass_without_key_and_bounded_in_memory():
+    """Started after each pass of the engine and of « Scan now » — the detection that started them is retired
+    (timeframe mandate §5, lot 6) —, installed with the engine's units."""
     import re
     deploy = Path(__file__).resolve().parents[1] / "deploy"
     unit = (deploy / "openinterests-momentum-charts.service").read_text()
@@ -130,8 +132,10 @@ def test_the_pictures_run_after_each_detection_without_key_and_bounded_in_memory
     assert "EnvironmentFile" not in keys and "testnet.env" not in unit
     assert keys["MemoryMax"] == "600M" and keys["Type"] == "oneshot"
     assert "scripts/machine/momentum_charts.py" in keys["ExecStart"]
-    assert "systemctl start --no-block openinterests-momentum-charts.service" in \
-        (deploy / "openinterests-momentum-detect.service").read_text()
+    for name in ("openinterests-strategies-engine.service", "openinterests-strategies-scan.service"):
+        assert "ExecStartPost=/bin/systemctl start --no-block openinterests-momentum-charts.service" in \
+            (deploy / name).read_text().splitlines(), name
+    assert "openinterests-momentum-charts.service" in (deploy / "install-strategies-engine.sh").read_text()
     assert "openinterests-momentum-charts.service" in (deploy / "install-momentum.sh").read_text()
 
 

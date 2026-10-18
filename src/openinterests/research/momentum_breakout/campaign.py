@@ -87,15 +87,16 @@ _REPO = _PACKAGE.parents[1]                                # the repository: src
 
 #: THE UNITS ON THE ORDER PATH (Vincent, 2026-10-15: the digest covered every unit, 221 files, and any page
 #: fix closed the campaign). The trader sends; the approval service decides (Approve, Confirm, the web desk);
-#: the detection writes a Momentum plan's prices; the follow writes the plan states that gate a proposal and an
-#: exit; the notifier seals the proposal a Confirm authorizes; the engine writes the recommendations' prices.
+#: the follow writes the plan states that gate a proposal and an exit; the recommendations' notifier seals the
+#: proposal a Confirm authorizes; the engine writes the recommendations' prices (Momentum's detection and notifier
+#: retired, timeframe mandate §5, lot 6).
 #: Joined at every read by any unit given the Testnet key (`KEY_DIR`: it can send, whatever its name) and by any
 #: unit running one of their scripts (the Scan-now unit runs the engine's), and by any unit writing data the order
 #: path reads (`data_writers`: the open-interest capture, the scans, the cards' pictures, the strategies' store…).
 #: The others — the pages, the admin, the dashboard, the spot collector, the watch, the alerts — are not pinned.
 ORDER_UNITS = ("openinterests-momentum-trader.service", "openinterests-approval.service",
-               "openinterests-momentum-detect.service", "openinterests-momentum-follow.service",
-               "openinterests-momentum-notify.service", "openinterests-strategies-engine.service")
+               "openinterests-momentum-follow.service", "openinterests-recommendations-notify.service",
+               "openinterests-strategies-engine.service")
 #: WHERE THE CAMPAIGN'S KEY FILE LIVES (in memory, for the campaign only): a unit reading a file there can sign
 KEY_DIR = "/run/openinterests-momentum/"
 #: THE MODULES THAT ONLY RENDER A PAGE, never entered by the closure: every module building a page of the

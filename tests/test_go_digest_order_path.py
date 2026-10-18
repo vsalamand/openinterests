@@ -2,7 +2,8 @@
 the Testnet campaign's digest covered every unit of deploy/, every script they run and their whole import
 closure — 221 files — so that any page fix closed the campaign. It now covers what decides or sends an order:
 the units that send (the trader, and any unit given the Testnet key), decide (the approval service) or write the
-figures an order carries (the detection, the follow, the notifier, the strategies' engine), the units writing data
+figures an order carries (the follow, the recommendations' notifier, the strategies' engine — Momentum's detection
+and notifier retired, timeframe mandate §5, lot 6), the units writing data
 the order path reads (the open-interest capture first), the scripts they run, and the import closure of those
 scripts and of the order path — never entering a module that only renders a page. These tests pin the cut: a
 screen changed leaves the digest; an order-path file changed, a unit that sends, or a collector writing what the
@@ -66,7 +67,9 @@ def test_a_ui_only_change_leaves_the_digest_unchanged(tmp_path, path):
     "src/openinterests/research/momentum_breakout/web_decide.py",
     "src/openinterests/research/strategies/template.py",
     "src/openinterests/research/momentum_breakout/targets.py",
-    "src/openinterests/research/momentum_breakout/detect.py",
+    #: the recommendations' notifier's module, which seals the proposal a Confirm authorizes (in place of the
+    #: detection's, off the order path since its units were retired — timeframe mandate §5, lot 6)
+    "src/openinterests/research/recommendations_telegram.py",
     "src/openinterests/research/momentum_breakout/risk.py",
     "scripts/machine/momentum_trader.py",
     "scripts/machine/approval.py",
@@ -82,7 +85,9 @@ def test_an_order_path_change_changes_the_digest(tmp_path, path):
 
 @pytest.mark.parametrize("unit", ["openinterests-dashboard.service", "openinterests-spot-trades.service",
                                   "openinterests-admin.service", "openinterests-momentum-watch.service",
-                                  "openinterests-recommendations-notify.service"])
+                                  #: the recommendations' notifier is an order unit since lot 6 (timeframe mandate
+                                  #: §5): the heartbeat takes its place among the units the digest leaves
+                                  "openinterests-heartbeat.service"])
 def test_a_non_order_unit_changed_leaves_the_digest_unchanged(tmp_path, unit):
     repo = _repo_copy(tmp_path)
     before = _digest(repo)
@@ -105,12 +110,13 @@ def test_a_new_unit_without_the_key_leaves_the_digest_unchanged(tmp_path):
     assert _digest(repo) == before
 
 
-#: THE ORDER UNITS: the trader sends; the approval service decides (Approve, Confirm, the web desk); the detection
-#: writes a Momentum plan's prices; the follow writes the plan states that gate a proposal and an exit; the
-#: notifier seals the proposal a Confirm authorizes; the engine writes the recommendations' prices
+#: THE ORDER UNITS: the trader sends; the approval service decides (Approve, Confirm, the web desk); the follow
+#: writes the plan states that gate a proposal and an exit; the recommendations' notifier seals the proposal a
+#: Confirm authorizes; the engine writes the recommendations' prices (Momentum's detection and notifier retired,
+#: timeframe mandate §5, lot 6)
 ORDER_UNITS = ("openinterests-momentum-trader.service", "openinterests-approval.service",
-               "openinterests-momentum-detect.service", "openinterests-momentum-follow.service",
-               "openinterests-momentum-notify.service", "openinterests-strategies-engine.service")
+               "openinterests-momentum-follow.service", "openinterests-recommendations-notify.service",
+               "openinterests-strategies-engine.service")
 
 
 @pytest.mark.parametrize("unit", ORDER_UNITS)
@@ -157,10 +163,10 @@ def test_an_order_unit_pointed_at_another_script_pins_that_script(tmp_path):
 
 
 #: THE UNITS WRITING DATA THE ORDER PATH READS, as the rule derives them from the source on 2026-10-15 — a change of
-#: this list is a change of what a campaign protects, and this test says it
+#: this list is a change of what a campaign protects, and this test says it; the opening scans' unit, which wrote
+#: scans/scan-*.json, is retired (timeframe mandate §5, lot 6)
 DATA_WRITERS = {
     "openinterests-momentum-capture.service": "asset-ctx- — the open interest the 4h detection filters on",
-    "openinterests-momentum-scan@.service": "scans/scan-*.json — read by the notifier",
     "openinterests-momentum-charts.service": "charts/ — the card's picture the notifier sends with the proposal",
     "openinterests-paper.service": "positioning.json — read through the trade's top (strategies/trade_top.py)",
     "openinterests-strategy-editor.service": "strategies/ — the strategies' store the engine reads",

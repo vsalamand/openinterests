@@ -1,12 +1,20 @@
 [Unit]
-Description=OpenInterests - recommendations' Telegram cards, each sent once, no button (activation mandate lot 3)
+# THE RECOMMENDATIONS' NOTIFIER, ONE RUN (timeframe mandate §5, lot 6) — every strategy's, Momentum's included: a
+# list per pass of an active strategy, each recommendation proposed on it in the existing Telegram approval flow
+# (the approval service keeps its buttons and its confirmation), the lists kept up to date. Run every minute by its
+# timer and started after each pass of the engine and each run of the cards' pictures: ONE UNIT, which systemd
+# never runs twice at once — the shared intentions registry has one writer of proposals. Places no order.
+Description=OpenInterests - recommendations' notifier (one run)
 OnFailure=openinterests-alert@%n.service
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 EnvironmentFile=/etc/openinterests/approval.env
+EnvironmentFile=/etc/openinterests/paper.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/recommendations_notify.py
-TimeoutStartSec=120
-MemoryMax=100M
+TimeoutStartSec=50
+MemoryMax=150M
