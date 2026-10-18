@@ -61,8 +61,10 @@ def _check(tmp_path, detected, again):
     return [(r["label"], r["rule"], r["detection"], r["now"], r["state"]) for r in tops[f["plan_id"]]["check"]["rows"]]
 
 
-WANT = [("EMA D", "EMA 21 above EMA 50", "EMA 21 0.00402 vs EMA 50 0.00391", "EMA 21 0.00404 vs EMA 50 0.00392", "pass"),
-        ("EMA D", "EMA 50 above EMA 200", "EMA 50 0.00391 vs EMA 200 0.00368", "EMA 50 0.00392 vs EMA 200 0.00397", "fail"),
+#: THE RULE NAMED ONCE, ONE FIGURE A COLUMN (designer review, 2026-10-18): the fast EMA's gap to the slow one —
+#: 0.00402 / 0.00391 − 1 = +2.8 %
+WANT = [("EMA D", "21 > 50", "+2.8 %", "+3.1 %", "pass"),
+        ("EMA D", "50 > 200", "+6.3 %", "−1.3 %", "fail"),
         ("ADX D", "≤ 20", "31.2", "29.8", "pass"),
         ("Δ 24h", "> +12 %", "−4.1 %", "−6.4 %", "pass"),
         ("Δ 24h", "< −12 %", "−4.1 %", "−6.4 %", "pass")]

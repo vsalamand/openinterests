@@ -59,6 +59,50 @@ def test_why_says_the_setup_and_the_entry_each_with_its_unit(root):
     sig = trade_top.of(f, store.load(root, "pullback", 1))
     assert sig["chart_tf"] == "1h" and [x[:2] for x in sig["events"]] == [
         ["Setup · Daily", "Pullback A-B-C"], ["Entry · 1H", "Breakout · 6-candle high"]]
-    assert sig["events"][0][2].startswith("confirmed ") and sig["events"][1][2] == trade_top.paris_day(BREAK)
+    assert sig["events"][0][2].startswith("confirmed ") and sig["events"][1][2] == f"triggered {trade_top.paris_day(BREAK)}"
     html = trade_view.event(sig)
-    assert html.count('class="ev"') == 2 and "Setup · Daily" in html and "A-B-C confirmed" not in html
+    assert "Setup · Daily" in html and "A-B-C confirmed" not in html
+
+
+def test_setup_and_entry_are_one_block_and_the_entry_s_age_is_not_the_time_left(root):
+    """Designer review (Vincent, 2026-10-18): Setup and Entry the two lines of one block, each with its date; the
+    entry's age on its line, the recommendation's validity alone in the header."""
+    from openinterests.research import recommendations as recs
+    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.research.strategies import store
+    from tests.test_strategies_hourly_engine import pass_at
+    put_in_service(root)
+    pass_at(root, CONF)
+    pass_at(root, BREAK)
+    [r] = engine.recommendations(root)
+    now = BREAK + 35 * 60_000
+    f = recs.as_fiche(r, events=[], now_ms=now)
+    sig = trade_top.of(f, store.load(root, "pullback", 1))
+    html = trade_view.event(sig, now)
+    assert html.count('class="ev') == 1 and html.count('class="what"') == 2
+    assert f"triggered {trade_top.paris_day(BREAK)} · 35 min ago" in html and "confirmed " in html
+    status = trade_view.decide_status(f, own=None, now_ms=now)
+    left = trade_view.hours(r["valid_until_ms"] - now)
+    assert f"valid until {trade_view.until_text(r['valid_until_ms'], now)}" in status and f"{left} left" in status
+    assert "ago" not in status and "signal" not in status
+
+
+def test_the_units_are_said_from_markets_and_the_telegram_list_on(root):
+    """Designer review (Vincent, 2026-10-18): the couple of units, compact, under the market and on the list's
+    subheader; a recommendation of a version before, nothing more."""
+    from openinterests.research import recommendations as recs
+    from openinterests.research import recommendations_telegram as rt
+    from openinterests.research.momentum_breakout import ui
+    from tests.test_strategies_hourly_engine import pass_at
+    put_in_service(root)
+    pass_at(root, CONF)
+    pass_at(root, BREAK)
+    [r] = engine.recommendations(root)
+    assert ui.unit_pair(r) == "Daily → 1H" == ui.unit_pair(recs.as_fiche(r, events=[], now_ms=BREAK + H))
+    assert ui.strategy_line(recs.as_fiche(r, events=[], now_ms=BREAK + H)).endswith(" · Daily → 1H")
+    at_confirmation = dict(r, trigger=dict(r["trigger"], timeframe="Daily"))
+    assert ui.unit_pair(at_confirmation) == "Daily"
+    before = {k: v for k, v in r.items() if k != "configuration"}
+    assert ui.unit_pair(before) == ""
+    text = rt.list_text({"moment": "Close · 06:00 Paris", "at_ms": BREAK}, [{"r": r, "state": "to decide", "rr": "2.1"}], now_ms=BREAK + H)
+    assert f"<b>{rt.strategy_label(r)} · Long · Daily → 1H</b>" in text
