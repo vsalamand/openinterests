@@ -854,7 +854,9 @@ class Trader:
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
-            self._cycle(ident, number, coin, "protected", stop=want)
+            #: A STOP MOVED ON THE PAGE EDITS THE TRADE'S ONE MESSAGE (lot 4): a numbered stage of its own
+            moves = sum(1 for l in t["log"] if l["event"] == "level" and l.get("set"))
+            self._cycle(ident, number, coin, f"protected:{moves}" if moves else "protected", stop=want)
             for o in live:
                 self._cancel(o["cloid"])
             return True
@@ -961,6 +963,9 @@ class Trader:
             asked = sum(1 for l in t["log"] if l["event"] in ("target_level", "reduce_sent"))
             again = sum(1 for l in t["log"] if l["event"] == "target_sale_again")
             t["log"].append(self._note("target_sale_again", intention_id=ident, qty=str(share), px=str(price)))
+            if again < asked:                               # a gesture's: the trade's one message edited
+                self._cycle(ident, number, coin, f"target_sale:{again + 1}", target_qty=share, target_px=price,
+                            target=price)
             if again >= asked:
                 self._say(f"{ident}:target_again:{k}", tn.alert(number, coin, (
                     f"Target sale not resting · placed again for {tn.qty_text(share)} at {price}")), alert=True)

@@ -428,7 +428,8 @@ def cycle(number: int, coin: str, facts: dict) -> str:
             "bought": num("bought"), "sold": num("sold"), "avg_entry": num("avg_entry"),
             "avg_exit": num("avg_exit")})
     b = lambda x: f"<b>{esc(x)}</b>"
-    lines = [_head(number, coin, CYCLE_HEADS[stage]), ""]
+    #: A GESTURE'S STAGE IS NUMBERED (« protected:2 », swing trader experience mandate, lot 4): the same heading
+    lines = [_head(number, coin, CYCLE_HEADS[stage.split(":")[0]]), ""]
     if stage == "sent":
         order = f"{qty_text(facts['qty'])} {coin}"
         lines += [f"Buy {b(order)} at once",
