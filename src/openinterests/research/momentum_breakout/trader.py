@@ -105,6 +105,8 @@ ERROR_ALERT_S = 180
 #: `number × 1000 + k` — so an order is attributed to its trade by its
 #: journal line, never by a resemblance of coin, size or side.
 PER_TRADE = 1000
+#: A MARGIN THAT COULD NOT BE READ after the fill (swing trader experience mandate, lot 1a): neither « holds » nor a fault
+NOT_READ = "not read"
 TARGET_K, CLOSE_K = 500, 900
 #: The state file is fresh this long: older, the trader is not running.
 FRESH_MS = 120_000
@@ -533,7 +535,7 @@ class Trader:
         szd = self._meta()[coin][0]
         #: THE FREE MARGIN, read once: the quote's leverage is checked on it, then set on it (2026-10-13)
         try:
-            free = self._free_margin()
+            free = self._free_margin(coin)
         except Exception as exc:                            # noqa: BLE001
             return self._no_trade(prop, f"the free margin could not be read ({type(exc).__name__})", out)
         moved = quotes.sendable(q, plan, book=ask, sz_decimals=szd, free=free,
@@ -583,9 +585,10 @@ class Trader:
                     #: THE RISK'S SHARE OF THE ALLOCATED CAPITAL it was taken on (swing product mandate, lot 4)
                     capital=plan["risk_budget"]["allocated_usd"], page=self._page(prop))
 
-    def _free_margin(self) -> D:
-        """The account's free margin, as Testnet states it (`withdrawable`)."""
-        return D(str(self.tx._info({"type": "clearinghouseState", "user": self.account})["withdrawable"]))
+    def _free_margin(self, coin: str) -> D:
+        """The account's free margin ON THE ORDER'S DEX, as Testnet states it (`withdrawable`; swing trader experience
+        mandate, lot 1a: a builder's market draws on its own DEX's margin, never the main one's)."""
+        return D(str(self.tx._info(mg.state_query(self.account, coin))["withdrawable"]))
 
     def _isolate(self, ident, coin, notional, limit, plan, short, *, free, confirmed) -> "str | None":
         """THE NEW POSITION'S MARGIN (margin.py, Vincent 2026-10-08): isolated, at the highest whole leverage
@@ -611,19 +614,24 @@ class Trader:
         """THE FILLED POSITION'S MARGIN, read once its stop protects it: isolated, and the liquidation
         Hyperliquid reports strictly beyond the stop (2026-10-13). A position without it is closed,
         with an alert, the close tried again while some is held. A failed read is read again next
-        cycle — the stop already protects."""
+        cycle — the stop already protects.
+        THREE STATES (swing trader experience mandate §1, lot 1a): verified (« holds »), NOT READ — written once while it
+        stays so, `holds: null`, never « holds », never a close, read again next cycle —, at fault (closed, alerted)."""
         checked = [l for l in t["log"] if l["event"] == "margin_checked"]
         if checked and checked[-1]["holds"]:
             return True
-        if not checked:
+        if not checked or checked[-1]["holds"] is None:
             try:
-                state = self.tx._info({"type": "clearinghouseState", "user": self.account})
+                state = self.tx._info(mg.state_query(self.account, t["coin"]))
                 pos = next(p["position"] for p in state["assetPositions"]
                            if p["position"]["coin"] == t["coin"])
                 why = mg.position_fault(pos, stop=level, short=short)
             except Exception as exc:                        # noqa: BLE001
                 log.error("margin of %s unread: %s", t["ident"], exc)
-                return True
+                if not (checked and checked[-1]["holds"] is None):
+                    t["log"].append(self._note("margin_checked", intention_id=t["ident"], coin=t["coin"],
+                                               stop=str(level), holds=None, why=NOT_READ))
+                return False
             line = self._note("margin_checked", intention_id=t["ident"], coin=t["coin"],
                               mode=pos["leverage"]["type"], liquidation=pos.get("liquidationPx"),
                               stop=str(level), entry=str(pos["entryPx"]), holds=why is None, why=why)
@@ -879,9 +887,11 @@ class Trader:
 
     def _target_sale(self, t, orders, filled, plan, szd) -> None:
         ident, number, coin = t["ident"], t["number"], t["coin"]
-        if any(o.get("kind") == "take_profit" for o in orders.values()) \
-                or any(l["event"] == "target_sale_skipped" for l in t["log"]):
+        if any(l["event"] == "target_sale_skipped" for l in t["log"]):
             return
+        sales = [o for o in orders.values() if o.get("kind") == "take_profit"]
+        if sales:
+            return self._target_again(t, sales, plan, szd)
         share, why = tn.target_share(D(str(filled)), plan, szd)
         if share is None:
             self._note("target_sale_skipped", intention_id=ident, why=why)
@@ -901,6 +911,47 @@ class Trader:
             f"the planned sale at the Target {price} was NOT placed "
             f"({res.get('why') or res['outcome']}); the stop still covers the whole "
             f"position")), alert=True)
+
+    def _target_again(self, t, sales, plan, szd) -> None:
+        """THE TARGET RECONCILED WITH HYPERLIQUID (swing trader experience mandate, lot 1a): placed again when no sale of
+        the trade rests there — READ in `frontendOpenOrders` before anything is placed, never the journal's belief —,
+        the position still open there, and no sale of the trade has executed, even in part; at most one, said by an
+        alert. A read that fails places nothing: the stop protects meanwhile."""
+        ident, number, coin = t["ident"], t["number"], t["coin"]
+        if any(o["filled"] > _EPS for o in sales):
+            return                                          # executed: never placed again
+        if any(o["oid"] is None and not o["closed"] for o in sales):
+            return                                          # one not answered yet
+        dex = mg.dex_of(coin)
+        try:
+            resting = [o for o in self.tx._info({"type": "frontendOpenOrders", "user": self.account,
+                                                 **({"dex": dex} if dex else {})})
+                       if o.get("coin") == coin and o.get("reduceOnly") and not o.get("isTrigger")]
+            held = sum((abs(D(str(p["position"]["szi"]))) for p in
+                        self.tx._info(mg.state_query(self.account, coin))["assetPositions"]
+                        if p["position"]["coin"] == coin), D(0))
+        except Exception as exc:                            # noqa: BLE001
+            log.warning("target sale of %s not read: %s", ident, exc)
+            return
+        if resting or held <= 0:
+            return
+        share, _why = tn.target_share(held, plan, szd)
+        if share is None:
+            return
+        price, k = tn.target_price(plan, szd), len(sales)
+        try:
+            res = self.ex.take_profit(coin=coin, boundary=number * PER_TRADE + TARGET_K + k,
+                                      qty=float(share), limit_px=price)
+        except ExecutionRefusal as exc:
+            res = {"outcome": "refused", "why": str(exc)}
+        if res["outcome"] == "accepted":
+            self._note("target_sale_again", intention_id=ident, qty=str(share), px=str(price))
+            self._say(f"{ident}:target_again:{k}", tn.alert(number, coin, (
+                f"Target sale not resting · placed again for {tn.qty_text(share)} at {price}")), alert=True)
+            return
+        self._say(f"{ident}:target_again_failed:{k}", tn.alert(number, coin, (
+            f"Target sale not resting · NOT placed again ({res.get('why') or res['outcome']}); the stop still "
+            f"covers the whole position")), alert=True)
 
     def _funding(self, fills) -> "list | None":
         """Hyperliquid's `userFunding` rows from the trade's first fill on, page by page (500 at most each); any
