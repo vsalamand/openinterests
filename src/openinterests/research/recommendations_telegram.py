@@ -252,6 +252,10 @@ def _state(r: dict, now_ms: int) -> str:
     return "expired" if r["status"] in ("open", "expired") else r["status"]
 
 
+#: THE EVENT OF THE PRICE A RECOMMENDATION WAS SENT AT (swing trader experience mandate, lot 3)
+SIGNAL_PRICE = "signal_price"
+
+
 def list_rr(r: dict, price) -> "D | None":
     """THE LIST'S RR AT THE PRICE READ WHEN IT IS SENT (Vincent, 2026-10-15; grouped validation: kPEPE's list read
     2.0, its card 4.2, its page 5.5): the card's and the page's own function (`ui.rr_now`); none read, no RR — never
@@ -610,6 +614,7 @@ class Notifier:
         self._testnet_info = testnet_info or _testnet_reader()
         self.transport, self.jeton, self.chat, self.now_ms, self.url = transport, jeton, chat, now_ms, url
         self.sent = []
+        self._read_px = {}
 
     def _lists_path(self) -> Path:
         return self.root / recs.DIR / LISTS
@@ -743,6 +748,12 @@ class Notifier:
             #: EACH PROPOSAL UNDER ITS OWN STRATEGY'S KEY, every one naming the list's message (2026-10-16); one whose
             #: message was not sent is not proposed: the next pass lists it
             g["recs"] = [r for r in g["recs"] if r["id"] in where]
+            #: THE SIGNAL'S PRICE (swing trader experience mandate §1, lot 3): the price the list's RR was read at, noted
+            #: once on each recommendation SENT — the trade's « since signal » measures from it
+            for r in g["recs"]:
+                px = self._read_px.get(r["id"])
+                if px is not None and not any(e.get("kind") == SIGNAL_PRICE for e in recs.events_of(self.root, r["id"])):
+                    recs.note(self.root, r["id"], {"kind": SIGNAL_PRICE, "price": str(px), "at_ms": self.now_ms})
             for sid in dict.fromkeys(r["strategy"]["id"] for r in g["recs"]):
                 writer = None
                 try:
@@ -918,6 +929,7 @@ class Notifier:
             except Exception:                              # noqa: BLE001 — unread: no RR on the row
                 price = None
             out[r["id"]] = list_rr(r, price)
+            self._read_px[r["id"]] = price
         return out
 
     def _next(self, lines) -> int:

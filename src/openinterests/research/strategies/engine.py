@@ -909,6 +909,15 @@ def watch(root, *, now_ms: int, read, pacer=None) -> dict:
             continue
         k = xr.first_beyond(rule, rows, int(fill["at_ms"]), now_ms)
         if k is None:
+            #: THE THESIS HOLDS, WRITTEN (swing trader experience mandate §1, lot 3): the last close of its unit read since
+            #: the fill, its value and the level — once per close; the page says « holds » only on such a fact
+            done = [c for c in rows if int(fill["at_ms"]) < int(c["t"]) + step <= now_ms]
+            if done and not any(e.get("kind") == xr.CHECKED and e.get("intention_id") == fill.get("intention_id")
+                                and e.get("close_ms") == int(done[-1]["t"]) + step for e in r["events"]):
+                r["events"].append({"at": rec.iso(now_ms), "kind": xr.CHECKED, "holds": True,
+                                    "intention_id": fill.get("intention_id"), "close_ms": int(done[-1]["t"]) + step,
+                                    "close": str(done[-1]["c"]), "level": rule["price"], "timeframe": rule["timeframe"]})
+                (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
             continue
         r["events"].append({"at": rec.iso(now_ms), "kind": xr.INVALID, "intention_id": fill.get("intention_id"),
                             "close_ms": int(k["t"]) + step, "close": str(k["c"]), "level": rule["price"],
