@@ -245,7 +245,8 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     assert "RR 5.9" in s["screener-0601"] and "$182.23" in s["screener-0601"]
     #: Performance counts the position Positions shows (one source, 2026-10-13); the plans' reference list is gone
     perf = " ".join(re.sub(r"<[^>]+>", " ", s["performance"]).split())
-    assert "Open 1 position" in perf and "rejected by you" not in perf
+    #: the position is counted in the executed net's summary (UX 1, 2026-10-18)
+    assert "· 1 open" in perf and "rejected by you" not in perf
 
 
 def _snap():

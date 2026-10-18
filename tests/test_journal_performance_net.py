@@ -26,13 +26,14 @@ def text(html):
 def test_the_journal_lists_each_trade_net_with_its_strategy():
     t = text(trades.journal_body([AAVE, OTHER], summary=SUMMARY, closes={I1: 2, "i2": 1}, nets=NETS))
     assert "Net P&amp;L +$18.70 2 trades · +0.4R" in t
-    assert "Close long · Momentum Breakout Swing ·" in t and "+$29.10 +1.5R" in t
-    assert "Close short · Ttttt ·" in t and "−$10.40 −1.0R" in t
+    #: ITS MOTIF AND ITS VERSION (swing trader experience mandate, lot 2)
+    assert "Close long · Target · Momentum Breakout Swing v6 " in t and "+$29.10 +1.5R" in t
+    assert "Close short · Stop · Ttttt " in t and "−$10.40 −1.0R" in t
 
 
 def test_a_trade_whose_net_is_unknown_is_a_dash_counted_apart():
     t = text(trades.journal_body([AAVE, OTHER], summary=SUMMARY, closes={}, nets={I1: NETS[I1], "i2": {}}))
-    assert "Net P&amp;L +$29.10 2 trades · +1.5R · 1 unknown" in t and "Close short · Ttttt · — " in t + " "
+    assert "Net P&amp;L +$29.10 2 trades · +1.5R · 1 unknown" in t and "Close short · Stop · Ttttt — " in t + " "
 
 
 def test_performance_reads_two_readings_per_strategy_and_for_the_portfolio_never_summed():
@@ -44,12 +45,15 @@ def test_performance_reads_two_readings_per_strategy_and_for_the_portfolio_never
                       result={"state": "incomplete", "net_usd": None, "exit": {"price": "4", "reason": "initial stop"}})
     t = text(trades.performance_body([AAVE, OTHER, ref, incomplete], summary=SUMMARY, closes={}, positions=[],
                                      nets=NETS))
-    assert "Executed · net +$18.70 2 trades · +0.4R" in t
-    #: AAVE's own reference follow is incomplete in the fixture: every ended follow counts, its net or unknown
-    assert re.search(r"Reference · net \+\$1\.24 \d plans · \+1\.8R · \d unknown", t)
-    assert "Win rate 50 % 1 won · 1 lost" in t
-    assert re.search(r"Momentum Breakout Swing Reference \+\$1\.24 · \d plans · \+1\.8R · \d unknown \+\$29\.10 "
+    #: THE EXECUTED NET AND A COMPACT SUMMARY FIRST (UX 1, Vincent 2026-10-18), the open positions in it
+    assert "Executed · net +$18.70 2 trades · +0.4R · 1 won · 1 lost · 0 open" in t
+    #: AAVE's own reference follow is incomplete in the fixture: every ended follow counts, its net or unknown — its
+    #: scope and its coverage said
+    assert re.search(r"Reference · net \+\$1\.24 Momentum Breakout Swing · 1 of \d plans known · \+1\.8R", t)
+    assert re.search(r"Momentum Breakout Swing Reference \+\$1\.24 · 1 of \d plans known \+\$29\.10 "
                      r"1 trade · \+1\.5R", t)
+    #: the strategies before the execution's measures and the reference
+    assert t.index("Momentum Breakout Swing Reference") < t.index("Execution") < t.index("Reference · net")
     assert "Ttttt No reference −$10.40 1 trade · −1.0R" in t
     assert "+$19.94" not in t                                   # never executed + reference
 
