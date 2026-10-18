@@ -61,6 +61,9 @@ class Book:
         self.max_leverage = {c: 10 for c in coins}
         self.leverage: dict = {}
         self.withdrawable = D("1000")
+        #: THE FREE MARGIN OF A BUILDER'S DEX (swing mandate, lot 1a): `clearinghouseState` with `dex` states that
+        #: DEX's positions and withdrawable alone; the main one, without `dex`, its own
+        self.dex_withdrawable: dict = {}
         self.reject_leverage = None          # an error text for the next update_leverage
         self.ignore_leverage = False         # answers ok, changes nothing (the read back differs)
         self.liq_px = None                   # imposes the open position's liquidation price
@@ -190,16 +193,17 @@ class Book:
                      "isTrigger": o["trigger"] is not None,
                      "triggerPx": str(o["trigger"] or "0.0"), "reduceOnly": o["reduce_only"],
                      "orderType": "Stop Market" if o["trigger"] is not None else "Limit"}
-                    for oid, o in sorted(self.resting.items())]
+                    for oid, o in sorted(self.resting.items()) if _on(o["coin"], body)]
         if kind == "userRole":
             if body["user"] in self.agents:
                 return {"role": "agent", "data": {"user": self.agents[body["user"]]}}
             return {"role": "user" if body["user"] == ACCOUNT else "missing"}
         if kind == "clearinghouseState":
             return {"assetPositions": [{"type": "oneWay", "position": self._position(c, n)}
-                                       for c, n in sorted(self.positions.items()) if n],
+                                       for c, n in sorted(self.positions.items()) if n and _on(c, body)],
                     "marginSummary": {"accountValue": "1000.0"},
-                    "withdrawable": str(self.withdrawable)}
+                    "withdrawable": str(self.dex_withdrawable.get(body["dex"], D(0)) if body.get("dex")
+                                        else self.withdrawable)}
         if kind == "activeAssetData":
             mode, lev = self.leverage.get(body["coin"], ("cross", self.max_leverage.get(body["coin"], 10)))
             return {"user": body["user"], "coin": body["coin"],
@@ -329,3 +333,9 @@ class Mainnet:
                     for t, (c, lo) in sorted(self.candles.get(req["coin"], {}).items())
                     if req["startTime"] <= t <= req["endTime"]]
         raise AssertionError(f"Mainnet read not modelled: {body['type']}")
+
+
+def _on(coin: str, body: dict) -> bool:
+    """A coin on the DEX a read names (`dex`), the main one without: « xyz:HOOD » on xyz, « COINA » on the main."""
+    dex = body.get("dex") or ""
+    return (coin.split(":")[0] if ":" in coin else "") == dex

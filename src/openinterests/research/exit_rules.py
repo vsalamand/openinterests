@@ -23,6 +23,8 @@ STEP_MS = {"1h": 3_600_000, "4h": 14_400_000, "Daily": 86_400_000}
 #: THE EXIT'S REASON, as the circuit records it
 REASONS = {TIME: "time exit", STRUCTURAL: "thesis exit"}
 INVALID = "thesis_invalid"
+#: THE THESIS READ AND HOLDING at a close of its unit (swing trader experience mandate, lot 3)
+CHECKED = "thesis_checked"
 
 
 def kind(rule) -> str:
