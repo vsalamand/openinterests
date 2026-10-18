@@ -30,10 +30,11 @@ def stop_refusal(*, short: bool, qty, entry, new, mark, max_loss) -> "str | None
     per trade."""
     qty, entry, new = abs(D(str(qty))), D(str(entry)), D(str(new))
     if mark is not None and ((new <= D(str(mark))) if short else (new >= D(str(mark)))):
-        return f"a stop at {new} is on the wrong side of the price now {D(str(mark))}"
+        #: A REFUSAL'S REASON, SHORT (Vincent, 2026-10-18): the figures are the sheet's rows
+        return f"wrong side of the price {D(str(mark))}"
     loss = max(D(0), -_side(short) * qty * (new - entry))
     if loss > D(str(max_loss)):
-        return f"a stop at {new} could lose ${loss:.2f} from the entry — more than the ${D(str(max_loss)):.2f} risked per trade"
+        return f"over the ${D(str(max_loss)):.2f} risk per trade"
     return None
 
 
@@ -41,7 +42,7 @@ def target_refusal(*, short: bool, new, mark) -> "str | None":
     """Why the Target cannot be moved to `new`, or None: a Target on the wrong side of the price would sell at once."""
     new = D(str(new))
     if mark is not None and ((new >= D(str(mark))) if short else (new <= D(str(mark)))):
-        return f"a Target at {new} is on the wrong side of the price now {D(str(mark))}"
+        return f"wrong side of the price {D(str(mark))}"
     return None
 
 

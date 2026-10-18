@@ -254,6 +254,8 @@ DECIDE_JS = r"""
     var tb = el.closest(".tb");
     if (tb && s.card) Object.keys(s.card).forEach(function (k) {
       var e = tb.querySelector('[data-q="' + k + '"]'); if (e && e.textContent !== s.card[k]) e.textContent = s.card[k];
+      //: A FIGURE THE DESK GIVES EMPTY HAS NO ROW (At the stops after with no other stop resting: it would repeat Risk)
+      if (e && e.closest(".hr")) e.closest(".hr").hidden = s.card[k] === "";
       if (e && e.classList.contains("oi-sk")) { e.classList.remove("oi-sk"); e.removeAttribute("aria-busy"); } });
     var r = block && block.querySelector("[data-rows]");
     if (r && s.rows && r.innerHTML !== s.rows) r.innerHTML = s.rows;

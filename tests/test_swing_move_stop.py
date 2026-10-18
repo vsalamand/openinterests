@@ -56,7 +56,7 @@ def test_a_stop_moved_beyond_the_risk_per_trade_is_refused_with_its_reason(tmp_p
     rid = ask(tn, "3.00")
     tn.cycle()
     [refused] = [l for l in tn.log("stop_move_refused") if l["request_id"] == rid]
-    assert "more than the" in refused["why"] and "risked per trade" in refused["why"]
+    assert refused["why"].startswith("over the $") and refused["why"].endswith(" risk per trade")
     assert stops(tn) == [D("3.18")]
 
 

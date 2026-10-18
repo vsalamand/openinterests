@@ -44,7 +44,7 @@ def test_a_refused_figure_disables_confirm_and_keep_sends_nothing(tmp_path, sdk_
     tn.cycle()
     d = desk(tn)
     st = d.press(PID, "move_stop", value="3.60")["state"]       # above the price: it would sell at once
-    assert st["move"]["refused"].startswith("A stop at 3.60 is on the wrong side of the price")
+    assert st["move"]["refused"] == "Wrong side of the price 3.45"
     assert not d.press(PID, "move_confirm")["ok"] and requests(tn) == []
     d.press(PID, "move_target", value="3.90")
     assert d.press(PID, "move_keep")["ok"] and requests(tn) == []
@@ -92,9 +92,23 @@ def test_the_trade_card_reads_the_line_with_its_quote(tmp_path, sdk_types):
     tn = TN(tmp_path)
     tn.notify()
     st = desk(tn).state(PID)
-    after = st["card"]["after"]
-    #: THE BOOK'S TOTAL ALONE — this trade's own is Risk —, never cut between its sign and its digits
-    assert after.startswith("\u2212\u2060$") and "this trade" not in after
+    #: NOTHING ELSE RESTS: the row would repeat Risk — none
+    assert st["card"]["after"] == ""
+
+
+def test_at_the_stops_after_is_the_book_s_total_with_another_stop_resting_and_says_an_unread_book():
+    """THE BOOK'S TOTAL ALONE — this trade's own is Risk —, never cut between its sign and its digits; unread: said."""
+    from types import SimpleNamespace
+    from openinterests.research.momentum_breakout import web_decide
+    book = {"clearinghouseState": {"assetPositions": [{"position": {"coin": "B", "szi": "10", "entryPx": "100"}}]},
+            "frontendOpenOrders": [{"coin": "B", "isTrigger": True, "reduceOnly": True, "triggerPx": "95", "sz": "10"}]}
+    desk = SimpleNamespace(_account=lambda: "0xabc", service=SimpleNamespace(_testnet_info=lambda b: book[b["type"]]))
+    f, q = {"initial_stop": "3.18", "direction": "long", "side": "long"}, {"qty": "100", "limit_px": "3.45", "stop": "3.18"}
+    assert web_decide.stops_after(desk, f, q) == "\u2212\u2060$77.00"            # −50 at B's stop, −27 this trade
+    def broken(_b):
+        raise OSError("Testnet unreachable")
+    desk.service._testnet_info = broken
+    assert web_decide.stops_after(desk, f, q) == "Not read"
 
 
 def test_move_target_shows_the_target_old_to_new_and_close_what_it_closes(tmp_path, sdk_types):

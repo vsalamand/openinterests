@@ -197,8 +197,9 @@ def stops_after(desk, f, q) -> str:
                               desk.service._testnet_info({"type": "frontendOpenOrders", **user}))
     except Exception:                                       # noqa: BLE001 — unread: said
         return "Not read"
-    #: THE BOOK'S TOTAL ALONE (Vincent, 2026-10-18): this trade's own is Risk, the row above
-    return unbroken(money(now + mine))
+    #: THE BOOK'S TOTAL ALONE (Vincent, 2026-10-18): this trade's own is Risk, the row above — so nothing when no other
+    #: stop rests: the row would repeat Risk
+    return "" if not now else unbroken(money(now + mine))
 
 
 class Desk:
