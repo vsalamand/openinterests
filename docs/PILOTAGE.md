@@ -62,7 +62,14 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-17)
+## 2 · Position actuelle (2026-10-18)
+
+**Fichiers remis le 2026-10-18 au chantier swing** (mandat swing §3, condition de reprise de la phase S2) :
+`strategies/engine.py` ; le parcours Approve / Confirm (`momentum_breakout/trade_view.py`, `web_decide.py`,
+`web.py`, `machine/l4/service.py`, `momentum_breakout/quotes.py`, `entry_rr.py`, `activations.py`,
+`machine/l4/approved_order.py`, `recommendations_telegram.py`) ; `pages.py`, `ui.py` ; `deploy/` (rien d'attendu).
+Les lots L1 – L7 du chantier unité de temps sont mergés sur `main`, aucune de ses branches n'est ouverte (25
+branches mergées supprimées, l'assemblage #1016 fermé sans merge), la phase B livrée (Watching possible).
 
 **Toutes les stratégies actives recommandent par un seul moteur et un seul circuit d'exécution**
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
@@ -161,12 +168,10 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    Approve / Confirm, de `pages.py` et du moteur (après L5 et L7), sans attendre la phase C. Budget
    2 550 – 3 500 lignes, 9 – 13 jours, marge 1,5×, ligne d'arrêt au jour 20 de construction swing.
    *Vincent* : ratification, UX 1 – 3, GO Testnet des lots 1 et 4. *Opus* : le reste.
-   **Périmètre minimal proposé, rien d'implémenté avant l'arbitrage de Vincent** (2026-10-18, principe : ni
-   complexité ni test qui ne change une décision) : d'abord le lot 1a (marge lue sur le DEX de l'ordre, marge
-   « non lue » jamais prise pour « tient », Target reposée si elle ne repose plus — des défauts de fiabilité du
-   négociant) puis, du lot 2, la seule page Positions (« At the stops », « Usable » par DEX, « to the stop » par
-   ligne : *ce que je risque*). Différés jusqu'à un nouvel arbitrage : lot 1b, Journal et Performance (reste du
-   lot 2), lots 3, 4 et 5.
+   **DÉMARRÉ le 2026-10-18 sur le mandat complet** (Vincent : « le mandat complet », aucun nouvel arbitrage
+   pour une partie ratifiée) : lot 1a (fiabilité du négociant) et lot 2 (Positions, Journal, Performance) →
+   **UX 1** ; puis 1b → 3 → 4 → **UX 2** et GO Testnet des lots 1 et 4 ; puis 5 (Telegram, Watching) →
+   **UX 3**. Jours comptés depuis le premier commit du lot 1a, ligne d'arrêt au jour 20.
 5. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
    preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
    de mutations sur le SHA candidat, revue indépendante, GO explicite).
