@@ -16,6 +16,7 @@ Testnet has not given is shown « — », never estimated.
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 from decimal import Decimal
 from pathlib import Path
@@ -141,22 +142,185 @@ def trade_facts(f, orders, known) -> dict:
 
 # -- Positions ---------------------------------------------------------------------------
 
-def positions_body(fiches, *, marks, capture) -> str:
+#: WHAT I RISK, AS HYPERLIQUID STATES IT (swing trader experience mandate §1, lot 2): read at each render, per DEX —
+#: Hyperliquid's main one and the builder's xyz, and any other an open position trades on
+DEXES = ("", "xyz")
+DEX_WORDS = {"": "Hyperliquid"}
+MARGIN_FILE = "web-margin.json"
+
+
+def read_book(body, *, timeout=5):
+    """ONE READ OF TESTNET'S PUBLIC INFO, the book's (`book`): the minute's render passes it (`scripts/machine/paper.py`)."""
+    return _post(body, timeout=timeout)
+
+
+def _post(body, *, timeout=5):
+    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def _dex(coin: str) -> str:
+    return coin.split(":")[0] if ":" in coin else ""
+
+
+def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
+    """THE BOOK AS HYPERLIQUID STATES IT (§1): per DEX, its usable margin (`withdrawable`), its positions (signed size,
+    entry) and the stops that REST there — reduce-only triggers, read, never the plan's. A DEX whose read fails is
+    `read: False`, with the last usable margin read and its instant (`web-margin.json`) — never $0, never a guess.
+    None without an address."""
+    if not address:
+        return None
+    post = post or _post
+    path = Path(root) / MARGIN_FILE if root else None
+    try:
+        kept = json.loads(path.read_text()) if path else {}
+    except (OSError, ValueError):
+        kept = {}
+    out = {"dexes": {}, "positions": {}, "stops": {}, "now_ms": now_ms}
+    for d in sorted(set(DEXES) | {_dex(c) for c in coins}):
+        q = {"user": address, **({"dex": d} if d else {})}
+        try:
+            state, orders = post({"type": "clearinghouseState", **q}), post({"type": "frontendOpenOrders", **q})
+            usable = D(str(state["withdrawable"]))
+            rows = [r["position"] for r in state.get("assetPositions") or ()]
+        except Exception:                               # noqa: BLE001 — unread: said, never zero
+            k = kept.get(d) or {}
+            out["dexes"][d] = {"read": False, "usable": D(k["usable"]) if k.get("usable") is not None else None,
+                               "at_ms": k.get("at_ms")}
+            continue
+        out["dexes"][d] = {"read": True, "usable": usable, "at_ms": now_ms}
+        kept[d] = {"usable": str(usable), "at_ms": now_ms}
+        for p in rows:
+            out["positions"][p["coin"]] = {"size": D(str(p["szi"])), "entry": D(str(p["entryPx"]))}
+        for o in orders:
+            if o.get("isTrigger") and o.get("reduceOnly"):
+                out["stops"].setdefault(o["coin"], []).append({"px": D(str(o["triggerPx"])), "sz": D(str(o["sz"]))})
+    if path:
+        try:
+            path.write_text(json.dumps(kept))
+        except OSError:
+            pass
+    return out
+
+
+def at_the_stop(position: dict, stop) -> D:
+    """§1 « At the stops », one position: side × quantity × (stop − entry) — the signed size carries the side; a long's
+    stop above its entry protects a gain (positive)."""
+    return position["size"] * (D(str(stop)) - position["entry"])
+
+
+def to_the_stop(position: dict, stop, mark) -> D:
+    """§1 « To the stop »: side × quantity × (stop − price now) — negative while the stop is on its side of the price."""
+    return position["size"] * (D(str(stop)) - D(str(mark)))
+
+
+def _resting_stop(b: dict, coin: str):
+    """The stop that rests for the coin — the one covering the most if several —, or None."""
+    xs = b["stops"].get(coin) or []
+    return max(xs, key=lambda x: x["sz"])["px"] if xs else None
+
+
+def _amber(text: str) -> str:
+    return f'<em class="amb">{h(text)}</em>'
+
+
+def _when(at_ms: int, now_ms: "int | None") -> str:
+    """« 15:27 » on the day, « Sat 15:27 » before, in Paris."""
+    from datetime import datetime, timezone
+    at = datetime.fromtimestamp(at_ms / 1000, timezone.utc).astimezone(ui.PARIS)
+    same = now_ms is not None and at.date() == datetime.fromtimestamp(now_ms / 1000, timezone.utc).astimezone(ui.PARIS).date()
+    return at.strftime("%H:%M" if same else "%a %H:%M")
+
+
+def _risk_cards(held, b, marks=None) -> str:
+    """« At the stops » — the signed sum over the positions whose stop rests, those without one counted apart, those
+    unread said —, the exposure Long and Short; and « Usable », ONE LINE PER DEX, each amount named by its DEX: a read
+    failed says « Last read » with its value and its hour — never an amount read as today's —, none ever read says it
+    is not available (§1; UX 1, Vincent 2026-10-18)."""
+    total, counted, without, unread = D(0), 0, 0, 0
+    exposure = {1: D(0), -1: D(0)}
+    for f in held:
+        coin = f["instrument"]
+        pos, stop = b["positions"].get(coin), _resting_stop(b, coin)
+        if not b["dexes"].get(_dex(coin), {}).get("read"):
+            unread += 1
+        elif pos is None or stop is None:
+            without += 1
+        else:
+            total, counted = total + at_the_stop(pos, stop), counted + 1
+        if pos is not None:
+            px = D(str((marks or {}).get(coin) or pos["entry"]))
+            exposure[1 if pos["size"] > 0 else -1] += abs(pos["size"]) * px
+    n = len(held)
+    tail = [f"{n} position{'s' if n != 1 else ''}"]
+    tail += [_amber(f"{without} without a stop")] if without else []
+    tail += [_amber(f"{unread} not read")] if unread else []
+    value = (f'<b class="{"neg" if total < 0 else "pos" if total > 0 else ""}">{h(money(total))}</b>' if counted
+             else f'<b class="{"amb" if unread or without else ""}">{"—" if unread or without else h(money(D(0)))}</b>')
+    sides = ('<div class="sides"><span class="amb">Long and Short not read</span></div>' if unread else
+             f'<div class="sides"><span>Long <b>{h(money(exposure[1]).lstrip("+"))}</b></span>'
+             f'<span>Short <b>{h(money(exposure[-1]).lstrip("+"))}</b></span></div>')
+    risk = (f'<div class="acct risk"><div><i>At the stops</i>{value}</div><span>{" · ".join(tail)}</span>{sides}</div>')
+
+    def dex_line(d, x):
+        word = DEX_WORDS.get(d, d)
+        if x["read"]:
+            amount = f'<b>{h(money(x["usable"]).lstrip("+"))}</b>'
+        elif x["usable"] is not None and x["at_ms"]:
+            amount = (f'<b class="amb">Last read {h(money(x["usable"]).lstrip("+"))} · '
+                      f'{h(_when(x["at_ms"], b.get("now_ms")))}</b>')
+        else:
+            amount = '<b class="amb">Not available</b>'
+        return f'<div class="dexl{" main" if not d else ""}"><span>{h(word)}</span>{amount}</div>'
+    lines = "".join(dex_line(d, x) for d, x in sorted(b["dexes"].items()))
+    return risk + f'<div class="acct usable"><i>Usable</i>{lines}</div>'
+
+
+def positions_body(fiches, *, marks, capture, book=None) -> str:
+    """POSITIONS. Given `book` (`book()`, swing trader experience mandate, lot 2): « At the stops » and « Usable » first,
+    each row its « to the stop » — « no stop resting » in amber —, and on a desktop Stop, At the stop and To the
+    stop; without, as before."""
     ctx = (capture or {}).get("ctx", {})
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
-    body = ('<div class="ptitle">Positions</div>'
-            '<div class="lh"><span>Asset · 24h volume</span><span>Price · PnL</span></div>')
+    body = '<div class="ptitle">Positions</div>' + (_risk_cards(held, book, marks) if book is not None else "")
+    body += f'<div class="lh{" m" if book is not None else ""}"><span>Asset · 24h volume</span><span>Price · PnL</span></div>'
+    if book is not None:
+        body += ('<div class="lh d"><span class="grow">Asset</span><span class="col">24h vol</span>'
+                 '<span class="col">Last price</span><span class="col">Target</span><span class="col">PnL</span>'
+                 '<span class="col">Stop</span><span class="col">At the stop</span><span class="col">To the stop</span></div>')
     for f in held:
-        mark = marks.get(f["instrument"])
+        coin = f["instrument"]
+        mark = marks.get(coin)
         change = ui.change_pct(f, mark)
-        body += ui._row(f, "position", price=price_text(mark) if mark is not None else "price unavailable",
-                        volume=ui.volume_text(ctx[f["instrument"]][4]) if f["instrument"] in ctx else "",
-                        figure="—" if change is None else market.pct_text(change, "0.01"),
-                        fig_class="pos" if change and change > 0 else "neg" if change and change < 0 else "",
-                        grey=False, href=ui.page_href(f), net="test")
+        price = price_text(mark) if mark is not None else "price unavailable"
+        volume = ui.volume_text(ctx[coin][4]) if coin in ctx else ""
+        figure = "—" if change is None else market.pct_text(change, "0.01")
+        fig_class = "pos" if change and change > 0 else "neg" if change and change < 0 else ""
+        extra, sub = None, None
+        if book is not None:
+            pos, stop = book["positions"].get(coin), _resting_stop(book, coin)
+            read = book["dexes"].get(_dex(coin), {}).get("read")
+            at = at_the_stop(pos, stop) if read and pos and stop is not None else None
+            to = to_the_stop(pos, stop, mark) if at is not None and mark is not None else None
+            if not read:
+                sub = _amber("stop not read")
+            elif stop is None:
+                sub = _amber("no stop resting")
+            else:
+                sub = h(f"{money(to)} to the stop") if to is not None else h(f"stop {price_text(stop)}")
+            cell = lambda x: (f'<span class="col {"neg" if x < 0 else "pos" if x > 0 else ""}">{h(money(x))}</span>'
+                              if x is not None else '<span class="col"></span>')
+            extra = (ui._cols(f, "position", price=price, volume=volume, figure=figure, fig_class=fig_class)
+                     + f'<span class="col">{h(price_text(stop)) if stop is not None else _amber("none")}</span>'
+                     + cell(at) + cell(to))
+        body += ui._row(f, "position", price=price, volume=volume, figure=figure, fig_class=fig_class,
+                        grey=False, href=ui.page_href(f), net="test", extra_cols=extra, sub_html=sub)
     if not held:
         body += '<div class="empty">No position open.</div>'
-    return body
+    #: EIGHT COLUMNS ON A DESKTOP (lot 2): narrower, the status left to the row's own « Open »
+    return f'<div class="posx">{body}</div>' if book is not None else body
 
 
 # -- Journal -----------------------------------------------------------------------------
@@ -211,8 +375,9 @@ def reference_rows(fiches) -> list:
 def _card(label, total, n, word, r_sum, incomplete=False, unknown=0):
     """A sum over the known outcomes only; none known: « — », never zero."""
     if total is None:
+        #: NONE AT ALL IS NOT AN OUTCOME UNKNOWN (UX 1 screens: a strategy's chip without a trade)
         return (f'<div class="acct"><div><i>{label}</i><b>—</b></div>'
-                f'<span>{n} {word}{"s" if n != 1 else ""} · outcome unknown</span></div>')
+                f'<span>{n} {word}{"s" if n != 1 else ""}{" · outcome unknown" if n else ""}</span></div>')
     cls = "neg" if total < 0 else "pos" if total > 0 else ""
     return (f'<div class="acct"><div><i>{label}</i><b class="{cls}">{money(total)}</b></div>'
             f'<span>{n} {word}{"s" if n != 1 else ""} · {market.r_text(r_sum)}'
@@ -233,9 +398,60 @@ def _outcome(summary, f) -> "str | None":
     return ((summary.get((f.get("approval") or {}).get("intention_id")) or {}).get("closed") or {}).get("outcome")
 
 
+#: THE EXIT'S MOTIF IN THE JOURNAL'S WORDS (swing trader experience mandate, lot 2), from the trader's outcome
+MOTIFS = {"target": "Target", "stop": "Stop", "trailing stop": "Stop", "stop crossed before protection": "Stop",
+          "thesis exit": "Thesis exit", "time exit": "Time exit", "closed by you": "By you",
+          "cross margin": "Margin", "liquidation too close": "Margin"}
+
+
+def motif(summary, f) -> "str | None":
+    """« Target », « Stop », « Thesis exit », « Time exit », « By you », « Margin »; an outcome not known, as written."""
+    out = _outcome(summary, f)
+    return MOTIFS.get(out) or (out.capitalize() if out else None)
+
+
+def version_of(f) -> "int | None":
+    """The strategy's version that made the trade: a recommendation's record names it; a former Momentum plan's is
+    the strategies' v6, which Momentum's own engine ran (`record.IN_SERVICE_VERSION`)."""
+    from .record import IN_SERVICE_VERSION
+    if f.get("strategy") is not None:                   # a recommendation: its record's version, or none said
+        got = f["strategy"].get("version")
+        return None if got is None else int(got)
+    return IN_SERVICE_VERSION                           # a former Momentum plan (`ui.strategy_name`)
+
+
+def held_for(start_ms, end_ms) -> str:
+    """A trade's duration, short: « 40 min », « 5 h », « 3 d »."""
+    m = max(0, int(end_ms) - int(start_ms)) // 60_000
+    if m < 60:
+        return f"{m} min"
+    return f"{m // 60} h" if m < 24 * 60 else f"{round(m / (24 * 60))} d"
+
+
+def _entered_ms(summary, f) -> "int | None":
+    return ((summary.get((f.get("approval") or {}).get("intention_id")) or {}).get("entry") or {}).get("at_ms")
+
+
+#: THE STRATEGY'S CHIPS (swing trader experience mandate, D4): « All » by default, then each strategy of the list
+CHIPS_JS = ('<script>(function(){var c=document.querySelectorAll(".chips .ch");c.forEach(function(x){'
+            'x.addEventListener("click",function(){c.forEach(function(y){y.classList.toggle("on",y===x);});var k=x.dataset.k;'
+            'document.querySelectorAll("[data-chip]").forEach(function(v){v.hidden=v.dataset.chip!==k;});'
+            #: A ROW IS A FLEX BOX, which `hidden` does not hide: its own style
+            'document.querySelectorAll("[data-strategy]").forEach(function(v){v.style.display=k!=="all"&&v.dataset.strategy!==k?"none":"";});'
+            '});});})();</script>')
+
+
+def _chips(names) -> str:
+    if len(names) < 2:
+        return ""
+    return ('<div class="chips"><button class="ch on" type="button" data-k="all">All</button>'
+            + "".join(f'<button class="ch" type="button" data-k="{h(n)}">{h(n)}</button>' for n in names) + "</div>")
+
+
 def journal_body(fiches, *, summary, closes, nets=None) -> str:
     """Taken by default, Not taken beside it — the same figures on both. Given `nets`, each trade NET, its
-    strategy named on its line (swing product mandate, lot 4)."""
+    strategy named on its line (swing product mandate, lot 4). EACH LINE ITS MOTIF, ITS VERSION AND ITS DURATION, and
+    the strategy's chips over both views, « All » by default (swing trader experience mandate, lot 2, D4)."""
     taken, not_taken = closed_trades(fiches, summary=summary, closes=closes, nets=nets), []
     for f in fiches:
         if f["status"] == "closed" and f["execution"]["state"] == "not entered" \
@@ -246,20 +462,28 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
     not_taken.sort(key=lambda x: -x[0])
     card = _card
 
+    def said(f, at) -> str:
+        """« Close long · Target · Pullback in a trend v1 · 3 d · 18 Oct » — the side said once, by « Close long »."""
+        m, v, start = motif(summary, f), version_of(f), _entered_ms(summary, f)
+        name = re.sub(r" · (Long|Short)$", "", ui.strategy_name(f))
+        #: TWO LINES (UX 1, Vincent 2026-10-18): the trade — side, motif, strategy and version —, then its time
+        what = " · ".join(x for x in (market.close_word(f), m,
+                                      (name + (f" v{v}" if v is not None else "")) if nets is not None else None) if x)
+        when_ = " · ".join(x for x in (held_for(start, at) if start is not None and at else None,
+                                       market._day(at) if at else None) if x)
+        return what, when_
     rows_t = "".join(
-        f'<a class="row ledger" href="{h(f["href"])}">{ui.logo(f["instrument"])}<div class="mid">'
-        f'<div class="name">{ui.name(f["instrument"])}</div><div class="sub">{market.close_word(f)} · '
-        #: THE RULE AFTER THE FILL'S EXIT, SAID (lot 6b): « Thesis exit », « Time exit »
-        + (f'{h(RULE_EXITS[_outcome(summary, f)])} · ' if _outcome(summary, f) in RULE_EXITS else "")
-        + (f'{h(ui.strategy_name(f))} · ' if nets is not None else "")
-        + f'{h(market._day(at)) if at else ""}</div></div><div class="end"><div class="px '
+        f'<a class="row ledger" href="{h(f["href"])}" data-strategy="{h(ui.strategy_name(f))}">{ui.logo(f["instrument"])}'
+        f'<div class="mid"><div class="name">{ui.name(f["instrument"])}</div><div class="sub">{h(said(f, at)[0])}</div>'
+        f'<div class="sub">{h(said(f, at)[1])}</div></div><div class="end"><div class="px '
         f'{"sec" if pnl is None else "neg" if pnl < 0 else "pos"}">'
         f'{h(money(pnl)) if pnl is not None else "—"}</div><div class="fig sec">'
         f'{h(market.r_text(r)) if r is not None else ""}</div></div></a>'
         for at, f, pnl, r in taken) or '<div class="empty">No trade closed yet.</div>'
     #: A PLAN NOT TAKEN OPENS ITS PAGE when it was sent with a number (2026-10-07)
-    open_ = lambda f: (f'<a class="row ledger" href="{h(ui.page_href(f))}">' if (f.get("approval") or {}).get("number")
-                       else '<div class="row ledger">')
+    open_ = lambda f: (f'<a class="row ledger" href="{h(ui.page_href(f))}" data-strategy="{h(ui.strategy_name(f))}">'
+                       if (f.get("approval") or {}).get("number")
+                       else f'<div class="row ledger" data-strategy="{h(ui.strategy_name(f))}">')
     close_ = lambda f: "</a>" if (f.get("approval") or {}).get("number") else "</div>"
     rows_n = "".join(
         f'{open_(f)}{ui.logo(f["instrument"])}<div class="mid"><div class="name">{ui.name(f["instrument"])}</div>'
@@ -270,25 +494,35 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
         f'{h(market.r_text(ref[1])) if ref and ref[1] is not None else ""}{" · incomplete" if ref and ref[2] else ""}'
         f'</div></div>{close_(f)}'
         for end, f, ref in not_taken) or '<div class="empty">No plan ended without a trade.</div>'
-    refs = [x[2] for x in not_taken if x[2]]
-    t_card = _realized(taken, "Net P&amp;L" if nets is not None else "Realized P&amp;L")
-    if nets is None:
-        n_card = card("Reference P&amp;L", sum((r[0] for r in refs), D(0)) if refs else None, len(not_taken), "plan",
-                      sum((r[1] for r in refs if r[1] is not None), D(0)), any(r[2] for r in refs),
-                      unknown=len(not_taken) - len(refs))
-    else:
-        known = [r for r in refs if r[0] is not None]
-        n_card = card("Reference · net", sum((r[0] for r in known), D(0)) if known else None, len(not_taken), "plan",
-                      sum((r[1] for r in known if r[1] is not None), D(0)), unknown=len(not_taken) - len(known))
+    def cards(taken, not_taken):
+        refs = [x[2] for x in not_taken if x[2]]
+        t_card = _realized(taken, "Net P&amp;L" if nets is not None else "Realized P&amp;L")
+        if nets is None:
+            n_card = card("Reference P&amp;L", sum((r[0] for r in refs), D(0)) if refs else None, len(not_taken), "plan",
+                          sum((r[1] for r in refs if r[1] is not None), D(0)), any(r[2] for r in refs),
+                          unknown=len(not_taken) - len(refs))
+        else:
+            known = [r for r in refs if r[0] is not None]
+            n_card = card("Reference · net", sum((r[0] for r in known), D(0)) if known else None, len(not_taken),
+                          "plan", sum((r[1] for r in known if r[1] is not None), D(0)), unknown=len(not_taken) - len(known))
+        return t_card, n_card
+    t_card, n_card = cards(taken, not_taken)
+    names = sorted({ui.strategy_name(x[1]) for x in taken} | {ui.strategy_name(x[1]) for x in not_taken})
+    if len(names) >= 2:
+        #: EACH CHIP ITS OWN TOTALS, « All » shown first
+        both = {"all": (t_card, n_card)} | {n: cards([x for x in taken if ui.strategy_name(x[1]) == n],
+                                                     [x for x in not_taken if ui.strategy_name(x[1]) == n]) for n in names}
+        t_card = "".join(f'<div data-chip="{h(k)}"{"" if k == "all" else " hidden"}>{v[0]}</div>' for k, v in both.items())
+        n_card = "".join(f'<div data-chip="{h(k)}"{"" if k == "all" else " hidden"}>{v[1]}</div>' for k, v in both.items())
     js = ('<script>(function(){var b=document.querySelectorAll(".jseg .sg");b.forEach(function(x){'
           'x.addEventListener("click",function(){b.forEach(function(y){y.classList.toggle("sgon",y===x);});'
           'document.querySelectorAll("[data-view]").forEach(function(v){v.hidden=v.dataset.view!==x.dataset.v;});});});})();'
           '</script>')
     return ('<div class="ptitle">Journal</div><div class="jseg"><button class="sg sgon" type="button" data-v="taken">Taken'
-            '</button><button class="sg" type="button" data-v="not">Not taken</button></div>'
-            f'<div data-view="taken">{t_card}<div class="lh"><span>Asset · Close</span><span>P&amp;L</span></div>{rows_t}</div>'
+            '</button><button class="sg" type="button" data-v="not">Not taken</button></div>' + _chips(names)
+            + f'<div data-view="taken">{t_card}<div class="lh"><span>Asset · Close</span><span>P&amp;L</span></div>{rows_t}</div>'
             f'<div data-view="not" hidden>{n_card}<div class="lh"><span>Asset · End</span><span>P&amp;L</span></div>{rows_n}</div>'
-            + js)
+            + js + (CHIPS_JS if len(names) >= 2 else ""))
 
 
 # -- Performance -------------------------------------------------------------------------
@@ -297,6 +531,87 @@ def performance_body(fiches, *, summary, closes, positions, nets=None) -> str:
     if nets is not None:
         return performance_net(fiches, summary=summary, closes=closes, positions=positions, nets=nets)
     return _performance_gross(fiches, summary=summary, closes=closes, positions=positions)
+
+
+def worst_run(rs) -> "D | None":
+    """THE WORST RUN (swing trader experience mandate §2, lot 2): the most negative sum of consecutive R, in R, in the
+    trades' order; None when no run loses."""
+    worst, run = D(0), D(0)
+    for r in rs:
+        run = min(D(0), run + D(str(r)))
+        worst = min(worst, run)
+    return worst if worst < 0 else None
+
+
+def execution(f, summary) -> dict:
+    """THE TWO MEASURES OF AN ENTRY (§1), over the initial risk, « positive = better for the trader »: since signal =
+    side × (signal − limit) ÷ |fill − initial stop|, limit → fill = side × (limit − fill) ÷ the same — the quantity
+    cancels out. None where a price is not recorded: the signal's from lot 3 on (« — » before)."""
+    t = summary.get((f.get("approval") or {}).get("intention_id")) or {}
+    fill, limit = (t.get("entry") or {}).get("avg"), t.get("limit")
+    if fill is None or limit is None:
+        return {"since_signal": None, "limit_fill": None}
+    side = D(-1) if ui.is_short(f) else D(1)
+    fill, limit = D(str(fill)), D(str(limit))
+    risk = abs(fill - D(str(f["initial_stop"])))
+    if not risk:
+        return {"since_signal": None, "limit_fill": None}
+    signal = (f.get("rec_signal") or {}).get("signal_price")
+    return {"since_signal": None if signal is None else side * (D(str(signal)) - limit) / risk,
+            "limit_fill": side * (limit - fill) / risk}
+
+
+def r2(x) -> str:
+    """An execution's measure in R, to the hundredth — a few hundredths are its whole size: « +0.03R », « −0.07R »."""
+    x = D(str(x)).quantize(D("0.01"))
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)}R'
+
+
+def _mean(xs) -> "D | None":
+    return sum(xs, D(0)) / len(xs) if xs else None
+
+
+def _execution_card(trades_, summary) -> str:
+    """« Execution » in two lines, each its label and its value: the mean « since signal » and the mean « limit →
+    fill », with the number of fills measured (2bis: two lines, UX 1)."""
+    ms_ = [execution(f, summary) for f in trades_]
+    since = [m["since_signal"] for m in ms_ if m["since_signal"] is not None]
+    fill = [m["limit_fill"] for m in ms_ if m["limit_fill"] is not None]
+    line = lambda label, v, tail="": (f'<div class="xl"><i>{label}</i><b>{h(r2(v)) if v is not None else "—"}'
+                                       f'</b>{tail}</div>')
+    return ('<div class="acct exec"><div class="xs"><i class="xt">Execution</i>'
+            + line("Since signal", _mean(since))
+            + line("Limit → fill", _mean(fill), f'<span>{len(fill)} fill{"s" if len(fill) != 1 else ""}</span>')
+            + "</div></div>")
+
+
+def _version_rows(name, taken, summary) -> str:
+    """ONE LINE PER VERSION of a strategy (§2): « v1 », the net and the count beside, « avg xR · worst run −yR ·
+    Target 3 · Stop 2 » under."""
+    by = {}
+    for x in taken:
+        if ui.strategy_name(x[1]) == name:
+            by.setdefault(version_of(x[1]), []).append(x)
+    out = ""
+    for v, xs in sorted(by.items(), key=lambda kv: -(kv[0] or 0)):
+        xs = sorted(xs, key=lambda x: x[0])
+        rs = [D(str(x[3])) for x in xs if x[3] is not None]
+        known = [x[2] for x in xs if x[2] is not None]
+        net = sum(known, D(0)) if known else None
+        motifs = {}
+        for x in xs:
+            m = motif(summary, x[1])
+            if m:
+                motifs[m] = motifs.get(m, 0) + 1
+        avg, worst = _mean(rs), worst_run(rs)
+        sub = " · ".join(([f"avg {market.r_text(avg)}"] if avg is not None else [])
+                         + ([f"worst run {market.r_text(worst)}"] if worst is not None else [])
+                         + [f"{k} {n}" for k, n in sorted(motifs.items(), key=lambda kv: (-kv[1], kv[0]))])
+        out += (f'<div class="row ledger vrow"><div class="mid"><div class="name">{"v" + str(v) if v is not None else "—"}</div>'
+                f'<div class="sub">{h(sub)}</div></div><div class="end"><div class="px '
+                f'{"sec" if net is None or net == 0 else "neg" if net < 0 else "pos"}">{h(money(net)) if net is not None else "—"}'
+                f'</div><div class="fig sec">{len(xs)} trade{"s" if len(xs) != 1 else ""}</div></div></div>')
+    return out
 
 
 def performance_net(fiches, *, summary, closes, positions, nets) -> str:
@@ -318,12 +633,12 @@ def performance_net(fiches, *, summary, closes, positions, nets) -> str:
         cls = "" if v is None or v == 0 else "neg" if v < 0 else "pos"
         return (f'<div class="acct"><div><i>{label}</i><b class="{cls}">{"—" if v is None else money(v)}</b></div>'
                 f'<span>{h(ledger.count_text(t, word))}</span></div>')
-    body = ('<div class="ptitle">Performance</div>' + card("Executed · net", ex, "trade")
-            + card("Reference · net", ref, "plan")
-            + f'<div class="acct"><div><i>Win rate</i><b>{f"{round(100 * won / (won + lost))} %" if won + lost else "—"}'
-              f'</b></div><span>{won} won · {lost} lost</span></div>'
-            + f'<div class="acct"><div><i>Open</i><b>{held}</b></div>'
-              f'<span>{"position" if held == 1 else "positions"}</span></div>'
+    #: THE ORDER OF THE ANSWER (UX 1, Vincent 2026-10-18): the executed net and a compact summary, then the strategies
+    #: and their versions, then how the entries were made and the reference — its scope and its coverage said
+    ex_card = card("Executed · net", ex, "trade").replace(
+        "</span></div>", f" · {won} won · {lost} lost · {held} open</span></div>", 1).replace(
+        '<div class="acct">', '<div class="acct stack">', 1)
+    body = ('<div class="ptitle">Performance</div>' + ex_card
             + '<div class="lh"><span>Strategy · Reference</span><span>Executed</span></div>')
     names = sorted(set(got["executed"]["by_strategy"]) | set(got["reference"]["by_strategy"]),
                    key=lambda k: (-got["executed"]["by_strategy"].get(k, {"n": 0})["n"], k))
@@ -332,15 +647,25 @@ def performance_net(fiches, *, summary, closes, positions, nets) -> str:
         e = got["executed"]["by_strategy"].get(name, none)
         r = got["reference"]["by_strategy"].get(name, none)
         ref_text = ("Reference " + (money(r["usd"]) + " · " if r["usd"] is not None else "— · ")
-                    + ledger.count_text(r, "plan")) if r["n"] else "No reference"
+                    + f'{r["n"] - r["unknown"]} of {r["n"]} plans known') if r["n"] else "No reference"
         v = e["usd"]
         body += (f'<div class="row ledger"><div class="mid"><div class="name">{h(name)}</div>'
                  f'<div class="sub">{h(ref_text)}</div></div>'
                  f'<div class="end"><div class="px {"sec" if v is None else "neg" if v < 0 else "pos" if v > 0 else "sec"}">'
                  f'{h(money(v)) if v is not None else "—"}</div><div class="fig sec">{h(ledger.count_text(e, "trade"))}'
-                 f'</div></div></div>')
+                 f'</div></div></div>' + _version_rows(name, taken, summary))
     if not names:
         body += '<div class="empty">No trade closed yet.</div>'
+    #: THEN HOW THE ENTRIES WERE MADE, AND THE REFERENCE, second: its scope (the strategies it follows) and how much
+    #: of it is known — never read as a total beside the trades executed
+    scope = " · ".join(sorted(got["reference"]["by_strategy"]))
+    known = ref["n"] - ref["unknown"]
+    body += _execution_card([x[1] for x in taken], summary)
+    body += (f'<div class="acct stack ref"><div><i>Reference · net</i><b class="{"" if ref["usd"] is None or ref["usd"] == 0 else "neg" if ref["usd"] < 0 else "pos"}">'
+             f'{"—" if ref["usd"] is None else money(ref["usd"])}</b></div><span>'
+             + h(" · ".join(x for x in (scope, f"{known} of {ref['n']} plans known",
+                                       market.r_text(ref["r"]) if ref["r"] is not None and known else None) if x))
+             + "</span></div>")
     return body
 
 
@@ -443,8 +768,13 @@ def ended_page(f, *, candles) -> str:
     return ui.shell(f"{ui.short(coin)} plan", "Journal", body, tabs=False)
 
 
+def ms_now() -> int:
+    import time
+    return int(time.time() * 1000)
+
+
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
-          journal=None, tops=None, read_funding=None) -> dict:
+          journal=None, tops=None, read_funding=None, read_book=None) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
@@ -473,8 +803,12 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
             got = net_of(v, market.orders_of(journal, v, entry_avg=((summary[i].get("entry") or {}).get("avg"))),
                          known, funding_rows)
             nets[i] = got or {}
+    #: WHAT I RISK (swing trader experience mandate, lot 2): the book read on Hyperliquid at each render
+    held = [f["instrument"] for f in positions if ui.is_open(f)]
+    b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
+        if address and read_book is not None else None
     files = {"positions.html": ui.shell("Positions", "Positions",
-                                        positions_body(positions, marks=marks, capture=capture)),
+                                        positions_body(positions, marks=marks, capture=capture, book=b)),
              "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes,
                                                                          nets=nets)),
              "performance.html": ui.shell("Performance", "Performance", performance_body(

@@ -172,11 +172,12 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    pour une partie ratifiée) : lot 1a (fiabilité du négociant) et lot 2 (Positions, Journal, Performance) →
    **UX 1** ; puis 1b → 3 → 4 → **UX 2** et GO Testnet des lots 1 et 4 ; puis 5 (Telegram, Watching) →
    **UX 3**. Jours comptés depuis le premier commit du lot 1a, ligne d'arrêt au jour 20.
-   État au 2026-10-18 (jour 1) : lots 1a (#1026) et 3a (#1030) mergés, non déployés ; **UX 1** présenté puis
-   repassé après la revue de Vincent (3,5/5, GO avec conditions : marge « Last read » par DEX, Long et Short,
-   hiérarchie de Performance, Journal en deux lignes) — pile #1027 → #1028 → #1029 avec `stop`, références figées
-   après validation ; construits, avec `stop` jusqu'à UX 2 : 1b (#1032), 3b (#1031), 4a – 4e (gestes, « At the
-   stops after », message du trade) ; reste 3c (trade clos, sur le lot 2) et le lot 5.
+   État au 2026-10-18 (jour 1) : **tous les lots construits**. Revue indépendante de Vincent (3,5/5, GO avec
+   conditions) : UX 1 validé — lot 2 figé et mergé (#1029) ; ses deux objections (alerte « closing », Watching
+   complet) et les retouches corrigées (reviews 32). Mergés, non déployés : 1a, 2, 3a. Avec `stop` : 1b #1032,
+   3b #1031, 3c #1034, lot 4 #1035, lot 5 #1036 ; assemblage final #1038 (validation seule, jamais mergé) : CI
+   verte sur 2ae1679c. Attend : la validation d'UX 2 et 3, puis le GO Testnet des lots 1 et 4. Bilan de campagne
+   livré à part.
 5. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
    preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
    de mutations sur le SHA candidat, revue indépendante, GO explicite).

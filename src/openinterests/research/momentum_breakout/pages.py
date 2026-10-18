@@ -890,7 +890,7 @@ def _with_trader_account(render):
 
 @_with_trader_account
 def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None,
-                strategy_dexes=None, top=None) -> dict:
+                strategy_dexes=None, top=None, read_book=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
     Screener and the latest detection's page — the Testnet trades and the
     marks included (they were lost every minute before, 2026-10-04) — and
@@ -971,7 +971,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     ended = [dict(f, href=rec_href(f, taken)) if f["approval"]["number"] in taken else f for f in ended]
     files.update(trades.pages(fiches + recos, root=root, capture=latest, marks=marks or {}, account=account,
                               address=state.get("account"), positions=fiches + recos,
-                              journal=fiches + recos + ended))
+                              journal=fiches + recos + ended, read_book=read_book))
     #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
     #: lists above already hold them
     done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,
