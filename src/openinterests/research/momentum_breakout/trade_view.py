@@ -460,8 +460,9 @@ def _execution_row(x) -> str:
     from .trades import r2
     px = lambda v: "—" if v is None else price_text(D(str(v)))
     m = lambda v: "—" if v is None else r2(v)
-    return _row("Signal · Limit · Fill", f"{h(px(x['signal']))} · {h(px(x['limit']))} · {h(px(x['fill']))}",
-                h(f"since signal {m(x['since_signal'])} · limit → fill {m(x['limit_fill'])}"))
+    #: TWO LINES, EACH NAME BESIDE ITS PRICE (independent review, 2026-10-18), each measure on its own line
+    return (_row("Signal", h(px(x["signal"])), h(f"since signal {m(x['since_signal'])}"))
+            + _row("Limit → Fill", f"{h(px(x['limit']))} → {h(px(x['fill']))}", h(m(x["limit_fill"]))))
 
 
 def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, opened_ms, closed_ms,
