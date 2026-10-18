@@ -1,35 +1,41 @@
 [Unit]
-Description=OpenInterests - active strategies' recommendations after a 4h close (activation mandate lot 2)
+Description=OpenInterests - active strategies' recommendations after each hourly close (timeframe mandate §4)
 After=network-online.target
 Wants=network-online.target
 # ONE PASS PER CLOSE: a passed close is skipped, a missed one recorded, never caught up
 # (strategies/engine.py). No key in its environment: the script refuses one — a
 # recommendation is not an order.
-# A FAILED PASS IS RETRIED BY ITSELF, THEN SAID IN TELEGRAM (Vincent, 2026-10-12): three attempts three
-# minutes apart, all on the same 4h close (three attempts at their 40-minute timeout end by 2 h 06 min),
-# so a retry duplicates nothing (a recommendation's id is its signal's, the first record kept) and never
-# catches up a missed close. Only when the three fail does the unit fail, and Telegram hears it once —
-# RestartMode=direct keeps the attempts in between out of the failed state.
+# A FAILED PASS IS RETRIED BY ITSELF, THEN SAID IN TELEGRAM (Vincent, 2026-10-12): three attempts two
+# minutes apart, all on the same close, WITHIN ITS HOUR (timeframe mandate §4: three attempts at their 15-minute
+# timeout end by 49 min, before the next hour's pass), so a retry duplicates nothing (a recommendation's id is its
+# configuration's and its entry close's, the first record kept) and never catches up a missed close. Only when the
+# three fail does the unit fail, and Telegram hears it once — RestartMode=direct keeps the attempts in between out
+# of the failed state.
 OnFailure=openinterests-alert@%n.service
-StartLimitIntervalSec=7800
+StartLimitIntervalSec=3600
 StartLimitBurst=3
 
 [Service]
 Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
-# AFTER MOMENTUM'S DETECTION: wait for its record of this close (at most 15 min), then read
-# anyway — one shared read budget (reads/) either way
-Environment=OI_WAIT_DETECTION_S=900
+# AFTER MOMENTUM'S DETECTION: at a 4h close, wait for its record of this close until 5 min after the close, then
+# read anyway — one shared read budget (reads/) either way. A DEADLINE FROM THE CLOSE (objection on #1008, Vincent,
+# 2026-10-18): the first attempt, started at :02, waits 3 min at most and keeps 12 of its 15 to judge; a retry
+# judges at once; any other hour never waits
+Environment=OI_WAIT_DETECTION_S=300
+# THE APPROVAL'S REGISTERS, READ ONLY: which recommendations were declined (one open recommendation per
+# configuration, timeframe mandate §3.4) — a path, no key, no token
+Environment=OI_APPROVAL_DIR=/var/lib/openinterests/approval
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py
 # THE CARDS, once the recommendations are written: a separate unit, the only one reading the bot's token
 ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service
 # THE CARDS' PICTURES, once the recommendations and their candles are written (Vincent, 2026-10-15: the cards
 # had lost their chart): the pictures' own unit, bounded in memory, one picture at a time
 ExecStartPost=/bin/systemctl start --no-block openinterests-momentum-charts.service
-TimeoutStartSec=2400
+TimeoutStartSec=900
 Restart=on-failure
-RestartSec=180
+RestartSec=120
 RestartMode=direct
 # EVERY FAILED ATTEMPT IS LOGGED FOR THE FIX, with its traceback; the leading « - »: the log never fails the unit
 ExecStopPost=-/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/momentum_unit_failure_log.py %n

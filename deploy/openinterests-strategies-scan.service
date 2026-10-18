@@ -10,6 +10,8 @@ Wants=network-online.target
 Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+# THE APPROVAL'S REGISTERS, READ ONLY, as the engine's pass reads them
+Environment=OI_APPROVAL_DIR=/var/lib/openinterests/approval
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategies_engine.py --requests
 ExecStartPost=/bin/systemctl start --no-block openinterests-recommendations-notify.service
 # THE CARDS' PICTURES (Vincent, 2026-10-15), as after the engine's pass
