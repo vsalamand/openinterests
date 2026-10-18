@@ -51,6 +51,11 @@ def drawing(doc: dict, r, plan: dict) -> dict:
     if st:
         out["abc"] = [{"name": n, "price": f"{D(str(st[p])).normalize():f}", "t_ms": int(st[a])}
                       for n, p, a in (("A", "origin", "origin_at"), ("B", "entry", "entry_at"), ("C", "low", "low_at"))]
+    #: A CONFIGURATION'S UNIT (timeframe mandate §2): its letters on its unit, its B and C named on a shorter one
+    if plan.get("configuration"):
+        from . import plan_chart
+        out["abc_timeframe"] = plan["configuration"]["timeframe"]
+        out["named"] = plan_chart.named(plan)
     div = _divergence(doc, r)
     if div:
         out.update(div)

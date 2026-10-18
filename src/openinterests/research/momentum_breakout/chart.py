@@ -53,24 +53,30 @@ def _safe(coin: str) -> str:
 
 # -- the candles, kept from the detection -------------------------------------------------
 
-def save_candles(root, by_coin: dict, *, close_ms: int) -> None:
+def _kept(root, coin: str, interval: str) -> Path:
+    """The file of `coin`'s kept candles: its 4h ones as always, another interval beside them (« AVAX.1h.json.gz »)."""
+    return Path(root) / CANDLES_DIR / (f"{_safe(coin)}.json.gz" if interval == "4h" else f"{_safe(coin)}.{interval}.json.gz")
+
+
+def save_candles(root, by_coin: dict, *, close_ms: int, interval: str = "4h") -> None:
     """Keep each instrument's closed 4h candles as the detection read them,
-    one file per instrument, replaced at each detection."""
+    one file per instrument, replaced at each detection — or, `interval`, those of an entry's unit (timeframe
+    mandate: a 1H entry's card)."""
     folder = Path(root) / CANDLES_DIR
     folder.mkdir(parents=True, exist_ok=True)
     for coin, candles in by_coin.items():
         rows = [[k["t"], str(k["o"]), str(k["h"]), str(k["l"]), str(k["c"])] for k in candles]
-        path = folder / f"{_safe(coin)}.json.gz"
+        path = _kept(root, coin, interval)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_bytes(gzip.compress(json.dumps(
             {"coin": coin, "close_ms": close_ms, "candles": rows}).encode()))
         os.replace(tmp, path)
 
 
-def load_candles(root, coin: str) -> list:
-    """The closed 4h candles kept for `coin`, oldest first: `[{t, o, h, l, c}]`
+def load_candles(root, coin: str, interval: str = "4h") -> list:
+    """The closed 4h candles kept for `coin` — or those of `interval` —, oldest first: `[{t, o, h, l, c}]`
     with Decimal prices; [] when none were kept."""
-    path = Path(root) / CANDLES_DIR / f"{_safe(coin)}.json.gz"
+    path = _kept(root, coin, interval)
     try:
         doc = json.loads(gzip.decompress(path.read_bytes()))
     except (OSError, ValueError):
@@ -165,9 +171,17 @@ def trigger_payload(trigger: "dict | None", *, short: bool) -> "dict | None":
     if lv:
         out["level"] = {"price": float(lv["price"]), "from": int(lv["from_ms"]) // 1000 if lv.get("from_ms") else None,
                         "to": int(lv["candle_ms"]) // 1000, "tf_s": TF_S.get(lv.get("timeframe"), 14400)}
+    #: A·B·C ON THEIR OWN UNIT (timeframe mandate §2): a configuration's, its unit; a record before, the 4h
+    abc_s = TF_S.get(trigger.get("abc_timeframe"), 14400)
     if trigger.get("abc"):
-        out["abc"] = [{"name": x["name"], "price": float(x["price"]), "time": int(x["t_ms"]) // H4_MS * H4_MS // 1000}
+        out["abc"] = [{"name": x["name"], "price": float(x["price"]), "time": int(x["t_ms"]) // 1000 // abc_s * abc_s}
                       for x in trigger["abc"]]
+    if trigger.get("abc_timeframe"):
+        out["abc_tf_s"] = abc_s
+    #: A CONFIGURATION'S B AND C, AND THE TRIGGER'S LEVEL, NAMED IN THE CHART — each on the charts its unit reads
+    if trigger.get("named"):
+        out["named"] = [{"price": float(x["price"]), "title": x["title"], "tf_s": TF_S.get(x.get("timeframe"), 14400),
+                         "kind": x.get("kind", "configuration")} for x in trigger["named"]]
     return out
 
 
@@ -287,6 +301,25 @@ function oiTriggerLines(c, L, t, bars, tfs) {
     if (to > from) c.addSeries(L.LineSeries, opts).setData([{time: from, value: t.level.price}, {time: to, value: t.level.price}]);
   }
 }
+//: NAMED IN THE CHART, NEVER IN THE PRICE COLUMN (timeframe mandate §2, checkpoint A): a configuration's B and C on the
+//: charts of a shorter unit, the trigger's level on its own — a dashed line, its name at its price on the left
+function oiNamed(el, c, s, t, tfs) {
+  [].slice.call(el.querySelectorAll(".oinamed")).forEach(function (n) { n.remove(); });
+  var xs = ((t && t.named) || []).filter(function (x) { return x.kind === "trigger" ? x.tf_s === tfs : x.tf_s > tfs; });
+  if (!xs.length) return;
+  el.style.position = "relative";
+  var tags = xs.map(function (x) {
+    s.createPriceLine({price: x.price, color: "#8b98a7", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: false, title: ""});
+    var n = document.createElement("span"); n.className = "oinamed"; n.textContent = x.title; n.hidden = true;
+    n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:#C9C9C4;" +
+                      "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
+    el.appendChild(n); return n; });
+  function place() { xs.forEach(function (x, k) { var y = s.priceToCoordinate(x.price);
+    tags[k].hidden = y === null; if (y !== null) tags[k].style.top = Math.round(y - 17) + "px"; }); }
+  requestAnimationFrame(function () { requestAnimationFrame(place); });
+  setTimeout(place, 400);
+  c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(place); });
+}
 function oiDrawChart(el, p, o) {
   o = o || {};
   var L = LightweightCharts, H4 = 14400, small = !!o.small, web = !!o.web;
@@ -369,10 +402,14 @@ function oiDrawChart(el, p, o) {
   //: A·B·C are the 4h structure's pivots: named up to 4H, never on a wider timeframe. THE TRIGGER (2026-10-13): its
   //: pivots, its swept level and its signal candle, on the timeframe that carries them
   if (!small) {
-    var mk = (tfs <= H4 ? oiAbcMarkers(p.abc, p.bars, tfs) : []).concat(web ? oiTriggerMarks(p.trigger, p.bars, tfs) : []);
+    //: A CONFIGURATION'S LETTERS ON ITS OWN UNIT ALONE (timeframe mandate §2), its B and C named below it
+    var atf = p.abc_tf_s || H4, letters = p.abc_tf_s ? tfs === atf : tfs <= H4;
+    var mk = (letters ? oiAbcMarkers(p.abc, p.bars, tfs) : []).concat(web ? oiTriggerMarks(p.trigger, p.bars, tfs) : []);
     mk.sort(function (a, b) { return a.time - b.time; });
     L.createSeriesMarkers(s, mk);
     if (web) oiTriggerLines(c, L, p.trigger, p.bars, tfs);
+    //: THE CARD'S PICTURE NAMES THEM AS THE PAGE (Vincent, 2026-10-18): given its configuration's named levels
+    if (web || (p.trigger && p.trigger.named)) oiNamed(el, c, s, p.trigger, tfs);
   }
   var n = p.bars.length;
   if (p.frame) { c.timeScale().setVisibleLogicalRange(p.frame); return c; }
@@ -659,8 +696,10 @@ def switch_bar(bar_id: str) -> str:
 
 
 def standalone_html(p: dict) -> str:
+    #: THE NAMED LEVELS IN THE CHART'S OWN TYPEFACE (2026-10-18: drawn in the browser's serif default otherwise)
     return ('<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;'
-            'background:#0b0e13}#c{position:absolute;inset:0}</style></head><body><div id="c">'
+            'background:#0b0e13;font-family:-apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif}'
+            '#c{position:absolute;inset:0}</style></head><body><div id="c">'
             '</div>' + script("c", p, then="window.__drawn=true;") + "</body></html>")
 
 
@@ -686,7 +725,8 @@ def render_png(p: dict, path, *, size=PICTURE) -> Path:
                                     device_scale_factor=scale)
             page.set_content(standalone_html(p))
             page.wait_for_function("window.__drawn === true", timeout=20000)
-            page.wait_for_timeout(200)
+            #: the named levels are placed once the chart has its scale (`oiNamed`)
+            page.wait_for_timeout(500 if (p.get("trigger") or {}).get("named") else 200)
             page.screenshot(path=str(tmp))
         finally:
             browser.close()
@@ -719,15 +759,16 @@ def _fiches(root, now_ms: int) -> list:
 
 #: THE CARD'S PICTURE AT THE SIGNAL'S TIMEFRAME, WIDE ENOUGH TO READ ITS CONTEXT (Vincent, 2026-10-16: « élargir le
 #: cadrage … au timeframe du signal »): 150 4h candles (25 days), 120 Daily ones (four months) — its label, its
-#: seconds, its candles' period. A 1h signal keeps the 4h picture: no 1h candles are kept, none read for a picture.
-CARD_FRAMES = {"4h": 150, "1d": 120}
-CARD_TF = {"4h": ("4H", 14400, H4_MS), "1d": ("1D", 86400, 86_400_000)}
+#: seconds, its candles' period. A 1H ENTRY (timeframe mandate): 150 1h candles (six days and a quarter), kept by the
+#: engine at each pass (`engine.keep_entry_candles`) — none kept, the 4h picture as before.
+CARD_FRAMES = {"4h": 150, "1d": 120, "1h": 150}
+CARD_TF = {"4h": ("4H", 14400, H4_MS), "1d": ("1D", 86400, 86_400_000), "1h": ("1H", 3600, 3_600_000)}
 
 
 def card_timeframe(f: dict) -> str:
-    """« 1d » for a recommendation whose signal candle is a Daily one, « 4h » otherwise."""
+    """« 1d » for a recommendation whose signal candle is a Daily one, « 1h » for a 1H entry, « 4h » otherwise."""
     trig = (f.get("rec_signal") or {}).get("trigger") or {}
-    return "1d" if trig.get("timeframe") == "Daily" else "4h"
+    return {"Daily": "1d", "1h": "1h"}.get(trig.get("timeframe"), "4h")
 
 
 def card_candles(root, f: dict, *, now_ms: int) -> tuple:
@@ -737,6 +778,10 @@ def card_candles(root, f: dict, *, now_ms: int) -> tuple:
         rows = [k for k in load_daily(root, f["instrument"]) if k["t"] + CARD_TF["1d"][2] <= now_ms]
         if rows:
             return "1d", rows
+    if card_timeframe(f) == "1h":
+        rows = [k for k in load_candles(root, f["instrument"], "1h") if k["t"] + CARD_TF["1h"][2] <= now_ms]
+        if rows:
+            return "1h", rows
     return "4h", [k for k in load_candles(root, f["instrument"]) if k["t"] + H4_MS <= now_ms]
 
 
@@ -766,6 +811,10 @@ def card_payload(f: dict, candles: list, *, now_ms: int, tf: str = "4h") -> dict
     if f.get("rec_signal") is not None:
         trig = trigger_payload(f["rec_signal"].get("trigger"), short=short)
         p["abc"] = (trig or {}).get("abc") or p["abc"]
+        #: A 1H ENTRY ON A DAILY CONFIGURATION (Vincent, 2026-10-18: « nommer B, C et le déclencheur comme sur la
+        #: page »): its letters on their own unit alone, its B, C and trigger level named in the picture
+        if (trig or {}).get("named"):
+            p.update(abc_tf_s=trig.get("abc_tf_s"), trigger={"named": trig["named"]})
     p["limit_label"] = "Entry ≥" if short else "Entry ≤"
     return p
 

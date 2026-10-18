@@ -287,6 +287,7 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
             continue
         got = _record(d, root=root, coin=coin, plan=plan, verdicts=vs, reading=r, rule=rule,
                       key=arming.identity(coin, a), close_ms=close_ms, issued_at=issued_at, base=base)
+        got["trigger"]["named"] = got["trigger"].get("named", []) + arming.trigger_named(d, a)
         got["configuration"] = dict(
             {"id": conf["id"], "kind": conf["kind"], "timeframe": conf["timeframe"], "confirmed_ms": conf["confirmed_ms"],
              "invalidation": cf.read(d)["configuration"]["invalidation"], "entry_ms": a["entry_ms"]},
@@ -363,6 +364,34 @@ def observed_documents(root) -> list:
     return [store.load(root, ident, v) for ident, v in sorted(store.observed(root).items())]
 
 
+def next_close_ms(root, now_ms: int) -> "int | None":
+    """NEXT SCAN (timeframe mandate §4): the next close a pass judges a version in service at — a version before at
+    the 4h close, one on its units' closes at each of its units' — within a day; None when none is in service or
+    the store is unread."""
+    try:
+        docs = active_documents(root) + observed_documents(root)
+    except Exception:                                   # noqa: BLE001 — unread: no next scan said
+        return None
+    for h in range(1, 25):
+        c = (now_ms // HOUR + h) * HOUR
+        if any(due(d, c) for d in docs):
+            return c
+    return None
+
+
+NEXT_FILE = "next-pass.json"
+
+
+def _note_next(root, now_ms: int) -> None:
+    """The next close a pass judges a version in service at, for the pages (`momentum_breakout.pages`)."""
+    p = _dir(root) / NEXT_FILE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps({"close_ms": next_close_ms(root, now_ms)}))
+    import os
+    os.replace(tmp, p)
+
+
 def tradable_dexes(root, capture) -> set:
     """The HIP-3 dexes the active strategies can trade at this close — their markets on the latest capture —
     which Profile › Capital and risk shows even empty; empty when unread (display only, never an order)."""
@@ -406,6 +435,7 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0,
                  **({"exit_rules": exits} if exits else {})}
         _note_close(root, entry)
+        _note_next(root, now_ms)
         _end_pass(root, close_ms)
         return entry
     #: ONE PASS, ONE READ (lot 3): the observed versions judged with the active ones; their plans returned to the
@@ -415,11 +445,18 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
                              klines=klines, observed=seen, kept=kept, approval=approval, sleep=sleep)
     if four:
         recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
+    elif issued:
+        #: A RECOMMENDATION ISSUED AT AN HOUR THAT IS NO 4H CLOSE: its page's rules read again (« Now ») and its 4h
+        #: candles kept at this pass, not at the next 4h close
+        recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at, readings=kept)
+    keep_entry_candles(root, now_ms=now_ms, read=read, pacer=pacer,
+                       have={c: (x.candles or {}).get("1h") for c, x in kept.items()})
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
              "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d),
                              **({"judged": due(d, close_ms) or "pending"} if doc.last_closed(d) else {})} for d in docs],
              "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
     _note_close(root, entry)
+    _note_next(root, now_ms)
     _end_pass(root, close_ms)
     return dict(entry, observed=seen) if watched else entry
 
@@ -716,6 +753,28 @@ def keep_candles(root, *, now_ms: int, read, pacer=None, have=None) -> list:
         cs = [k for k in cs if k["t"] + H4 <= close_ms]
         if cs:
             chart.save_candles(root, {coin: cs}, close_ms=close_ms)
+            done.append(coin)
+    return done
+
+
+def keep_entry_candles(root, *, now_ms: int, read, pacer=None, have=None) -> list:
+    """THE 1H CANDLES OF EVERY LIVE RECOMMENDATION ENTERED ON 1H (timeframe mandate: its card's picture on its entry's
+    unit), at each pass: this pass's reads (`have`) or one read each, the last 300 closed ones kept beside the 4h
+    ones (`chart.save_candles`). A failed read keeps the former file — the picture then falls back on the 4h."""
+    from openinterests.research.momentum_breakout import chart
+    close_ms = now_ms // HOUR * HOUR
+    done = []
+    for coin in sorted({r["instrument"] for r in live_recommendations(root, now_ms)
+                        if (r.get("trigger") or {}).get("timeframe") == "1h"}):
+        cs = ((have or {}).get(coin) or {}) if isinstance((have or {}).get(coin), list) else None
+        if not cs:
+            try:
+                cs = read(coin, "1h", now_ms - 302 * HOUR, now_ms, pacer=pacer)
+            except Exception:                            # noqa: BLE001 — the former file stays
+                continue
+        cs = [k for k in cs if k["t"] + HOUR <= close_ms][-300:]
+        if cs:
+            chart.save_candles(root, {coin: cs}, close_ms=close_ms, interval="1h")
             done.append(coin)
     return done
 
