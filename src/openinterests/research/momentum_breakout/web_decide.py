@@ -173,6 +173,22 @@ class _Muted:
         return getattr(self.inner, name)
 
 
+def stops_after(desk, f, q) -> str:
+    """« AT THE STOPS AFTER » (swing trader experience mandate, D1): one signed line — the positions' sum at their
+    resting stops, read on Testnet now, plus this trade at its limit and its stop —, « this trade » said beside it;
+    unread, for any reason: said, never a guess, never a page left waiting."""
+    from . import moves as mv, testnet as tn
+    from .market import money
+    mine = mv.this_trade(short=tn.is_short(f), qty=q["qty"], limit=q["limit_px"], stop=q.get("stop") or f["initial_stop"])
+    try:
+        user = {"user": desk._account()}
+        now = mv.at_the_stops(desk.service._testnet_info({"type": "clearinghouseState", **user}),
+                              desk.service._testnet_info({"type": "frontendOpenOrders", **user}))
+    except Exception:                                       # noqa: BLE001 — unread: said
+        return f"not read · this trade {money(mine)}"
+    return f"{money(now + mine)} · this trade {money(mine)}"
+
+
 class Desk:
     """The web's view of a plan's decision and its three presses, over the
     approval service (`service`): its responder, registries, prices."""
@@ -411,25 +427,10 @@ class Desk:
         view = dict(f, reference_capital_usd=q.get("base") or f["reference_capital_usd"])
         from . import trade_view
         card = trade_view.quote_figures(f, q)
-        card["after"] = self._stops_after(f, q)
+        card["after"] = stops_after(self, f, q)
         return {"rows": market.quote_rows(view, q), "limit": q["limit_px"], "card": card,
                 "side": market.side_text(f, None if phase == "peek" else q),
                 "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id"), "leverage": q.get("leverage")}}
-
-    def _stops_after(self, f, q) -> str:
-        """« AT THE STOPS AFTER » (swing trader experience mandate, D1): one signed line — the positions' sum at their
-        resting stops, read on Testnet now, plus this trade at its limit and its stop —, « this trade » said beside it;
-        unread: said, never a guess."""
-        from . import moves as mv, testnet as tn
-        from .market import money
-        mine = mv.this_trade(short=tn.is_short(f), qty=q["qty"], limit=q["limit_px"], stop=q.get("stop") or f["initial_stop"])
-        try:
-            user = {"user": self._account()}
-            now = mv.at_the_stops(self.service._testnet_info({"type": "clearinghouseState", **user}),
-                                  self.service._testnet_info({"type": "frontendOpenOrders", **user}))
-        except Exception:                                   # noqa: BLE001 — unread: said
-            return f"not read · this trade {money(mine)} at its stop"
-        return f"{money(now + mine)} · this trade {money(mine)} at its stop"
 
     def _account(self):
         from . import trader
@@ -652,7 +653,7 @@ class Desk:
         q = quotes.last(self.service._approval_dir, ident, quotes.CONFIRMED) or {}
         return {"ident": ident, "short": testnet.is_short(fiche), "qty": pos["size"], "entry": pos["entry"],
                 "mark": mark, "initial_risk": pos["risk"], "budget": q.get("risk_budget_usd"),
-                "stop": Decimal(str(stops[-1]["trigger"])) if stops else None,
+                "coin": fiche["instrument"], "stop": Decimal(str(stops[-1]["trigger"])) if stops else None,
                 "target": Decimal(str(sales[-1].get("limit") or fiche["target"]["price"])) if sales else
                 Decimal(str(fiche["target"]["price"]))}
 
@@ -660,7 +661,10 @@ class Desk:
         """THE SHEET'S FIGURES (§1, 2bis — « after » kept, the page's words): its rows and, refused, why."""
         from . import moves as mv
         from .market import money
+        from .ui import price_text, short as coin_word
         x = facts
+        px = lambda v: "—" if v is None else price_text(Decimal(str(v)))
+        unit = coin_word(x.get("coin") or "")
         rows, why = [], None
         if kind == "stop":
             why = (None if x["budget"] is not None else "the risk per trade the order used is not read") or \
@@ -668,16 +672,16 @@ class Desk:
                                 max_loss=x["budget"])
             a = mv.stop_after(short=x["short"], qty=x["qty"], entry=x["entry"], new=value, mark=x["mark"],
                               initial_risk=x["initial_risk"])
-            rows = [["Stop resting", "—" if x["stop"] is None else str(x["stop"]), ""], ["New stop", str(value), ""],
-                    ["At the stop after", money(a["at_stop_after"]), "neg" if a["at_stop_after"] < 0 else "pos"],
-                    ["Loss from the entry", money(-a["loss"]) + (f" · max {money(Decimal(str(x['budget']))).lstrip('+')}"
-                                                                  if x["budget"] is not None else ""), ""],
+            #: THE LOSS FROM THE ENTRY IS « AT THE STOP AFTER » WHEN NEGATIVE: one row, its bound beside it (UX 2)
+            bound = f" · max −{money(Decimal(str(x['budget']))).lstrip('+')}" if x["budget"] is not None else ""
+            rows = [["Stop resting", px(x["stop"]), ""], ["New stop", px(value), ""],
+                    ["At the stop after", money(a["at_stop_after"]) + bound, "neg" if a["at_stop_after"] < 0 else "pos"],
                     ["To the stop after", "—" if a["to_stop_after"] is None else money(a["to_stop_after"]), ""],
                     ["R history · initial risk", money(x["initial_risk"]).lstrip("+"), ""]]
         elif kind == "target":
             why = mv.target_refusal(short=x["short"], new=value, mark=x["mark"])
             side = -1 if x["short"] else 1
-            rows = [["Target resting", str(x["target"]), ""], ["New Target", str(value), ""],
+            rows = [["Target resting", px(x["target"]), ""], ["New Target", px(value), ""],
                     ["At the Target after", money(side * abs(x["qty"]) * (Decimal(str(value)) - x["entry"])), ""]]
         else:
             why = None if str(value) in mv.FRACTIONS else "a reduce is by quarters"
@@ -686,12 +690,12 @@ class Desk:
             side = -1 if x["short"] else 1
             at = None if x["stop"] is None else side * rest * (x["stop"] - x["entry"])
             to = None if x["stop"] is None or x["mark"] is None else side * rest * (x["stop"] - x["mark"])
-            rows = [["Reduce", f"{int(Decimal(str(value)) * 100)} % · {part.normalize():f}", ""],
-                    ["Left", f"{rest.normalize():f}", ""],
+            rows = [["Reduce", f"{int(Decimal(str(value)) * 100)} % · {part.normalize():f} {unit}".rstrip(), ""],
+                    ["Left", f"{rest.normalize():f} {unit}".rstrip(), ""],
                     ["At the stop after", "no stop resting" if at is None else money(at), "amb" if at is None else ""],
                     ["To the stop after", "—" if to is None else money(to), ""],
                     ["R history · initial risk", money(x["initial_risk"]).lstrip("+"), ""]]
-        return {"kind": kind, "value": str(value), "rows": rows, "refused": why}
+        return {"kind": kind, "value": str(value), "rows": rows, "refused": why[:1].upper() + why[1:] if why else None}
 
     def move(self, plan_id, gesture, value=None) -> dict:
         """One of a gesture's presses (lot 4): Move stop, Move Target, Reduce show their sheet; Confirm within a minute
