@@ -50,7 +50,8 @@ def test_scan_answers_the_engine_s_last_pass_that_judged_a_strategy(tmp_path):
     service = scene.demarrer(env)
     assert service.traiter(message(1, "/scan"))["verdict"] == "scan"
     [text] = sent(scene)
-    assert text == "Latest scan: Close · 06:00 Paris · 2 recommendations. Details on the dashboard."
+    #: the scene's clock is another day than the pass's: its day is said
+    assert text == "Latest scan: Close · Fri 06:00 Paris · 2 recommendations. Details on the dashboard."
 
 
 def test_scan_before_any_scan_says_so(tmp_path):
@@ -81,3 +82,12 @@ def test_the_answer_counts_the_pass_s_recommendations_in_the_lists_words():
     from openinterests.research.momentum_breakout import telegram as tg
     assert tg.pass_reply(entry(1_790_913_600_000)) == "Latest scan: Close · 06:00 Paris · no recommendation. Details on the dashboard."
     assert tg.pass_reply(entry(1_790_913_600_000, issued=1)).endswith("· 1 recommendation. Details on the dashboard.")
+
+
+def test_a_pass_of_another_day_says_its_day():
+    """Checkpoint C (Vincent, 2026-10-18): never an hour that reads as today's when the pass is older."""
+    from openinterests.research.momentum_breakout import telegram as tg
+    pass_ms = 1_790_913_600_000                                             # Fri 2 Oct, 06:00 Paris
+    assert tg.pass_reply(entry(pass_ms), pass_ms + 3_600_000).startswith("Latest scan: Close · 06:00 Paris")
+    assert tg.pass_reply(entry(pass_ms, issued=2), pass_ms + 24 * 3_600_000) == (
+        "Latest scan: Close · Fri 06:00 Paris · 2 recommendations. Details on the dashboard.")
