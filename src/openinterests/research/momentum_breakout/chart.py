@@ -696,8 +696,10 @@ def switch_bar(bar_id: str) -> str:
 
 
 def standalone_html(p: dict) -> str:
+    #: THE NAMED LEVELS IN THE CHART'S OWN TYPEFACE (2026-10-18: drawn in the browser's serif default otherwise)
     return ('<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;'
-            'background:#0b0e13}#c{position:absolute;inset:0}</style></head><body><div id="c">'
+            'background:#0b0e13;font-family:-apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif}'
+            '#c{position:absolute;inset:0}</style></head><body><div id="c">'
             '</div>' + script("c", p, then="window.__drawn=true;") + "</body></html>")
 
 
