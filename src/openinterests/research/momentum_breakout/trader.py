@@ -1196,13 +1196,12 @@ class Trader:
 
 def strategy_of(plan: dict) -> dict:
     """The strategy and the version a plan was made by: a recommendation's record names them; a Momentum plan's
-    fiche was made by Momentum's own engine, which runs the strategies' version `detect.IN_SERVICE_VERSION` (its
+    fiche was made by Momentum's own engine, which ran the strategies' version `record.IN_SERVICE_VERSION` (its
     `version` field is the plan's rules format, not a strategy version). Neither: nothing — and no order."""
     if "strategy" in plan:
         return plan["strategy"]
     if plan.get("specialist") == rec.SPECIALIST:
-        from .detect import IN_SERVICE_VERSION
-        return {"id": rec.SPECIALIST, "version": IN_SERVICE_VERSION}
+        return {"id": rec.SPECIALIST, "version": rec.IN_SERVICE_VERSION}
     return None
 
 

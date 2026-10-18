@@ -35,6 +35,8 @@ from pathlib import Path
 
 SCHEMA = "momentum-breakout-plan/3"
 SPECIALIST = "momentum-breakout-swing"
+#: THE STRATEGIES' VERSION MOMENTUM'S OWN ENGINE RAN, which made every former plan (`trader.strategy_of`)
+IN_SERVICE_VERSION = 6
 #: RULES v2 (Vincent, 2026-09-30): the market-cap criterion is removed, and
 #: every tradable perpetual on every Hyperliquid market is scanned. Each plan
 #: keeps the version that produced it (`version`).

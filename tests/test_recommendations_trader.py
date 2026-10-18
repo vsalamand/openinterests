@@ -525,7 +525,7 @@ def _go(tmp_path, digest):
 
 @pytest.mark.parametrize("path, old, new", [
     ("scripts/machine/momentum_trader.py", 'NETWORK = "testnet"', 'NETWORK = "testnet"  # changed'),
-    ("scripts/machine/strategies_engine.py", "POLL_S = 10", "POLL_S = 11"),
+    ("scripts/machine/strategies_engine.py", "def warm_spot(", "def warm_spot_("),
     ("src/openinterests/research/strategies/binance_usdm.json", "{", "{ ", ),
 ], ids=["trader-entry", "engine-entry", "binance-table"])
 def test_a_change_of_an_entry_point_or_of_the_binance_table_invalidates_the_former_go(tmp_path, path, old, new):
