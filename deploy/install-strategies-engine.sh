@@ -19,6 +19,10 @@ for u in $RETIRED_TIMERS; do
   systemctl disable --now "$u" 2>/dev/null || true
 done
 for u in $RETIRED_UNITS; do
+  #: A RUN STILL GOING of a retired service is stopped too (a template's instances: « x@*.service »), its failed
+  #: state cleared, before its file goes
+  case "$u" in *.service) systemctl stop "${u/@./@*.}" 2>/dev/null || true
+                          systemctl reset-failed "${u/@./@*.}" 2>/dev/null || true ;; esac
   rm -f "/etc/systemd/system/$u"
 done
 for u in openinterests-strategies-engine.service openinterests-strategies-engine.timer \
