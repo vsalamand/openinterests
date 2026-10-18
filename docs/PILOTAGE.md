@@ -68,12 +68,13 @@ graphique construit par OpenInterests.
 (`docs/machine/STRATEGY-EXECUTION-MANDATE.md`, lots 1–5 livrés, Momentum normalisé). Le parcours de
 trade de Momentum est commun à toutes les stratégies, gardé par un test de parcours web et Telegram et un
 contrôle de couverture des surfaces (#877, références validées par Vincent). **Campagne Testnet
-`strategies-testnet-2026-10-11` ROUVERTE** au checkpoint du 2026-10-16 13:50 UTC (GO Vincent) sur
-`d7885a2aa000a4eb160b40c69504b1ab16badc94` — #989 (bloc position après le fill, mise en page, liste Telegram
-commune, page Market retirée, minimum de RR facultatif) puis #991 (panneau CVD Binance seul tant que la
-couverture Coinbase est partielle, liste Telegram envoyée après les images) ; empreinte de 188 entrées. Relu :
-porte de retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7` 65,01 USDC ; positions ouvertes
-#100 kPEPE Long et #119 NIL Long, stops et Targets reduce-only. Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
+`strategies-testnet-2026-10-11` ré-épinglée** au checkpoint B du 2026-10-18 09:29 UTC (GO Vincent : déploiement
+Testnet du contenu vérifié par l'assemblage #1016) sur `952029fea76be2ae42033a1fa5e74a62c6060c58` — moteur horaire,
+page Trade et carte d'une entrée 1H, retouches de design (#1012, #1015) et timer horaire `deploy/` (#1008) ;
+empreinte de 191 entrées, fenêtre inchangée jusqu'au 2026-10-18 18:00 UTC ; GO précédent gardé
+(`go-2026-10-16-d7885a2a.json`). Relu avant et après : compte `0x2e50…6ba7` 54,04 USDC, aucune position, aucun
+ordre ; porte de retrait `refused_permission`, `campaign open`. Aucune activation ni ordre de test autorisé par ce
+GO. Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
 et les onze configurations initiales v1 des six familles (`docs/strategies/configs/`) ; Ttttt inactive, ggger
 archivée. Réglages conservés jusqu'au terme ; une famille sans signal n'est pas déclarée défaillante pour cette
 seule raison.
@@ -137,8 +138,8 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    (écrans validés avant déploiement), la conclusion du mandat swing (lot 7). #964 part avec la
    prochaine livraison utile ; le contexte BTC/ETH reste optionnel.
 3. **Le chantier unité de temps** (mandat §0bis), **à terminer avant le chantier swing** (Vincent,
-   2026-10-17) : phase A et checkpoint A faits ; phase B en cours, moteur horaire L5 mergé, L7 (page
-   Trade, Telegram, Next scan) puis le **checkpoint B**, un GO Testnet avec la PR `deploy/` #1008 ; la phase C (registre, unités Momentum retirées, PR `deploy/`) jusqu'au
+   2026-10-17) : phases A et B faites, checkpoints A et B validés, phase B déployée sur Testnet le 2026-10-18
+   (moteur horaire, timer `deploy/` #1008) ; en cours, la phase C (registre, unités Momentum retirées, PR `deploy/`) jusqu'au
    **checkpoint C**. Budget 3 100 – 4 350 lignes, 8 – 12 jours, marge 1,5×, ligne d'arrêt au
    jour 18. *Vincent* : les trois checkpoints, la PR `deploy/`, le sort de Momentum (archiver,
    garder v6, v7). *Opus* : tout le reste, sans revenir pour un choix ordinaire.
