@@ -81,6 +81,25 @@ def invalidation_words(doc: dict) -> list:
 VIEW = "watching.json"
 
 
+def entry_words(doc: dict) -> str:
+    """WHAT MUST HAPPEN TO ENTER (independent review, 2026-10-18), in the editor's words (`words.rule`) on the entry's
+    unit: « 1H close above the high of the 6 candles before »; several entry criteria joined by « and »; an entry at
+    the confirmation, the confirmation itself."""
+    from . import words
+    seen = cf.read(doc)
+    e, tf = seen["entry"], seen["configuration"]["timeframe"]
+    if e["kind"] != "trigger":
+        return f"{cf.WORDS[tf]} confirmation"
+    u = cf.WORDS[e["timeframe"]]
+    said = []
+    for c in doc["selection"]["criteria"]:
+        if c.get("enabled") is False or c.get("role") != "entry":
+            continue
+        rule = words.rule(c)
+        said.append(f"{u} {rule}" if rule.startswith("close ") else f"{u} {words.LABELS.get(c['element'], (c['element'],))[0]} {rule}")
+    return " and ".join(said) or f"{u} entry"
+
+
 def watching(root, docs: list) -> list:
     """MARKETS' « WATCHING » (swing trader experience mandate, lot 5): one row per configuration armed and not
     consumed of each version in service (`docs`) — exactly the engine's file —: the market, the strategy and its
@@ -98,8 +117,9 @@ def watching(root, docs: list) -> list:
             trigger = e["kind"] == "trigger"
             out.append({"coin": coin, "strategy": d["name"],
                         "pair": f"{cf.WORDS[tf]} → {cf.WORDS[e['timeframe']]}" if trigger else cf.WORDS[tf],
-                        "waits": f"{cf.WORDS[e['timeframe']]} entry" if trigger else f"{cf.WORDS[tf]} confirmation",
-                        "invalidation": invalidation_words(d)[0], "until_ms": m["until_ms"], "unit": cf.WORDS[tf],
+                        #: the trigger in its own words, and EVERY invalidation — never one standing for all
+                        "waits": entry_words(d), "invalidation": invalidation_words(d),
+                        "until_ms": m["until_ms"], "unit": cf.WORDS[tf],
                         "step_ms": cf.STEP[tf]})
     return out
 

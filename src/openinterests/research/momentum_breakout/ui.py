@@ -600,6 +600,10 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
     return body + watching_section(watching, ctx)
 
 
+def _listed(x) -> list:
+    return list(x) if isinstance(x, (list, tuple)) else [x]
+
+
 def watching_section(watching, ctx) -> str:
     """« WATCHING · WAITING FOR THE ENTRY » (swing trader experience mandate, lot 5, D3): under the tradable plans, one
     row per armed configuration — the strategy and its units, what it waits for and its candles left, its
@@ -616,7 +620,7 @@ def watching_section(watching, ctx) -> str:
                     f'<div class="name">{h(short(w["coin"]))}</div>'
                     f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
                     f'<div class="sub">{h(w["waits"])} · {h(w["left"])}</div>'
-                    f'<div class="sub">Invalid on a {h(w["invalidation"])}</div></div>'
+                    f'<div class="sub">Invalid on a {h(" or a ".join(_listed(w["invalidation"])))}</div></div>'
                     f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></div>')
     return ('<div class="lh watchsec"><span>Watching · waiting for the entry</span><span>Open interest</span></div>'
             + "".join(rows))

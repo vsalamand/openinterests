@@ -1194,8 +1194,9 @@ class Trader:
 
     def _thesis_said(self, t, plan) -> None:
         """« THESIS INVALID » (swing trader experience mandate §2, lot 5): the engine's event said by the trader's alert
-        channel — the close of its unit, its value, the level, its hour — once; a send that fails is retried by `_say`,
-        the close already asked goes on without it."""
+        channel — the close of its unit, its value, the level, its hour — once, as the close is ASKED: « closing », never
+        « closed » (independent review, 2026-10-18) — the trade's message says Closed once the position reads flat, the
+        alert « not complete » when it does not; a send that fails is retried by `_say`, the close goes on without it."""
         from openinterests.research.paper.model import local_time
         rule = plan.get("exit_rule") or {}
         mine = [e for e in plan.get("exit_events") or () if e.get("intention_id") in (None, t["ident"])]
@@ -1206,7 +1207,7 @@ class Trader:
         unit = {"4h": "4H", "1h": "1H"}.get(e.get("timeframe"), e.get("timeframe") or "")
         self._say(f"{t['ident']}:thesis_invalid", tn.alert(t["number"], t["coin"], (
             f"Thesis invalid · {unit} close {e['close']} {word} {rule.get('name', 'the level')} {e['level']} · "
-            f"{local_time(int(e['close_ms']) // 1000)} — the position is closed by its rule")), alert=True)
+            f"{local_time(int(e['close_ms']) // 1000)} — closing the position")), alert=True)
 
     def _rule_due(self, t, plan) -> "str | None":
         """THE RULE AFTER THE FILL (swing product mandate, lot 6b): « time exit » or
