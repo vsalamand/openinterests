@@ -103,7 +103,7 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
     assert 'data-v="taken">Taken' in page and "All" not in page.split("jseg")[1][:200]
     taken, not_taken = page.split('data-view="taken"')[1], page.split('data-view="not" hidden')[1]
     assert "Net P&amp;L" in taken and "−$1.96" in taken and "1 trade · −1.1R" in taken
-    assert "Close long · Stop · Momentum Breakout Swing v6 · 15 h · Sun 4 Oct 23:20" in taken
+    assert "Close long · Stop · Momentum Breakout Swing v6</div><div class=\"sub\">15 h · Sun 4 Oct 23:20" in taken
     #: NET SINCE LOT 4 (Vincent, 2026-10-14): BRENT's follow is incomplete, so « — », counted unknown
     assert "Reference · net" in not_taken and "1 plan · outcome unknown" in not_taken and "incomplete" not in not_taken
     assert "Plan ended · Mon 5 Oct 02:00" in not_taken

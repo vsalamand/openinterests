@@ -110,8 +110,8 @@ def test_performance_is_rendered_in_the_current_design_from_the_journal_s_trades
     for gone in ("Screener", "Plans' reference", "Plans&#x27; reference", "Retired paper pilot", "EMA"):
         assert gone not in page
     assert market.money(D(closed["pnl_usd"])) in page and market.r_text(D(closed["r"])) in page
-    assert re.search(r"<i>Win rate</i><b[^>]*>100 %</b></div><span>1 won · 0 lost</span>", page)
-    assert re.search(r"<i>Open</i><b[^>]*>0</b>", page)
+    #: THE SUMMARY UNDER THE EXECUTED NET (UX 1, Vincent 2026-10-18): won, lost, open
+    assert re.search(r"<i>Executed · net</i>.*?<span>[^<]*1 won · 0 lost · 0 open</span>", page)
     #: split by strategy: the recommendation's
     assert "Divergence fade" in page
 
@@ -123,7 +123,7 @@ def test_performance_counts_the_open_positions_of_every_strategy(tmp_path, sdk_t
     s.tn.cycle(dt=11)
     assert s.tn.held() == -389
     page = site(s, marks={"COINA": D("3.40")})["performance.html"]
-    assert re.search(r"<i>Open</i><b[^>]*>1</b>", page)
+    assert re.search(r"<span>[^<]* · 1 open</span>", page)
     assert re.search(r"<i>Executed · net</i><b[^>]*>—</b>", page)        # lot 4: net, two readings
 
 

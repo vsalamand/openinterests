@@ -40,8 +40,10 @@ def test_the_duration_is_short():
 def test_each_line_says_its_motif_its_version_and_its_duration():
     summary = {k: dict(v, entry={"avg": "1", "filled": "1", "at_ms": 0}) for k, v in SUMMARY.items()}
     body = trades.journal_body([AAVE, OTHER], summary=summary, closes={I1: 3 * 24 * H, "i2": 5 * H}, nets=NETS)
-    assert [s.split(" · ")[:4] for s in subs(body)] == [
-        ["Close long", "Target", "Momentum Breakout Swing v6", "3 d"], ["Close short", "Stop", "Ttttt", "5 h"]]
+    #: TWO LINES (UX 1): the trade — side, motif, strategy and version —, then its duration and its close
+    got = subs(body)
+    assert [got[0].split(" · "), got[1].split(" · ")[0], got[2].split(" · "), got[3].split(" · ")[0]] == [
+        ["Close long", "Target", "Momentum Breakout Swing v6"], "3 d", ["Close short", "Stop", "Ttttt"], "5 h"]
 
 
 def test_the_strategies_chips_all_by_default_each_its_own_totals():

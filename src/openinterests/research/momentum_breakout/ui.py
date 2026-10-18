@@ -189,6 +189,11 @@ body.detail{padding-bottom:0}
 .acct b{display:block;font-size:30px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
 .acct span{font-size:14px;color:#9A9A96}
 .amb,.acct b.amb{font-style:normal;color:#F0A93B}
+.acct.risk{flex-wrap:wrap}.acct.risk .sides{flex-basis:100%;display:flex;gap:18px;margin-top:10px;padding-top:10px;border-top:1px solid #1F1F24;font-size:14px;color:#9A9A96}
+.acct.risk .sides b{display:inline;font-size:15px;font-weight:600;margin:0 0 0 6px;color:#F2F2F0}
+.acct.usable{display:block}.acct.usable .dexl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:8px}
+.acct.usable .dexl span{font-size:14px;color:#9A9A96}.acct.usable .dexl b{display:block;margin:0;font-size:17px;text-align:right}
+.acct.usable .dexl.main b{font-size:30px}.acct.usable .dexl b.amb{font-size:15px;font-weight:500}
 .empty{padding:28px 16px;font-size:15px;color:#9A9A96}
 .sbar{display:flex;align-items:center;gap:12px;padding:12px 16px 10px}
 .sfield{flex:1;display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:12px;
