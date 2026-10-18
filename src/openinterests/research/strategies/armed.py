@@ -60,6 +60,46 @@ def markets(root, d: dict, at_ms: "int | None" = None) -> list:
     return sorted(armed_ | (set(pending(root, d, at_ms)) if at_ms is not None else set()))
 
 
+def invalidation_words(doc: dict) -> list:
+    """THE CONFIGURATION'S INVALIDATION, in the Builder's words (`invWords`): « 4H close under C » first, then each
+    written one — « 4H close below EMA 50 »."""
+    from . import levels as lv
+    seen = cf.read(doc)
+    g = seen["configuration"]
+    long_ = (doc["result"].get("composition") or {}).get("direction", "long") == "long"
+    u = cf.WORDS[g["timeframe"]]
+    out = [f"{u} close {'under' if long_ else 'above'} "
+           + (("C" if long_ else "C′") if g["kind"] == "structure" else "the signal candle")]
+    for x in g.get("invalidation") or ():
+        of = (("B" if long_ else "B′") if x["of"] == "b" else f"EMA {x['n']}" if x["of"] == "ema"
+              else f"{x['period']} {lv.NAMES.get(x['level'], x['level'])}")
+        out.append(f"{u} close {x['close']} {of}")
+    return out
+
+
+def watching(root, docs: list, now_ms: int) -> list:
+    """MARKETS' « WATCHING » (swing trader experience mandate, lot 5): one row per configuration armed and not
+    consumed of each version in service (`docs`), still within its wait at `now_ms` — exactly the engine's file —:
+    the market, the strategy, the entry it waits for, its candles left, its invalidation."""
+    out = []
+    for d in docs:
+        got = load(root, d["id"])
+        if not got or got.get("version") != d["version"]:
+            continue
+        seen = cf.read(d)
+        tf, e = seen["configuration"]["timeframe"], seen["entry"]
+        for coin, m in sorted(got["markets"].items()):
+            if m.get("consumed") or m["until_ms"] <= now_ms:
+                continue
+            left = -(-(m["until_ms"] - now_ms) // cf.STEP[tf])
+            waits = (f"{cf.WORDS[e['timeframe']]} entry" if e["kind"] == "trigger" else f"{cf.WORDS[tf]} confirmation")
+            out.append({"coin": coin, "strategy": d["name"], "pair": f"{cf.WORDS[tf]} → {cf.WORDS[e['timeframe']]}"
+                        if e["kind"] == "trigger" else cf.WORDS[tf], "waits": waits,
+                        "left": f"{left} {cf.WORDS[tf]} candle{'s' if left != 1 else ''} left",
+                        "invalidation": invalidation_words(d)[0]})
+    return out
+
+
 def cycle(root) -> list:
     p = Path(root) / "recommendations" / LOG
     return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []

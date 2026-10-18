@@ -222,6 +222,7 @@ nav.desk{display:none}
  .row .sub.named{display:block}.row .sub.named .vol{display:none}.row .sub.named .by::before{content:none}
  /* THE JOURNAL AND PERFORMANCE have no desktop columns: their line and their P&L stay (2026-10-13) */
  .row.ledger .sub,.row.ledger .end{display:block}
+ .row.watch .sub,.row.watch .end{display:block}
  .lh.d{display:flex}
  .col{display:block;width:130px;text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
  .col.st{width:110px;text-align:left}
@@ -551,7 +552,7 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
 
 
 def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
-                  next_close_ms: "int | None" = None, last_scan_ms: "int | None" = None) -> str:
+                  next_close_ms: "int | None" = None, last_scan_ms: "int | None" = None, watching=()) -> str:
     """The home page's body: header, then the plans tradable now (Vincent, 2026-10-13): no position — Positions
     lists them —, no plan whose stop the price has crossed, none on a market where a position is open, whatever
     its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's.
@@ -594,10 +595,31 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
             f, "plan", price=price_text(price), volume=volume, figure=figure, fig_class=cls,
             grey=grey, href=page_href(f), net="main", extra_cols=cols,
             sub=f"OI {money_short(oi) if oi is not None else '—'}")))
-    if not rows:
-        return head + (f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} '
-                       f'Paris.</div>')
-    return head + "".join(r for _k, r in sorted(rows, key=lambda x: x[0]))
+    body = head + ("".join(r for _k, r in sorted(rows, key=lambda x: x[0])) if rows else
+                   f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} Paris.</div>')
+    return body + watching_section(watching, ctx)
+
+
+def watching_section(watching, ctx) -> str:
+    """« WATCHING · WAITING FOR THE ENTRY » (swing trader experience mandate, lot 5, D3): under the tradable plans, one
+    row per armed configuration — the strategy and its units, what it waits for and its candles left, its
+    invalidation —, by open interest in dollars; nothing when nothing is armed."""
+    if not watching:
+        return ""
+    def oi(w):
+        v = ctx.get(w["coin"])
+        return D(v[0]) * D(v[1]) if v else None
+    rows = []
+    for w in sorted(watching, key=lambda w: (oi(w) is None, -(oi(w) or 0), w["coin"], w["strategy"])):
+        o = oi(w)
+        rows.append(f'<div class="row watch" data-coin="{h(w["coin"])}">{logo(w["coin"])}<div class="mid">'
+                    f'<div class="name">{h(short(w["coin"]))}</div>'
+                    f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
+                    f'<div class="sub">Waiting for the {h(w["waits"])} · {h(w["left"])}</div>'
+                    f'<div class="sub">Invalidated by a {h(w["invalidation"])}</div></div>'
+                    f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></div>')
+    return ('<div class="lh watchsec"><span>Watching · waiting for the entry</span><span>Open interest</span></div>'
+            + "".join(rows))
 
 
 def search_body(fiches, *, capture, now_ms: "int | None" = None) -> str:
@@ -640,12 +662,12 @@ def assets() -> dict:
 
 
 def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
-          next_close_ms: "int | None" = None, last_scan_ms: "int | None" = None) -> dict:
+          next_close_ms: "int | None" = None, last_scan_ms: "int | None" = None, watching=()) -> dict:
     """The pages of the frozen UX this delivery writes: the Screener at the home page and at its former
     address, and the search. Positions is `trades.pages`' — one source (2026-10-13)."""
     home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
                                                        testnet_marks=testnet_marks, now_ms=now_ms, held=held,
                                                        oi_before=oi_before, next_close_ms=next_close_ms,
-                                                       last_scan_ms=last_scan_ms))
+                                                       last_scan_ms=last_scan_ms, watching=watching))
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}
