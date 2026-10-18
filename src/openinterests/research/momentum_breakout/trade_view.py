@@ -184,7 +184,7 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
             + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"') + _row("Target", h(price_text(target)))
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
-            + (_row("Exit rule", h(xr.text(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
+            + (_row("Exit rule", h(rule_said(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
             + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare"))
     if n["qty"] is None:
         rows += _row("Risk", "—") + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
@@ -395,6 +395,14 @@ def held_text(ms_: int) -> str:
     return f"{hh} h" if hh < 24 else (f"{hh // 24} d" + (f" {hh % 24} h" if hh % 24 else ""))
 
 
+def rule_said(rule) -> str:
+    """The rule as both cards say it: a structural exit's level a price of the card (« 4H close < C $3.3000 »)."""
+    if xr.kind(rule) != xr.STRUCTURAL:
+        return xr.text(rule)
+    return (f"{xr.UNIT_WORDS.get(rule['timeframe'], rule['timeframe'])} close {'<' if rule['side'] == 'below' else '>'} "
+            f"{rule['name']} {price_text(D(str(rule['price'])))}")
+
+
 def exit_row(f, now_ms, opened_ms) -> str:
     """THE EXIT RULE AND ITS LAST CHECKED STATE, ONE ROW (Vincent, 2026-10-18: the rule and its thesis no longer repeat
     the unit and the level): « 4H close < C $3.3000 », then the engine's last fact since the fill — « Holds » on a
@@ -403,8 +411,7 @@ def exit_row(f, now_ms, opened_ms) -> str:
     rule = f.get("exit_rule") or {}
     if rule.get("kind") != "structural_exit":
         return _row("Exit rule", h(exit_rule_text(f, now_ms)))
-    said = (f"{xr.UNIT_WORDS.get(rule['timeframe'], rule['timeframe'])} close {'<' if rule['side'] == 'below' else '>'} "
-            f"{rule['name']} {price_text(D(str(rule['price'])))}")
+    said = rule_said(rule)
     mine = (f.get("approval") or {}).get("intention_id")
     seen = [e for e in f.get("thesis_events") or () if e.get("intention_id") in (None, mine)
             and int(e.get("close_ms") or 0) > opened_ms]
