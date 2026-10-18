@@ -15,6 +15,10 @@ from decimal import Decimal as D
 #: THE REGISTER OF THE GESTURES ASKED ON THE PAGE, beside the close requests: the trader reads it
 REQUESTS = "position-requests.jsonl"
 STOP_MOVE = "stop_move_requested"
+TARGET_MOVE = "target_move_requested"
+REDUCE = "reduce_requested"
+#: REDUCE BY QUARTERS (D2)
+FRACTIONS = ("0.25", "0.5", "0.75")
 
 
 def _side(short: bool) -> D:
@@ -30,6 +34,14 @@ def stop_refusal(*, short: bool, qty, entry, new, mark, max_loss) -> "str | None
     loss = max(D(0), -_side(short) * qty * (new - entry))
     if loss > D(str(max_loss)):
         return f"a stop at {new} could lose ${loss:.2f} from the entry — more than the ${D(str(max_loss)):.2f} risked per trade"
+    return None
+
+
+def target_refusal(*, short: bool, new, mark) -> "str | None":
+    """Why the Target cannot be moved to `new`, or None: a Target on the wrong side of the price would sell at once."""
+    new = D(str(new))
+    if mark is not None and ((new >= D(str(mark))) if short else (new <= D(str(mark)))):
+        return f"a Target at {new} is on the wrong side of the price now {D(str(mark))}"
     return None
 
 

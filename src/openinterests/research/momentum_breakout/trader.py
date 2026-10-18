@@ -109,6 +109,8 @@ PER_TRADE = 1000
 #: A MARGIN THAT COULD NOT BE READ after the fill (swing trader experience mandate, lot 1a): neither « holds » nor a fault
 NOT_READ = "not read"
 TARGET_K, CLOSE_K = 500, 900
+#: A REDUCE'S BOUNDARIES in the trade's range (swing trader experience mandate, lot 4)
+REDUCE_K = 800
 #: The state file is fresh this long: older, the trader is not running.
 FRESH_MS = 120_000
 #: THE TWO NETWORKS' PRICES MUST MATCH: at the send, within 1 %; an open
@@ -945,19 +947,23 @@ class Trader:
             return
         if resting or held <= 0:
             return
-        share, _why = tn.target_share(held, plan, szd)
+        share, _why = tn.target_share(held, self._target_plan(t, plan), szd)
         if share is None:
             return
-        price, k = tn.target_price(plan, szd), len(sales)
+        price, k = tn.target_price(self._target_plan(t, plan), szd), len(sales)
         try:
             res = self.ex.take_profit(coin=coin, boundary=number * PER_TRADE + TARGET_K + k,
                                       qty=float(share), limit_px=price)
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
-            self._note("target_sale_again", intention_id=ident, qty=str(share), px=str(price))
-            self._say(f"{ident}:target_again:{k}", tn.alert(number, coin, (
-                f"Target sale not resting · placed again for {tn.qty_text(share)} at {price}")), alert=True)
+            #: A SALE CANCELLED BY A GESTURE (Move Target, Reduce) IS PLACED AGAIN AS ASKED: no alert; one gone otherwise
+            asked = sum(1 for l in t["log"] if l["event"] in ("target_level", "reduce_sent"))
+            again = sum(1 for l in t["log"] if l["event"] == "target_sale_again")
+            t["log"].append(self._note("target_sale_again", intention_id=ident, qty=str(share), px=str(price)))
+            if again >= asked:
+                self._say(f"{ident}:target_again:{k}", tn.alert(number, coin, (
+                    f"Target sale not resting · placed again for {tn.qty_text(share)} at {price}")), alert=True)
             return
         self._say(f"{ident}:target_again_failed:{k}", tn.alert(number, coin, (
             f"Target sale not resting · NOT placed again ({res.get('why') or res['outcome']}); the stop still "
@@ -1070,10 +1076,19 @@ class Trader:
         of the price now, the loss from the entry within the risk per trade — then set as the trade's level (the stop
         is replaced by `_protect`: the new placed and accepted first), or refused with its reason. The R stays on the
         initial stop."""
-        seen = {l.get("request_id") for l in t["log"] if l["event"] in ("level", "stop_move_refused")}
+        seen = {l.get("request_id") for l in t["log"] if l["event"] in (
+            "level", "stop_move_refused", "target_level", "target_move_refused", "reduce_sent", "reduce_refused")}
         entry = next((D(l["avg"]) for l in reversed(t["log"]) if l["event"] == "entry"), None)
         for r in self._position_requests():
-            if r.get("intention_id") != t["ident"] or r.get("event") != mv.STOP_MOVE or r.get("request_id") in seen:
+            if r.get("intention_id") != t["ident"] or r.get("request_id") in seen:
+                continue
+            if r.get("event") == mv.TARGET_MOVE:
+                self._target_move(t, plan, r, mark)
+                continue
+            if r.get("event") == mv.REDUCE:
+                self._reduce(t, plan, r)
+                continue
+            if r.get("event") != mv.STOP_MOVE:
                 continue
             new = D(str(r["stop"]))
             budget = self._risk_used(t, plan)
@@ -1087,6 +1102,51 @@ class Trader:
                 continue
             t["log"].append(self._note("level", intention_id=t["ident"], level=str(new), set=True,
                                        request_id=r["request_id"]))
+
+    def _sales_resting(self, t) -> list:
+        """The trade's sales at the Target the journal holds live — to cancel before a new one is placed."""
+        return [c for c, o in self.ex.orders().items() if c in t["own"] and o.get("kind") == "take_profit"
+                and not o["closed"] and o["phase"] != RECONCILED]
+
+    def _target_move(self, t, plan, r, mark) -> None:
+        """MOVE TARGET (lot 4, D2): checked again — on its side of the price now —, then the trade's Target: the sale
+        resting is cancelled, and the new one placed only once none is read resting on Hyperliquid (`_target_again`):
+        never two Targets; the stop protects meanwhile."""
+        why = mv.target_refusal(short=tn.is_short(plan), new=r["target"], mark=mark)
+        if why:
+            t["log"].append(self._note("target_move_refused", intention_id=t["ident"], request_id=r["request_id"],
+                                       why=why))
+            return
+        t["log"].append(self._note("target_level", intention_id=t["ident"], target=str(r["target"]),
+                                   request_id=r["request_id"]))
+        for c in self._sales_resting(t):
+            self._cancel(c)
+
+    def _reduce(self, t, plan, r) -> None:
+        """REDUCE BY QUARTERS (lot 4, D2): a reduce-only sale of the part asked, sized on a fresh reading; then the stop
+        is resized by `_protect` (the new first) and the Target sale placed again for the rest once the former is
+        read gone (`_target_again`)."""
+        if str(r.get("fraction")) not in mv.FRACTIONS:
+            t["log"].append(self._note("reduce_refused", intention_id=t["ident"], request_id=r["request_id"],
+                                       why="a reduce is by quarters"))
+            return
+        used = [int(l["boundary"]) for l in t["log"] if l["event"] == "reduce_sent"]
+        boundary = t["number"] * PER_TRADE + REDUCE_K + len(used) + 1
+        t["log"].append(self._note("reduce_sent", intention_id=t["ident"], request_id=r["request_id"],
+                                   boundary=boundary, fraction=str(r["fraction"])))
+        try:
+            self.ex.reduce_position(coin=t["coin"], boundary=boundary, fraction=r["fraction"],
+                                    sz_decimals=self._meta()[t["coin"]][0])
+        except ExecutionRefusal as exc:
+            log.error("reduce of %s refused: %s", t["ident"], exc)
+            return
+        for c in self._sales_resting(t):
+            self._cancel(c)
+
+    def _target_plan(self, t, plan) -> dict:
+        """The plan with the Target moved on the page, if it was (lot 4)."""
+        moved = [l for l in t["log"] if l["event"] == "target_level"]
+        return dict(plan, target=dict(plan.get("target") or {}, price=moved[-1]["target"])) if moved else plan
 
     def _risk_used(self, t, plan) -> "D | None":
         """THE RISK PER TRADE THE ORDER USED (swing trader experience mandate §1): its confirmed quote's budget, else the

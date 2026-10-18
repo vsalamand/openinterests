@@ -905,6 +905,22 @@ class Executor:
                           boundary=boundary, intent="close",
                           reduce_only=True)
 
+    def reduce_position(self, *, coin: str, boundary: int, fraction, sz_decimals: int) -> dict:
+        """RÉDUIRE (mandat swing, lot 4) : une PART de la position, en reduce-only, dimensionnée comme la
+        sortie par une lecture FRAÎCHE de l'exchange — jamais par notre livre —, arrondie au pas du contrat
+        vers le bas : jamais plus que la part demandée. Une part nulle n'envoie rien."""
+        from decimal import ROUND_FLOOR, Decimal
+        reading = self.reading()
+        net = next((row["net"] for row in reading["positions"] if row["coin"] == coin), 0.0)
+        step = Decimal(1).scaleb(-int(sz_decimals))
+        qty = float((Decimal(str(abs(net))) * Decimal(str(fraction))).quantize(step, rounding=ROUND_FLOOR))
+        if qty <= _EPS:
+            return {"outcome": ACCEPTED, "cloid": None, "net": net, "qty": 0.0}
+        cloid = client_id(self.candidate, coin, boundary, "reduce")
+        self._refuse_a_known_identifier(_derive(self.journal.read()), cloid)
+        return self._send(cloid=cloid, coin=coin, side=-1 if net > 0 else 1, qty=qty,
+                          boundary=boundary, intent="reduce", reduce_only=True)
+
     def cancel_order(self, cloid: str) -> dict:
         """Annule un ordre. Les trois issues sont trois faits distincts.
 
