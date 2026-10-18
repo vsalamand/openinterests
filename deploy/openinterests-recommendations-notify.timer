@@ -1,0 +1,12 @@
+[Unit]
+# Every minute at second 40, away from the pilot's second 10: both write the shared intentions registry, one at a
+# time; a busy registry is retried at the next run (timeframe mandate §5, lot 6: Momentum's notifier timer retired).
+Description=OpenInterests - recommendations' notifier, every minute
+
+[Timer]
+OnCalendar=*:*:40
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

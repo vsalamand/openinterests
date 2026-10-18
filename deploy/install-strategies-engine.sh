@@ -5,13 +5,29 @@
 # activation is Vincent's act in the Builder.
 #
 #     sudo bash deploy/install-strategies-engine.sh
+#
+# MOMENTUM'S OWN UNITS RETIRED (timeframe mandate §5, lot 6): its detection, its notifier and the three opening
+# scans are stopped, disabled and removed FIRST — their files gone, never run again —, then the recommendations'
+# notifier takes the minute: one notifier, never two writing the intentions registry at once.
 set -euo pipefail
 OI_HOME=/root/openinterests
-for u in openinterests-strategies-engine.service openinterests-strategies-engine.timer openinterests-recommendations-notify.service \
-         openinterests-strategies-scan.service openinterests-strategies-scan.path; do
+RETIRED_TIMERS="openinterests-momentum-detect.timer openinterests-momentum-notify.timer \
+  openinterests-momentum-scan-asia.timer openinterests-momentum-scan-london.timer openinterests-momentum-scan-us.timer"
+RETIRED_UNITS="$RETIRED_TIMERS openinterests-momentum-detect.service openinterests-momentum-notify.service \
+  openinterests-momentum-scan@.service"
+for u in $RETIRED_TIMERS; do
+  systemctl disable --now "$u" 2>/dev/null || true
+done
+for u in $RETIRED_UNITS; do
+  rm -f "/etc/systemd/system/$u"
+done
+for u in openinterests-strategies-engine.service openinterests-strategies-engine.timer \
+         openinterests-recommendations-notify.service openinterests-recommendations-notify.timer \
+         openinterests-momentum-charts.service openinterests-strategies-scan.service openinterests-strategies-scan.path; do
   install -m 644 "$OI_HOME/deploy/$u" "/etc/systemd/system/$u"
 done
 systemctl daemon-reload
 systemctl enable --now openinterests-strategies-engine.timer
 systemctl enable --now openinterests-strategies-scan.path
-systemctl --no-pager list-timers openinterests-strategies-engine.timer || true
+systemctl enable --now openinterests-recommendations-notify.timer
+systemctl --no-pager list-timers 'openinterests-strategies-*' 'openinterests-recommendations-*' 'openinterests-momentum-*' || true
