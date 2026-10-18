@@ -374,8 +374,11 @@ class Desk:
             #: CLOSE: WHAT IS CLOSED, BEFORE ITS EXPLICIT CONFIRM (Vincent, 2026-10-18) — the quantity and the side
             if got.get("close") == "confirming":
                 facts = self._move_facts(f)
+                #: ITS PRICE BOUND, AS EXECUTION APPLIES IT (review, 2026-10-18): an IOC limit 1 % from the mid
+                from ..machine.hl_transport import SLIPPAGE
+                bound = f"limit {Decimal(str(SLIPPAGE)) * 100:.0f} % from mid"
                 got["close_rows"] = ([["Close", f"{abs(facts['qty']).normalize():f} {ui_short(facts['coin'])} · "
-                                       f"{'Short' if facts['short'] else 'Long'}", ""]] if facts else
+                                       f"{'Short' if facts['short'] else 'Long'} · {bound}", ""]] if facts else
                                      [["Close", "Size not read", "amb"]])
             if steps:
                 got["steps"] = steps
@@ -719,6 +722,8 @@ class Desk:
                     ["Left", f"{rest.normalize():f} {unit}".rstrip(), ""],
                     ["At the stop", "No stop resting" if at is None else money(at),
                      "amb" if at is None else "neg" if at < 0 else "pos"]]
+        #: THE POSITION NAMED FIRST: during a confirmation the card shows the gesture alone (review, 2026-10-18)
+        rows = [["Position", f"{abs(x['qty']).normalize():f} {unit} · {'Short' if x['short'] else 'Long'}".strip(), ""]] + rows
         rows = [[r[0], unbroken(r[1]), r[2]] for r in rows]
         return {"kind": kind, "value": str(value), "rows": rows, "refused": why[:1].upper() + why[1:] if why else None}
 

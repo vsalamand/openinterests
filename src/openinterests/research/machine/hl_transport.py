@@ -98,6 +98,8 @@ ACCOUNT_ENV = "HL_ACCOUNT_ADDRESS"
 FILLS_CAP = 2000
 
 _SLIPPAGE = 0.01
+#: THE BOUND A MARKET ORDER CARRIES (an IOC limit this far from the mid, the SDK's `market_open`), as the page says it
+SLIPPAGE = _SLIPPAGE
 
 
 def _redact(text: str) -> str:

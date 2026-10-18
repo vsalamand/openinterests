@@ -244,7 +244,9 @@ a.ord{color:inherit}
 .crit .val{font-variant-numeric:tabular-nums;text-align:right}
 .crit .rule{grid-column:2/4;font-size:12px;color:#6E6E6A;margin-top:-6px}
 '''
-CSS = CSS + MOCK_CSS + POSITION_CSS + DOCK_LAST + OFF_CSS + _V6_CSS
+#: A CONFIRMATION SHOWS THE GESTURE ALONE (review, 2026-10-18): the card's rows step aside, its alerts stay
+FOCUS_CSS = ".tb.focus>.hr:not(:has(.amb,span.neg)){display:none}\n"
+CSS = CSS + MOCK_CSS + POSITION_CSS + DOCK_LAST + OFF_CSS + _V6_CSS + FOCUS_CSS
 
 
 def _q(x, places="0.01") -> Decimal:

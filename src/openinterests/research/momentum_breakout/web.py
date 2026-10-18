@@ -401,6 +401,9 @@ DECIDE_JS = r"""
   }
   function closing(s) {
     var c = s.close;
+    //: A CONFIRMATION SHOWS THE GESTURE ALONE (review, 2026-10-18): the card's rows step aside — its alerts stay —,
+    //: and come back after Confirm or Keep
+    if (block) block.classList.toggle("focus", !!(s.move && (c === "open" || c === "stalled")) || c === "confirming");
     if (s.move && (c === "open" || c === "stalled")) { later(10000); return sheet(s.move); }
     if (c === "open" || c === "stalled") {
       //: NO SENTENCE ABOVE THE BUTTON (Vincent, 2026-10-06): what a close does is said
