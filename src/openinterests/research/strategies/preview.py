@@ -135,7 +135,7 @@ def resolve(names, served) -> list:
 
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
              oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False, oi_windows=(),
-             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False, compare=True) -> tuple:
+             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False, compare=False) -> tuple:
     """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself). The
     engine passes its own `limit` and the capture it already read (`ctx`), read once a close.
 
@@ -143,7 +143,8 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
     decompressed a whole day file of captures again — two thirds of the engine pass's CPU. A caller that is ONE
     THREAD (`one_thread`: the engine) reads the markets' lookups within `capture.memo`, which is process-wide and
     so never entered by the editor's threads; the funding average stays outside it (its 288 captures, not kept).
-    BTC's and ETH's Daily candles are read only when `compare` (the engine: a criterion names them)."""
+    BTC's and ETH's Daily candles are read only when `compare`: a criterion names them (`needs_comparators`; timeframe
+    mandate §5, lot 6 — never read for nothing, the engine, its re-reading and the preview alike)."""
     if not coins or len(coins) > limit:
         raise ValueError(f"a preview reads 1 to {limit} instruments")
     signal = now_ms // H4 * H4 - H4
@@ -406,7 +407,7 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     coins = resolve(coins, (ctx or {}).get("ctx") or {})
     rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, ctx=ctx,
                                  oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base),
-                                 comparators_4h=needs_4h_comparators(doc, base),
+                                 compare=needs_comparators(doc, base), comparators_4h=needs_4h_comparators(doc, base),
                                  oi_windows=capture_needs(doc, base)[0], funding_24h=capture_needs(doc, base)[1])
     rows = []
     from . import configuration

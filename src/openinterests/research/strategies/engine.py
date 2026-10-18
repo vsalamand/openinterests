@@ -1,5 +1,5 @@
 """THE DOCUMENT ENGINE (activation mandate §2.2–§2.3, ratified 2026-10-09): at each 4h close,
-every active version — but Momentum's v6, which keeps its own engine — is judged on
+every active version — Momentum's v6 included, no strategy keeps an engine of its own — is judged on
 Hyperliquid Mainnet reads and, for every market it selects, issues a RECOMMENDATION:
 direction, entry, stop, Target, validity and risk, with the identity and the fingerprint of
 the rules that produced it. A recommendation is not an order: nothing here reads a key,
@@ -813,7 +813,8 @@ def recheck(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, readin
         try:
             got, _i, _c = preview.readings(
                 missing, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
-                intraday=preview.candle_intervals(*ds), comparators_4h=preview.needs_4h_comparators(*ds),
+                intraday=preview.candle_intervals(*ds), compare=preview.needs_comparators(*ds),
+                comparators_4h=preview.needs_4h_comparators(*ds),
                 oi_windows=preview.capture_needs(*ds)[0], funding_24h=preview.capture_needs(*ds)[1], limit=len(missing),
                 one_thread=True)
             have.update(got)

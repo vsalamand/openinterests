@@ -184,7 +184,7 @@ def _daily_history(ranked, candle_ms, post, pacer) -> tuple:
 
 
 #: THE VERSION OF MOMENTUM THIS ENGINE RUNS: the strategies' v6 (tests/test_momentum_detect asserts it)
-IN_SERVICE_VERSION = 6
+from .record import IN_SERVICE_VERSION  # noqa: E402,F401 — one definition, the trader's
 
 
 NO_PLANS = "no plan: Momentum Breakout Swing recommends through the document engine"

@@ -24,28 +24,9 @@ from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa
 from openinterests.research.strategies import daily_cache, engine  # noqa: E402
 
 
-#: AFTER MOMENTUM'S DETECTION (review, 2026-10-09): the timer starts two minutes after the close;
-#: the engine waits for the detection's record of this close until OI_WAIT_DETECTION_S after the close
-#: (set by its unit; none by default), then reads anyway —
-#: the read budget is the VPS's one shared pacer either way (candles.SharedPacer).
-#: A DEADLINE FROM THE CLOSE, NEVER A DURATION FROM THE START (objection on #1008, Vincent, 2026-10-18): a wait
-#: as long as the unit's timeout left no time to judge, and each retry waited as long again; a retry now judges
-#: at once, and an hour that is not a 4h close never waits
-POLL_S = 10
-H = 3_600_000
-H4 = 4 * H
-
-
-def wait_budget_s(now_s: float, wait_s: int) -> float:
-    """The seconds left to wait for Momentum's detection: until `wait_s` after this hour's close when it is a 4h
-    close, none at any other hour."""
-    hour_ms = int(now_s * 1000) // H * H
-    return max(0.0, hour_ms / 1000 + wait_s - now_s) if hour_ms % H4 == 0 else 0.0
-
-
-def detection_done(root, close_ms: int) -> bool:
-    from openinterests.research.momentum_breakout import detect
-    return (Path(root) / "scans" / f"scan-{detect.scan_id(close_ms - H4)}.json").exists()
+#: NO WAIT FOR MOMENTUM'S DETECTION (timeframe mandate §5, lot 6): the engine judges every strategy in service,
+#: Momentum's v6 included, on its own reads — the detection is retired; the read budget is the VPS's one shared
+#: pacer (candles.SharedPacer)
 
 
 def main(argv=None, environ=None, **seams) -> int:
@@ -65,15 +46,8 @@ def main(argv=None, environ=None, **seams) -> int:
     sleep = seams.get("sleep", time.sleep)
     if argv == ["--requests"]:
         return _requests(root, clock=clock, sleep=sleep, seams=seams, approval=environ.get("OI_APPROVAL_DIR") or None)
-    close_ms = int(clock() * 1000) // H4 * H4
-    #: THE PASS IN PROGRESS FROM THE UNIT'S START, the wait for Momentum's detection included (2026-10-15)
+    #: THE PASS IN PROGRESS FROM THE UNIT'S START (2026-10-15)
     engine.begin_pass(root, now_ms=int(clock() * 1000))
-    waited = 0
-    budget = wait_budget_s(clock(), int(environ.get("OI_WAIT_DETECTION_S") or 0))
-    while not detection_done(root, close_ms) and waited < budget:
-        sleep(POLL_S)
-        waited += POLL_S
-    after = detection_done(root, close_ms)
     pacer = seams.get("pacer") or cd.pacer_for(root, "strategies", clock=clock, sleep=sleep)
     known = _ids(root)
     #: THE CLOSED DAILY CANDLES KEPT FOR THE DAY (2026-10-15): read once a day, the next day's appended
@@ -86,7 +60,6 @@ def main(argv=None, environ=None, **seams) -> int:
         from openinterests.research import observed
         observed.write(root, out["observed"])
     print(f"close {out.get('close', out['close_ms'])}: {out['status']}"
-          + ("" if after else f" — started without Momentum's detection record after {waited} s")
           + (f", {out['issued']} recommendation(s) for {len(out['strategies'])} active strateg(ies)" if out["status"] == "done" else ""),
           flush=True)
     warm_spot(root, known, now_ms=int(clock() * 1000), get=seams.get("spot_get"))
