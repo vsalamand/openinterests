@@ -423,7 +423,8 @@ def _entered_ms(summary, f) -> "int | None":
 CHIPS_JS = ('<script>(function(){var c=document.querySelectorAll(".chips .ch");c.forEach(function(x){'
             'x.addEventListener("click",function(){c.forEach(function(y){y.classList.toggle("on",y===x);});var k=x.dataset.k;'
             'document.querySelectorAll("[data-chip]").forEach(function(v){v.hidden=v.dataset.chip!==k;});'
-            'document.querySelectorAll("[data-strategy]").forEach(function(v){v.hidden=k!=="all"&&v.dataset.strategy!==k;});'
+            #: A ROW IS A FLEX BOX, which `hidden` does not hide: its own style
+            'document.querySelectorAll("[data-strategy]").forEach(function(v){v.style.display=k!=="all"&&v.dataset.strategy!==k?"none":"";});'
             '});});})();</script>')
 
 
