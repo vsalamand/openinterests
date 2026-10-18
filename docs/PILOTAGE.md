@@ -172,10 +172,12 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    pour une partie ratifiée) : lot 1a (fiabilité du négociant) et lot 2 (Positions, Journal, Performance) →
    **UX 1** ; puis 1b → 3 → 4 → **UX 2** et GO Testnet des lots 1 et 4 ; puis 5 (Telegram, Watching) →
    **UX 3**. Jours comptés depuis le premier commit du lot 1a, ligne d'arrêt au jour 20.
-   État au 2026-10-18 (jour 1) : **chantier intégré sur main** (#1029 lot 2, #1040 lots 1b, 3, 4, 5 —
-   merge 2ecd1f44), références figées sur la validation de Vincent (revues 30 à 34, 4/5). **GO Testnet donné**
-   (2026-10-18) pour les lots 1 et 4 : le déploiement passe par `/checkpoint`, lancé par Vincent ; aucune opération
-   sur le compte avant. Bilan de campagne livré à part.
+   État au 2026-10-18 : **chantier intégré** (#1029, #1040) et **déployé sur Testnet** au checkpoint du
+   2026-10-18 18:02 UTC (GO Vincent, déploiement seul, après la fin de la campagne) : VPS `0cf81317` →
+   `f4a67a74b327d3a41548eb83e433233f30912a90`, `openinterests-approval` et `openinterests-momentum-trader`
+   redémarrés à 18:02:59 UTC. Relu avant et après sur le compte `0x2e50…6ba7` : 54,044378 USDC, xyz 0, aucune
+   position, aucun ordre. Aucun ordre, geste ni activation. **Prochaine décision** : un GO de campagne pour un
+   premier geste réel (il faut une position ouverte) ; le bilan de la campagne close à 18:00 UTC, livré à part.
 5. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
    preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
    de mutations sur le SHA candidat, revue indépendante, GO explicite).
