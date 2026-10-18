@@ -175,25 +175,26 @@ def test_a_failed_engine_pass_names_its_close_what_it_wrote_and_its_last_error(t
         (recs / f"x--{coin}.json").write_text(json.dumps({"schema": "strategy-recommendation/1", "close": close}))
     (recs / "x--ETH.events.jsonl").write_text("{}\n")
     double = TelegramDouble(jeton=JETON, chat=CHAT)
-    show = {"Result": "exit-code", "ExecMainStartTimestamp": "@1791816120", "Description": "OpenInterests - engine"}
+    show = {"Result": "exit-code", "ExecMainStartTimestamp": "@1791808920", "Description": "OpenInterests - engine"}
     assert script().main(["openinterests-strategies-engine.service"], env(OI_MOMENTUM_DIR=str(tmp_path)),
                          show=lambda u: show, journal=lambda u: ["RuntimeError: the read failed"], transport=double) == 0
     [sent] = [x["text"] for x in double.envoyes.values()]
-    assert sent.splitlines() == ["⚠️ <b>Strategy engine failed</b> · 4h close of 14:00 Paris",
+    assert sent.splitlines() == ["⚠️ <b>Strategy engine failed</b> · close of 14:00 Paris",
                                  "3 attempts failed · 2 recommendations written; the rest of this close is not judged.",
                                  "Last error: RuntimeError: the read failed"]
 
 
 def test_the_engine_retries_three_times_on_the_same_close_and_alerts_only_then():
-    """Vincent, 2026-10-12: the engine's automatic retry, as the detection's — three attempts three minutes apart,
-    all inside the same 4h close; the alert only once the three have failed; each attempt logged."""
+    """Vincent, 2026-10-12: the engine's automatic retry, as the detection's — three attempts, all inside the same
+    close: since the hourly timer (timeframe mandate §4), two minutes apart and within its hour; the alert only once
+    the three have failed; each attempt logged."""
     import re
     engine = (DEPLOY / "openinterests-strategies-engine.service").read_text()
     unit = dict(re.findall(r"^(\w+)=(.*)$", engine, re.M))
-    assert (unit["Restart"], unit["RestartSec"], unit["RestartMode"]) == ("on-failure", "180", "direct")
+    assert (unit["Restart"], unit["RestartSec"], unit["RestartMode"]) == ("on-failure", "120", "direct")
     assert int(unit["StartLimitBurst"]) == script().ATTEMPTS == 3
     attempts = 3 * int(unit["TimeoutStartSec"]) + 2 * int(unit["RestartSec"])
     #: the timer starts the pass two minutes after the close: every attempt ends before the next close
-    assert attempts <= int(unit["StartLimitIntervalSec"]) and 120 + attempts < 4 * 3600
+    assert attempts <= int(unit["StartLimitIntervalSec"]) and 120 + attempts < 3600
     assert "ExecStopPost=-/root/openinterests/.venv/bin/python " \
            "/root/openinterests/scripts/machine/momentum_unit_failure_log.py %n" in engine

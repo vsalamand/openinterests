@@ -116,9 +116,10 @@ def text(unit: str, info: dict, error: "str | None", *, root=MOMENTUM_DIR) -> st
     result = info.get("Result") or "unknown"
     lines = []
     if unit == ENGINE and started.isdigit():
-        close = int(started) // FOUR_HOURS_S * FOUR_HOURS_S
+        #: THE HOUR'S CLOSE (timeframe mandate §4: one hourly timer)
+        close = int(started) // 3600 * 3600
         n = written(root, close)
-        lines.append("⚠️ " + _b("Strategy engine failed") + esc(f" · 4h close of {local_time(close)} Paris"))
+        lines.append("⚠️ " + _b("Strategy engine failed") + esc(f" · close of {local_time(close)} Paris"))
         lines.append(esc(f"{ATTEMPTS} attempts failed · {n} recommendation{'s' if n != 1 else ''} written; "
                          "the rest of this close is not judged."))
         lines.append(esc(f"Last error: {error or 'none read'}"))
