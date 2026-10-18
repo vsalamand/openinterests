@@ -51,6 +51,7 @@ CSS = """
 .v6 .ev .vals{font-size:13.5px;color:#C8C8C4;font-variant-numeric:tabular-nums;margin-top:2px}.v6 .ev .vals i{font-style:normal;color:#6E6E6A}
 .v6 .ev.two{display:grid;grid-template-columns:auto 1fr;gap:0 14px;padding:4px 14px}
 .v6 .ev.two .what{font-size:14.5px;padding:8px 0;white-space:nowrap}.v6 .ev.two .vals{margin:0;padding:8px 0;font-size:14px}
+.v6 .ev.two .vals i{display:block;margin-top:2px;font-size:13px}
 .v6 .ev.two>:nth-child(n+3){border-top:1px solid #1C1C20}
 .v6 .sec{margin:16px 16px 0;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9A9A96}
 .v6 .chartcard{margin:10px 16px 0}.v6 .chartbox{height:240px}
@@ -220,7 +221,7 @@ def event(sig: "dict | None", now_ms: "int | None" = None) -> str:
     if sig.get("events"):
         age = (f" · {hours(now_ms - sig['entry_ms'])} ago" if now_ms is not None and sig.get("entry_ms") else "")
         return ('<div class="ev two">' + "".join(
-            f'<div class="what">{h(w)}</div><div class="vals">{h(v)}<i> · {h(t)}{h(age) if k else ""}</i></div>'
+            f'<div class="what">{h(w)}</div><div class="vals">{h(v)}<i>{h(t)}{h(age) if k else ""}</i></div>'
             for k, (w, v, t) in enumerate(sig["events"])) + "</div>")
     tail = " · ".join(x for x in (sig.get("timeframe"), sig.get("when")) if x)
     return (f'<div class="ev"><div class="what">{h(sig["words"])}</div>'

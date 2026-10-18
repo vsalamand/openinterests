@@ -137,5 +137,7 @@ def test_the_card_s_picture_names_b_c_and_the_trigger_as_the_page(issued):
         page.wait_for_timeout(500)
         got = page.evaluate("[].slice.call(document.querySelectorAll('.oinamed')).filter(function (n) { return !n.hidden; })"
                             ".map(function (n) { return n.textContent; })")
+        #: in the chart's typeface, never the browser's serif default (seen on the retouched checkpoint B card)
+        face = page.evaluate("getComputedStyle(document.querySelector('.oinamed')).fontFamily")
         b.close()
-    assert got == ["B · Daily", "C · Daily", "6-candle high"]
+    assert got == ["B · Daily", "C · Daily", "6-candle high"] and face.endswith("sans-serif")
