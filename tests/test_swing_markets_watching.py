@@ -52,6 +52,6 @@ def test_the_section_reads_under_the_plans_by_open_interest_and_nothing_when_not
     ctx = {"AAVE": ["1000", "200", "0", "0", "0"], "SUI": ["100", "3", "0", "0", "0"]}
     html = ui.watching_section(rows, ctx)
     assert html.index('data-coin="AAVE"') < html.index('data-coin="SUI"')
-    assert "Watching · waiting for the entry" in html and "Waiting for the 1H entry · 2 4H candles left" in html
-    assert "Invalidated by a 4H close under C" in html and "Pullback in a trend · 4H → 1H" in html
+    assert "Watching · waiting for the entry" in html and "1H entry · 2 4H candles left" in html
+    assert "Invalid on a 4H close under C" in html and "Pullback in a trend · 4H → 1H" in html
     assert ui.watching_section([], ctx) == ""

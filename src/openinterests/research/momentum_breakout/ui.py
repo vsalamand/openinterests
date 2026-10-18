@@ -615,8 +615,8 @@ def watching_section(watching, ctx) -> str:
         rows.append(f'<div class="row watch" data-coin="{h(w["coin"])}">{logo(w["coin"])}<div class="mid">'
                     f'<div class="name">{h(short(w["coin"]))}</div>'
                     f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
-                    f'<div class="sub">Waiting for the {h(w["waits"])} · {h(w["left"])}</div>'
-                    f'<div class="sub">Invalidated by a {h(w["invalidation"])}</div></div>'
+                    f'<div class="sub">{h(w["waits"])} · {h(w["left"])}</div>'
+                    f'<div class="sub">Invalid on a {h(w["invalidation"])}</div></div>'
                     f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></div>')
     return ('<div class="lh watchsec"><span>Watching · waiting for the entry</span><span>Open interest</span></div>'
             + "".join(rows))
