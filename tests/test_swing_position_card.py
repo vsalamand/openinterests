@@ -38,16 +38,17 @@ def test_to_the_stop_is_from_the_price_now_to_the_resting_stop_in_dollars_and_r(
     assert rows(card(orders=()))["To the stop"] == '<em class="amb">no stop resting</em>'
 
 
-def test_the_thesis_holds_only_on_its_fact_with_its_rule_unit_close_level_and_hour():
-    assert rows(card())["Thesis"] == "No close yet"
+def test_the_exit_rule_and_its_last_checked_state_are_one_row_never_deduced_from_an_absence():
+    """One row (Vincent, 2026-10-18): the rule — its unit, its level — then the engine's last fact since the fill."""
+    assert rows(card())["Exit rule"] == "4H close &lt; C $106.00 <em>No close yet</em>"
     held = {"kind": "thesis_checked", "holds": True, "intention_id": "rec-1", "close_ms": FILL_MS + 14_400_000,
             "close": "111.2", "level": "106", "timeframe": "4h"}
-    got = rows(card([held]))["Thesis"]
-    assert got.startswith("Holds <em>4H close $111.20 above C $106.00 · ")
+    assert rows(card([held]))["Exit rule"].startswith("4H close &lt; C $106.00 <em>Holds · close $111.20 · ")
     broken = dict(held, kind="thesis_invalid", close="105.5", close_ms=FILL_MS + 28_800_000)
-    assert rows(card([held, broken]))["Thesis"].startswith("Invalid <em>4H close $105.50 under C $106.00 · ")
-    #: a time exit has no thesis
-    assert "Thesis" not in rows(card(rule={"kind": "time_exit", "n": 2, "timeframe": "4h"}))
+    assert rows(card([held, broken]))["Exit rule"].startswith("4H close &lt; C $106.00 <em>Invalid · close $105.50 · ")
+    assert "Thesis" not in rows(card([held]))
+    #: a time exit has no thesis: its rule alone
+    assert rows(card(rule={"kind": "time_exit", "n": 2, "timeframe": "4h"}))["Exit rule"].startswith("2 × 4H")
 
 
 def test_the_margin_s_three_states_and_the_quantity_filled_against_planned():

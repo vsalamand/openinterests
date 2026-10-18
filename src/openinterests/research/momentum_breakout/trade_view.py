@@ -395,25 +395,25 @@ def held_text(ms_: int) -> str:
     return f"{hh} h" if hh < 24 else (f"{hh // 24} d" + (f" {hh % 24} h" if hh % 24 else ""))
 
 
-def thesis_row(f, opened_ms) -> str:
-    """« Thesis » OF A STRUCTURAL EXIT (swing trader experience mandate §1, lot 3, 2bis): the engine's last fact since
-    the fill — « Holds » on a « thesis_checked », « Invalid » on a « thesis_invalid » — with the rule, its unit and
-    the close checked (its value, the level, its hour); « No close yet » before any. Never deduced from an absence."""
+def exit_row(f, now_ms, opened_ms) -> str:
+    """THE EXIT RULE AND ITS LAST CHECKED STATE, ONE ROW (Vincent, 2026-10-18: the rule and its thesis no longer repeat
+    the unit and the level): « 4H close < C $3.3000 », then the engine's last fact since the fill — « Holds » on a
+    « thesis_checked », « Invalid » on a « thesis_invalid », the close and its hour —, « No close yet » before any.
+    Never deduced from an absence."""
     rule = f.get("exit_rule") or {}
     if rule.get("kind") != "structural_exit":
-        return ""
+        return _row("Exit rule", h(exit_rule_text(f, now_ms)))
+    said = (f"{xr.UNIT_WORDS.get(rule['timeframe'], rule['timeframe'])} close {'<' if rule['side'] == 'below' else '>'} "
+            f"{rule['name']} {price_text(D(str(rule['price'])))}")
     mine = (f.get("approval") or {}).get("intention_id")
     seen = [e for e in f.get("thesis_events") or () if e.get("intention_id") in (None, mine)
             and int(e.get("close_ms") or 0) > opened_ms]
     if not seen:
-        return _row("Thesis", "No close yet")
+        return _row("Exit rule", h(said), "No close yet")
     e = max(seen, key=lambda x: int(x["close_ms"]))
-    unit = {"4h": "4H", "1h": "1H"}.get(e.get("timeframe"), e.get("timeframe") or "")
     holds = e.get("kind") == "thesis_checked"
-    word = ("above" if holds else "under") if rule.get("side") == "below" else ("under" if holds else "above")
-    said = f"{unit} close {price_text(D(str(e['close'])))} {word} {rule.get('name', 'level')} {price_text(D(str(e['level'])))}"
-    return _row("Thesis", "Holds" if holds else "Invalid", h(f"{said} · {ui.paris(int(e['close_ms']))}"),
-                cls="" if holds else "neg")
+    state = f"{'Holds' if holds else 'Invalid'} · close {price_text(D(str(e['close'])))} · {ui.paris(int(e['close_ms']))}"
+    return _row("Exit rule", h(said), h(state), cls="" if holds else "neg")
 
 
 def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
@@ -466,8 +466,7 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
                _row("To the stop", f"{h(money(to_stop))} · {h(r_text(_q(to_stop / pos['risk'], '0.1')))}",
                     cls="neg" if to_stop < 0 else "pos" if to_stop > 0 else "")
                if mark is not None and pos["risk"] > 0 else "")
-            + _row("Exit rule", h(exit_rule_text(f, now_ms)))
-            + thesis_row(f, opened_ms)
+            + exit_row(f, now_ms, opened_ms)
             + (_row("Fees · Funding", f'{h(money(-net["fees_usd"]))} · {h(money(net["funding_usd"]))}')
                if carry is not None else _row("Fees · Funding", "unknown") if net is not None else "")
             + _row("Size", f"{h(format(abs(size).normalize(), 'f'))}{planned} {h(ui.short(coin))} · ${_q(value, '1'):,}",
