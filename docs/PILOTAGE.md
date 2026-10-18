@@ -74,7 +74,13 @@ page Trade et carte d'une entrée 1H, retouches de design (#1012, #1015) et time
 empreinte de 191 entrées, fenêtre inchangée jusqu'au 2026-10-18 18:00 UTC ; GO précédent gardé
 (`go-2026-10-16-d7885a2a.json`). Relu avant et après : compte `0x2e50…6ba7` 54,04 USDC, aucune position, aucun
 ordre ; porte de retrait `refused_permission`, `campaign open`. Aucune activation ni ordre de test autorisé par ce
-GO. Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
+GO. **Ré-épinglée à nouveau au checkpoint C du 2026-10-18 11:32 UTC** (GO conditionnel de Vincent, cinq contrôles
+passés) sur `0cf81317c9d49ebb4d134a1d554e67c83b9166c5` — phase C (#1018 – #1021, #1023) ; empreinte de 184
+entrées, même fenêtre (→ 18:00 UTC) ; GO précédent gardé (`go-2026-10-18-952029fe.json`), sauvegarde de retour
+arrière dans `/root/rollback-checkpoint-c-2026-10-18/` (unités retirées, GO, commit). Relu avant et après : 54,04
+USDC, aucune position, aucun ordre, `refused_permission` puis `campaign open`, registre d'activation identique
+(octet pour octet). **Le bilan distingue trois périodes** : avant 09:29 UTC (code d7885a2a), 09:29 – 11:32
+(952029fe), après 11:32 (0cf81317). Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
 et les onze configurations initiales v1 des six familles (`docs/strategies/configs/`) ; Ttttt inactive, ggger
 archivée. Réglages conservés jusqu'au terme ; une famille sans signal n'est pas déclarée défaillante pour cette
 seule raison.
@@ -137,14 +143,16 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    minimale (PR `deploy/`/workflows ratifiées par Vincent), le CVD spot agrégé Binance + Coinbase
    (écrans validés avant déploiement), la conclusion du mandat swing (lot 7). #964 part avec la
    prochaine livraison utile ; le contexte BTC/ETH reste optionnel.
-3. **Le chantier unité de temps** (mandat §0bis), **à terminer avant le chantier swing** (Vincent,
-   2026-10-17) : phases A et B faites, checkpoints A et B validés, phase B déployée sur Testnet le 2026-10-18
-   (moteur horaire, timer `deploy/` #1008) ; phase C : code mergé (#1020 registre seul, #1018 « Last scan » et
-   `/scan` sur le moteur, #1019 moteur sans attente ni comparateurs inutiles), PR `deploy/` #1021 (détection,
-   notificateur Momentum et scans d'ouverture retirés, un seul notificateur) à ratifier, puis déploiement au
-   **checkpoint C**. Budget 3 100 – 4 350 lignes, 8 – 12 jours, marge 1,5×, ligne d'arrêt au
-   jour 18. *Vincent* : les trois checkpoints, la PR `deploy/`, le sort de Momentum (archiver,
-   garder v6, v7). *Opus* : tout le reste, sans revenir pour un choix ordinaire.
+3. **Le chantier unité de temps : TERMINÉ** (checkpoint C du 2026-10-18, GO Vincent) : phases A, B et C
+   déployées sur Testnet ; plus aucune stratégie, Momentum comprise, ne dépend de la détection, de son timer, du
+   notificateur Momentum ni des scans d'ouverture (critère de fin du §5, `tests/test_momentum_deploy_units.py`).
+   Première passe sans détection le 2026-10-18 12:02 UTC : 10 stratégies jugées, 2 recommandations, liste envoyée
+   par le notificateur commun. **Écart accepté par Vincent** (2026-10-18) : le service des images de cartes
+   (`openinterests-momentum-charts.service`), marqué « Retiré » au tableau du §5, est **gardé** — il appartient
+   au parcours commun (moteur, Scan now, approbation et notificateur le lancent) ; sa suppression n'est pas
+   forcée pour satisfaire la lettre du §5. Texte `/scan` validé (« Latest scan: Close · 10:00 Paris · 5
+   recommendations. Details on the dashboard. », le jour dit quand la passe n'est pas d'aujourd'hui). Reste à
+   Vincent, dans le Builder : le sort de Momentum (désactiver puis archiver, garder v6, ou appliquer une v7).
 4. **Le chantier « compléter l'expérience du swing trader »** : mandat préparé par Fable
    (`docs/machine/SWING-TRADER-EXPERIENCE-MANDATE.md`, cadrage `openinterests-reviews/25`, révision 2.1,
    deux avis de revue favorables, revue ChatGPT favorable sur le mandat) ; **ratifié par Vincent le 2026-10-17**, décisions D1 – D5 portées ; **démarre une fois le chantier unité
@@ -153,6 +161,12 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    Approve / Confirm, de `pages.py` et du moteur (après L5 et L7), sans attendre la phase C. Budget
    2 550 – 3 500 lignes, 9 – 13 jours, marge 1,5×, ligne d'arrêt au jour 20 de construction swing.
    *Vincent* : ratification, UX 1 – 3, GO Testnet des lots 1 et 4. *Opus* : le reste.
+   **Périmètre minimal proposé, rien d'implémenté avant l'arbitrage de Vincent** (2026-10-18, principe : ni
+   complexité ni test qui ne change une décision) : d'abord le lot 1a (marge lue sur le DEX de l'ordre, marge
+   « non lue » jamais prise pour « tient », Target reposée si elle ne repose plus — des défauts de fiabilité du
+   négociant) puis, du lot 2, la seule page Positions (« At the stops », « Usable » par DEX, « to the stop » par
+   ligne : *ce que je risque*). Différés jusqu'à un nouvel arbitrage : lot 1b, Journal et Performance (reste du
+   lot 2), lots 3, 4 et 5.
 5. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
    preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
    de mutations sur le SHA candidat, revue indépendante, GO explicite).
