@@ -15,7 +15,7 @@ def test_a_thesis_invalid_is_said_once_with_its_close_level_and_hour(tmp_path, m
     for _ in range(3):
         s.tn.cycle(dt=11)
     said = [m for m in s.tn.sent if "Thesis invalid" in m]
-    assert len(said) == 1 and "4H close 3.29 under C 3.30" in said[0] and s.tn.held() == 0
+    assert len(said) == 1 and "4H close 3.29 &lt; C 3.30" in said[0] and s.tn.held() == 0
     #: ASKED, NOT DONE: « closing »; « Closed » only in the trade's message, once flat
     assert "closing the position" in said[0] and "closed" not in said[0].lower()
     assert any("Closed · Thesis exit" in m for m in s.tn.sent)

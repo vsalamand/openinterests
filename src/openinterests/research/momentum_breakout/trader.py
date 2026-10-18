@@ -1203,11 +1203,11 @@ class Trader:
         if not mine:
             return
         e = max(mine, key=lambda x: int(x["close_ms"]))
-        word = "under" if rule.get("side") == "below" else "above"
+        word = "<" if rule.get("side") == "below" else ">"
         unit = {"4h": "4H", "1h": "1H"}.get(e.get("timeframe"), e.get("timeframe") or "")
         self._say(f"{t['ident']}:thesis_invalid", tn.alert(t["number"], t["coin"], (
             f"Thesis invalid · {unit} close {e['close']} {word} {rule.get('name', 'the level')} {e['level']} · "
-            f"{local_time(int(e['close_ms']) // 1000)} — closing the position")), alert=True)
+            f"{local_time(int(e['close_ms']) // 1000)} · closing the position")), alert=True)
 
     def _rule_due(self, t, plan) -> "str | None":
         """THE RULE AFTER THE FILL (swing product mandate, lot 6b): « time exit » or

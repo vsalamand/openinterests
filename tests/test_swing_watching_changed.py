@@ -23,7 +23,7 @@ def test_the_close_s_changes_are_said_once_in_their_own_group(tmp_path):
     s.run()
     [msg] = s.double.envoyes.values()
     group = msg["text"].split("\n\n")[-2]
-    assert group.splitlines() == ["<b>Watching · changed</b>", "AAVE · ttttt · armed", "SUI · ttttt · invalidated",
+    assert group.splitlines() == ["<b>Watching</b>", "AAVE · ttttt · armed", "SUI · ttttt · invalidated",
                                   "DOGE · ttttt · expired"]
     assert s.run()["lists"] == [] and len(s.double.envoyes) == 1
 

@@ -60,32 +60,26 @@ def markets(root, d: dict, at_ms: "int | None" = None) -> list:
     return sorted(armed_ | (set(pending(root, d, at_ms)) if at_ms is not None else set()))
 
 
-def invalidation_words(doc: dict) -> list:
-    """THE CONFIGURATION'S INVALIDATION, in the Builder's words (`invWords`): « 4H close under C » first, then each
-    written one — « 4H close below EMA 50 »."""
+def invalidation_words(doc: dict) -> str:
+    """EVERY INVALIDATION, COMPACT (Vincent, 2026-10-18): the configuration's own — under C, above C′, beyond the
+    signal candle — then each written one, on its unit once: « Daily close < C or < EMA 50 »."""
     from . import levels as lv
     seen = cf.read(doc)
     g = seen["configuration"]
     long_ = (doc["result"].get("composition") or {}).get("direction", "long") == "long"
-    u = cf.WORDS[g["timeframe"]]
-    out = [f"{u} close {'under' if long_ else 'above'} "
-           + (("C" if long_ else "C′") if g["kind"] == "structure" else "the signal candle")]
+    parts = [f"{'<' if long_ else '>'} " + (("C" if long_ else "C′") if g["kind"] == "structure" else "signal candle")]
     for x in g.get("invalidation") or ():
         of = (("B" if long_ else "B′") if x["of"] == "b" else f"EMA {x['n']}" if x["of"] == "ema"
               else f"{x['period']} {lv.NAMES.get(x['level'], x['level'])}")
-        out.append(f"{u} close {x['close']} {of}")
-    return out
-
-
-#: MARKETS' « WATCHING », written by each pass for the pages, which read no strategy document (§6, §8.6)
-VIEW = "watching.json"
+        parts.append(f"{'<' if x['close'] == 'below' else '>'} {of}")
+    return f"{cf.WORDS[g['timeframe']]} close " + " or ".join(parts)
 
 
 def entry_words(doc: dict) -> str:
-    """WHAT MUST HAPPEN TO ENTER (independent review, 2026-10-18), in the editor's words (`words.rule`) on the entry's
-    unit: « 1H close above the high of the 6 candles before »; several entry criteria joined by « and »; an entry at
-    the confirmation, the confirmation itself."""
-    from . import words
+    """WHAT MUST HAPPEN TO ENTER, SHORT (Vincent, 2026-10-18): the trigger as the charts name it — « 1H close >
+    6-candle high » —, another entry criterion as its rule reads on a card (« 1H RSI 14 55–75 »); several joined by
+    « and »; an entry at the confirmation, the confirmation itself."""
+    from . import trade_top, words
     seen = cf.read(doc)
     e, tf = seen["entry"], seen["configuration"]["timeframe"]
     if e["kind"] != "trigger":
@@ -95,9 +89,16 @@ def entry_words(doc: dict) -> str:
     for c in doc["selection"]["criteria"]:
         if c.get("enabled") is False or c.get("role") != "entry":
             continue
-        rule = words.rule(c)
-        said.append(f"{u} {rule}" if rule.startswith("close ") else f"{u} {words.LABELS.get(c['element'], (c['element'],))[0]} {rule}")
+        if c["element"] in ("m.breakout_high", "m.breakdown_low"):
+            high = c["element"] == "m.breakout_high"
+            said.append(f"{u} close {'>' if high else '<'} {c['params'].get('n', '20')}-candle {'high' if high else 'low'}")
+        else:
+            said.append(f"{u} {words.LABELS.get(c['element'], (c['element'],))[0]} {trade_top._rule(c)}")
     return " and ".join(said) or f"{u} entry"
+
+
+#: MARKETS' « WATCHING », written by each pass for the pages, which read no strategy document (§6, §8.6)
+VIEW = "watching.json"
 
 
 def watching(root, docs: list) -> list:

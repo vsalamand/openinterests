@@ -38,25 +38,25 @@ def test_the_rows_are_exactly_the_armed_configurations_and_markets_reads_them_wi
         "AAVE": {"id": "a", "confirmed_ms": NOW - 4 * H, "until_ms": NOW + 20 * H, "consumed": False},
         "SUI": {"id": "s", "confirmed_ms": NOW - 4 * H, "until_ms": NOW + 20 * H, "consumed": True},
         "DOGE": {"id": "d", "confirmed_ms": NOW - 24 * H, "until_ms": NOW, "consumed": False}})
-    assert armed.invalidation_words(d) == ["4H close under C", "4H close below EMA 50"]
+    assert armed.invalidation_words(d) == "4H close < C or < EMA 50"
     assert armed.watching(tmp_path, [doc(version=3)]) == []               # another version's file: none
     armed.write_view(tmp_path, [d])
     #: the pages read the engine's view, never a strategy document; out of its wait, a row is not shown
     got = pages._watching(tmp_path, NOW)
     assert [(w["coin"], w["strategy"], w["pair"], w["waits"], w["left"], w["invalidation"]) for w in got] == [
-        ("AAVE", "Pullback in a trend", "4H → 1H", "1H close above the high of the 6 candles before",
-         "5 4H candles left", ["4H close under C", "4H close below EMA 50"])]
+        ("AAVE", "Pullback in a trend", "4H → 1H", "1H close > 6-candle high", "5 4H candles left",
+         "4H close < C or < EMA 50")]
     assert pages._watching(tmp_path, NOW + 20 * H) == []
     assert pages._watching(tmp_path / "none", NOW) == []
 
 
 def test_the_section_reads_under_the_plans_by_open_interest_and_nothing_when_nothing_is_armed():
     rows = [{"coin": c, "strategy": "Pullback in a trend", "pair": "4H → 1H",
-             "waits": "1H close above the high of the 6 candles before", "left": "2 4H candles left",
-             "invalidation": ["4H close under C", "4H close below EMA 50"]} for c in ("SUI", "AAVE")]
+             "waits": "1H close > 6-candle high", "left": "2 4H candles left",
+             "invalidation": "4H close < C or < EMA 50"} for c in ("SUI", "AAVE")]
     ctx = {"AAVE": ["1000", "200", "0", "0", "0"], "SUI": ["100", "3", "0", "0", "0"]}
     html = ui.watching_section(rows, ctx)
     assert html.index('data-coin="AAVE"') < html.index('data-coin="SUI"')
-    assert "Watching · waiting for the entry" in html and "1H close above the high of the 6 candles before · 2 4H candles left" in html
-    assert "Invalid on a 4H close under C or a 4H close below EMA 50" in html and "Pullback in a trend · 4H → 1H" in html
+    assert ">Watching<" in html and "1H close &gt; 6-candle high · 2 4H candles left" in html
+    assert "Invalid · 4H close &lt; C or &lt; EMA 50" in html and "Pullback in a trend · 4H → 1H" in html
     assert ui.watching_section([], ctx) == ""
