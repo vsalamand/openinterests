@@ -13,7 +13,7 @@ import pytest
 from openinterests.research import exit_rules as xr
 from openinterests.research import recommendations as recs
 from openinterests.research.strategies import after_fill, composition, document as doc, engine, momentum, store
-from tests.test_strategies_engine import T, copy_of_momentum, run
+from tests.test_strategies_engine import copy_of_momentum, run
 
 H4 = engine.H4
 V6_FINGERPRINT = "5347708599bade8cf3ceff5204b71999ae2a888cc229d973684a7aaf5ea3edef"
@@ -23,7 +23,6 @@ V6_FINGERPRINT = "5347708599bade8cf3ceff5204b71999ae2a888cc229d973684a7aaf5ea3ed
 def root(tmp_path):
     store.seed(tmp_path)
     (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
-    store.deactivate(tmp_path, momentum.ID, now=T)
     return tmp_path
 
 

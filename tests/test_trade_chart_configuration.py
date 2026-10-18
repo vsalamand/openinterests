@@ -94,12 +94,11 @@ def test_the_page_s_4h_candles_are_kept_at_the_hour_it_is_issued(tmp_path, monke
     """BREAK is 05:00, no 4h close: the trade page reads kept 4h candles — kept at that pass, never left without a
     chart until 08:00."""
     from tests.test_strategies_hourly_engine import put_in_service as pis
-    from openinterests.research.strategies import momentum, store
+    from openinterests.research.strategies import store
     import json as _json
     monkeypatch.setattr(store, "cadence", lambda v: None)
     store.seed(tmp_path)
     (tmp_path / "capital.json").write_text(_json.dumps({"reference_usd": "500", "set_at": "2026-09-01T00:00:00.000Z"}))
-    store.deactivate(tmp_path, momentum.ID, now="2026-09-01T00:00:00.000Z")
     pis(tmp_path)
     flat = [{"t": t, "o": 11, "h": 11.2, "l": 10.8, "c": 11} for t in range(CONF - 240 * engine.H4, BREAK, engine.H4)]
 

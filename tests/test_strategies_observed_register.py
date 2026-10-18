@@ -46,8 +46,8 @@ def test_an_observe_entry_never_puts_a_version_in_service_for_a_reader_of_the_or
     """`activations.running` is what the order path reads: an observed strategy is never in it."""
     saved(root, "fade")
     store.observe(root, "fade", now=NOW)
-    assert activations.running(root, before={}) == {momentum.ID: 6}
-    assert activations.undeclared(root, before={}) == []
+    assert activations.running(root) == {momentum.ID: 6}
+    assert activations.undeclared(root) == []
 
 
 def test_refusals_before_anything_is_written(root):

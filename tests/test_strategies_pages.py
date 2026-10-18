@@ -7,14 +7,19 @@ import json
 
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import momentum, pages, store
+from tests.momentum_register import in_service
 
 NOW = "2026-10-08T09:00:00.000Z"
 
 
 def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_path):
-    """Vincent, 2026-10-09: no versions on screen, no read page — the list opens each builder."""
+    """Vincent, 2026-10-09: no versions on screen, no read page — the list opens each builder. Momentum listed from
+    the store, active from the register (timeframe mandate §5, lot 6)."""
+    store.seed(tmp_path)
+    in_service(tmp_path)
+    kept = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
     files = pages.render(tmp_path)
-    assert not (tmp_path / "strategies").exists()                     # read-only
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == kept   # read-only
     assert set(files) == {"strategies/index.html", "strategies/edit/index.html", "strategies/preview/index.html",
                           "strategies/momentum-breakout-swing/edit/index.html"}
     cat = files["strategies/index.html"]
@@ -24,6 +29,7 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
 
 def test_a_draft_shows_on_its_strategy_s_row(tmp_path):
     store.seed(tmp_path)
+    in_service(tmp_path)
     rules = doc.rules(store.load(tmp_path, momentum.ID, 6))
     rules["selection"]["criteria"][1]["enabled"] = False
     store.edit(tmp_path, momentum.ID, rules=rules, now=NOW)
@@ -53,3 +59,12 @@ def test_every_link_of_the_list_leads_to_a_rendered_page(tmp_path):
     assert '<h1 id="bname">ttttt</h1>' in files["strategies/ttttt/edit/index.html"]
 
 
+
+
+def test_an_empty_store_renders_no_strategy_from_the_code(tmp_path):
+    """Timeframe mandate §5, lot 6: no fallback on Momentum — an empty store lists none and writes no Builder of the
+    code's versions; Momentum's page is its store's, as any strategy's."""
+    from openinterests.research.strategies import momentum, pages as sp
+    files = sp.render(tmp_path)
+    assert not [p for p in files if p.startswith(f"strategies/{momentum.ID}/")]
+    assert momentum.ID not in files["strategies/index.html"]

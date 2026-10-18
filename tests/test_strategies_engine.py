@@ -13,6 +13,7 @@ import pytest
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import engine, momentum, store
+from tests.momentum_register import in_service
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 
 H4 = engine.H4
@@ -23,9 +24,8 @@ T = "2026-10-09T15:00:00.000Z"
 def root(tmp_path):
     store.seed(tmp_path)
     (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
-    #: MOMENTUM IS JUDGED HERE TOO since lot 1 of the execution mandate: inactive in these scenes,
-    #: so each judges the strategy it names alone
-    store.deactivate(tmp_path, momentum.ID, now=T)
+    #: MOMENTUM IS JUDGED HERE TOO since lot 1 of the execution mandate: inactive in these scenes (an empty
+    #: register, timeframe mandate §5, lot 6), so each judges the strategy it names alone
     return tmp_path
 
 
@@ -83,6 +83,7 @@ def test_momentum_v6_is_judged_by_the_document_engine_like_any_strategy(tmp_path
     """Execution mandate lot 1, proof 4: no engine of its own — Momentum's v6, active, recommends
     through `pass_close` with v6's identity and the figures its former engine planned (AVAX)."""
     store.seed(tmp_path)
+    in_service(tmp_path)                                    # its v6, as production's register begins
     (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
     v6 = store.load(tmp_path, momentum.ID, 6)
     out = run(tmp_path)

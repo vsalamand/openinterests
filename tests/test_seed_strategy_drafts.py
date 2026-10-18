@@ -44,10 +44,12 @@ def test_eleven_drafts_on_an_empty_store_inactive_unobserved_with_the_file_s_rul
         assert doc.rules(d) == doc.rules(f) and d["name"] == f["name"] and d["version"] == 1
         _quiet(tmp_path, f["id"])
     assert not store._register_path(tmp_path).exists()                 # no activation, no observation recorded
-    #: Momentum is exported first, as the editor does at its start — its list row is never lost
-    assert store.running(tmp_path) == {momentum.ID: max(momentum.DATES)}
+    #: MOMENTUM IS NEVER EXPORTED by the script (timeframe mandate §5, lot 6): production's store holds its versions
+    #: already — an empty store gets the eleven drafts alone, nothing in service
+    assert sorted(s["id"] for s in store.strategies(tmp_path)) == IDS and store.versions(tmp_path, momentum.ID) == []
+    assert store.running(tmp_path) == {}
     html = pages.catalogue(tmp_path)
-    assert all(f["name"] in html for f in FILES.values()) and "Momentum Breakout Swing" in html
+    assert all(f["name"] in html for f in FILES.values()) and "Momentum Breakout Swing" not in html
 
 
 def test_a_second_run_creates_nothing(tmp_path):
@@ -57,7 +59,7 @@ def test_a_second_run_creates_nothing(tmp_path):
     out = m.seed(tmp_path, now="2026-10-16T00:00:00.000Z")
     assert _created(out) == [] and sorted(i for i, _ in out) == IDS
     assert {i: store.draft(tmp_path, i) for i in IDS} == before
-    assert len(store.strategies(tmp_path)) == 12                        # Momentum + eleven, no « -2 »
+    assert len(store.strategies(tmp_path)) == 11                        # the eleven, no « -2 »
 
 
 def test_an_existing_draft_or_version_is_left_untouched_and_not_duplicated(tmp_path):

@@ -13,6 +13,7 @@ import pytest
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import momentum, store
+from tests.momentum_register import in_service
 
 T0 = 1791400000.0
 LEVEL = {"element": "level.key", "params": {"timeframe": "Monthly", "element": "prev_high"},
@@ -22,6 +23,7 @@ LEVEL = {"element": "level.key", "params": {"timeframe": "Monthly", "element": "
 @pytest.fixture
 def editor(tmp_path):
     store.seed(tmp_path)
+    in_service(tmp_path)                                    # Momentum's v6, as production's register begins
     return ed.Editor(tmp_path, clock=lambda: T0)
 
 

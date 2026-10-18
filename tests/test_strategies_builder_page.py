@@ -13,12 +13,14 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from openinterests.research.strategies import builder_page, editor as ed, momentum, store
+from tests.momentum_register import in_service
 from tests.test_strategies_edit_page import _dashboard
 
 
 def _serve(tmp_path):
     root, site = tmp_path / "root", tmp_path / "site"
     store.seed(root)
+    in_service(root)                                        # Momentum's v6, as production's register begins
     page = site / "strategies" / momentum.ID / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(momentum.ID, momentum.NAME))

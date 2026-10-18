@@ -193,7 +193,6 @@ def test_the_engine_writes_the_version_s_minimum_on_its_recommendation(tmp_path)
     from tests.test_strategies_engine import copy_of_momentum, run
     store.seed(tmp_path)
     (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
-    store.deactivate(tmp_path, momentum.ID, now="2026-10-09T15:00:00.000Z")
     copy_of_momentum(tmp_path, "with", mutate=lambda r: r["risk"].update(min_rr_at_entry="1.5"))
     copy_of_momentum(tmp_path, "without")
     run(tmp_path)

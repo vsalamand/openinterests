@@ -60,7 +60,6 @@ def exchange(T, ups=(BREAK - H,)):
 def root(tmp_path, monkeypatch):
     store.seed(tmp_path)
     (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-09-01T00:00:00.000Z"}))
-    store.deactivate(tmp_path, momentum.ID, now="2026-09-01T00:00:00.000Z")
     #: A VERSION ON ITS UNITS' CLOSES is activated once the hourly engine is delivered whole (lot 5): until then, these
     #: scenes put one in service past the Builder's guard
     monkeypatch.setattr(store, "cadence", lambda v: None)

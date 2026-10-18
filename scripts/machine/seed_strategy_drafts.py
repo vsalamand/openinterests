@@ -7,7 +7,7 @@ Each file of docs/strategies/configs/ becomes a DRAFT of a new strategy through 
 (`store.create`, the editor's path), shown in the Strategies list where Vincent opens, edits and saves it. A
 configuration is skipped when any strategy — draft, version or archived — already holds its id or its name: never a
 « -2 », never an existing draft or version overwritten. No version is written; nothing is observed or activated.
-Momentum's versions are exported first, as the editor does at its start (`store.seed`, itself idempotent).
+Momentum's versions are in the store already: nothing of them is exported (timeframe mandate §5, lot 6).
 """
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ CONFIGS = REPO / "docs" / "strategies" / "configs"
 
 def seed(root, *, now: str, directory: Path = CONFIGS) -> list:
     """`[(id, "created" | "skipped: why")]`, one per configuration, in the files' order."""
-    store.seed(root)
     out = []
     for path in sorted(Path(directory).glob("*.json")):
         d = json.loads(path.read_text())

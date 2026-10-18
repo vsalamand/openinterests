@@ -313,7 +313,7 @@ def _detect(root, post, clock, sleep, pacer, wait_s, issue_plans, reference_plan
     #: MOMENTUM IS A STRATEGY LIKE THE OTHERS (activation mandate lot 4, Vincent 2026-10-09): its
     #: engine issues only while its version in service (v6) is active in the register
     from openinterests.research import activations
-    if issue_plans and activations.running(root, before={fiches.SPECIALIST: IN_SERVICE_VERSION}).get(fiches.SPECIALIST) != IN_SERVICE_VERSION:
+    if issue_plans and activations.running(root).get(fiches.SPECIALIST) != IN_SERVICE_VERSION:
         record["inactive"] = True
         guard = "Momentum Breakout Swing is inactive"
     if issue_plans and guard:
