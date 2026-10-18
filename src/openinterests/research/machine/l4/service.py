@@ -561,8 +561,8 @@ class Service:
         return verdict
 
     def _commande(self, message) -> "dict | None":
-        """/scan, de la personne admise dans le chat admis : le dernier scan
-        daté de Momentum Breakout Swing ; /web : le lien qui permet à son
+        """/scan, de la personne admise dans le chat admis : la dernière passe
+        datée du moteur des stratégies ; /web : le lien qui permet à son
         téléphone de décider sur le tableau de bord. Tout autre message est
         ignoré."""
         texte = message.get("text")
@@ -576,20 +576,18 @@ class Service:
             return self._lien_web()
         if verbe != "/scan":
             return None
-        from ...momentum_breakout import pages, telegram as mb_telegram
-        try:
-            scans = pages.load_scans(self._momentum)
-        except (OSError, ValueError) as exc:
-            log.warning("/scan : scans illisibles — %s", exc)
-            scans = []
-        dernier = max(scans, key=lambda r: r["decision_ms"]) if scans else None
+        #: LA DERNIÈRE PASSE DU MOTEUR QUI A JUGÉ UNE STRATÉGIE EN SERVICE (mandat unité de temps §5, lot 6) : les
+        #: scans de la détection Momentum sont retirés
+        from ... import recommendations as recs
+        from ...momentum_breakout import telegram as mb_telegram
+        dernier = recs.last_pass(self._momentum)
         try:
             self._transport.send_message(self._jeton, self._chat,
-                                         mb_telegram.scan_reply(dernier), html=True)
+                                         mb_telegram.pass_reply(dernier), html=True)
         except TelegramError as exc:
             log.warning("/scan : réponse impossible — %s", exc)
             return None
-        log.info("/scan : %s", dernier["scan_id"] if dernier else "aucun scan")
+        log.info("/scan : %s", dernier["close"] if dernier else "aucune passe")
         return {"verdict": "scan"}
 
     def _lien_web(self) -> dict:
