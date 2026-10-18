@@ -32,6 +32,7 @@ from openinterests.research.machine.l4.intention import sealed
 from openinterests.research.machine.l4.lifecycle import PROPOSEE
 from openinterests.research.machine.l4.proposal import Proposer, _nonce
 from openinterests.research.momentum_breakout import telegram as tg
+from openinterests.research.momentum_breakout import ui
 from openinterests.research.paper.model import intention_id, label, local_time, signal_number, utc
 from openinterests.research.paper.telegram_text import _b, esc
 
@@ -334,7 +335,9 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
         #: A VALIDITY ALL ITS MARKETS SHARE, said once on the subheader when it differs from the list's
         own = {x["r"]["valid_until_ms"] for x in every[head] if x["state"] == "to decide"}
         mine = next(iter(own)) if len(own) == 1 else until
-        lines += ["", _b(f"{strategy_label(xs[0]['r'])} · {side_name(xs[0]['r'])}")
+        #: ITS UNITS AFTER THE SIDE, compact (designer review, 2026-10-18): « Pullback in a trend · Long · Daily → 1H »
+        pair = ui.unit_pair(xs[0]["r"])
+        lines += ["", _b(f"{strategy_label(xs[0]['r'])} · {side_name(xs[0]['r'])}" + (f" · {pair}" if pair else ""))
                   + (esc(f" · until {_until(mine, group['at_ms'])}") if mine != until else "")]
         for x in xs:
             r, state = x["r"], tg.STATES.get(x["state"], "")

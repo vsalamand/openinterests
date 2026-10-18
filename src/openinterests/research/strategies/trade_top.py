@@ -75,9 +75,9 @@ def _of_v2(f: dict, doc: dict, cfg: dict) -> dict:
              if e["kind"] == "trigger" else "At confirmation")
     tf = e["timeframe"]
     return {"element": "configuration", "words": setup, "values": "", "timeframe": tf,
-            "chart_tf": CHART_TF.get(tf, "4h"), "when": paris_day(close) if close else "",
+            "chart_tf": CHART_TF.get(tf, "4h"), "when": paris_day(close) if close else "", "entry_ms": close,
             "events": [[f"Setup · {cf.WORDS[cfg['timeframe']]}", setup, f"confirmed {paris_day(int(cfg['confirmed_ms']))}"],
-                       [f"Entry · {cf.WORDS[tf]}", entry, paris_day(close) if close else ""]]}
+                       [f"Entry · {cf.WORDS[tf]}", entry, f"triggered {paris_day(close)}" if close else ""]]}
 
 
 def of(f: dict, doc: "dict | None") -> "dict | None":
@@ -189,6 +189,11 @@ def _value(c: dict, raw, *, short: bool) -> str:
             return _money(raw)
         if e in ("daily.rsi", "daily.adx", "m.rsi", "m.adx"):
             return f"{D(raw).quantize(D('0.1'))}"
+        if e == "m.ema_vs_ema":
+            #: THE FAST EMA'S GAP TO THE SLOW ONE, ONE FIGURE (designer review, 2026-10-18): « +8.9 % », comparable
+            #: between Detection and Now — never two prices to six digits
+            a, b = re.fullmatch(r"EMA \d+ (\S+) vs EMA \d+ (\S+)", raw).groups()
+            return ui.signed_pct((D(a) / D(b) - 1) * 100)
     except Exception:                                   # noqa: BLE001 — the value as read
         pass
     return readable(raw)
@@ -204,6 +209,8 @@ def _rule(c: dict, floor=None) -> str:
         return f"D close {'>' if cmp == 'closes_above' else '<'} EMA {c['params'].get('n', '50')}"
     if "relative_strength" in e:
         return "> BTC or ETH" if cmp != "underperforms" else "< BTC or ETH"
+    if e == "m.ema_vs_ema":                             # the rule named once: « EMA D · 21 > 50 »
+        return f"{c['params']['fast']} {'>' if cmp == 'fast_above' else '<'} {c['params']['slow']}"
     if cmp in ("rising", "falling"):
         return cmp
     if e == "m.range_width":                            # a width has no sign: « < 12 % »

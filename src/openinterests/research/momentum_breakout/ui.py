@@ -466,6 +466,29 @@ def _cols(f, kind, *, price, volume, figure, fig_class) -> str:
 STRATEGY_NAMES = {"momentum-breakout-swing": STRATEGY}
 
 
+#: A UNIT'S WORD ON THE PAGE, THE CARD AND THE LISTS (timeframe mandate §2)
+UNIT_WORDS = {"1h": "1H", "4h": "4H", "Daily": "Daily"}
+
+
+def unit_pair(r: dict) -> str:
+    """« Daily → 1H »: a version on its units' closes, its configuration's unit then its entry's, compact (designer
+    review, 2026-10-18: the couple seen from Markets and the Telegram list on); « Daily » when the entry is at the
+    confirmation; "" for a recommendation of a version before. A record (`configuration`, `trigger`) or its plan
+    (`rec_signal`)."""
+    sig = r.get("rec_signal") or r
+    cfg, trig = sig.get("configuration") or {}, sig.get("trigger") or {}
+    if cfg.get("timeframe") not in UNIT_WORDS:
+        return ""
+    setup, entry = UNIT_WORDS[cfg["timeframe"]], UNIT_WORDS.get(trig.get("timeframe"), UNIT_WORDS[cfg["timeframe"]])
+    return setup if setup == entry else f"{setup} → {entry}"
+
+
+def strategy_line(f: dict) -> str:
+    """The strategy under a market, its units after it when it has some: « Pullback in a trend · Daily → 1H »."""
+    pair = unit_pair(f)
+    return strategy_name(f) + (f" · {pair}" if pair else "")
+
+
 def strategy_name(f: dict) -> str:
     if f.get("strategy"):                                    # a recommendation's plan names its strategy
         return f["strategy"]["name"]
@@ -516,9 +539,9 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
     pill = '<span class="pill">● Open</span>' if kind == "position" else ""
     inner = (f'{logo(f["instrument"])}<div class="mid"><div class="name">{name(f["instrument"])}{side_pill(f)}{pill}</div>'
              #: MARKETS: THE STRATEGY ON ITS OWN LINE under the market, the OI under it on a phone (Vincent, 2026-10-14)
-             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_name(f))}</span></div></div>'
+             + (f'<div class="sub named"><span class="vol">{h(volume)}</span><span class="by">{h(strategy_line(f))}</span></div></div>'
                 if sub is None else
-                f'<div class="sub named"><span class="by">{h(strategy_name(f))}</span></div><div class="sub oi">{h(sub)}</div></div>')
+                f'<div class="sub named"><span class="by">{h(strategy_line(f))}</span></div><div class="sub oi">{h(sub)}</div></div>')
              + f'{extra_cols}'
              f'<div class="end"><div class="px" data-px>{h(price)}</div>'
              f'<div class="fig {fig_class}" data-fig>{h(figure)}</div></div>')

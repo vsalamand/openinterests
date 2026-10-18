@@ -113,3 +113,29 @@ def test_the_page_s_4h_candles_are_kept_at_the_hour_it_is_issued(tmp_path, monke
     for T in (CONF, BREAK):
         engine.pass_close(tmp_path, now_ms=T + 120_000, read=read, contexts=contexts, oi_at=lambda c, t: (None, None))
     assert chart.load_candles(tmp_path, "AVAX") and chart.kept_close(tmp_path, "AVAX") == BREAK // engine.H4 * engine.H4
+
+
+@pytest.mark.render
+def test_the_card_s_picture_names_b_c_and_the_trigger_as_the_page(issued):
+    """Vincent, 2026-10-18: « Dans l'image Telegram, nommer B, C et le déclencheur comme sur la page »: the card's 1H
+    picture names them in the chart, no letter drawn; a 4h picture of a record before names nothing."""
+    pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import sync_playwright
+    root, r = issued
+    f = recs.as_fiche(r, events=[], now_ms=BREAK + H)
+    tf, rows = chart.card_candles(root, f, now_ms=BREAK + H)
+    p = chart.card_payload(f, rows, now_ms=BREAK + H, tf=tf)
+    assert p["trigger"]["named"] and p["abc_tf_s"] == 86400
+    before = chart.card_payload(recs.as_fiche(dict(r, trigger={k: v for k, v in r["trigger"].items() if k != "named"}),
+                                              events=[], now_ms=BREAK + H), rows, now_ms=BREAK + H, tf=tf)
+    assert "trigger" not in before and "abc_tf_s" not in before
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        page = b.new_page(viewport={"width": 540, "height": 360})
+        page.set_content(chart.standalone_html(p))
+        page.wait_for_function("window.__drawn === true", timeout=20000)
+        page.wait_for_timeout(500)
+        got = page.evaluate("[].slice.call(document.querySelectorAll('.oinamed')).filter(function (n) { return !n.hidden; })"
+                            ".map(function (n) { return n.textContent; })")
+        b.close()
+    assert got == ["B · Daily", "C · Daily", "6-candle high"]

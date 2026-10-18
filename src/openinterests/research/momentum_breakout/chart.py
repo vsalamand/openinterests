@@ -408,7 +408,8 @@ function oiDrawChart(el, p, o) {
     mk.sort(function (a, b) { return a.time - b.time; });
     L.createSeriesMarkers(s, mk);
     if (web) oiTriggerLines(c, L, p.trigger, p.bars, tfs);
-    if (web) oiNamed(el, c, s, p.trigger, tfs);
+    //: THE CARD'S PICTURE NAMES THEM AS THE PAGE (Vincent, 2026-10-18): given its configuration's named levels
+    if (web || (p.trigger && p.trigger.named)) oiNamed(el, c, s, p.trigger, tfs);
   }
   var n = p.bars.length;
   if (p.frame) { c.timeScale().setVisibleLogicalRange(p.frame); return c; }
@@ -722,7 +723,8 @@ def render_png(p: dict, path, *, size=PICTURE) -> Path:
                                     device_scale_factor=scale)
             page.set_content(standalone_html(p))
             page.wait_for_function("window.__drawn === true", timeout=20000)
-            page.wait_for_timeout(200)
+            #: the named levels are placed once the chart has its scale (`oiNamed`)
+            page.wait_for_timeout(500 if (p.get("trigger") or {}).get("named") else 200)
             page.screenshot(path=str(tmp))
         finally:
             browser.close()
@@ -807,6 +809,10 @@ def card_payload(f: dict, candles: list, *, now_ms: int, tf: str = "4h") -> dict
     if f.get("rec_signal") is not None:
         trig = trigger_payload(f["rec_signal"].get("trigger"), short=short)
         p["abc"] = (trig or {}).get("abc") or p["abc"]
+        #: A 1H ENTRY ON A DAILY CONFIGURATION (Vincent, 2026-10-18: « nommer B, C et le déclencheur comme sur la
+        #: page »): its letters on their own unit alone, its B, C and trigger level named in the picture
+        if (trig or {}).get("named"):
+            p.update(abc_tf_s=trig.get("abc_tf_s"), trigger={"named": trig["named"]})
     p["limit_label"] = "Entry ≥" if short else "Entry ≤"
     return p
 
