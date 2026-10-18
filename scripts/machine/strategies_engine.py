@@ -25,11 +25,22 @@ from openinterests.research.strategies import daily_cache, engine  # noqa: E402
 
 
 #: AFTER MOMENTUM'S DETECTION (review, 2026-10-09): the timer starts two minutes after the close;
-#: the engine waits for the detection's record of this close, at most OI_WAIT_DETECTION_S (set by
-#: its unit; none by default), then reads anyway —
-#: the read budget is the VPS's one shared pacer either way (candles.SharedPacer)
+#: the engine waits for the detection's record of this close until OI_WAIT_DETECTION_S after the close
+#: (set by its unit; none by default), then reads anyway —
+#: the read budget is the VPS's one shared pacer either way (candles.SharedPacer).
+#: A DEADLINE FROM THE CLOSE, NEVER A DURATION FROM THE START (objection on #1008, Vincent, 2026-10-18): a wait
+#: as long as the unit's timeout left no time to judge, and each retry waited as long again; a retry now judges
+#: at once, and an hour that is not a 4h close never waits
 POLL_S = 10
-H4 = 4 * 3_600_000
+H = 3_600_000
+H4 = 4 * H
+
+
+def wait_budget_s(now_s: float, wait_s: int) -> float:
+    """The seconds left to wait for Momentum's detection: until `wait_s` after this hour's close when it is a 4h
+    close, none at any other hour."""
+    hour_ms = int(now_s * 1000) // H * H
+    return max(0.0, hour_ms / 1000 + wait_s - now_s) if hour_ms % H4 == 0 else 0.0
 
 
 def detection_done(root, close_ms: int) -> bool:
@@ -58,8 +69,8 @@ def main(argv=None, environ=None, **seams) -> int:
     #: THE PASS IN PROGRESS FROM THE UNIT'S START, the wait for Momentum's detection included (2026-10-15)
     engine.begin_pass(root, now_ms=int(clock() * 1000))
     waited = 0
-    wait_s = int(environ.get("OI_WAIT_DETECTION_S") or 0)
-    while not detection_done(root, close_ms) and waited < wait_s:
+    budget = wait_budget_s(clock(), int(environ.get("OI_WAIT_DETECTION_S") or 0))
+    while not detection_done(root, close_ms) and waited < budget:
         sleep(POLL_S)
         waited += POLL_S
     after = detection_done(root, close_ms)
