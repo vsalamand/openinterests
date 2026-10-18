@@ -64,6 +64,10 @@ GESTURES = {"approve": "a", "confirm": "c", "reject": "r"}
 AGAIN_GESTURE = "again"
 #: THE CLOSE'S TWO PRESSES, and the press that withdraws the first.
 CLOSE_GESTURES = ("close", "close_confirm", "close_keep")
+#: THE GESTURES ON A POSITION (swing trader experience mandate, lot 4): a first press shows the sheet's figures, its
+#: Confirm within a minute asks the trader (`moves.REQUESTS`), Keep sends nothing
+MOVE_GESTURES = ("move_stop", "move_target", "reduce", "move_confirm", "move_keep")
+MOVE_KINDS = {"move_stop": "stop", "move_target": "target", "reduce": "reduce"}
 CLOSE_CONFIRM_S = 60
 #: THE ALLOCATED CAPITAL'S ONE WRITE (Profile › Capital and risk), behind the same header
 ALLOCATED_PATH, RISK_PATH = "/api/profile/allocated", "/api/profile/risk"
@@ -181,6 +185,8 @@ class Desk:
         #: {trade: when Close position was pressed} — the first of the two presses
         self._close_first = {}
         self._closes = None
+        #: {trade: (when, kind, value)} — a gesture's first press; one writer of the gestures' register
+        self._move_first, self._moves = {}, None
 
     # -- reading ------------------------------------------------------------------------
 
@@ -319,6 +325,12 @@ class Desk:
             steps = self._steps(f, proposition) if proposition else None
             got = {**out, "panel": "filled", "say": "Filled — the position is followed below.",
                    "fill": {"price": d["entry_price"], "size": d["size"]}, **self._close_view(f)}
+            #: A GESTURE'S SHEET IN PROGRESS (lot 4): its figures, recomputed at each read
+            pending = self._move_first.get((f.get("approval") or {}).get("intention_id"))
+            if pending and self.clock() - pending[0] <= CLOSE_CONFIRM_S:
+                facts = self._move_facts(f)
+                if facts:
+                    got["move"] = self._move_sheet(facts, pending[1], pending[2])
             if steps:
                 got["steps"] = steps
                 if steps["protected"]:
@@ -591,6 +603,117 @@ class Desk:
                 "state": self.state(plan_id)}
     # -- close position -----------------------------------------------------------------
 
+    def _moves_path(self) -> Path:
+        from .moves import REQUESTS
+        return Path(self.service.repondeur._intentions).with_name(REQUESTS)
+
+    def _move_facts(self, f) -> "dict | None":
+        """WHAT A GESTURE'S SHEET READS (lot 4): the position's size, entry and side, the price now (Testnet's), the
+        stop and the Target resting, the initial risk and the risk per trade the order used. None without a position."""
+        from openinterests.research import recommendations as recs
+        from . import market, quotes, testnet, trader, web
+        from ..paper.model import signal_number
+        proposition = self._proposal(f)
+        if proposition is None:
+            return None
+        root, coin, ident = Path(self.service._momentum), f["instrument"], proposition["intention_id"]
+        fiche = f
+        if f.get("is_recommendation"):
+            r = json.loads((root / recs.DIR / f"{f['plan_id']}.json").read_text())
+            fiche = recs.as_fiche(r, events=recs.events_of(root, r["id"]), attempt=ident, number=signal_number(ident),
+                                  now_ms=int(self.clock() * 1000))
+        got = self.service._prix_testnet(coin)
+        mark = None if got is None else Decimal(str(got[0]))
+        pos = web.position(fiche, mark)
+        if pos is None:
+            return None
+        summary = testnet.by_intention(market.read_lines(trader.paths(root)["trades"]))
+        avg = ((summary.get(ident) or {}).get("entry") or {}).get("avg")
+        orders = market.orders_of(market.read_lines(trader.paths(root)["journal"]), fiche, entry_avg=avg)
+        stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
+        sales = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
+        q = quotes.last(self.service._approval_dir, ident, quotes.CONFIRMED) or {}
+        return {"ident": ident, "short": testnet.is_short(fiche), "qty": pos["size"], "entry": pos["entry"],
+                "mark": mark, "initial_risk": pos["risk"], "budget": q.get("risk_budget_usd"),
+                "stop": Decimal(str(stops[-1]["trigger"])) if stops else None,
+                "target": Decimal(str(sales[-1].get("limit") or fiche["target"]["price"])) if sales else
+                Decimal(str(fiche["target"]["price"]))}
+
+    def _move_sheet(self, facts, kind, value) -> dict:
+        """THE SHEET'S FIGURES (§1, 2bis — « after » kept, the page's words): its rows and, refused, why."""
+        from . import moves as mv
+        from .market import money
+        x = facts
+        rows, why = [], None
+        if kind == "stop":
+            why = (None if x["budget"] is not None else "the risk per trade the order used is not read") or \
+                mv.stop_refusal(short=x["short"], qty=x["qty"], entry=x["entry"], new=value, mark=x["mark"],
+                                max_loss=x["budget"])
+            a = mv.stop_after(short=x["short"], qty=x["qty"], entry=x["entry"], new=value, mark=x["mark"],
+                              initial_risk=x["initial_risk"])
+            rows = [["Stop resting", "—" if x["stop"] is None else str(x["stop"]), ""], ["New stop", str(value), ""],
+                    ["At the stop after", money(a["at_stop_after"]), "neg" if a["at_stop_after"] < 0 else "pos"],
+                    ["Loss from the entry", money(-a["loss"]) + (f" · max {money(Decimal(str(x['budget']))).lstrip('+')}"
+                                                                  if x["budget"] is not None else ""), ""],
+                    ["To the stop after", "—" if a["to_stop_after"] is None else money(a["to_stop_after"]), ""],
+                    ["R history · initial risk", money(x["initial_risk"]).lstrip("+"), ""]]
+        elif kind == "target":
+            why = mv.target_refusal(short=x["short"], new=value, mark=x["mark"])
+            side = -1 if x["short"] else 1
+            rows = [["Target resting", str(x["target"]), ""], ["New Target", str(value), ""],
+                    ["At the Target after", money(side * abs(x["qty"]) * (Decimal(str(value)) - x["entry"])), ""]]
+        else:
+            why = None if str(value) in mv.FRACTIONS else "a reduce is by quarters"
+            part = abs(x["qty"]) * Decimal(str(value)) if not why else Decimal(0)
+            rest = abs(x["qty"]) - part
+            side = -1 if x["short"] else 1
+            at = None if x["stop"] is None else side * rest * (x["stop"] - x["entry"])
+            to = None if x["stop"] is None or x["mark"] is None else side * rest * (x["stop"] - x["mark"])
+            rows = [["Reduce", f"{int(Decimal(str(value)) * 100)} % · {part.normalize():f}", ""],
+                    ["Left", f"{rest.normalize():f}", ""],
+                    ["At the stop after", "no stop resting" if at is None else money(at), "amb" if at is None else ""],
+                    ["To the stop after", "—" if to is None else money(to), ""],
+                    ["R history · initial risk", money(x["initial_risk"]).lstrip("+"), ""]]
+        return {"kind": kind, "value": str(value), "rows": rows, "refused": why}
+
+    def move(self, plan_id, gesture, value=None) -> dict:
+        """One of a gesture's presses (lot 4): Move stop, Move Target, Reduce show their sheet; Confirm within a minute
+        writes the request the trader checks again before anything is sent; Keep sends nothing."""
+        from ..machine.l4 import registry
+        from . import moves as mv
+        f = self._plan(plan_id)
+        if f is None or f["execution"]["state"] != "declared" or not (f.get("approval") or {}).get("intention_id"):
+            return {"ok": False, "say": "No open position on this plan."}
+        ident = f["approval"]["intention_id"]
+        with self.service._verrou:
+            now = self.clock()
+            if self._close_view(f)["close"] not in ("open", "stalled"):
+                return {"ok": False, "say": "Not now: the position is being closed.", "state": self.state(plan_id)}
+            if gesture in MOVE_KINDS:
+                try:
+                    value = Decimal(str(value)) if gesture != "reduce" else str(value)
+                except Exception:                           # noqa: BLE001
+                    return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
+                self._move_first[ident] = (now, MOVE_KINDS[gesture], value)
+                return {"ok": True, "say": "", "state": self.state(plan_id)}
+            first = self._move_first.pop(ident, None)
+            if gesture == "move_keep":
+                return {"ok": True, "say": "Kept — nothing was sent.", "state": self.state(plan_id)}
+            if first is None or now - first[0] > CLOSE_CONFIRM_S:
+                return {"ok": False, "say": "Show the figures first.", "state": self.state(plan_id)}
+            facts = self._move_facts(f)
+            sheet = self._move_sheet(facts, first[1], first[2]) if facts else {"refused": "the position is not read"}
+            if sheet["refused"]:
+                return {"ok": False, "say": sheet["refused"], "state": self.state(plan_id)}
+            if self._moves is None:
+                self._moves = registry.Writer(self._moves_path())
+            event, key = {"stop": (mv.STOP_MOVE, "stop"), "target": (mv.TARGET_MOVE, "target"),
+                          "reduce": (mv.REDUCE, "fraction")}[first[1]]
+            self._moves.append({"event": event, "intention_id": ident, "plan_id": plan_id,
+                                "request_id": uuid.uuid4().hex, key: str(first[2]), "at_ms": int(now * 1000)})
+        log.info("web %s asked on %s", first[1], plan_id)
+        return {"ok": True, "say": "", "state": self.state(plan_id)}
+
     def _closes_path(self) -> Path:
         from .trader import CLOSES
         return Path(self.service.repondeur._intentions).with_name(CLOSES)
@@ -737,7 +860,7 @@ class Desk:
             return 400, {"ok": False, "say": "$ amount, or % up to 100"}
         return 200, {"ok": True, **doc}
 
-    def press(self, plan_id, gesture, *, quote_at=None) -> dict:
+    def press(self, plan_id, gesture, *, quote_at=None, value=None) -> dict:
         """One press, as on the Telegram card; the page's new state with it. A Confirm names the figures the
         page showed (`quote_at`): others shown since are shown here first (review 2026-10-12)."""
         from . import testnet as tn
@@ -745,6 +868,8 @@ class Desk:
             return self.again(plan_id)
         if gesture in CLOSE_GESTURES:
             return self.close(plan_id, gesture)
+        if gesture in MOVE_GESTURES:
+            return self.move(plan_id, gesture, value)
         if gesture not in GESTURES:
             return {"ok": False, "say": "Unknown action."}
         f = self._plan(plan_id)
@@ -825,10 +950,12 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_risk(body.get("mode"), body.get("value")))
             if not url.path.startswith("/api/") or (url.path[5:] not in GESTURES
                                                     and url.path[5:] != AGAIN_GESTURE
-                                                    and url.path[5:] not in CLOSE_GESTURES):
+                                                    and url.path[5:] not in CLOSE_GESTURES
+                                                    and url.path[5:] not in MOVE_GESTURES):
                 return self._send(404, {"say": "Not found."})
             try:
-                out = desk.press(str(body.get("plan") or ""), url.path[5:], quote_at=body.get("quote_at"))
+                out = desk.press(str(body.get("plan") or ""), url.path[5:], quote_at=body.get("quote_at"),
+                                 value=body.get("value"))
             except Exception as exc:                        # noqa: BLE001
                 log.exception("web press %s", url.path)
                 return self._send(500, {"say": f"Nothing decided: {type(exc).__name__}."})

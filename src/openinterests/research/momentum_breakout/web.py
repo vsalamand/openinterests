@@ -322,8 +322,10 @@ DECIDE_JS = r"""
     else { line(""); }
     return false;
   }
+  var last = null;
   function draw(s, say, bad) {
     var html = "";
+    last = s;
     if (!s || (s.panel !== "to_decide" && s.panel !== "confirming" && s.panel !== "recommendation")) status(s);
     if (!s) { html = '<p class="why">' + esc(say) + "</p>"; }
     else if (s.panel === "filled" && !document.querySelector('[data-kind="held"]')) {
@@ -356,7 +358,12 @@ DECIDE_JS = r"""
     //: NO SENTENCE WHEN ALL WENT WELL (Vincent, 2026-10-09 and 2026-10-12): a press's answer shows only when refused
     if (say && bad) html += '<p class="why">' + esc(say) + "</p>";
     el.innerHTML = html;
-    el.querySelectorAll("button[data-g]").forEach(function (b) { b.addEventListener("click", function () { press(b.dataset.g); }); });
+    el.querySelectorAll("button[data-g]").forEach(function (b) { b.addEventListener("click", function () {
+      var v = b.dataset.v || (b.dataset.in ? (document.getElementById("oimv") || {}).value : undefined);
+      if (b.dataset.g.indexOf("move_") === 0 || b.dataset.g === "reduce") asking = null;
+      press(b.dataset.g, v); }); });
+    el.querySelectorAll("button[data-m]").forEach(function (b) { b.addEventListener("click", function () {
+      asking = b.dataset.m; draw(last); }); });
   }
   // DECIDING AGAIN (2026-10-05): a plan rejected or never executed, still valid.
   function again(s) {
@@ -367,13 +374,33 @@ DECIDE_JS = r"""
     return s.again_why ? '<p class="muted">Cannot be proposed again: ' + esc(s.again_why) + ".</p>" : "";
   }
   // CLOSE POSITION (2026-10-05): two presses; « Closed » only once the trader read it flat.
+  //: THE GESTURES ON THE POSITION (swing trader experience mandate, lot 4): Move stop, Move Target, Reduce, beside Close;
+  //: a sheet shows the figures « after » before Confirm — the trader checks them again before anything is sent
+  var asking = null;
+  function sheet(m) {
+    var rows = m.rows.map(function (r) { return '<div class="hr"><span>' + esc(r[0]) + '</span><b class="' + esc(r[2]) + '">'
+      + esc(r[1]) + "</b></div>"; }).join("");
+    return '<div class="hrs mvs">' + rows + "</div>" + (m.refused ? '<p class="why">' + esc(m.refused) + "</p>" : "")
+      + '<div class="row2"><button class="go" data-g="move_confirm"' + (m.refused ? " disabled" : "") + '>Confirm</button>'
+      + '<button class="no" data-g="move_keep">Keep</button></div>';
+  }
+  function ask(kind, s) {
+    if (kind === "reduce") return '<div class="row3">' + ["0.25", "0.5", "0.75"].map(function (q) {
+      return '<button class="mv" data-g="reduce" data-v="' + q + '">' + (q * 100) + " %</button>"; }).join("") + "</div>";
+    return '<div class="mvin"><input type="number" step="any" inputmode="decimal" id="oimv" aria-label="'
+      + (kind === "stop" ? "New stop" : "New Target") + '"><button class="go" data-g="' + (kind === "stop" ? "move_stop" : "move_target")
+      + '" data-in="1">Review</button></div>';
+  }
   function closing(s) {
     var c = s.close;
+    if (s.move && (c === "open" || c === "stalled")) { later(10000); return sheet(s.move); }
     if (c === "open" || c === "stalled") {
       //: NO SENTENCE ABOVE THE BUTTON (Vincent, 2026-10-06): what a close does is said
       //: where it is decided, at Confirm close.
       later(10000);                                     //: the stop or the Target may close it: read it
       return (c === "stalled" ? '<p class="why">' + esc(s.say) + "</p>" : "")
+        + (asking ? ask(asking, s) : '<div class="row3"><button class="mv" data-m="stop">Move stop</button>'
+           + '<button class="mv" data-m="target">Move Target</button><button class="mv" data-m="reduce">Reduce</button></div>')
         + '<div class="row2"><button class="cl" data-g="close">Close position</button></div>';
     }
     if (c === "confirming") {
@@ -393,8 +420,9 @@ DECIDE_JS = r"""
   // happening and every button waits; the answer then redraws the panel.
   var DOING = {approve: "Approving…", confirm: "Sending the order…", reject: "Rejecting…",
                again: "Proposing again…", close: "Close position…", close_confirm: "Closing…",
-               close_keep: "Keeping…"};
-  function press(g) {
+               close_keep: "Keeping…", move_stop: "Reading…", move_target: "Reading…", reduce: "Reading…",
+               move_confirm: "Asking…", move_keep: "Keeping…"};
+  function press(g, value) {
     var sent = shownAt;
     el.querySelectorAll("button[data-g]").forEach(function (b) {
       b.disabled = true;
@@ -402,7 +430,8 @@ DECIDE_JS = r"""
     });
     el.classList.add("busy");
     fetch("/api/" + g, {method: "POST", credentials: "same-origin",
-      headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify({plan: plan, quote_at: shownAt})})
+      headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
+      body: JSON.stringify({plan: plan, quote_at: shownAt, value: value})})
       .then(function (r) { return r.json(); })
       .then(function (j) {
         el.classList.remove("busy");
