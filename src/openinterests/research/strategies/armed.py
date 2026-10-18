@@ -77,10 +77,14 @@ def invalidation_words(doc: dict) -> list:
     return out
 
 
-def watching(root, docs: list, now_ms: int) -> list:
+#: MARKETS' « WATCHING », written by each pass for the pages, which read no strategy document (§6, §8.6)
+VIEW = "watching.json"
+
+
+def watching(root, docs: list) -> list:
     """MARKETS' « WATCHING » (swing trader experience mandate, lot 5): one row per configuration armed and not
-    consumed of each version in service (`docs`), still within its wait at `now_ms` — exactly the engine's file —:
-    the market, the strategy, the entry it waits for, its candles left, its invalidation."""
+    consumed of each version in service (`docs`) — exactly the engine's file —: the market, the strategy and its
+    units, the entry it waits for, its invalidation, its wait's end and its unit (the candles left are the page's)."""
     out = []
     for d in docs:
         got = load(root, d["id"])
@@ -89,15 +93,28 @@ def watching(root, docs: list, now_ms: int) -> list:
         seen = cf.read(d)
         tf, e = seen["configuration"]["timeframe"], seen["entry"]
         for coin, m in sorted(got["markets"].items()):
-            if m.get("consumed") or m["until_ms"] <= now_ms:
+            if m.get("consumed"):
                 continue
-            left = -(-(m["until_ms"] - now_ms) // cf.STEP[tf])
-            waits = (f"{cf.WORDS[e['timeframe']]} entry" if e["kind"] == "trigger" else f"{cf.WORDS[tf]} confirmation")
-            out.append({"coin": coin, "strategy": d["name"], "pair": f"{cf.WORDS[tf]} → {cf.WORDS[e['timeframe']]}"
-                        if e["kind"] == "trigger" else cf.WORDS[tf], "waits": waits,
-                        "left": f"{left} {cf.WORDS[tf]} candle{'s' if left != 1 else ''} left",
-                        "invalidation": invalidation_words(d)[0]})
+            trigger = e["kind"] == "trigger"
+            out.append({"coin": coin, "strategy": d["name"],
+                        "pair": f"{cf.WORDS[tf]} → {cf.WORDS[e['timeframe']]}" if trigger else cf.WORDS[tf],
+                        "waits": f"{cf.WORDS[e['timeframe']]} entry" if trigger else f"{cf.WORDS[tf]} confirmation",
+                        "invalidation": invalidation_words(d)[0], "until_ms": m["until_ms"], "unit": cf.WORDS[tf],
+                        "step_ms": cf.STEP[tf]})
     return out
+
+
+def write_view(root, docs: list) -> None:
+    """The view rewritten whole; nothing armed, none — a view left by a pass before removed."""
+    p = Path(root) / "recommendations" / VIEW
+    rows = watching(root, docs)
+    if not rows:
+        p.unlink(missing_ok=True)
+        return
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps({"rows": rows}, sort_keys=True))
+    os.replace(tmp, p)
 
 
 def cycle(root) -> list:

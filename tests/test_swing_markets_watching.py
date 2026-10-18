@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.research.momentum_breakout import pages, ui
 from openinterests.research.strategies import armed
 
 H = 3_600_000
@@ -27,7 +27,7 @@ def armed_file(root, d, markets, version=None):
     p.write_text(json.dumps({"version": version or d["version"], "markets": markets, "pending": {}}))
 
 
-def test_the_rows_are_exactly_the_armed_configurations_within_their_wait(tmp_path, monkeypatch):
+def test_the_rows_are_exactly_the_armed_configurations_and_markets_reads_them_within_their_wait(tmp_path, monkeypatch):
     d = doc()
     monkeypatch.setattr(armed.cf, "read", lambda x: {"configuration": x["result"]["composition"]["configuration"],
                                                      "entry": x["result"]["composition"]["entry"], "invalidates": True})
@@ -35,11 +35,15 @@ def test_the_rows_are_exactly_the_armed_configurations_within_their_wait(tmp_pat
         "AAVE": {"id": "a", "confirmed_ms": NOW - 4 * H, "until_ms": NOW + 20 * H, "consumed": False},
         "SUI": {"id": "s", "confirmed_ms": NOW - 4 * H, "until_ms": NOW + 20 * H, "consumed": True},
         "DOGE": {"id": "d", "confirmed_ms": NOW - 24 * H, "until_ms": NOW, "consumed": False}})
-    got = armed.watching(tmp_path, [d], NOW)
-    assert got == [{"coin": "AAVE", "strategy": "Pullback in a trend", "pair": "4H → 1H", "waits": "1H entry",
-                    "left": "5 4H candles left", "invalidation": "4H close under C"}]
     assert armed.invalidation_words(d) == ["4H close under C", "4H close below EMA 50"]
-    assert armed.watching(tmp_path, [doc(version=3)], NOW) == []          # another version's file: none
+    assert armed.watching(tmp_path, [doc(version=3)]) == []               # another version's file: none
+    armed.write_view(tmp_path, [d])
+    #: the pages read the engine's view, never a strategy document; out of its wait, a row is not shown
+    got = pages._watching(tmp_path, NOW)
+    assert [(w["coin"], w["strategy"], w["pair"], w["waits"], w["left"], w["invalidation"]) for w in got] == [
+        ("AAVE", "Pullback in a trend", "4H → 1H", "1H entry", "5 4H candles left", "4H close under C")]
+    assert pages._watching(tmp_path, NOW + 20 * H) == []
+    assert pages._watching(tmp_path / "none", NOW) == []
 
 
 def test_the_section_reads_under_the_plans_by_open_interest_and_nothing_when_nothing_is_armed():
