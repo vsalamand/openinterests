@@ -28,9 +28,10 @@ def test_move_stop_shows_its_figures_after_then_confirm_asks_the_trader(tmp_path
     d = desk(tn)
     st = d.press(PID, "move_stop", value="3.30")["state"]
     got = rows(st)
-    assert st["move"]["refused"] is None and got["New stop"] == "$3.3000" and got["Stop resting"] == "$3.1800"
-    assert set(got) == {"Stop resting", "New stop", "At the stop after", "To the stop after", "Initial risk"}
-    assert got["At the stop after"].replace("\u2060", "").endswith(" · max −$100.00"), got["At the stop after"]
+    #: THE CHANGE AND ITS EFFECT ONLY (Vincent, 2026-10-18): the stop old → new, the result at the new stop from the entry
+    assert st["move"]["refused"] is None and list(got) == ["Stop", "At the stop"]
+    assert got["Stop"] == "$3.1800 → $3.3000"
+    assert got["At the stop"].replace("\u2060", "") == "−$54.15"          # 361 × (3.30 − 3.45)
     assert requests(tn) == []                                  # nothing asked before Confirm
     out = d.press(PID, "move_confirm")
     assert out["ok"] and [(l["event"], l["stop"]) for l in requests(tn)] == [(mv.STOP_MOVE, "3.30")]
@@ -55,7 +56,9 @@ def test_reduce_by_a_quarter_shows_what_is_left_and_its_stop(tmp_path, sdk_types
     tn.cycle()
     d = desk(tn)
     got = rows(d.press(PID, "reduce", value="0.25")["state"])
-    assert got["Reduce"] == "25 % · 90.25 COINA" and got["Left"] == "270.75 COINA"
+    assert list(got) == ["Reduce", "Left", "At the stop"]
+    assert got["Reduce"] == "90.25 COINA · 25 %" and got["Left"] == "270.75 COINA"
+    assert got["At the stop"].replace("\u2060", "") == "−$73.10"         # 270.75 × (3.18 − 3.45)
     assert d.press(PID, "move_confirm")["ok"] and requests(tn)[-1]["fraction"] == "0.25"
 
 
@@ -90,6 +93,16 @@ def test_the_trade_card_reads_the_line_with_its_quote(tmp_path, sdk_types):
     tn.notify()
     st = desk(tn).state(PID)
     after = st["card"]["after"]
-    assert "this trade \u2212\u2060$" in after and not after.startswith("not read")
-    #: NEVER CUT BETWEEN A SIGN AND ITS DIGITS: a word joiner after every minus
-    assert after.count("\u2212") == after.count("\u2212\u2060") >= 1
+    #: THE BOOK'S TOTAL ALONE — this trade's own is Risk —, never cut between its sign and its digits
+    assert after.startswith("\u2212\u2060$") and "this trade" not in after
+
+
+def test_move_target_shows_the_target_old_to_new_and_close_what_it_closes(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    tn.cycle()
+    d = desk(tn)
+    got = rows(d.press(PID, "move_target", value="3.90")["state"])
+    assert got == {"Target": got["Target"]} and got["Target"].endswith("→ $3.9000")
+    d.press(PID, "move_keep")
+    st = d.press(PID, "close")["state"]
+    assert st["close"] == "confirming" and st["close_rows"] == [["Close", "361 COINA · Long", ""]]
