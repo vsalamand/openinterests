@@ -48,7 +48,9 @@ def _production_services():
 
 def test_every_production_service_names_the_alert_in_its_unit_section():
     services = _production_services()
-    assert len(services) >= 18, [p.name for p in services]
+    #: eighteen, less the three retired with Momentum's detection (timeframe mandate §5, lot 6: the detection,
+    #: Momentum's notifier, the opening scans' template)
+    assert len(services) >= 15, [p.name for p in services]
     missing = [p.name for p in services if ON_FAILURE not in _section(p.read_text(), "Unit")]
     assert missing == [], f"services that would fail in silence: {missing}"
 

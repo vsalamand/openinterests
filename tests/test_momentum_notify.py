@@ -493,14 +493,26 @@ def test_no_momentum_text_names_btc_as_its_market(tmp_path):
 
 
 # -- the entry point ---------------------------------------------------------------
+# Momentum's own entry point (`scripts/machine/momentum_notify.py`) is retired with its detection (timeframe mandate
+# §5, lot 6): the recommendations' notifier is THE notifier, and its entry point proves what this one proved.
 
 import importlib.util  # noqa: E402
 
 _SPEC = importlib.util.spec_from_file_location(
-    "momentum_notify_script",
-    Path(__file__).resolve().parents[1] / "scripts" / "machine" / "momentum_notify.py")
+    "recommendations_notify_script",
+    Path(__file__).resolve().parents[1] / "scripts" / "machine" / "recommendations_notify.py")
 script = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(script)
+
+
+class _NoPictures:
+    """No cards' pictures unit on this Mac: nothing to wait for."""
+
+    def active(self):
+        return False
+
+    def start(self):
+        return None
 
 
 def env(tmp_path):
@@ -509,10 +521,12 @@ def env(tmp_path):
 
 
 def test_the_entry_point_runs_and_refuses_next_to_a_key(tmp_path, capsys):
+    """Timeframe mandate §5, lot 6: the recommendations' notifier runs, refuses next to a key and without its
+    settings."""
     (tmp_path / "a").mkdir()
     double = TelegramDouble(jeton=JETON, chat=CHAT)
-    assert script.main(env(tmp_path), transport=double, clock=lambda: ENTRY_S) == 0
-    assert "momentum notify:" in capsys.readouterr().out
+    assert script.main(env(tmp_path), transport=double, clock=lambda: ENTRY_S, pictures=_NoPictures()) == 0
+    assert "recommendations:" in capsys.readouterr().out
     assert script.main({**env(tmp_path), "HL_PRIVATE_KEY": "x"}, transport=double) == 2
     assert script.main({k: v for k, v in env(tmp_path).items() if k != "OI_APPROVAL_DIR"},
                        transport=double) == 2
@@ -524,7 +538,6 @@ def test_the_dashboard_address_is_the_pilots_when_no_other_is_set():
     assert script.dashboard_url({"OI_DASHBOARD_URL": "http://y",
                                  "OI_PAPER_DASHBOARD_URL": "http://x"}) == "http://y"
     assert script.dashboard_url({}) is None
-
 
 
 def test_a_testnet_trade_gets_no_trade_message(tmp_path):

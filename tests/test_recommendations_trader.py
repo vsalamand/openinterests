@@ -561,11 +561,13 @@ def test_a_change_of_an_entry_point_or_of_the_binance_table_invalidates_the_form
 def test_every_script_an_order_unit_runs_is_pinned_a_new_keyed_unit_s_too(tmp_path):
     """Narrowed on 2026-10-15 (Vincent, « l'exploitation minimale »): the scripts of the ORDER units are pinned,
     and those of the units writing data the order path reads — the capture's, whose open interest the detection
-    filters on; a new unit is pinned when it is given the Testnet key (it can send)."""
+    filters on; a new unit is pinned when it is given the Testnet key (it can send). The notifier's script is the
+    recommendations' since Momentum's was retired (timeframe mandate §5, lot 6)."""
     repo = _repo_copy(tmp_path)
     scripts = campaign.unit_scripts(repo)
+    assert "scripts/machine/momentum_notify.py" not in scripts
     for s in ("scripts/machine/momentum_trader.py", "scripts/machine/strategies_engine.py",
-              "scripts/machine/momentum_notify.py", "scripts/machine/approval.py", "scripts/machine/momentum_capture.py"):
+              "scripts/machine/recommendations_notify.py", "scripts/machine/approval.py", "scripts/machine/momentum_capture.py"):
         assert s in scripts, s
     (repo / "scripts" / "machine" / "new_entry.py").write_text("print('x')\n")
     (repo / "deploy" / "openinterests-new.service").write_text(
