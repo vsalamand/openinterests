@@ -18,17 +18,17 @@ def message(n, text, *, from_id=VINCENT, chat=CHAT):
                                               "from": {"id": from_id}, "chat": {"id": chat}}}
 
 
-def scans_in(tmp_path, *records):
-    folder = tmp_path / "momentum" / "scans"
+def passes_in(tmp_path, *entries):
+    """The engine's pass records (`recommendations/closes.jsonl`), as it writes them."""
+    folder = tmp_path / "momentum" / "recommendations"
     folder.mkdir(parents=True)
-    for r in records:
-        (folder / f"scan-{r['scan_id']}.json").write_text(json.dumps(r))
+    (folder / "closes.jsonl").write_text("".join(json.dumps(e) + "\n" for e in entries))
     return {**ENV, S.MOMENTUM: str(tmp_path / "momentum")}
 
 
-def record(scan_id, label, t, candidates=0):
-    return {"scan_id": scan_id, "label": label, "decision_ms": t,
-            "candidates": [{"coin": f"C{i}"} for i in range(candidates)], "plans_issued": 0}
+def entry(close_ms, *, issued=0, strategies=("pullback",), status="done"):
+    return {"close_ms": close_ms, "close": "", "status": status, "issued": issued,
+            "strategies": [{"id": x} for x in strategies]}
 
 
 def sent(scene):
@@ -39,30 +39,30 @@ def test_the_receiver_now_asks_for_messages_too():
     assert T.ADMISES == ("callback_query", "message")
 
 
-def test_scan_answers_the_latest_dated_scan(tmp_path):
+def test_scan_answers_the_engine_s_last_pass_that_judged_a_strategy(tmp_path):
+    """Timeframe mandate §5, lot 6: Momentum's detection and its scans retired, /scan answers the engine's last pass
+    that judged a strategy in service — an hour that judged none, or a Scan now, is not it."""
     scene = Scene(tmp_path)
-    env = scans_in(tmp_path,
-                   record("asia-2026-10-02", "Asia open · Fri 2 Oct, 09:00 Tokyo (02:00 Paris)",
-                          1_790_899_231_000),
-                   record("london-2026-10-02", "London open · Fri 2 Oct, 08:00 London (09:00 Paris)",
-                          1_790_924_400_000))
+    env = passes_in(tmp_path, entry(1_790_899_200_000, issued=1),           # 2026-10-02 00:00 UTC
+                    entry(1_790_913_600_000, issued=2),                      # 04:00 UTC, 06:00 Paris
+                    entry(1_790_917_200_000, strategies=()),                 # 05:00: nothing due
+                    entry(1_790_917_200_000, issued=3, status="manual"))     # a Scan now
     service = scene.demarrer(env)
     assert service.traiter(message(1, "/scan"))["verdict"] == "scan"
     [text] = sent(scene)
-    assert "London open · Fri 2 Oct, 08:00 London (09:00 Paris)" in text
-    assert "no candidate" in text and "Details on the dashboard." in text
+    assert text == "Latest scan: Close · 06:00 Paris · 2 recommendations. Details on the dashboard."
 
 
 def test_scan_before_any_scan_says_so(tmp_path):
     scene = Scene(tmp_path)
     service = scene.demarrer({**ENV, S.MOMENTUM: str(tmp_path / "absent")})
     service.traiter(message(1, "/scan@OpenInterestsBot"))
-    assert "No scan yet" in sent(scene)[0]
+    assert sent(scene)[0] == "No scan yet."
 
 
 def test_scan_from_anyone_else_or_elsewhere_is_ignored(tmp_path):
     scene = Scene(tmp_path)
-    service = scene.demarrer(scans_in(tmp_path, record("us-2026-10-01", "US open", 1)))
+    service = scene.demarrer(passes_in(tmp_path, entry(1)))
     assert service.traiter(message(1, "/scan", from_id=INCONNU)) is None
     assert service.traiter(message(2, "/scan", chat=CHAT + 1)) is None
     assert sent(scene) == []
@@ -70,8 +70,14 @@ def test_scan_from_anyone_else_or_elsewhere_is_ignored(tmp_path):
 
 def test_other_messages_are_ignored(tmp_path):
     scene = Scene(tmp_path)
-    service = scene.demarrer(scans_in(tmp_path, record("us-2026-10-01", "US open", 1)))
+    service = scene.demarrer(passes_in(tmp_path, entry(1)))
     for text in ("hello", "/start", "scan", ""):
         assert service.traiter(message(1, text)) is None
     assert service.traiter({"update_id": 9, "message": {"from": {"id": VINCENT}}}) is None
     assert sent(scene) == []
+
+
+def test_the_answer_counts_the_pass_s_recommendations_in_the_lists_words():
+    from openinterests.research.momentum_breakout import telegram as tg
+    assert tg.pass_reply(entry(1_790_913_600_000)) == "Latest scan: Close · 06:00 Paris · no recommendation. Details on the dashboard."
+    assert tg.pass_reply(entry(1_790_913_600_000, issued=1)).endswith("· 1 recommendation. Details on the dashboard.")
