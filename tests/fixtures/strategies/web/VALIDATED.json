@@ -9,10 +9,10 @@
   "rec-trade-page-time-exit": "9bca309ac602852a5f770cd86e764382dd8386bc3e3af2caa3b25f11ba798ecb"
  },
  "validated": {
-  "by": "nobody yet",
+  "by": "Vincent",
   "at": "2026-10-18",
-  "words": "PENDING — the swing trader experience's final assembly, for its CI only: UX 2 (the trade card's At the stops after, the exit rule and its state in one row, the confirmations) awaits Vincent's validation; this PR is never merged",
-  "from": "swing/assembly-final",
+  "words": "« La revue indépendante du dossier 34 est favorable : 4/5 … Avis favorable au figement des références et à l'intégration selon la procédure existante » (Vincent, 2026-10-18)",
+  "from": "the swing trader experience, lots 1b, 3, 4 and 5 (reviews 30–34): the exit rule and its last checked state in one row, « 4H », At the stops after, the confirmations",
   "previous": {
    "by": "Vincent",
    "at": "2026-10-14",

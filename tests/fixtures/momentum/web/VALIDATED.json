@@ -1,10 +1,10 @@
 {
  "rule": "Every dashboard page of the Momentum journey Vincent validated, by its sha256. A visible change changes a hash: it waits for his validation, then this file is updated with it (docs/LIVRAISON.md, Merger).",
  "validated": {
-  "by": "nobody yet",
+  "by": "Vincent",
   "at": "2026-10-18",
-  "words": "PENDING — the swing trader experience's final assembly, for its CI only: UX 2 (the trade card's At the stops after, the confirmations, the gestures' script) awaits Vincent's validation; this PR is never merged",
-  "from": "swing/assembly-final",
+  "words": "« La revue indépendante du dossier 34 est favorable : 4/5 … Avis favorable au figement des références et à l'intégration selon la procédure existante » (Vincent, 2026-10-18)",
+  "from": "the swing trader experience, lots 1b, 3, 4 and 5 (reviews 30–34): the trade card's At the stops after — the other positions at what their stops cover, shown only when one rests or the book is unread —, the confirmations showing the gesture alone, the gestures' script",
   "previous": {
    "by": "Vincent",
    "at": "2026-10-18",
