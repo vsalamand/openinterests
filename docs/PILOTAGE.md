@@ -182,9 +182,16 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    favorable, Mainnet non autorisé sur le code actuel. **Plan borné, révision 2**
    (`docs/machine/MAINNET-READINESS-PLAN.md`, consolidé avec la seconde revue) : réseau autorisé de bout en bout,
    derniers parcours exercés sur Testnet, mutations du chemin d'ordre actuel, dossier final avec le contrat de
-   capital R5. **RATIFIÉ par Vincent le 2026-10-19** : autorité unique de la finalisation ; construction de M1,
-   M1b et M2 en cours. *Vincent* : A1 (adopter le texte R5), A2 (stratégies du premier usage), puis chaque GO
-   nommé au §8 du plan.
+   capital R5. **RATIFIÉ par Vincent le 2026-10-19** : autorité unique de la finalisation. **Intégrés sur `main`
+   le 2026-10-19 (83900ce0), rien de déployé** : M1b, le Profil seule source économique (#1046) ; M1, le réseau
+   du circuit déclaré par chaque unité (`OI_NETWORK`, #1047 ratifié sans GO de déploiement, puis #1048 – #1051) ;
+   M2, le catalogue de mutations du chemin d'ordre (#1052, 49 mutations, toutes tuées). Écrans Mainnet présentés
+   en captures avec leur auto-revue (`openinterests-reviews/35-mainnet-screens`) ; ces captures ont trouvé et fait
+   corriger un refus de tout ordre Mainnet (#1051). **La campagne complète de mutations et la machine éphémère
+   attendent le candidat stabilisé** : l'entrée confirmée à l'avance puis exécutée sans second appui (cadrage
+   Fable, session Stratégie) modifiera le même chemin d'ordre ; sa construction attend la ratification de son
+   périmètre et de son budget. *Vincent* : la validation des écrans Mainnet, A1 (adopter le texte R5), A2
+   (stratégies du premier usage), le périmètre de l'entrée préparée, puis chaque GO nommé au §8 du plan.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
