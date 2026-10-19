@@ -128,16 +128,24 @@ def paths(root, net: "str | None" = None) -> dict:
             "state": base / STATE, "go": base / GO}
 
 
+class ElsewhereUnread(ExecutionRefusal):
+    """The other network's trades log exists and cannot be read: whether a trade is open there is UNKNOWN."""
+
+
 def open_elsewhere(root, net: str) -> list:
     """THE TRADES STILL OPEN ON THE OTHER NETWORK (Mainnet readiness plan, M1): filled and never closed in that
     network's trades log. A position is managed on the network it was opened on — never on the other: while one is
-    open there, this network's trader does not start."""
+    open there, this network opens no new entry (`open_campaign`). NO LOG is no trade; a log that EXISTS AND DOES
+    NOT READ is `ElsewhereUnread` — UNKNOWN is never FLAT (independent review, 2026-10-19)."""
     from . import network
     path = paths(root, network.other(net))["trades"]
+    if not path.exists() and not path.is_symlink():
+        return []
     try:
         lines = [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
-    except OSError:
-        return []
+    except (OSError, ValueError) as exc:
+        raise ElsewhereUnread(f"the {network.other(net)} trades log could not be read ({type(exc).__name__}): "
+                              "whether a trade is open there is unknown — no new entry here") from None
     closed = {l.get("intention_id") for l in lines if l.get("event") == "closed"}
     return sorted({l["intention_id"] for l in lines if l.get("event") == "entry" and l["intention_id"] not in closed})
 
@@ -364,6 +372,9 @@ class Trader:
         why = self._undeclared()
         if why:
             return self._close_campaign(why)
+        why = self._elsewhere()
+        if why:
+            return self._close_campaign(why)
         why = self._agent_is_the_accounts()
         if why:
             return self._close_campaign(why)
@@ -379,6 +390,20 @@ class Trader:
         self.opened, self.why_closed = True, ""
         self._note("campaign_open", campaign=self.go["campaign"])
         return {"open": True}
+
+    def _elsewhere(self) -> "str | None":
+        """A TRADE OPEN, OR UNKNOWN, ON THE OTHER NETWORK closes this network's campaign: no new entry here; the
+        positions admitted on this network are still managed and closed (Mainnet readiness plan, M1)."""
+        from . import network
+        net = self.p["dir"].name
+        try:
+            left = open_elsewhere(self.root, net)
+        except ElsewhereUnread as exc:
+            return str(exc)
+        if left:
+            return (f"{len(left)} trade(s) still open on {network.other(net)} ({', '.join(left)}): a position is "
+                    f"managed on its own network — no new entry on {net}")
+        return None
 
     def _agent_is_the_accounts(self) -> "str | None":
         """The key signs as an agent of THIS account, on Testnet (public
@@ -414,6 +439,11 @@ class Trader:
             return False
         ok, why = campaign.disarmed_for(self.ex.journal.read(), self.go["campaign"])
         if not ok:
+            self._close_campaign(why)
+            return False
+        why = self._elsewhere()
+        if why:
+            #: A TRADE OPENED, OR A LOG UNREADABLE, ON THE OTHER NETWORK SINCE: no new entry here (M1)
             self._close_campaign(why)
             return False
         why = self._undeclared()

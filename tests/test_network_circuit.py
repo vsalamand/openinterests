@@ -60,18 +60,56 @@ def test_the_process_builds_on_its_unit_s_network_and_mainnet_carries_the_consen
         trader.close()
 
 
-def test_a_trade_open_on_the_other_network_stops_the_start(tmp_path, monkeypatch, sdk_types):
-    other = tmp_path / "m" / "testnet"
-    other.mkdir(parents=True)
-    (other / T.TRADES).write_text("\n".join(json.dumps(l) for l in (
-        {"event": "entry", "intention_id": "paper-rec-7-x"},
-        {"event": "entry", "intention_id": "paper-rec-8-x"}, {"event": "closed", "intention_id": "paper-rec-8-x"})))
-    monkeypatch.setenv("OI_NETWORK", "mainnet")
-    assert T.open_elsewhere(tmp_path / "m", "mainnet") == ["paper-rec-7-x"]
-    book = Book()
-    with pytest.raises(ExecutionRefusal, match=r"1 trade\(s\) still open on testnet \(paper-rec-7-x\)"):
-        _script().build(_env(tmp_path, "mainnet"), telegram=object(), signer=_CloidSigner(book.signer),
-                        http=book.http)
+def _other_log(root, *lines):
+    other = root / "mainnet"
+    other.mkdir(parents=True, exist_ok=True)
+    (other / T.TRADES).write_text("\n".join(json.dumps(l) for l in lines))
+    return other / T.TRADES
+
+
+def test_a_trade_open_on_the_other_network_opens_no_new_entry_here(tmp_path, sdk_types):
+    """The trade on the other network names itself; this network's campaign stays closed — no new entry."""
+    _other_log(tmp_path / "m" / "sc", {"event": "entry", "intention_id": "paper-rec-7-x"},
+               {"event": "entry", "intention_id": "paper-rec-8-x"}, {"event": "closed", "intention_id": "paper-rec-8-x"})
+    assert T.open_elsewhere(tmp_path / "m" / "sc", "testnet") == ["paper-rec-7-x"]
+    assert T.open_elsewhere(tmp_path / "none", "testnet") == []                 # no log: no trade
+
+
+@pytest.mark.parametrize("unreadable", ["a directory", "not json"])
+def test_an_unreadable_log_on_the_other_network_is_unknown_never_flat(unreadable, tmp_path):
+    """Independent review, 2026-10-19: a log that exists and does not read is UNKNOWN — never « no trade open »."""
+    path = tmp_path / "mainnet" / T.TRADES
+    path.parent.mkdir(parents=True)
+    if unreadable == "a directory":
+        path.mkdir()                                     # an OSError on read, as a permission refused would be
+    else:
+        path.write_text("{not json")
+    with pytest.raises(T.ElsewhereUnread, match="whether a trade is open there is unknown"):
+        T.open_elsewhere(tmp_path, "testnet")
+
+
+@pytest.mark.parametrize("other", ["open", "unreadable"])
+def test_with_the_other_network_open_or_unknown_a_position_here_is_still_managed_and_closed(other, tmp_path,
+                                                                                              sdk_types):
+    """No new entry here, and the position admitted here keeps its stop, moves it, and closes."""
+    tn = opened(tmp_path)
+    tn.cycle()
+    path = tn.sc.root / "mainnet" / T.TRADES
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if other == "open":
+        path.write_text(json.dumps({"event": "entry", "intention_id": "paper-rec-9-x"}))
+    else:
+        path.mkdir()
+    tn.restart()
+    assert not tn.trader.opened and ("unknown" in tn.trader.why_closed if other == "unreadable"
+                                     else "still open on mainnet" in tn.trader.why_closed)
+    ask(tn, "3.40")
+    tn.cycle()
+    assert stops(tn) == [__import__("decimal").Decimal("3.4")]
+    ask_close(tn)
+    tn.cycle()
+    until_closed(tn)
+    assert tn.held() == 0 and [l["outcome"] for l in tn.log("closed")] == ["closed by you"]
 
 
 def _go(tmp_path, net):
