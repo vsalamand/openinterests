@@ -182,8 +182,9 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    favorable, Mainnet non autorisé sur le code actuel. **Plan borné, révision 2**
    (`docs/machine/MAINNET-READINESS-PLAN.md`, consolidé avec la seconde revue) : réseau autorisé de bout en bout,
    derniers parcours exercés sur Testnet, mutations du chemin d'ordre actuel, dossier final avec le contrat de
-   capital R5 ; autorité unique de la finalisation une fois ratifié. *Vincent* : ratification et arbitrages
-   A1 – A3 avant toute construction.
+   capital R5. **RATIFIÉ par Vincent le 2026-10-19** : autorité unique de la finalisation ; construction de M1,
+   M1b et M2 en cours. *Vincent* : A1 (adopter le texte R5), A2 (stratégies du premier usage), puis chaque GO
+   nommé au §8 du plan.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;

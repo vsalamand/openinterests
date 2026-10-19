@@ -7,6 +7,16 @@ nouvelle fonctionnalité, sans nouveau cycle de cadrage, sans mandat supplément
 produit terminé et n'ajoute aucun champ ni aucun geste. **Il ne donne aucun GO** : chaque construction et chaque
 opération attendent l'autorisation qu'il nomme (§8).*
 
+> **RATIFIÉ par Vincent le 2026-10-19** (« ok ratifie »), sur la révision 2.2, tête `4aad5fcc`, après la revue
+> indépendante favorable du même jour. La ratification autorise la construction de M1, M1b et M2 (§8). Elle ne
+> donne aucun GO Testnet ni Mainnet.
+>
+> **Invariants rappelés par la revue, vérifiés par les tests ordinaires du chantier, sans checkpoint nouveau :**
+> - les positions admises restent gérées ;
+> - les chiffres historiques enregistrés restent inchangés ;
+> - modifier le Profil ne modifie jamais silencieusement un ordre confirmé : celui-ci part tel quel, ou il est
+>   refusé avec sa raison et redemande un Confirm.
+
 ## 0 · Le résultat attendu
 
 1. **Un réseau, choisi une fois.** Le parcours commun est raccordé au réseau autorisé de bout en bout : compte,
