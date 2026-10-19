@@ -6,10 +6,11 @@
     HL_ACCOUNT_ADDRESS=… HL_AGENT_KEY=… \\
         python scripts/machine/momentum_trader.py
 
-Vincent, 2026-10-02: the MVP executes on Hyperliquid TESTNET. The network is
-fixed here, never read from the environment: no Mainnet transport is ever
-built by this process, and moving to Mainnet is a separate decision with its
-own code. The agent key is read by the frozen transport only, never here,
+THE NETWORK IS THE UNIT'S (Mainnet readiness plan, M1; ratified by Vincent 2026-10-19): `OI_NETWORK`, testnet or
+mainnet, without a default (`network.current`). The Mainnet unit, ratified by Vincent, is the consent the transport
+requires (`i_know_this_is_real`); only a GO naming Mainnet opens orders there. The trader opens no new entry while the
+other network holds an open trade, or one it cannot read (`Trader._elsewhere`): its admitted positions stay managed.
+The agent key is read by the frozen transport only, never here,
 never logged. The process opens the campaign only on Vincent's GO for this
 code and the operator's disarming (`campaign.py`); without them it still
 manages an open trade's protection, reduce-only, and sends no new order.
@@ -34,10 +35,10 @@ from openinterests.research.machine.execution import (ExecutionRefusal,  # noqa:
 from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
 from openinterests.research.machine.wiring import Wiring  # noqa: E402
 from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
+from openinterests.research.momentum_breakout import network  # noqa: E402
 from openinterests.research.momentum_breakout import telegram as tg  # noqa: E402
 from openinterests.research.momentum_breakout import trader as T  # noqa: E402
 
-NETWORK = "testnet"
 NAMES = ("OI_MOMENTUM_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT",
          "HL_ACCOUNT_ADDRESS")
 #: THE WITHDRAWAL THE GATE TRIES with the agent key when the campaign opens:
@@ -59,13 +60,15 @@ def messages(telegram, jeton, chat):
 
 
 def build(environ, *, telegram=None, signer=None, http=None, clock=time.time):
-    """The trader, wired on Testnet; `signer`/`http` are the tests' seams."""
+    """The trader, wired on the unit's network; `signer`/`http` are the tests' seams."""
     root = environ["OI_MOMENTUM_DIR"]
-    wiring = Wiring(network=NETWORK, account_address=environ["HL_ACCOUNT_ADDRESS"],
+    net = network.current(environ)
+    wiring = Wiring(network=net, account_address=environ["HL_ACCOUNT_ADDRESS"],
                     signer=signer, http=http, withdrawal_amount=GATE_WITHDRAWAL_USDC,
-                    journal_path=T.paths(root)["dir"] / "withdrawal-gate.jsonl")
-    T.paths(root)["dir"].mkdir(parents=True, exist_ok=True)
-    executor = Executor(Journal(T.paths(root)["journal"]), wiring.transport,
+                    i_know_this_is_real=net == network.MAINNET,
+                    journal_path=T.paths(root, net)["dir"] / "withdrawal-gate.jsonl")
+    T.paths(root, net)["dir"].mkdir(parents=True, exist_ok=True)
+    executor = Executor(Journal(T.paths(root, net)["journal"]), wiring.transport,
                         candidate=tg.STRATEGY_ID)
     telegram = telegram or TransportTelegram()
     jeton, chat = environ["OI_TG_TOKEN_AGENT"], int(environ["OI_TG_CHAT_AGENT"])
@@ -73,7 +76,7 @@ def build(environ, *, telegram=None, signer=None, http=None, clock=time.time):
     send, edit = messages(telegram, jeton, chat)
     return T.Trader(root=root, approval_dir=environ["OI_APPROVAL_DIR"], executor=executor,
                     send=send, edit=edit, clock=clock, gate=wiring.gate,
-                    pacer=cd.pacer_for(root, "trader"), agent_address=wiring.agent_address)
+                    pacer=cd.pacer_for(root, "trader"), agent_address=wiring.agent_address, network=net)
 
 
 def main(environ=None) -> int:
@@ -91,7 +94,7 @@ def main(environ=None) -> int:
     stop = []
     signal.signal(signal.SIGTERM, lambda *_a: stop.append(True))
     opening = trader.open_campaign()
-    print(f"momentum trader on {NETWORK}: campaign "
+    print(f"momentum trader on {network.current(environ)}: campaign "
           + ("open" if opening["open"] else f"closed ({opening['why']})"), flush=True)
     try:
         while not stop:

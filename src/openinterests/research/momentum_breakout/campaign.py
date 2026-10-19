@@ -30,7 +30,6 @@ from openinterests.research.machine.l4.canary_plan import modules_digest as mach
 from . import telegram as tg
 
 GO_FIELDS = ("campaign", "network", "account", "modules_sha256", "not_before", "not_after")
-NETWORK = "testnet"
 _HERE = Path(__file__).resolve().parent
 #: THE MOMENTUM MODULES THAT DECIDE AN ORDER, on top of the execution layer — and the
 #: indicators the detection computes (Vincent, 2026-10-08: the RSI's defect sat outside the
@@ -429,8 +428,10 @@ def read_go(path, *, account: str, now_s: float, digest=None) -> dict:
         raise ExecutionRefusal(
             f"the GO names {sorted(go) if isinstance(go, dict) else go!r} instead of "
             f"{sorted(GO_FIELDS)} — a field too many is an authority nobody read")
-    if go["network"] != NETWORK:
-        raise ExecutionRefusal("the GO names another network than Testnet — no order")
+    #: THE GO NAMES THE CIRCUIT'S NETWORK (Mainnet readiness plan, M1): the one the units declare, never another
+    from . import network
+    if go["network"] != network.current():
+        raise ExecutionRefusal(f"the GO names another network than the trader's ({network.current()}) — no order")
     if not isinstance(go["campaign"], str) or not go["campaign"].strip():
         raise ExecutionRefusal("the GO names no campaign")
     if go["account"] != account:

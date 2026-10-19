@@ -712,19 +712,7 @@ def _script():
     return module
 
 
-def test_the_process_builds_testnet_only_and_never_reads_a_network(tmp_path, sdk_types):
-    script = _script()
-    book = Book()
-    env = {"OI_MOMENTUM_DIR": str(tmp_path / "m"), "OI_APPROVAL_DIR": str(tmp_path / "a"),
-           "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1", "HL_ACCOUNT_ADDRESS": ACCOUNT,
-           "OI_NETWORK": "mainnet"}
-    trader = script.build(env, telegram=object(), signer=_CloidSigner(book.signer),
-                          http=book.http)
-    try:
-        assert trader.tx.network == "testnet" and trader.account == ACCOUNT
-        assert script.NETWORK == "testnet"            # a constant, not a setting
-    finally:
-        trader.close()
+#: THE PROCESS'S NETWORK IS ITS UNIT'S (Mainnet readiness plan, M1): tests/test_network_circuit.py
 
 
 def test_the_process_refuses_to_start_without_its_account(tmp_path):

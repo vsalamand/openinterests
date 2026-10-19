@@ -832,7 +832,7 @@ class Notifier:
             #: ONE TELEGRAM OBJECT PER TRADE (Vincent, 2026-10-06): a trade the Testnet
             #: trader executes has its own message, edited from the order to the exit and
             #: linking its page; its card stays the decision it recorded.
-            if f["execution"]["declared"].get("venue") == tn.VENUE:
+            if f["execution"]["declared"].get("venue") == tn.venue():
                 continue
             if cards is None:
                 cards = cartes_ouvertes(registry.read(self.approval / CARTES))
