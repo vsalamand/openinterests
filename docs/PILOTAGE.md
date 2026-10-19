@@ -87,7 +87,7 @@ entrées, même fenêtre (→ 18:00 UTC) ; GO précédent gardé (`go-2026-10-18
 arrière dans `/root/rollback-checkpoint-c-2026-10-18/` (unités retirées, GO, commit). Relu avant et après : 54,04
 USDC, aucune position, aucun ordre, `refused_permission` puis `campaign open`, registre d'activation identique
 (octet pour octet). **Le bilan distingue trois périodes** : avant 09:29 UTC (code d7885a2a), 09:29 – 11:32
-(952029fe), après 11:32 (0cf81317). Reste le bilan du 2026-10-18. Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
+(952029fe), après 11:32 (0cf81317). Bilan livré le 2026-10-19 (§4). Actives depuis le 2026-10-15 ~12:00 UTC (gestes de Vincent) : Momentum v6 (long)
 et les onze configurations initiales v1 des six familles (`docs/strategies/configs/`) ; Ttttt inactive, ggger
 archivée. Réglages conservés jusqu'au terme ; une famille sans signal n'est pas déclarée défaillante pour cette
 seule raison.
@@ -138,15 +138,13 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 
 **Dans l'ordre :**
 
-1. **Terminer la campagne Testnet** `strategies-testnet-2026-10-11` (jusqu'au 2026-10-18 18:00 UTC) :
-   les quatre scénarios du GO actif (§2 : S1 PYTH #76, S2 PYTH #77, S3 écrans réels, S4 INJ #59) sont
-   constatés ; la campagne court jusqu'à son terme sans nouveau scénario. Arrêt sur toute issue
-   UNKNOWN, une position non protégée, un ordre différent des chiffres confirmés, une empreinte
-   différente ou le disjoncteur. *Vincent* : Approve et Confirm. *Claude* : chaque envoi, protection et
-   sortie relus dans le journal du trader et sur Testnet.
-2. **Le bilan de campagne** — le livrable de la décision suivante : par trade, la décision, l'ordre
-   parti, le fill, la sortie et le résultat lus sur Testnet ; les écarts et les incidents. *Claude* :
-   brouillon préparé dès le 2026-10-15, complété jusqu'au 2026-10-18. En parallèle : l'exploitation
+1. **Campagne Testnet** `strategies-testnet-2026-10-11` **terminée** le 2026-10-18 18:00 UTC : les quatre
+   scénarios du GO actif constatés (S1 PYTH #76, S2 PYTH #77, S3 écrans réels, S4 INJ #59) ; compte relu à
+   54,04 USDC, aucune position, aucun ordre.
+2. **Le bilan de campagne est livré** (`docs/reviews/CAMPAIGN-2026-10-18.md`, lu le 2026-10-19) : 8 trades
+   remplis, protégés et fermés, 8 pertes, net −36,57 $, −7,85R ; un incident (PYTH #76, fermé par le contrôle
+   de marge isolée au déploiement de #894) ; preuves acquises et limites en section 8. *Vincent* : sa
+   conclusion pour la décision Mainnet. En parallèle : l'exploitation
    minimale (PR `deploy/`/workflows ratifiées par Vincent), le CVD spot agrégé Binance + Coinbase
    (écrans validés avant déploiement), la conclusion du mandat swing (lot 7). #964 part avec la
    prochaine livraison utile ; le contexte BTC/ETH reste optionnel.

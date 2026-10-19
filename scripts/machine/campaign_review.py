@@ -211,6 +211,8 @@ def collect(snap, campaign: str) -> dict:
         raise SystemExit(f"no GO of the campaign {campaign} in the snapshot")
     start, end = go_rows[0]["at_ms"], max(g["not_after_ms"] for g in go_rows)
     account = go_rows[-1]["account"]
+    #: THE CAMPAIGN'S WINDOW ENDS AT ITS END, whenever the review is read: a pass or a proposal after it is no one's
+    until = min(as_of, end)
     log = _jsonl(tdir / trader.TRADES)
     journal = _jsonl(tdir / trader.JOURNAL)
     fills = _json(snap / PUBLIC / "fills.json", None)
@@ -236,7 +238,7 @@ def collect(snap, campaign: str) -> dict:
         quote_at.setdefault((q["intention_id"], q["event"]), q["at_ms"])
 
     def inside(ms):
-        return ms is not None and start <= ms <= as_of
+        return ms is not None and start <= ms <= until
 
     def note_of(ident):
         return [l for l in log if l.get("intention_id") == ident]
@@ -298,11 +300,16 @@ def collect(snap, campaign: str) -> dict:
         out_trades.append(t)
 
     strategies = by_strategy(snap, records, proposals, after, decided, out_trades, no_trades,
-                             start=start, as_of=as_of)
+                             start=start, as_of=until)
     points = _portfolio(snap)
     state = _json(snap / PUBLIC / "clearinghouse.json", None)
     open_orders = _json(snap / PUBLIC / "open-orders.json", None)
-    timeline = chronology(go_rows, journal, log, out_trades, no_trades, root, start=start, as_of=as_of)
+    timeline = chronology(go_rows, journal, log, out_trades, no_trades, root, start=start, as_of=until)
+    #: EACH CODE PERIOD, from a GO to the next (the last to the end): what Telegram proposed, which orders left
+    bounds = [g["at_ms"] for g in go_rows[1:]] + [until + 1]
+    for g, hi in zip(go_rows, bounds):
+        g["proposed"] = sum(1 for p in proposals.values() if g["at_ms"] <= (_ms(p.get("not_before")) or 0) < hi)
+        g["orders"] = [t["number"] for t in sorted(out_trades, key=lambda t: t["at_ms"]) if g["at_ms"] <= t["at_ms"] < hi]
     return {"campaign": campaign, "account": account, "start_ms": start, "end_ms": end, "as_of_ms": as_of,
             "gos": [dict(g, value=value_at(points, g["at_ms"])) for g in go_rows],
             "now": {"value": (D(str(state["marginSummary"]["accountValue"])) if state else None),
@@ -316,7 +323,7 @@ def collect(snap, campaign: str) -> dict:
                               and any(x.get("event") == "entry" and x.get("intention_id") == l["intention_id"]
                                       for x in log)),
             "strategies": strategies, "timeline": timeline,
-            "data_notes": data_notes(proposals, after, decided, out_trades, root, start=start, as_of=as_of,
+            "data_notes": data_notes(proposals, after, decided, out_trades, root, start=start, as_of=until,
                                      fills=fills, funding=funding)}
 
 
@@ -696,13 +703,16 @@ def render(m: dict, *, draft: bool) -> str:
     w("Valeur du compte perp lue dans l'historique public de Testnet (`portfolio`) : le dernier point à ou avant le "
       "GO, dont l'heure est donnée.")
     w("")
-    w("| GO | Commit | Valeur USDC | Point lu |")
-    w("|---|---|---|---|")
+    w("Propositions et ordres : ceux de la période de code qui va de ce GO au suivant, le dernier jusqu'à la fin.")
+    w("")
+    w("| GO | Commit | Valeur USDC | Point lu | Propositions | Ordres |")
+    w("|---|---|---|---|---|---|")
     for g in m["gos"]:
         v = g["value"]
         w(f"| {_at(g['at_ms'])} | `{g['commit'] or '—'}`{' (en vigueur)' if g['in_force'] else ''} | "
-          f"{_usd(v[1], sign=False) if v else '—'} | {_at(v[0]) if v else 'hors historique'} |")
-    w(f"| **lecture** {_at(m['as_of_ms'])} | — | {_usd(now['value'], sign=False)} | `clearinghouseState` |")
+          f"{_usd(v[1], sign=False) if v else '—'} | {_at(v[0]) if v else 'hors historique'} | {g['proposed']} | "
+          f"{', '.join(f'#{n}' for n in g['orders']) or '—'} |")
+    w(f"| **lecture** {_at(m['as_of_ms'])} | — | {_usd(now['value'], sign=False)} | `clearinghouseState` | | |")
     w("")
     if any(g["commit"] is None for g in m["gos"]):
         w("Le GO en vigueur (`go.json`) n'inscrit pas son commit : seul le nom d'un GO archivé le porte. Son "
