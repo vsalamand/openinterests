@@ -564,14 +564,15 @@ class Trader:
             return self._no_trade(prop, f"the state could not be read ({type(exc).__name__})",
                                   out)
         #: THE TWO NETWORKS' PRICE MATCH IS TESTNET'S OWN RULE (Mainnet readiness plan, M1): on Mainnet, one price
-        main = self._mainnet_mid(coin) if _said() == "Testnet" else None
+        on_testnet = _said() == "Testnet"
+        main = self._mainnet_mid(coin) if on_testnet else None
         in_flight = [c for c, o in orders.items() if o["coin"] == coin
                      and o["closed"] is None and o["phase"] != RECONCILED]
         why = tn.why_no_trade(plan=plan, mark=mark, positions=reading["positions"],
                               open_orders=reading["open"],
                               undetermined=exposure.get(coin) is UNDETERMINED,
                               in_flight=in_flight, listed=listed, mainnet=main,
-                              divergence=SEND_DIVERGENCE,
+                              divergence=SEND_DIVERGENCE if on_testnet else None,
                               numbers={t["coin"]: t["number"] for t in self._trades()})
         if why:
             return self._no_trade(prop, why, out)

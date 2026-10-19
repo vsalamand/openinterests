@@ -7,10 +7,13 @@ trade — do not apply: on Mainnet there is one price.
 """
 from __future__ import annotations
 
+from decimal import Decimal as D
+
 import pytest
 
 from openinterests.research import recommendations_telegram as rt
 from openinterests.research.momentum_breakout import testnet, ui, web
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
 @pytest.mark.parametrize("net, said", [("testnet", "Testnet"), ("mainnet", "Mainnet")])
@@ -61,3 +64,44 @@ def test_a_recommendation_s_sealed_order_names_its_network_and_a_true_residual(n
     fiche, why = rt.testnet_proposal(r, 60, 1791790000, account="0xabc", sz_decimals=0, root=tmp_path)
     assert why == "" and fiche["network"] == net
     assert fiche["unbounded_residual"] == residual and fiche["exposure_after"].endswith(where)
+
+
+def test_on_mainnet_the_whole_journey_runs_sent_protected_moved_closed(tmp_path, sdk_types, monkeypatch):
+    """Mainnet capture, 2026-10-19: the price match between the two networks stayed armed with no second price —
+    every Mainnet send was refused « no Mainnet price could be read ». On Mainnet, one price: the confirmed order
+    leaves, fills, is protected at its stop, the stop moves, the position closes by you, its exit bounded by
+    Mainnet's mid. The scene runs on the double; nothing reaches a network."""
+    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from tests.test_recommendations_trader import RecTN
+    from tests.test_swing_move_stop import ask, stops
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    s = RecTN(tmp_path)
+    assert s.tn.trader.opened and s.tn.trader.tx.network == "mainnet"
+    s.confirm()
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=True), [l["why"] for l in s.tn.log("no_trade")]
+    s.tn.cycle(dt=11)
+    held = s.tn.held()
+    assert held > 0 and stops(s.tn) == [D(s.r["stop"])]
+    ask(s.tn, "3.30")
+    s.tn.cycle(dt=11)
+    assert stops(s.tn) == [D("3.30")]
+    d = Desk(s.tn.sc.service, Sessions(s.tn.sc.root / "sessions.json", clock=lambda: s.tn.sc.t))
+    assert d.press(s.r["id"], "close")["ok"] and d.press(s.r["id"], "close_confirm")["ok"]
+    for _ in range(4):
+        s.tn.cycle(dt=11)
+    assert s.tn.held() == 0 and [l["outcome"] for l in s.tn.log("closed")] == ["closed by you"]
+    [exit_ack] = [l for l in s.tn.trader.ex.journal.read() if "reference_mid" in l]
+    assert exit_ack["reference_mid"] is not None and exit_ack["limit_px"] is not None
+
+
+def test_on_mainnet_the_desk_offers_the_plan_with_no_price_match(tmp_path, sdk_types, monkeypatch):
+    """The decision desk reads the trader's own rules: on Mainnet, no match against a second network's price."""
+    from tests.test_parcours_common import Path_
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    s = Path_(tmp_path)
+    s.tn.cycle()
+    r = s.recs["other"]
+    s.propose()
+    st = s.desk().state(r["id"])
+    assert st["panel"] == "to_decide" and not st.get("refusal"), st
