@@ -1,99 +1,204 @@
-# Vers le premier usage Mainnet — plan borné, à valider par Vincent
+# Finaliser le produit swing pour son premier usage Mainnet — plan borné
 
-*Préparé le 2026-10-19 à la suite de la revue indépendante du bilan de campagne
-(`docs/reviews/CAMPAIGN-2026-10-18.md`). Celle-ci est favorable à la clôture comme preuve technique des parcours
-exercés. Elle relève que le bilan n'autorise pas le Mainnet sur le code actuel : gestes, entrées 1H, sortie par
-thèse et xyz ne sont pas exercés sur le compte, et le rapport de mutations date du 21 septembre. **Ce plan ne
-construit rien, n'ouvre aucune campagne et n'opère aucun compte : chaque étape attend la décision qu'elle nomme.***
+*Révision 2, 2026-10-19. Elle consolide la révision 1 (#1045) avec la revue indépendante du même jour, favorable
+aux deux chantiers : le choix du réseau sur le parcours commun et l'extension du catalogue de mutations.
+**Une fois ratifié par Vincent, ce plan est l'autorité unique de cette finalisation** (Vincent, 2026-10-19 : sans
+nouvelle fonctionnalité, sans nouveau cycle de cadrage, sans mandat supplémentaire). Il ne rouvre aucun chantier
+produit terminé et n'ajoute aucun champ ni aucun geste. **Il ne donne aucun GO** : chaque construction et chaque
+opération attendent l'autorisation qu'il nomme (§8).*
 
-## 0 · Ce que le plan fait, et ce qu'il exclut
+## 0 · Le résultat attendu
 
-**Il fait deux choses, dans l'ordre :**
-1. une validation Testnet ciblée des parcours prévus pour le premier usage Mainnet, et d'eux seuls ;
-2. le dossier de capital sur le SHA candidat, selon les exigences existantes de `docs/LIVRAISON.md` (« capital
-   réel ») et `docs/CONTRAT-CAPITAL.md` :
-   - une campagne complète de mutations ;
-   - une revue indépendante ;
-   - le GO explicite de Vincent ;
-   - le checkpoint.
+1. **Un réseau, choisi une fois.** Le parcours commun est raccordé au réseau autorisé de bout en bout : compte,
+   cotation, ordre, protections, suivi, gestes et résultat. Un seul circuit sert les deux réseaux.
+2. **Les derniers parcours exercés sur Testnet.** Les parcours swing pas encore exercés sur le compte le sont, et
+   les preuves acquises sont conservées avec leur provenance.
+3. **Les mutations couvrent le chemin d'ordre actuel**, celui qui engagerait le capital.
+4. **Un dossier final sur le code candidat**, avec un contrat de capital concret soumis à la décision de Vincent.
 
-**Il exclut :**
+**Ce que le plan exclut :**
 - toute qualification économique par stratégie ;
 - tout réglage tiré des huit trades de la campagne ;
-- toute nouvelle stratégie ;
-- tout geste ou champ nouveau ;
+- toute nouvelle stratégie, tout champ, tout geste ;
+- toute matrice de permissions par fonctionnalité ;
 - tout nouveau gate, registre ou processus.
 
 La perte de la campagne (−36,57 $) reste comptée telle quelle.
 
-## 1 · Les preuves acquises, réutilisées sans les rejouer
+## 1 · Où en est chaque parcours : tests automatiques et usage réel sur le compte
 
-Bilan de campagne, section 8 :
-- la chaîne Approve → Confirm → ordre → fill → protection → sortie, huit fois, en Long et en Short ;
-- les chiffres montrés égaux aux chiffres envoyés (cinq devis) ;
-- le stop posé 1,7 à 3,2 s après le fill, sur toute la quantité ;
-- sept sorties au stop, chacune entière ;
-- la marge isolée relue avec une liquidation au-delà du stop (quatre positions) ;
-- le refus sans ordre quand la marge libre manque ;
-- la fermeture de la campagne à chaque déploiement ;
-- la porte de retrait refusée à la clé d'agent ;
-- le résultat net lu au centime près.
-
-Ces parcours ne sont pas revalidés. Ils le seraient seulement si le lot M1 (§3) touchait leur code : le
-checkpoint le dirait.
-
-## 2 · Les décisions de Vincent qui bornent tout le reste
-
-| # | Décision | Recommandation | Ce qu'elle change |
+| Parcours | Tests automatiques (CI, sur `main`) | Exercé sur le compte Testnet | Provenance de l'usage réel |
 |---|---|---|---|
-| D1 | Le périmètre de marché du premier usage Mainnet | **Le DEX principal seul, sans xyz.** Le Mainnet refuse par le code tout ordre hors périmètre | Avec xyz : un scénario Testnet de plus (V7) et la marge du DEX xyz à prouver |
-| D2 | Les gestes ouverts sur Mainnet | **Les quatre déployés : Close, Move stop, Move Target, Reduce.** Ils sont validés ensemble sur une même position. Un geste non validé est refusé sur Mainnet, jamais seulement « inutilisé » | Moins de gestes : moins de scénarios, et les boutons retirés sur Mainnet |
-| D3 | Les stratégies du premier usage, nommées | Celles que Vincent activera, une à la fois. Leurs unités d'entrée et leurs règles de sortie décident de V5 et V6 | Une entrée 1H ou une règle de sortie présente rend V5 ou V6 obligatoire ; absente, le Mainnet la refuse |
-| D4 | La révision hashée du contrat de capital | À rédiger par Claude, à décider par Vincent : `B0`, `B_acc ≤ 50 $`, marge croisée au levier le plus bas (§2bis) contre la marge isolée en service, capital alloué du Profil (mandat produit swing §1, « Capital, avant tout ordre Mainnet ») | Sans elle, aucun dossier de capital |
-| D5 | La machine éphémère pour la campagne de mutations | Une machine Scaleway le temps d'une campagne, comme le 2026-09-21 (`docs/DEVBOX.md`), détruite après | Sans elle, pas de campagne complète : jamais sur le Mac |
+| Approve → Confirm → ordre → fill, Long et Short | parcours web et Telegram, `test_recommendations_trader.py`, `test_momentum_testnet_trader.py` | **Oui**, 8 fois | campagne 2026-10-11 → 18, commits du §4 du bilan |
+| Chiffres montrés = confirmés = envoyés | `test_swing_trader_reliability.py`, `test_l4_approved_order.py` | **Oui**, 5 devis | idem |
+| Protection stop + Target après le fill | `test_after_fill_trader.py`, `test_momentum_testnet_trader.py` | **Oui**, 8 fois (1,7 à 3,2 s) | idem |
+| Sortie au stop | idem | **Oui**, 7 fois, en entier | idem |
+| Marge isolée, liquidation au-delà du stop | `test_momentum_isolated_margin.py`, mutations de `margin.py` | **Oui**, 4 positions | depuis `f74d1d27` |
+| Refus sans ordre (marge libre) | `test_momentum_margin.py` | **Oui**, RENDER #78 | `f74d1d27` |
+| Fermeture au marché, borne de 1 % du prix médian (chemin de Close) | `test_momentum_close_position.py`, `test_close_position_short.py` | **Une fois, par la règle de marge** (PYTH #76), pas par le geste | `75b8a119` |
+| **Sortie à la Target** | `test_after_fill_trader.py` | **Non** : jamais remplie | — |
+| **Move stop** | `test_swing_move_stop.py`, `test_swing_gesture_sheets.py` | **Non** | — |
+| **Move Target, Reduce** | `test_swing_target_reduce.py`, `test_swing_gesture_sheets.py` | **Non** | — |
+| **Close, geste de Vincent** | `test_momentum_close_position.py`, `test_swing_gesture_sheets.py` | **Non** | — |
+| **Sortie par la thèse** | `test_after_fill_trader.py`, `test_swing_thesis_message.py`, `test_swing_thesis_and_signal.py` | **Non** | — |
+| **Entrée sur une unité 1H** | `test_strategies_hourly_engine.py`, `test_strategies_timeframes.py` | **Non** : une proposition, aucun ordre | — |
+| **xyz (DEX HIP-3)** | lecture de marge par DEX | **Non** : jamais proposé à l'exécution (`web_decide.py`, « not executed on Testnet yet ») | — |
+| **Mainnet** | `i_know_this_is_real` (`test_hl_transport.py`) ; négociant lié à Testnet (`test_the_process_builds_testnet_only…`) | **Non** : le négociant ne sait viser que Testnet | — |
 
-## 3 · Ce qui manque au code, et seulement cela
+**Les gestes après le GO.** La gestion d'une position admise ne dépend pas d'une campagne ouverte : protection,
+remplacement du stop, gestes et fermeture continuent quand le GO expire ou change. L'incident PYTH #76 l'a
+d'ailleurs montré à ses dépens. Mais aucun test ne fixe explicitement cet invariant : M1 l'écrit (§3).
 
-**M1 — Le négociant sait viser le Mainnet, sous consentement.**
-- *Aujourd'hui* : le réseau est une constante (`NETWORK = "testnet"` dans `momentum_breakout/testnet.py`,
-  `campaign.py` et `scripts/machine/momentum_trader.py`).
-- *Le lot* : le réseau devient une entrée du GO, sans valeur par défaut.
-  - `mainnet` exige `i_know_this_is_real` (`machine/hl_transport.py`).
-  - Le GO déclare aussi les DEX et les gestes ouverts (D1, D2), comme il déclare déjà les directions confirmées.
-  - Sur Mainnet, la règle d'écart de prix Testnet ↔ Mainnet de 1 % disparaît : il n'y a qu'un prix.
-- *Niveau et preuve* :
-  - niveau « testnet » de `docs/LIVRAISON.md` ;
-  - tests qui tombent sans le changement : Mainnet refusé sans consentement, DEX ou geste hors GO refusé avant
-    tout envoi, Testnet inchangé ;
-  - mutations ciblées tuées.
-- *Taille* : 250 – 400 lignes, 2 – 3 PR.
-- Il se déploie sur Testnet par `/checkpoint` (GO de Vincent). Son SHA devient le **SHA candidat**.
+## 2 · Les seuls arbitrages encore nécessaires
 
-**M2 — Le catalogue de mutations couvre le chemin d'ordre d'aujourd'hui.**
-- *Aujourd'hui* : `scripts/mutate_execution.py` mute la machine du canary de septembre (`research/machine/`, l4,
-  946 mutations, rapport `docs/machine/MUTATION-EXECUTION.json` mesuré sur `dbd60702`) et `margin.py`.
-- *Ce qu'il ne mute pas* :
-  - `momentum_breakout/trader.py` (1 457 lignes) : taille, protection, fermeture, Reduce, Move stop et Move
-    Target, marge relue, sortie par la thèse ;
-  - `testnet.py` (`size_at`, net) ;
-  - `moves.py` (refus des gestes) ;
-  - `research/exit_rules.py` ;
-  - le passage devis → ordre de `web_decide.py`.
-- Une campagne « complète » sur le SHA candidat ne mesurerait donc pas le chemin qui engagerait le capital.
-- *Le lot* :
-  - les mutations de ces fichiers, chacune avec son test nommé ;
-  - leurs suites portées dans `CARRIED` ;
-  - les survivantes adjugées comme le 2026-09-22 : tuées par un test, ou équivalence démontrée.
-- *Niveau* : sans capital (outillage).
-- *Taille* : 80 – 120 mutations, 700 – 1 100 lignes, 3 – 4 PR.
-- Il se construit hors ligne, en parallèle de la validation Testnet.
+| # | Arbitrage | Recommandation | Si autrement |
+|---|---|---|---|
+| A1 | **Le contrat de capital, révision R5** (Annexe A) : capital financé, Profil, marge isolée, sans plafond codé | **Adopter R5 tel que proposé** : `B0` = 250 $, capital alloué 250 $, risque maximum par trade 2 % = 5 $, soit le risque par trade exercé sur Testnet | Un autre `B0` ou un autre risque change la taille des positions, pas le plan |
+| A2 | **Un arrêt automatique des entrées** sous un plancher du compte | **Non** : la perte se borne par le dépôt de `B0`, le risque par trade et le disjoncteur de Vincent, conformément à « sans limite codée en dur » (Vincent, 2026-10-13). Le résiduel est nommé (Annexe A §4) | Oui : environ 50 lignes et un seuil codé, contraire à la décision du 2026-10-13, à décider explicitement |
+| A3 | **Les stratégies du premier usage**, nommées | Celles que Vincent activera, une à la fois. V5 n'est obligatoire que si l'une d'elles a une règle de sortie, V6 que si l'une entre en 1H | Un parcours non exercé à la fin de la fenêtre : prolonger, le retirer du premier usage en n'activant pas la stratégie qui l'exige, ou l'accepter sur la preuve des tests |
 
-## 4 · La validation Testnet ciblée — un GO de campagne, des scénarios déclarés
+**Ce qui n'est plus un arbitrage :**
+- **xyz** reste hors exécution, comme aujourd'hui. Aucune déclaration nouvelle n'est nécessaire.
+- **Les quatre gestes** (Close, Move stop, Move Target, Reduce) sont validés ensemble. Aucune permission par geste.
+- **La machine éphémère** est réutilisée telle quelle, avec ses plafonds (§6).
 
-**Le cadre** : un GO de Vincent par `/checkpoint` sur le SHA candidat.
+## 3 · Le code qui manque, et seulement lui
+
+### M1 — Le réseau autorisé, de bout en bout, dans un seul circuit
+
+*Aujourd'hui.* Le GO nomme déjà son réseau, mais le code refuse tout autre que Testnet (`campaign.py` : « the GO
+names another network than Testnet »).
+
+*Ce qui est déjà juste.* Le transport (`machine/hl_transport.py`) est indexé par réseau et refuse le Mainnet sans
+`i_know_this_is_real`. Les appels du négociant passent tous par lui et ne dépendent que d'une constante
+(`momentum_trader.py:40`) :
+- la cotation à l'envoi et l'ordre ;
+- la marge ;
+- les protections ;
+- le suivi ;
+- les gestes ;
+- le funding.
+
+L'ordre approuvé refuse déjà une fiche dont le réseau ou le compte diffère du transport
+(`l4/approved_order.py`). La place d'enregistrement d'un trade connaît déjà `Hyperliquid Mainnet`
+(`record.VENUES`, décision Vincent 2026-09-30) : un trade Mainnet y devient mesurable, sans changement.
+
+*Ce qui ne l'est pas.* Le reste du parcours commun lit Testnet en direct, hors du transport, par sept lecteurs
+construits séparément :
+- le lecteur du service d'approbation ;
+- `market.py` ;
+- `web.py` ;
+- `profile.py` ;
+- `trades.py` ;
+- `order_funding.py` ;
+- celui de l'éditeur de stratégies ;
+- plus deux adresses Testnet écrites dans le JavaScript des pages : le flux de prix et les bougies.
+
+Ces lecteurs servent la cotation de l'Approve et du Confirm, la page du compte et Positions, les ordres qui
+reposent, les gestes, le résultat et le Journal. L'identité d'une proposition exécutable est aussi « testnet » à
+plusieurs endroits : `testnet.is_testnet`, `rendering.est_testnet`, `trader._is_order`, le refus « Mainnet is out
+of this mandate » de `web_decide.py`. Relevé : environ 46 sites dans 25 fichiers, 33 avec les libellés
+(Annexe B).
+
+*Le lot.*
+- **Un seul lecteur d'information par réseau**, fabriqué une fois, choisi par le GO en vigueur. Les sept lecteurs
+  et les deux adresses du navigateur le remplacent par lui. Le prix des niveaux reste celui du Mainnet, comme
+  aujourd'hui.
+- **Une identité de réseau**, au lieu de « testnet » : une proposition est exécutable sur le réseau du GO. Le
+  journal, le registre des trades et l'état restent séparés par réseau : `testnet/` aujourd'hui, `mainnet/` à
+  côté.
+- **Une entrée, sans valeur par défaut** : le réseau du GO. `mainnet` exige `i_know_this_is_real`, la clé
+  d'agent du compte Mainnet et la porte de retrait rejouée.
+  - Le refus « another network than Testnet » devient : « un réseau non déclaré, ou Mainnet sans
+    consentement ».
+  - Les règles propres à Testnet ne s'appliquent qu'à Testnet : l'écart de 1 % à l'envoi, l'alerte d'écart de 2 %
+    sur un trade ouvert, le prix Testnet hors des niveaux, l'exclusion des trades Testnet du risque Mainnet
+    (`risk.on_testnet`).
+  - Le refus des marchés xyz, écrit aujourd'hui « on Testnet », vaut sur les deux réseaux.
+  - Sur Mainnet, la cotation, l'ordre, les protections, le suivi et le résultat lisent le même réseau.
+  - Les libellés « Testnet » des pages et des messages deviennent le nom du réseau, sans texte nouveau. Une
+    mention devenue fausse sur Mainnet disparaît sur Mainnet : « Testnet funds — no real capital » dans la fiche
+    scellée. Les références visuelles Testnet ne changent pas. Les écrans Mainnet, qui ne diffèrent que par ces
+    mots, sont montrés à Vincent en captures avant le dossier (§8).
+  - Les unités et la clé : un fichier d'environnement et une clé d'agent par réseau, sur le modèle de
+    `momentum_testnet_key.sh`. La clé Mainnet n'est déposée qu'au GO de capital. Toute PR `deploy/` est ratifiée
+    par Vincent.
+- **L'invariant des positions admises, écrit en test.** Après l'expiration du GO, une empreinte différente ou un
+  réseau changé :
+  - une position admise garde sa protection, son suivi, ses quatre gestes et sa fermeture ;
+  - une position ouverte sur un réseau est toujours gérée sur ce réseau, jamais sur l'autre ;
+  - seule une **nouvelle** entrée est refusée.
+- **La preuve de Close.** Chaque envoi de fermeture, Reduce compris, inscrit au journal :
+  - le prix médian de référence lu pour cet envoi ;
+  - la limite calculée sur ce prix (1 %, la règle du SDK) ;
+  - son identifiant d'ordre.
+
+  Le fill se lit ensuite sur l'exchange : à la limite ou mieux (au-dessus pour une vente, au-dessous pour un
+  achat). Aujourd'hui, le SDK calcule cette limite sans la rendre (`market_open`) : la preuve ne serait pas
+  lisible.
+
+*Niveau et preuve.* Niveau « testnet » de `docs/LIVRAISON.md`. Les tests tombent sans le changement :
+- Mainnet refusé sans consentement ;
+- un réseau non déclaré refusé ;
+- chaque étape lit le réseau du GO ;
+- Testnet inchangé (suites existantes vertes) ;
+- l'invariant des positions admises ;
+- le journal de Close.
+
+Les mutations ciblées sont tuées (`scripts/mutate_execution.py --check`).
+
+*Taille, une estimation.* 600 à 900 lignes, tests compris, 4 à 6 PR :
+- le lecteur commun et ses raccordements ;
+- l'identité de réseau ;
+- le GO, l'invariant et la preuve de Close ;
+- les libellés ;
+- les unités, par une PR `deploy/`.
+
+### M2 — Le catalogue de mutations du chemin d'ordre actuel
+
+*Aujourd'hui.* `scripts/mutate_execution.py` mute la machine du canary de septembre (`research/machine/`, l4, 946
+mutations, rapport `docs/machine/MUTATION-EXECUTION.json` mesuré sur `dbd60702`) et `margin.py`. Il ne mute ni
+`momentum_breakout/trader.py`, ni `testnet.py`, ni `moves.py`, ni `research/exit_rules.py`, ni le passage du devis
+à l'ordre (`web_decide.py`), ni le raccordement de M1.
+
+*Le lot.*
+- Les mutations de ces fichiers, chacune avec le test qui doit la tuer, et leurs suites portées dans `CARRIED`.
+- Les survivantes sont adjugées comme le 2026-09-22 : tuées par un test, ou équivalence démontrée.
+- Une survivante qui révèle un défaut du code est corrigée par une PR ordinaire, test d'abord. Cela change le code
+  exécuté (§4).
+
+*Niveau.* Sans capital (outillage). Construit hors ligne, en parallèle de la validation Testnet.
+
+*Taille, une estimation.* De l'ordre de 80 à 120 mutations, 700 à 1 100 lignes, 3 à 4 PR. Le nombre réel suit
+le code, pas l'estimation.
+
+## 4 · La provenance des preuves : le code exécuté et la tête finale
+
+Deux objets, jamais confondus :
+- **`E`, le code exécuté sur Testnet** : le SHA déployé par `/checkpoint` pour la validation ciblée, celui que
+  nomme l'empreinte du GO.
+- **`F`, la tête finale** : le SHA mesuré par la campagne complète de mutations et revu. Il contient au moins, en
+  plus de `E`, le catalogue M2 et la révision du contrat.
+
+**La règle de report.** Une preuve obtenue sur `E` vaut pour `F` si l'empreinte du chemin d'ordre est identique
+entre les deux. Cette empreinte est celle de `campaign.modules_digest()` : la clôture des imports du chemin
+d'ordre. M2, les tests et les documents ne la touchent pas.
+- Si l'empreinte diffère, par exemple à cause d'un correctif issu de M2, `F` est déployé par un nouveau
+  checkpoint. Seuls les scénarios dont un module du chemin a changé sont rejoués.
+- **Chaque preuve garde le SHA sur lequel elle a été obtenue.** Le dossier ne réécrit jamais une provenance.
+
+**Les preuves de la campagne close** gardent leurs propres commits (bilan, §4). Elles ne sont pas reportées sur
+`F` : depuis, le code des lots 1a à 5 du chantier swing a changé `trader.py`. Les positions ouvertes pour V1 à V4
+exercent de toute façon, sur `E`, l'entrée, la protection et le suivi. La campagne reste la preuve que ces
+parcours ont tenu huit fois sur leur code d'alors.
+
+## 5 · La validation Testnet ciblée — un GO de campagne, des scénarios déclarés
+
+**Le cadre** : un GO de Vincent par `/checkpoint` sur `E`.
 - Compte `0x2e50…6ba7`.
 - Taille au risque du Profil.
-- Fenêtre de sept jours.
+- **Une fenêtre de sept jours au plus** : une borne, pas une durée minimale. La campagne se ferme dès que les
+  scénarios exigés sont constatés.
 
 **Les conditions d'arrêt** sont celles de la campagne close :
 - une issue UNKNOWN ;
@@ -105,76 +210,156 @@ checkpoint le dirait.
 S'y ajoute **un geste dont l'état relu sur Testnet diffère de sa confirmation**.
 
 Vincent fait chaque Approve, chaque Confirm et chaque geste. Claude relit chaque état sur Testnet
-(`clearinghouseState`, `frontendOpenOrders`, fills).
+(`clearinghouseState`, `frontendOpenOrders`, fills, statut d'ordre).
 
-| # | Scénario | Constaté quand, relu sur Testnet | Dépend de |
-|---|---|---|---|
-| V1 | Move stop, resserré | Un seul stop repose, au nouveau prix, sur toute la quantité ; l'ancien est annulé | D2 |
-| V2 | Move Target | Une seule Target, au nouveau prix | D2 |
-| V3 | Reduce 25 % | Un fill reduce-only de la quantité confirmée ; stop et Target ramenés au reste ; le Journal en net | D2 |
-| V4 | Close | La position à plat ; le fill dans la borne de 1 % du prix médian ; plus aucun ordre ouvert | D2 |
-| V5 | Sortie par la thèse | Clôture vérifiée sous la règle → alerte « Thesis invalid » → position à plat → « Closed · Thesis exit » | D3, le marché |
-| V6 | Entrée 1H | Une recommandation à entrée 1H approuvée, confirmée, envoyée, protégée | D3, le marché |
-| V7 | xyz | Un ordre xyz, isolé sur son DEX, protégé, suivi jusqu'à sa sortie | D1 |
-| V8 | Sortie à la Target | La Target remplie en entier, la position à plat | le marché |
+| # | Scénario | Constaté quand, relu sur Testnet |
+|---|---|---|
+| V1 | Move stop, resserré | Un seul stop repose, au nouveau prix, sur toute la quantité ; l'ancien est annulé |
+| V2 | Move Target | Une seule Target, au nouveau prix, sur toute la quantité |
+| V3 | Reduce 25 % | Pour chaque envoi : le journal donne le prix médian de référence et la limite à 1 % de ce prix, l'exchange un fill reduce-only à la limite ou mieux, de la quantité confirmée. Stop et Target sont ramenés au reste |
+| V4 | Close | Pour chaque envoi : la même preuve de limite et de fill. La position est à plat, plus aucun ordre ouvert |
+| V5 | Sortie par la thèse *(si A3)* | Clôture vérifiée sous la règle → alerte « Thesis invalid » → position à plat → « Closed · Thesis exit » |
+| V6 | Entrée 1H *(si A3)* | Une recommandation à entrée 1H approuvée, confirmée, envoyée, protégée |
+| V7 | Sortie à la Target | La Target remplie en entier, la position à plat |
 
 - **V1 à V4 se jouent sur une ou deux positions.** C'est Vincent qui fait le geste ; ils ne dépendent pas du
-  marché.
-- **V5, V6 et V8 dépendent du marché.** Un scénario non obtenu dans la fenêtre n'est jamais forcé. Il est
-  rapporté comme non exercé ; Vincent décide alors de prolonger, de retirer ce parcours du premier usage (refusé
-  par le code, D2/D3), ou de l'accepter sur la seule preuve des tests.
-- La Target est un ordre déclencheur côté exchange, comme le stop exercé sept fois. Elle n'a jamais été remplie
-  en réel.
+  marché. Chacune de ces positions exerce aussi, sur `E`, l'entrée, la protection et le suivi.
+- **V5, V6 et V7 dépendent du marché.** Un scénario non obtenu dans la fenêtre n'est jamais forcé : il est
+  rapporté comme non exercé, et Vincent tranche (A3).
+- **V7 est utile, pas exigé.** La Target est un ordre déclencheur côté exchange, comme le stop exercé sept fois.
+  Son absence est une limite dite au dossier.
 
-## 5 · Le dossier de capital, sur le SHA candidat
+## 6 · La campagne complète de mutations, sur la machine éphémère existante
 
-Dans l'ordre, chaque pièce nommant le même SHA :
-1. **la révision du contrat de capital** décidée par Vincent (D4), hashée dans `docs/v5/FREEZE.json` ;
-2. **la campagne complète de mutations** sur le SHA candidat, catalogue M2 compris, sur la machine éphémère
-   (D5) : rapport `docs/machine/MUTATION-EXECUTION.json` publié tel que mesuré, survivantes adjugées ;
-3. **les preuves Testnet** :
-   - le bilan de campagne (§1 ci-dessus) ;
-   - le rapport de la validation ciblée (§4), généré comme le bilan par `scripts/machine/campaign_review.py` ;
+- **La machine** : celle de `docs/DEVBOX.md`, réutilisée telle quelle, avec ses plafonds (bail par défaut, maximum
+  de 240 min, marge de nettoyage, plafond mensuel de 10 €) écrits dans `scripts/devbox/session.py`. Aucune règle
+  nouvelle.
+- **La durée** : une campagne n'est admise que si le bail restant couvre sa durée bornée **et** la marge de
+  nettoyage. Le 2026-09-21, 946 mutations ont pris 2 h 11 sur 6 travailleurs. Avec M2, si la durée estimée par un
+  échantillon dépasse ce que le bail admet, la campagne se fait en deux sessions, chacune nettoyée. Jamais une
+  campagne tuée pour tenir l'heure.
+- **Sur `F`**, le rapport est publié tel que mesuré, ses survivantes adjugées.
+
+## 7 · Le dossier final, sur `F`
+
+Dans l'ordre, chaque pièce nommant son SHA :
+1. **le contrat de capital R5** décidé par Vincent (A1, A2), hashé dans `docs/v5/FREEZE.json` ;
+2. **le rapport de mutations sur `F`** (§6) ;
+3. **les preuves Testnet**, chacune avec sa provenance (§4) :
+   - le bilan de la campagne close ;
+   - le rapport de la validation ciblée, généré comme lui par `scripts/machine/campaign_review.py` ;
+   - la règle de report de `E` à `F` vérifiée par l'empreinte ;
 4. **l'état Mainnet relu**, en lecture publique, sans clé :
    - le compte (solde, positions, ordres) ;
-   - l'agent autorisé et sa validité (l'agent `0x7f13…d941` lu le 2026-09-22, valide jusqu'en 2027-03) ;
+   - l'agent autorisé et sa validité (`0x7f13…d941` lu le 2026-09-22, valide jusqu'en 2027-03) ;
    - la preuve que la clé d'exécution n'est pas la clé maître ;
-5. **la revue indépendante** du SHA et du dossier ;
-6. **le GO de capital de Vincent**, puis `/checkpoint` Mainnet : le premier geste réel, dans le périmètre D1 –
-   D3.
+5. **la revue indépendante** de `F` et du dossier ;
+6. **le GO de capital de Vincent**, puis `/checkpoint` Mainnet : le dépôt de `B0` par Vincent, puis le premier
+   geste réel.
 
 Le format est celui du dossier du 2026-09-22 (`docs/machine/GATE-CAPITAL-2026-09-22.md`).
 
-## 6 · Ordre, budget, ligne d'arrêt
+## 8 · Ordre, autorisations, budget, ligne d'arrêt
 
 ```
-D1 – D5 (Vincent) → M1 → checkpoint Testnet (SHA candidat)
-                         ├→ validation ciblée V1 – V8 (fenêtre de 7 jours)
-                         └→ M2, hors ligne → campagne complète sur le SHA candidat (machine éphémère)
-                    → dossier → revue indépendante → GO de capital → /checkpoint Mainnet
+ratification de ce plan, A1 – A3 (Vincent)
+  → M1 (construction autorisée par la ratification) → /checkpoint Testnet sur E (GO de Vincent)
+       ├→ V1 – V7, sept jours au plus (GO de campagne de Vincent)
+       └→ M2, hors ligne → campagne de mutations sur F (GO de Vincent pour la machine éphémère)
+  → dossier → revue indépendante → GO de capital (Vincent) → /checkpoint Mainnet
 ```
 
-- **Budget, une estimation** : 950 – 1 500 lignes, 6 – 9 PR, 5 – 8 jours de construction, plus la fenêtre de
-  marché. La campagne de mutations a duré 2 h 11 le 2026-09-21 pour 946 mutations sur 6 travailleurs : compter
-  3 à 4 h avec M2.
-- **Ligne d'arrêt** : jour 10 de construction, ou un second rouge d'une même cause. Dans les deux cas : rapport
+| Étape | Autorisation |
+|---|---|
+| Construire M1 et M2, merger sous `docs/LIVRAISON.md` | la ratification de ce plan |
+| Déployer `E` sur Testnet, ouvrir la campagne V1 – V7 | le GO de Vincent par `/checkpoint` |
+| Créer la machine éphémère | le GO de Vincent |
+| Une PR `deploy/` (unités, clé par réseau) | la ratification de Vincent, PR par PR |
+| Les écrans Mainnet (libellés du réseau) | la validation de Vincent sur captures, avant le dossier |
+| Modifier `docs/CONTRAT-CAPITAL.md` | la décision de Vincent sur A1 et A2 |
+| Toute opération Mainnet, toute clé, tout dépôt | le GO de capital de Vincent |
+
+- **Budget, une estimation** : M1 600 à 900 lignes plus M2 700 à 1 100, soit 1 300 à 2 000 lignes ; 8 à 12 PR ;
+  8 à 12 jours de construction, plus la fenêtre de marché.
+- **Ligne d'arrêt** : jour 15 de construction, ou un second rouge d'une même cause. Dans les deux cas : rapport
   avec la tête exacte et ce qui manque, puis attente.
-- **Un changement de code pendant la validation** referme la campagne, comme toute modification de l'empreinte du
-  GO. Le SHA candidat change alors, et les scénarios déjà constatés sur l'ancien SHA sont redits, un par un,
-  touchés ou non par le changement.
 
-## 7 · Ce que Claude peut faire sans revenir, et ce qu'il ne peut pas
+---
 
-**Sans revenir :**
-- construire M1 et M2 sous `docs/LIVRAISON.md` et merger quand la CI est verte ;
-- rédiger la révision du contrat de capital, comme proposition ;
-- générer les rapports ;
-- lire Testnet et Mainnet par les API publiques.
+## Annexe A — Contrat de capital, révision R5 proposée (texte soumis à Vincent)
 
-**Jamais sans le GO correspondant de Vincent :**
-- ouvrir une campagne, déployer sur le compte, faire un geste ou passer un ordre ;
-- créer la machine éphémère ;
-- modifier un fichier gelé ;
-- toucher une clé ou un secret ;
-- activer une stratégie ;
-- toute opération Mainnet.
+*Remplacerait le §2bis (R4) de `docs/CONTRAT-CAPITAL.md`. R4 cadrait le micro-live d'un candidat de la machine de
+recherche V5.2 : stage S4, `C_micro` dérivé d'un recensement de signaux, marge croisée au levier le plus bas, kill
+à 25 % de `C_micro`. Cette machine est close (PILOTAGE §1, 2026-09-24). R4 reste lisible par git ; son hash reste
+dans l'historique de `FREEZE.json`. R5 est une nouvelle version hashée (invariant 10/19).*
+
+**§1 · Les invariants, inchangés.**
+1. La clé d'exécution est une clé d'agent, jamais la clé maître. Le refus du retrait par l'agent est prouvé à
+   chaque démarrage par la porte de retrait (`refused_permission`), jamais supposé.
+2. Le Mainnet exige un consentement explicite dans le code (`i_know_this_is_real`). Le réseau est déclaré dans le
+   GO et lu avant le premier ordre.
+3. Chaque ordre d'entrée est approuvé puis confirmé par Vincent. Une stratégie recommande, elle n'envoie jamais.
+
+**§2 · Le capital financé, `B0`.**
+1. `B0` est la seule somme déposée sur le compte d'exécution Mainnet. Elle est entièrement perdable : c'est la
+   perte que Vincent décide de pouvoir supporter. **`B0` = 250 $**, le plafond de R4, ni relevé ni abaissé.
+2. Le compte est `0x2e50…6ba7`, dédié, sans autre activité ; le solde préexistant de 5,6 USDC a été retenu par
+   Vincent le 2026-09-21. Aucun transfert, hors le dépôt de `B0` et les retraits de Vincent par la clé maître.
+3. `B0` n'augmente que par une nouvelle révision hashée.
+4. Le plafond `B_acc ≤ 50 $` est retiré (Vincent, 2026-10-13 : « Retire le plafond Mainnet fixe de 50 $ ») ;
+   `B0` et le Profil le remplacent.
+
+**§3 · La taille et la marge, telles qu'en service.**
+1. Profil › Capital and risk : **capital alloué 250 $ (≤ `B0`), risque maximum par trade 2 % = 5 $**.
+2. La taille est le risque divisé par la distance au stop. La valeur de la position est plafonnée au capital
+   alloué, et elle est contrôlée au Confirm contre le solde du compte et la marge utilisable sur le DEX.
+3. La marge est isolée par position, au levier le plus haut, au plus 10× et au plus le maximum du contrat, dont
+   la liquidation est au-delà du stop. Elle est relue après le fill, et la position est fermée sinon. Cela
+   remplace la marge croisée au levier le plus bas de R4. Aucune limite de capital, de notionnel ou de position
+   n'est codée en dur.
+
+**§4 · L'arrêt, et ce qui reste.**
+1. Aucun arrêt automatique sur le compte (A2). Le disjoncteur reste celui de Vincent : il arrête les nouvelles
+   entrées, les positions restent protégées et gérées.
+2. Quatre bornes, jamais confondues :
+   - **le dépôt** : `B0` est ce que la machine engage ;
+   - **le risque par trade** : 5 $ au stop, sans compter le glissement ; la campagne a mesuré −1,02 à −1,31R sur
+     quatre trades ;
+   - **la marge isolée** : une position ne consomme que sa marge ;
+   - **le résiduel**, non borné par la machine : saut de prix, liquidation, auto-deleveraging, arrêt de
+     l'exchange, oracle, pont, compromission de la clé maître. La documentation de Hyperliquid ne dit nulle part
+     qu'un utilisateur ne peut pas perdre plus que son collatéral. R5 ne l'affirme pas non plus, comme R4
+     (§2bis.1.2).
+
+## Annexe B — Le raccordement au réseau, relevé dans le code (2026-10-19)
+
+*Sous `src/openinterests/research/` : `mb/` = `momentum_breakout/`, `l4/` = `machine/l4/`. Trois sortes de
+sites :*
+- *(a) une lecture, un envoi ou un contrôle, qui suit le réseau autorisé ;*
+- *(b) un libellé ;*
+- *(c) une règle qui reste propre à Testnet.*
+
+| Étape | Sites (a), sauf mention |
+|---|---|
+| Déjà indexé par réseau | `machine/hl_transport.py` (adresses, consentement Mainnet), `machine/wiring.py`, `l4/approved_order.py` (refus d'un réseau ou compte différent) ; tous les appels du négociant (`mb/trader.py` : cotation à l'envoi, ordre, marge, protections, suivi, gestes, funding) |
+| GO et campagne | `mb/campaign.py` (`NETWORK`, refus d'un autre réseau) ; `mb/trader.py` (`TESTNET_DIR` : GO, journal, registre, état) |
+| Unités et clé | `scripts/machine/momentum_trader.py` (`NETWORK`, `Wiring` sans consentement) ; `deploy/openinterests-momentum-trader.service` (`testnet.env`) ; `scripts/machine/momentum_testnet_key.sh` ; libellés (b) dans les autres unités |
+| Identité de l'ordre | `mb/testnet.py` (`NETWORK`, `is_testnet`) ; `recommendations_telegram.py` ; `l4/rendering.py` (`est_testnet`) ; `l4/reponse.py` ; `mb/trader.py` (`_is_order`) ; `l4/service.py` ; `mb/web_decide.py` (refus « Mainnet is out of this mandate ») ; `mb/notify.py` |
+| Lectures du compte | `recommendations_telegram.py` (`meta`) ; `mb/notify.py` ; `mb/market.py` (`account_state`) ; `mb/profile.py` (solde, DEX) ; `mb/trades.py` (`book`) |
+| Cotation (Approve, Confirm) | `l4/service.py` (`_prix_testnet`, `coter`, `_display_read`) ; `mb/web_decide.py` (refus de prix, « At the stops after ») ; `recommendations_telegram.py` (RR) ; `mb/order_funding.py` ; `mb/risk.py` (c : exclusion du risque Mainnet) |
+| Protections | `mb/web_decide.py` (`_resting`, `_steps`) |
+| Suivi | `mb/web_decide.py` (`_position_view`) ; `mb/web.py` (`testnet_marks`) ; `scripts/machine/recommendations_notify.py` ; `scripts/machine/momentum_trader_watch.py` et `mb/watch.py` ; flux de prix et bougies du navigateur (`mb/ui.py`, `mb/chart.py`, `mb/market.py`, `mb/trade_view.py`, `mb/trades.py`) |
+| Gestes | `mb/web_decide.py` (`_move_facts`) ; les envois passent par le transport |
+| Résultat | `mb/trades.py` (fills, funding) ; `mb/record.py` (`EXECUTION_VENUE`) |
+| Règles propres à Testnet (c) | écart de 1 % à l'envoi (`mb/trader.py`, `mb/testnet.py`, `mb/web_decide.py`) ; alerte d'écart de 2 % ; prix Testnet hors des niveaux (`mb/telegram.py`) ; xyz « not executed on Testnet yet » (à étendre aux deux réseaux) ; `risk.on_testnet` |
+| Libellés (b) | `mb/testnet.py`, `mb/telegram.py`, `recommendations_telegram.py`, `mb/watch.py`, `l4/service.py`, `mb/trader.py`, `mb/ui.py`, `mb/web.py`, `mb/pages.py`, `mb/market.py`, `mb/trade_view.py`, `mb/quotes.py`, `mb/margin.py`, `strategies/preview.py`, `strategies/edit_page.py` |
+| Hors du parcours swing (non comptés) | `machine/probe_pilot.py`, `l4/canary_*` (le canary), `machine/identity_check.py` |
+
+**Comptes, approximatifs** :
+- environ 46 sites (a) : 14 contrôles d'identité ou constantes, 27 lectures hors transport (dont 2 dans le
+  navigateur), 5 d'unités et de clé ;
+- 8 emplacements (c) ;
+- 25 fichiers avec des sites (a), environ 33 avec les libellés.
+
+Deux scripts hors de ce relevé sont aussi touchés : `scripts/machine/approval.py` (lecteur Testnet implicite) et
+`scripts/machine/strategy_editor.py`.

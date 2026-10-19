@@ -179,9 +179,11 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
 5. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
    preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
    de mutations sur le SHA candidat, revue indépendante, GO explicite). Revue du bilan (2026-10-19) : clôture
-   favorable, Mainnet non autorisé sur le code actuel. **Plan borné proposé**
-   (`docs/machine/MAINNET-READINESS-PLAN.md`) : validation Testnet ciblée, puis dossier de capital ;
-   *Vincent* : décisions D1 – D5 avant toute construction.
+   favorable, Mainnet non autorisé sur le code actuel. **Plan borné, révision 2**
+   (`docs/machine/MAINNET-READINESS-PLAN.md`, consolidé avec la seconde revue) : réseau autorisé de bout en bout,
+   derniers parcours exercés sur Testnet, mutations du chemin d'ordre actuel, dossier final avec le contrat de
+   capital R5 ; autorité unique de la finalisation une fois ratifié. *Vincent* : ratification et arbitrages
+   A1 – A3 avant toute construction.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
