@@ -1,9 +1,9 @@
 # Finaliser le produit swing pour son premier usage Mainnet — plan borné
 
 *Révision 3, 2026-10-19 (un chantier M3 — l'entrée préparée — ajouté sur le brief de Vincent du même jour, restitution
-`openinterests-reviews/35-prepared-entry/` révision 4 : configurer une fois vs parcours quotidien, branches exécution et
-annulation, simplification portée aux vrais écrans, B entrée immédiate bornée sans limite persistante, stop attaché à
-éprouver sans repli automatique, mesures avec et sans remplissage ; aucun arbitrage matériel restant ; la révision 3 attend sa ratification sur sa tête exacte ; tout le
+`openinterests-reviews/35-prepared-entry/` révision 5 : le modèle corrigé par Vincent — quand envoyer × comment entrer —, « cassure puis
+retest » (la limite persistante posée après le déclencheur) dans le besoin principal, une feuille Entry du Builder en
+deux décisions, une limite unique ; aucun arbitrage matériel restant ; la révision 3 attend sa ratification sur sa tête exacte ; tout le
 reste est le texte ratifié). Révision 2.2, 2026-10-19 (aucun montant fixe : les paramètres économiques sont ceux du Profil, Vincent ; la révision 2.1 avait précisé le contrat et la conservation des preuves). La révision 2 consolide la révision 1 (#1045) avec la revue indépendante du même jour, favorable
 aux deux chantiers : le choix du réseau sur le parcours commun et l'extension du catalogue de mutations.
 **Une fois ratifié par Vincent, ce plan est l'autorité unique de cette finalisation** (Vincent, 2026-10-19 : sans
@@ -251,40 +251,59 @@ le code, pas l'estimation.
 « toute nouvelle fonctionnalité » du §0 ; M3 n'ouvre aucun autre chantier produit. Les faits de code cités sont
 vérifiés sur `f0b99d03`.*
 
-*Le résultat.* Vincent prépare et confirme une entrée à l'avance ; l'application attend les conditions autorisées,
-exécute sans second clic, protège la position et le tient informé. Deux intentions, **une seule forme** :
-- **A, une limite qui repose** sur un setup déjà valide : une version dont l'entrée est « Limit » part à Confirm en
-  GTC au prix de sa règle (ajustable dans une feuille Entry bornée au plan : au-dessus du stop, au plus `worst_entry`,
-  RR minimum de la version), repose sur Hyperliquid jusqu'à son fill, son annulation ou l'échéance — la validité de la
-  recommandation, seule échéance affichée ;
-- **B, un envoi après un déclencheur encore attendu** : une version à déclencheur (chantier unité de temps) s'autorise
-  pendant l'attente, depuis la page Trade de sa configuration armée (état « Waiting » ; Watching reste la liste) ;
-  Approve → Confirm scelle des **plafonds** ; à la clôture déclenchante, le moteur juge comme aujourd'hui et le
-  négociant envoie **une entrée immédiate bornée (IOC)** dans les plafonds, sans second Approve/Confirm. **Rien n'est
-  posé sur Hyperliquid avant** (une limite d'achat au-dessus du prix remplirait) **et rien ne reste au carnet après** :
-  B ne pose pas de limite persistante au déclencheur ; un troisième parcours (déclencheur, puis limite qui repose)
-  n'est pas dans M3 et ne s'y ajoute pas de lui-même.
+*Le résultat.* Vincent prépare et confirme une entrée à l'avance ; l'application attend ce que la stratégie prévoit,
+pose ou envoie l'ordre qu'elle prévoit, protège la position et le tient informé. **Deux décisions, portées par la
+version dans le Builder, une fois** : **quand envoyer** — à la confirmation (le setup est valide), ou après le
+déclencheur de la version (la clôture de l'unité d'entrée qui passe le critère *Entry*) — × **comment entrer** — à
+l'instant, borné par un prix maximal (IOC, le comportement d'aujourd'hui), ou par une **limite persistante au prix
+confirmé** (GTC), qui repose jusqu'à son fill, son annulation, son échéance ou l'invalidation prévue. Trois intentions
+de stratégie en découlent, aucune présumée plus rentable, jamais changées l'une en l'autre par l'application :
+- **repli sur setup valide (A)** : la limite posée à Confirm ;
+- **cassure ou confirmation (B)** : à la clôture déclenchante, une entrée à l'instant dans des plafonds (prix maximal,
+  quantité plafond, risque maximum) ;
+- **cassure puis retest (C)** : à la clôture déclenchante, la limite au prix confirmé est **posée** ; si le marché est
+  au-delà elle repose, s'il revient au prix ou mieux elle remplit, sinon elle attend — **jamais une entrée immédiate
+  plus chère**, et le prix confirmé ne poursuit pas le marché.
+Le parcours immédiat d'aujourd'hui (confirmation + à l'instant) est **inchangé** ; une version en service garde son
+comportement jusqu'à un Apply explicite. Rien n'est posé sur Hyperliquid avant une clôture déclenchante : une limite
+d'achat au-dessus du prix remplirait. **Une limite unique** pour cette livraison ; les achats répartis sur plusieurs
+niveaux sont une extension distincte, nommée, ni construite ni imposée.
 
-  *Configurer la stratégie* (le type d'entrée de la version, Limit ou Trigger, puis Apply) se fait une fois dans le
-  Builder ; *le parcours quotidien* est : ouvrir → ajuster Entry, si on veut → Approve → Confirm. Deux branches
-  ensuite, sans aucune touche : attente → exécution (A : ordre au carnet → fill → position protégée ; B : la clôture →
-  envoi borné → fill → position) ; attente → annulation (le geste, l'échéance, une invalidation, une version retirée,
-  un GO clos, un Profil incompatible).
+*Comment ces intentions s'expriment avec les règles existantes.* L'entrée d'une version porte déjà `kind`
+(`confirmation` | `trigger`), `timeframe`, `wait`, `max_over` et les critères de rôle *Entry* (cassure du plus haut de
+N bougies, clôture au-dessus d'une EMA, un critère propre) ; M3 lui ajoute un attribut `order` : `once` (implicite
+aujourd'hui) ou `limit` avec un prix pris dans les niveaux que le plan connaît — « at B », « the breakout level »
+(le niveau du déclencheur), « N % under the close » (clôture de confirmation ou de déclenchement) — et une durée de
+repos : la validité du plan, comptée depuis la pose. Le catalogue des déclencheurs n'est pas élargi ; le prix de la
+limite ne crée aucun niveau nouveau. La feuille Entry du Builder porte les deux décisions (Send · Order) ; la page
+Trade présente directement le plan qui en résulte, sans questionnaire quotidien ni option de plus.
 
-*Le contrat de l'autorisation* (la fiche scellée et hashée de `intentions.jsonl`, deux champs de plus : `send_after`,
-`tif` ; absents = parcours immédiat, inchangé octet pour octet) : réseau, compte, marché, sens ; version et
-configuration (B : l'identité de la configuration armée) ; condition d'envoi (aucune, ou la clôture de l'unité
-d'entrée qui passe le critère Entry) ; `limit_px` (A : prix exact ; B : prix maximal), `quantity` (A : exacte ; B :
-plafond = risque maximal ÷ |prix plafond − stop|, la quantité au prix plafond), `risk_to_stop` (un **maximum**, jamais une
-dépense : à l'envoi, quantité = min(plafond, risque max ÷ |limite − stop|), donc risque réel ≤ maximum — plafond
-11,41, stop 10,42, risque max 5,00 : 5,05 AVAX ; à 10,95, 5,05 AVAX et 2,68 $ de risque, jamais 9,43 ; Long : limite ≤
-plafond, stop < limite ; Short : limite ≥ plancher, stop > limite ; les trois bornes tiennent ensemble) ; stop (niveau, ou règle gelée quand il dépend du fill) ; Target (niveau ou
-règle) ; `not_after` (A : validité de la recommandation ; B : fin de l'attente de la configuration). Un `cloid`, un
-envoi au plus (`_refuse_a_known_identifier`) ; l'envoi réel est `dans_les_plafonds` (`l4/approved_order.py`) ; un
-ordre inadmissible à l'envoi (prix au-delà du plafond, configuration invalidée, marché occupé, version hors service,
-RR, marge) est refusé avec son motif, jamais ajusté ; rejet, annulation, expiration, fermeture n'autorisent aucune
-tentative sans nouvel Approve → Confirm. Ce qui n'est pas déterminable avant le déclencheur — prix d'entrée, quantité
-exacte, Target en R, RR effectif, stop quand il dépend du fill — est borné par ces plafonds, et rien d'autre.
+*Le parcours quotidien* : ouvrir → ajuster Entry, si on veut (feuille bornée au plan) → Approve → Confirm. La condition
+se lit dans Why, le prix se règle par Entry, stop, Target et risque gardent leur place, **une échéance affichée à la
+fois** (la fin de l'attente ; puis, l'ordre posé, la validité depuis la pose). Les états distinguent l'attente du
+déclencheur (Waiting, Prepared : rien sur l'exchange), l'ordre au carnet (Order resting : accusé relu) et la position.
+Puis, sans aucune touche : attente → exécution (la pose, le fill, la protection) ou attente → annulation (le geste,
+l'échéance, une invalidation, une version retirée, un GO clos, un Profil incompatible). Aucune phrase explicative
+permanente, aucune répétition des plafonds, aucun écran pour expliquer le mécanisme.
+
+*Le contrat de l'autorisation* (la fiche scellée et hashée de `intentions.jsonl`, trois champs de plus : `send_after`,
+`order`, `tif` ; absents = parcours immédiat, inchangé octet pour octet) : réseau, compte, marché, sens ; version et
+configuration (après déclencheur : l'identité de la configuration armée) ; la condition d'envoi (aucune, ou la clôture
+de l'unité d'entrée qui passe le critère *Entry*) ; l'ordre (à l'instant, ou limite) ; `limit_px` (limite : **le prix
+exact**, fixé à Confirm ; à l'instant : le prix maximal, Long, ou minimal, Short) ; `quantity` (limite : exacte, risque ÷
+|prix − stop| ; à l'instant : plafond = risque maximal ÷ |prix plafond − stop|) ; `risk_to_stop` (à l'instant : un
+**maximum**, jamais une dépense — à l'envoi quantité = min(plafond, risque max ÷ |limite − stop|), donc risque réel ≤
+maximum : plafond 11,41, stop 10,42, risque max 5,00 → 5,05 AVAX ; à 10,95, 5,05 AVAX et 2,68 $, jamais 9,43 ; limite :
+le risque du Profil au prix de la limite) ; stop (niveau, ou règle gelée quand il dépend du fill) ; Target (niveau ou
+règle, calculée à la limite pour une limite) ; `not_after` (A : validité de la recommandation ; B et C : la fin de
+l'attente, puis pour C la validité comptée depuis la pose). Long : limite ≤ plafond, stop < limite ; Short : limite ≥
+plancher, stop > limite ; les trois bornes tiennent ensemble. Un `cloid`, un envoi au plus (`_refuse_a_known_identifier`) ;
+l'envoi réel est `dans_les_plafonds` (`l4/approved_order.py`) ; un ordre inadmissible à l'envoi (prix au-delà du
+plafond, configuration invalidée, marché occupé, version hors service, RR, marge) est refusé avec son motif ; un ordre
+au carnet devenu inadmissible est annulé avec son motif ; jamais transformé ; rejet, annulation, expiration, fermeture
+n'autorisent aucune tentative sans nouvel Approve → Confirm. Ce qui n'est pas déterminable avant le déclencheur pour
+une entrée à l'instant — prix, quantité exacte, Target en R, RR effectif, stop quand il dépend du fill — est borné par
+ces plafonds, et rien d'autre ; pour une limite, tout est déterminé à Confirm.
 
 *La vie de l'ordre* (restitution §4, à construire telle quelle) : « resting ✓ » seulement sur l'accusé relu ; les
 fills sont lus par `oid` à chaque réconciliation et **chaque quantité remplie est protégée** (le stop suit la quantité
@@ -335,17 +354,23 @@ réconciliation, aucun doublon, stops lus jamais annulés en bloc ; pas de dead 
 - **P2 vie de l'ordre A** — états, expiration, invalidation, retrait, GO, Profil, reliquat annulé avant toute sortie,
   Target par accroissement, R à la fin, reprise, messages ; mutations « sortie sans annuler le reliquat », « R figé au
   premier fill », « annulation crue sans lecture » tuées ;
-- **P3 déclencheur B** — enregistrement « waiting » d'une configuration armée (même schéma de recommandation), page
-  Waiting, Approve → Confirm sur plafonds, envoi au déclencheur dans les plafonds, révocation, « un trade par marché »
-  sur les autorisations ; Long et Short ; mutations « plafond ignoré », « envoi sur une clôture passée » tuées ;
-- **P4 surfaces** — feuille Entry sur la page Trade, Positions › Orders (groupe, pas de page), Telegram (le message
-  du trade édité), choix « Limit » dans la feuille Entry du Builder (une version existante ne change pas sans Apply),
+- **P3 après le déclencheur (B et C)** — enregistrement « waiting » d'une configuration armée (même schéma de
+  recommandation), page Waiting, Approve → Confirm (plafonds pour une entrée à l'instant, prix exact pour une
+  limite), à la clôture : envoi à l'instant dans les plafonds **ou pose de la limite GTC au prix scellé**, sans second
+  clic, puis la vie de l'ordre au carnet de P2 ; révocation ; « un trade par marché » sur les autorisations ; preuves :
+  prix limite atteint avant le déclencheur, rien n'est envoyé ; déclencheur confirmé et marché au-delà de la limite,
+  ordre au carnet sans achat plus cher ; retour au prix, fill puis protection ; annulation avant le déclencheur et
+  après la pose ; expiration et invalidation dans les deux états ; Long et Short ; mutations « plafond ignoré »,
+  « envoi sur une clôture passée », « limite transformée en entrée immédiate » tuées ;
+- **P4 surfaces** — la feuille Entry du Builder en deux décisions (Send · Order, le prix de la limite, la durée de
+  repos), la feuille Entry sur la page Trade, Positions › Orders (groupe, pas de page), Telegram (le message
+  du trade édité ; une version existante ne change pas sans Apply),
   la simplification décidée par Vincent le 2026-10-19, portée sur les vrais écrans, aucun champ supplémentaire (la
   ligne Entry avec un chevron ; la condition dans Why, le prix dans Entry ; aucune phrase explicative ni répétition ;
   position et reliquat distincts dans le bloc existant ; des états qui distinguent l'autorisation en attente de l'ordre
   réellement au carnet ; Cancel seul ; le comptage des positions sans stop gardé dans le résumé de Positions), fixtures
   et références après UX-P, auto-revue de product designer ;
-- **P5 preuves de bout en bout** — catalogue de mutations réancré (M2 d'abord), scénarios V8 – V12 (§5), dossier.
+- **P5 preuves de bout en bout** — catalogue de mutations réancré (M2 d'abord), scénarios V8 – V13 (§5), dossier.
 
 *Fichiers et propriétaire.* `machine/l4/intention.py`, `proposal.py`, `approved_order.py`, `service.py`, `reponse.py` ;
 `machine/execution.py` (aucune modification attendue : une scène de test) ; `momentum_breakout/trader.py`,
@@ -356,25 +381,27 @@ second exécuteur. **Un seul propriétaire, Opus, après le merge de M1 (#1048 �
 branche M3 avant, jamais deux branches sur un même fichier.
 
 *Bornes propres à M3* (en plus des permissions du §8) : le type de l'ordre d'entrée n'est modifiable que **dans M3**
-et seulement pour les entrées « Limit » et « Trigger » autorisées — l'entrée à la confirmation reste une limite IOC
-exécutée dans l'instant, reliquat annulé ; aucun réglage utilisateur de la politique des fills ; aucune poursuite du
-prix, aucune entrée échelonnée, aucun réarmement, aucune tentative illimitée ; aucune nouvelle page, statistique ou
-panneau ; aucun texte explicatif permanent ; une seule échéance affichée ; aucune référence visible figée avant
-UX-P. Escalade anticipée, seuls motifs : un fait du code qui contredit ce chantier (fichier et ligne), la mesure du
+et seulement par l'attribut `order` d'une version que Vincent applique — l'entrée à la confirmation à l'instant
+reste une limite IOC exécutée dans l'instant, reliquat annulé ; aucun réglage utilisateur de la politique des fills ;
+une limite unique ; aucune poursuite du prix, aucun réarmement, aucune tentative illimitée ; aucun élargissement du
+catalogue des déclencheurs ni des niveaux ; aucune transformation d'une intention en une autre ; aucune nouvelle
+page, statistique ou panneau ; aucun texte explicatif permanent ; une échéance affichée à la fois ; aucune référence
+visible figée avant UX-P. Escalade anticipée, seuls motifs : un fait du code qui contredit ce chantier (fichier et ligne), la mesure du
 lot P1 qui invalide la politique des fills (D1), un changement de périmètre, de budget ou d'autorité, la ligne
 d'arrêt.
 
-*Taille, une estimation.* 2 350 à 3 400 lignes (code et tests), 14 à 20 PR, 10 à 15 jours ; marge 1,5× ; **ligne
-d'arrêt au jour 20** depuis le premier commit de P1. Checkpoints de Vincent, seuls : la ratification de cette
-révision ; **UX-P** (écrans réels de P2 et P4, avant tout figement de référence) ; le GO Testnet de V8 – V12 (§5). Pas
+*Taille, une estimation.* 2 500 à 3 550 lignes (code et tests), 15 à 21 PR, 11 à 16 jours ; marge 1,5× ; **ligne
+d'arrêt au jour 22** depuis le premier commit de P1. Checkpoints de Vincent, seuls : la ratification de cette
+révision ; **UX-P** (écrans réels de P2 et P4, avant tout figement de référence) ; le GO Testnet de V8 – V13 (§5). Pas
 de retour par lot ni par test.
 
 *Arbitrages* (restitution §11). Décidés par Vincent le 2026-10-19 : D1 fills successifs jusqu'à la fin de l'entrée
 (repli « fin au premier fill » si V9 révèle une repose de Target fragile) ; D2 la feuille Entry sur la page Trade dès
 la première livraison, bornée au plan ; D3 M3 fait partie du premier usage Mainnet, donc de `F` ; D4 M3 après M1 et
-M2, avant la campagne de mutations sur `F` ; D5 le stop attaché au parent, à éprouver, sans repli automatique.
+M2, avant la campagne de mutations sur `F` ; D5 le stop attaché au parent, à éprouver, sans repli automatique ; le
+modèle en deux décisions, « déclencheur puis limite persistante » compris, une limite unique.
 **Aucun arbitrage matériel ne reste.** Les actes de Vincent : la ratification de cette révision sur sa tête ; le GO
-de mesure sans remplissage ; le GO Testnet de V8 – V12 ; sa décision sur le changement de risque si l'épreuve de
+de mesure sans remplissage ; le GO Testnet de V8 – V13 ; sa décision sur le changement de risque si l'épreuve de
 l'option 1 échoue.
 
 ## 4 · La provenance des preuves : le code exécuté et la tête finale
@@ -442,6 +469,7 @@ Vincent fait chaque Approve, chaque Confirm et chaque geste. Claude relit chaque
 | V10 *(M3, dépend du marché)* | Entrée après le déclencheur | Confirmée pendant l'attente ; rien sur Testnet avant la clôture ; envoyée après, dans les plafonds, sans second clic |
 | V11 *(M3)* | Close ou stop avec un reliquat vivant | Le reliquat annulé d'abord ; aucune réouverture ; position à plat, plus aucun ordre |
 | V12 *(M3)* | Redémarrage du négociant avec un ordre au carnet | État exact relu ; aucun doublon ; stops conservés |
+| V13 *(M3, dépend du marché)* | Cassure puis retest : la limite posée après le déclencheur | Confirmée pendant l'attente ; rien sur Testnet avant la clôture ; la limite posée après, lue au carnet au prix confirmé alors que le marché est au-delà ; remplie au retour du prix, protégée — ou annulée ; Long et Short |
 
 - **V1 à V4 se jouent sur une ou deux positions.** C'est Vincent qui fait le geste ; ils ne dépendent pas du
   marché. Chacune de ces positions exerce aussi, sur `E`, l'entrée, la protection et le suivi.
@@ -449,8 +477,8 @@ Vincent fait chaque Approve, chaque Confirm et chaque geste. Claude relit chaque
   rapporté comme non exercé, et Vincent tranche (A2).
 - **V7 est utile, pas exigé.** La Target est un ordre déclencheur côté exchange, comme le stop exercé sept fois.
   Son absence est une limite dite au dossier.
-- **V8 à V12 se jouent après M3**, sous un GO de campagne distinct ou le même prolongé, avec les Approve, Confirm et
-  Cancel de Vincent ; aucun trade forcé ; V10 dépend du marché et n'est jamais forcé. **Les mesures du lot P1** : sans remplissage (marge réservée par un ordre au carnet,
+- **V8 à V13 se jouent après M3**, sous un GO de campagne distinct ou le même prolongé, avec les Approve, Confirm et
+  Cancel de Vincent ; aucun trade forcé ; V10 et V13 dépendent du marché et ne sont jamais forcés. **Les mesures du lot P1** : sans remplissage (marge réservée par un ordre au carnet,
   `oid` et statut de l'enfant attaché, son sort à l'annulation du parent) sous un **GO de mesure** minimal et distinct — un
   ordre GTC loin du prix avec son enfant, relu puis annulé, une journée ; un tel ordre peut quand même remplir, le
   négociant tourne, un fill serait une position admise et protégée ; avec remplissage (délai fill → stop, pose de
@@ -495,7 +523,7 @@ ratification de ce plan, A1 et A2 (Vincent)
   → M1 et M1b (construction autorisée par la ratification) → /checkpoint Testnet sur E (GO de Vincent)
        ├→ V1 – V7, sept jours au plus (GO de campagne de Vincent)
        └→ M2, hors ligne
-  → M3 (après le merge de M1 et M2) → UX-P (Vincent) → /checkpoint Testnet, V8 – V12 (GO de Vincent)
+  → M3 (après le merge de M1 et M2) → GO de mesure (Vincent) → UX-P (Vincent) → /checkpoint Testnet, V8 – V13 (GO de Vincent)
   → campagne de mutations sur F, M3 compris (GO de Vincent pour la machine éphémère)
   → dossier → revue indépendante → GO de capital (Vincent) → /checkpoint Mainnet
 ```
@@ -505,7 +533,8 @@ ratification de ce plan, A1 et A2 (Vincent)
 | Construire M1, M1b et M2, merger sous `docs/LIVRAISON.md` | la ratification de ce plan |
 | Construire M3 (lots P1 – P5), merger sous `docs/LIVRAISON.md` | la ratification de la révision 3 |
 | Figer une référence visible de M3 | la validation UX-P de Vincent sur les écrans réels |
-| Déployer M3 sur Testnet, ouvrir V8 – V12 | le GO de Vincent par `/checkpoint` |
+| Les mesures sans remplissage du lot P1 (un ordre GTC loin du prix, relu puis annulé) | le GO de mesure de Vincent par `/checkpoint` |
+| Déployer M3 sur Testnet, ouvrir V8 – V13 | le GO de Vincent par `/checkpoint` |
 | Déployer `E` sur Testnet, ouvrir la campagne V1 – V7 | le GO de Vincent par `/checkpoint` |
 | Créer la machine éphémère | le GO de Vincent |
 | Une PR `deploy/` (unités, clé par réseau) | la ratification de Vincent, PR par PR |
@@ -515,9 +544,9 @@ ratification de ce plan, A1 et A2 (Vincent)
 | Toute opération Mainnet, toute clé, tout dépôt | le GO de capital de Vincent |
 
 - **Budget, une estimation** : M1 600 à 900 lignes, M1b 200 à 350, M2 700 à 1 100, soit 1 500 à 2 350 lignes ;
-  10 à 14 PR ; 9 à 13 jours de construction, plus la fenêtre de marché. **M3** : 2 350 à 3 400 lignes, 14 à 20 PR,
-  10 à 15 jours, marge 1,5×, comptés à part depuis le premier commit de P1.
-- **Ligne d'arrêt** : jour 15 de construction pour M1 – M2, jour 20 pour M3, ou un second rouge d'une même cause. Dans les deux cas : rapport
+  10 à 14 PR ; 9 à 13 jours de construction, plus la fenêtre de marché. **M3** : 2 500 à 3 550 lignes, 15 à 21 PR,
+  11 à 16 jours, marge 1,5×, comptés à part depuis le premier commit de P1.
+- **Ligne d'arrêt** : jour 15 de construction pour M1 – M2, jour 22 pour M3, ou un second rouge d'une même cause. Dans les deux cas : rapport
   avec la tête exacte et ce qui manque, puis attente.
 
 ---

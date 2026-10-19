@@ -184,15 +184,17 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    derniers parcours exercés sur Testnet, mutations du chemin d'ordre actuel, dossier final avec le contrat de
    capital R5. **RATIFIÉ par Vincent le 2026-10-19** : autorité unique de la finalisation ; construction de M1,
    M1b et M2 en cours. *Vincent* : A1 (adopter le texte R5), A2 (stratégies du premier usage), puis chaque GO
-   nommé au §8 du plan. **Révision 3 préparée le 2026-10-19 (Fable) : M3, l'entrée préparée** — une limite qui
-   repose (GTC au prix scellé) ou un envoi après le déclencheur dans des plafonds scellés, fills successifs protégés
+   nommé au §8 du plan. **Révision 3 préparée le 2026-10-19 (Fable) : M3, l'entrée préparée** — quand envoyer (à la
+   confirmation, ou après le déclencheur de la version) × comment entrer (à l'instant borné, ou une limite
+   persistante au prix confirmé, posée maintenant ou après le déclencheur), fills successifs protégés
    jusqu'à la fin de l'entrée, reliquat annulé avant toute sortie ; restitution `openinterests-reviews/35-prepared-entry/`
-   (onze planches, auto-revue) ; 2 350 – 3 400 lignes, 14 – 20 PR, 10 – 15 jours, ligne d'arrêt au jour 20 ;
+   (onze planches, auto-revue) ; 2 500 – 3 550 lignes, 15 – 21 PR, 11 – 16 jours, ligne d'arrêt au jour 22 ;
    démarre après le merge de M1 et M2, avant la campagne de mutations sur `F`. *Vincent* : D1 – D5 décidés le
    2026-10-19 sans ratifier le contrat (fills successifs, feuille Entry, M3 dans `F`, avant la campagne de mutations,
-   stop attaché à éprouver sans repli automatique) ; restitution révision 4 (deux parcours continus en quatre blocs,
-   B = entrée immédiate bornée, mesures avec et sans remplissage) ; aucun arbitrage matériel restant ; ratification de
-   la révision 3 sur sa tête, GO de mesure, UX-P, GO Testnet V8 – V12.
+   stop attaché à éprouver sans repli automatique) ; restitution révision 5 (le modèle corrigé : quand envoyer × comment
+   entrer ; repli = limite posée maintenant, cassure = entrée au déclencheur bornée, cassure puis retest = limite
+   persistante posée après le déclencheur ; trois parcours continus) ; aucun arbitrage matériel restant ; ratification
+   de la révision 3 sur sa tête, GO de mesure, UX-P, GO Testnet V8 – V13.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
