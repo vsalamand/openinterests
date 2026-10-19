@@ -35,7 +35,11 @@ class Suite:
         self.expire_a, self.appels = expire_a, 0
         self.verrou = threading.Lock()
 
-    def __call__(self, root, timeout=None):
+    def __call__(self, root, timeout=None, scope="machine"):
+        #: THE ORDER PATH'S CLEAN RUN (one per tree, before the machine's) is green and is not counted: these scenes
+        #: count the machine's calls, as before the scopes
+        if scope == "order_path" and all((root / f).read_bytes() == (M.REPO / f).read_bytes() for f in FICHIERS):
+            return {"fallen": [], "summary": "10 passed", "secondes": 0.1}
         with self.verrou:
             self.appels += 1
             if self.appels == self.expire_a:
@@ -347,7 +351,7 @@ def test_the_key_names_the_file_the_suite_actually_ran_on(tmp_path,
     du fichier que la suite a trouvé sur le disque."""
     vus, vraie = [], Suite()
 
-    def suite(root, timeout=None):
+    def suite(root, timeout=None, scope="machine"):
         vus.extend(hashlib.sha256((root / f).read_bytes()).hexdigest()
                    for f in FICHIERS
                    if (root / f).read_bytes() != (M.REPO / f).read_bytes())

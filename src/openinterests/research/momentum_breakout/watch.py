@@ -25,6 +25,13 @@ from openinterests.research.paper.telegram_text import _b, esc
 from . import trader as T
 from .testnet import qty_text
 
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
 D = Decimal
 WATCH = "watch.json"
 
@@ -61,7 +68,7 @@ def _line(p: dict) -> str:
 
 
 def stopped_text(since_ms: int, held: "list | None") -> str:
-    lines = ["⚠️ " + _b("Testnet trader stopped")
+    lines = ["⚠️ " + _b(f"{_said()} trader stopped")
              + esc(f" · since {local_time(since_ms // 1000, seconds=True)}")]
     if held is None:
         lines.append(esc("The exchange could not be read: the protection is not checked."))
@@ -76,7 +83,7 @@ def stopped_text(since_ms: int, held: "list | None") -> str:
 
 
 def resumed_text() -> str:
-    return _b("Testnet trader running again") + esc(" · it reconciles and resumes the follow.")
+    return _b(f"{_said()} trader running again") + esc(" · it reconciles and resumes the follow.")
 
 
 def run(root, *, read, send, now_ms: int) -> "str | None":

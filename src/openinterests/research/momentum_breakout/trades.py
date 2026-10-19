@@ -32,7 +32,7 @@ FILLS_FILE = "web-fills.json"
 # -- Testnet's fills -------------------------------------------------------------------
 
 def _read_fills(address, *, timeout=8) -> list:
-    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(
+    req = urllib.request.Request(market.circuit_info(), data=json.dumps(
         {"type": "userFills", "user": address}).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
@@ -71,7 +71,7 @@ FUNDING_PAGE = 500
 
 
 def _read_funding(address, start_ms, *, timeout=8) -> list:
-    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(
+    req = urllib.request.Request(market.circuit_info(), data=json.dumps(
         {"type": "userFunding", "user": address, "startTime": int(start_ms)}).encode(),
         headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -155,7 +155,7 @@ def read_book(body, *, timeout=5):
 
 
 def _post(body, *, timeout=5):
-    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(body).encode(),
+    req = urllib.request.Request(market.circuit_info(), data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
@@ -337,7 +337,7 @@ def positions_body(fiches, *, marks, capture, book=None) -> str:
                      + f'<span class="col">{h(price_text(stop)) if stop is not None else _amber("none")}</span>'
                      + cell(at) + cell(to))
         body += ui._row(f, "position", price=price, volume=volume, figure=figure, fig_class=fig_class,
-                        grey=False, href=ui.page_href(f), net="test", extra_cols=extra, sub_html=sub)
+                        grey=False, href=ui.page_href(f), net=market.net_tag(), extra_cols=extra, sub_html=sub)
     if not held:
         body += '<div class="empty">No position open.</div>'
     #: EIGHT COLUMNS ON A DESKTOP (lot 2): narrower, the status left to the row's own « Open »

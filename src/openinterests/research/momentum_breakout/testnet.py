@@ -38,9 +38,21 @@ from . import intention as l4
 from . import record as rec
 from . import telegram as tg
 
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
 D = Decimal
-NETWORK = "testnet"
-VENUE = rec.EXECUTION_VENUE
+
+
+def venue() -> str:
+    """WHERE AN EXECUTION TAKES PLACE, frozen on its declaration (Vincent, 2026-09-30): the circuit's network
+    (Mainnet readiness plan, M1) — « Hyperliquid Testnet » or « Hyperliquid Mainnet », both in `record.VENUES`."""
+    from . import network
+    return f"Hyperliquid {network.label(network.current())}"
 #: HYPERLIQUID'S MINIMUM ORDER VALUE (documented, class A): an order worth
 #: less is rejected, so a fiche or a Target sale under it is never built.
 MIN_NOTIONAL_USD = D(10)
@@ -221,7 +233,7 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
     fiche = dict(base, hash="")
     t = plan.get("target")
     fiche.update({
-        "account": account, "network": NETWORK,
+        "account": account, "network": _network(),
         #: THE FICHE SEALS CAPS (2026-10-04): the order is sent within them,
         #: at the Testnet ask read when it leaves (`dans_les_plafonds`).
         "order_type": "limit IOC 0.2 % over the Testnet ask read when the order leaves, at "
@@ -241,8 +253,16 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
     return sealed(fiche), ""
 
 
+def _network() -> str:
+    from . import network
+    return network.current()
+
+
 def is_testnet(proposee) -> bool:
-    return isinstance(proposee, dict) and proposee.get("network") == NETWORK \
+    """A Momentum plan's order on the circuit's network. A former Momentum plan executes on Testnet only (Mainnet
+    readiness plan, M1: only a recommendation is an order on Mainnet)."""
+    from . import network
+    return isinstance(proposee, dict) and proposee.get("network") == network.TESTNET == _network() \
         and tg.is_momentum(proposee)
 
 
@@ -273,7 +293,7 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
         return (f"an order on {coin} has an outcome not confirmed yet: nothing is sent "
                 f"until it is")
     if not listed:
-        return f"{coin} is not listed on Testnet"
+        return f"{coin} is not listed on {_said()}"
     if mark is None:
         return "no price could be read"
     m = D(str(mark))
@@ -389,7 +409,7 @@ def _px(x) -> str:
 
 
 def _head(number: int, coin: str, what: str) -> str:
-    return _b(f"{label(number)} {coin} · {what}") + esc(" · Testnet")
+    return _b(f"{label(number)} {coin} · {what}") + esc(f" · {_said()}")
 
 
 #: ONE MESSAGE AFTER CONFIRM, edited as the trade goes (Vincent, 2026-10-04:
@@ -495,7 +515,7 @@ def exited(number: int, coin: str, *, reason: str, res: dict, page=None) -> str:
 
 
 def alert(number: int, coin: str, what: str) -> str:
-    return "⚠️ " + _b(f"{label(number)} {coin} · {what}") + esc(" · Testnet")
+    return "⚠️ " + _b(f"{label(number)} {coin} · {what}") + esc(f" · {_said()}")
 
 
 # -- the dashboard: what Testnet did, per plan ---------------------------------------------
@@ -558,7 +578,7 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     and buy at it at most."""
     from .targets import rr as rr_of
     coin = fiche["instrument"]
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), "",
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_said()} order"), "",
              esc(tg.side_word(fiche, quote))]
     n = tg.numbers(fiche, price=price)
     if quote is not None:
@@ -603,6 +623,6 @@ def decided(proposee: dict, number: int, *, approved: bool) -> str:
     never a fill — the outcome follows in its own messages."""
     coin = proposee["coin"]
     if approved:
-        return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(" · Testnet"),
+        return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_said()}"),
                           esc("The order is being sent; its outcome follows here.")])
     return _b(f"{label(number)} {coin} · rejected") + esc(" · no order")

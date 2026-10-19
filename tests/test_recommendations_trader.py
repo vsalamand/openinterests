@@ -547,7 +547,7 @@ def _go(tmp_path, digest):
 
 
 @pytest.mark.parametrize("path, old, new", [
-    ("scripts/machine/momentum_trader.py", 'NETWORK = "testnet"', 'NETWORK = "testnet"  # changed'),
+    ("scripts/machine/momentum_trader.py", 'GATE_WITHDRAWAL_USDC = 1.0', 'GATE_WITHDRAWAL_USDC = 1.0  # changed'),
     ("scripts/machine/strategies_engine.py", "def warm_spot(", "def warm_spot_("),
     ("src/openinterests/research/strategies/binance_usdm.json", "{", "{ ", ),
 ], ids=["trader-entry", "engine-entry", "binance-table"])

@@ -85,6 +85,13 @@ from . import record as rec
 from . import telegram as tg
 from . import testnet as tn
 
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
 log = logging.getLogger(__name__)
 
 D = Decimal
@@ -119,10 +126,35 @@ SEND_DIVERGENCE, ALERT_DIVERGENCE = Decimal("0.01"), Decimal("0.02")
 REPEAT = "(sent again after a restart — it may repeat an earlier message) "
 
 
-def paths(root) -> dict:
-    base = Path(root) / TESTNET_DIR
+def paths(root, net: "str | None" = None) -> dict:
+    """The circuit's files, apart per network (Mainnet readiness plan, M1): `testnet/` (`TESTNET_DIR`) or
+    `mainnet/` — the GO, the journal, the trades log and the state of that network only."""
+    from . import network
+    base = Path(root) / (net or network.current())
     return {"dir": base, "journal": base / JOURNAL, "trades": base / TRADES,
             "state": base / STATE, "go": base / GO}
+
+
+class ElsewhereUnread(ExecutionRefusal):
+    """The other network's trades log exists and cannot be read: whether a trade is open there is UNKNOWN."""
+
+
+def open_elsewhere(root, net: str) -> list:
+    """THE TRADES STILL OPEN ON THE OTHER NETWORK (Mainnet readiness plan, M1): filled and never closed in that
+    network's trades log. A position is managed on the network it was opened on — never on the other: while one is
+    open there, this network opens no new entry (`open_campaign`). NO LOG is no trade; a log that EXISTS AND DOES
+    NOT READ is `ElsewhereUnread` — UNKNOWN is never FLAT (independent review, 2026-10-19)."""
+    from . import network
+    path = paths(root, network.other(net))["trades"]
+    if not path.exists() and not path.is_symlink():
+        return []
+    try:
+        lines = [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+    except (OSError, ValueError) as exc:
+        raise ElsewhereUnread(f"the {network.other(net)} trades log could not be read ({type(exc).__name__}): "
+                              "whether a trade is open there is unknown — no new entry here") from None
+    closed = {l.get("intention_id") for l in lines if l.get("event") == "closed"}
+    return sorted({l["intention_id"] for l in lines if l.get("event") == "entry" and l["intention_id"] not in closed})
 
 
 def read_state(root, now_ms: int) -> "dict | None":
@@ -141,9 +173,9 @@ def read_state(root, now_ms: int) -> "dict | None":
 class Trader:
     def __init__(self, *, root, approval_dir, executor, send, clock=time.time,
                  runner_factory=None, gate=None, mainnet_post=None, pacer=None,
-                 agent_address=None, edit=None):
+                 agent_address=None, edit=None, network=None):
         self.root, self.approval = Path(root), Path(approval_dir)
-        self.p = paths(root)
+        self.p = paths(root, network)
         self.p["dir"].mkdir(parents=True, exist_ok=True)
         self.ex = executor
         self.tx = executor.transport
@@ -347,6 +379,9 @@ class Trader:
         why = self._undeclared()
         if why:
             return self._close_campaign(why)
+        why = self._elsewhere()
+        if why:
+            return self._close_campaign(why)
         why = self._agent_is_the_accounts()
         if why:
             return self._close_campaign(why)
@@ -363,6 +398,20 @@ class Trader:
         self._note("campaign_open", campaign=self.go["campaign"])
         return {"open": True}
 
+    def _elsewhere(self) -> "str | None":
+        """A TRADE OPEN, OR UNKNOWN, ON THE OTHER NETWORK closes this network's campaign: no new entry here; the
+        positions admitted on this network are still managed and closed (Mainnet readiness plan, M1)."""
+        from . import network
+        net = self.p["dir"].name
+        try:
+            left = open_elsewhere(self.root, net)
+        except ElsewhereUnread as exc:
+            return str(exc)
+        if left:
+            return (f"{len(left)} trade(s) still open on {network.other(net)} ({', '.join(left)}): a position is "
+                    f"managed on its own network — no new entry on {net}")
+        return None
+
     def _agent_is_the_accounts(self) -> "str | None":
         """The key signs as an agent of THIS account, on Testnet (public
         `userRole`); otherwise why not. Nothing is signed to learn it."""
@@ -375,10 +424,10 @@ class Trader:
         try:
             role = self.tx._info({"type": "userRole", "user": agent})
         except Exception as exc:                            # noqa: BLE001
-            return f"the agent's role could not be read on Testnet ({type(exc).__name__})"
+            return f"the agent's role could not be read on {_said()} ({type(exc).__name__})"
         user = (role.get("data") or {}).get("user", "") if isinstance(role, dict) else ""
         if role.get("role") != "agent" or user.lower() != self.account.lower():
-            return "the key is not an agent of the Testnet account named by the GO"
+            return f"the key is not an agent of the {_said()} account named by the GO"
         return None
 
     def _close_campaign(self, why: str) -> dict:
@@ -397,6 +446,11 @@ class Trader:
             return False
         ok, why = campaign.disarmed_for(self.ex.journal.read(), self.go["campaign"])
         if not ok:
+            self._close_campaign(why)
+            return False
+        why = self._elsewhere()
+        if why:
+            #: A TRADE OPENED, OR A LOG UNREADABLE, ON THE OTHER NETWORK SINCE: no new entry here (M1)
             self._close_campaign(why)
             return False
         why = self._undeclared()
@@ -468,7 +522,7 @@ class Trader:
                 continue
             number = signal_number(ident)
             if stale:
-                self._no_trade(prop, "it was confirmed while the Testnet trader was not "
+                self._no_trade(prop, f"it was confirmed while the {_said()} trader was not "
                                      "running; confirm a new card", out)
                 continue
             self._send_one(prop, number, out)
@@ -484,7 +538,7 @@ class Trader:
     def _send_one(self, prop, number: int, out) -> None:
         ident, coin = prop["intention_id"], prop["coin"]
         if not self._campaign_still_open():
-            return self._no_trade(prop, f"the Testnet campaign is not open ({self.why_closed})",
+            return self._no_trade(prop, f"the {_said()} campaign is not open ({self.why_closed})",
                                   out)
         plan_id = self._plan_id(prop)
         try:
@@ -509,14 +563,16 @@ class Trader:
         except Exception as exc:                            # noqa: BLE001
             return self._no_trade(prop, f"the state could not be read ({type(exc).__name__})",
                                   out)
-        main = self._mainnet_mid(coin)
+        #: THE TWO NETWORKS' PRICE MATCH IS TESTNET'S OWN RULE (Mainnet readiness plan, M1): on Mainnet, one price
+        on_testnet = _said() == "Testnet"
+        main = self._mainnet_mid(coin) if on_testnet else None
         in_flight = [c for c, o in orders.items() if o["coin"] == coin
                      and o["closed"] is None and o["phase"] != RECONCILED]
         why = tn.why_no_trade(plan=plan, mark=mark, positions=reading["positions"],
                               open_orders=reading["open"],
                               undetermined=exposure.get(coin) is UNDETERMINED,
                               in_flight=in_flight, listed=listed, mainnet=main,
-                              divergence=SEND_DIVERGENCE,
+                              divergence=SEND_DIVERGENCE if on_testnet else None,
                               numbers={t["coin"]: t["number"] for t in self._trades()})
         if why:
             return self._no_trade(prop, why, out)
@@ -533,7 +589,7 @@ class Trader:
         try:
             ask = self._bid(coin) if short else self._ask(coin)
         except Exception as exc:                            # noqa: BLE001
-            return self._no_trade(prop, f"the Testnet book could not be read ({type(exc).__name__})",
+            return self._no_trade(prop, f"the {_said()} book could not be read ({type(exc).__name__})",
                                   out)
         szd = self._meta()[coin][0]
         #: THE FREE MARGIN, read once: the quote's leverage is checked on it, then set on it (2026-10-13)
@@ -565,7 +621,7 @@ class Trader:
             if any(l.get("event") == "target" and l.get("cloid") == prop["cloid"]
                    for l in self.ex.journal.read()):
                 self._say(f"{ident}:uncertain", tn.alert(number, coin, (
-                    "order outcome uncertain — nothing new on this contract until Testnet "
+                    f"order outcome uncertain — nothing new on this contract until {_said()} "
                     "confirms it")), alert=True)
                 return
             return self._no_trade(prop, str(exc)[:200], out)
@@ -574,7 +630,7 @@ class Trader:
         if issue.get("nature") != "exchange":
             #: CONSUMED, NOTHING SENT: the runner proved it (the window closed,
             #: or the breaker refused the order before the network).
-            return self._no_trade(prop, f"nothing reached Testnet ({issue.get('raison') or issue.get('issue')})", out)
+            return self._no_trade(prop, f"nothing reached {_said()} ({issue.get('raison') or issue.get('issue')})", out)
         out["sent"].append(ident)
         #: THE THREE PRICES KEPT APART (2026-10-04): the ask read, the limit sent
         #: and — later — the fill.
@@ -717,7 +773,7 @@ class Trader:
                     continue                                # a passing failure: said only if it lasts
                 self._say(f"{t['ident']}:error:{int(first)}", tn.alert(t["number"], t["coin"], (
                     f"the trader has not managed this trade for {int(self.clock() - first) // 60} "
-                    f"min ({type(exc).__name__}) — check the Testnet position")), alert=True)
+                    f"min ({type(exc).__name__}) — check the {_said()} position")), alert=True)
 
     def _manage_one(self, t) -> None:
         ident, number, coin = t["ident"], t["number"], t["coin"]
@@ -727,7 +783,7 @@ class Trader:
         plan = self._plan_of(t["prop"])
         if coin not in self._meta():
             self._say(f"{ident}:unlisted", tn.alert(number, coin, (
-                "the contract is not served on Testnet any more — its orders are left as "
+                f"the contract is not served on {_said()} any more — its orders are left as "
                 "they are; check the position")), alert=True)
             return
         szd, mark = self._meta()[coin]
@@ -738,7 +794,7 @@ class Trader:
             episode = sum(1 for l in self.ex.journal.read() if l.get("event") == "undetermined"
                           and not l.get("resolved") and l.get("coin") == coin)
             self._say(f"{ident}:uncertain:{episode}", tn.alert(number, coin, (
-                "an order outcome is not confirmed by Testnet — nothing new on this "
+                f"an order outcome is not confirmed by {_said()} — nothing new on this "
                 "contract until it is")), alert=True)
             return
         if entry["filled"] <= _EPS:
@@ -757,7 +813,9 @@ class Trader:
 
     def _divergence(self, t, mark) -> None:
         """An open trade whose Testnet price drifts more than 2 % from
-        Mainnet's: one alert per episode, the levels unchanged."""
+        Mainnet's: one alert per episode, the levels unchanged. Testnet's own rule: on Mainnet, one price (M1)."""
+        if _said() != "Testnet":
+            return
         main = self._mainnet_mid(t["coin"])
         if main is None or mark is None:
             return
@@ -1320,7 +1378,7 @@ class Trader:
             recs.note(self.root, t["plan_id"], {"kind": "filled", "intention_id": t["ident"], "at_ms": at_ms,
                                                 "entry_price": str(avg.quantize(D("0.00000001")).normalize()),
                                                 "size": tn.qty_text(size), "risk_taken_usd": str(risk),
-                                                "venue": tn.VENUE})
+                                                "venue": tn.venue()})
             return
         #: AT CONFIRM, NO CROSSING OF THE ENTRY LEVEL IS REQUIRED (Vincent,
         #: 2026-10-02), and the approval exists by construction: neither is
@@ -1328,7 +1386,7 @@ class Trader:
         off = [w for w in admin.off_plan(plan, avg, at_ms)
                if w not in (rec.OFF_PLAN[3], rec.OFF_PLAN[4])]
         values = {"at_ms": at_ms, "entry_price": str(avg.quantize(D("0.00000001")).normalize()),
-                  "size": tn.qty_text(size), "venue": tn.VENUE, "off_plan": off,
+                  "size": tn.qty_text(size), "venue": tn.venue(), "off_plan": off,
                   "risk_taken_usd": str(risk),
                   #: A SHARE OF THE ALLOCATED CAPITAL the order was sized on (Vincent, 2026-10-13); an order sent
                   #: before the profile carried none: its own reference capital, as it was sized then
@@ -1450,7 +1508,8 @@ class BaseUnread(Exception):
 
 def _is_order(proposee) -> bool:
     """A Testnet order of the common circuit: a Momentum plan's, or a recommendation's."""
-    return tn.is_testnet(proposee) or (rt.is_recommendation(proposee) and proposee.get("network") == tn.NETWORK)
+    from . import network
+    return tn.is_testnet(proposee) or (rt.is_recommendation(proposee) and proposee.get("network") == network.current())
 
 
 def journal_for(root) -> Journal:

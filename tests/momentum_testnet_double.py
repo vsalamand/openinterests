@@ -171,6 +171,8 @@ class Book:
 
     def http(self, body):
         kind = body["type"]
+        if kind == "allMids":                       # the reference mid a market exit starts from (M1)
+            return {c: str(m) for c, m in self.marks.items()}
         if kind == "meta":
             return {"universe": [{"name": c, "szDecimals": self.szd[c],
                                   "maxLeverage": self.max_leverage.get(c, 10)}
@@ -292,7 +294,7 @@ class StrictSigner:
         raise AssertionError("market_close is not a verb of the execution layer")
 
     def _slippage_price(self, name, is_buy, slippage, px=None):
-        m = self.book.marks[name]
+        m = D(str(px)) if px else self.book.marks[name]
         return float(m * (1 + D(str(slippage))) if is_buy else m * (1 - D(str(slippage))))
 
     def cancel_by_cloid(self, name, cloid):

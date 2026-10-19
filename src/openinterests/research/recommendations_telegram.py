@@ -41,6 +41,12 @@ log = logging.getLogger(__name__)
 KEY = "rec:"
 PREFIX = "paper-rec"
 NETWORK = "paper"
+
+
+def _circuit() -> str:
+    """The circuit's network (Mainnet readiness plan, M1): the network a recommendation's order goes to."""
+    from openinterests.research.momentum_breakout import network
+    return network.current()
 LISTS = "telegram/lists.json"
 #: THE LIST AFTER ITS CARDS' PICTURES (Vincent, 2026-10-16: a card opened right after its list waited up to ~45 s for
 #: the pictures, drawn beside it): a new list's recommendations each with its picture, or seen by a pictures' run that
@@ -147,7 +153,7 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
     side = tg.side_word(r)
     #: THE STRATEGY FIRST, on its own line (Vincent, 2026-10-10: « identifier facilement la stratégie »)
     lines = [_b(esc(r["strategy"]["name"])),
-             _b(f"{label(number)} {coin} · {side}") + esc(" · Testnet order" if testnet else " · recommendation"),
+             _b(f"{label(number)} {coin} · {side}") + esc(f" · {_said()} order" if testnet else " · recommendation"),
              f"⏰ Valid until {_b(tg._deadline(r['valid_until_ms'], _ms(r['issued_at'])))}"]
     if r.get("status") != "open":
         lines.append(_b("⛔ " + esc(f"Closed: the recommendation {r.get('status')}.")))
@@ -224,7 +230,7 @@ def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | 
     """A SHORT's confirmation screen, in Momentum's grammar (`testnet.confirmation`): the order Confirm
     sends — exactly the quote shown (2026-10-12), a sale at its limit at least."""
     coin = r["instrument"]
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), "", esc(tg.side_word(r, quote))]
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_said()} order"), "", esc(tg.side_word(r, quote))]
     #: THE ORDER IN THE CARD'S LINES, as a long's confirmation (Vincent, 2026-10-13): Price, Entry, Size, then
     #: Stop loss, Target, RR — the size once
     got = trade_lines(r, price, testnet=True, quote=quote)
@@ -495,6 +501,13 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
 from openinterests.research.activations import DIRECTIONS  # noqa: E402 — the circuit's, one definition
 
 
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
+
 def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decimals: int, url=None, root=None):
     """THE TESTNET ORDER PROPOSAL of a recommendation, typed as Momentum's (`testnet.fiche_for`): the
     caps the order is sent within — a float limit (the worst entry, representable, rounded down) and a
@@ -518,31 +531,34 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     risk = D(str(plan["risk_budget"]["usd"])).quantize(D("0.01"))
     fiche = dict(base, hash="")
     fiche.update({
-        "account": account, "network": tn.NETWORK,
-        "order_type": ((f"limit IOC 0.2 % under the Testnet bid read when the order leaves, at least the sell "
+        "account": account, "network": _circuit(),
+        "order_type": ((f"limit IOC 0.2 % under the {_said()} bid read when the order leaves, at least the sell "
                         if r["direction"] == "short" else
-                        f"limit IOC 0.2 % over the Testnet ask read when the order leaves, at most the buy ")
+                        f"limit IOC 0.2 % over the {_said()} ask read when the order leaves, at most the buy ")
                        + f"limit; sized {pct:f} % at risk at that limit on the base re-read then; any quantity "
                          f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),
         #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it
         "notional_estimate": f"at most {fmt_usd(tn.allocated(plan))}",
         "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"]),
-        "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on Testnet",
+        "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on {_said()}",
         #: THE RULE AFTER THE FILL, SEALED (lot 6b): approving the order approves it; a hold adds nothing
         "expected_return": (f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "
                             f"{r['target']['price']}, or it exits at the stop" + xr.sealed(r.get("exit_rule"))),
-        "fees": "Hyperliquid Testnet taker fee on each fill, read from the fills",
-        "stop_rule": f"{r['stop']} · a stop order is placed on Testnet as soon as any quantity is filled, "
+        "fees": f"Hyperliquid {_said()} taker fee on each fill, read from the fills",
+        "stop_rule": f"{r['stop']} · a stop order is placed on {_said()} as soon as any quantity is filled, "
                      f"sized to the position",
-        "unbounded_residual": "Testnet funds — no real capital",
+        #: TRUE ON ITS NETWORK ONLY (M1): Testnet's funds are no capital; Mainnet's are
+        "unbounded_residual": ("Testnet funds — no real capital" if _said() == "Testnet"
+                               else "real capital — a gap past the stop is not bounded"),
     })
     return sealed(fiche), ""
 
 
 #: WHY A RECOMMENDATION WAS ONLY THAT, while it lasted: once the circuit can take it, it is proposed
 #: anew as a Testnet order (Momentum's `notify._upgrade`, BRENTOIL 2026-10-04)
-TRANSIENT = ("Testnet orders are off", "the Testnet campaign is not open", "Testnet could not be read")
+TRANSIENT = tuple(x for n in ("Testnet", "Mainnet")       # the circuit's network, said either way (M1)
+                  for x in (f"{n} orders are off", f"the {n} campaign is not open", f"{n} could not be read"))
 AGAIN = "again-requests.jsonl"
 AGAIN_STATE = "telegram/again.json"
 
@@ -581,9 +597,9 @@ def no_order_reason(root, now_ms: int) -> str:
     from openinterests.research.momentum_breakout import trader
     state = trader.read_state(root, now_ms)
     if not state:
-        return "Testnet orders are off"
+        return f"{_said()} orders are off"
     if not state.get("open"):
-        return "the Testnet campaign is not open"
+        return f"the {_said()} campaign is not open"
     return "the common order circuit is not delivered yet"
 
 
@@ -678,13 +694,13 @@ class Notifier:
         state, sizes = circuit["state"], circuit["sizes"]
         now_s = self.now_ms // 1000
         if not state:
-            why = "Testnet orders are off"
+            why = f"{_said()} orders are off"
         elif sizes is not None and r["instrument"] not in sizes:
-            why = f"{r['instrument']} is not listed on Testnet"
+            why = f"{r['instrument']} is not listed on {_said()}"
         elif not state.get("open"):
-            why = "the Testnet campaign is not open"
+            why = f"the {_said()} campaign is not open"
         elif sizes is None:
-            why = "Testnet could not be read"
+            why = f"{_said()} could not be read"
         else:
             fiche, why = testnet_proposal(r, number, now_s, account=state["account"],
                                           sz_decimals=sizes[r["instrument"]], url=self.url, root=self.root)
@@ -947,7 +963,7 @@ class Notifier:
         for r in rs:
             price = None
             try:
-                if built[r["id"]].get("network") == tn.NETWORK:
+                if built[r["id"]].get("network") == _circuit():
                     if test is None:
                         meta, ctxs = self._testnet_info({"type": "metaAndAssetCtxs"})
                         test = {a["name"]: c.get("markPx") for a, c in zip(meta["universe"], ctxs)}

@@ -26,7 +26,6 @@ PROFILE = "profile.json"
 ACCOUNT_CACHE = "profile-account.json"
 #: AT MOST ONE FULL READ PER FIVE MINUTES (the page renders every minute)
 READ_EVERY_MS = 5 * 60 * 1000
-TESTNET_INFO = "https://api.hyperliquid-testnet.xyz/info"
 #: THE ACCOUNT MODES Hyperliquid answers (`userAbstraction`), as the page names them
 MODES = {"disabled": "Standard", "default": "Standard", "unifiedAccount": "Unified",
          "portfolioMargin": "Portfolio margin", "dexAbstraction": "Dex abstraction"}
@@ -192,7 +191,10 @@ def attach(root, plan: dict) -> dict:
 
 # -- the account's read ------------------------------------------------------------------------
 
-def _post(body: dict, *, url=TESTNET_INFO, timeout=5):
+def _post(body: dict, *, url=None, timeout=5):
+    """One read of the circuit's network (Mainnet readiness plan, M1), or of `url`."""
+    from .market import circuit_info
+    url = url or circuit_info()
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())

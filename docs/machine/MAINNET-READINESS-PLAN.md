@@ -247,6 +247,11 @@ le code, pas l'estimation.
 
 ### M3 — L'entrée préparée : une limite qui repose, ou un envoi après le déclencheur
 
+> **Révision 3 RATIFIÉE par Vincent le 2026-10-19** (« OK ratifié par moi »), sur la tête `d90815f7` de la PR #1053,
+> après la revue indépendante favorable du même jour — **budget et ligne d'arrêt au jour 22 compris**. La ratification
+> autorise la construction de M3 (lots P1 – P5) sous `docs/LIVRAISON.md`, M1 et M2 étant mergés. Elle ne donne aucun GO
+> de mesure, Testnet, Mainnet, déploiement, compte ni capital : chacun reste nommé au §8.
+
 *Ajouté en révision 3 (brief de Vincent du 2026-10-19 ; restitution consolidée de Fable
 `openinterests-reviews/35-prepared-entry/`, README et onze planches). Vincent lève pour ce seul chantier l'exclusion
 « toute nouvelle fonctionnalité » du §0 ; M3 n'ouvre aucun autre chantier produit. Les faits de code cités sont

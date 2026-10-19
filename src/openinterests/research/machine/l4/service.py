@@ -64,8 +64,15 @@ from .deciding import Decideur
 from .emission import Emetteur
 from .cards import CARTES, CarteWriter
 from .motif import MOTIFS, MotifWriter
-from .rendering import FORMAT_UTC
+from .rendering import FORMAT_UTC, est_testnet
 from .reponse import Repondeur
+
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
 
 INTENTIONS, DECISIONS = "intentions.jsonl", "decisions.jsonl"
 
@@ -147,19 +154,10 @@ def configuration(environ) -> dict:
 
 
 def testnet_reader():
-    """`body → json` against Hyperliquid Testnet's public `info`: no key."""
-    import json
-    import urllib.request
-
-    from ..hl_transport import ENDPOINTS
-
-    def read(body):
-        request = urllib.request.Request(
-            ENDPOINTS["testnet"] + "/info", data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=10) as answer:
-            return json.load(answer)
-    return read
+    """`body → json` against the circuit's network's public `info`, no key (Mainnet readiness plan, M1: the one
+    reader, `network.reader`)."""
+    from ...momentum_breakout import network
+    return network.reader()
 
 
 #: A Testnet price read serves again this long (the web's panel and the card's refusals read it together)
@@ -334,7 +332,7 @@ class Service:
         #: the press — an alert, never a refusal; in memory, never written.
         out = {**fiche, "exposure_at_press": mb_risk.exposure(
             store.all(), fiche, self._testnet_plans())}
-        if proposition.get("network") == "testnet":
+        if est_testnet(proposition):
             out["testnet_busy"] = self._testnet_busy(proposition) or self._not_in_service(out)
         return self._with_budget(out)
 
@@ -469,7 +467,7 @@ class Service:
         out = {**recs.as_plan(r, now_ms, recs.events_of(self._momentum, rec_id),
                               attempt=(proposition or {}).get("intention_id")),
                "entry": {"at": r["issued_at"]}, "recommendation": r, "price": price}
-        if (proposition or {}).get("network") == "testnet":
+        if est_testnet(proposition or {}):
             out["testnet_busy"] = self._testnet_busy(proposition) or self._not_in_service(out)
         return self._with_budget(out)
 
@@ -603,7 +601,7 @@ class Service:
             lien = f"{self._dashboard_url.rstrip('/')}/pair.html#{self.web.sessions.issue_code()}"
             texte = (_b("Decide on the dashboard") + "\n"
                      + esc("Open this link on your phone, within 10 minutes, once: it lets "
-                           "that phone Approve, Confirm and Reject Testnet orders there.")
+                           f"that phone Approve, Confirm and Reject {_said()} orders there.")
                      + f'\n\n<a href="{esc(lien)}">Sign in on this phone ›</a>')
         try:
             self._transport.send_message(self._jeton, self._chat, texte, html=True)

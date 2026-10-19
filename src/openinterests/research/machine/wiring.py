@@ -112,9 +112,11 @@ class _CloidSigner:
                 name, is_buy, sz, px, slippage, cloid=_cloid(cloid),
                 builder=builder)
         agressif = signataire._slippage_price(name, is_buy, slippage, px)
-        return signataire.order(
+        answer = signataire.order(
             name, is_buy, sz, agressif, {"limit": {"tif": "Ioc"}},
             reduce_only=True, cloid=_cloid(cloid), builder=builder)
+        #: LA LIMITE ENVOYÉE, rendue au transport pour le journal (Mainnet readiness plan, M1 : la preuve de Close)
+        return dict(answer, limit_px=agressif) if isinstance(answer, dict) else answer
 
     def cancel_by_cloid(self, name, cloid):
         return self._signataire.cancel_by_cloid(name, _cloid(cloid))

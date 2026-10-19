@@ -32,6 +32,13 @@ from openinterests.research.strategies import editor as ed  # noqa: E402
 from openinterests.research.strategies import preview as pv  # noqa: E402
 from openinterests.research.strategies import store  # noqa: E402
 
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
 log = logging.getLogger("strategy-editor")
 
 
@@ -39,7 +46,7 @@ def _testnet(body: dict) -> dict:
     import json
     import urllib.request
     from openinterests.research.momentum_breakout import market
-    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(body).encode(),
+    req = urllib.request.Request(market.circuit_info(), data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=5) as r:
         return json.loads(r.read())
@@ -63,7 +70,7 @@ def account(root, *, pacer=None, post=_testnet, clock=time.time) -> "dict | None
     try:
         body = post({"type": "clearinghouseState", "user": address})
         return {"value": str(Decimal(body["marginSummary"]["accountValue"])),
-                "withdrawable": str(Decimal(body["withdrawable"])), "at_ms": int(clock() * 1000), "network": "Testnet"}
+                "withdrawable": str(Decimal(body["withdrawable"])), "at_ms": int(clock() * 1000), "network": f"{_said()}"}
     except Exception as exc:                            # noqa: BLE001
         log.warning("account unread: %s", type(exc).__name__)
         return None
