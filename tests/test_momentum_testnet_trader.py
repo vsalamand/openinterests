@@ -26,7 +26,7 @@ from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4 import service as S
 from openinterests.research.machine.prelive import REFUSED_PERMISSION
 from openinterests.research.machine.wiring import _CloidSigner, _SignedTransport
-from openinterests.research.momentum_breakout import campaign, notify
+from openinterests.research.momentum_breakout import campaign, network, notify
 from openinterests.research.momentum_breakout import record as rec
 from openinterests.research.momentum_breakout import risk
 from openinterests.research.momentum_breakout import telegram as tg
@@ -111,7 +111,8 @@ class TN:
         self.trader.cycle()
 
     def write_go(self, **over):
-        go = {"campaign": CAMPAIGN, "network": "testnet", "account": ACCOUNT,
+        #: the GO names the circuit's network, as Vincent's does (`OI_NETWORK`; the suite's is Testnet)
+        go = {"campaign": CAMPAIGN, "network": network.current(), "account": ACCOUNT,
               "modules_sha256": campaign.modules_digest(),
               "not_before": utc(self.sc.t - 60), "not_after": utc(self.sc.t + 7 * 86400)}
         go.update(over)
@@ -133,7 +134,9 @@ class TN:
         self.edits.append((mid, text))
 
     def new_trader(self):
-        tx = _SignedTransport("testnet", account_address=ACCOUNT,
+        #: the transport on the circuit's network, as `scripts/machine/momentum_trader.py` builds it (the double)
+        net = network.current()
+        tx = _SignedTransport(net, account_address=ACCOUNT, i_know_this_is_real=net == network.MAINNET,
                               signer=_CloidSigner(self.book.signer), http=self.book.http)
         ex = Executor(Journal(self.p["journal"]), tx, candidate=tg.STRATEGY_ID)
         return T.Trader(root=self.sc.root, approval_dir=self.sc.approval, executor=ex,
