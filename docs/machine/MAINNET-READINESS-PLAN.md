@@ -1,8 +1,9 @@
 # Finaliser le produit swing pour son premier usage Mainnet — plan borné
 
 *Révision 3, 2026-10-19 (un chantier M3 — l'entrée préparée — ajouté sur le brief de Vincent du même jour, restitution
-`openinterests-reviews/35-prepared-entry/` ; la révision 3 attend sa ratification sur sa tête exacte ; tout le reste
-est le texte ratifié). Révision 2.2, 2026-10-19 (aucun montant fixe : les paramètres économiques sont ceux du Profil, Vincent ; la révision 2.1 avait précisé le contrat et la conservation des preuves). La révision 2 consolide la révision 1 (#1045) avec la revue indépendante du même jour, favorable
+`openinterests-reviews/35-prepared-entry/` révision 2 : protection pendant une panne comme choix de risque, sortie et
+reliquat sans attente, plafonds tenus ensemble ; la révision 3 attend sa ratification sur sa tête exacte ; tout le
+reste est le texte ratifié). Révision 2.2, 2026-10-19 (aucun montant fixe : les paramètres économiques sont ceux du Profil, Vincent ; la révision 2.1 avait précisé le contrat et la conservation des preuves). La révision 2 consolide la révision 1 (#1045) avec la revue indépendante du même jour, favorable
 aux deux chantiers : le choix du réseau sur le parcours commun et l'extension du catalogue de mutations.
 **Une fois ratifié par Vincent, ce plan est l'autorité unique de cette finalisation** (Vincent, 2026-10-19 : sans
 nouvelle fonctionnalité, sans nouveau cycle de cadrage, sans mandat supplémentaire). Il ne rouvre aucun chantier
@@ -265,8 +266,10 @@ exécute sans second clic, protège la position et le tient informé. Deux inten
 `tif` ; absents = parcours immédiat, inchangé octet pour octet) : réseau, compte, marché, sens ; version et
 configuration (B : l'identité de la configuration armée) ; condition d'envoi (aucune, ou la clôture de l'unité
 d'entrée qui passe le critère Entry) ; `limit_px` (A : prix exact ; B : prix maximal), `quantity` (A : exacte ; B :
-plafond = risque ÷ |prix maximal − stop|), `risk_to_stop` (le seul invariant de B : une clôture plus basse achète
-plus de coins pour le même risque) ; stop (niveau, ou règle gelée quand il dépend du fill) ; Target (niveau ou
+plafond = risque maximal ÷ |prix plafond − stop|, la quantité au prix plafond), `risk_to_stop` (un **maximum**, jamais une
+dépense : à l'envoi, quantité = min(plafond, risque max ÷ |limite − stop|), donc risque réel ≤ maximum — plafond
+11,41, stop 10,42, risque max 5,00 : 5,05 AVAX ; à 10,95, 5,05 AVAX et 2,68 $ de risque, jamais 9,43 ; Long : limite ≤
+plafond, stop < limite ; Short : limite ≥ plancher, stop > limite ; les trois bornes tiennent ensemble) ; stop (niveau, ou règle gelée quand il dépend du fill) ; Target (niveau ou
 règle) ; `not_after` (A : validité de la recommandation ; B : fin de l'attente de la configuration). Un `cloid`, un
 envoi au plus (`_refuse_a_known_identifier`) ; l'envoi réel est `dans_les_plafonds` (`l4/approved_order.py`) ; un
 ordre inadmissible à l'envoi (prix au-delà du plafond, configuration invalidée, marché occupé, version hors service,
@@ -279,29 +282,41 @@ fills sont lus par `oid` à chaque réconciliation et **chaque quantité remplie
 réelle : `_protect`), la Target reposée à chaque accroissement pour la quantité tenue (`_target_again`) ; **fills
 successifs acceptés jusqu'à la fin de l'entrée** (fill complet, échéance, annulation vérifiée, invalidation, retrait
 de version, GO clos, sortie), où R et risque initial se figent sur la moyenne et la quantité finales ; la règle après
-fill compte depuis le premier fill ; **toute sortie annule d'abord le reliquat d'entrée, vérifié** — le défaut actuel
-de `_exit` (seuls les ordres reduce-only sont annulés, `trader.py:1000-1003`) devient un test avant d'être corrigé ;
-un fill tardif après la sortie est fermé au marché reduce-only, jamais re-protégé ; une annulation demandée n'est
-pas obtenue : « cancelling » et marché occupé jusqu'à la lecture d'un statut terminal ; un changement du Profil ne
+fill compte depuis le premier fill ; **à toute sortie (stop exécuté, Close, Reduce, règle), l'annulation du reliquat
+et la sortie partent dans le même cycle, et la sortie n'attend jamais la réponse de l'annulation** (reduce-only, sur
+une lecture fraîche) — le défaut actuel de `_exit` (seuls les ordres reduce-only sont annulés, `trader.py:1000-1003`)
+devient un test avant d'être corrigé ; le stop reste tant que la position n'est pas lue à plat ; « closing » tant que
+le reliquat n'est pas lu terminal ; un fill tardif est fermé au marché reduce-only, jamais re-protégé ; « Closed » à
+plat et reliquat terminal ; une annulation sans réponse rend le marché indéterminé **sans** interdire la sortie
+reduce-only (règle du 2026-09-02), la protection intacte, la réconciliation concluant par `orderStatus(cloid)` ; un changement du Profil ne
 redimensionne jamais une autorisation — devenue inadmissible, elle est révoquée avec son motif ; un ordre au carnet et
 une autorisation B comptent dans « un trade par marché » et dans les contrôles de marge (engagements lus dans
 `intentions.jsonl`, marge réservée par Hyperliquid mesurée au lot P1) ; une autorisation survit au redémarrage du
 négociant (la règle « confirmed while the trader was not running » ne s'applique qu'au parcours immédiat) ;
 `modify` et le dead man's switch de Hyperliquid (il annule les stops) ne sont pas utilisés.
 
-*Panne, dite et non masquée.* Fermer l'application ne change rien. Service arrêté : l'ordre A reste au carnet (GTC,
-sans expiration côté exchange), **un fill pendant l'arrêt n'est protégé qu'à la reprise** ; une échéance passée
-pendant l'arrêt est annulée à la reprise ; B n'envoie rien sur une clôture passée. Reprise : réconciliation, aucun
-doublon, stops lus jamais annulés en bloc. Les TP/SL attachés au parent (enfants au fill complet seulement, annulés
-avec un parent partiel) sont écartés de la première livraison. Le délai fill → stop d'un ordre au carnet est mesuré
-sur Testnet, pas revendiqué.
+*Panne : un choix de risque (D5).* Fermer l'application ne change rien. Service arrêté : l'ordre A reste au carnet
+(GTC, sans expiration côté exchange) et le stop est posé par le service ; un reboot du VPS ne redémarre pas le
+négociant (unité jamais activée, clé en mémoire). **Mécanisme minimal retenu, option 1** : l'ordre A part avec un
+stop attaché au parent (`bulk_orders`, `grouping: normalTpsl`, déclencheur marché au niveau du stop, taille fixe = celle
+du parent, `cloid` à nous, journalisé `stop` sur l'accusé), posé par Hyperliquid au fill complet, que `_protect` lit
+comme un stop qui convient ou remplace nouveau-d'abord. Limites démontrées : rien au fill partiel ; annulé avec un
+parent partiel annulé ; marché à 10 % de glissement ; le statut de l'enfant avant le fill n'est pas documenté et un
+statut inconnu rend le marché indéterminé → deux faits à établir sur Testnet au lot P1 (D6) avant de s'y fier, sinon
+option 0 (protection à la reprise seule), dite. Résiduel, à la décision de Vincent : option 1, un fill partiel
+pendant un arrêt ; option 0, tout fill pendant un arrêt. Une échéance passée pendant l'arrêt est annulée à la
+reprise ; B n'envoie rien sur une clôture passée. Reprise : réconciliation, aucun doublon, stops lus jamais annulés
+en bloc ; pas de dead man's switch.
 
 *Les lots et leurs preuves* (tests qui tombent sans le changement, mutations ciblées tuées, niveau « testnet » de
 `docs/LIVRAISON.md`) :
-- **P1 contrat et port** — champs scellés, `tif`, fin d'entrée au journal du négociant, mesures Testnet (marge d'un
-  ordre au carnet, délai fill → stop) ; preuves : fiche A/B validée et hashée ; GTC pour A, IOC inchangé pour
-  l'immédiat ; `expires_after` toujours remis à `None` ; scène « repose · fills successifs · annulation croisant un
-  fill » sur l'exécuteur ;
+- **P1 contrat et port** — champs scellés, `tif`, fin d'entrée au journal du négociant, stop attaché au parent, et
+  les trois mesures Testnet **sous leur GO** (D6 : un GO de mesure minimal et distinct — un ordre GTC loin du prix avec
+  son enfant, relu puis annulé, aucune position —, ou tout dans V8 – V9 ; aucun ordre réel avant) : marge réservée par
+  un ordre au carnet, `oid` et statut de l'enfant avant le fill, délai fill → stop ; preuves : fiche A/B validée et
+  hashée ; GTC pour A, IOC inchangé pour l'immédiat ; `expires_after` toujours remis à `None` ; scène « repose · fills
+  successifs · annulation croisant un fill · annulation sans réponse pendant Close » ; les trois bornes tenues
+  ensemble, Long et Short ;
 - **P2 vie de l'ordre A** — états, expiration, invalidation, retrait, GO, Profil, reliquat annulé avant toute sortie,
   Target par accroissement, R à la fin, reprise, messages ; mutations « sortie sans annuler le reliquat », « R figé au
   premier fill », « annulation crue sans lecture » tuées ;
@@ -310,7 +325,10 @@ sur Testnet, pas revendiqué.
   sur les autorisations ; Long et Short ; mutations « plafond ignoré », « envoi sur une clôture passée » tuées ;
 - **P4 surfaces** — feuille Entry sur la page Trade, Positions › Orders (groupe, pas de page), Telegram (le message
   du trade édité), choix « Limit » dans la feuille Entry du Builder (une version existante ne change pas sans Apply),
-  fixtures et références après UX-P, auto-revue de product designer ;
+  la simplification décidée par Vincent le 2026-10-19 (revue product designer indépendante 3/5 : aucune phrase
+  explicative ni répétition ; la condition dans Why, le prix dans Entry ; position et reliquat distincts dans le bloc
+  existant ; Cancel seul ; le comptage des positions sans stop gardé dans le résumé de Positions), fixtures et
+  références après UX-P, auto-revue de product designer ;
 - **P5 preuves de bout en bout** — catalogue de mutations réancré (M2 d'abord), scénarios V8 – V12 (§5), dossier.
 
 *Fichiers et propriétaire.* `machine/l4/intention.py`, `proposal.py`, `approved_order.py`, `service.py`, `reponse.py` ;
@@ -335,10 +353,11 @@ d'arrêt au jour 20** depuis le premier commit de P1. Checkpoints de Vincent, se
 révision ; **UX-P** (écrans réels de P2 et P4, avant tout figement de référence) ; le GO Testnet de V8 – V12 (§5). Pas
 de retour par lot ni par test.
 
-*Arbitrages portés par la ratification* (restitution §11) : D1 fills successifs jusqu'à la fin de l'entrée (repli
-« fin au premier fill » si V9 révèle une repose de Target fragile) ; D2 la feuille Entry sur la page Trade dès la
-première livraison, bornée au plan ; D3 M3 fait partie du premier usage Mainnet, donc de `F` ; D4 M3 après M1 et M2,
-avant la campagne de mutations sur `F`.
+*Arbitrages* (restitution §11). Décidés par Vincent le 2026-10-19 : D1 fills successifs jusqu'à la fin de l'entrée
+(repli « fin au premier fill » si V9 révèle une repose de Target fragile) ; D2 la feuille Entry sur la page Trade dès
+la première livraison, bornée au plan ; D3 M3 fait partie du premier usage Mainnet, donc de `F` ; D4 M3 après M1 et
+M2, avant la campagne de mutations sur `F`. Portés par la ratification de cette révision : **D5** le résiduel de
+protection pendant une panne (option 1 recommandée) ; **D6** le GO des mesures du lot P1 (GO de mesure recommandé).
 
 ## 4 · La provenance des preuves : le code exécuté et la tête finale
 
@@ -413,7 +432,10 @@ Vincent fait chaque Approve, chaque Confirm et chaque geste. Claude relit chaque
 - **V7 est utile, pas exigé.** La Target est un ordre déclencheur côté exchange, comme le stop exercé sept fois.
   Son absence est une limite dite au dossier.
 - **V8 à V12 se jouent après M3**, sous un GO de campagne distinct ou le même prolongé, avec les Approve, Confirm et
-  Cancel de Vincent ; aucun trade forcé ; V10 dépend du marché et n'est jamais forcé. Le parcours immédiat est rejoué
+  Cancel de Vincent ; aucun trade forcé ; V10 dépend du marché et n'est jamais forcé. **Les mesures du lot P1** (marge réservée par
+  un ordre au carnet, statut de l'enfant attaché avant le fill, délai fill → stop) exigent un ordre réel : un **GO de
+  mesure** minimal et distinct (un ordre GTC loin du prix avec son enfant, relu puis annulé, aucune position, une
+  journée) ou V8 – V9 ; aucune campagne n'est ouverte, aucun ordre réel avant l'un de ces GO (D6). Le parcours immédiat est rejoué
   tel quel, références inchangées.
 
 ## 6 · La campagne complète de mutations, sur la machine éphémère existante
