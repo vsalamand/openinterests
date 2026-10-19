@@ -184,7 +184,12 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    derniers parcours exercés sur Testnet, mutations du chemin d'ordre actuel, dossier final avec le contrat de
    capital R5. **RATIFIÉ par Vincent le 2026-10-19** : autorité unique de la finalisation ; construction de M1,
    M1b et M2 en cours. *Vincent* : A1 (adopter le texte R5), A2 (stratégies du premier usage), puis chaque GO
-   nommé au §8 du plan.
+   nommé au §8 du plan. **Révision 3 préparée le 2026-10-19 (Fable) : M3, l'entrée préparée** — une limite qui
+   repose (GTC au prix scellé) ou un envoi après le déclencheur dans des plafonds scellés, fills successifs protégés
+   jusqu'à la fin de l'entrée, reliquat annulé avant toute sortie ; restitution `openinterests-reviews/35-prepared-entry/`
+   (onze planches, auto-revue) ; 2 350 – 3 400 lignes, 14 – 20 PR, 10 – 15 jours, ligne d'arrêt au jour 20 ;
+   démarre après le merge de M1 et M2, avant la campagne de mutations sur `F`. *Vincent* : ratification de la
+   révision 3 sur sa tête (D1 – D4 portés), UX-P, GO Testnet V8 – V12.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;

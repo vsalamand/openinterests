@@ -13,6 +13,12 @@ prime sur toute ligne contraire du brief, reproduit ensuite tel que ratifié. Au
 commits et textes d'interface en anglais. Les planches ne sont pas des écrans réels : leurs valeurs
 sont illustratives, la validation se fait sur les vrais écrans.*
 
+> **Note du 2026-10-19 (révision 3 du plan Mainnet, M3 — l'entrée préparée, à ratifier).** La règle « l'ordre d'entrée
+> reste une limite IOC exécutée dans l'instant, reliquat annulé, aucun ordre d'entrée ne reste au carnet » reste vraie
+> pour l'entrée **à la confirmation**. Pour les entrées « Limit » et « Trigger » autorisées par Vincent, elle devient
+> celle de `docs/machine/MAINNET-READINESS-PLAN.md` §3 M3 : une limite GTC au prix scellé, ou un envoi au déclencheur
+> dans les plafonds scellés. Ce chantier n'est pas rouvert ; rien d'autre n'y change.
+
 ## 0bis · Conditions de construction (priment sur le brief)
 
 1. **Décisions D1 – D5 : validées.** D1 les dix planches sur l'UX actuelle, en une validation
