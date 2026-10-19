@@ -53,6 +53,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
 log = logging.getLogger(__name__)
 D = Decimal
 
@@ -300,13 +307,14 @@ class Desk:
         try:
             got = s._prix_testnet(f["instrument"])
         except Exception:                                   # noqa: BLE001
-            return "Testnet could not be read"
+            return f"{_said()} could not be read"
         if got is None:
-            return f"{f['instrument']} is not listed on Testnet"
+            return f"{f['instrument']} is not listed on {_said()}"
         mainnet = self._mainnet(f)
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,
-                               mainnet=None if mainnet is None else mainnet[0],
+                               #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no match to check
+                               mainnet=None if mainnet is None or _said() != "Testnet" else mainnet[0],
                                divergence=DIVERGENCE)
 
     def _recommendation_reason(self, f, proposition) -> str:
@@ -321,7 +329,7 @@ class Desk:
         except Exception:                                   # noqa: BLE001
             listed = True
         if not listed:
-            return f"{f['instrument']} is not listed on Testnet"
+            return f"{f['instrument']} is not listed on {_said()}"
         return s._testnet_busy(proposition) or tg.no_order_reason(proposition)
 
     def _testnet_price_refusal(self, f) -> "str | None":
@@ -337,7 +345,8 @@ class Desk:
         mainnet = self._mainnet(f)
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,
-                               mainnet=None if mainnet is None else mainnet[0],
+                               #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no match to check
+                               mainnet=None if mainnet is None or _said() != "Testnet" else mainnet[0],
                                divergence=DIVERGENCE)
 
     def state(self, plan_id) -> dict:
@@ -405,12 +414,12 @@ class Desk:
             #: THE REASON NOW, not the one written when it was proposed (BRENTOIL,
             #: proposed while the campaign was closed, 2026-10-04).
             if ":" in f["instrument"]:
-                now = ("builder-deployed markets (« xyz: ») are not executed on Testnet yet; "
+                now = (f"builder-deployed markets (« xyz: ») are not executed on {_said()} yet; "
                        "the plan stays a recommendation")
             else:
                 now = self._recommendation_reason(f, proposition)
             #: ONE SHORT LINE BESIDE THE DISABLED APPROVE (Vincent, 2026-10-13)
-            short = ("Not listed on Testnet" if ":" in f["instrument"] or "not listed on Testnet" in now
+            short = (f"Not listed on {_said()}" if ":" in f["instrument"] or f"not listed on {_said()}" in now
                      else now[:1].upper() + now[1:])
             return {**out, "panel": "recommendation", "short": short,
                     "say": f"Recommendation only — no order can be sent: {now}.",
@@ -421,7 +430,7 @@ class Desk:
         #: THE STRATEGY'S MINIMUM RR AT ENTRY IN ITS OWN WORDS (Vincent, 2026-10-16): « RR 1.7 under this strategy's
         #: minimum 2 », at Testnet's price here, at the quote's exact limit below
         refusal = (testnet if entry_rr.is_rr_refusal(testnet)
-                   else f"Testnet refuses this order now: {testnet}." if testnet
+                   else f"{_said()} refuses this order now: {testnet}." if testnet
                    else refus_d_entree(proposition, prix=prix, fenetre=fenetre))
         pending = (proposition["nonce"], s._approbateur) in s.repondeur._premiers
         #: SHOWN = SENT (Vincent, 2026-10-12): before Approve, the order the size rule gives now (« peek »);
@@ -584,10 +593,10 @@ class Desk:
         why = notify.again_refusal(f, decided=decided, trades=trades, now_ms=now_ms)
         if why is None:
             state = T.read_state(root, now_ms)
-            why = ("Testnet orders are off" if not state else
-                   None if state.get("open") else "the Testnet campaign is not open")
+            why = (f"{_said()} orders are off" if not state else
+                   None if state.get("open") else f"the {_said()} campaign is not open")
         if why is None and ":" in f["instrument"]:
-            why = "builder-deployed markets are not executed on Testnet yet"
+            why = f"builder-deployed markets are not executed on {_said()} yet"
         last = handled.get(asked[-1]["request_id"]) if asked else None
         return {**view, "again": why is None, "again_why": why,
                 **({"again_said": last[0].upper() + last[1:] + "."}

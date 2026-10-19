@@ -451,9 +451,13 @@ def account_menu(network: str) -> str:
             f'<div class="acctid">{h(who)}</div><a href="profile/capital/">Capital and risk</a></div></details>')
 
 
-def shell(title: str, active: str, body: str, *, network: str = "Testnet", tabs: bool = True) -> str:
+def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
-    its buttons held at the bottom, no tab bar (Vincent, 2026-10-05)."""
+    its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). The account menu names the circuit's network
+    (Mainnet readiness plan, M1)."""
+    if network is None:
+        from . import network as net
+        network = net.label(net.current())
     bar = "".join(f'<a class="{"on" if t == active else ""}" href="{href}">'
                   f'<svg viewBox="0 0 24 24" aria-hidden="true">{TAB_ICONS[t]}</svg>{t}</a>'
                   for t, href in TABS)

@@ -21,6 +21,13 @@ from openinterests.research import exit_rules as xr
 
 from . import ui
 
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
 D = Decimal
 h, price_text = ui.h, ui.price_text
 #: THE BLOCK'S NAME, validated by Vincent (2026-10-13)
@@ -361,7 +368,7 @@ def own_block(f, *, top) -> "str | None":
     into the page, overrode a desk that refused nothing (production copy, 2026-10-15: PYTH, STX, RSR « not listed on
     Testnet », their marks never read)."""
     if ":" in f["instrument"]:
-        return "not listed on Testnet"
+        return f"not listed on {_said()}"
     return f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None
 
 

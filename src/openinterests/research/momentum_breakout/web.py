@@ -28,6 +28,13 @@ from openinterests.research.paper import dashboard
 from . import chart, targets, ui
 from . import telegram as tg
 
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
 D = Decimal
 #: The small chart of a row: about five days of 4h closes.
 SPARK = 30
@@ -202,7 +209,7 @@ def _trade_block(f, p) -> list:
     from .pages import _px, at, paris
     coin = f["instrument"]
     price = "unavailable" if p["mark"] is None else _px(f, p["mark"])
-    trio = (f'<div class="trio"><div><b>{h(price)}</b><span>Testnet price</span></div>'
+    trio = (f'<div class="trio"><div><b>{h(price)}</b><span>{_said()} price</span></div>'
             f'<div><b class="{_cls(p["r"])}">{h(_r(p["r"]) if p["r"] is not None else "—")}</b>'
             f'<span>{h(_money(p["pnl"]) if p["pnl"] is not None else "result unavailable")}</span></div>'
             f'<div><b>{h(p["rr"])}</b><span>RR from the fill</span></div></div>')
@@ -470,8 +477,9 @@ def pair_page(rendered_ms: int) -> str:
     from . import pages
     body = (pages.UI + '<div class="hero"><h1>Decide on the dashboard</h1></div>'
             '<p class="note">No sign-in is needed: every browser that opens the dashboard '
-            'decides there. Testnet orders only: Mainnet is never decided here.</p>'
-            '<a class="back sec" href="index.html">Positions ›</a><div class="tail"></div>')
+            + ('decides there. Testnet orders only: Mainnet is never decided here.</p>' if _said() == "Testnet"
+               else 'decides there.</p>')
+            + '<a class="back sec" href="index.html">Positions ›</a><div class="tail"></div>')
     return pages.shell("Sign in", body, rendered_ms)
 
 
@@ -541,7 +549,7 @@ def watchlist(record) -> str:
 def positions_body(fiches, *, marks, candles_of) -> str:
     held = [f for f in fiches if open_trade(f)]
     head = (f'<div class="hero"><h1>{"Nothing open" if not held else "Positions"}</h1>'
-            + (f'<div class="kpi"><span class="k">{len(held)} open · Testnet</span></div>'
+            + (f'<div class="kpi"><span class="k">{len(held)} open · {_said()}</span></div>'
                if held else "") + '</div>')
     rows = []
     for f in sorted(held, key=lambda x: x["execution"]["declared"]["at"]):
@@ -581,7 +589,7 @@ def performance_body(fiches, summary) -> str:
     held = [f for f in momentum if open_trade(f)]
     net = sum((D(str(c["pnl_usd"])) for c in closed if c.get("pnl_usd") is not None), D(0))
     cum = sum((D(str(c["r"])) for c in closed if c.get("r") is not None), D(0))
-    out = ['<div class="group">Your trades · Hyperliquid Testnet</div>',
+    out = [f'<div class="group">Your trades · Hyperliquid {_said()}</div>',
            f'<div class="trio" style="margin-top:0"><div><b>{len(held)}</b><span>open</span></div>'
            f'<div><b>{len(closed)}</b><span>closed</span></div>'
            f'<div><b class="{_cls(net if closed else None)}">'

@@ -38,6 +38,13 @@ from . import intention as l4
 from . import record as rec
 from . import telegram as tg
 
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
 D = Decimal
 
 
@@ -286,7 +293,7 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
         return (f"an order on {coin} has an outcome not confirmed yet: nothing is sent "
                 f"until it is")
     if not listed:
-        return f"{coin} is not listed on Testnet"
+        return f"{coin} is not listed on {_said()}"
     if mark is None:
         return "no price could be read"
     m = D(str(mark))
@@ -402,7 +409,7 @@ def _px(x) -> str:
 
 
 def _head(number: int, coin: str, what: str) -> str:
-    return _b(f"{label(number)} {coin} · {what}") + esc(" · Testnet")
+    return _b(f"{label(number)} {coin} · {what}") + esc(f" · {_said()}")
 
 
 #: ONE MESSAGE AFTER CONFIRM, edited as the trade goes (Vincent, 2026-10-04:
@@ -508,7 +515,7 @@ def exited(number: int, coin: str, *, reason: str, res: dict, page=None) -> str:
 
 
 def alert(number: int, coin: str, what: str) -> str:
-    return "⚠️ " + _b(f"{label(number)} {coin} · {what}") + esc(" · Testnet")
+    return "⚠️ " + _b(f"{label(number)} {coin} · {what}") + esc(f" · {_said()}")
 
 
 # -- the dashboard: what Testnet did, per plan ---------------------------------------------
@@ -571,7 +578,7 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     and buy at it at most."""
     from .targets import rr as rr_of
     coin = fiche["instrument"]
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(" · Testnet order"), "",
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_said()} order"), "",
              esc(tg.side_word(fiche, quote))]
     n = tg.numbers(fiche, price=price)
     if quote is not None:
@@ -616,6 +623,6 @@ def decided(proposee: dict, number: int, *, approved: bool) -> str:
     never a fill — the outcome follows in its own messages."""
     coin = proposee["coin"]
     if approved:
-        return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(" · Testnet"),
+        return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_said()}"),
                           esc("The order is being sent; its outcome follows here.")])
     return _b(f"{label(number)} {coin} · rejected") + esc(" · no order")

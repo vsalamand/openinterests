@@ -67,6 +67,13 @@ from .motif import MOTIFS, MotifWriter
 from .rendering import FORMAT_UTC, est_testnet
 from .reponse import Repondeur
 
+
+def _said() -> str:
+    """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
+    plan, M1)."""
+    from openinterests.research.momentum_breakout import network
+    return network.label(network.current())
+
 INTENTIONS, DECISIONS = "intentions.jsonl", "decisions.jsonl"
 
 #: LES VARIABLES D'ENVIRONNEMENT, par leur NOM seulement. Le jeton et le
@@ -594,7 +601,7 @@ class Service:
             lien = f"{self._dashboard_url.rstrip('/')}/pair.html#{self.web.sessions.issue_code()}"
             texte = (_b("Decide on the dashboard") + "\n"
                      + esc("Open this link on your phone, within 10 minutes, once: it lets "
-                           "that phone Approve, Confirm and Reject Testnet orders there.")
+                           f"that phone Approve, Confirm and Reject {_said()} orders there.")
                      + f'\n\n<a href="{esc(lien)}">Sign in on this phone ›</a>')
         try:
             self._transport.send_message(self._jeton, self._chat, texte, html=True)
