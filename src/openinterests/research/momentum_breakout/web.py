@@ -35,6 +35,24 @@ def _said() -> str:
     from openinterests.research.momentum_breakout import network
     return network.label(network.current())
 
+
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
 D = Decimal
 #: The small chart of a row: about five days of 4h closes.
 SPARK = 30
@@ -209,7 +227,7 @@ def _trade_block(f, p) -> list:
     from .pages import _px, at, paris
     coin = f["instrument"]
     price = "unavailable" if p["mark"] is None else _px(f, p["mark"])
-    trio = (f'<div class="trio"><div><b>{h(price)}</b><span>{_said()} price</span></div>'
+    trio = (f'<div class="trio"><div><b>{h(price)}</b><span>{_pre()}price</span></div>'
             f'<div><b class="{_cls(p["r"])}">{h(_r(p["r"]) if p["r"] is not None else "—")}</b>'
             f'<span>{h(_money(p["pnl"]) if p["pnl"] is not None else "result unavailable")}</span></div>'
             f'<div><b>{h(p["rr"])}</b><span>RR from the fill</span></div></div>')
@@ -465,39 +483,30 @@ DECIDE_JS = r"""
 """
 
 
-#: THE NETWORK AT THE CONFIRM (independent review of the Mainnet screens, 2026-10-19): on a phone the network selector
-#: is off screen when one confirms, so off Testnet each confirm button names the network, on one line (Keep narrower),
-#: and the script's own « not listed on Testnet » says the circuit's network. No warning, no step. Testnet's pages are
-#: Vincent's validated references, byte for byte: the script and its style are rewritten for the other network only.
-_OFF_TESTNET = (('buttons(["confirm", "Confirm trade", off])', 'buttons(["confirm", "Confirm trade · {net}", off])'),
-                ("""(m.refused ? " disabled" : "") + '>Confirm</button>'""",
-                 """(m.refused ? " disabled" : "") + '>Confirm · {net}</button>'"""),
-                ('data-g="close_confirm">Confirm close</button>', 'data-g="close_confirm">Confirm close · {net}</button>'),
-                ('s.short !== "Not listed on Testnet"', 's.short !== "Not listed on {net}"'),
-                ('why = "not listed on Testnet";', 'why = "not listed on {net}";'))
-_OFF_TESTNET_CSS = ("<style>.decide[data-net] .row2 button,.bact .decide[data-net] .row2 button,"
-                    ".dock .decide[data-net] .row2 button{flex:1 1 auto;white-space:nowrap}</style>")
+#: MAINNET IS NEVER NAMED (Vincent, 2026-10-19, a global rule; his decision over the review's « Confirm · Mainnet »): the
+#: buttons keep their validated words on both networks; the script's own « not listed on Testnet » says where the order
+#: goes instead. Testnet's pages are Vincent's validated references, byte for byte: the script is rewritten off Testnet
+#: only.
+_OFF_TESTNET = (('s.short !== "Not listed on Testnet"', 's.short !== "Not listed on {where}"'),
+                ('why = "not listed on Testnet";', 'why = "not listed on {where}";'))
 
 
-def decide_js(net: str) -> str:
-    """The decision script as the circuit's network says it: Testnet's as validated, the other's with its name."""
+def decide_js(where: str) -> str:
+    """The decision script as the circuit's network says it: Testnet's as validated, otherwise with `where`."""
     js = DECIDE_JS
-    if net != "Testnet":
+    if where != "Testnet":
         for old, new in _OFF_TESTNET:
             assert js.count(old) == 1, old                  # a wording moved: the rewrite would silently miss it
-            js = js.replace(old, new.replace("{net}", net))
+            js = js.replace(old, new.replace("{where}", where))
     return js
 
 
 def decision_panel(f) -> str:
     """The panel's place on the page; its state is read live from the desk."""
-    net = _said()
-    if net == "Testnet":
-        return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
-                #: THE PANEL WAITS AS A SKELETON (2026-10-14), no sentence: the desk's answer draws it
-                f'<div class="oi-sk blk btn" aria-busy="true"></div></div><script>{DECIDE_JS}</script>')
-    return (f'{_OFF_TESTNET_CSS}<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}" data-net="{h(net)}">'
-            f'<div class="oi-sk blk btn" aria-busy="true"></div></div><script>{decide_js(net)}</script>')
+    return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
+            #: THE PANEL WAITS AS A SKELETON (2026-10-14), no sentence: the desk's answer draws it
+            f'<div class="oi-sk blk btn" aria-busy="true"></div></div><script>{decide_js(_where())}</script>')
+
 
 
 def pair_page(rendered_ms: int) -> str:
@@ -577,7 +586,7 @@ def watchlist(record) -> str:
 def positions_body(fiches, *, marks, candles_of) -> str:
     held = [f for f in fiches if open_trade(f)]
     head = (f'<div class="hero"><h1>{"Nothing open" if not held else "Positions"}</h1>'
-            + (f'<div class="kpi"><span class="k">{len(held)} open · {_said()}</span></div>'
+            + (f'<div class="kpi"><span class="k">{len(held)} open{" · " + _shown() if _shown() else ""}</span></div>'
                if held else "") + '</div>')
     rows = []
     for f in sorted(held, key=lambda x: x["execution"]["declared"]["at"]):
@@ -617,7 +626,7 @@ def performance_body(fiches, summary) -> str:
     held = [f for f in momentum if open_trade(f)]
     net = sum((D(str(c["pnl_usd"])) for c in closed if c.get("pnl_usd") is not None), D(0))
     cum = sum((D(str(c["r"])) for c in closed if c.get("r") is not None), D(0))
-    out = [f'<div class="group">Your trades · Hyperliquid {_said()}</div>',
+    out = [f'<div class="group">Your trades · Hyperliquid{" " + _shown() if _shown() else ""}</div>',
            f'<div class="trio" style="margin-top:0"><div><b>{len(held)}</b><span>open</span></div>'
            f'<div><b>{len(closed)}</b><span>closed</span></div>'
            f'<div><b class="{_cls(net if closed else None)}">'

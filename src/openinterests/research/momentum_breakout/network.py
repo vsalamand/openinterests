@@ -46,6 +46,28 @@ def label(network: str) -> str:
     return LABELS[network]
 
 
+#: THE NETWORK A SCREEN NAMES (Vincent, 2026-10-19, a global rule): « Testnet » only — it says the trade is not real —;
+#: Mainnet is never named in a journey, on a page, a button, a message or the account menu. A sentence that named the
+#: network says where the order goes instead (« Hyperliquid ») or drops the word.
+VENUE = "Hyperliquid"
+
+
+def shown(network: "str | None" = None) -> "str | None":
+    """« Testnet » on Testnet; None on Mainnet — never named."""
+    return LABELS[TESTNET] if (network or current()) == TESTNET else None
+
+
+def where(network: "str | None" = None) -> str:
+    """Where an order goes, in a sentence: « Testnet » on Testnet, « Hyperliquid » on Mainnet."""
+    return shown(network) or VENUE
+
+
+def prefix(network: "str | None" = None) -> str:
+    """« Testnet » before a noun on Testnet (« the Testnet campaign »), nothing on Mainnet (« the campaign »)."""
+    s = shown(network)
+    return f"{s} " if s else ""
+
+
 def info_url(network: str) -> str:
     from ..machine.hl_transport import ENDPOINTS
     return ENDPOINTS[network] + "/info"

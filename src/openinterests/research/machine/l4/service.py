@@ -74,6 +74,24 @@ def _said() -> str:
     from openinterests.research.momentum_breakout import network
     return network.label(network.current())
 
+
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
 INTENTIONS, DECISIONS = "intentions.jsonl", "decisions.jsonl"
 
 #: LES VARIABLES D'ENVIRONNEMENT, par leur NOM seulement. Le jeton et le
@@ -601,7 +619,7 @@ class Service:
             lien = f"{self._dashboard_url.rstrip('/')}/pair.html#{self.web.sessions.issue_code()}"
             texte = (_b("Decide on the dashboard") + "\n"
                      + esc("Open this link on your phone, within 10 minutes, once: it lets "
-                           f"that phone Approve, Confirm and Reject {_said()} orders there.")
+                           f"that phone Approve, Confirm and Reject {_pre()}orders there.")
                      + f'\n\n<a href="{esc(lien)}">Sign in on this phone ›</a>')
         try:
             self._transport.send_message(self._jeton, self._chat, texte, html=True)

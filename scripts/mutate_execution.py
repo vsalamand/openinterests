@@ -5746,7 +5746,7 @@ def this_trade"""},
      "old": """                              divergence=SEND_DIVERGENCE if on_testnet else None,""",
      "new": """                              divergence=SEND_DIVERGENCE,"""},
     {"property": "M2-réseau", "file": f"{MB}/web_decide.py", "what": "the desk refuses every Mainnet plan",
-     "old": '''            return f"{f['instrument']} is not listed on {_said()}"
+     "old": '''            return f"{f['instrument']} is not listed on {_where()}"
         #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
         on_testnet = _said() == "Testnet"
         mainnet = self._mainnet(f) if on_testnet else None
@@ -5754,7 +5754,7 @@ def this_trade"""},
                                undetermined=False, in_flight=[], listed=True,
                                mainnet=None if mainnet is None else mainnet[0],
                                divergence=DIVERGENCE if on_testnet else None)''',
-     "new": '''            return f"{f['instrument']} is not listed on {_said()}"
+     "new": '''            return f"{f['instrument']} is not listed on {_where()}"
         #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
         on_testnet = _said() == "Testnet"
         mainnet = self._mainnet(f) if on_testnet else None

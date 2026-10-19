@@ -39,6 +39,24 @@ def _said() -> str:
     from openinterests.research.momentum_breakout import network
     return network.label(network.current())
 
+
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
 log = logging.getLogger("strategy-editor")
 
 
@@ -70,7 +88,7 @@ def account(root, *, pacer=None, post=_testnet, clock=time.time) -> "dict | None
     try:
         body = post({"type": "clearinghouseState", "user": address})
         return {"value": str(Decimal(body["marginSummary"]["accountValue"])),
-                "withdrawable": str(Decimal(body["withdrawable"])), "at_ms": int(clock() * 1000), "network": f"{_said()}"}
+                "withdrawable": str(Decimal(body["withdrawable"])), "at_ms": int(clock() * 1000), "network": _where()}
     except Exception as exc:                            # noqa: BLE001
         log.warning("account unread: %s", type(exc).__name__)
         return None

@@ -1,7 +1,7 @@
-"""THE PAGES AND THE MESSAGES NAME THE CIRCUIT'S NETWORK (Mainnet readiness plan, M1, part 4).
+"""THE PAGES AND THE MESSAGES NAME TESTNET, NEVER MAINNET (Mainnet readiness plan, M1, part 4; Vincent 2026-10-19).
 
-On Testnet every text stays as validated (the references are unchanged). On Mainnet the same texts name Mainnet; a
-sentence true on Testnet only is not said there (« Testnet funds — no real capital », « Mainnet is never decided
+On Testnet every text stays as validated (the references are unchanged): « Testnet » says the trade is not real. On
+Mainnet no text names the network (a global rule, Vincent 2026-10-19); a sentence true on Testnet only is not said there (« Testnet funds — no real capital », « Mainnet is never decided
 here »); and Testnet's own rules — the price match between the two networks at the send, the drift alert on an open
 trade — do not apply: on Mainnet there is one price.
 """
@@ -16,12 +16,23 @@ from openinterests.research.momentum_breakout import testnet, ui, web
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
-@pytest.mark.parametrize("net, said", [("testnet", "Testnet"), ("mainnet", "Mainnet")])
-def test_the_messages_and_the_pages_name_the_circuit_s_network(net, said, monkeypatch):
-    monkeypatch.setenv("OI_NETWORK", net)
-    assert testnet._head(3, "BTC", "order sent").endswith(f" · {said}")
-    assert f'<summary>{said}' in ui.shell("Positions", "Positions", "")
-    assert any(t == f"{said} orders are off" for t in rt.TRANSIENT)
+def test_the_messages_and_the_pages_name_testnet(monkeypatch):
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    assert testnet._head(3, "BTC", "order sent").endswith(" · Testnet")
+    assert '<summary>Testnet' in ui.shell("Positions", "Positions", "")
+    assert "Testnet orders are off" in rt.TRANSIENT
+
+
+def test_on_mainnet_no_message_nor_menu_names_the_network(monkeypatch):
+    """Vincent, 2026-10-19: « il est hors de question d'afficher le nom du réseau […] ni nulle part ailleurs ». The
+    account menu names the account, « Account » when unread."""
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    assert testnet._head(3, "BTC", "order sent") == "<b>#3 BTC · order sent</b>"
+    shell = ui.shell("Positions", "Positions", "")
+    assert "Mainnet" not in shell and '<summary>Account' in shell
+    with ui.account("0x2e5000000000000000000000000000000000006ba7"):
+        assert "<summary>0x2e50…6ba7" in ui.shell("Positions", "Positions", "")
+    assert "orders are off" in rt.TRANSIENT and "the campaign is not open" in rt.TRANSIENT
 
 
 def test_a_sentence_true_on_testnet_only_is_not_said_on_mainnet(monkeypatch):
@@ -45,7 +56,7 @@ def test_the_drift_alert_is_testnet_s_own_rule(net, read, monkeypatch):
 
 @pytest.mark.parametrize("net, residual, where", [
     ("testnet", "Testnet funds — no real capital", "on Testnet"),
-    ("mainnet", "real capital — a gap past the stop is not bounded", "on Mainnet")])
+    ("mainnet", "real capital — a gap past the stop is not bounded", "on Hyperliquid")])
 def test_a_recommendation_s_sealed_order_names_its_network_and_a_true_residual(net, residual, where, monkeypatch,
                                                                              tmp_path):
     from openinterests.research.momentum_breakout import profile
@@ -114,7 +125,6 @@ def test_the_decision_script_says_no_network_of_its_own_off_testnet(monkeypatch)
     import re
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     panel = web.decision_panel({"plan_id": "p"})
-    assert re.findall(r'"[^"\n]*Testnet[^"\n]*"', panel) == []
-    assert panel.count("· Mainnet") == 3
+    assert re.findall(r'"[^"\n]*(?:Testnet|Mainnet)[^"\n]*"', panel) == []
     monkeypatch.setenv("OI_NETWORK", "testnet")
     assert web.DECIDE_JS in web.decision_panel({"plan_id": "p"}) and "data-net" not in web.decision_panel({"plan_id": "p"})

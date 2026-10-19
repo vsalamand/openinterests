@@ -1,7 +1,7 @@
-"""THE NETWORK AT THE CONFIRM (independent review of the Mainnet screens, 2026-10-19, IMPORTANT): on a phone the network
-selector leaves the screen when one confirms. On Mainnet the confirm buttons carry it — « Confirm trade · Mainnet »,
-« Confirm close · Mainnet », a gesture's « Confirm · Mainnet » —; no warning, no step added. On Testnet the validated
-words stay. The real page and the real desk on the double, in a headless browser; nothing reaches a network."""
+"""THE CONFIRMS KEEP THEIR VALIDATED WORDS ON BOTH NETWORKS (Vincent, 2026-10-19: « il est hors de question d'afficher le
+nom du réseau sur le bouton », over the review's « Confirm · Mainnet »). « Confirm trade », a gesture's « Confirm »,
+« Confirm close » — on Mainnet as on Testnet. The real page and the real desk on the double, in a headless browser;
+nothing reaches a network."""
 from __future__ import annotations
 
 import json
@@ -33,8 +33,8 @@ def _serve(files, d, plan):
     return site
 
 
-@pytest.mark.parametrize("net, tail", [("mainnet", " · Mainnet"), ("testnet", "")])
-def test_the_confirm_buttons_name_mainnet_testnet_s_words_stay(net, tail, tmp_path, sdk_types, monkeypatch):
+@pytest.mark.parametrize("net, tail", [("mainnet", ""), ("testnet", "")])
+def test_the_confirm_buttons_say_no_network(net, tail, tmp_path, sdk_types, monkeypatch):
     monkeypatch.setenv("OI_NETWORK", net)
     from playwright.sync_api import sync_playwright
     from openinterests.research.momentum_breakout import ui

@@ -442,22 +442,27 @@ def account(address):
         ACCOUNT = previous
 
 
-def account_menu(network: str) -> str:
-    """THE ACCOUNT MENU (Vincent, 2026-10-08 and 2026-10-12): the network label at the top right opens the
-    trader's account, shortened, and « Capital and risk » — never a main tab."""
+def account_menu(network: "str | None") -> str:
+    """THE ACCOUNT MENU (Vincent, 2026-10-08 and 2026-10-12): the label at the top right opens the trader's account,
+    shortened, and « Capital and risk » — never a main tab. It names « Testnet » there; on Mainnet (`network` None) no
+    network is ever named (Vincent, 2026-10-19): the account's short address, « Account » when unread."""
     from .profile import short_address
-    who = f"{network} · {short_address(ACCOUNT)}" if ACCOUNT else network
-    return (f'<details class="acctm"><summary>{h(network)}{ICON_DOWN}</summary><div class="acctmenu">'
+    if network:
+        who = f"{network} · {short_address(ACCOUNT)}" if ACCOUNT else network
+        label = network
+    else:
+        who = label = short_address(ACCOUNT) if ACCOUNT else "Account"
+    return (f'<details class="acctm"><summary>{h(label)}{ICON_DOWN}</summary><div class="acctmenu">'
             f'<div class="acctid">{h(who)}</div><a href="profile/capital/">Capital and risk</a></div></details>')
 
 
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
     its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). The account menu names the circuit's network
-    (Mainnet readiness plan, M1)."""
+    (Mainnet readiness plan, M1): « Testnet », never Mainnet (Vincent, 2026-10-19)."""
     if network is None:
         from . import network as net
-        network = net.label(net.current())
+        network = net.shown()
     bar = "".join(f'<a class="{"on" if t == active else ""}" href="{href}">'
                   f'<svg viewBox="0 0 24 24" aria-hidden="true">{TAB_ICONS[t]}</svg>{t}</a>'
                   for t, href in TABS)

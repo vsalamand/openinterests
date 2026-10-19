@@ -28,6 +28,24 @@ def _said() -> str:
     from openinterests.research.momentum_breakout import network
     return network.label(network.current())
 
+
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
 D = Decimal
 h, price_text = ui.h, ui.price_text
 #: THE BLOCK'S NAME, validated by Vincent (2026-10-13)
@@ -368,7 +386,7 @@ def own_block(f, *, top) -> "str | None":
     into the page, overrode a desk that refused nothing (production copy, 2026-10-15: PYTH, STX, RSR « not listed on
     Testnet », their marks never read)."""
     if ":" in f["instrument"]:
-        return f"not listed on {_said()}"
+        return f"not listed on {_where()}"
     return f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None
 
 
