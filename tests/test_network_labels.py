@@ -107,9 +107,14 @@ def test_on_mainnet_the_desk_offers_the_plan_with_no_price_match(tmp_path, sdk_t
     assert st["panel"] == "to_decide" and not st.get("refusal"), st
 
 
-def test_the_decision_script_says_no_network_of_its_own():
-    """The page's decision script names the circuit's network from its panel (`data-net`), never « Testnet » in its
-    own words: « not listed on Testnet » stayed on Mainnet (review of the Mainnet screens, 2026-10-19)."""
+def test_the_decision_script_says_no_network_of_its_own_off_testnet(monkeypatch):
+    """Off Testnet the page's decision script never says « Testnet » in its own words: « not listed on Testnet »
+    stayed on Mainnet (review of the Mainnet screens, 2026-10-19); on Testnet it is the validated script, byte for
+    byte."""
     import re
-    said = re.findall(r'"[^"\n]*Testnet[^"\n]*"', web.DECIDE_JS)
-    assert said == ['"Testnet"'], said                                 # the fallback when the panel names none
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    panel = web.decision_panel({"plan_id": "p"})
+    assert re.findall(r'"[^"\n]*Testnet[^"\n]*"', panel) == []
+    assert panel.count("· Mainnet") == 3
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    assert web.DECIDE_JS in web.decision_panel({"plan_id": "p"}) and "data-net" not in web.decision_panel({"plan_id": "p"})
