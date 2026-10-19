@@ -360,6 +360,13 @@ class HyperliquidTransport:
         solder."""
         signer = self._signing()
         buys = order["side"] > 0
+        #: UNE SORTIE AU MARCHÉ PART DE SON PRIX MÉDIAN DE RÉFÉRENCE, lu ici sur le réseau du transport AVANT l'envoi
+        #: et donné au SDK, qui en tire sa limite à 1 % (Mainnet readiness plan, M1 : chaque envoi de fermeture
+        #: nomme son prix médian et sa limite). ILLISIBLE, LA SORTIE PART QUAND MÊME, au prix médian que le SDK lit
+        #: lui-même (Vincent, 2026-09-02 : un garde qui empêche de se mettre à plat est un piège) ; le journal ne
+        #: nomme alors aucun prix médian.
+        exits = order.get("reduce_only") and not is_a_stop(order) and order.get("kind") != TAKE_PROFIT
+        mid = self._reference_mid(order["coin"]) if exits else None
         try:
             if is_a_stop(order):
                 trigger = order["trigger_px"]
@@ -378,7 +385,7 @@ class HyperliquidTransport:
                     cloid=order["cloid"])
             else:
                 answer = signer.market_open(
-                    order["coin"], buys, order["qty"], None, _SLIPPAGE,
+                    order["coin"], buys, order["qty"], mid, _SLIPPAGE,
                     cloid=order["cloid"],
                     reduce_only=bool(order.get("reduce_only")))
         except Exception as exc:
@@ -396,7 +403,20 @@ class HyperliquidTransport:
             # de l'erreur. « Inconnu » est le seul verdict qu'on puisse tenir.
             return {"outcome": UNKNOWN,
                     "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
-        return read_order_answer(answer, verb=ORDER)
+        out = read_order_answer(answer, verb=ORDER)
+        if mid is not None:
+            out = dict(out, reference_mid=mid,
+                       limit_px=answer.get("limit_px") if isinstance(answer, dict) else None)
+        return out
+
+    def _reference_mid(self, coin: str) -> "float | None":
+        """Le prix médian du contrat (`allMids`, son DEX pour « xyz:… »), ou None s'il ne se lit pas."""
+        body = {"type": "allMids", **({"dex": coin.split(":")[0]} if ":" in coin else {})}
+        try:
+            got = float(self._info(body)[coin])
+        except Exception:                               # noqa: BLE001
+            return None
+        return got if math.isfinite(got) and got > 0 else None
 
     def cancel(self, cloid: str, coin: str) -> dict:
         """Annule un ordre. MÊME CLASSIFICATION QUE `place`, et c'est le

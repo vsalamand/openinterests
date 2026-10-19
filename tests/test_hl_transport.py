@@ -75,7 +75,7 @@ class FakeSigner:
 
     def market_open(self, coin, is_buy, sz, px, slippage, **kw):
         return self._go({"m": "market_open", "coin": coin, "is_buy": is_buy,
-                         "sz": sz, **kw})
+                         "sz": sz, "px": px, **kw})
 
     def order(self, coin, is_buy, sz, px, kind, **kw):
         self.prices.append(px)
@@ -99,7 +99,7 @@ def transport(signer=None, http=None, network="testnet", **kw):
     return HL.HyperliquidTransport(
         network, account_address=ACCOUNT, signer=signer,
         http=http or fake_http({"openOrders": [], "clearinghouseState": {"assetPositions": []},
-                                "userFills": []}), **kw)
+                                "userFills": [], "allMids": {"BTC": "100000"}}), **kw)
 
 
 # ======================================================== P3 · trois issues
@@ -113,8 +113,10 @@ def test_a_verb_reports_three_outcomes_the_caller_can_tell_apart(verb):
     issue inconnue. Trois situations, trois valeurs, et l'appelant les
     distingue sans lire un message.
     """
+    #: a market exit reads its reference mid before sending (M1): the scenes serve one, and the « unknown » of
+    #: `place` is the signer's silence, after that read
     clean = {"openOrders": [], "clearinghouseState": {"assetPositions": []},
-             "userFills": []}
+             "userFills": [], "allMids": {"BTC": "100000"}}
     scenes = {
         "accepted": dict(signer=FakeSigner(OK_CANCEL if verb == "cancel"
                                            else OK_RESTING),
@@ -122,9 +124,9 @@ def test_a_verb_reports_three_outcomes_the_caller_can_tell_apart(verb):
         "rejected": dict(signer=FakeSigner(NESTED_REFUSAL),
                          http=fake_http({"openOrders": {"error": "no user"},
                                          "clearinghouseState": {"assetPositions": []},
-                                         "userFills": []})),
+                                         "userFills": [], "allMids": {"BTC": "100000"}})),
         "unknown": dict(signer=FakeSigner(boom=ConnectionError("coupure")),
-                        http=fake_http(clean, boom=TimeoutError("silence"))),
+                        http=fake_http(clean, boom=None if verb == "place" else TimeoutError("silence"))),
     }
     seen = {}
     for expected, kit in scenes.items():
