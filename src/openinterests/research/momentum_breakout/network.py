@@ -6,8 +6,9 @@ One deployment runs one network, declared by its units in `OI_NETWORK`, without 
 - Every reading of the account — balance, positions, orders, fills, funding, the quote's book and marks — goes to
   this network, through `reader`; the levels of a recommendation stay Mainnet's, as they always were.
 - Each network keeps its own journal, trades log, state and GO (`trader.paths`): `testnet/` and `mainnet/`. A
-  position opened on a network is managed on that network, never on the other; the trader does not start on one
-  while the other still holds an open trade (`trader.open_elsewhere`).
+  position opened on a network is managed on that network, never on the other; a network opens no new entry while
+  the other holds an open trade or one its log cannot tell (`Trader._elsewhere`): unknown is never flat, and the
+  positions admitted on the network keep being managed and closed.
 
 Nothing here chooses for the caller: an unset or unknown network is a refusal, never Testnet by default.
 """
