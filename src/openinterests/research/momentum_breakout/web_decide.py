@@ -310,12 +310,13 @@ class Desk:
             return f"{_said()} could not be read"
         if got is None:
             return f"{f['instrument']} is not listed on {_said()}"
-        mainnet = self._mainnet(f)
+        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
+        on_testnet = _said() == "Testnet"
+        mainnet = self._mainnet(f) if on_testnet else None
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,
-                               #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no match to check
-                               mainnet=None if mainnet is None or _said() != "Testnet" else mainnet[0],
-                               divergence=DIVERGENCE)
+                               mainnet=None if mainnet is None else mainnet[0],
+                               divergence=DIVERGENCE if on_testnet else None)
 
     def _recommendation_reason(self, f, proposition) -> str:
         """Why a recommendation sends no order NOW: a contract absent from Testnet
@@ -342,12 +343,13 @@ class Desk:
             return None
         if got is None:
             return None
-        mainnet = self._mainnet(f)
+        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
+        on_testnet = _said() == "Testnet"
+        mainnet = self._mainnet(f) if on_testnet else None
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,
-                               #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no match to check
-                               mainnet=None if mainnet is None or _said() != "Testnet" else mainnet[0],
-                               divergence=DIVERGENCE)
+                               mainnet=None if mainnet is None else mainnet[0],
+                               divergence=DIVERGENCE if on_testnet else None)
 
     def state(self, plan_id) -> dict:
         """What the plan's page shows in its decision panel, read now — Testnet's prices for display may serve
