@@ -449,11 +449,11 @@ def account_menu(network: "str | None") -> str:
     from .profile import short_address
     if network:
         who = f"{network} · {short_address(ACCOUNT)}" if ACCOUNT else network
-        label = network
-    else:
-        who = label = short_address(ACCOUNT) if ACCOUNT else "Account"
+        label, ident = network, f'<div class="acctid">{h(who)}</div>'
+    else:                                               # the label is the account: not said twice
+        label, ident = (short_address(ACCOUNT) if ACCOUNT else "Account"), ""
     return (f'<details class="acctm"><summary>{h(label)}{ICON_DOWN}</summary><div class="acctmenu">'
-            f'<div class="acctid">{h(who)}</div><a href="profile/capital/">Capital and risk</a></div></details>')
+            f'{ident}<a href="profile/capital/">Capital and risk</a></div></details>')
 
 
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True) -> str:
