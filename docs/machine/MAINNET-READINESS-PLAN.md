@@ -3,7 +3,8 @@
 *Révision 3, 2026-10-19 (un chantier M3 — l'entrée préparée — ajouté sur le brief de Vincent du même jour, restitution
 `openinterests-reviews/35-prepared-entry/` révision 5 : le modèle corrigé par Vincent — quand envoyer × comment entrer —, « cassure puis
 retest » (la limite persistante posée après le déclencheur) dans le besoin principal, une feuille Entry du Builder en
-deux décisions, une limite unique ; aucun arbitrage matériel restant ; la révision 3 attend sa ratification sur sa tête exacte ; tout le
+deux décisions, une limite unique ; révision 6 : prix connu et confirmé à Confirm, garanties par état pour A, B et C,
+aucun repli automatique, ligne d'arrêt jour 20 → 22 soumise à ratification ; aucun arbitrage matériel restant ; la révision 3 attend sa ratification sur sa tête exacte ; tout le
 reste est le texte ratifié). Révision 2.2, 2026-10-19 (aucun montant fixe : les paramètres économiques sont ceux du Profil, Vincent ; la révision 2.1 avait précisé le contrat et la conservation des preuves). La révision 2 consolide la révision 1 (#1045) avec la revue indépendante du même jour, favorable
 aux deux chantiers : le choix du réseau sur le parcours commun et l'extension du catalogue de mutations.
 **Une fois ratifié par Vincent, ce plan est l'autorité unique de cette finalisation** (Vincent, 2026-10-19 : sans
@@ -272,11 +273,24 @@ niveaux sont une extension distincte, nommée, ni construite ni imposée.
 *Comment ces intentions s'expriment avec les règles existantes.* L'entrée d'une version porte déjà `kind`
 (`confirmation` | `trigger`), `timeframe`, `wait`, `max_over` et les critères de rôle *Entry* (cassure du plus haut de
 N bougies, clôture au-dessus d'une EMA, un critère propre) ; M3 lui ajoute un attribut `order` : `once` (implicite
-aujourd'hui) ou `limit` avec un prix pris dans les niveaux que le plan connaît — « at B », « the breakout level »
-(le niveau du déclencheur), « N % under the close » (clôture de confirmation ou de déclenchement) — et une durée de
-repos : la validité du plan, comptée depuis la pose. Le catalogue des déclencheurs n'est pas élargi ; le prix de la
+aujourd'hui) ou `limit` avec un prix **connu et confirmé à Confirm, jamais calculé plus tard** — « at B » ; « the breakout
+level », le niveau du déclencheur tel qu'il est lu à Confirm, **figé** (s'il a bougé quand la clôture déclenche, la
+limite confirmée reste, jamais déplacée en silence) ; « N % under the close », sous la clôture de confirmation —
+« N % sous la clôture de déclenchement » est hors de cette livraison, nommée — et une durée de repos : la validité du
+plan, comptée depuis la pose. Le catalogue des déclencheurs n'est pas élargi ; le prix de la
 limite ne crée aucun niveau nouveau. La feuille Entry du Builder porte les deux décisions (Send · Order) ; la page
 Trade présente directement le plan qui en résulte, sans questionnaire quotidien ni option de plus.
+
+*Les garanties, par état et non par parcours — A, B et C, avant et après la pose.* Autorisation en attente (rien
+sur l'exchange) : identité scellée ; compte dans « un trade par marché » (`held_for`, et Confirm refuse une seconde
+autorisation sur le marché) ; sa marge soustraite de la marge libre à tout Confirm suivant ; un Profil incompatible la
+révoque avec son motif ; rien à protéger ; survit au redémarrage ; révoquée par Cancel, la fin de l'attente, une
+invalidation, une version retirée, un GO clos. Ordre au carnet (A dès Confirm, C après la clôture) : compte dans « un
+trade par marché » (`why_no_trade`, `consumption._ancrage_l1`) ; sa marge tenue par l'exchange ; le stop attaché au
+parent part **avec la pose**, à Confirm pour A et à la clôture déclenchante pour C ; chaque fill lu est protégé pour la
+quantité remplie ; en panne, identique pour A et C ; annulé vérifié (fills croisés comptés) ; sans réponse, marché
+indéterminé et sortie reduce-only permise ; à toute sortie, reliquat annulé dans le même cycle sans attendre ; un
+Profil incompatible l'annule, vérifié, avec son motif, jamais redimensionné. Position : comme aujourd'hui.
 
 *Le parcours quotidien* : ouvrir → ajuster Entry, si on veut (feuille bornée au plan) → Approve → Confirm. La condition
 se lit dans Why, le prix se règle par Entry, stop, Target et risque gardent leur place, **une échéance affichée à la
@@ -368,7 +382,9 @@ réconciliation, aucun doublon, stops lus jamais annulés en bloc ; pas de dead 
   la simplification décidée par Vincent le 2026-10-19, portée sur les vrais écrans, aucun champ supplémentaire (la
   ligne Entry avec un chevron ; la condition dans Why, le prix dans Entry ; aucune phrase explicative ni répétition ;
   position et reliquat distincts dans le bloc existant ; des états qui distinguent l'autorisation en attente de l'ordre
-  réellement au carnet ; Cancel seul ; le comptage des positions sans stop gardé dans le résumé de Positions), fixtures
+  réellement au carnet ; Cancel seul ; le comptage des positions sans stop gardé dans le résumé de Positions ; aucune
+  répétition entre Why, Entry, le bouton et la ligne d'état ; pendant l'attente au carnet, Stop et Target montrent les
+  niveaux prévus sans les présenter comme posés ; aucun champ ni paragraphe supplémentaire), fixtures
   et références après UX-P, auto-revue de product designer ;
 - **P5 preuves de bout en bout** — catalogue de mutations réancré (M2 d'abord), scénarios V8 – V13 (§5), dossier.
 
@@ -391,16 +407,19 @@ lot P1 qui invalide la politique des fills (D1), un changement de périmètre, d
 d'arrêt.
 
 *Taille, une estimation.* 2 500 à 3 550 lignes (code et tests), 15 à 21 PR, 11 à 16 jours ; marge 1,5× ; **ligne
-d'arrêt au jour 22** depuis le premier commit de P1. Checkpoints de Vincent, seuls : la ratification de cette
+d'arrêt au jour 22** depuis le premier commit de P1 — **une modification du budget soumise à ratification** (jour 20
+dans les révisions précédentes, +150 à +250 lignes du modèle corrigé) ; sans elle, la ligne d'arrêt reste au jour 20. Checkpoints de Vincent, seuls : la ratification de cette
 révision ; **UX-P** (écrans réels de P2 et P4, avant tout figement de référence) ; le GO Testnet de V8 – V13 (§5). Pas
 de retour par lot ni par test.
 
 *Arbitrages* (restitution §11). Décidés par Vincent le 2026-10-19 : D1 fills successifs jusqu'à la fin de l'entrée
-(repli « fin au premier fill » si V9 révèle une repose de Target fragile) ; D2 la feuille Entry sur la page Trade dès
+; D2 la feuille Entry sur la page Trade dès
 la première livraison, bornée au plan ; D3 M3 fait partie du premier usage Mainnet, donc de `F` ; D4 M3 après M1 et
 M2, avant la campagne de mutations sur `F` ; D5 le stop attaché au parent, à éprouver, sans repli automatique ; le
 modèle en deux décisions, « déclencheur puis limite persistante » compris, une limite unique.
-**Aucun arbitrage matériel ne reste.** Les actes de Vincent : la ratification de cette révision sur sa tête ; le GO
+Aucun repli automatique d'aucune sorte : une fragilité révélée par V9 ou V13 produit un rapport et une décision de
+Vincent. **Aucun arbitrage matériel ne reste.** Les actes de Vincent : la ratification de cette révision sur sa tête —
+qui porte aussi **la modification du budget : la ligne d'arrêt du jour 20 au jour 22** ; le GO
 de mesure sans remplissage ; le GO Testnet de V8 – V13 ; sa décision sur le changement de risque si l'épreuve de
 l'option 1 échoue.
 
@@ -546,7 +565,8 @@ ratification de ce plan, A1 et A2 (Vincent)
 - **Budget, une estimation** : M1 600 à 900 lignes, M1b 200 à 350, M2 700 à 1 100, soit 1 500 à 2 350 lignes ;
   10 à 14 PR ; 9 à 13 jours de construction, plus la fenêtre de marché. **M3** : 2 500 à 3 550 lignes, 15 à 21 PR,
   11 à 16 jours, marge 1,5×, comptés à part depuis le premier commit de P1.
-- **Ligne d'arrêt** : jour 15 de construction pour M1 – M2, jour 22 pour M3, ou un second rouge d'une même cause. Dans les deux cas : rapport
+- **Ligne d'arrêt** : jour 15 de construction pour M1 – M2, jour 22 pour M3 (une modification du budget, jour 20 → 22, soumise à
+  ratification avec cette révision ; sans elle, jour 20), ou un second rouge d'une même cause. Dans les deux cas : rapport
   avec la tête exacte et ce qui manque, puis attente.
 
 ---

@@ -188,7 +188,7 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    confirmation, ou après le déclencheur de la version) × comment entrer (à l'instant borné, ou une limite
    persistante au prix confirmé, posée maintenant ou après le déclencheur), fills successifs protégés
    jusqu'à la fin de l'entrée, reliquat annulé avant toute sortie ; restitution `openinterests-reviews/35-prepared-entry/`
-   (onze planches, auto-revue) ; 2 500 – 3 550 lignes, 15 – 21 PR, 11 – 16 jours, ligne d'arrêt au jour 22 ;
+   (onze planches, auto-revue) ; 2 500 – 3 550 lignes, 15 – 21 PR, 11 – 16 jours, ligne d'arrêt au jour 22 (modification du budget, jour 20 → 22, soumise à ratification) ;
    démarre après le merge de M1 et M2, avant la campagne de mutations sur `F`. *Vincent* : D1 – D5 décidés le
    2026-10-19 sans ratifier le contrat (fills successifs, feuille Entry, M3 dans `F`, avant la campagne de mutations,
    stop attaché à éprouver sans repli automatique) ; restitution révision 5 (le modèle corrigé : quand envoyer × comment
