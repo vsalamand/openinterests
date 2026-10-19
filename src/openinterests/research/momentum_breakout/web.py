@@ -29,7 +29,6 @@ from . import chart, targets, ui
 from . import telegram as tg
 
 D = Decimal
-TESTNET_INFO = "https://api.hyperliquid-testnet.xyz/info"
 #: The small chart of a row: about five days of 4h closes.
 SPARK = 30
 
@@ -39,14 +38,15 @@ def h(x) -> str:
 
 
 def testnet_marks(*, timeout=5, dexes=("xyz",)) -> dict:
-    """{coin: mark} from Testnet's public mids — the main dex and the
+    """{coin: mark} from the circuit's network's public mids (Mainnet readiness plan, M1) — the main dex and the
     builder-deployed ones named (« xyz:BRENTOIL ») — or {} when unreadable: a
     position then shows « price unavailable », never an old price."""
     out = {}
     for dex in (None, *dexes):
         try:
             body = {"type": "allMids", **({"dex": dex} if dex else {})}
-            req = urllib.request.Request(TESTNET_INFO, data=json.dumps(body).encode(),
+            from .market import circuit_info
+            req = urllib.request.Request(circuit_info(), data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 out.update({k: D(v) for k, v in json.loads(r.read()).items()})

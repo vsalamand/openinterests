@@ -44,8 +44,8 @@ def view(rates: "dict | None", f: dict, n: dict) -> "str | None":
 
 
 def _post(body: dict, *, timeout=6):
-    from .market import TESTNET_INFO
-    req = urllib.request.Request(TESTNET_INFO, data=json.dumps(body).encode(),
+    from .market import circuit_info
+    req = urllib.request.Request(circuit_info(), data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
