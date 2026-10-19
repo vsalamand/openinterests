@@ -56,7 +56,7 @@ def test_a_recommendation_s_testnet_proposal_states_the_allocated_capital_and_it
          "valid_until": "2026-10-12T16:00:00.000Z", "valid_until_ms": 1791820800000,
          "issued_at": "2026-10-11T16:02:00.449Z", "verdicts": []}
     from openinterests.research.momentum_breakout import record
-    record.write_capital(tmp_path, "500", at_ms=NOW)
+    (tmp_path / "capital.json").write_text('{"reference_usd": "500", "set_at": "2026-09-29T18:51:36.375Z"}')  # retired
     fiche, why = rt.testnet_proposal(r, 60, NOW // 1000, account="0xabc", sz_decimals=0, root=tmp_path)
     assert why == ""
     assert fiche["funded_capital"] == "400" and fiche["risk_to_stop"] == "4.00"

@@ -25,6 +25,7 @@ from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
 from tests.test_momentum_notify import CHAT, JETON
 from tests.test_momentum_testnet_trader import TN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.profile_scene import allocated_at as _allocated_at
 
 HERE = Path(__file__).parent / "fixtures" / "strategies"
 H4 = 4 * 3600 * 1000
@@ -78,7 +79,7 @@ class Path_:
         sc, book = self.tn.sc, self.tn.book
         book.szd["COINB"], book.marks["COINB"] = 0, D("3.45")
         self.tn.main.mids["COINB"] = "3.45"
-        (sc.root / "capital.json").write_text(json.dumps({"reference_usd": "10000", "set_at": "2026-09-01T08:00:00Z"}))
+        _allocated_at(sc.root, "10000", "2026-09-01T08:00:00Z")
         from tests.profile_scene import set_profile
         set_profile(sc.root, "10000")
         _capture(sc.root, sc.t * 1000 - 60_000, COINA="3.45", COINB="3.45")

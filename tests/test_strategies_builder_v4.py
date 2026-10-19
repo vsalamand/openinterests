@@ -15,6 +15,7 @@ from openinterests.research.momentum_breakout import chart as mchart
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import momentum, store
 from tests.test_strategies_builder_page import _serve
+from tests.profile_scene import allocated_at as _allocated_at
 
 pytestmark = pytest.mark.render
 WIDTHS = [400, 1280]
@@ -39,7 +40,7 @@ def page(tmp_path, request):
     from tests.test_strategies_process import PROCESS
     root, servers, url = _serve(tmp_path)
     (tmp_path / "site" / mchart.LIBRARY_FILE).write_text(mchart.library())
-    (root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(root, "500", "2026-10-02T10:00:00.000Z")
     servers[0].RequestHandlerClass = ed.handler(ed.Editor(root), preview=PROCESS.previewer(
         root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None))
     pw = playwright.sync_playwright().start()
@@ -273,7 +274,8 @@ def test_levels_universe_and_risk_are_rows_and_cards_set_in_sheets(page):
     p.click("#blayer [data-sa='1']")
     closed(p)
     assert draft(root)["risk"]["risk_per_plan"] == "0.02"
-    assert p.locator("#brisk [data-row=risk_per_plan] .dir").inner_text().lower() == "above 1 %"
+    #: no « above 1 % » (M1b): the strategy's fraction is the Profile's to cap, never a trader's limit
+    assert p.locator("#brisk [data-row=risk_per_plan] .dir").count() == 0
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)

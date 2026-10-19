@@ -17,6 +17,7 @@ from openinterests.research.momentum_breakout import chart
 from openinterests.research.strategies import engine
 from tests.test_strategies_arming import BREAK, CONF, H, daily
 from tests.test_strategies_hourly_engine import hours, pass_at, put_in_service, root  # noqa: F401 — the fixture
+from tests.profile_scene import allocated_at as _allocated_at
 
 DAY = engine.DAY
 
@@ -98,7 +99,7 @@ def test_the_page_s_4h_candles_are_kept_at_the_hour_it_is_issued(tmp_path, monke
     import json as _json
     monkeypatch.setattr(store, "cadence", lambda v: None)
     store.seed(tmp_path)
-    (tmp_path / "capital.json").write_text(_json.dumps({"reference_usd": "500", "set_at": "2026-09-01T00:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-09-01T00:00:00.000Z")
     pis(tmp_path)
     flat = [{"t": t, "o": 11, "h": 11.2, "l": 10.8, "c": 11} for t in range(CONF - 240 * engine.H4, BREAK, engine.H4)]
 

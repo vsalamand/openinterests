@@ -15,6 +15,7 @@ from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import engine, momentum, store
 from tests.momentum_register import in_service
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
+from tests.profile_scene import allocated_at as _allocated_at
 
 H4 = engine.H4
 T = "2026-10-09T15:00:00.000Z"
@@ -23,7 +24,7 @@ T = "2026-10-09T15:00:00.000Z"
 @pytest.fixture
 def root(tmp_path):
     store.seed(tmp_path)
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     #: MOMENTUM IS JUDGED HERE TOO since lot 1 of the execution mandate: inactive in these scenes (an empty
     #: register, timeframe mandate §5, lot 6), so each judges the strategy it names alone
     return tmp_path
@@ -69,10 +70,10 @@ def test_one_recommendation_per_signal_a_passed_close_skipped_a_missed_one_recor
 
 def test_an_unreadable_capital_base_gives_no_recommendation(root):
     copy_of_momentum(root)
-    (root / "capital.json").unlink()
+    (root / "profile.json").write_text("{not json")                 # the Profile's allocated capital unreadable
     out = run(root)
-    assert out["issued"] == 0 and out["not_issued"]["copy"]["AVAX"] == "the reference amount is not entered"
-    (root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    assert out["issued"] == 0 and out["not_issued"]["copy"]["AVAX"] == "Allocated capital not set"
+    _allocated_at(root, "500", "2026-10-02T10:00:00.000Z")
     copy_of_momentum(root, "acct", lambda r: r["risk"].update(capital_base="hyperliquid_account_value"))
     out = run(root, NOW + H4)
     assert out["not_issued"]["acct"]["AVAX"] == "the account value is not read for Mainnet recommendations yet"
@@ -84,7 +85,7 @@ def test_momentum_v6_is_judged_by_the_document_engine_like_any_strategy(tmp_path
     through `pass_close` with v6's identity and the figures its former engine planned (AVAX)."""
     store.seed(tmp_path)
     in_service(tmp_path)                                    # its v6, as production's register begins
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     v6 = store.load(tmp_path, momentum.ID, 6)
     out = run(tmp_path)
     assert out["issued"] == 1 and out["strategies"] == [{"id": momentum.ID, "version": 6, "sha256": doc.fingerprint(v6)}]

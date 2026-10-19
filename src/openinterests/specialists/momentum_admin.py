@@ -210,18 +210,6 @@ class MomentumSection:
         if self.root is None:
             return a.page("Momentum Breakout", '<p class="muted">Momentum Breakout is not '
                                                'installed on this machine.</p>')
-        capital = record.read_capital(self.root)
-        if capital:
-            current = (f'<p>Reference capital: <b>${Decimal(capital["reference_usd"]):,.0f}'
-                       f'</b>, set {h(paris_text(record.ms(capital["set_at"])))}. Each plan '
-                       f'freezes the value it was issued with.</p>')
-        else:
-            current = ('<p><b>No reference capital.</b> Until one is entered, no priced plan '
-                       'is issued.</p>')
-        form = a.form("/momentum/capital",
-                      '<label for="capital">Reference capital (US dollars)</label>'
-                      '<input id="capital" name="capital" value="" inputmode="decimal">',
-                      "Save the reference capital")
         #: LISTED: approved plans, and rules-v3 plans still followed; any other
         #: rules-v3 plan stays declarable from its Journal fiche's link.
         waiting = [f for f in self.store.all() if awaiting(f) and (
@@ -233,7 +221,6 @@ class MomentumSection:
         plans = (f'<table>{rows}</table>' if rows
                  else '<p class="muted">No plan waits for its execution.</p>')
         return a.page("Momentum Breakout",
-                      f'<h2>Reference capital</h2><div class="card">{current}{form}</div>'
                       f'<h2>Executions to declare</h2><div class="card">{plans}</div>',
                       message, erreur)
 
@@ -356,14 +343,8 @@ class MomentumSection:
     def post(self, path, form, now_ms: int) -> tuple:
         if self.root is None:
             return 404, self.admin.page("Not found", "")
-        if path == "/momentum/capital":
-            texte = form.get("capital", [""])[0].strip().replace(",", "")
-            try:
-                record.write_capital(self.root, texte, at_ms=now_ms)
-            except (ValueError, InvalidOperation, ArithmeticError):
-                return 400, self.home(erreur="The reference capital is a positive amount "
-                                             "in US dollars.")
-            return 303, "/momentum"
+        #: THE REFERENCE CAPITAL IS RETIRED (Mainnet readiness plan, M1b): the Profile's allocated capital is the one
+        #: capital — « POST /momentum/capital » is no longer a route
         parts = path.strip("/").split("/")
         if len(parts) != 3 or parts[2] not in ("review", "confirm", "sell-review", "sell-confirm"):
             return 404, self.admin.page("Not found", "")

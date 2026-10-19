@@ -95,6 +95,14 @@ def read_profile(root) -> "dict | None":
         return None
 
 
+def allocated(root) -> "dict | None":
+    """THE ONE CAPITAL EVERY FIGURE IS SIZED ON, and its date — `{"amount", "set_at"}` — or None. The economic
+    parameters are the Profile's (Vincent, 2026-10-19; Mainnet readiness plan, M1b): the admin's reference capital
+    is retired, never read as a fallback."""
+    p = read_profile(root)
+    return {"amount": format(D(str(p["allocated_usd"])), "f"), "set_at": p.get("set_at")} if p else None
+
+
 def read_risk(root) -> "dict | None":
     """The max risk as set — `{"mode", "value"}` — or None (not set, or not readable as one)."""
     try:
@@ -109,8 +117,8 @@ def read_risk(root) -> "dict | None":
 # -- the risk an order takes (Vincent, 2026-10-12) ---------------------------------------------
 
 NOT_ALLOCATED, NO_MAX = "Allocated capital not set", "Max risk not set"
-#: A Momentum plan carries no risk fraction: the rule's 1 % (`testnet.RISK_FRACTION`)
-DEFAULT_FRACTION = D("0.01")
+#: A PLAN WITHOUT ITS STRATEGY'S RISK FRACTION HAS NO SIZE (Mainnet readiness plan, M1b): no default fraction
+NO_FRACTION = "Risk per plan not set"
 
 
 def money(x) -> str:
@@ -129,14 +137,16 @@ def max_usd(risk: dict, allocated) -> D:
 def budget(root, fraction=None) -> "tuple[dict | None, str]":
     """`(budget, "")` — the risk in dollars an order of a plan with this risk `fraction` takes: the smaller of
     the strategy's (its fraction of the ALLOCATED capital) and the profile's max — or `(None, why)`: no
-    allocated capital, no max risk, an unreadable profile. Never a default figure."""
+    allocated capital, no max risk, no risk fraction, an unreadable profile. Never a default figure."""
     p, r = read_profile(root), read_risk(root)
     if p is None:
         return None, NOT_ALLOCATED
     if r is None:
         return None, NO_MAX
+    if not fraction:
+        return None, NO_FRACTION
     allocated = D(str(p["allocated_usd"]))
-    f = D(str(fraction)) if fraction else DEFAULT_FRACTION
+    f = D(str(fraction))
     strategy = allocated * f
     cap = max_usd(r, allocated)
     by_max = cap < strategy
@@ -160,9 +170,21 @@ def share_text(plan: dict, risk_usd) -> str:
     return f"{pct:f} % of allocated capital"
 
 
+def fraction_of(plan: dict) -> "D | None":
+    """THE PLAN'S OWN STRATEGY FRACTION, never a default (M1b): a recommendation carries its strategy's
+    (`risk_fraction`); a Momentum plan fiche (`scan_at`) takes Momentum's order rule, 1 % (`plans.RISK_FRACTION_V3`,
+    rules v3); anything else, None — no size."""
+    if plan.get("risk_fraction"):
+        return D(str(plan["risk_fraction"]))
+    if plan.get("scan_at"):
+        from .plans import RISK_FRACTION_V3
+        return RISK_FRACTION_V3
+    return None
+
+
 def attach(root, plan: dict) -> dict:
     """The plan with the risk its order takes (`risk_budget`), read now — or why none (`risk_unset`)."""
-    b, why = budget(root, plan.get("risk_fraction"))
+    b, why = budget(root, fraction_of(plan))
     out = {k: v for k, v in plan.items() if k not in ("risk_budget", "risk_unset")}
     out.update({"risk_budget": b} if b else {"risk_unset": why})
     return out

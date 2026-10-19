@@ -56,10 +56,6 @@ def statuses(doc: dict, comp: dict, worst, stop) -> dict:
     if distance > top:
         reasons.append(f"stop {(distance * 100).quantize(D('0.1'))} % from the worst allowed entry price — "
                        f"the trader's limit is {(top * 100).normalize():f} %")
-    risk, _ = limits.EXECUTION["risk_per_plan"]
-    if D(doc["risk"]["risk_per_plan"]) > risk:
-        reasons.append(f"risk {(D(doc['risk']['risk_per_plan']) * 100).normalize():f} % per plan — "
-                       f"the trader applies {(risk * 100).normalize():f} %")
     #: an exploration of a version before; a version on its units' closes is written to be executed (timeframe mandate)
     from .document import last_closed
     if doc["result"]["kind"] == "plan:composed" and not last_closed(doc):

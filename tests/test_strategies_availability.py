@@ -19,6 +19,7 @@ from openinterests.research.strategies import armed, daily_cache, engine, store
 from tests.test_strategies_armed_markets import FLAT
 from tests.test_strategies_arming import BREAK, CONF, H, b_doc, daily
 from tests.test_strategies_hourly_engine import hours, put_in_service, root  # noqa: F401 — the fixture
+from tests.profile_scene import allocated_at as _allocated_at
 
 COINS = ("AVAX", "SOL", "DOGE")
 
@@ -51,7 +52,7 @@ class Exchange:
 
 def seeded(p):
     store.seed(p)
-    (p / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-09-01T00:00:00.000Z"}))
+    _allocated_at(p, "500", "2026-09-01T00:00:00.000Z")
     return p
 
 

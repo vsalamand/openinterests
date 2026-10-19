@@ -46,34 +46,19 @@ def approved():
     return f
 
 
-# -- the reference capital -----------------------------------------------------------
+# -- the reference capital, retired (Mainnet readiness plan, M1b) ----------------------------------------------
 
-def test_there_is_no_default_capital(tmp_path):
-    a, _s, _r = admin(tmp_path)
-    page = a.get("/momentum", {})[1]
-    assert "No reference capital" in page and "no priced plan is issued" in page
-    assert 'name="capital" value=""' in page
-
-
-def test_the_capital_is_entered_and_shown_with_its_date(tmp_path):
+def test_the_admin_has_no_reference_capital_any_more(tmp_path):
+    """The Profile's allocated capital is the one capital (Vincent, 2026-10-19): no form, no route, nothing written."""
     a, _s, root = admin(tmp_path)
-    assert a.post("/momentum/capital", {}, form(a, capital="10000"))[0] == 303
-    assert record.read_capital(root)["reference_usd"] == "10000"
     page = a.get("/momentum", {})[1]
-    assert "$10,000" in page and "Fri 2 Oct, 02:30" in page
-
-
-@pytest.mark.parametrize("bad", ["0", "-10", "abc", "", "NaN"])
-def test_a_capital_that_is_not_a_positive_amount_is_refused(tmp_path, bad):
-    a, _s, root = admin(tmp_path)
-    status, page = a.post("/momentum/capital", {}, form(a, capital=bad))
-    assert status == 400 and record.read_capital(root) is None
+    assert "eference capital" not in page and 'name="capital"' not in page
+    assert a.post("/momentum/capital", {}, form(a, capital="10000"))[0] == 404
+    assert not (root / "capital.json").exists()
 
 
 def test_a_forged_or_stale_token_changes_nothing(tmp_path):
     a, store, root = admin(tmp_path, approved())
-    assert a.post("/momentum/capital", {}, {"t": ["stale"], "capital": ["5"]})[0] == 403
-    assert record.read_capital(root) is None
     assert a.post(f"/momentum/{PID}/confirm", {}, {"t": ["x"], "at": ["2026-10-02 02:09"],
                   "entry_price": ["3.512"], "size": ["250"]})[0] == 403
     assert store.load(PID)["execution"]["state"] == "not entered"

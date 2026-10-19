@@ -17,6 +17,7 @@ import pytest
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import momentum, store
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
+from tests.profile_scene import allocated_at as _allocated_at
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts" / "machine"
 
@@ -34,7 +35,7 @@ PROCESS = _load("strategy_editor")
 @pytest.fixture
 def root(tmp_path):
     store.seed(tmp_path)
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     return tmp_path
 
 

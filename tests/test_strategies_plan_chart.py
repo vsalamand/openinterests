@@ -14,6 +14,7 @@ from openinterests.research.momentum_breakout import pivot4h
 from openinterests.research.strategies import composer, evaluate as ev, momentum, plan_chart
 from tests.test_strategies_composer import CAPITAL, SZ, comp, doc
 from tests.test_strategies_timeframes import reading
+from tests.profile_scene import allocated_at as _allocated_at
 
 
 def test_a_composed_long_on_its_4h_signal_candle():
@@ -79,7 +80,7 @@ def test_every_market_with_a_plan_carries_its_chart_and_chart_keeps_one():
     import tempfile
     root = Path(tempfile.mkdtemp())
     store.seed(root)
-    (root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(root, "500", "2026-10-02T10:00:00.000Z")
     run = PROCESS.previewer(root, clock=lambda: NOW / 1000, read=read, contexts=contexts, oi_at=oi_at, acct=lambda: None)
     out = run({"id": momentum.ID, "coins": ["DOGE", "AVAX"], "version": 6})
     planned = [x["coin"] for x in out["instruments"] if isinstance(x["plan"], dict)]

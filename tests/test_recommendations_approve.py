@@ -16,6 +16,7 @@ from openinterests.research.momentum_breakout import trader
 from openinterests.research.paper.model import utc
 from tests.l4_telegram_double import TelegramDouble
 from tests.test_recommendations_telegram import CHAT, JETON, NOW_S, SOL, URL
+from tests.profile_scene import allocated_at as _allocated_at
 
 OPEN = {"open": True, "account": "0x" + "a" * 40}
 
@@ -43,7 +44,7 @@ class Scene:
         p = trader.paths(self.root)["state"]
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"at_ms": NOW_S * 1000, **state}))
-        (self.root / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-09-29T18:51:36.375Z"}))
+        _allocated_at(self.root, "500", "2026-09-29T18:51:36.375Z")
         from tests.profile_scene import set_profile
         set_profile(self.root, "500")
         self.mark = mark

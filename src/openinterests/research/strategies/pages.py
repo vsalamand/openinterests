@@ -120,7 +120,6 @@ def _title(root, ident, fallback: str) -> str:
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the list and each strategy's builder — one page per strategy (Vincent, 2026-10-09)."""
     from . import builder_page, preview_page
-    capital = rec.read_capital(root) if root else None
     files = {"strategies/index.html": catalogue(root, fiches=fiches),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),

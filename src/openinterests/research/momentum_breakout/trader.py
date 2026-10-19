@@ -1419,20 +1419,20 @@ def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
         raise ValueError(f"{rid} is not a recommendation record")
     plan = recs.as_plan(r, now_ms, recs.events_of(root, rid), attempt=prop["intention_id"])
     if at_send:
-        cap = rec.read_capital(root)
-        if not cap or not cap.get("reference_usd"):
-            raise BaseUnread("the reference amount is not entered")
-        #: DATED, or no order (review before the Testnet GO, 2026-10-10): the reference amount is a
-        #: figure Vincent enters, not a market reading — no age limit is set (his decision to make);
-        #: an amount without a readable date, or dated after now, is refused
+        #: THE PROFILE'S ALLOCATED CAPITAL, the one capital (Vincent, 2026-10-19; Mainnet readiness plan, M1b)
+        from . import profile
+        cap = profile.allocated(root)
+        if not cap:
+            raise BaseUnread(profile.NOT_ALLOCATED)
+        #: DATED, or no order (review before the Testnet GO, 2026-10-10): a figure Vincent sets, not a market
+        #: reading — no age limit is set (his decision to make); undated, or dated after now, is refused
         set_ms = _iso_ms(cap.get("set_at"))
         if set_ms is None:
-            raise BaseUnread("the reference amount is undated")
+            raise BaseUnread("the allocated capital is undated")
         if set_ms > now_ms:
-            raise BaseUnread("the reference amount is dated in the future")
-        plan["reference_capital_usd"] = str(cap["reference_usd"])
-        plan["base_read"] = {"amount": str(cap["reference_usd"]), "set_at": cap.get("set_at"),
-                             "read_ms": now_ms}
+            raise BaseUnread("the allocated capital is dated in the future")
+        plan["reference_capital_usd"] = cap["amount"]
+        plan["base_read"] = {"amount": cap["amount"], "set_at": cap["set_at"], "read_ms": now_ms}
     return plan
 
 

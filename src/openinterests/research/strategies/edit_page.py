@@ -55,9 +55,9 @@ def _bound(name: str, unit: str = " %") -> str:
 #: dotted), label, kind, where it applies, what it does with the code's bound, choices.
 RISK = [
     ["capital_base", "Capital base", "choice", "the base",
-     "Reference amount: typed in the admin, dated, frozen on each plan. Hyperliquid account: the execution account's "
+     "Allocated capital: set in the Profile, dated, frozen on each plan. Hyperliquid account: the execution account's "
      "value on Testnet, read at most 60 s before the plan; never a key. The withdrawable is a capacity, never a base.",
-     [["reference", "Reference amount"], ["hyperliquid_account_value", "Hyperliquid account"]]],
+     [["reference", "Allocated capital"], ["hyperliquid_account_value", "Hyperliquid account"]]],
     ["risk_per_plan", "Risk per plan", "pct", "per plan", f"Of the base, at the maximum buy price: {_bound('risk_per_plan')}."],
     ["stop_max", "Stop at most", "pct", "entry", f"Bounds the entry zone under the maximum buy price: {_bound('stop_max')}."],
     ["r_at_limit", "R at the limit", "number", "entry",
