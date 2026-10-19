@@ -135,14 +135,15 @@ def test_the_trader_preparation_changes_no_recommendation_and_starts_nothing():
             '"$OI_HOME/deploy/probe-requirements.txt"') in body
 
 
-def test_the_testnet_trader_unit_names_no_network_and_holds_no_key():
+def test_the_testnet_trader_unit_declares_testnet_and_holds_no_key():
     unit = (DEPLOY / "openinterests-momentum-trader.service").read_text()
     assert "scripts/machine/momentum_trader.py" in unit
     assert "ExecStart=/root/openinterests/.venv-trader/bin/python" in unit
     #: the existing Testnet agent, in memory for the campaign, never a new file on disk
     assert "EnvironmentFile=/run/openinterests-momentum/testnet.env" in unit
     assert "EnvironmentFile=-" not in unit                 # absent: the unit does not start
-    assert "mainnet" not in unit.lower() and "OI_NETWORK" not in unit and "0x" not in unit
+    #: THE NETWORK IS THE UNIT'S, declared once, Testnet (Mainnet readiness plan, M1); still no address on disk
+    assert unit.count("Environment=OI_NETWORK=testnet") == 1 and "OI_NETWORK=mainnet" not in unit and "0x" not in unit
 
 
 def test_the_watch_holds_no_key_and_looks_every_minute():

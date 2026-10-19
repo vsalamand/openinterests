@@ -7,6 +7,8 @@ Wants=network-online.target
 # retried in a loop. No environment file: no key, no token — a recommendation is not an order.
 
 [Service]
+# THE CIRCUIT'S NETWORK, declared once per deployment, without a default (Mainnet readiness plan, M1).
+Environment=OI_NETWORK=testnet
 Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
