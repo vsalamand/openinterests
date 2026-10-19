@@ -363,8 +363,8 @@ class HyperliquidTransport:
         #: UNE SORTIE AU MARCHÉ PART DE SON PRIX MÉDIAN DE RÉFÉRENCE, lu ici sur le réseau du transport AVANT l'envoi
         #: et donné au SDK, qui en tire sa limite à 1 % (Mainnet readiness plan, M1 : chaque envoi de fermeture
         #: nomme son prix médian et sa limite). ILLISIBLE, LA SORTIE PART QUAND MÊME, au prix médian que le SDK lit
-        #: lui-même (Vincent, 2026-09-02 : un garde qui empêche de se mettre à plat est un piège) ; le journal ne
-        #: nomme alors aucun prix médian.
+        #: lui-même (Vincent, 2026-09-02 : un garde qui empêche de se mettre à plat est un piège) ; le journal dit
+        #: alors `reference_mid: null` — non lu, jamais un prix supposé — à côté de la limite réellement envoyée.
         exits = order.get("reduce_only") and not is_a_stop(order) and order.get("kind") != TAKE_PROFIT
         mid = self._reference_mid(order["coin"]) if exits else None
         try:
@@ -404,7 +404,7 @@ class HyperliquidTransport:
             return {"outcome": UNKNOWN,
                     "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
         out = read_order_answer(answer, verb=ORDER)
-        if mid is not None:
+        if exits:
             out = dict(out, reference_mid=mid,
                        limit_px=answer.get("limit_px") if isinstance(answer, dict) else None)
         return out

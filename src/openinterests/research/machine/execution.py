@@ -1367,9 +1367,10 @@ class Executor:
         answer = self.transport.place(order)
 
         outcome = _outcome(answer)
-        #: UNE SORTIE AU MARCHÉ NOMME SON PRIX MÉDIAN DE RÉFÉRENCE ET SA LIMITE (Mainnet readiness plan, M1)
+        #: UNE SORTIE AU MARCHÉ NOMME SON PRIX MÉDIAN DE RÉFÉRENCE ET SA LIMITE (Mainnet readiness plan, M1) ; un prix
+        #: médian non lu est écrit `null` — la limite de la preuve, dite, jamais un prix supposé
         bound = {k: answer[k] for k in ("reference_mid", "limit_px")
-                 if isinstance(answer, dict) and answer.get(k) is not None}
+                 if isinstance(answer, dict) and k in answer}
         if outcome == REJECTED:
             #: LA RAISON DE L'EXCHANGE EST GARDÉE : « non exécuté à son prix »
             #: et « refusé » ne se disent pas de la même façon à l'humain.
