@@ -134,6 +134,7 @@ def side_pill(f) -> str:
 CSS = """
 :root{color-scheme:dark}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:#0A0A0B;color:#F2F2F0;font:15px/1.4 'IBM Plex Sans',system-ui,sans-serif;
  -webkit-font-smoothing:antialiased;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 a{color:inherit;text-decoration:none}
