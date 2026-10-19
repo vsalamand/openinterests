@@ -250,3 +250,39 @@ def test_the_review_is_outside_the_gos_fingerprint():
     from openinterests.research.momentum_breakout import campaign
     names = set(campaign.modules_digest())
     assert not any("campaign_review" in n for n in names)
+
+
+def test_a_read_after_the_campaign_counts_nothing_past_its_end(snap):
+    """The final review is read after the end (2026-10-19 09:14 for an end at 2026-10-18 18:00): a pass and a
+    proposal after the end belong to no campaign — never counted in it. The account is still the one read."""
+    end = 1792346400000                                      # 2026-10-18 18:00:00 UTC, the GOs' not_after
+    read = json.loads((snap / "testnet-public" / "read.json").read_text())
+    (snap / "testnet-public" / "read.json").write_text(json.dumps(dict(read, read_at_ms=end + 15 * 3_600_000)))
+    before = {(s["id"], s["version"]): s for s in cr.collect(snap, CAMPAIGN)["strategies"]}
+    mb = ("momentum-breakout-swing", 6)
+    line = {"close": "2026-10-18T20:00:00.000Z", "close_ms": end + 2 * 3_600_000, "issued": 0, "status": "done",
+            "not_issued": {}, "strategies": [{"id": mb[0], "version": mb[1], "sha256": "x"}]}
+    with (snap / "momentum-breakout" / "recommendations" / "closes.jsonl").open("a") as f:
+        f.write(json.dumps(line) + "\n")
+    with (snap / "approval" / "intentions.jsonl").open("a") as f:
+        f.write(json.dumps({"event": "proposée", "intention_id": "paper-rec-999-20261018T2005Z",
+                            "not_before": "2026-10-18T20:05:00Z", "not_after": "2026-10-18T23:59:00Z",
+                            "strategy": {"id": mb[0], "version": mb[1]}}) + "\n")
+    m = cr.collect(snap, CAMPAIGN)
+    after = {(s["id"], s["version"]): s for s in m["strategies"]}
+    assert after[mb]["passes"] == before[mb]["passes"]
+    assert after[mb]["proposed"] == before[mb]["proposed"]
+    assert m["as_of_ms"] == end + 15 * 3_600_000
+
+
+def test_each_go_period_says_its_proposals_and_its_orders(model):
+    """The review tells each code period apart (PILOTAGE, 2026-10-18: three periods that day): from a GO to the
+    next, the proposals sent to Telegram and the orders sent. INJ #59 left at 2026-10-13 12:17:53, after the GO of
+    12:15:33 (in force), none between the GO of 11:22:30 on 737fb4ba and it; PYTH #76 at 2026-10-12 20:20:22, under
+    the first GO. Every proposal and order falls in exactly one period."""
+    gos = model["gos"]
+    assert [g["orders"] for g in gos] == [[76], [], [59]]
+    assert sorted(n for g in gos for n in g["orders"]) == sorted(t["number"] for t in model["trades"])
+    assert sum(g["proposed"] for g in gos) == sum(s["proposed"] for s in model["strategies"])
+    text = cr.render(model, draft=False)
+    assert "| GO | Commit | Valeur USDC | Point lu | Propositions | Ordres |" in text
