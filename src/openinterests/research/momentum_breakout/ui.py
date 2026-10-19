@@ -146,6 +146,11 @@ body.detail{padding-bottom:0}
 @keyframes oisk{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){.oi-sk{animation:none}}
 .top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
+/* THE WAY BACK STAYS IN REACH (Vincent, 2026-10-19): on a detail page the top bar holds while one scrolls; on a phone
+   the back button settles at its left, empty there; on a desktop the bar's tabs are the way back, the button stays put
+   (held, it would lie over the chart) */
+body.detail .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:#0A0A0B;padding-bottom:8px}
+body.detail .backbtn{position:sticky;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:31}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
 .sub .by{color:#9A9A96}.sub .vol:not(:empty)+.by::before{content:" · "}
@@ -230,6 +235,7 @@ nav.desk{display:none}
  nav.desk a{padding:0 12px;min-height:40px;display:inline-flex;align-items:center;color:#8C8C88;font-size:15px}
  nav.desk a.on{color:#F2F2F0}
  .top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06)}
+ body.detail .backbtn{position:static}
  .page{max-width:976px;margin:0 auto}
  .stratrow{margin:16px 0 0;justify-content:flex-start}.strat{flex:none}
  .scanline,.lh,.row,.empty{padding-left:12px;padding-right:12px}
