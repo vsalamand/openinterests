@@ -46,7 +46,24 @@ def test_an_unreadable_mid_never_blocks_an_exit_and_names_no_mid():
                                  http=fake_http({"allMids": {}}))
     out = tx.place({"cloid": "0x" + "1" * 32, "coin": "BTC", "side": -1, "qty": 1.0, "reduce_only": True})
     assert [c["m"] for c in signer.calls] == ["market_open"] and signer.calls[0]["px"] is None
-    assert "reference_mid" not in out
+    assert out["reference_mid"] is None                 # said: not read — never a price supposed
+
+
+def test_a_close_whose_mid_does_not_read_still_leaves_and_the_journal_says_not_read(tmp_path, sdk_types):
+    """Independent review, 2026-10-19: the exit stays possible, and the proof's limit is kept explicit."""
+    tn = opened(tmp_path)
+    plain = tn.trader.tx._http
+    tn.trader.tx._http = lambda body: {} if body["type"] == "allMids" else plain(body)
+    ask_close(tn)
+    tn.cycle()
+    [sale] = closes(tn)
+    until_closed(tn)
+    assert tn.held() == 0
+    journal = [__import__("json").loads(x) for x in tn.p["journal"].read_text().splitlines() if x.strip()]
+    closing = {l["cloid"] for l in journal if l.get("event") == "target" and l.get("intent") == "close"}
+    [ack] = [l for l in journal if l.get("event") == "ack" and l["cloid"] in closing]
+    assert "reference_mid" in ack and ack["reference_mid"] is None
+    assert D(str(ack["limit_px"])) == D(str(sale["px"]))      # the limit really sent stays named
 
 
 def test_an_opening_reads_no_mid():
